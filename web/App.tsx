@@ -13,11 +13,23 @@ const conversationId = new URLSearchParams(location.search).get('c') || 'main';
 export function App() {
   const agent = useFlueAgent({ url: `/agents/jarvis/${encodeURIComponent(conversationId)}` });
   const [input, setInput] = useState('');
+  // 受け付けの返事が届かなかった送信。送り直すときは同じ key を使い、届いていた場合に 2 回目の turn を作らない。
+  const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
+
+  const deliver = async (pending: { text: string; key: string }) => {
+    setUnsent(pending);
+    try {
+      await agent.sendMessage(pending.text, { idempotencyKey: pending.key });
+      setUnsent(null);
+    } catch {
+      // 届いたかどうか分からないので、文と key を残して送り直せるようにする。
+    }
+  };
 
   const send = async (text: string) => {
     const message = text.trim();
     if (!message) return;
-    await agent.sendMessage(message);
+    await deliver({ text: message, key: crypto.randomUUID() });
   };
 
   const submit = async (event: FormEvent) => {
@@ -39,7 +51,16 @@ export function App() {
             <Message key={message.id} message={message} onChoose={send} />
           ))}
       </ol>
-      {agent.status === 'error' ? <p className="error">つながりませんでした。少し待ってから送り直してください。</p> : null}
+      {unsent && !busy ? (
+        <div className="error">
+          <p>送れたか確かめられませんでした。</p>
+          <Button type="button" onClick={() => deliver(unsent)}>
+            送り直す
+          </Button>
+        </div>
+      ) : agent.status === 'error' ? (
+        <p className="error">つながりませんでした。少し待ってから話しかけてください。</p>
+      ) : null}
       <form className="composer" onSubmit={submit}>
         <Textarea
           aria-label="Jarvis へのメッセージ"

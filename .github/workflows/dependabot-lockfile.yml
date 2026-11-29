@@ -26,5 +26,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add pnpm-lock.yaml
-          git commit -m 'build(deps): regenerate pnpm-lock.yaml'
+          git commit -m 'build(deps): regenerate pnpm-lock.yaml [skip dependabot]'
           git push

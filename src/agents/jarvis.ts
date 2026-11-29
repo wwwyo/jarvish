@@ -17,6 +17,7 @@ import {
 } from '@flue/runtime';
 import { handleMcp } from '../mcp/server.ts';
 import { useMemory } from '../memory/use-memory.ts';
+import { DEFAULT_MODEL, isKnownModel } from '../settings/models.ts';
 import { DEFAULT_SETTINGS, type Settings } from '../settings/schema.ts';
 import { settingsStore } from '../settings/store.ts';
 import { SHOW_UI_TOOL, showUiInputSchema } from '../ui/blocks.ts';
@@ -50,7 +51,8 @@ export function Jarvis({ id }: AgentProps) {
   useAgentStart(reload);
   useAgentFinish(reload);
 
-  useModel(settings.model, { thinkingLevel: settings.thinkingLevel });
+  // 保存済みのモデルが catalog から消えていると解決の時点で落ち、useAgentStart の読み直しまで届かない。先に既定へ戻す。
+  useModel(isKnownModel(settings.model) ? settings.model : DEFAULT_MODEL, { thinkingLevel: settings.thinkingLevel });
 
   // 外から使うのと同じ MCP server を、Worker の中で直接呼ぶ。URL は形式上必要なだけで、外へは出ない。
   useMcpConnection({
