@@ -1,0 +1,30 @@
+name: dependabot-lockfile
+# Dependabot が package.json だけを更新して pnpm-lock.yaml を追従させない PR を自動修復する。
+# Dependabot 起動の pull_request workflow は token が read-only になるため、pull_request_target で動かす。
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions:
+  contents: write
+jobs:
+  regen-lockfile:
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+      # PR の manifest 由来の lifecycle script は実行しない
+      - run: pnpm install --lockfile-only --ignore-scripts
+      - name: pnpm-lock.yaml が変わったときだけ push する
+        run: |
+          if git diff --quiet pnpm-lock.yaml; then
+            echo 'pnpm-lock.yaml is already in sync'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add pnpm-lock.yaml
+          git commit -m 'build(deps): regenerate pnpm-lock.yaml'
+          git push

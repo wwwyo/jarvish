@@ -1,0 +1,8 @@
+saveExact: true
+minimumReleaseAge: 10080
+allowBuilds:
+  esbuild: true
+  workerd: true
+  core-js-pure: false
+  '@google/genai': false
+  protobufjs: false
