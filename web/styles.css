@@ -1,0 +1,89 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --gap: 12px;
+}
+
+body {
+  margin: 0;
+}
+
+.chat {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  max-width: 720px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.chat-header {
+  padding: var(--gap) 0;
+  font-weight: 600;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message p {
+  margin: 0;
+}
+
+.message-user {
+  align-self: flex-end;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.message-assistant {
+  align-self: flex-start;
+}
+
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.list {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.error {
+  color: #c62828;
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  position: sticky;
+  bottom: 0;
+  padding: var(--gap) 0;
+  background: Canvas;
+}
+
+.composer textarea {
+  flex: 1;
+}

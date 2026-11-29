@@ -1,0 +1,9 @@
+{
+  // Worker 側（src/）。型は `wrangler types` が作る worker-configuration.d.ts（bindings と workerd）。
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src/**/*.ts", "flue.config.ts", "vite.config.ts", "worker-configuration.d.ts"]
+}

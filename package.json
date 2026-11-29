@@ -1,0 +1,38 @@
+{
+  "name": "jarvish",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "wrangler types && tsc -p tsconfig.worker.json && tsc -p tsconfig.web.json"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.6.0",
+    "@flue/react": "2.3.1",
+    "@flue/runtime": "2.3.1",
+    "@flue/sdk": "2.3.1",
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "@ui-sdk/core": "0.1.0-beta.14",
+    "@ui-sdk/react": "0.1.0-beta.14",
+    "hono": "4.13.20",
+    "jose": "6.2.18",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "valibot": "1.5.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.70.1",
+    "@flue/cli": "2.3.1",
+    "@flue/vite": "2.3.1",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "wrangler": "4.166.0"
+  }
+}
