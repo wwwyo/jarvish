@@ -13,7 +13,7 @@
     "@flue/react": "2.3.1",
     "@flue/runtime": "2.3.1",
     "@flue/sdk": "2.3.1",
-    "@modelcontextprotocol/sdk": "1.30.0",
+    "@modelcontextprotocol/sdk": "1.32.0",
     "@ui-sdk/core": "0.1.0-beta.14",
     "@ui-sdk/react": "0.1.0-beta.14",
     "hono": "4.13.20",
