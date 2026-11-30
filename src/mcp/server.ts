@@ -66,7 +66,8 @@ function buildServer(): McpServer {
       // Durable Object の RPC を越えると検証エラーの中身が落ちるので、呼ぶ前にここで検証して、
       // モデルが直せるように理由を返す（未知のモデルなど）。
       const parsed = settingsPatchSchema.safeParse(patch);
-      if (!parsed.success) return { isError: true, content: [{ type: 'text' as const, text: z.prettifyError(parsed.error) }] };
+      if (!parsed.success)
+        return { isError: true, content: [{ type: 'text' as const, text: z.prettifyError(parsed.error) }] };
       return json(await settingsStore().update(parsed.data));
     },
   );

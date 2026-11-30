@@ -1,65 +1,79 @@
-# jarvish
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/jarvish-logo-dark.svg">
+    <img src="assets/logo/jarvish-logo.svg" alt="jarvish" height="56">
+  </picture>
+</h1>
 
-Jarvis は、ひとりの持ち主のための個人の AI。このリポジトリは、その最初の一歩として、文字で話しかけると文字と UI の部品で返すところまでを持つ。
+[![CI](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) · [日本語](docs/README.ja.md)
 
-- 構想の正本: https://claude.ai/artifact/77gzGQQeDPhHtRPYKnjAUV
-- 設計のまとめ: [wwwyo/me の ideas/jarvis.md](https://github.com/wwwyo/me/blob/main/ideas/jarvis.md)
+Jarvis is a personal AI for one owner. This repository is its first step: you write to it, and it answers in text and small UI pieces.
 
-いまできること:
+- Concept: https://claude.ai/artifact/77gzGQQeDPhHtRPYKnjAUV
+- Design notes: [ideas/jarvis.md in wwwyo/me](https://github.com/wwwyo/me/blob/main/ideas/jarvis.md)
 
-- **話して UI で返ってくる 💬**: 画面で文字を送ると、Jarvis が文章と部品（選択肢のボタン・メーター・リスト）で返す。ボタンを押すと、その文字が返事として届く
-- **設定を MCP で変えられる 🔧**: 使うモデル・考える深さ・追加の指示を、MCP の tool で読み書きできる。Jarvis 自身も同じ tool で自分の設定を変える
-- **本人だけが入れる 🔒**: `jarvish.wwwyo.dev` は Cloudflare Access の背後に置く前提で、Worker も Access の JWT を検証する
+What it does today:
 
-まだ無いもの: 音声、記憶（差し込み口だけある）、外部の MCP への接続、本番へのデプロイ。
+- **Answers with UI 💬**: send a message and Jarvis replies with text plus UI pieces (choice buttons, a meter, a list). Pressing a button sends its label back as your reply.
+- **Settings over MCP 🔧**: the model, how hard it thinks, and extra instructions can be read and changed with MCP tools. Jarvis uses the same tools to change its own settings.
+- **Only the owner gets in 🔒**: `jarvish.wwwyo.dev` is meant to sit behind Cloudflare Access, and the Worker verifies the Access JWT as well.
 
-## 使い始める（手元）
+Not yet: voice, memory (only the plug-in point exists), connections to outside MCP servers, a production deploy.
 
-[mise](https://mise.jdx.dev/) で node と pnpm を入れる。
+> The chat UI and Jarvis's built-in instructions are written in Japanese, the owner's language. Jarvis answers in whatever language you write in.
+
+## Getting started (local)
+
+Install node and pnpm with [mise](https://mise.jdx.dev/).
 
 ```bash
 mise install
 pnpm install
-cp .dev.vars.example .dev.vars   # ANTHROPIC_API_KEY を自分で書き入れる
+cp .dev.vars.example .dev.vars   # fill in ANTHROPIC_API_KEY yourself
 pnpm dev                         # http://localhost:5173
 ```
 
-画面で話しかけて返事が来れば動いている。会話は URL の `?c=<名前>` で分けられる（既定は `main`）。
+If Jarvis answers in the browser, it works. Conversations are separated by `?c=<name>` in the URL (`main` by default).
 
 ```bash
-pnpm typecheck   # wrangler types で Env の型を作ってから tsc
-pnpm build       # dist/ に Worker と画面を出力
+pnpm check       # Biome lint and format check (pnpm format writes the fixes)
+pnpm typecheck   # wrangler types generates the Env types, then tsc
+pnpm test        # Vitest unit tests (test/)
+pnpm build       # Worker and UI into dist/
+pnpm test:e2e    # browser tests (tests/), see below
 ```
 
-## 仕組み
+`pnpm test:e2e` runs [e2e](https://e2e.tester.army) against `vite dev`. It needs `OPENCODE_API_KEY` and `OPENCODE_E2E_MODEL` in the environment (the owner keeps them in mise + age) and a Playwright Chromium (`pnpm exec playwright install chromium`). It is not run in CI.
+
+## How it works
 
 ```
-ブラウザ（web/） ──/agents/jarvis/<会話>──▶ Worker（src/app.ts） ──▶ Jarvis（src/agents/jarvis.ts, Flue の Durable Object）
-                 ──/mcp─────────────────▶ 設定の MCP（src/mcp/server.ts） ──▶ JarvisSettings（src/settings/store.ts, Durable Object）
+Browser (web/) ──/agents/jarvis/<conversation>──▶ Worker (src/app.ts) ──▶ Jarvis (src/agents/jarvis.ts, a Flue Durable Object)
+               ──/mcp──────────────────────────▶ Settings MCP (src/mcp/server.ts) ──▶ JarvisSettings (src/settings/store.ts, Durable Object)
 ```
 
-- **モデルの差し替え**: 既定は [src/settings/models.ts](src/settings/models.ts) の `DEFAULT_MODEL`（`anthropic/claude-opus-5-5`）。使える provider は同じファイルの `PROVIDERS`（anthropic・openai・google）で、[flue.config.ts](flue.config.ts) がこれを読む。動いている Jarvis のモデルは、MCP の `update_settings` で `model` を変える。変更は次のメッセージから効く（外から変えた場合は、その次のメッセージから）
-- **設定を MCP で変える**: `/mcp`（Streamable HTTP、stateless）に `get_settings`・`list_models`・`update_settings` がある。設定は Worker 全体で 1 つで、Durable Object `JarvisSettings` が持つ。Jarvis は同じ MCP server をネットワークを通さず Worker の中で呼ぶので、外から変えても Jarvis が自分で変えても同じ値を見る
-- **記憶の差し込み口**: [src/memory/use-memory.ts](src/memory/use-memory.ts) の `memory` を、[src/memory/port.ts](src/memory/port.ts) の `MemoryPort` を満たす実装に差し替える。`recall()` が返した文章は指示として Jarvis に渡り、`connection` を持たせればその MCP の tool も使える。記憶そのものは別リポジトリで作る
-- **UI の部品**: Jarvis は `show_ui` tool で部品を出し、画面（[web/Blocks.tsx](web/Blocks.tsx)）が [vercel-labs/ui](https://github.com/vercel-labs/ui)（`@ui-sdk/react`）で描く。部品の形は [src/ui/blocks.ts](src/ui/blocks.ts) が決める
+- **Changing the model**: the default is `DEFAULT_MODEL` in [src/settings/models.ts](src/settings/models.ts) (`anthropic/claude-opus-5-5`). The usable providers are `PROVIDERS` in the same file (anthropic, openai, google), which [flue.config.ts](flue.config.ts) reads. To switch the model of a running Jarvis, change `model` with the MCP tool `update_settings`. It takes effect from the next message (from the one after that when changed from outside).
+- **Settings over MCP**: `/mcp` (Streamable HTTP, stateless) has `get_settings`, `list_models` and `update_settings`. There is one set of settings for the whole Worker, held by the Durable Object `JarvisSettings`. Jarvis calls the same MCP server inside the Worker without going over the network, so changes from outside and from Jarvis itself see the same values.
+- **Memory plug-in point**: replace `memory` in [src/memory/use-memory.ts](src/memory/use-memory.ts) with an implementation of `MemoryPort` from [src/memory/port.ts](src/memory/port.ts). Text returned by `recall()` reaches Jarvis as instructions, and a `connection` adds that MCP server's tools. The memory itself lives in another repository ([seahorse](https://github.com/wwwyo/seahorse)).
+- **UI pieces**: Jarvis shows pieces with the `show_ui` tool, and the page ([web/Blocks.tsx](web/Blocks.tsx)) draws them with [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`). Their shape is defined in [src/ui/blocks.ts](src/ui/blocks.ts).
 
-## 秘密の値
+## Secrets
 
-値はリポジトリに書かない。本人が入れる。
+Values never go in the repository. The owner sets them.
 
-| 名前 | 要るとき | 本番 | 手元 |
+| Name | Needed when | Production | Local |
 | --- | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | 既定のモデル（Claude）を使うとき | `pnpm exec wrangler secret put ANTHROPIC_API_KEY` | `.dev.vars` |
-| `OPENAI_API_KEY` | openai のモデルに切り替えるとき | `pnpm exec wrangler secret put OPENAI_API_KEY` | `.dev.vars` |
-| `GEMINI_API_KEY` | google のモデルに切り替えるとき | `pnpm exec wrangler secret put GEMINI_API_KEY` | `.dev.vars` |
+| `ANTHROPIC_API_KEY` | using the default model (Claude) | `pnpm exec wrangler secret put ANTHROPIC_API_KEY` | `.dev.vars` |
+| `OPENAI_API_KEY` | switching to an openai model | `pnpm exec wrangler secret put OPENAI_API_KEY` | `.dev.vars` |
+| `GEMINI_API_KEY` | switching to a google model | `pnpm exec wrangler secret put GEMINI_API_KEY` | `.dev.vars` |
 
-`.dev.vars` は gitignore 済み。key の無い provider のモデルに切り替えると、そのメッセージは失敗する。
+`.dev.vars` is gitignored. Switching to a model whose provider has no key makes that message fail.
 
-## 公開するとき（まだしていない）
+## Deploying (not done yet)
 
-デプロイと DNS はまだしていない。[wrangler.jsonc](wrangler.jsonc) にドメイン `jarvish.wwwyo.dev` と Access の team domain を書いただけ。公開するときは、Mac で次の順に行う。
+Nothing is deployed and no DNS exists yet. [wrangler.jsonc](wrangler.jsonc) only names the domain `jarvish.wwwyo.dev` and the Access team domain. To publish, run these on the owner's Mac, in order.
 
-1. Cloudflare Access の self-hosted application を作る（apps.wwwyo.dev と同じ作り方）。policy は reusable policy「Cloudflare account members」を使う
+1. Create a Cloudflare Access self-hosted application (the same way as apps.wwwyo.dev), using the reusable policy "Cloudflare account members".
 
    ```bash
    cf zero-trust access applications create --body '{
@@ -67,14 +81,18 @@ pnpm build       # dist/ に Worker と画面を出力
      "type": "self_hosted",
      "domain": "jarvish.wwwyo.dev",
      "destinations": [{ "type": "public", "uri": "jarvish.wwwyo.dev" }],
-     "policies": [{ "id": "<Cloudflare account members の policy id>", "precedence": 1 }],
+     "policies": [{ "id": "<policy id of Cloudflare account members>", "precedence": 1 }],
      "session_duration": "24h",
      "app_launcher_visible": false
    }'
    ```
 
-2. 返ってきた `aud` を [wrangler.jsonc](wrangler.jsonc) の `vars.ACCESS_AUD` に書いて commit する。空のままだと Worker はすべてのリクエストを 403 で断る
-3. `ANTHROPIC_API_KEY` を `wrangler secret put` で入れる
-4. `pnpm build && pnpm exec wrangler deploy` でデプロイする（custom domain の DNS は deploy が作る）
+2. Put the returned `aud` into `vars.ACCESS_AUD` in [wrangler.jsonc](wrangler.jsonc) and commit it. While it is empty, the Worker refuses every request with 403.
+3. Set `ANTHROPIC_API_KEY` with `wrangler secret put`.
+4. Deploy with `pnpm build && pnpm exec wrangler deploy` (the deploy creates the custom domain's DNS record).
 
-`/mcp` も Access の背後にあるので、ブラウザ以外（Claude などの MCP client）から設定を変えるには Access の service token が要る。これはまだ用意していない。
+`/mcp` is behind Access too, so changing settings from anything other than a browser (an MCP client such as Claude) needs an Access service token. That is not set up yet.
+
+## License
+
+[MIT](LICENSE). The logo's wordmark is outlined from [Inter](https://github.com/rsms/inter) under the [SIL Open Font License](assets/logo/OFL-Inter.txt).

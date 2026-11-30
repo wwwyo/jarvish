@@ -15,6 +15,7 @@ export function Blocks({ part, onChoose }: { part: ToolPart; onChoose: (text: st
   return (
     <div className="blocks">
       {parsed.output.blocks.map((block, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: one tool call's blocks are fixed once written and never reorder
         <Block key={index} block={block} onChoose={onChoose} />
       ))}
     </div>
@@ -47,6 +48,7 @@ function Block({ block, onChoose }: { block: UiBlock; onChoose: (text: string) =
       return (
         <ul className="list">
           {block.items.map((item, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: items may repeat and never reorder once written
             <li key={index}>{item}</li>
           ))}
         </ul>
