@@ -41,6 +41,7 @@ pnpm build       # dist/ に Worker と画面を出力
 - **モデルの差し替え**: 既定は [src/settings/models.ts](src/settings/models.ts) の `DEFAULT_MODEL`（`anthropic/claude-opus-5-5`）。使える provider は同じファイルの `PROVIDERS`（anthropic・openai・google）で、[flue.config.ts](flue.config.ts) がこれを読む。動いている Jarvis のモデルは、MCP の `update_settings` で `model` を変える。変更は次のメッセージから効く（外から変えた場合は、その次のメッセージから）
 - **設定を MCP で変える**: `/mcp`（Streamable HTTP、stateless）に `get_settings`・`list_models`・`update_settings` がある。設定は Worker 全体で 1 つで、Durable Object `JarvisSettings` が持つ。Jarvis は同じ MCP server をネットワークを通さず Worker の中で呼ぶので、外から変えても Jarvis が自分で変えても同じ値を見る
 - **記憶の差し込み口**: [src/memory/use-memory.ts](src/memory/use-memory.ts) の `memory` を、[src/memory/port.ts](src/memory/port.ts) の `MemoryPort` を満たす実装に差し替える。`recall()` が返した文章は指示として Jarvis に渡り、`connection` を持たせればその MCP の tool も使える。記憶そのものは別リポジトリで作る
+- **作業場（Cloudflare Computer）**: Jarvis は会話ごとに `/workspace` を持ち、Flue の標準の `bash`・`grep`・`glob`・`read`・`write`・`edit` で使う。ファイルは会話の Durable Object の SQLite に残る（約 10 GB まで）。シェルは [`@cloudflare/computer`](https://github.com/cloudflare/computer) の just-bash（JavaScript）で、Worker Loader が作る Dynamic Worker の中で動く。native のコマンド・npm・外への通信はない。つなぎは [src/sandboxes/cloudflare-computer.ts](src/sandboxes/cloudflare-computer.ts)（Flue の blueprint `sandbox/cloudflare-computer@1` そのまま）と、[src/cloudflare.ts](src/cloudflare.ts) の `WorkspaceServiceProxy`、[src/agents/jarvis.ts](src/agents/jarvis.ts) の `useSandbox` と `cloudflare` の re-export。`@cloudflare/computer` は Cloudflare の early preview で、Linux のコンテナ（Cloudflare Sandbox）はまだ入れていない
 - **UI の部品**: Jarvis は `show_ui` tool で部品を出し、画面（[web/Blocks.tsx](web/Blocks.tsx)）が [vercel-labs/ui](https://github.com/vercel-labs/ui)（`@ui-sdk/react`）で描く。部品の形は [src/ui/blocks.ts](src/ui/blocks.ts) が決める
 
 ## 秘密の値
@@ -75,6 +76,7 @@ pnpm build       # dist/ に Worker と画面を出力
 
 2. 返ってきた `aud` を [wrangler.jsonc](wrangler.jsonc) の `vars.ACCESS_AUD` に書いて commit する。空のままだと Worker はすべてのリクエストを 403 で断る
 3. `ANTHROPIC_API_KEY` を `wrangler secret put` で入れる
-4. `pnpm build && pnpm exec wrangler deploy` でデプロイする（custom domain の DNS は deploy が作る）
+4. Worker Loader（beta）がアカウントで使えるか確かめる。作業場のシェルが使う。使えないと作業場が動かない
+5. `pnpm build && pnpm exec wrangler deploy --dry-run` で確かめてから、`pnpm exec wrangler deploy` でデプロイする（custom domain の DNS は deploy が作る）
 
 `/mcp` も Access の背後にあるので、ブラウザ以外（Claude などの MCP client）から設定を変えるには Access の service token が要る。これはまだ用意していない。

@@ -4,6 +4,9 @@
 // - モデル: 設定（src/settings/）の model。既定は src/settings/models.ts の DEFAULT_MODEL
 // - 設定を変える口: MCP（src/mcp/server.ts）。Jarvis 自身も同じ MCP を、ネットワークを通さずに呼ぶ
 // - 記憶: useMemory()（src/memory/）。いまは何もつないでいない
+// - 作業場: Cloudflare Computer（src/sandboxes/cloudflare-computer.ts）。会話ごとの Durable Object の SQLite に
+//   ファイルを持ち、JS のシェル（just-bash）で bash/grep/glob/read/write/edit を使う。native のコマンドと外への通信はない
+import { env } from 'cloudflare:workers';
 import {
   type AgentProps,
   defineTool,
@@ -13,14 +16,19 @@ import {
   useMcpConnection,
   useModel,
   usePersistentState,
+  useSandbox,
   useTool,
 } from '@flue/runtime';
 import { handleMcp } from '../mcp/server.ts';
+import { getComputerSandbox } from '../sandboxes/cloudflare-computer.ts';
 import { useMemory } from '../memory/use-memory.ts';
 import { DEFAULT_MODEL, isKnownModel } from '../settings/models.ts';
 import { DEFAULT_SETTINGS, type Settings } from '../settings/schema.ts';
 import { settingsStore } from '../settings/store.ts';
 import { SHOW_UI_TOOL, showUiInputSchema } from '../ui/blocks.ts';
+
+// 作業場のシェルが Jarvis の Durable Object へ戻ってこられるようにする。消すと最初の bash で落ちる。
+export { workspaceHost as cloudflare } from '../sandboxes/cloudflare-computer.ts';
 
 const BASE_INSTRUCTIONS = `あなたは Jarvis。ひとりの持ち主のための個人の AI です。
 持ち主が書いたのと同じ言語で、短く答えてください。
@@ -30,7 +38,10 @@ ${SHOW_UI_TOOL} を呼んで部品を出し、文章では部品の中身を繰�
 
 あなた自身の設定（使うモデル・考える深さ・追加の指示）は mcp__jarvis__ の tool で読み書きできます。
 持ち主に頼まれたときだけ変え、変えたあとは何を変えたかを一言で伝えてください。
-モデルと考える深さの変更は、次のメッセージから効きます。`;
+モデルと考える深さの変更は、次のメッセージから効きます。
+
+/workspace はこの会話の作業場で、ファイルは残ります。メモや下書きを置いたり、bash で集計したりに使ってください。
+シェルは JavaScript で動くもので、npm などの native のコマンドとネットワークは使えません。`;
 
 const showUi = defineTool({
   name: SHOW_UI_TOOL,
@@ -60,6 +71,8 @@ export function Jarvis({ id }: AgentProps) {
     url: 'https://jarvis.internal/mcp',
     fetch: async (input, init) => handleMcp(new Request(input, init)),
   });
+
+  useSandbox(getComputerSandbox({ loader: env.LOADER }));
 
   useTool(showUi);
   useMemory(id);
