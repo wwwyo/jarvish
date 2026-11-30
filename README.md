@@ -55,6 +55,7 @@ Browser (web/) ──/agents/jarvis/<conversation>──▶ Worker (src/app.ts) 
 - **Changing the model**: the default is `DEFAULT_MODEL` in [src/settings/models.ts](src/settings/models.ts) (`anthropic/claude-opus-5-5`). The usable providers are `PROVIDERS` in the same file (anthropic, openai, google), which [flue.config.ts](flue.config.ts) reads. To switch the model of a running Jarvis, change `model` with the MCP tool `update_settings`. It takes effect from the next message (from the one after that when changed from outside).
 - **Settings over MCP**: `/mcp` (Streamable HTTP, stateless) has `get_settings`, `list_models` and `update_settings`. There is one set of settings for the whole Worker, held by the Durable Object `JarvisSettings`. Jarvis calls the same MCP server inside the Worker without going over the network, so changes from outside and from Jarvis itself see the same values.
 - **Memory plug-in point**: replace `memory` in [src/memory/use-memory.ts](src/memory/use-memory.ts) with an implementation of `MemoryPort` from [src/memory/port.ts](src/memory/port.ts). Text returned by `recall()` reaches Jarvis as instructions, and a `connection` adds that MCP server's tools. The memory itself lives in another repository ([seahorse](https://github.com/wwwyo/seahorse)).
+- **Workspace (Cloudflare Computer)**: each conversation has its own `/workspace`, used through Flue's standard `bash`, `grep`, `glob`, `read`, `write` and `edit` tools. Files stay in the conversation's Durable Object SQLite (up to about 10 GB). The shell is the just-bash (JavaScript) of [`@cloudflare/computer`](https://github.com/cloudflare/computer), running in a Dynamic Worker created by Worker Loader: no native commands, npm or outbound network. The wiring is [src/sandboxes/cloudflare-computer.ts](src/sandboxes/cloudflare-computer.ts) (Flue's blueprint `sandbox/cloudflare-computer@1` as is), `WorkspaceServiceProxy` in [src/cloudflare.ts](src/cloudflare.ts), and `useSandbox` plus the `cloudflare` re-export in [src/agents/jarvis.ts](src/agents/jarvis.ts). `@cloudflare/computer` is a Cloudflare early preview; a Linux container (Cloudflare Sandbox) is not used yet.
 - **UI pieces**: Jarvis shows pieces with the `show_ui` tool, and the page ([web/Blocks.tsx](web/Blocks.tsx)) draws them with [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`). Their shape is defined in [src/ui/blocks.ts](src/ui/blocks.ts).
 
 ## Secrets
@@ -89,7 +90,8 @@ Nothing is deployed and no DNS exists yet. [wrangler.jsonc](wrangler.jsonc) only
 
 2. Put the returned `aud` into `vars.ACCESS_AUD` in [wrangler.jsonc](wrangler.jsonc) and commit it. While it is empty, the Worker refuses every request to `/agents/*` and `/mcp` with 403 (the UI itself still loads).
 3. Set `ANTHROPIC_API_KEY` with `wrangler secret put`.
-4. Deploy with `pnpm build && pnpm exec wrangler deploy` (the deploy creates the custom domain's DNS record).
+4. Check that Worker Loader (beta) is available on the account. The workspace shell needs it; without it the workspace does not work.
+5. Check with `pnpm build && pnpm exec wrangler deploy --dry-run`, then deploy with `pnpm exec wrangler deploy` (the deploy creates the custom domain's DNS record).
 
 `/mcp` is behind Access too, so changing settings from anything other than a browser (an MCP client such as Claude) needs an Access service token. That is not set up yet.
 

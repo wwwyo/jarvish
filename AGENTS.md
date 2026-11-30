@@ -22,8 +22,9 @@ jarvish/
 │   ├── settings/        Settings shape, usable models, storage (Durable Object JarvisSettings)
 │   ├── mcp/server.ts    MCP server that reads and writes the settings
 │   ├── memory/          Memory plug-in point (nothing connected yet)
+│   ├── sandboxes/       Workspace (Cloudflare Computer, Flue's blueprint as is)
 │   ├── ui/blocks.ts     Shape of the UI pieces the show_ui tool returns
-│   └── cloudflare.ts    Extra Worker exports (JarvisSettings)
+│   └── cloudflare.ts    Extra Worker exports (JarvisSettings, WorkspaceServiceProxy)
 ├── web/                 Chat UI (React + @ui-sdk/react)
 ├── test/                Vitest unit tests (Node, no Cloudflare bindings)
 ├── tests/               e2e browser tests (*.e2e.ts, config in e2e.config.ts)

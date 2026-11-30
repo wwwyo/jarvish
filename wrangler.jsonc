@@ -3,7 +3,8 @@
   "name": "jarvish",
   // flue が要求する下限は 2026-04-01（ビルド時に検証される）。
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // experimental は Cloudflare Computer のシェルが動く Dynamic Worker に要る。
+  "compatibility_flags": ["nodejs_compat", "experimental"],
 
   // 入口は jarvish.wwwyo.dev だけにする。workers.dev と preview URL は Access の外に出るので閉じる。
   "routes": [{ "pattern": "jarvish.wwwyo.dev", "custom_domain": true }],
@@ -29,6 +30,10 @@
   "durable_objects": {
     "bindings": [{ "name": "JARVIS_SETTINGS", "class_name": "JarvisSettings" }]
   },
+
+  // Jarvis の作業場（Cloudflare Computer）のシェルを動かす Dynamic Worker を作る口。Worker Loader は beta で、
+  // アカウントに使える権限が要る。秘密ではない。
+  "worker_loaders": [{ "binding": "LOADER" }],
 
   // 追記だけする。デプロイ済みの entry は書き換えない・並べ替えない。
   // FlueJarvisAgent は src/agents/jarvis.ts の Jarvis から flue が生成する class。

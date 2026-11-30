@@ -6,3 +6,5 @@ allowBuilds:
   core-js-pure: false
   '@google/genai': false
   protobufjs: false
+  '@mongodb-js/zstd': false
+  node-liblzma: false
