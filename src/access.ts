@@ -19,7 +19,10 @@ export async function verifyAccess(req: Request, config: AccessConfig, jwks?: JW
   const issuer = config.ACCESS_TEAM_DOMAIN.replace(/\/$/, '');
   if (!jwks) {
     let set = jwksByTeam.get(issuer);
-    if (!set) jwksByTeam.set(issuer, (set = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`))));
+    if (!set) {
+      set = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`));
+      jwksByTeam.set(issuer, set);
+    }
     jwks = set;
   }
   try {

@@ -16,3 +16,6 @@ worker-configuration.d.ts
 # machine 固有・非公開
 *.local.*
 .DS_Store
+
+# e2e runner output (replay cache, reports, logs)
+.e2e/

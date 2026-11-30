@@ -1,3 +1,5 @@
 # docs
 
-jarvish の共有文書。機能の要件は `prd/`、戻すのが難しい判断は `adr/` に置く（必要になったら作る）。
+Shared documents for jarvish. Feature requirements go in `prd/` and hard-to-reverse decisions in `adr/` (created when needed).
+
+- [README.ja.md](README.ja.md): the Japanese translation of the root README. The English [README](../README.md) is the source; update both in the same change.

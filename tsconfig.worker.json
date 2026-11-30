@@ -5,5 +5,14 @@
     "lib": ["ES2023"],
     "types": ["node", "vite/client"]
   },
-  "include": ["src/**/*.ts", "flue.config.ts", "vite.config.ts", "worker-configuration.d.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "tests/**/*.ts",
+    "flue.config.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "e2e.config.ts",
+    "worker-configuration.d.ts"
+  ]
 }

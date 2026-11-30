@@ -20,8 +20,8 @@ import {
   useTool,
 } from '@flue/runtime';
 import { handleMcp } from '../mcp/server.ts';
-import { getComputerSandbox } from '../sandboxes/cloudflare-computer.ts';
 import { useMemory } from '../memory/use-memory.ts';
+import { getComputerSandbox } from '../sandboxes/cloudflare-computer.ts';
 import { DEFAULT_MODEL, isKnownModel } from '../settings/models.ts';
 import { DEFAULT_SETTINGS, type Settings } from '../settings/schema.ts';
 import { settingsStore } from '../settings/store.ts';
