@@ -20,6 +20,7 @@ jarvish/
 │   ├── settings/        設定の型・使えるモデル・保存先（Durable Object JarvisSettings）
 │   ├── mcp/server.ts    設定を読み書きする MCP server
 │   ├── memory/          記憶の差し込み口（いまは何もつながない）
+│   ├── sandboxes/       作業場（Cloudflare Computer、Flue の blueprint そのまま）
 │   ├── ui/blocks.ts     show_ui tool が出す部品の形
 │   └── cloudflare.ts    Worker の追加 export（JarvisSettings）
 ├── web/                 チャットの画面（React + @ui-sdk/react）
