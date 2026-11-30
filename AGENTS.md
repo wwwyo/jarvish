@@ -77,7 +77,3 @@ pnpm test:e2e                    # needs OPENCODE_API_KEY, OPENCODE_E2E_MODEL an
 - Flue's API: `node_modules/@flue/cli/docs/` matches the pinned version (also `pnpm exec flue docs`). Read it rather than relying on memory.
 - ui-sdk components: read the type definitions in `node_modules/@ui-sdk/react/` (beta; changes between versions).
 - e2e: the core plugin's e2e skill (OpenCode Go setup).
-
-## Pullfrog
-
-The source of truth for Pullfrog's settings is [`.github/pullfrog.config.sh`](.github/pullfrog.config.sh). The first review runs automatically; re-reviews of later commits are off. Ask for another review with `@pullfrog`.
