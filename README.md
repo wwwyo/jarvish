@@ -9,7 +9,7 @@
 
 Jarvis is a personal AI for one owner. This repository is its first step: you write to it, and it answers in text and small UI pieces.
 
-- Concept: https://claude.ai/artifact/77gzGQQeDPhHtRPYKnjAUV
+- Concept and design notes: [wwwyo/jarvis](https://github.com/wwwyo/jarvis) (private)
 
 What it does today:
 

@@ -1,6 +1,6 @@
 # jarvish
 
-The body of Jarvis, a personal AI for one owner. The concept and design notes live at https://claude.ai/artifact/77gzGQQeDPhHtRPYKnjAUV. How it works and where secrets go: [README.md](README.md).
+The body of Jarvis, a personal AI for one owner. The concept and design notes live in [wwwyo/jarvis](https://github.com/wwwyo/jarvis) (private), the source of truth for Jarvis. How it works and where secrets go: [README.md](README.md).
 
 ## Story
 
