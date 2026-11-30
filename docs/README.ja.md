@@ -10,7 +10,6 @@
 Jarvis は、ひとりの持ち主のための個人の AI。このリポジトリは、その最初の一歩として、文字で話しかけると文字と UI の部品で返すところまでを持つ。
 
 - 構想の正本: https://claude.ai/artifact/77gzGQQeDPhHtRPYKnjAUV
-- 設計のまとめ: [wwwyo/me の ideas/jarvis.md](https://github.com/wwwyo/me/blob/main/ideas/jarvis.md)
 
 いまできること:
 
