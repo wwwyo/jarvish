@@ -7,9 +7,7 @@
 
 [![CI](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](../LICENSE) · [English](../README.md)
 
-Jarvis は、ひとりの持ち主のための個人の AI。このリポジトリは、その最初の一歩として、文字で話しかけると文字と UI の部品で返すところまでを持つ。
-
-- 構想と設計の正本: [wwwyo/jarvis](https://github.com/wwwyo/jarvis)（private）
+jarvish は、ひとりの持ち主のための個人の AI、Jarvis を動かす。文字で話しかけると、文字と UI の部品で返す。
 
 いまできること:
 
@@ -53,7 +51,7 @@ pnpm test:e2e    # ブラウザのテスト（tests/）。下を参照
 
 - **モデルの差し替え**: 既定は [src/settings/models.ts](../src/settings/models.ts) の `DEFAULT_MODEL`（`anthropic/claude-opus-5-5`）。使える provider は同じファイルの `PROVIDERS`（anthropic・openai・google）で、[flue.config.ts](../flue.config.ts) がこれを読む。動いている Jarvis のモデルは、MCP の `update_settings` で `model` を変える。変更は次のメッセージから効く（外から変えた場合は、その次のメッセージから）
 - **設定を MCP で変える**: `/mcp`（Streamable HTTP、stateless）に `get_settings`・`list_models`・`update_settings` がある。設定は Worker 全体で 1 つで、Durable Object `JarvisSettings` が持つ。Jarvis は同じ MCP server をネットワークを通さず Worker の中で呼ぶので、外から変えても Jarvis が自分で変えても同じ値を見る
-- **記憶の差し込み口**: [src/memory/use-memory.ts](../src/memory/use-memory.ts) の `memory` を、[src/memory/port.ts](../src/memory/port.ts) の `MemoryPort` を満たす実装に差し替える。`recall()` が返した文章は指示として Jarvis に渡り、`connection` を持たせればその MCP の tool も使える。記憶そのものは別リポジトリ（[seahorse](https://github.com/wwwyo/seahorse)）で作る
+- **記憶の差し込み口**: [src/memory/use-memory.ts](../src/memory/use-memory.ts) の `memory` を、[src/memory/port.ts](../src/memory/port.ts) の `MemoryPort` を満たす実装に差し替える。`recall()` が返した文章は指示として Jarvis に渡り、`connection` を持たせればその MCP の tool も使える
 - **作業場（Cloudflare Computer）**: Jarvis は会話ごとに `/workspace` を持ち、Flue の標準の `bash`・`grep`・`glob`・`read`・`write`・`edit` で使う。ファイルは会話の Durable Object の SQLite に残る（約 10 GB まで）。シェルは [`@cloudflare/computer`](https://github.com/cloudflare/computer) の just-bash（JavaScript）で、Worker Loader が作る Dynamic Worker の中で動く。native のコマンド・npm・外への通信はない。つなぎは [src/sandboxes/cloudflare-computer.ts](../src/sandboxes/cloudflare-computer.ts)（Flue の blueprint `sandbox/cloudflare-computer@1` そのまま）と、[src/cloudflare.ts](../src/cloudflare.ts) の `WorkspaceServiceProxy`、[src/agents/jarvis.ts](../src/agents/jarvis.ts) の `useSandbox` と `cloudflare` の re-export。`@cloudflare/computer` は Cloudflare の early preview で、Linux のコンテナ（Cloudflare Sandbox）はまだ入れていない
 - **UI の部品**: Jarvis は `show_ui` tool で部品を出し、画面（[web/Blocks.tsx](../web/Blocks.tsx)）が [vercel-labs/ui](https://github.com/vercel-labs/ui)（`@ui-sdk/react`）で描く。部品の形は [src/ui/blocks.ts](../src/ui/blocks.ts) が決める
 
@@ -73,7 +71,7 @@ pnpm test:e2e    # ブラウザのテスト（tests/）。下を参照
 
 デプロイと DNS はまだしていない。[wrangler.jsonc](../wrangler.jsonc) にドメイン `jarvish.wwwyo.dev` と Access の team domain を書いただけ。公開するときは、Mac で次の順に行う。
 
-1. Cloudflare Access の self-hosted application を作る（apps.wwwyo.dev と同じ作り方）。policy は reusable policy「Cloudflare account members」を使う
+1. Cloudflare Access の self-hosted application を作る。policy は reusable policy「Cloudflare account members」を使う
 
    ```bash
    cf zero-trust access applications create --body '{

@@ -1,6 +1,6 @@
 # jarvish
 
-The body of Jarvis, a personal AI for one owner. The concept and design notes live in [wwwyo/jarvis](https://github.com/wwwyo/jarvis) (private), the source of truth for Jarvis. How it works and where secrets go: [README.md](README.md).
+jarvish runs Jarvis, a personal AI for one owner. How it works and where secrets go: [README.md](README.md).
 
 ## Story
 
@@ -56,10 +56,11 @@ pnpm test:e2e                    # needs OPENCODE_API_KEY, OPENCODE_E2E_MODEL an
 
 ## Rules
 
+- **Know only this repository.** Docs describe what jarvish is and how to run it. Do not describe or link to the wider Jarvis plan, other repositories, or business matters; those may point here, never the other way.
 - **Never handle secret values.** No keys in the repository, logs or tool output. Write only names and places (`.dev.vars`, `wrangler secret`).
 - **Deploys, DNS and Access are changed by the owner on their Mac.** Agents write the steps (README, "Deploying").
 - **Keep the Access check.** `src/app.ts` skips it only under `import.meta.env.DEV`. An empty `ACCESS_AUD` refuses everything (fail closed).
-- **No memory implementation in this repo.** It lives in another repository; only swap `memory` in `src/memory/use-memory.ts`.
+- **No memory implementation in this repo.** Memory is plugged in from outside; only swap `memory` in `src/memory/use-memory.ts`.
 - **No outside MCP servers yet.** Connecting one is the owner's decision.
 - **Add a model by updating provider and catalog together.** Add to `PROVIDERS` and `CATALOGS` in `src/settings/models.ts`, and to the secrets table in the README.
 - Do not rename the Durable Object classes (`FlueJarvisAgent`, `JarvisSettings`) or rewrite the migrations in wrangler.jsonc; stored conversations and settings would be lost.
