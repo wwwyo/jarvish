@@ -9,8 +9,6 @@
 
 Jarvis is a personal AI for one owner. This repository is its first step: you write to it, and it answers in text and small UI pieces.
 
-- Concept and design notes: [wwwyo/jarvis](https://github.com/wwwyo/jarvis) (private)
-
 What it does today:
 
 - **Answers with UI 💬**: send a message and Jarvis replies with text plus UI pieces (choice buttons, a meter, a list). Pressing a button sends its label back as your reply.

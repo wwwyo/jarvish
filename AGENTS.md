@@ -1,6 +1,6 @@
 # jarvish
 
-The body of Jarvis, a personal AI for one owner. The concept and design notes live in [wwwyo/jarvis](https://github.com/wwwyo/jarvis) (private), the source of truth for Jarvis. How it works and where secrets go: [README.md](README.md).
+The body of Jarvis, a personal AI for one owner. How it works and where secrets go: [README.md](README.md).
 
 ## Story
 
@@ -56,6 +56,7 @@ pnpm test:e2e                    # needs OPENCODE_API_KEY, OPENCODE_E2E_MODEL an
 
 ## Rules
 
+- **Stand alone.** This repository reads on its own. Do not link to outside design notes or planning repositories; they may point here, never the other way.
 - **Never handle secret values.** No keys in the repository, logs or tool output. Write only names and places (`.dev.vars`, `wrangler secret`).
 - **Deploys, DNS and Access are changed by the owner on their Mac.** Agents write the steps (README, "Deploying").
 - **Keep the Access check.** `src/app.ts` skips it only under `import.meta.env.DEV`. An empty `ACCESS_AUD` refuses everything (fail closed).
