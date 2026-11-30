@@ -87,7 +87,7 @@ pnpm test:e2e    # ブラウザのテスト（tests/）。下を参照
    }'
    ```
 
-2. 返ってきた `aud` を [wrangler.jsonc](../wrangler.jsonc) の `vars.ACCESS_AUD` に書いて commit する。空のままだと Worker はすべてのリクエストを 403 で断る
+2. 返ってきた `aud` を [wrangler.jsonc](../wrangler.jsonc) の `vars.ACCESS_AUD` に書いて commit する。空のままだと Worker は `/agents/*` と `/mcp` へのリクエストをすべて 403 で断る（画面そのものは開く）
 3. `ANTHROPIC_API_KEY` を `wrangler secret put` で入れる
 4. `pnpm build && pnpm exec wrangler deploy` でデプロイする（custom domain の DNS は deploy が作る）
 

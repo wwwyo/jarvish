@@ -87,7 +87,7 @@ Nothing is deployed and no DNS exists yet. [wrangler.jsonc](wrangler.jsonc) only
    }'
    ```
 
-2. Put the returned `aud` into `vars.ACCESS_AUD` in [wrangler.jsonc](wrangler.jsonc) and commit it. While it is empty, the Worker refuses every request with 403.
+2. Put the returned `aud` into `vars.ACCESS_AUD` in [wrangler.jsonc](wrangler.jsonc) and commit it. While it is empty, the Worker refuses every request to `/agents/*` and `/mcp` with 403 (the UI itself still loads).
 3. Set `ANTHROPIC_API_KEY` with `wrangler secret put`.
 4. Deploy with `pnpm build && pnpm exec wrangler deploy` (the deploy creates the custom domain's DNS record).
 
