@@ -42,18 +42,32 @@ export async function connectAddedServers(
   options: AddedServersOptions,
 ): Promise<AddedServers> {
   const env = options.env ?? process.env;
-  const connectOptions = { timeout: options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS };
+  const timeout = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
+  const connectOptions = { timeout };
   // All at once, so one slow server does not hold up the others; tools keep the order the servers were added in.
   const results = await Promise.allSettled(
     entries.map(async (entry) => {
       const client = new Client({ name: 'jarvis-pi', version: '0.1.0' });
+      // One deadline for the whole connection: the SDK's request timeout does not cover the transport's start
+      // (an SSE server that never sends its endpoint would wait forever).
+      let timer: NodeJS.Timeout | undefined;
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`connecting took over ${timeout} ms`)), timeout);
+      });
       try {
-        await client.connect((options.transport ?? transportFor)(entry, env), connectOptions);
-        const listed = await client.listTools(undefined, connectOptions);
-        return { client, tools: listed.tools.map((tool) => asPiTool(entry.name, tool, client, options)) };
+        return await Promise.race([
+          (async () => {
+            await client.connect((options.transport ?? transportFor)(entry, env), connectOptions);
+            const listed = await client.listTools(undefined, connectOptions);
+            return { client, tools: listed.tools.map((tool) => asPiTool(entry.name, tool, client, options)) };
+          })(),
+          deadline,
+        ]);
       } catch (error) {
         await client.close().catch(() => undefined);
         throw error;
+      } finally {
+        clearTimeout(timer);
       }
     }),
   );

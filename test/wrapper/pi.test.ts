@@ -378,4 +378,38 @@ describe('Pi’s pieces', () => {
     s.store.saveTranscript('x', [{ role: 'user', content: 'b' }]);
     expect(s.store.loadTranscript('x')).toEqual([{ role: 'user', content: 'b' }]);
   });
+
+  it('gives up on a server whose transport never starts, and still connects the others', async () => {
+    let closed = false;
+    const stalled = {
+      start: () => new Promise<void>(() => {}), // an SSE server that never sends its endpoint
+      send: async () => {},
+      close: async () => {
+        closed = true;
+      },
+    };
+    const added = await connectAddedServers(
+      [
+        { name: 'slow', type: 'sse', url: 'https://slow.example/sse' },
+        { name: 'other', type: 'sse', url: 'https://slow.example/sse' },
+      ],
+      {
+        timeoutMs: 1000,
+        connectTimeoutMs: 50,
+        ask: async () => null,
+        transport: (entry) => {
+          if (entry.name === 'slow') return stalled;
+          const [client, side] = InMemoryTransport.createLinkedPair();
+          const server = new McpServer({ name: 'other', version: '0' });
+          server.registerTool('ping', { description: 'ping' }, () => ({ content: [{ type: 'text', text: 'pong' }] }));
+          void server.connect(side);
+          return client;
+        },
+      },
+    );
+    expect(added.failed).toEqual(['slow']);
+    expect(added.tools.map((tool) => tool.name)).toEqual(['mcp__other__ping']);
+    expect(closed).toBe(true);
+    await added.close();
+  });
 });
