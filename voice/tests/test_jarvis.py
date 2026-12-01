@@ -187,6 +187,31 @@ def test_a_late_abort_does_not_swallow_the_next_answer():
     assert ANSWER_FAILED not in spoken(down)
 
 
+def test_a_late_abort_is_caught_turns_later():
+    # The late abort skips a quick answer and stops the turn after it instead.
+    fake = FakeJarvis(["はい。"], hang=True, abort_delay=1.0, late_abort_hits=3)
+
+    async def body(url):
+        service = JarvisLLMService(base_url=url, conversation="voice")
+        service._jarvis = JarvisClient(url, "voice", abort_timeout=aiohttp.ClientTimeout(total=0.2))
+        down, _ = await run_test(
+            service,
+            frames_to_send=[
+                context_saying("話して"),
+                SleepFrame(sleep=0.3),
+                InterruptionFrame(),
+                context_saying("二つ目"),
+                context_saying("三つ目"),
+            ],
+        )
+        return down
+
+    down = asyncio.run(with_fake(fake, body))
+    assert fake.events == ["post", "post", "post", "abort", "post"]
+    assert [r["body"] for r in fake.received] == ["話して", "二つ目", "三つ目", "三つ目"]
+    assert ANSWER_FAILED not in spoken(down)
+
+
 def test_jarvis_service_says_when_jarvish_is_down():
     async def run():
         down, _ = await run_test(

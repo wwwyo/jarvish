@@ -118,7 +118,6 @@ class JarvisLLMService(_TurnLLMService):
     async def answer(self, text: str) -> AsyncIterator[str]:
         # An abort still on its way would stop this new answer instead of the old one.
         await self._finish_aborts()
-        stray_abort_possible, self._abort_unconfirmed = self._abort_unconfirmed, False
         logger.info(f"To Jarvis: {text!r}")
         for attempt in (1, 2):
             spoke = False
@@ -131,7 +130,10 @@ class JarvisLLMService(_TurnLLMService):
             except JarvisAnswerFailed as e:
                 # A late abort lands once, so asking again is safe. Only before any of
                 # the answer was spoken, so nothing is said twice.
-                if e.outcome == "aborted" and stray_abort_possible and not spoke and attempt == 1:
+                # The unconfirmed abort may land several turns later, so it stays
+                # suspected until it has stopped one.
+                if e.outcome == "aborted" and self._abort_unconfirmed and not spoke and attempt == 1:
+                    self._abort_unconfirmed = False
                     logger.warning("An unconfirmed abort stopped this answer; asking again")
                     continue
                 logger.error(str(e))
