@@ -25,7 +25,7 @@ from pipecat.processors.aggregators.llm_response_universal import (
 from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
 from pipecat.services.llm_service import LLMService
-from pipecat.services.stt_service import STTService
+from pipecat.services.stt_service import STTService, TranscriptionType
 from pipecat.services.tts_service import TTSService
 from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import BaseTransport, TransportParams
@@ -36,19 +36,35 @@ from jarvis_voice.aivis_tts import DEFAULT_URL, AivisSpeechTTSService, voice_spe
 from jarvis_voice.brains import EchoLLMService, JarvisLLMService
 from jarvis_voice.quiet import QuietGate
 from jarvis_voice.say_tts import MacSayTTSService, Say, say_rate
+from jarvis_voice.vocabulary import Vocabulary, hinted, spoken_transform, transcript_transform
 
 load_dotenv(override=True)
 
 
-def make_stt() -> STTService:
+JARVIS_URL = os.getenv("JARVIS_URL", "http://127.0.0.1:8790")
+
+
+def make_stt(vocabulary: Vocabulary) -> STTService:
     # Imported here: mlx-whisper only installs on Apple Silicon Macs.
+    import mlx_whisper
     from pipecat.services.whisper.stt import MLXModel, WhisperSTTServiceMLX
 
-    return WhisperSTTServiceMLX(
+    # Every transcription gets the vocabulary as Whisper's initial prompt.
+    mlx_whisper.transcribe = hinted(mlx_whisper.transcribe, vocabulary)
+
+    class VocabularyWhisper(WhisperSTTServiceMLX):
+        async def run_stt(self, audio: bytes):
+            await vocabulary.refresh()
+            async for frame in super().run_stt(audio):
+                yield frame
+
+    return VocabularyWhisper(
         settings=WhisperSTTServiceMLX.Settings(
             model=os.getenv("WHISPER_MODEL", MLXModel.LARGE_V3_TURBO.value),
             language=Language.JA,
-        )
+        ),
+        # The vocabulary's words are written in before anything else sees the transcript.
+        text_transforms=[(TranscriptionType.FINAL, transcript_transform(vocabulary))],
     )
 
 
@@ -58,20 +74,21 @@ def make_brain() -> LLMService:
         return EchoLLMService()
     if brain == "jarvis":
         return JarvisLLMService(
-            base_url=os.getenv("JARVIS_URL", "http://127.0.0.1:8790"),
+            base_url=JARVIS_URL,
             conversation=os.getenv("JARVIS_CONVERSATION", "main"),
         )
     raise ValueError(f"VOICE_BRAIN must be 'jarvis' or 'echo', not {brain!r}")
 
 
-def make_tts() -> TTSService:
+def make_tts(vocabulary: Vocabulary) -> TTSService:
     # Checked here so a speed out of range is refused with either engine.
     speed = voice_speed(os.getenv("VOICE_SPEED"))
     voice = os.getenv("SAY_VOICE") or None
     # say talks at about the same speed as AivisSpeech unless SAY_RATE says otherwise.
     rate = int(os.environ["SAY_RATE"]) if os.getenv("SAY_RATE") else say_rate(speed)
     # Markdown in Jarvis's answers would otherwise be read out as symbols.
-    transforms = [("*", strip_markdown)]
+    # The vocabulary's words with a kana reading are read by it.
+    transforms = [("*", strip_markdown), ("*", spoken_transform(vocabulary))]
     engine = os.getenv("TTS_ENGINE", "aivis")
     if engine == "aivis":
         return AivisSpeechTTSService(
@@ -87,10 +104,12 @@ def make_tts() -> TTSService:
 
 
 async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> None:
-    stt = make_stt()
+    vocabulary = Vocabulary(JARVIS_URL)
+    await vocabulary.refresh()
+    stt = make_stt(vocabulary)
     quiet = QuietGate()
     brain = make_brain()
-    tts = make_tts()
+    tts = make_tts(vocabulary)
 
     # Pipecat's context is only used to hand the newest user turn to the brain;
     # Jarvis keeps the conversation itself.

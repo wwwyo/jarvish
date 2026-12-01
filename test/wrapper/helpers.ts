@@ -65,6 +65,7 @@ export function setup(
     conversations,
     clientToken: CLIENT_TOKEN,
     port: PORT,
+    vocabulary: store,
     allowedOrigins: [`http://${HOST}`],
     hooks: options.hooks,
     control: options.control,

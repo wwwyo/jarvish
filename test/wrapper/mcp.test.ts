@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
+import { MAX_WORDS } from '../../wrapper/vocabulary.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 let current: Setup | null = null;
@@ -61,6 +62,9 @@ describe('the jarvis MCP server', () => {
       'visual_act',
       'visual_query',
       'visual_read',
+      'vocabulary_list',
+      'vocabulary_remove',
+      'vocabulary_set',
     ]);
     const showUi = tools.find((tool) => tool.name === 'show_ui');
     expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');
@@ -322,5 +326,51 @@ describe('the jarvis MCP server', () => {
     const harness = new FakeHarness();
     current = setup(harness);
     await expect(connect(current, 'client-token-for-tests')).rejects.toThrow();
+  });
+
+  it('keeps the words speech recognition should hear right, and hands them to the voice', async () => {
+    const { s, client } = await started();
+    expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe('単語帳は空です。');
+    expect(textOf(await client.callTool({ name: 'vocabulary_set', arguments: { word: '風土記' } }))).toBe(
+      '「風土記」を足しました。',
+    );
+    await client.callTool({ name: 'vocabulary_set', arguments: { word: 'Jarvis' } });
+    expect(
+      textOf(
+        await client.callTool({
+          name: 'vocabulary_set',
+          arguments: { word: ' 風土記 ', readings: ['ふどき', 'フドキ', '不動機', '不動機', '風土記'] },
+        }),
+      ),
+    ).toBe('「風土記」を直しました。');
+    expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe(
+      '風土記［ふどき、フドキ、不動機］\nJarvis',
+    );
+
+    const bad = await client.callTool({ name: 'vocabulary_set', arguments: { word: '二行\nの言葉' } });
+    expect(bad.isError).toBe(true);
+    const missing = await client.callTool({ name: 'vocabulary_remove', arguments: { word: 'ない' } });
+    expect(missing.isError).toBe(true);
+    expect(textOf(await client.callTool({ name: 'vocabulary_remove', arguments: { word: 'Jarvis' } }))).toBe(
+      '「Jarvis」を消しました。',
+    );
+
+    const response = await s.app.request('/vocabulary', { headers: clientHeaders() });
+    expect(await response.json()).toEqual({ words: [{ word: '風土記', readings: ['ふどき', 'フドキ', '不動機'] }] });
+    const refused = await s.app.request('/vocabulary', { headers: { host: HOST } });
+    expect(refused.status).toBe(401);
+  });
+
+  it('keeps the vocabulary to its limit', async () => {
+    const { s, client } = await started();
+    for (let i = 0; i < MAX_WORDS; i++) s.store.setWord(`w${i}`, []);
+    const full = await client.callTool({ name: 'vocabulary_set', arguments: { word: '新しい' } });
+    expect(full.isError).toBe(true);
+    // A word already there can still be changed.
+    const changed = await client.callTool({
+      name: 'vocabulary_set',
+      arguments: { word: 'w0', readings: ['だぶりゅー'] },
+    });
+    expect(changed.isError).toBeFalsy();
   });
 });

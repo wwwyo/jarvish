@@ -1,5 +1,6 @@
 // The wrapper's own MCP server, given to every harness: tools that tell the clients what to draw (show_ui),
-// the visuals on the panel (visual-tools.ts), and, when the wrapper runs them, the tools for the owner's Mac
+// the visuals on the panel (visual-tools.ts), the words speech recognition should hear right (vocabulary.ts),
+// and, when the wrapper runs them, the tools for the owner's Mac
 // (control/tools.ts). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -13,6 +14,7 @@ import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
 import { registerVisualTools } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
+import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 
 // The blocks' shape is written once, in valibot (src/ui/blocks.ts). The MCP SDK wants zod, so the JSON schema
 // derived from it is turned back into zod for the tool listing; the call itself is checked with valibot.
@@ -22,6 +24,7 @@ const showUiShape = (z.fromJSONSchema(toJsonSchema(showUiInputSchema) as never) 
 export interface McpDeps {
   conversations: Conversations;
   visuals: VisualBridge;
+  vocabulary: VocabularyStore;
   control?: ControlSetup;
 }
 
@@ -43,7 +46,7 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
   return transport.handleRequest(request);
 }
 
-function buildServer({ conversations, visuals, control }: McpDeps, conversationId: string): McpServer {
+function buildServer({ conversations, visuals, vocabulary, control }: McpDeps, conversationId: string): McpServer {
   const server = new McpServer({ name: 'jarvis', version: '0.2.0' });
 
   server.registerTool(
@@ -72,6 +75,8 @@ function buildServer({ conversations, visuals, control }: McpDeps, conversationI
     conversationId,
     policy: control?.policy ?? DEFAULT_POLICY,
   });
+
+  registerVocabularyTools(server, vocabulary);
 
   if (control) {
     registerControlTools(server, {
