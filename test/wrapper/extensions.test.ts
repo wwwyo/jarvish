@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkMcpServer, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
+import { checkMcpServer, ownersSkill, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
 import { fillVariables } from '../../wrapper/pi/added.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -115,6 +115,8 @@ describe('what the owner adds to Jarvis', () => {
       /環境変数名/,
     );
     expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }))).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api%5Fkey=abc' }))).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://me:secret@x.dev/mcp' }))).toMatch(/ユーザー名やパスワード/);
     expect(checkMcpServer(stdio(['--token=abc']))).toMatch(/--token/);
     expect(checkMcpServer(stdio(['--api-key', 'abc']))).toMatch(/--api-key/);
     expect(checkMcpServer(stdio(['--api-key', variable('JARVIS_CLIENT_TOKEN')]))).toMatch(/JARVIS_CLIENT_TOKEN/);
@@ -205,6 +207,9 @@ describe('what the owner adds to Jarvis', () => {
       const written = readFileSync(join(folder, 'weekly-report', 'SKILL.md'), 'utf8');
       expect(written).toBe('---\nname: weekly-report\ndescription: "週報を書くとき"\n---\n\n本文\n');
       expect(readFileSync(join(folder, 'mine', 'SKILL.md'), 'utf8')).toBe('own');
+      expect(ownersSkill(folder, 'mine')).toBe(true);
+      expect(ownersSkill(folder, 'weekly-report')).toBe(false);
+      expect(ownersSkill(folder, 'none')).toBe(false);
 
       syncSkills(folder, []);
       expect(existsSync(join(folder, 'weekly-report'))).toBe(false);

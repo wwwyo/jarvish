@@ -96,7 +96,7 @@ function decoded(value: string): string {
 /** The first key written as it is in a url's query or in a command's arguments, by its name. */
 function keyWrittenOut(entry: { url?: string; args?: string[] }): string | null {
   for (const [, key, value] of (entry.url ?? '').matchAll(/[?&]([^=&#]+)=([^&#]*)/g)) {
-    if (key && SECRET_NAME.test(key) && !onlyVariables(decoded(value ?? ''))) return key;
+    if (key && SECRET_NAME.test(decoded(key)) && !onlyVariables(decoded(value ?? ''))) return decoded(key);
   }
   const args = entry.args ?? [];
   for (const [index, arg] of args.entries()) {
@@ -155,6 +155,10 @@ export function checkMcpServer(input: unknown): McpServerEntry | string {
   }
   if (!entry.url) return `${entry.type} のサーバーには url が要ります。`;
   if (!/^https?:\/\//.test(entry.url)) return 'url は http か https で。';
+  const url = new URL(entry.url);
+  if (url.username || url.password) {
+    return `url にユーザー名やパスワードは書かず、headers に \${環境変数名} の形で書いてください（例: Authorization: Bearer \${SERVICE_TOKEN}）。`;
+  }
   if (entry.command || entry.args || entry.env) return `${entry.type} のサーバーには command・args・env は要りません。`;
   for (const [header, value] of Object.entries(entry.headers ?? {})) {
     if (SECRET_HEADER.test(header) && !onlyVariables(value)) {
@@ -226,6 +230,12 @@ export function syncSkills(folder: string, skills: readonly Skill[]): void {
   }
 }
 
+/** True when the skills folder holds the owner's own skill of that name, which the wrapper never overwrites. */
+export function ownersSkill(folder: string, name: string): boolean {
+  const dir = join(folder, name);
+  return existsSync(dir) && !existsSync(join(dir, OWNED));
+}
+
 /** Changes whenever what is kept changes, so a harness knows to start again. */
 export function fingerprint(extensions: Extensions): string {
   return JSON.stringify(extensions);
@@ -235,6 +245,8 @@ export interface ExtensionToolsDeps {
   store: ExtensionsStore;
   /** Asks the owner on the card; the option id they picked, or null. */
   ask(request: AskRequest): Promise<string | null>;
+  /** Jarvis's Claude Code skills folder, to refuse a name the owner's own skill already uses. */
+  skillsFolder?: string;
 }
 
 const ALLOW = 'allow';
@@ -244,7 +256,7 @@ const CONFIRM = [
 ];
 const APPLIED = '次に話しかけたときから使えます（Jarvis が起動し直し、会話はそのまま続きます）。';
 
-export function registerExtensionTools(server: McpServer, { store, ask }: ExtensionToolsDeps): void {
+export function registerExtensionTools(server: McpServer, { store, ask, skillsFolder }: ExtensionToolsDeps): void {
   const confirm = async (question: string, detail: string) =>
     (await ask({ kind: 'permission', question, options: CONFIRM, detail })) === ALLOW;
 
@@ -298,6 +310,11 @@ export function registerExtensionTools(server: McpServer, { store, ask }: Extens
       if (!(await confirm(`MCP サーバー「${entry.name}」を${verb}。いいですか？`, serverDetail(entry)))) {
         return failed('持ち主が許可しなかったので、保存していません。');
       }
+      // Another server may have been added while the card waited.
+      const now = store.extensions().mcpServers;
+      if (!now.some((server) => server.name === entry.name) && now.length >= MAX_SERVERS) {
+        return failed(`MCP サーバーは ${MAX_SERVERS} 個までです。`);
+      }
       store.setMcpServer(entry);
       return text(`MCP サーバー「${entry.name}」を保存しました。${APPLIED}`);
     },
@@ -339,6 +356,8 @@ export function registerExtensionTools(server: McpServer, { store, ask }: Extens
       if (!(await confirm('Claude Code のプラグインを足します。いいですか？', path))) {
         return failed('持ち主が許可しなかったので、保存していません。');
       }
+      const now = store.extensions().plugins;
+      if (!now.includes(path) && now.length >= MAX_PLUGINS) return failed(`プラグインは ${MAX_PLUGINS} 個までです。`);
       store.addPlugin(path);
       return text(`プラグイン ${path} を足しました。${APPLIED}`);
     },
@@ -379,6 +398,11 @@ export function registerExtensionTools(server: McpServer, { store, ask }: Extens
         );
       }
       const skill = parsed.output;
+      if (skillsFolder && ownersSkill(skillsFolder, skill.name)) {
+        return failed(
+          `「${skill.name}」という名前のスキルは持ち主が自分で置いたものがあり、書き換えられません。別の名前にしてください。`,
+        );
+      }
       const known = store.extensions().skills.some((entry) => entry.name === skill.name);
       if (!known && store.extensions().skills.length >= MAX_SKILLS)
         return failed(`スキルは ${MAX_SKILLS} 個までです。`);
@@ -387,6 +411,10 @@ export function registerExtensionTools(server: McpServer, { store, ask }: Extens
       const detail = `${skill.name}: ${skill.description}\n\n${skill.body}`;
       if (!(await confirm(`スキル「${skill.name}」を${verb}。いいですか？`, detail))) {
         return failed('持ち主が許可しなかったので、保存していません。');
+      }
+      const now = store.extensions().skills;
+      if (!now.some((entry) => entry.name === skill.name) && now.length >= MAX_SKILLS) {
+        return failed(`スキルは ${MAX_SKILLS} 個までです。`);
       }
       store.setSkill(skill);
       return text(`スキル「${skill.name}」を保存しました。${APPLIED}`);

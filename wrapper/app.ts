@@ -29,6 +29,8 @@ export interface AppOptions {
   vocabulary: VocabularyStore;
   /** The MCP servers, plugins and skills the owner adds, kept through MCP. */
   extensions: ExtensionsStore;
+  /** Jarvis's Claude Code skills folder, so a skill never takes the name of the owner's own. */
+  skillsFolder?: string;
   /** The tools for the owner's Mac, given to every conversation's MCP server. */
   control?: ControlSetup;
 }
@@ -72,6 +74,7 @@ export function createApp(options: AppOptions): Hono {
       visuals,
       vocabulary: options.vocabulary,
       extensions: options.extensions,
+      skillsFolder: options.skillsFolder,
       control: options.control,
     }),
   );

@@ -125,6 +125,12 @@ class PiSession implements HarnessSession {
 
   /** Builds the agent again, on the talk kept so far, so what the owner added is picked up. */
   async #rebuild(): Promise<void> {
+    // A stopped turn may still be finishing a call on the added servers; they are closed only once it is idle.
+    const agent = this.#agent;
+    if (agent && !(await within(agent.waitForIdle(), this.#options.stopTimeoutMs ?? 10_000))) {
+      this.#notice('failed', 'まだ前の作業を止めているところです。少し待ってから、もう一度話しかけてください。');
+      throw new Error('Pi is still stopping the last turn');
+    }
     this.#save();
     this.#agent = null;
     await this.#added?.close().catch(() => undefined);
@@ -150,10 +156,16 @@ class PiSession implements HarnessSession {
     }
     const extensions = options.extensions?.extensions() ?? { mcpServers: [], plugins: [], skills: [] };
     this.#extensionsSeen = fingerprint(extensions);
-    this.#added = await (options.connectAdded ?? connectAddedServers)(extensions.mcpServers, {
+    const added = await (options.connectAdded ?? connectAddedServers)(extensions.mcpServers, {
       timeoutMs: options.askTimeoutMs + 60_000,
       ask: (request) => this.#context.ask(request),
     });
+    // Closed while connecting: nothing would close these later (a stdio server is a process of its own).
+    if (this.#closed) {
+      await added.close().catch(() => undefined);
+      throw new Error('Pi session closed');
+    }
+    this.#added = added;
     if (this.#added.failed.length > 0) {
       this.#notice('failed', `MCP サーバー ${this.#added.failed.join('、')} につながりませんでした。`);
     }

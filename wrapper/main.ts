@@ -134,6 +134,8 @@ const app = createApp({
   port: config.port,
   vocabulary: store,
   extensions: store,
+  // Pi reads skills from the store, so only Claude Code's folder can hold the owner's own.
+  skillsFolder: claudeCode ? join(config.claudeConfigDir, 'skills') : undefined,
   allowedOrigins: config.allowedOrigins,
   hooks: claudeCode?.handleHook,
   control,

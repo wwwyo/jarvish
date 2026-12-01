@@ -27,6 +27,7 @@ export interface McpDeps {
   visuals: VisualBridge;
   vocabulary: VocabularyStore;
   extensions: ExtensionsStore;
+  skillsFolder?: string;
   control?: ControlSetup;
 }
 
@@ -49,7 +50,7 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
 }
 
 function buildServer(
-  { conversations, visuals, vocabulary, extensions, control }: McpDeps,
+  { conversations, visuals, vocabulary, extensions, skillsFolder, control }: McpDeps,
   conversationId: string,
 ): McpServer {
   const server = new McpServer({ name: 'jarvis', version: '0.2.0' });
@@ -85,6 +86,7 @@ function buildServer(
   registerExtensionTools(server, {
     store: extensions,
     ask: (request) => conversations.askFromTool(conversationId, request),
+    skillsFolder,
   });
 
   if (control) {

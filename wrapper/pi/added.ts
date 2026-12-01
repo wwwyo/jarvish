@@ -14,6 +14,9 @@ import type { AskRequest } from '../events.ts';
 import { type McpServerEntry, passesToServer, type Skill } from '../extensions.ts';
 import { toToolResult } from './tools.ts';
 
+/** A server that does not answer within this long is left out, so the first message is not held up. */
+const CONNECT_TIMEOUT_MS = 15_000;
+
 export interface AddedServers {
   tools: AgentTool[];
   /** The servers that could not be reached, by name. */
@@ -24,6 +27,8 @@ export interface AddedServers {
 export interface AddedServersOptions {
   /** How long one call may take. */
   timeoutMs: number;
+  /** How long connecting to a server and listing its tools may take. */
+  connectTimeoutMs?: number;
   /** Asks the owner on the card; the option id they picked, or null. */
   ask(request: AskRequest): Promise<string | null>;
   /** Where ${NAME}s are read from (the wrapper's environment). */
@@ -37,22 +42,35 @@ export async function connectAddedServers(
   options: AddedServersOptions,
 ): Promise<AddedServers> {
   const env = options.env ?? process.env;
+  const connectOptions = { timeout: options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS };
+  // All at once, so one slow server does not hold up the others; tools keep the order the servers were added in.
+  const results = await Promise.allSettled(
+    entries.map(async (entry) => {
+      const client = new Client({ name: 'jarvis-pi', version: '0.1.0' });
+      try {
+        await client.connect((options.transport ?? transportFor)(entry, env), connectOptions);
+        const listed = await client.listTools(undefined, connectOptions);
+        return { client, tools: listed.tools.map((tool) => asPiTool(entry.name, tool, client, options)) };
+      } catch (error) {
+        await client.close().catch(() => undefined);
+        throw error;
+      }
+    }),
+  );
   const clients: Client[] = [];
   const tools: AgentTool[] = [];
   const failed: string[] = [];
-  for (const entry of entries) {
-    const client = new Client({ name: 'jarvis-pi', version: '0.1.0' });
-    try {
-      await client.connect((options.transport ?? transportFor)(entry, env));
-      const listed = await client.listTools();
-      clients.push(client);
-      for (const tool of listed.tools) tools.push(asPiTool(entry.name, tool, client, options));
-    } catch (error) {
-      console.error(`[jarvis] could not connect the MCP server ${entry.name}:`, error);
+  results.forEach((result, index) => {
+    const entry = entries[index];
+    if (!entry) return;
+    if (result.status === 'fulfilled') {
+      clients.push(result.value.client);
+      tools.push(...result.value.tools);
+    } else {
+      console.error(`[jarvis] could not connect the MCP server ${entry.name}:`, result.reason);
       failed.push(entry.name);
-      await client.close().catch(() => undefined);
     }
-  }
+  });
   return {
     tools,
     failed,
