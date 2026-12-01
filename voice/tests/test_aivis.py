@@ -7,7 +7,7 @@ from aiohttp.test_utils import TestServer, unused_port
 from pipecat.frames.frames import ErrorFrame, TTSAudioRawFrame, TTSSpeakFrame
 from pipecat.tests.utils import run_test
 
-from jarvis_voice.aivis_tts import AivisError, AivisSpeechTTSService, Style, pick_style
+from jarvis_voice.aivis_tts import AivisError, AivisSpeechTTSService, Style, pick_style, voice_speed
 from jarvis_voice.say_tts import Say, say_rate
 
 from .fake_aivis import FakeAivis
@@ -110,6 +110,20 @@ def test_say_reads_the_sentence_when_the_voice_is_not_installed(tmp_path):
     assert heard.read_text() == "こんにちは。"
 
 
+@pytest.mark.parametrize("path", ["/speakers", "/audio_query"])
+def test_say_reads_the_sentence_when_something_else_answers_on_the_port(tmp_path, path):
+    fake = FakeAivis(html_on=path)
+    say, heard = fake_say(tmp_path)
+
+    async def body(url):
+        return await speak(AivisSpeechTTSService(base_url=url, fallback=say), "こんにちは。")
+
+    down = asyncio.run(with_fake(fake, body))
+    assert audio_of(down)
+    assert fake.spoken == []
+    assert heard.read_text() == "こんにちは。"
+
+
 def test_an_error_is_reported_when_neither_voice_works(tmp_path):
     say, _ = fake_say(tmp_path, fail=True)
     service = AivisSpeechTTSService(base_url=f"http://127.0.0.1:{unused_port()}", fallback=say)
@@ -122,6 +136,17 @@ def test_an_error_is_reported_when_neither_voice_works(tmp_path):
 def test_a_speed_outside_aivisspeechs_range_is_refused():
     with pytest.raises(ValueError, match="between 0.5 and 2.0"):
         AivisSpeechTTSService(speed=3)
+
+
+@pytest.mark.parametrize(("value", "expected"), [(None, 1.2), ("", 1.2), ("0.5", 0.5), ("2.0", 2.0), ("1", 1.0)])
+def test_voice_speed_reads_the_setting(value, expected):
+    assert voice_speed(value) == expected
+
+
+@pytest.mark.parametrize("value", ["0.4", "3"])
+def test_voice_speed_refuses_a_speed_out_of_range(value):
+    with pytest.raises(ValueError, match="between 0.5 and 2.0"):
+        voice_speed(value)
 
 
 def test_say_follows_the_same_speed():

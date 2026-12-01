@@ -33,6 +33,15 @@ DEFAULT_URL = "http://127.0.0.1:10101"
 TIMEOUT = aiohttp.ClientTimeout(total=60, sock_connect=2)
 # AivisSpeech's own range for speedScale.
 MIN_SPEED, MAX_SPEED = 0.5, 2.0
+DEFAULT_SPEED = 1.2
+
+
+def voice_speed(value: str | None) -> float:
+    """``VOICE_SPEED`` as a number, for either engine. Empty means 1.2."""
+    speed = float(value) if value and value.strip() else DEFAULT_SPEED
+    if not MIN_SPEED <= speed <= MAX_SPEED:
+        raise ValueError(f"VOICE_SPEED must be between {MIN_SPEED} and {MAX_SPEED}, not {speed}")
+    return speed
 
 
 class AivisError(Exception):
@@ -80,15 +89,29 @@ class AivisSpeech:
             raise AivisError(f"{path} answered {response.status}: {body.decode(errors='replace')[:200]}")
         return body
 
+    async def _json(self, method: str, path: str, **kwargs):
+        body = await self._request(method, path, **kwargs)
+        try:
+            return json.loads(body)
+        except ValueError as error:
+            raise AivisError(f"{path} did not answer with JSON: {body.decode(errors='replace')[:200]}") from error
+
     async def styles(self) -> list[Style]:
         """Every installed voice style, in the engine's order."""
-        speakers = json.loads(await self._request("GET", "/speakers"))
-        return [
-            Style(speaker["name"], style["name"], style["id"]) for speaker in speakers for style in speaker["styles"]
-        ]
+        speakers = await self._json("GET", "/speakers")
+        try:
+            return [
+                Style(str(speaker["name"]), str(style["name"]), int(style["id"]))
+                for speaker in speakers
+                for style in speaker["styles"]
+            ]
+        except (KeyError, TypeError, ValueError) as error:
+            raise AivisError(f"/speakers answered an unexpected shape: {error!r}") from error
 
     async def wav(self, text: str, style_id: int, speed: float = 1.0) -> bytes:
-        query = json.loads(await self._request("POST", "/audio_query", params={"text": text, "speaker": style_id}))
+        query = await self._json("POST", "/audio_query", params={"text": text, "speaker": style_id})
+        if not isinstance(query, dict):
+            raise AivisError("/audio_query did not answer with a query object")
         # Only the speed is changed: AivisSpeech warns that other edits to the query can sound wrong.
         query["speedScale"] = speed
         return await self._request("POST", "/synthesis", params={"speaker": style_id}, json=query)
