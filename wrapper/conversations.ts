@@ -99,7 +99,7 @@ export class Conversations {
           await live.session.send(turnId, text);
           taken = true;
           // The harness may have had to start a new session of its own (a resume that failed).
-          this.#store.setHarnessSession(conversationId, live.session.resumeId);
+          this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
         } catch (error) {
           this.#failTurn(conversationId, live, turnId, error);
         }
@@ -244,7 +244,7 @@ export class Conversations {
       });
       throw error;
     }
-    this.#store.setHarnessSession(conversationId, live.session.resumeId);
+    this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
     return live;
   }
 

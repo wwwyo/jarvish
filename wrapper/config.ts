@@ -27,7 +27,15 @@ export interface WrapperConfig {
    * in a tab of Jarvis's own; or `separate`, a Chrome with an empty profile that Jarvis starts and closes.
    */
   browser: 'own' | 'separate';
+  /** Which harness thinks (JARVIS_HARNESS): Claude Code on the owner's subscription, or Pi on a model's API key. */
+  harness: 'claude-code' | 'pi';
+  /** Pi's model as `provider/model-id` (JARVIS_PI_MODEL), for example `anthropic/claude-sonnet-4-6`. */
+  piModel: { provider: string; id: string } | undefined;
+  /** Pi's thinking level (JARVIS_PI_THINKING). */
+  piThinking: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined;
 }
+
+const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig {
   const port = Number(env.JARVIS_PORT ?? 8790);
@@ -46,6 +54,18 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
   const browser = env.JARVIS_BROWSER ?? 'own';
   if (browser !== 'own' && browser !== 'separate') {
     throw new Error(`JARVIS_BROWSER must be own or separate: ${browser}`);
+  }
+  const harness = env.JARVIS_HARNESS ?? 'claude-code';
+  if (harness !== 'claude-code' && harness !== 'pi') {
+    throw new Error(`JARVIS_HARNESS must be claude-code or pi: ${harness}`);
+  }
+  const piModel = readPiModel(env.JARVIS_PI_MODEL);
+  if (harness === 'pi' && !piModel) {
+    throw new Error('JARVIS_PI_MODEL must name the model as provider/model-id when JARVIS_HARNESS is pi');
+  }
+  const thinking = env.JARVIS_PI_THINKING || undefined;
+  if (thinking !== undefined && !(THINKING as readonly string[]).includes(thinking)) {
+    throw new Error(`JARVIS_PI_THINKING must be one of ${THINKING.join(', ')}: ${thinking}`);
   }
   return {
     port,
@@ -66,7 +86,19 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     ],
     clientTokenPath: join(dataDir, 'client-token'),
     browser,
+    harness,
+    piModel,
+    piThinking: thinking as WrapperConfig['piThinking'],
   };
+}
+
+function readPiModel(value: string | undefined): WrapperConfig['piModel'] {
+  if (!value) return undefined;
+  const slash = value.indexOf('/');
+  if (slash <= 0 || slash === value.length - 1) {
+    throw new Error(`JARVIS_PI_MODEL must be provider/model-id: ${value}`);
+  }
+  return { provider: value.slice(0, slash), id: value.slice(slash + 1) };
 }
 
 /** The token clients send. Made on first start and kept with owner-only permissions. */

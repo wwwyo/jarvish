@@ -1,4 +1,4 @@
-// Starts Jarvis on the owner's Mac: the conversation API on 127.0.0.1, with Claude Code as the harness.
+// Starts Jarvis on the owner's Mac: the conversation API on 127.0.0.1, with Claude Code (or Pi) as the harness.
 //   pnpm wrapper
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
+import type { Harness } from './harness.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
 import { Store } from './store.ts';
@@ -20,19 +21,51 @@ ensureDir(config.dataDir);
 const clientToken = ensureClientToken(config.clientTokenPath);
 const base = `http://127.0.0.1:${config.port}`;
 
-const harness = new ClaudeCodeHarness({
-  claudeBin: config.claudeBin,
-  configDir: config.claudeConfigDir,
-  dataDir: config.dataDir,
-  workDir: config.workDir,
-  hookUrl: `${base}/hooks`,
-  instructions: BASE_INSTRUCTIONS,
-  model: config.claudeModel,
-  pluginDirs: config.pluginDirs,
-  askTimeoutMs: config.askTimeoutMs,
-  permissionMode: config.claudePermissionMode,
-});
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'));
+const claudeCode =
+  config.harness === 'claude-code'
+    ? new ClaudeCodeHarness({
+        claudeBin: config.claudeBin,
+        configDir: config.claudeConfigDir,
+        dataDir: config.dataDir,
+        workDir: config.workDir,
+        hookUrl: `${base}/hooks`,
+        instructions: BASE_INSTRUCTIONS,
+        model: config.claudeModel,
+        pluginDirs: config.pluginDirs,
+        askTimeoutMs: config.askTimeoutMs,
+        permissionMode: config.claudePermissionMode,
+      })
+    : null;
+const harness: Harness = claudeCode ?? (await startPi());
+
+/** Pi and its model catalog are loaded only when Pi is the harness. */
+async function startPi(): Promise<Harness> {
+  const piModel = config.piModel;
+  if (!piModel) throw new Error('JARVIS_PI_MODEL is not set');
+  const [{ builtinModels }, { PiHarness }] = await Promise.all([
+    import('@earendil-works/pi-ai/providers/all'),
+    import('./pi/harness.ts'),
+  ]);
+  const models = builtinModels();
+  const model = models.getModel(piModel.provider, piModel.id);
+  if (!model) throw new Error(`JARVIS_PI_MODEL names a model Pi does not know: ${piModel.provider}/${piModel.id}`);
+  // Only where the key comes from is printed (the variable's name), never the key.
+  const auth = await models.getAuth(model).catch(() => undefined);
+  console.log(
+    auth
+      ? `Pi answers with ${piModel.provider}/${piModel.id} (key from ${auth.source})`
+      : `Pi answers with ${piModel.provider}/${piModel.id}, but no key for ${piModel.provider} was found`,
+  );
+  return new PiHarness({
+    models,
+    model,
+    thinkingLevel: config.piThinking,
+    instructions: BASE_INSTRUCTIONS,
+    transcripts: store,
+    askTimeoutMs: config.askTimeoutMs,
+  });
+}
 const conversations = new Conversations({
   store,
   harness,
@@ -93,7 +126,7 @@ const app = createApp({
   clientToken,
   port: config.port,
   allowedOrigins: config.allowedOrigins,
-  hooks: harness.handleHook,
+  hooks: claudeCode?.handleHook,
   control,
 });
 
@@ -101,7 +134,9 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
   console.log(`Jarvis is listening on ${base}`);
   console.log(`Clients read their token from ${config.clientTokenPath}`);
   console.log(config.typesafeApiKey ? 'Unclear answers are read with Jev' : 'Jev is off (no TYPESAFE_API_KEY)');
-  console.log(`Claude Code works in ${config.workDir} with its own settings in ${config.claudeConfigDir}`);
+  if (claudeCode) {
+    console.log(`Claude Code works in ${config.workDir} with its own settings in ${config.claudeConfigDir}`);
+  }
 });
 
 async function shutdown(): Promise<void> {

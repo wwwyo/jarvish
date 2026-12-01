@@ -428,13 +428,20 @@ function mcpConfig(mcp: { url: string; token: string }): unknown {
   };
 }
 
-/** Variables that would make Claude Code use something other than the subscription signed in here. */
+/**
+ * Variables that would make Claude Code use something other than the subscription signed in here. Any other
+ * provider's key (`*_API_KEY`, set for Pi or Jev) is left out too: Claude Code needs none of them.
+ */
 const LEAVE_OUT = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDECODE']);
+
+function leftOut(key: string): boolean {
+  return LEAVE_OUT.has(key) || key.startsWith('JARVIS_') || key.endsWith('_API_KEY');
+}
 
 function claudeEnv(options: ClaudeCodeOptions, hookToken: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && !LEAVE_OUT.has(key) && !key.startsWith('JARVIS_')) env[key] = value;
+    if (value !== undefined && !leftOut(key)) env[key] = value;
   }
   return {
     ...env,

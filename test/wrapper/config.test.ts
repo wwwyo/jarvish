@@ -9,4 +9,19 @@ describe('the wrapper config', () => {
       /JARVIS_BROWSER/,
     );
   });
+
+  it('thinks with Claude Code unless Pi and its model are chosen', () => {
+    const dir = { JARVIS_DATA_DIR: '/tmp/jarvis-test' };
+    expect(readConfig(dir).harness).toBe('claude-code');
+    expect(
+      readConfig({ ...dir, JARVIS_HARNESS: 'pi', JARVIS_PI_MODEL: 'openrouter/anthropic/claude-sonnet-4.6' }),
+    ).toMatchObject({
+      harness: 'pi',
+      piModel: { provider: 'openrouter', id: 'anthropic/claude-sonnet-4.6' },
+    });
+    expect(() => readConfig({ ...dir, JARVIS_HARNESS: 'pi' })).toThrow(/JARVIS_PI_MODEL/);
+    expect(() => readConfig({ ...dir, JARVIS_HARNESS: 'pi', JARVIS_PI_MODEL: 'sonnet' })).toThrow(/provider\/model-id/);
+    expect(() => readConfig({ ...dir, JARVIS_HARNESS: 'codex' })).toThrow(/JARVIS_HARNESS/);
+    expect(() => readConfig({ ...dir, JARVIS_PI_THINKING: 'huge' })).toThrow(/JARVIS_PI_THINKING/);
+  });
 });

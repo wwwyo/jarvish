@@ -1,5 +1,6 @@
 // Everything the wrapper keeps lives in one SQLite file in its data folder: conversations, the events
-// clients replay from an offset, and the idempotency keys of messages already taken.
+// clients replay from an offset, the idempotency keys of messages already taken, and the messages of harnesses
+// that run inside the wrapper (Pi), so a restart picks their talk up again.
 import { DatabaseSync } from 'node:sqlite';
 import type { JarvisEvent, StoredEvent } from './events.ts';
 
@@ -36,6 +37,11 @@ export class Store {
         key TEXT NOT NULL,
         PRIMARY KEY (conversation_id, key)
       );
+      CREATE TABLE IF NOT EXISTS transcripts (
+        id TEXT PRIMARY KEY,
+        data TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
   }
 
@@ -54,8 +60,27 @@ export class Store {
     return this.conversation(id) as ConversationRow;
   }
 
-  setHarnessSession(id: string, harnessSession: string): void {
-    this.#db.prepare('UPDATE conversations SET harness_session = ? WHERE id = ?').run(harnessSession, id);
+  /** The harness now running the conversation and its own id for it (a harness switched since is recorded too). */
+  setHarnessSession(id: string, harness: string, harnessSession: string): void {
+    this.#db
+      .prepare('UPDATE conversations SET harness = ?, harness_session = ? WHERE id = ?')
+      .run(harness, harnessSession, id);
+  }
+
+  /** A harness's kept messages for one of its sessions, or null when none were kept. */
+  loadTranscript(id: string): unknown[] | null {
+    const row = this.#db.prepare('SELECT data FROM transcripts WHERE id = ?').get(id) as { data: string } | undefined;
+    if (!row) return null;
+    const messages = JSON.parse(row.data) as unknown;
+    return Array.isArray(messages) ? messages : null;
+  }
+
+  saveTranscript(id: string, messages: unknown[]): void {
+    this.#db
+      .prepare(
+        'INSERT INTO transcripts (id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+      )
+      .run(id, JSON.stringify(messages), new Date().toISOString());
   }
 
   /** Records a message's idempotency key. False when the key was already taken. */
