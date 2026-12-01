@@ -32,8 +32,10 @@ export interface ControlDeps extends ControlSetup {
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
 const MAX_RESULT = 40_000;
-/** The command shown on the card is cut to this length, and says so. */
-const MAX_DETAIL = 1_000;
+/** A step whose command is longer than this is not asked about: the card could not show all of it. */
+export const MAX_DETAIL = 1_000;
+export const TOO_LONG_TO_ASK =
+  'この操作は長すぎて、確認カードに全部を見せられません。持ち主が中身を確かめられるよう、短くするか何回かに分けてください。';
 const OWN_CHROME_HINT =
   '持ち主の Chrome につながりませんでした。Chrome で chrome://inspect/#remote-debugging を開いてリモートデバッグをオンにし、つないだときに出る確認で「許可」を押してもらってください（Chrome 144 以降）。';
 const WEBMCP_HINT =
@@ -310,17 +312,34 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
   );
 }
 
+/**
+ * Once granted, accessibility stays granted until the wrapper restarts, and the guide is offered once a run.
+ * Kept per desktop CLI, which the wrapper makes once a run.
+ */
+interface RunState {
+  accessible: boolean;
+  guideOffered: boolean;
+}
+const RUNS = new WeakMap<Cli, RunState>();
+
 /** agent-desktop's qualified refs: @<snapshot id>:e<n>. */
 const REF = /^@[A-Za-z0-9]{1,32}:e\d{1,6}$/;
 
 class Control {
   readonly #deps: ControlDeps;
-  /** Once granted, accessibility stays granted until the wrapper restarts; the guide is offered once a run. */
-  #accessible = false;
-  #guideOffered = false;
 
   constructor(deps: ControlDeps) {
     this.#deps = deps;
+  }
+
+  /** A new Control is made for every MCP request; what it learns about accessibility lasts the run. */
+  get #run(): RunState {
+    let state = RUNS.get(this.#deps.desktop);
+    if (!state) {
+      state = { accessible: false, guideOffered: false };
+      RUNS.set(this.#deps.desktop, state);
+    }
+    return state;
   }
 
   /**
@@ -331,6 +350,8 @@ class Control {
     const decision = this.#deps.policy[kind];
     if (decision === 'deny') return '持ち主の設定で、この種類の操作は禁止されています。';
     if (decision === 'allow') return null;
+    // The card must show all of what will run; a step too long to show is not asked about blind.
+    if (detail && detail.length > MAX_DETAIL) return TOO_LONG_TO_ASK;
     const choice = await this.#deps.ask({
       kind: 'permission',
       question: `${sentence ?? 'Mac を操作します。'}いいですか？`,
@@ -352,8 +373,8 @@ class Control {
     const refusal = await this.gate(kind, sentence, commandLine('agent-browser', args));
     if (refusal) return failure(refusal);
     const result = await this.#deps.browser(args);
-    // Whatever a page says, from a read or a tool's result, is page data.
-    const answer = this.answer(result, kind === 'look' || kind === 'operate');
+    // Whatever a page says (a read, a tool's result, even the title an open returns) is page data.
+    const answer = this.answer(result, true);
     if (result.ok) return answer;
     const hints = [
       ...(this.#deps.browserMode === 'own' && notConnected(result.message) ? [OWN_CHROME_HINT] : []),
@@ -507,18 +528,18 @@ class Control {
 
   /** Null when agent-desktop may read the screen, else what the agent is told. Offers the guide once. */
   async #accessibility(): Promise<string | null> {
-    if (this.#accessible) return null;
+    if (this.#run.accessible) return null;
     const checked = await this.#deps.desktop(['permissions']);
     const state = checked.ok ? stateOf(checked.data, 'accessibility') : null;
     if (state === 'granted') {
-      this.#accessible = true;
+      this.#run.accessible = true;
       return null;
     }
     const told =
       'Mac を操作するにはアクセシビリティの許可が要ります。システム設定 > プライバシーとセキュリティ > アクセシビリティで Jarvis をオンにしてください。';
     await this.#deps.notice('permission', told);
-    if (!this.#guideOffered) {
-      this.#guideOffered = true;
+    if (!this.#run.guideOffered) {
+      this.#run.guideOffered = true;
       const choice = await this.#deps.ask({
         kind: 'question',
         question: 'アクセシビリティの設定画面を開きますか？',
@@ -562,19 +583,21 @@ export function isLocalUrl(url: string): boolean {
   }
 }
 
-/** The command as the card shows it: each argument quoted when it needs to be, cut at MAX_DETAIL. */
+/** The command as the card shows it, each argument quoted when it needs to be. */
 export function commandLine(program: string, args: readonly string[]): string {
-  const line = [program, ...args.map(quoteArg)].join(' ');
-  return line.length > MAX_DETAIL ? `${line.slice(0, MAX_DETAIL)}…（長いので切りました）` : line;
+  return [program, ...args.map(quoteArg)].join(' ');
 }
 
 function quoteArg(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
-/** agent-browser's failures when it could not reach a Chrome to attach to. */
+/** agent-browser's failures when it could not attach to a Chrome; a page that would not load (net::ERR_…) is not one. */
 function notConnected(message: string): boolean {
-  return /connect|ECONNREFUSED|DevToolsActivePort|remote debugging|no (running )?(chrome|browser)/i.test(message);
+  if (/net::ERR_/.test(message)) return false;
+  return /connect to (chrome|the browser)|DevToolsActivePort|remote debugging|no (running )?(chrome|browser)|ECONNREFUSED 127\.0\.0\.1:92(22|29)/i.test(
+    message,
+  );
 }
 
 export function isWebUrl(url: string): boolean {

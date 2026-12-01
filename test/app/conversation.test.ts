@@ -61,6 +61,21 @@ describe('what the panel shows', () => {
     expect(after?.kind === 'assistant' && after.parts).toEqual([{ type: 'text', text: 'どうぞ' }]);
   });
 
+  it('keeps each visual stored before visuals had ids', () => {
+    const legacy = (html: string) =>
+      at({ type: 'visual', turnId: 't9', title: '古い図', html } as unknown as JarvisEvent);
+    const shown = play([
+      at({ type: 'turn-start', turnId: 't9', text: '前の会話' }),
+      legacy('<p>1</p>'),
+      legacy('<p>2</p>'),
+    ]);
+    const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't9');
+    expect(answer?.kind === 'assistant' && answer.parts.map((part) => part.type === 'visual' && part.html)).toEqual([
+      '<p>1</p>',
+      '<p>2</p>',
+    ]);
+  });
+
   it('keeps open questions until they close, with the last words that did not answer', () => {
     const asked = play([
       at({

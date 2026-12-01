@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -70,4 +70,42 @@ describe('nodeCli', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('stops the launcher and the child it started when a step takes too long', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jarvis-cli-'));
+    const script = join(dir, 'hang.mjs');
+    const pidFile = join(dir, 'child.pid');
+    // Like the pinned launchers: a child that is not told when the launcher is stopped.
+    writeFileSync(
+      script,
+      `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
+const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+setTimeout(() => {}, 60000);`,
+    );
+    try {
+      const run = nodeCli(script, {}, { timeoutMs: 500 });
+      const result = await run([]);
+      expect(result.ok).toBe(false);
+      const pid = Number(readFileSync(pidFile, 'utf8'));
+      await new Promise((done) => setTimeout(done, 100));
+      expect(stopped(pid)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
+
+/** Gone, or a zombie waiting for a parent that does not reap (as PID 1 in some containers). */
+function stopped(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return true;
+  }
+  try {
+    return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]?.startsWith('Z') ?? false;
+  } catch {
+    return false;
+  }
+}

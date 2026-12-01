@@ -6,7 +6,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { ClaudeCodeHarness } from './claude-code/harness.ts';
 import { ensureClientToken, ensureDir, readConfig } from './config.ts';
-import { nodeCli, packageScript, resetStateDir } from './control/cli.ts';
+import { type Cli, nodeCli, packageScript, resetStateDir } from './control/cli.ts';
 import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
@@ -51,11 +51,21 @@ const browserFlags =
   config.browser === 'own'
     ? ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m']
     : ['--session', 'jarvis', '--json'];
+// Browser steps still running when the wrapper stops are waited for (briefly) before the browser is let go, so a
+// late step cannot leave a tab or a session behind.
+const browserSteps = new Set<Promise<unknown>>();
+const browserCli = nodeCli(browserScript, browserEnv, { flags: browserFlags });
+const browser: Cli = (args) => {
+  const step = browserCli(args);
+  browserSteps.add(step);
+  void step.finally(() => browserSteps.delete(step));
+  return step;
+};
 const control: ControlSetup = {
   desktop: nodeCli(packageScript('agent-desktop', 'bin/agent-desktop'), {
     AGENT_DESKTOP_HOME: join(controlDir, 'desktop'),
   }),
-  browser: nodeCli(browserScript, browserEnv, { flags: browserFlags }),
+  browser,
   browserMode: config.browser,
   openUrl: macOpen,
   policy: readPolicy(join(config.dataDir, 'control-policy.json')),
@@ -96,6 +106,7 @@ async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   server.close();
+  await Promise.race([Promise.allSettled([...browserSteps]), new Promise((done) => setTimeout(done, 5_000))]);
   await letGoOfBrowser();
   await conversations.close();
   resetStateDir(controlDir);

@@ -50,8 +50,8 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return { ...next, items: addPart(state.items, event.turnId, { type: 'ui', blocks: event.blocks }, event.seq) };
     case 'visual': {
       const part: Part = { type: 'visual', visualId: event.visualId, title: event.title, html: event.html };
-      // A redrawn visual stays where it was shown first.
-      const redrawn = mapVisual(state.items, event.visualId, () => part);
+      // A redrawn visual stays where it was shown first. Visuals stored before they had ids are each new.
+      const redrawn = event.visualId ? mapVisual(state.items, event.visualId, () => part) : null;
       return { ...next, items: redrawn ?? addPart(state.items, event.turnId, part, event.seq) };
     }
     case 'visual-closed':

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { SHOW_VISUAL_TOOL, showVisualInputSchema } from '../src/ui/blocks.ts';
 import { ALLOW, PERMISSION_OPTIONS } from './answers.ts';
 import type { Policy } from './control/policy.ts';
+import { MAX_DETAIL, TOO_LONG_TO_ASK } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
 import type { VisualBridge } from './visuals.ts';
 
@@ -106,7 +107,8 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       if (refusal) return refusal;
       const answer = await visuals.call(conversationId, id, 'snapshot', {});
       if (!answer.ok) return failure(answer.message);
-      return data({ components: answer.result, changes: visuals.take(conversationId, id) });
+      // The owner's changes first: if a large visual's components are cut, the changes Jarvis was handed are not.
+      return data({ changes: visuals.take(conversationId, id), components: answer.result });
     },
   );
 
@@ -158,7 +160,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
         deps,
         id,
         `図「${conversations.visualTitle(conversationId, id) ?? id}」の部品を動かします。`,
-        clip(JSON.stringify(steps, null, 1)),
+        JSON.stringify(steps, null, 1),
       );
       if (refusal) return refusal;
       const answer = await visuals.call(conversationId, id, 'act', { steps });
@@ -187,6 +189,7 @@ async function gate(
   const decision = policy.panel;
   if (decision === 'deny') return failure('持ち主の設定で、図の操作は止められています。');
   if (decision === 'allow' || sentence === null) return null;
+  if (detail && detail.length > MAX_DETAIL) return failure(TOO_LONG_TO_ASK);
   const choice = await conversations.askFromTool(conversationId, {
     kind: 'permission',
     question: `${sentence}いいですか？`,
@@ -207,11 +210,6 @@ function data(value: unknown): ToolResult {
   const json = JSON.stringify(value ?? null);
   const clipped = json.length > MAX_RESULT ? `${json.slice(0, MAX_RESULT)}…（長いので切りました）` : json;
   return text(READ_NOTE + clipped);
-}
-
-/** The steps as the card shows them, cut where they would crowd it. */
-function clip(value: string): string {
-  return value.length > 1_000 ? `${value.slice(0, 1_000)}…（長いので切りました）` : value;
 }
 
 function text(message: string): ToolResult {

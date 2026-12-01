@@ -1,7 +1,7 @@
 // Runs the pinned desktop and browser CLIs (agent-desktop, agent-browser) and reads the one JSON answer each
 // prints. They run with Node from the wrapper's own node_modules, never through a shell, and keep their state
 // in a folder of Jarvis's that is emptied when the wrapper starts and stops.
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -24,13 +24,50 @@ export function nodeCli(
   const timeoutMs = options.timeoutMs ?? 60_000;
   return (args) =>
     new Promise((resolve) => {
-      execFile(
-        process.execPath,
-        [script, ...(options.flags ?? []), ...args],
-        { env: { ...process.env, ...env }, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
-        (error, stdout, stderr) => resolve(readAnswer(String(stdout), error, String(stderr))),
-      );
+      // Its own process group: the launcher starts a native child and does not pass signals on, so a timeout
+      // stops the whole group. The owner's Chrome is never in it (agent-browser only attaches to it).
+      const child = spawn(process.execPath, [script, ...(options.flags ?? []), ...args], {
+        env: { ...process.env, ...env },
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      let timedOut = false;
+      child.stdout.on('data', (chunk: Buffer) => {
+        if (stdout.length < MAX_OUTPUT) stdout += chunk;
+      });
+      child.stderr.on('data', (chunk: Buffer) => {
+        if (stderr.length < MAX_OUTPUT) stderr += chunk;
+      });
+      const timer = setTimeout(() => {
+        timedOut = true;
+        stopGroup(child.pid);
+      }, timeoutMs);
+      child.on('error', (error) => {
+        clearTimeout(timer);
+        resolve(readAnswer('', error, stderr));
+      });
+      child.on('close', (code, signal) => {
+        clearTimeout(timer);
+        const failed =
+          timedOut || code !== 0
+            ? new Error(timedOut ? `timed out after ${timeoutMs} ms` : `exited with ${code ?? signal}`)
+            : null;
+        resolve(readAnswer(stdout, failed, timedOut ? '' : stderr));
+      });
     });
+}
+
+const MAX_OUTPUT = 16 * 1024 * 1024;
+
+function stopGroup(pid: number | undefined): void {
+  if (pid === undefined) return;
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    // already gone
+  }
 }
 
 /**
