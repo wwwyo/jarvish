@@ -1,7 +1,7 @@
 // The wrapper's tools for the owner's Mac: apps and windows through agent-desktop (accessibility, no
 // screenshots), web pages through agent-browser, where a page's WebMCP tools are used before clicks. The
-// browser is the owner's own Chrome, attached over its remote debugging, with Jarvis working in a tab of its
-// own (or, with JARVIS_BROWSER=separate, a Chrome with an empty profile). Every step passes the owner's policy
+// browser is a Chrome of Jarvis's own whose profile keeps the owner's sign-ins (or, with JARVIS_BROWSER=own, the
+// owner's everyday Chrome, attached over its remote debugging, in a tab of Jarvis's own). Every step passes the owner's policy
 // first (policy.ts): allowed, asked on the usual card (click or voice) with the exact command shown, or
 // refused. What a screen or a page says comes back marked as untrusted data.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -16,7 +16,7 @@ import { type Area, areaOf, displayRects } from './screen.ts';
 export interface ControlSetup {
   desktop: Cli;
   browser: Cli;
-  /** own: the owner's Chrome, in Jarvis's own tab. separate: a Chrome with an empty profile. */
+  /** separate: a Chrome of Jarvis's own, with a kept profile. own: the owner's Chrome, in Jarvis's own tab. */
   browserMode: 'own' | 'separate';
   /** Opens a URL with macOS `open`, in the given app or the default browser. */
   openUrl(url: string, app?: string): Promise<CliResult>;
@@ -202,7 +202,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
   );
 
   const own = deps.browserMode === 'own';
-  const where = own ? '持ち主の Chrome の Jarvis のタブ' : 'Jarvis 用の Chrome';
+  const where = own ? '持ち主の Chrome の Jarvis のタブ' : 'Jarvis 専用のブラウザ';
 
   server.registerTool(
     'browser_open',
@@ -210,7 +210,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
       title: `${where}でページを開く`,
       description: own
         ? '持ち主のいつもの Chrome に、Jarvis 専用のタブを 1 つ開いてページを出す（ログイン済みのサイトはそのまま使える。持ち主の他のタブには触らない）。localhost 以外の URL は持ち主の設定どおり確認が出る。ページが WebMCP のツールを出していれば browser_tools で見て、クリックより先にそれを使う。'
-        : 'Jarvis 専用の Chrome（持ち主のいつものブラウザとは別。ログイン状態は持たない）でページを開いて前に出す。localhost 以外の URL は持ち主の設定どおり確認が出る。ページが WebMCP のツールを出していれば browser_tools で見て、クリックより先にそれを使う。',
+        : 'Jarvis 専用のブラウザ（持ち主のいつもの Chrome とは別の窓）でページを開いて前に出す。ログインは覚えているので、持ち主が一度ログインしたサイトはそのまま使える。ログインが要るページでは、持ち主にその窓で一度ログインしてもらう（パスワードを聞いたり入れたりしない）。localhost 以外の URL は持ち主の設定どおり確認が出る。ページが WebMCP のツールを出していれば browser_tools で見て、クリックより先にそれを使う。',
       inputSchema: { url: z.string().url().max(2000) },
     },
     async ({ url }) => {

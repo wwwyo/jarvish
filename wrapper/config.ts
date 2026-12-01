@@ -23,8 +23,9 @@ export interface WrapperConfig {
   allowedOrigins: string[];
   clientTokenPath: string;
   /**
-   * Which Chrome Jarvis works pages in (JARVIS_BROWSER): `own`, the owner's everyday Chrome with its sign-ins,
-   * in a tab of Jarvis's own; or `separate`, a Chrome with an empty profile that Jarvis starts and closes.
+   * Which Chrome Jarvis works pages in (JARVIS_BROWSER): `separate`, a Chrome of Jarvis's own that it starts and
+   * closes, whose profile (and so the owner's sign-ins there) is kept in the data folder; or `own`, the owner's
+   * everyday Chrome, in a tab of Jarvis's own, which needs Chrome's remote debugging switched on.
    */
   browser: 'own' | 'separate';
   /** Which harness thinks (JARVIS_HARNESS): Claude Code on the owner's subscription, or Pi on a model's API key. */
@@ -51,7 +52,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
   if (mode !== 'default' && mode !== 'auto' && mode !== 'acceptEdits') {
     throw new Error(`JARVIS_CLAUDE_PERMISSION_MODE must be default, auto or acceptEdits: ${mode}`);
   }
-  const browser = env.JARVIS_BROWSER ?? 'own';
+  const browser = env.JARVIS_BROWSER ?? 'separate';
   if (browser !== 'own' && browser !== 'separate') {
     throw new Error(`JARVIS_BROWSER must be own or separate: ${browser}`);
   }
