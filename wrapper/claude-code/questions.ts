@@ -1,5 +1,7 @@
-// Turns a Claude Code permission request into one sentence the owner can answer with yes or no.
-// The tool's name and raw input stay out of it.
+// Turns what Claude Code asks into plain questions for the owner: a permission request into one sentence
+// answered with allow or not, and AskUserQuestion into questions with options. The tool's name and raw input
+// stay out of the sentences.
+import type { AskRequest } from '../events.ts';
 
 const MAX = 120;
 
@@ -28,6 +30,39 @@ export function permissionQuestion(toolName: string, toolInput: unknown): string
     default:
       return `${toolName.replace(/^mcp__/, '').replace(/__/g, ' の ')} を使います。いいですか？`;
   }
+}
+
+/** What the person is told when auto mode's classifier stopped a step. */
+export function blockedMessage(toolName: string, toolInput: unknown): string {
+  const step = permissionQuestion(toolName, toolInput).replace(/。いいですか？$/, '');
+  return `「${step}」は自動モードの安全確認で止められました。`;
+}
+
+/** One AskUserQuestion question: its own text (the key of its answer) and how it is asked. */
+export interface ToolQuestion {
+  text: string;
+  request: AskRequest;
+}
+
+/**
+ * The questions of an AskUserQuestion call, or null when the input is not that shape. Several picks
+ * (multiSelect) are asked as one pick for now.
+ */
+export function toolQuestions(toolInput: unknown): ToolQuestion[] | null {
+  const input = (toolInput && typeof toolInput === 'object' ? toolInput : {}) as Record<string, unknown>;
+  if (!Array.isArray(input.questions) || input.questions.length === 0) return null;
+  const questions: ToolQuestion[] = [];
+  for (const raw of input.questions) {
+    const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    if (typeof item.question !== 'string' || !Array.isArray(item.options)) return null;
+    const options = item.options
+      .map((option) => (option && typeof option === 'object' ? (option as Record<string, unknown>).label : null))
+      .filter((label): label is string => typeof label === 'string' && label.trim().length > 0)
+      .map((label, index) => ({ id: `option-${index + 1}`, label }));
+    if (options.length === 0) return null;
+    questions.push({ text: item.question, request: { kind: 'question', question: shorten(item.question), options } });
+  }
+  return questions;
 }
 
 function shorten(value: string): string {

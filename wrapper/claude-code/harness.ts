@@ -8,22 +8,43 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
+import type { NoticeKind } from '../events.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession } from '../harness.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
-import { permissionQuestion } from './questions.ts';
+import { blockedMessage, permissionQuestion, toolQuestions } from './questions.ts';
 import { Screen } from './screen.ts';
 
 export const HOOK_SCRIPT = fileURLToPath(new URL('./hook.mjs', import.meta.url));
 
+// The same events Orca listens to for "working / waiting / done", less the ones a hidden, single-session
+// Claude Code never needs (see README: what each hook is for).
 const HOOK_EVENTS = [
   'SessionStart',
   'UserPromptSubmit',
   'PreToolUse',
   'PostToolUse',
+  'PostToolUseFailure',
   'PermissionRequest',
+  'PermissionDenied',
   'Notification',
   'Stop',
+  'StopFailure',
 ] as const;
+
+/** AskUserQuestion holds one to four questions. */
+const MAX_QUESTIONS = 4;
+/** Hooks that take a tool matcher. */
+const TOOL_HOOKS = new Set<string>([
+  'PreToolUse',
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PermissionRequest',
+  'PermissionDenied',
+]);
+
+/** Claude Code's own multiple-choice question; its terminal dialog is answered here instead. */
+const ASK_USER_QUESTION = 'AskUserQuestion';
 
 /** The wrapper's own tools: they draw UI, so they are not "working…" states and need no question. */
 const JARVIS_MCP = 'jarvis';
@@ -44,6 +65,8 @@ export interface ClaudeCodeOptions {
   pluginDirs?: readonly string[];
   /** How long a permission question waits; must match the wrapper's own limit. */
   askTimeoutMs: number;
+  /** Claude Code's permission mode: `default` asks before risky steps, `auto` lets its classifier decide. */
+  permissionMode?: 'default' | 'auto' | 'acceptEdits';
   spawn?: SpawnPty;
   /** The Node that runs hook.mjs. */
   nodeBin?: string;
@@ -147,7 +170,7 @@ class ClaudeCodeSession implements HarnessSession {
       '--mcp-config',
       mcpPath,
       '--permission-mode',
-      'default',
+      options.permissionMode ?? 'default',
       '--append-system-prompt',
       options.instructions,
       ...(this.#resuming ? ['--resume', this.#sessionId] : ['--session-id', this.#sessionId]),
@@ -224,25 +247,32 @@ class ClaudeCodeSession implements HarnessSession {
         this.#accepted?.resolve();
         return {};
       case 'PreToolUse':
+        if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(hook.tool_input);
+        this.#toolPhase('start', toolName, ours);
+        return {};
       case 'PostToolUse':
-        if (this.#turnId && toolName && !ours) {
-          this.#emit({
-            type: 'tool',
-            turnId: this.#turnId,
-            phase: event === 'PreToolUse' ? 'start' : 'end',
-            name: toolName,
-          });
-        }
+      case 'PostToolUseFailure':
+        if (toolName !== ASK_USER_QUESTION) this.#toolPhase('end', toolName, ours);
         return {};
       case 'PermissionRequest': {
-        const yes = await this.#context.ask(permissionQuestion(toolName, hook.tool_input));
+        const choice = await this.#context.ask({
+          kind: 'permission',
+          question: permissionQuestion(toolName, hook.tool_input),
+          options: PERMISSION_OPTIONS,
+        });
+        // Anything but a clear allow (no, no answer, a stopped turn) is a no.
         return {
           hookSpecificOutput: {
             hookEventName: 'PermissionRequest',
-            decision: yes ? { behavior: 'allow' } : { behavior: 'deny', message: 'The owner said no.' },
+            decision:
+              choice === ALLOW ? { behavior: 'allow' } : { behavior: 'deny', message: 'The owner did not allow this.' },
           },
         };
       }
+      case 'PermissionDenied':
+        // Auto mode's classifier stopped a step. It cannot be undone from here, so the person is only told.
+        this.#notice('blocked', blockedMessage(toolName, hook.tool_input));
+        return {};
       case 'Notification':
         if (hook.notification_type === 'auth_success') {
           this.#signInShown = null;
@@ -258,9 +288,47 @@ class ClaudeCodeSession implements HarnessSession {
         this.#emit({ type: 'turn-end', turnId, reason: 'completed' });
         return {};
       }
+      case 'StopFailure': {
+        // The turn ended on an API error instead of an answer; without this it would look like it never ends.
+        const [kind, message] = stopFailureNotice(hook.error);
+        this.#notice(kind, message);
+        const turnId = this.#turnId;
+        if (turnId) {
+          this.#turnId = null;
+          this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
+        }
+        return {};
+      }
       default:
         return {};
     }
+  }
+
+  #toolPhase(phase: 'start' | 'end', toolName: string, ours: boolean): void {
+    if (this.#turnId && toolName && !ours) this.#emit({ type: 'tool', turnId: this.#turnId, phase, name: toolName });
+  }
+
+  /**
+   * Claude Code's AskUserQuestion, asked one question at a time on screen and by voice. The answers go back
+   * as the tool's input, which skips its terminal dialog. A question nobody answered stops the tool.
+   */
+  async #answerQuestions(toolInput: unknown): Promise<unknown> {
+    const questions = toolQuestions(toolInput);
+    if (!questions) return deny('Jarvis could not read the question.');
+    const answers: Record<string, string> = {};
+    for (const question of questions) {
+      const choice = await this.#context.ask(question.request);
+      const picked = question.request.options.find((option) => option.id === choice);
+      if (!picked) return deny('The owner did not answer.');
+      answers[question.text] = picked.label;
+    }
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'allow',
+        updatedInput: { ...(toolInput as Record<string, unknown>), answers },
+      },
+    };
   }
 
   async #waitReady(): Promise<void> {
@@ -307,19 +375,21 @@ class ClaudeCodeSession implements HarnessSession {
     this.#context.emit(event);
   }
 
-  #notice(kind: 'sign-in' | 'signed-in' | 'stopped' | 'failed', message: string, url?: string): void {
+  #notice(kind: NoticeKind, message: string, url?: string): void {
     this.#emit(url ? { type: 'notice', kind, message, url } : { type: 'notice', kind, message });
   }
 }
 
 function claudeSettings(options: ClaudeCodeOptions): unknown {
   const command = `${shellQuote(options.nodeBin ?? process.execPath)} ${shellQuote(HOOK_SCRIPT)}`;
-  const askSeconds = Math.ceil(options.askTimeoutMs / 1000) + 30;
+  const askSeconds = Math.ceil(options.askTimeoutMs / 1000);
   const hooks: Record<string, unknown> = {};
   for (const event of HOOK_EVENTS) {
-    const timeout = event === 'PermissionRequest' ? askSeconds : 15;
+    // AskUserQuestion holds up to four questions, asked one after another.
+    const timeout =
+      event === 'PermissionRequest' ? askSeconds + 30 : event === 'PreToolUse' ? askSeconds * MAX_QUESTIONS + 30 : 15;
     const entry: Record<string, unknown> = { hooks: [{ type: 'command', command, timeout }] };
-    if (event === 'PreToolUse' || event === 'PostToolUse' || event === 'PermissionRequest') entry.matcher = '*';
+    if (TOOL_HOOKS.has(event)) entry.matcher = '*';
     hooks[event] = [entry];
   }
   return {
@@ -327,6 +397,27 @@ function claudeSettings(options: ClaudeCodeOptions): unknown {
     // The wrapper's own tools only draw UI, so they never need a question.
     permissions: { allow: [`mcp__${JARVIS_MCP}`] },
   };
+}
+
+function deny(reason: string): unknown {
+  return {
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+  };
+}
+
+/** What the person is told when a turn ends on an API error (StopFailure's `error`). */
+export function stopFailureNotice(error: unknown): [NoticeKind, string] {
+  switch (error) {
+    case 'rate_limit':
+    case 'billing_error':
+      return ['limit', 'Claude の利用上限に達しました。時間をおいてもう一度話しかけてください。'];
+    case 'authentication_failed':
+    case 'oauth_org_not_allowed':
+    case 'account_on_hold':
+      return ['sign-in', 'Claude のアカウントに入れませんでした。Jarvis の Claude Code にサインインし直してください。'];
+    default:
+      return ['failed', 'Claude の側でエラーが起きました。もう一度話しかけてください。'];
+  }
 }
 
 function mcpConfig(mcp: { url: string; token: string }): unknown {
@@ -352,7 +443,7 @@ function claudeEnv(options: ClaudeCodeOptions, hookToken: string): Record<string
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     JARVIS_HOOK_URL: options.hookUrl,
     JARVIS_HOOK_TOKEN: hookToken,
-    JARVIS_ASK_WAIT_MS: String(options.askTimeoutMs + 20_000),
+    JARVIS_ASK_WAIT_MS: String(options.askTimeoutMs * MAX_QUESTIONS + 20_000),
   };
 }
 

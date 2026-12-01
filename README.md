@@ -68,9 +68,26 @@ pnpm wrapper         # http://127.0.0.1:8790
 ```
 
 - **Kept apart from your own Claude Code**: Jarvis's Claude Code has its own folder (`CLAUDE_CONFIG_DIR`, by default `~/Library/Application Support/Jarvis/claude`) for its login, history and settings. It reads only that folder's user settings (`--setting-sources user`), only the wrapper's MCP server (`--strict-mcp-config`), and only plugins named in `JARVIS_PLUGIN_DIRS`. `ANTHROPIC_API_KEY` and similar variables are removed, so it always uses the subscription signed in there.
-- **Hooks, not the screen**: the wrapper writes a settings file whose hooks run [wrapper/claude-code/hook.mjs](wrapper/claude-code/hook.mjs). Each hook is posted to the wrapper: `SessionStart` (ready), `UserPromptSubmit` (the words were taken), `PreToolUse`/`PostToolUse` ("working…"), `PermissionRequest` (a yes/no question for you; no answer in time means no), `Stop` (the answer). The words are pasted into the terminal and Escape stops a turn. The screen is only read for a sign-in link.
-- **Conversation API**: `POST /conversations/:id/messages` (`{ text, key }`), `GET /conversations/:id/events` (server-sent events from an offset: `turn-start`, `text-delta`, `ui`, `tool`, `ask`, `ask-closed`, `notice`, `turn-end`), `POST /conversations/:id/answers/:askId` (`{ yes }`) and `POST /conversations/:id/abort`. Everything is stored in one SQLite file in the data folder.
-- **Who may call**: requests must name `127.0.0.1` or `localhost` as the host, a browser request must come from an allowed origin, and clients send the token the wrapper writes to `client-token` in the data folder (readable only by you). The MCP server and the hooks take per-session tokens instead.
+- **Hooks, not the screen**: the wrapper writes a settings file whose hooks run [wrapper/claude-code/hook.mjs](wrapper/claude-code/hook.mjs). Each hook is posted to the wrapper. The words are pasted into the terminal and Escape stops a turn. The screen is only read for a sign-in link. The events follow Orca's Claude Code hooks for "working / waiting / done", less the ones a hidden single-session Claude Code does not need:
+
+  | Hook | What the wrapper does |
+  | --- | --- |
+  | `SessionStart` | Claude Code is ready for words. |
+  | `UserPromptSubmit` | The words were taken. |
+  | `PreToolUse` / `PostToolUse` | "Working…" on a tool. |
+  | `PostToolUseFailure` | A failed tool ends too, so "working…" does not hang. |
+  | `PermissionRequest` | A question for you: allow or not. Answered by click or by voice; anything but a clear allow (no, no answer in time, a stopped turn) is a no. |
+  | `PreToolUse` on `AskUserQuestion` | Claude's own multiple-choice question, asked on screen and by voice. The picked label goes back as the tool's `answers`, which skips the terminal dialog nobody sees. No answer stops the tool. Several picks (`multiSelect`) are asked as one pick for now. |
+  | `PermissionDenied` | Auto mode's classifier stopped a step (`JARVIS_CLAUDE_PERMISSION_MODE=auto`). It cannot be undone from a hook, so you are told. |
+  | `Notification` (`auth_success`) | Signed in. |
+  | `Stop` | The answer and the end of the turn. |
+  | `StopFailure` | The turn ended on an API error (limit, sign-in, server). You are told, and the turn ends instead of hanging. |
+
+  Left out: `Elicitation` (only the wrapper's own MCP server is connected, and it asks nothing), `SessionEnd` (the wrapper sees the process exit), `Notification` `idle_prompt` / `permission_prompt` (the hooks above already say it), and subagent and compaction hooks.
+- **Answering a question**: an `ask` event carries `kind` (`permission` or `question`), the `question` and its `options` (`{ id, label }`). A click posts `{ choice: <option id> }` to `POST /conversations/:id/answers/:askId`. Words sent as a message while a question is open answer it instead of starting a turn: 「許可」「はい」「お願い」 allow, 「やめて」「許可しない」「ううん」 do not, 「1」「2番」 pick by number, and a label picks its option. Click and words close the same question; whichever comes first wins. Words that do not clearly pick one option (「いいです」, 「いや、いいよ」, 「うーん」) are no answer: an `ask-retry` event says how to answer and the question stays open. The word lists are in [wrapper/answers.ts](wrapper/answers.ts).
+- **Jev for unclear words**: with `TYPESAFE_API_KEY` set, words the lists cannot read are sent to [Jev](https://typesafe.ai/) (TypeSafe AI), which picks one of the options or "unclear" with a confidence. Allowing a step needs a confidence of 0.9, any other pick 0.7; below that the question is asked again. Only the words heard and the option labels are sent, not a permission question's command or path. See [wrapper/jev.ts](wrapper/jev.ts).
+- **Conversation API**: `POST /conversations/:id/messages` (`{ text, key }`; `202 { turnId }` for a new turn, `200 { answered, choice }` or `200 { retry }` while a question is open), `GET /conversations/:id/events` (server-sent events from an offset: `turn-start`, `text-delta`, `ui`, `tool`, `ask`, `ask-retry`, `ask-closed`, `notice`, `turn-end`), `POST /conversations/:id/answers/:askId` (`{ choice }`) and `POST /conversations/:id/abort`. Everything is stored in one SQLite file in the data folder.
+- **Who may call**: requests must name `127.0.0.1` or `localhost` as the host, a page's request must come from an allowed origin (the desktop app's `tauri://localhost`), and clients send the token the wrapper writes to `client-token` in the data folder (readable only by you). The MCP server and the hooks take per-session tokens instead.
 - **The jarvis MCP server** (`/mcp`): `show_ui` (the blocks in [src/ui/blocks.ts](src/ui/blocks.ts)). Claude Code uses it without asking.
 
 | Variable | Default |
@@ -82,8 +99,10 @@ pnpm wrapper         # http://127.0.0.1:8790
 | `JARVIS_CLAUDE_BIN` | `claude` |
 | `JARVIS_CLAUDE_MODEL` | Claude Code's own default |
 | `JARVIS_PLUGIN_DIRS` | none (`:`-separated) |
-| `JARVIS_ASK_TIMEOUT_SECONDS` | `120` |
-| `JARVIS_ALLOWED_ORIGINS` | none besides the wrapper's own (`,`-separated) |
+| `JARVIS_ASK_TIMEOUT_SECONDS` | `120` (per question) |
+| `JARVIS_CLAUDE_PERMISSION_MODE` | `default` (`auto` lets Claude Code's classifier decide; `acceptEdits`) |
+| `TYPESAFE_API_KEY` | unset: Jev is off and only the word lists read answers |
+| `JARVIS_ALLOWED_ORIGINS` | none besides the desktop app's (`,`-separated) |
 
 ## Voice (prototype)
 
