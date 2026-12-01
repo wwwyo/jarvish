@@ -116,6 +116,7 @@ describe('what the owner adds to Jarvis', () => {
     );
     expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }))).toMatch(/api_key/);
     expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api%5Fkey=abc' }))).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_%6B%65%79%ZZ=abc' }))).toMatch(/api_key/);
     expect(checkMcpServer(http({ url: 'https://me:secret@x.dev/mcp' }))).toMatch(/ユーザー名やパスワード/);
     expect(checkMcpServer(stdio(['--token=abc']))).toMatch(/--token/);
     expect(checkMcpServer(stdio(['--api-key', 'abc']))).toMatch(/--api-key/);

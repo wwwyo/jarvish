@@ -93,10 +93,18 @@ function decoded(value: string): string {
   }
 }
 
+/**
+ * A query name with each %XX in the ASCII range decoded and a broken escape kept, so a name like
+ * `api_%6B%65%79%ZZ` (which decodeURIComponent refuses) is still read as `api_key%ZZ`, as URLSearchParams reads it.
+ */
+function asciiEscapes(name: string): string {
+  return name.replace(/%([0-7][0-9A-Fa-f])/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+}
+
 /** The first key written as it is in a url's query or in a command's arguments, by its name. */
 function keyWrittenOut(entry: { url?: string; args?: string[] }): string | null {
   for (const [, key, value] of (entry.url ?? '').matchAll(/[?&]([^=&#]+)=([^&#]*)/g)) {
-    if (key && SECRET_NAME.test(decoded(key)) && !onlyVariables(decoded(value ?? ''))) return decoded(key);
+    if (key && SECRET_NAME.test(asciiEscapes(key)) && !onlyVariables(decoded(value ?? ''))) return asciiEscapes(key);
   }
   const args = entry.args ?? [];
   for (const [index, arg] of args.entries()) {
