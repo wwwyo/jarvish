@@ -46,8 +46,7 @@ export class Store implements VocabularyStore {
       );
       CREATE TABLE IF NOT EXISTS vocabulary (
         word TEXT PRIMARY KEY,
-        reading TEXT,
-        heard_as TEXT NOT NULL DEFAULT '[]',
+        readings TEXT NOT NULL DEFAULT '[]',
         updated_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS transcripts (
@@ -125,20 +124,19 @@ export class Store implements VocabularyStore {
 
   /** The words speech recognition should hear right, in the order they were added. */
   words(): VocabularyWord[] {
-    const rows = this.#db.prepare('SELECT word, reading, heard_as FROM vocabulary ORDER BY rowid').all() as {
+    const rows = this.#db.prepare('SELECT word, readings FROM vocabulary ORDER BY rowid').all() as {
       word: string;
-      reading: string | null;
-      heard_as: string;
+      readings: string;
     }[];
-    return rows.map((row) => ({ word: row.word, reading: row.reading, heardAs: stringList(row.heard_as) }));
+    return rows.map((row) => ({ word: row.word, readings: stringList(row.readings) }));
   }
 
-  setWord(word: string, reading: string | null, heardAs: string[]): void {
+  setWord(word: string, readings: string[]): void {
     this.#db
       .prepare(
-        'INSERT INTO vocabulary (word, reading, heard_as, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(word) DO UPDATE SET reading = excluded.reading, heard_as = excluded.heard_as, updated_at = excluded.updated_at',
+        'INSERT INTO vocabulary (word, readings, updated_at) VALUES (?, ?, ?) ON CONFLICT(word) DO UPDATE SET readings = excluded.readings, updated_at = excluded.updated_at',
       )
-      .run(word, reading, JSON.stringify(heardAs), new Date().toISOString());
+      .run(word, JSON.stringify(readings), new Date().toISOString());
   }
 
   removeWord(word: string): boolean {

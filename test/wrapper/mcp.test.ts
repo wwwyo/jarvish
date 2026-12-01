@@ -339,12 +339,12 @@ describe('the jarvis MCP server', () => {
       textOf(
         await client.callTool({
           name: 'vocabulary_set',
-          arguments: { word: ' 風土記 ', reading: 'ふどき', heard_as: ['不動機', '不動機', '風土記'] },
+          arguments: { word: ' 風土記 ', readings: ['ふどき', 'フドキ', '不動機', '不動機', '風土記'] },
         }),
       ),
     ).toBe('「風土記」を直しました。');
     expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe(
-      '風土記（ふどき）［不動機］\nJarvis',
+      '風土記［ふどき、フドキ、不動機］\nJarvis',
     );
 
     const bad = await client.callTool({ name: 'vocabulary_set', arguments: { word: '二行\nの言葉' } });
@@ -356,18 +356,21 @@ describe('the jarvis MCP server', () => {
     );
 
     const response = await s.app.request('/vocabulary', { headers: clientHeaders() });
-    expect(await response.json()).toEqual({ words: [{ word: '風土記', reading: 'ふどき', heardAs: ['不動機'] }] });
+    expect(await response.json()).toEqual({ words: [{ word: '風土記', readings: ['ふどき', 'フドキ', '不動機'] }] });
     const refused = await s.app.request('/vocabulary', { headers: { host: HOST } });
     expect(refused.status).toBe(401);
   });
 
   it('keeps the vocabulary to its limit', async () => {
     const { s, client } = await started();
-    for (let i = 0; i < MAX_WORDS; i++) s.store.setWord(`w${i}`, null, []);
+    for (let i = 0; i < MAX_WORDS; i++) s.store.setWord(`w${i}`, []);
     const full = await client.callTool({ name: 'vocabulary_set', arguments: { word: '新しい' } });
     expect(full.isError).toBe(true);
     // A word already there can still be changed.
-    const changed = await client.callTool({ name: 'vocabulary_set', arguments: { word: 'w0', reading: 'だぶりゅー' } });
+    const changed = await client.callTool({
+      name: 'vocabulary_set',
+      arguments: { word: 'w0', readings: ['だぶりゅー'] },
+    });
     expect(changed.isError).toBeFalsy();
   });
 });

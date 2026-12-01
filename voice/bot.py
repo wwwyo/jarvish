@@ -87,7 +87,7 @@ def make_tts(vocabulary: Vocabulary) -> TTSService:
     # say talks at about the same speed as AivisSpeech unless SAY_RATE says otherwise.
     rate = int(os.environ["SAY_RATE"]) if os.getenv("SAY_RATE") else say_rate(speed)
     # Markdown in Jarvis's answers would otherwise be read out as symbols.
-    # The vocabulary's words with a reading are read by it.
+    # The vocabulary's words with a kana reading are read by it.
     transforms = [("*", strip_markdown), ("*", spoken_transform(vocabulary))]
     engine = os.getenv("TTS_ENGINE", "aivis")
     if engine == "aivis":

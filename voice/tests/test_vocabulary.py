@@ -15,10 +15,10 @@ from jarvis_voice.vocabulary import (
 )
 
 TOKEN = "test-token"
-FUDOKI = Word("風土記", "ふどき", ("不動機",))
+FUDOKI = Word("風土記", ("不動機", "ふどき"))
 
 
-def test_transcripts_get_the_word_for_its_reading_and_its_mishearings():
+def test_transcripts_get_the_word_for_any_of_its_readings():
     assert corrected("不動機のデータを見て", [FUDOKI]) == "風土記のデータを見て"
     assert corrected("ふどきとフドキ", [FUDOKI]) == "風土記と風土記"
     assert corrected("風土記はそのまま", [FUDOKI]) == "風土記はそのまま"
@@ -26,10 +26,10 @@ def test_transcripts_get_the_word_for_its_reading_and_its_mishearings():
 
 
 def test_longer_spellings_win_and_a_word_put_in_is_not_matched_again():
-    words = [Word("AB", None, ("a",)), Word("X", None, ("ab",))]
+    words = [Word("AB", ("a",)), Word("X", ("ab",))]
     assert corrected("ab a", words) == "X AB"
     # The word written in contains a spelling of another word; it stays as written.
-    assert corrected("a", [Word("ab", None, ("a",)), Word("Z", None, ("b",))]) == "ab"
+    assert corrected("a", [Word("ab", ("a",)), Word("Z", ("b",))]) == "ab"
 
 
 def test_katakana_keeps_everything_but_hiragana():
@@ -44,8 +44,10 @@ def test_the_hint_lists_the_words_and_fits():
     assert hint is not None and len(hint) <= MAX_HINT_CHARS and hint.endswith("。")
 
 
-def test_the_voice_reads_words_by_their_reading():
+def test_the_voice_reads_words_by_their_first_kana_reading():
     assert read_aloud("風土記のこと", [FUDOKI, Word("Jarvis")]) == "ふどきのこと"
+    assert read_aloud("JARVISです", [Word("JARVIS", ("Jarvis", "ジャービス", "じゃーびす"))]) == "ジャービスです"
+    assert Word("風土記", ("不動機",)).spoken is None
 
 
 def test_whisper_gets_the_hint_unless_given_one():
@@ -62,7 +64,7 @@ def test_reads_the_list_from_the_wrapper_now_and_then_and_keeps_it_when_unreacha
     token_path = tmp_path / "client-token"
     token_path.write_text(TOKEN + "\n")
     hits = []
-    words = [{"word": "風土記", "reading": "ふどき", "heardAs": ["不動機"]}]
+    words = [{"word": "風土記", "readings": ["不動機", "ふどき"]}]
 
     async def handler(request: web.Request) -> web.Response:
         hits.append(request.headers.get("authorization"))

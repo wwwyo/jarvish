@@ -1,12 +1,15 @@
 """The words Jarvis should hear right, kept in the wrapper (``GET /vocabulary``) and edited by asking Jarvis.
 
-They are fixed where the words come in. Whisper gets them as its initial prompt, so it is likelier to write
-"風土記" at all; then each transcript gets the word wherever it has the word's reading, in hiragana or katakana
-(ふどき, フドキ), or one of the ways it was misheard (不動機). The voice reads a word with a reading by it.
+Each word has its right spelling and a list of the other ways it comes out: readings, other spellings and
+mishearings alike (ふどき, フドキ, 不動機). They are fixed where the words come in. Whisper gets the words as its
+initial prompt, so it is likelier to write "風土記" at all; then each transcript gets the word wherever it has one
+of the other ways (a reading in hiragana counts in katakana too). The voice reads a word by the first of them in
+kana.
 The list is read again at most every ``ttl`` seconds, before a transcription, so a word Jarvis just added counts
 from the next few sentences.
 """
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -23,11 +26,18 @@ FETCH_TIMEOUT = aiohttp.ClientTimeout(total=3)
 MAX_HINT_CHARS = 200
 
 
+KANA = re.compile(r"^[\u3041-\u3096\u30a1-\u30fa\u30fc]+$")
+
+
 @dataclass(frozen=True)
 class Word:
     word: str
-    reading: str | None = None
-    heard_as: tuple[str, ...] = ()
+    readings: tuple[str, ...] = ()
+
+    @property
+    def spoken(self) -> str | None:
+        """How the voice reads the word: the first of its readings in kana, if any."""
+        return next((r for r in self.readings if KANA.match(r)), None)
 
 
 def katakana(text: str) -> str:
@@ -36,13 +46,10 @@ def katakana(text: str) -> str:
 
 
 def corrected(text: str, words: list[Word]) -> str:
-    """``text`` with the word written wherever its reading or a misheard spelling stands, longest first."""
+    """``text`` with the word written wherever one of its readings stands, longest first."""
     swaps: dict[str, str] = {}
     for entry in words:
-        spellings = list(entry.heard_as)
-        if entry.reading:
-            spellings += [entry.reading, katakana(entry.reading)]
-        for spelling in spellings:
+        for spelling in [s for reading in entry.readings for s in (reading, katakana(reading))]:
             if spelling and spelling != entry.word:
                 swaps.setdefault(spelling, entry.word)
     if not swaps:
@@ -74,9 +81,9 @@ def whisper_hint(words: list[Word]) -> str | None:
 
 
 def read_aloud(text: str, words: list[Word]) -> str:
-    """``text`` with each word that has a reading replaced by it, longest first, for the voice only."""
-    for entry in sorted((w for w in words if w.reading), key=lambda w: len(w.word), reverse=True):
-        text = text.replace(entry.word, entry.reading or entry.word)
+    """``text`` with each word that has a kana reading replaced by it, longest first, for the voice only."""
+    for entry in sorted((w for w in words if w.spoken), key=lambda w: len(w.word), reverse=True):
+        text = text.replace(entry.word, entry.spoken or entry.word)
     return text
 
 
@@ -90,7 +97,7 @@ def transcript_transform(vocabulary: "Vocabulary"):
 
 
 def spoken_transform(vocabulary: "Vocabulary"):
-    """A TTS text transform that has the voice read each word with a reading by it."""
+    """A TTS text transform that has the voice read each word with a kana reading by it."""
 
     async def transform(text: str, _text_type: Any) -> str:
         return read_aloud(text, vocabulary.words)
@@ -149,11 +156,7 @@ class Vocabulary:
                 if self._session is None:
                     await session.close()
             self.words = [
-                Word(
-                    str(item["word"]),
-                    str(item["reading"]) if item.get("reading") else None,
-                    tuple(str(h) for h in item.get("heardAs") or [] if h),
-                )
+                Word(str(item["word"]), tuple(str(r) for r in item.get("readings") or [] if r))
                 for item in body.get("words", [])
                 if isinstance(item, dict) and item.get("word")
             ]
