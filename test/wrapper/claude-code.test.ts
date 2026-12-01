@@ -528,6 +528,32 @@ describe('Code Mode', () => {
     expect(keys).toEqual(['2']);
   });
 
+  it('starts again with it off when the owner says no and the question has no "no" to pick', async () => {
+    const s = start({ codeMode: true, readyTimeoutMs: 100 });
+    const sending = send(s, 'hi', 'k1');
+    const first = await waitFor(() => s.ptys[0]);
+    first.print('Code Mode\r\n❯ 1. Yes, turn on Code Mode\r\n');
+    await answer(s, DENY);
+    const second = await waitFor(() => s.ptys[1]);
+    expect(first.killed).toBe(true);
+    expect(first.written).not.toContain('\u001b');
+    expect(second.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
+    behave(s, second, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'ask')).toHaveLength(1);
+  });
+
+  it('says so when its question is up in words it cannot read', async () => {
+    const s = start({ codeMode: true, readyTimeoutMs: 50 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    pty.print('Code Mode\r\n❯ 1. Enable\r\n  2. Skip\r\n');
+    await sending;
+    const notice = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'notice'));
+    expect(notice).toMatchObject({ kind: 'stopped', message: expect.stringContaining('JARVIS_CLAUDE_CODE_MODE=0') });
+  });
+
   it('does not ask once the session has started', async () => {
     const s = start({ codeMode: true });
     const sending = send(s, 'hi', 'k1');

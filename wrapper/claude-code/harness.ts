@@ -149,6 +149,8 @@ class ClaudeCodeSession implements HarnessSession {
   #codeModeAsk: Promise<void> | null = null;
   /** Code Mode's question is asked at most once for each start of Claude Code. */
   #codeModeAsked = false;
+  /** Code Mode was turned down on a question whose "no" could not be read, so it is left off from then on. */
+  #codeModeOff = false;
   /** What the owner had added when Claude Code last started. */
   #extensionsSeen = '';
   #closed = false;
@@ -213,7 +215,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#started = false;
     const pty = (options.spawn ?? spawnPty)(options.claudeBin, args, {
       cwd: options.workDir,
-      env: claudeEnv(options, this.#hookToken, variables),
+      env: claudeEnv(options, this.#hookToken, variables, options.codeMode === true && !this.#codeModeOff),
       // Wide, so a sign-in link is printed on one line.
       cols: 400,
       rows: 50,
@@ -253,11 +255,15 @@ class ClaudeCodeSession implements HarnessSession {
 
   /** Starts Claude Code again on the same session, so what the owner added is picked up and the talk goes on. */
   #restart(): void {
+    this.#resuming = true;
+    this.#respawn();
+  }
+
+  #respawn(): void {
     const pty = this.#pty;
     this.#pty = null;
     this.#registry.unregister(this.#hookToken);
     pty?.kill();
-    this.#resuming = true;
     this.spawn();
   }
 
@@ -384,7 +390,15 @@ class ClaudeCodeSession implements HarnessSession {
       await this.#codeModeAsk;
       if (await within(this.#ready.promise, readyMs)) return;
     }
-    if (!this.#signInShown) {
+    if (this.#signInShown) {
+      // The sign-in link is already on the card.
+    } else if (this.#options.codeMode && !this.#codeModeOff && this.#screen.mentionsCodeMode()) {
+      // Code Mode's question is up, but in words the harness does not know.
+      this.#notice(
+        'stopped',
+        'Claude Code のコードモードの確認画面を読めませんでした。JARVIS_CLAUDE_CODE_MODE=0 にすると、コードモードなしで起動します。',
+      );
+    } else {
       this.#notice('stopped', 'Claude Code が起動しません。インストールとサインインを確かめてください。');
     }
     throw new Error('Claude Code did not start (no SessionStart)');
@@ -393,7 +407,7 @@ class ClaudeCodeSession implements HarnessSession {
   #onScreen(data: string): void {
     this.#screen.append(data);
     // The question comes before the session starts; anything drawn later is the session's own output.
-    if (this.#options.codeMode && !this.#started && !this.#codeModeAsked) {
+    if (this.#options.codeMode && !this.#codeModeOff && !this.#started && !this.#codeModeAsked) {
       const optIn = this.#screen.codeModeOptIn();
       if (optIn) {
         this.#codeModeAsked = true;
@@ -413,7 +427,13 @@ class ClaudeCodeSession implements HarnessSession {
     const choice = await this.#context.ask(CODE_MODE_QUESTION);
     if (this.#pty !== pty) return;
     // Anything but a clear yes (no, no answer) keeps Code Mode off for this session.
-    this.#pty?.write(choice === ALLOW ? optIn.yes : (optIn.no ?? '\u001b'));
+    if (choice === ALLOW) this.#pty?.write(optIn.yes);
+    else if (optIn.no) this.#pty?.write(optIn.no);
+    else {
+      // No "no" to pick: start again with Code Mode off, which asks nothing.
+      this.#codeModeOff = true;
+      this.#respawn();
+    }
   }
 
   #onExit(pty: Pty, exitCode: number): void {
@@ -522,7 +542,12 @@ function leftOut(key: string): boolean {
  * Claude Code's environment: the wrapper's own, less the variables above. A variable an added MCP server names
  * (its key, say NOTION_API_KEY) is let through for it, but never one that would change Claude Code's sign-in.
  */
-function claudeEnv(options: ClaudeCodeOptions, hookToken: string, named: ReadonlySet<string>): Record<string, string> {
+function claudeEnv(
+  options: ClaudeCodeOptions,
+  hookToken: string,
+  named: ReadonlySet<string>,
+  codeMode: boolean,
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
@@ -535,7 +560,7 @@ function claudeEnv(options: ClaudeCodeOptions, hookToken: string, named: Readonl
     CLAUDE_CONFIG_DIR: options.configDir,
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     // On or off here, whatever the owner's own shell says.
-    CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: options.codeMode ? '1' : '0',
+    CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: codeMode ? '1' : '0',
     JARVIS_HOOK_URL: options.hookUrl,
     JARVIS_HOOK_TOKEN: hookToken,
     JARVIS_ASK_WAIT_MS: String(options.askTimeoutMs * MAX_QUESTIONS + 20_000),
