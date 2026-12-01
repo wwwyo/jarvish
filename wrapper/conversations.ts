@@ -223,14 +223,14 @@ export class Conversations {
   }
 
   async #start(conversationId: string): Promise<Live> {
-    const row = this.#store.ensureConversation(conversationId, this.#harness.name);
+    this.#store.ensureConversation(conversationId, this.#harness.name);
     const mcpToken = randomBytes(32).toString('base64url');
     const live: Live = { session: undefined as unknown as HarnessSession, mcpToken, turnId: null, asks: new Map() };
     this.#byMcpToken.set(mcpToken, conversationId);
     try {
       live.session = await this.#harness.start({
         conversationId,
-        resumeId: row.harness === this.#harness.name ? row.harnessSession : null,
+        resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
         mcp: { url: this.#mcpUrl, token: mcpToken },
         emit: (event) => this.#fromHarness(conversationId, live, event),
         ask: (request) => this.#ask(conversationId, live, request),

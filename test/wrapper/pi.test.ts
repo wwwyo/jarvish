@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import {
   createModels,
   type FauxProviderHandle,
@@ -8,9 +12,10 @@ import {
   getCurrentTools,
   type Message,
 } from '@earendil-works/pi-ai';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { errorNotice, PiHarness, type TranscriptStore } from '../../wrapper/pi/harness.ts';
 import { toToolResult } from '../../wrapper/pi/tools.ts';
+import { Store } from '../../wrapper/store.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 let current: Setup | null = null;
@@ -234,6 +239,35 @@ describe('Pi’s pieces', () => {
     expect(toToolResult({ content: [{ type: 'resource', resource: {} }] }).content).toEqual([
       { type: 'text', text: 'done' },
     ]);
+  });
+
+  it('keeps each harness’s session, so switching back resumes it', () => {
+    const { s } = start();
+    s.store.ensureConversation('c9', 'claude-code');
+    s.store.setHarnessSession('c9', 'claude-code', 'claude-1');
+    s.store.setHarnessSession('c9', 'pi', 'pi-1');
+    expect(s.store.harnessSessionFor('c9', 'claude-code')).toBe('claude-1');
+    expect(s.store.harnessSessionFor('c9', 'pi')).toBe('pi-1');
+    expect(s.store.harnessSessionFor('c9', 'other')).toBeNull();
+  });
+
+  it('starts afresh when kept messages cannot be read', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'jarvis-store-'));
+    const path = join(folder, 'jarvis.db');
+    const store = new Store(path);
+    try {
+      store.saveTranscript('x', [{ role: 'user', content: 'a' }]);
+      // The row is damaged outside the wrapper.
+      const db = new DatabaseSync(path);
+      db.prepare('UPDATE transcripts SET data = ? WHERE id = ?').run('{not json', 'x');
+      db.close();
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      expect(store.loadTranscript('x')).toBeNull();
+      quiet.mockRestore();
+    } finally {
+      store.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('keeps a transcript in the store', () => {
