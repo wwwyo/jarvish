@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
+import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -80,6 +80,51 @@ describe('the jarvis MCP server', () => {
     expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'visual', title: '円', html }));
     const empty = await client.callTool({ name: 'show_visual', arguments: { title: '空', html: '' } });
     expect(empty.isError).toBe(true);
+  });
+
+  it("asks on the conversation's card before operating the Mac, and acts once the owner allows", async () => {
+    const harness = new FakeHarness();
+    harness.onSend = () => {};
+    const desktop: string[][] = [];
+    current = setup(harness, {
+      control: {
+        desktop: async (args) => {
+          desktop.push(args);
+          return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
+        },
+        browser: async () => ({ ok: true, data: null }),
+        openUrl: async () => ({ ok: true, data: null }),
+        policy: { look: 'allow', open: 'allow', arrange: 'allow', operate: 'ask', quit: 'ask' },
+      },
+    });
+    const s = current;
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'hi', key: 'k1' }),
+    });
+    const context = harness.contexts[0];
+    if (!context) throw new Error('no harness session');
+    const client = await connect(s, context.mcp.token);
+    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(['desktop_open', 'desktop_window', 'browser_call_tool']));
+
+    const call = client.callTool({
+      name: 'desktop_act',
+      arguments: { action: 'click', ref: '@abc:e1', what: '保存ボタンを押す' },
+    });
+    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
+    expect(ask.type === 'ask' && ask.question).toContain('保存ボタンを押す');
+    expect(desktop.some((args) => args[0] === 'click')).toBe(false);
+    const stored = s.store.events('c1', 0).find((event) => event.type === 'ask');
+    if (stored?.type !== 'ask') throw new Error('no ask');
+    await s.app.request(`/conversations/c1/answers/${stored.askId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice: 'allow' }),
+    });
+    expect((await call).isError).toBeFalsy();
+    expect(desktop).toContainEqual(['click', '@abc:e1']);
   });
 
   it('refuses the client token: only harness sessions may call it', async () => {

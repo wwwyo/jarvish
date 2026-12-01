@@ -5,7 +5,16 @@ import type { UiBlock } from '../src/ui/blocks.ts';
 export type TurnEndReason = 'completed' | 'failed' | 'aborted';
 
 /** Why the wrapper needs the person. Each kind comes with one plain sentence and, where there is one, a next step. */
-export type NoticeKind = 'sign-in' | 'signed-in' | 'limit' | 'not-installed' | 'stopped' | 'failed' | 'blocked';
+export type NoticeKind =
+  | 'sign-in'
+  | 'signed-in'
+  | 'limit'
+  | 'not-installed'
+  | 'stopped'
+  | 'failed'
+  | 'blocked'
+  /** A macOS permission Jarvis needs and only the owner can give (Accessibility). */
+  | 'permission';
 
 /** One answer the person can pick, by click or by voice. */
 export interface AskOption {

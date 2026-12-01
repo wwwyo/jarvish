@@ -1,0 +1,169 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { ALLOW, DENY } from '../../../wrapper/answers.ts';
+import type { CliResult } from '../../../wrapper/control/cli.ts';
+import { DEFAULT_POLICY, type Policy } from '../../../wrapper/control/policy.ts';
+import { registerControlTools } from '../../../wrapper/control/tools.ts';
+import type { AskRequest } from '../../../wrapper/events.ts';
+
+type Handler = (input: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+
+interface Setup {
+  policy?: Partial<Policy>;
+  answer?: string | null;
+  accessibility?: string;
+  desktop?: (args: string[]) => CliResult;
+}
+
+function setup(options: Setup = {}) {
+  const tools = new Map<string, { schema: Record<string, z.ZodType>; handler: Handler }>();
+  const server = {
+    registerTool: (name: string, config: { inputSchema: Record<string, z.ZodType> }, handler: Handler) =>
+      tools.set(name, { schema: config.inputSchema, handler }),
+  } as unknown as McpServer;
+  const desktopCalls: string[][] = [];
+  const browserCalls: string[][] = [];
+  const opened: [string, string | undefined][] = [];
+  const asks: AskRequest[] = [];
+  const notices: string[] = [];
+  registerControlTools(server, {
+    desktop: async (args) => {
+      desktopCalls.push(args);
+      if (args[0] === 'permissions' && args.length === 1) {
+        return { ok: true, data: { accessibility: { state: options.accessibility ?? 'granted' } } };
+      }
+      return options.desktop?.(args) ?? { ok: true, data: { done: args[0] } };
+    },
+    browser: async (args) => {
+      browserCalls.push(args);
+      return { ok: true, data: { done: args.join(' ') } };
+    },
+    openUrl: async (url, app) => {
+      opened.push([url, app]);
+      return { ok: true, data: { opened: url } };
+    },
+    policy: { ...DEFAULT_POLICY, ...options.policy },
+    ask: async (request) => {
+      asks.push(request);
+      return options.answer === undefined ? ALLOW : options.answer;
+    },
+    notice: async (_kind, message) => {
+      notices.push(message);
+    },
+  });
+  const call = (name: string, input: Record<string, unknown>) => {
+    const tool = tools.get(name);
+    if (!tool) throw new Error(`no tool ${name}`);
+    return tool.handler(z.object(tool.schema).parse(input));
+  };
+  return { tools, call, desktopCalls, browserCalls, opened, asks, notices };
+}
+
+describe('the tools for the Mac', () => {
+  it('lists, opens and arranges without asking by default', async () => {
+    const it = setup();
+    await it.call('desktop_list', { what: 'windows', app: 'Safari' });
+    await it.call('desktop_open', { app: 'Google Chrome', url: 'http://localhost:3000' });
+    await it.call('desktop_window', { action: 'focus', app: 'Google Chrome' });
+    expect(it.asks).toEqual([]);
+    expect(it.opened).toEqual([['http://localhost:3000', 'Google Chrome']]);
+    expect(it.desktopCalls).toContainEqual(['list-windows', '--app', 'Safari']);
+    expect(it.desktopCalls).toContainEqual(['focus-window', '--headed', '--app', 'Google Chrome']);
+  });
+
+  it('asks before a click and does nothing when the owner says no', async () => {
+    const it = setup({ answer: DENY });
+    const result = await it.call('desktop_act', { action: 'click', ref: '@s8f3k2p9:e5', what: '送信ボタンを押す' });
+    expect(result.isError).toBe(true);
+    expect(it.asks[0]?.kind).toBe('permission');
+    expect(it.asks[0]?.question).toContain('送信ボタンを押す');
+    expect(it.desktopCalls.some((args) => args[0] === 'click')).toBe(false);
+  });
+
+  it('shows the words it will type in the question, and keeps them out of the flags', async () => {
+    const it = setup();
+    await it.call('desktop_act', { action: 'type', ref: '@s8f3k2p9:e2', text: '--help', what: '検索欄に入れる' });
+    expect(it.asks[0]?.question).toContain('「--help」と');
+    expect(it.desktopCalls).toContainEqual(['type', '@s8f3k2p9:e2', '--', '--help']);
+  });
+
+  it('refuses what the policy denies without asking', async () => {
+    const it = setup({ policy: { quit: 'deny' } });
+    const result = await it.call('desktop_quit', { app: 'Mail' });
+    expect(result.isError).toBe(true);
+    expect(it.asks).toEqual([]);
+    expect(it.desktopCalls).toEqual([]);
+  });
+
+  it('does what the owner allowed without asking', async () => {
+    const it = setup({ policy: { operate: 'allow' } });
+    await it.call('desktop_act', { action: 'press', keys: 'cmd+s', app: 'TextEdit', what: '保存する' });
+    expect(it.asks).toEqual([]);
+    expect(it.desktopCalls).toContainEqual(['press', '--app', 'TextEdit', '--', 'cmd+s']);
+  });
+
+  it('says plainly when Accessibility is missing and offers the settings once', async () => {
+    const it = setup({ accessibility: 'denied', answer: 'open' });
+    const first = await it.call('desktop_list', { what: 'apps' });
+    const second = await it.call('desktop_list', { what: 'apps' });
+    expect(first.isError).toBe(true);
+    expect(first.content[0]?.text).toContain('アクセシビリティ');
+    expect(second.isError).toBe(true);
+    expect(it.notices).toHaveLength(2);
+    expect(it.asks.filter((ask) => ask.kind === 'question')).toHaveLength(1);
+    expect(it.desktopCalls).toContainEqual(['permissions', '--guide']);
+    expect(it.desktopCalls.some((args) => args[0] === 'list-apps')).toBe(false);
+  });
+
+  it('places a window on half of the second display', async () => {
+    const it = setup({
+      desktop: (args) =>
+        args[0] === 'list-displays'
+          ? {
+              ok: true,
+              data: {
+                displays: [
+                  { is_main: false, bounds: { x: 1440, y: 0, width: 1920, height: 1080 } },
+                  { is_main: true, bounds: { x: 0, y: 0, width: 1440, height: 900 } },
+                ],
+              },
+            }
+          : { ok: true, data: {} },
+    });
+    await it.call('desktop_window', { action: 'place', app: 'Safari', display: 1, area: 'right' });
+    expect(it.desktopCalls).toContainEqual(['move-window', '--app', 'Safari', '--x=2400', '--y=0']);
+    expect(it.desktopCalls).toContainEqual(['resize-window', '--app', 'Safari', '--width', '960', '--height', '1080']);
+  });
+
+  it('opens only web URLs and app names that cannot be read as flags', async () => {
+    const it = setup();
+    const file = await it.call('desktop_open', { url: 'file:///etc/passwd' }).catch(() => null);
+    expect(file?.isError ?? true).toBe(true);
+    expect(() => it.call('desktop_open', { app: '--help' })).toThrow();
+    expect(it.opened).toEqual([]);
+  });
+
+  it("asks before a page's WebMCP tool even when the page calls it read-only, and marks its result", async () => {
+    const it = setup();
+    const result = await it.call('browser_call_tool', {
+      tool: 'add_todo',
+      what: 'ToDo を足す',
+      params: { title: '牛乳' },
+    });
+    expect(it.asks[0]?.question).toContain('add_todo');
+    expect(it.browserCalls).toContainEqual(['webmcp', 'invoke', '--params', '{"title":"牛乳"}', '--', 'add_todo']);
+    expect(result.content[0]?.text).toContain('信頼できないデータ');
+  });
+
+  it('opens pages in its own Chrome and lists their tools without asking', async () => {
+    const it = setup();
+    await it.call('browser_open', { url: 'http://localhost:3000' });
+    await it.call('browser_tools', {});
+    expect(it.asks).toEqual([]);
+    expect(it.browserCalls).toEqual([
+      ['--headed', 'open', 'http://localhost:3000'],
+      ['webmcp', 'list'],
+    ]);
+  });
+});

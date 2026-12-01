@@ -11,6 +11,7 @@ const TITLES: Record<NoticeKind, string> = {
   stopped: '止まりました',
   failed: 'うまくいきませんでした',
   blocked: '安全確認で止まりました',
+  permission: 'Mac の許可が必要です',
 };
 
 export function NoticeCard({ kind, message, url }: { kind: NoticeKind; message: string; url?: string }) {

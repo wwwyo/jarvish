@@ -159,6 +159,15 @@ export class Conversations {
     this.#append(conversationId, make(live?.turnId ?? null));
   }
 
+  /**
+   * A question from the wrapper's own tools (a desktop step to allow), on the same card and voice as the
+   * harness's. Null when the conversation is not running, the question times out or the turn stops.
+   */
+  async askFromTool(conversationId: string, request: AskRequest): Promise<string | null> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    return live ? this.#ask(conversationId, live, request) : null;
+  }
+
   async close(): Promise<void> {
     const lives = await Promise.allSettled(this.#live.values());
     this.#live.clear();

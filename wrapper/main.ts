@@ -5,6 +5,10 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { ClaudeCodeHarness } from './claude-code/harness.ts';
 import { ensureClientToken, ensureDir, readConfig } from './config.ts';
+import { nodeCli, packageScript, resetStateDir } from './control/cli.ts';
+import { macOpen } from './control/open.ts';
+import { readPolicy } from './control/policy.ts';
+import type { ControlSetup } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
@@ -35,12 +39,32 @@ const conversations = new Conversations({
   askTimeoutMs: config.askTimeoutMs,
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
 });
+// The desktop and browser CLIs keep their state (snapshot refs, the browser's socket) here, emptied at start
+// and stop. No traces or logs are written: agent-desktop writes one only when asked.
+const controlDir = join(config.dataDir, 'control');
+const control: ControlSetup = {
+  desktop: nodeCli(packageScript('agent-desktop', 'bin/agent-desktop'), {
+    AGENT_DESKTOP_HOME: join(controlDir, 'desktop'),
+  }),
+  browser: nodeCli(
+    packageScript('agent-browser', 'bin/agent-browser.js'),
+    { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' },
+    { flags: ['--session', 'jarvis', '--json'] },
+  ),
+  openUrl: macOpen,
+  policy: readPolicy(join(config.dataDir, 'control-policy.json')),
+};
+// A browser left open by a wrapper that did not stop cleanly is closed before its socket is removed.
+await control.browser(['close']);
+resetStateDir(controlDir);
+
 const app = createApp({
   conversations,
   clientToken,
   port: config.port,
   allowedOrigins: config.allowedOrigins,
   hooks: harness.handleHook,
+  control,
 });
 
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, () => {
@@ -55,7 +79,9 @@ async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   server.close();
+  await control.browser(['close']);
   await conversations.close();
+  resetStateDir(controlDir);
   store.close();
   process.exit(0);
 }

@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import * as v from 'valibot';
+import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import type { StoredEvent } from './events.ts';
 import { handleMcp } from './mcp.ts';
@@ -21,6 +22,8 @@ export interface AppOptions {
   /** Origins allowed to call from a page (the desktop app). Requests without an Origin header are not pages. */
   allowedOrigins: readonly string[];
   hooks?: HookHandler;
+  /** The tools for the owner's Mac, given to every conversation's MCP server. */
+  control?: ControlSetup;
 }
 
 const messageBody = v.object({
@@ -46,7 +49,7 @@ export function createApp(options: AppOptions): Hono {
   app.get('/health', (c) => c.json({ ok: true }));
 
   // Harnesses: their own tokens, checked by the handlers.
-  app.post('/mcp', (c) => handleMcp(c.req.raw, conversations));
+  app.post('/mcp', (c) => handleMcp(c.req.raw, conversations, options.control));
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
   app.post('/hooks', async (c) => {
     const token = bearerOf(c.req.header('authorization'));

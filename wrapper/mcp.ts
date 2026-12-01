@@ -1,5 +1,5 @@
-// The wrapper's own MCP server, given to every harness. Its tools do not act on the Mac: they tell the
-// clients what to draw (show_ui, show_visual). The token in the request says which
+// The wrapper's own MCP server, given to every harness: tools that tell the clients what to draw (show_ui,
+// show_visual), and, when the wrapper runs them, the tools for the owner's Mac (control/tools.ts). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
@@ -7,6 +7,7 @@ import { toJsonSchema } from '@valibot/to-json-schema';
 import * as v from 'valibot';
 import { z } from 'zod';
 import { SHOW_UI_TOOL, SHOW_VISUAL_TOOL, showUiInputSchema, showVisualInputSchema } from '../src/ui/blocks.ts';
+import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
 
 // The blocks' shape is written once, in valibot (src/ui/blocks.ts). The MCP SDK wants zod, so the JSON schema
@@ -15,7 +16,11 @@ const showUiShape = (z.fromJSONSchema(toJsonSchema(showUiInputSchema) as never) 
 const showVisualShape = (z.fromJSONSchema(toJsonSchema(showVisualInputSchema) as never) as z.ZodObject).shape;
 
 /** Stateless Streamable HTTP, one server per POST, like the settings server it replaces. */
-export async function handleMcp(request: Request, conversations: Conversations): Promise<Response> {
+export async function handleMcp(
+  request: Request,
+  conversations: Conversations,
+  control?: ControlSetup,
+): Promise<Response> {
   if (request.method !== 'POST') {
     return new Response('method not allowed', { status: 405, headers: { Allow: 'POST' } });
   }
@@ -23,7 +28,7 @@ export async function handleMcp(request: Request, conversations: Conversations):
   const conversationId = token ? conversations.conversationForMcpToken(token) : null;
   if (!conversationId) return new Response('unauthorized', { status: 401 });
 
-  const server = buildServer(conversations, conversationId);
+  const server = buildServer(conversations, conversationId, control);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -32,7 +37,7 @@ export async function handleMcp(request: Request, conversations: Conversations):
   return transport.handleRequest(request);
 }
 
-function buildServer(conversations: Conversations, conversationId: string): McpServer {
+function buildServer(conversations: Conversations, conversationId: string, control?: ControlSetup): McpServer {
   const server = new McpServer({ name: 'jarvis', version: '0.2.0' });
 
   server.registerTool(
@@ -74,6 +79,14 @@ function buildServer(conversations: Conversations, conversationId: string): McpS
       return { content: [{ type: 'text' as const, text: 'shown' }] };
     },
   );
+
+  if (control) {
+    registerControlTools(server, {
+      ...control,
+      ask: (request) => conversations.askFromTool(conversationId, request),
+      notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
+    });
+  }
 
   return server;
 }

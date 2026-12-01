@@ -61,7 +61,29 @@ pnpm wrapper         # http://127.0.0.1:8790
 - **Jev for unclear words**: with `TYPESAFE_API_KEY` set, words the lists cannot read are sent to [Jev](https://typesafe.ai/) (TypeSafe AI), which picks one of the options or "unclear" with a confidence. Allowing a step needs a confidence of 0.9, any other pick 0.7; below that the question is asked again. Only the words heard and the option labels are sent, not a permission question's command or path. See [wrapper/jev.ts](wrapper/jev.ts).
 - **Conversation API**: `POST /conversations/:id/messages` (`{ text, key }`; `202 { turnId }` for a new turn, `200 { answered, choice }` or `200 { retry }` while a question is open), `GET /conversations/:id/events` (server-sent events from an offset: `turn-start`, `text-delta`, `ui`, `visual`, `tool`, `ask`, `ask-retry`, `ask-closed`, `notice`, `turn-end`), `POST /conversations/:id/answers/:askId` (`{ choice }`) and `POST /conversations/:id/abort`. Everything is stored in one SQLite file in the data folder.
 - **Who may call**: requests must name `127.0.0.1` or `localhost` as the host, a page's request must come from an allowed origin (the desktop app's `tauri://localhost`), and clients send the token the wrapper writes to `client-token` in the data folder (readable only by you). The MCP server and the hooks take per-session tokens instead.
-- **The jarvis MCP server** (`/mcp`): `show_ui` (the blocks in [src/ui/blocks.ts](src/ui/blocks.ts)) and `show_visual` (a free-form visual, below). Claude Code uses them without asking.
+- **The jarvis MCP server** (`/mcp`): `show_ui` (the blocks in [src/ui/blocks.ts](src/ui/blocks.ts)), `show_visual` (a free-form visual, below) and the tools for the Mac (next section). Claude Code calls them without its own prompt; the Mac tools ask through the wrapper's policy instead.
+
+### Working the Mac
+
+Jarvis opens apps and URLs, brings windows forward, moves, resizes and tiles them across displays, and reads and operates apps through the accessibility tree with [agent-desktop](https://github.com/vercel-labs/agent-desktop) (pinned `1.3.1`, no screenshots). Web pages it needs to work in open in a Chrome of its own through [agent-browser](https://agent-browser.dev) (pinned `0.44.0`): when a page exposes [WebMCP](https://github.com/webmachinelearning/webmcp) tools, Jarvis uses those before clicking. The tools are in [wrapper/control/](wrapper/control/).
+
+| Tool | What it does | Kind |
+| --- | --- | --- |
+| `desktop_list` | Running apps, windows, displays | look |
+| `desktop_open` | Launch an app, or open a URL in an app or the default browser (`open -a`) | open |
+| `desktop_window` | Focus, minimize, maximize, restore, move, resize, place on half or all of a display | arrange |
+| `desktop_read` | An app's accessibility tree with refs | look |
+| `desktop_act` | Click, type, press keys, select, toggle, scroll | operate |
+| `desktop_quit` | Quit an app | quit |
+| `browser_open` / `browser_close` | Open a page in Jarvis's Chrome, close it | open |
+| `browser_tools` | The page's WebMCP tools and their inputs | look |
+| `browser_call_tool` | Run one of the page's WebMCP tools | operate |
+| `browser_read` / `browser_act` | Read the page, click, fill, select when it has no tool for the job | look / operate |
+
+- **The policy**: each kind is `allow`, `ask` or `deny`. By default look, open and arrange are allowed, operate and quit ask every time on the usual card (click or voice). Change it in `control-policy.json` in the data folder, for example `{"operate": "allow", "quit": "deny"}`; it is read when the wrapper starts. A page saying its tool is read-only does not skip the question.
+- **Accessibility**: macOS must allow the app that starts the wrapper (Jarvis.app, or the terminal running `pnpm wrapper`) in System Settings > Privacy & Security > Accessibility (Device Control and Data Access on macOS 27). Until it does, the tools say so, a notice appears, and Jarvis offers once to open that settings page; switching it on is yours. Screen Recording is not needed.
+- **Jarvis's Chrome**: agent-browser starts Chrome for Testing if `agent-browser install` put one in its cache, else the Chrome in `/Applications`, with a fresh profile: none of your logins or cookies. What a page or an app shows comes back to Claude Code marked as untrusted data.
+- **Nothing is logged**: the CLIs keep their state (snapshot refs, the browser's socket) in `control/` in the data folder, emptied when the wrapper starts and stops. No traces are written.
 
 | Variable | Default |
 | --- | --- |
