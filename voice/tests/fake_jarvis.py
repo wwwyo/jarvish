@@ -7,13 +7,17 @@ from aiohttp import web
 
 
 class FakeJarvis:
-    def __init__(self, answer: list[str], outcome: str = "completed", hang: bool = False):
+    def __init__(self, answer: list[str], outcome: str = "completed", hang: bool = False, abort_delay: float = 0):
         self.answer = answer
         self.outcome = outcome
-        # Keep the answer open forever, as Jarvis does while it thinks.
+        # Keep the first answer open forever, as Jarvis does while it thinks.
         self.hang = hang
+        # How long an abort takes to reach the server.
+        self.abort_delay = abort_delay
         self.received: list[dict] = []
         self.aborts = 0
+        # "post" and "abort" in the order the server got them.
+        self.events: list[str] = []
 
     def app(self) -> web.Application:
         app = web.Application()
@@ -24,6 +28,7 @@ class FakeJarvis:
 
     async def post(self, request: web.Request) -> web.Response:
         self.received.append(await request.json())
+        self.events.append("post")
         return web.json_response(
             {
                 "streamUrl": str(request.url),
@@ -53,7 +58,7 @@ class FakeJarvis:
         await send([{"type": "message-delta", "messageId": "m1", "kind": "reasoning", "delta": "考え中"}])
         for delta in self.answer:
             await send([{"type": "message-delta", "messageId": "m1", "kind": "text", "delta": delta}])
-        if self.hang:
+        if self.hang and len(self.received) == 1:
             await asyncio.Event().wait()
         await send(
             [
@@ -64,5 +69,7 @@ class FakeJarvis:
         return response
 
     async def abort(self, request: web.Request) -> web.Response:
+        await asyncio.sleep(self.abort_delay)
         self.aborts += 1
+        self.events.append("abort")
         return web.json_response({"aborted": True})

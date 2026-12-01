@@ -101,9 +101,15 @@ class JarvisLLMService(_TurnLLMService):
     def __init__(self, *, base_url: str, conversation: str, **kwargs):
         super().__init__(**kwargs)
         self._jarvis = JarvisClient(base_url, conversation)
-        self._abort_task: asyncio.Task | None = None
+        self._aborts: set[asyncio.Task] = set()
+
+    async def _finish_aborts(self) -> None:
+        if self._aborts:
+            await asyncio.gather(*self._aborts, return_exceptions=True)
 
     async def answer(self, text: str) -> AsyncIterator[str]:
+        # An abort still on its way would stop this new answer instead of the old one.
+        await self._finish_aborts()
         logger.info(f"To Jarvis: {text!r}")
         try:
             async with aclosing(self._jarvis.ask(text)) as deltas:
@@ -116,12 +122,13 @@ class JarvisLLMService(_TurnLLMService):
     def interrupted(self) -> None:
         logger.info("Interrupted; aborting Jarvis's answer")
         # The turn's task is being cancelled, so the abort runs as its own task.
-        self._abort_task = asyncio.create_task(self._jarvis.abort())
+        task = asyncio.create_task(self._jarvis.abort())
+        self._aborts.add(task)
+        task.add_done_callback(self._aborts.discard)
 
     async def cleanup(self):
         await super().cleanup()
-        if self._abort_task is not None:
-            await asyncio.gather(self._abort_task, return_exceptions=True)
+        await self._finish_aborts()
         await self._jarvis.close()
 
 

@@ -127,6 +127,27 @@ def test_barging_in_aborts_jarvis_answer():
     assert fake.aborts == 1
 
 
+def test_the_abort_lands_before_the_next_turn_is_sent():
+    # A slow abort must not reach Jarvis after the next utterance, or it would stop that answer.
+    fake = FakeJarvis(["はい。"], hang=True, abort_delay=0.3)
+
+    async def body(url):
+        down, _ = await run_test(
+            JarvisLLMService(base_url=url, conversation="voice"),
+            frames_to_send=[
+                context_saying("話して"),
+                SleepFrame(sleep=0.3),
+                InterruptionFrame(),
+                context_saying("やっぱり別の話"),
+            ],
+        )
+        return down
+
+    down = asyncio.run(with_fake(fake, body))
+    assert fake.events == ["post", "abort", "post"]
+    assert spoken(down).endswith("はい。")
+
+
 def test_jarvis_service_says_when_jarvish_is_down():
     async def run():
         down, _ = await run_test(
