@@ -71,7 +71,8 @@ export class VisualBridge {
   /**
    * The oldest changes since the last read that fit in `maxChars` of JSON, which are then forgotten. Those that do
    * not fit stay for the next read, so a reply cut for length never loses a change Jarvis was not shown. A single
-   * change too large to fit at all is handed over as a note, so it cannot block the ones behind it.
+   * change too large to ever fit is handed over as a note naming its part, so it cannot block the ones behind
+   * it; the part's value now is still there to read from the visual itself.
    */
   take(conversationId: string, visualId: string, maxChars = Number.POSITIVE_INFINITY): TakenChanges {
     const key = keyOf(conversationId, visualId);
@@ -84,8 +85,9 @@ export class VisualBridge {
         changes.push(change);
         used += size;
       } else if (changes.length === 0) {
-        changes.push(TOO_LARGE);
-        used += JSON.stringify(TOO_LARGE).length + 1;
+        const note = tooLarge(change);
+        changes.push(note);
+        used += JSON.stringify(note).length + 1;
       } else break;
     }
     const left = kept.slice(changes.length);
@@ -105,7 +107,14 @@ export interface TakenChanges {
   left: number;
 }
 
-const TOO_LARGE = { note: '大きすぎる変更を省きました' };
+/** What stands for a change too large to hand over: which part it was in, and where its value can be read. */
+function tooLarge(change: unknown): Record<string, unknown> {
+  const ref = change && typeof change === 'object' ? (change as Record<string, unknown>).ref : undefined;
+  return {
+    ...(typeof ref === 'string' && ref.length <= 200 ? { ref } : {}),
+    note: '大きすぎる変更なので中身を省きました。今の値は visual_read の components か visual_query で読めます。',
+  };
+}
 
 function keyOf(conversationId: string, visualId: string): string {
   return `${conversationId}\u0000${visualId}`;

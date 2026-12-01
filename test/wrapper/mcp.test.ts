@@ -196,6 +196,34 @@ describe('the jarvis MCP server', () => {
     expect(seen).toEqual(sent.map((change) => change.n));
   });
 
+  it('hands over a change too large for any read as a note naming its part, then the rest', async () => {
+    const { s, client } = await started();
+    const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
+    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
+      if (event.type !== 'visual-call') return;
+      void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
+        method: 'POST',
+        headers: clientHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({ result: [] }),
+      });
+    });
+    const changes = [
+      { ref: 'memo', value: 'x'.repeat(25_000) },
+      { ref: 'c1', value: 23 },
+    ];
+    await s.app.request(`/conversations/c1/visuals/${id}/changes`, {
+      method: 'POST',
+      headers: clientHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ changes }),
+    });
+    const read = textOf(await client.callTool({ name: 'visual_read', arguments: { id } }));
+    stop();
+    expect(read).toContain('"ref":"memo"');
+    expect(read).not.toContain('x'.repeat(100));
+    expect(read).toContain('"value":23');
+    expect(read).not.toContain('"moreChanges"');
+  });
+
   it('tells Jarvis when no panel answers, and when the frame refuses a step', async () => {
     const { s, client } = await started();
     const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
