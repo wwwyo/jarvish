@@ -10,6 +10,7 @@ import * as v from 'valibot';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
+import type { ExtensionsStore } from './extensions.ts';
 import { handleMcp } from './mcp.ts';
 import { VisualBridge } from './visuals.ts';
 import type { VocabularyStore } from './vocabulary.ts';
@@ -26,6 +27,8 @@ export interface AppOptions {
   hooks?: HookHandler;
   /** The words speech recognition should hear right: kept through MCP, read by the voice. */
   vocabulary: VocabularyStore;
+  /** The MCP servers, plugins and skills the owner adds, kept through MCP. */
+  extensions: ExtensionsStore;
   /** The tools for the owner's Mac, given to every conversation's MCP server. */
   control?: ControlSetup;
 }
@@ -64,7 +67,13 @@ export function createApp(options: AppOptions): Hono {
 
   // Harnesses: their own tokens, checked by the handlers.
   app.post('/mcp', (c) =>
-    handleMcp(c.req.raw, { conversations, visuals, vocabulary: options.vocabulary, control: options.control }),
+    handleMcp(c.req.raw, {
+      conversations,
+      visuals,
+      vocabulary: options.vocabulary,
+      extensions: options.extensions,
+      control: options.control,
+    }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
   app.post('/hooks', async (c) => {

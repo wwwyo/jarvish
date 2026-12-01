@@ -66,6 +66,7 @@ export function setup(
     clientToken: CLIENT_TOKEN,
     port: PORT,
     vocabulary: store,
+    extensions: store,
     allowedOrigins: [`http://${HOST}`],
     hooks: options.hooks,
     control: options.control,

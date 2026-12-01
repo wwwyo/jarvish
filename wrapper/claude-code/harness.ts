@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
 import type { NoticeKind } from '../events.ts';
+import { type Extensions, fingerprint, type McpServerEntry, syncSkills, variablesOf } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession } from '../harness.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
 import { blockedMessage, CODE_MODE_QUESTION, permissionQuestion, toolQuestions } from './questions.ts';
@@ -63,6 +64,11 @@ export interface ClaudeCodeOptions {
   instructions: string;
   model?: string;
   pluginDirs?: readonly string[];
+  /**
+   * The MCP servers, plugins and skills the owner added (extensions.ts), read at each start. When they change,
+   * the next message restarts Claude Code and resumes the session.
+   */
+  extensions?: { extensions(): Extensions };
   /** How long a permission question waits; must match the wrapper's own limit. */
   askTimeoutMs: number;
   /** Claude Code's permission mode: `default` asks before risky steps, `auto` lets its classifier decide. */
@@ -143,6 +149,8 @@ class ClaudeCodeSession implements HarnessSession {
   #codeModeAsk: Promise<void> | null = null;
   /** Code Mode's question is asked at most once for each start of Claude Code. */
   #codeModeAsked = false;
+  /** What the owner had added when Claude Code last started. */
+  #extensionsSeen = '';
   #closed = false;
 
   constructor(options: ClaudeCodeOptions, context: HarnessContext, registry: Registry) {
@@ -164,12 +172,21 @@ class ClaudeCodeSession implements HarnessSession {
     mkdirSync(options.configDir, { recursive: true, mode: 0o700 });
     mkdirSync(options.workDir, { recursive: true });
 
+    const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
+    this.#extensionsSeen = fingerprint(extensions);
+    // Skills live in Jarvis's own Claude Code folder, which only this Claude Code reads.
+    syncSkills(join(options.configDir, 'skills'), extensions.skills);
+
     this.#hookToken = randomBytes(32).toString('base64url');
     this.#registry.register(this.#hookToken, this);
     const settingsPath = join(this.#dir, 'settings.json');
     const mcpPath = join(this.#dir, 'mcp.json');
     writeFileSync(settingsPath, JSON.stringify(claudeSettings(options), null, 2), { mode: 0o600 });
-    writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp), null, 2), { mode: 0o600 });
+    writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers), null, 2), {
+      mode: 0o600,
+    });
+    const pluginDirs = [...new Set([...(options.pluginDirs ?? []), ...extensions.plugins])];
+    const variables = new Set(extensions.mcpServers.flatMap(variablesOf));
 
     const args = [
       '--setting-sources',
@@ -185,7 +202,7 @@ class ClaudeCodeSession implements HarnessSession {
       options.instructions,
       ...(this.#resuming ? ['--resume', this.#sessionId] : ['--session-id', this.#sessionId]),
       ...(options.model ? ['--model', options.model] : []),
-      ...(options.pluginDirs ?? []).flatMap((dir) => ['--plugin-dir', dir]),
+      ...pluginDirs.flatMap((dir) => ['--plugin-dir', dir]),
     ];
 
     this.#screen = new Screen();
@@ -196,7 +213,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#started = false;
     const pty = (options.spawn ?? spawnPty)(options.claudeBin, args, {
       cwd: options.workDir,
-      env: claudeEnv(options, this.#hookToken),
+      env: claudeEnv(options, this.#hookToken, variables),
       // Wide, so a sign-in link is printed on one line.
       cols: 400,
       rows: 50,
@@ -207,6 +224,7 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   async send(turnId: string, text: string): Promise<void> {
+    if (this.#pty && this.#started && this.#extensionsChanged()) this.#restart();
     if (!this.#pty) this.spawn();
     await this.#waitReady();
     if (this.#codeModeAsk) await this.#codeModeAsk;
@@ -226,6 +244,21 @@ class ClaudeCodeSession implements HarnessSession {
       this.#notice('failed', 'Claude Code が話を受け取りませんでした。もう一度話しかけてください。');
       throw new Error('Claude Code did not take the message (no UserPromptSubmit)');
     }
+  }
+
+  #extensionsChanged(): boolean {
+    const extensions = this.#options.extensions?.extensions();
+    return extensions !== undefined && fingerprint(extensions) !== this.#extensionsSeen;
+  }
+
+  /** Starts Claude Code again on the same session, so what the owner added is picked up and the talk goes on. */
+  #restart(): void {
+    const pty = this.#pty;
+    this.#pty = null;
+    this.#registry.unregister(this.#hookToken);
+    pty?.kill();
+    this.#resuming = true;
+    this.spawn();
   }
 
   async abort(): Promise<void> {
@@ -455,12 +488,24 @@ export function stopFailureNotice(error: unknown): [NoticeKind, string] {
   }
 }
 
-function mcpConfig(mcp: { url: string; token: string }): unknown {
-  return {
-    mcpServers: {
-      [JARVIS_MCP]: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } },
-    },
-  };
+const NO_EXTENSIONS: Extensions = { mcpServers: [], plugins: [], skills: [] };
+
+function mcpConfig(mcp: { url: string; token: string }, added: readonly McpServerEntry[]): unknown {
+  const servers: Record<string, unknown> = {};
+  // Claude Code fills each ${NAME} from its environment, so the keys never pass through the wrapper's files.
+  for (const entry of added) {
+    servers[entry.name] =
+      entry.type === 'stdio'
+        ? {
+            type: 'stdio',
+            command: entry.command,
+            args: entry.args ?? [],
+            env: Object.fromEntries((entry.env ?? []).map((name) => [name, `\${${name}}`])),
+          }
+        : { type: entry.type, url: entry.url, headers: entry.headers ?? {} };
+  }
+  servers[JARVIS_MCP] = { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } };
+  return { mcpServers: servers };
 }
 
 /**
@@ -473,10 +518,16 @@ function leftOut(key: string): boolean {
   return LEAVE_OUT.has(key) || key.startsWith('JARVIS_') || key.endsWith('_API_KEY');
 }
 
-function claudeEnv(options: ClaudeCodeOptions, hookToken: string): Record<string, string> {
+/**
+ * Claude Code's environment: the wrapper's own, less the variables above. A variable an added MCP server names
+ * (its key, say NOTION_API_KEY) is let through for it, but never one that would change Claude Code's sign-in.
+ */
+function claudeEnv(options: ClaudeCodeOptions, hookToken: string, named: ReadonlySet<string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && !leftOut(key)) env[key] = value;
+    if (value === undefined) continue;
+    const forAServer = named.has(key) && !LEAVE_OUT.has(key) && !key.startsWith('JARVIS_');
+    if (forAServer || !leftOut(key)) env[key] = value;
   }
   return {
     ...env,

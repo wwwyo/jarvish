@@ -3,6 +3,7 @@
 // that run inside the wrapper (Pi), so a restart picks their talk up again.
 import { DatabaseSync } from 'node:sqlite';
 import type { JarvisEvent, StoredEvent } from './events.ts';
+import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
 import type { VocabularyStore, VocabularyWord } from './vocabulary.ts';
 
 export interface ConversationRow {
@@ -13,7 +14,7 @@ export interface ConversationRow {
   createdAt: string;
 }
 
-export class Store implements VocabularyStore {
+export class Store implements VocabularyStore, ExtensionsStore {
   readonly #db: DatabaseSync;
 
   constructor(path: string) {
@@ -48,6 +49,13 @@ export class Store implements VocabularyStore {
         word TEXT PRIMARY KEY,
         readings TEXT NOT NULL DEFAULT '[]',
         updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS extensions (
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        data TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (kind, name)
       );
       CREATE TABLE IF NOT EXISTS transcripts (
         id TEXT PRIMARY KEY,
@@ -143,6 +151,59 @@ export class Store implements VocabularyStore {
     return this.#db.prepare('DELETE FROM vocabulary WHERE word = ?').run(word).changes > 0;
   }
 
+  /** The MCP servers, plugins and skills the owner added, each in the order it was first added. */
+  extensions(): Extensions {
+    const rows = this.#db.prepare('SELECT kind, data FROM extensions ORDER BY rowid').all() as {
+      kind: string;
+      data: string;
+    }[];
+    const extensions: Extensions = { mcpServers: [], plugins: [], skills: [] };
+    for (const row of rows) {
+      const data = parsed(row.data);
+      if (data === null) continue;
+      if (row.kind === 'mcp') extensions.mcpServers.push(data as McpServerEntry);
+      else if (row.kind === 'plugin' && typeof data === 'string') extensions.plugins.push(data);
+      else if (row.kind === 'skill') extensions.skills.push(data as Skill);
+    }
+    return extensions;
+  }
+
+  setMcpServer(entry: McpServerEntry): void {
+    this.#setExtension('mcp', entry.name, entry);
+  }
+
+  removeMcpServer(name: string): boolean {
+    return this.#removeExtension('mcp', name);
+  }
+
+  addPlugin(path: string): void {
+    this.#setExtension('plugin', path, path);
+  }
+
+  removePlugin(path: string): boolean {
+    return this.#removeExtension('plugin', path);
+  }
+
+  setSkill(skill: Skill): void {
+    this.#setExtension('skill', skill.name, skill);
+  }
+
+  removeSkill(name: string): boolean {
+    return this.#removeExtension('skill', name);
+  }
+
+  #setExtension(kind: string, name: string, data: unknown): void {
+    this.#db
+      .prepare(
+        'INSERT INTO extensions (kind, name, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(kind, name) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+      )
+      .run(kind, name, JSON.stringify(data), new Date().toISOString());
+  }
+
+  #removeExtension(kind: string, name: string): boolean {
+    return this.#db.prepare('DELETE FROM extensions WHERE kind = ? AND name = ?').run(kind, name).changes > 0;
+  }
+
   /** Records a message's idempotency key. False when the key was already taken. */
   takeMessage(conversationId: string, key: string): boolean {
     const result = this.#db
@@ -187,5 +248,13 @@ function stringList(json: string): string[] {
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
   } catch {
     return [];
+  }
+}
+
+function parsed(json: string): unknown {
+  try {
+    return JSON.parse(json) as unknown;
+  } catch {
+    return null;
   }
 }

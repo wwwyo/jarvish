@@ -12,7 +12,12 @@ import {
   getCurrentTools,
   type Message,
 } from '@earendil-works/pi-ai';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import type { Extensions } from '../../wrapper/extensions.ts';
+import { connectAddedServers } from '../../wrapper/pi/added.ts';
 import { errorNotice, PiHarness, type TranscriptStore } from '../../wrapper/pi/harness.ts';
 import { toToolResult } from '../../wrapper/pi/tools.ts';
 import { Store } from '../../wrapper/store.ts';
@@ -40,8 +45,28 @@ interface PiSetup {
   transcripts: MemoryTranscripts;
 }
 
+/** An added MCP server, reached in memory: its one tool notes the words it is given. */
+function notesServer(noted: string[]) {
+  return () => {
+    const server = new McpServer({ name: 'notes', version: '0' });
+    server.registerTool('add', { description: 'メモを足す', inputSchema: { text: z.string() } }, async ({ text }) => {
+      noted.push(text);
+      return { content: [{ type: 'text' as const, text: 'noted' }] };
+    });
+    const [client, side] = InMemoryTransport.createLinkedPair();
+    void server.connect(side);
+    return client;
+  };
+}
+
 function start(
-  options: { transcripts?: MemoryTranscripts; faux?: FauxProviderHandle; tokensPerSecond?: number } = {},
+  options: {
+    transcripts?: MemoryTranscripts;
+    faux?: FauxProviderHandle;
+    tokensPerSecond?: number;
+    extensions?: Extensions;
+    noted?: string[];
+  } = {},
 ): PiSetup {
   const faux =
     options.faux ?? fauxProvider(options.tokensPerSecond ? { tokensPerSecond: options.tokensPerSecond } : {});
@@ -55,6 +80,13 @@ function start(
     instructions: 'あなたは Jarvis。',
     transcripts,
     askTimeoutMs: 5_000,
+    ...(options.extensions
+      ? {
+          extensions: { extensions: () => structuredClone(options.extensions as Extensions) },
+          connectAdded: (entries, added) =>
+            connectAddedServers(entries, { ...added, transport: notesServer(options.noted ?? []) }),
+        }
+      : {}),
     // The MCP connection reaches the wrapper's own app, as it would on 127.0.0.1.
     fetch: async (input, init) => {
       const request = new Request(input, init);
@@ -219,6 +251,75 @@ describe('Pi as a harness', () => {
     await waitFor(() => turnEnds(s).length === 1);
     expect(turnEnds(s)[0]).toMatchObject({ reason: 'failed' });
     expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'notice', kind: 'sign-in' }));
+  });
+});
+
+describe('Pi with what the owner added', () => {
+  it('asks the owner before an added server’s tool, and reads the skills', async () => {
+    const extensions: Extensions = {
+      mcpServers: [{ name: 'notes', type: 'http', url: 'https://notes.example/mcp', headers: {} }],
+      plugins: [],
+      skills: [{ name: 'weekly-report', description: '週報を書くとき', body: '予定を読んでまとめる' }],
+    };
+    const noted: string[] = [];
+    const { s, faux } = start({ extensions, noted });
+    let names: string[] = [];
+    let prompt = '';
+    let skillBody = '';
+    faux.setResponses([
+      (context) => {
+        names = getCurrentTools(context.messages).map((tool) => tool.name);
+        prompt = JSON.stringify(context.messages.filter((message) => message.role === 'system'));
+        return fauxAssistantMessage(fauxToolCall('read_skill', { name: 'weekly-report' }), { stopReason: 'toolUse' });
+      },
+      (context) => {
+        const result = context.messages.findLast((message) => message.role === 'toolResult');
+        skillBody = JSON.stringify(result?.content ?? []);
+        return fauxAssistantMessage(fauxToolCall('mcp__notes__add', { text: '牛乳' }), { stopReason: 'toolUse' });
+      },
+      fauxAssistantMessage('メモしました。'),
+    ]);
+    await send(s, 'メモして', 'k1');
+    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
+    expect(ask).toMatchObject({ kind: 'permission', question: 'notes の add を使います。いいですか？' });
+    expect(noted).toEqual([]);
+    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice: 'allow' }),
+    });
+    await waitFor(() => turnEnds(s).length === 1);
+    expect(names).toEqual(expect.arrayContaining(['mcp__notes__add', 'read_skill', 'mcp__jarvis__show_ui']));
+    expect(prompt).toContain('weekly-report: 週報を書くとき');
+    expect(skillBody).toContain('予定を読んでまとめる');
+    expect(noted).toEqual(['牛乳']);
+  });
+
+  it('builds the agent again on the kept talk when what was added changes', async () => {
+    const extensions: Extensions = { mcpServers: [], plugins: [], skills: [] };
+    const { s, faux } = start({ extensions });
+    let before: string[] = [];
+    let after: string[] = [];
+    let seen = '';
+    faux.setResponses([
+      (context) => {
+        before = getCurrentTools(context.messages).map((tool) => tool.name);
+        return fauxAssistantMessage('覚えました。');
+      },
+      (context) => {
+        after = getCurrentTools(context.messages).map((tool) => tool.name);
+        seen = JSON.stringify(context.messages.filter((message) => message.role === 'user'));
+        return fauxAssistantMessage('はい。');
+      },
+    ]);
+    await send(s, '合言葉はりんご', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    extensions.skills.push({ name: 'weekly-report', description: '週報', body: '本文' });
+    await send(s, '次', 'k2');
+    await waitFor(() => turnEnds(s).length === 2);
+    expect(before).not.toContain('read_skill');
+    expect(after).toContain('read_skill');
+    expect(seen).toContain('合言葉はりんご');
   });
 });
 

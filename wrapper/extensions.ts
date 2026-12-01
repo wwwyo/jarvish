@@ -1,0 +1,356 @@
+// What the owner adds to Jarvis beyond its own tools: MCP servers, Claude Code plugins and skills. They are
+// kept in the wrapper, apart from the owner's own Claude Code, and edited by asking Jarvis, through the tools
+// here. Adding or changing one is asked of the owner on the card first, since a page or a mail Jarvis read could
+// otherwise talk it into connecting something. The harness picks the change up when the next message starts,
+// restarting Claude Code (or rebuilding Pi's agent) and resuming the talk. Keys are never kept here: a server
+// names the environment variables that hold them, as ${NAME}, and only those variables reach it.
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import * as v from 'valibot';
+import { z } from 'zod';
+import type { AskRequest } from './events.ts';
+
+export interface McpServerEntry {
+  name: string;
+  type: 'http' | 'sse' | 'stdio';
+  /** http / sse: where the server is. */
+  url?: string;
+  /** http / sse: request headers; a key is written as ${NAME}, never as its value. */
+  headers?: Record<string, string>;
+  /** stdio: the command that starts the server, and its arguments. */
+  command?: string;
+  args?: string[];
+  /** stdio: the environment variables handed to the server, by name. */
+  env?: string[];
+}
+
+export interface Skill {
+  name: string;
+  /** When to use it: the line Claude reads before it opens the skill. */
+  description: string;
+  /** The skill's instructions (SKILL.md below its header). */
+  body: string;
+}
+
+export interface Extensions {
+  mcpServers: McpServerEntry[];
+  /** Folders of Claude Code plugins. */
+  plugins: string[];
+  skills: Skill[];
+}
+
+/** Where they are kept (the wrapper's Store). */
+export interface ExtensionsStore {
+  extensions(): Extensions;
+  setMcpServer(entry: McpServerEntry): void;
+  removeMcpServer(name: string): boolean;
+  addPlugin(path: string): void;
+  removePlugin(path: string): boolean;
+  setSkill(skill: Skill): void;
+  removeSkill(name: string): boolean;
+}
+
+/** The wrapper's own server takes this name; nothing the owner adds may take it. */
+export const RESERVED_SERVER = 'jarvis';
+export const MAX_SERVERS = 30;
+export const MAX_PLUGINS = 30;
+export const MAX_SKILLS = 100;
+const MAX_SKILL_BODY = 20_000;
+/** A header with one of these names carries a key, so its value must name a variable instead. */
+const SECRET_HEADER = /auth|token|key|secret|cookie|session|password/i;
+const VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+
+const name = (pattern: RegExp, max: number) =>
+  v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(pattern, 'name'));
+const oneLine = (max: number) =>
+  v.pipe(v.string(), v.minLength(1), v.maxLength(max), v.regex(/^[^\r\n\t]*$/, 'one line'));
+const serverName = name(/^[A-Za-z0-9_-]+$/, 40);
+const skillName = name(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 64);
+const variableName = v.pipe(v.string(), v.regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'variable'), v.maxLength(80));
+
+const serverInput = v.object({
+  name: serverName,
+  type: v.picklist(['http', 'sse', 'stdio']),
+  url: v.optional(v.pipe(oneLine(2000), v.url())),
+  headers: v.optional(v.record(v.pipe(v.string(), v.regex(/^[A-Za-z0-9-]{1,80}$/)), oneLine(2000))),
+  command: v.optional(oneLine(500)),
+  args: v.optional(v.pipe(v.array(oneLine(2000)), v.maxLength(40))),
+  env: v.optional(v.pipe(v.array(variableName), v.maxLength(20))),
+});
+const pluginInput = v.object({ path: v.pipe(oneLine(1000), v.check(isAbsolute, 'absolute')) });
+const skillInput = v.object({
+  name: skillName,
+  description: oneLine(1024),
+  body: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_SKILL_BODY)),
+});
+
+/** Checks an MCP server the owner asked for; the reason in plain words when it cannot be kept. */
+export function checkMcpServer(input: unknown): McpServerEntry | string {
+  const parsed = v.safeParse(serverInput, input);
+  if (!parsed.success) {
+    return 'name は英数字と - _ で 40 文字まで、type は http・sse・stdio のどれか、url は URL で渡してください。';
+  }
+  const entry = parsed.output;
+  if (entry.name === RESERVED_SERVER) return `「${RESERVED_SERVER}」は Jarvis 自身のサーバーの名前なので使えません。`;
+  if (entry.type === 'stdio') {
+    if (!entry.command) return 'stdio のサーバーには command（起動するコマンド）が要ります。';
+    if (entry.url || entry.headers) return 'stdio のサーバーには url と headers は要りません。';
+    return { name: entry.name, type: 'stdio', command: entry.command, args: entry.args ?? [], env: entry.env ?? [] };
+  }
+  if (!entry.url) return `${entry.type} のサーバーには url が要ります。`;
+  if (!/^https?:\/\//.test(entry.url)) return 'url は http か https で。';
+  if (entry.command || entry.args || entry.env) return `${entry.type} のサーバーには command・args・env は要りません。`;
+  for (const [header, value] of Object.entries(entry.headers ?? {})) {
+    if (SECRET_HEADER.test(header) && !value.match(VARIABLE)) {
+      return `ヘッダー ${header} の鍵はそのまま書かず、\${環境変数名} の形で書いてください（例: Bearer \${NOTION_TOKEN}）。`;
+    }
+  }
+  return { name: entry.name, type: entry.type, url: entry.url, headers: entry.headers ?? {} };
+}
+
+/** The environment variables a server reads: those its url, headers and arguments name, and its env. */
+export function variablesOf(entry: McpServerEntry): string[] {
+  const names = new Set(entry.env ?? []);
+  const texts = [entry.url ?? '', entry.command ?? '', ...(entry.args ?? []), ...Object.values(entry.headers ?? {})];
+  for (const text of texts) for (const match of text.matchAll(VARIABLE)) if (match[1]) names.add(match[1]);
+  return [...names];
+}
+
+/** What the card shows of a server: what will really be reached or run. Never spoken. */
+export function serverDetail(entry: McpServerEntry): string {
+  const lines =
+    entry.type === 'stdio'
+      ? [`${entry.name}（stdio）: ${[entry.command, ...(entry.args ?? [])].join(' ')}`]
+      : [`${entry.name}（${entry.type}）: ${entry.url}`];
+  const headers = Object.keys(entry.headers ?? {});
+  if (headers.length > 0) lines.push(`ヘッダー: ${headers.join(', ')}`);
+  const variables = variablesOf(entry);
+  if (variables.length > 0) lines.push(`渡す環境変数: ${variables.join(', ')}`);
+  return lines.join('\n');
+}
+
+/** SKILL.md as Claude Code reads it. */
+export function skillFile(skill: Skill): string {
+  return `---\nname: ${skill.name}\ndescription: ${JSON.stringify(skill.description)}\n---\n\n${skill.body.trim()}\n`;
+}
+
+/** Marks a skill folder as the wrapper's, so only those are ever removed. */
+const OWNED = '.jarvis';
+
+/**
+ * Writes the skills into Claude Code's skills folder and removes the ones the wrapper wrote that are no longer
+ * kept. Folders the wrapper did not write are left alone.
+ */
+export function syncSkills(folder: string, skills: readonly Skill[]): void {
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const kept = new Set(skills.map((skill) => skill.name));
+  for (const entry of readdirSync(folder)) {
+    const dir = join(folder, entry);
+    if (!kept.has(entry) && existsSync(join(dir, OWNED)) && statSync(dir).isDirectory()) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  for (const skill of skills) {
+    const dir = join(folder, skill.name);
+    if (existsSync(dir) && !existsSync(join(dir, OWNED))) continue; // the owner's own folder of that name
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(dir, OWNED), '', { mode: 0o600 });
+    writeFileSync(join(dir, 'SKILL.md'), skillFile(skill), { mode: 0o600 });
+  }
+}
+
+/** Changes whenever what is kept changes, so a harness knows to start again. */
+export function fingerprint(extensions: Extensions): string {
+  return JSON.stringify(extensions);
+}
+
+export interface ExtensionToolsDeps {
+  store: ExtensionsStore;
+  /** Asks the owner on the card; the option id they picked, or null. */
+  ask(request: AskRequest): Promise<string | null>;
+}
+
+const ALLOW = 'allow';
+const CONFIRM = [
+  { id: ALLOW, label: '許可' },
+  { id: 'deny', label: '許可しない' },
+];
+const APPLIED = '次に話しかけたときから使えます（Jarvis が起動し直し、会話はそのまま続きます）。';
+
+export function registerExtensionTools(server: McpServer, { store, ask }: ExtensionToolsDeps): void {
+  const confirm = async (question: string, detail: string) =>
+    (await ask({ kind: 'permission', question, options: CONFIRM, detail })) === ALLOW;
+
+  server.registerTool(
+    'extensions_list',
+    {
+      title: '足した MCP サーバー・プラグイン・スキルを見る',
+      description: '持ち主が Jarvis に足した MCP サーバー、Claude Code のプラグイン、スキルを一覧する。',
+      inputSchema: {},
+    },
+    async () => {
+      const { mcpServers, plugins, skills } = store.extensions();
+      const lines = [
+        'MCP サーバー:',
+        ...(mcpServers.length > 0
+          ? mcpServers.map((entry) => `- ${serverDetail(entry).replace(/\n/g, ' / ')}`)
+          : ['- なし']),
+        'プラグイン:',
+        ...(plugins.length > 0 ? plugins.map((path) => `- ${path}`) : ['- なし']),
+        'スキル:',
+        ...(skills.length > 0 ? skills.map((skill) => `- ${skill.name}: ${skill.description}`) : ['- なし']),
+      ];
+      return text(lines.join('\n'));
+    },
+  );
+
+  server.registerTool(
+    'mcp_server_set',
+    {
+      title: 'MCP サーバーを足す・直す',
+      description: `持ち主に頼まれたときだけ、Jarvis が使う MCP サーバーを足すか、同じ名前のものを直す（渡さない項目は消える）。保存の前に持ち主へ画面で確認する。http・sse は url（と headers）、stdio は command・args・env。鍵や token の値は書かず、\${環境変数名} で書く（例: headers {"Authorization": "Bearer \${NOTION_TOKEN}"}）。stdio の env は渡す環境変数の名前の列。名前「${RESERVED_SERVER}」は使えない。${MAX_SERVERS} 個まで。${APPLIED}`,
+      inputSchema: {
+        name: z.string().describe('サーバーの名前（英数字と - _）'),
+        type: z.enum(['http', 'sse', 'stdio']),
+        url: z.string().optional(),
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the ${NAME} form is meant literally
+        headers: z.record(z.string(), z.string()).optional().describe('鍵は ${環境変数名} で書く'),
+        command: z.string().optional(),
+        args: z.array(z.string()).optional(),
+        env: z.array(z.string()).optional().describe('サーバーに渡す環境変数の名前'),
+      },
+    },
+    async (input) => {
+      const entry = checkMcpServer(input);
+      if (typeof entry === 'string') return failed(entry);
+      const known = store.extensions().mcpServers.some((server) => server.name === entry.name);
+      if (!known && store.extensions().mcpServers.length >= MAX_SERVERS) {
+        return failed(`MCP サーバーは ${MAX_SERVERS} 個までです。`);
+      }
+      const verb = known ? '直します' : 'つなぎます';
+      if (!(await confirm(`MCP サーバー「${entry.name}」を${verb}。いいですか？`, serverDetail(entry)))) {
+        return failed('持ち主が許可しなかったので、保存していません。');
+      }
+      store.setMcpServer(entry);
+      return text(`MCP サーバー「${entry.name}」を保存しました。${APPLIED}`);
+    },
+  );
+
+  server.registerTool(
+    'mcp_server_remove',
+    {
+      title: 'MCP サーバーを外す',
+      description: `持ち主に頼まれたら、足した MCP サーバーを外す。${APPLIED}`,
+      inputSchema: { name: z.string() },
+    },
+    async (input) => {
+      const parsed = v.safeParse(v.object({ name: serverName }), input);
+      if (!parsed.success) return failed('外すサーバーの名前を渡してください。');
+      return store.removeMcpServer(parsed.output.name)
+        ? text(`MCP サーバー「${parsed.output.name}」を外しました。${APPLIED}`)
+        : failed(`MCP サーバー「${parsed.output.name}」はありません。`);
+    },
+  );
+
+  server.registerTool(
+    'plugin_add',
+    {
+      title: 'Claude Code のプラグインを足す',
+      description: `持ち主に頼まれたときだけ、Mac にある Claude Code のプラグインのフォルダ（絶対パス、.claude-plugin/plugin.json があるもの）を足す。保存の前に持ち主へ画面で確認する。プラグインは Claude Code でだけ使える。${MAX_PLUGINS} 個まで。${APPLIED}`,
+      inputSchema: { path: z.string().describe('プラグインのフォルダの絶対パス') },
+    },
+    async (input) => {
+      const parsed = v.safeParse(pluginInput, input);
+      if (!parsed.success) return failed('プラグインのフォルダを絶対パスで渡してください。');
+      const { path } = parsed.output;
+      if (!existsSync(join(path, '.claude-plugin', 'plugin.json'))) {
+        return failed(`${path} にプラグイン（.claude-plugin/plugin.json）が見つかりません。`);
+      }
+      const plugins = store.extensions().plugins;
+      if (plugins.includes(path)) return text(`${path} はもう足してあります。`);
+      if (plugins.length >= MAX_PLUGINS) return failed(`プラグインは ${MAX_PLUGINS} 個までです。`);
+      if (!(await confirm('Claude Code のプラグインを足します。いいですか？', path))) {
+        return failed('持ち主が許可しなかったので、保存していません。');
+      }
+      store.addPlugin(path);
+      return text(`プラグイン ${path} を足しました。${APPLIED}`);
+    },
+  );
+
+  server.registerTool(
+    'plugin_remove',
+    {
+      title: 'Claude Code のプラグインを外す',
+      description: `持ち主に頼まれたら、足したプラグインを外す。${APPLIED}`,
+      inputSchema: { path: z.string() },
+    },
+    async (input) => {
+      const parsed = v.safeParse(pluginInput, input);
+      if (!parsed.success) return failed('外すプラグインのフォルダを絶対パスで渡してください。');
+      return store.removePlugin(parsed.output.path)
+        ? text(`プラグイン ${parsed.output.path} を外しました。${APPLIED}`)
+        : failed(`プラグイン ${parsed.output.path} は足してありません。`);
+    },
+  );
+
+  server.registerTool(
+    'skill_set',
+    {
+      title: 'スキルを足す・直す',
+      description: `持ち主に頼まれたときだけ、Jarvis のスキルを足すか、同じ名前のものを書き直す。保存の前に持ち主へ画面で確認する。name は小文字の英数字と -、description はいつ使うかを 1 行で、body は手順の本文（Markdown、${MAX_SKILL_BODY} 文字まで）。${MAX_SKILLS} 個まで。${APPLIED}`,
+      inputSchema: {
+        name: z.string().describe('小文字の英数字と -（例: weekly-report）'),
+        description: z.string().describe('いつ使うか（1 行）'),
+        body: z.string().describe('スキルの本文'),
+      },
+    },
+    async (input) => {
+      const parsed = v.safeParse(skillInput, input);
+      if (!parsed.success) {
+        return failed(
+          `name は小文字の英数字と - で 64 文字まで、description は 1 行、body は ${MAX_SKILL_BODY} 文字までで渡してください。`,
+        );
+      }
+      const skill = parsed.output;
+      const known = store.extensions().skills.some((entry) => entry.name === skill.name);
+      if (!known && store.extensions().skills.length >= MAX_SKILLS)
+        return failed(`スキルは ${MAX_SKILLS} 個までです。`);
+      const verb = known ? '書き直します' : '足します';
+      const detail = `${skill.name}: ${skill.description}\n\n${shorten(skill.body, 600)}`;
+      if (!(await confirm(`スキル「${skill.name}」を${verb}。いいですか？`, detail))) {
+        return failed('持ち主が許可しなかったので、保存していません。');
+      }
+      store.setSkill(skill);
+      return text(`スキル「${skill.name}」を保存しました。${APPLIED}`);
+    },
+  );
+
+  server.registerTool(
+    'skill_remove',
+    {
+      title: 'スキルを消す',
+      description: `持ち主に頼まれたら、足したスキルを消す。${APPLIED}`,
+      inputSchema: { name: z.string() },
+    },
+    async (input) => {
+      const parsed = v.safeParse(v.object({ name: skillName }), input);
+      if (!parsed.success) return failed('消すスキルの名前を渡してください。');
+      return store.removeSkill(parsed.output.name)
+        ? text(`スキル「${parsed.output.name}」を消しました。${APPLIED}`)
+        : failed(`スキル「${parsed.output.name}」はありません。`);
+    },
+  );
+}
+
+function shorten(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
+function text(message: string) {
+  return { content: [{ type: 'text' as const, text: message }] };
+}
+
+function failed(message: string) {
+  return { isError: true, content: [{ type: 'text' as const, text: message }] };
+}
