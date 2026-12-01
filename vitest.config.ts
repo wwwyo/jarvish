@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-// Unit tests run in Node against the modules that do not touch Cloudflare bindings.
-// The browser flow is covered by the e2e suite in tests/ (pnpm test:e2e).
+// Unit tests run in Node: the wrapper, the app's pure parts and the UI pieces' shape.
 export default defineConfig({
   test: { include: ['test/**/*.test.ts'] },
 });

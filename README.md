@@ -7,57 +7,30 @@
 
 [![CI](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-jarvish runs Jarvis, a personal AI for one owner. You write to it, and it answers in text and small UI pieces.
+jarvish runs Jarvis, a personal AI for one owner, on the owner's Mac. You write or talk to it, and it answers in text, small UI pieces and visuals, in a window that stays on top.
 
 What it does today:
 
-- **Answers with UI 💬**: send a message and Jarvis replies with text plus UI pieces (choice buttons, a meter, a list). Pressing a button sends its label back as your reply.
-- **Settings over MCP 🔧**: the model, how hard it thinks, and extra instructions can be read and changed with MCP tools. Jarvis uses the same tools to change its own settings.
-- **Only the owner gets in 🔒**: `jarvish.wwwyo.dev` is meant to sit behind Cloudflare Access, and the Worker verifies the Access JWT as well.
+- **Answers with UI 💬**: Jarvis replies with text plus UI pieces (choice buttons, a meter, a list) and, when you ask to be shown something, a visual it draws itself. Pressing a button sends its label back as your reply.
+- **Asks before it acts 🙋**: when Claude Code wants to run a command, edit a file or asks you to pick something, a card shows at once; answer by click, by typing or by voice.
+- **Talks 🎙️**: a voice prototype on the Mac reads answers aloud and hears yours ([Voice](#voice-prototype)).
 
-Not yet: memory (only the plug-in point exists), connections to outside MCP servers, a production deploy. Voice is a prototype that runs on a Mac ([Voice](#voice-prototype)).
+Not yet: memory, connections to outside MCP servers.
 
-> The chat UI and Jarvis's built-in instructions are written in Japanese, the owner's language. Jarvis answers in whatever language you write in.
-
-## Getting started (local)
-
-Install node and pnpm with [mise](https://mise.jdx.dev/).
+> The app and Jarvis's built-in instructions are written in Japanese, the owner's language. Jarvis answers in whatever language you write in.
 
 ```bash
 mise install
 pnpm install
-cp .dev.vars.example .dev.vars   # fill in ANTHROPIC_API_KEY yourself
-pnpm dev                         # http://localhost:5173
-```
-
-If Jarvis answers in the browser, it works. Conversations are separated by `?c=<name>` in the URL (`main` by default).
-
-```bash
 pnpm check       # Biome lint and format check (pnpm format writes the fixes)
-pnpm typecheck   # wrangler types generates the Env types, then tsc
+pnpm typecheck   # tsc for the wrapper and the app
 pnpm test        # Vitest unit tests (test/)
-pnpm build       # Worker and UI into dist/
-pnpm test:e2e    # browser tests (tests/), see below
+pnpm build       # the app's page into dist/app
 ```
 
-`pnpm test:e2e` runs [e2e](https://e2e.tester.army) against `vite dev`. It needs `OPENCODE_API_KEY` and `OPENCODE_E2E_MODEL` in the environment (the owner keeps them in mise + age) and a Playwright Chromium (`pnpm exec playwright install chromium`). It is not run in CI.
+## Jarvis on the Mac (Claude Code)
 
-## How it works
-
-```
-Browser (web/) ──/agents/jarvis/<conversation>──▶ Worker (src/app.ts) ──▶ Jarvis (src/agents/jarvis.ts, a Flue Durable Object)
-               ──/mcp──────────────────────────▶ Settings MCP (src/mcp/server.ts) ──▶ JarvisSettings (src/settings/store.ts, Durable Object)
-```
-
-- **Changing the model**: the default is `DEFAULT_MODEL` in [src/settings/models.ts](src/settings/models.ts) (`anthropic/claude-opus-5-5`). The usable providers are `PROVIDERS` in the same file (anthropic, openai, google), which [flue.config.ts](flue.config.ts) reads. To switch the model of a running Jarvis, change `model` with the MCP tool `update_settings`. It takes effect from the next message (from the one after that when changed from outside).
-- **Settings over MCP**: `/mcp` (Streamable HTTP, stateless) has `get_settings`, `list_models` and `update_settings`. There is one set of settings for the whole Worker, held by the Durable Object `JarvisSettings`. Jarvis calls the same MCP server inside the Worker without going over the network, so changes from outside and from Jarvis itself see the same values.
-- **Memory plug-in point**: replace `memory` in [src/memory/use-memory.ts](src/memory/use-memory.ts) with an implementation of `MemoryPort` from [src/memory/port.ts](src/memory/port.ts). Text returned by `recall()` reaches Jarvis as instructions, and a `connection` adds that MCP server's tools.
-- **Workspace (Cloudflare Computer)**: each conversation has its own `/workspace`, used through Flue's standard `bash`, `grep`, `glob`, `read`, `write` and `edit` tools. Files stay in the conversation's Durable Object SQLite (up to about 10 GB). The shell is the just-bash (JavaScript) of [`@cloudflare/computer`](https://github.com/cloudflare/computer), running in a Dynamic Worker created by Worker Loader: no native commands, npm or outbound network. The wiring is [src/sandboxes/cloudflare-computer.ts](src/sandboxes/cloudflare-computer.ts) (Flue's blueprint `sandbox/cloudflare-computer@1` as is), `WorkspaceServiceProxy` in [src/cloudflare.ts](src/cloudflare.ts), and `useSandbox` plus the `cloudflare` re-export in [src/agents/jarvis.ts](src/agents/jarvis.ts). `@cloudflare/computer` is a Cloudflare early preview; a Linux container (Cloudflare Sandbox) is not used yet.
-- **UI pieces**: Jarvis shows pieces with the `show_ui` tool, and the page ([web/Blocks.tsx](web/Blocks.tsx)) draws them with [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`). Their shape is defined in [src/ui/blocks.ts](src/ui/blocks.ts).
-
-## On the Mac (Claude Code, in progress)
-
-Jarvis is moving onto the owner's Mac so it can work the Mac itself. `wrapper/` is that part: a small Node server on `127.0.0.1` that runs the ordinary interactive Claude Code on the owner's own subscription, in a terminal nobody sees, and turns what it does into events for the chat UI and the voice. The desktop app (`app/`, below) is its UI; the voice does not talk to it yet.
+`wrapper/` is a small Node server on `127.0.0.1` that runs the ordinary interactive Claude Code on the owner's own subscription, in a terminal nobody sees, and turns what it does into events for the desktop app and the voice.
 
 You need Claude Code installed (`claude` on the `PATH`) and a Claude subscription.
 
@@ -120,23 +93,24 @@ pnpm desktop:build   # Jarvis.app in src-tauri/target/release/bundle/macos/
 
 ## Voice (prototype)
 
-[voice/](voice) lets you talk to Jarvis on a Mac. It is a small Python app on [Pipecat](https://github.com/pipecat-ai/pipecat) that sits in front of the running jarvish: what you say is transcribed on the Mac, sent to the same `/agents/jarvis/<conversation>` route the chat UI uses, and Jarvis's answer is read aloud. It needs no API key of its own.
+[voice/](voice) lets you talk to Jarvis on a Mac. It is a small Python app on [Pipecat](https://github.com/pipecat-ai/pipecat) in front of the wrapper: what you say is transcribed on the Mac, sent to the wrapper as a message in the conversation `main` (the one the app shows), and Jarvis's answer is read aloud. It reads the wrapper's client token from the data folder and needs no API key of its own.
 
 ```
 Browser tab (mic, speakers, echo cancelling) ──WebRTC──▶ voice/bot.py
-  Silero VAD + Smart Turn v3 ─▶ MLX Whisper (Japanese) ─▶ quiet gate ─▶ Jarvis (HTTP to pnpm dev) ─▶ AivisSpeech (or macOS say)
+  Silero VAD + Smart Turn v3 ─▶ MLX Whisper (Japanese) ─▶ quiet gate ─▶ the wrapper (127.0.0.1:8790) ─▶ AivisSpeech (or macOS say)
 ```
 
 - **Always listening** while the tab is connected. Speak whenever you like; Smart Turn decides when you have finished.
 - **Barge in**: speaking while Jarvis talks stops its voice, and the answer it was still writing is aborted.
+- **Questions by voice**: when Jarvis asks something (allow a step, pick an option), the question is read out and what you say next answers it, the same as a click on the app's card. Barging in does not abort the turn while a question waits.
 - **Quiet mode**: say 「黙って」 (or 「静かに」「ストップ」). Jarvis stops and stays quiet, and what you say meanwhile is not sent. Call it by name (「ジャービス、…」) to bring it back; that sentence is answered. The words are fixed lists in [voice/jarvis_voice/quiet.py](voice/jarvis_voice/quiet.py).
-- **Read along**: the voice uses the conversation `voice`, so http://localhost:5173/?c=voice shows it, UI pieces included.
+- **Read along**: the app shows the same conversation, UI pieces and visuals included.
 
 Why these parts: MLX Whisper (large-v3-turbo) and [AivisSpeech](https://aivis-project.com/speech/) run on the Mac, are free, and handle Japanese; AivisSpeech sounds far more natural than macOS's `say`, which is kept as the fallback while AivisSpeech is not running. Pipecat's own local voices (Kokoro, Piper) are weak at Japanese and Pipecat has no AivisSpeech service, so [voice/jarvis_voice/aivis_tts.py](voice/jarvis_voice/aivis_tts.py) calls its HTTP API. The browser tab is used instead of local audio because it cancels the echo of Jarvis's own voice, which would otherwise interrupt it.
 
 To run it on an Apple Silicon Mac:
 
-1. Start jarvish (`pnpm dev`, see [Getting started](#getting-started-local)).
+1. Start Jarvis: open the desktop app, or run `pnpm wrapper` ([Jarvis on the Mac](#jarvis-on-the-mac-claude-code)).
 2. Install AivisSpeech from https://aivis-project.com/speech/ (the Mac app, free) and open it once. Its first start downloads the default voice and a language model (about 900 MB). While the app is open, its engine answers on http://127.0.0.1:10101. To run only the engine, without the app's window:
 
    ```bash
@@ -163,46 +137,9 @@ The voice is set in `.env`:
 - `VOICE_SPEED`: how fast Jarvis talks, 1.0 being the voice's own pace (0.5 to 2.0). It is 1.2 by default.
 - If AivisSpeech is not running, or the voice is not installed, each sentence is read with `say` instead, and the log says why. AivisSpeech is tried again for the next sentence, so opening the app is enough. `say` follows `VOICE_SPEED` unless `SAY_RATE` is set, and `SAY_VOICE` picks its voice (System Settings > Accessibility > Spoken Content > System voice > Manage Voices adds better ones; `say -v '?'` lists them). `TTS_ENGINE=say` uses `say` alone.
 
-`VOICE_BRAIN=echo` in `.env` repeats what it heard instead of asking Jarvis, to check the microphone, transcription and speech without jarvish. Jarvis's default model thinks before it answers, so spoken replies come after a pause; a faster model or a lower thinking level can be set with `update_settings`. If Jarvis keeps interrupting itself, use headphones.
+`VOICE_BRAIN=echo` in `.env` repeats what it heard instead of asking Jarvis, to check the microphone, transcription and speech without the wrapper. Claude Code thinks before it answers, so spoken replies come after a pause. If Jarvis keeps interrupting itself, use headphones.
 
 `uv run pytest` and `uv run ruff check .` check it; CI runs them on Linux. The audio path itself (microphone, MLX Whisper, AivisSpeech, `say`) runs only on a Mac and is not tested in CI.
-
-## Secrets
-
-Values never go in the repository. The owner sets them.
-
-| Name | Needed when | Production | Local |
-| --- | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | using the default model (Claude) | `pnpm exec wrangler secret put ANTHROPIC_API_KEY` | `.dev.vars` |
-| `OPENAI_API_KEY` | switching to an openai model | `pnpm exec wrangler secret put OPENAI_API_KEY` | `.dev.vars` |
-| `GEMINI_API_KEY` | switching to a google model | `pnpm exec wrangler secret put GEMINI_API_KEY` | `.dev.vars` |
-
-`.dev.vars` is gitignored. Switching to a model whose provider has no key makes that message fail.
-
-## Deploying (not done yet)
-
-Nothing is deployed and no DNS exists yet. [wrangler.jsonc](wrangler.jsonc) only names the domain `jarvish.wwwyo.dev` and the Access team domain. To publish, run these on the owner's Mac, in order.
-
-1. Create a Cloudflare Access self-hosted application, using the reusable policy "Cloudflare account members".
-
-   ```bash
-   cf zero-trust access applications create --body '{
-     "name": "jarvish",
-     "type": "self_hosted",
-     "domain": "jarvish.wwwyo.dev",
-     "destinations": [{ "type": "public", "uri": "jarvish.wwwyo.dev" }],
-     "policies": [{ "id": "<policy id of Cloudflare account members>", "precedence": 1 }],
-     "session_duration": "24h",
-     "app_launcher_visible": false
-   }'
-   ```
-
-2. Put the returned `aud` into `vars.ACCESS_AUD` in [wrangler.jsonc](wrangler.jsonc) and commit it. While it is empty, the Worker refuses every request to `/agents/*` and `/mcp` with 403 (the UI itself still loads).
-3. Set `ANTHROPIC_API_KEY` with `wrangler secret put`.
-4. Check that Worker Loader (beta) is available on the account. The workspace shell needs it; without it the workspace does not work.
-5. Check with `pnpm build && pnpm exec wrangler deploy --dry-run`, then deploy with `pnpm exec wrangler deploy` (the deploy creates the custom domain's DNS record).
-
-`/mcp` is behind Access too, so changing settings from anything other than a browser (an MCP client such as Claude) needs an Access service token. That is not set up yet.
 
 ## License
 

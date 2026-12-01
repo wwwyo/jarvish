@@ -2,7 +2,7 @@
 
 Microphone and speakers go through a browser tab on localhost (SmallWebRTC),
 which also cancels the echo of Jarvis's own voice. Speech is transcribed on
-the Mac (MLX Whisper), sent to the running jarvish, and Jarvis's answer is
+the Mac (MLX Whisper), sent to Jarvis on this Mac (the wrapper), and Jarvis's answer is
 read aloud with AivisSpeech (or macOS's ``say`` while AivisSpeech is not running).
 
     uv run bot.py            # then open http://localhost:7860/client
@@ -58,8 +58,8 @@ def make_brain() -> LLMService:
         return EchoLLMService()
     if brain == "jarvis":
         return JarvisLLMService(
-            base_url=os.getenv("JARVIS_URL", "http://localhost:5173"),
-            conversation=os.getenv("JARVIS_CONVERSATION", "voice"),
+            base_url=os.getenv("JARVIS_URL", "http://127.0.0.1:8790"),
+            conversation=os.getenv("JARVIS_CONVERSATION", "main"),
         )
     raise ValueError(f"VOICE_BRAIN must be 'jarvis' or 'echo', not {brain!r}")
 

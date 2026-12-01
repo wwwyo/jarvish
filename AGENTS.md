@@ -4,35 +4,24 @@ jarvish runs Jarvis, a personal AI for one owner. How it works and where secrets
 
 ## Story
 
-The owner says whatever comes to mind to Jarvis and decides the next step from the answer and the UI pieces it returns.
+The owner says whatever comes to mind to Jarvis on their Mac, by typing or by voice, and decides the next step from the answer, the UI pieces and the visuals it returns.
 
 Core actions:
 
-- Write to Jarvis and get back text and UI pieces — daily, many times
-- Change Jarvis's settings (model, thinking level, extra instructions), directly or by asking Jarvis — occasionally
+- Write or talk to Jarvis and get back text, UI pieces and visuals — daily, many times
+- Answer Jarvis's questions (allow a step, pick an option) by click or by voice — whenever it asks
 
 ## Directory structure
 
 ```
 jarvish/
-├── src/                 Worker (Flue on Cloudflare Workers)
-│   ├── app.ts           HTTP entry: Access check, /agents/jarvis/*, /mcp
-│   ├── access.ts        Cloudflare Access JWT verification (fails closed)
-│   ├── agents/jarvis.ts Jarvis itself ('use agent')
-│   ├── settings/        Settings shape, usable models, storage (Durable Object JarvisSettings)
-│   ├── mcp/server.ts    MCP server that reads and writes the settings
-│   ├── memory/          Memory plug-in point (nothing connected yet)
-│   ├── sandboxes/       Workspace (Cloudflare Computer, Flue's blueprint as is)
-│   ├── ui/blocks.ts     Shape of the UI pieces the show_ui tool returns
-│   └── cloudflare.ts    Extra Worker exports (JarvisSettings, WorkspaceServiceProxy)
-├── web/                 Chat UI (React + @ui-sdk/react)
-├── test/                Vitest unit tests (Node, no Cloudflare bindings); test/wrapper/ for wrapper/
-├── tests/               e2e browser tests (*.e2e.ts, config in e2e.config.ts)
 ├── app/                 Desktop app page (React + @ui-sdk/react), shown by src-tauri/; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/
 ├── wrapper/             Jarvis on the owner's Mac (Node): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server
 │   └── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions
-├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to the running jarvish over HTTP
+├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
+├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
+├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 
@@ -43,49 +32,41 @@ Tools are managed with mise.
 ```bash
 mise install
 pnpm install
-cp .dev.vars.example .dev.vars   # the owner sets the values
-pnpm dev
+pnpm wrapper                     # Jarvis on 127.0.0.1:8790 (pnpm wrapper:login once first)
+pnpm desktop                     # the desktop app in development
 pnpm check                       # Biome lint + format check; pnpm format writes fixes
 pnpm typecheck
 pnpm test
 pnpm build
-pnpm test:e2e                    # needs OPENCODE_API_KEY, OPENCODE_E2E_MODEL and Playwright Chromium; not in CI
 ```
 
 - `wrapper/` runs on plain Node with type stripping (`pnpm wrapper`, no build) and has its own `tsconfig.wrapper.json` (erasable syntax only). Its tests fake the terminal; they never start a real `claude`. `@lydell/node-pty` ships prebuilt binaries, so it needs no install script.
 - `app/` builds with `pnpm app:build` (the visual runtime first, then the page into `dist/app`) and has its own `tsconfig.app.json`. `src-tauri/` needs Rust (`cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` in `src-tauri/`); its crates are exact-pinned with the same 7-day cooldown. On Linux it also needs WebKitGTK (see the `desktop` job in `.github/workflows/ci.yml`).
-- `voice/` is a separate Python project: `cd voice && uv sync && uv run pytest && uv run ruff check .` (uv from `voice/mise.toml`). It only reaches Jarvis through `/agents/jarvis/<conversation>`, like the chat UI; running it needs a Mac (see README, "Voice"). Its dependencies are exact-pinned with the same 7-day cooldown (`exclude-newer` in `voice/pyproject.toml`).
+- `voice/` is a separate Python project: `cd voice && uv sync && uv run pytest && uv run ruff check .` (uv from `voice/mise.toml`). It only reaches Jarvis through the wrapper's conversation API, like the app; running it needs a Mac (see README, "Voice"). Its dependencies are exact-pinned with the same 7-day cooldown (`exclude-newer` in `voice/pyproject.toml`).
 - Dependencies are exact-pinned with a 7-day cooldown (`saveExact`, `minimumReleaseAge` in `pnpm-workspace.yaml`; pnpm 11 ignores them in `.npmrc`).
-- Only esbuild and workerd (`allowBuilds`) may run install scripts.
-- `worker-configuration.d.ts` is generated by `wrangler types` and gitignored. Run `pnpm typecheck` after changing wrangler.jsonc.
-- Biome skips Markdown and YAML. In `src/`, `useHookAtTopLevel` is off: Flue hooks may be called conditionally (see `node_modules/@flue/cli/docs/reference/agent-hooks-api.md`). It stays on for the React code in `web/`.
-- The e2e tests run `vite dev`, where `src/app.ts` skips the Access check. Keep them to the UI; they do not reach a model.
+- Only esbuild (`allowBuilds`) may run install scripts.
+- Biome skips Markdown and YAML.
 
 ## Rules
 
 - **Know only this repository.** Docs describe what jarvish is and how to run it. Do not describe or link to the wider Jarvis plan, other repositories, or business matters; those may point here, never the other way.
-- **Never handle secret values.** No keys in the repository, logs or tool output. Write only names and places (`.dev.vars`, `wrangler secret`).
-- **Deploys, DNS and Access are changed by the owner on their Mac.** Agents write the steps (README, "Deploying").
-- **Keep the Access check.** `src/app.ts` skips it only under `import.meta.env.DEV`. An empty `ACCESS_AUD` refuses everything (fail closed).
-- **No memory implementation in this repo.** Memory is plugged in from outside; only swap `memory` in `src/memory/use-memory.ts`.
+- **Never handle secret values.** No keys in the repository, logs or tool output. Write only names and places (environment variables the owner sets).
+- **Anything published, deployed or put on DNS is changed by the owner.** Agents write the steps.
+- **No memory implementation in this repo.** Memory will be plugged in from outside.
 - **No outside MCP servers yet.** Connecting one is the owner's decision. This holds for the wrapper's Claude Code too: it gets only the wrapper's own MCP server.
 - **Keep Jarvis's Claude Code apart from the owner's.** Its own `CLAUDE_CONFIG_DIR`, `--setting-sources user`, `--strict-mcp-config`, and no API-key variables in its environment. It runs on the owner's subscription, for the owner only.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
-- **Add a model by updating provider and catalog together.** Add to `PROVIDERS` and `CATALOGS` in `src/settings/models.ts`, and to the secrets table in the README.
-- Do not rename the Durable Object classes (`FlueJarvisAgent`, `JarvisSettings`) or rewrite the migrations in wrangler.jsonc; stored conversations and settings would be lost.
-- Docs are in English. The chat UI and Jarvis's built-in instructions stay in Japanese, the owner's language.
+- **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no fetch, connections, frames or forms, and never reaches the page, the token or the wrapper.
+- Docs are in English. The app and Jarvis's built-in instructions stay in Japanese, the owner's language.
 
 ## Tech stack
 
 - Wrapper: Node 26 (`node:sqlite`, type stripping), Hono with `@hono/node-server`, `@lydell/node-pty`, Claude Code hooks
-- TypeScript, [Flue](https://github.com/withastro/flue) 2.3 (`@flue/runtime`, `@flue/vite`, `@flue/react`), Cloudflare Workers and Durable Objects, Hono
-- UI: React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Vite 8 + `@cloudflare/vite-plugin`
-- MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas in zod. Flue tool inputs use valibot
+- Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Vite 8, htm in visuals
+- MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas in zod; the UI pieces' shape in valibot
 - Voice: Python 3.13, [Pipecat](https://github.com/pipecat-ai/pipecat) (SmallWebRTC, Silero VAD, Smart Turn v3, MLX Whisper), macOS `say`, Ruff and pytest
-- Biome (lint and format), Vitest (unit), [e2e](https://e2e.tester.army) with OpenCode Go (browser)
+- Biome (lint and format), Vitest (unit)
 
 ## Skills
 
-- Flue's API: `node_modules/@flue/cli/docs/` matches the pinned version (also `pnpm exec flue docs`). Read it rather than relying on memory.
 - ui-sdk components: read the type definitions in `node_modules/@ui-sdk/react/` (beta; changes between versions).
-- e2e: the core plugin's e2e skill (OpenCode Go setup).

@@ -1,5 +1,5 @@
-// Jarvis が返事に添える UI の部品。agent（show_ui tool の入力の検証）と画面（web/Blocks.tsx の描画）が共有する。
-// 部品を足すときは、ここに型を足し、web/Blocks.tsx に描き方を足す。
+// Jarvis が返事に添える UI の部品。wrapper（show_ui tool の入力の検証）とアプリ（app/Blocks.tsx の描画）が共有する。
+// 部品を足すときは、ここに型を足し、app/Blocks.tsx に描き方を足す。
 import * as v from 'valibot';
 
 const choices = v.object({

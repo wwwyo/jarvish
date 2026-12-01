@@ -64,7 +64,7 @@ export function App() {
     try {
       const result = await client.send(pending.text, pending.key);
       setUnsent(null);
-      setRetry('retry' in result ? 'その答えでは選べませんでした。もう一度選んでください。' : null);
+      setRetry('retry' in result ? result.message : null);
     } catch {
       // It may or may not have arrived: keep the words and the key to send again.
     }

@@ -14,9 +14,23 @@ from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.tests.utils import SleepFrame, run_test
 
 from jarvis_voice.brains import ANSWER_FAILED, UNREACHABLE, EchoLLMService, JarvisLLMService, last_user_text
-from jarvis_voice.jarvis_client import JarvisAnswerFailed, JarvisClient, text_deltas
+from jarvis_voice.jarvis_client import JarvisAnswerFailed, JarvisClient, JarvisError
 
-from .fake_jarvis import FakeJarvis
+from .fake_jarvis import TOKEN, FakeJarvis
+
+PERMISSION = {
+    "kind": "permission",
+    "question": "ファイルを消します。いいですか？",
+    "spoken": "ファイルを消します。いいですか？「許可」か「やめて」で答えてください。",
+    "options": [{"id": "allow", "label": "許可"}, {"id": "deny", "label": "許可しない"}],
+}
+
+
+@pytest.fixture(autouse=True)
+def client_token(tmp_path, monkeypatch):
+    # The wrapper writes the token to its data folder; the client reads it from there.
+    (tmp_path / "client-token").write_text(TOKEN + "\n")
+    monkeypatch.setenv("JARVIS_DATA_DIR", str(tmp_path))
 
 
 async def with_fake(fake: FakeJarvis, body):
@@ -39,7 +53,62 @@ def test_client_streams_only_this_answers_text():
             await client.close()
 
     assert asyncio.run(with_fake(fake, body)) == ["こんにちは", "。元気です。"]
-    assert fake.received == [{"kind": "user", "body": "やあ"}]
+    assert [r["text"] for r in fake.received] == ["やあ"]
+    assert fake.unauthorized == 0
+
+
+def test_client_says_a_question_and_carries_on_once_it_is_answered():
+    fake = FakeJarvis(["消します。"], ask=PERMISSION, after_answer=["消しました。"])
+
+    async def body(url):
+        client = JarvisClient(url, "voice")
+        try:
+            first = [delta async for delta in client.ask("ファイルを消して")]
+            asking = client.asking
+            unclear = [delta async for delta in client.ask("うーん")]
+            answered = [delta async for delta in client.ask("許可")]
+            return first, asking, unclear, answered, client.asking
+        finally:
+            await client.close()
+
+    first, asking, unclear, answered, still_asking = asyncio.run(with_fake(fake, body))
+    assert first == ["消します。", PERMISSION["spoken"]]
+    assert asking is True
+    assert unclear == ["「許可」か「やめて」で答えてください。"]
+    assert answered == ["消しました。"]
+    assert still_asking is False
+
+
+def test_client_does_not_abort_while_a_question_waits():
+    # An abort would close the question as no.
+    fake = FakeJarvis([], ask=PERMISSION)
+
+    async def body(url):
+        client = JarvisClient(url, "voice")
+        try:
+            _ = [delta async for delta in client.ask("やって")]
+            return await client.abort()
+        finally:
+            await client.close()
+
+    assert asyncio.run(with_fake(fake, body)) is True
+    assert fake.aborts == 0
+
+
+def test_client_reports_a_missing_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_DATA_DIR", str(tmp_path / "nowhere"))
+    fake = FakeJarvis(["やあ"])
+
+    async def body(url):
+        client = JarvisClient(url, "voice")
+        try:
+            return [delta async for delta in client.ask("やあ")]
+        finally:
+            await client.close()
+
+    with pytest.raises(JarvisError):
+        asyncio.run(with_fake(fake, body))
+    assert fake.received == []
 
 
 def test_client_raises_when_the_answer_failed():
@@ -81,14 +150,6 @@ def test_an_abort_that_never_answers_times_out():
     assert asyncio.run(with_fake(fake, body)) is False
 
 
-def test_a_reset_snapshot_can_settle_the_submission():
-    reset = {
-        "type": "conversation-reset",
-        "snapshot": {"settlements": [{"submissionId": "s1", "outcome": "completed"}]},
-    }
-    assert text_deltas([reset], "s1", set()) == ([], True)
-
-
 def test_last_user_text():
     context = LLMContext(
         messages=[
@@ -123,7 +184,7 @@ def test_jarvis_service_speaks_jarvis_answer():
     response = [f for f in down if isinstance(f, (LLMFullResponseStartFrame, LLMTextFrame, LLMFullResponseEndFrame))]
     assert isinstance(response[0], LLMFullResponseStartFrame)
     assert isinstance(response[-1], LLMFullResponseEndFrame)
-    assert fake.received == [{"kind": "user", "body": "電気を消して"}]
+    assert [r["text"] for r in fake.received] == ["電気を消して"]
 
 
 def test_barging_in_aborts_jarvis_answer():
@@ -182,7 +243,7 @@ def test_a_late_abort_does_not_swallow_the_next_answer():
 
     down = asyncio.run(with_fake(fake, body))
     assert fake.events == ["post", "post", "abort", "post"]
-    assert fake.received[-1] == {"kind": "user", "body": "やっぱり別の話"}
+    assert fake.received[-1]["text"] == "やっぱり別の話"
     assert spoken(down).endswith("はい。")
     assert ANSWER_FAILED not in spoken(down)
 
@@ -208,7 +269,7 @@ def test_a_late_abort_is_caught_turns_later():
 
     down = asyncio.run(with_fake(fake, body))
     assert fake.events == ["post", "post", "post", "abort", "post"]
-    assert [r["body"] for r in fake.received] == ["話して", "二つ目", "三つ目", "三つ目"]
+    assert [r["text"] for r in fake.received] == ["話して", "二つ目", "三つ目", "三つ目"]
     assert ANSWER_FAILED not in spoken(down)
 
 
@@ -244,3 +305,24 @@ def test_echo_service():
         return down
 
     assert spoken(asyncio.run(run())) == "「テスト」と聞こえました。"
+
+
+def test_jarvis_service_speaks_a_question_and_the_next_words_answer_it():
+    fake = FakeJarvis(["消します。"], ask=PERMISSION, after_answer=["消しました。"])
+
+    async def body(url):
+        down, _ = await run_test(
+            JarvisLLMService(base_url=url, conversation="voice"),
+            frames_to_send=[
+                context_saying("ファイルを消して"),
+                SleepFrame(sleep=0.3),
+                # Barging in on the question must not abort: that would answer no.
+                InterruptionFrame(),
+                context_saying("許可"),
+            ],
+        )
+        return down
+
+    down = asyncio.run(with_fake(fake, body))
+    assert spoken(down) == "消します。" + PERMISSION["spoken"] + "消しました。"
+    assert fake.aborts == 0
