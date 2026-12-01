@@ -61,7 +61,7 @@ Browser (web/) ──/agents/jarvis/<conversation>──▶ Worker (src/app.ts) 
 
 ```
 Browser tab (mic, speakers, echo cancelling) ──WebRTC──▶ voice/bot.py
-  Silero VAD + Smart Turn v3 ─▶ MLX Whisper (Japanese) ─▶ quiet gate ─▶ Jarvis (HTTP to pnpm dev) ─▶ macOS say
+  Silero VAD + Smart Turn v3 ─▶ MLX Whisper (Japanese) ─▶ quiet gate ─▶ Jarvis (HTTP to pnpm dev) ─▶ AivisSpeech (or macOS say)
 ```
 
 - **Always listening** while the tab is connected. Speak whenever you like; Smart Turn decides when you have finished.
@@ -69,27 +69,40 @@ Browser tab (mic, speakers, echo cancelling) ──WebRTC──▶ voice/bot.py
 - **Quiet mode**: say 「黙って」 (or 「静かに」「ストップ」). Jarvis stops and stays quiet, and what you say meanwhile is not sent. Call it by name (「ジャービス、…」) to bring it back; that sentence is answered. The words are fixed lists in [voice/jarvis_voice/quiet.py](voice/jarvis_voice/quiet.py).
 - **Read along**: the voice uses the conversation `voice`, so http://localhost:5173/?c=voice shows it, UI pieces included.
 
-Why these parts: MLX Whisper (large-v3-turbo) and macOS's `say` run on the Mac, are free, and handle Japanese; Pipecat's other local voices (Kokoro, Piper) are weak at Japanese. The browser tab is used instead of local audio because it cancels the echo of Jarvis's own voice, which would otherwise interrupt it.
+Why these parts: MLX Whisper (large-v3-turbo) and [AivisSpeech](https://aivis-project.com/speech/) run on the Mac, are free, and handle Japanese; AivisSpeech sounds far more natural than macOS's `say`, which is kept as the fallback while AivisSpeech is not running. Pipecat's own local voices (Kokoro, Piper) are weak at Japanese and Pipecat has no AivisSpeech service, so [voice/jarvis_voice/aivis_tts.py](voice/jarvis_voice/aivis_tts.py) calls its HTTP API. The browser tab is used instead of local audio because it cancels the echo of Jarvis's own voice, which would otherwise interrupt it.
 
 To run it on an Apple Silicon Mac:
 
 1. Start jarvish (`pnpm dev`, see [Getting started](#getting-started-local)).
-2. Optional, for a better Japanese voice: System Settings > Accessibility > Spoken Content > System voice > Manage Voices, and add one such as Kyoko (Enhanced). `say -v '?'` lists the installed voices.
+2. Install AivisSpeech from https://aivis-project.com/speech/ (the Mac app, free) and open it once. Its first start downloads the default voice and a language model (about 900 MB). While the app is open, its engine answers on http://127.0.0.1:10101. To run only the engine, without the app's window:
+
+   ```bash
+   /Applications/AivisSpeech.app/Contents/Resources/AivisSpeech-Engine/run
+   ```
+
+   More voices can be added in the app (Settings > Manage voice models) or from [AivisHub](https://hub.aivis-project.com/).
 3. In another terminal:
 
    ```bash
    cd voice
    mise install                 # uv (or install uv any other way)
-   cp .env.example .env         # voice, conversation and model; no keys
+   cp .env.example .env         # voice, speed, conversation and model; no keys
    uv sync
+   uv run python -m jarvis_voice.aivis_tts   # lists AivisSpeech's voices: style id, speaker/style
    uv run bot.py
    ```
 
 4. Open http://localhost:7860/client, allow the microphone and connect. The first run downloads the Whisper model (about 1.6 GB), so the first answer is slow.
 
+The voice is set in `.env`:
+
+- `AIVIS_SPEAKER`: a style id, a speaker name or `speaker/style` from the list above. Empty uses the first installed voice.
+- `VOICE_SPEED`: how fast Jarvis talks, 1.0 being the voice's own pace (0.5 to 2.0). It is 1.2 by default.
+- If AivisSpeech is not running, or the voice is not installed, each sentence is read with `say` instead, and the log says why. AivisSpeech is tried again for the next sentence, so opening the app is enough. `say` follows `VOICE_SPEED` unless `SAY_RATE` is set, and `SAY_VOICE` picks its voice (System Settings > Accessibility > Spoken Content > System voice > Manage Voices adds better ones; `say -v '?'` lists them). `TTS_ENGINE=say` uses `say` alone.
+
 `VOICE_BRAIN=echo` in `.env` repeats what it heard instead of asking Jarvis, to check the microphone, transcription and speech without jarvish. Jarvis's default model thinks before it answers, so spoken replies come after a pause; a faster model or a lower thinking level can be set with `update_settings`. If Jarvis keeps interrupting itself, use headphones.
 
-`uv run pytest` and `uv run ruff check .` check it; CI runs them on Linux. The audio path itself (microphone, MLX Whisper, `say`) runs only on a Mac and is not tested in CI.
+`uv run pytest` and `uv run ruff check .` check it; CI runs them on Linux. The audio path itself (microphone, MLX Whisper, AivisSpeech, `say`) runs only on a Mac and is not tested in CI.
 
 ## Secrets
 

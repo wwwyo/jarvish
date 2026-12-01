@@ -3,7 +3,7 @@
 Microphone and speakers go through a browser tab on localhost (SmallWebRTC),
 which also cancels the echo of Jarvis's own voice. Speech is transcribed on
 the Mac (MLX Whisper), sent to the running jarvish, and Jarvis's answer is
-read aloud with macOS's ``say``.
+read aloud with AivisSpeech (or macOS's ``say`` while AivisSpeech is not running).
 
     uv run bot.py            # then open http://localhost:7860/client
 
@@ -26,14 +26,16 @@ from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
 from pipecat.services.llm_service import LLMService
 from pipecat.services.stt_service import STTService
+from pipecat.services.tts_service import TTSService
 from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.utils.text.transforms.strip_markdown import strip_markdown
 from pipecat.workers.runner import WorkerRunner
 
+from jarvis_voice.aivis_tts import DEFAULT_URL, AivisSpeechTTSService
 from jarvis_voice.brains import EchoLLMService, JarvisLLMService
 from jarvis_voice.quiet import QuietGate
-from jarvis_voice.say_tts import MacSayTTSService
+from jarvis_voice.say_tts import MacSayTTSService, Say, say_rate
 
 load_dotenv(override=True)
 
@@ -62,15 +64,32 @@ def make_brain() -> LLMService:
     raise ValueError(f"VOICE_BRAIN must be 'jarvis' or 'echo', not {brain!r}")
 
 
+def make_tts() -> TTSService:
+    speed = float(os.getenv("VOICE_SPEED") or 1.2)
+    voice = os.getenv("SAY_VOICE") or None
+    # say talks at about the same speed as AivisSpeech unless SAY_RATE says otherwise.
+    rate = int(os.environ["SAY_RATE"]) if os.getenv("SAY_RATE") else say_rate(speed)
+    # Markdown in Jarvis's answers would otherwise be read out as symbols.
+    transforms = [("*", strip_markdown)]
+    engine = os.getenv("TTS_ENGINE", "aivis")
+    if engine == "aivis":
+        return AivisSpeechTTSService(
+            base_url=os.getenv("AIVIS_URL") or DEFAULT_URL,
+            speaker=os.getenv("AIVIS_SPEAKER") or None,
+            speed=speed,
+            fallback=Say(voice=voice, rate=rate),
+            text_transforms=transforms,
+        )
+    if engine == "say":
+        return MacSayTTSService(voice=voice, rate=rate, text_transforms=transforms)
+    raise ValueError(f"TTS_ENGINE must be 'aivis' or 'say', not {engine!r}")
+
+
 async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> None:
     stt = make_stt()
     quiet = QuietGate()
     brain = make_brain()
-    tts = MacSayTTSService(
-        voice=os.getenv("SAY_VOICE") or None,
-        rate=int(os.environ["SAY_RATE"]) if os.getenv("SAY_RATE") else None,
-        text_transforms=[("*", strip_markdown)],
-    )
+    tts = make_tts()
 
     # Pipecat's context is only used to hand the newest user turn to the brain;
     # Jarvis keeps the conversation itself.
