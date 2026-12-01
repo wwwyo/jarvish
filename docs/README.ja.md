@@ -61,7 +61,7 @@ pnpm test:e2e    # ブラウザのテスト（tests/）。下を参照
 
 ```
 ブラウザのタブ（マイク・スピーカー・エコー除去） ──WebRTC──▶ voice/bot.py
-  Silero VAD + Smart Turn v3 ─▶ MLX Whisper（日本語） ─▶ 静かモードの関所 ─▶ Jarvis（pnpm dev へ HTTP） ─▶ macOS の say
+  Silero VAD + Smart Turn v3 ─▶ MLX Whisper（日本語） ─▶ 静かモードの関所 ─▶ Jarvis（pnpm dev へ HTTP） ─▶ AivisSpeech（または macOS の say）
 ```
 
 - **ずっと聞いている**: タブがつながっている間は、いつ話してもよい。話し終わりは Smart Turn が決める
@@ -69,27 +69,40 @@ pnpm test:e2e    # ブラウザのテスト（tests/）。下を参照
 - **静かモード**: 「黙って」（または「静かに」「ストップ」）と言うと、Jarvis は止まって黙り、その間に話したことは送らない。名前を呼ぶ（「ジャービス、…」）と戻り、その文に答える。言葉の一覧は [voice/jarvis_voice/quiet.py](../voice/jarvis_voice/quiet.py) に固定で持つ
 - **画面で追える**: 声は会話 `voice` を使うので、http://localhost:5173/?c=voice で UI の部品ごと見られる
 
-部品の選び方: MLX Whisper（large-v3-turbo）と macOS の `say` は Mac の上で無料で動き、日本語を扱える。Pipecat のほかの手元の声（Kokoro・Piper）は日本語に弱い。手元の音声ではなくブラウザのタブを使うのは、Jarvis 自身の声のエコーを消すため。消さないと自分の声で自分を遮る。
+部品の選び方: MLX Whisper（large-v3-turbo）と [AivisSpeech](https://aivis-project.com/speech/) は Mac の上で無料で動き、日本語を扱える。AivisSpeech は macOS の `say` よりずっと自然に話す。`say` は AivisSpeech が動いていないときの代わりに残す。Pipecat 自身の手元の声（Kokoro・Piper）は日本語に弱く、Pipecat に AivisSpeech のサービスは無いので、[voice/jarvis_voice/aivis_tts.py](../voice/jarvis_voice/aivis_tts.py) がその HTTP API を呼ぶ。手元の音声ではなくブラウザのタブを使うのは、Jarvis 自身の声のエコーを消すため。消さないと自分の声で自分を遮る。
 
 Apple Silicon の Mac で動かす:
 
 1. jarvish を起動する（`pnpm dev`。[使い始める](#使い始める手元)を参照）
-2. 任意: 日本語の声を良くするなら、システム設定 > アクセシビリティ > 読み上げコンテンツ > システムの声 > 声を管理 で Kyoko（拡張）などを入れる。入っている声は `say -v '?'` で見られる
+2. https://aivis-project.com/speech/ から AivisSpeech（Mac のアプリ、無料）を入れ、一度開く。初回の起動で既定の声と言語モデル（約 900 MB）を落とす。アプリを開いている間、エンジンが http://127.0.0.1:10101 で応える。アプリの画面なしでエンジンだけ動かすなら:
+
+   ```bash
+   /Applications/AivisSpeech.app/Contents/Resources/AivisSpeech-Engine/run
+   ```
+
+   声はアプリ（設定 > 音声合成モデルの管理）か [AivisHub](https://hub.aivis-project.com/) から足せる
 3. 別のターミナルで:
 
    ```bash
    cd voice
    mise install                 # uv（ほかの方法で入れてもよい）
-   cp .env.example .env         # 声・会話・モデルの設定。キーは無い
+   cp .env.example .env         # 声・速さ・会話・モデルの設定。キーは無い
    uv sync
+   uv run python -m jarvis_voice.aivis_tts   # AivisSpeech の声の一覧（スタイル ID と 話者/スタイル）
    uv run bot.py
    ```
 
 4. http://localhost:7860/client を開き、マイクを許可してつなぐ。初回は Whisper のモデル（約 1.6 GB）を落とすので、最初の返事は遅い
 
+声は `.env` で決める:
+
+- `AIVIS_SPEAKER`: 上の一覧のスタイル ID、話者名、または `話者/スタイル`。空なら最初に入っている声
+- `VOICE_SPEED`: 話す速さ。1.0 が声そのままの速さ（0.5〜2.0）。既定は 1.2
+- AivisSpeech が動いていない、または声が入っていないときは、その文を `say` で読み、理由をログに出す。次の文でまた AivisSpeech を試すので、アプリを開けば戻る。`say` も `SAY_RATE` が無ければ `VOICE_SPEED` に合わせ、声は `SAY_VOICE` で選ぶ（システム設定 > アクセシビリティ > 読み上げコンテンツ > システムの声 > 声を管理 で良い声を足せる。`say -v '?'` で一覧）。`TTS_ENGINE=say` なら `say` だけを使う
+
 `.env` で `VOICE_BRAIN=echo` にすると、Jarvis に聞かずに聞こえたことを繰り返す。jarvish なしでマイク・文字起こし・読み上げを確かめるのに使う。Jarvis の既定のモデルは考えてから答えるので、声の返事は少し間があく。速いモデルや浅い考える深さに `update_settings` で変えられる。Jarvis が自分の声で止まり続けるときはヘッドホンを使う。
 
-検査は `uv run pytest` と `uv run ruff check .`。CI は Linux で走らせる。音の経路（マイク・MLX Whisper・`say`）は Mac でしか動かず、CI では確かめていない。
+検査は `uv run pytest` と `uv run ruff check .`。CI は Linux で走らせる。音の経路（マイク・MLX Whisper・AivisSpeech・`say`）は Mac でしか動かず、CI では確かめていない。
 
 ## 秘密の値
 
