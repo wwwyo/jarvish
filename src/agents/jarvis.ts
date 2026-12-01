@@ -1,6 +1,7 @@
 'use agent';
 // Jarvis 本体。いまできるのは、文字で話しかけると、文字と UI の部品で返すことだけ。
 //
+// - 声の会話（voice/ が使う `voice`）: UI の部品を出さず、話し言葉で返す（src/agents/voice.ts）
 // - モデル: 設定（src/settings/）の model。既定は src/settings/models.ts の DEFAULT_MODEL
 // - 設定を変える口: MCP（src/mcp/server.ts）。Jarvis 自身も同じ MCP を、ネットワークを通さずに呼ぶ
 // - 記憶: useMemory()（src/memory/）。いまは何もつないでいない
@@ -26,6 +27,7 @@ import { DEFAULT_MODEL, isKnownModel } from '../settings/models.ts';
 import { DEFAULT_SETTINGS, type Settings } from '../settings/schema.ts';
 import { settingsStore } from '../settings/store.ts';
 import { SHOW_UI_TOOL, showUiInputSchema } from '../ui/blocks.ts';
+import { isVoiceConversation, VOICE_INSTRUCTIONS } from './voice.ts';
 
 // 作業場のシェルが Jarvis の Durable Object へ戻ってこられるようにする。消すと最初の bash で落ちる。
 export { workspaceHost as cloudflare } from '../sandboxes/cloudflare-computer.ts';
@@ -74,9 +76,12 @@ export function Jarvis({ id }: AgentProps) {
 
   useSandbox(getComputerSandbox({ loader: env.LOADER }));
 
-  useTool(showUi);
+  // 声の会話（voice/）は画面が無いので、UI の部品を渡さず、話し言葉の指示を足す。チャットの会話はそのまま。
+  const voice = isVoiceConversation(id);
+  if (!voice) useTool(showUi);
   useMemory(id);
 
+  if (voice) useInstruction(VOICE_INSTRUCTIONS);
   if (settings.instructions.trim()) useInstruction(`## 持ち主が足した指示\n\n${settings.instructions}`);
 
   return BASE_INSTRUCTIONS;

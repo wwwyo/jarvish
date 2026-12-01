@@ -116,7 +116,7 @@ Browser tab (mic, speakers, echo cancelling) ──WebRTC──▶ voice/bot.py
 - **Always listening** while the tab is connected. Speak whenever you like; Smart Turn decides when you have finished.
 - **Barge in**: speaking while Jarvis talks stops its voice, and the answer it was still writing is aborted.
 - **Quiet mode**: say 「黙って」 (or 「静かに」「ストップ」). Jarvis stops and stays quiet, and what you say meanwhile is not sent. Call it by name (「ジャービス、…」) to bring it back; that sentence is answered. The words are fixed lists in [voice/jarvis_voice/quiet.py](voice/jarvis_voice/quiet.py).
-- **Read along**: the voice uses the conversation `voice`, so http://localhost:5173/?c=voice shows it, UI pieces included.
+- **Spoken answers**: the voice uses the conversation `voice` (or a name starting with `voice-`). In those conversations Jarvis answers in short spoken sentences and shows no UI pieces, since nobody is looking at a screen ([src/agents/voice.ts](src/agents/voice.ts)); every other conversation keeps its UI pieces. http://localhost:5173/?c=voice shows the conversation as text.
 
 Why these parts: MLX Whisper (large-v3-turbo) and [AivisSpeech](https://aivis-project.com/speech/) run on the Mac, are free, and handle Japanese; AivisSpeech sounds far more natural than macOS's `say`, which is kept as the fallback while AivisSpeech is not running. Pipecat's own local voices (Kokoro, Piper) are weak at Japanese and Pipecat has no AivisSpeech service, so [voice/jarvis_voice/aivis_tts.py](voice/jarvis_voice/aivis_tts.py) calls its HTTP API. The browser tab is used instead of local audio because it cancels the echo of Jarvis's own voice, which would otherwise interrupt it.
 
