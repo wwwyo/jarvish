@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { type ConversationState, EMPTY, fold } from '../../app/conversation.ts';
+import type { StoredEvent } from '../../app/wrapper.ts';
+import type { JarvisEvent } from '../../wrapper/events.ts';
+
+function play(events: StoredEvent[]): ConversationState {
+  return events.reduce(fold, EMPTY);
+}
+
+let seq = 0;
+function at(event: JarvisEvent): StoredEvent {
+  seq += 1;
+  return { ...event, seq };
+}
+
+describe('what the panel shows', () => {
+  it('shows a turn: the words, the streamed answer joined, a visual, then idle', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 't1', text: '天気は？' }),
+      at({ type: 'tool', turnId: 't1', phase: 'start', name: 'WebFetch' }),
+      at({ type: 'text-delta', turnId: 't1', text: '晴れ' }),
+      at({ type: 'text-delta', turnId: 't1', text: 'です。' }),
+      at({ type: 'tool', turnId: 't1', phase: 'end', name: 'WebFetch' }),
+      at({ type: 'visual', turnId: 't1', title: '気温', html: '<p>20℃</p>' }),
+      at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
+    ]);
+    expect(state.items).toEqual([
+      { kind: 'user', id: 'u-t1', text: '天気は？' },
+      {
+        kind: 'assistant',
+        id: 'a-t1',
+        turnId: 't1',
+        failed: false,
+        parts: [
+          { type: 'text', text: '晴れです。' },
+          { type: 'visual', title: '気温', html: '<p>20℃</p>' },
+        ],
+      },
+    ]);
+    expect(state.turnId).toBeNull();
+    expect(state.tools).toEqual([]);
+  });
+
+  it('keeps open questions until they close, with the last words that did not answer', () => {
+    const asked = play([
+      at({
+        type: 'ask',
+        turnId: null,
+        askId: 'q1',
+        kind: 'permission',
+        question: 'ファイルを消します。いいですか？',
+        options: [
+          { id: 'allow', label: '許可' },
+          { id: 'deny', label: '許可しない' },
+        ],
+      }),
+      at({ type: 'ask-retry', askId: 'q1', heard: 'うーん', message: 'もう一度' }),
+    ]);
+    expect(asked.asks).toHaveLength(1);
+    expect(asked.asks[0]?.retry).toEqual({ heard: 'うーん', message: 'もう一度' });
+
+    const closed = fold(asked, at({ type: 'ask-closed', askId: 'q1', choice: 'deny', by: 'person' }));
+    expect(closed.asks).toEqual([]);
+  });
+
+  it('ignores an event it has already folded, so a replay after reconnecting changes nothing', () => {
+    const first = at({ type: 'notice', kind: 'blocked', message: '止められました' });
+    const state = play([first]);
+    expect(fold(state, first)).toBe(state);
+  });
+
+  it('marks a failed turn', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 't2', text: 'やって' }),
+      at({ type: 'text-delta', turnId: 't2', text: '途中' }),
+      at({ type: 'turn-end', turnId: 't2', reason: 'failed' }),
+    ]);
+    expect(state.items.at(-1)).toMatchObject({ kind: 'assistant', failed: true });
+  });
+});

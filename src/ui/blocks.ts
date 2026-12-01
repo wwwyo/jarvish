@@ -31,3 +31,16 @@ export type ShowUiInput = v.InferOutput<typeof showUiInputSchema>;
 
 /** 画面が tool の呼び出しを見分ける名前。 */
 export const SHOW_UI_TOOL = 'show_ui';
+
+/**
+ * A free-form visual Jarvis writes when asked to show something: an HTML document (with scripts, SVG, canvas,
+ * animation). The app draws it in a sandboxed frame with no fetch or connections and no access to the app or the Mac,
+ * where React, htm and UI SDK's components are preloaded and optional to use.
+ */
+export const showVisualInputSchema = v.object({
+  title: v.pipe(v.string(), v.minLength(1), v.maxLength(80)),
+  html: v.pipe(v.string(), v.minLength(1), v.maxLength(200_000)),
+});
+export type ShowVisualInput = v.InferOutput<typeof showVisualInputSchema>;
+
+export const SHOW_VISUAL_TOOL = 'show_visual';
