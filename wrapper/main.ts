@@ -78,12 +78,16 @@ const conversations = new Conversations({
 const controlDir = join(config.dataDir, 'control');
 const browserScript = packageScript('agent-browser', 'bin/agent-browser.js');
 const browserEnv = { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' };
-// In the owner's Chrome, Jarvis attaches (Chrome asks the owner once) and works in a tab of its own, never the
-// owner's tabs; the attachment lets go ten minutes after Jarvis's last step. Otherwise it starts its own Chrome.
+// By default Jarvis starts a Chrome of its own whose profile is kept in the data folder (owner-only), so a site
+// the owner signs in to there once stays signed in. With JARVIS_BROWSER=own it attaches to the owner's Chrome
+// instead (Chrome asks the owner once) and works in a tab of its own, never the owner's tabs; the attachment
+// lets go ten minutes after Jarvis's last step.
+const browserProfile = join(config.dataDir, 'browser-profile');
+if (config.browser === 'separate') ensureDir(browserProfile);
 const browserFlags =
   config.browser === 'own'
     ? ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m']
-    : ['--session', 'jarvis', '--json'];
+    : ['--session', 'jarvis', '--json', '--profile', browserProfile];
 // When the wrapper stops, no new browser step starts; those still running get a short wait, then are stopped,
 // and only then is the browser let go, so a late step cannot leave a tab or a session behind.
 let closing = false;
