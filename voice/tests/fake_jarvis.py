@@ -1,0 +1,68 @@
+"""A stand-in for jarvish's /agents/jarvis/<id> routes, enough for the client."""
+
+import asyncio
+import json
+
+from aiohttp import web
+
+
+class FakeJarvis:
+    def __init__(self, answer: list[str], outcome: str = "completed", hang: bool = False):
+        self.answer = answer
+        self.outcome = outcome
+        # Keep the answer open forever, as Jarvis does while it thinks.
+        self.hang = hang
+        self.received: list[dict] = []
+        self.aborts = 0
+
+    def app(self) -> web.Application:
+        app = web.Application()
+        app.router.add_post("/agents/jarvis/{id}", self.post)
+        app.router.add_get("/agents/jarvis/{id}", self.updates)
+        app.router.add_post("/agents/jarvis/{id}/abort", self.abort)
+        return app
+
+    async def post(self, request: web.Request) -> web.Response:
+        self.received.append(await request.json())
+        return web.json_response(
+            {
+                "streamUrl": str(request.url),
+                "offset": "0000000000000000_0000000000000002",
+                "submissionId": "s1",
+                "uid": "u",
+            },
+            status=202,
+        )
+
+    async def updates(self, request: web.Request) -> web.StreamResponse:
+        assert request.query["view"] == "updates"
+        assert request.query["live"] == "sse"
+        assert request.query["offset"] == "0000000000000000_0000000000000002"
+        response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+        await response.prepare(request)
+
+        async def send(chunks: list[dict]):
+            await response.write(f"event: data\ndata:{json.dumps(chunks, ensure_ascii=False)}\n\n".encode())
+            await response.write(b'event: control\ndata:{"streamNextOffset":"x","upToDate":true}\n\n')
+
+        await response.write(b": heartbeat\n\n")
+        # Another conversation turn's text must not be spoken.
+        await send([{"type": "message-started", "messageId": "other", "submissionId": "s0"}])
+        await send([{"type": "message-delta", "messageId": "other", "kind": "text", "delta": "前の返事"}])
+        await send([{"type": "message-started", "messageId": "m1", "submissionId": "s1"}])
+        await send([{"type": "message-delta", "messageId": "m1", "kind": "reasoning", "delta": "考え中"}])
+        for delta in self.answer:
+            await send([{"type": "message-delta", "messageId": "m1", "kind": "text", "delta": delta}])
+        if self.hang:
+            await asyncio.Event().wait()
+        await send(
+            [
+                {"type": "message-completed", "messageId": "m1"},
+                {"type": "submission-settled", "submissionId": "s1", "outcome": self.outcome},
+            ]
+        )
+        return response
+
+    async def abort(self, request: web.Request) -> web.Response:
+        self.aborts += 1
+        return web.json_response({"aborted": True})

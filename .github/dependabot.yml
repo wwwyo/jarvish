@@ -18,3 +18,12 @@ updates:
     groups:
       github-actions:
         update-types: [minor, patch]
+  - package-ecosystem: uv
+    directory: "/voice"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      uv:
+        update-types: [minor, patch]

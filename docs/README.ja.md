@@ -15,7 +15,7 @@ jarvish は、ひとりの持ち主のための個人の AI、Jarvis を動か�
 - **設定を MCP で変えられる 🔧**: 使うモデル・考える深さ・追加の指示を、MCP の tool で読み書きできる。Jarvis 自身も同じ tool で自分の設定を変える
 - **本人だけが入れる 🔒**: `jarvish.wwwyo.dev` は Cloudflare Access の背後に置く前提で、Worker も Access の JWT を検証する
 
-まだ無いもの: 音声、記憶（差し込み口だけある）、外部の MCP への接続、本番へのデプロイ。
+まだ無いもの: 記憶（差し込み口だけある）、外部の MCP への接続、本番へのデプロイ。声は Mac で動く試作がある（[声](#声試作)）。
 
 > 英語の [README](../README.md) が正本で、これはその日本語訳。直すときは両方を同じ変更で直す。
 
@@ -54,6 +54,42 @@ pnpm test:e2e    # ブラウザのテスト（tests/）。下を参照
 - **記憶の差し込み口**: [src/memory/use-memory.ts](../src/memory/use-memory.ts) の `memory` を、[src/memory/port.ts](../src/memory/port.ts) の `MemoryPort` を満たす実装に差し替える。`recall()` が返した文章は指示として Jarvis に渡り、`connection` を持たせればその MCP の tool も使える
 - **作業場（Cloudflare Computer）**: Jarvis は会話ごとに `/workspace` を持ち、Flue の標準の `bash`・`grep`・`glob`・`read`・`write`・`edit` で使う。ファイルは会話の Durable Object の SQLite に残る（約 10 GB まで）。シェルは [`@cloudflare/computer`](https://github.com/cloudflare/computer) の just-bash（JavaScript）で、Worker Loader が作る Dynamic Worker の中で動く。native のコマンド・npm・外への通信はない。つなぎは [src/sandboxes/cloudflare-computer.ts](../src/sandboxes/cloudflare-computer.ts)（Flue の blueprint `sandbox/cloudflare-computer@1` そのまま）と、[src/cloudflare.ts](../src/cloudflare.ts) の `WorkspaceServiceProxy`、[src/agents/jarvis.ts](../src/agents/jarvis.ts) の `useSandbox` と `cloudflare` の re-export。`@cloudflare/computer` は Cloudflare の early preview で、Linux のコンテナ（Cloudflare Sandbox）はまだ入れていない
 - **UI の部品**: Jarvis は `show_ui` tool で部品を出し、画面（[web/Blocks.tsx](../web/Blocks.tsx)）が [vercel-labs/ui](https://github.com/vercel-labs/ui)（`@ui-sdk/react`）で描く。部品の形は [src/ui/blocks.ts](../src/ui/blocks.ts) が決める
+
+## 声（試作）
+
+[voice/](../voice) で、Mac から Jarvis に話しかけられる。[Pipecat](https://github.com/pipecat-ai/pipecat) で書いた小さな Python のアプリで、動いている jarvish の前に立つ。話したことを Mac の上で文字にし、画面と同じ `/agents/jarvis/<会話>` に送り、Jarvis の返事を読み上げる。自分の API キーは要らない。
+
+```
+ブラウザのタブ（マイク・スピーカー・エコー除去） ──WebRTC──▶ voice/bot.py
+  Silero VAD + Smart Turn v3 ─▶ MLX Whisper（日本語） ─▶ 静かモードの関所 ─▶ Jarvis（pnpm dev へ HTTP） ─▶ macOS の say
+```
+
+- **ずっと聞いている**: タブがつながっている間は、いつ話してもよい。話し終わりは Smart Turn が決める
+- **遮れば止まる**: Jarvis が話している最中に話すと声が止まり、書きかけの返事も中断する
+- **静かモード**: 「黙って」（または「静かに」「ストップ」）と言うと、Jarvis は止まって黙り、その間に話したことは送らない。名前を呼ぶ（「ジャービス、…」）と戻り、その文に答える。言葉の一覧は [voice/jarvis_voice/quiet.py](../voice/jarvis_voice/quiet.py) に固定で持つ
+- **画面で追える**: 声は会話 `voice` を使うので、http://localhost:5173/?c=voice で UI の部品ごと見られる
+
+部品の選び方: MLX Whisper（large-v3-turbo）と macOS の `say` は Mac の上で無料で動き、日本語を扱える。Pipecat のほかの手元の声（Kokoro・Piper）は日本語に弱い。手元の音声ではなくブラウザのタブを使うのは、Jarvis 自身の声のエコーを消すため。消さないと自分の声で自分を遮る。
+
+Apple Silicon の Mac で動かす:
+
+1. jarvish を起動する（`pnpm dev`。[使い始める](#使い始める手元)を参照）
+2. 任意: 日本語の声を良くするなら、システム設定 > アクセシビリティ > 読み上げコンテンツ > システムの声 > 声を管理 で Kyoko（拡張）などを入れる。入っている声は `say -v '?'` で見られる
+3. 別のターミナルで:
+
+   ```bash
+   cd voice
+   mise install                 # uv（ほかの方法で入れてもよい）
+   cp .env.example .env         # 声・会話・モデルの設定。キーは無い
+   uv sync
+   uv run bot.py
+   ```
+
+4. http://localhost:7860/client を開き、マイクを許可してつなぐ。初回は Whisper のモデル（約 1.6 GB）を落とすので、最初の返事は遅い
+
+`.env` で `VOICE_BRAIN=echo` にすると、Jarvis に聞かずに聞こえたことを繰り返す。jarvish なしでマイク・文字起こし・読み上げを確かめるのに使う。Jarvis の既定のモデルは考えてから答えるので、声の返事は少し間があく。速いモデルや浅い考える深さに `update_settings` で変えられる。Jarvis が自分の声で止まり続けるときはヘッドホンを使う。
+
+検査は `uv run pytest` と `uv run ruff check .`。CI は Linux で走らせる。音の経路（マイク・MLX Whisper・`say`）は Mac でしか動かず、CI では確かめていない。
 
 ## 秘密の値
 

@@ -1,0 +1,147 @@
+import asyncio
+
+import pytest
+from aiohttp.test_utils import TestServer
+from pipecat.frames.frames import (
+    InterruptionFrame,
+    LLMContextFrame,
+    LLMFullResponseEndFrame,
+    LLMFullResponseStartFrame,
+    LLMTextFrame,
+)
+from pipecat.processors.aggregators.llm_context import LLMContext
+from pipecat.tests.utils import SleepFrame, run_test
+
+from jarvis_voice.brains import UNREACHABLE, EchoLLMService, JarvisLLMService, last_user_text
+from jarvis_voice.jarvis_client import JarvisClient, JarvisError, text_deltas
+
+from .fake_jarvis import FakeJarvis
+
+
+async def with_fake(fake: FakeJarvis, body):
+    server = TestServer(fake.app())
+    await server.start_server()
+    try:
+        return await body(str(server.make_url("")))
+    finally:
+        await server.close()
+
+
+def test_client_streams_only_this_answers_text():
+    fake = FakeJarvis(["こんにちは", "。元気です。"])
+
+    async def body(url):
+        client = JarvisClient(url, "voice")
+        try:
+            return [delta async for delta in client.ask("やあ")]
+        finally:
+            await client.close()
+
+    assert asyncio.run(with_fake(fake, body)) == ["こんにちは", "。元気です。"]
+    assert fake.received == [{"kind": "user", "body": "やあ"}]
+
+
+def test_client_raises_when_the_answer_failed():
+    fake = FakeJarvis(["途中"], outcome="failed")
+
+    async def body(url):
+        client = JarvisClient(url, "voice")
+        try:
+            return [delta async for delta in client.ask("やあ")]
+        finally:
+            await client.close()
+
+    with pytest.raises(JarvisError):
+        asyncio.run(with_fake(fake, body))
+
+
+def test_client_aborts():
+    fake = FakeJarvis([])
+
+    async def body(url):
+        client = JarvisClient(url, "voice")
+        await client.abort()
+        await client.close()
+
+    asyncio.run(with_fake(fake, body))
+    assert fake.aborts == 1
+
+
+def test_a_reset_snapshot_can_settle_the_submission():
+    reset = {
+        "type": "conversation-reset",
+        "snapshot": {"settlements": [{"submissionId": "s1", "outcome": "completed"}]},
+    }
+    assert text_deltas([reset], "s1", set()) == ([], True)
+
+
+def test_last_user_text():
+    context = LLMContext(
+        messages=[
+            {"role": "user", "content": "最初"},
+            {"role": "assistant", "content": "返事"},
+            {"role": "user", "content": [{"type": "text", "text": "二つ目"}]},
+        ]
+    )
+    assert last_user_text(context) == "二つ目"
+
+
+def context_saying(text: str) -> LLMContextFrame:
+    return LLMContextFrame(context=LLMContext(messages=[{"role": "user", "content": text}]))
+
+
+def spoken(frames) -> str:
+    return "".join(f.text for f in frames if isinstance(f, LLMTextFrame))
+
+
+def test_jarvis_service_speaks_jarvis_answer():
+    fake = FakeJarvis(["了解", "です。"])
+
+    async def body(url):
+        down, _ = await run_test(
+            JarvisLLMService(base_url=url, conversation="voice"),
+            frames_to_send=[context_saying("電気を消して")],
+        )
+        return down
+
+    down = asyncio.run(with_fake(fake, body))
+    assert spoken(down) == "了解です。"
+    response = [f for f in down if isinstance(f, (LLMFullResponseStartFrame, LLMTextFrame, LLMFullResponseEndFrame))]
+    assert isinstance(response[0], LLMFullResponseStartFrame)
+    assert isinstance(response[-1], LLMFullResponseEndFrame)
+    assert fake.received == [{"kind": "user", "body": "電気を消して"}]
+
+
+def test_barging_in_aborts_jarvis_answer():
+    fake = FakeJarvis(["長い返事の"], hang=True)
+
+    async def body(url):
+        down, _ = await run_test(
+            JarvisLLMService(base_url=url, conversation="voice"),
+            frames_to_send=[context_saying("話して"), SleepFrame(sleep=0.3), InterruptionFrame()],
+        )
+        return down
+
+    down = asyncio.run(with_fake(fake, body))
+    assert spoken(down) == "長い返事の"
+    assert fake.aborts == 1
+
+
+def test_jarvis_service_says_when_jarvish_is_down():
+    async def run():
+        down, _ = await run_test(
+            # Nothing listens on port 9 (discard).
+            JarvisLLMService(base_url="http://127.0.0.1:9", conversation="voice"),
+            frames_to_send=[context_saying("やあ")],
+        )
+        return down
+
+    assert spoken(asyncio.run(run())) == UNREACHABLE
+
+
+def test_echo_service():
+    async def run():
+        down, _ = await run_test(EchoLLMService(), frames_to_send=[context_saying("テスト")])
+        return down
+
+    assert spoken(asyncio.run(run())) == "「テスト」と聞こえました。"
