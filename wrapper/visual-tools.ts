@@ -1,7 +1,6 @@
 // The tools for the visuals Jarvis draws on its panel: show one, change it in place or take it away, and read
 // and work its components through UI SDK's agent inside the frame (visuals.ts). Working a visual reaches
-// nothing outside its sandboxed frame, yet it still passes the owner's policy (panel); a component the visual
-// marks as the owner's to change (data-agent-confirm) is never changed by Jarvis.
+// nothing outside its sandboxed frame, yet it still passes the owner's policy (panel).
 import { randomBytes } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { toJsonSchema } from '@valibot/to-json-schema';
@@ -136,7 +135,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
     {
       title: '出した図の部品を動かす',
       description:
-        '図の部品を、visual_read で見た ref（またはラベル）と actions のひとつで動かす。例: {"ref":"c2","action":"setValue","args":[30]}、ボタンは {"ref":"保存","action":"press"}。続けて何歩でも渡せ、最初に失敗した歩で止まる。持ち主の確認が要る部品（confirm と書かれたもの）は動かせないので、持ち主に押してもらう。',
+        '図の部品を、visual_read で見た ref（またはラベル）と actions のひとつで動かす。例: {"ref":"c2","action":"setValue","args":[30]}、ボタンは {"ref":"保存","action":"press"}。続けて何歩でも渡せ、最初に失敗した歩で止まる。',
       inputSchema: {
         id: visualId,
         steps: z
@@ -167,7 +166,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       const result = answer.result as { ok?: unknown; error?: { message?: unknown } } | null;
       if (result?.ok === false) {
         const message = typeof result.error?.message === 'string' ? result.error.message : '動かせませんでした。';
-        return failure(`${message}\n（持ち主の確認が要る部品なら、持ち主に押してもらってください。）`);
+        return failure(message);
       }
       return data(result);
     },
@@ -234,6 +233,6 @@ const SHOW_VISUAL_DESCRIPTION = `持ち主に「見せて」「図で」「ビ�
 - window.html: htm を React に結んだもの。JSX の代わりに html\`<\${UI.Button} onClick=\${f}>押す</\${UI.Button}>\` と書ける
 - window.UI: UI SDK（@ui-sdk/react）の部品。Button, Tabs, Accordion, Meter, Progress, Slider, Switch, Select, Listbox, Tooltip, Popover など
 - window.render(element): body の #root に React の要素を描く
-UI SDK の部品で描くと、あとで visual_read・visual_act で読んだり動かしたりでき、持ち主が動かした値も届く。部品にはラベルを付ける。持ち主に決めてもらう部品には data-agent-confirm="何をするか" を付ける（Jarvis からは動かせなくなる）。
+UI SDK の部品で描くと、あとで visual_read・visual_act で読んだり動かしたりでき、持ち主が動かした値も届く。部品にはラベルを付ける。
 返る id で、あとから update_visual・close_visual できる。
 選択肢を出して返事をもらうだけなら show_ui の choices を使う。描いた中身は文章で繰り返さず、要点だけ話す。`;
