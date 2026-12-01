@@ -3,6 +3,7 @@
 // that run inside the wrapper (Pi), so a restart picks their talk up again.
 import { DatabaseSync } from 'node:sqlite';
 import type { JarvisEvent, StoredEvent } from './events.ts';
+import type { VocabularyStore, VocabularyWord } from './vocabulary.ts';
 
 export interface ConversationRow {
   id: string;
@@ -12,7 +13,7 @@ export interface ConversationRow {
   createdAt: string;
 }
 
-export class Store {
+export class Store implements VocabularyStore {
   readonly #db: DatabaseSync;
 
   constructor(path: string) {
@@ -42,6 +43,12 @@ export class Store {
         harness TEXT NOT NULL,
         session TEXT NOT NULL,
         PRIMARY KEY (conversation_id, harness)
+      );
+      CREATE TABLE IF NOT EXISTS vocabulary (
+        word TEXT PRIMARY KEY,
+        reading TEXT,
+        heard_as TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS transcripts (
         id TEXT PRIMARY KEY,
@@ -116,6 +123,28 @@ export class Store {
       .run(id, JSON.stringify(messages), new Date().toISOString());
   }
 
+  /** The words speech recognition should hear right, in the order they were added. */
+  words(): VocabularyWord[] {
+    const rows = this.#db.prepare('SELECT word, reading, heard_as FROM vocabulary ORDER BY rowid').all() as {
+      word: string;
+      reading: string | null;
+      heard_as: string;
+    }[];
+    return rows.map((row) => ({ word: row.word, reading: row.reading, heardAs: stringList(row.heard_as) }));
+  }
+
+  setWord(word: string, reading: string | null, heardAs: string[]): void {
+    this.#db
+      .prepare(
+        'INSERT INTO vocabulary (word, reading, heard_as, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(word) DO UPDATE SET reading = excluded.reading, heard_as = excluded.heard_as, updated_at = excluded.updated_at',
+      )
+      .run(word, reading, JSON.stringify(heardAs), new Date().toISOString());
+  }
+
+  removeWord(word: string): boolean {
+    return this.#db.prepare('DELETE FROM vocabulary WHERE word = ?').run(word).changes > 0;
+  }
+
   /** Records a message's idempotency key. False when the key was already taken. */
   takeMessage(conversationId: string, key: string): boolean {
     const result = this.#db
@@ -151,5 +180,14 @@ export class Store {
 
   close(): void {
     this.#db.close();
+  }
+}
+
+function stringList(json: string): string[] {
+  try {
+    const value = JSON.parse(json) as unknown;
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
   }
 }

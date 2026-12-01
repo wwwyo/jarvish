@@ -129,6 +129,7 @@ const app = createApp({
   conversations,
   clientToken,
   port: config.port,
+  vocabulary: store,
   allowedOrigins: config.allowedOrigins,
   hooks: claudeCode?.handleHook,
   control,

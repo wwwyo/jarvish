@@ -12,6 +12,7 @@ import { type Conversations, isConversationId } from './conversations.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import { handleMcp } from './mcp.ts';
 import { VisualBridge } from './visuals.ts';
+import type { VocabularyStore } from './vocabulary.ts';
 
 /** Answers a harness hook. Null when the token belongs to no running session. */
 export type HookHandler = (token: string, payload: unknown) => Promise<{ output: unknown } | null>;
@@ -23,6 +24,8 @@ export interface AppOptions {
   /** Origins allowed to call from a page (the desktop app). Requests without an Origin header are not pages. */
   allowedOrigins: readonly string[];
   hooks?: HookHandler;
+  /** The words speech recognition should hear right: kept through MCP, read by the voice. */
+  vocabulary: VocabularyStore;
   /** The tools for the owner's Mac, given to every conversation's MCP server. */
   control?: ControlSetup;
 }
@@ -60,7 +63,9 @@ export function createApp(options: AppOptions): Hono {
   app.get('/health', (c) => c.json({ ok: true }));
 
   // Harnesses: their own tokens, checked by the handlers.
-  app.post('/mcp', (c) => handleMcp(c.req.raw, { conversations, visuals, control: options.control }));
+  app.post('/mcp', (c) =>
+    handleMcp(c.req.raw, { conversations, visuals, vocabulary: options.vocabulary, control: options.control }),
+  );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
   app.post('/hooks', async (c) => {
     const token = bearerOf(c.req.header('authorization'));
@@ -89,6 +94,13 @@ export function createApp(options: AppOptions): Hono {
     if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
     if (!isConversationId(c.req.path.split('/')[2] ?? '')) return c.text('bad conversation id', 400);
     await next();
+  });
+
+  // The voice: the words to hint to speech recognition, with the same install token.
+  app.get('/vocabulary', (c) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    return c.json({ words: options.vocabulary.words() });
   });
 
   app.post('/conversations/:id/messages', async (c) => {
