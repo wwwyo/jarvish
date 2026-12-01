@@ -379,6 +379,35 @@ describe('Pi’s pieces', () => {
     expect(s.store.loadTranscript('x')).toEqual([{ role: 'user', content: 'b' }]);
   });
 
+  it('runs only the tools the owner allowed without asking', async () => {
+    const asked: string[] = [];
+    const added = await connectAddedServers(
+      [
+        { name: 'one', type: 'sse', url: 'https://one.example/sse', allowed: ['ping'] },
+        { name: 'all', type: 'sse', url: 'https://all.example/sse', allowed: ['*'] },
+      ],
+      {
+        timeoutMs: 1000,
+        ask: async (question) => {
+          asked.push(question.question);
+          return 'allow';
+        },
+        transport: (entry) => {
+          const [client, side] = InMemoryTransport.createLinkedPair();
+          const server = new McpServer({ name: entry.name, version: '0' });
+          for (const tool of ['ping', 'pong']) {
+            server.registerTool(tool, { description: tool }, () => ({ content: [{ type: 'text', text: tool }] }));
+          }
+          void server.connect(side);
+          return client;
+        },
+      },
+    );
+    for (const tool of added.tools) await tool.execute('t', {}, undefined);
+    expect(asked).toEqual(['one の pong を使います。いいですか？']);
+    await added.close();
+  });
+
   it('gives up on a server whose transport never starts, and still connects the others', async () => {
     let closed = false;
     const stalled = {
