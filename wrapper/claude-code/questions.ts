@@ -1,6 +1,7 @@
 // Turns what Claude Code asks into plain questions for the owner: a permission request into one sentence
 // answered with allow or not, and AskUserQuestion into questions with options. The tool's name and raw input
 // stay out of the sentences.
+import { PERMISSION_OPTIONS } from '../answers.ts';
 import type { AskRequest } from '../events.ts';
 
 const MAX = 120;
@@ -27,10 +28,19 @@ export function permissionQuestion(toolName: string, toolInput: unknown): string
     }
     case 'WebSearch':
       return 'Web を検索します。いいですか？';
+    case 'REPL':
+      return 'コードを書いて道具を使います。いいですか？';
     default:
       return `${toolName.replace(/^mcp__/, '').replace(/__/g, ' の ')} を使います。いいですか？`;
   }
 }
+
+/** Code Mode's one-time question, asked of the owner when Claude Code first starts with it. */
+export const CODE_MODE_QUESTION: AskRequest = {
+  kind: 'permission',
+  question: 'Claude Code のコードモード（試験的な機能）をオンにします。いいですか？',
+  options: PERMISSION_OPTIONS,
+};
 
 /** What the person is told when auto mode's classifier stopped a step. */
 export function blockedMessage(toolName: string, toolInput: unknown): string {

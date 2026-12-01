@@ -24,4 +24,10 @@ describe('the wrapper config', () => {
     expect(() => readConfig({ ...dir, JARVIS_HARNESS: 'codex' })).toThrow(/JARVIS_HARNESS/);
     expect(() => readConfig({ ...dir, JARVIS_PI_THINKING: 'huge' })).toThrow(/JARVIS_PI_THINKING/);
   });
+
+  it('runs Claude Code in Code Mode unless it is turned off', () => {
+    const dir = { JARVIS_DATA_DIR: '/tmp/jarvis-test' };
+    expect(readConfig(dir).claudeCodeMode).toBe(true);
+    expect(readConfig({ ...dir, JARVIS_CLAUDE_CODE_MODE: '0' }).claudeCodeMode).toBe(false);
+  });
 });

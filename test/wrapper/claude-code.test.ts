@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ALLOW, DENY, PERMISSION_OPTIONS } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, HOOK_SCRIPT } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
-import { permissionQuestion } from '../../wrapper/claude-code/questions.ts';
+import { CODE_MODE_QUESTION, permissionQuestion } from '../../wrapper/claude-code/questions.ts';
+import { codeModeOptIn } from '../../wrapper/claude-code/screen.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 /** Stands in for the terminal running `claude`. */
@@ -45,7 +46,7 @@ afterEach(async () => {
   current = null;
 });
 
-function start(options: { askTimeoutMs?: number; readyTimeoutMs?: number } = {}) {
+function start(options: { askTimeoutMs?: number; readyTimeoutMs?: number; codeMode?: boolean } = {}) {
   const ptys: FakePty[] = [];
   let harness!: ClaudeCodeHarness;
   const base = setup(
@@ -65,6 +66,7 @@ function start(options: { askTimeoutMs?: number; readyTimeoutMs?: number } = {})
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
     readyTimeoutMs: options.readyTimeoutMs ?? 2_000,
     acceptTimeoutMs: 500,
+    codeMode: options.codeMode,
     nodeBin: '/usr/bin/node',
     spawn: (_file, args, ptyOptions) => {
       const pty = new FakePty(args, ptyOptions);
@@ -137,6 +139,7 @@ describe('Claude Code in a hidden terminal', () => {
 
     expect(pty.options.env.CLAUDE_CONFIG_DIR).toBe(join(s.dir, 'claude'));
     expect(pty.options.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
+    expect(pty.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
     expect(pty.options.env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(pty.options.cwd).toBe(join(s.dir, 'work'));
 
@@ -409,6 +412,85 @@ describe('Claude Code in a hidden terminal', () => {
     expect(events.at(-1)).toMatchObject({ type: 'turn-end', reason: 'completed' });
     // The fresh session is the one a restart resumes.
     expect(s.store.conversation('c1')?.harnessSession).toBe(fresh.args[fresh.args.indexOf('--session-id') + 1]);
+  });
+});
+
+describe('Code Mode', () => {
+  const OPT_IN =
+    '\u001b[1mCode Mode\u001b[0m (experimental)\r\nClaude writes code that calls its tools.\r\n' +
+    '\u001b[36m❯ 1. Yes, turn on Code Mode\u001b[0m\r\n  2. No, not now\r\n';
+
+  /** Shows Code Mode's question, then starts when a key picks an option. */
+  function optIn(s: Setup, pty: FakePty, keys: string[]) {
+    const write = pty.write.bind(pty);
+    pty.write = (data) => {
+      write(data);
+      if (data === '1' || data === '2' || data === '\u001b') {
+        keys.push(data);
+        behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+      }
+    };
+    pty.print(OPT_IN);
+  }
+
+  async function answer(s: Setup, choice: string) {
+    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    expect(ask).toMatchObject({ kind: 'permission', question: CODE_MODE_QUESTION.question });
+    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice }),
+    });
+  }
+
+  it('turns it on for Claude Code, and asks the owner its one-time question', async () => {
+    const s = start({ codeMode: true, readyTimeoutMs: 100 });
+    const keys: string[] = [];
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    expect(pty.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('1');
+    optIn(s, pty, keys);
+    await answer(s, ALLOW);
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(keys).toEqual(['1']);
+    // The words go in only once the question is answered.
+    expect(pty.written.indexOf('1')).toBeLessThan(pty.written.indexOf('\r'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'ask')).toHaveLength(1);
+  });
+
+  it('keeps it off for the session when the owner says no', async () => {
+    const s = start({ codeMode: true, readyTimeoutMs: 100 });
+    const keys: string[] = [];
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    optIn(s, pty, keys);
+    await answer(s, DENY);
+    await sending;
+    expect(keys).toEqual(['2']);
+  });
+
+  it('does not ask once the session has started', async () => {
+    const s = start({ codeMode: true });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, (p) => {
+      p.print(OPT_IN);
+      return hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' });
+    });
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
+  });
+
+  it('reads the keys of its options from the screen', () => {
+    expect(codeModeOptIn('Turn on Code Mode?\n  1. Not now\n❯ 2. Yes, turn on Code Mode')).toEqual({
+      yes: '2',
+      no: '1',
+    });
+    expect(codeModeOptIn('Code Mode\n1) Yes, turn on Code Mode')).toEqual({ yes: '1', no: null });
+    expect(codeModeOptIn('1. Yes, turn on Code Mode')).toBeNull();
+    expect(codeModeOptIn('Code Mode is on.')).toBeNull();
   });
 });
 

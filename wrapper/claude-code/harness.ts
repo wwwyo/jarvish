@@ -12,7 +12,7 @@ import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
 import type { NoticeKind } from '../events.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession } from '../harness.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
-import { blockedMessage, permissionQuestion, toolQuestions } from './questions.ts';
+import { blockedMessage, CODE_MODE_QUESTION, permissionQuestion, toolQuestions } from './questions.ts';
 import { Screen } from './screen.ts';
 
 export const HOOK_SCRIPT = fileURLToPath(new URL('./hook.mjs', import.meta.url));
@@ -67,6 +67,12 @@ export interface ClaudeCodeOptions {
   askTimeoutMs: number;
   /** Claude Code's permission mode: `default` asks before risky steps, `auto` lets its classifier decide. */
   permissionMode?: 'default' | 'auto' | 'acceptEdits';
+  /**
+   * Claude Code's Code Mode (experimental): Claude writes JavaScript that calls its tools, run in the session's
+   * REPL tool, instead of calling them one at a time. Each tool call inside still passes the same hooks and
+   * permission questions. Its first session asks once whether to turn it on; that question goes to the owner.
+   */
+  codeMode?: boolean;
   spawn?: SpawnPty;
   /** The Node that runs hook.mjs. */
   nodeBin?: string;
@@ -133,6 +139,10 @@ class ClaudeCodeSession implements HarnessSession {
   #accepted: Deferred | null = null;
   #turnId: string | null = null;
   #signInShown: string | null = null;
+  /** Code Mode's one-time question while the owner is being asked; words wait until it is answered. */
+  #codeModeAsk: Promise<void> | null = null;
+  /** Code Mode's question is asked at most once for each start of Claude Code. */
+  #codeModeAsked = false;
   #closed = false;
 
   constructor(options: ClaudeCodeOptions, context: HarnessContext, registry: Registry) {
@@ -179,6 +189,7 @@ class ClaudeCodeSession implements HarnessSession {
     ];
 
     this.#screen = new Screen();
+    this.#codeModeAsked = false;
     // A message may already be waiting for the start (a resume that failed and is tried again fresh);
     // keep its promise and only make a new one once the last start has happened.
     if (this.#started) this.#ready = deferred();
@@ -198,6 +209,7 @@ class ClaudeCodeSession implements HarnessSession {
   async send(turnId: string, text: string): Promise<void> {
     if (!this.#pty) this.spawn();
     await this.#waitReady();
+    if (this.#codeModeAsk) await this.#codeModeAsk;
     this.#turnId = turnId;
     const accepted = deferred();
     this.#accepted = accepted;
@@ -332,7 +344,13 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   async #waitReady(): Promise<void> {
-    if (await within(this.#ready.promise, this.#options.readyTimeoutMs ?? 60_000)) return;
+    const readyMs = this.#options.readyTimeoutMs ?? 60_000;
+    if (await within(this.#ready.promise, readyMs)) return;
+    // Code Mode's question holds the start until the owner answers it.
+    if (this.#codeModeAsk) {
+      await this.#codeModeAsk;
+      if (await within(this.#ready.promise, readyMs)) return;
+    }
     if (!this.#signInShown) {
       this.#notice('stopped', 'Claude Code が起動しません。インストールとサインインを確かめてください。');
     }
@@ -341,11 +359,28 @@ class ClaudeCodeSession implements HarnessSession {
 
   #onScreen(data: string): void {
     this.#screen.append(data);
+    // The question comes before the session starts; anything drawn later is the session's own output.
+    if (this.#options.codeMode && !this.#started && !this.#codeModeAsked) {
+      const optIn = this.#screen.codeModeOptIn();
+      if (optIn) {
+        this.#codeModeAsked = true;
+        this.#codeModeAsk = this.#askCodeMode(optIn).finally(() => (this.#codeModeAsk = null));
+      }
+    }
     const url = this.#screen.signInUrl();
     if (url && url !== this.#signInShown) {
       this.#signInShown = url;
       this.#notice('sign-in', 'Jarvis があなたの Claude のアカウントに一度サインインする必要があります。', url);
     }
+  }
+
+  /** Asks the owner Code Mode's one-time question and picks their answer in the hidden terminal. */
+  async #askCodeMode(optIn: { yes: string; no: string | null }): Promise<void> {
+    const pty = this.#pty;
+    const choice = await this.#context.ask(CODE_MODE_QUESTION);
+    if (this.#pty !== pty) return;
+    // Anything but a clear yes (no, no answer) keeps Code Mode off for this session.
+    this.#pty?.write(choice === ALLOW ? optIn.yes : (optIn.no ?? '\u001b'));
   }
 
   #onExit(pty: Pty, exitCode: number): void {
@@ -448,6 +483,8 @@ function claudeEnv(options: ClaudeCodeOptions, hookToken: string): Record<string
     TERM: 'xterm-256color',
     CLAUDE_CONFIG_DIR: options.configDir,
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    // On or off here, whatever the owner's own shell says.
+    CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: options.codeMode ? '1' : '0',
     JARVIS_HOOK_URL: options.hookUrl,
     JARVIS_HOOK_TOKEN: hookToken,
     JARVIS_ASK_WAIT_MS: String(options.askTimeoutMs * MAX_QUESTIONS + 20_000),

@@ -35,6 +35,7 @@ const claudeCode =
         pluginDirs: config.pluginDirs,
         askTimeoutMs: config.askTimeoutMs,
         permissionMode: config.claudePermissionMode,
+        codeMode: config.claudeCodeMode,
       })
     : null;
 const harness: Harness = claudeCode ?? (await startPi());
