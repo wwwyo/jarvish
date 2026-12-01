@@ -4,6 +4,7 @@
 // each route checks a token: clients use the token written at install, harnesses the ones made per session.
 import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import * as v from 'valibot';
 import { type Conversations, isConversationId } from './conversations.ts';
@@ -17,7 +18,7 @@ export interface AppOptions {
   conversations: Conversations;
   clientToken: string;
   port: number;
-  /** Origins allowed to call from a browser (the web UI). Requests without an Origin header are not browsers. */
+  /** Origins allowed to call from a page (the desktop app). Requests without an Origin header are not pages. */
   allowedOrigins: readonly string[];
   hooks?: HookHandler;
 }
@@ -26,7 +27,7 @@ const messageBody = v.object({
   text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(20_000)),
   key: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
 });
-const answerBody = v.object({ yes: v.boolean() });
+const answerBody = v.object({ choice: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) });
 
 export function createApp(options: AppOptions): Hono {
   const { conversations, clientToken, port } = options;
@@ -57,7 +58,18 @@ export function createApp(options: AppOptions): Hono {
     return c.json(handled.output ?? {});
   });
 
-  // Clients: the install token.
+  // The desktop app's page runs at its own origin (tauri://localhost) and calls here across origins.
+  app.use(
+    '/conversations/*',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['GET', 'POST'],
+      allowHeaders: ['authorization', 'content-type', 'last-event-id'],
+      maxAge: 600,
+    }),
+  );
+
+  // Clients (the app, the voice): the install token, which only the owner's account can read.
   app.use('/conversations/*', async (c, next) => {
     const token = bearerOf(c.req.header('authorization'));
     if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
@@ -69,7 +81,7 @@ export function createApp(options: AppOptions): Hono {
     const parsed = v.safeParse(messageBody, await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
     const result = await conversations.send(c.req.param('id'), parsed.output.text, parsed.output.key);
-    return 'duplicate' in result ? c.json(result, 200) : c.json(result, 202);
+    return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 
   app.get('/conversations/:id/events', (c) => {
@@ -113,7 +125,7 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/answers/:askId', async (c) => {
     const parsed = v.safeParse(answerBody, await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad answer', 400);
-    const taken = await conversations.answer(c.req.param('id'), c.req.param('askId'), parsed.output.yes);
+    const taken = await conversations.answer(c.req.param('id'), c.req.param('askId'), parsed.output.choice);
     return taken ? c.body(null, 204) : c.text('no such open question', 404);
   });
 

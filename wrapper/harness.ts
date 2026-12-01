@@ -1,9 +1,12 @@
 // The line between the wrapper and whatever thinks (Claude Code, later Pi). A harness turns the person's
 // words into events; the wrapper keeps the conversation, the questions and the UI tools.
-import type { JarvisEvent } from './events.ts';
+import type { AskRequest, JarvisEvent } from './events.ts';
 
-/** What a harness may send. Turn starts, closed questions and stored offsets belong to the wrapper. */
-export type HarnessEvent = Exclude<JarvisEvent, { type: 'turn-start' } | { type: 'ask' } | { type: 'ask-closed' }>;
+/** What a harness may send. Turn starts, questions and stored offsets belong to the wrapper. */
+export type HarnessEvent = Exclude<
+  JarvisEvent,
+  { type: 'turn-start' } | { type: 'ask' } | { type: 'ask-retry' } | { type: 'ask-closed' }
+>;
 
 export interface HarnessContext {
   conversationId: string;
@@ -13,10 +16,10 @@ export interface HarnessContext {
   mcp: { url: string; token: string };
   emit(event: HarnessEvent): void;
   /**
-   * Asks the person a yes/no question in plain words. Resolves false on no, on timeout, and when the turn is
-   * stopped, so a harness can always treat anything but true as a no.
+   * Asks the person to pick one option, shown on screen and read out by the voice. Resolves with the picked
+   * option's id, or null on timeout and when the turn is stopped, so a harness treats null as no answer.
    */
-  ask(question: string): Promise<boolean>;
+  ask(request: AskRequest): Promise<string | null>;
 }
 
 export interface HarnessSession {

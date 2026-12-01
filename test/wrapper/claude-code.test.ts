@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ALLOW, DENY, PERMISSION_OPTIONS } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, HOOK_SCRIPT } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
 import { permissionQuestion } from '../../wrapper/claude-code/questions.ts';
@@ -126,11 +127,14 @@ describe('Claude Code in a hidden terminal', () => {
     const settings = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1] as string, 'utf8'));
     expect(Object.keys(settings.hooks).sort()).toEqual([
       'Notification',
+      'PermissionDenied',
       'PermissionRequest',
       'PostToolUse',
+      'PostToolUseFailure',
       'PreToolUse',
       'SessionStart',
       'Stop',
+      'StopFailure',
       'UserPromptSubmit',
     ]);
     expect(settings.hooks.Stop[0].hooks[0].command).toBe(`'/usr/bin/node' '${HOOK_SCRIPT}'`);
@@ -167,7 +171,7 @@ describe('Claude Code in a hidden terminal', () => {
     ]);
   });
 
-  it('asks the owner before a risky step and answers the hook with their yes', async () => {
+  it('asks the owner before a risky step and answers the hook with their allow', async () => {
     const s = start();
     let decision: unknown = null;
     const sending = send(s, 'go', 'k1');
@@ -182,12 +186,16 @@ describe('Claude Code in a hidden terminal', () => {
     });
     await sending;
     const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
-    expect(ask).toMatchObject({ question: 'コマンドを実行します（build フォルダを消す）。いいですか？' });
+    expect(ask).toMatchObject({
+      kind: 'permission',
+      question: 'コマンドを実行します（build フォルダを消す）。いいですか？',
+      options: PERMISSION_OPTIONS,
+    });
 
     await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
       method: 'POST',
       headers: clientHeaders(),
-      body: JSON.stringify({ yes: true }),
+      body: JSON.stringify({ choice: ALLOW }),
     });
     await waitFor(() => decision);
     expect(decision).toEqual({
@@ -207,6 +215,113 @@ describe('Claude Code in a hidden terminal', () => {
     await sending;
     await waitFor(() => decision);
     expect(decision).toMatchObject({ hookSpecificOutput: { decision: { behavior: 'deny' } } });
+  });
+
+  it('answers a spoken no to a permission question with deny', async () => {
+    const s = start();
+    let decision: unknown = null;
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      const res = await hook(s, p, { hook_event_name: 'PermissionRequest', tool_name: 'Write', tool_input: {} });
+      decision = await res.json();
+    });
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    const words = await send(s, 'やめて', 'k2');
+    expect(await words.json()).toMatchObject({ choice: DENY });
+    await waitFor(() => decision);
+    expect(decision).toMatchObject({ hookSpecificOutput: { decision: { behavior: 'deny' } } });
+    // The words answered the question; they never reached Claude Code.
+    expect(pty.written.filter((data) => data.includes('やめて'))).toEqual([]);
+  });
+
+  it('answers Claude Code’s own AskUserQuestion with the picked label, skipping its terminal dialog', async () => {
+    const s = start();
+    let output: unknown = null;
+    const questions = [
+      {
+        question: 'Which city?',
+        header: 'City',
+        options: [
+          { label: '東京', description: '' },
+          { label: '大阪', description: '' },
+        ],
+        multiSelect: false,
+      },
+    ];
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      const res = await hook(s, p, {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'AskUserQuestion',
+        tool_input: { questions },
+      });
+      output = await res.json();
+    });
+    await sending;
+    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    expect(ask).toMatchObject({
+      kind: 'question',
+      question: 'Which city?',
+      options: [
+        { id: 'option-1', label: '東京' },
+        { id: 'option-2', label: '大阪' },
+      ],
+    });
+    expect(await (await send(s, '2番', 'k2')).json()).toMatchObject({ choice: 'option-2' });
+    await waitFor(() => output);
+    expect(output).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'allow',
+        updatedInput: { questions, answers: { 'Which city?': '大阪' } },
+      },
+    });
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'tool')).toBe(false);
+  });
+
+  it('ends the turn and tells the owner when it stops on an API error', async () => {
+    const s = start();
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'StopFailure', error: 'rate_limit' }));
+    const { turnId } = (await (await sending).json()) as { turnId: string };
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    const events = eventsOf(s.store, 'c1');
+    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', kind: 'limit' }));
+    expect(events.at(-1)).toEqual({ type: 'turn-end', turnId, reason: 'failed' });
+  });
+
+  it('tells the owner when auto mode blocked a step, and ends a failed tool', async () => {
+    const s = start();
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      await hook(s, p, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: {} });
+      await hook(s, p, {
+        hook_event_name: 'PostToolUseFailure',
+        tool_name: 'Bash',
+        tool_input: {},
+        error: 'Exit code 1',
+      });
+      await hook(s, p, {
+        hook_event_name: 'PermissionDenied',
+        tool_name: 'Bash',
+        tool_input: { command: 'rm -rf /tmp/build', description: 'build を消す' },
+        reason: '[Irreversible Local Destruction]',
+      });
+    });
+    const { turnId } = (await (await sending).json()) as { turnId: string };
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'notice'));
+    const events = eventsOf(s.store, 'c1');
+    expect(events).toContainEqual({ type: 'tool', turnId, phase: 'end', name: 'Bash' });
+    expect(events).toContainEqual({
+      type: 'notice',
+      kind: 'blocked',
+      message: '「コマンドを実行します（build を消す）」は自動モードの安全確認で止められました。',
+    });
   });
 
   it('stops the turn with Escape', async () => {

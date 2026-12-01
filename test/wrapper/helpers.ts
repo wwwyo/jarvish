@@ -5,6 +5,7 @@ import { createApp, type HookHandler } from '../../wrapper/app.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
+import type { AnswerReader } from '../../wrapper/jev.ts';
 import { Store } from '../../wrapper/store.ts';
 
 export const PORT = 8790;
@@ -46,7 +47,10 @@ export interface Setup {
   cleanup(): Promise<void>;
 }
 
-export function setup(harness: Harness, options: { hooks?: HookHandler; askTimeoutMs?: number } = {}): Setup {
+export function setup(
+  harness: Harness,
+  options: { hooks?: HookHandler; askTimeoutMs?: number; readAnswer?: AnswerReader } = {},
+): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
   const store = new Store(join(dir, 'jarvis.sqlite'));
   const conversations = new Conversations({
@@ -54,6 +58,7 @@ export function setup(harness: Harness, options: { hooks?: HookHandler; askTimeo
     harness,
     mcpUrl: `http://${HOST}/mcp`,
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
+    readAnswer: options.readAnswer,
   });
   const app = createApp({
     conversations,

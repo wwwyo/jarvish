@@ -16,6 +16,10 @@ export interface WrapperConfig {
   pluginDirs: string[];
   workDir: string;
   askTimeoutMs: number;
+  /** Claude Code's permission mode (JARVIS_CLAUDE_PERMISSION_MODE). */
+  claudePermissionMode: 'default' | 'auto' | 'acceptEdits';
+  /** Set when TYPESAFE_API_KEY is: Jev reads answers the plain word lists cannot. The value is never printed. */
+  typesafeApiKey: string | undefined;
   allowedOrigins: string[];
   clientTokenPath: string;
 }
@@ -30,6 +34,10 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
       ? join(homedir(), 'Library', 'Application Support', 'Jarvis')
       : join(homedir(), '.local', 'share', 'jarvis'));
   const askSeconds = Number(env.JARVIS_ASK_TIMEOUT_SECONDS ?? 120);
+  const mode = env.JARVIS_CLAUDE_PERMISSION_MODE ?? 'default';
+  if (mode !== 'default' && mode !== 'auto' && mode !== 'acceptEdits') {
+    throw new Error(`JARVIS_CLAUDE_PERMISSION_MODE must be default, auto or acceptEdits: ${mode}`);
+  }
   return {
     port,
     dataDir,
@@ -39,9 +47,12 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     pluginDirs: (env.JARVIS_PLUGIN_DIRS ?? '').split(':').filter(Boolean),
     workDir: env.JARVIS_WORKDIR ?? join(homedir(), 'Jarvis'),
     askTimeoutMs: (Number.isFinite(askSeconds) && askSeconds > 0 ? askSeconds : 120) * 1000,
+    claudePermissionMode: mode,
+    typesafeApiKey: env.TYPESAFE_API_KEY || undefined,
     allowedOrigins: [
-      `http://127.0.0.1:${port}`,
-      `http://localhost:${port}`,
+      // The desktop app's page (macOS / Windows).
+      'tauri://localhost',
+      'http://tauri.localhost',
       ...(env.JARVIS_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),
     ],
     clientTokenPath: join(dataDir, 'client-token'),

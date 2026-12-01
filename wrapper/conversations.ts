@@ -1,8 +1,10 @@
 // Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
 // store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { JarvisEvent, StoredEvent } from './events.ts';
+import { pickOption, retryMessage } from './answers.ts';
+import type { AskClosedBy, AskRequest, JarvisEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
+import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -18,12 +20,25 @@ export interface ConversationsOptions {
   mcpUrl: string;
   /** How long a question waits before it counts as no. */
   askTimeoutMs?: number;
+  /** Reads words the plain word lists cannot (Jev). Null from it means no answer, so the question is asked again. */
+  readAnswer?: AnswerReader;
 }
 
 interface OpenAsk {
   turnId: string | null;
-  settle(yes: boolean, by: 'person' | 'timeout' | 'abort'): void;
+  request: AskRequest;
+  /** False when the question was already closed (by a click, the timeout or a stop). */
+  settle(choice: string | null, by: AskClosedBy, heard?: string): boolean;
 }
+
+/** What became of a message: a new turn, an answer to the open question, or words that did not answer it. */
+export type SendResult =
+  | { turnId: string }
+  | { answered: string; choice: string }
+  | { retry: string }
+  /** The question closed some other way (a click, the timeout) while the words were being read. */
+  | { closed: string }
+  | { duplicate: true };
 
 interface Live {
   session: HarnessSession;
@@ -39,6 +54,7 @@ export class Conversations {
   readonly #harness: Harness;
   readonly #mcpUrl: string;
   readonly #askTimeoutMs: number;
+  readonly #readAnswer: AnswerReader | undefined;
   readonly #live = new Map<string, Promise<Live>>();
   readonly #byMcpToken = new Map<string, string>();
   readonly #listeners = new Map<string, Set<Listener>>();
@@ -50,19 +66,27 @@ export class Conversations {
     this.#harness = options.harness;
     this.#mcpUrl = options.mcpUrl;
     this.#askTimeoutMs = options.askTimeoutMs ?? 120_000;
+    this.#readAnswer = options.readAnswer;
   }
 
   /**
-   * Starts a turn with the person's words. A repeated idempotency key is ignored (`duplicate`), unless the
+   * Takes the person's words. While a question is open they answer it (`answered`), or, when they do not
+   * clearly pick an option, the question is asked again (`retry`) and nothing else happens. Otherwise they
+   * start a turn, stopping the one in progress. A repeated idempotency key is ignored (`duplicate`), unless the
    * harness never took the words the first time. Resolves once the harness has taken the words; the answer
    * arrives as events.
    */
-  send(conversationId: string, text: string, key: string): Promise<{ turnId: string } | { duplicate: true }> {
+  send(conversationId: string, text: string, key: string): Promise<SendResult> {
     if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
-    return this.#enqueue(conversationId, async () => {
+    return this.#enqueue(conversationId, async (): Promise<SendResult> => {
       let taken = false;
       try {
         const live = await this.#ensureLive(conversationId);
+        const open = this.#newestAsk(live);
+        if (open) {
+          taken = true;
+          return await this.#answerWithWords(conversationId, live, open[0], open[1], text);
+        }
         if (live.turnId) await this.#stop(conversationId, live);
         const turnId = randomUUID();
         live.turnId = turnId;
@@ -91,15 +115,14 @@ export class Conversations {
     });
   }
 
-  /** The person's answer to a question. False when the question is not open any more. */
-  answer(conversationId: string, askId: string, yes: boolean): Promise<boolean> {
+  /** The person picked an option (a click). False when the question is not open or has no such option. */
+  answer(conversationId: string, askId: string, choice: string): Promise<boolean> {
     const live = this.#live.get(conversationId);
     if (!live) return Promise.resolve(false);
     return live.then((it) => {
       const ask = it.asks.get(askId);
-      if (!ask) return false;
-      ask.settle(yes, 'person');
-      return true;
+      if (!ask?.request.options.some((option) => option.id === choice)) return false;
+      return ask.settle(choice, 'person');
     });
   }
 
@@ -174,7 +197,7 @@ export class Conversations {
         resumeId: row.harness === this.#harness.name ? row.harnessSession : null,
         mcp: { url: this.#mcpUrl, token: mcpToken },
         emit: (event) => this.#fromHarness(conversationId, live, event),
-        ask: (question) => this.#ask(conversationId, live, question),
+        ask: (request) => this.#ask(conversationId, live, request),
       });
     } catch (error) {
       this.#byMcpToken.delete(mcpToken);
@@ -198,20 +221,52 @@ export class Conversations {
     this.#append(conversationId, event);
   }
 
-  #ask(conversationId: string, live: Live, question: string): Promise<boolean> {
+  #ask(conversationId: string, live: Live, request: AskRequest): Promise<string | null> {
     const askId = randomUUID();
     const turnId = live.turnId;
-    return new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => settle(false, 'timeout'), this.#askTimeoutMs);
-      const settle = (yes: boolean, by: 'person' | 'timeout' | 'abort') => {
-        if (!live.asks.delete(askId)) return;
+    return new Promise<string | null>((resolve) => {
+      const timer = setTimeout(() => settle(null, 'timeout'), this.#askTimeoutMs);
+      // Whichever comes first (a click, words, the timeout, a stop) closes it; the rest find it gone.
+      const settle = (choice: string | null, by: AskClosedBy, heard?: string): boolean => {
+        if (!live.asks.delete(askId)) return false;
         clearTimeout(timer);
-        this.#append(conversationId, { type: 'ask-closed', askId, yes, by });
-        resolve(yes);
+        this.#append(conversationId, {
+          type: 'ask-closed',
+          askId,
+          choice,
+          by,
+          ...(heard === undefined ? {} : { heard }),
+        });
+        resolve(choice);
+        return true;
       };
-      live.asks.set(askId, { turnId, settle });
-      this.#append(conversationId, { type: 'ask', turnId, askId, question });
+      live.asks.set(askId, { turnId, request, settle });
+      this.#append(conversationId, { type: 'ask', turnId, askId, ...request });
     });
+  }
+
+  /** The question asked last, which is the one the voice read out. */
+  #newestAsk(live: Live): [string, OpenAsk] | null {
+    return [...live.asks.entries()].at(-1) ?? null;
+  }
+
+  /** The plain word lists first; only when they cannot tell, Jev. Neither guessing means asking again. */
+  async #answerWithWords(
+    conversationId: string,
+    live: Live,
+    askId: string,
+    ask: OpenAsk,
+    words: string,
+  ): Promise<SendResult> {
+    let choice = pickOption(ask.request, words);
+    if (choice === null && this.#readAnswer) choice = await this.#readAnswer(ask.request, words);
+    if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
+    if (choice === null) {
+      if (!live.asks.has(askId)) return { closed: askId };
+      this.#append(conversationId, { type: 'ask-retry', askId, heard: words, message: retryMessage(ask.request) });
+      return { retry: askId };
+    }
+    return ask.settle(choice, 'person', words) ? { answered: askId, choice } : { closed: askId };
   }
 
   async #stop(conversationId: string, live: Live): Promise<void> {
@@ -237,7 +292,7 @@ export class Conversations {
   }
 
   #closeAsks(live: Live, by: 'abort'): void {
-    for (const ask of [...live.asks.values()]) ask.settle(false, by);
+    for (const ask of [...live.asks.values()]) ask.settle(null, by);
   }
 
   #append(conversationId: string, event: JarvisEvent): void {

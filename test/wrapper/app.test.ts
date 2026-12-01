@@ -1,5 +1,26 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { ALLOW, DENY, PERMISSION_OPTIONS } from '../../wrapper/answers.ts';
+import type { AskRequest } from '../../wrapper/events.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+
+const DELETE: AskRequest = {
+  kind: 'permission',
+  question: 'ファイルを消します。いいですか？',
+  options: PERMISSION_OPTIONS,
+};
+const CITIES: AskRequest = {
+  kind: 'question',
+  question: 'どこに泊まりますか？',
+  options: [
+    { id: 'tokyo', label: '東京' },
+    { id: 'osaka', label: '大阪' },
+  ],
+};
+
+async function askOf(s: Setup): Promise<string> {
+  const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+  return (ask as { askId: string }).askId;
+}
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -44,6 +65,25 @@ describe('who may call', () => {
     const headers = clientHeaders({ origin: `http://${HOST}` });
     const res = await post(current, '/conversations/c1/messages', { text: 'hi', key: 'k' }, headers);
     expect(res.status).toBe(202);
+  });
+
+  it("answers the app page's preflight from an allowed origin only", async () => {
+    current = setup(new FakeHarness());
+    const preflight = (origin: string) =>
+      current?.app.request('/conversations/c1/messages', {
+        method: 'OPTIONS',
+        headers: {
+          host: HOST,
+          origin,
+          'access-control-request-method': 'POST',
+          'access-control-request-headers': 'authorization,content-type',
+        },
+      });
+    const ok = await preflight(`http://${HOST}`);
+    expect(ok?.status).toBe(204);
+    expect(ok?.headers.get('access-control-allow-origin')).toBe(`http://${HOST}`);
+    expect(ok?.headers.get('access-control-allow-headers')).toContain('authorization');
+    expect((await preflight('https://evil.example'))?.status).toBe(403);
   });
 
   it('refuses a conversation id that is not a plain name', async () => {
@@ -132,57 +172,129 @@ describe('a conversation', () => {
     expect(eventsOf(current.store, 'c1')).toContainEqual({ type: 'turn-end', turnId: first.turnId, reason: 'aborted' });
   });
 
-  it('asks the person and passes the answer back to the harness', async () => {
+  it('asks the person and passes the picked option back to the harness', async () => {
     const harness = new FakeHarness();
-    const answers: boolean[] = [];
+    const answers: (string | null)[] = [];
     harness.onSend = (context, turnId) => {
-      void context.ask('ファイルを消します。いいですか？').then((yes) => {
-        answers.push(yes);
+      void context.ask(DELETE).then((choice) => {
+        answers.push(choice);
         context.emit({ type: 'turn-end', turnId, reason: 'completed' });
       });
     };
     current = setup(harness);
     await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
-    const s = current;
-    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
-    expect(ask).toMatchObject({ question: 'ファイルを消します。いいですか？' });
-    const askId = (ask as { askId: string }).askId;
+    const askId = await askOf(current);
+    expect(eventsOf(current.store, 'c1').find((e) => e.type === 'ask')).toMatchObject(DELETE);
 
-    const res = await post(current, `/conversations/c1/answers/${askId}`, { yes: true });
+    const wrong = await post(current, `/conversations/c1/answers/${askId}`, { choice: 'maybe' });
+    expect(wrong.status).toBe(404);
+    const res = await post(current, `/conversations/c1/answers/${askId}`, { choice: ALLOW });
     expect(res.status).toBe(204);
     await waitFor(() => answers.length > 0);
-    expect(answers).toEqual([true]);
-    expect(eventsOf(current.store, 'c1')).toContainEqual({ type: 'ask-closed', askId, yes: true, by: 'person' });
+    expect(answers).toEqual([ALLOW]);
+    expect(eventsOf(current.store, 'c1')).toContainEqual({ type: 'ask-closed', askId, choice: ALLOW, by: 'person' });
 
-    const late = await post(current, `/conversations/c1/answers/${askId}`, { yes: true });
+    const late = await post(current, `/conversations/c1/answers/${askId}`, { choice: ALLOW });
     expect(late.status).toBe(404);
   });
 
-  it('counts an unanswered question as no', async () => {
+  it('takes words sent while a question is open as its answer, not as a new turn', async () => {
     const harness = new FakeHarness();
-    const answers: boolean[] = [];
+    const answers: (string | null)[] = [];
     harness.onSend = (context) => {
-      void context.ask('いいですか？').then((yes) => answers.push(yes));
+      void context.ask(DELETE).then((choice) => answers.push(choice));
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const askId = await askOf(current);
+
+    const res = await post(current, '/conversations/c1/messages', { text: 'ジャービス、やめて。', key: 'k2' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ answered: askId, choice: DENY });
+    await waitFor(() => answers.length > 0);
+    expect(answers).toEqual([DENY]);
+    expect(harness.sent).toEqual(['go']);
+    expect(eventsOf(current.store, 'c1')).toContainEqual({
+      type: 'ask-closed',
+      askId,
+      choice: DENY,
+      by: 'person',
+      heard: 'ジャービス、やめて。',
+    });
+  });
+
+  it('asks again, and never allows, when the words do not clearly pick an option', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context) => {
+      void context.ask(DELETE);
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const askId = await askOf(current);
+
+    for (const [key, words] of [
+      ['k2', 'いいです'],
+      ['k3', 'いや、いいよ'],
+      ['k4', '今日の天気はどうなっているか教えてくれる？'],
+    ]) {
+      const res = await post(current, '/conversations/c1/messages', { text: words, key });
+      expect(await res.json()).toEqual({ retry: askId });
+    }
+    const events = eventsOf(current.store, 'c1');
+    expect(events.filter((e) => e.type === 'ask-retry')).toHaveLength(3);
+    expect(events.some((e) => e.type === 'ask-closed')).toBe(false);
+    expect(harness.sent).toEqual(['go']);
+  });
+
+  it('lets Jev read words the word lists cannot, and asks again when Jev is unsure', async () => {
+    const harness = new FakeHarness();
+    const answers: (string | null)[] = [];
+    harness.onSend = (context) => {
+      void context.ask(CITIES).then((choice) => answers.push(choice));
+    };
+    const heard: string[] = [];
+    const readAnswer = async (_request: AskRequest, words: string) => {
+      heard.push(words);
+      return words === '関西の方で' ? 'osaka' : null;
+    };
+    current = setup(harness, { readAnswer });
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const askId = await askOf(current);
+
+    const unsure = await post(current, '/conversations/c1/messages', { text: 'うーん', key: 'k2' });
+    expect(await unsure.json()).toEqual({ retry: askId });
+    const sure = await post(current, '/conversations/c1/messages', { text: '関西の方で', key: 'k3' });
+    expect(await sure.json()).toEqual({ answered: askId, choice: 'osaka' });
+    expect(heard).toEqual(['うーん', '関西の方で']);
+    await waitFor(() => answers.length > 0);
+    expect(answers).toEqual(['osaka']);
+  });
+
+  it('counts an unanswered question as no answer', async () => {
+    const harness = new FakeHarness();
+    const answers: (string | null)[] = [];
+    harness.onSend = (context) => {
+      void context.ask(DELETE).then((choice) => answers.push(choice));
     };
     current = setup(harness, { askTimeoutMs: 20 });
     await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
     await waitFor(() => answers.length > 0);
-    expect(answers).toEqual([false]);
+    expect(answers).toEqual([null]);
     expect(eventsOf(current.store, 'c1').find((e) => e.type === 'ask-closed')).toMatchObject({ by: 'timeout' });
   });
 
-  it('closes an open question as no when the turn is stopped', async () => {
+  it('closes an open question with no answer when the turn is stopped', async () => {
     const harness = new FakeHarness();
-    const answers: boolean[] = [];
+    const answers: (string | null)[] = [];
     harness.onSend = (context) => {
-      void context.ask('いいですか？').then((yes) => answers.push(yes));
+      void context.ask(DELETE).then((choice) => answers.push(choice));
     };
     current = setup(harness);
     await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
     const res = await post(current, '/conversations/c1/abort', {});
     expect(res.status).toBe(204);
     await waitFor(() => answers.length > 0);
-    expect(answers).toEqual([false]);
+    expect(answers).toEqual([null]);
   });
 
   it('remembers the harness session so a restart can resume it', async () => {

@@ -68,9 +68,17 @@ describe('hook.mjs', () => {
     expect(JSON.parse(out)).toMatchObject({ hookSpecificOutput: { decision: { behavior: 'deny' } } });
   });
 
+  it('answers Claude Code’s own question with no when the wrapper is unreachable', async () => {
+    const out = await runHook(
+      { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion' },
+      { JARVIS_HOOK_URL: 'http://127.0.0.1:9/hooks', JARVIS_HOOK_TOKEN: 't' },
+    );
+    expect(JSON.parse(out)).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+  });
+
   it('does nothing for other hooks when the wrapper is unreachable', async () => {
     const out = await runHook(
-      { hook_event_name: 'PreToolUse' },
+      { hook_event_name: 'PreToolUse', tool_name: 'Bash' },
       { JARVIS_HOOK_URL: 'http://127.0.0.1:9/hooks', JARVIS_HOOK_TOKEN: 't' },
     );
     expect(out).toBe('');
