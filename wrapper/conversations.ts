@@ -2,7 +2,7 @@
 // store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
-import type { AskClosedBy, AskRequest, JarvisEvent, StoredEvent } from './events.ts';
+import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
@@ -49,7 +49,7 @@ interface Live {
   asks: Map<string, OpenAsk>;
 }
 
-type Listener = (event: StoredEvent) => void;
+type Listener = (event: StoredEvent | LiveEvent) => void;
 
 export class Conversations {
   readonly #store: Store;
@@ -62,6 +62,8 @@ export class Conversations {
   readonly #listeners = new Map<string, Set<Listener>>();
   /** Messages to one conversation are taken one after another. */
   readonly #queues = new Map<string, Promise<unknown>>();
+  /** Per conversation, the visuals open now and their titles: read from the store once, then kept up to date. */
+  readonly #visuals = new Map<string, Map<string, string>>();
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -139,6 +141,7 @@ export class Conversations {
     // the seq check drops what the replay already delivered.
     let last = afterSeq;
     const forward: Listener = (event) => {
+      if (!('seq' in event)) return listener(event);
       if (event.seq <= last) return;
       last = event.seq;
       listener(event);
@@ -146,6 +149,28 @@ export class Conversations {
     set.add(forward);
     for (const event of this.#store.events(conversationId, afterSeq)) forward(event);
     return () => set.delete(forward);
+  }
+
+  /** Hands a live event to the clients listening now, without storing it. Returns how many listen. */
+  broadcast(conversationId: string, event: LiveEvent): number {
+    const listeners = [...(this.#listeners.get(conversationId) ?? [])];
+    for (const listener of listeners) listener(event);
+    return listeners.length;
+  }
+
+  /** The title of a visual shown in the conversation and not closed since, or null. */
+  visualTitle(conversationId: string, visualId: string): string | null {
+    return this.#openVisuals(conversationId).get(visualId) ?? null;
+  }
+
+  #openVisuals(conversationId: string): Map<string, string> {
+    let open = this.#visuals.get(conversationId);
+    if (!open) {
+      open = new Map();
+      for (const event of this.#store.events(conversationId, 0)) trackVisual(open, event);
+      this.#visuals.set(conversationId, open);
+    }
+    return open;
   }
 
   /** The conversation an MCP token belongs to, or null for an unknown token. */
@@ -157,6 +182,15 @@ export class Conversations {
   async emitFromTool(conversationId: string, make: (turnId: string | null) => JarvisEvent): Promise<void> {
     const live = await this.#live.get(conversationId);
     this.#append(conversationId, make(live?.turnId ?? null));
+  }
+
+  /**
+   * A question from the wrapper's own tools (a desktop step to allow), on the same card and voice as the
+   * harness's. Null when the conversation is not running, the question times out or the turn stops.
+   */
+  async askFromTool(conversationId: string, request: AskRequest): Promise<string | null> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    return live ? this.#ask(conversationId, live, request) : null;
   }
 
   async close(): Promise<void> {
@@ -300,7 +334,14 @@ export class Conversations {
 
   #append(conversationId: string, event: JarvisEvent): StoredEvent {
     const stored = this.#store.append(conversationId, event);
+    const open = this.#visuals.get(conversationId);
+    if (open) trackVisual(open, event);
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
     return stored;
   }
+}
+
+function trackVisual(open: Map<string, string>, event: JarvisEvent): void {
+  if (event.type === 'visual') open.set(event.visualId, event.title);
+  else if (event.type === 'visual-closed') open.delete(event.visualId);
 }

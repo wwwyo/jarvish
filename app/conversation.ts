@@ -7,7 +7,7 @@ import type { StoredEvent } from './wrapper.ts';
 export type Part =
   | { type: 'text'; text: string }
   | { type: 'ui'; blocks: UiBlock[] }
-  | { type: 'visual'; title: string; html: string };
+  | { type: 'visual'; visualId: string; title: string; html: string };
 
 export type Item =
   | { kind: 'user'; id: string; text: string }
@@ -48,11 +48,14 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return { ...next, items: addPart(state.items, event.turnId, { type: 'text', text: event.text }) };
     case 'ui':
       return { ...next, items: addPart(state.items, event.turnId, { type: 'ui', blocks: event.blocks }, event.seq) };
-    case 'visual':
-      return {
-        ...next,
-        items: addPart(state.items, event.turnId, { type: 'visual', title: event.title, html: event.html }, event.seq),
-      };
+    case 'visual': {
+      const part: Part = { type: 'visual', visualId: event.visualId, title: event.title, html: event.html };
+      // A redrawn visual stays where it was shown first. Visuals stored before they had ids are each new.
+      const redrawn = event.visualId ? mapVisual(state.items, event.visualId, () => part) : null;
+      return { ...next, items: redrawn ?? addPart(state.items, event.turnId, part, event.seq) };
+    }
+    case 'visual-closed':
+      return { ...next, items: mapVisual(state.items, event.visualId, () => null) ?? state.items };
     case 'tool': {
       if (event.turnId !== state.turnId) return next;
       const tools = [...state.tools];
@@ -68,7 +71,13 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         ...next,
         asks: [
           ...state.asks,
-          { askId: event.askId, kind: event.kind, question: event.question, options: event.options },
+          {
+            askId: event.askId,
+            kind: event.kind,
+            question: event.question,
+            options: event.options,
+            ...(event.detail ? { detail: event.detail } : {}),
+          },
         ],
       };
     case 'ask-retry':
@@ -124,6 +133,24 @@ function addPart(items: Item[], turnId: string | null, part: Part, seq?: number)
   }
   const id = turnId === null ? `a-free-${seq ?? items.length}` : `a-${turnId}`;
   return [...items, { kind: 'assistant', id, turnId, parts: [part], failed: false }];
+}
+
+/** The items with the visual's part replaced (or removed, for null), or null when no part shows it. */
+function mapVisual(items: Item[], visualId: string, change: (part: Part) => Part | null): Item[] | null {
+  let found = false;
+  const next = items.map((item) => {
+    if (item.kind !== 'assistant' || !item.parts.some((p) => p.type === 'visual' && p.visualId === visualId)) {
+      return item;
+    }
+    found = true;
+    const parts = item.parts.flatMap((p) => {
+      if (p.type !== 'visual' || p.visualId !== visualId) return [p];
+      const changed = change(p);
+      return changed ? [changed] : [];
+    });
+    return { ...item, parts };
+  });
+  return found ? next : null;
 }
 
 /** Text that streams in joins the text before it. */

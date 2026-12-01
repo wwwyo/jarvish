@@ -9,6 +9,7 @@ import { Blocks } from './Blocks.tsx';
 import { type ConversationState, EMPTY, fold, type Item } from './conversation.ts';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Visual } from './Visual.tsx';
+import { VisualBridge } from './visual-bridge.ts';
 import { connect, type StoredEvent, WrapperClient } from './wrapper.ts';
 
 // One conversation, shared with the voice. ?c=<id> opens another.
@@ -22,6 +23,7 @@ function reducer(state: ConversationState, action: Action): ConversationState {
 
 export function App() {
   const [client, setClient] = useState<WrapperClient | null>(null);
+  const [bridge, setBridge] = useState<VisualBridge | null>(null);
   const [state, dispatch] = useReducer(reducer, EMPTY);
   const [input, setInput] = useState('');
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
@@ -39,9 +41,16 @@ export function App() {
         if (stopped) return;
         if (connection) {
           const it = new WrapperClient(connection, CONVERSATION);
+          const visuals = new VisualBridge(it);
           setClient(it);
+          setBridge(visuals);
           dispatch({ type: 'reset' });
-          await it.follow(0, (event) => dispatch({ type: 'event', event }), controller.signal);
+          await it.follow(
+            0,
+            (event) => dispatch({ type: 'event', event }),
+            controller.signal,
+            (event) => void visuals.handle(event),
+          );
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -93,7 +102,7 @@ export function App() {
       </header>
       <ol className="items" aria-live="polite">
         {state.items.map((item) => (
-          <ItemView key={item.id} item={item} onChoose={send} />
+          <ItemView key={item.id} item={item} onChoose={send} bridge={bridge} />
         ))}
         <li ref={bottom} aria-hidden />
       </ol>
@@ -162,7 +171,15 @@ function toolLabel(name: string): string {
   return name.replace(/^mcp__/, '').replace(/__/g, ' の ');
 }
 
-function ItemView({ item, onChoose }: { item: Item; onChoose: (text: string) => void }) {
+function ItemView({
+  item,
+  onChoose,
+  bridge,
+}: {
+  item: Item;
+  onChoose: (text: string) => void;
+  bridge: VisualBridge | null;
+}) {
   switch (item.kind) {
     case 'user':
       return <li className="message message-user">{item.text}</li>;
@@ -179,7 +196,15 @@ function ItemView({ item, onChoose }: { item: Item; onChoose: (text: string) => 
             const key = `${item.id}-${index}`;
             if (part.type === 'text') return <p key={key}>{part.text}</p>;
             if (part.type === 'ui') return <Blocks key={key} blocks={part.blocks} onChoose={onChoose} />;
-            return <Visual key={key} title={part.title} html={part.html} />;
+            return (
+              <Visual
+                key={part.visualId}
+                visualId={part.visualId}
+                title={part.title}
+                html={part.html}
+                bridge={bridge}
+              />
+            );
           })}
         </li>
       );

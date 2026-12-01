@@ -18,6 +18,8 @@ export function AskCard({ ask, onAnswer }: { ask: OpenAsk; onAnswer: (choice: st
     <section className={`ask ask-${ask.kind}`} aria-label="Jarvis からの質問">
       <p className="ask-label">{ask.kind === 'permission' ? '許可を求めています' : '質問があります'}</p>
       <p className="ask-question">{ask.question}</p>
+      {/* Jarvis's sentence above is its own words; this is what will really run, to compare against it. */}
+      {ask.detail ? <pre className="ask-detail">{ask.detail}</pre> : null}
       <div className="ask-options">
         {ask.options.map((option, index) => (
           <Button

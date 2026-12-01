@@ -1,10 +1,15 @@
 // Starts Jarvis on the owner's Mac: the conversation API on 127.0.0.1, with Claude Code as the harness.
 //   pnpm wrapper
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { ClaudeCodeHarness } from './claude-code/harness.ts';
 import { ensureClientToken, ensureDir, readConfig } from './config.ts';
+import { type Cli, nodeCli, packageScript, resetStateDir } from './control/cli.ts';
+import { macOpen } from './control/open.ts';
+import { readPolicy } from './control/policy.ts';
+import type { ControlSetup } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
@@ -35,12 +40,61 @@ const conversations = new Conversations({
   askTimeoutMs: config.askTimeoutMs,
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
 });
+// The desktop and browser CLIs keep their state (snapshot refs, the browser's socket) here, emptied at start
+// and stop. No traces or logs are written: agent-desktop writes one only when asked.
+const controlDir = join(config.dataDir, 'control');
+const browserScript = packageScript('agent-browser', 'bin/agent-browser.js');
+const browserEnv = { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' };
+// In the owner's Chrome, Jarvis attaches (Chrome asks the owner once) and works in a tab of its own, never the
+// owner's tabs; the attachment lets go ten minutes after Jarvis's last step. Otherwise it starts its own Chrome.
+const browserFlags =
+  config.browser === 'own'
+    ? ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m']
+    : ['--session', 'jarvis', '--json'];
+// When the wrapper stops, no new browser step starts; those still running get a short wait, then are stopped,
+// and only then is the browser let go, so a late step cannot leave a tab or a session behind.
+let closing = false;
+const browserSteps = new Set<Promise<unknown>>();
+const stopBrowserSteps = new AbortController();
+const browserCli = nodeCli(browserScript, browserEnv, { flags: browserFlags, signal: stopBrowserSteps.signal });
+const browser: Cli = (args) => {
+  if (closing) return Promise.resolve({ ok: false, code: 'CLOSING', message: 'Jarvis is stopping.' });
+  const step = browserCli(args);
+  browserSteps.add(step);
+  void step.finally(() => browserSteps.delete(step));
+  return step;
+};
+const control: ControlSetup = {
+  desktop: nodeCli(packageScript('agent-desktop', 'bin/agent-desktop'), {
+    AGENT_DESKTOP_HOME: join(controlDir, 'desktop'),
+  }),
+  browser,
+  browserMode: config.browser,
+  openUrl: macOpen,
+  policy: readPolicy(join(config.dataDir, 'control-policy.json')),
+};
+// Starting and stopping never wait long on a browser that does not answer.
+const browserNow = nodeCli(browserScript, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
+/**
+ * Jarvis's tab in the owner's Chrome is closed, never the owner's Chrome; its own Chrome is closed whole. Only
+ * when a browser session is there: asking with none would start one and attach to the owner's Chrome.
+ */
+const letGoOfBrowser = async () => {
+  const sockets = browserEnv.AGENT_BROWSER_SOCKET_DIR;
+  if (!existsSync(sockets) || readdirSync(sockets).length === 0) return;
+  await browserNow(config.browser === 'own' ? ['tab', 'close'] : ['close']);
+};
+// A browser left by a wrapper that did not stop cleanly is let go before its socket is removed.
+await letGoOfBrowser();
+resetStateDir(controlDir);
+
 const app = createApp({
   conversations,
   clientToken,
   port: config.port,
   allowedOrigins: config.allowedOrigins,
   hooks: harness.handleHook,
+  control,
 });
 
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, () => {
@@ -50,12 +104,16 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
   console.log(`Claude Code works in ${config.workDir} with its own settings in ${config.claudeConfigDir}`);
 });
 
-let closing = false;
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   server.close();
+  await Promise.race([Promise.allSettled([...browserSteps]), new Promise((done) => setTimeout(done, 5_000))]);
+  stopBrowserSteps.abort();
+  await Promise.allSettled([...browserSteps]);
+  await letGoOfBrowser();
   await conversations.close();
+  resetStateDir(controlDir);
   store.close();
   process.exit(0);
 }

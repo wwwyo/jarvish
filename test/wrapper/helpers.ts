@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp, type HookHandler } from '../../wrapper/app.ts';
+import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
@@ -49,7 +50,7 @@ export interface Setup {
 
 export function setup(
   harness: Harness,
-  options: { hooks?: HookHandler; askTimeoutMs?: number; readAnswer?: AnswerReader } = {},
+  options: { hooks?: HookHandler; askTimeoutMs?: number; readAnswer?: AnswerReader; control?: ControlSetup } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
   const store = new Store(join(dir, 'jarvis.sqlite'));
@@ -66,6 +67,7 @@ export function setup(
     port: PORT,
     allowedOrigins: [`http://${HOST}`],
     hooks: options.hooks,
+    control: options.control,
   });
   return {
     app,

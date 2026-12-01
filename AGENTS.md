@@ -17,8 +17,9 @@ Core actions:
 jarvish/
 ├── app/                 Desktop app page (React + @ui-sdk/react), shown by src-tauri/; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/
-├── wrapper/             Jarvis on the owner's Mac (Node): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server
-│   └── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions
+├── wrapper/             Jarvis on the owner's Mac (Node): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server (UI, visuals and their UI SDK agent bridge)
+│   ├── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions
+│   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP
@@ -55,13 +56,14 @@ pnpm build
 - **No memory implementation in this repo.** Memory will be plugged in from outside.
 - **No outside MCP servers yet.** Connecting one is the owner's decision. This holds for the wrapper's Claude Code too: it gets only the wrapper's own MCP server.
 - **Keep Jarvis's Claude Code apart from the owner's.** Its own `CLAUDE_CONFIG_DIR`, `--setting-sources user`, `--strict-mcp-config`, and no API-key variables in its environment. It runs on the owner's subscription, for the owner only.
+- **Every step on the Mac passes the policy.** Desktop and browser tools go through `Control.gate` in `wrapper/control/tools.ts` (allow, ask on the card, or deny); a page's or tool's own hints never skip it. No screenshots, no traces or logs from the CLIs, and their versions stay pinned.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
-- **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no fetch, connections, frames or forms, and never reaches the page, the token or the wrapper.
+- **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no fetch, connections, frames or forms, and never reaches the page, the token or the wrapper. Its only line out is `postMessage` to the page, whose messages the page checks for shape and passes on as data (UI SDK agent calls and changes).
 - Docs are in English. The app and Jarvis's built-in instructions stay in Japanese, the owner's language.
 
 ## Tech stack
 
-- Wrapper: Node 26 (`node:sqlite`, type stripping), Hono with `@hono/node-server`, `@lydell/node-pty`, Claude Code hooks
+- Wrapper: Node 26 (`node:sqlite`, type stripping), Hono with `@hono/node-server`, `@lydell/node-pty`, Claude Code hooks, agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
 - Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Vite 8, htm in visuals
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas in zod; the UI pieces' shape in valibot
 - Voice: Python 3.13, [Pipecat](https://github.com/pipecat-ai/pipecat) (SmallWebRTC, Silero VAD, Smart Turn v3, MLX Whisper), macOS `say`, Ruff and pytest

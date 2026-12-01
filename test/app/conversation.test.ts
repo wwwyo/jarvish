@@ -21,7 +21,7 @@ describe('what the panel shows', () => {
       at({ type: 'text-delta', turnId: 't1', text: '晴れ' }),
       at({ type: 'text-delta', turnId: 't1', text: 'です。' }),
       at({ type: 'tool', turnId: 't1', phase: 'end', name: 'WebFetch' }),
-      at({ type: 'visual', turnId: 't1', title: '気温', html: '<p>20℃</p>' }),
+      at({ type: 'visual', turnId: 't1', visualId: 'v-00000001', title: '気温', html: '<p>20℃</p>' }),
       at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
     ]);
     expect(state.items).toEqual([
@@ -33,12 +33,47 @@ describe('what the panel shows', () => {
         failed: false,
         parts: [
           { type: 'text', text: '晴れです。' },
-          { type: 'visual', title: '気温', html: '<p>20℃</p>' },
+          { type: 'visual', visualId: 'v-00000001', title: '気温', html: '<p>20℃</p>' },
         ],
       },
     ]);
     expect(state.turnId).toBeNull();
     expect(state.tools).toEqual([]);
+  });
+
+  it('redraws a visual where it was first shown, and takes it away when closed', () => {
+    const shown = play([
+      at({ type: 'turn-start', turnId: 't2', text: '図で' }),
+      at({ type: 'visual', turnId: 't2', visualId: 'v-00000002', title: '円', html: '<p>1</p>' }),
+      at({ type: 'text-delta', turnId: 't2', text: 'どうぞ' }),
+      at({ type: 'turn-end', turnId: 't2', reason: 'completed' }),
+      at({ type: 'turn-start', turnId: 't3', text: '大きく' }),
+      at({ type: 'visual', turnId: 't3', visualId: 'v-00000002', title: '円', html: '<p>2</p>' }),
+    ]);
+    const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't2');
+    expect(answer?.kind === 'assistant' && answer.parts).toEqual([
+      { type: 'visual', visualId: 'v-00000002', title: '円', html: '<p>2</p>' },
+      { type: 'text', text: 'どうぞ' },
+    ]);
+    expect(shown.items.some((item) => item.kind === 'assistant' && item.turnId === 't3')).toBe(false);
+    const closed = [at({ type: 'visual-closed', visualId: 'v-00000002' })].reduce(fold, shown);
+    const after = closed.items.find((item) => item.kind === 'assistant' && item.turnId === 't2');
+    expect(after?.kind === 'assistant' && after.parts).toEqual([{ type: 'text', text: 'どうぞ' }]);
+  });
+
+  it('keeps each visual stored before visuals had ids', () => {
+    const legacy = (html: string) =>
+      at({ type: 'visual', turnId: 't9', title: '古い図', html } as unknown as JarvisEvent);
+    const shown = play([
+      at({ type: 'turn-start', turnId: 't9', text: '前の会話' }),
+      legacy('<p>1</p>'),
+      legacy('<p>2</p>'),
+    ]);
+    const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't9');
+    expect(answer?.kind === 'assistant' && answer.parts.map((part) => part.type === 'visual' && part.html)).toEqual([
+      '<p>1</p>',
+      '<p>2</p>',
+    ]);
   });
 
   it('keeps open questions until they close, with the last words that did not answer', () => {

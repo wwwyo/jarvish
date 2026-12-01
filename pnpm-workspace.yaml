@@ -3,6 +3,9 @@ minimumReleaseAge: 10080
 allowBuilds:
   esbuild: true
   core-js-pure: false
+  # Their install scripts only re-check or download binaries the packages already carry.
+  agent-desktop: false
+  agent-browser: false
   '@google/genai': false
   protobufjs: false
   '@mongodb-js/zstd': false

@@ -5,7 +5,16 @@ import type { UiBlock } from '../src/ui/blocks.ts';
 export type TurnEndReason = 'completed' | 'failed' | 'aborted';
 
 /** Why the wrapper needs the person. Each kind comes with one plain sentence and, where there is one, a next step. */
-export type NoticeKind = 'sign-in' | 'signed-in' | 'limit' | 'not-installed' | 'stopped' | 'failed' | 'blocked';
+export type NoticeKind =
+  | 'sign-in'
+  | 'signed-in'
+  | 'limit'
+  | 'not-installed'
+  | 'stopped'
+  | 'failed'
+  | 'blocked'
+  /** A macOS permission Jarvis needs and only the owner can give (Accessibility). */
+  | 'permission';
 
 /** One answer the person can pick, by click or by voice. */
 export interface AskOption {
@@ -21,6 +30,8 @@ export interface AskRequest {
   kind: AskKind;
   question: string;
   options: AskOption[];
+  /** What will really run (a command, a page tool's input), shown on the card and never spoken. */
+  detail?: string;
 }
 
 /** How a question was closed: the person picked (by click or by words), it waited too long, or the turn stopped. */
@@ -31,8 +42,13 @@ export type JarvisEvent =
   /** Part of the answer. A harness that only knows the whole answer at the end sends it as one delta. */
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'ui'; turnId: string | null; blocks: UiBlock[] }
-  /** A free-form visual (HTML) the app draws in a sandboxed frame. */
-  | { type: 'visual'; turnId: string | null; title: string; html: string }
+  /**
+   * A free-form visual (HTML) the app draws in a sandboxed frame. A later one with the same `visualId` replaces
+   * it where it stands (update_visual).
+   */
+  | { type: 'visual'; turnId: string | null; visualId: string; title: string; html: string }
+  /** The visual is taken off the panel (close_visual). */
+  | { type: 'visual-closed'; visualId: string }
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string }
   /**
    * A question the turn waits on. Answered by POST /conversations/:id/answers/:askId with an option id (a click),
@@ -48,3 +64,18 @@ export type JarvisEvent =
   | { type: 'turn-end'; turnId: string; reason: TurnEndReason };
 
 export type StoredEvent = JarvisEvent & { seq: number; at: string };
+
+/** What a visual's agent bridge answers to (UI SDK's createAgent inside the frame). */
+export type VisualMethod = 'snapshot' | 'query' | 'act';
+
+/**
+ * Events sent to the clients listening now and never stored or replayed: a call only means something while
+ * the tool that made it waits.
+ */
+export type LiveEvent = {
+  type: 'visual-call';
+  callId: string;
+  visualId: string;
+  method: VisualMethod;
+  input: unknown;
+};

@@ -1,7 +1,7 @@
 // The app's line to the wrapper on 127.0.0.1. The address and the client token come from the app's own
 // process (it reads the token file only the owner can read); the page never stores them.
 import { invoke } from '@tauri-apps/api/core';
-import type { JarvisEvent } from '../wrapper/events.ts';
+import type { JarvisEvent, LiveEvent } from '../wrapper/events.ts';
 
 export interface Connection {
   baseUrl: string;
@@ -54,20 +54,42 @@ export class WrapperClient {
     await this.#post('abort', {});
   }
 
+  /** The frame's answer to a call from Jarvis (visual_read, visual_act). False when the call stopped waiting. */
+  async answerVisualCall(callId: string, answer: { result: unknown } | { error: string }): Promise<boolean> {
+    const response = await this.#post(`visual-calls/${encodeURIComponent(callId)}`, answer, [404]);
+    return response.status === 204;
+  }
+
+  /** What the owner changed in a visual, for Jarvis's next read. */
+  async visualChanges(visualId: string, changes: unknown[]): Promise<void> {
+    await this.#post(`visuals/${encodeURIComponent(visualId)}/changes`, { changes }, [404]);
+  }
+
   /**
-   * Follows the conversation's events after `after`, calling `onEvent` for each, and reconnects from the
-   * last one seen until `signal` aborts. Server-sent events are read with fetch, since EventSource cannot
+   * Follows the conversation's events after `after`, calling `onEvent` for each (and `onLive` for the live
+   * ones, which are not stored), and reconnects from the last one seen until `signal` aborts. Server-sent events are read with fetch, since EventSource cannot
    * send the token.
    */
-  async follow(after: number, onEvent: (event: StoredEvent) => void, signal: AbortSignal): Promise<void> {
+  async follow(
+    after: number,
+    onEvent: (event: StoredEvent) => void,
+    signal: AbortSignal,
+    onLive: (event: LiveEvent) => void = () => {},
+  ): Promise<void> {
     let last = after;
     while (!signal.aborted) {
       try {
         const response = await fetch(this.#url(`events?after=${last}`), { headers: this.#headers(), signal });
         if (!response.ok || !response.body) throw new Error(`events: HTTP ${response.status}`);
         for await (const event of readSse(response.body)) {
+          if (!event.data) continue;
+          // A live event (a call to a visual) has no id: it is never replayed.
+          if (event.id === undefined) {
+            onLive(JSON.parse(event.data) as LiveEvent);
+            continue;
+          }
           const seq = Number(event.id);
-          if (!event.data || !Number.isSafeInteger(seq)) continue;
+          if (!Number.isSafeInteger(seq)) continue;
           last = seq;
           onEvent({ ...(JSON.parse(event.data) as JarvisEvent), seq });
         }
