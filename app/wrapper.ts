@@ -1,0 +1,123 @@
+// The app's line to the wrapper on 127.0.0.1. The address and the client token come from the app's own
+// process (it reads the token file only the owner can read); the page never stores them.
+import { invoke } from '@tauri-apps/api/core';
+import type { JarvisEvent } from '../wrapper/events.ts';
+
+export interface Connection {
+  baseUrl: string;
+  token: string;
+}
+
+export type StoredEvent = JarvisEvent & { seq: number };
+
+/** Null while the wrapper is still starting (no token file yet). */
+export async function connect(): Promise<Connection | null> {
+  try {
+    return await invoke<Connection>('connection');
+  } catch {
+    return null;
+  }
+}
+
+/** Opens a sign-in or settings link in the owner's browser; the app only allows known hosts. */
+export function openLink(url: string): Promise<void> {
+  return invoke('open_link', { url });
+}
+
+export type SendResult =
+  | { turnId: string }
+  | { answered: string; choice: string }
+  | { retry: string }
+  | { closed: string }
+  | { duplicate: true };
+
+export class WrapperClient {
+  readonly #connection: Connection;
+  readonly #conversation: string;
+
+  constructor(connection: Connection, conversation: string) {
+    this.#connection = connection;
+    this.#conversation = conversation;
+  }
+
+  send(text: string, key: string): Promise<SendResult> {
+    return this.#post('messages', { text, key }).then((response) => response.json() as Promise<SendResult>);
+  }
+
+  /** False when the question had already closed. */
+  async answer(askId: string, choice: string): Promise<boolean> {
+    const response = await this.#post(`answers/${encodeURIComponent(askId)}`, { choice }, [404]);
+    return response.status === 204;
+  }
+
+  async abort(): Promise<void> {
+    await this.#post('abort', {});
+  }
+
+  /**
+   * Follows the conversation's events after `after`, calling `onEvent` for each, and reconnects from the
+   * last one seen until `signal` aborts. Server-sent events are read with fetch, since EventSource cannot
+   * send the token.
+   */
+  async follow(after: number, onEvent: (event: StoredEvent) => void, signal: AbortSignal): Promise<void> {
+    let last = after;
+    while (!signal.aborted) {
+      try {
+        const response = await fetch(this.#url(`events?after=${last}`), { headers: this.#headers(), signal });
+        if (!response.ok || !response.body) throw new Error(`events: HTTP ${response.status}`);
+        for await (const event of readSse(response.body)) {
+          const seq = Number(event.id);
+          if (!event.data || !Number.isSafeInteger(seq)) continue;
+          last = seq;
+          onEvent({ ...(JSON.parse(event.data) as JarvisEvent), seq });
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        console.warn('[jarvis] events stream ended:', error);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+  }
+
+  async #post(path: string, body: unknown, ok: number[] = []): Promise<Response> {
+    const response = await fetch(this.#url(path), {
+      method: 'POST',
+      headers: { ...this.#headers(), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok && !ok.includes(response.status)) throw new Error(`${path}: HTTP ${response.status}`);
+    return response;
+  }
+
+  #url(path: string): string {
+    return `${this.#connection.baseUrl}/conversations/${encodeURIComponent(this.#conversation)}/${path}`;
+  }
+
+  #headers(): Record<string, string> {
+    return { authorization: `Bearer ${this.#connection.token}` };
+  }
+}
+
+async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<{ id?: string; data: string }> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    let end = buffer.indexOf('\n\n');
+    while (end !== -1) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      let id: string | undefined;
+      const data: string[] = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith('id:')) id = line.slice(3).trim();
+        else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+      }
+      yield { id, data: data.join('\n') };
+      end = buffer.indexOf('\n\n');
+    }
+  }
+}

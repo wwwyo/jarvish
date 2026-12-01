@@ -1,0 +1,168 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  font-size: 14px;
+  --gap: 10px;
+  --line: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+body {
+  margin: 0;
+  background: Canvas;
+}
+
+.panel {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto auto;
+  height: 100dvh;
+  padding: 0 12px;
+  box-sizing: border-box;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: var(--gap) 0;
+  font-weight: 600;
+  /* The window can be dragged by its header. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.status {
+  font-weight: 400;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.message {
+  max-width: 90%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message p {
+  margin: 0;
+}
+
+.message-user {
+  align-self: flex-end;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.message-assistant {
+  align-self: stretch;
+  max-width: 100%;
+}
+
+.message-failed {
+  opacity: 0.6;
+}
+
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.choices,
+.ask-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.list {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.visual {
+  margin: 8px 0 0;
+}
+
+.visual figcaption {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}
+
+.visual iframe {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.ask,
+.notice {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.ask {
+  margin-top: var(--gap);
+  border-color: color-mix(in srgb, #f59e0b 60%, transparent);
+  background: color-mix(in srgb, #f59e0b 8%, transparent);
+}
+
+.ask p,
+.notice p {
+  margin: 0 0 6px;
+}
+
+.ask p.ask-hint {
+  margin: 6px 0 0;
+}
+
+.ask-label,
+.notice-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ask-question {
+  font-size: 15px;
+}
+
+.ask-hint {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.notice-blocked,
+.notice-failed,
+.notice-stopped,
+.notice-limit {
+  border-color: color-mix(in srgb, #dc2626 50%, transparent);
+}
+
+.error {
+  color: #c62828;
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  padding: var(--gap) 0;
+}
+
+.composer textarea {
+  flex: 1;
+}

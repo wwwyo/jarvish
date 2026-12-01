@@ -1,0 +1,14 @@
+[package]
+name = "jarvis"
+version = "0.1.0"
+description = "Jarvis's panel on the owner's Mac"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.7", features = [] }
+serde = { version = "=1.0.229", features = ["derive"] }

@@ -57,7 +57,7 @@ Browser (web/) ──/agents/jarvis/<conversation>──▶ Worker (src/app.ts) 
 
 ## On the Mac (Claude Code, in progress)
 
-Jarvis is moving onto the owner's Mac so it can work the Mac itself. `wrapper/` is that part: a small Node server on `127.0.0.1` that runs the ordinary interactive Claude Code on the owner's own subscription, in a terminal nobody sees, and turns what it does into events for the chat UI and the voice. The web UI and the voice do not talk to it yet.
+Jarvis is moving onto the owner's Mac so it can work the Mac itself. `wrapper/` is that part: a small Node server on `127.0.0.1` that runs the ordinary interactive Claude Code on the owner's own subscription, in a terminal nobody sees, and turns what it does into events for the chat UI and the voice. The desktop app (`app/`, below) is its UI; the voice does not talk to it yet.
 
 You need Claude Code installed (`claude` on the `PATH`) and a Claude subscription.
 
@@ -86,9 +86,9 @@ pnpm wrapper         # http://127.0.0.1:8790
   Left out: `Elicitation` (only the wrapper's own MCP server is connected, and it asks nothing), `SessionEnd` (the wrapper sees the process exit), `Notification` `idle_prompt` / `permission_prompt` (the hooks above already say it), and subagent and compaction hooks.
 - **Answering a question**: an `ask` event carries `kind` (`permission` or `question`), the `question` and its `options` (`{ id, label }`). A click posts `{ choice: <option id> }` to `POST /conversations/:id/answers/:askId`. Words sent as a message while a question is open answer it instead of starting a turn: 「許可」「はい」「お願い」 allow, 「やめて」「許可しない」「ううん」 do not, 「1」「2番」 pick by number, and a label picks its option. Click and words close the same question; whichever comes first wins. Words that do not clearly pick one option (「いいです」, 「いや、いいよ」, 「うーん」) are no answer: an `ask-retry` event says how to answer and the question stays open. The word lists are in [wrapper/answers.ts](wrapper/answers.ts).
 - **Jev for unclear words**: with `TYPESAFE_API_KEY` set, words the lists cannot read are sent to [Jev](https://typesafe.ai/) (TypeSafe AI), which picks one of the options or "unclear" with a confidence. Allowing a step needs a confidence of 0.9, any other pick 0.7; below that the question is asked again. Only the words heard and the option labels are sent, not a permission question's command or path. See [wrapper/jev.ts](wrapper/jev.ts).
-- **Conversation API**: `POST /conversations/:id/messages` (`{ text, key }`; `202 { turnId }` for a new turn, `200 { answered, choice }` or `200 { retry }` while a question is open), `GET /conversations/:id/events` (server-sent events from an offset: `turn-start`, `text-delta`, `ui`, `tool`, `ask`, `ask-retry`, `ask-closed`, `notice`, `turn-end`), `POST /conversations/:id/answers/:askId` (`{ choice }`) and `POST /conversations/:id/abort`. Everything is stored in one SQLite file in the data folder.
+- **Conversation API**: `POST /conversations/:id/messages` (`{ text, key }`; `202 { turnId }` for a new turn, `200 { answered, choice }` or `200 { retry }` while a question is open), `GET /conversations/:id/events` (server-sent events from an offset: `turn-start`, `text-delta`, `ui`, `visual`, `tool`, `ask`, `ask-retry`, `ask-closed`, `notice`, `turn-end`), `POST /conversations/:id/answers/:askId` (`{ choice }`) and `POST /conversations/:id/abort`. Everything is stored in one SQLite file in the data folder.
 - **Who may call**: requests must name `127.0.0.1` or `localhost` as the host, a page's request must come from an allowed origin (the desktop app's `tauri://localhost`), and clients send the token the wrapper writes to `client-token` in the data folder (readable only by you). The MCP server and the hooks take per-session tokens instead.
-- **The jarvis MCP server** (`/mcp`): `show_ui` (the blocks in [src/ui/blocks.ts](src/ui/blocks.ts)). Claude Code uses it without asking.
+- **The jarvis MCP server** (`/mcp`): `show_ui` (the blocks in [src/ui/blocks.ts](src/ui/blocks.ts)) and `show_visual` (a free-form visual, below). Claude Code uses them without asking.
 
 | Variable | Default |
 | --- | --- |
@@ -103,6 +103,20 @@ pnpm wrapper         # http://127.0.0.1:8790
 | `JARVIS_CLAUDE_PERMISSION_MODE` | `default` (`auto` lets Claude Code's classifier decide; `acceptEdits`) |
 | `TYPESAFE_API_KEY` | unset: Jev is off and only the word lists read answers |
 | `JARVIS_ALLOWED_ORIGINS` | none besides the desktop app's (`,`-separated) |
+
+## The desktop app (Tauri)
+
+A small window that stays on top of the Mac's other windows: the conversation, the questions Jarvis asks (answered by a click, or by words in the box or the voice), notices such as a sign-in or a blocked step, and the visuals Jarvis draws. It is a [Tauri 2](https://tauri.app/) app: the page is [app/](app/), the native side [src-tauri/](src-tauri/).
+
+```bash
+pnpm desktop         # development: Vite on 127.0.0.1:1420 and the window
+pnpm desktop:build   # Jarvis.app in src-tauri/target/release/bundle/macos/
+```
+
+- **The wrapper**: when nothing listens on `127.0.0.1:<JARVIS_PORT>`, the app starts `node wrapper/main.ts` in this repository (or `JARVIS_REPO`) with Node from `JARVIS_NODE`, mise or Homebrew, writes its output to `wrapper.log` in the data folder, and stops it on quit. A wrapper you started yourself is used as it is; while developing, start it with `JARVIS_ALLOWED_ORIGINS=http://127.0.0.1:1420`.
+- **The token**: the app's native side reads `client-token` from the data folder and hands it to the page, which keeps it in memory only.
+- **What hooks raise is prebuilt**: permission requests, Claude's questions, auto mode's blocks, errors, limits and sign-in come with fixed cards ([app/AskCard.tsx](app/AskCard.tsx), [app/NoticeCard.tsx](app/NoticeCard.tsx)) and show at once; no model is asked to draw them. Links open in the browser only for Claude's own sign-in hosts.
+- **Visuals Jarvis draws**: when you ask to be shown something, Jarvis can call `show_visual` with its own HTML and scripts (SVG, canvas, animation). [UI SDK](https://ui-sdk.dev) (`window.UI`), React (`window.React`, `window.render`) and [htm](https://github.com/developit/htm) (`window.html`, JSX without a build) are loaded first, to use or not ([app/visual-runtime.ts](app/visual-runtime.ts)). The visual runs in a sandboxed frame with an opaque origin, served by the app's own `visual:` scheme with a policy that allows no network at all: it cannot reach the page, the token, the wrapper or your files, and the page's `frame-src` keeps it from navigating elsewhere.
 
 ## Voice (prototype)
 

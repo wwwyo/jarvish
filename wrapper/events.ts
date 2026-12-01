@@ -31,6 +31,8 @@ export type JarvisEvent =
   /** Part of the answer. A harness that only knows the whole answer at the end sends it as one delta. */
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'ui'; turnId: string | null; blocks: UiBlock[] }
+  /** A free-form visual (HTML) the app draws in a sandboxed frame. */
+  | { type: 'visual'; turnId: string | null; title: string; html: string }
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string }
   /**
    * A question the turn waits on. Answered by POST /conversations/:id/answers/:askId with an option id (a click),

@@ -28,6 +28,8 @@ jarvish/
 ├── web/                 Chat UI (React + @ui-sdk/react)
 ├── test/                Vitest unit tests (Node, no Cloudflare bindings); test/wrapper/ for wrapper/
 ├── tests/               e2e browser tests (*.e2e.ts, config in e2e.config.ts)
+├── app/                 Desktop app page (React + @ui-sdk/react), shown by src-tauri/; talks to wrapper/
+├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/
 ├── wrapper/             Jarvis on the owner's Mac (Node): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server
 │   └── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions
 ├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to the running jarvish over HTTP
@@ -51,6 +53,7 @@ pnpm test:e2e                    # needs OPENCODE_API_KEY, OPENCODE_E2E_MODEL an
 ```
 
 - `wrapper/` runs on plain Node with type stripping (`pnpm wrapper`, no build) and has its own `tsconfig.wrapper.json` (erasable syntax only). Its tests fake the terminal; they never start a real `claude`. `@lydell/node-pty` ships prebuilt binaries, so it needs no install script.
+- `app/` builds with `pnpm app:build` (the visual runtime first, then the page into `dist/app`) and has its own `tsconfig.app.json`. `src-tauri/` needs Rust (`cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` in `src-tauri/`); its crates are exact-pinned with the same 7-day cooldown. On Linux it also needs WebKitGTK (see the `desktop` job in `.github/workflows/ci.yml`).
 - `voice/` is a separate Python project: `cd voice && uv sync && uv run pytest && uv run ruff check .` (uv from `voice/mise.toml`). It only reaches Jarvis through `/agents/jarvis/<conversation>`, like the chat UI; running it needs a Mac (see README, "Voice"). Its dependencies are exact-pinned with the same 7-day cooldown (`exclude-newer` in `voice/pyproject.toml`).
 - Dependencies are exact-pinned with a 7-day cooldown (`saveExact`, `minimumReleaseAge` in `pnpm-workspace.yaml`; pnpm 11 ignores them in `.npmrc`).
 - Only esbuild and workerd (`allowBuilds`) may run install scripts.

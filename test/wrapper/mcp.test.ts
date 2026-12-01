@@ -38,11 +38,11 @@ describe('the jarvis MCP server', () => {
     return { s: current, context, client: await connect(current, context.mcp.token) };
   }
 
-  it('lists show_ui with the blocks schema', async () => {
+  it('lists show_ui with the blocks schema, and show_visual', async () => {
     const { client } = await started();
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name).sort();
-    expect(names).toEqual(['show_ui']);
+    expect(names).toEqual(['show_ui', 'show_visual']);
     const showUi = tools.find((tool) => tool.name === 'show_ui');
     expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');
   });
@@ -70,6 +70,16 @@ describe('the jarvis MCP server', () => {
     });
     expect(result.isError).toBe(true);
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'ui')).toBe(false);
+  });
+
+  it('turns show_visual into a visual event', async () => {
+    const { s, client } = await started();
+    const html = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+    const result = await client.callTool({ name: 'show_visual', arguments: { title: '円', html } });
+    expect(result.isError).toBeFalsy();
+    expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'visual', title: '円', html }));
+    const empty = await client.callTool({ name: 'show_visual', arguments: { title: '空', html: '' } });
+    expect(empty.isError).toBe(true);
   });
 
   it('refuses the client token: only harness sessions may call it', async () => {
