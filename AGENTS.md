@@ -30,7 +30,7 @@ jarvish/
 ├── tests/               e2e browser tests (*.e2e.ts, config in e2e.config.ts)
 ├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to the running jarvish over HTTP
 ├── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
-└── docs/                Shared documents: README.ja.md; prd/ and adr/ when needed
+└── docs/                Shared documents: README.ja.md; design/ (proposals); prd/ and adr/ when needed
 ```
 
 ## Setup
