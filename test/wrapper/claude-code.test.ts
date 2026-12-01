@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ALLOW, DENY, PERMISSION_OPTIONS } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, HOOK_SCRIPT } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
@@ -106,6 +106,22 @@ function behave(s: Setup, pty: FakePty, then: (pty: FakePty) => Promise<unknown>
 }
 
 describe('Claude Code in a hidden terminal', () => {
+  it('leaves every provider key out of Claude Code’s environment', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'not-a-real-key');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'not-a-real-key');
+    try {
+      const s = start();
+      const sending = send(s, 'hi', 'k1');
+      const pty = await waitFor(() => s.ptys[0]);
+      behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+      await sending;
+      expect(pty.options.env.OPENROUTER_API_KEY).toBeUndefined();
+      expect(pty.options.env.ANTHROPIC_API_KEY).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('starts claude apart from the owner’s own setup, with the hooks and only the jarvis MCP server', async () => {
     const s = start();
     const sending = send(s, 'hi', 'k1');
@@ -378,7 +394,7 @@ describe('Claude Code in a hidden terminal', () => {
   it('starts fresh when the resumed history is gone, and the waiting message still goes through', async () => {
     const s = start();
     s.store.ensureConversation('c1', 'claude-code');
-    s.store.setHarnessSession('c1', 'gone-session');
+    s.store.setHarnessSession('c1', 'claude-code', 'gone-session');
     const sending = send(s, 'hi', 'k1');
     const old = await waitFor(() => s.ptys[0]);
     expect(old.args[old.args.indexOf('--resume') + 1]).toBe('gone-session');

@@ -1,5 +1,6 @@
 // Everything the wrapper keeps lives in one SQLite file in its data folder: conversations, the events
-// clients replay from an offset, and the idempotency keys of messages already taken.
+// clients replay from an offset, the idempotency keys of messages already taken, and the messages of harnesses
+// that run inside the wrapper (Pi), so a restart picks their talk up again.
 import { DatabaseSync } from 'node:sqlite';
 import type { JarvisEvent, StoredEvent } from './events.ts';
 
@@ -36,6 +37,17 @@ export class Store {
         key TEXT NOT NULL,
         PRIMARY KEY (conversation_id, key)
       );
+      CREATE TABLE IF NOT EXISTS harness_sessions (
+        conversation_id TEXT NOT NULL,
+        harness TEXT NOT NULL,
+        session TEXT NOT NULL,
+        PRIMARY KEY (conversation_id, harness)
+      );
+      CREATE TABLE IF NOT EXISTS transcripts (
+        id TEXT PRIMARY KEY,
+        data TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
   }
 
@@ -54,8 +66,54 @@ export class Store {
     return this.conversation(id) as ConversationRow;
   }
 
-  setHarnessSession(id: string, harnessSession: string): void {
-    this.#db.prepare('UPDATE conversations SET harness_session = ? WHERE id = ?').run(harnessSession, id);
+  /**
+   * The harness now running the conversation and its own id for it. Each harness's id is also kept on its own,
+   * so switching to another harness and back resumes the first one's session.
+   */
+  setHarnessSession(id: string, harness: string, harnessSession: string): void {
+    this.#db
+      .prepare('UPDATE conversations SET harness = ?, harness_session = ? WHERE id = ?')
+      .run(harness, harnessSession, id);
+    this.#db
+      .prepare(
+        'INSERT INTO harness_sessions (conversation_id, harness, session) VALUES (?, ?, ?) ON CONFLICT(conversation_id, harness) DO UPDATE SET session = excluded.session',
+      )
+      .run(id, harness, harnessSession);
+  }
+
+  /** This harness's own id for the conversation, or null when it has not run it. */
+  harnessSessionFor(id: string, harness: string): string | null {
+    const row = this.#db
+      .prepare('SELECT session FROM harness_sessions WHERE conversation_id = ? AND harness = ?')
+      .get(id, harness) as { session: string } | undefined;
+    if (row) return row.session;
+    // Conversations kept before each harness's id was kept on its own.
+    const conversation = this.conversation(id);
+    return conversation?.harness === harness ? conversation.harnessSession : null;
+  }
+
+  /**
+   * A harness's kept messages for one of its sessions, or null when none were kept. Messages that cannot be read
+   * are dropped, so the conversation starts afresh instead of failing every time.
+   */
+  loadTranscript(id: string): unknown[] | null {
+    const row = this.#db.prepare('SELECT data FROM transcripts WHERE id = ?').get(id) as { data: string } | undefined;
+    if (!row) return null;
+    try {
+      const messages = JSON.parse(row.data) as unknown;
+      return Array.isArray(messages) ? messages : null;
+    } catch (error) {
+      console.error(`[jarvis] the kept messages of ${id} could not be read; starting afresh:`, error);
+      return null;
+    }
+  }
+
+  saveTranscript(id: string, messages: unknown[]): void {
+    this.#db
+      .prepare(
+        'INSERT INTO transcripts (id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+      )
+      .run(id, JSON.stringify(messages), new Date().toISOString());
   }
 
   /** Records a message's idempotency key. False when the key was already taken. */

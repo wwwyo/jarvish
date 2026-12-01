@@ -99,7 +99,7 @@ export class Conversations {
           await live.session.send(turnId, text);
           taken = true;
           // The harness may have had to start a new session of its own (a resume that failed).
-          this.#store.setHarnessSession(conversationId, live.session.resumeId);
+          this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
         } catch (error) {
           this.#failTurn(conversationId, live, turnId, error);
         }
@@ -223,14 +223,14 @@ export class Conversations {
   }
 
   async #start(conversationId: string): Promise<Live> {
-    const row = this.#store.ensureConversation(conversationId, this.#harness.name);
+    this.#store.ensureConversation(conversationId, this.#harness.name);
     const mcpToken = randomBytes(32).toString('base64url');
     const live: Live = { session: undefined as unknown as HarnessSession, mcpToken, turnId: null, asks: new Map() };
     this.#byMcpToken.set(mcpToken, conversationId);
     try {
       live.session = await this.#harness.start({
         conversationId,
-        resumeId: row.harness === this.#harness.name ? row.harnessSession : null,
+        resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
         mcp: { url: this.#mcpUrl, token: mcpToken },
         emit: (event) => this.#fromHarness(conversationId, live, event),
         ask: (request) => this.#ask(conversationId, live, request),
@@ -244,7 +244,7 @@ export class Conversations {
       });
       throw error;
     }
-    this.#store.setHarnessSession(conversationId, live.session.resumeId);
+    this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
     return live;
   }
 

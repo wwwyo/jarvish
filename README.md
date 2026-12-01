@@ -40,7 +40,7 @@ pnpm wrapper:login   # once: Claude Code opens with Jarvis's own settings. Sign 
 pnpm wrapper         # http://127.0.0.1:8790
 ```
 
-- **Kept apart from your own Claude Code**: Jarvis's Claude Code has its own folder (`CLAUDE_CONFIG_DIR`, by default `~/Library/Application Support/Jarvis/claude`) for its login, history and settings. It reads only that folder's user settings (`--setting-sources user`), only the wrapper's MCP server (`--strict-mcp-config`), and only plugins named in `JARVIS_PLUGIN_DIRS`. `ANTHROPIC_API_KEY` and similar variables are removed, so it always uses the subscription signed in there.
+- **Kept apart from your own Claude Code**: Jarvis's Claude Code has its own folder (`CLAUDE_CONFIG_DIR`, by default `~/Library/Application Support/Jarvis/claude`) for its login, history and settings. It reads only that folder's user settings (`--setting-sources user`), only the wrapper's MCP server (`--strict-mcp-config`), and only plugins named in `JARVIS_PLUGIN_DIRS`. `ANTHROPIC_API_KEY`, every other `*_API_KEY` and similar variables are removed, so it always uses the subscription signed in there.
 - **Hooks, not the screen**: the wrapper writes a settings file whose hooks run [wrapper/claude-code/hook.mjs](wrapper/claude-code/hook.mjs). Each hook is posted to the wrapper. The words are pasted into the terminal and Escape stops a turn. The screen is only read for a sign-in link. The events follow Orca's Claude Code hooks for "working / waiting / done", less the ones a hidden single-session Claude Code does not need:
 
   | Hook | What the wrapper does |
@@ -104,6 +104,22 @@ Jarvis opens apps and URLs, brings windows forward, moves, resizes and tiles the
 | `TYPESAFE_API_KEY` | unset: Jev is off and only the word lists read answers |
 | `JARVIS_BROWSER` | `own` (your Chrome, in Jarvis's own tab; `separate` for a Chrome with an empty profile) |
 | `JARVIS_ALLOWED_ORIGINS` | none besides the desktop app's (`,`-separated) |
+| `JARVIS_HARNESS` | `claude-code` (`pi` to think with Pi, below) |
+| `JARVIS_PI_MODEL` | none; required with `pi`, as `provider/model-id` |
+| `JARVIS_PI_THINKING` | the model's default (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) |
+
+### Pi instead of Claude Code
+
+With `JARVIS_HARNESS=pi`, Jarvis thinks with [Pi](https://www.npmjs.com/package/@earendil-works/pi-agent-core) (`pi-agent-core` and `pi-ai`) inside the wrapper instead of Claude Code. It needs no Claude Code and no subscription; it pays per use with a model provider's API key.
+
+```bash
+JARVIS_HARNESS=pi JARVIS_PI_MODEL=anthropic/claude-sonnet-4-6 pnpm wrapper
+```
+
+- **The key**: set the provider's own variable when you start the wrapper (for example `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `OPENROUTER_API_KEY`; pi-ai's README lists them all). At start the wrapper prints which variable the key comes from, never the key. Without one, a turn ends with a notice asking you to set it. Claude Code never sees these variables.
+- **Same tools, same questions**: Pi's tools are the wrapper's own MCP server, named as Claude Code sees them (`mcp__jarvis__show_ui`, …), so every step on the Mac passes the same policy and the same cards. It also gets `ask_owner`, which asks you to pick one option, like Claude Code's own question tool.
+- **History**: each conversation's messages are kept in the wrapper's SQLite file (`transcripts`), so a restart picks the talk up again. The system prompt and tools are written fresh from today's instructions each time.
+- **Nothing else**: Pi has no shell or file tools of its own here, and requests carry no attribution headers.
 
 ## The desktop app (Tauri)
 

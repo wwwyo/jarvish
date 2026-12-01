@@ -1,0 +1,280 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  createModels,
+  type FauxProviderHandle,
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  fauxToolCall,
+  getCurrentTools,
+  type Message,
+} from '@earendil-works/pi-ai';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { errorNotice, PiHarness, type TranscriptStore } from '../../wrapper/pi/harness.ts';
+import { toToolResult } from '../../wrapper/pi/tools.ts';
+import { Store } from '../../wrapper/store.ts';
+import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
+
+let current: Setup | null = null;
+afterEach(async () => {
+  await current?.cleanup();
+  current = null;
+});
+
+class MemoryTranscripts implements TranscriptStore {
+  readonly kept = new Map<string, unknown[]>();
+  loadTranscript(id: string): unknown[] | null {
+    return this.kept.get(id) ?? null;
+  }
+  saveTranscript(id: string, messages: unknown[]): void {
+    this.kept.set(id, structuredClone(messages));
+  }
+}
+
+interface PiSetup {
+  s: Setup;
+  faux: FauxProviderHandle;
+  transcripts: MemoryTranscripts;
+}
+
+function start(
+  options: { transcripts?: MemoryTranscripts; faux?: FauxProviderHandle; tokensPerSecond?: number } = {},
+): PiSetup {
+  const faux =
+    options.faux ?? fauxProvider(options.tokensPerSecond ? { tokensPerSecond: options.tokensPerSecond } : {});
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const transcripts = options.transcripts ?? new MemoryTranscripts();
+  let app: Setup['app'] | null = null;
+  const harness = new PiHarness({
+    models,
+    model: faux.getModel(),
+    instructions: 'あなたは Jarvis。',
+    transcripts,
+    askTimeoutMs: 5_000,
+    // The MCP connection reaches the wrapper's own app, as it would on 127.0.0.1.
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      request.headers.set('host', HOST);
+      if (!app) throw new Error('no app');
+      return await app.fetch(request);
+    },
+  });
+  const s = setup(harness);
+  app = s.app;
+  current = s;
+  return { s, faux, transcripts };
+}
+
+async function send(s: Setup, text: string, key: string) {
+  return s.app.request('/conversations/c1/messages', {
+    method: 'POST',
+    headers: clientHeaders(),
+    body: JSON.stringify({ text, key }),
+  });
+}
+
+function turnEnds(s: Setup) {
+  return eventsOf(s.store, 'c1').filter((event) => event.type === 'turn-end');
+}
+
+function answerText(s: Setup): string {
+  return eventsOf(s.store, 'c1')
+    .flatMap((event) => (event.type === 'text-delta' ? [event.text] : []))
+    .join('');
+}
+
+describe('Pi as a harness', () => {
+  it('streams the answer, ends the turn and keeps the talk', async () => {
+    const { s, faux, transcripts } = start();
+    faux.setResponses([fauxAssistantMessage('こんにちは、元気です。')]);
+    expect((await send(s, 'こんにちは', 'k1')).status).toBe(202);
+    await waitFor(() => turnEnds(s).length === 1);
+    expect(answerText(s)).toBe('こんにちは、元気です。');
+    expect(turnEnds(s)[0]).toMatchObject({ reason: 'completed' });
+
+    const sessionId = s.store.conversation('c1')?.harnessSession;
+    expect(s.store.conversation('c1')?.harness).toBe('pi');
+    const kept = transcripts.loadTranscript(sessionId as string) as Message[];
+    expect(kept.map((message) => message.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('gets the wrapper’s own tools, named as for Claude Code, and its question tool', async () => {
+    const { s, faux } = start();
+    let names: string[] = [];
+    faux.setResponses([
+      (context) => {
+        names = getCurrentTools(context.messages).map((tool) => tool.name);
+        return fauxAssistantMessage('はい');
+      },
+    ]);
+    await send(s, 'hi', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    expect(names).toEqual(expect.arrayContaining(['mcp__jarvis__show_ui', 'mcp__jarvis__show_visual', 'ask_owner']));
+  });
+
+  it('calls show_ui through the wrapper, then answers on a new paragraph', async () => {
+    const { s, faux } = start();
+    const blocks = [{ type: 'choices', options: ['はい', 'いいえ'] }];
+    faux.setResponses([
+      fauxAssistantMessage([fauxText('出します。'), fauxToolCall('mcp__jarvis__show_ui', { blocks })], {
+        stopReason: 'toolUse',
+      }),
+      fauxAssistantMessage('選んでください。'),
+    ]);
+    await send(s, '選ばせて', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'ui', turnId, blocks });
+    expect(answerText(s)).toBe('出します。\n\n選んでください。');
+    expect(turnEnds(s)[0]).toMatchObject({ reason: 'completed' });
+  });
+
+  it('asks the owner with ask_owner and hands the picked words back', async () => {
+    const { s, faux } = start();
+    let toolAnswer = '';
+    faux.setResponses([
+      fauxAssistantMessage(fauxToolCall('ask_owner', { question: 'どちらにしますか', options: ['赤', '青'] }), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        const result = context.messages.findLast((message) => message.role === 'toolResult');
+        toolAnswer = JSON.stringify(result?.content ?? []);
+        return fauxAssistantMessage('青にします。');
+      },
+    ]);
+    await send(s, '色を決めて', 'k1');
+    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
+    expect(ask).toMatchObject({
+      kind: 'question',
+      question: 'どちらにしますか',
+      options: [
+        { id: '1', label: '赤' },
+        { id: '2', label: '青' },
+      ],
+    });
+    const response = await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice: '2' }),
+    });
+    expect(response.ok).toBe(true);
+    await waitFor(() => turnEnds(s).length === 1);
+    expect(toolAnswer).toContain('青');
+    expect(answerText(s)).toBe('青にします。');
+  });
+
+  it('picks the talk up again after a restart', async () => {
+    const first = start();
+    first.faux.setResponses([fauxAssistantMessage('覚えました。')]);
+    await send(first.s, '合言葉はりんご', 'k1');
+    await waitFor(() => turnEnds(first.s).length === 1);
+    const sessionId = first.s.store.conversation('c1')?.harnessSession as string;
+    const kept = first.transcripts;
+    await first.s.cleanup();
+    current = null;
+
+    const second = start({ transcripts: kept });
+    // The new wrapper's store knows the conversation as a Pi one with this session.
+    second.s.store.ensureConversation('c1', 'pi');
+    second.s.store.setHarnessSession('c1', 'pi', sessionId);
+    let seen = '';
+    second.faux.setResponses([
+      (context) => {
+        seen = JSON.stringify(context.messages.filter((message) => message.role === 'user'));
+        return fauxAssistantMessage('りんごです。');
+      },
+    ]);
+    await send(second.s, '合言葉は？', 'k2');
+    await waitFor(() => turnEnds(second.s).length === 1);
+    expect(seen).toContain('合言葉はりんご');
+    expect(seen).toContain('合言葉は？');
+    expect(second.s.store.conversation('c1')?.harnessSession).toBe(sessionId);
+  });
+
+  it('stops the answer on barge-in, and the next words start a new turn', async () => {
+    const { s, faux } = start({ tokensPerSecond: 20 });
+    faux.setResponses([fauxAssistantMessage('とても長い返事です。'.repeat(40)), fauxAssistantMessage('はい。')]);
+    await send(s, '長く話して', 'k1');
+    await waitFor(() => eventsOf(s.store, 'c1').some((event) => event.type === 'text-delta'));
+    const stopped = await s.app.request('/conversations/c1/abort', { method: 'POST', headers: clientHeaders() });
+    expect(stopped.status).toBeLessThan(300);
+    await waitFor(() => turnEnds(s).length === 1);
+    expect(turnEnds(s)[0]).toMatchObject({ reason: 'aborted' });
+
+    await send(s, '短く', 'k2');
+    await waitFor(() => turnEnds(s).length === 2);
+    expect(turnEnds(s)[1]).toMatchObject({ reason: 'completed' });
+    // The stopped turn ended once.
+    expect(turnEnds(s)).toHaveLength(2);
+  });
+
+  it('tells the person in plain words when the model fails', async () => {
+    const { s, faux } = start();
+    faux.setResponses([fauxAssistantMessage('', { stopReason: 'error', errorMessage: '401 invalid x-api-key' })]);
+    await send(s, 'hi', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    expect(turnEnds(s)[0]).toMatchObject({ reason: 'failed' });
+    expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'notice', kind: 'sign-in' }));
+  });
+});
+
+describe('Pi’s pieces', () => {
+  it('reads model errors as a sign-in, a limit or a plain failure', () => {
+    expect(errorNotice('No API key for provider: anthropic')[0]).toBe('sign-in');
+    expect(errorNotice('Provider is not configured: anthropic')[0]).toBe('sign-in');
+    expect(errorNotice('429 rate_limit_error')[0]).toBe('limit');
+    expect(errorNotice('socket hang up')[0]).toBe('failed');
+  });
+
+  it('turns MCP results into Pi tool results', () => {
+    expect(toToolResult({ content: [{ type: 'text', text: 'shown' }] })).toEqual({
+      content: [{ type: 'text', text: 'shown' }],
+      details: undefined,
+    });
+    expect(toToolResult({ isError: true, content: [{ type: 'text', text: 'no' }] })).toMatchObject({ isError: true });
+    expect(toToolResult({ content: [{ type: 'resource', resource: {} }] }).content).toEqual([
+      { type: 'text', text: 'done' },
+    ]);
+  });
+
+  it('keeps each harness’s session, so switching back resumes it', () => {
+    const { s } = start();
+    s.store.ensureConversation('c9', 'claude-code');
+    s.store.setHarnessSession('c9', 'claude-code', 'claude-1');
+    s.store.setHarnessSession('c9', 'pi', 'pi-1');
+    expect(s.store.harnessSessionFor('c9', 'claude-code')).toBe('claude-1');
+    expect(s.store.harnessSessionFor('c9', 'pi')).toBe('pi-1');
+    expect(s.store.harnessSessionFor('c9', 'other')).toBeNull();
+  });
+
+  it('starts afresh when kept messages cannot be read', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'jarvis-store-'));
+    const path = join(folder, 'jarvis.db');
+    const store = new Store(path);
+    try {
+      store.saveTranscript('x', [{ role: 'user', content: 'a' }]);
+      // The row is damaged outside the wrapper.
+      const db = new DatabaseSync(path);
+      db.prepare('UPDATE transcripts SET data = ? WHERE id = ?').run('{not json', 'x');
+      db.close();
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      expect(store.loadTranscript('x')).toBeNull();
+      quiet.mockRestore();
+    } finally {
+      store.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps a transcript in the store', () => {
+    const { s } = start();
+    expect(s.store.loadTranscript('x')).toBeNull();
+    s.store.saveTranscript('x', [{ role: 'user', content: 'a' }]);
+    s.store.saveTranscript('x', [{ role: 'user', content: 'b' }]);
+    expect(s.store.loadTranscript('x')).toEqual([{ role: 'user', content: 'b' }]);
+  });
+});
