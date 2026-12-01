@@ -88,6 +88,21 @@ describe('a conversation', () => {
     expect(harness.sent).toEqual(['one']);
   });
 
+  it('takes a key again when the harness never took the words', async () => {
+    const harness = new FakeHarness();
+    current = setup(harness);
+    harness.onSend = () => {
+      throw new Error('not taken');
+    };
+    const first = await post(current, '/conversations/c1/messages', { text: 'one', key: 'same' });
+    expect(first.status).toBe(202);
+    expect(eventsOf(current.store, 'c1').at(-1)).toMatchObject({ type: 'turn-end', reason: 'failed' });
+    harness.onSend = null;
+    const again = await post(current, '/conversations/c1/messages', { text: 'one', key: 'same' });
+    expect(again.status).toBe(202);
+    expect(harness.sent).toEqual(['one', 'one']);
+  });
+
   it('streams stored events from an offset as server-sent events', async () => {
     current = setup(new FakeHarness());
     await post(current, '/conversations/c1/messages', { text: 'a', key: 'k1' });

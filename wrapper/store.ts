@@ -66,6 +66,11 @@ export class Store {
     return result.changes > 0;
   }
 
+  /** Frees a key whose message was never taken, so the client may send it again. */
+  releaseMessage(conversationId: string, key: string): void {
+    this.#db.prepare('DELETE FROM taken_messages WHERE conversation_id = ? AND key = ?').run(conversationId, key);
+  }
+
   append(conversationId: string, event: JarvisEvent): StoredEvent {
     const at = new Date().toISOString();
     const row = this.#db

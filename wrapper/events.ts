@@ -12,8 +12,6 @@ export type JarvisEvent =
   /** Part of the answer. A harness that only knows the whole answer at the end sends it as one delta. */
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'ui'; turnId: string | null; blocks: UiBlock[] }
-  /** Stop speaking and hold back answers until the person calls Jarvis by name. */
-  | { type: 'quiet'; turnId: string | null }
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string }
   /** A yes/no question before a risky step. The answer goes to POST /conversations/:id/answers/:askId. */
   | { type: 'ask'; turnId: string | null; askId: string; question: string }

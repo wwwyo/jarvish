@@ -259,6 +259,26 @@ describe('Claude Code in a hidden terminal', () => {
     await second;
     expect(again.args[again.args.indexOf('--resume') + 1]).toBe(sessionId);
   });
+
+  it('starts fresh when the resumed history is gone, and the waiting message still goes through', async () => {
+    const s = start();
+    s.store.ensureConversation('c1', 'claude-code');
+    s.store.setHarnessSession('c1', 'gone-session');
+    const sending = send(s, 'hi', 'k1');
+    const old = await waitFor(() => s.ptys[0]);
+    expect(old.args[old.args.indexOf('--resume') + 1]).toBe('gone-session');
+    old.exit(1);
+    const fresh = await waitFor(() => s.ptys[1]);
+    expect(fresh.args).not.toContain('--resume');
+    behave(s, fresh, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    expect((await sending).status).toBe(202);
+    await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'turn-end'));
+    const events = eventsOf(s.store, 'c1');
+    expect(events).toContainEqual(expect.objectContaining({ type: 'text-delta', text: 'ok' }));
+    expect(events.at(-1)).toMatchObject({ type: 'turn-end', reason: 'completed' });
+    // The fresh session is the one a restart resumes.
+    expect(s.store.conversation('c1')?.harnessSession).toBe(fresh.args[fresh.args.indexOf('--session-id') + 1]);
+  });
 });
 
 describe('permission questions', () => {

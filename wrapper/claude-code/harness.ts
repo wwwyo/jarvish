@@ -156,7 +156,9 @@ class ClaudeCodeSession implements HarnessSession {
     ];
 
     this.#screen = new Screen();
-    this.#ready = deferred();
+    // A message may already be waiting for the start (a resume that failed and is tried again fresh);
+    // keep its promise and only make a new one once the last start has happened.
+    if (this.#started) this.#ready = deferred();
     this.#started = false;
     const pty = (options.spawn ?? spawnPty)(options.claudeBin, args, {
       cwd: options.workDir,

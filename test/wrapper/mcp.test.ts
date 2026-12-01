@@ -38,11 +38,11 @@ describe('the jarvis MCP server', () => {
     return { s: current, context, client: await connect(current, context.mcp.token) };
   }
 
-  it('lists show_ui with the blocks schema, and quiet', async () => {
+  it('lists show_ui with the blocks schema', async () => {
     const { client } = await started();
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name).sort();
-    expect(names).toEqual(['quiet', 'show_ui']);
+    expect(names).toEqual(['show_ui']);
     const showUi = tools.find((tool) => tool.name === 'show_ui');
     expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');
   });
@@ -70,12 +70,6 @@ describe('the jarvis MCP server', () => {
     });
     expect(result.isError).toBe(true);
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'ui')).toBe(false);
-  });
-
-  it('turns quiet into a quiet event', async () => {
-    const { s, client } = await started();
-    await client.callTool({ name: 'quiet', arguments: {} });
-    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'quiet')).toBe(true);
   });
 
   it('refuses the client token: only harness sessions may call it', async () => {

@@ -53,23 +53,33 @@ export class Conversations {
   }
 
   /**
-   * Starts a turn with the person's words. A repeated idempotency key is ignored (`duplicate`).
-   * Resolves once the harness has taken the words; the answer arrives as events.
+   * Starts a turn with the person's words. A repeated idempotency key is ignored (`duplicate`), unless the
+   * harness never took the words the first time. Resolves once the harness has taken the words; the answer
+   * arrives as events.
    */
   send(conversationId: string, text: string, key: string): Promise<{ turnId: string } | { duplicate: true }> {
     if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
     return this.#enqueue(conversationId, async () => {
-      const live = await this.#ensureLive(conversationId);
-      if (live.turnId) await this.#stop(conversationId, live);
-      const turnId = randomUUID();
-      live.turnId = turnId;
-      this.#append(conversationId, { type: 'turn-start', turnId, text });
+      let taken = false;
       try {
-        await live.session.send(turnId, text);
-      } catch (error) {
-        this.#failTurn(conversationId, live, turnId, error);
+        const live = await this.#ensureLive(conversationId);
+        if (live.turnId) await this.#stop(conversationId, live);
+        const turnId = randomUUID();
+        live.turnId = turnId;
+        this.#append(conversationId, { type: 'turn-start', turnId, text });
+        try {
+          await live.session.send(turnId, text);
+          taken = true;
+          // The harness may have had to start a new session of its own (a resume that failed).
+          this.#store.setHarnessSession(conversationId, live.session.resumeId);
+        } catch (error) {
+          this.#failTurn(conversationId, live, turnId, error);
+        }
+        return { turnId };
+      } finally {
+        // Words the harness never took may be sent again with the same key.
+        if (!taken) this.#store.releaseMessage(conversationId, key);
       }
-      return { turnId };
     });
   }
 
@@ -118,7 +128,7 @@ export class Conversations {
     return this.#byMcpToken.get(token) ?? null;
   }
 
-  /** Events from the wrapper's own tools (show_ui, quiet), tied to the turn in progress. */
+  /** Events from the wrapper's own tools (show_ui), tied to the turn in progress. */
   async emitFromTool(conversationId: string, make: (turnId: string | null) => JarvisEvent): Promise<void> {
     const live = await this.#live.get(conversationId);
     this.#append(conversationId, make(live?.turnId ?? null));

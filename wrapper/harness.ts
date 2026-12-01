@@ -9,7 +9,7 @@ export interface HarnessContext {
   conversationId: string;
   /** The harness's id from an earlier run, to resume. Null for a new conversation. */
   resumeId: string | null;
-  /** The wrapper's MCP server for this conversation (show_ui, quiet). */
+  /** The wrapper's MCP server for this conversation (show_ui). */
   mcp: { url: string; token: string };
   emit(event: HarnessEvent): void;
   /**

@@ -1,5 +1,5 @@
-// The wrapper's own MCP server, given to every harness. Its tools do not act on the Mac: they tell the
-// clients what to draw (show_ui) or that Jarvis should go quiet. The token in the request says which
+// The wrapper's own MCP server, given to every harness. Its tool does not act on the Mac: it tells the
+// clients what to draw (show_ui). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
@@ -8,8 +8,6 @@ import * as v from 'valibot';
 import { z } from 'zod';
 import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
 import type { Conversations } from './conversations.ts';
-
-export const QUIET_TOOL = 'quiet';
 
 // The blocks' shape is written once, in valibot (src/ui/blocks.ts). The MCP SDK wants zod, so the JSON schema
 // derived from it is turned back into zod for the tool listing; the call itself is checked with valibot.
@@ -56,20 +54,6 @@ function buildServer(conversations: Conversations, conversationId: string): McpS
         blocks: parsed.output.blocks,
       }));
       return { content: [{ type: 'text' as const, text: 'shown' }] };
-    },
-  );
-
-  server.registerTool(
-    QUIET_TOOL,
-    {
-      title: '静かにする',
-      description:
-        '持ち主に「黙って」「静かに」と言われたときに呼ぶ。読み上げを止め、名前を呼ばれるまで声では返事をしない。呼んだあとは何も言わずに返事を終える。',
-      annotations: { idempotentHint: true },
-    },
-    async () => {
-      await conversations.emitFromTool(conversationId, (turnId) => ({ type: 'quiet', turnId }));
-      return { content: [{ type: 'text' as const, text: 'quiet' }] };
     },
   );
 
