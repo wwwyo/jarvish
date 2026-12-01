@@ -16,9 +16,10 @@ from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.llm_service import LLMService
 from pipecat.services.settings import LLMSettings
 
-from .jarvis_client import JarvisClient, JarvisError
+from .jarvis_client import JarvisAnswerFailed, JarvisClient, JarvisError
 
 UNREACHABLE = "ジャービスにつながりませんでした。"
+ANSWER_FAILED = "ジャービスの返事が途中で止まりました。"
 
 
 def last_user_text(context: LLMContext) -> str:
@@ -115,6 +116,9 @@ class JarvisLLMService(_TurnLLMService):
             async with aclosing(self._jarvis.ask(text)) as deltas:
                 async for delta in deltas:
                     yield delta
+        except JarvisAnswerFailed as e:
+            logger.error(str(e))
+            yield ANSWER_FAILED
         except JarvisError as e:
             logger.error(str(e))
             yield UNREACHABLE

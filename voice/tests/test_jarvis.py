@@ -1,5 +1,6 @@
 import asyncio
 
+import aiohttp
 import pytest
 from aiohttp.test_utils import TestServer
 from pipecat.frames.frames import (
@@ -12,8 +13,8 @@ from pipecat.frames.frames import (
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.tests.utils import SleepFrame, run_test
 
-from jarvis_voice.brains import UNREACHABLE, EchoLLMService, JarvisLLMService, last_user_text
-from jarvis_voice.jarvis_client import JarvisClient, JarvisError, text_deltas
+from jarvis_voice.brains import ANSWER_FAILED, UNREACHABLE, EchoLLMService, JarvisLLMService, last_user_text
+from jarvis_voice.jarvis_client import JarvisAnswerFailed, JarvisClient, text_deltas
 
 from .fake_jarvis import FakeJarvis
 
@@ -51,7 +52,7 @@ def test_client_raises_when_the_answer_failed():
         finally:
             await client.close()
 
-    with pytest.raises(JarvisError):
+    with pytest.raises(JarvisAnswerFailed):
         asyncio.run(with_fake(fake, body))
 
 
@@ -65,6 +66,19 @@ def test_client_aborts():
 
     asyncio.run(with_fake(fake, body))
     assert fake.aborts == 1
+
+
+def test_an_abort_that_never_answers_times_out():
+    fake = FakeJarvis([], abort_delay=30)
+
+    async def body(url):
+        client = JarvisClient(url, "voice", abort_timeout=aiohttp.ClientTimeout(total=0.2))
+        try:
+            return await asyncio.wait_for(client.abort(), timeout=5)
+        finally:
+            await client.close()
+
+    assert asyncio.run(with_fake(fake, body)) is False
 
 
 def test_a_reset_snapshot_can_settle_the_submission():
@@ -158,6 +172,20 @@ def test_jarvis_service_says_when_jarvish_is_down():
         return down
 
     assert spoken(asyncio.run(run())) == UNREACHABLE
+
+
+def test_jarvis_service_says_when_the_answer_failed():
+    # Jarvis was reached, so "could not connect" would be wrong.
+    fake = FakeJarvis(["途中"], outcome="failed")
+
+    async def body(url):
+        down, _ = await run_test(
+            JarvisLLMService(base_url=url, conversation="voice"),
+            frames_to_send=[context_saying("やあ")],
+        )
+        return down
+
+    assert spoken(asyncio.run(with_fake(fake, body))) == "途中" + ANSWER_FAILED
 
 
 def test_echo_service():

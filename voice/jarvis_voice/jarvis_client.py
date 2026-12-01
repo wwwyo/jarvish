@@ -15,10 +15,20 @@ from typing import Any
 from urllib.parse import quote
 
 import aiohttp
+from loguru import logger
+
+# Admitting a message and aborting are quick on a healthy jarvish; a server that
+# accepts the connection but never answers must not hold the conversation up.
+REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=10)
+ABORT_TIMEOUT = aiohttp.ClientTimeout(total=5)
 
 
 class JarvisError(Exception):
     """Jarvis could not be reached, or its answer failed."""
+
+
+class JarvisAnswerFailed(JarvisError):
+    """Jarvis was reached, but its answer ended as failed or aborted."""
 
 
 def text_deltas(chunks: list[dict[str, Any]], submission_id: str, mine: set[str]) -> tuple[list[str], bool]:
@@ -57,7 +67,7 @@ def text_deltas(chunks: list[dict[str, Any]], submission_id: str, mine: set[str]
 
 def _raise_unless_completed(outcome: str | None, error: Any) -> None:
     if outcome != "completed":
-        raise JarvisError(f"Jarvis's answer ended as {outcome}: {error}")
+        raise JarvisAnswerFailed(f"Jarvis's answer ended as {outcome}: {error}")
 
 
 async def sse_events(response: aiohttp.ClientResponse) -> AsyncIterator[tuple[str, str]]:
@@ -83,14 +93,22 @@ async def sse_events(response: aiohttp.ClientResponse) -> AsyncIterator[tuple[st
 class JarvisClient:
     """Sends one utterance at a time to a Jarvis conversation and streams the answer."""
 
-    def __init__(self, base_url: str, conversation: str, session: aiohttp.ClientSession | None = None):
+    def __init__(
+        self,
+        base_url: str,
+        conversation: str,
+        session: aiohttp.ClientSession | None = None,
+        abort_timeout: aiohttp.ClientTimeout = ABORT_TIMEOUT,
+    ):
+        self._abort_timeout = abort_timeout
         self._url = f"{base_url.rstrip('/')}/agents/jarvis/{quote(conversation, safe='')}"
         self._session = session
         self._own_session = session is None
 
     async def _client(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
-            # No read timeout: a live stream stays open while Jarvis thinks.
+            # No session-wide read timeout: a live stream stays open while Jarvis
+            # thinks. Short requests set their own deadlines.
             self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, connect=5))
             self._own_session = True
         return self._session
@@ -99,12 +117,14 @@ class JarvisClient:
         """Send ``text`` as the owner's message and yield Jarvis's answer as it streams."""
         session = await self._client()
         try:
-            async with session.post(self._url, json={"kind": "user", "body": text}) as response:
+            async with session.post(
+                self._url, json={"kind": "user", "body": text}, timeout=REQUEST_TIMEOUT
+            ) as response:
                 if response.status != 202:
                     raise JarvisError(f"Jarvis refused the message: HTTP {response.status} {await response.text()}")
                 admission = await response.json()
-        except aiohttp.ClientError as e:
-            raise JarvisError(f"Jarvis is not reachable at {self._url}: {e}") from e
+        except (aiohttp.ClientError, TimeoutError) as e:
+            raise JarvisError(f"Jarvis is not reachable at {self._url}: {e!r}") from e
 
         submission_id = admission["submissionId"]
         params = {"view": "updates", "offset": admission["offset"], "live": "sse"}
@@ -125,14 +145,20 @@ class JarvisClient:
             raise JarvisError(f"Lost Jarvis's stream: {e}") from e
         raise JarvisError("Jarvis's stream ended before the answer settled")
 
-    async def abort(self) -> None:
-        """Stop whatever Jarvis is doing in this conversation. Errors are ignored."""
+    async def abort(self) -> bool:
+        """Stop whatever Jarvis is doing in this conversation.
+
+        Returns whether Jarvis confirmed the abort. On a timeout or error the abort
+        may still land later, so the caller cannot count on the old answer having stopped.
+        """
         session = await self._client()
         try:
-            async with session.post(f"{self._url}/abort") as response:
+            async with session.post(f"{self._url}/abort", timeout=self._abort_timeout) as response:
                 await response.read()
-        except aiohttp.ClientError:
-            pass
+                return response.ok
+        except (aiohttp.ClientError, TimeoutError) as e:
+            logger.warning(f"Jarvis did not confirm the abort ({e!r}); it may still land on the next turn")
+            return False
 
     async def close(self) -> None:
         if self._own_session and self._session is not None:
