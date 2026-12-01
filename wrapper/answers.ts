@@ -12,11 +12,16 @@ export const PERMISSION_OPTIONS: AskOption[] = [
   { id: DENY, label: '許可しない' },
 ];
 
-// No-words are taken out first, so 「許可しない」 or 「ううん」 cannot also read as a yes.
+// Any no-word in the words makes them no answer for allow: a deny on a near miss costs a retry, an allow
+// cannot be taken back. 「ない」「ません」 catch the negative forms (許可はしない, 許可できない, したくない).
 // 「いいです」 is left out on purpose: it means both yes and no thanks.
 const NO_WORDS = [
   '許可しない',
   '許可しません',
+  'ない',
+  'ません',
+  '待って',
+  'まって',
   'しないで',
   'やめて',
   'やめる',
@@ -36,6 +41,8 @@ const NO_WORDS = [
   'stop',
   'deny',
 ];
+// A yes counts only when the words are nothing but yes-words and fillers (「うん、いいよ」「それでお願いします」),
+// never because a yes-word sits inside something longer (「うんざり」).
 const YES_WORDS = [
   '許可する',
   '許可します',
@@ -56,6 +63,20 @@ const YES_WORDS = [
   'okay',
   'yes',
   'allow',
+];
+const FILLERS = [
+  'えっと',
+  'ええと',
+  'じゃあ',
+  'じゃ',
+  'それで',
+  'あー',
+  'ああ',
+  'します',
+  'ください',
+  'です',
+  'よ',
+  'ね',
 ];
 
 // The n-th option by number: 「1」「一番」「いち」「最初」.
@@ -123,13 +144,27 @@ function permission(text: string): string | null {
     const normalized = normalize(word);
     if (rest.includes(normalized)) {
       no = true;
-      rest = rest.split(normalized).join(' ');
+      rest = rest.split(normalized).join('');
     }
   }
-  const yes = YES_WORDS.some((word) => rest.includes(normalize(word)));
-  if (no && !yes) return DENY;
-  if (yes && !no) return ALLOW;
-  return null;
+  // 「いや、いいよ」 is no and yes at once; 「許可はしない」 leaves 「許可はし」, which is not a yes.
+  if (no) return onlyYes(rest) ? null : DENY;
+  return onlyYes(text) ? ALLOW : null;
+}
+
+/** Whether the words are made of yes-words and fillers only, with at least one yes-word. */
+function onlyYes(text: string): boolean {
+  const yes = YES_WORDS.map(normalize);
+  const pieces = [...yes, ...FILLERS.map(normalize)].sort((a, b) => b.length - a.length);
+  let rest = text;
+  let saidYes = false;
+  while (rest.length > 0) {
+    const piece = pieces.find((candidate) => rest.startsWith(candidate));
+    if (!piece) return false;
+    if (yes.includes(piece)) saidYes = true;
+    rest = rest.slice(piece.length);
+  }
+  return saidYes;
 }
 
 function ordinal(text: string, count: number): number | null {

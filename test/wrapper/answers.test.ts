@@ -23,6 +23,12 @@ describe('reading words as an answer', () => {
     ['ジャービス、許可します。', ALLOW],
     ['はい、お願い', ALLOW],
     ['OK', ALLOW],
+    ['うん、いいよ', ALLOW],
+    ['それでお願いします', ALLOW],
+    ['許可はしない', DENY],
+    ['許可できない', DENY],
+    ['許可したくない', DENY],
+    ['ちょっと待って', DENY],
     ['許可しない', DENY],
     ['やめて', DENY],
     ['ううん', DENY],
@@ -37,6 +43,8 @@ describe('reading words as an answer', () => {
     'いいです', // yes, or no thanks
     'いや、いいよ', // no and yes at once
     'うーん',
+    'うんざり',
+    'はいはい、それより天気',
     '',
     'それより今日の天気を教えてくれますか、あと明日の予定も',
   ])('gives up on %s rather than guess', (words) => {
