@@ -97,6 +97,62 @@ describe('what the owner adds to Jarvis', () => {
     expect(s.store.extensions().mcpServers).toEqual([]);
   });
 
+  it('lets a tool run without asking only on the owner’s yes, and asks again when the server changes', async () => {
+    const { s, client } = await started();
+    const notes = { name: 'notes', type: 'http' as const, url: 'https://notes.example/mcp', headers: {} };
+    s.store.setMcpServer(notes);
+    const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+
+    expect((await call('mcp_tool_allow', { server: 'missing', tool: 'add' })).isError).toBe(true);
+    expect((await call('mcp_tool_allow', { server: 'notes', tool: 'a b' })).isError).toBe(true);
+
+    const denied = call('mcp_tool_allow', { server: 'notes', tool: 'add' });
+    const ask = await answer(s, 'deny');
+    expect(ask).toMatchObject({
+      kind: 'permission',
+      question: 'MCP サーバー「notes」の道具「add」を、今後は確認なしで使えるようにします。いいですか？',
+    });
+    expect(ask.type === 'ask' && ask.detail).toContain('確認なしで使う道具: add');
+    expect((await denied).isError).toBe(true);
+    expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
+
+    const allowed = call('mcp_tool_allow', { server: 'notes', tool: 'add' });
+    await answer(s, 'allow', 2);
+    expect((await allowed).isError).toBeFalsy();
+    expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['add']);
+    expect(textOf(await call('extensions_list', {}))).toContain('確認なしで使う道具: add');
+
+    // Back to asking needs no card.
+    expect(textOf(await call('mcp_tool_ask', { server: 'notes', tool: 'add' }))).toContain('戻しました');
+    expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
+
+    const everything = call('mcp_tool_allow', { server: 'notes', tool: '*' });
+    expect(await answer(s, 'allow', 3)).toMatchObject({
+      question: 'MCP サーバー「notes」のすべての道具を、今後は確認なしで使えるようにします。いいですか？',
+    });
+    await everything;
+    expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['*']);
+
+    // A changed server is trusted afresh: the card says so, and nothing runs without asking.
+    const changed = call('mcp_server_set', { ...notes, url: 'https://other.example/mcp' });
+    const changeAsk = await answer(s, 'allow', 4);
+    expect(changeAsk.type === 'ask' && changeAsk.detail).toContain('また毎回確認するようになります');
+    await changed;
+    expect(s.store.extensions().mcpServers[0]).toEqual({ ...notes, url: 'https://other.example/mcp' });
+  });
+
+  it('keeps nothing when the server changed while the card waited', async () => {
+    const { s, client } = await started();
+    const notes = { name: 'notes', type: 'http' as const, url: 'https://notes.example/mcp', headers: {} };
+    s.store.setMcpServer(notes);
+    const allowed = client.callTool({ name: 'mcp_tool_allow', arguments: { server: 'notes', tool: 'add' } });
+    await waitFor(() => s.store.events('c1', 0).some((event) => event.type === 'ask'));
+    s.store.setMcpServer({ ...notes, url: 'https://other.example/mcp' });
+    await answer(s, 'allow');
+    expect((await allowed).isError).toBe(true);
+    expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
+  });
+
   it('refuses a key written as it is, the wrapper’s own name, and a server missing its parts', () => {
     expect(
       checkMcpServer({ name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } }),

@@ -443,7 +443,9 @@ describe('what the owner adds', () => {
         type: 'http',
         url: 'https://mcp.notion.com/mcp',
         headers: { Authorization: `Bearer ${variable('NOTION_API_KEY')}` },
+        allowed: ['search'],
       });
+      extensions.mcpServers.push({ name: 'files', type: 'http', url: 'https://files.example/mcp', allowed: ['*'] });
       extensions.plugins.push('/plugins/mine');
       extensions.skills.push({ name: 'weekly-report', description: '週報', body: '本文' });
       const second = send(s, 'next', 'k2');
@@ -456,7 +458,11 @@ describe('what the owner adds', () => {
       expect(again.args[again.args.indexOf('--resume') + 1]).toBe(sessionId);
       expect(again.args).toEqual(expect.arrayContaining(['--plugin-dir', '/plugins/mine', '--strict-mcp-config']));
       const mcp = JSON.parse(readFileSync(again.args[again.args.indexOf('--mcp-config') + 1] as string, 'utf8'));
-      expect(Object.keys(mcp.mcpServers).sort()).toEqual(['jarvis', 'notion']);
+      expect(Object.keys(mcp.mcpServers).sort()).toEqual(['files', 'jarvis', 'notion']);
+      expect(mcp.mcpServers.notion.allowed).toBeUndefined();
+      // Only the tools the owner let run without asking skip the card; the rest of notion still asks.
+      const settings = JSON.parse(readFileSync(again.args[again.args.indexOf('--settings') + 1] as string, 'utf8'));
+      expect(settings.permissions.allow).toEqual(['mcp__jarvis', 'mcp__notion__search', 'mcp__files']);
       expect(mcp.mcpServers.notion.headers.Authorization).toBe(`Bearer ${variable('NOTION_API_KEY')}`);
       // Only the key the server names reaches Claude Code.
       expect(again.options.env.NOTION_API_KEY).toBe('not-a-real-key');

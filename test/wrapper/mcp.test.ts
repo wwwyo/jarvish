@@ -59,6 +59,8 @@ describe('the jarvis MCP server', () => {
       'extensions_list',
       'mcp_server_remove',
       'mcp_server_set',
+      'mcp_tool_allow',
+      'mcp_tool_ask',
       'plugin_add',
       'plugin_remove',
       'show_ui',

@@ -23,6 +23,11 @@ export interface McpServerEntry {
   args?: string[];
   /** stdio: the environment variables handed to the server, by name. */
   env?: string[];
+  /**
+   * The server's tools the owner lets run without a question each time; `*` is every tool. Only set through
+   * `mcp_tool_allow`, on the owner's yes, and dropped when the server itself is changed.
+   */
+  allowed?: string[];
 }
 
 export interface Skill {
@@ -56,6 +61,19 @@ export const RESERVED_SERVER = 'jarvis';
 export const MAX_SERVERS = 30;
 export const MAX_PLUGINS = 30;
 export const MAX_SKILLS = 100;
+/** Every tool of a server, in `allowed`. */
+export const ALL_TOOLS = '*';
+const MAX_ALLOWED = 100;
+
+/** True when the owner lets this tool of the server run without asking. */
+export function runsWithoutAsking(entry: McpServerEntry, tool: string): boolean {
+  return (entry.allowed ?? []).some((allowed) => allowed === ALL_TOOLS || allowed === tool);
+}
+
+/** The allowed tools in words, for the card and the list. */
+function allowedText(allowed: readonly string[]): string {
+  return allowed.includes(ALL_TOOLS) ? 'すべての道具' : allowed.join(', ');
+}
 const MAX_SKILL_BODY = 20_000;
 /** A header with one of these names carries a key, so its value must name a variable instead. */
 const SECRET_HEADER = /auth|token|key|secret|cookie|session|password/i;
@@ -135,6 +153,8 @@ const serverInput = v.object({
   args: v.optional(v.pipe(v.array(oneLine(2000)), v.maxLength(40))),
   env: v.optional(v.pipe(v.array(variableName), v.maxLength(20))),
 });
+const toolName = v.pipe(v.string(), v.trim(), v.regex(/^(?:\*|[A-Za-z0-9_.-]{1,128})$/, 'tool'));
+const toolInput = v.object({ server: serverName, tool: toolName });
 const pluginInput = v.object({ path: v.pipe(oneLine(1000), v.check(isAbsolute, 'absolute')) });
 const skillInput = v.object({
   name: skillName,
@@ -205,7 +225,15 @@ export function serverDetail(entry: McpServerEntry): string {
   if (headers.length > 0) lines.push(`ヘッダー: ${headers.join(', ')}`);
   const variables = variablesOf(entry);
   if (variables.length > 0) lines.push(`渡す環境変数: ${variables.join(', ')}`);
+  if (entry.allowed && entry.allowed.length > 0) lines.push(`確認なしで使う道具: ${allowedText(entry.allowed)}`);
   return lines.join('\n');
+}
+
+/** The same server, apart from which of its tools run without asking. */
+function sameServer(a: McpServerEntry, b: McpServerEntry): boolean {
+  const { allowed: _a, ...restA } = a;
+  const { allowed: _b, ...restB } = b;
+  return JSON.stringify(restA) === JSON.stringify(restB);
 }
 
 /** SKILL.md as Claude Code reads it. */
@@ -310,12 +338,17 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     async (input) => {
       const entry = checkMcpServer(input);
       if (typeof entry === 'string') return failed(entry);
-      const known = store.extensions().mcpServers.some((server) => server.name === entry.name);
+      const before = store.extensions().mcpServers.find((server) => server.name === entry.name);
+      const known = before !== undefined;
       if (!known && store.extensions().mcpServers.length >= MAX_SERVERS) {
         return failed(`MCP サーバーは ${MAX_SERVERS} 個までです。`);
       }
       const verb = known ? '直します' : 'つなぎます';
-      if (!(await confirm(`MCP サーバー「${entry.name}」を${verb}。いいですか？`, serverDetail(entry)))) {
+      // A changed server is a new thing to trust, so the tools that ran without a question ask again.
+      const dropped = before?.allowed?.length
+        ? `\n確認なしで使っていた道具（${allowedText(before.allowed)}）は、また毎回確認するようになります。`
+        : '';
+      if (!(await confirm(`MCP サーバー「${entry.name}」を${verb}。いいですか？`, serverDetail(entry) + dropped))) {
         return failed('持ち主が許可しなかったので、保存していません。');
       }
       // Another server may have been added while the card waited.
@@ -341,6 +374,76 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       return store.removeMcpServer(parsed.output.name)
         ? text(`MCP サーバー「${parsed.output.name}」を外しました。${APPLIED}`)
         : failed(`MCP サーバー「${parsed.output.name}」はありません。`);
+    },
+  );
+
+  server.registerTool(
+    'mcp_tool_allow',
+    {
+      title: '足したサーバーの道具を確認なしにする',
+      description: `持ち主に頼まれたときだけ、足した MCP サーバーの道具を、毎回の確認なしで使えるようにする。保存の前に持ち主へ画面で確認する。tool は道具の名前（mcp__サーバー名__ の後ろの部分）、${ALL_TOOLS} はそのサーバーのすべての道具。サーバーを直すと、この設定は消える。${APPLIED}`,
+      inputSchema: {
+        server: z.string().describe('足した MCP サーバーの名前'),
+        tool: z.string().describe(`道具の名前。${ALL_TOOLS} ならすべての道具`),
+      },
+    },
+    async (input) => {
+      const parsed = v.safeParse(toolInput, input);
+      if (!parsed.success)
+        return failed('server にサーバーの名前、tool に道具の名前（すべてなら *）を渡してください。');
+      const { server: name, tool } = parsed.output;
+      const entry = store.extensions().mcpServers.find((server) => server.name === name);
+      if (!entry) return failed(`MCP サーバー「${name}」はありません。`);
+      if (runsWithoutAsking(entry, tool)) return text(`「${name}」の道具「${tool}」は、もう確認なしで使えます。`);
+      const allowed = tool === ALL_TOOLS ? [ALL_TOOLS] : [...(entry.allowed ?? []), tool];
+      if (allowed.length > MAX_ALLOWED)
+        return failed(`確認なしにできる道具は 1 つのサーバーで ${MAX_ALLOWED} 個までです。`);
+      const what = tool === ALL_TOOLS ? 'すべての道具' : `道具「${tool}」`;
+      const question = `MCP サーバー「${name}」の${what}を、今後は確認なしで使えるようにします。いいですか？`;
+      if (!(await confirm(question, serverDetail({ ...entry, allowed })))) {
+        return failed('持ち主が許可しなかったので、毎回の確認はそのままです。');
+      }
+      // What the owner allowed was this server as shown; if it changed or went while the card waited, keep nothing.
+      const now = store.extensions().mcpServers.find((server) => server.name === name);
+      if (!now || !sameServer(now, entry)) {
+        return failed(`確認を待つ間に MCP サーバー「${name}」が変わったので、保存していません。`);
+      }
+      const merged = tool === ALL_TOOLS ? [ALL_TOOLS] : [...new Set([...(now.allowed ?? []), tool])];
+      store.setMcpServer({ ...now, allowed: merged });
+      return text(`「${name}」の${what}を、確認なしで使えるようにしました。${APPLIED}`);
+    },
+  );
+
+  server.registerTool(
+    'mcp_tool_ask',
+    {
+      title: '足したサーバーの道具を毎回確認に戻す',
+      description: `持ち主に頼まれたら、確認なしにした道具を、また毎回確認するように戻す。tool を渡さなければ、そのサーバーのすべての道具を戻す。${APPLIED}`,
+      inputSchema: {
+        server: z.string().describe('足した MCP サーバーの名前'),
+        tool: z.string().optional().describe(`道具の名前（${ALL_TOOLS} は「すべての道具」の設定）。渡さなければすべて`),
+      },
+    },
+    async (input) => {
+      const parsed = v.safeParse(v.object({ server: serverName, tool: v.optional(toolName) }), input);
+      if (!parsed.success) return failed('server にサーバーの名前を渡してください。');
+      const { server: name, tool } = parsed.output;
+      const entry = store.extensions().mcpServers.find((server) => server.name === name);
+      if (!entry) return failed(`MCP サーバー「${name}」はありません。`);
+      const allowed = entry.allowed ?? [];
+      const kept = tool === undefined ? [] : allowed.filter((allowedTool) => allowedTool !== tool);
+      if (kept.length === allowed.length) {
+        return text(
+          tool === undefined || !allowed.includes(ALL_TOOLS)
+            ? `「${name}」の${tool === undefined ? '道具' : `道具「${tool}」`}は、もう毎回確認します。`
+            : `「${name}」はすべての道具を確認なしにしています。戻すときは tool に ${ALL_TOOLS} を渡すか、tool を省いてください。`,
+        );
+      }
+      const { allowed: _dropped, ...rest } = entry;
+      store.setMcpServer(kept.length > 0 ? { ...rest, allowed: kept } : rest);
+      return text(
+        `「${name}」の${tool === undefined ? 'すべての道具' : `道具「${tool}」`}を、毎回確認するように戻しました。${APPLIED}`,
+      );
     },
   );
 

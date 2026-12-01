@@ -11,7 +11,7 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
 import { permissionQuestion } from '../claude-code/questions.ts';
 import type { AskRequest } from '../events.ts';
-import { type McpServerEntry, passesToServer, type Skill } from '../extensions.ts';
+import { type McpServerEntry, passesToServer, runsWithoutAsking, type Skill } from '../extensions.ts';
 import { toToolResult } from './tools.ts';
 
 /** A server that does not answer within this long is left out, so the first message is not held up. */
@@ -59,7 +59,7 @@ export async function connectAddedServers(
           (async () => {
             await client.connect((options.transport ?? transportFor)(entry, env), connectOptions);
             const listed = await client.listTools(undefined, connectOptions);
-            return { client, tools: listed.tools.map((tool) => asPiTool(entry.name, tool, client, options)) };
+            return { client, tools: listed.tools.map((tool) => asPiTool(entry, tool, client, options)) };
           })(),
           deadline,
         ]);
@@ -95,12 +95,14 @@ export async function connectAddedServers(
 }
 
 function asPiTool(
-  server: string,
+  entry: McpServerEntry,
   tool: { name: string; title?: string; description?: string; inputSchema: unknown },
   client: Client,
   options: AddedServersOptions,
 ): AgentTool {
-  const name = `mcp__${server}__${tool.name}`;
+  const name = `mcp__${entry.name}__${tool.name}`;
+  // Fixed for this connection: changing what runs without asking reconnects the servers.
+  const asks = !runsWithoutAsking(entry, tool.name);
   return {
     name,
     label: tool.title ?? tool.name,
@@ -109,14 +111,20 @@ function asPiTool(
     executionMode: 'sequential',
     execute: async (_toolCallId, params, signal): Promise<AgentToolResult> => {
       const args = (params ?? {}) as Record<string, unknown>;
-      const choice = await options.ask({
-        kind: 'permission',
-        question: permissionQuestion(name, args),
-        options: PERMISSION_OPTIONS,
-        detail: shorten(JSON.stringify(args), 600),
-      });
-      if (choice !== ALLOW) {
-        return { content: [{ type: 'text', text: '持ち主が許可しませんでした。' }], details: undefined, isError: true };
+      if (asks) {
+        const choice = await options.ask({
+          kind: 'permission',
+          question: permissionQuestion(name, args),
+          options: PERMISSION_OPTIONS,
+          detail: shorten(JSON.stringify(args), 600),
+        });
+        if (choice !== ALLOW) {
+          return {
+            content: [{ type: 'text', text: '持ち主が許可しませんでした。' }],
+            details: undefined,
+            isError: true,
+          };
+        }
       }
       const result = await client.callTool({ name: tool.name, arguments: args }, undefined, {
         signal,

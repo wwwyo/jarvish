@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
 import type { NoticeKind } from '../events.ts';
 import {
+  ALL_TOOLS,
   type Extensions,
   fingerprint,
   type McpServerEntry,
@@ -190,7 +191,9 @@ class ClaudeCodeSession implements HarnessSession {
     this.#registry.register(this.#hookToken, this);
     const settingsPath = join(this.#dir, 'settings.json');
     const mcpPath = join(this.#dir, 'mcp.json');
-    writeFileSync(settingsPath, JSON.stringify(claudeSettings(options), null, 2), { mode: 0o600 });
+    writeFileSync(settingsPath, JSON.stringify(claudeSettings(options, extensions.mcpServers), null, 2), {
+      mode: 0o600,
+    });
     writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers), null, 2), {
       mode: 0o600,
     });
@@ -475,7 +478,7 @@ class ClaudeCodeSession implements HarnessSession {
   }
 }
 
-function claudeSettings(options: ClaudeCodeOptions): unknown {
+function claudeSettings(options: ClaudeCodeOptions, added: readonly McpServerEntry[]): unknown {
   const command = `${shellQuote(options.nodeBin ?? process.execPath)} ${shellQuote(HOOK_SCRIPT)}`;
   const askSeconds = Math.ceil(options.askTimeoutMs / 1000);
   const hooks: Record<string, unknown> = {};
@@ -489,9 +492,17 @@ function claudeSettings(options: ClaudeCodeOptions): unknown {
   }
   return {
     hooks,
-    // The wrapper's own tools only draw UI, so they never need a question.
-    permissions: { allow: [`mcp__${JARVIS_MCP}`] },
+    // The wrapper's own tools only draw UI, so they never need a question; nor do the added servers' tools the
+    // owner chose to let run without one. Every other tool of an added server asks.
+    permissions: { allow: [`mcp__${JARVIS_MCP}`, ...added.flatMap(allowRules)] },
   };
+}
+
+/** Claude Code's allow rules for the tools of an added server that run without asking (`mcp__server` is all). */
+export function allowRules(entry: McpServerEntry): string[] {
+  const allowed = entry.allowed ?? [];
+  if (allowed.includes(ALL_TOOLS)) return [`mcp__${entry.name}`];
+  return allowed.map((tool) => `mcp__${entry.name}__${tool}`);
 }
 
 function deny(reason: string): unknown {
