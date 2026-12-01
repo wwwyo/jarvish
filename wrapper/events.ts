@@ -38,7 +38,8 @@ export type JarvisEvent =
    * A question the turn waits on. Answered by POST /conversations/:id/answers/:askId with an option id (a click),
    * or by the person's words sent as a message while it is open (typed or spoken).
    */
-  | ({ type: 'ask'; turnId: string | null; askId: string } & AskRequest)
+  /** `spoken` is the question as the voice reads it, with how to answer. */
+  | ({ type: 'ask'; turnId: string | null; askId: string; spoken: string } & AskRequest)
   /** The person's words did not clearly pick one option; the question stays open. */
   | { type: 'ask-retry'; askId: string; heard: string; message: string }
   /** `choice` is the picked option id, or null when nobody picked. `heard` is the words that picked it. */

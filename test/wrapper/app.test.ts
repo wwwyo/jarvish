@@ -110,7 +110,9 @@ describe('a conversation', () => {
     current = setup(new FakeHarness());
     const res = await post(current, '/conversations/c1/messages', { text: 'こんにちは', key: 'k1' });
     expect(res.status).toBe(202);
-    const { turnId } = (await res.json()) as { turnId: string };
+    const { turnId, seq } = (await res.json()) as { turnId: string; seq: number };
+    // seq is the turn-start event's, so a client follows the turn from there.
+    expect(seq).toBe(1);
     expect(eventsOf(current.store, 'c1')).toEqual([
       { type: 'turn-start', turnId, text: 'こんにちは' },
       { type: 'text-delta', turnId, text: 'echo: こんにちは' },
@@ -238,7 +240,10 @@ describe('a conversation', () => {
       ['k4', '今日の天気はどうなっているか教えてくれる？'],
     ]) {
       const res = await post(current, '/conversations/c1/messages', { text: words, key });
-      expect(await res.json()).toEqual({ retry: askId });
+      expect(await res.json()).toEqual({
+        retry: askId,
+        message: '聞き取れませんでした。「許可」か「やめて」で答えてください。',
+      });
     }
     const events = eventsOf(current.store, 'c1');
     expect(events.filter((e) => e.type === 'ask-retry')).toHaveLength(3);
@@ -262,7 +267,7 @@ describe('a conversation', () => {
     const askId = await askOf(current);
 
     const unsure = await post(current, '/conversations/c1/messages', { text: 'うーん', key: 'k2' });
-    expect(await unsure.json()).toEqual({ retry: askId });
+    expect(await unsure.json()).toEqual({ retry: askId, message: expect.stringContaining('1番「東京」') });
     const sure = await post(current, '/conversations/c1/messages', { text: '関西の方で', key: 'k3' });
     expect(await sure.json()).toEqual({ answered: askId, choice: 'osaka' });
     expect(heard).toEqual(['うーん', '関西の方で']);

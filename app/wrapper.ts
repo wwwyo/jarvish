@@ -25,9 +25,9 @@ export function openLink(url: string): Promise<void> {
 }
 
 export type SendResult =
-  | { turnId: string }
+  | { turnId: string; seq: number }
   | { answered: string; choice: string }
-  | { retry: string }
+  | { retry: string; message: string }
   | { closed: string }
   | { duplicate: true };
 

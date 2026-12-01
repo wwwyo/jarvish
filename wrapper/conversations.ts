@@ -1,7 +1,7 @@
 // Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
 // store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { pickOption, retryMessage } from './answers.ts';
+import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
 import type { AskClosedBy, AskRequest, JarvisEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
@@ -33,9 +33,11 @@ interface OpenAsk {
 
 /** What became of a message: a new turn, an answer to the open question, or words that did not answer it. */
 export type SendResult =
-  | { turnId: string }
+  /** A new turn; its events follow the turn-start event at `seq`. */
+  | { turnId: string; seq: number }
   | { answered: string; choice: string }
-  | { retry: string }
+  /** The words picked no option; `message` says how to answer, as the ask-retry event does. */
+  | { retry: string; message: string }
   /** The question closed some other way (a click, the timeout) while the words were being read. */
   | { closed: string }
   | { duplicate: true };
@@ -90,7 +92,7 @@ export class Conversations {
         if (live.turnId) await this.#stop(conversationId, live);
         const turnId = randomUUID();
         live.turnId = turnId;
-        this.#append(conversationId, { type: 'turn-start', turnId, text });
+        const { seq } = this.#append(conversationId, { type: 'turn-start', turnId, text });
         try {
           await live.session.send(turnId, text);
           taken = true;
@@ -99,7 +101,7 @@ export class Conversations {
         } catch (error) {
           this.#failTurn(conversationId, live, turnId, error);
         }
-        return { turnId };
+        return { turnId, seq };
       } finally {
         // Words the harness never took may be sent again with the same key.
         if (!taken) this.#store.releaseMessage(conversationId, key);
@@ -241,7 +243,7 @@ export class Conversations {
         return true;
       };
       live.asks.set(askId, { turnId, request, settle });
-      this.#append(conversationId, { type: 'ask', turnId, askId, ...request });
+      this.#append(conversationId, { type: 'ask', turnId, askId, spoken: spokenQuestion(request), ...request });
     });
   }
 
@@ -263,8 +265,9 @@ export class Conversations {
     if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
     if (choice === null) {
       if (!live.asks.has(askId)) return { closed: askId };
-      this.#append(conversationId, { type: 'ask-retry', askId, heard: words, message: retryMessage(ask.request) });
-      return { retry: askId };
+      const message = retryMessage(ask.request);
+      this.#append(conversationId, { type: 'ask-retry', askId, heard: words, message });
+      return { retry: askId, message };
     }
     return ask.settle(choice, 'person', words) ? { answered: askId, choice } : { closed: askId };
   }
@@ -295,8 +298,9 @@ export class Conversations {
     for (const ask of [...live.asks.values()]) ask.settle(null, by);
   }
 
-  #append(conversationId: string, event: JarvisEvent): void {
+  #append(conversationId: string, event: JarvisEvent): StoredEvent {
     const stored = this.#store.append(conversationId, event);
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
+    return stored;
   }
 }

@@ -93,10 +93,12 @@ class _TurnLLMService(LLMService):
 
 
 class JarvisLLMService(_TurnLLMService):
-    """Sends each user turn to a running jarvish and speaks Jarvis's answer.
+    """Sends each user turn to Jarvis on this Mac and speaks what Jarvis says.
 
     When the owner barges in, Pipecat cancels the turn in progress; this also
-    aborts Jarvis's answer on the server, so it stops thinking and writing.
+    aborts Jarvis's answer, so it stops thinking and writing. When Jarvis asks
+    something (a permission, a question), the question is spoken and the next
+    words answer it; barging in then does not abort, since that would answer no.
     """
 
     def __init__(self, *, base_url: str, conversation: str, **kwargs):
@@ -158,7 +160,7 @@ class JarvisLLMService(_TurnLLMService):
 
 
 class EchoLLMService(_TurnLLMService):
-    """Repeats what it heard. For checking the microphone, STT, TTS and barge-in without jarvish."""
+    """Repeats what it heard. For checking the microphone, STT, TTS and barge-in without Jarvis."""
 
     async def answer(self, text: str) -> AsyncIterator[str]:
         yield f"「{text}」と聞こえました。"
