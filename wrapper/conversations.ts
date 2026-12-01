@@ -2,7 +2,7 @@
 // store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
-import type { AskClosedBy, AskRequest, JarvisEvent, StoredEvent } from './events.ts';
+import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
@@ -49,7 +49,7 @@ interface Live {
   asks: Map<string, OpenAsk>;
 }
 
-type Listener = (event: StoredEvent) => void;
+type Listener = (event: StoredEvent | LiveEvent) => void;
 
 export class Conversations {
   readonly #store: Store;
@@ -139,6 +139,7 @@ export class Conversations {
     // the seq check drops what the replay already delivered.
     let last = afterSeq;
     const forward: Listener = (event) => {
+      if (!('seq' in event)) return listener(event);
       if (event.seq <= last) return;
       last = event.seq;
       listener(event);
@@ -146,6 +147,23 @@ export class Conversations {
     set.add(forward);
     for (const event of this.#store.events(conversationId, afterSeq)) forward(event);
     return () => set.delete(forward);
+  }
+
+  /** Hands a live event to the clients listening now, without storing it. Returns how many listen. */
+  broadcast(conversationId: string, event: LiveEvent): number {
+    const listeners = [...(this.#listeners.get(conversationId) ?? [])];
+    for (const listener of listeners) listener(event);
+    return listeners.length;
+  }
+
+  /** The title of a visual shown in the conversation and not closed since, or null. */
+  visualTitle(conversationId: string, visualId: string): string | null {
+    let title: string | null = null;
+    for (const event of this.#store.events(conversationId, 0)) {
+      if (event.type === 'visual' && event.visualId === visualId) title = event.title;
+      else if (event.type === 'visual-closed' && event.visualId === visualId) title = null;
+    }
+    return title;
   }
 
   /** The conversation an MCP token belongs to, or null for an unknown token. */

@@ -9,8 +9,9 @@ export type Decision = 'allow' | 'ask' | 'deny';
  * look: list apps, windows and displays, read an app's screen or a page.
  * open: open an app or a URL. arrange: bring a window forward, move, resize, tile it.
  * operate: click, type, press keys, run a page's WebMCP tool. quit: quit an app.
+ * panel: work the components of a visual Jarvis drew on its own panel, which reaches nothing outside its frame.
  */
-export const ACTIONS = ['look', 'open', 'arrange', 'operate', 'quit'] as const;
+export const ACTIONS = ['look', 'open', 'arrange', 'operate', 'quit', 'panel'] as const;
 export type ActionKind = (typeof ACTIONS)[number];
 
 export type Policy = Record<ActionKind, Decision>;
@@ -21,6 +22,7 @@ export const DEFAULT_POLICY: Policy = {
   arrange: 'allow',
   operate: 'ask',
   quit: 'ask',
+  panel: 'allow',
 };
 
 const DECISIONS: readonly string[] = ['allow', 'ask', 'deny'];

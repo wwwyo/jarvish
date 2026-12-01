@@ -9,8 +9,9 @@ import { streamSSE } from 'hono/streaming';
 import * as v from 'valibot';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
-import type { StoredEvent } from './events.ts';
+import type { LiveEvent, StoredEvent } from './events.ts';
 import { handleMcp } from './mcp.ts';
+import { VisualBridge } from './visuals.ts';
 
 /** Answers a harness hook. Null when the token belongs to no running session. */
 export type HookHandler = (token: string, payload: unknown) => Promise<{ output: unknown } | null>;
@@ -31,11 +32,21 @@ const messageBody = v.object({
   key: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
 });
 const answerBody = v.object({ choice: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) });
+/** What the frame's agent answered, passed on by the app; the frame is the visual's own code, so it is data. */
+const visualAnswerBody = v.union([
+  v.object({ result: v.unknown() }),
+  v.object({ error: v.pipe(v.string(), v.maxLength(2_000)) }),
+]);
+const visualChangesBody = v.object({ changes: v.pipe(v.array(v.unknown()), v.maxLength(50)) });
+const VISUAL_ID = /^v-[0-9a-f]{8}$/;
+/** A frame's answer is cut to this size before it reaches Jarvis anyway. */
+const MAX_VISUAL_BODY = 256_000;
 
 export function createApp(options: AppOptions): Hono {
   const { conversations, clientToken, port } = options;
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const origins = new Set(options.allowedOrigins);
+  const visuals = new VisualBridge(conversations);
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -49,7 +60,7 @@ export function createApp(options: AppOptions): Hono {
   app.get('/health', (c) => c.json({ ok: true }));
 
   // Harnesses: their own tokens, checked by the handlers.
-  app.post('/mcp', (c) => handleMcp(c.req.raw, conversations, options.control));
+  app.post('/mcp', (c) => handleMcp(c.req.raw, { conversations, visuals, control: options.control }));
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
   app.post('/hooks', async (c) => {
     const token = bearerOf(c.req.header('authorization'));
@@ -91,7 +102,7 @@ export function createApp(options: AppOptions): Hono {
     const after = Number(c.req.query('after') ?? c.req.header('last-event-id') ?? 0);
     const from = Number.isSafeInteger(after) && after > 0 ? after : 0;
     return streamSSE(c, async (stream) => {
-      const queue: StoredEvent[] = [];
+      const queue: (StoredEvent | LiveEvent)[] = [];
       let wake: (() => void) | null = null;
       const stop = conversations.follow(c.req.param('id'), from, (event) => {
         queue.push(event);
@@ -105,6 +116,11 @@ export function createApp(options: AppOptions): Hono {
         while (!stream.aborted) {
           const event = queue.shift();
           if (event) {
+            // A live event has no seq: it is never replayed, so it carries no id to resume from.
+            if (!('seq' in event)) {
+              await stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
+              continue;
+            }
             const { seq, ...rest } = event;
             await stream.writeSSE({ id: String(seq), event: event.type, data: JSON.stringify(rest) });
             continue;
@@ -132,12 +148,45 @@ export function createApp(options: AppOptions): Hono {
     return taken ? c.body(null, 204) : c.text('no such open question', 404);
   });
 
+  app.post('/conversations/:id/visual-calls/:callId', async (c) => {
+    const body = await boundedJson(c.req.raw, MAX_VISUAL_BODY);
+    const parsed = v.safeParse(visualAnswerBody, body);
+    if (!parsed.success) return c.text('bad answer', 400);
+    const answer =
+      'error' in parsed.output
+        ? { ok: false as const, message: `図の中で失敗しました: ${parsed.output.error}` }
+        : { ok: true as const, result: parsed.output.result };
+    const taken = visuals.answer(c.req.param('id'), c.req.param('callId'), answer);
+    return taken ? c.body(null, 204) : c.text('no such call', 404);
+  });
+
+  app.post('/conversations/:id/visuals/:visualId/changes', async (c) => {
+    const visualId = c.req.param('visualId');
+    if (!VISUAL_ID.test(visualId)) return c.text('bad visual id', 400);
+    const parsed = v.safeParse(visualChangesBody, await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+    if (!parsed.success) return c.text('bad changes', 400);
+    if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
+    visuals.record(c.req.param('id'), visualId, parsed.output.changes);
+    return c.body(null, 204);
+  });
+
   app.post('/conversations/:id/abort', async (c) => {
     await conversations.abort(c.req.param('id'));
     return c.body(null, 204);
   });
 
   return app;
+}
+
+/** The body as JSON, or null when it is not JSON or longer than `max` bytes. */
+async function boundedJson(request: Request, max: number): Promise<unknown> {
+  const body = await request.arrayBuffer().catch(() => null);
+  if (!body || body.byteLength > max) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(body)) as unknown;
+  } catch {
+    return null;
+  }
 }
 
 function bearerOf(header: string | undefined): string | null {
