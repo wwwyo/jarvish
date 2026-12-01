@@ -30,6 +30,10 @@ class JarvisError(Exception):
 class JarvisAnswerFailed(JarvisError):
     """Jarvis was reached, but its answer ended as failed or aborted."""
 
+    def __init__(self, outcome: str | None, error: Any):
+        super().__init__(f"Jarvis's answer ended as {outcome}: {error}")
+        self.outcome = outcome
+
 
 def text_deltas(chunks: list[dict[str, Any]], submission_id: str, mine: set[str]) -> tuple[list[str], bool]:
     """Pick this submission's answer text out of a batch of update chunks.
@@ -67,7 +71,7 @@ def text_deltas(chunks: list[dict[str, Any]], submission_id: str, mine: set[str]
 
 def _raise_unless_completed(outcome: str | None, error: Any) -> None:
     if outcome != "completed":
-        raise JarvisAnswerFailed(f"Jarvis's answer ended as {outcome}: {error}")
+        raise JarvisAnswerFailed(outcome, error)
 
 
 async def sse_events(response: aiohttp.ClientResponse) -> AsyncIterator[tuple[str, str]]:

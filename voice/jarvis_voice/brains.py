@@ -103,30 +103,49 @@ class JarvisLLMService(_TurnLLMService):
         super().__init__(**kwargs)
         self._jarvis = JarvisClient(base_url, conversation)
         self._aborts: set[asyncio.Task] = set()
+        # An abort Jarvis did not confirm may still land, and Jarvis's abort stops
+        # whatever runs in the conversation, so it could stop the next answer.
+        self._abort_unconfirmed = False
 
     async def _finish_aborts(self) -> None:
         if self._aborts:
             await asyncio.gather(*self._aborts, return_exceptions=True)
 
+    async def _abort(self) -> None:
+        if not await self._jarvis.abort():
+            self._abort_unconfirmed = True
+
     async def answer(self, text: str) -> AsyncIterator[str]:
         # An abort still on its way would stop this new answer instead of the old one.
         await self._finish_aborts()
+        stray_abort_possible, self._abort_unconfirmed = self._abort_unconfirmed, False
         logger.info(f"To Jarvis: {text!r}")
-        try:
-            async with aclosing(self._jarvis.ask(text)) as deltas:
-                async for delta in deltas:
-                    yield delta
-        except JarvisAnswerFailed as e:
-            logger.error(str(e))
-            yield ANSWER_FAILED
-        except JarvisError as e:
-            logger.error(str(e))
-            yield UNREACHABLE
+        for attempt in (1, 2):
+            spoke = False
+            try:
+                async with aclosing(self._jarvis.ask(text)) as deltas:
+                    async for delta in deltas:
+                        spoke = True
+                        yield delta
+                return
+            except JarvisAnswerFailed as e:
+                # A late abort lands once, so asking again is safe. Only before any of
+                # the answer was spoken, so nothing is said twice.
+                if e.outcome == "aborted" and stray_abort_possible and not spoke and attempt == 1:
+                    logger.warning("An unconfirmed abort stopped this answer; asking again")
+                    continue
+                logger.error(str(e))
+                yield ANSWER_FAILED
+                return
+            except JarvisError as e:
+                logger.error(str(e))
+                yield UNREACHABLE
+                return
 
     def interrupted(self) -> None:
         logger.info("Interrupted; aborting Jarvis's answer")
         # The turn's task is being cancelled, so the abort runs as its own task.
-        task = asyncio.create_task(self._jarvis.abort())
+        task = asyncio.create_task(self._abort())
         self._aborts.add(task)
         task.add_done_callback(self._aborts.discard)
 
