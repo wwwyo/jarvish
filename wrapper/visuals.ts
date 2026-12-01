@@ -68,18 +68,44 @@ export class VisualBridge {
     this.#changes.set(key, kept.slice(-MAX_CHANGES));
   }
 
-  /** The changes since the last read, which are then forgotten. */
-  take(conversationId: string, visualId: string): unknown[] {
+  /**
+   * The oldest changes since the last read that fit in `maxChars` of JSON, which are then forgotten. Those that do
+   * not fit stay for the next read, so a reply cut for length never loses a change Jarvis was not shown. A single
+   * change too large to fit at all is handed over as a note, so it cannot block the ones behind it.
+   */
+  take(conversationId: string, visualId: string, maxChars = Number.POSITIVE_INFINITY): TakenChanges {
     const key = keyOf(conversationId, visualId);
-    const changes = this.#changes.get(key) ?? [];
-    this.#changes.delete(key);
-    return changes;
+    const kept = this.#changes.get(key) ?? [];
+    const changes: unknown[] = [];
+    let used = 2;
+    for (const change of kept) {
+      const size = JSON.stringify(change ?? null).length + 1;
+      if (used + size <= maxChars) {
+        changes.push(change);
+        used += size;
+      } else if (changes.length === 0) {
+        changes.push(TOO_LARGE);
+        used += JSON.stringify(TOO_LARGE).length + 1;
+      } else break;
+    }
+    const left = kept.slice(changes.length);
+    if (left.length > 0) this.#changes.set(key, left);
+    else this.#changes.delete(key);
+    return { changes, left: left.length };
   }
 
   forget(conversationId: string, visualId: string): void {
     this.#changes.delete(keyOf(conversationId, visualId));
   }
 }
+
+export interface TakenChanges {
+  changes: unknown[];
+  /** How many changes stay for the next read. */
+  left: number;
+}
+
+const TOO_LARGE = { note: '大きすぎる変更を省きました' };
 
 function keyOf(conversationId: string, visualId: string): string {
   return `${conversationId}\u0000${visualId}`;
