@@ -15,7 +15,7 @@ What it does today:
 - **Settings over MCP 🔧**: the model, how hard it thinks, and extra instructions can be read and changed with MCP tools. Jarvis uses the same tools to change its own settings.
 - **Only the owner gets in 🔒**: `jarvish.wwwyo.dev` is meant to sit behind Cloudflare Access, and the Worker verifies the Access JWT as well.
 
-Not yet: voice, memory (only the plug-in point exists), connections to outside MCP servers, a production deploy.
+Not yet: memory (only the plug-in point exists), connections to outside MCP servers, a production deploy. Voice is a prototype that runs on a Mac ([Voice](#voice-prototype)).
 
 > The chat UI and Jarvis's built-in instructions are written in Japanese, the owner's language. Jarvis answers in whatever language you write in.
 
@@ -54,6 +54,42 @@ Browser (web/) ──/agents/jarvis/<conversation>──▶ Worker (src/app.ts) 
 - **Memory plug-in point**: replace `memory` in [src/memory/use-memory.ts](src/memory/use-memory.ts) with an implementation of `MemoryPort` from [src/memory/port.ts](src/memory/port.ts). Text returned by `recall()` reaches Jarvis as instructions, and a `connection` adds that MCP server's tools.
 - **Workspace (Cloudflare Computer)**: each conversation has its own `/workspace`, used through Flue's standard `bash`, `grep`, `glob`, `read`, `write` and `edit` tools. Files stay in the conversation's Durable Object SQLite (up to about 10 GB). The shell is the just-bash (JavaScript) of [`@cloudflare/computer`](https://github.com/cloudflare/computer), running in a Dynamic Worker created by Worker Loader: no native commands, npm or outbound network. The wiring is [src/sandboxes/cloudflare-computer.ts](src/sandboxes/cloudflare-computer.ts) (Flue's blueprint `sandbox/cloudflare-computer@1` as is), `WorkspaceServiceProxy` in [src/cloudflare.ts](src/cloudflare.ts), and `useSandbox` plus the `cloudflare` re-export in [src/agents/jarvis.ts](src/agents/jarvis.ts). `@cloudflare/computer` is a Cloudflare early preview; a Linux container (Cloudflare Sandbox) is not used yet.
 - **UI pieces**: Jarvis shows pieces with the `show_ui` tool, and the page ([web/Blocks.tsx](web/Blocks.tsx)) draws them with [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`). Their shape is defined in [src/ui/blocks.ts](src/ui/blocks.ts).
+
+## Voice (prototype)
+
+[voice/](voice) lets you talk to Jarvis on a Mac. It is a small Python app on [Pipecat](https://github.com/pipecat-ai/pipecat) that sits in front of the running jarvish: what you say is transcribed on the Mac, sent to the same `/agents/jarvis/<conversation>` route the chat UI uses, and Jarvis's answer is read aloud. It needs no API key of its own.
+
+```
+Browser tab (mic, speakers, echo cancelling) ──WebRTC──▶ voice/bot.py
+  Silero VAD + Smart Turn v3 ─▶ MLX Whisper (Japanese) ─▶ quiet gate ─▶ Jarvis (HTTP to pnpm dev) ─▶ macOS say
+```
+
+- **Always listening** while the tab is connected. Speak whenever you like; Smart Turn decides when you have finished.
+- **Barge in**: speaking while Jarvis talks stops its voice, and the answer it was still writing is aborted.
+- **Quiet mode**: say 「黙って」 (or 「静かに」「ストップ」). Jarvis stops and stays quiet, and what you say meanwhile is not sent. Call it by name (「ジャービス、…」) to bring it back; that sentence is answered. The words are fixed lists in [voice/jarvis_voice/quiet.py](voice/jarvis_voice/quiet.py).
+- **Read along**: the voice uses the conversation `voice`, so http://localhost:5173/?c=voice shows it, UI pieces included.
+
+Why these parts: MLX Whisper (large-v3-turbo) and macOS's `say` run on the Mac, are free, and handle Japanese; Pipecat's other local voices (Kokoro, Piper) are weak at Japanese. The browser tab is used instead of local audio because it cancels the echo of Jarvis's own voice, which would otherwise interrupt it.
+
+To run it on an Apple Silicon Mac:
+
+1. Start jarvish (`pnpm dev`, see [Getting started](#getting-started-local)).
+2. Optional, for a better Japanese voice: System Settings > Accessibility > Spoken Content > System voice > Manage Voices, and add one such as Kyoko (Enhanced). `say -v '?'` lists the installed voices.
+3. In another terminal:
+
+   ```bash
+   cd voice
+   mise install                 # uv (or install uv any other way)
+   cp .env.example .env         # voice, conversation and model; no keys
+   uv sync
+   uv run bot.py
+   ```
+
+4. Open http://localhost:7860/client, allow the microphone and connect. The first run downloads the Whisper model (about 1.6 GB), so the first answer is slow.
+
+`VOICE_BRAIN=echo` in `.env` repeats what it heard instead of asking Jarvis, to check the microphone, transcription and speech without jarvish. Jarvis's default model thinks before it answers, so spoken replies come after a pause; a faster model or a lower thinking level can be set with `update_settings`. If Jarvis keeps interrupting itself, use headphones.
+
+`uv run pytest` and `uv run ruff check .` check it; CI runs them on Linux. The audio path itself (microphone, MLX Whisper, `say`) runs only on a Mac and is not tested in CI.
 
 ## Secrets
 

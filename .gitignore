@@ -12,6 +12,7 @@ worker-configuration.d.ts
 !.dev.vars.example
 .env
 .env.*
+!.env.example
 
 # machine 固有・非公開
 *.local.*
