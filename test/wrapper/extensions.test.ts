@@ -1,0 +1,222 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkMcpServer, ownersSkill, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
+import { fillVariables } from '../../wrapper/pi/added.ts';
+import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+
+/** A ${NAME} reference, written out. */
+const variable = (name: string) => `\${${name}}`;
+
+let current: Setup | null = null;
+afterEach(async () => {
+  await current?.cleanup();
+  current = null;
+});
+
+async function started() {
+  const harness = new FakeHarness();
+  harness.onSend = () => {}; // keep the turn open while the tools are called
+  current = setup(harness);
+  await current.app.request('/conversations/c1/messages', {
+    method: 'POST',
+    headers: clientHeaders(),
+    body: JSON.stringify({ text: 'hi', key: 'k1' }),
+  });
+  const context = harness.contexts[0];
+  if (!context) throw new Error('no harness session');
+  const s = current;
+  const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
+    requestInit: { headers: { authorization: `Bearer ${context.mcp.token}` } },
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      request.headers.set('host', HOST);
+      return await s.app.fetch(request);
+    },
+  });
+  const client = new Client({ name: 'test', version: '0' });
+  await client.connect(transport);
+  return { s, client };
+}
+
+function textOf(result: unknown): string {
+  const content = (result as { content?: { type: string; text?: string }[] }).content ?? [];
+  return content.map((part) => part.text ?? '').join('');
+}
+
+/** Answers the newest open question on the card. */
+async function answer(s: Setup, choice: string, nth = 1) {
+  const asks = await waitFor(() => {
+    const found = s.store.events('c1', 0).filter((event) => event.type === 'ask');
+    return found.length >= nth ? found : null;
+  });
+  const ask = asks[nth - 1];
+  if (ask?.type !== 'ask') throw new Error('no ask');
+  await s.app.request(`/conversations/c1/answers/${ask.askId}`, {
+    method: 'POST',
+    headers: clientHeaders(),
+    body: JSON.stringify({ choice }),
+  });
+  return ask;
+}
+
+describe('what the owner adds to Jarvis', () => {
+  it('keeps an MCP server only once the owner allows it on the card', async () => {
+    const { s, client } = await started();
+    const notion = {
+      name: 'notion',
+      type: 'http',
+      url: 'https://mcp.notion.com/mcp',
+      headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}` },
+    };
+    const allowed = client.callTool({ name: 'mcp_server_set', arguments: notion });
+    const ask = await answer(s, 'allow');
+    expect(ask).toMatchObject({ kind: 'permission', question: 'MCP サーバー「notion」をつなぎます。いいですか？' });
+    expect(ask.type === 'ask' && ask.detail).toContain('https://mcp.notion.com/mcp');
+    expect(ask.type === 'ask' && ask.detail).toContain('NOTION_TOKEN');
+    expect((await allowed).isError).toBeFalsy();
+    expect(s.store.extensions().mcpServers).toEqual([
+      { name: 'notion', type: 'http', url: 'https://mcp.notion.com/mcp', headers: notion.headers },
+    ]);
+
+    const denied = client.callTool({
+      name: 'mcp_server_set',
+      arguments: { name: 'files', type: 'stdio', command: 'npx', args: ['some-server'] },
+    });
+    await answer(s, 'deny', 2);
+    expect((await denied).isError).toBe(true);
+    expect(s.store.extensions().mcpServers.map((entry) => entry.name)).toEqual(['notion']);
+
+    expect(textOf(await client.callTool({ name: 'extensions_list', arguments: {} }))).toContain('notion（http）');
+    expect(textOf(await client.callTool({ name: 'mcp_server_remove', arguments: { name: 'notion' } }))).toContain(
+      '外しました',
+    );
+    expect(s.store.extensions().mcpServers).toEqual([]);
+  });
+
+  it('refuses a key written as it is, the wrapper’s own name, and a server missing its parts', () => {
+    expect(
+      checkMcpServer({ name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } }),
+    ).toMatch(/環境変数名/);
+    expect(checkMcpServer({ name: 'jarvis', type: 'http', url: 'https://x.dev/mcp' })).toMatch(/Jarvis 自身/);
+    expect(checkMcpServer({ name: 'x', type: 'stdio' })).toMatch(/command/);
+    expect(checkMcpServer({ name: 'x', type: 'http' })).toMatch(/url/);
+    expect(checkMcpServer({ name: 'x', type: 'http', url: 'file:///etc/passwd' })).toMatch(/http/);
+    expect(checkMcpServer({ name: 'bad name', type: 'http', url: 'https://x.dev' })).toMatch(/name/);
+  });
+
+  it('refuses a key written out in a url, an argument or around a variable, and Jarvis’s own variables', () => {
+    const http = (extra: Record<string, unknown>) => ({ name: 'x', type: 'http', url: 'https://x.dev/mcp', ...extra });
+    const stdio = (args: string[], env: string[] = []) => ({ name: 'x', type: 'stdio', command: 'run', args, env });
+    expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${variable('X')}` } }))).toMatch(
+      /環境変数名/,
+    );
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }))).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api%5Fkey=abc' }))).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_%6B%65%79%ZZ=abc' }))).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://me:secret@x.dev/mcp' }))).toMatch(/ユーザー名やパスワード/);
+    expect(checkMcpServer(stdio(['--token=abc']))).toMatch(/--token/);
+    expect(checkMcpServer(stdio(['--api-key', 'abc']))).toMatch(/--api-key/);
+    expect(checkMcpServer(stdio(['--api-key', variable('JARVIS_CLIENT_TOKEN')]))).toMatch(/JARVIS_CLIENT_TOKEN/);
+    expect(checkMcpServer(stdio([], ['ANTHROPIC_API_KEY']))).toMatch(/ANTHROPIC_API_KEY/);
+
+    expect(checkMcpServer(http({ url: `https://x.dev/mcp?api_key=${variable('X_KEY')}` }))).toMatchObject({
+      name: 'x',
+    });
+    expect(checkMcpServer(stdio(['--no-auth', '--port', '3000', '--token', variable('T')]))).toMatchObject({
+      name: 'x',
+    });
+  });
+
+  it('fills a variable for Pi only when it may reach a server', () => {
+    const env = { SERVICE_API_KEY: 'k', JARVIS_CLIENT_TOKEN: 'j', ANTHROPIC_API_KEY: 'a' };
+    expect(fillVariables(`Bearer ${variable('SERVICE_API_KEY')}`, env)).toBe('Bearer k');
+    expect(fillVariables(`${variable('JARVIS_CLIENT_TOKEN')}${variable('ANTHROPIC_API_KEY')}`, env)).toBe('');
+  });
+
+  it('names the variables a server reads', () => {
+    expect(
+      variablesOf({
+        name: 'x',
+        type: 'stdio',
+        command: 'run',
+        args: ['--key', variable('SERVICE_API_KEY')],
+        env: ['HOME_DIR'],
+      }).sort(),
+    ).toEqual(['HOME_DIR', 'SERVICE_API_KEY']);
+  });
+
+  it('keeps a skill and a plugin once the owner allows them', async () => {
+    const { s, client } = await started();
+    const long = `${'あ'.repeat(1000)}\n最後の行`;
+    const longSkill = client.callTool({
+      name: 'skill_set',
+      arguments: { name: 'long', description: '長い', body: long },
+    });
+    // The card shows the whole body, so nothing past what the owner saw is kept.
+    const longAsk = await answer(s, 'deny');
+    expect(longAsk.type === 'ask' && longAsk.detail).toContain('最後の行');
+    expect((await longSkill).isError).toBe(true);
+
+    const skill = client.callTool({
+      name: 'skill_set',
+      arguments: { name: 'weekly-report', description: '週報を書くとき', body: '1. 今週の予定を読む\n2. まとめる' },
+    });
+    const ask = await answer(s, 'allow', 2);
+    expect(ask.type === 'ask' && ask.detail).toContain('今週の予定を読む');
+    expect((await skill).isError).toBeFalsy();
+    expect(s.store.extensions().skills).toEqual([
+      { name: 'weekly-report', description: '週報を書くとき', body: '1. 今週の予定を読む\n2. まとめる' },
+    ]);
+
+    const missing = await client.callTool({ name: 'plugin_add', arguments: { path: '/nowhere/plugin' } });
+    expect(missing.isError).toBe(true);
+    const relative = await client.callTool({ name: 'plugin_add', arguments: { path: 'plugin' } });
+    expect(relative.isError).toBe(true);
+
+    const folder = join(s.dir, 'my-plugin');
+    mkdirSync(join(folder, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(folder, '.claude-plugin', 'plugin.json'), '{"name":"my-plugin"}');
+    const plugin = client.callTool({ name: 'plugin_add', arguments: { path: folder } });
+    await answer(s, 'allow', 3);
+    expect((await plugin).isError).toBeFalsy();
+    expect(s.store.extensions().plugins).toEqual([folder]);
+
+    expect(textOf(await client.callTool({ name: 'skill_remove', arguments: { name: 'weekly-report' } }))).toContain(
+      '消しました',
+    );
+    expect(textOf(await client.callTool({ name: 'plugin_remove', arguments: { path: folder } }))).toContain(
+      '外しました',
+    );
+    expect(s.store.extensions()).toEqual({ mcpServers: [], plugins: [], skills: [] });
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'ask')).toHaveLength(3);
+  });
+
+  it('writes the skills into Claude Code’s folder and removes only its own', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'jarvis-skills-'));
+    try {
+      // The owner's own skill of the same name is left as it is.
+      mkdirSync(join(folder, 'mine'));
+      writeFileSync(join(folder, 'mine', 'SKILL.md'), 'own');
+      syncSkills(folder, [
+        { name: 'weekly-report', description: '週報を書くとき', body: '本文' },
+        { name: 'mine', description: 'x', body: 'y' },
+      ]);
+      const written = readFileSync(join(folder, 'weekly-report', 'SKILL.md'), 'utf8');
+      expect(written).toBe('---\nname: weekly-report\ndescription: "週報を書くとき"\n---\n\n本文\n');
+      expect(readFileSync(join(folder, 'mine', 'SKILL.md'), 'utf8')).toBe('own');
+      expect(ownersSkill(folder, 'mine')).toBe(true);
+      expect(ownersSkill(folder, 'weekly-report')).toBe(false);
+      expect(ownersSkill(folder, 'none')).toBe(false);
+
+      syncSkills(folder, []);
+      expect(existsSync(join(folder, 'weekly-report'))).toBe(false);
+      expect(existsSync(join(folder, 'mine', 'SKILL.md'))).toBe(true);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});

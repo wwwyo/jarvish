@@ -6,7 +6,9 @@ import { randomUUID } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@earendil-works/pi-agent-core';
 import type { Api, Model, Models } from '@earendil-works/pi-ai';
 import type { NoticeKind } from '../events.ts';
+import { type Extensions, fingerprint } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession } from '../harness.ts';
+import { type AddedServers, connectAddedServers, readSkillTool, skillsInstructions } from './added.ts';
 import { connectMcpTools, type McpTools } from './tools.ts';
 
 /** Where a conversation's messages are kept between runs (the wrapper's Store). */
@@ -28,6 +30,13 @@ export interface PiOptions {
   fetch?: typeof fetch;
   /** How long a stop waits for the agent to settle. */
   stopTimeoutMs?: number;
+  /**
+   * The MCP servers and skills the owner added (extensions.ts; plugins are Claude Code's own). When they change,
+   * the next message builds the agent again on the same kept talk.
+   */
+  extensions?: { extensions(): Extensions };
+  /** Connects the added servers (tests stand in for it). */
+  connectAdded?: typeof connectAddedServers;
 }
 
 /** Pi's own way to ask the owner to pick, like Claude Code's AskUserQuestion. */
@@ -53,6 +62,9 @@ class PiSession implements HarnessSession {
   readonly #context: HarnessContext;
   #agent: Agent | null = null;
   #tools: McpTools | null = null;
+  #added: AddedServers | null = null;
+  /** What the owner had added when the agent was built. */
+  #extensionsSeen = '';
   #turnId: string | null = null;
   /** True once the turn has said something, so the next answer after a tool starts on a new paragraph. */
   #saidSomething = false;
@@ -66,6 +78,7 @@ class PiSession implements HarnessSession {
   }
 
   async send(turnId: string, text: string): Promise<void> {
+    if (this.#agent && this.#extensionsChanged()) await this.#rebuild();
     const agent = await this.#ensureAgent();
     this.#turnId = turnId;
     this.#saidSomething = false;
@@ -101,6 +114,27 @@ class PiSession implements HarnessSession {
     }
     await this.#tools?.close().catch(() => undefined);
     this.#tools = null;
+    await this.#added?.close().catch(() => undefined);
+    this.#added = null;
+  }
+
+  #extensionsChanged(): boolean {
+    const extensions = this.#options.extensions?.extensions();
+    return extensions !== undefined && fingerprint(extensions) !== this.#extensionsSeen;
+  }
+
+  /** Builds the agent again, on the talk kept so far, so what the owner added is picked up. */
+  async #rebuild(): Promise<void> {
+    // A stopped turn may still be finishing a call on the added servers; they are closed only once it is idle.
+    const agent = this.#agent;
+    if (agent && !(await within(agent.waitForIdle(), this.#options.stopTimeoutMs ?? 10_000))) {
+      this.#notice('failed', 'まだ前の作業を止めているところです。少し待ってから、もう一度話しかけてください。');
+      throw new Error('Pi is still stopping the last turn');
+    }
+    this.#save();
+    this.#agent = null;
+    await this.#added?.close().catch(() => undefined);
+    this.#added = null;
   }
 
   async #ensureAgent(): Promise<Agent> {
@@ -120,12 +154,28 @@ class PiSession implements HarnessSession {
         throw error;
       }
     }
+    const extensions = options.extensions?.extensions() ?? { mcpServers: [], plugins: [], skills: [] };
+    this.#extensionsSeen = fingerprint(extensions);
+    const added = await (options.connectAdded ?? connectAddedServers)(extensions.mcpServers, {
+      timeoutMs: options.askTimeoutMs + 60_000,
+      ask: (request) => this.#context.ask(request),
+    });
+    // Closed while connecting: nothing would close these later (a stdio server is a process of its own).
+    if (this.#closed) {
+      await added.close().catch(() => undefined);
+      throw new Error('Pi session closed');
+    }
+    this.#added = added;
+    if (this.#added.failed.length > 0) {
+      this.#notice('failed', `MCP サーバー ${this.#added.failed.join('、')} につながりませんでした。`);
+    }
+    const skills = extensions.skills.length > 0 ? [readSkillTool(extensions.skills)] : [];
     const agent = new Agent({
       initialState: {
-        systemPrompt: options.instructions,
+        systemPrompt: options.instructions + skillsInstructions(extensions.skills),
         model: options.model,
         ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
-        tools: [...this.#tools.tools, this.#askOwnerTool()],
+        tools: [...this.#tools.tools, ...this.#added.tools, ...skills, this.#askOwnerTool()],
         messages: restored(options.transcripts.loadTranscript(this.resumeId)),
       },
       streamFn: options.models.streamSimple.bind(options.models),

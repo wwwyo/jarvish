@@ -1,6 +1,6 @@
 // The wrapper's own MCP server, given to every harness: tools that tell the clients what to draw (show_ui),
 // the visuals on the panel (visual-tools.ts), the words speech recognition should hear right (vocabulary.ts),
-// and, when the wrapper runs them, the tools for the owner's Mac
+// the MCP servers, plugins and skills the owner adds (extensions.ts), and, when the wrapper runs them, the tools for the owner's Mac
 // (control/tools.ts). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -12,6 +12,7 @@ import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
+import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import { registerVisualTools } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
@@ -25,6 +26,8 @@ export interface McpDeps {
   conversations: Conversations;
   visuals: VisualBridge;
   vocabulary: VocabularyStore;
+  extensions: ExtensionsStore;
+  skillsFolder?: string;
   control?: ControlSetup;
 }
 
@@ -46,7 +49,10 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
   return transport.handleRequest(request);
 }
 
-function buildServer({ conversations, visuals, vocabulary, control }: McpDeps, conversationId: string): McpServer {
+function buildServer(
+  { conversations, visuals, vocabulary, extensions, skillsFolder, control }: McpDeps,
+  conversationId: string,
+): McpServer {
   const server = new McpServer({ name: 'jarvis', version: '0.2.0' });
 
   server.registerTool(
@@ -77,6 +83,11 @@ function buildServer({ conversations, visuals, vocabulary, control }: McpDeps, c
   });
 
   registerVocabularyTools(server, vocabulary);
+  registerExtensionTools(server, {
+    store: extensions,
+    ask: (request) => conversations.askFromTool(conversationId, request),
+    skillsFolder,
+  });
 
   if (control) {
     registerControlTools(server, {

@@ -36,6 +36,7 @@ const claudeCode =
         askTimeoutMs: config.askTimeoutMs,
         permissionMode: config.claudePermissionMode,
         codeMode: config.claudeCodeMode,
+        extensions: store,
       })
     : null;
 const harness: Harness = claudeCode ?? (await startPi());
@@ -65,6 +66,7 @@ async function startPi(): Promise<Harness> {
     instructions: BASE_INSTRUCTIONS,
     transcripts: store,
     askTimeoutMs: config.askTimeoutMs,
+    extensions: store,
   });
 }
 const conversations = new Conversations({
@@ -131,6 +133,9 @@ const app = createApp({
   clientToken,
   port: config.port,
   vocabulary: store,
+  extensions: store,
+  // Pi reads skills from the store, so only Claude Code's folder can hold the owner's own.
+  skillsFolder: claudeCode ? join(config.claudeConfigDir, 'skills') : undefined,
   allowedOrigins: config.allowedOrigins,
   hooks: claudeCode?.handleHook,
   control,

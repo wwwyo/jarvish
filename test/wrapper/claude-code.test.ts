@@ -6,7 +6,11 @@ import { ClaudeCodeHarness, HOOK_SCRIPT } from '../../wrapper/claude-code/harnes
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
 import { CODE_MODE_QUESTION, permissionQuestion } from '../../wrapper/claude-code/questions.ts';
 import { codeModeOptIn } from '../../wrapper/claude-code/screen.ts';
+import type { Extensions } from '../../wrapper/extensions.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
+
+/** A ${NAME} reference, written out. */
+const variable = (name: string) => `\${${name}}`;
 
 /** Stands in for the terminal running `claude`. */
 class FakePty implements Pty {
@@ -46,7 +50,9 @@ afterEach(async () => {
   current = null;
 });
 
-function start(options: { askTimeoutMs?: number; readyTimeoutMs?: number; codeMode?: boolean } = {}) {
+function start(
+  options: { askTimeoutMs?: number; readyTimeoutMs?: number; codeMode?: boolean; extensions?: Extensions } = {},
+) {
   const ptys: FakePty[] = [];
   let harness!: ClaudeCodeHarness;
   const base = setup(
@@ -67,6 +73,9 @@ function start(options: { askTimeoutMs?: number; readyTimeoutMs?: number; codeMo
     readyTimeoutMs: options.readyTimeoutMs ?? 2_000,
     acceptTimeoutMs: 500,
     codeMode: options.codeMode,
+    ...(options.extensions
+      ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
+      : {}),
     nodeBin: '/usr/bin/node',
     spawn: (_file, args, ptyOptions) => {
       const pty = new FakePty(args, ptyOptions);
@@ -415,6 +424,55 @@ describe('Claude Code in a hidden terminal', () => {
   });
 });
 
+describe('what the owner adds', () => {
+  it('gives Claude Code the added servers, plugins and skills, and restarts it on the same session when they change', async () => {
+    vi.stubEnv('NOTION_API_KEY', 'not-a-real-key');
+    vi.stubEnv('OTHER_API_KEY', 'not-a-real-key');
+    try {
+      const extensions: Extensions = { mcpServers: [], plugins: [], skills: [] };
+      const s = start({ extensions });
+      const first = send(s, 'hi', 'k1');
+      const pty = await waitFor(() => s.ptys[0]);
+      behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+      await first;
+      await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+      expect(pty.options.env.NOTION_API_KEY).toBeUndefined();
+
+      extensions.mcpServers.push({
+        name: 'notion',
+        type: 'http',
+        url: 'https://mcp.notion.com/mcp',
+        headers: { Authorization: `Bearer ${variable('NOTION_API_KEY')}` },
+      });
+      extensions.plugins.push('/plugins/mine');
+      extensions.skills.push({ name: 'weekly-report', description: '週報', body: '本文' });
+      const second = send(s, 'next', 'k2');
+      const again = await waitFor(() => s.ptys[1]);
+      behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+      await second;
+
+      expect(pty.killed).toBe(true);
+      const sessionId = pty.args[pty.args.indexOf('--session-id') + 1];
+      expect(again.args[again.args.indexOf('--resume') + 1]).toBe(sessionId);
+      expect(again.args).toEqual(expect.arrayContaining(['--plugin-dir', '/plugins/mine', '--strict-mcp-config']));
+      const mcp = JSON.parse(readFileSync(again.args[again.args.indexOf('--mcp-config') + 1] as string, 'utf8'));
+      expect(Object.keys(mcp.mcpServers).sort()).toEqual(['jarvis', 'notion']);
+      expect(mcp.mcpServers.notion.headers.Authorization).toBe(`Bearer ${variable('NOTION_API_KEY')}`);
+      // Only the key the server names reaches Claude Code.
+      expect(again.options.env.NOTION_API_KEY).toBe('not-a-real-key');
+      expect(again.options.env.OTHER_API_KEY).toBeUndefined();
+      expect(readFileSync(join(s.dir, 'claude', 'skills', 'weekly-report', 'SKILL.md'), 'utf8')).toContain('本文');
+      // Nothing changed: the next message goes to the same Claude Code.
+      const third = send(s, 'more', 'k3');
+      behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+      await third;
+      expect(s.ptys).toHaveLength(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe('Code Mode', () => {
   const OPT_IN =
     '\u001b[1mCode Mode\u001b[0m (experimental)\r\nClaude writes code that calls its tools.\r\n' +
@@ -468,6 +526,32 @@ describe('Code Mode', () => {
     await answer(s, DENY);
     await sending;
     expect(keys).toEqual(['2']);
+  });
+
+  it('starts again with it off when the owner says no and the question has no "no" to pick', async () => {
+    const s = start({ codeMode: true, readyTimeoutMs: 100 });
+    const sending = send(s, 'hi', 'k1');
+    const first = await waitFor(() => s.ptys[0]);
+    first.print('Code Mode\r\n❯ 1. Yes, turn on Code Mode\r\n');
+    await answer(s, DENY);
+    const second = await waitFor(() => s.ptys[1]);
+    expect(first.killed).toBe(true);
+    expect(first.written).not.toContain('\u001b');
+    expect(second.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
+    behave(s, second, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'ask')).toHaveLength(1);
+  });
+
+  it('says so when its question is up in words it cannot read', async () => {
+    const s = start({ codeMode: true, readyTimeoutMs: 50 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    pty.print('Code Mode\r\n❯ 1. Enable\r\n  2. Skip\r\n');
+    await sending;
+    const notice = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'notice'));
+    expect(notice).toMatchObject({ kind: 'stopped', message: expect.stringContaining('JARVIS_CLAUDE_CODE_MODE=0') });
   });
 
   it('does not ask once the session has started', async () => {

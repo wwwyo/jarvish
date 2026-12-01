@@ -27,6 +27,11 @@ export class Screen {
     return codeModeOptIn(this.text());
   }
 
+  /** Whether anything about Code Mode is on screen, read or not. */
+  mentionsCodeMode(): boolean {
+    return /code mode/i.test(this.text());
+  }
+
   /** The sign-in link Claude Code printed, if it is waiting for one. */
   signInUrl(): string | null {
     return SIGN_IN_URL.exec(this.text())?.[0] ?? null;

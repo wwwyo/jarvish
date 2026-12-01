@@ -56,8 +56,15 @@ describe('the jarvis MCP server', () => {
     const names = tools.map((tool) => tool.name).sort();
     expect(names).toEqual([
       'close_visual',
+      'extensions_list',
+      'mcp_server_remove',
+      'mcp_server_set',
+      'plugin_add',
+      'plugin_remove',
       'show_ui',
       'show_visual',
+      'skill_remove',
+      'skill_set',
       'update_visual',
       'visual_act',
       'visual_query',
