@@ -5,6 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkMcpServer, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
+import { fillVariables } from '../../wrapper/pi/added.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 /** A ${NAME} reference, written out. */
@@ -107,6 +108,32 @@ describe('what the owner adds to Jarvis', () => {
     expect(checkMcpServer({ name: 'bad name', type: 'http', url: 'https://x.dev' })).toMatch(/name/);
   });
 
+  it('refuses a key written out in a url, an argument or around a variable, and Jarvis’s own variables', () => {
+    const http = (extra: Record<string, unknown>) => ({ name: 'x', type: 'http', url: 'https://x.dev/mcp', ...extra });
+    const stdio = (args: string[], env: string[] = []) => ({ name: 'x', type: 'stdio', command: 'run', args, env });
+    expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${variable('X')}` } }))).toMatch(
+      /環境変数名/,
+    );
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }))).toMatch(/api_key/);
+    expect(checkMcpServer(stdio(['--token=abc']))).toMatch(/--token/);
+    expect(checkMcpServer(stdio(['--api-key', 'abc']))).toMatch(/--api-key/);
+    expect(checkMcpServer(stdio(['--api-key', variable('JARVIS_CLIENT_TOKEN')]))).toMatch(/JARVIS_CLIENT_TOKEN/);
+    expect(checkMcpServer(stdio([], ['ANTHROPIC_API_KEY']))).toMatch(/ANTHROPIC_API_KEY/);
+
+    expect(checkMcpServer(http({ url: `https://x.dev/mcp?api_key=${variable('X_KEY')}` }))).toMatchObject({
+      name: 'x',
+    });
+    expect(checkMcpServer(stdio(['--no-auth', '--port', '3000', '--token', variable('T')]))).toMatchObject({
+      name: 'x',
+    });
+  });
+
+  it('fills a variable for Pi only when it may reach a server', () => {
+    const env = { SERVICE_API_KEY: 'k', JARVIS_CLIENT_TOKEN: 'j', ANTHROPIC_API_KEY: 'a' };
+    expect(fillVariables(`Bearer ${variable('SERVICE_API_KEY')}`, env)).toBe('Bearer k');
+    expect(fillVariables(`${variable('JARVIS_CLIENT_TOKEN')}${variable('ANTHROPIC_API_KEY')}`, env)).toBe('');
+  });
+
   it('names the variables a server reads', () => {
     expect(
       variablesOf({
@@ -121,11 +148,21 @@ describe('what the owner adds to Jarvis', () => {
 
   it('keeps a skill and a plugin once the owner allows them', async () => {
     const { s, client } = await started();
+    const long = `${'あ'.repeat(1000)}\n最後の行`;
+    const longSkill = client.callTool({
+      name: 'skill_set',
+      arguments: { name: 'long', description: '長い', body: long },
+    });
+    // The card shows the whole body, so nothing past what the owner saw is kept.
+    const longAsk = await answer(s, 'deny');
+    expect(longAsk.type === 'ask' && longAsk.detail).toContain('最後の行');
+    expect((await longSkill).isError).toBe(true);
+
     const skill = client.callTool({
       name: 'skill_set',
       arguments: { name: 'weekly-report', description: '週報を書くとき', body: '1. 今週の予定を読む\n2. まとめる' },
     });
-    const ask = await answer(s, 'allow');
+    const ask = await answer(s, 'allow', 2);
     expect(ask.type === 'ask' && ask.detail).toContain('今週の予定を読む');
     expect((await skill).isError).toBeFalsy();
     expect(s.store.extensions().skills).toEqual([
@@ -141,7 +178,7 @@ describe('what the owner adds to Jarvis', () => {
     mkdirSync(join(folder, '.claude-plugin'), { recursive: true });
     writeFileSync(join(folder, '.claude-plugin', 'plugin.json'), '{"name":"my-plugin"}');
     const plugin = client.callTool({ name: 'plugin_add', arguments: { path: folder } });
-    await answer(s, 'allow', 2);
+    await answer(s, 'allow', 3);
     expect((await plugin).isError).toBeFalsy();
     expect(s.store.extensions().plugins).toEqual([folder]);
 
@@ -152,7 +189,7 @@ describe('what the owner adds to Jarvis', () => {
       '外しました',
     );
     expect(s.store.extensions()).toEqual({ mcpServers: [], plugins: [], skills: [] });
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'ask')).toHaveLength(2);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'ask')).toHaveLength(3);
   });
 
   it('writes the skills into Claude Code’s folder and removes only its own', () => {

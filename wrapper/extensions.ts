@@ -60,6 +60,55 @@ const MAX_SKILL_BODY = 20_000;
 /** A header with one of these names carries a key, so its value must name a variable instead. */
 const SECRET_HEADER = /auth|token|key|secret|cookie|session|password/i;
 const VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+/** An argument or query parameter whose name says it carries a key, like --api-key=… or ?token=…. */
+const SECRET_NAME = /auth|token|key|secret|password/i;
+const SECRET_FLAG = /^--?([A-Za-z0-9_-]+)(?:=(.*))?$/s;
+
+/**
+ * Variables never handed to a server the owner adds: those that would sign anything in as Claude, and the
+ * wrapper's own (JARVIS_*). The same for Claude Code and for Pi.
+ */
+const NEVER_PASSED = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDECODE']);
+
+export function passesToServer(variable: string): boolean {
+  return !NEVER_PASSED.has(variable) && !variable.startsWith('JARVIS_');
+}
+
+/** Whether a value holding a key is written only as ${NAME}s (after an optional scheme such as Bearer). */
+function onlyVariables(value: string): boolean {
+  if (!value.match(VARIABLE)) return false;
+  return (
+    value
+      .replace(VARIABLE, '')
+      .replace(/^\s*(?:Bearer|Basic|Token|Bot)\b/i, '')
+      .trim() === ''
+  );
+}
+
+function decoded(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** The first key written as it is in a url's query or in a command's arguments, by its name. */
+function keyWrittenOut(entry: { url?: string; args?: string[] }): string | null {
+  for (const [, key, value] of (entry.url ?? '').matchAll(/[?&]([^=&#]+)=([^&#]*)/g)) {
+    if (key && SECRET_NAME.test(key) && !onlyVariables(decoded(value ?? ''))) return key;
+  }
+  const args = entry.args ?? [];
+  for (const [index, arg] of args.entries()) {
+    const flag = SECRET_FLAG.exec(arg);
+    if (!flag?.[1] || !SECRET_NAME.test(flag[1])) continue;
+    // A flag on its own (--no-auth) is followed by another flag, not by its value.
+    const next = args[index + 1];
+    const value = flag[2] ?? (next?.startsWith('-') ? undefined : next);
+    if (value !== undefined && !onlyVariables(value)) return arg.split('=')[0] ?? arg;
+  }
+  return null;
+}
 
 const name = (pattern: RegExp, max: number) =>
   v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(pattern, 'name'));
@@ -96,17 +145,34 @@ export function checkMcpServer(input: unknown): McpServerEntry | string {
   if (entry.type === 'stdio') {
     if (!entry.command) return 'stdio のサーバーには command（起動するコマンド）が要ります。';
     if (entry.url || entry.headers) return 'stdio のサーバーには url と headers は要りません。';
-    return { name: entry.name, type: 'stdio', command: entry.command, args: entry.args ?? [], env: entry.env ?? [] };
+    return checkedVariables({
+      name: entry.name,
+      type: 'stdio',
+      command: entry.command,
+      args: entry.args ?? [],
+      env: entry.env ?? [],
+    });
   }
   if (!entry.url) return `${entry.type} のサーバーには url が要ります。`;
   if (!/^https?:\/\//.test(entry.url)) return 'url は http か https で。';
   if (entry.command || entry.args || entry.env) return `${entry.type} のサーバーには command・args・env は要りません。`;
   for (const [header, value] of Object.entries(entry.headers ?? {})) {
-    if (SECRET_HEADER.test(header) && !value.match(VARIABLE)) {
+    if (SECRET_HEADER.test(header) && !onlyVariables(value)) {
       return `ヘッダー ${header} の鍵はそのまま書かず、\${環境変数名} の形で書いてください（例: Bearer \${NOTION_TOKEN}）。`;
     }
   }
-  return { name: entry.name, type: entry.type, url: entry.url, headers: entry.headers ?? {} };
+  return checkedVariables({ name: entry.name, type: entry.type, url: entry.url, headers: entry.headers ?? {} });
+}
+
+/** The last checks, for every type: no key written as it is, and no variable that is never passed on. */
+function checkedVariables(entry: McpServerEntry): McpServerEntry | string {
+  const written = keyWrittenOut(entry);
+  if (written) {
+    return `${written} の鍵はそのまま書かず、\${環境変数名} の形で書いてください（例: \${SERVICE_API_KEY}）。`;
+  }
+  const refused = variablesOf(entry).filter((variable) => !passesToServer(variable));
+  if (refused.length > 0) return `${refused.join('、')} は Jarvis 自身の変数なので、サーバーには渡せません。`;
+  return entry;
 }
 
 /** The environment variables a server reads: those its url, headers and arguments name, and its env. */
@@ -209,7 +275,7 @@ export function registerExtensionTools(server: McpServer, { store, ask }: Extens
     'mcp_server_set',
     {
       title: 'MCP サーバーを足す・直す',
-      description: `持ち主に頼まれたときだけ、Jarvis が使う MCP サーバーを足すか、同じ名前のものを直す（渡さない項目は消える）。保存の前に持ち主へ画面で確認する。http・sse は url（と headers）、stdio は command・args・env。鍵や token の値は書かず、\${環境変数名} で書く（例: headers {"Authorization": "Bearer \${NOTION_TOKEN}"}）。stdio の env は渡す環境変数の名前の列。名前「${RESERVED_SERVER}」は使えない。${MAX_SERVERS} 個まで。${APPLIED}`,
+      description: `持ち主に頼まれたときだけ、Jarvis が使う MCP サーバーを足すか、同じ名前のものを直す（渡さない項目は消える）。保存の前に持ち主へ画面で確認する。http・sse は url（と headers）、stdio は command・args・env。鍵や token の値は headers・url のクエリ・args のどこにも書かず、\${環境変数名} で書く（例: headers {"Authorization": "Bearer \${NOTION_TOKEN}"}、args ["--api-key", "\${SERVICE_API_KEY}"]）。JARVIS_ で始まる変数と Claude のサインインの変数は渡せない。stdio の env は渡す環境変数の名前の列。名前「${RESERVED_SERVER}」は使えない。${MAX_SERVERS} 個まで。${APPLIED}`,
       inputSchema: {
         name: z.string().describe('サーバーの名前（英数字と - _）'),
         type: z.enum(['http', 'sse', 'stdio']),
@@ -317,7 +383,8 @@ export function registerExtensionTools(server: McpServer, { store, ask }: Extens
       if (!known && store.extensions().skills.length >= MAX_SKILLS)
         return failed(`スキルは ${MAX_SKILLS} 個までです。`);
       const verb = known ? '書き直します' : '足します';
-      const detail = `${skill.name}: ${skill.description}\n\n${shorten(skill.body, 600)}`;
+      // The whole body, so what the owner allows is what is kept (the card scrolls).
+      const detail = `${skill.name}: ${skill.description}\n\n${skill.body}`;
       if (!(await confirm(`スキル「${skill.name}」を${verb}。いいですか？`, detail))) {
         return failed('持ち主が許可しなかったので、保存していません。');
       }
@@ -341,10 +408,6 @@ export function registerExtensionTools(server: McpServer, { store, ask }: Extens
         : failed(`スキル「${parsed.output.name}」はありません。`);
     },
   );
-}
-
-function shorten(value: string, max: number): string {
-  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 }
 
 function text(message: string) {

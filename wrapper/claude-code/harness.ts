@@ -10,7 +10,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
 import type { NoticeKind } from '../events.ts';
-import { type Extensions, fingerprint, type McpServerEntry, syncSkills, variablesOf } from '../extensions.ts';
+import {
+  type Extensions,
+  fingerprint,
+  type McpServerEntry,
+  passesToServer,
+  syncSkills,
+  variablesOf,
+} from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession } from '../harness.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
 import { blockedMessage, CODE_MODE_QUESTION, permissionQuestion, toolQuestions } from './questions.ts';
@@ -529,13 +536,11 @@ function mcpConfig(mcp: { url: string; token: string }, added: readonly McpServe
 }
 
 /**
- * Variables that would make Claude Code use something other than the subscription signed in here. Any other
- * provider's key (`*_API_KEY`, set for Pi or Jev) is left out too: Claude Code needs none of them.
+ * Variables Claude Code is not given: those that would make it use something other than the subscription signed
+ * in here, the wrapper's own, and any other provider's key (`*_API_KEY`, set for Pi or Jev).
  */
-const LEAVE_OUT = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDECODE']);
-
 function leftOut(key: string): boolean {
-  return LEAVE_OUT.has(key) || key.startsWith('JARVIS_') || key.endsWith('_API_KEY');
+  return !passesToServer(key) || key.endsWith('_API_KEY');
 }
 
 /**
@@ -551,7 +556,7 @@ function claudeEnv(
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
-    const forAServer = named.has(key) && !LEAVE_OUT.has(key) && !key.startsWith('JARVIS_');
+    const forAServer = named.has(key) && passesToServer(key);
     if (forAServer || !leftOut(key)) env[key] = value;
   }
   return {

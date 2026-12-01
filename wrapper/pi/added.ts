@@ -11,7 +11,7 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
 import { permissionQuestion } from '../claude-code/questions.ts';
 import type { AskRequest } from '../events.ts';
-import type { McpServerEntry, Skill } from '../extensions.ts';
+import { type McpServerEntry, passesToServer, type Skill } from '../extensions.ts';
 import { toToolResult } from './tools.ts';
 
 export interface AddedServers {
@@ -95,11 +95,19 @@ function asPiTool(
   };
 }
 
+/** Fills in the ${NAME}s of a server's entry, leaving out what is never passed to a server (as for Claude Code). */
+export function fillVariables(text: string, env: NodeJS.ProcessEnv): string {
+  return text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, key: string) =>
+    passesToServer(key) ? (env[key] ?? '') : '',
+  );
+}
+
 function transportFor(entry: McpServerEntry, env: NodeJS.ProcessEnv): Transport {
-  const fill = (text: string) => text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, key: string) => env[key] ?? '');
+  const fill = (text: string) => fillVariables(text, env);
   if (entry.type === 'stdio') {
     const named: Record<string, string> = {};
-    for (const key of entry.env ?? []) if (env[key] !== undefined) named[key] = env[key] as string;
+    for (const key of entry.env ?? [])
+      if (passesToServer(key) && env[key] !== undefined) named[key] = env[key] as string;
     // The SDK adds only the basics (PATH, HOME and the like) to these.
     return new StdioClientTransport({
       command: fill(entry.command ?? ''),
