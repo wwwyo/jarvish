@@ -1,5 +1,6 @@
 // Starts Jarvis on the owner's Mac: the conversation API on 127.0.0.1, with Claude Code as the harness.
 //   pnpm wrapper
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
@@ -42,20 +43,36 @@ const conversations = new Conversations({
 // The desktop and browser CLIs keep their state (snapshot refs, the browser's socket) here, emptied at start
 // and stop. No traces or logs are written: agent-desktop writes one only when asked.
 const controlDir = join(config.dataDir, 'control');
+const browserScript = packageScript('agent-browser', 'bin/agent-browser.js');
+const browserEnv = { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' };
+// In the owner's Chrome, Jarvis attaches (Chrome asks the owner once) and works in a tab of its own, never the
+// owner's tabs; the attachment lets go ten minutes after Jarvis's last step. Otherwise it starts its own Chrome.
+const browserFlags =
+  config.browser === 'own'
+    ? ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m']
+    : ['--session', 'jarvis', '--json'];
 const control: ControlSetup = {
   desktop: nodeCli(packageScript('agent-desktop', 'bin/agent-desktop'), {
     AGENT_DESKTOP_HOME: join(controlDir, 'desktop'),
   }),
-  browser: nodeCli(
-    packageScript('agent-browser', 'bin/agent-browser.js'),
-    { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' },
-    { flags: ['--session', 'jarvis', '--json'] },
-  ),
+  browser: nodeCli(browserScript, browserEnv, { flags: browserFlags }),
+  browserMode: config.browser,
   openUrl: macOpen,
   policy: readPolicy(join(config.dataDir, 'control-policy.json')),
 };
-// A browser left open by a wrapper that did not stop cleanly is closed before its socket is removed.
-await control.browser(['close']);
+// Starting and stopping never wait long on a browser that does not answer.
+const browserNow = nodeCli(browserScript, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
+/**
+ * Jarvis's tab in the owner's Chrome is closed, never the owner's Chrome; its own Chrome is closed whole. Only
+ * when a browser session is there: asking with none would start one and attach to the owner's Chrome.
+ */
+const letGoOfBrowser = async () => {
+  const sockets = browserEnv.AGENT_BROWSER_SOCKET_DIR;
+  if (!existsSync(sockets) || readdirSync(sockets).length === 0) return;
+  await browserNow(config.browser === 'own' ? ['tab', 'close'] : ['close']);
+};
+// A browser left by a wrapper that did not stop cleanly is let go before its socket is removed.
+await letGoOfBrowser();
 resetStateDir(controlDir);
 
 const app = createApp({
@@ -79,7 +96,7 @@ async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   server.close();
-  await control.browser(['close']);
+  await letGoOfBrowser();
   await conversations.close();
   resetStateDir(controlDir);
   store.close();

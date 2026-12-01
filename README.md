@@ -65,25 +65,29 @@ pnpm wrapper         # http://127.0.0.1:8790
 
 ### Working the Mac
 
-Jarvis opens apps and URLs, brings windows forward, moves, resizes and tiles them across displays, and reads and operates apps through the accessibility tree with [agent-desktop](https://github.com/vercel-labs/agent-desktop) (pinned `1.3.1`, no screenshots). Web pages it needs to work in open in a Chrome of its own through [agent-browser](https://agent-browser.dev) (pinned `0.44.0`): when a page exposes [WebMCP](https://github.com/webmachinelearning/webmcp) tools, Jarvis uses those before clicking. The tools are in [wrapper/control/](wrapper/control/).
+Jarvis opens apps and URLs, brings windows forward, moves, resizes and tiles them across displays, and reads and operates apps through the accessibility tree with [agent-desktop](https://github.com/vercel-labs/agent-desktop) (pinned `1.3.1`, no screenshots). Web pages it needs to work in open in a tab of its own in your everyday Chrome, where you are already signed in, through [agent-browser](https://agent-browser.dev) (pinned `0.44.0`): when a page exposes [WebMCP](https://github.com/webmachinelearning/webmcp) tools, Jarvis uses those before clicking. The tools are in [wrapper/control/](wrapper/control/).
 
 | Tool | What it does | Kind |
 | --- | --- | --- |
 | `desktop_list` | Running apps, windows, displays | look |
-| `desktop_open` | Launch an app, or open a URL in an app or the default browser (`open -a`) | open |
+| `desktop_open` | Launch an app, or open a URL in an app or the default browser (`open -a`) | open (an app or a page on this Mac) / visit (any other URL) |
 | `desktop_window` | Focus, minimize, maximize, restore, move, resize, place on half or all of a display | arrange |
 | `desktop_read` | An app's accessibility tree with refs | look |
 | `desktop_act` | Click, type, press keys, select, toggle, scroll | operate |
 | `desktop_quit` | Quit an app | quit |
-| `browser_open` / `browser_close` | Open a page in Jarvis's Chrome, close it | open |
+| `browser_open` / `browser_close` | Open a page in Jarvis's tab, close that tab | open / visit, as above |
 | `browser_tools` | The page's WebMCP tools and their inputs | look |
 | `browser_call_tool` | Run one of the page's WebMCP tools | operate |
 | `browser_read` / `browser_act` | Read the page, click, fill, select when it has no tool for the job | look / operate |
 
-- **The policy**: each kind is `allow`, `ask` or `deny`. By default look, open and arrange are allowed, operate and quit ask every time on the usual card (click or voice), and panel (working a visual Jarvis drew, below) is allowed. Change it in `control-policy.json` in the data folder, for example `{"operate": "allow", "quit": "deny", "panel": "ask"}`; it is read when the wrapper starts. A page saying its tool is read-only does not skip the question.
+- **The policy**: each kind is `allow`, `ask` or `deny`. By default look, open (apps, and pages on `localhost`, `*.localhost`, `127.0.0.0/8` and `[::1]`) and arrange are allowed; visit (any other URL: an address can carry what Jarvis read out to another site), operate and quit ask every time on the usual card (click or voice); and panel (working a visual Jarvis drew, below) is allowed. The card shows Jarvis's sentence and, under it, the exact command or page-tool input that will run, so the two can be compared. Change it in `control-policy.json` in the data folder, for example `{"operate": "allow", "quit": "deny", "panel": "ask"}`; it is read when the wrapper starts. A page saying its tool is read-only does not skip the question.
 - **Web apps Jarvis builds**: Jarvis is told to build them with UI SDK and to hand its agent to the browser with `registerTools(createAgent(...), { allow })` from `@ui-sdk/react/agent`, so the page has WebMCP tools (`snapshot`, `query`, `act`) where the browser supports WebMCP. Jarvis then drives it with `browser_tools` and `browser_call_tool`, under the same policy as any other page, and falls back to `browser_read` and `browser_act` where there are none.
 - **Accessibility**: macOS must allow the app that starts the wrapper (Jarvis.app, or the terminal running `pnpm wrapper`) in System Settings > Privacy & Security > Accessibility (Device Control and Data Access on macOS 27). Until it does, the tools say so, a notice appears, and Jarvis offers once to open that settings page; switching it on is yours. Screen Recording is not needed.
-- **Jarvis's Chrome**: agent-browser starts Chrome for Testing if `agent-browser install` put one in its cache, else the Chrome in `/Applications`, with a fresh profile: none of your logins or cookies. What a page or an app shows comes back to Claude Code marked as untrusted data.
+- **Your Chrome**: agent-browser attaches to the Chrome you already have open (`--auto-connect`) and works only in a tab it opens for itself (`--pin-tab`); it never closes your Chrome or your other tabs, and lets go after 10 minutes without use. Two switches are yours:
+  1. Remote debugging (Chrome 144 or later): open `chrome://inspect/#remote-debugging` and switch it on. The first time Jarvis attaches, Chrome asks whether to allow it; press Allow.
+  2. WebMCP (Chrome 149 or later), only for pages that offer WebMCP tools: open `chrome://flags/#enable-webmcp-testing`, enable it and relaunch Chrome. Sites in WebMCP's origin trial work without it. Calling WebMCP tools through the attachment has not yet been tried on a real Mac.
+
+  Because this is your signed-in Chrome, operating a page and visiting a site off this Mac ask first by default. If you would rather Jarvis never touch your browser, set `JARVIS_BROWSER=separate`: agent-browser then starts a Chrome of its own (Chrome for Testing if `agent-browser install` put one in its cache, else the Chrome in `/Applications`) with a fresh profile, none of your logins, and WebMCP switched on. What a page or an app shows comes back to Claude Code marked as untrusted data.
 - **Nothing is logged**: the CLIs keep their state (snapshot refs, the browser's socket) in `control/` in the data folder, emptied when the wrapper starts and stops. No traces are written.
 
 | Variable | Default |
@@ -98,6 +102,7 @@ Jarvis opens apps and URLs, brings windows forward, moves, resizes and tiles the
 | `JARVIS_ASK_TIMEOUT_SECONDS` | `120` (per question) |
 | `JARVIS_CLAUDE_PERMISSION_MODE` | `default` (`auto` lets Claude Code's classifier decide; `acceptEdits`) |
 | `TYPESAFE_API_KEY` | unset: Jev is off and only the word lists read answers |
+| `JARVIS_BROWSER` | `own` (your Chrome, in Jarvis's own tab; `separate` for a Chrome with an empty profile) |
 | `JARVIS_ALLOWED_ORIGINS` | none besides the desktop app's (`,`-separated) |
 
 ## The desktop app (Tauri)

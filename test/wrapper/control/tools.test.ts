@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ALLOW, DENY } from '../../../wrapper/answers.ts';
 import type { CliResult } from '../../../wrapper/control/cli.ts';
 import { DEFAULT_POLICY, type Policy } from '../../../wrapper/control/policy.ts';
-import { registerControlTools } from '../../../wrapper/control/tools.ts';
+import { commandLine, isLocalUrl, registerControlTools } from '../../../wrapper/control/tools.ts';
 import type { AskRequest } from '../../../wrapper/events.ts';
 
 type Handler = (input: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>;
@@ -14,6 +14,8 @@ interface Setup {
   answer?: string | null;
   accessibility?: string;
   desktop?: (args: string[]) => CliResult;
+  browser?: (args: string[]) => CliResult;
+  browserMode?: 'own' | 'separate';
 }
 
 function setup(options: Setup = {}) {
@@ -37,8 +39,9 @@ function setup(options: Setup = {}) {
     },
     browser: async (args) => {
       browserCalls.push(args);
-      return { ok: true, data: { done: args.join(' ') } };
+      return options.browser?.(args) ?? { ok: true, data: { done: args.join(' ') } };
     },
+    browserMode: options.browserMode ?? 'own',
     openUrl: async (url, app) => {
       opened.push([url, app]);
       return { ok: true, data: { opened: url } };
@@ -156,14 +159,75 @@ describe('the tools for the Mac', () => {
     expect(result.content[0]?.text).toContain('信頼できないデータ');
   });
 
-  it('opens pages in its own Chrome and lists their tools without asking', async () => {
+  it("opens local pages in its tab of the owner's Chrome and lists their tools without asking", async () => {
     const it = setup();
     await it.call('browser_open', { url: 'http://localhost:3000' });
     await it.call('browser_tools', {});
+    await it.call('browser_close', {});
     expect(it.asks).toEqual([]);
     expect(it.browserCalls).toEqual([
-      ['--headed', 'open', 'http://localhost:3000'],
+      ['open', 'http://localhost:3000'],
       ['webmcp', 'list'],
+      ['tab', 'close'],
     ]);
+  });
+
+  it('opens and closes a Chrome of its own whole when the owner chose a separate one', async () => {
+    const it = setup({ browserMode: 'separate' });
+    await it.call('browser_open', { url: 'http://127.0.0.1:5173' });
+    await it.call('browser_close', {});
+    expect(it.browserCalls).toEqual([['--headed', 'open', 'http://127.0.0.1:5173'], ['close']]);
+  });
+
+  it('asks before visiting a site off this Mac, showing the address it will open', async () => {
+    const it = setup({ answer: DENY });
+    const leak = 'https://example.com/?d=secret';
+    expect((await it.call('browser_open', { url: leak })).isError).toBe(true);
+    expect((await it.call('desktop_open', { url: leak })).isError).toBe(true);
+    expect(it.browserCalls).toEqual([]);
+    expect(it.opened).toEqual([]);
+    expect(it.asks.map((ask) => ask.detail)).toEqual([`agent-browser open '${leak}'`, `open '${leak}'`]);
+  });
+
+  it('shows on the card the exact step that will run, not only what Jarvis says it does', async () => {
+    const it = setup();
+    await it.call('desktop_act', { action: 'type', ref: '@s8f3k2p9:e5', what: '宛先を入れる', text: "a'b c" });
+    await it.call('browser_call_tool', { tool: 'send', what: '下書きを保存する', params: { to: 'x@example.com' } });
+    expect(it.asks[0]?.detail).toBe("agent-desktop type @s8f3k2p9:e5 -- 'a'\\''b c'");
+    expect(it.asks[1]?.detail).toBe(`agent-browser webmcp invoke --params '{"to":"x@example.com"}' -- send`);
+    expect(commandLine('x', ['y'.repeat(2_000)])).toMatch(/…（長いので切りました）$/);
+  });
+
+  it("tells how to switch on remote debugging when the owner's Chrome cannot be reached", async () => {
+    const it = setup({ browser: () => ({ ok: false, code: 'ERROR', message: 'Failed to connect to Chrome' }) });
+    const result = await it.call('browser_open', { url: 'http://localhost:3000' });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('chrome://inspect/#remote-debugging');
+    const separate = setup({
+      browserMode: 'separate',
+      browser: () => ({ ok: false, code: 'ERROR', message: 'Failed to connect to Chrome' }),
+    });
+    const other = await separate.call('browser_open', { url: 'http://localhost:3000' });
+    expect(other.content[0]?.text).not.toContain('remote-debugging');
+  });
+
+  it('tells how to turn WebMCP on when a page tool cannot be listed', async () => {
+    const it = setup({ browser: () => ({ ok: false, code: 'ERROR', message: 'modelContext is undefined' }) });
+    const result = await it.call('browser_tools', {});
+    expect(result.content[0]?.text).toContain('chrome://flags/#enable-webmcp-testing');
+  });
+
+  it('counts only this Mac as local', () => {
+    for (const url of [
+      'http://localhost:3000',
+      'http://app.localhost/',
+      'http://127.0.0.1:8790',
+      'http://[::1]:3000',
+    ]) {
+      expect(isLocalUrl(url)).toBe(true);
+    }
+    for (const url of ['https://example.com', 'http://localhost.example.com', 'http://192.168.1.2', 'http://0.0.0.0']) {
+      expect(isLocalUrl(url)).toBe(false);
+    }
   });
 });

@@ -62,6 +62,8 @@ export class Conversations {
   readonly #listeners = new Map<string, Set<Listener>>();
   /** Messages to one conversation are taken one after another. */
   readonly #queues = new Map<string, Promise<unknown>>();
+  /** Per conversation, the visuals open now and their titles: read from the store once, then kept up to date. */
+  readonly #visuals = new Map<string, Map<string, string>>();
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -158,12 +160,17 @@ export class Conversations {
 
   /** The title of a visual shown in the conversation and not closed since, or null. */
   visualTitle(conversationId: string, visualId: string): string | null {
-    let title: string | null = null;
-    for (const event of this.#store.events(conversationId, 0)) {
-      if (event.type === 'visual' && event.visualId === visualId) title = event.title;
-      else if (event.type === 'visual-closed' && event.visualId === visualId) title = null;
+    return this.#openVisuals(conversationId).get(visualId) ?? null;
+  }
+
+  #openVisuals(conversationId: string): Map<string, string> {
+    let open = this.#visuals.get(conversationId);
+    if (!open) {
+      open = new Map();
+      for (const event of this.#store.events(conversationId, 0)) trackVisual(open, event);
+      this.#visuals.set(conversationId, open);
     }
-    return title;
+    return open;
   }
 
   /** The conversation an MCP token belongs to, or null for an unknown token. */
@@ -327,7 +334,14 @@ export class Conversations {
 
   #append(conversationId: string, event: JarvisEvent): StoredEvent {
     const stored = this.#store.append(conversationId, event);
+    const open = this.#visuals.get(conversationId);
+    if (open) trackVisual(open, event);
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
     return stored;
   }
+}
+
+function trackVisual(open: Map<string, string>, event: JarvisEvent): void {
+  if (event.type === 'visual') open.set(event.visualId, event.title);
+  else if (event.type === 'visual-closed') open.delete(event.visualId);
 }

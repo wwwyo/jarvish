@@ -7,11 +7,13 @@ export type Decision = 'allow' | 'ask' | 'deny';
 
 /**
  * look: list apps, windows and displays, read an app's screen or a page.
- * open: open an app or a URL. arrange: bring a window forward, move, resize, tile it.
+ * open: open an app, or a page on this Mac (localhost). visit: open a page on the internet, which tells that
+ * site the address, so a page Jarvis read cannot send it anywhere unasked. arrange: bring a window forward,
+ * move, resize, tile it.
  * operate: click, type, press keys, run a page's WebMCP tool. quit: quit an app.
  * panel: work the components of a visual Jarvis drew on its own panel, which reaches nothing outside its frame.
  */
-export const ACTIONS = ['look', 'open', 'arrange', 'operate', 'quit', 'panel'] as const;
+export const ACTIONS = ['look', 'open', 'visit', 'arrange', 'operate', 'quit', 'panel'] as const;
 export type ActionKind = (typeof ACTIONS)[number];
 
 export type Policy = Record<ActionKind, Decision>;
@@ -19,6 +21,7 @@ export type Policy = Record<ActionKind, Decision>;
 export const DEFAULT_POLICY: Policy = {
   look: 'allow',
   open: 'allow',
+  visit: 'ask',
   arrange: 'allow',
   operate: 'ask',
   quit: 'ask',

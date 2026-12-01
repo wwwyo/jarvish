@@ -216,8 +216,17 @@ describe('the jarvis MCP server', () => {
           return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
         },
         browser: async () => ({ ok: true, data: null }),
+        browserMode: 'own',
         openUrl: async () => ({ ok: true, data: null }),
-        policy: { look: 'allow', open: 'allow', arrange: 'allow', operate: 'ask', quit: 'ask', panel: 'allow' },
+        policy: {
+          look: 'allow',
+          open: 'allow',
+          visit: 'ask',
+          arrange: 'allow',
+          operate: 'ask',
+          quit: 'ask',
+          panel: 'allow',
+        },
       },
     });
     const s = current;

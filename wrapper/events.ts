@@ -30,6 +30,8 @@ export interface AskRequest {
   kind: AskKind;
   question: string;
   options: AskOption[];
+  /** What will really run (a command, a page tool's input), shown on the card and never spoken. */
+  detail?: string;
 }
 
 /** How a question was closed: the person picked (by click or by words), it waited too long, or the turn stopped. */

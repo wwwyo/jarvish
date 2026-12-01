@@ -22,6 +22,11 @@ export interface WrapperConfig {
   typesafeApiKey: string | undefined;
   allowedOrigins: string[];
   clientTokenPath: string;
+  /**
+   * Which Chrome Jarvis works pages in (JARVIS_BROWSER): `own`, the owner's everyday Chrome with its sign-ins,
+   * in a tab of Jarvis's own; or `separate`, a Chrome with an empty profile that Jarvis starts and closes.
+   */
+  browser: 'own' | 'separate';
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig {
@@ -37,6 +42,10 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
   const mode = env.JARVIS_CLAUDE_PERMISSION_MODE ?? 'default';
   if (mode !== 'default' && mode !== 'auto' && mode !== 'acceptEdits') {
     throw new Error(`JARVIS_CLAUDE_PERMISSION_MODE must be default, auto or acceptEdits: ${mode}`);
+  }
+  const browser = env.JARVIS_BROWSER ?? 'own';
+  if (browser !== 'own' && browser !== 'separate') {
+    throw new Error(`JARVIS_BROWSER must be own or separate: ${browser}`);
   }
   return {
     port,
@@ -56,6 +65,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
       ...(env.JARVIS_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),
     ],
     clientTokenPath: join(dataDir, 'client-token'),
+    browser,
   };
 }
 

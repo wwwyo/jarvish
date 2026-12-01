@@ -71,7 +71,13 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         ...next,
         asks: [
           ...state.asks,
-          { askId: event.askId, kind: event.kind, question: event.question, options: event.options },
+          {
+            askId: event.askId,
+            kind: event.kind,
+            question: event.question,
+            options: event.options,
+            ...(event.detail ? { detail: event.detail } : {}),
+          },
         ],
       };
     case 'ask-retry':

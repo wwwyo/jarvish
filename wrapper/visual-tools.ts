@@ -159,6 +159,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
         deps,
         id,
         `図「${conversations.visualTitle(conversationId, id) ?? id}」の部品を動かします。`,
+        clip(JSON.stringify(steps, null, 1)),
       );
       if (refusal) return refusal;
       const answer = await visuals.call(conversationId, id, 'act', { steps });
@@ -174,7 +175,12 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
 }
 
 /** The owner's policy for working a visual; null to go on. A visual that is not open is refused first. */
-async function gate(deps: VisualToolDeps, id: string, sentence: string | null): Promise<ToolResult | null> {
+async function gate(
+  deps: VisualToolDeps,
+  id: string,
+  sentence: string | null,
+  detail?: string,
+): Promise<ToolResult | null> {
   const { conversations, conversationId, policy } = deps;
   if (conversations.visualTitle(conversationId, id) === null) {
     return failure(`図 ${id} はこの会話に出ていないか、もう閉じています。`);
@@ -186,6 +192,7 @@ async function gate(deps: VisualToolDeps, id: string, sentence: string | null): 
     kind: 'permission',
     question: `${sentence}いいですか？`,
     options: PERMISSION_OPTIONS,
+    ...(detail ? { detail } : {}),
   });
   return choice === ALLOW ? null : failure('持ち主が許可しなかったので、やめました。');
 }
@@ -201,6 +208,11 @@ function data(value: unknown): ToolResult {
   const json = JSON.stringify(value ?? null);
   const clipped = json.length > MAX_RESULT ? `${json.slice(0, MAX_RESULT)}…（長いので切りました）` : json;
   return text(READ_NOTE + clipped);
+}
+
+/** The steps as the card shows them, cut where they would crowd it. */
+function clip(value: string): string {
+  return value.length > 1_000 ? `${value.slice(0, 1_000)}…（長いので切りました）` : value;
 }
 
 function text(message: string): ToolResult {
