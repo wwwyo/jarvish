@@ -29,8 +29,7 @@ jarvish/
 ├── test/                Vitest unit tests (Node, no Cloudflare bindings)
 ├── tests/               e2e browser tests (*.e2e.ts, config in e2e.config.ts)
 ├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to the running jarvish over HTTP
-├── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
-└── docs/                Shared documents: README.ja.md; design/ (proposals); prd/ and adr/ when needed
+└── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 
 ## Setup
@@ -66,7 +65,7 @@ pnpm test:e2e                    # needs OPENCODE_API_KEY, OPENCODE_E2E_MODEL an
 - **No outside MCP servers yet.** Connecting one is the owner's decision.
 - **Add a model by updating provider and catalog together.** Add to `PROVIDERS` and `CATALOGS` in `src/settings/models.ts`, and to the secrets table in the README.
 - Do not rename the Durable Object classes (`FlueJarvisAgent`, `JarvisSettings`) or rewrite the migrations in wrangler.jsonc; stored conversations and settings would be lost.
-- Docs are English-first. Keep `docs/README.ja.md` in sync with `README.md` in the same change. The chat UI and Jarvis's built-in instructions stay in Japanese, the owner's language.
+- Docs are in English. The chat UI and Jarvis's built-in instructions stay in Japanese, the owner's language.
 
 ## Tech stack
 
