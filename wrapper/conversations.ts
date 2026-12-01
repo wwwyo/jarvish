@@ -1,0 +1,247 @@
+// Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
+// store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { JarvisEvent, StoredEvent } from './events.ts';
+import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
+import type { Store } from './store.ts';
+
+const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function isConversationId(id: string): boolean {
+  return CONVERSATION_ID.test(id);
+}
+
+export interface ConversationsOptions {
+  store: Store;
+  harness: Harness;
+  /** The MCP URL handed to harnesses, for example http://127.0.0.1:8790/mcp. */
+  mcpUrl: string;
+  /** How long a question waits before it counts as no. */
+  askTimeoutMs?: number;
+}
+
+interface OpenAsk {
+  turnId: string | null;
+  settle(yes: boolean, by: 'person' | 'timeout' | 'abort'): void;
+}
+
+interface Live {
+  session: HarnessSession;
+  mcpToken: string;
+  turnId: string | null;
+  asks: Map<string, OpenAsk>;
+}
+
+type Listener = (event: StoredEvent) => void;
+
+export class Conversations {
+  readonly #store: Store;
+  readonly #harness: Harness;
+  readonly #mcpUrl: string;
+  readonly #askTimeoutMs: number;
+  readonly #live = new Map<string, Promise<Live>>();
+  readonly #byMcpToken = new Map<string, string>();
+  readonly #listeners = new Map<string, Set<Listener>>();
+  /** Messages to one conversation are taken one after another. */
+  readonly #queues = new Map<string, Promise<unknown>>();
+
+  constructor(options: ConversationsOptions) {
+    this.#store = options.store;
+    this.#harness = options.harness;
+    this.#mcpUrl = options.mcpUrl;
+    this.#askTimeoutMs = options.askTimeoutMs ?? 120_000;
+  }
+
+  /**
+   * Starts a turn with the person's words. A repeated idempotency key is ignored (`duplicate`), unless the
+   * harness never took the words the first time. Resolves once the harness has taken the words; the answer
+   * arrives as events.
+   */
+  send(conversationId: string, text: string, key: string): Promise<{ turnId: string } | { duplicate: true }> {
+    if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
+    return this.#enqueue(conversationId, async () => {
+      let taken = false;
+      try {
+        const live = await this.#ensureLive(conversationId);
+        if (live.turnId) await this.#stop(conversationId, live);
+        const turnId = randomUUID();
+        live.turnId = turnId;
+        this.#append(conversationId, { type: 'turn-start', turnId, text });
+        try {
+          await live.session.send(turnId, text);
+          taken = true;
+          // The harness may have had to start a new session of its own (a resume that failed).
+          this.#store.setHarnessSession(conversationId, live.session.resumeId);
+        } catch (error) {
+          this.#failTurn(conversationId, live, turnId, error);
+        }
+        return { turnId };
+      } finally {
+        // Words the harness never took may be sent again with the same key.
+        if (!taken) this.#store.releaseMessage(conversationId, key);
+      }
+    });
+  }
+
+  /** Stops the turn in progress (barge-in). Open questions close as no. */
+  abort(conversationId: string): Promise<void> {
+    return this.#enqueue(conversationId, async () => {
+      const live = await this.#live.get(conversationId);
+      if (live?.turnId) await this.#stop(conversationId, live);
+    });
+  }
+
+  /** The person's answer to a question. False when the question is not open any more. */
+  answer(conversationId: string, askId: string, yes: boolean): Promise<boolean> {
+    const live = this.#live.get(conversationId);
+    if (!live) return Promise.resolve(false);
+    return live.then((it) => {
+      const ask = it.asks.get(askId);
+      if (!ask) return false;
+      ask.settle(yes, 'person');
+      return true;
+    });
+  }
+
+  /** Replays stored events after `afterSeq`, then follows new ones until the returned function is called. */
+  follow(conversationId: string, afterSeq: number, listener: Listener): () => void {
+    let set = this.#listeners.get(conversationId);
+    if (!set) {
+      set = new Set();
+      this.#listeners.set(conversationId, set);
+    }
+    // Adding the listener before reading the store means nothing appended in between is lost;
+    // the seq check drops what the replay already delivered.
+    let last = afterSeq;
+    const forward: Listener = (event) => {
+      if (event.seq <= last) return;
+      last = event.seq;
+      listener(event);
+    };
+    set.add(forward);
+    for (const event of this.#store.events(conversationId, afterSeq)) forward(event);
+    return () => set.delete(forward);
+  }
+
+  /** The conversation an MCP token belongs to, or null for an unknown token. */
+  conversationForMcpToken(token: string): string | null {
+    return this.#byMcpToken.get(token) ?? null;
+  }
+
+  /** Events from the wrapper's own tools (show_ui), tied to the turn in progress. */
+  async emitFromTool(conversationId: string, make: (turnId: string | null) => JarvisEvent): Promise<void> {
+    const live = await this.#live.get(conversationId);
+    this.#append(conversationId, make(live?.turnId ?? null));
+  }
+
+  async close(): Promise<void> {
+    const lives = await Promise.allSettled(this.#live.values());
+    this.#live.clear();
+    this.#byMcpToken.clear();
+    await Promise.allSettled(
+      lives.flatMap((result) => (result.status === 'fulfilled' ? [result.value.session.close()] : [])),
+    );
+  }
+
+  #enqueue<T>(conversationId: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.#queues.get(conversationId) ?? Promise.resolve();
+    const next = previous.then(work, work);
+    this.#queues.set(
+      conversationId,
+      next.catch(() => undefined),
+    );
+    return next;
+  }
+
+  #ensureLive(conversationId: string): Promise<Live> {
+    const existing = this.#live.get(conversationId);
+    if (existing) return existing;
+    const starting = this.#start(conversationId);
+    this.#live.set(conversationId, starting);
+    // A failed start is not kept, so the next message tries again.
+    starting.catch(() => this.#live.delete(conversationId));
+    return starting;
+  }
+
+  async #start(conversationId: string): Promise<Live> {
+    const row = this.#store.ensureConversation(conversationId, this.#harness.name);
+    const mcpToken = randomBytes(32).toString('base64url');
+    const live: Live = { session: undefined as unknown as HarnessSession, mcpToken, turnId: null, asks: new Map() };
+    this.#byMcpToken.set(mcpToken, conversationId);
+    try {
+      live.session = await this.#harness.start({
+        conversationId,
+        resumeId: row.harness === this.#harness.name ? row.harnessSession : null,
+        mcp: { url: this.#mcpUrl, token: mcpToken },
+        emit: (event) => this.#fromHarness(conversationId, live, event),
+        ask: (question) => this.#ask(conversationId, live, question),
+      });
+    } catch (error) {
+      this.#byMcpToken.delete(mcpToken);
+      this.#append(conversationId, {
+        type: 'notice',
+        kind: 'failed',
+        message: 'Jarvis を起動できませんでした。もう一度試してください。',
+      });
+      throw error;
+    }
+    this.#store.setHarnessSession(conversationId, live.session.resumeId);
+    return live;
+  }
+
+  #fromHarness(conversationId: string, live: Live, event: HarnessEvent): void {
+    if (event.type === 'turn-end') {
+      if (event.turnId !== live.turnId) return; // a late end of a turn already stopped
+      live.turnId = null;
+      this.#closeAsks(live, 'abort');
+    }
+    this.#append(conversationId, event);
+  }
+
+  #ask(conversationId: string, live: Live, question: string): Promise<boolean> {
+    const askId = randomUUID();
+    const turnId = live.turnId;
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => settle(false, 'timeout'), this.#askTimeoutMs);
+      const settle = (yes: boolean, by: 'person' | 'timeout' | 'abort') => {
+        if (!live.asks.delete(askId)) return;
+        clearTimeout(timer);
+        this.#append(conversationId, { type: 'ask-closed', askId, yes, by });
+        resolve(yes);
+      };
+      live.asks.set(askId, { turnId, settle });
+      this.#append(conversationId, { type: 'ask', turnId, askId, question });
+    });
+  }
+
+  async #stop(conversationId: string, live: Live): Promise<void> {
+    const turnId = live.turnId;
+    this.#closeAsks(live, 'abort');
+    try {
+      await live.session.abort();
+    } finally {
+      // The harness should have ended the turn; make sure the clients hear it either way.
+      if (turnId && live.turnId === turnId) {
+        live.turnId = null;
+        this.#append(conversationId, { type: 'turn-end', turnId, reason: 'aborted' });
+      }
+    }
+  }
+
+  #failTurn(conversationId: string, live: Live, turnId: string, error: unknown): void {
+    console.error(`[jarvis] turn ${turnId} in ${conversationId} failed:`, error);
+    if (live.turnId !== turnId) return;
+    live.turnId = null;
+    this.#closeAsks(live, 'abort');
+    this.#append(conversationId, { type: 'turn-end', turnId, reason: 'failed' });
+  }
+
+  #closeAsks(live: Live, by: 'abort'): void {
+    for (const ask of [...live.asks.values()]) ask.settle(false, by);
+  }
+
+  #append(conversationId: string, event: JarvisEvent): void {
+    const stored = this.#store.append(conversationId, event);
+    for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
+  }
+}

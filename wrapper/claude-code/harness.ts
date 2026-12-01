@@ -1,0 +1,378 @@
+// Claude Code as a harness: the ordinary interactive `claude`, run on the owner's own subscription in a
+// terminal nobody sees. The person's words are pasted in; what happens comes back through Claude Code's hooks
+// (hook.mjs posts each one to the wrapper), not by reading the screen.
+//
+// Jarvis's Claude Code is kept apart from the owner's own: its own CLAUDE_CONFIG_DIR (login, history,
+// settings), only user settings from that folder, only the wrapper's MCP servers, only the plugins named here.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { HarnessContext, HarnessEvent, HarnessSession } from '../harness.ts';
+import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
+import { permissionQuestion } from './questions.ts';
+import { Screen } from './screen.ts';
+
+export const HOOK_SCRIPT = fileURLToPath(new URL('./hook.mjs', import.meta.url));
+
+const HOOK_EVENTS = [
+  'SessionStart',
+  'UserPromptSubmit',
+  'PreToolUse',
+  'PostToolUse',
+  'PermissionRequest',
+  'Notification',
+  'Stop',
+] as const;
+
+/** The wrapper's own tools: they draw UI, so they are not "working…" states and need no question. */
+const JARVIS_MCP = 'jarvis';
+
+export interface ClaudeCodeOptions {
+  /** The `claude` command. */
+  claudeBin: string;
+  /** Jarvis's own Claude Code folder (CLAUDE_CONFIG_DIR): the subscription login lives here. */
+  configDir: string;
+  /** Where the per-conversation settings and MCP files are written. */
+  dataDir: string;
+  /** The folder Claude Code works in. */
+  workDir: string;
+  /** Where hook.mjs posts, for example http://127.0.0.1:8790/hooks. */
+  hookUrl: string;
+  instructions: string;
+  model?: string;
+  pluginDirs?: readonly string[];
+  /** How long a permission question waits; must match the wrapper's own limit. */
+  askTimeoutMs: number;
+  spawn?: SpawnPty;
+  /** The Node that runs hook.mjs. */
+  nodeBin?: string;
+  readyTimeoutMs?: number;
+  acceptTimeoutMs?: number;
+}
+
+export class ClaudeCodeHarness {
+  readonly name = 'claude-code';
+  readonly #options: ClaudeCodeOptions;
+  readonly #byHookToken = new Map<string, ClaudeCodeSession>();
+
+  constructor(options: ClaudeCodeOptions) {
+    this.#options = options;
+  }
+
+  async start(context: HarnessContext): Promise<HarnessSession> {
+    const session = new ClaudeCodeSession(this.#options, context, {
+      register: (token, it) => this.#byHookToken.set(token, it),
+      unregister: (token) => this.#byHookToken.delete(token),
+    });
+    session.spawn();
+    return session;
+  }
+
+  /** Answers a hook posted by hook.mjs. Null for a token no running session owns. */
+  handleHook = async (token: string, payload: unknown): Promise<{ output: unknown } | null> => {
+    const session = this.#byHookToken.get(token);
+    if (!session) return null;
+    return { output: await session.onHook(payload) };
+  };
+}
+
+interface Registry {
+  register(token: string, session: ClaudeCodeSession): void;
+  unregister(token: string): void;
+}
+
+interface Deferred {
+  promise: Promise<void>;
+  resolve(): void;
+}
+
+function deferred(): Deferred {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+class ClaudeCodeSession implements HarnessSession {
+  readonly #options: ClaudeCodeOptions;
+  readonly #context: HarnessContext;
+  readonly #registry: Registry;
+  readonly #dir: string;
+  #sessionId: string;
+  #resuming: boolean;
+  #pty: Pty | null = null;
+  #hookToken = '';
+  #screen = new Screen();
+  #ready = deferred();
+  #started = false;
+  #accepted: Deferred | null = null;
+  #turnId: string | null = null;
+  #signInShown: string | null = null;
+  #closed = false;
+
+  constructor(options: ClaudeCodeOptions, context: HarnessContext, registry: Registry) {
+    this.#options = options;
+    this.#context = context;
+    this.#registry = registry;
+    this.#dir = join(options.dataDir, 'claude-code', context.conversationId);
+    this.#sessionId = context.resumeId ?? randomUUID();
+    this.#resuming = context.resumeId !== null;
+  }
+
+  get resumeId(): string {
+    return this.#sessionId;
+  }
+
+  spawn(): void {
+    const options = this.#options;
+    mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
+    mkdirSync(options.configDir, { recursive: true, mode: 0o700 });
+    mkdirSync(options.workDir, { recursive: true });
+
+    this.#hookToken = randomBytes(32).toString('base64url');
+    this.#registry.register(this.#hookToken, this);
+    const settingsPath = join(this.#dir, 'settings.json');
+    const mcpPath = join(this.#dir, 'mcp.json');
+    writeFileSync(settingsPath, JSON.stringify(claudeSettings(options), null, 2), { mode: 0o600 });
+    writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp), null, 2), { mode: 0o600 });
+
+    const args = [
+      '--setting-sources',
+      'user',
+      '--settings',
+      settingsPath,
+      '--strict-mcp-config',
+      '--mcp-config',
+      mcpPath,
+      '--permission-mode',
+      'default',
+      '--append-system-prompt',
+      options.instructions,
+      ...(this.#resuming ? ['--resume', this.#sessionId] : ['--session-id', this.#sessionId]),
+      ...(options.model ? ['--model', options.model] : []),
+      ...(options.pluginDirs ?? []).flatMap((dir) => ['--plugin-dir', dir]),
+    ];
+
+    this.#screen = new Screen();
+    // A message may already be waiting for the start (a resume that failed and is tried again fresh);
+    // keep its promise and only make a new one once the last start has happened.
+    if (this.#started) this.#ready = deferred();
+    this.#started = false;
+    const pty = (options.spawn ?? spawnPty)(options.claudeBin, args, {
+      cwd: options.workDir,
+      env: claudeEnv(options, this.#hookToken),
+      // Wide, so a sign-in link is printed on one line.
+      cols: 400,
+      rows: 50,
+    });
+    this.#pty = pty;
+    pty.onData((data) => this.#onScreen(data));
+    pty.onExit(({ exitCode }) => this.#onExit(pty, exitCode));
+  }
+
+  async send(turnId: string, text: string): Promise<void> {
+    if (!this.#pty) this.spawn();
+    await this.#waitReady();
+    this.#turnId = turnId;
+    const accepted = deferred();
+    this.#accepted = accepted;
+    // Bracketed paste, so line breaks in the words do not send early; escapes are removed so the words
+    // cannot drive the terminal. Enter goes separately, after the paste has landed.
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters on purpose
+    const words = text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+    this.#pty?.write(`\u001b[200~${words}\u001b[201~`);
+    await sleep(50);
+    this.#pty?.write('\r');
+    const took = await within(accepted.promise, this.#options.acceptTimeoutMs ?? 20_000);
+    this.#accepted = null;
+    if (!took) {
+      this.#notice('failed', 'Claude Code が話を受け取りませんでした。もう一度話しかけてください。');
+      throw new Error('Claude Code did not take the message (no UserPromptSubmit)');
+    }
+  }
+
+  async abort(): Promise<void> {
+    const turnId = this.#turnId;
+    if (!turnId) return;
+    this.#turnId = null;
+    this.#pty?.write('\u001b');
+    this.#context.emit({ type: 'turn-end', turnId, reason: 'aborted' });
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    this.#registry.unregister(this.#hookToken);
+    this.#pty?.kill();
+    this.#pty = null;
+  }
+
+  /** One hook from hook.mjs. The return value is printed as the hook's output. */
+  async onHook(payload: unknown): Promise<unknown> {
+    const hook = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+    const event = hook.hook_event_name;
+    const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : '';
+    const ours = toolName.startsWith(`mcp__${JARVIS_MCP}__`);
+
+    switch (event) {
+      case 'SessionStart':
+        this.#started = true;
+        this.#ready.resolve();
+        return {};
+      case 'UserPromptSubmit':
+        this.#accepted?.resolve();
+        return {};
+      case 'PreToolUse':
+      case 'PostToolUse':
+        if (this.#turnId && toolName && !ours) {
+          this.#emit({
+            type: 'tool',
+            turnId: this.#turnId,
+            phase: event === 'PreToolUse' ? 'start' : 'end',
+            name: toolName,
+          });
+        }
+        return {};
+      case 'PermissionRequest': {
+        const yes = await this.#context.ask(permissionQuestion(toolName, hook.tool_input));
+        return {
+          hookSpecificOutput: {
+            hookEventName: 'PermissionRequest',
+            decision: yes ? { behavior: 'allow' } : { behavior: 'deny', message: 'The owner said no.' },
+          },
+        };
+      }
+      case 'Notification':
+        if (hook.notification_type === 'auth_success') {
+          this.#signInShown = null;
+          this.#notice('signed-in', 'サインインしました。');
+        }
+        return {};
+      case 'Stop': {
+        const turnId = this.#turnId;
+        if (!turnId) return {};
+        this.#turnId = null;
+        const answer = typeof hook.last_assistant_message === 'string' ? hook.last_assistant_message.trim() : '';
+        if (answer) this.#emit({ type: 'text-delta', turnId, text: answer });
+        this.#emit({ type: 'turn-end', turnId, reason: 'completed' });
+        return {};
+      }
+      default:
+        return {};
+    }
+  }
+
+  async #waitReady(): Promise<void> {
+    if (await within(this.#ready.promise, this.#options.readyTimeoutMs ?? 60_000)) return;
+    if (!this.#signInShown) {
+      this.#notice('stopped', 'Claude Code が起動しません。インストールとサインインを確かめてください。');
+    }
+    throw new Error('Claude Code did not start (no SessionStart)');
+  }
+
+  #onScreen(data: string): void {
+    this.#screen.append(data);
+    const url = this.#screen.signInUrl();
+    if (url && url !== this.#signInShown) {
+      this.#signInShown = url;
+      this.#notice('sign-in', 'Jarvis があなたの Claude のアカウントに一度サインインする必要があります。', url);
+    }
+  }
+
+  #onExit(pty: Pty, exitCode: number): void {
+    if (this.#pty !== pty) return;
+    this.#pty = null;
+    this.#registry.unregister(this.#hookToken);
+    if (this.#closed) return;
+    console.error(`[jarvis] claude exited with ${exitCode} in ${this.#context.conversationId}`);
+    // A resume that fails before the session starts (the history is gone) starts a fresh session instead.
+    if (!this.#started && this.#resuming) {
+      this.#resuming = false;
+      this.#sessionId = randomUUID();
+      this.spawn();
+      return;
+    }
+    const turnId = this.#turnId;
+    if (turnId) {
+      this.#turnId = null;
+      this.#notice('stopped', 'Claude Code が止まりました。もう一度話しかけてください。');
+      this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
+    }
+    // The next message starts it again, resuming the same session.
+    this.#resuming = true;
+  }
+
+  #emit(event: HarnessEvent): void {
+    this.#context.emit(event);
+  }
+
+  #notice(kind: 'sign-in' | 'signed-in' | 'stopped' | 'failed', message: string, url?: string): void {
+    this.#emit(url ? { type: 'notice', kind, message, url } : { type: 'notice', kind, message });
+  }
+}
+
+function claudeSettings(options: ClaudeCodeOptions): unknown {
+  const command = `${shellQuote(options.nodeBin ?? process.execPath)} ${shellQuote(HOOK_SCRIPT)}`;
+  const askSeconds = Math.ceil(options.askTimeoutMs / 1000) + 30;
+  const hooks: Record<string, unknown> = {};
+  for (const event of HOOK_EVENTS) {
+    const timeout = event === 'PermissionRequest' ? askSeconds : 15;
+    const entry: Record<string, unknown> = { hooks: [{ type: 'command', command, timeout }] };
+    if (event === 'PreToolUse' || event === 'PostToolUse' || event === 'PermissionRequest') entry.matcher = '*';
+    hooks[event] = [entry];
+  }
+  return {
+    hooks,
+    // The wrapper's own tools only draw UI, so they never need a question.
+    permissions: { allow: [`mcp__${JARVIS_MCP}`] },
+  };
+}
+
+function mcpConfig(mcp: { url: string; token: string }): unknown {
+  return {
+    mcpServers: {
+      [JARVIS_MCP]: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } },
+    },
+  };
+}
+
+/** Variables that would make Claude Code use something other than the subscription signed in here. */
+const LEAVE_OUT = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDECODE']);
+
+function claudeEnv(options: ClaudeCodeOptions, hookToken: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && !LEAVE_OUT.has(key) && !key.startsWith('JARVIS_')) env[key] = value;
+  }
+  return {
+    ...env,
+    TERM: 'xterm-256color',
+    CLAUDE_CONFIG_DIR: options.configDir,
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    JARVIS_HOOK_URL: options.hookUrl,
+    JARVIS_HOOK_TOKEN: hookToken,
+    JARVIS_ASK_WAIT_MS: String(options.askTimeoutMs + 20_000),
+  };
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** True when the promise settles within the time, false otherwise. */
+async function within(promise: Promise<void>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  try {
+    return await Promise.race([promise.then(() => true as const), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

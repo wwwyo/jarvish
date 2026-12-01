@@ -55,6 +55,36 @@ Browser (web/) ──/agents/jarvis/<conversation>──▶ Worker (src/app.ts) 
 - **Workspace (Cloudflare Computer)**: each conversation has its own `/workspace`, used through Flue's standard `bash`, `grep`, `glob`, `read`, `write` and `edit` tools. Files stay in the conversation's Durable Object SQLite (up to about 10 GB). The shell is the just-bash (JavaScript) of [`@cloudflare/computer`](https://github.com/cloudflare/computer), running in a Dynamic Worker created by Worker Loader: no native commands, npm or outbound network. The wiring is [src/sandboxes/cloudflare-computer.ts](src/sandboxes/cloudflare-computer.ts) (Flue's blueprint `sandbox/cloudflare-computer@1` as is), `WorkspaceServiceProxy` in [src/cloudflare.ts](src/cloudflare.ts), and `useSandbox` plus the `cloudflare` re-export in [src/agents/jarvis.ts](src/agents/jarvis.ts). `@cloudflare/computer` is a Cloudflare early preview; a Linux container (Cloudflare Sandbox) is not used yet.
 - **UI pieces**: Jarvis shows pieces with the `show_ui` tool, and the page ([web/Blocks.tsx](web/Blocks.tsx)) draws them with [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`). Their shape is defined in [src/ui/blocks.ts](src/ui/blocks.ts).
 
+## On the Mac (Claude Code, in progress)
+
+Jarvis is moving onto the owner's Mac so it can work the Mac itself. `wrapper/` is that part: a small Node server on `127.0.0.1` that runs the ordinary interactive Claude Code on the owner's own subscription, in a terminal nobody sees, and turns what it does into events for the chat UI and the voice. The web UI and the voice do not talk to it yet.
+
+You need Claude Code installed (`claude` on the `PATH`) and a Claude subscription.
+
+```bash
+pnpm install
+pnpm wrapper:login   # once: Claude Code opens with Jarvis's own settings. Sign in, then type /exit
+pnpm wrapper         # http://127.0.0.1:8790
+```
+
+- **Kept apart from your own Claude Code**: Jarvis's Claude Code has its own folder (`CLAUDE_CONFIG_DIR`, by default `~/Library/Application Support/Jarvis/claude`) for its login, history and settings. It reads only that folder's user settings (`--setting-sources user`), only the wrapper's MCP server (`--strict-mcp-config`), and only plugins named in `JARVIS_PLUGIN_DIRS`. `ANTHROPIC_API_KEY` and similar variables are removed, so it always uses the subscription signed in there.
+- **Hooks, not the screen**: the wrapper writes a settings file whose hooks run [wrapper/claude-code/hook.mjs](wrapper/claude-code/hook.mjs). Each hook is posted to the wrapper: `SessionStart` (ready), `UserPromptSubmit` (the words were taken), `PreToolUse`/`PostToolUse` ("working…"), `PermissionRequest` (a yes/no question for you; no answer in time means no), `Stop` (the answer). The words are pasted into the terminal and Escape stops a turn. The screen is only read for a sign-in link.
+- **Conversation API**: `POST /conversations/:id/messages` (`{ text, key }`), `GET /conversations/:id/events` (server-sent events from an offset: `turn-start`, `text-delta`, `ui`, `tool`, `ask`, `ask-closed`, `notice`, `turn-end`), `POST /conversations/:id/answers/:askId` (`{ yes }`) and `POST /conversations/:id/abort`. Everything is stored in one SQLite file in the data folder.
+- **Who may call**: requests must name `127.0.0.1` or `localhost` as the host, a browser request must come from an allowed origin, and clients send the token the wrapper writes to `client-token` in the data folder (readable only by you). The MCP server and the hooks take per-session tokens instead.
+- **The jarvis MCP server** (`/mcp`): `show_ui` (the blocks in [src/ui/blocks.ts](src/ui/blocks.ts)). Claude Code uses it without asking.
+
+| Variable | Default |
+| --- | --- |
+| `JARVIS_PORT` | `8790` |
+| `JARVIS_DATA_DIR` | `~/Library/Application Support/Jarvis` |
+| `JARVIS_CLAUDE_CONFIG_DIR` | `<data folder>/claude` |
+| `JARVIS_WORKDIR` | `~/Jarvis` (the folder Claude Code works in) |
+| `JARVIS_CLAUDE_BIN` | `claude` |
+| `JARVIS_CLAUDE_MODEL` | Claude Code's own default |
+| `JARVIS_PLUGIN_DIRS` | none (`:`-separated) |
+| `JARVIS_ASK_TIMEOUT_SECONDS` | `120` |
+| `JARVIS_ALLOWED_ORIGINS` | none besides the wrapper's own (`,`-separated) |
+
 ## Voice (prototype)
 
 [voice/](voice) lets you talk to Jarvis on a Mac. It is a small Python app on [Pipecat](https://github.com/pipecat-ai/pipecat) that sits in front of the running jarvish: what you say is transcribed on the Mac, sent to the same `/agents/jarvis/<conversation>` route the chat UI uses, and Jarvis's answer is read aloud. It needs no API key of its own.

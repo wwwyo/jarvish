@@ -1,0 +1,80 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
+
+let current: Setup | null = null;
+afterEach(async () => {
+  await current?.cleanup();
+  current = null;
+});
+
+async function connect(s: Setup, token: string): Promise<Client> {
+  const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
+    requestInit: { headers: { authorization: `Bearer ${token}` } },
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      request.headers.set('host', HOST);
+      return await s.app.fetch(request);
+    },
+  });
+  const client = new Client({ name: 'test', version: '0' });
+  await client.connect(transport);
+  return client;
+}
+
+describe('the jarvis MCP server', () => {
+  async function started() {
+    const harness = new FakeHarness();
+    harness.onSend = () => {}; // keep the turn open while the tools are called
+    current = setup(harness);
+    await current.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'hi', key: 'k1' }),
+    });
+    const context = harness.contexts[0];
+    if (!context) throw new Error('no harness session');
+    return { s: current, context, client: await connect(current, context.mcp.token) };
+  }
+
+  it('lists show_ui with the blocks schema', async () => {
+    const { client } = await started();
+    const { tools } = await client.listTools();
+    const names = tools.map((tool) => tool.name).sort();
+    expect(names).toEqual(['show_ui']);
+    const showUi = tools.find((tool) => tool.name === 'show_ui');
+    expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');
+  });
+
+  it('turns show_ui into a ui event of the turn in progress', async () => {
+    const { s, client } = await started();
+    const result = await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'choices', options: ['はい', 'いいえ'] }] },
+    });
+    expect(result.isError).toBeFalsy();
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    expect(eventsOf(s.store, 'c1')).toContainEqual({
+      type: 'ui',
+      turnId,
+      blocks: [{ type: 'choices', options: ['はい', 'いいえ'] }],
+    });
+  });
+
+  it('refuses blocks that break the schema and draws nothing', async () => {
+    const { s, client } = await started();
+    const result = await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'choices', options: [] }] },
+    });
+    expect(result.isError).toBe(true);
+    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'ui')).toBe(false);
+  });
+
+  it('refuses the client token: only harness sessions may call it', async () => {
+    const harness = new FakeHarness();
+    current = setup(harness);
+    await expect(connect(current, 'client-token-for-tests')).rejects.toThrow();
+  });
+});

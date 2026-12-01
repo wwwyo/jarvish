@@ -1,0 +1,95 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp, type HookHandler } from '../../wrapper/app.ts';
+import { Conversations } from '../../wrapper/conversations.ts';
+import type { JarvisEvent } from '../../wrapper/events.ts';
+import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
+import { Store } from '../../wrapper/store.ts';
+
+export const PORT = 8790;
+export const HOST = `127.0.0.1:${PORT}`;
+export const CLIENT_TOKEN = 'client-token-for-tests';
+
+/** A harness that answers every message with "echo: <words>" unless a test takes over. */
+export class FakeHarness implements Harness {
+  readonly name = 'fake';
+  contexts: HarnessContext[] = [];
+  sent: string[] = [];
+  aborted = 0;
+  /** When set, called instead of echoing. */
+  onSend: ((context: HarnessContext, turnId: string, text: string) => void) | null = null;
+
+  async start(context: HarnessContext): Promise<HarnessSession> {
+    this.contexts.push(context);
+    return {
+      resumeId: `fake-${context.conversationId}`,
+      send: async (turnId, text) => {
+        this.sent.push(text);
+        if (this.onSend) return this.onSend(context, turnId, text);
+        context.emit({ type: 'text-delta', turnId, text: `echo: ${text}` });
+        context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+      },
+      abort: async () => {
+        this.aborted++;
+      },
+      close: async () => {},
+    };
+  }
+}
+
+export interface Setup {
+  app: ReturnType<typeof createApp>;
+  conversations: Conversations;
+  store: Store;
+  dir: string;
+  cleanup(): Promise<void>;
+}
+
+export function setup(harness: Harness, options: { hooks?: HookHandler; askTimeoutMs?: number } = {}): Setup {
+  const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
+  const store = new Store(join(dir, 'jarvis.sqlite'));
+  const conversations = new Conversations({
+    store,
+    harness,
+    mcpUrl: `http://${HOST}/mcp`,
+    askTimeoutMs: options.askTimeoutMs ?? 5_000,
+  });
+  const app = createApp({
+    conversations,
+    clientToken: CLIENT_TOKEN,
+    port: PORT,
+    allowedOrigins: [`http://${HOST}`],
+    hooks: options.hooks,
+  });
+  return {
+    app,
+    conversations,
+    store,
+    dir,
+    cleanup: async () => {
+      await conversations.close();
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+export function clientHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return { host: HOST, authorization: `Bearer ${CLIENT_TOKEN}`, 'content-type': 'application/json', ...extra };
+}
+
+/** Events stored so far, without seq and time. */
+export function eventsOf(store: Store, conversationId: string): JarvisEvent[] {
+  return store.events(conversationId, 0).map(({ seq: _seq, at: _at, ...event }) => event as JarvisEvent);
+}
+
+export async function waitFor<T>(check: () => T | undefined | null | false, ms = 2_000): Promise<T> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const value = check();
+    if (value) return value;
+    if (Date.now() > until) throw new Error('timed out waiting');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}

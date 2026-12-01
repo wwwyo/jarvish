@@ -1,0 +1,10 @@
+{
+  // The wrapper on the owner's Mac (wrapper/). Plain Node: run directly with type stripping, no build.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "erasableSyntaxOnly": true
+  },
+  "include": ["wrapper/**/*.ts", "test/wrapper/**/*.ts"]
+}
