@@ -20,14 +20,15 @@ const DEFAULT_PORT: u16 = 8790;
 const LINK_HOSTS: &[&str] = &["claude.ai", "claude.com", "console.anthropic.com"];
 
 /// The frame a visual is drawn in (app/Visual.tsx). The page sends it the visual as one document, which it
-/// writes into itself. Its own policy: scripts and styles only inline, nothing from the network at all.
+/// writes into itself. Its own policy: scripts and styles only inline, no fetch, connections, frames or forms.
+/// WebRTC is outside what the policy covers in WebKit; the document turns it off itself (app/visual-document.ts).
 const VISUAL_FRAME: &str = "<!doctype html><meta charset=\"utf-8\"><script>\
 addEventListener('message',function f(e){if(e.source!==parent||!e.data||typeof e.data.jarvisVisual!=='string')return;\
 removeEventListener('message',f);document.open();document.write(e.data.jarvisVisual);document.close()});\
 parent.postMessage({jarvisVisualReady:true},'*')</script>";
 const VISUAL_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; \
 img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; \
-frame-src 'none'; base-uri 'none'";
+frame-src 'none'; base-uri 'none'; webrtc 'block'";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

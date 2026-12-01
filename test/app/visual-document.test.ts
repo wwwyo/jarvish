@@ -10,4 +10,13 @@ describe("a visual's frame document", () => {
     expect(doc).toContain("default-src 'none'");
     expect(doc.endsWith('<body><p>hi</p></body></html>')).toBe(true);
   });
+
+  it('turns off WebRTC and DNS prefetching before the runtime and the visual run', () => {
+    const doc = frameDocument('<p>hi</p>', 'RUNTIME', '');
+    expect(doc).toContain('x-dns-prefetch-control');
+    expect(doc).toContain("webrtc 'block'");
+    const lockdown = doc.indexOf("'RTCPeerConnection'");
+    expect(lockdown).toBeGreaterThan(-1);
+    expect(lockdown).toBeLessThan(doc.indexOf('RUNTIME'));
+  });
 });

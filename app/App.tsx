@@ -36,6 +36,7 @@ export function App() {
       // The app starts the wrapper; its token file appears once it is up.
       while (!stopped) {
         const connection = await connect();
+        if (stopped) return;
         if (connection) {
           const it = new WrapperClient(connection, CONVERSATION);
           setClient(it);

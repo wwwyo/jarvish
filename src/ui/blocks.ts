@@ -34,7 +34,7 @@ export const SHOW_UI_TOOL = 'show_ui';
 
 /**
  * A free-form visual Jarvis writes when asked to show something: an HTML document (with scripts, SVG, canvas,
- * animation). The app draws it in a sandboxed frame with no network and no access to the app or the Mac,
+ * animation). The app draws it in a sandboxed frame with no fetch or connections and no access to the app or the Mac,
  * where React, htm and UI SDK's components are preloaded and optional to use.
  */
 export const showVisualInputSchema = v.object({

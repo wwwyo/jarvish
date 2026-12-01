@@ -1,7 +1,7 @@
 // A free-form visual Jarvis wrote (show_visual), drawn in a sandboxed frame. The frame comes from the app's
-// own visual: scheme (src-tauri/src/main.rs) with an opaque origin and its own policy: no network at all, so
-// it cannot reach this page, its token, the wrapper or the Mac, and the page's frame-src keeps it from
-// navigating anywhere else. The page sends the visual in as one document, with React, htm and UI SDK in front.
+// own visual: scheme (src-tauri/src/main.rs) with an opaque origin and its own policy (no fetch, connections,
+// frames or forms; WebRTC turned off in the document), so it cannot reach this page, its token, the wrapper
+// or the Mac, and the page's frame-src keeps it from navigating anywhere else. The page sends the visual in as one document, with React, htm and UI SDK in front.
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import { frameDocument, loadRuntime } from './visual-document.ts';
