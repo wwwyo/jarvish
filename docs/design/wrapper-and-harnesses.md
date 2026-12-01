@@ -61,6 +61,8 @@ Served on `127.0.0.1` only. The web UI and the voice use the same API whichever 
 
 Conversations, settings and stored events live in one SQLite file in the wrapper's data folder.
 
+Binding to `127.0.0.1` is not enough on its own: any other program on the Mac, and any web page open in the browser (through DNS rebinding or a forged request), could reach this API and, through it, the files, the terminal and the browser. So every call carries a token that the wrapper makes at install and gives only to its own clients, and the wrapper rejects a request whose `Host` is not `127.0.0.1` or `localhost`, or whose `Origin` is not the wrapper's own web UI. This replaces the Cloudflare Access check that guards the Worker today.
+
 ## Harness interface (wrapper ↔ harness)
 
 A harness is a small adapter in the wrapper's code. Its contract:
@@ -200,7 +202,7 @@ The owner already runs coding agents on this Mac with [Orca](https://github.com/
 - **Permission presets on top of per-action levels.** Orca has Manual / Auto / Yolo and asks once before agents work in a repository. We add named presets over `allow` / `ask` / `deny` and ask once before Jarvis first works in a folder.
 - **Rules live in the wrapper, not in the prompt.** Orca's bot security page says instructions given to a bot are not guarantees. Every limit here is checked by the wrapper when the tool runs.
 
-Not confirmed from the public docs: how the `orca` CLI talks to the running app, whether its browser is driven over CDP, and the `orca repo add` command (seen on the owner's Mac, not found in the docs read).
+Not confirmed from the public docs: how the `orca` CLI talks to the running app, and whether its browser is driven over CDP.
 
 Adding a UI piece stays one change in `src/ui/blocks.ts` and one in `web/Blocks.tsx`, whatever the harness.
 
@@ -244,3 +246,4 @@ Each step keeps something the owner can use.
 9. **One conversation, two harnesses?** Fixed per conversation, or switchable (histories are not portable)?
 10. **The Cloudflare deployment.** Keep it as the remote way in, keep it read-only for old conversations, or retire it.
 11. **Event storage.** How long stored events, questions and the Mac tool log are kept.
+12. **Anthropic's terms for this use.** Whether running the owner's Claude Code subscription as an always-on bot, and letting other people talk to it, is within Anthropic's terms. The owner checks this before Jarvis runs unattended or for anyone else.
