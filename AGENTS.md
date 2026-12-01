@@ -26,8 +26,10 @@ jarvish/
 │   ├── ui/blocks.ts     Shape of the UI pieces the show_ui tool returns
 │   └── cloudflare.ts    Extra Worker exports (JarvisSettings, WorkspaceServiceProxy)
 ├── web/                 Chat UI (React + @ui-sdk/react)
-├── test/                Vitest unit tests (Node, no Cloudflare bindings)
+├── test/                Vitest unit tests (Node, no Cloudflare bindings); test/wrapper/ for wrapper/
 ├── tests/               e2e browser tests (*.e2e.ts, config in e2e.config.ts)
+├── wrapper/             Jarvis on the owner's Mac (Node): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server
+│   └── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions
 ├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to the running jarvish over HTTP
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
@@ -48,6 +50,7 @@ pnpm build
 pnpm test:e2e                    # needs OPENCODE_API_KEY, OPENCODE_E2E_MODEL and Playwright Chromium; not in CI
 ```
 
+- `wrapper/` runs on plain Node with type stripping (`pnpm wrapper`, no build) and has its own `tsconfig.wrapper.json` (erasable syntax only). Its tests fake the terminal; they never start a real `claude`. `@lydell/node-pty` ships prebuilt binaries, so it needs no install script.
 - `voice/` is a separate Python project: `cd voice && uv sync && uv run pytest && uv run ruff check .` (uv from `voice/mise.toml`). It only reaches Jarvis through `/agents/jarvis/<conversation>`, like the chat UI; running it needs a Mac (see README, "Voice"). Its dependencies are exact-pinned with the same 7-day cooldown (`exclude-newer` in `voice/pyproject.toml`).
 - Dependencies are exact-pinned with a 7-day cooldown (`saveExact`, `minimumReleaseAge` in `pnpm-workspace.yaml`; pnpm 11 ignores them in `.npmrc`).
 - Only esbuild and workerd (`allowBuilds`) may run install scripts.
@@ -62,13 +65,16 @@ pnpm test:e2e                    # needs OPENCODE_API_KEY, OPENCODE_E2E_MODEL an
 - **Deploys, DNS and Access are changed by the owner on their Mac.** Agents write the steps (README, "Deploying").
 - **Keep the Access check.** `src/app.ts` skips it only under `import.meta.env.DEV`. An empty `ACCESS_AUD` refuses everything (fail closed).
 - **No memory implementation in this repo.** Memory is plugged in from outside; only swap `memory` in `src/memory/use-memory.ts`.
-- **No outside MCP servers yet.** Connecting one is the owner's decision.
+- **No outside MCP servers yet.** Connecting one is the owner's decision. This holds for the wrapper's Claude Code too: it gets only the wrapper's own MCP server.
+- **Keep Jarvis's Claude Code apart from the owner's.** Its own `CLAUDE_CONFIG_DIR`, `--setting-sources user`, `--strict-mcp-config`, and no API-key variables in its environment. It runs on the owner's subscription, for the owner only.
+- **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
 - **Add a model by updating provider and catalog together.** Add to `PROVIDERS` and `CATALOGS` in `src/settings/models.ts`, and to the secrets table in the README.
 - Do not rename the Durable Object classes (`FlueJarvisAgent`, `JarvisSettings`) or rewrite the migrations in wrangler.jsonc; stored conversations and settings would be lost.
 - Docs are in English. The chat UI and Jarvis's built-in instructions stay in Japanese, the owner's language.
 
 ## Tech stack
 
+- Wrapper: Node 26 (`node:sqlite`, type stripping), Hono with `@hono/node-server`, `@lydell/node-pty`, Claude Code hooks
 - TypeScript, [Flue](https://github.com/withastro/flue) 2.3 (`@flue/runtime`, `@flue/vite`, `@flue/react`), Cloudflare Workers and Durable Objects, Hono
 - UI: React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Vite 8 + `@cloudflare/vite-plugin`
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas in zod. Flue tool inputs use valibot

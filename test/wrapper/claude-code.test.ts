@@ -1,0 +1,274 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ClaudeCodeHarness, HOOK_SCRIPT } from '../../wrapper/claude-code/harness.ts';
+import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
+import { permissionQuestion } from '../../wrapper/claude-code/questions.ts';
+import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
+
+/** Stands in for the terminal running `claude`. */
+class FakePty implements Pty {
+  written: string[] = [];
+  #data: ((data: string) => void)[] = [];
+  #exit: ((exit: { exitCode: number }) => void)[] = [];
+  killed = false;
+  readonly args: string[];
+  readonly options: PtyOptions;
+  constructor(args: string[], options: PtyOptions) {
+    this.args = args;
+    this.options = options;
+  }
+  write(data: string) {
+    this.written.push(data);
+  }
+  onData(listener: (data: string) => void) {
+    this.#data.push(listener);
+  }
+  onExit(listener: (exit: { exitCode: number }) => void) {
+    this.#exit.push(listener);
+  }
+  kill() {
+    this.killed = true;
+  }
+  print(data: string) {
+    for (const listener of this.#data) listener(data);
+  }
+  exit(exitCode: number) {
+    for (const listener of this.#exit) listener({ exitCode });
+  }
+}
+
+let current: (Setup & { ptys: FakePty[]; harness: ClaudeCodeHarness }) | null = null;
+afterEach(async () => {
+  await current?.cleanup();
+  current = null;
+});
+
+function start(options: { askTimeoutMs?: number; readyTimeoutMs?: number } = {}) {
+  const ptys: FakePty[] = [];
+  let harness!: ClaudeCodeHarness;
+  const base = setup(
+    {
+      name: 'claude-code',
+      start: (context) => harness.start(context),
+    },
+    { hooks: (token, payload) => harness.handleHook(token, payload), askTimeoutMs: options.askTimeoutMs },
+  );
+  harness = new ClaudeCodeHarness({
+    claudeBin: 'claude',
+    configDir: join(base.dir, 'claude'),
+    dataDir: base.dir,
+    workDir: join(base.dir, 'work'),
+    hookUrl: `http://${HOST}/hooks`,
+    instructions: 'あなたは Jarvis。',
+    askTimeoutMs: options.askTimeoutMs ?? 5_000,
+    readyTimeoutMs: options.readyTimeoutMs ?? 2_000,
+    acceptTimeoutMs: 500,
+    nodeBin: '/usr/bin/node',
+    spawn: (_file, args, ptyOptions) => {
+      const pty = new FakePty(args, ptyOptions);
+      ptys.push(pty);
+      return pty;
+    },
+  });
+  current = { ...base, ptys, harness };
+  return current;
+}
+
+/** What hook.mjs would post for this terminal. */
+async function hook(s: Setup, pty: FakePty, payload: Record<string, unknown>): Promise<Response> {
+  return await s.app.request('/hooks', {
+    method: 'POST',
+    headers: { host: HOST, authorization: `Bearer ${pty.options.env.JARVIS_HOOK_TOKEN}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+function send(s: Setup, text: string, key: string) {
+  return s.app.request('/conversations/c1/messages', {
+    method: 'POST',
+    headers: clientHeaders(),
+    body: JSON.stringify({ text, key }),
+  });
+}
+
+/** Plays Claude Code: starts, takes the words when Enter arrives, then calls `then`. */
+function behave(s: Setup, pty: FakePty, then: (pty: FakePty) => Promise<unknown> | undefined) {
+  void hook(s, pty, { hook_event_name: 'SessionStart', source: 'startup' });
+  const write = pty.write.bind(pty);
+  pty.write = (data) => {
+    write(data);
+    if (data === '\r') {
+      void hook(s, pty, { hook_event_name: 'UserPromptSubmit', prompt: 'x' }).then(() => then(pty));
+    }
+  };
+}
+
+describe('Claude Code in a hidden terminal', () => {
+  it('starts claude apart from the owner’s own setup, with the hooks and only the jarvis MCP server', async () => {
+    const s = start();
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await sending;
+
+    const args = pty.args;
+    expect(args).toEqual(expect.arrayContaining(['--setting-sources', 'user', '--strict-mcp-config']));
+    expect(args).toEqual(expect.arrayContaining(['--permission-mode', 'default']));
+    expect(args[args.indexOf('--session-id') + 1]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(args[args.indexOf('--append-system-prompt') + 1]).toBe('あなたは Jarvis。');
+
+    expect(pty.options.env.CLAUDE_CONFIG_DIR).toBe(join(s.dir, 'claude'));
+    expect(pty.options.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
+    expect(pty.options.env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(pty.options.cwd).toBe(join(s.dir, 'work'));
+
+    const settings = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1] as string, 'utf8'));
+    expect(Object.keys(settings.hooks).sort()).toEqual([
+      'Notification',
+      'PermissionRequest',
+      'PostToolUse',
+      'PreToolUse',
+      'SessionStart',
+      'Stop',
+      'UserPromptSubmit',
+    ]);
+    expect(settings.hooks.Stop[0].hooks[0].command).toBe(`'/usr/bin/node' '${HOOK_SCRIPT}'`);
+    expect(settings.permissions.allow).toEqual(['mcp__jarvis']);
+
+    const mcp = JSON.parse(readFileSync(args[args.indexOf('--mcp-config') + 1] as string, 'utf8'));
+    expect(Object.keys(mcp.mcpServers)).toEqual(['jarvis']);
+    expect(mcp.mcpServers.jarvis.url).toBe(`http://${HOST}/mcp`);
+  });
+
+  it('pastes the words, and turns Stop into the answer and the end of the turn', async () => {
+    const s = start();
+    const sending = send(s, '一行目\n二行目\u001b[2J', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      await hook(s, p, { hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {} });
+      await hook(s, p, { hook_event_name: 'PreToolUse', tool_name: 'mcp__jarvis__show_ui', tool_input: {} });
+      await hook(s, p, { hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: {} });
+      await hook(s, p, { hook_event_name: 'Stop', last_assistant_message: ' 答えです。 ' });
+    });
+    const { turnId } = (await (await sending).json()) as { turnId: string };
+
+    // Line breaks stay inside the paste; escapes in the words are removed.
+    expect(pty.written[0]).toBe('\u001b[200~一行目\n二行目[2J\u001b[201~');
+    expect(pty.written[1]).toBe('\r');
+
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(s.store, 'c1')).toEqual([
+      { type: 'turn-start', turnId, text: '一行目\n二行目\u001b[2J' },
+      { type: 'tool', turnId, phase: 'start', name: 'Read' },
+      { type: 'tool', turnId, phase: 'end', name: 'Read' },
+      { type: 'text-delta', turnId, text: '答えです。' },
+      { type: 'turn-end', turnId, reason: 'completed' },
+    ]);
+  });
+
+  it('asks the owner before a risky step and answers the hook with their yes', async () => {
+    const s = start();
+    let decision: unknown = null;
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      const res = await hook(s, p, {
+        hook_event_name: 'PermissionRequest',
+        tool_name: 'Bash',
+        tool_input: { command: 'rm -rf build', description: 'build フォルダを消す' },
+      });
+      decision = await res.json();
+    });
+    await sending;
+    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    expect(ask).toMatchObject({ question: 'コマンドを実行します（build フォルダを消す）。いいですか？' });
+
+    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ yes: true }),
+    });
+    await waitFor(() => decision);
+    expect(decision).toEqual({
+      hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } },
+    });
+  });
+
+  it('answers no when the owner does not answer in time', async () => {
+    const s = start({ askTimeoutMs: 30 });
+    let decision: unknown = null;
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      const res = await hook(s, p, { hook_event_name: 'PermissionRequest', tool_name: 'Write', tool_input: {} });
+      decision = await res.json();
+    });
+    await sending;
+    await waitFor(() => decision);
+    expect(decision).toMatchObject({ hookSpecificOutput: { decision: { behavior: 'deny' } } });
+  });
+
+  it('stops the turn with Escape', async () => {
+    const s = start();
+    const sending = send(s, 'long', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, () => undefined);
+    const { turnId } = (await (await sending).json()) as { turnId: string };
+    await s.app.request('/conversations/c1/abort', { method: 'POST', headers: clientHeaders() });
+    expect(pty.written.at(-1)).toBe('\u001b');
+    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'turn-end', turnId, reason: 'aborted' });
+
+    // A Stop that arrives late for the stopped turn changes nothing.
+    await hook(s, pty, { hook_event_name: 'Stop', last_assistant_message: 'late' });
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'text-delta')).toBe(false);
+  });
+
+  it('passes the sign-in link Claude Code prints on as a notice', async () => {
+    const s = start({ readyTimeoutMs: 100 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    pty.print('\u001b[1mBrowser didn’t open? Use the url below to sign in:\u001b[0m\r\n');
+    pty.print('https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz\r\n');
+    await sending;
+    const events = eventsOf(s.store, 'c1');
+    expect(events).toContainEqual({
+      type: 'notice',
+      kind: 'sign-in',
+      message: 'Jarvis があなたの Claude のアカウントに一度サインインする必要があります。',
+      url: 'https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz',
+    });
+    expect(events.at(-1)).toMatchObject({ type: 'turn-end', reason: 'failed' });
+  });
+
+  it('tells the owner when Claude Code stops mid-turn, and resumes the session on the next message', async () => {
+    const s = start();
+    const first = send(s, 'a', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, () => undefined);
+    await first;
+    const sessionId = pty.args[pty.args.indexOf('--session-id') + 1];
+    pty.exit(1);
+    const events = eventsOf(s.store, 'c1');
+    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', kind: 'stopped' }));
+    expect(events.at(-1)).toMatchObject({ type: 'turn-end', reason: 'failed' });
+
+    const second = send(s, 'b', 'k2');
+    const again = await waitFor(() => s.ptys[1]);
+    behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await second;
+    expect(again.args[again.args.indexOf('--resume') + 1]).toBe(sessionId);
+  });
+});
+
+describe('permission questions', () => {
+  it('says what will happen, without the tool name', () => {
+    expect(permissionQuestion('Edit', { file_path: '/Users/me/notes.md' })).toBe(
+      'ファイル /Users/me/notes.md を書き換えます。いいですか？',
+    );
+    expect(permissionQuestion('WebFetch', { url: 'https://example.com/a?b' })).toBe(
+      'example.com のページを読みます。いいですか？',
+    );
+    expect(permissionQuestion('Bash', { command: 'x'.repeat(300) })).toMatch(/…）。いいですか？$/);
+  });
+});
