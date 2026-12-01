@@ -27,17 +27,25 @@ def tone_wav(seconds: float = 0.5, rate: int = 44100) -> bytes:
 
 
 class FakeAivis:
-    def __init__(self, speakers: list[dict] = SPEAKERS):
+    def __init__(self, speakers: list[dict] = SPEAKERS, html_on: str | None = None):
         self.speakers = speakers
+        # A path answered with an HTML page, as when something else listens on the port.
+        self.html_on = html_on
         # (text, style id, speed) for each sentence synthesized.
         self.spoken: list[tuple[str, int, float]] = []
 
     def app(self) -> web.Application:
-        app = web.Application()
+        app = web.Application(middlewares=[self.html_middleware])
         app.router.add_get("/speakers", self.list_speakers)
         app.router.add_post("/audio_query", self.audio_query)
         app.router.add_post("/synthesis", self.synthesis)
         return app
+
+    @web.middleware
+    async def html_middleware(self, request: web.Request, handler) -> web.StreamResponse:
+        if request.path == self.html_on:
+            return web.Response(text="<html>not AivisSpeech</html>", content_type="text/html")
+        return await handler(request)
 
     async def list_speakers(self, request: web.Request) -> web.Response:
         return web.json_response(self.speakers)

@@ -32,7 +32,7 @@ from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.utils.text.transforms.strip_markdown import strip_markdown
 from pipecat.workers.runner import WorkerRunner
 
-from jarvis_voice.aivis_tts import DEFAULT_URL, AivisSpeechTTSService
+from jarvis_voice.aivis_tts import DEFAULT_URL, AivisSpeechTTSService, voice_speed
 from jarvis_voice.brains import EchoLLMService, JarvisLLMService
 from jarvis_voice.quiet import QuietGate
 from jarvis_voice.say_tts import MacSayTTSService, Say, say_rate
@@ -65,7 +65,8 @@ def make_brain() -> LLMService:
 
 
 def make_tts() -> TTSService:
-    speed = float(os.getenv("VOICE_SPEED") or 1.2)
+    # Checked here so a speed out of range is refused with either engine.
+    speed = voice_speed(os.getenv("VOICE_SPEED"))
     voice = os.getenv("SAY_VOICE") or None
     # say talks at about the same speed as AivisSpeech unless SAY_RATE says otherwise.
     rate = int(os.environ["SAY_RATE"]) if os.getenv("SAY_RATE") else say_rate(speed)
