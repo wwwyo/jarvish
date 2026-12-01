@@ -20,7 +20,7 @@
     "desktop:build": "tauri build"
   },
   "dependencies": {
-    "@cloudflare/computer": "0.1.1",
+    "@cloudflare/computer": "0.11.4",
     "@earendil-works/pi-ai": "1.6.0",
     "@flue/react": "2.3.1",
     "@flue/runtime": "2.3.1",
@@ -28,12 +28,12 @@
     "@hono/node-server": "2.1.11",
     "@lydell/node-pty": "1.2.0-beta.18",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@platformatic/vfs": "0.4.0",
+    "@platformatic/vfs": "0.5.0",
     "@tauri-apps/api": "2.12.5",
     "@ui-sdk/core": "0.1.0-beta.16",
     "@ui-sdk/react": "0.1.0-beta.14",
     "@valibot/to-json-schema": "1.8.0",
-    "hono": "4.13.20",
+    "hono": "4.13.21",
     "htm": "3.1.1",
     "jose": "6.2.18",
     "react": "19.3.1",
@@ -42,10 +42,10 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@ai-sdk/openai-compatible": "3.0.93",
+    "@ai-sdk/openai-compatible": "3.0.94",
     "@biomejs/biome": "2.6.8",
     "@cloudflare/vite-plugin": "1.70.1",
-    "@e2e-dev/web": "0.16.0",
+    "@e2e-dev/web": "0.16.1",
     "@flue/cli": "2.3.1",
     "@flue/vite": "2.3.1",
     "@tauri-apps/cli": "2.12.6",
@@ -53,12 +53,12 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
-    "ai": "7.0.176",
-    "e2e": "0.23.1",
+    "ai": "7.0.181",
+    "e2e": "0.24.0",
     "playwright": "1.65.1",
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vitest": "5.1.1",
-    "wrangler": "4.166.0"
+    "wrangler": "4.167.0"
   }
 }
