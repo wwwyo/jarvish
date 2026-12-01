@@ -18,6 +18,8 @@ export interface WrapperConfig {
   askTimeoutMs: number;
   /** Claude Code's permission mode (JARVIS_CLAUDE_PERMISSION_MODE). */
   claudePermissionMode: 'default' | 'auto' | 'acceptEdits';
+  /** Claude Code's Code Mode (JARVIS_CLAUDE_CODE_MODE, on unless `0`). */
+  claudeCodeMode: boolean;
   /** Set when TYPESAFE_API_KEY is: Jev reads answers the plain word lists cannot. The value is never printed. */
   typesafeApiKey: string | undefined;
   allowedOrigins: string[];
@@ -78,6 +80,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     workDir: env.JARVIS_WORKDIR ?? join(homedir(), 'Jarvis'),
     askTimeoutMs: (Number.isFinite(askSeconds) && askSeconds > 0 ? askSeconds : 120) * 1000,
     claudePermissionMode: mode,
+    claudeCodeMode: env.JARVIS_CLAUDE_CODE_MODE !== '0',
     typesafeApiKey: env.TYPESAFE_API_KEY || undefined,
     allowedOrigins: [
       // The desktop app's page (macOS / Windows).
