@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -90,6 +90,35 @@ setTimeout(() => {}, 60000);`,
       const pid = Number(readFileSync(pidFile, 'utf8'));
       await new Promise((done) => setTimeout(done, 100));
       expect(stopped(pid)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('stops a running step and its child when told to stop', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jarvis-cli-'));
+    const script = join(dir, 'hang.mjs');
+    const pidFile = join(dir, 'child.pid');
+    writeFileSync(
+      script,
+      `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
+const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+setTimeout(() => {}, 60000);`,
+    );
+    try {
+      const stop = new AbortController();
+      const run = nodeCli(script, {}, { timeoutMs: 60_000, signal: stop.signal });
+      const step = run([]);
+      while (!existsSync(pidFile)) await new Promise((done) => setTimeout(done, 20));
+      stop.abort();
+      const result = await step;
+      expect(result).toMatchObject({ ok: false, message: 'stopped' });
+      const pid = Number(readFileSync(pidFile, 'utf8'));
+      await new Promise((done) => setTimeout(done, 100));
+      expect(stopped(pid)).toBe(true);
+      // Once told to stop, a later step does not run at all.
+      expect(await run([])).toMatchObject({ ok: false, message: 'stopped' });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -19,11 +19,12 @@ export function packageScript(pkg: string, script: string): string {
 export function nodeCli(
   script: string,
   env: Record<string, string>,
-  options: { flags?: string[]; timeoutMs?: number } = {},
+  options: { flags?: string[]; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Cli {
   const timeoutMs = options.timeoutMs ?? 60_000;
   return (args) =>
     new Promise((resolve) => {
+      if (options.signal?.aborted) return resolve({ ok: false, code: 'FAILED', message: 'stopped' });
       // Its own process group: the launcher starts a native child and does not pass signals on, so a timeout
       // stops the whole group. The owner's Chrome is never in it (agent-browser only attaches to it).
       const child = spawn(process.execPath, [script, ...(options.flags ?? []), ...args], {
@@ -44,17 +45,31 @@ export function nodeCli(
         timedOut = true;
         stopGroup(child.pid);
       }, timeoutMs);
-      child.on('error', (error) => {
+      // Stopping the wrapper stops a step still running, the same way.
+      let aborted = false;
+      const abort = () => {
+        aborted = true;
+        stopGroup(child.pid);
+      };
+      options.signal?.addEventListener('abort', abort, { once: true });
+      const done = () => {
         clearTimeout(timer);
+        options.signal?.removeEventListener('abort', abort);
+      };
+      child.on('error', (error) => {
+        done();
         resolve(readAnswer('', error, stderr));
       });
       child.on('close', (code, signal) => {
-        clearTimeout(timer);
+        done();
+        const cut = timedOut || aborted;
         const failed =
-          timedOut || code !== 0
-            ? new Error(timedOut ? `timed out after ${timeoutMs} ms` : `exited with ${code ?? signal}`)
+          cut || code !== 0
+            ? new Error(
+                timedOut ? `timed out after ${timeoutMs} ms` : aborted ? 'stopped' : `exited with ${code ?? signal}`,
+              )
             : null;
-        resolve(readAnswer(stdout, failed, timedOut ? '' : stderr));
+        resolve(readAnswer(cut ? '' : stdout, failed, cut ? '' : stderr));
       });
     });
 }

@@ -51,11 +51,14 @@ const browserFlags =
   config.browser === 'own'
     ? ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m']
     : ['--session', 'jarvis', '--json'];
-// Browser steps still running when the wrapper stops are waited for (briefly) before the browser is let go, so a
-// late step cannot leave a tab or a session behind.
+// When the wrapper stops, no new browser step starts; those still running get a short wait, then are stopped,
+// and only then is the browser let go, so a late step cannot leave a tab or a session behind.
+let closing = false;
 const browserSteps = new Set<Promise<unknown>>();
-const browserCli = nodeCli(browserScript, browserEnv, { flags: browserFlags });
+const stopBrowserSteps = new AbortController();
+const browserCli = nodeCli(browserScript, browserEnv, { flags: browserFlags, signal: stopBrowserSteps.signal });
 const browser: Cli = (args) => {
+  if (closing) return Promise.resolve({ ok: false, code: 'CLOSING', message: 'Jarvis is stopping.' });
   const step = browserCli(args);
   browserSteps.add(step);
   void step.finally(() => browserSteps.delete(step));
@@ -101,12 +104,13 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
   console.log(`Claude Code works in ${config.workDir} with its own settings in ${config.claudeConfigDir}`);
 });
 
-let closing = false;
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   server.close();
   await Promise.race([Promise.allSettled([...browserSteps]), new Promise((done) => setTimeout(done, 5_000))]);
+  stopBrowserSteps.abort();
+  await Promise.allSettled([...browserSteps]);
   await letGoOfBrowser();
   await conversations.close();
   resetStateDir(controlDir);
