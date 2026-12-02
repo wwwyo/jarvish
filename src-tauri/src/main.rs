@@ -9,8 +9,8 @@ use std::io::Read;
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, mpsc};
+use std::time::Duration;
 use std::{env, io, thread};
 
 use serde::Serialize;
@@ -142,23 +142,28 @@ fn login_shell_path() -> Option<OsString> {
         .spawn()
         .ok()?;
     let mut stdout = child.stdout.take()?;
-    let reader = thread::spawn(move || {
-        let mut output = String::new();
-        stdout.read_to_string(&mut output).ok().map(|_| output)
-    });
-    let deadline = Instant::now() + SHELL_WAIT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
+    let (sender, answer) = mpsc::channel();
+    // Read until the PATH has been printed, not until the output ends: a program the startup files leave
+    // running in the background can keep it open long after the shell has finished.
+    thread::spawn(move || {
+        let mut output = Vec::new();
+        let mut chunk = [0; 4096];
+        while let Ok(read) = stdout.read(&mut chunk) {
+            if read == 0 {
+                break;
+            }
+            output.extend_from_slice(&chunk[..read]);
+            if marked_path(&String::from_utf8_lossy(&output)).is_some() {
+                break;
             }
         }
-    }
-    marked_path(&reader.join().ok()??).map(OsString::from)
+        let _ = sender.send(String::from_utf8_lossy(&output).into_owned());
+    });
+    let output = answer.recv_timeout(SHELL_WAIT).ok();
+    // Done with the shell either way; one still asking something after SHELL_WAIT is given up.
+    let _ = child.kill();
+    let _ = child.wait();
+    marked_path(&output?).map(OsString::from)
 }
 
 #[cfg(not(unix))]
