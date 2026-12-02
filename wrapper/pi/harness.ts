@@ -4,10 +4,11 @@
 // Claude Code's, and its history is kept in the wrapper's SQLite file, so a restart picks the talk up again.
 import { randomUUID } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@earendil-works/pi-agent-core';
-import type { Api, Model, Models } from '@earendil-works/pi-ai';
-import type { NoticeKind } from '../events.ts';
+import type { Api, Model, Models, Usage } from '@earendil-works/pi-ai';
+import type { ContextUse, NoticeKind } from '../events.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
-import type { HarnessContext, HarnessEvent, HarnessSession } from '../harness.ts';
+import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
+import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { type AddedServers, connectAddedServers, readSkillTool, skillsInstructions } from './added.ts';
 import { connectMcpTools, type McpTools } from './tools.ts';
 
@@ -19,7 +20,10 @@ export interface TranscriptStore {
 
 export interface PiOptions {
   models: Models;
+  /** The model when the owner picked none (JARVIS_PI_MODEL). */
   model: Model<Api>;
+  /** The models the owner can switch a conversation to on the panel (JARVIS_PI_MODELS), by `provider/model-id`. */
+  choices?: readonly PiModelChoice[];
   thinkingLevel?: ThinkingLevel;
   /** Jarvis's base instructions, the system prompt. */
   instructions: string;
@@ -39,16 +43,29 @@ export interface PiOptions {
   connectAdded?: typeof connectAddedServers;
 }
 
+export interface PiModelChoice extends ModelChoice {
+  model: Model<Api>;
+}
+
+/** A Pi model as the panel and the owner's settings name it. */
+export function piModelId(model: Model<Api>): string {
+  return `${model.provider}/${model.id}`;
+}
+
 /** Pi's own way to ask the owner to pick, like Claude Code's AskUserQuestion. */
 export const ASK_OWNER_TOOL = 'ask_owner';
 const MAX_OPTIONS = 4;
 
 export class PiHarness {
   readonly name = 'pi';
+  readonly models: readonly ModelChoice[];
+  readonly defaultModelLabel: string;
   readonly #options: PiOptions;
 
   constructor(options: PiOptions) {
     this.#options = options;
+    this.models = (options.choices ?? []).map(({ id, label }) => ({ id, label }));
+    this.defaultModelLabel = `既定（${options.model.name}）`;
   }
 
   async start(context: HarnessContext): Promise<HarnessSession> {
@@ -65,6 +82,9 @@ class PiSession implements HarnessSession {
   #added: AddedServers | null = null;
   /** What the owner had added when the agent was built. */
   #extensionsSeen = '';
+  /** The model the owner picked (null: the default), and the one the agent was built with. */
+  #picked: string | null;
+  #built: string | null = null;
   #turnId: string | null = null;
   /** True once the turn has said something, so the next answer after a tool starts on a new paragraph. */
   #saidSomething = false;
@@ -75,10 +95,20 @@ class PiSession implements HarnessSession {
     this.#options = options;
     this.#context = context;
     this.resumeId = context.resumeId ?? randomUUID();
+    this.#picked = context.model;
+  }
+
+  setModel(model: string | null): void {
+    this.#picked = model;
+  }
+
+  /** The model to think with: the owner's pick when Pi still knows it, else the default. */
+  #model(): Model<Api> {
+    return this.#options.choices?.find((choice) => choice.id === this.#picked)?.model ?? this.#options.model;
   }
 
   async send(turnId: string, text: string): Promise<void> {
-    if (this.#agent && this.#extensionsChanged()) await this.#rebuild();
+    if (this.#agent && (this.#extensionsChanged() || this.#picked !== this.#built)) await this.#rebuild();
     const agent = await this.#ensureAgent();
     this.#turnId = turnId;
     this.#saidSomething = false;
@@ -170,23 +200,37 @@ class PiSession implements HarnessSession {
       this.#notice('failed', `MCP サーバー ${this.#added.failed.join('、')} につながりませんでした。`);
     }
     const skills = extensions.skills.length > 0 ? [readSkillTool(extensions.skills)] : [];
+    const model = this.#model();
+    this.#built = this.#picked;
+    const messages = restored(options.transcripts.loadTranscript(this.resumeId));
     const agent = new Agent({
       initialState: {
         systemPrompt: options.instructions + skillsInstructions(extensions.skills),
-        model: options.model,
+        model,
         ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
         tools: [...this.#tools.tools, ...this.#added.tools, ...skills, this.#askOwnerTool()],
-        messages: restored(options.transcripts.loadTranscript(this.resumeId)),
+        messages,
       },
       streamFn: options.models.streamSimple.bind(options.models),
       sessionId: this.resumeId,
       // No attribution headers: requests name neither pi nor the owner.
       identity: { attribution: null },
     });
+    this.#status(model, lastUsage(messages));
     agent.subscribe((event) => {
+      if (event.type === 'message_end' && event.message.role === 'assistant') {
+        this.#status(model, event.message.usage);
+      }
       const turnId = this.#turnId;
       if (!turnId) return;
-      if (event.type === 'message_start' && event.message.role === 'assistant') {
+      if (
+        (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') &&
+        !drawsOnPanel(event.toolName)
+      ) {
+        const phase = event.type === 'tool_execution_start' ? 'start' : 'end';
+        const label = toolLabel(event.toolName, event.type === 'tool_execution_start' ? event.args : undefined);
+        this.#emit({ type: 'tool', turnId, phase, name: event.toolName, ...(phase === 'start' ? { label } : {}) });
+      } else if (event.type === 'message_start' && event.message.role === 'assistant') {
         this.#breakBeforeNext = this.#saidSomething;
       } else if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_delta') {
         const delta = event.assistantMessageEvent.delta;
@@ -273,6 +317,15 @@ class PiSession implements HarnessSession {
     }
   }
 
+  /** Which model answers and how full its context is, from the usage of its last answer. */
+  #status(model: Model<Api>, usage: Usage | undefined): void {
+    this.#emit({
+      type: 'status',
+      model: { id: piModelId(model), name: model.name },
+      context: contextUse(usage, model.contextWindow),
+    });
+  }
+
   #emit(event: HarnessEvent): void {
     if (!this.#closed) this.#context.emit(event);
   }
@@ -295,6 +348,22 @@ function restored(messages: unknown[] | null): AgentMessage[] {
   return (messages as AgentMessage[]).filter(
     (message) => message && typeof message === 'object' && 'role' in message && message.role !== 'system',
   );
+}
+
+/** The usage of the last answer in the kept talk, if any. */
+function lastUsage(messages: readonly AgentMessage[]): Usage | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message && message.role === 'assistant') return message.usage;
+  }
+  return undefined;
+}
+
+/** The tokens the last answer was given (what the conversation takes up now) against the model's window. */
+export function contextUse(usage: Usage | undefined, size: number): ContextUse | null {
+  if (!(size > 0)) return null;
+  const used = usage ? usage.input + usage.cacheRead + usage.cacheWrite + usage.output : 0;
+  return { used, size, percent: Math.min(100, Math.round((used / size) * 100)) };
 }
 
 /** What the person is told when the model's answer ends on an error, in plain words. */

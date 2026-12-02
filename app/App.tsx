@@ -1,4 +1,5 @@
-// The Jarvis panel: the conversation, the questions Jarvis waits on, what it is doing, and what it shows.
+// The Jarvis panel: the conversation, the questions Jarvis waits on, what it shows, and in the bottom-left
+// corner what it is doing, which model it thinks with and how full that model's context is.
 // Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
 // drawn here from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
@@ -8,9 +9,10 @@ import { AskCard } from './AskCard.tsx';
 import { Blocks } from './Blocks.tsx';
 import { type ConversationState, EMPTY, fold, type Item } from './conversation.ts';
 import { NoticeCard } from './NoticeCard.tsx';
+import { StatusBar } from './StatusBar.tsx';
 import { Visual } from './Visual.tsx';
 import { VisualBridge } from './visual-bridge.ts';
-import { connect, type StoredEvent, WrapperClient } from './wrapper.ts';
+import { connect, type Models, type StoredEvent, WrapperClient } from './wrapper.ts';
 
 // One conversation, shared with the voice. ?c=<id> opens another.
 const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
@@ -29,6 +31,7 @@ export function App() {
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
   const [retry, setRetry] = useState<string | null>(null);
+  const [models, setModels] = useState<Models | null>(null);
   const bottom = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
@@ -44,6 +47,7 @@ export function App() {
           const visuals = new VisualBridge(it);
           setClient(it);
           setBridge(visuals);
+          it.models().then(setModels, (error: unknown) => console.warn('[jarvis] models:', error));
           dispatch({ type: 'reset' });
           await it.follow(
             0,
@@ -91,6 +95,16 @@ export function App() {
     await send(text);
   };
 
+  const pickModel = async (model: string | null) => {
+    if (!client) return;
+    try {
+      await client.setModel(model);
+      setModels(await client.models());
+    } catch (error) {
+      console.warn('[jarvis] model:', error);
+    }
+  };
+
   const busy = state.turnId !== null;
   const ask = state.asks.at(-1);
 
@@ -98,7 +112,6 @@ export function App() {
     <main className="panel">
       <header className="panel-header">
         <span>Jarvis</span>
-        <Status connected={client !== null} busy={busy} tools={state.tools} waiting={ask !== undefined} />
       </header>
       <ol className="items" aria-live="polite">
         {state.items.map((item) => (
@@ -140,35 +153,23 @@ export function App() {
           </Button>
         )}
       </form>
+      <StatusBar
+        activity={{
+          connected: client !== null,
+          busy,
+          waiting: ask !== undefined,
+          startedAt: state.turnStartedAt,
+          tools: state.tools,
+          lastStep: state.lastStep,
+          steps: state.steps,
+        }}
+        model={state.model}
+        context={state.context}
+        models={models}
+        onPick={pickModel}
+      />
     </main>
   );
-}
-
-function Status({
-  connected,
-  busy,
-  tools,
-  waiting,
-}: {
-  connected: boolean;
-  busy: boolean;
-  tools: string[];
-  waiting: boolean;
-}) {
-  const text = !connected
-    ? 'つないでいます…'
-    : waiting
-      ? 'あなたの返事を待っています'
-      : tools.length > 0
-        ? `作業中（${toolLabel(tools.at(-1) ?? '')}）`
-        : busy
-          ? '考えています…'
-          : '';
-  return <span className="status">{text}</span>;
-}
-
-function toolLabel(name: string): string {
-  return name.replace(/^mcp__/, '').replace(/__/g, ' の ');
 }
 
 function ItemView({

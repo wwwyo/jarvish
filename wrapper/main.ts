@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { ClaudeCodeHarness } from './claude-code/harness.ts';
-import { ensureClientToken, ensureDir, readConfig } from './config.ts';
+import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
 import { type Cli, nodeCli, packageScript, resetStateDir } from './control/cli.ts';
 import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
@@ -32,6 +32,7 @@ const claudeCode =
         hookUrl: `${base}/hooks`,
         instructions: BASE_INSTRUCTIONS,
         model: config.claudeModel,
+        models: config.claudeModels.map((id) => ({ id, label: claudeModelLabel(id) })),
         pluginDirs: config.pluginDirs,
         askTimeoutMs: config.askTimeoutMs,
         permissionMode: config.claudePermissionMode,
@@ -45,7 +46,7 @@ const harness: Harness = claudeCode ?? (await startPi());
 async function startPi(): Promise<Harness> {
   const piModel = config.piModel;
   if (!piModel) throw new Error('JARVIS_PI_MODEL is not set');
-  const [{ builtinModels }, { PiHarness }] = await Promise.all([
+  const [{ builtinModels }, { PiHarness, piModelId }] = await Promise.all([
     import('@earendil-works/pi-ai/providers/all'),
     import('./pi/harness.ts'),
   ]);
@@ -59,9 +60,15 @@ async function startPi(): Promise<Harness> {
       ? `Pi answers with ${piModel.provider}/${piModel.id} (key from ${auth.source})`
       : `Pi answers with ${piModel.provider}/${piModel.id}, but no key for ${piModel.provider} was found`,
   );
+  const choices = config.piModels.map(({ provider, id }) => {
+    const choice = models.getModel(provider, id);
+    if (!choice) throw new Error(`JARVIS_PI_MODELS names a model Pi does not know: ${provider}/${id}`);
+    return { id: piModelId(choice), label: choice.name, model: choice };
+  });
   return new PiHarness({
     models,
     model,
+    choices,
     thinkingLevel: config.piThinking,
     instructions: BASE_INSTRUCTIONS,
     transcripts: store,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readConfig } from '../../wrapper/config.ts';
+import { claudeModelLabel, DEFAULT_CLAUDE_MODELS, readConfig } from '../../wrapper/config.ts';
 
 describe('the wrapper config', () => {
   it("works pages in a Chrome of Jarvis's own unless the owner's is chosen", () => {
@@ -29,5 +29,22 @@ describe('the wrapper config', () => {
     const dir = { JARVIS_DATA_DIR: '/tmp/jarvis-test' };
     expect(readConfig(dir).claudeCodeMode).toBe(true);
     expect(readConfig({ ...dir, JARVIS_CLAUDE_CODE_MODE: '0' }).claudeCodeMode).toBe(false);
+  });
+
+  it('offers the latest Claude models on the panel unless others are named', () => {
+    const dir = { JARVIS_DATA_DIR: '/tmp/jarvis-test' };
+    expect(readConfig(dir).claudeModels).toEqual(DEFAULT_CLAUDE_MODELS);
+    expect(readConfig({ ...dir, JARVIS_CLAUDE_MODELS: ' claude-opus-5-5, ,claude-opus-5-5' }).claudeModels).toEqual([
+      'claude-opus-5-5',
+    ]);
+    expect(readConfig({ ...dir, JARVIS_CLAUDE_MODELS: '' }).claudeModels).toEqual([]);
+    expect(readConfig({ ...dir, JARVIS_PI_MODELS: 'openai/gpt-5,anthropic/claude-haiku-5-5' }).piModels).toEqual([
+      { provider: 'openai', id: 'gpt-5' },
+      { provider: 'anthropic', id: 'claude-haiku-5-5' },
+    ]);
+    expect(() => readConfig({ ...dir, JARVIS_PI_MODELS: 'gpt-5' })).toThrow(/provider\/model-id/);
+    expect(claudeModelLabel('claude-opus-5-5')).toBe('Opus 5.5');
+    expect(claudeModelLabel('claude-fable-5-2')).toBe('Fable 5.2');
+    expect(claudeModelLabel('opus')).toBe('opus');
   });
 });

@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { connectAddedServers } from '../../wrapper/pi/added.ts';
-import { errorNotice, PiHarness, type TranscriptStore } from '../../wrapper/pi/harness.ts';
+import { contextUse, errorNotice, PiHarness, piModelId, type TranscriptStore } from '../../wrapper/pi/harness.ts';
 import { toToolResult } from '../../wrapper/pi/tools.ts';
 import { Store } from '../../wrapper/store.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
@@ -66,6 +66,8 @@ function start(
     tokensPerSecond?: number;
     extensions?: Extensions;
     noted?: string[];
+    /** Offer a second model on the panel. */
+    second?: boolean;
   } = {},
 ): PiSetup {
   const faux =
@@ -73,10 +75,13 @@ function start(
   const models = createModels();
   models.setProvider(faux.provider);
   const transcripts = options.transcripts ?? new MemoryTranscripts();
+  const base = faux.getModel();
+  const other = { ...base, id: `${base.id}-mini`, name: 'Faux mini', contextWindow: 1_000 };
   let app: Setup['app'] | null = null;
   const harness = new PiHarness({
     models,
-    model: faux.getModel(),
+    model: base,
+    ...(options.second ? { choices: [{ id: piModelId(other), label: other.name, model: other }] } : {}),
     instructions: 'あなたは Jarvis。',
     transcripts,
     askTimeoutMs: 5_000,
@@ -163,6 +168,49 @@ describe('Pi as a harness', () => {
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'ui', turnId, blocks });
     expect(answerText(s)).toBe('出します。\n\n選んでください。');
     expect(turnEnds(s)[0]).toMatchObject({ reason: 'completed' });
+  });
+
+  it('says what each step does and which model answers, with how full its context is', async () => {
+    const { s, faux } = start();
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('mcp__jarvis__vocabulary_list', {})], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('ありません。'),
+    ]);
+    await send(s, '言葉は？', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    const events = eventsOf(s.store, 'c1');
+    const turnId = (events[0] as { turnId: string }).turnId;
+    expect(events.filter((event) => event.type === 'tool')).toEqual([
+      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__vocabulary_list', label: '聞き取る言葉を整理' },
+      { type: 'tool', turnId, phase: 'end', name: 'mcp__jarvis__vocabulary_list' },
+    ]);
+    const model = faux.getModel();
+    const statuses = events.filter((event) => event.type === 'status');
+    expect(statuses[0]).toMatchObject({ model: { id: piModelId(model), name: model.name } });
+    expect(statuses.at(-1)).toMatchObject({ context: { size: model.contextWindow } });
+  });
+
+  it('switches to the model the owner picks at the next message, on the same talk', async () => {
+    const { s, faux } = start({ second: true });
+    faux.setResponses([fauxAssistantMessage('一つ目'), fauxAssistantMessage('二つ目')]);
+    await send(s, 'hi', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    const models = await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json();
+    const mini = `${piModelId(faux.getModel())}-mini`;
+    expect(models).toMatchObject({ choices: [{ id: mini, label: 'Faux mini' }], selected: null });
+    const picked = await s.app.request('/conversations/c1/model', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ model: mini }),
+    });
+    expect(picked.status).toBe(204);
+    await send(s, 'again', 'k2');
+    await waitFor(() => turnEnds(s).length === 2);
+    const last = eventsOf(s.store, 'c1')
+      .filter((event) => event.type === 'status')
+      .at(-1);
+    expect(last).toMatchObject({ model: { id: mini, name: 'Faux mini' }, context: { size: 1_000 } });
+    expect(answerText(s)).toBe('一つ目二つ目');
   });
 
   it('asks the owner with ask_owner and hands the picked words back', async () => {
@@ -324,6 +372,13 @@ describe('Pi with what the owner added', () => {
 });
 
 describe('Pi’s pieces', () => {
+  it('counts the context as what the last answer was given and wrote', () => {
+    const usage = { input: 1_000, output: 500, cacheRead: 8_000, cacheWrite: 500, totalTokens: 10_000 };
+    expect(contextUse(usage as never, 200_000)).toEqual({ used: 10_000, size: 200_000, percent: 5 });
+    expect(contextUse(undefined, 200_000)).toEqual({ used: 0, size: 200_000, percent: 0 });
+    expect(contextUse(undefined, 0)).toBeNull();
+  });
+
   it('reads model errors as a sign-in, a limit or a plain failure', () => {
     expect(errorNotice('No API key for provider: anthropic')[0]).toBe('sign-in');
     expect(errorNotice('Provider is not configured: anthropic')[0]).toBe('sign-in');

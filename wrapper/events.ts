@@ -34,6 +34,30 @@ export interface AskRequest {
   detail?: string;
 }
 
+/** The model a conversation thinks with, as the harness names it. */
+export interface ModelInfo {
+  id: string;
+  /** A short name for the panel (Opus 5.5). */
+  name: string;
+}
+
+/** A model the owner can switch a conversation to (GET /conversations/:id/models). */
+export interface ModelChoice {
+  id: string;
+  /** A short name for the panel. */
+  label: string;
+}
+
+/** How full the model's context window is, as of the model's last answer. */
+export interface ContextUse {
+  /** Tokens the conversation takes up now. */
+  used: number;
+  /** The model's context window, in tokens. */
+  size: number;
+  /** used / size, 0 to 100. */
+  percent: number;
+}
+
 /** How a question was closed: the person picked (by click or by words), it waited too long, or the turn stopped. */
 export type AskClosedBy = 'person' | 'timeout' | 'abort';
 
@@ -49,7 +73,13 @@ export type JarvisEvent =
   | { type: 'visual'; turnId: string | null; visualId: string; title: string; html: string }
   /** The visual is taken off the panel (close_visual). */
   | { type: 'visual-closed'; visualId: string }
-  | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string }
+  /** A step of the turn. `label` says in a few words what it is doing (「「東京 天気」を検索」), for the panel. */
+  | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
+  /**
+   * Which model the conversation thinks with and how full its context is, when either changes. Null when the
+   * harness cannot tell yet.
+   */
+  | { type: 'status'; model: ModelInfo | null; context: ContextUse | null }
   /**
    * A question the turn waits on. Answered by POST /conversations/:id/answers/:askId with an option id (a click),
    * or by the person's words sent as a message while it is open (typed or spoken).

@@ -1,7 +1,7 @@
 // What the panel shows, folded from the wrapper's events. Pure, so a replay from the start and a live stream
 // end in the same state.
 import type { UiBlock } from '../src/ui/blocks.ts';
-import type { AskRequest, NoticeKind } from '../wrapper/events.ts';
+import type { AskRequest, ContextUse, ModelInfo, NoticeKind } from '../wrapper/events.ts';
 import type { StoredEvent } from './wrapper.ts';
 
 export type Part =
@@ -20,18 +20,53 @@ export interface OpenAsk extends AskRequest {
   retry?: { heard: string; message: string };
 }
 
+/** A step running in the turn, with what it does in a few words. */
+export interface Step {
+  name: string;
+  label: string;
+}
+
 export interface ConversationState {
   items: Item[];
   /** Open questions, oldest first. The newest is the one words answer. */
   asks: OpenAsk[];
   /** The turn in progress, if any. */
   turnId: string | null;
-  /** Tools running in the turn in progress. */
-  tools: string[];
+  /** When the turn in progress started (ms since the epoch), for the time it has taken so far. */
+  turnStartedAt: number | null;
+  /** Steps running in the turn in progress, oldest first. */
+  tools: Step[];
+  /** The step the turn finished last, shown while Jarvis thinks on. */
+  lastStep: string | null;
+  /** How many steps the turn has taken so far. */
+  steps: number;
+  /** The model the conversation thinks with, as the harness last said. */
+  model: ModelInfo | null;
+  /** How full the model's context is, as of its last answer. */
+  context: ContextUse | null;
   lastSeq: number;
 }
 
-export const EMPTY: ConversationState = { items: [], asks: [], turnId: null, tools: [], lastSeq: 0 };
+export const EMPTY: ConversationState = {
+  items: [],
+  asks: [],
+  turnId: null,
+  turnStartedAt: null,
+  tools: [],
+  lastStep: null,
+  steps: 0,
+  model: null,
+  context: null,
+  lastSeq: 0,
+};
+
+const IDLE: Pick<ConversationState, 'turnId' | 'turnStartedAt' | 'tools' | 'lastStep' | 'steps'> = {
+  turnId: null,
+  turnStartedAt: null,
+  tools: [],
+  lastStep: null,
+  steps: 0,
+};
 
 export function fold(state: ConversationState, event: StoredEvent): ConversationState {
   if (event.seq <= state.lastSeq) return state;
@@ -41,8 +76,9 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return {
         ...next,
         items: [...state.items, { kind: 'user', id: `u-${event.turnId}`, text: event.text }],
+        ...IDLE,
         turnId: event.turnId,
-        tools: [],
+        turnStartedAt: startedAt(event.at),
       };
     case 'text-delta':
       return { ...next, items: addPart(state.items, event.turnId, { type: 'text', text: event.text }) };
@@ -58,14 +94,17 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return { ...next, items: mapVisual(state.items, event.visualId, () => null) ?? state.items };
     case 'tool': {
       if (event.turnId !== state.turnId) return next;
-      const tools = [...state.tools];
-      if (event.phase === 'start') tools.push(event.name);
-      else {
-        const index = tools.lastIndexOf(event.name);
-        if (index !== -1) tools.splice(index, 1);
+      if (event.phase === 'start') {
+        const step = { name: event.name, label: event.label || event.name };
+        return { ...next, tools: [...state.tools, step], steps: state.steps + 1 };
       }
-      return { ...next, tools };
+      const index = state.tools.findLastIndex((step) => step.name === event.name);
+      if (index === -1) return next;
+      const ended = state.tools[index] as Step;
+      return { ...next, tools: state.tools.filter((_, i) => i !== index), lastStep: ended.label };
     }
+    case 'status':
+      return { ...next, model: event.model ?? state.model, context: event.context ?? state.context };
     case 'ask':
       return {
         ...next,
@@ -111,11 +150,16 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
             )
           : state.items;
       if (event.turnId !== state.turnId) return { ...next, items };
-      return { ...next, items, turnId: null, tools: [] };
+      return { ...next, items, ...IDLE };
     }
     default:
       return next;
   }
+}
+
+function startedAt(at: string | undefined): number {
+  const time = at ? Date.parse(at) : Number.NaN;
+  return Number.isFinite(time) ? time : Date.now();
 }
 
 /** Adds to the turn's answer, or starts one. A part with no turn gets an answer of its own. */

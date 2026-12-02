@@ -39,6 +39,8 @@ const messageBody = v.object({
   text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(20_000)),
   key: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
 });
+/** A model the harness offers, or null for its default. */
+const modelBody = v.object({ model: v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(200))) });
 const answerBody = v.object({ choice: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) });
 /** What the frame's agent answered, passed on by the app; the frame is the visual's own code, so it is data. */
 const visualAnswerBody = v.union([
@@ -192,6 +194,15 @@ export function createApp(options: AppOptions): Hono {
     if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
     visuals.record(c.req.param('id'), visualId, parsed.output.changes);
     return c.body(null, 204);
+  });
+
+  app.get('/conversations/:id/models', (c) => c.json(conversations.models(c.req.param('id'))));
+
+  app.post('/conversations/:id/model', async (c) => {
+    const parsed = v.safeParse(modelBody, await c.req.json().catch(() => null));
+    if (!parsed.success) return c.text('bad model', 400);
+    const taken = await conversations.setModel(c.req.param('id'), parsed.output.model);
+    return taken ? c.body(null, 204) : c.text('no such model', 404);
   });
 
   app.post('/conversations/:id/abort', async (c) => {

@@ -1,0 +1,142 @@
+// The panel's bottom-left corner: what Jarvis is doing now, which model it thinks with (and a way to switch),
+// and how full that model's context is. Everything comes from the wrapper's events and its model list.
+import { useEffect, useState } from 'react';
+import type { ContextUse, ModelInfo } from '../wrapper/events.ts';
+import type { Step } from './conversation.ts';
+import type { Models } from './wrapper.ts';
+
+export interface Activity {
+  connected: boolean;
+  busy: boolean;
+  waiting: boolean;
+  startedAt: number | null;
+  tools: Step[];
+  lastStep: string | null;
+  steps: number;
+}
+
+export function StatusBar({
+  activity,
+  model,
+  context,
+  models,
+  onPick,
+}: {
+  activity: Activity;
+  model: ModelInfo | null;
+  context: ContextUse | null;
+  models: Models | null;
+  onPick: (model: string | null) => void;
+}) {
+  return (
+    <footer className="status-bar">
+      <ActivityLine activity={activity} />
+      <div className="status-meta">
+        <ModelPicker model={model} models={models} onPick={onPick} />
+        {context ? <ContextMeter context={context} /> : null}
+      </div>
+    </footer>
+  );
+}
+
+function ActivityLine({ activity }: { activity: Activity }) {
+  const seconds = useElapsed(activity.busy ? activity.startedAt : null);
+  const running = activity.tools.at(-1);
+  const [text, working] = !activity.connected
+    ? ['つないでいます…', true]
+    : activity.waiting
+      ? ['あなたの返事を待っています', false]
+      : running
+        ? [`${running.label}…`, true]
+        : activity.busy
+          ? [activity.lastStep ? `考えています…（直前: ${activity.lastStep}）` : '考えています…', true]
+          : ['待機中', false];
+  return (
+    <p className="activity" data-working={working ? '' : undefined} role="status" title={running?.name}>
+      <span className="activity-dot" aria-hidden />
+      <span className="activity-text">{text}</span>
+      {activity.busy && seconds !== null ? (
+        <span className="activity-time">
+          {activity.steps > 0 ? `${activity.steps} 手・` : ''}
+          {seconds} 秒
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
+/** Seconds since `from`, ticking once a second; null when there is nothing to time. */
+function useElapsed(from: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (from === null) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [from]);
+  return from === null ? null : Math.max(0, Math.floor((now - from) / 1_000));
+}
+
+const DEFAULT = '';
+
+function ModelPicker({
+  model,
+  models,
+  onPick,
+}: {
+  model: ModelInfo | null;
+  models: Models | null;
+  onPick: (model: string | null) => void;
+}) {
+  const current = model?.name ?? null;
+  if (!models || models.choices.length === 0) {
+    return current ? <span className="model">{current}</span> : null;
+  }
+  const selected = models.selected ?? DEFAULT;
+  // A pick takes effect with the next message; until then the model answering is the one before.
+  const pending = model !== null && models.selected !== null && !model.id.startsWith(models.selected);
+  return (
+    <label className="model">
+      <span className="visually-hidden">モデル</span>
+      <select
+        value={selected}
+        onChange={(event) => onPick(event.currentTarget.value === DEFAULT ? null : event.currentTarget.value)}
+        title={model ? `いま答えているモデル: ${model.id}` : undefined}
+      >
+        <option value={DEFAULT}>
+          {models.selected === null && current ? `${current}（既定）` : models.defaultLabel}
+        </option>
+        {models.choices.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+      {pending ? <span className="model-pending">次の発言から</span> : null}
+    </label>
+  );
+}
+
+function ContextMeter({ context }: { context: ContextUse }) {
+  const percent = Math.round(context.percent);
+  return (
+    <span className="context" title={`${context.used.toLocaleString()} / ${context.size.toLocaleString()} トークン`}>
+      <span>ctx</span>
+      <meter min={0} max={100} low={60} high={85} optimum={0} value={percent} aria-label="コンテキストの使用量" />
+      <span>
+        {percent}%（{tokens(context.used)} / {tokens(context.size)}）
+      </span>
+    </span>
+  );
+}
+
+/** 84,000 as 84k, 1,000,000 as 1M. */
+export function tokens(count: number): string {
+  if (count >= 1_000_000) return `${trim(count / 1_000_000)}M`;
+  if (count >= 1_000) return `${trim(count / 1_000)}k`;
+  return String(count);
+}
+
+function trim(value: number): string {
+  return value >= 100 ? String(Math.round(value)) : String(Math.round(value * 10) / 10);
+}

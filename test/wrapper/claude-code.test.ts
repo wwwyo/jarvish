@@ -6,6 +6,7 @@ import { ClaudeCodeHarness, HOOK_SCRIPT } from '../../wrapper/claude-code/harnes
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
 import { CODE_MODE_QUESTION, permissionQuestion } from '../../wrapper/claude-code/questions.ts';
 import { codeModeOptIn } from '../../wrapper/claude-code/screen.ts';
+import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -51,13 +52,22 @@ afterEach(async () => {
 });
 
 function start(
-  options: { askTimeoutMs?: number; readyTimeoutMs?: number; codeMode?: boolean; extensions?: Extensions } = {},
+  options: {
+    askTimeoutMs?: number;
+    readyTimeoutMs?: number;
+    codeMode?: boolean;
+    extensions?: Extensions;
+    models?: ModelChoice[];
+  } = {},
 ) {
   const ptys: FakePty[] = [];
   let harness!: ClaudeCodeHarness;
   const base = setup(
     {
       name: 'claude-code',
+      get models() {
+        return harness.models;
+      },
       start: (context) => harness.start(context),
     },
     { hooks: (token, payload) => harness.handleHook(token, payload), askTimeoutMs: options.askTimeoutMs },
@@ -73,6 +83,7 @@ function start(
     readyTimeoutMs: options.readyTimeoutMs ?? 2_000,
     acceptTimeoutMs: 500,
     codeMode: options.codeMode,
+    ...(options.models ? { models: options.models } : {}),
     ...(options.extensions
       ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
       : {}),
@@ -167,6 +178,11 @@ describe('Claude Code in a hidden terminal', () => {
     ]);
     expect(settings.hooks.Stop[0].hooks[0].command).toBe(`'/usr/bin/node' '${HOOK_SCRIPT}'`);
     expect(settings.permissions.allow).toEqual(['mcp__jarvis']);
+    expect(settings.statusLine).toEqual({
+      type: 'command',
+      command: `'/usr/bin/node' '${HOOK_SCRIPT}' status`,
+      padding: 0,
+    });
 
     const mcp = JSON.parse(readFileSync(args[args.indexOf('--mcp-config') + 1] as string, 'utf8'));
     expect(Object.keys(mcp.mcpServers)).toEqual(['jarvis']);
@@ -192,8 +208,8 @@ describe('Claude Code in a hidden terminal', () => {
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
     expect(eventsOf(s.store, 'c1')).toEqual([
       { type: 'turn-start', turnId, text: '一行目\n二行目\u001b[2J' },
-      { type: 'tool', turnId, phase: 'start', name: 'Read' },
-      { type: 'tool', turnId, phase: 'end', name: 'Read' },
+      { type: 'tool', turnId, phase: 'start', name: 'Read', label: 'ファイルを読む' },
+      { type: 'tool', turnId, phase: 'end', name: 'Read', label: 'ファイルを読む' },
       { type: 'text-delta', turnId, text: '答えです。' },
       { type: 'turn-end', turnId, reason: 'completed' },
     ]);
@@ -344,7 +360,7 @@ describe('Claude Code in a hidden terminal', () => {
     const { turnId } = (await (await sending).json()) as { turnId: string };
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'notice'));
     const events = eventsOf(s.store, 'c1');
-    expect(events).toContainEqual({ type: 'tool', turnId, phase: 'end', name: 'Bash' });
+    expect(events).toContainEqual({ type: 'tool', turnId, phase: 'end', name: 'Bash', label: 'コマンドを実行' });
     expect(events).toContainEqual({
       type: 'notice',
       kind: 'blocked',
@@ -476,6 +492,102 @@ describe('what the owner adds', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('what the panel shows', () => {
+  it('says what each step does, leaving out the tools that draw on the panel', async () => {
+    const s = start();
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      await hook(s, p, { hook_event_name: 'PreToolUse', tool_name: 'WebSearch', tool_input: { query: '東京 天気' } });
+      await hook(s, p, { hook_event_name: 'PreToolUse', tool_name: 'mcp__jarvis__show_ui', tool_input: {} });
+      await hook(s, p, {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'mcp__jarvis__browser_open',
+        tool_input: { url: 'https://example.com/a?b=c' },
+      });
+      await hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' });
+    });
+    const { turnId } = (await (await sending).json()) as { turnId: string };
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'tool')).toEqual([
+      { type: 'tool', turnId, phase: 'start', name: 'WebSearch', label: '「東京 天気」を検索' },
+      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__browser_open', label: 'example.com を開く' },
+    ]);
+  });
+
+  it('passes the model and the context from the status line on, only when they change', async () => {
+    const s = start();
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    const status = {
+      hook_event_name: 'StatusLine',
+      model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' },
+      context_window: { context_window_size: 200_000, total_input_tokens: 84_000, used_percentage: 42 },
+    };
+    behave(s, pty, async (p) => {
+      expect((await hook(s, p, status)).status).toBe(200);
+      await hook(s, p, status);
+      await hook(s, p, { ...status, context_window: { context_window_size: 200_000, current_usage: null } });
+      await hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' });
+    });
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'status')).toEqual([
+      {
+        type: 'status',
+        model: { id: 'claude-opus-5-5', name: 'Opus 5.5' },
+        context: { used: 84_000, size: 200_000, percent: 42 },
+      },
+      {
+        type: 'status',
+        model: { id: 'claude-opus-5-5', name: 'Opus 5.5' },
+        context: { used: 0, size: 200_000, percent: 0 },
+      },
+    ]);
+  });
+
+  it('starts with the model the owner picked, and switches on the same session at the next message', async () => {
+    const models = [
+      { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+      { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+    ];
+    const s = start({ models });
+    const pick = (model: string | null) =>
+      s.app.request('/conversations/c1/model', {
+        method: 'POST',
+        headers: clientHeaders(),
+        body: JSON.stringify({ model }),
+      });
+    expect((await pick('claude-unknown-1')).status).toBe(404);
+    expect((await pick('claude-opus-5-5')).status).toBe(204);
+    const listed = await s.app.request('/conversations/c1/models', { headers: clientHeaders() });
+    expect(await listed.json()).toEqual({ choices: models, defaultLabel: '既定', selected: 'claude-opus-5-5' });
+
+    const first = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await first;
+    expect(pty.args[pty.args.indexOf('--model') + 1]).toBe('claude-opus-5-5');
+
+    expect((await pick('claude-haiku-5-5')).status).toBe(204);
+    const second = send(s, 'next', 'k2');
+    const again = await waitFor(() => s.ptys[1]);
+    behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await second;
+    expect(pty.killed).toBe(true);
+    expect(again.args[again.args.indexOf('--model') + 1]).toBe('claude-haiku-5-5');
+    expect(again.args[again.args.indexOf('--resume') + 1]).toBe(pty.args[pty.args.indexOf('--session-id') + 1]);
+
+    // Back to the default: no --model, so Claude Code's own (or JARVIS_CLAUDE_MODEL) applies.
+    expect((await pick(null)).status).toBe(204);
+    const third = send(s, 'more', 'k3');
+    const last = await waitFor(() => s.ptys[2]);
+    behave(s, last, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await third;
+    expect(last.args).not.toContain('--model');
   });
 });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type ConversationState, EMPTY, fold } from '../../app/conversation.ts';
+import { tokens } from '../../app/StatusBar.tsx';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 
@@ -112,5 +113,49 @@ describe('what the panel shows', () => {
       at({ type: 'turn-end', turnId: 't2', reason: 'failed' }),
     ]);
     expect(state.items.at(-1)).toMatchObject({ kind: 'assistant', failed: true });
+  });
+
+  it('follows the steps of a turn, the last one finished, and when the turn started', () => {
+    const started = play([
+      at({ type: 'turn-start', turnId: 't1', text: '調べて' }),
+      at({ type: 'tool', turnId: 't1', phase: 'start', name: 'REPL', label: 'コードで作業' }),
+      at({ type: 'tool', turnId: 't1', phase: 'start', name: 'WebSearch', label: '「東京 天気」を検索' }),
+    ]);
+    expect(started.tools.map((step) => step.label)).toEqual(['コードで作業', '「東京 天気」を検索']);
+    expect(started.steps).toBe(2);
+    expect(started.turnStartedAt).not.toBeNull();
+
+    const later = [
+      at({ type: 'tool', turnId: 't1', phase: 'end', name: 'WebSearch', label: '「東京 天気」を検索' }),
+      at({ type: 'tool', turnId: 't1', phase: 'end', name: 'REPL' }),
+    ].reduce(fold, started);
+    expect(later.tools).toEqual([]);
+    expect(later.lastStep).toBe('コードで作業');
+
+    const ended = fold(later, at({ type: 'turn-end', turnId: 't1', reason: 'completed' }));
+    expect(ended).toMatchObject({ turnId: null, turnStartedAt: null, tools: [], lastStep: null, steps: 0 });
+  });
+
+  it('takes the turn’s start time from when the wrapper stored it', () => {
+    const state = fold(EMPTY, { type: 'turn-start', turnId: 't1', text: 'x', seq: 1, at: '2026-12-02T00:00:00.000Z' });
+    expect(state.turnStartedAt).toBe(Date.parse('2026-12-02T00:00:00.000Z'));
+  });
+
+  it('keeps the latest model and context, also across turns', () => {
+    const state = play([
+      at({ type: 'status', model: { id: 'claude-opus-5-5', name: 'Opus 5.5' }, context: null }),
+      at({ type: 'status', model: null, context: { used: 84_000, size: 200_000, percent: 42 } }),
+      at({ type: 'turn-start', turnId: 't9', text: 'x' }),
+    ]);
+    expect(state.model).toEqual({ id: 'claude-opus-5-5', name: 'Opus 5.5' });
+    expect(state.context).toEqual({ used: 84_000, size: 200_000, percent: 42 });
+  });
+
+  it('writes token counts short', () => {
+    expect(tokens(950)).toBe('950');
+    expect(tokens(84_000)).toBe('84k');
+    expect(tokens(12_345)).toBe('12.3k');
+    expect(tokens(200_000)).toBe('200k');
+    expect(tokens(1_000_000)).toBe('1M');
   });
 });

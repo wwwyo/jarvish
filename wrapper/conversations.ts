@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
 import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
-import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
+import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
 
@@ -51,6 +51,13 @@ interface Live {
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
 
+/** The models the panel offers for a conversation, and the one picked (null: the harness's default). */
+export interface ModelChoices {
+  choices: readonly ModelChoice[];
+  defaultLabel: string;
+  selected: string | null;
+}
+
 export class Conversations {
   readonly #store: Store;
   readonly #harness: Harness;
@@ -64,6 +71,8 @@ export class Conversations {
   readonly #queues = new Map<string, Promise<unknown>>();
   /** Per conversation, the visuals open now and their titles: read from the store once, then kept up to date. */
   readonly #visuals = new Map<string, Map<string, string>>();
+  /** Per conversation, the last status a harness sent, so an unchanged one is not stored again. */
+  readonly #statuses = new Map<string, string>();
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -158,6 +167,38 @@ export class Conversations {
     return listeners.length;
   }
 
+  /** The models the owner can pick for the conversation. */
+  models(conversationId: string): ModelChoices {
+    return {
+      choices: this.#harness.models ?? [],
+      defaultLabel: this.#harness.defaultModelLabel ?? '既定',
+      selected: this.#pickedModel(conversationId),
+    };
+  }
+
+  /**
+   * Picks the model the conversation thinks with from the next message on (null: the default). False when the
+   * harness does not offer that model.
+   */
+  setModel(conversationId: string, model: string | null): Promise<boolean> {
+    if (model !== null && !(this.#harness.models ?? []).some((choice) => choice.id === model)) {
+      return Promise.resolve(false);
+    }
+    return this.#enqueue(conversationId, async () => {
+      this.#store.ensureConversation(conversationId, this.#harness.name);
+      this.#store.setModel(conversationId, this.#harness.name, model);
+      const live = await this.#live.get(conversationId)?.catch(() => null);
+      live?.session.setModel?.(model);
+      return true;
+    });
+  }
+
+  /** The kept pick, if the harness still offers it. */
+  #pickedModel(conversationId: string): string | null {
+    const model = this.#store.modelFor(conversationId, this.#harness.name);
+    return model !== null && (this.#harness.models ?? []).some((choice) => choice.id === model) ? model : null;
+  }
+
   /** The title of a visual shown in the conversation and not closed since, or null. */
   visualTitle(conversationId: string, visualId: string): string | null {
     return this.#openVisuals(conversationId).get(visualId) ?? null;
@@ -231,6 +272,7 @@ export class Conversations {
       live.session = await this.#harness.start({
         conversationId,
         resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
+        model: this.#pickedModel(conversationId),
         mcp: { url: this.#mcpUrl, token: mcpToken },
         emit: (event) => this.#fromHarness(conversationId, live, event),
         ask: (request) => this.#ask(conversationId, live, request),
@@ -253,6 +295,12 @@ export class Conversations {
       if (event.turnId !== live.turnId) return; // a late end of a turn already stopped
       live.turnId = null;
       this.#closeAsks(live, 'abort');
+    }
+    if (event.type === 'status') {
+      // A harness may say the same thing after every answer; only a change is news.
+      const key = JSON.stringify([event.model, event.context]);
+      if (this.#statuses.get(conversationId) === key) return;
+      this.#statuses.set(conversationId, key);
     }
     this.#append(conversationId, event);
   }

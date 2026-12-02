@@ -1,5 +1,6 @@
 // Everything the wrapper keeps lives in one SQLite file in its data folder: conversations, the events
-// clients replay from an offset, the idempotency keys of messages already taken, and the messages of harnesses
+// clients replay from an offset, the idempotency keys of messages already taken, the model the owner picked for
+// each conversation, and the messages of harnesses
 // that run inside the wrapper (Pi), so a restart picks their talk up again.
 import { DatabaseSync } from 'node:sqlite';
 import type { JarvisEvent, StoredEvent } from './events.ts';
@@ -57,6 +58,12 @@ export class Store implements VocabularyStore, ExtensionsStore {
         updated_at TEXT NOT NULL,
         PRIMARY KEY (kind, name)
       );
+      CREATE TABLE IF NOT EXISTS models (
+        conversation_id TEXT NOT NULL,
+        harness TEXT NOT NULL,
+        model TEXT NOT NULL,
+        PRIMARY KEY (conversation_id, harness)
+      );
       CREATE TABLE IF NOT EXISTS transcripts (
         id TEXT PRIMARY KEY,
         data TEXT NOT NULL,
@@ -104,6 +111,27 @@ export class Store implements VocabularyStore, ExtensionsStore {
     // Conversations kept before each harness's id was kept on its own.
     const conversation = this.conversation(id);
     return conversation?.harness === harness ? conversation.harnessSession : null;
+  }
+
+  /** The model the owner picked for this conversation with this harness, or null for the harness's default. */
+  modelFor(id: string, harness: string): string | null {
+    const row = this.#db
+      .prepare('SELECT model FROM models WHERE conversation_id = ? AND harness = ?')
+      .get(id, harness) as { model: string } | undefined;
+    return row?.model ?? null;
+  }
+
+  /** Keeps the owner's pick of model (null goes back to the default). */
+  setModel(id: string, harness: string, model: string | null): void {
+    if (model === null) {
+      this.#db.prepare('DELETE FROM models WHERE conversation_id = ? AND harness = ?').run(id, harness);
+      return;
+    }
+    this.#db
+      .prepare(
+        'INSERT INTO models (conversation_id, harness, model) VALUES (?, ?, ?) ON CONFLICT(conversation_id, harness) DO UPDATE SET model = excluded.model',
+      )
+      .run(id, harness, model);
   }
 
   /**

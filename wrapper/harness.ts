@@ -1,6 +1,8 @@
 // The line between the wrapper and whatever thinks (Claude Code, later Pi). A harness turns the person's
 // words into events; the wrapper keeps the conversation, the questions and the UI tools.
-import type { AskRequest, JarvisEvent } from './events.ts';
+import type { AskRequest, JarvisEvent, ModelChoice } from './events.ts';
+
+export type { ModelChoice } from './events.ts';
 
 /** What a harness may send. Turn starts, questions and stored offsets belong to the wrapper. */
 export type HarnessEvent = Exclude<
@@ -12,6 +14,8 @@ export interface HarnessContext {
   conversationId: string;
   /** The harness's id from an earlier run, to resume. Null for a new conversation. */
   resumeId: string | null;
+  /** The model the owner picked for this conversation (one of the harness's `models`), or null for the default. */
+  model: string | null;
   /** The wrapper's MCP server for this conversation (show_ui). */
   mcp: { url: string; token: string };
   emit(event: HarnessEvent): void;
@@ -27,6 +31,11 @@ export interface HarnessSession {
   readonly resumeId: string;
   /** Starts a turn. Resolves once the harness has taken the words; the turn ends with a `turn-end` event. */
   send(turnId: string, text: string): Promise<void>;
+  /**
+   * Thinks with another model from the next message on (null: the default), keeping the talk so far. Only
+   * called with one of the harness's `models`.
+   */
+  setModel?(model: string | null): void;
   /** Stops the turn in progress, if any, and sends its `turn-end` (aborted). */
   abort(): Promise<void>;
   close(): Promise<void>;
@@ -34,5 +43,9 @@ export interface HarnessSession {
 
 export interface Harness {
   readonly name: string;
+  /** The models the owner can pick from on the panel, besides the default. Empty when switching is not offered. */
+  readonly models?: readonly ModelChoice[];
+  /** What the default is, in a few words (「Claude Code の既定」), for the panel. */
+  readonly defaultModelLabel?: string;
   start(context: HarnessContext): Promise<HarnessSession>;
 }

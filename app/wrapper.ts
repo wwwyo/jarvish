@@ -1,14 +1,22 @@
 // The app's line to the wrapper on 127.0.0.1. The address and the client token come from the app's own
 // process (it reads the token file only the owner can read); the page never stores them.
 import { invoke } from '@tauri-apps/api/core';
-import type { JarvisEvent, LiveEvent } from '../wrapper/events.ts';
+import type { JarvisEvent, LiveEvent, ModelChoice } from '../wrapper/events.ts';
 
 export interface Connection {
   baseUrl: string;
   token: string;
 }
 
-export type StoredEvent = JarvisEvent & { seq: number };
+/** `at` is when the wrapper stored it (ISO time). */
+export type StoredEvent = JarvisEvent & { seq: number; at?: string };
+
+/** The models the owner can pick for the conversation, and the one picked (null: the default). */
+export interface Models {
+  choices: ModelChoice[];
+  defaultLabel: string;
+  selected: string | null;
+}
 
 /** Null while the wrapper is still starting (no token file yet). */
 export async function connect(): Promise<Connection | null> {
@@ -47,6 +55,18 @@ export class WrapperClient {
   /** False when the question had already closed. */
   async answer(askId: string, choice: string): Promise<boolean> {
     const response = await this.#post(`answers/${encodeURIComponent(askId)}`, { choice }, [404]);
+    return response.status === 204;
+  }
+
+  async models(): Promise<Models> {
+    const response = await fetch(this.#url('models'), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`models: HTTP ${response.status}`);
+    return (await response.json()) as Models;
+  }
+
+  /** Thinks with this model from the next message on (null: the default). False when it is not offered. */
+  async setModel(model: string | null): Promise<boolean> {
+    const response = await this.#post('model', { model }, [404]);
     return response.status === 204;
   }
 
