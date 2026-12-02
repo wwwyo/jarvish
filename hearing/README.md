@@ -1,0 +1,68 @@
+# hearing
+
+Hearing for Jarvis's voice, in Rust: when the owner starts talking, when they have finished, whether talking over Jarvis means "stop" or is only 「うん」, and what they said. It is a library with no dependency on the rest of this repository, so the desktop app can use it and it could live on its own.
+
+```
+microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─▶ TurnEnded ─▶ Transcribe (Whisper or SenseVoice)
+                            │
+                            └─ while Jarvis talks: barge-in judge ─▶ Interrupt / Backchannel
+```
+
+It does what the Python prototype in `voice/` does with Pipecat, with the same models and settings, and checks itself against it number for number.
+
+## Parts
+
+- `vad`: Silero VAD every 32 ms, with Pipecat's start and stop timing (0.2 s each) and its volume gate (`volume`, BS.1770 loudness).
+- `turn`: collects the turn, asks Smart Turn whether it is finished once the owner pauses, and ends it anyway after 3 s of silence. Smart Turn sees the last 8 s as Whisper features (`mel`).
+- `barge_in`: while Jarvis reads aloud. `ByWords` (default) transcribes a short utterance and lets it pass only when it is backchannel words of the owner's language (「うん」「なるほど」, "yeah", "uh-huh"); stop words (「待って」「ストップ」, "wait", "hold on") or anything else stop Jarvis, and so does talking for more than 1.5 s. `ByLength` decides by length alone, with no words. Japanese and English rules are built in; `WordRules::new` adds a language.
+- `listener`: puts them together and emits `Started`, `Stopped`, `Interrupt`, `Backchannel`, `NeedWords` and `TurnEnded`.
+- `transcribe`, `whisper`, `sense_voice`: the speech-to-text engines behind one trait.
+- `models`: the menu of transcription models, their downloads and opening the chosen one.
+
+## Language
+
+The owner chooses the language in the settings; nothing detects it. English (`en`) is the default (`DEFAULT_LANGUAGE`). The same choice goes to transcription (`Transcribe::set_language`), to the barge-in words (`ByWords::for_language`, swapped with `Listener::set_judge`) and to the voice that reads aloud (the `speaking` crate).
+
+## Transcription models
+
+The settings offer a fixed menu (`models::CATALOG`), like Hex's model picker: each model has a name, the languages it knows, accuracy and speed out of five, and its size.
+
+| id | engine | languages | disk |
+| --- | --- | --- | --- |
+| `whisper-large-v3-turbo` (default) | whisper.cpp | about 100 | 1.6 GB |
+| `whisper-large-v3-turbo-q5_0` | whisper.cpp | about 100 | 574 MB |
+| `sense-voice-small` | SenseVoice on ONNX Runtime | zh, en, ja, ko, yue | 240 MB (1 GB download) |
+
+What the app calls:
+
+- `ModelStore::new(folder).list()`: every model with whether it is downloaded.
+- `ModelStore::download(id, &mut fetch, &mut progress)`: downloads through the app's HTTP client (`Fetch`), reports progress, can be cancelled, and checks every file against the checksum in the catalog before the model counts as installed. A failed or cancelled download leaves nothing behind.
+- `ModelStore::remove(id)`.
+- `ModelStore::open(id, language, &options)`: the chosen model as a `Box<dyn Transcribe>`.
+
+Which model is chosen is the owner's setting, kept by the app (`DEFAULT_MODEL` until they pick one). A model that does not know the chosen language is refused, so the settings can grey it out with `ModelInfo.languages.supports(language)`.
+
+## Features
+
+| feature | adds |
+| --- | --- |
+| (none) | the logic, features, catalog and downloads; no models run |
+| `onnx` | Silero VAD, Smart Turn and SenseVoice on ONNX Runtime, loaded at run time from a library the app ships (`onnx::load_runtime`) |
+| `coreml` | Core ML for the ONNX models on a Mac (`Provider::CoreMl`) |
+| `whisper` | whisper.cpp |
+| `metal` | whisper.cpp on the GPU (Metal) |
+
+## Tests
+
+```bash
+cargo test                                   # logic and features, against tests/reference/expected.json
+eval "$(bash scripts/fetch-test-assets.sh)"  # ONNX Runtime + Silero + Smart Turn, from pinned wheels
+cargo test --features onnx                   # the models against ONNX Runtime in Python
+HEARING_SENSE_VOICE=<unpacked SenseVoice release> cargo test --features onnx   # SenseVoice too (1 GB, not in CI)
+```
+
+`tests/reference/make_reference.py` writes the reference numbers from the Python side (Pipecat's features, pyloudnorm, kaldi-native-fbank, ONNX Runtime, sherpa-onnx). CI runs `fmt`, `clippy` with every feature, and both test runs on Linux.
+
+Only a Mac can check: Whisper on Metal, Core ML, the macOS ONNX Runtime library inside the app, and the microphone with echo cancellation in the web view.
+
+Third-party models and where the methods come from: [NOTICE.md](NOTICE.md).

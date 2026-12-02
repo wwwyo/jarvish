@@ -3,7 +3,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
-import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView } from '../wrapper/events.ts';
+import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView, SignInState } from '../wrapper/events.ts';
+
+export type { SignInState };
 
 export interface Connection {
   baseUrl: string;
@@ -179,6 +181,46 @@ export type SendResult =
   | { retry: string; message: string }
   | { closed: string }
   | { duplicate: true };
+
+/** Signing Claude Code in from the app. Only the Claude Code harness has it; null means there is nothing to do. */
+export class SignInClient {
+  readonly #connection: Connection;
+
+  constructor(connection: Connection) {
+    this.#connection = connection;
+  }
+
+  async status(): Promise<SignInState | null> {
+    const response = await fetch(this.#url('sign-in'), { headers: this.#headers() });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`sign-in: HTTP ${response.status}`);
+    return (await response.json()) as SignInState;
+  }
+
+  async start(): Promise<SignInState> {
+    const response = await fetch(this.#url('sign-in'), { method: 'POST', headers: this.#headers() });
+    if (!response.ok) throw new Error(`sign-in: HTTP ${response.status}`);
+    return (await response.json()) as SignInState;
+  }
+
+  /** False when no sign-in was waiting for a code, or it was no code. */
+  async code(code: string): Promise<boolean> {
+    const response = await fetch(this.#url('sign-in/code'), {
+      method: 'POST',
+      headers: { ...this.#headers(), 'content-type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    return response.status === 204;
+  }
+
+  #url(path: string): string {
+    return `${this.#connection.baseUrl}/claude/${path}`;
+  }
+
+  #headers(): Record<string, string> {
+    return { authorization: `Bearer ${this.#connection.token}` };
+  }
+}
 
 export class WrapperClient {
   readonly #connection: Connection;

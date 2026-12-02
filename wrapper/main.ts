@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
-import { ClaudeCodeHarness } from './claude-code/harness.ts';
+import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
+import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
 import { type Cli, nodeCli, packageScript, resetStateDir } from './control/cli.ts';
 import { macOpen } from './control/open.ts';
@@ -29,7 +30,6 @@ const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({
         claudeBin: config.claudeBin,
-        configDir: config.claudeConfigDir,
         dataDir: config.dataDir,
         workDir: config.workDir,
         hookUrl: `${base}/hooks`,
@@ -45,6 +45,9 @@ const claudeCode =
       })
     : null;
 const harness: Harness = claudeCode ?? (await startPi());
+const signIn = claudeCode
+  ? new ClaudeSignIn({ claudeBin: config.claudeBin, workDir: config.workDir, language: () => store.language() })
+  : undefined;
 
 /** Pi and its model catalog are loaded only when Pi is the harness. */
 async function startPi(): Promise<Harness> {
@@ -148,7 +151,8 @@ const app = createApp({
   language: store,
   extensions: store,
   // Pi reads skills from the store, so only Claude Code's folder can hold the owner's own.
-  skillsFolder: claudeCode ? join(config.claudeConfigDir, 'skills') : undefined,
+  skillsFolder: claudeCode ? skillsFolder(config.workDir) : undefined,
+  signIn,
   allowedOrigins: config.allowedOrigins,
   hooks: claudeCode?.handleHook,
   control,
@@ -160,7 +164,9 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
   console.log(`Clients read their token from ${config.clientTokenPath}`);
   console.log(config.typesafeApiKey ? 'Unclear answers are read with Jev' : 'Jev is off (no TYPESAFE_API_KEY)');
   if (claudeCode) {
-    console.log(`Claude Code works in ${config.workDir} with its own settings in ${config.claudeConfigDir}`);
+    console.log(
+      `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,
+    );
   }
 });
 
@@ -172,6 +178,7 @@ async function shutdown(): Promise<void> {
   stopBrowserSteps.abort();
   await Promise.allSettled([...browserSteps]);
   await letGoOfBrowser();
+  signIn?.close();
   await conversations.close();
   resetStateDir(controlDir);
   store.close();

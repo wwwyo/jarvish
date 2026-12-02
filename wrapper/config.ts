@@ -9,8 +9,6 @@ import { join } from 'node:path';
 export interface WrapperConfig {
   port: number;
   dataDir: string;
-  /** Jarvis's own Claude Code folder (CLAUDE_CONFIG_DIR). */
-  claudeConfigDir: string;
   claudeBin: string;
   claudeModel: string | undefined;
   /** The Claude models the owner can switch to on the panel (JARVIS_CLAUDE_MODELS), by full name. */
@@ -83,7 +81,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
   return {
     port,
     dataDir,
-    claudeConfigDir: env.JARVIS_CLAUDE_CONFIG_DIR ?? join(dataDir, 'claude'),
     claudeBin: env.JARVIS_CLAUDE_BIN ?? 'claude',
     claudeModel: env.JARVIS_CLAUDE_MODEL || undefined,
     claudeModels: env.JARVIS_CLAUDE_MODELS === undefined ? DEFAULT_CLAUDE_MODELS : list(env.JARVIS_CLAUDE_MODELS),

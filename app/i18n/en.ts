@@ -155,6 +155,21 @@ export const en = {
   moveDown: (item: string) => `Move ${item} down`,
   noticeWarning: 'Some things could not be read',
   changeFailed: (status: number) => `That did not work (HTTP ${status}).`,
+
+  // The first start: signing Claude Code in
+  signInTitle: 'First, sign in to Claude',
+  signInBody: 'Jarvis thinks with your Claude subscription. It is the same sign-in as your Claude Code, and only once.',
+  signInNotInstalled: 'Claude Code was not found. Install Claude Code, then open Jarvis again.',
+  signInWaiting: 'Sign in to Claude in your browser and allow it. This screen moves on by itself when you are done.',
+  signInOpenPage: 'Open the sign-in page',
+  signInOpening: 'Opening the sign-in page…',
+  signInCodeHint: 'Paste a code here only when your browser shows one.',
+  signInCodeLabel: 'The code your browser shows',
+  signInCodePlaceholder: 'Code',
+  signInCodeSend: 'Send',
+  signInCodeFailed: 'The code was not taken. Paste it exactly as your browser shows it.',
+  signInStart: 'Sign in to Claude',
+  signInUnreachable: 'Could not reach Jarvis. Wait a moment and press it again.',
 };
 
 export type Messages = typeof en;

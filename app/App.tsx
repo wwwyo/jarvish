@@ -8,17 +8,21 @@
 // drawn here from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
 import { Textarea } from '@ui-sdk/react/textarea';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
 import { type Item, lastExchange, orbState } from './conversation.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Orb } from './Orb.tsx';
+import { SignIn } from './SignIn.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
 import { startVoice, type VoiceLink } from './voice.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
-import { type Models, showCanvas, showSettings } from './wrapper.ts';
+import { type Models, SignInClient, type SignInState, showCanvas, showSettings } from './wrapper.ts';
+
+/** How many times the app asks whether Claude Code is signed in before it goes on without knowing. */
+const SIGN_IN_CHECKS = 5;
 
 /** What the panel says about the voice, by its key in the words (i18n/). */
 type VoiceNote = 'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined';
@@ -26,7 +30,7 @@ type VoiceNote = 'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJo
 export function App() {
   const t = useMessages();
   // Jarvis asked for the settings window in the talk (settings_open). Only the panel opens it, once.
-  const { client, state } = useConversation({
+  const { client, connection, state } = useConversation({
     onLive: (event) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
     },
@@ -44,6 +48,35 @@ export function App() {
 
   // The microphone is let go of when the panel goes.
   useEffect(() => () => voice?.stop(), [voice]);
+  // Whether Claude Code still needs signing in (the first start); null once there is nothing to do.
+  const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
+  const onSignInState = useCallback(
+    (next: SignInState) =>
+      setSignIn((now) => (now && next.state !== 'signed-in' ? { client: now.client, state: next } : null)),
+    [],
+  );
+
+  // Not knowing (an error) shows the panel: a sign-in Claude Code still needs is said there too.
+  useEffect(() => {
+    if (!connection) return;
+    let stopped = false;
+    const signing = new SignInClient(connection);
+    void (async () => {
+      // The wrapper may still be starting: look again a few times before giving up on knowing.
+      for (let attempt = 0; attempt < SIGN_IN_CHECKS && !stopped; attempt++) {
+        try {
+          const found = await signing.status();
+          if (!stopped && found && found.state !== 'signed-in') setSignIn({ client: signing, state: found });
+          return;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 2_000));
+        }
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [connection]);
 
   useEffect(() => {
     document.title = t.panelTitle;
@@ -149,6 +182,10 @@ export function App() {
   const busy = state.turnId !== null;
   const ask = state.asks.at(-1);
   const orb = orbState(state, client !== null);
+
+  if (signIn) {
+    return <SignIn client={signIn.client} state={signIn.state} onState={onSignInState} />;
+  }
 
   return (
     <main className="panel">

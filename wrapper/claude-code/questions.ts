@@ -40,6 +40,11 @@ export function codeModeQuestion(w: Words): AskRequest {
   return { kind: 'permission', question: w.ask(w.step.codeMode), options: permissionOptions(w) };
 }
 
+/** Claude Code's question the first time it starts in Jarvis's work folder: may it read and run files there. */
+export function trustQuestion(folder: string, w: Words): AskRequest {
+  return { kind: 'permission', question: w.ask(w.step.trustFolder(folder)), options: permissionOptions(w) };
+}
+
 /** What the person is told when auto mode's classifier stopped a step. */
 export function blockedMessage(toolName: string, toolInput: unknown, w: Words): string {
   return w.blocked(permissionStep(toolName, toolInput, w));

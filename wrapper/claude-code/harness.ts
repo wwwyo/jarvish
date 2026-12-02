@@ -2,8 +2,10 @@
 // terminal nobody sees. The person's words are pasted in; what happens comes back through Claude Code's hooks
 // (hook.mjs posts each one to the wrapper), not by reading the screen.
 //
-// Jarvis's Claude Code is kept apart from the owner's own: its own CLAUDE_CONFIG_DIR (login, history,
-// settings), only user settings from that folder, only the wrapper's MCP servers, only the plugins named here.
+// Jarvis's Claude Code signs in as the owner's own Claude Code does (the same login, by default the same
+// CLAUDE_CONFIG_DIR), but takes nothing else of the owner's setup: only the settings of Jarvis's work folder
+// (--setting-sources project) and the wrapper's, no CLAUDE.md, only the wrapper's MCP servers, only the plugins
+// named here, and skills from the work folder.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,10 +27,15 @@ import { languageInstruction } from '../instructions.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
-import { blockedMessage, codeModeQuestion, permissionQuestion, toolQuestions } from './questions.ts';
-import { Screen } from './screen.ts';
+import { blockedMessage, codeModeQuestion, permissionQuestion, toolQuestions, trustQuestion } from './questions.ts';
+import { Screen, type TrustPrompt } from './screen.ts';
 
 export const HOOK_SCRIPT = fileURLToPath(new URL('./hook.mjs', import.meta.url));
+
+/** Where the skills the owner adds through Jarvis are written: the work folder's own, which only Jarvis reads. */
+export function skillsFolder(workDir: string): string {
+  return join(workDir, '.claude', 'skills');
+}
 
 // The same events Orca listens to for "working / waiting / done", less the ones a hidden, single-session
 // Claude Code never needs (see README: what each hook is for).
@@ -62,8 +69,6 @@ const ASK_USER_QUESTION = 'AskUserQuestion';
 export interface ClaudeCodeOptions {
   /** The `claude` command. */
   claudeBin: string;
-  /** Jarvis's own Claude Code folder (CLAUDE_CONFIG_DIR): the subscription login lives here. */
-  configDir: string;
   /** Where the per-conversation settings and MCP files are written. */
   dataDir: string;
   /** The folder Claude Code works in. */
@@ -176,6 +181,14 @@ class ClaudeCodeSession implements HarnessSession {
   #codeModeAsked = false;
   /** Code Mode was turned down on a question whose "no" could not be read, so it is left off from then on. */
   #codeModeOff = false;
+  /** The folder-trust question while the owner is being asked; words wait until it is answered. */
+  #trustAsk: Promise<void> | null = null;
+  /** The folder-trust question is asked at most once for each start of Claude Code. */
+  #trustAsked = false;
+  /** The owner did not let Claude Code use the work folder, so this start cannot go on. */
+  #trustRefused = false;
+  /** Settled when the owner refuses the work folder, so the start stops waiting at once. */
+  #refused = deferred();
   /** What the owner had added when Claude Code last started. */
   #extensionsSeen = '';
   /** The model the owner picked (null: the default), and the one Claude Code last started with. */
@@ -200,13 +213,12 @@ class ClaudeCodeSession implements HarnessSession {
   spawn(): void {
     const options = this.#options;
     mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
-    mkdirSync(options.configDir, { recursive: true, mode: 0o700 });
     mkdirSync(options.workDir, { recursive: true });
 
     const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
     this.#extensionsSeen = this.#fingerprint(extensions);
-    // Skills live in Jarvis's own Claude Code folder, which only this Claude Code reads.
-    syncSkills(join(options.configDir, 'skills'), extensions.skills);
+    // Skills live in the work folder's .claude/skills, which only this Claude Code reads (project settings).
+    syncSkills(skillsFolder(options.workDir), extensions.skills);
 
     this.#hookToken = randomBytes(32).toString('base64url');
     this.#registry.register(this.#hookToken, this);
@@ -224,8 +236,10 @@ class ClaudeCodeSession implements HarnessSession {
     const model = this.#model ?? options.model;
 
     const args = [
+      // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
+      // commands, hooks or plugins.
       '--setting-sources',
-      'user',
+      'project',
       '--settings',
       settingsPath,
       '--strict-mcp-config',
@@ -242,6 +256,9 @@ class ClaudeCodeSession implements HarnessSession {
 
     this.#screen = new Screen();
     this.#codeModeAsked = false;
+    this.#trustAsked = false;
+    this.#trustRefused = false;
+    this.#refused = deferred();
     // A message may already be waiting for the start (a resume that failed and is tried again fresh);
     // keep its promise and only make a new one once the last start has happened.
     if (this.#started) this.#ready = deferred();
@@ -264,6 +281,7 @@ class ClaudeCodeSession implements HarnessSession {
     }
     if (!this.#pty) this.spawn();
     await this.#waitReady();
+    if (this.#trustAsk) await this.#trustAsk;
     if (this.#codeModeAsk) await this.#codeModeAsk;
     this.#turnId = turnId;
     const accepted = deferred();
@@ -476,13 +494,25 @@ class ClaudeCodeSession implements HarnessSession {
 
   async #waitReady(): Promise<void> {
     const readyMs = this.#options.readyTimeoutMs ?? 60_000;
-    if (await within(this.#ready.promise, readyMs)) return;
-    // Code Mode's question holds the start until the owner answers it.
-    if (this.#codeModeAsk) {
-      await this.#codeModeAsk;
-      if (await within(this.#ready.promise, readyMs)) return;
+    // Ready, or the owner refused the work folder: either ends the wait at once.
+    const settled = () => within(Promise.race([this.#ready.promise, this.#refused.promise]), readyMs);
+    const refused = () => new Error('The owner did not let Claude Code use the work folder');
+    if (await settled()) {
+      if (this.#trustRefused) throw refused();
+      return;
     }
-    if (this.#signInShown) {
+    // The folder-trust and Code Mode questions hold the start until the owner answers them.
+    while (this.#trustAsk || this.#codeModeAsk) {
+      await (this.#trustAsk ?? this.#codeModeAsk);
+      if (this.#trustRefused) throw refused();
+      if (await settled()) {
+        if (this.#trustRefused) throw refused();
+        return;
+      }
+    }
+    if (this.#trustRefused) {
+      // Already said on the card.
+    } else if (this.#signInShown) {
       // The sign-in link is already on the card.
     } else if (this.#options.codeMode && !this.#codeModeOff && this.#screen.mentionsCodeMode()) {
       // Code Mode's question is up, but in words the harness does not know.
@@ -495,6 +525,14 @@ class ClaudeCodeSession implements HarnessSession {
 
   #onScreen(data: string): void {
     this.#screen.append(data);
+    // Asked the first time Claude Code starts in the work folder, before anything else.
+    if (!this.#started && !this.#trustAsked) {
+      const trust = this.#screen.trustPrompt();
+      if (trust) {
+        this.#trustAsked = true;
+        this.#trustAsk = this.#askTrust(trust).finally(() => (this.#trustAsk = null));
+      }
+    }
     // The question comes before the session starts; anything drawn later is the session's own output.
     if (this.#options.codeMode && !this.#codeModeOff && !this.#started && !this.#codeModeAsked) {
       const optIn = this.#screen.codeModeOptIn();
@@ -508,6 +546,24 @@ class ClaudeCodeSession implements HarnessSession {
       this.#signInShown = url;
       this.#notice('sign-in', this.#words().notice.signIn, url);
     }
+  }
+
+  /**
+   * Asks the owner whether Claude Code may use the work folder (its one-time trust question) and picks "yes" in
+   * the hidden terminal. Anything else stops this start: Claude Code does not run in a folder it does not trust.
+   */
+  async #askTrust(trust: TrustPrompt): Promise<void> {
+    const pty = this.#pty;
+    const choice = await this.#context.ask(trustQuestion(this.#options.workDir, this.#words()));
+    if (this.#pty !== pty) return;
+    if (choice === ALLOW) {
+      this.#pty?.write(trust.yes);
+      return;
+    }
+    this.#trustRefused = true;
+    this.#refused.resolve();
+    this.#notice('stopped', this.#words().notice.folderRefused);
+    this.#pty?.write('\u001b');
   }
 
   /** Asks the owner Code Mode's one-time question and picks their answer in the hidden terminal. */
@@ -682,8 +738,11 @@ function claudeEnv(
   return {
     ...env,
     TERM: 'xterm-256color',
-    CLAUDE_CONFIG_DIR: options.configDir,
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    // No CLAUDE.md, not even the owner's own ~/.claude/CLAUDE.md, which no setting source keeps out.
+    CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
+    // Not the MCP servers of the owner's claude.ai account either.
+    ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
     // On or off here, whatever the owner's own shell says.
     CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: codeMode ? '1' : '0',
     JARVIS_HOOK_URL: options.hookUrl,

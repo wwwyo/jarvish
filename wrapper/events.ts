@@ -18,6 +18,15 @@ export type NoticeKind =
   /** Something went wrong, but the talk goes on (an entry of what Jarvis always loads could not be read). */
   | 'warning';
 
+/** Whether Claude Code is signed in, as the app's first-start screen sees it (GET /claude/sign-in). */
+export type SignInState =
+  | { state: 'signed-in' }
+  | { state: 'signed-out' }
+  /** `claude auth login` is running; the link appears once it has printed it. */
+  | { state: 'waiting'; url: string | null }
+  | { state: 'not-installed' }
+  | { state: 'failed'; message: string };
+
 /** One answer the person can pick, by click or by voice. */
 export interface AskOption {
   id: string;

@@ -4,13 +4,15 @@
 // and starts the wrapper itself when nothing is listening there yet.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, mpsc};
 use std::time::Duration;
-use std::{env, io};
+use std::{env, io, thread};
 
 use serde::Serialize;
 use tauri::http::Response;
@@ -22,6 +24,10 @@ const CANVAS: &str = "canvas";
 const SETTINGS: &str = "settings";
 
 const DEFAULT_PORT: u16 = 8790;
+/// How long the owner's login shell may take to say its PATH before the panel goes on without it.
+const SHELL_WAIT: Duration = Duration::from_secs(5);
+/// Around the PATH the login shell prints, so whatever its startup files print is left out.
+const PATH_MARK: &str = "__JARVIS_PATH__";
 /// Links the panel may open in the browser: Claude's sign-in pages.
 const LINK_HOSTS: &[&str] = &["claude.ai", "claude.com", "console.anthropic.com"];
 
@@ -137,19 +143,101 @@ fn listening(port: u16) -> bool {
     .is_ok()
 }
 
-/// Node from mise, Homebrew or the PATH; a panel opened from the Finder has almost no PATH of its own.
-fn node(home: &Path) -> PathBuf {
+/// The PATH the owner's login shell sets, as their terminal has it. A panel opened from the Finder or the Dock
+/// gets almost no PATH of its own, so without this `node`, `claude` and the commands of the MCP servers the owner
+/// adds would not be found (as fix-path-env does for Tauri). None when the shell cannot say within SHELL_WAIT.
+#[cfg(unix)]
+fn login_shell_path() -> Option<OsString> {
+    let shell = env::var_os("SHELL")
+        .filter(|shell| !shell.is_empty())
+        .unwrap_or_else(|| {
+            if cfg!(target_os = "macos") {
+                "/bin/zsh".into()
+            } else {
+                "/bin/sh".into()
+            }
+        });
+    let mut child = Command::new(shell)
+        // Interactive and login, so both kinds of startup file (.zprofile, .zshrc and the like) are read.
+        .arg("-ilc")
+        .arg(format!("printf '%s' {PATH_MARK}\"$PATH\"{PATH_MARK}"))
+        // Frameworks such as oh-my-zsh would otherwise ask about updates.
+        .env("DISABLE_AUTO_UPDATE", "true")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (sender, answer) = mpsc::channel();
+    // Read until the PATH has been printed, not until the output ends: a program the startup files leave
+    // running in the background can keep it open long after the shell has finished.
+    thread::spawn(move || {
+        let mut output = Vec::new();
+        let mut chunk = [0; 4096];
+        while let Ok(read) = stdout.read(&mut chunk) {
+            if read == 0 {
+                break;
+            }
+            output.extend_from_slice(&chunk[..read]);
+            if marked_path(&String::from_utf8_lossy(&output)).is_some() {
+                break;
+            }
+        }
+        let _ = sender.send(String::from_utf8_lossy(&output).into_owned());
+    });
+    let output = answer.recv_timeout(SHELL_WAIT).ok();
+    // Done with the shell either way; one still asking something after SHELL_WAIT is given up.
+    let _ = child.kill();
+    let _ = child.wait();
+    marked_path(&output?).map(OsString::from)
+}
+
+#[cfg(not(unix))]
+fn login_shell_path() -> Option<OsString> {
+    None
+}
+
+/// The PATH between the marks the shell printed, if it printed one.
+fn marked_path(output: &str) -> Option<&str> {
+    let start = output.find(PATH_MARK)? + PATH_MARK.len();
+    let rest = &output[start..];
+    let path = rest[..rest.find(PATH_MARK)?].trim();
+    (!path.is_empty()).then_some(path)
+}
+
+/// The wrapper's PATH: the login shell's first, then where mise and Homebrew put things (for a shell that could
+/// not say), then the panel's own, each folder once. Claude Code and the MCP servers the wrapper starts inherit it.
+fn wrapper_path(login: Option<&OsString>, home: &Path, own: Option<&OsString>) -> Vec<PathBuf> {
+    let known = [
+        home.join(".local/bin"),
+        home.join(".local/share/mise/shims"),
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+    ];
+    let mut path: Vec<PathBuf> = Vec::new();
+    for dir in login
+        .into_iter()
+        .flat_map(env::split_paths)
+        .chain(known)
+        .chain(own.into_iter().flat_map(env::split_paths))
+    {
+        if dir.is_absolute() && !path.contains(&dir) {
+            path.push(dir);
+        }
+    }
+    path
+}
+
+/// Node: JARVIS_NODE, or the first `node` on the wrapper's PATH.
+fn node(path: &[PathBuf]) -> PathBuf {
     if let Ok(node) = env::var("JARVIS_NODE") {
         return PathBuf::from(node);
     }
-    [
-        home.join(".local/share/mise/shims/node"),
-        PathBuf::from("/opt/homebrew/bin/node"),
-        PathBuf::from("/usr/local/bin/node"),
-    ]
-    .into_iter()
-    .find(|path| path.exists())
-    .unwrap_or_else(|| PathBuf::from("node"))
+    path.iter()
+        .map(|dir| dir.join("node"))
+        .find(|node| node.is_file())
+        .unwrap_or_else(|| PathBuf::from("node"))
 }
 
 /// Starts `node wrapper/main.ts` in the repository, writing its output to wrapper.log in the data dir.
@@ -166,21 +254,16 @@ fn start_wrapper() -> io::Result<Child> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let log = options.open(dir.join("wrapper.log"))?;
 
-    let path = [
-        home.join(".local/bin"),
-        home.join(".local/share/mise/shims"),
-        PathBuf::from("/opt/homebrew/bin"),
-        PathBuf::from("/usr/local/bin"),
-    ]
-    .into_iter()
-    .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default()))
-    .collect::<Vec<_>>();
-
-    let mut command = Command::new(node(&home));
+    let path = wrapper_path(
+        login_shell_path().as_ref(),
+        &home,
+        env::var_os("PATH").as_ref(),
+    );
+    let mut command = Command::new(node(&path));
     command
         .arg("wrapper/main.ts")
         .current_dir(repo)
-        .env("PATH", env::join_paths(path).map_err(io::Error::other)?)
+        .env("PATH", env::join_paths(&path).map_err(io::Error::other)?)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
@@ -257,7 +340,59 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::link_allowed;
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
+    use super::{PATH_MARK, link_allowed, marked_path, wrapper_path};
+
+    #[test]
+    fn reads_the_path_between_the_marks() {
+        let printed = format!("Welcome!\n{PATH_MARK}/opt/homebrew/bin:/usr/bin{PATH_MARK}\nbye");
+        assert_eq!(marked_path(&printed), Some("/opt/homebrew/bin:/usr/bin"));
+        assert_eq!(marked_path("no marks here"), None);
+        assert_eq!(marked_path(&format!("{PATH_MARK}{PATH_MARK}")), None);
+        assert_eq!(marked_path(&format!("{PATH_MARK}/usr/bin")), None);
+    }
+
+    #[test]
+    fn puts_the_login_shells_path_first_and_each_folder_once() {
+        let login =
+            OsString::from("/Users/owner/.local/share/mise/shims:/opt/homebrew/bin:relative");
+        let own = OsString::from("/usr/bin:/bin");
+        let path = wrapper_path(Some(&login), Path::new("/Users/owner"), Some(&own));
+        assert_eq!(
+            path,
+            [
+                "/Users/owner/.local/share/mise/shims",
+                "/opt/homebrew/bin",
+                "/Users/owner/.local/bin",
+                "/usr/local/bin",
+                "/usr/bin",
+                "/bin",
+            ]
+            .map(PathBuf::from)
+        );
+    }
+
+    #[test]
+    fn falls_back_to_mise_and_homebrew_without_a_login_shell() {
+        let own = OsString::from("/usr/bin:/bin");
+        let path = wrapper_path(None, Path::new("/Users/owner"), Some(&own));
+        assert_eq!(path[0], PathBuf::from("/Users/owner/.local/bin"));
+        assert_eq!(
+            path[1],
+            PathBuf::from("/Users/owner/.local/share/mise/shims")
+        );
+        assert!(path.ends_with(&[PathBuf::from("/usr/bin"), PathBuf::from("/bin")]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn asks_the_login_shell_for_its_path() {
+        // Whatever shell runs the tests: it should answer, and with absolute folders.
+        let path = super::login_shell_path().expect("the login shell said its PATH");
+        assert!(std::env::split_paths(&path).any(|dir| dir.is_absolute()));
+    }
 
     #[test]
     fn opens_only_claude_sign_in_links() {

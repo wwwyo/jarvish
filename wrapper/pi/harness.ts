@@ -225,7 +225,8 @@ class PiSession implements HarnessSession {
       this.#notice('failed', this.#words().notice.stillStopping);
       throw new Error('Pi is still stopping the last turn');
     }
-    this.#carried = agent?.state.messages ?? null;
+    // Without the old system message: the next agent writes its own (language, always-load, servers).
+    this.#carried = agent ? restored(agent.state.messages) : null;
     this.#save();
     this.#agent = null;
     await this.#added?.close().catch(() => undefined);

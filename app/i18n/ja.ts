@@ -146,4 +146,19 @@ export const ja: Messages = {
   moveDown: (item) => `${item} を下へ`,
   noticeWarning: '読み込めないものがありました',
   changeFailed: (status) => `うまくいきませんでした（HTTP ${status}）。`,
+
+  signInTitle: 'はじめに Claude にサインイン',
+  signInBody:
+    'Jarvis はあなたの Claude のサブスクリプションで考えます。いつもの Claude Code と同じサインインで、一度だけです。',
+  signInNotInstalled: 'Claude Code が見つかりません。Claude Code を入れてから、Jarvis を開き直してください。',
+  signInWaiting: 'ブラウザで Claude にサインインして、許可してください。終わるとこの画面は自動で進みます。',
+  signInOpenPage: 'サインインのページを開く',
+  signInOpening: 'サインインのページを開いています…',
+  signInCodeHint: 'ブラウザにコードが表示されたときだけ、ここに貼ってください。',
+  signInCodeLabel: 'ブラウザに表示されたコード',
+  signInCodePlaceholder: 'コード',
+  signInCodeSend: '送る',
+  signInCodeFailed: 'コードを受け取れませんでした。ブラウザに出たコードをそのまま貼ってください。',
+  signInStart: 'Claude にサインイン',
+  signInUnreachable: 'Jarvis につながりませんでした。少し待ってもう一度押してください。',
 };

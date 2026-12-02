@@ -30,6 +30,32 @@ jobs:
         working-directory: src-tauri
       - run: cargo test --locked
         working-directory: src-tauri
+  hearing:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hearing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo fmt --check
+      # whisper.cpp builds on Linux too (without Metal); Core ML only compiles here.
+      - run: cargo clippy --locked --all-targets --features onnx,whisper,coreml -- -D warnings
+      - run: cargo test --locked
+      # ONNX Runtime and the two small models, from pinned and checked wheels.
+      - run: |
+          bash scripts/fetch-test-assets.sh > assets.env
+          source assets.env
+          cargo test --locked --features onnx
+  speaking:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: speaking
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
   voice:
     runs-on: ubuntu-latest
     defaults:

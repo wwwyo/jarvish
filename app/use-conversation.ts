@@ -4,7 +4,7 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type ConversationState, EMPTY, fold } from './conversation.ts';
 import { followWrapper } from './i18n/index.ts';
-import { connect, type StoredEvent, WrapperClient } from './wrapper.ts';
+import { type Connection, connect, type StoredEvent, WrapperClient } from './wrapper.ts';
 
 // One conversation, shared with the voice. ?c=<id> opens another.
 const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
@@ -25,6 +25,7 @@ export interface Listeners {
 
 export function useConversation(listeners: Listeners = {}) {
   const [client, setClient] = useState<WrapperClient | null>(null);
+  const [connection, setConnection] = useState<Connection | null>(null);
   const [state, dispatch] = useReducer(reducer, EMPTY);
   const latest = useRef(listeners);
   latest.current = listeners;
@@ -41,6 +42,7 @@ export function useConversation(listeners: Listeners = {}) {
           // The language may have been picked while this window was closed.
           void followWrapper(connection);
           const it = new WrapperClient(connection, CONVERSATION);
+          setConnection(connection);
           setClient(it);
           dispatch({ type: 'reset' });
           await it.follow(
@@ -65,6 +67,7 @@ export function useConversation(listeners: Listeners = {}) {
 
   return {
     client,
+    connection,
     state,
   };
 }
