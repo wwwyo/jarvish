@@ -24,6 +24,7 @@ import {
 } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
+import { API_KEY_HELPER } from '../keychain.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
@@ -101,12 +102,33 @@ export interface ClaudeCodeOptions {
    * permission questions. Its first session asks once whether to turn it on; that question goes to the owner.
    */
   codeMode?: boolean;
+  /**
+   * What the owner set up (setup.ts), read at each start: the way Claude Code signs in, Code Mode, and whether the
+   * owner already let Claude Code use the work folder. A change restarts Claude Code at the next message.
+   */
+  setup?: ClaudeSetup;
   spawn?: SpawnPty;
   /** The Node that runs hook.mjs. */
   nodeBin?: string;
   readyTimeoutMs?: number;
   acceptTimeoutMs?: number;
 }
+
+/** The owner's setup choices the harness reads (setup.ts keeps them). */
+export interface ClaudeSetup {
+  /**
+   * `subscription`: the owner's own Claude Code login. `api-key`: the Anthropic API key kept in the macOS
+   * Keychain, which Claude Code reads itself through its `apiKeyHelper`; never put in its environment or files.
+   */
+  auth(): ClaudeAuth;
+  /** `on`: Code Mode, and its first-run question answered yes; `off`; `ask`: on, its question asked on the card. */
+  codeMode(): CodeModeChoice;
+  /** The owner already let Claude Code use the work folder, so its trust question is answered yes. */
+  folderTrusted(): boolean;
+}
+
+export type ClaudeAuth = 'subscription' | 'api-key';
+export type CodeModeChoice = 'on' | 'off' | 'ask';
 
 export class ClaudeCodeHarness {
   readonly name = 'claude-code';
@@ -194,6 +216,9 @@ class ClaudeCodeSession implements HarnessSession {
   /** The model the owner picked (null: the default), and the one Claude Code last started with. */
   #model: string | null;
   #modelStarted: string | null = null;
+  /** The setup Claude Code last started with (setup.ts), so a change restarts it. */
+  #setupStarted = '';
+  #codeModeChoice: CodeModeChoice = 'off';
   #closed = false;
 
   constructor(options: ClaudeCodeOptions, context: HarnessContext, registry: Registry) {
@@ -222,9 +247,12 @@ class ClaudeCodeSession implements HarnessSession {
 
     this.#hookToken = randomBytes(32).toString('base64url');
     this.#registry.register(this.#hookToken, this);
+    const auth = options.setup?.auth() ?? 'subscription';
+    this.#codeModeChoice = this.#codeModeNow();
+    this.#setupStarted = this.#setupNow();
     const settingsPath = join(this.#dir, 'settings.json');
     const mcpPath = join(this.#dir, 'mcp.json');
-    writeFileSync(settingsPath, JSON.stringify(claudeSettings(options, extensions.mcpServers), null, 2), {
+    writeFileSync(settingsPath, JSON.stringify(claudeSettings(options, extensions.mcpServers, auth), null, 2), {
       mode: 0o600,
     });
     writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers), null, 2), {
@@ -265,7 +293,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#started = false;
     const pty = (options.spawn ?? spawnPty)(options.claudeBin, args, {
       cwd: options.workDir,
-      env: claudeEnv(options, this.#hookToken, variables, options.codeMode === true && !this.#codeModeOff),
+      env: claudeEnv(options, this.#hookToken, variables, this.#codeModeChoice !== 'off'),
       // Wide, so a sign-in link is printed on one line.
       cols: 400,
       rows: 50,
@@ -276,7 +304,11 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   async send(turnId: string, text: string): Promise<void> {
-    if (this.#pty && this.#started && (this.#extensionsChanged() || this.#model !== this.#modelStarted)) {
+    if (
+      this.#pty &&
+      this.#started &&
+      (this.#extensionsChanged() || this.#model !== this.#modelStarted || this.#setupNow() !== this.#setupStarted)
+    ) {
       this.#restart();
     }
     if (!this.#pty) this.spawn();
@@ -308,6 +340,17 @@ class ClaudeCodeSession implements HarnessSession {
   /** True until the next message starts Claude Code with the model picked since it was last started. */
   get modelPending(): boolean {
     return this.#model !== this.#modelStarted;
+  }
+
+  /** Code Mode for this start: the owner's setup, else on with its question asked when the wrapper turns it on. */
+  #codeModeNow(): CodeModeChoice {
+    if (this.#codeModeOff) return 'off';
+    return this.#options.setup?.codeMode() ?? (this.#options.codeMode ? 'ask' : 'off');
+  }
+
+  /** The setup that changes how Claude Code starts, as one string to compare. */
+  #setupNow(): string {
+    return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#codeModeNow()}`;
   }
 
   /** What the owner added, and what Jarvis always loads, changed since Claude Code last started. */
@@ -514,7 +557,7 @@ class ClaudeCodeSession implements HarnessSession {
       // Already said on the card.
     } else if (this.#signInShown) {
       // The sign-in link is already on the card.
-    } else if (this.#options.codeMode && !this.#codeModeOff && this.#screen.mentionsCodeMode()) {
+    } else if (this.#codeModeChoice !== 'off' && this.#screen.mentionsCodeMode()) {
       // Code Mode's question is up, but in words the harness does not know.
       this.#notice('stopped', this.#words().notice.codeModeUnreadable);
     } else {
@@ -534,7 +577,7 @@ class ClaudeCodeSession implements HarnessSession {
       }
     }
     // The question comes before the session starts; anything drawn later is the session's own output.
-    if (this.#options.codeMode && !this.#codeModeOff && !this.#started && !this.#codeModeAsked) {
+    if (this.#codeModeChoice !== 'off' && !this.#started && !this.#codeModeAsked) {
       const optIn = this.#screen.codeModeOptIn();
       if (optIn) {
         this.#codeModeAsked = true;
@@ -554,7 +597,10 @@ class ClaudeCodeSession implements HarnessSession {
    */
   async #askTrust(trust: TrustPrompt): Promise<void> {
     const pty = this.#pty;
-    const choice = await this.#context.ask(trustQuestion(this.#options.workDir, this.#words()));
+    // The owner already let Claude Code use this folder in the setup, so the question is not asked again.
+    const choice = this.#options.setup?.folderTrusted()
+      ? ALLOW
+      : await this.#context.ask(trustQuestion(this.#options.workDir, this.#words()));
     if (this.#pty !== pty) return;
     if (choice === ALLOW) {
       this.#pty?.write(trust.yes);
@@ -569,7 +615,8 @@ class ClaudeCodeSession implements HarnessSession {
   /** Asks the owner Code Mode's one-time question and picks their answer in the hidden terminal. */
   async #askCodeMode(optIn: { yes: string; no: string | null }): Promise<void> {
     const pty = this.#pty;
-    const choice = await this.#context.ask(codeModeQuestion(this.#words()));
+    // The owner turned Code Mode on in the setup: that switch is their yes, so the question is not asked again.
+    const choice = this.#codeModeChoice === 'on' ? ALLOW : await this.#context.ask(codeModeQuestion(this.#words()));
     if (this.#pty !== pty) return;
     // Anything but a clear yes (no, no answer) keeps Code Mode off for this session.
     if (choice === ALLOW) this.#pty?.write(optIn.yes);
@@ -618,7 +665,11 @@ class ClaudeCodeSession implements HarnessSession {
   }
 }
 
-function claudeSettings(options: ClaudeCodeOptions, added: readonly McpServerEntry[]): unknown {
+function claudeSettings(
+  options: ClaudeCodeOptions,
+  added: readonly McpServerEntry[],
+  auth: ClaudeAuth = 'subscription',
+): unknown {
   const command = `${shellQuote(options.nodeBin ?? process.execPath)} ${shellQuote(HOOK_SCRIPT)}`;
   const askSeconds = Math.ceil(options.askTimeoutMs / 1000);
   const hooks: Record<string, unknown> = {};
@@ -640,6 +691,9 @@ function claudeSettings(options: ClaudeCodeOptions, added: readonly McpServerEnt
     // A settings file's env wins over the process's, and the owner's own settings may turn Agent Teams on, which
     // Code Mode does not work with. Jarvis's Claude Code never uses it.
     env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' },
+    // Only while the owner picked the API key: Claude Code reads it from the macOS Keychain itself. The file holds
+    // the command, never the key, and without it Claude Code uses the owner's own login (the subscription).
+    ...(auth === 'api-key' ? { apiKeyHelper: API_KEY_HELPER } : {}),
   };
 }
 
