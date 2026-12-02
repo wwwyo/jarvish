@@ -1,5 +1,6 @@
 // The line between the wrapper and whatever thinks (Claude Code, later Pi). A harness turns the person's
 // words into events; the wrapper keeps the conversation, the questions and the UI tools.
+import type { Language } from '../src/language.ts';
 import type { AskRequest, JarvisEvent, ModelChoice } from './events.ts';
 
 export type { ModelChoice } from './events.ts';
@@ -16,6 +17,11 @@ export interface HarnessContext {
   resumeId: string | null;
   /** The model the owner picked for this conversation (one of the harness's `models`), or null for the default. */
   model: string | null;
+  /**
+   * The language the owner picked in the settings window, read again for each message, so a new pick holds from
+   * the next message on. Jarvis answers in it whatever language the owner writes or speaks in.
+   */
+  language(): Language;
   /** The wrapper's MCP server for this conversation (show_ui). */
   mcp: { url: string; token: string };
   emit(event: HarnessEvent): void;

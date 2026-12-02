@@ -273,6 +273,7 @@ export class Conversations {
         conversationId,
         resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
         model: this.#pickedModel(conversationId),
+        language: () => this.#store.language(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
         emit: (event) => this.#fromHarness(conversationId, live, event),
         ask: (request) => this.#ask(conversationId, live, request),

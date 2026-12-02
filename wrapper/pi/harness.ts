@@ -5,9 +5,11 @@
 import { randomUUID } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@earendil-works/pi-agent-core';
 import type { Api, Model, Models, Usage } from '@earendil-works/pi-ai';
+import type { Language } from '../../src/language.ts';
 import type { ContextUse, NoticeKind } from '../events.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
+import { languageInstruction } from '../instructions.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { type AddedServers, connectAddedServers, readSkillTool, skillsInstructions } from './added.ts';
 import { connectMcpTools, type McpTools } from './tools.ts';
@@ -85,6 +87,8 @@ class PiSession implements HarnessSession {
   /** The model the owner picked (null: the default), and the one the agent was built with. */
   #picked: string | null;
   #built: string | null = null;
+  /** The language the agent's instructions were built with; a new pick rebuilds it before the next message. */
+  #builtLanguage: Language | null = null;
   #turnId: string | null = null;
   /** True once the turn has said something, so the next answer after a tool starts on a new paragraph. */
   #saidSomething = false;
@@ -108,7 +112,12 @@ class PiSession implements HarnessSession {
   }
 
   async send(turnId: string, text: string): Promise<void> {
-    if (this.#agent && (this.#extensionsChanged() || this.#picked !== this.#built)) await this.#rebuild();
+    if (
+      this.#agent &&
+      (this.#extensionsChanged() || this.#picked !== this.#built || this.#context.language() !== this.#builtLanguage)
+    ) {
+      await this.#rebuild();
+    }
     const agent = await this.#ensureAgent();
     this.#turnId = turnId;
     this.#saidSomething = false;
@@ -202,10 +211,12 @@ class PiSession implements HarnessSession {
     const skills = extensions.skills.length > 0 ? [readSkillTool(extensions.skills)] : [];
     const model = this.#model();
     this.#built = this.#picked;
+    const language = this.#context.language();
+    this.#builtLanguage = language;
     const messages = restored(options.transcripts.loadTranscript(this.resumeId));
     const agent = new Agent({
       initialState: {
-        systemPrompt: options.instructions + skillsInstructions(extensions.skills),
+        systemPrompt: `${options.instructions}\n\n${languageInstruction(language)}${skillsInstructions(extensions.skills)}`,
         model,
         ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
         tools: [...this.#tools.tools, ...this.#added.tools, ...skills, this.#askOwnerTool()],

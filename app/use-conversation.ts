@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type ConversationState, EMPTY, fold, modelPicked } from './conversation.ts';
+import { followWrapper } from './i18n/index.ts';
 import { connect, type StoredEvent, WrapperClient } from './wrapper.ts';
 
 // One conversation, shared with the voice. ?c=<id> opens another.
@@ -38,6 +39,8 @@ export function useConversation(listeners: Listeners = {}) {
         const connection = await connect();
         if (stopped) return;
         if (connection) {
+          // The language may have been picked while this window was closed.
+          void followWrapper(connection);
           const it = new WrapperClient(connection, CONVERSATION);
           setClient(it);
           dispatch({ type: 'reset' });

@@ -22,6 +22,7 @@ jarvish/
 │   ├── pi/              The Pi harness (JARVIS_HARNESS=pi): pi-agent-core in process, the wrapper's MCP tools
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
+├── src/language.ts      The languages the owner can pick (default English), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP; the panel's microphone and speaker join it over WebRTC (app/voice.ts)
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
@@ -60,7 +61,7 @@ pnpm build
 - **Every step on the Mac passes the policy.** Desktop and browser tools go through `Control.gate` in `wrapper/control/tools.ts` (allow, ask on the card, or deny); a page's or tool's own hints never skip it. No screenshots, no traces or logs from the CLIs, and their versions stay pinned.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
 - **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no fetch, connections, frames or forms, and never reaches the page, the token or the wrapper. Its only line out is `postMessage` to the page, whose messages the page checks for shape and passes on as data (UI SDK agent calls and changes).
-- Docs are in English. The app and Jarvis's built-in instructions stay in Japanese, the owner's language.
+- Docs are in English. Jarvis's built-in instructions stay in Japanese, the owner's language. The app's words live in `app/i18n/` (English, the default, and Japanese), and Jarvis answers in the language picked in the settings window, never one guessed from what the owner says.
 
 ## Tech stack
 

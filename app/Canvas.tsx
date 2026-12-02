@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Blocks } from './Blocks.tsx';
 import { shownParts } from './conversation.ts';
+import { useMessages } from './i18n/index.ts';
 import { useConversation } from './use-conversation.ts';
 import { Visual } from './Visual.tsx';
 import { VisualBridge } from './visual-bridge.ts';
@@ -15,6 +16,7 @@ const OPENED_AT = Date.now();
 const CLOCK_SLACK_MS = 2_000;
 
 export function Canvas() {
+  const t = useMessages();
   const bridges = useRef(new WeakMap<WrapperClient, VisualBridge>());
   const bridgeFor = (client: WrapperClient) => {
     let bridge = bridges.current.get(client);
@@ -37,6 +39,10 @@ export function Canvas() {
   const parts = shownParts(state);
   const bottom = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    document.title = t.canvasTitle;
+  }, [t]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when something new is shown
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
@@ -49,7 +55,7 @@ export function Canvas() {
   return (
     <main className="canvas">
       {parts.length === 0 ? (
-        <p className="canvas-empty">Jarvis が図や部品を出すと、ここに出ます。</p>
+        <p className="canvas-empty">{t.canvasEmpty}</p>
       ) : (
         parts.map(({ key, part }) =>
           part.type === 'ui' ? (

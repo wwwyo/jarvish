@@ -23,7 +23,7 @@
       },
       {
         "label": "canvas",
-        "title": "Jarvis の図と部品",
+        "title": "Jarvis: visuals and UI pieces",
         "url": "canvas.html",
         "width": 720,
         "height": 640,
@@ -33,7 +33,7 @@
       },
       {
         "label": "settings",
-        "title": "Jarvis の設定",
+        "title": "Jarvis settings",
         "url": "settings.html",
         "width": 560,
         "height": 640,

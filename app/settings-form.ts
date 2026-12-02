@@ -1,6 +1,7 @@
 // The settings window's words and form, kept apart from the window (Settings.tsx) so they run in tests: what
 // the window says about each server, and the server the owner typed in, in the shape the wrapper checks.
 import type { AddedServer } from '../wrapper/events.ts';
+import type { Messages } from './i18n/en.ts';
 
 /** Every tool of a server, in `allowed`. */
 export const ALL_TOOLS = '*';
@@ -10,13 +11,16 @@ export function whereOf(server: AddedServer): string {
   return server.type === 'stdio' ? [server.command, ...(server.args ?? [])].join(' ') : (server.url ?? '');
 }
 
-/** How the server's tools are asked about, in words. */
-export function askingOf(server: AddedServer): string {
+/** How the server's tools are asked about, in the owner's words. */
+export function askingOf(server: AddedServer, t: Messages): string {
   const allowed = server.allowed ?? [];
-  if (allowed.includes(ALL_TOOLS)) return 'すべての道具を確認なしで使う';
-  if (allowed.length === 0) return 'どの道具も毎回確認する';
-  return `${allowed.join(', ')} は確認なし、ほかは毎回確認する`;
+  if (allowed.includes(ALL_TOOLS)) return t.askingAll;
+  if (allowed.length === 0) return t.askingNone;
+  return t.askingSome(allowed.join(', '));
 }
+
+/** What to fix in the form first, by its key in the words (i18n/). */
+export type FormProblem = 'needName' | 'needCommand' | 'needUrl' | 'badHeader';
 
 export interface ServerForm {
   name: string;
@@ -34,12 +38,12 @@ export interface ServerForm {
 export const EMPTY_FORM: ServerForm = { name: '', type: 'http', url: '', headers: '', command: '', args: '', env: '' };
 
 /** The server as the wrapper takes it (it checks the rest), or what to fix first. */
-export function serverInput(form: ServerForm): { server: AddedServer } | { error: string } {
+export function serverInput(form: ServerForm): { server: AddedServer } | { problem: FormProblem } {
   const name = form.name.trim();
-  if (!name) return { error: '名前を書いてください。' };
+  if (!name) return { problem: 'needName' };
   if (form.type === 'stdio') {
     const command = form.command.trim();
-    if (!command) return { error: '起動するコマンドを書いてください。' };
+    if (!command) return { problem: 'needCommand' };
     const args = form.args
       .split('\n')
       .map((line) => line.trim())
@@ -51,13 +55,13 @@ export function serverInput(form: ServerForm): { server: AddedServer } | { error
     return { server: { name, type: 'stdio', command, args, env } };
   }
   const url = form.url.trim();
-  if (!url) return { error: 'URL を書いてください。' };
+  if (!url) return { problem: 'needUrl' };
   const headers: Record<string, string> = {};
   for (const line of form.headers.split('\n')) {
     if (!line.trim()) continue;
     const colon = line.indexOf(':');
     const header = line.slice(0, colon).trim();
-    if (colon <= 0 || !header) return { error: 'ヘッダーは 1 行に「名前: 値」で書いてください。' };
+    if (colon <= 0 || !header) return { problem: 'badHeader' };
     headers[header] = line.slice(colon + 1).trim();
   }
   return { server: { name, type: form.type, url, headers } };

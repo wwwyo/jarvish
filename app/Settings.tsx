@@ -1,43 +1,67 @@
 // The settings window: a fixed page that the panel's gear button, or Jarvis in the talk (settings_open), brings
 // to the front. It is made hidden when the app starts and only hidden when closed; each section reads what it
-// shows afresh whenever the window is shown. Each setting lives in its own section, so more (the model, the
-// voice, what Jarvis may do on the Mac, the words speech recognition should hear) are added as entries of
-// SECTIONS without touching the rest.
-import { type ReactNode, useEffect, useState } from 'react';
+// shows afresh whenever the window is shown. Each setting lives in its own section, so more (the model, what
+// Jarvis may do on the Mac, the words speech recognition should hear) are added as entries of SECTIONS without
+// touching the rest.
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type Messages, useMessages } from './i18n/index.ts';
 import { ExtensionsSection } from './SettingsExtensions.tsx';
-import { connect, SettingsClient } from './wrapper.ts';
+import { GeneralSection } from './SettingsGeneral.tsx';
+import { VoiceSection } from './SettingsVoice.tsx';
+import { type Connection, connect, SettingsClient } from './wrapper.ts';
 
 interface Section {
   id: string;
-  title: string;
+  title: keyof Messages;
   /** One line on what the section holds. */
-  about: string;
+  about: keyof Messages;
   /** `shown` changes each time the window is shown, so the section reads its settings again. */
-  render(client: SettingsClient, shown: number): ReactNode;
+  render(line: { connection: Connection; client: SettingsClient }, shown: number): ReactNode;
 }
 
 const SECTIONS: Section[] = [
   {
+    id: 'general',
+    title: 'generalTitle',
+    about: 'generalAbout',
+    render: ({ connection }) => <GeneralSection connection={connection} />,
+  },
+  {
+    id: 'voice',
+    title: 'voiceTitle',
+    about: 'voiceAbout',
+    render: () => <VoiceSection />,
+  },
+  {
     id: 'extensions',
-    title: 'MCP・プラグイン・スキル',
-    about: 'Jarvis に足した MCP サーバー・プラグイン・スキルと、道具ごとの確認です。',
-    render: (client, shown) => <ExtensionsSection client={client} shown={shown} />,
+    title: 'extensionsTitle',
+    about: 'extensionsAbout',
+    render: ({ client }, shown) => <ExtensionsSection client={client} shown={shown} />,
   },
 ];
 
 export function Settings() {
-  const [client, setClient] = useState<SettingsClient | null>(null);
+  const t = useMessages();
+  const [connection, setConnection] = useState<Connection | null>(null);
   const [shown, setShown] = useState(0);
   const [open, setOpen] = useState(SECTIONS[0]?.id ?? '');
+  const line = useMemo(
+    () => (connection ? { connection, client: new SettingsClient(connection) } : null),
+    [connection],
+  );
+
+  useEffect(() => {
+    document.title = t.settingsTitle;
+  }, [t]);
 
   // The app starts the wrapper; its token file appears once it is up.
   useEffect(() => {
     let stopped = false;
     (async () => {
       while (!stopped) {
-        const connection = await connect();
+        const found = await connect();
         if (stopped) return;
-        if (connection) return setClient(new SettingsClient(connection));
+        if (found) return setConnection(found);
         await new Promise((resolve) => setTimeout(resolve, 1_000));
       }
     })();
@@ -63,10 +87,10 @@ export function Settings() {
   return (
     <main className="settings">
       <header className="settings-head">
-        <h1>Jarvis の設定</h1>
+        <h1>{t.settingsTitle}</h1>
       </header>
       {SECTIONS.length > 1 ? (
-        <nav className="settings-nav" aria-label="設定の項目">
+        <nav className="settings-nav" aria-label={t.settingsSections}>
           {SECTIONS.map((each) => (
             <button
               key={each.id}
@@ -74,16 +98,16 @@ export function Settings() {
               aria-current={each.id === section?.id ? 'page' : undefined}
               onClick={() => setOpen(each.id)}
             >
-              {each.title}
+              {t[each.title] as string}
             </button>
           ))}
         </nav>
       ) : null}
       {section ? (
         <section className="settings-section" aria-labelledby={`section-${section.id}`}>
-          <h2 id={`section-${section.id}`}>{section.title}</h2>
-          <p className="settings-sub">{section.about}</p>
-          {client ? section.render(client, shown) : <p className="settings-empty">Jarvis につないでいます…</p>}
+          <h2 id={`section-${section.id}`}>{t[section.title] as string}</h2>
+          <p className="settings-sub">{t[section.about] as string}</p>
+          {line ? section.render(line, shown) : <p className="settings-empty">{t.settingsConnecting}</p>}
         </section>
       ) : null}
     </main>

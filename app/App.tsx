@@ -11,6 +11,7 @@ import { Textarea } from '@ui-sdk/react/textarea';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
 import { type Item, lastExchange, orbState } from './conversation.ts';
+import { type Messages, useMessages } from './i18n/index.ts';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Orb } from './Orb.tsx';
 import { StatusBar } from './StatusBar.tsx';
@@ -19,7 +20,11 @@ import { startVoice, type VoiceLink } from './voice.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
 import { type Models, showCanvas, showSettings } from './wrapper.ts';
 
+/** What the panel says about the voice, by its key in the words (i18n/). */
+type VoiceNote = 'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined';
+
 export function App() {
+  const t = useMessages();
   // Jarvis asked for the settings window in the talk (settings_open). Only the panel opens it, once.
   const { client, state, modelPicked } = useConversation({
     onLive: (event) => {
@@ -34,11 +39,15 @@ export function App() {
   const exchangeEnd = useRef<HTMLDivElement>(null);
   const [voice, setVoice] = useState<VoiceLink | null>(null);
   const [joining, setJoining] = useState(false);
-  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = useState<VoiceNote | null>(null);
   const hangingUp = useRef(false);
 
   // The microphone is let go of when the panel goes.
   useEffect(() => () => voice?.stop(), [voice]);
+
+  useEffect(() => {
+    document.title = t.panelTitle;
+  }, [t]);
 
   // The models the menu offers. A failed read is tried again a little later, so the menu comes back by itself.
   useEffect(() => {
@@ -111,16 +120,14 @@ export function App() {
     try {
       const link = await startVoice(ORB_FOLLOWS, () => {
         setVoice(null);
-        if (!hangingUp.current) setVoiceNote('声が切れました。');
+        if (!hangingUp.current) setVoiceNote('voiceCut');
       });
       setVoice(link);
-      if (!link.echoCancelled) setVoiceNote('エコー消しが効いていません。ヘッドホンを使ってください。');
+      if (!link.echoCancelled) setVoiceNote('noEchoCancelling');
     } catch (error) {
       console.warn('[jarvis] voice:', error);
       setVoiceNote(
-        error instanceof DOMException && error.name === 'NotAllowedError'
-          ? 'マイクが許可されていません。システム設定 > プライバシーとセキュリティ > マイク で Jarvis を許可してください。'
-          : '声につなげませんでした。voice/ で uv run bot.py が動いているか確かめてください。',
+        error instanceof DOMException && error.name === 'NotAllowedError' ? 'micNotAllowed' : 'voiceNotJoined',
       );
     } finally {
       setJoining(false);
@@ -137,8 +144,8 @@ export function App() {
         type="button"
         className="settings-open"
         data-variant="secondary"
-        aria-label="設定"
-        title="設定"
+        aria-label={t.openSettings}
+        title={t.openSettings}
         onClick={() => void showSettings().catch(() => undefined)}
       >
         <Gear />
@@ -149,19 +156,19 @@ export function App() {
           <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
         ) : null}
       </section>
-      <section className="exchange" aria-live="polite" aria-label="直近のやりとり">
+      <section className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
         {exchange.length === 0 ? (
-          <p className="exchange-empty">文字か声で話しかけてください。</p>
+          <p className="exchange-empty">{t.exchangeEmpty}</p>
         ) : (
-          exchange.map((item) => <ExchangeItem key={item.id} item={item} />)
+          exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
         )}
         <div ref={exchangeEnd} aria-hidden />
       </section>
       {unsent && !busy ? (
         <div className="error">
-          <p>送れたか確かめられませんでした。</p>
+          <p>{t.unsentNote}</p>
           <Button type="button" onClick={() => deliver(unsent)}>
-            送り直す
+            {t.sendAgain}
           </Button>
         </div>
       ) : retry && ask ? (
@@ -169,13 +176,13 @@ export function App() {
       ) : null}
       {voiceNote ? (
         <p className="voice-note" role="status">
-          {voiceNote}
+          {t[voiceNote]}
         </p>
       ) : null}
       <form className="composer" onSubmit={submit}>
         <Textarea
-          aria-label="Jarvis へのメッセージ"
-          placeholder={ask ? '答えを書く（例: 許可、やめて、2番）' : '話しかける'}
+          aria-label={t.messageLabel}
+          placeholder={ask ? t.answerPlaceholder : t.talkPlaceholder}
           value={input}
           onValueChange={setInput}
           onKeyDown={(event) => {
@@ -190,15 +197,15 @@ export function App() {
           disabled={joining}
           onClick={() => void toggleVoice()}
         >
-          {joining ? 'つないでいます…' : voice ? '声を切る' : '声'}
+          {joining ? t.voiceJoining : voice ? t.voiceOff : t.voiceOn}
         </Button>
         {busy && !ask ? (
           <Button type="button" onClick={() => client?.abort()}>
-            止める
+            {t.stop}
           </Button>
         ) : (
           <Button type="submit" disabled={!input.trim() || !client}>
-            送る
+            {t.send}
           </Button>
         )}
       </form>
@@ -222,7 +229,7 @@ export function App() {
   );
 }
 
-function ExchangeItem({ item }: { item: Item }) {
+function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
   switch (item.kind) {
     case 'user':
       return <p className="said said-owner">{item.text}</p>;
@@ -239,10 +246,10 @@ function ExchangeItem({ item }: { item: Item }) {
           {text ? <p>{text}</p> : null}
           {shown > 0 ? (
             <Button type="button" data-variant="secondary" onClick={() => void showCanvas().catch(() => undefined)}>
-              {shown === 1 ? '別ウィンドウに出しました' : `別ウィンドウに ${shown} つ出しました`}
+              {t.shownElsewhere(shown)}
             </Button>
           ) : null}
-          {item.failed ? <p className="said-note">うまくいきませんでした。</p> : null}
+          {item.failed ? <p className="said-note">{t.failed}</p> : null}
         </div>
       );
     }

@@ -1,6 +1,7 @@
 // The app's line to the wrapper on 127.0.0.1. The address and the client token come from the app's own
 // process (it reads the token file only the owner can read); the page never stores them.
 import { invoke } from '@tauri-apps/api/core';
+import { isLanguage, type Language } from '../src/language.ts';
 import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView } from '../wrapper/events.ts';
 
 export interface Connection {
@@ -42,8 +43,40 @@ export function showSettings(): Promise<void> {
   return invoke('show_settings');
 }
 
-/** What a change in the settings window came to, in words for the owner. */
-export type SettingsChange = { message: string } | { error: string };
+/**
+ * What a change in the settings window came to: the wrapper's words for the owner, or, when it gave none, the
+ * HTTP status, which the window puts in the owner's language.
+ */
+export type SettingsChange = { message: string } | { error: string } | { status: number };
+
+/** The language the owner picked, as the wrapper keeps it (it tells Jarvis and the voice too). */
+export async function readLanguage(connection: Connection): Promise<Language | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/language`, { headers: clientHeaders(connection) });
+    const body = (await response.json()) as { language?: unknown };
+    return response.ok && isLanguage(body.language) ? body.language : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the owner's pick in the wrapper. False when it was not kept. */
+export async function saveLanguage(connection: Connection, language: Language): Promise<boolean> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/language`, {
+      method: 'PUT',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify({ language }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function clientHeaders(connection: Connection): Record<string, string> {
+  return { authorization: `Bearer ${connection.token}` };
+}
 
 /** The settings window's line to the wrapper: what the owner added, read and changed by their own clicks. */
 export class SettingsClient {
@@ -96,7 +129,7 @@ export class SettingsClient {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const answer = (await response.json().catch(() => null)) as SettingsChange | null;
-    return answer ?? { error: `うまくいきませんでした（HTTP ${response.status}）。` };
+    return answer ?? { status: response.status };
   }
 
   #url(path: string): string {

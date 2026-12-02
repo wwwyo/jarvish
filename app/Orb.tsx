@@ -4,14 +4,15 @@
 // in the panel's bottom-left corner (StatusBar.tsx).
 import { useEffect, useRef } from 'react';
 import type { OrbState } from './conversation.ts';
+import { type Messages, useMessages } from './i18n/index.ts';
 
-const WORDS: Record<OrbState, string> = {
-  offline: 'つないでいます',
-  idle: '待機中',
-  thinking: '考えています',
-  working: '作業しています',
-  answering: '答えています',
-  waiting: 'あなたの返事を待っています',
+const WORDS: Record<OrbState, keyof Messages> = {
+  offline: 'orbOffline',
+  idle: 'orbIdle',
+  thinking: 'orbThinking',
+  working: 'orbWorking',
+  answering: 'orbAnswering',
+  waiting: 'orbWaiting',
 };
 
 export function Orb({
@@ -24,6 +25,7 @@ export function Orb({
   /** How loud the voices are now, from 0 to 1, read once a frame; null while the voice is off. */
   level?: (() => number) | null;
 }) {
+  const t = useMessages();
   const shape = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -47,7 +49,7 @@ export function Orb({
       data-small={small ? '' : undefined}
       data-voice={level ? '' : undefined}
       role="img"
-      aria-label={`Jarvis: ${WORDS[state]}`}
+      aria-label={`Jarvis: ${t[WORDS[state]] as string}`}
     >
       <span className="orb-ring" aria-hidden />
       <span className="orb-core" aria-hidden />

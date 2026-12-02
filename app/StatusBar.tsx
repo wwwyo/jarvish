@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { ContextUse, ModelInfo } from '../wrapper/events.ts';
 import type { Step } from './conversation.ts';
+import { useMessages } from './i18n/index.ts';
 import type { Models } from './wrapper.ts';
 
 export interface Activity {
@@ -43,25 +44,26 @@ export function StatusBar({
 }
 
 function ActivityLine({ activity }: { activity: Activity }) {
+  const t = useMessages();
   const seconds = useElapsed(activity.busy ? activity.startedAt : null);
   const running = activity.tools.at(-1);
   const [text, working] = !activity.connected
-    ? ['つないでいます…', true]
+    ? [t.connecting, true]
     : activity.waiting
-      ? ['あなたの返事を待っています', false]
+      ? [t.waitingForYou, false]
       : running
         ? [`${running.label}…`, true]
         : activity.busy
-          ? [activity.lastStep ? `考えています…（直前: ${activity.lastStep}）` : '考えています…', true]
-          : ['待機中', false];
+          ? [activity.lastStep ? t.thinkingAfter(activity.lastStep) : t.thinking, true]
+          : [t.idle, false];
   return (
     <p className="activity" data-working={working ? '' : undefined} role="status" title={running?.name}>
       <span className="activity-dot" aria-hidden />
       <span className="activity-text">{text}</span>
       {activity.busy && seconds !== null ? (
         <span className="activity-time">
-          {activity.steps > 0 ? `${activity.steps} 手・` : ''}
-          {seconds} 秒
+          {activity.steps > 0 ? t.steps(activity.steps) : ''}
+          {t.seconds(seconds)}
         </span>
       ) : null}
     </p>
@@ -93,6 +95,7 @@ function ModelPicker({
   models: Models | null;
   onPick: (model: string | null) => void;
 }) {
+  const t = useMessages();
   const current = model?.name ?? null;
   if (!models || models.choices.length === 0) {
     return current ? <span className="model">{current}</span> : null;
@@ -103,11 +106,11 @@ function ModelPicker({
   const pending = switching && model !== null && !(models.selected !== null && sameModel(model.id, models.selected));
   return (
     <label className="model">
-      <span className="visually-hidden">モデル</span>
+      <span className="visually-hidden">{t.model}</span>
       <select
         value={selected}
         onChange={(event) => onPick(event.currentTarget.value === DEFAULT ? null : event.currentTarget.value)}
-        title={model ? `いま答えているモデル: ${model.id}` : undefined}
+        title={model ? t.modelAnswering(model.id) : undefined}
       >
         {/* The default's own name, and while it is picked, the model that really answers after it. */}
         <option value={DEFAULT}>
@@ -119,7 +122,7 @@ function ModelPicker({
           </option>
         ))}
       </select>
-      {pending ? <span className="model-pending">次の発言から</span> : null}
+      {pending ? <span className="model-pending">{t.fromNextMessage}</span> : null}
     </label>
   );
 }
@@ -133,14 +136,13 @@ export function sameModel(answering: string, picked: string): boolean {
 }
 
 function ContextMeter({ context }: { context: ContextUse }) {
+  const t = useMessages();
   const percent = Math.round(context.percent);
   return (
-    <span className="context" title={`${context.used.toLocaleString()} / ${context.size.toLocaleString()} トークン`}>
+    <span className="context" title={`${context.used.toLocaleString()} / ${context.size.toLocaleString()} ${t.tokens}`}>
       <span>ctx</span>
-      <meter min={0} max={100} low={60} high={85} optimum={0} value={percent} aria-label="コンテキストの使用量" />
-      <span>
-        {percent}%（{tokens(context.used)} / {tokens(context.size)}）
-      </span>
+      <meter min={0} max={100} low={60} high={85} optimum={0} value={percent} aria-label={t.contextUsed} />
+      <span>{t.contextFill(percent, tokens(context.used), tokens(context.size))}</span>
     </span>
   );
 }

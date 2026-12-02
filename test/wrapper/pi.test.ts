@@ -153,6 +153,24 @@ describe('Pi as a harness', () => {
     expect(names).toEqual(expect.arrayContaining(['mcp__jarvis__show_ui', 'mcp__jarvis__show_visual', 'ask_owner']));
   });
 
+  it('answers in the language picked in the settings window, a new pick from the next message on', async () => {
+    const { s, faux } = start();
+    const prompts: string[] = [];
+    const remember = (context: { messages: unknown[] }) => {
+      prompts.push(JSON.stringify(context.messages[0]));
+      return fauxAssistantMessage('ok');
+    };
+    faux.setResponses([remember, remember]);
+    await send(s, 'hi', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    s.store.setLanguage('ja');
+    await send(s, 'もう一度', 'k2');
+    await waitFor(() => turnEnds(s).length === 2);
+    expect(prompts[0]).toContain('持ち主が設定で選んだ言語は英語（English）です');
+    expect(prompts[1]).toContain('持ち主が設定で選んだ言語は日本語です');
+    expect(prompts[1]).not.toContain('English');
+  });
+
   it('calls show_ui through the wrapper, then answers on a new paragraph', async () => {
     const { s, faux } = start();
     const blocks = [{ type: 'choices', options: ['はい', 'いいえ'] }];

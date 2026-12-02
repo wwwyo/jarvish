@@ -20,6 +20,7 @@ import {
   variablesOf,
 } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
+import { languageInstruction } from '../instructions.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
 import { blockedMessage, CODE_MODE_QUESTION, permissionQuestion, toolQuestions } from './questions.ts';
@@ -322,7 +323,13 @@ class ClaudeCodeSession implements HarnessSession {
         return {};
       case 'UserPromptSubmit':
         this.#accepted?.resolve();
-        return {};
+        // The language is told with each message, so a new pick in the settings window holds from the next one.
+        return {
+          hookSpecificOutput: {
+            hookEventName: 'UserPromptSubmit',
+            additionalContext: languageInstruction(this.#context.language()),
+          },
+        };
       case 'PreToolUse':
         if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(hook.tool_input);
         this.#toolPhase('start', toolName, hook.tool_input);

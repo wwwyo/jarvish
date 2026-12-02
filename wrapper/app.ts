@@ -11,6 +11,7 @@ import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
+import { type LanguageStore, languageRoutes } from './language.ts';
 import { handleMcp } from './mcp.ts';
 import { settingsRoutes } from './settings.ts';
 import { VisualBridge } from './visuals.ts';
@@ -28,6 +29,8 @@ export interface AppOptions {
   hooks?: HookHandler;
   /** The words speech recognition should hear right: kept through MCP, read by the voice. */
   vocabulary: VocabularyStore;
+  /** The language the owner picked: changed in the settings window, read by the app and the voice. */
+  language: LanguageStore;
   /** The MCP servers, plugins and skills the owner adds, kept through MCP. */
   extensions: ExtensionsStore;
   /** Jarvis's Claude Code skills folder, so a skill never takes the name of the owner's own. */
@@ -130,6 +133,23 @@ export function createApp(options: AppOptions): Hono {
     });
   }
   app.route('/extensions', settingsRoutes(options.extensions));
+
+  // The language Jarvis answers in: picked in the settings window, read by the app's windows and the voice.
+  app.use(
+    '/language',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['GET', 'PUT'],
+      allowHeaders: ['authorization', 'content-type'],
+      maxAge: 600,
+    }),
+  );
+  app.use('/language', async (c, next) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    await next();
+  });
+  app.route('/language', languageRoutes(options.language));
 
   // The voice: the words to hint to speech recognition, with the same install token.
   app.get('/vocabulary', (c) => {

@@ -215,6 +215,23 @@ describe('Claude Code in a hidden terminal', () => {
     ]);
   });
 
+  it('tells Claude Code with each message the language the owner picked', async () => {
+    const s = start();
+    const sending = send(s, 'hello', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    void hook(s, pty, { hook_event_name: 'SessionStart', source: 'startup' });
+    await sending;
+    const told = async () =>
+      (await (await hook(s, pty, { hook_event_name: 'UserPromptSubmit', prompt: 'x' })).json()) as {
+        hookSpecificOutput: { hookEventName: string; additionalContext: string };
+      };
+    const first = await told();
+    expect(first.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit');
+    expect(first.hookSpecificOutput.additionalContext).toContain('英語（English）');
+    s.store.setLanguage('ja');
+    expect((await told()).hookSpecificOutput.additionalContext).toContain('選んだ言語は日本語です');
+  });
+
   it('asks the owner before a risky step and answers the hook with their allow', async () => {
     const s = start();
     let decision: unknown = null;
