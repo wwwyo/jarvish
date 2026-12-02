@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type ConversationState,
-  EMPTY,
-  fold,
-  lastExchange,
-  modelPicked,
-  orbState,
-  shownParts,
-} from '../../app/conversation.ts';
+import { type ConversationState, EMPTY, fold, lastExchange, orbState, shownParts } from '../../app/conversation.ts';
 import { sameModel, tokens } from '../../app/StatusBar.tsx';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
@@ -157,20 +149,6 @@ describe('what the panel shows', () => {
     ]);
     expect(state.model).toEqual({ id: 'claude-opus-5-5', name: 'Opus 5.5' });
     expect(state.context).toEqual({ used: 84_000, size: 200_000, percent: 42 });
-  });
-
-  it('counts a picked model, the default too, as switching until the next turn says which model answers', () => {
-    const opus = { id: 'claude-opus-5-5', name: 'Opus 5.5' };
-    let state = play([at({ type: 'status', model: opus, context: null })]);
-    state = modelPicked(state);
-    expect(state.modelSwitch).toBe('picked');
-    // The end of the turn already under way is still the model from before.
-    state = fold(state, at({ type: 'status', model: opus, context: null }));
-    expect(state.modelSwitch).toBe('picked');
-    state = fold(state, at({ type: 'turn-start', turnId: 't10', text: 'x' }));
-    expect(state.modelSwitch).toBe('starting');
-    state = fold(state, at({ type: 'status', model: { id: 'claude-fable-5-2', name: 'Fable 5.2' }, context: null }));
-    expect(state.modelSwitch).toBeNull();
   });
 
   it('shapes the assistant after what Jarvis is doing', () => {

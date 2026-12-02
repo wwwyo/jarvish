@@ -19,7 +19,7 @@ import { ORB_FOLLOWS } from './voice-level.ts';
 import { type Models, showCanvas } from './wrapper.ts';
 
 export function App() {
-  const { client, state, modelPicked } = useConversation();
+  const { client, state } = useConversation();
   const [input, setInput] = useState('');
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
@@ -98,7 +98,7 @@ export function App() {
   const pickModel = async (model: string | null) => {
     if (!client) return;
     try {
-      if (await client.setModel(model)) modelPicked();
+      await client.setModel(model);
       setModels(await client.models());
     } catch (error) {
       console.warn('[jarvis] model:', error);
@@ -209,7 +209,6 @@ export function App() {
           steps: state.steps,
         }}
         model={state.model}
-        switching={state.modelSwitch !== null}
         context={state.context}
         models={models}
         onPick={pickModel}
