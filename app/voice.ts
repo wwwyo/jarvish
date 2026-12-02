@@ -24,10 +24,9 @@ export async function startVoice(follows: LevelSource, onEnd: () => void): Promi
   const microphone = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  const peer = new RTCPeerConnection();
+  const { peer, context } = line(microphone);
   const audio = new Audio();
   audio.autoplay = true;
-  const context = new AudioContext();
   let ended = false;
 
   const stop = () => {
@@ -81,6 +80,19 @@ export async function startVoice(follows: LevelSource, onEnd: () => void): Promi
     };
   } catch (error) {
     stop();
+    throw error;
+  }
+}
+
+/** The connection and the audio graph. If the web view cannot make them, the microphone is let go of. */
+function line(microphone: MediaStream): { peer: RTCPeerConnection; context: AudioContext } {
+  let context: AudioContext | undefined;
+  try {
+    context = new AudioContext();
+    return { context, peer: new RTCPeerConnection() };
+  } catch (error) {
+    void context?.close();
+    for (const track of microphone.getTracks()) track.stop();
     throw error;
   }
 }
