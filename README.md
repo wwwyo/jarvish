@@ -140,6 +140,15 @@ pnpm desktop:build   # Jarvis.app in src-tauri/target/release/bundle/macos/
 - **Visuals Jarvis draws**: when you ask to be shown something, Jarvis can call `show_visual` with its own HTML and scripts (SVG, canvas, animation). [UI SDK](https://ui-sdk.dev) (`window.UI`), React (`window.React`, `window.render`) and [htm](https://github.com/developit/htm) (`window.html`, JSX without a build) are loaded first, to use or not ([app/visual-runtime.ts](app/visual-runtime.ts)). The visual runs in a sandboxed frame with an opaque origin, served by the app's own `visual:` scheme. Its policy blocks fetch, connections, frames and forms, and the frame turns off WebRTC and DNS prefetching before the visual runs, since the policy does not cover them in WebKit. It cannot reach the page, the token, the wrapper or your files, and the page's `frame-src` keeps it from navigating elsewhere. This makes sending data out hard, not impossible: the wall is no stronger than WebKit under it.
 - **Jarvis works its own visuals**: the frame also starts UI SDK's agent (`createAgent`) before the visual renders, so Jarvis can read a visual's components (`visual_read`, `visual_query`) and change them (`visual_act`, the panel kind of the policy) through UI SDK's own agent bridge, and redraw (`update_visual`) or close (`close_visual`) it by the id `show_visual` returned. A call goes to the app as a live event, the app passes it into the frame by `postMessage`, and the answer comes back the same way ([wrapper/visuals.ts](wrapper/visuals.ts), [app/visual-bridge.ts](app/visual-bridge.ts)). What you change in a visual (a switch, a slider) is kept for Jarvis's next `visual_read`. The frame still has no network and no line to the wrapper of its own; what it answers is treated as data.
 
+## Voice in Rust (hearing, speaking)
+
+The voice is being moved into the desktop app as two Rust libraries; the app does not use them yet.
+
+- [hearing/](hearing): when you start and finish talking (Silero VAD, Smart Turn v3.2), whether talking over Jarvis means "stop" or only 「うん」, and transcription with the model you choose (Whisper large-v3-turbo or SenseVoice), with the model list, downloads and checksums.
+- [speaking/](speaking): Jarvis's voice from the engine you choose: macOS `say` (default), or AivisSpeech or VOICEVOX running on the Mac, with your own AivisSpeech models.
+
+Both follow one language setting (English by default, never guessed). Each has its own README; CI runs their tests on Linux.
+
 ## Voice (prototype)
 
 [voice/](voice) lets you talk to Jarvis on a Mac. It is a small Python app on [Pipecat](https://github.com/pipecat-ai/pipecat) in front of the wrapper: what you say is transcribed on the Mac, sent to the wrapper as a message in the conversation `main` (the one the app shows), and Jarvis's answer is read aloud. It reads the wrapper's client token from the data folder and needs no API key of its own.

@@ -13,4 +13,7 @@ dist/
 
 # Tauri
 src-tauri/target/
+hearing/target/
+hearing/assets.env
+speaking/target/
 src-tauri/gen/
