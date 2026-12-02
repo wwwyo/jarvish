@@ -162,6 +162,8 @@ describe('Claude Code in a hidden terminal', () => {
     expect(pty.options.env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe('false');
     expect(pty.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
     expect(pty.options.env.ANTHROPIC_API_KEY).toBeUndefined();
+    // The PATH the app gave the wrapper (the login shell's), so `claude` and the servers' commands are found.
+    expect(pty.options.env.PATH).toBe(process.env.PATH);
     expect(pty.options.cwd).toBe(join(s.dir, 'work'));
 
     const settings = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1] as string, 'utf8'));
