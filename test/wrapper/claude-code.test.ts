@@ -519,6 +519,9 @@ describe('what Jarvis always loads', () => {
       }),
     );
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    // A compaction that finds the same entry unreadable says nothing new.
+    await hook(s, pty, { hook_event_name: 'SessionStart', source: 'compact' });
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'notice' && e.kind === 'warning')).toHaveLength(1);
 
     // Nothing changed: the same Claude Code.
     const second = send(s, 'more', 'k2');

@@ -270,16 +270,26 @@ class ClaudeCodeSession implements HarnessSession {
     return this.#fingerprint(extensions) !== this.#extensionsSeen;
   }
 
+  /**
+   * Taken before SOUL.md and the list are read for the start, so a change made in between costs one more
+   * restart at the next message, never a SOUL.md or a list left stale.
+   */
   #fingerprint(extensions: Extensions): string {
     return fingerprint(extensions) + (this.#options.always?.fingerprint() ?? '');
   }
+
+  /** The entries last warned about, so the same warning is not shown again. */
+  #unread = '';
 
   /** What the owner always loads, as SessionStart's context; a warning names whatever could not be read. */
   async #sessionStart(): Promise<unknown> {
     const always = this.#options.always;
     if (!always) return {};
     const loaded = await always.load().catch((error: unknown) => ({ text: '', failed: [String(error)] }));
-    if (loaded.failed.length > 0) this.#notice('warning', alwaysWarning(loaded.failed));
+    // Once per change: a resume or a compaction that finds the same entries unreadable says nothing new.
+    const unread = loaded.failed.join('\n');
+    if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed));
+    this.#unread = unread;
     if (!loaded.text) return {};
     return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: loaded.text } };
   }
