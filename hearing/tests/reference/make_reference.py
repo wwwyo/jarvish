@@ -128,11 +128,34 @@ def main(pipecat: Path, models: Path, sense_voice_dir: Path | None) -> None:
         vad.append(float(out[0][0]))
 
     turn = ort.InferenceSession(str(models / "smart-turn-v3.2-cpu.onnx"), options, providers=["CPUExecutionProvider"])
+    plain_options = ort.SessionOptions()
+    plain_options.intra_op_num_threads = 1
+    plain_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+    turn_plain = ort.InferenceSession(
+        str(models / "smart-turn-v3.2-cpu.onnx"), plain_options, providers=["CPUExecutionProvider"]
+    )
+    rng = np.random.default_rng(1)
 
-    def smart_turn(clip: np.ndarray) -> float:
+    def smart_turn(clip: np.ndarray) -> dict:
+        """Smart Turn's answer for a clip, and how far it moves when the features
+        move by 1e-5 (relative) or the int8 layers run unfused.
+
+        The model is int8, and on a buzz like the fixture's its answer can move a
+        lot for tiny changes in its input: rounding into int8 lands on the other
+        side of a step. ONNX Runtime's int8 kernels also differ by CPU (with and
+        without AVX-512 VNNI). The range shows how much of that to expect, so
+        the Rust test can check against it instead of one machine's number.
+        """
         clip = np.concatenate([np.zeros(8 * RATE - len(clip), dtype=np.float32), clip])
         x = features.compute_whisper_log_mel_features(clip, do_normalize=True)[None]
-        return float(turn.run(None, {"input_features": x})[0][0][0])
+        p = float(turn.run(None, {"input_features": x})[0][0][0])
+        seen = [p]
+        for session in (turn, turn_plain):
+            seen.append(float(session.run(None, {"input_features": x})[0][0][0]))
+            for _ in range(6):
+                jittered = (x * (1 + 1e-5 * rng.standard_normal(x.shape))).astype(np.float32)
+                seen.append(float(session.run(None, {"input_features": jittered})[0][0][0]))
+        return {"p": p, "low": min(seen), "high": max(seen)}
 
     fb = fbank(audio)
     picks = list(range(0, mel.size, 997))
@@ -155,7 +178,13 @@ def main(pipecat: Path, models: Path, sense_voice_dir: Path | None) -> None:
         },
         "levels": {str(k): v for k, v in levels.items()},
         "silero": vad,
-        "smart_turn": {"whole": smart_turn(audio), "first_1500ms": smart_turn(audio[: 3 * RATE // 2])},
+        # Clips where the answer is clear: the first 0.75 s (the buzz has just
+        # stopped for a breath) and the first 2.5 s (well after the buzz). Clips
+        # nearer 0.5 move across the threshold for tiny input changes.
+        "smart_turn": {
+            "750ms": smart_turn(audio[: 3 * RATE // 4]),
+            "2500ms": smart_turn(audio[: 5 * RATE // 2]),
+        },
     }
     if sense_voice_dir is not None:
         expected["sense_voice"] = sense_voice(sense_voice_dir)
