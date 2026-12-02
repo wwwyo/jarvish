@@ -28,6 +28,8 @@ export type RunCommand = (file: string, args: readonly string[]) => Promise<numb
 export interface ShareOptions {
   home?: string;
   claudeBin: string;
+  /** Overrides CLAUDE_CONFIG_DIR (tests). */
+  claudeConfigDir?: string;
   run?: RunCommand;
 }
 
@@ -70,9 +72,12 @@ export class Share {
   readonly #home: string;
   readonly #claudeBin: string;
   readonly #run: RunCommand;
+  /** Where the owner's Claude Code keeps its config, when their shell moves it (CLAUDE_CONFIG_DIR). */
+  readonly #claudeConfigDir: string | undefined;
 
   constructor(options: ShareOptions) {
     this.#home = options.home ?? homedir();
+    this.#claudeConfigDir = options.claudeConfigDir ?? (options.home ? undefined : process.env.CLAUDE_CONFIG_DIR);
     this.#claudeBin = options.claudeBin;
     this.#run = options.run ?? runCommand;
   }
@@ -125,8 +130,10 @@ export class Share {
     const command = entry.command as string;
     const args = entry.args ?? [];
     if (id === 'claude-code') {
-      // The owner's own Claude Code, in their user scope: its own command keeps its list as it likes.
-      if ((await this.#run(this.#claudeBin, ['mcp', 'get', entry.name])) === 0) return 'already';
+      // The owner's own Claude Code, in their user scope: its own command keeps its list as it likes. Whether one
+      // of the same name is already there is read (never written) from that scope alone, the top-level
+      // `mcpServers` of its config; `claude mcp get` would also count a project's entry of that name.
+      if (this.#claudeUserHas(entry.name)) return 'already';
       const added = await this.#run(this.#claudeBin, [
         'mcp',
         'add',
@@ -144,6 +151,19 @@ export class Share {
     const server =
       client.key === 'mcp' ? { type: 'local', command: [command, ...args], enabled: true } : { command, args };
     return addJson(join(this.#home, ...client.file), client.key, entry.name, server);
+  }
+
+  #claudeUserHas(name: string): boolean {
+    const dir = this.#claudeConfigDir ?? this.#home;
+    const path = join(dir, '.claude.json');
+    if (!existsSync(path)) return false;
+    try {
+      const config = JSON.parse(readFileSync(path, 'utf8')) as { mcpServers?: unknown };
+      const servers = config.mcpServers;
+      return !!servers && typeof servers === 'object' && Object.hasOwn(servers, name);
+    } catch {
+      return false;
+    }
   }
 
   #addToml(path: string, name: string, command: string, args: readonly string[]): ShareResult {

@@ -31,8 +31,8 @@ const store = new Store(join(config.dataDir, 'jarvis.sqlite'));
 const always = new Always({ dataDir: config.dataDir, servers: () => store.extensions().mcpServers });
 // What the owner chose in the first-run steps and the settings window: how Claude Code signs in, Code Mode, the
 // work folder. The API key, when they keep one, is only in the macOS Keychain.
-const setup = new Setup(store, { codeModeDefault: config.claudeCodeMode });
 const keychain = new Keychain();
+const setup = new Setup(store, { codeModeDefault: config.claudeCodeMode, keyKept: () => keychain.stored() });
 const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({

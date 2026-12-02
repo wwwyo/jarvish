@@ -125,6 +125,8 @@ export interface ClaudeSetup {
   codeMode(): CodeModeChoice;
   /** The owner already let Claude Code use the work folder, so its trust question is answered yes. */
   folderTrusted(): boolean;
+  /** Called before each message: lets the setup notice what changed outside it (a key removed from the Keychain). */
+  check?(): Promise<void>;
 }
 
 export type ClaudeAuth = 'subscription' | 'api-key';
@@ -304,6 +306,7 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   async send(turnId: string, text: string): Promise<void> {
+    await this.#options.setup?.check?.();
     if (
       this.#pty &&
       this.#started &&

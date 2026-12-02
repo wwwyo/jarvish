@@ -27,10 +27,22 @@ export class Setup implements ClaudeSetup {
   readonly #store: SettingStore;
   /** Code Mode when the owner never chose: `ask` when the wrapper turns it on, else `off`. */
   readonly #codeModeDefault: CodeModeChoice;
+  /** Whether an API key is still kept (the Keychain); the owner can remove it outside Jarvis. */
+  readonly #keyKept?: () => Promise<boolean>;
 
-  constructor(store: SettingStore, options: { codeModeDefault: boolean }) {
+  constructor(store: SettingStore, options: { codeModeDefault: boolean; keyKept?: () => Promise<boolean> }) {
     this.#store = store;
     this.#codeModeDefault = options.codeModeDefault ? 'ask' : 'off';
+    this.#keyKept = options.keyKept;
+  }
+
+  /**
+   * Goes back to the owner's own login when the API key is picked but no longer kept (removed in Keychain
+   * Access), so Claude Code never starts on a helper with nothing to read.
+   */
+  async check(): Promise<void> {
+    if (this.auth() !== 'api-key' || !this.#keyKept) return;
+    if (!(await this.#keyKept().catch(() => true))) this.setAuth('subscription');
   }
 
   auth(): ClaudeAuth {
@@ -105,7 +117,11 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
   const { setup, keychain } = options;
   const app = new Hono();
 
-  const answer = async () => ({
+  const answer = async () => {
+    await setup.check();
+    return answerNow();
+  };
+  const answerNow = async () => ({
     onboarded: setup.onboarded(),
     harness: options.harness,
     auth: setup.auth(),

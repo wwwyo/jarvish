@@ -83,10 +83,11 @@ describe('the setup routes', () => {
     let made!: Setup;
     const s = setup(new FakeHarness(), {
       setup: (dir, store) => {
-        made = new Setup(store, { codeModeDefault: true });
+        const keychain = new Keychain({ available: options.available ?? true, run: security.run });
+        made = new Setup(store, { codeModeDefault: true, keyKept: () => keychain.stored() });
         return {
           setup: made,
-          keychain: new Keychain({ available: options.available ?? true, run: security.run }),
+          keychain,
           harness: 'claude-code',
           workDir: join(dir, 'work'),
           share: new Share({ home: options.home ?? home(), claudeBin: 'claude', run: async () => 1 }),
@@ -137,6 +138,20 @@ describe('the setup routes', () => {
     // Letting the key go goes back to the owner's own login.
     const removed = await request(s, '/setup/api-key', { method: 'DELETE' });
     expect(await removed.json()).toMatchObject({ auth: 'subscription', apiKey: { stored: false } });
+  });
+
+  it('goes back to the owner’s own login when the key was removed outside Jarvis', async () => {
+    const { s, security, setup: made } = start();
+    await request(s, '/setup/api-key', { method: 'PUT', body: JSON.stringify({ key: FAKE_KEY }) });
+    await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ auth: 'api-key' }) });
+    // Removed in Keychain Access, not through Jarvis.
+    await security.run(['delete-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]);
+    await made().check();
+    expect(made().auth()).toBe('subscription');
+    expect(await (await request(s, '/setup')).json()).toMatchObject({
+      auth: 'subscription',
+      apiKey: { stored: false },
+    });
   });
 
   it('refuses what is no key', async () => {
@@ -241,14 +256,29 @@ describe('sharing a server with the other AI tools', () => {
       claudeBin: 'claude',
       run: async (_file, args) => {
         calls.push([...args]);
-        return args[1] === 'get' ? 1 : 0;
+        return 0;
       },
     });
     expect(await share.add(entry, ['claude-code'])).toEqual({ 'claude-code': 'added' });
-    expect(calls).toEqual([
-      ['mcp', 'get', 'notes'],
-      ['mcp', 'add', '--scope', 'user', 'notes', '--', 'notes-mcp', '--stdio'],
-    ]);
+    expect(calls).toEqual([['mcp', 'add', '--scope', 'user', 'notes', '--', 'notes-mcp', '--stdio']]);
     expect(existsSync(join(at, '.claude.json'))).toBe(false);
+  });
+
+  it('counts only an entry of the same name in Claude Code’s user scope as already there', async () => {
+    const at = home();
+    const config = { mcpServers: { notes: { command: 'x' } }, projects: { '/w': { mcpServers: { other: {} } } } };
+    writeFileSync(join(at, '.claude.json'), JSON.stringify(config));
+    const calls: string[][] = [];
+    const share = new Share({
+      home: at,
+      claudeBin: 'claude',
+      run: async (_file, args) => {
+        calls.push([...args]);
+        return 0;
+      },
+    });
+    expect(await share.add(entry, ['claude-code'])).toEqual({ 'claude-code': 'already' });
+    expect(await share.add({ ...entry, name: 'other' }, ['claude-code'])).toEqual({ 'claude-code': 'added' });
+    expect(calls).toEqual([['mcp', 'add', '--scope', 'user', 'other', '--', 'notes-mcp', '--stdio']]);
   });
 });
