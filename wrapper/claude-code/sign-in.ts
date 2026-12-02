@@ -1,0 +1,131 @@
+// Signing Jarvis's Claude Code in, from the app: whether it is signed in (`claude auth status`), and if not,
+// `claude auth login` in a terminal nobody sees, whose sign-in link the app opens in the browser. Jarvis uses
+// the owner's own Claude Code login unless JARVIS_CLAUDE_CONFIG_DIR gives it a folder of its own, so this is the
+// same sign-in as the owner's own `claude`; an owner already signed in there never sees it.
+import { execFile } from 'node:child_process';
+import type { SignInState } from '../events.ts';
+import { passesToServer } from '../extensions.ts';
+import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
+import { Screen } from './screen.ts';
+
+/** What a command printed and how it ended; `missing` when the command itself was not found. */
+export interface RunResult {
+  stdout: string;
+  missing: boolean;
+}
+
+export type Run = (file: string, args: string[], env: Record<string, string>) => Promise<RunResult>;
+
+export interface SignInOptions {
+  claudeBin: string;
+  /** Jarvis's own Claude Code folder, when it has one (JARVIS_CLAUDE_CONFIG_DIR). */
+  configDir?: string;
+  /** Where `claude auth login` runs. */
+  workDir: string;
+  spawn?: SpawnPty;
+  run?: Run;
+  /** How long a sign-in may wait for the browser before it is given up. */
+  loginTimeoutMs?: number;
+}
+
+const LOGIN_TIMEOUT_MS = 10 * 60_000;
+/** A code the browser shows for pasting back: letters, digits and a few separators, never control characters. */
+const CODE = /^[\w.~#=+/-]{1,512}$/;
+
+export class ClaudeSignIn {
+  readonly #options: SignInOptions;
+  #login: Pty | null = null;
+  #screen = new Screen();
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #failed: string | null = null;
+
+  constructor(options: SignInOptions) {
+    this.#options = options;
+  }
+
+  async status(): Promise<SignInState> {
+    if (this.#login) return { state: 'waiting', url: this.#screen.signInUrl() };
+    if (this.#failed) return { state: 'failed', message: this.#failed };
+    const run = this.#options.run ?? runFile;
+    const result = await run(this.#options.claudeBin, ['auth', 'status', '--json'], signInEnv(this.#options.configDir));
+    if (result.missing) return { state: 'not-installed' };
+    try {
+      const status = JSON.parse(result.stdout) as { loggedIn?: unknown };
+      return status.loggedIn === true ? { state: 'signed-in' } : { state: 'signed-out' };
+    } catch {
+      return { state: 'failed', message: 'Claude Code にサインインしているか確かめられませんでした。' };
+    }
+  }
+
+  /** Starts `claude auth login` (once; a running one is kept) and answers where it stands. */
+  async start(): Promise<SignInState> {
+    const now = await this.status();
+    if (now.state === 'signed-in' || now.state === 'not-installed' || this.#login) return now;
+    this.#failed = null;
+    this.#screen = new Screen();
+    const pty = (this.#options.spawn ?? spawnPty)(this.#options.claudeBin, ['auth', 'login', '--claudeai'], {
+      cwd: this.#options.workDir,
+      env: { ...signInEnv(this.#options.configDir), TERM: 'xterm-256color' },
+      // Wide, so the sign-in link is printed on one line.
+      cols: 400,
+      rows: 50,
+    });
+    this.#login = pty;
+    pty.onData((data) => {
+      if (this.#login === pty) this.#screen.append(data);
+    });
+    pty.onExit(({ exitCode }) => {
+      if (this.#login !== pty) return;
+      this.#stop();
+      if (exitCode !== 0) this.#failed = 'サインインできませんでした。もう一度試してください。';
+    });
+    this.#timer = setTimeout(() => {
+      if (this.#login !== pty) return;
+      this.#stop();
+      pty.kill();
+      this.#failed = 'サインインが終わらないまま時間が過ぎました。もう一度試してください。';
+    }, this.#options.loginTimeoutMs ?? LOGIN_TIMEOUT_MS);
+    return { state: 'waiting', url: null };
+  }
+
+  /** Types the code the browser shows into the running sign-in. False when none is running or it is no code. */
+  code(code: string): boolean {
+    const value = code.trim();
+    if (!this.#login || !CODE.test(value)) return false;
+    this.#login.write(`${value}\r`);
+    return true;
+  }
+
+  close(): void {
+    const pty = this.#login;
+    this.#stop();
+    pty?.kill();
+  }
+
+  #stop(): void {
+    clearTimeout(this.#timer);
+    this.#login = null;
+  }
+}
+
+/**
+ * The wrapper's environment less what would change whose account Claude Code signs in to (API keys, sign-in
+ * tokens) and the wrapper's own variables, with Jarvis's own folder when it has one.
+ */
+export function signInEnv(configDir: string | undefined): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && passesToServer(key) && !key.endsWith('_API_KEY')) env[key] = value;
+  }
+  if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
+  return env;
+}
+
+const runFile: Run = (file, args, env) =>
+  new Promise((resolve) => {
+    execFile(file, args, { env, timeout: 15_000, maxBuffer: 64 * 1024 }, (error, stdout) => {
+      const missing = (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
+      // `auth status` ends with a failure code when signed out, and still prints its answer.
+      resolve({ stdout: String(stdout ?? ''), missing });
+    });
+  });

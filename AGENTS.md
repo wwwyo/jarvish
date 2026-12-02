@@ -34,7 +34,7 @@ Tools are managed with mise.
 ```bash
 mise install
 pnpm install
-pnpm wrapper                     # Jarvis on 127.0.0.1:8790 (pnpm wrapper:login once first)
+pnpm wrapper                     # Jarvis on 127.0.0.1:8790 (uses the owner's own Claude Code login)
 pnpm desktop                     # the desktop app in development
 pnpm check                       # Biome lint + format check; pnpm format writes fixes
 pnpm typecheck
@@ -56,7 +56,7 @@ pnpm build
 - **Anything published, deployed or put on DNS is changed by the owner.** Agents write the steps.
 - **No memory implementation in this repo.** Memory will be plugged in from outside.
 - **No outside MCP servers yet.** Connecting one is the owner's decision. This holds for the wrapper's Claude Code too: it gets only the wrapper's own MCP server.
-- **Keep Jarvis's Claude Code apart from the owner's.** Its own `CLAUDE_CONFIG_DIR`, `--setting-sources user`, `--strict-mcp-config`, and no API-key variables in its environment. It runs on the owner's subscription, for the owner only.
+- **Keep Jarvis's Claude Code apart from the owner's setup.** It shares only the owner's login (their own `CLAUDE_CONFIG_DIR`, unless `JARVIS_CLAUDE_CONFIG_DIR` gives it one of its own): `--setting-sources project` (Jarvis's work folder), `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`, `--strict-mcp-config`, `ENABLE_CLAUDEAI_MCP_SERVERS=false`, skills in the work folder, and no API-key variables in its environment. It runs on the owner's subscription, for the owner only.
 - **Every step on the Mac passes the policy.** Desktop and browser tools go through `Control.gate` in `wrapper/control/tools.ts` (allow, ask on the card, or deny); a page's or tool's own hints never skip it. No screenshots, no traces or logs from the CLIs, and their versions stay pinned.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
 - **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no fetch, connections, frames or forms, and never reaches the page, the token or the wrapper. Its only line out is `postMessage` to the page, whose messages the page checks for shape and passes on as data (UI SDK agent calls and changes).

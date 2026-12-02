@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import * as v from 'valibot';
+import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
@@ -33,6 +34,8 @@ export interface AppOptions {
   skillsFolder?: string;
   /** The tools for the owner's Mac, given to every conversation's MCP server. */
   control?: ControlSetup;
+  /** Signing Claude Code in from the app; only with the Claude Code harness. */
+  signIn?: Pick<ClaudeSignIn, 'status' | 'start' | 'code'>;
 }
 
 const messageBody = v.object({
@@ -40,6 +43,7 @@ const messageBody = v.object({
   key: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
 });
 const answerBody = v.object({ choice: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) });
+const codeBody = v.object({ code: v.pipe(v.string(), v.minLength(1), v.maxLength(512)) });
 /** What the frame's agent answered, passed on by the app; the frame is the visual's own code, so it is data. */
 const visualAnswerBody = v.union([
   v.object({ result: v.unknown() }),
@@ -90,15 +94,31 @@ export function createApp(options: AppOptions): Hono {
   });
 
   // The desktop app's page runs at its own origin (tauri://localhost) and calls here across origins.
-  app.use(
-    '/conversations/*',
-    cors({
-      origin: (origin) => (origins.has(origin) ? origin : null),
-      allowMethods: ['GET', 'POST'],
-      allowHeaders: ['authorization', 'content-type', 'last-event-id'],
-      maxAge: 600,
-    }),
-  );
+  const pageCors = cors({
+    origin: (origin) => (origins.has(origin) ? origin : null),
+    allowMethods: ['GET', 'POST'],
+    allowHeaders: ['authorization', 'content-type', 'last-event-id'],
+    maxAge: 600,
+  });
+  app.use('/conversations/*', pageCors);
+  app.use('/claude/*', pageCors);
+
+  // Signing Claude Code in from the app, with the install token. Not there for other harnesses (404).
+  app.use('/claude/*', async (c, next) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    await next();
+  });
+  const signIn = options.signIn;
+  if (signIn) {
+    app.get('/claude/sign-in', async (c) => c.json(await signIn.status()));
+    app.post('/claude/sign-in', async (c) => c.json(await signIn.start()));
+    app.post('/claude/sign-in/code', async (c) => {
+      const parsed = v.safeParse(codeBody, await c.req.json().catch(() => null));
+      if (!parsed.success) return c.text('bad code', 400);
+      return signIn.code(parsed.output.code) ? c.body(null, 204) : c.text('no sign-in waiting for a code', 409);
+    });
+  }
 
   // Clients (the app, the voice): the install token, which only the owner's account can read.
   app.use('/conversations/*', async (c, next) => {

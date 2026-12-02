@@ -3,14 +3,15 @@
 // drawn here from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
 import { Textarea } from '@ui-sdk/react/textarea';
-import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
 import { Blocks } from './Blocks.tsx';
 import { type ConversationState, EMPTY, fold, type Item } from './conversation.ts';
 import { NoticeCard } from './NoticeCard.tsx';
+import { SignIn } from './SignIn.tsx';
 import { Visual } from './Visual.tsx';
 import { VisualBridge } from './visual-bridge.ts';
-import { connect, type StoredEvent, WrapperClient } from './wrapper.ts';
+import { connect, SignInClient, type SignInState, type StoredEvent, WrapperClient } from './wrapper.ts';
 
 // One conversation, shared with the voice. ?c=<id> opens another.
 const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
@@ -24,12 +25,19 @@ function reducer(state: ConversationState, action: Action): ConversationState {
 export function App() {
   const [client, setClient] = useState<WrapperClient | null>(null);
   const [bridge, setBridge] = useState<VisualBridge | null>(null);
+  // Whether Claude Code still needs signing in (the first start); null once there is nothing to do.
+  const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
   const [state, dispatch] = useReducer(reducer, EMPTY);
   const [input, setInput] = useState('');
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
   const [retry, setRetry] = useState<string | null>(null);
   const bottom = useRef<HTMLLIElement>(null);
+  const onSignInState = useCallback(
+    (next: SignInState) =>
+      setSignIn((now) => (now && next.state !== 'signed-in' ? { client: now.client, state: next } : null)),
+    [],
+  );
 
   useEffect(() => {
     let stopped = false;
@@ -42,6 +50,14 @@ export function App() {
         if (connection) {
           const it = new WrapperClient(connection, CONVERSATION);
           const visuals = new VisualBridge(it);
+          const signing = new SignInClient(connection);
+          // Not knowing (an error) shows the panel: a sign-in Claude Code still needs is said there too.
+          void signing.status().then(
+            (state) => {
+              if (!stopped && state && state.state !== 'signed-in') setSignIn({ client: signing, state });
+            },
+            () => {},
+          );
           setClient(it);
           setBridge(visuals);
           dispatch({ type: 'reset' });
@@ -93,6 +109,10 @@ export function App() {
 
   const busy = state.turnId !== null;
   const ask = state.asks.at(-1);
+
+  if (signIn) {
+    return <SignIn client={signIn.client} state={signIn.state} onState={onSignInState} />;
+  }
 
   return (
     <main className="panel">
