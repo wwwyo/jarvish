@@ -1,7 +1,7 @@
 // What the panel shows, folded from the wrapper's events. Pure, so a replay from the start and a live stream
 // end in the same state.
 import type { UiBlock } from '../src/ui/blocks.ts';
-import type { AskRequest, NoticeKind } from '../wrapper/events.ts';
+import type { AskRequest, ContextUse, ModelInfo, NoticeKind } from '../wrapper/events.ts';
 import type { StoredEvent } from './wrapper.ts';
 
 export type Part =
@@ -20,18 +20,57 @@ export interface OpenAsk extends AskRequest {
   retry?: { heard: string; message: string };
 }
 
+/** A step running in the turn, with what it does in a few words. */
+export interface Step {
+  name: string;
+  label: string;
+}
+
 export interface ConversationState {
   items: Item[];
   /** Open questions, oldest first. The newest is the one words answer. */
   asks: OpenAsk[];
   /** The turn in progress, if any. */
   turnId: string | null;
-  /** Tools running in the turn in progress. */
-  tools: string[];
+  /** When the turn in progress started (ms since the epoch), for the time it has taken so far. */
+  turnStartedAt: number | null;
+  /** Steps running in the turn in progress, oldest first. */
+  tools: Step[];
+  /** The step the turn finished last, shown while Jarvis thinks on. */
+  lastStep: string | null;
+  /** How many steps the turn has taken so far. */
+  steps: number;
+  /** What the turn in progress did last: a step started or ended, or words of the answer came in. */
+  lastActivity: 'step' | 'text' | null;
+  /** The model the conversation thinks with, as the harness last said. */
+  model: ModelInfo | null;
+  /** How full the model's context is, as of its last answer. */
+  context: ContextUse | null;
   lastSeq: number;
 }
 
-export const EMPTY: ConversationState = { items: [], asks: [], turnId: null, tools: [], lastSeq: 0 };
+export const EMPTY: ConversationState = {
+  items: [],
+  asks: [],
+  turnId: null,
+  turnStartedAt: null,
+  tools: [],
+  lastStep: null,
+  steps: 0,
+  lastActivity: null,
+  model: null,
+  context: null,
+  lastSeq: 0,
+};
+
+const IDLE: Pick<ConversationState, 'turnId' | 'turnStartedAt' | 'tools' | 'lastStep' | 'steps' | 'lastActivity'> = {
+  turnId: null,
+  turnStartedAt: null,
+  tools: [],
+  lastStep: null,
+  steps: 0,
+  lastActivity: null,
+};
 
 export function fold(state: ConversationState, event: StoredEvent): ConversationState {
   if (event.seq <= state.lastSeq) return state;
@@ -41,11 +80,16 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return {
         ...next,
         items: [...state.items, { kind: 'user', id: `u-${event.turnId}`, text: event.text }],
+        ...IDLE,
         turnId: event.turnId,
-        tools: [],
+        turnStartedAt: startedAt(event.at),
       };
     case 'text-delta':
-      return { ...next, items: addPart(state.items, event.turnId, { type: 'text', text: event.text }) };
+      return {
+        ...next,
+        items: addPart(state.items, event.turnId, { type: 'text', text: event.text }),
+        lastActivity: event.turnId !== null && event.turnId === state.turnId ? 'text' : state.lastActivity,
+      };
     case 'ui':
       return { ...next, items: addPart(state.items, event.turnId, { type: 'ui', blocks: event.blocks }, event.seq) };
     case 'visual': {
@@ -58,14 +102,26 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return { ...next, items: mapVisual(state.items, event.visualId, () => null) ?? state.items };
     case 'tool': {
       if (event.turnId !== state.turnId) return next;
-      const tools = [...state.tools];
-      if (event.phase === 'start') tools.push(event.name);
-      else {
-        const index = tools.lastIndexOf(event.name);
-        if (index !== -1) tools.splice(index, 1);
+      if (event.phase === 'start') {
+        const step = { name: event.name, label: event.label || event.name };
+        return { ...next, tools: [...state.tools, step], steps: state.steps + 1, lastActivity: 'step' };
       }
-      return { ...next, tools };
+      const index = state.tools.findLastIndex((step) => step.name === event.name);
+      if (index === -1) return next;
+      const ended = state.tools[index] as Step;
+      return {
+        ...next,
+        tools: state.tools.filter((_, i) => i !== index),
+        lastStep: ended.label,
+        lastActivity: 'step',
+      };
     }
+    case 'status':
+      return {
+        ...next,
+        model: event.model ?? state.model,
+        context: event.context ?? state.context,
+      };
     case 'ask':
       return {
         ...next,
@@ -111,11 +167,55 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
             )
           : state.items;
       if (event.turnId !== state.turnId) return { ...next, items };
-      return { ...next, items, turnId: null, tools: [] };
+      return { ...next, items, ...IDLE };
     }
     default:
       return next;
   }
+}
+
+/** How the assistant (the round shape at the top of the panel) looks: what Jarvis is doing, at a glance. */
+export type OrbState = 'offline' | 'idle' | 'thinking' | 'working' | 'answering' | 'waiting';
+
+export function orbState(state: ConversationState, connected: boolean): OrbState {
+  if (!connected) return 'offline';
+  if (state.asks.length > 0) return 'waiting';
+  if (state.turnId === null) return 'idle';
+  if (state.tools.length > 0) return 'working';
+  return state.lastActivity === 'text' ? 'answering' : 'thinking';
+}
+
+/**
+ * The last exchange, which is all the panel shows of the conversation: the owner's last words and what came
+ * after them (the answer, notices). Before the owner has said anything, the notices so far.
+ */
+export function lastExchange(state: ConversationState): Item[] {
+  const start = state.items.findLastIndex((item) => item.kind === 'user');
+  if (start !== -1) return state.items.slice(start);
+  return state.items.filter((item) => item.kind === 'notice');
+}
+
+/** A UI piece or a visual, which show in their own window, in the order they came. */
+export interface Shown {
+  key: string;
+  part: Exclude<Part, { type: 'text' }>;
+}
+
+export function shownParts(state: ConversationState): Shown[] {
+  return state.items.flatMap((item) =>
+    item.kind === 'assistant'
+      ? item.parts.flatMap((part, index): Shown[] =>
+          part.type === 'text'
+            ? []
+            : [{ key: part.type === 'visual' && part.visualId ? `v-${part.visualId}` : `${item.id}-${index}`, part }],
+        )
+      : [],
+  );
+}
+
+function startedAt(at: string | undefined): number {
+  const time = at ? Date.parse(at) : Number.NaN;
+  return Number.isFinite(time) ? time : Date.now();
 }
 
 /** Adds to the turn's answer, or starts one. A part with no turn gets an answer of its own. */

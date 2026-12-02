@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkMcpServer, ownersSkill, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
 import { fillVariables } from '../../wrapper/pi/added.ts';
+import { en } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 /** A ${NAME} reference, written out. */
@@ -92,7 +93,7 @@ describe('what the owner adds to Jarvis', () => {
 
     expect(textOf(await client.callTool({ name: 'extensions_list', arguments: {} }))).toContain('notion (http)');
     expect(textOf(await client.callTool({ name: 'mcp_server_remove', arguments: { name: 'notion' } }))).toContain(
-      'Removed MCP server',
+      'Removed the MCP server',
     );
     expect(s.store.extensions().mcpServers).toEqual([]);
   });
@@ -120,10 +121,10 @@ describe('what the owner adds to Jarvis', () => {
     await answer(s, 'allow', 2);
     expect((await allowed).isError).toBeFalsy();
     expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['add']);
-    expect(textOf(await call('extensions_list', {}))).toContain('tools that run without asking: add');
+    expect(textOf(await call('extensions_list', {}))).toContain('Tools used without asking: add');
 
     // Back to asking needs no card.
-    expect(textOf(await call('mcp_tool_ask', { server: 'notes', tool: 'add' }))).toContain('asks every time again');
+    expect(textOf(await call('mcp_tool_ask', { server: 'notes', tool: 'add' }))).toContain('asks each time again');
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
 
     const everything = call('mcp_tool_allow', { server: 'notes', tool: '*' });
@@ -155,34 +156,39 @@ describe('what the owner adds to Jarvis', () => {
 
   it('refuses a key written as it is, the wrapper’s own name, and a server missing its parts', () => {
     expect(
-      checkMcpServer({ name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } }),
+      checkMcpServer(
+        { name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } },
+        en,
+      ),
     ).toMatch(/VARIABLE_NAME/);
-    expect(checkMcpServer({ name: 'jarvis', type: 'http', url: 'https://x.dev/mcp' })).toMatch(/Jarvis's own server/);
-    expect(checkMcpServer({ name: 'x', type: 'stdio' })).toMatch(/command/);
-    expect(checkMcpServer({ name: 'x', type: 'http' })).toMatch(/url/);
-    expect(checkMcpServer({ name: 'x', type: 'http', url: 'file:///etc/passwd' })).toMatch(/http/);
-    expect(checkMcpServer({ name: 'bad name', type: 'http', url: 'https://x.dev' })).toMatch(/name/);
+    expect(checkMcpServer({ name: 'jarvis', type: 'http', url: 'https://x.dev/mcp' }, en)).toMatch(
+      /Jarvis's own server/,
+    );
+    expect(checkMcpServer({ name: 'x', type: 'stdio' }, en)).toMatch(/command/);
+    expect(checkMcpServer({ name: 'x', type: 'http' }, en)).toMatch(/url/);
+    expect(checkMcpServer({ name: 'x', type: 'http', url: 'file:///etc/passwd' }, en)).toMatch(/http/);
+    expect(checkMcpServer({ name: 'bad name', type: 'http', url: 'https://x.dev' }, en)).toMatch(/name/);
   });
 
   it('refuses a key written out in a url, an argument or around a variable, and Jarvis’s own variables', () => {
     const http = (extra: Record<string, unknown>) => ({ name: 'x', type: 'http', url: 'https://x.dev/mcp', ...extra });
     const stdio = (args: string[], env: string[] = []) => ({ name: 'x', type: 'stdio', command: 'run', args, env });
-    expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${variable('X')}` } }))).toMatch(
+    expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${variable('X')}` } }), en)).toMatch(
       /VARIABLE_NAME/,
     );
-    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }))).toMatch(/api_key/);
-    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api%5Fkey=abc' }))).toMatch(/api_key/);
-    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_%6B%65%79%ZZ=abc' }))).toMatch(/api_key/);
-    expect(checkMcpServer(http({ url: 'https://me:secret@x.dev/mcp' }))).toMatch(/user name or password/);
-    expect(checkMcpServer(stdio(['--token=abc']))).toMatch(/--token/);
-    expect(checkMcpServer(stdio(['--api-key', 'abc']))).toMatch(/--api-key/);
-    expect(checkMcpServer(stdio(['--api-key', variable('JARVIS_CLIENT_TOKEN')]))).toMatch(/JARVIS_CLIENT_TOKEN/);
-    expect(checkMcpServer(stdio([], ['ANTHROPIC_API_KEY']))).toMatch(/ANTHROPIC_API_KEY/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }), en)).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api%5Fkey=abc' }), en)).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_%6B%65%79%ZZ=abc' }), en)).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://me:secret@x.dev/mcp' }), en)).toMatch(/user name or password/);
+    expect(checkMcpServer(stdio(['--token=abc']), en)).toMatch(/--token/);
+    expect(checkMcpServer(stdio(['--api-key', 'abc']), en)).toMatch(/--api-key/);
+    expect(checkMcpServer(stdio(['--api-key', variable('JARVIS_CLIENT_TOKEN')]), en)).toMatch(/JARVIS_CLIENT_TOKEN/);
+    expect(checkMcpServer(stdio([], ['ANTHROPIC_API_KEY']), en)).toMatch(/ANTHROPIC_API_KEY/);
 
-    expect(checkMcpServer(http({ url: `https://x.dev/mcp?api_key=${variable('X_KEY')}` }))).toMatchObject({
+    expect(checkMcpServer(http({ url: `https://x.dev/mcp?api_key=${variable('X_KEY')}` }), en)).toMatchObject({
       name: 'x',
     });
-    expect(checkMcpServer(stdio(['--no-auth', '--port', '3000', '--token', variable('T')]))).toMatchObject({
+    expect(checkMcpServer(stdio(['--no-auth', '--port', '3000', '--token', variable('T')]), en)).toMatchObject({
       name: 'x',
     });
   });
@@ -242,10 +248,10 @@ describe('what the owner adds to Jarvis', () => {
     expect(s.store.extensions().plugins).toEqual([folder]);
 
     expect(textOf(await client.callTool({ name: 'skill_remove', arguments: { name: 'weekly-report' } }))).toContain(
-      'Removed skill',
+      'Deleted the skill',
     );
     expect(textOf(await client.callTool({ name: 'plugin_remove', arguments: { path: folder } }))).toContain(
-      'Removed plugin',
+      'Removed the plugin',
     );
     expect(s.store.extensions()).toEqual({ mcpServers: [], plugins: [], skills: [] });
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'ask')).toHaveLength(3);
@@ -274,5 +280,33 @@ describe('what the owner adds to Jarvis', () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the settings window, from the talk', () => {
+  it('opens on the panel that listens, and says so when none does', async () => {
+    const { s, client } = await started();
+    expect(textOf(await client.callTool({ name: 'settings_open', arguments: {} }))).toContain('Could not open it');
+
+    const heard: unknown[] = [];
+    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => heard.push(event));
+    try {
+      expect(textOf(await client.callTool({ name: 'settings_open', arguments: {} }))).toBe(
+        'Opened the settings window.',
+      );
+      expect(heard).toEqual([{ type: 'open-settings' }]);
+    } finally {
+      stop();
+    }
+    // Never stored, so reading the talk back never opens it again.
+    expect(s.store.events('c1', 0).some((event) => (event.type as string) === 'open-settings')).toBe(false);
+  });
+
+  it('lists each server’s tools as asking every time until some run without asking', async () => {
+    const { s, client } = await started();
+    s.store.setMcpServer({ name: 'notes', type: 'http', url: 'https://notes.example/mcp', headers: {} });
+    expect(textOf(await client.callTool({ name: 'extensions_list', arguments: {} }))).toContain(
+      'every tool asks each time',
+    );
   });
 });

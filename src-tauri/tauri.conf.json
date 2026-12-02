@@ -20,6 +20,26 @@
         "minHeight": 360,
         "alwaysOnTop": true,
         "visibleOnAllWorkspaces": true
+      },
+      {
+        "label": "canvas",
+        "title": "Jarvis: visuals and UI pieces",
+        "url": "canvas.html",
+        "width": 720,
+        "height": 640,
+        "minWidth": 360,
+        "minHeight": 320,
+        "visible": false
+      },
+      {
+        "label": "settings",
+        "title": "Jarvis settings",
+        "url": "settings.html",
+        "width": 560,
+        "height": 640,
+        "minWidth": 360,
+        "minHeight": 320,
+        "visible": false
       }
     ],
     "security": {
@@ -28,8 +48,9 @@
         "script-src": "'self'",
         "style-src": "'self' 'unsafe-inline'",
         "img-src": "'self' data: blob:",
+        "media-src": "'self' blob:",
         "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:*",
+        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:7860",
         "frame-src": "visual: http://visual.localhost",
         "object-src": "'none'",
         "base-uri": "'none'",
@@ -40,8 +61,9 @@
         "script-src": "'self' 'unsafe-inline'",
         "style-src": "'self' 'unsafe-inline'",
         "img-src": "'self' data: blob:",
+        "media-src": "'self' blob:",
         "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:1420",
+        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:1420 http://localhost:7860",
         "frame-src": "visual: http://visual.localhost",
         "object-src": "'none'",
         "base-uri": "'none'",
@@ -52,6 +74,9 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.png"]
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.png"],
+    "macOS": {
+      "entitlements": "./Entitlements.plist"
+    }
   }
 }

@@ -10,6 +10,7 @@
     "app/**/*.ts",
     "app/**/*.tsx",
     "src/ui/**/*.ts",
+    "src/language.ts",
     "wrapper/events.ts",
     "vite.app.config.ts",
     "vite.visual.config.ts",

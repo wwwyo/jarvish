@@ -12,3 +12,7 @@ tauri-build = { version = "=2.7.6", features = [] }
 [dependencies]
 tauri = { version = "=2.12.7", features = [] }
 serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+# The voice: the transcription models' menu and downloads, and the speaking engines and their voices.
+hearing = { path = "../hearing" }
+speaking = { path = "../speaking" }

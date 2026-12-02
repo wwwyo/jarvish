@@ -7,7 +7,7 @@ import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
-import { ensureClientToken, ensureDir, readConfig } from './config.ts';
+import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
 import { type Cli, nodeCli, packageScript, resetStateDir } from './control/cli.ts';
 import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
@@ -36,6 +36,7 @@ const claudeCode =
         instructions: BASE_INSTRUCTIONS,
         always,
         model: config.claudeModel,
+        models: config.claudeModels.map((id) => ({ id, label: claudeModelLabel(id) })),
         pluginDirs: config.pluginDirs,
         askTimeoutMs: config.askTimeoutMs,
         permissionMode: config.claudePermissionMode,
@@ -44,13 +45,15 @@ const claudeCode =
       })
     : null;
 const harness: Harness = claudeCode ?? (await startPi());
-const signIn = claudeCode ? new ClaudeSignIn({ claudeBin: config.claudeBin, workDir: config.workDir }) : undefined;
+const signIn = claudeCode
+  ? new ClaudeSignIn({ claudeBin: config.claudeBin, workDir: config.workDir, language: () => store.language() })
+  : undefined;
 
 /** Pi and its model catalog are loaded only when Pi is the harness. */
 async function startPi(): Promise<Harness> {
   const piModel = config.piModel;
   if (!piModel) throw new Error('JARVIS_PI_MODEL is not set');
-  const [{ builtinModels }, { PiHarness }] = await Promise.all([
+  const [{ builtinModels }, { PiHarness, piModelId }] = await Promise.all([
     import('@earendil-works/pi-ai/providers/all'),
     import('./pi/harness.ts'),
   ]);
@@ -64,9 +67,15 @@ async function startPi(): Promise<Harness> {
       ? `Pi answers with ${piModel.provider}/${piModel.id} (key from ${auth.source})`
       : `Pi answers with ${piModel.provider}/${piModel.id}, but no key for ${piModel.provider} was found`,
   );
+  const choices = config.piModels.map(({ provider, id }) => {
+    const choice = models.getModel(provider, id);
+    if (!choice) throw new Error(`JARVIS_PI_MODELS names a model Pi does not know: ${provider}/${id}`);
+    return { id: piModelId(choice), label: choice.name, model: choice };
+  });
   return new PiHarness({
     models,
     model,
+    choices,
     thinkingLevel: config.piThinking,
     instructions: BASE_INSTRUCTIONS,
     always,
@@ -139,6 +148,7 @@ const app = createApp({
   clientToken,
   port: config.port,
   vocabulary: store,
+  language: store,
   extensions: store,
   // Pi reads skills from the store, so only Claude Code's folder can hold the owner's own.
   skillsFolder: claudeCode ? skillsFolder(config.workDir) : undefined,

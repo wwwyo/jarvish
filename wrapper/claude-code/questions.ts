@@ -1,60 +1,53 @@
 // Turns what Claude Code asks into plain questions for the owner: a permission request into one sentence
 // answered with allow or not, and AskUserQuestion into questions with options. The tool's name and raw input
 // stay out of the sentences.
-import { PERMISSION_OPTIONS } from '../answers.ts';
+import { permissionOptions } from '../answers.ts';
 import type { AskRequest } from '../events.ts';
+import type { Words } from '../words/index.ts';
 
 const MAX = 120;
 
-export function permissionQuestion(toolName: string, toolInput: unknown): string {
+/** The step a tool call takes, in a few words without the question (「ファイル a.md を書き換えます」). */
+export function permissionStep(toolName: string, toolInput: unknown, w: Words): string {
   const input = (toolInput && typeof toolInput === 'object' ? toolInput : {}) as Record<string, unknown>;
   const text = (key: string) => (typeof input[key] === 'string' ? shorten(input[key] as string) : null);
 
   switch (toolName) {
-    case 'Bash': {
-      const what = text('description') ?? text('command');
-      return what ? `コマンドを実行します（${what}）。いいですか？` : 'コマンドを実行します。いいですか？';
-    }
+    case 'Bash':
+      return w.step.runCommand(text('description') ?? text('command'));
     case 'Write':
     case 'Edit':
     case 'MultiEdit':
-    case 'NotebookEdit': {
-      const path = text('file_path') ?? text('notebook_path');
-      return path ? `ファイル ${path} を書き換えます。いいですか？` : 'ファイルを書き換えます。いいですか？';
-    }
-    case 'WebFetch': {
-      const host = hostOf(input.url);
-      return host ? `${host} のページを読みます。いいですか？` : 'Web のページを読みます。いいですか？';
-    }
+    case 'NotebookEdit':
+      return w.step.writeFile(text('file_path') ?? text('notebook_path'));
+    case 'WebFetch':
+      return w.step.readPage(hostOf(input.url));
     case 'WebSearch':
-      return 'Web を検索します。いいですか？';
+      return w.step.searchWeb;
     case 'REPL':
-      return 'コードを書いて道具を使います。いいですか？';
+      return w.step.writeCode;
     default:
-      return `${toolName.replace(/^mcp__/, '').replace(/__/g, ' の ')} を使います。いいですか？`;
+      return w.step.callTool(toolName.replace(/^mcp__/, '').split('__'));
   }
 }
 
+export function permissionQuestion(toolName: string, toolInput: unknown, w: Words): string {
+  return w.ask(permissionStep(toolName, toolInput, w));
+}
+
 /** Code Mode's one-time question, asked of the owner when Claude Code first starts with it. */
-export const CODE_MODE_QUESTION: AskRequest = {
-  kind: 'permission',
-  question: 'Claude Code のコードモード（試験的な機能）をオンにします。いいですか？',
-  options: PERMISSION_OPTIONS,
-};
+export function codeModeQuestion(w: Words): AskRequest {
+  return { kind: 'permission', question: w.ask(w.step.codeMode), options: permissionOptions(w) };
+}
 
 /** Claude Code's question the first time it starts in Jarvis's work folder: may it read and run files there. */
-export function trustQuestion(folder: string): AskRequest {
-  return {
-    kind: 'permission',
-    question: `Jarvis の作業フォルダ ${folder} を Claude Code が使えるようにします（初回だけの確認です）。いいですか？`,
-    options: PERMISSION_OPTIONS,
-  };
+export function trustQuestion(folder: string, w: Words): AskRequest {
+  return { kind: 'permission', question: w.ask(w.step.trustFolder(folder)), options: permissionOptions(w) };
 }
 
 /** What the person is told when auto mode's classifier stopped a step. */
-export function blockedMessage(toolName: string, toolInput: unknown): string {
-  const step = permissionQuestion(toolName, toolInput).replace(/。いいですか？$/, '');
-  return `「${step}」は自動モードの安全確認で止められました。`;
+export function blockedMessage(toolName: string, toolInput: unknown, w: Words): string {
+  return w.blocked(permissionStep(toolName, toolInput, w));
 }
 
 /** One AskUserQuestion question: its own text (the key of its answer) and how it is asked. */

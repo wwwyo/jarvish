@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Language } from '../../src/language.ts';
 import type { Always } from '../../wrapper/always.ts';
 import { type AppOptions, createApp, type HookHandler } from '../../wrapper/app.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
@@ -56,6 +57,8 @@ export function setup(
     askTimeoutMs?: number;
     readAnswer?: AnswerReader;
     control?: ControlSetup;
+    /** The owner's pick; Japanese unless a test says otherwise, null to keep the wrapper's default (English). */
+    language?: Language | null;
     signIn?: AppOptions['signIn'];
     /** Makes what Jarvis always loads, in the test's data folder. */
     always?: (dir: string, store: Store) => Always;
@@ -63,6 +66,8 @@ export function setup(
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
   const store = new Store(join(dir, 'jarvis.sqlite'));
+  const language = options.language === undefined ? 'ja' : options.language;
+  if (language) store.setLanguage(language);
   const conversations = new Conversations({
     store,
     harness,
@@ -77,6 +82,7 @@ export function setup(
     clientToken: CLIENT_TOKEN,
     port: PORT,
     vocabulary: store,
+    language: store,
     extensions: store,
     allowedOrigins: [`http://${HOST}`],
     hooks: options.hooks,

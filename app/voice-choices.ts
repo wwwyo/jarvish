@@ -1,0 +1,80 @@
+// The voice choices the settings window shows and changes: the speech recognition models (from the hearing
+// crate's menu, with their downloads) and the speaking engines and voices (from the speaking crate). The app's
+// native side keeps them in the data folder (src-tauri/src/voice.rs); only the settings window may call these.
+import { invoke } from '@tauri-apps/api/core';
+
+export interface VoiceModel {
+  id: string;
+  name: string;
+  engine: 'whisper' | 'sense-voice';
+  /** The language codes it knows; null for nearly every language. */
+  languages: string[] | null;
+  accuracy: number;
+  speed: number;
+  diskMb: number;
+  downloadMb: number;
+  license: string;
+  installed: boolean;
+  /** While it downloads: the bytes so far. */
+  downloaded: number | null;
+  /** Why the last download failed. */
+  error: string | null;
+}
+
+export interface SpeakingEngine {
+  id: string;
+  name: string;
+  languages: string[] | null;
+  /** AivisSpeech or VOICEVOX: an app of its own on this Mac, which must be running. */
+  localApp: boolean;
+}
+
+export interface VoiceSettings {
+  models: VoiceModel[];
+  engines: SpeakingEngine[];
+  model: string;
+  engine: string;
+  voice: string | null;
+}
+
+export interface SpeakingVoice {
+  id: string;
+  name: string;
+  /** The language it speaks, as a code. */
+  language: string;
+}
+
+export interface VoicePicks {
+  /** Only a downloaded model; left out to keep the default. */
+  model?: string;
+  engine?: string;
+  voice?: string;
+}
+
+export function knows(languages: string[] | null, language: string): boolean {
+  return languages === null || languages.includes(language);
+}
+
+/** What is kept after a change: a model only once it is downloaded, so the default stays until one is. */
+export function picks(settings: VoiceSettings, change: VoicePicks): VoicePicks {
+  const model = settings.models.find((m) => m.id === settings.model);
+  return {
+    model: model?.installed ? settings.model : undefined,
+    engine: settings.engine,
+    voice: settings.voice ?? undefined,
+    ...change,
+  };
+}
+
+export const readVoiceSettings = () => invoke<VoiceSettings>('voice_settings');
+export const pickVoice = (choices: VoicePicks) => invoke<void>('voice_pick', { choices });
+export const listVoices = (engine: string) => invoke<SpeakingVoice[]>('voice_voices', { engine });
+export const downloadModel = (id: string) => invoke<void>('voice_download', { id });
+export const cancelDownload = (id: string) => invoke<void>('voice_cancel', { id });
+export const removeModel = (id: string) => invoke<void>('voice_remove', { id });
+
+/** A short sample read by a voice, as a WAV file. */
+export async function sampleVoice(engine: string, voice: string, text: string): Promise<Blob> {
+  const wav = await invoke<ArrayBuffer>('voice_sample', { engine, voice, text });
+  return new Blob([wav], { type: 'audio/wav' });
+}

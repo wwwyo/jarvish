@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALLOW, DENY, PERMISSION_OPTIONS } from '../../wrapper/answers.ts';
+import { ALLOW, DENY, permissionOptions } from '../../wrapper/answers.ts';
 import type { AskRequest } from '../../wrapper/events.ts';
+import { ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 const DELETE: AskRequest = {
   kind: 'permission',
   question: 'ファイルを消します。いいですか？',
-  options: PERMISSION_OPTIONS,
+  options: permissionOptions(ja),
 };
 const CITIES: AskRequest = {
   kind: 'question',

@@ -8,7 +8,9 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } f
 import { isAbsolute, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { ALLOW, permissionOptions } from './answers.ts';
 import type { AskRequest } from './events.ts';
+import { en, type Words } from './words/index.ts';
 
 export interface McpServerEntry {
   name: string;
@@ -69,33 +71,9 @@ export function runsWithoutAsking(entry: McpServerEntry, tool: string): boolean 
   return (entry.allowed ?? []).some((allowed) => allowed === ALL_TOOLS || allowed === tool);
 }
 
-/** The words of a server's detail: the card's are in the app's language, the list's are for the model. */
-interface DetailWords {
-  headers: string;
-  variables: string;
-  allowed: string;
-  all: string;
-  /** The brackets around a server's type. */
-  type: [string, string];
-}
-const CARD_WORDS: DetailWords = {
-  headers: 'ヘッダー',
-  variables: '渡す環境変数',
-  allowed: '確認なしで使う道具',
-  all: 'すべての道具',
-  type: ['（', '）'],
-};
-const MODEL_WORDS: DetailWords = {
-  headers: 'headers',
-  variables: 'environment variables passed',
-  allowed: 'tools that run without asking',
-  all: 'every tool',
-  type: [' (', ')'],
-};
-
 /** The allowed tools in words, for the card and the list. */
-function allowedText(allowed: readonly string[], words = CARD_WORDS): string {
-  return allowed.includes(ALL_TOOLS) ? words.all : allowed.join(', ');
+function allowedText(allowed: readonly string[], w: Words): string {
+  return allowed.includes(ALL_TOOLS) ? w.extensions.allTools : allowed.join(', ');
 }
 const MAX_SKILL_BODY = 20_000;
 /** A header with one of these names carries a key, so its value must name a variable instead. */
@@ -197,18 +175,16 @@ const skillInput = z.object({
 });
 
 /** Checks an MCP server the owner asked for; the reason in plain words when it cannot be kept. */
-export function checkMcpServer(input: unknown): McpServerEntry | string {
+export function checkMcpServer(input: unknown, w: Words): McpServerEntry | string {
+  const say = w.extensions;
   const parsed = serverInput.safeParse(input);
-  if (!parsed.success) {
-    return 'Pass name as letters, digits, - and _ (up to 40 characters), type as http, sse or stdio, and url as a URL.';
-  }
+  if (!parsed.success) return say.badServer;
   const entry = parsed.data;
-  if (entry.name === RESERVED_SERVER)
-    return `"${RESERVED_SERVER}" is the name of Jarvis's own server and cannot be used.`;
+  if (entry.name === RESERVED_SERVER) return say.reserved(RESERVED_SERVER);
   if (entry.type === 'stdio') {
-    if (!entry.command) return 'A stdio server needs command (the command that starts it).';
-    if (entry.url || entry.headers) return 'A stdio server takes no url or headers.';
-    return checkedVariables({
+    if (!entry.command) return say.stdioCommand;
+    if (entry.url || entry.headers) return say.stdioNoUrl;
+    return checkedVariables(w, {
       name: entry.name,
       type: 'stdio',
       command: entry.command,
@@ -216,29 +192,23 @@ export function checkMcpServer(input: unknown): McpServerEntry | string {
       env: entry.env ?? [],
     });
   }
-  if (!entry.url) return `A ${entry.type} server needs url.`;
-  if (!/^https?:\/\//.test(entry.url)) return 'url must be http or https.';
+  if (!entry.url) return say.needsUrl(entry.type);
+  if (!/^https?:\/\//.test(entry.url)) return say.urlScheme;
   const url = new URL(entry.url);
-  if (url.username || url.password) {
-    return `Don't write a user name or password in url; write them in headers as \${VARIABLE_NAME} (e.g. Authorization: Bearer \${SERVICE_TOKEN}).`;
-  }
-  if (entry.command || entry.args || entry.env) return `A ${entry.type} server takes no command, args or env.`;
+  if (url.username || url.password) return say.noLoginInUrl;
+  if (entry.command || entry.args || entry.env) return say.noCommand(entry.type);
   for (const [header, value] of Object.entries(entry.headers ?? {})) {
-    if (SECRET_HEADER.test(header) && !onlyVariables(value)) {
-      return `Don't write the key in header ${header} as it is; write it as \${VARIABLE_NAME} (e.g. Bearer \${NOTION_TOKEN}).`;
-    }
+    if (SECRET_HEADER.test(header) && !onlyVariables(value)) return say.headerKey(header);
   }
-  return checkedVariables({ name: entry.name, type: entry.type, url: entry.url, headers: entry.headers ?? {} });
+  return checkedVariables(w, { name: entry.name, type: entry.type, url: entry.url, headers: entry.headers ?? {} });
 }
 
 /** The last checks, for every type: no key written as it is, and no variable that is never passed on. */
-function checkedVariables(entry: McpServerEntry): McpServerEntry | string {
+function checkedVariables(w: Words, entry: McpServerEntry): McpServerEntry | string {
   const written = keyWrittenOut(entry);
-  if (written) {
-    return `Don't write the key in ${written} as it is; write it as \${VARIABLE_NAME} (e.g. \${SERVICE_API_KEY}).`;
-  }
+  if (written) return w.extensions.keyWritten(written);
   const refused = variablesOf(entry).filter((variable) => !passesToServer(variable));
-  if (refused.length > 0) return `Jarvis's own variables cannot be passed to a server: ${refused.join(', ')}.`;
+  if (refused.length > 0) return w.extensions.ownVariables(refused);
   return entry;
 }
 
@@ -250,17 +220,17 @@ export function variablesOf(entry: McpServerEntry): string[] {
   return [...names];
 }
 
-/** What the card (or the list) shows of a server: what will really be reached or run. Never spoken. */
-export function serverDetail(entry: McpServerEntry, words = CARD_WORDS): string {
+/** What the card shows of a server: what will really be reached or run. Never spoken. */
+export function serverDetail(entry: McpServerEntry, w: Words): string {
   const lines =
     entry.type === 'stdio'
-      ? [`${entry.name}${words.type[0]}stdio${words.type[1]}: ${[entry.command, ...(entry.args ?? [])].join(' ')}`]
-      : [`${entry.name}${words.type[0]}${entry.type}${words.type[1]}: ${entry.url}`];
+      ? [`${entry.name} (stdio): ${[entry.command, ...(entry.args ?? [])].join(' ')}`]
+      : [`${entry.name} (${entry.type}): ${entry.url}`];
   const headers = Object.keys(entry.headers ?? {});
-  if (headers.length > 0) lines.push(`${words.headers}: ${headers.join(', ')}`);
+  if (headers.length > 0) lines.push(w.extensions.headers(headers));
   const variables = variablesOf(entry);
-  if (variables.length > 0) lines.push(`${words.variables}: ${variables.join(', ')}`);
-  if (entry.allowed && entry.allowed.length > 0) lines.push(`${words.allowed}: ${allowedText(entry.allowed, words)}`);
+  if (variables.length > 0) lines.push(w.extensions.variables(variables));
+  if (entry.allowed && entry.allowed.length > 0) lines.push(w.extensions.allowed(allowedText(entry.allowed, w)));
   return lines.join('\n');
 }
 
@@ -312,30 +282,128 @@ export function fingerprint(extensions: Extensions): string {
   return JSON.stringify(extensions);
 }
 
+/** Said in Jarvis's tool descriptions, which the model reads in English. */
+const APPLIED = 'It takes effect from the next message (Jarvis restarts, and the conversation carries on).';
+
+/** What a change came to, in words for the owner. */
+export type Change = { ok: true; message: string } | { ok: false; message: string };
+
+const done = (message: string): Change => ({ ok: true, message });
+const refused = (message: string): Change => ({ ok: false, message });
+
+/**
+ * Keeps a checked server, or the same name changed (which drops the tools that ran without asking). Called once
+ * the owner has said yes: on the card for Jarvis's tool, by their own click in the settings window. The words are
+ * the owner's, in the language they picked.
+ */
+export function saveMcpServer(store: ExtensionsStore, entry: McpServerEntry, w: Words): Change {
+  const say = w.extensions;
+  const now = store.extensions().mcpServers;
+  if (!now.some((server) => server.name === entry.name) && now.length >= MAX_SERVERS) {
+    return refused(say.serversMax(MAX_SERVERS));
+  }
+  store.setMcpServer(entry);
+  return done(say.applied(say.serverSaved(entry.name)));
+}
+
+export function removeMcpServer(store: ExtensionsStore, name: string, w: Words): Change {
+  const say = w.extensions;
+  return store.removeMcpServer(name) ? done(say.applied(say.serverRemoved(name))) : refused(say.noServer(name));
+}
+
+/**
+ * Lets a tool of the server (or `*`, all of them) run without asking. `seen` is the server as the owner saw it
+ * when they said yes; if it changed or went since, nothing is kept.
+ */
+export function allowTool(store: ExtensionsStore, name: string, tool: string, w: Words, seen?: McpServerEntry): Change {
+  const say = w.extensions;
+  const now = store.extensions().mcpServers.find((server) => server.name === name);
+  if (seen && (!now || !sameServer(now, seen))) return refused(say.serverChanged(name));
+  if (!now) return refused(say.noServer(name));
+  const what = tool === ALL_TOOLS ? say.allTools : say.tool(tool);
+  if (runsWithoutAsking(now, tool)) return done(say.alreadyAllowed(name, what));
+  const allowed = tool === ALL_TOOLS ? [ALL_TOOLS] : [...new Set([...(now.allowed ?? []), tool])];
+  if (allowed.length > MAX_ALLOWED) return refused(say.allowedMax(MAX_ALLOWED));
+  store.setMcpServer({ ...now, allowed });
+  return done(say.applied(say.allowedNow(name, what)));
+}
+
+/** Has a tool that ran without asking ask again; with no tool, every tool of the server. */
+export function askAgain(store: ExtensionsStore, name: string, w: Words, tool?: string): Change {
+  const say = w.extensions;
+  const entry = store.extensions().mcpServers.find((server) => server.name === name);
+  if (!entry) return refused(say.noServer(name));
+  const allowed = entry.allowed ?? [];
+  const kept = tool === undefined ? [] : allowed.filter((allowedTool) => allowedTool !== tool);
+  if (kept.length === allowed.length) {
+    return done(
+      tool === undefined || !allowed.includes(ALL_TOOLS)
+        ? say.alreadyAsks(name, tool === undefined ? say.tools : say.tool(tool))
+        : say.allToolsSet(name, ALL_TOOLS),
+    );
+  }
+  const { allowed: _dropped, ...rest } = entry;
+  store.setMcpServer(kept.length > 0 ? { ...rest, allowed: kept } : rest);
+  return done(say.applied(say.asksNow(name, tool === undefined ? say.allTools : say.tool(tool))));
+}
+
+/** The plugin folder from what was asked, or why it cannot be added. */
+export function checkPlugin(input: unknown, w: Words): string | { path: string } {
+  const parsed = pluginInput.safeParse(input);
+  if (!parsed.success) return w.extensions.pluginPath;
+  const { path } = parsed.data;
+  if (!existsSync(join(path, '.claude-plugin', 'plugin.json'))) return w.extensions.noPluginThere(path);
+  return { path };
+}
+
+export function savePlugin(store: ExtensionsStore, path: string, w: Words): Change {
+  const say = w.extensions;
+  const now = store.extensions().plugins;
+  if (now.includes(path)) return done(say.pluginAlready(path));
+  if (now.length >= MAX_PLUGINS) return refused(say.pluginsMax(MAX_PLUGINS));
+  store.addPlugin(path);
+  return done(say.applied(say.pluginAdded(path)));
+}
+
+export function removePlugin(store: ExtensionsStore, path: string, w: Words): Change {
+  const say = w.extensions;
+  return store.removePlugin(path) ? done(say.applied(say.pluginRemoved(path))) : refused(say.pluginNotAdded(path));
+}
+
+export function removeSkill(store: ExtensionsStore, name: string, w: Words): Change {
+  const say = w.extensions;
+  return store.removeSkill(name) ? done(say.applied(say.skillRemoved(name))) : refused(say.noSkill(name));
+}
+
+export const SERVER_NAME = serverName;
+export const SKILL_NAME = skillName;
+export const TOOL_NAME = toolName;
+
 export interface ExtensionToolsDeps {
   store: ExtensionsStore;
   /** Asks the owner on the card; the option id they picked, or null. */
   ask(request: AskRequest): Promise<string | null>;
+  /** The owner's words for the card, in the language they picked. */
+  words(): Words;
   /** Jarvis's Claude Code skills folder, to refuse a name the owner's own skill already uses. */
   skillsFolder?: string;
 }
 
-const ALLOW = 'allow';
-const CONFIRM = [
-  { id: ALLOW, label: '許可' },
-  { id: 'deny', label: '許可しない' },
-];
-const APPLIED = 'It takes effect from the next message (Jarvis restarts, and the conversation carries on).';
-
-export function registerExtensionTools(server: McpServer, { store, ask, skillsFolder }: ExtensionToolsDeps): void {
-  const confirm = async (question: string, detail: string) =>
-    (await ask({ kind: 'permission', question, options: CONFIRM, detail })) === ALLOW;
+export function registerExtensionTools(
+  server: McpServer,
+  { store, ask, words, skillsFolder }: ExtensionToolsDeps,
+): void {
+  // The card is in the owner's language; what the tools answer is for the model, which reads English.
+  const w = words();
+  const confirm = async (step: string, detail: string) =>
+    (await ask({ kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail })) === ALLOW;
 
   server.registerTool(
     'extensions_list',
     {
       title: 'List the added MCP servers, plugins and skills',
-      description: 'Lists the MCP servers, Claude Code plugins and skills the user added to Jarvis.',
+      description:
+        "Lists the MCP servers (and which of their tools run without asking), Claude Code plugins and skills the user added to Jarvis. When the user asks to see their MCP, they mean these, not Claude Code's /mcp or claude.ai's connectors. To show them on screen, open the settings window with settings_open.",
       inputSchema: {},
     },
     async () => {
@@ -343,7 +411,10 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       const lines = [
         'MCP servers:',
         ...(mcpServers.length > 0
-          ? mcpServers.map((entry) => `- ${serverDetail(entry, MODEL_WORDS).replace(/\n/g, ' / ')}`)
+          ? mcpServers.map(
+              (entry) =>
+                `- ${serverDetail(entry, en).replace(/\n/g, ' / ')}${entry.allowed?.length ? '' : ' / every tool asks each time'}`,
+            )
           : ['- none']),
         'Plugins:',
         ...(plugins.length > 0 ? plugins.map((path) => `- ${path}`) : ['- none']),
@@ -371,28 +442,21 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       },
     },
     async (input) => {
-      const entry = checkMcpServer(input);
+      const entry = checkMcpServer(input, en);
       if (typeof entry === 'string') return failed(entry);
       const before = store.extensions().mcpServers.find((server) => server.name === entry.name);
       const known = before !== undefined;
       if (!known && store.extensions().mcpServers.length >= MAX_SERVERS) {
         return failed(`Up to ${MAX_SERVERS} MCP servers can be added.`);
       }
-      const verb = known ? '直します' : 'つなぎます';
+      const step = known ? w.step.changeServer(entry.name) : w.step.connectServer(entry.name);
       // A changed server is a new thing to trust, so the tools that ran without a question ask again.
-      const dropped = before?.allowed?.length
-        ? `\n確認なしで使っていた道具（${allowedText(before.allowed)}）は、また毎回確認するようになります。`
-        : '';
-      if (!(await confirm(`MCP サーバー「${entry.name}」を${verb}。いいですか？`, serverDetail(entry) + dropped))) {
+      const dropped = before?.allowed?.length ? w.extensions.asksAgain(allowedText(before.allowed, w)) : '';
+      if (!(await confirm(step, serverDetail(entry, w) + dropped))) {
         return failed('The user did not allow it, so nothing was saved.');
       }
       // Another server may have been added while the card waited.
-      const now = store.extensions().mcpServers;
-      if (!now.some((server) => server.name === entry.name) && now.length >= MAX_SERVERS) {
-        return failed(`Up to ${MAX_SERVERS} MCP servers can be added.`);
-      }
-      store.setMcpServer(entry);
-      return text(`Saved MCP server "${entry.name}". ${APPLIED}`);
+      return answered(saveMcpServer(store, entry, en));
     },
   );
 
@@ -406,9 +470,7 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     async (input) => {
       const parsed = z.object({ name: serverName }).safeParse(input);
       if (!parsed.success) return failed('Pass the name of the server to remove.');
-      return store.removeMcpServer(parsed.data.name)
-        ? text(`Removed MCP server "${parsed.data.name}". ${APPLIED}`)
-        : failed(`There is no MCP server "${parsed.data.name}".`);
+      return answered(removeMcpServer(store, parsed.data.name, en));
     },
   );
 
@@ -433,21 +495,12 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       const allowed = tool === ALL_TOOLS ? [ALL_TOOLS] : [...(entry.allowed ?? []), tool];
       if (allowed.length > MAX_ALLOWED)
         return failed(`Up to ${MAX_ALLOWED} tools of one server can run without asking.`);
-      const what = tool === ALL_TOOLS ? 'すべての道具' : `道具「${tool}」`;
-      const question = `MCP サーバー「${name}」の${what}を、今後は確認なしで使えるようにします。いいですか？`;
-      if (!(await confirm(question, serverDetail({ ...entry, allowed })))) {
+      const what = tool === ALL_TOOLS ? w.extensions.allTools : w.extensions.tool(tool);
+      if (!(await confirm(w.step.allowTools(name, what), serverDetail({ ...entry, allowed }, w)))) {
         return failed('The user did not allow it, so it still asks every time.');
       }
       // What the owner allowed was this server as shown; if it changed or went while the card waited, keep nothing.
-      const now = store.extensions().mcpServers.find((server) => server.name === name);
-      if (!now || !sameServer(now, entry)) {
-        return failed(`MCP server "${name}" changed while waiting for the user, so nothing was saved.`);
-      }
-      const merged = tool === ALL_TOOLS ? [ALL_TOOLS] : [...new Set([...(now.allowed ?? []), tool])];
-      store.setMcpServer({ ...now, allowed: merged });
-      return text(
-        `${tool === ALL_TOOLS ? 'Every tool' : `Tool "${tool}"`} of "${name}" now runs without asking. ${APPLIED}`,
-      );
+      return answered(allowTool(store, name, tool, en, entry));
     },
   );
 
@@ -467,23 +520,7 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     async (input) => {
       const parsed = z.object({ server: serverName, tool: toolName.optional() }).safeParse(input);
       if (!parsed.success) return failed("Pass the server's name as server.");
-      const { server: name, tool } = parsed.data;
-      const entry = store.extensions().mcpServers.find((server) => server.name === name);
-      if (!entry) return failed(`There is no MCP server "${name}".`);
-      const allowed = entry.allowed ?? [];
-      const kept = tool === undefined ? [] : allowed.filter((allowedTool) => allowedTool !== tool);
-      if (kept.length === allowed.length) {
-        return text(
-          tool === undefined || !allowed.includes(ALL_TOOLS)
-            ? `${tool === undefined ? 'The tools' : `Tool "${tool}"`} of "${name}" already ask every time.`
-            : `Every tool of "${name}" runs without asking. To undo that, pass ${ALL_TOOLS} as tool or leave tool out.`,
-        );
-      }
-      const { allowed: _dropped, ...rest } = entry;
-      store.setMcpServer(kept.length > 0 ? { ...rest, allowed: kept } : rest);
-      return text(
-        `${tool === undefined ? 'Every tool' : `Tool "${tool}"`} of "${name}" asks every time again. ${APPLIED}`,
-      );
+      return answered(askAgain(store, parsed.data.server, en, parsed.data.tool));
     },
   );
 
@@ -495,22 +532,16 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       inputSchema: { path: z.string().describe('The absolute path of the plugin folder') },
     },
     async (input) => {
-      const parsed = pluginInput.safeParse(input);
-      if (!parsed.success) return failed('Pass the plugin folder as an absolute path.');
-      const { path } = parsed.data;
-      if (!existsSync(join(path, '.claude-plugin', 'plugin.json'))) {
-        return failed(`No plugin (.claude-plugin/plugin.json) found at ${path}.`);
-      }
+      const checked = checkPlugin(input, en);
+      if (typeof checked === 'string') return failed(checked);
+      const { path } = checked;
       const plugins = store.extensions().plugins;
       if (plugins.includes(path)) return text(`${path} is already added.`);
       if (plugins.length >= MAX_PLUGINS) return failed(`Up to ${MAX_PLUGINS} plugins can be added.`);
-      if (!(await confirm('Claude Code のプラグインを足します。いいですか？', path))) {
+      if (!(await confirm(w.step.addPlugin, path))) {
         return failed('The user did not allow it, so nothing was saved.');
       }
-      const now = store.extensions().plugins;
-      if (!now.includes(path) && now.length >= MAX_PLUGINS) return failed(`Up to ${MAX_PLUGINS} plugins can be added.`);
-      store.addPlugin(path);
-      return text(`Added plugin ${path}. ${APPLIED}`);
+      return answered(savePlugin(store, path, en));
     },
   );
 
@@ -524,9 +555,7 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     async (input) => {
       const parsed = pluginInput.safeParse(input);
       if (!parsed.success) return failed('Pass the folder of the plugin to remove as an absolute path.');
-      return store.removePlugin(parsed.data.path)
-        ? text(`Removed plugin ${parsed.data.path}. ${APPLIED}`)
-        : failed(`Plugin ${parsed.data.path} is not added.`);
+      return answered(removePlugin(store, parsed.data.path, en));
     },
   );
 
@@ -557,10 +586,10 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       const known = store.extensions().skills.some((entry) => entry.name === skill.name);
       if (!known && store.extensions().skills.length >= MAX_SKILLS)
         return failed(`Up to ${MAX_SKILLS} skills can be added.`);
-      const verb = known ? '書き直します' : '足します';
+      const step = known ? w.step.rewriteSkill(skill.name) : w.step.addSkill(skill.name);
       // The whole body, so what the owner allows is what is kept (the card scrolls).
       const detail = `${skill.name}: ${skill.description}\n\n${skill.body}`;
-      if (!(await confirm(`スキル「${skill.name}」を${verb}。いいですか？`, detail))) {
+      if (!(await confirm(step, detail))) {
         return failed('The user did not allow it, so nothing was saved.');
       }
       const now = store.extensions().skills;
@@ -582,15 +611,17 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     async (input) => {
       const parsed = z.object({ name: skillName }).safeParse(input);
       if (!parsed.success) return failed('Pass the name of the skill to remove.');
-      return store.removeSkill(parsed.data.name)
-        ? text(`Removed skill "${parsed.data.name}". ${APPLIED}`)
-        : failed(`There is no skill "${parsed.data.name}".`);
+      return answered(removeSkill(store, parsed.data.name, en));
     },
   );
 }
 
 function text(message: string) {
   return { content: [{ type: 'text' as const, text: message }] };
+}
+
+function answered(change: Change) {
+  return change.ok ? text(change.message) : failed(change.message);
 }
 
 function failed(message: string) {

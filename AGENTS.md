@@ -15,17 +15,18 @@ Core actions:
 
 ```
 jarvish/
-├── app/                 Desktop app page (React + @ui-sdk/react), shown by src-tauri/; talks to wrapper/
+├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, the window for UI pieces and visuals, and the settings window; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/
 ├── wrapper/             Jarvis on the owner's Mac (Node): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server (UI, visuals and their UI SDK agent bridge)
 │   ├── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions
 │   ├── pi/              The Pi harness (JARVIS_HARNESS=pi): pi-agent-core in process, the wrapper's MCP tools
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
+├── src/language.ts      The languages the owner can pick (default English), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
 ├── speaking/            Rust library: text to speech from say, AivisSpeech or VOICEVOX on the Mac (no dependency on the rest)
-├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP
+├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP; the panel's microphone and speaker join it over WebRTC (app/voice.ts)
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 
@@ -63,7 +64,7 @@ pnpm build
 - **Every step on the Mac passes the policy.** Desktop and browser tools go through `Control.gate` in `wrapper/control/tools.ts` (allow, ask on the card, or deny); a page's or tool's own hints never skip it. No screenshots, no traces or logs from the CLIs, and their versions stay pinned.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
 - **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no fetch, connections, frames or forms, and never reaches the page, the token or the wrapper. Its only line out is `postMessage` to the page, whose messages the page checks for shape and passes on as data (UI SDK agent calls and changes).
-- Docs are in English, and so is everything the model reads: Jarvis's built-in instructions (`wrapper/instructions.ts`), the jarvis MCP server's instructions (`wrapper/server-instructions.ts`), tool descriptions and results, and the SOUL.md starter. They call the person "the user". Jarvis replies in the user's language. What the app shows on screen (the app, notices, question cards) stays in Japanese until it is translated.
+- Docs are in English, and so is everything the model reads: Jarvis's built-in instructions (`wrapper/instructions.ts`), the jarvis MCP server's instructions (`wrapper/server-instructions.ts`), tool descriptions and results, and the SOUL.md starter. They call the person "the user". What the owner reads follows the language picked in the settings window (English by default, or Japanese): the app's words live in `app/i18n/`, the words the wrapper writes for the owner (cards, notices, step labels, settings answers) in `wrapper/words/`, and Jarvis replies in that language, never one guessed from what the owner says.
 
 ## Tech stack
 

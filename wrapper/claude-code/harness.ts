@@ -10,9 +10,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type AlwaysContext, alwaysWarning } from '../always.ts';
-import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
-import type { NoticeKind } from '../events.ts';
+import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
+import { ALLOW, permissionOptions } from '../answers.ts';
+import type { ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
   ALL_TOOLS,
   type Extensions,
@@ -22,9 +22,12 @@ import {
   syncSkills,
   variablesOf,
 } from '../extensions.ts';
-import type { HarnessContext, HarnessEvent, HarnessSession } from '../harness.ts';
+import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
+import { languageInstruction } from '../instructions.ts';
+import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
+import { type Words, wordsFor } from '../words/index.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
-import { blockedMessage, CODE_MODE_QUESTION, permissionQuestion, toolQuestions, trustQuestion } from './questions.ts';
+import { blockedMessage, codeModeQuestion, permissionQuestion, toolQuestions, trustQuestion } from './questions.ts';
 import { Screen, type TrustPrompt } from './screen.ts';
 
 export const HOOK_SCRIPT = fileURLToPath(new URL('./hook.mjs', import.meta.url));
@@ -63,9 +66,6 @@ const TOOL_HOOKS = new Set<string>([
 /** Claude Code's own multiple-choice question; its terminal dialog is answered here instead. */
 const ASK_USER_QUESTION = 'AskUserQuestion';
 
-/** The wrapper's own tools: they draw UI, so they are not "working…" states and need no question. */
-const JARVIS_MCP = 'jarvis';
-
 export interface ClaudeCodeOptions {
   /** The `claude` command. */
   claudeBin: string;
@@ -81,7 +81,10 @@ export interface ClaudeCodeOptions {
    * each SessionStart (start, resume, compaction) and given to Claude as that hook's context.
    */
   always?: AlwaysContext;
+  /** The model when the owner picked none (JARVIS_CLAUDE_MODEL); unset leaves it to Claude Code. */
   model?: string;
+  /** The models the owner can switch a conversation to on the panel (full names, so Code Mode stays on). */
+  models?: readonly ModelChoice[];
   pluginDirs?: readonly string[];
   /**
    * The MCP servers, plugins and skills the owner added (extensions.ts), read at each start. When they change,
@@ -107,11 +110,19 @@ export interface ClaudeCodeOptions {
 
 export class ClaudeCodeHarness {
   readonly name = 'claude-code';
+  readonly models: readonly ModelChoice[];
+  readonly #model: string | undefined;
   readonly #options: ClaudeCodeOptions;
   readonly #byHookToken = new Map<string, ClaudeCodeSession>();
 
   constructor(options: ClaudeCodeOptions) {
     this.#options = options;
+    this.models = options.models ?? [];
+    this.#model = options.model;
+  }
+
+  defaultModelLabel(w: Words): string {
+    return this.#model ? w.model.defaultOf(this.#model) : w.model.claudeCodeDefault;
   }
 
   async start(context: HarnessContext): Promise<HarnessSession> {
@@ -180,6 +191,9 @@ class ClaudeCodeSession implements HarnessSession {
   #refused = deferred();
   /** What the owner had added when Claude Code last started. */
   #extensionsSeen = '';
+  /** The model the owner picked (null: the default), and the one Claude Code last started with. */
+  #model: string | null;
+  #modelStarted: string | null = null;
   #closed = false;
 
   constructor(options: ClaudeCodeOptions, context: HarnessContext, registry: Registry) {
@@ -189,6 +203,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#dir = join(options.dataDir, 'claude-code', context.conversationId);
     this.#sessionId = context.resumeId ?? randomUUID();
     this.#resuming = context.resumeId !== null;
+    this.#model = context.model;
   }
 
   get resumeId(): string {
@@ -217,6 +232,8 @@ class ClaudeCodeSession implements HarnessSession {
     });
     const pluginDirs = [...new Set([...(options.pluginDirs ?? []), ...extensions.plugins])];
     const variables = new Set(extensions.mcpServers.flatMap(variablesOf));
+    this.#modelStarted = this.#model;
+    const model = this.#model ?? options.model;
 
     const args = [
       // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
@@ -233,7 +250,7 @@ class ClaudeCodeSession implements HarnessSession {
       '--append-system-prompt',
       [options.instructions, options.always?.soul() ?? ''].filter(Boolean).join('\n\n'),
       ...(this.#resuming ? ['--resume', this.#sessionId] : ['--session-id', this.#sessionId]),
-      ...(options.model ? ['--model', options.model] : []),
+      ...(model ? ['--model', model] : []),
       ...pluginDirs.flatMap((dir) => ['--plugin-dir', dir]),
     ];
 
@@ -259,7 +276,9 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   async send(turnId: string, text: string): Promise<void> {
-    if (this.#pty && this.#started && this.#extensionsChanged()) this.#restart();
+    if (this.#pty && this.#started && (this.#extensionsChanged() || this.#model !== this.#modelStarted)) {
+      this.#restart();
+    }
     if (!this.#pty) this.spawn();
     await this.#waitReady();
     if (this.#trustAsk) await this.#trustAsk;
@@ -277,9 +296,18 @@ class ClaudeCodeSession implements HarnessSession {
     const took = await within(accepted.promise, this.#options.acceptTimeoutMs ?? 20_000);
     this.#accepted = null;
     if (!took) {
-      this.#notice('failed', 'Claude Code が話を受け取りませんでした。もう一度話しかけてください。');
+      this.#notice('failed', this.#words().notice.notReceived);
       throw new Error('Claude Code did not take the message (no UserPromptSubmit)');
     }
+  }
+
+  setModel(model: string | null): void {
+    this.#model = model;
+  }
+
+  /** True until the next message starts Claude Code with the model picked since it was last started. */
+  get modelPending(): boolean {
+    return this.#model !== this.#modelStarted;
   }
 
   /** What the owner added, and what Jarvis always loads, changed since Claude Code last started. */
@@ -303,10 +331,14 @@ class ClaudeCodeSession implements HarnessSession {
   async #sessionStart(): Promise<unknown> {
     const always = this.#options.always;
     if (!always) return {};
-    const loaded = await always.load().catch((error: unknown) => ({ text: '', failed: [String(error)] }));
+    const loaded = await always
+      .load()
+      .catch(
+        (error: unknown): AlwaysLoaded => ({ text: '', failed: [{ why: { kind: 'error', message: String(error) } }] }),
+      );
     // Once per change: a resume or a compaction that finds the same entries unreadable says nothing new.
-    const unread = loaded.failed.join('\n');
-    if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed));
+    const unread = loaded.failed.length > 0 ? JSON.stringify(loaded.failed) : '';
+    if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed, this.#words()));
     this.#unread = unread;
     if (!loaded.text) return {};
     return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: loaded.text } };
@@ -346,7 +378,6 @@ class ClaudeCodeSession implements HarnessSession {
     const hook = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
     const event = hook.hook_event_name;
     const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : '';
-    const ours = toolName.startsWith(`mcp__${JARVIS_MCP}__`);
 
     switch (event) {
       case 'SessionStart': {
@@ -357,20 +388,26 @@ class ClaudeCodeSession implements HarnessSession {
       }
       case 'UserPromptSubmit':
         this.#accepted?.resolve();
-        return {};
+        // The language is told with each message, so a new pick in the settings window holds from the next one.
+        return {
+          hookSpecificOutput: {
+            hookEventName: 'UserPromptSubmit',
+            additionalContext: languageInstruction(this.#context.language()),
+          },
+        };
       case 'PreToolUse':
         if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(hook.tool_input);
-        this.#toolPhase('start', toolName, ours);
+        this.#toolPhase('start', toolName, hook.tool_input);
         return {};
       case 'PostToolUse':
       case 'PostToolUseFailure':
-        if (toolName !== ASK_USER_QUESTION) this.#toolPhase('end', toolName, ours);
+        if (toolName !== ASK_USER_QUESTION) this.#toolPhase('end', toolName, hook.tool_input);
         return {};
       case 'PermissionRequest': {
         const choice = await this.#context.ask({
           kind: 'permission',
-          question: permissionQuestion(toolName, hook.tool_input),
-          options: PERMISSION_OPTIONS,
+          question: permissionQuestion(toolName, hook.tool_input, this.#words()),
+          options: permissionOptions(this.#words()),
         });
         // Anything but a clear allow (no, no answer, a stopped turn) is a no.
         return {
@@ -383,12 +420,16 @@ class ClaudeCodeSession implements HarnessSession {
       }
       case 'PermissionDenied':
         // Auto mode's classifier stopped a step. It cannot be undone from here, so the person is only told.
-        this.#notice('blocked', blockedMessage(toolName, hook.tool_input));
+        this.#notice('blocked', blockedMessage(toolName, hook.tool_input, this.#words()));
+        return {};
+      case STATUS_EVENT:
+        // Claude Code's status line: the model and how full the context is, after each change.
+        this.#emit({ type: 'status', model: modelOf(hook.model), context: contextOf(hook.context_window) });
         return {};
       case 'Notification':
         if (hook.notification_type === 'auth_success') {
           this.#signInShown = null;
-          this.#notice('signed-in', 'サインインしました。');
+          this.#notice('signed-in', this.#words().notice.signedIn);
         }
         return {};
       case 'Stop': {
@@ -402,7 +443,7 @@ class ClaudeCodeSession implements HarnessSession {
       }
       case 'StopFailure': {
         // The turn ended on an API error instead of an answer; without this it would look like it never ends.
-        const [kind, message] = stopFailureNotice(hook.error);
+        const [kind, message] = stopFailureNotice(hook.error, this.#words());
         this.#notice(kind, message);
         const turnId = this.#turnId;
         if (turnId) {
@@ -416,8 +457,16 @@ class ClaudeCodeSession implements HarnessSession {
     }
   }
 
-  #toolPhase(phase: 'start' | 'end', toolName: string, ours: boolean): void {
-    if (this.#turnId && toolName && !ours) this.#emit({ type: 'tool', turnId: this.#turnId, phase, name: toolName });
+  /** A step the panel shows as "working…", with what it does in a few words. Drawing on the panel is no step. */
+  #toolPhase(phase: 'start' | 'end', toolName: string, input: unknown): void {
+    if (!this.#turnId || !toolName || drawsOnPanel(toolName)) return;
+    this.#emit({
+      type: 'tool',
+      turnId: this.#turnId,
+      phase,
+      name: toolName,
+      label: toolLabel(toolName, input, this.#words()),
+    });
   }
 
   /**
@@ -467,12 +516,9 @@ class ClaudeCodeSession implements HarnessSession {
       // The sign-in link is already on the card.
     } else if (this.#options.codeMode && !this.#codeModeOff && this.#screen.mentionsCodeMode()) {
       // Code Mode's question is up, but in words the harness does not know.
-      this.#notice(
-        'stopped',
-        'Claude Code のコードモードの確認画面を読めませんでした。JARVIS_CLAUDE_CODE_MODE=0 にすると、コードモードなしで起動します。',
-      );
+      this.#notice('stopped', this.#words().notice.codeModeUnreadable);
     } else {
-      this.#notice('stopped', 'Claude Code が起動しません。インストールとサインインを確かめてください。');
+      this.#notice('stopped', this.#words().notice.wontStart);
     }
     throw new Error('Claude Code did not start (no SessionStart)');
   }
@@ -498,7 +544,7 @@ class ClaudeCodeSession implements HarnessSession {
     const url = this.#screen.signInUrl();
     if (url && url !== this.#signInShown) {
       this.#signInShown = url;
-      this.#notice('sign-in', 'Jarvis があなたの Claude のアカウントに一度サインインする必要があります。', url);
+      this.#notice('sign-in', this.#words().notice.signIn, url);
     }
   }
 
@@ -508,7 +554,7 @@ class ClaudeCodeSession implements HarnessSession {
    */
   async #askTrust(trust: TrustPrompt): Promise<void> {
     const pty = this.#pty;
-    const choice = await this.#context.ask(trustQuestion(this.#options.workDir));
+    const choice = await this.#context.ask(trustQuestion(this.#options.workDir, this.#words()));
     if (this.#pty !== pty) return;
     if (choice === ALLOW) {
       this.#pty?.write(trust.yes);
@@ -516,17 +562,14 @@ class ClaudeCodeSession implements HarnessSession {
     }
     this.#trustRefused = true;
     this.#refused.resolve();
-    this.#notice(
-      'stopped',
-      '作業フォルダを使えないので、Claude Code を起動できません。もう一度話しかけると、また確認します。',
-    );
+    this.#notice('stopped', this.#words().notice.folderRefused);
     this.#pty?.write('\u001b');
   }
 
   /** Asks the owner Code Mode's one-time question and picks their answer in the hidden terminal. */
   async #askCodeMode(optIn: { yes: string; no: string | null }): Promise<void> {
     const pty = this.#pty;
-    const choice = await this.#context.ask(CODE_MODE_QUESTION);
+    const choice = await this.#context.ask(codeModeQuestion(this.#words()));
     if (this.#pty !== pty) return;
     // Anything but a clear yes (no, no answer) keeps Code Mode off for this session.
     if (choice === ALLOW) this.#pty?.write(optIn.yes);
@@ -554,7 +597,7 @@ class ClaudeCodeSession implements HarnessSession {
     const turnId = this.#turnId;
     if (turnId) {
       this.#turnId = null;
-      this.#notice('stopped', 'Claude Code が止まりました。もう一度話しかけてください。');
+      this.#notice('stopped', this.#words().notice.stopped);
       this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
     }
     // The next message starts it again, resuming the same session.
@@ -563,6 +606,11 @@ class ClaudeCodeSession implements HarnessSession {
 
   #emit(event: HarnessEvent): void {
     this.#context.emit(event);
+  }
+
+  /** The owner's words in the language they picked, read afresh each time it changes. */
+  #words(): Words {
+    return wordsFor(this.#context.language());
   }
 
   #notice(kind: NoticeKind, message: string, url?: string): void {
@@ -584,6 +632,8 @@ function claudeSettings(options: ClaudeCodeOptions, added: readonly McpServerEnt
   }
   return {
     hooks,
+    // The status line is not drawn (nobody sees the terminal); it is how the model and the context reach the panel.
+    statusLine: { type: 'command', command: `${command} status`, padding: 0 },
     // The wrapper's own tools only draw UI, so they never need a question; nor do the added servers' tools the
     // owner chose to let run without one. Every other tool of an added server asks.
     permissions: { allow: [`mcp__${JARVIS_MCP}`, ...added.flatMap(allowRules)] },
@@ -597,6 +647,29 @@ export function allowRules(entry: McpServerEntry): string[] {
   return allowed.map((tool) => `mcp__${entry.name}__${tool}`);
 }
 
+/** What hook.mjs names a status line run, which is no hook of Claude Code's own. */
+export const STATUS_EVENT = 'StatusLine';
+
+/** The status line's `model` ({ id, display_name }). */
+export function modelOf(value: unknown): ModelInfo | null {
+  if (!value || typeof value !== 'object') return null;
+  const { id, display_name: name } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || !id) return null;
+  return { id, name: typeof name === 'string' && name ? name : id };
+}
+
+/** The status line's `context_window` (its size, the tokens taken now and their share). */
+export function contextOf(value: unknown): ContextUse | null {
+  if (!value || typeof value !== 'object') return null;
+  const window = value as Record<string, unknown>;
+  const size = window.context_window_size;
+  if (typeof size !== 'number' || !(size > 0)) return null;
+  const used =
+    typeof window.total_input_tokens === 'number' && window.total_input_tokens > 0 ? window.total_input_tokens : 0;
+  const percent = typeof window.used_percentage === 'number' ? window.used_percentage : Math.round((used / size) * 100);
+  return { used, size, percent: Math.min(100, Math.max(0, percent)) };
+}
+
 function deny(reason: string): unknown {
   return {
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
@@ -604,17 +677,17 @@ function deny(reason: string): unknown {
 }
 
 /** What the person is told when a turn ends on an API error (StopFailure's `error`). */
-export function stopFailureNotice(error: unknown): [NoticeKind, string] {
+export function stopFailureNotice(error: unknown, w: Words): [NoticeKind, string] {
   switch (error) {
     case 'rate_limit':
     case 'billing_error':
-      return ['limit', 'Claude の利用上限に達しました。時間をおいてもう一度話しかけてください。'];
+      return ['limit', w.notice.claudeLimit];
     case 'authentication_failed':
     case 'oauth_org_not_allowed':
     case 'account_on_hold':
-      return ['sign-in', 'Claude のアカウントに入れませんでした。Jarvis の Claude Code にサインインし直してください。'];
+      return ['sign-in', w.notice.claudeSignIn];
     default:
-      return ['failed', 'Claude の側でエラーが起きました。もう一度話しかけてください。'];
+      return ['failed', w.notice.claudeError];
   }
 }
 

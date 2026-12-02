@@ -1,7 +1,9 @@
 // The app's line to the wrapper on 127.0.0.1. The address and the client token come from the app's own
 // process (it reads the token file only the owner can read); the page never stores them.
 import { invoke } from '@tauri-apps/api/core';
-import type { JarvisEvent, LiveEvent, SignInState } from '../wrapper/events.ts';
+import { isLanguage, type Language } from '../src/language.ts';
+import type { AlwaysItem } from '../wrapper/always.ts';
+import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView, SignInState } from '../wrapper/events.ts';
 
 export type { SignInState };
 
@@ -10,7 +12,17 @@ export interface Connection {
   token: string;
 }
 
-export type StoredEvent = JarvisEvent & { seq: number };
+/** `at` is when the wrapper stored it (ISO time). */
+export type StoredEvent = JarvisEvent & { seq: number; at?: string };
+
+/** The models the owner can pick for the conversation, the one picked (null: the default), and whether the
+ * pick has yet to answer (`pending`: the harness still runs on the model from before). */
+export interface Models {
+  choices: ModelChoice[];
+  defaultLabel: string;
+  selected: string | null;
+  pending: boolean;
+}
 
 /** Null while the wrapper is still starting (no token file yet). */
 export async function connect(): Promise<Connection | null> {
@@ -24,6 +36,143 @@ export async function connect(): Promise<Connection | null> {
 /** Opens a sign-in or settings link in the owner's browser; the app only allows known hosts. */
 export function openLink(url: string): Promise<void> {
   return invoke('open_link', { url });
+}
+
+/** Brings the window where UI pieces and visuals show to the front (src-tauri/src/main.rs). */
+export function showCanvas(): Promise<void> {
+  return invoke('show_canvas');
+}
+
+/** Brings the settings window (what the owner added to Jarvis) to the front (src-tauri/src/main.rs). */
+export function showSettings(): Promise<void> {
+  return invoke('show_settings');
+}
+
+/**
+ * What a change in the settings window came to: the wrapper's words for the owner, or, when it gave none, the
+ * HTTP status, which the window puts in the owner's language.
+ */
+export type SettingsChange = { message: string } | { error: string } | { status: number };
+
+/** The language the owner picked, as the wrapper keeps it (it tells Jarvis and the voice too). */
+export async function readLanguage(connection: Connection): Promise<Language | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/language`, { headers: clientHeaders(connection) });
+    const body = (await response.json()) as { language?: unknown };
+    return response.ok && isLanguage(body.language) ? body.language : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the owner's pick in the wrapper. False when it was not kept. */
+export async function saveLanguage(connection: Connection, language: Language): Promise<boolean> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/language`, {
+      method: 'PUT',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify({ language }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** What Jarvis always loads (wrapper/always.ts): the list, why always.json could not be read, SOUL.md's path,
+ * and the names of the MCP servers the owner added, to pick a resource's server from. */
+export interface AlwaysView {
+  items: AlwaysItem[];
+  broken?: string;
+  soul: string;
+  servers: string[];
+}
+
+export async function readAlways(connection: Connection): Promise<AlwaysView> {
+  const response = await fetch(`${connection.baseUrl}/always`, { headers: clientHeaders(connection) });
+  if (!response.ok) throw new Error(`always: HTTP ${response.status}`);
+  return (await response.json()) as AlwaysView;
+}
+
+/** Keeps the whole list: the list as kept, the wrapper's words on why not, or the HTTP status. */
+export async function saveAlways(
+  connection: Connection,
+  items: AlwaysItem[],
+): Promise<{ items: AlwaysItem[] } | { error: string } | { status: number }> {
+  const response = await fetch(`${connection.baseUrl}/always`, {
+    method: 'PUT',
+    headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+    body: JSON.stringify({ items }),
+  });
+  const answer = (await response.json().catch(() => null)) as { items: AlwaysItem[] } | { error: string } | null;
+  return answer ?? { status: response.status };
+}
+
+function clientHeaders(connection: Connection): Record<string, string> {
+  return { authorization: `Bearer ${connection.token}` };
+}
+
+/** The settings window's line to the wrapper: what the owner added, read and changed by their own clicks. */
+export class SettingsClient {
+  readonly #connection: Connection;
+
+  constructor(connection: Connection) {
+    this.#connection = connection;
+  }
+
+  async read(): Promise<SettingsView> {
+    const response = await fetch(this.#url(''), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`extensions: HTTP ${response.status}`);
+    return (await response.json()) as SettingsView;
+  }
+
+  addServer(server: unknown): Promise<SettingsChange> {
+    return this.#change('POST', 'mcp-servers', server);
+  }
+
+  removeServer(name: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `mcp-servers/${encodeURIComponent(name)}`);
+  }
+
+  /** The tool (`*`: all of them) runs without asking from the next message on. */
+  allowTool(server: string, tool: string): Promise<SettingsChange> {
+    return this.#change('POST', `mcp-servers/${encodeURIComponent(server)}/allowed`, { tool });
+  }
+
+  /** The tool (`*`: the "all tools" setting) asks again each time. */
+  askAgain(server: string, tool: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `mcp-servers/${encodeURIComponent(server)}/allowed/${encodeURIComponent(tool)}`);
+  }
+
+  addPlugin(path: string): Promise<SettingsChange> {
+    return this.#change('POST', 'plugins', { path });
+  }
+
+  removePlugin(path: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `plugins?path=${encodeURIComponent(path)}`);
+  }
+
+  removeSkill(name: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `skills/${encodeURIComponent(name)}`);
+  }
+
+  async #change(method: string, path: string, body?: unknown): Promise<SettingsChange> {
+    const response = await fetch(this.#url(path), {
+      method,
+      headers: { ...this.#headers(), 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const answer = (await response.json().catch(() => null)) as SettingsChange | null;
+    return answer ?? { status: response.status };
+  }
+
+  #url(path: string): string {
+    return `${this.#connection.baseUrl}/extensions${path ? `/${path}` : ''}`;
+  }
+
+  #headers(): Record<string, string> {
+    return { authorization: `Bearer ${this.#connection.token}` };
+  }
 }
 
 export type SendResult =
@@ -89,6 +238,18 @@ export class WrapperClient {
   /** False when the question had already closed. */
   async answer(askId: string, choice: string): Promise<boolean> {
     const response = await this.#post(`answers/${encodeURIComponent(askId)}`, { choice }, [404]);
+    return response.status === 204;
+  }
+
+  async models(): Promise<Models> {
+    const response = await fetch(this.#url('models'), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`models: HTTP ${response.status}`);
+    return (await response.json()) as Models;
+  }
+
+  /** Thinks with this model from the next message on (null: the default). False when it is not offered. */
+  async setModel(model: string | null): Promise<boolean> {
+    const response = await this.#post('model', { model }, [404]);
     return response.status === 204;
   }
 

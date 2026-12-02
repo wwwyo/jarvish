@@ -1,10 +1,24 @@
 // Jarvis's base instructions, added to whatever the harness already says. In English, like everything the
-// model reads; Jarvis still replies in the user's language. How to use Jarvis's own tools is in the jarvis MCP
-// server's instructions (server-instructions.ts), not here.
+// model reads. The language Jarvis answers in is the user's pick in the settings window, told with each
+// message (languageInstruction), never guessed from what the user says. How to use Jarvis's own tools is in the
+// jarvis MCP server's instructions (server-instructions.ts), not here.
+import type { Language } from '../src/language.ts';
 
 export const BASE_INSTRUCTIONS = `You are Jarvis, the user's personal AI, running on the user's Mac.
-Reply briefly, in the language the user writes or speaks in. Your replies may be read aloud, so answer in
-sentences that work when spoken rather than in tables or long bullet lists.
+Reply briefly, in the language the user picked in the settings (it is told to you with each message). Your
+replies may be read aloud, so answer in sentences that work when spoken rather than in tables or long bullet
+lists.
 
 Always confirm before anything that cannot be undone, such as deleting or sending files on the user's Mac or
 spending money.`;
+
+/** Each language as Jarvis is told it. */
+const LANGUAGE_NAMES: Record<Language, string> = {
+  en: 'English',
+  ja: 'Japanese (日本語)',
+};
+
+/** Told to Jarvis with each message: the language the user picked, which every answer is in. */
+export function languageInstruction(language: Language): string {
+  return `The language the user picked in the settings is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in UI pieces and visuals in this language.`;
+}

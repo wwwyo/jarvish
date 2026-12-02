@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ALLOW, DENY, PERMISSION_OPTIONS, pickOption, retryMessage, spokenQuestion } from '../../wrapper/answers.ts';
+import { ALLOW, DENY, permissionOptions, pickOption, retryMessage, spokenQuestion } from '../../wrapper/answers.ts';
 import type { AskRequest } from '../../wrapper/events.ts';
+import { en, ja } from '../../wrapper/words/index.ts';
 
 const PERMISSION: AskRequest = {
   kind: 'permission',
   question: 'ファイルを消します。いいですか？',
-  options: PERMISSION_OPTIONS,
+  options: permissionOptions(ja),
 };
 const CITIES: AskRequest = {
   kind: 'question',
@@ -60,9 +61,27 @@ describe('reading words as an answer', () => {
   });
 
   it('says how to answer when asking and asking again', () => {
-    expect(spokenQuestion(PERMISSION)).toBe('ファイルを消します。いいですか？「許可」か「やめて」で答えてください。');
-    expect(retryMessage(CITIES)).toBe(
+    expect(spokenQuestion(PERMISSION, ja)).toBe(
+      'ファイルを消します。いいですか？「許可」か「やめて」で答えてください。',
+    );
+    expect(retryMessage(CITIES, ja)).toBe(
       '聞き取れませんでした。1番「東京」、2番「大阪」、3番「東京と大阪」のどれかを言ってください。',
     );
+  });
+
+  it('says it in English when the owner picked English', () => {
+    const english = { ...PERMISSION, question: en.ask('Delete a file') };
+    expect(spokenQuestion(english, en)).toBe('Delete a file. Is that OK? Answer "allow" or "stop".');
+    expect(retryMessage(CITIES, en)).toBe('I didn\'t catch that. Say one of: 1, "東京"; 2, "大阪"; 3, "東京と大阪".');
+    expect(permissionOptions(en).map((option) => option.label)).toEqual(['Allow', "Don't allow"]);
+  });
+
+  it('hears an answer said in English', () => {
+    expect(pickOption(PERMISSION, 'Yes, go ahead')).toBe(ALLOW);
+    expect(pickOption(PERMISSION, 'Allow')).toBe(ALLOW);
+    expect(pickOption(PERMISSION, "Don't allow")).toBe(DENY);
+    expect(pickOption(PERMISSION, 'No, wait')).toBe(DENY);
+    expect(pickOption(PERMISSION, 'Yes, no')).toBeNull();
+    expect(pickOption(CITIES, 'the second one')).toBe('osaka');
   });
 });
