@@ -16,6 +16,7 @@ import type { ExtensionsStore } from './extensions.ts';
 import { type LanguageStore, languageRoutes } from './language.ts';
 import { handleMcp } from './mcp.ts';
 import { settingsRoutes } from './settings.ts';
+import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { VisualBridge } from './visuals.ts';
 import type { VocabularyStore } from './vocabulary.ts';
 import { wordsFor } from './words/index.ts';
@@ -44,6 +45,8 @@ export interface AppOptions {
   signIn?: Pick<ClaudeSignIn, 'status' | 'start' | 'code'>;
   /** SOUL.md and the list of what Jarvis always loads, read and changed by the settings window. */
   always?: Always;
+  /** The first-run steps and the settings window's Agent section (setup.ts). */
+  setup?: SetupRouteOptions;
 }
 
 const messageBody = z.object({
@@ -154,6 +157,26 @@ export function createApp(options: AppOptions): Hono {
     });
   }
   app.route('/extensions', settingsRoutes(options.extensions, options.language));
+
+  // The owner's setup: the first-run steps and the settings window's Agent section, with the install token.
+  for (const path of ['/setup', '/setup/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'PUT', 'POST', 'DELETE'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      if (!options.setup) return c.text('not here', 404);
+      await next();
+    });
+  }
+  if (options.setup) app.route('/setup', setupRoutes(options.setup));
 
   // The language Jarvis answers in: picked in the settings window, read by the app's windows and the voice.
   app.use(

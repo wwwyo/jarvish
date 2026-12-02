@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, DENY, permissionOptions } from '../../wrapper/answers.ts';
-import { ClaudeCodeHarness, HOOK_SCRIPT, skillsFolder } from '../../wrapper/claude-code/harness.ts';
+import { ClaudeCodeHarness, type ClaudeSetup, HOOK_SCRIPT, skillsFolder } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
 import {
   blockedMessage,
@@ -14,6 +14,7 @@ import {
 import { codeModeOptIn, stripAnsi, trustPrompt } from '../../wrapper/claude-code/screen.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
+import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -67,6 +68,7 @@ function start(
     extensions?: Extensions;
     models?: ModelChoice[];
     always?: AlwaysContext;
+    setup?: ClaudeSetup;
   } = {},
 ) {
   const ptys: FakePty[] = [];
@@ -91,6 +93,7 @@ function start(
     readyTimeoutMs: options.readyTimeoutMs ?? 2_000,
     acceptTimeoutMs: 500,
     codeMode: options.codeMode,
+    ...(options.setup ? { setup: options.setup } : {}),
     ...(options.models ? { models: options.models } : {}),
     always: options.always,
     ...(options.extensions
@@ -708,6 +711,104 @@ describe('what Jarvis always loads', () => {
     expect(pty.killed).toBe(true);
     expect(again.args).toContain('--resume');
     expect(again.args[again.args.indexOf('--append-system-prompt') + 1]).toContain('静かに話す');
+  });
+});
+
+describe('the setup the owner chose', () => {
+  function chosen(
+    change: Partial<{ auth: 'subscription' | 'api-key'; codeMode: 'on' | 'off' | 'ask'; trusted: boolean }>,
+  ) {
+    const now = {
+      auth: 'subscription' as 'subscription' | 'api-key',
+      codeMode: 'off' as 'on' | 'off' | 'ask',
+      trusted: false,
+      ...change,
+    };
+    return {
+      now,
+      setup: { auth: () => now.auth, codeMode: () => now.codeMode, folderTrusted: () => now.trusted } as ClaudeSetup,
+    };
+  }
+
+  async function turn(s: ReturnType<typeof start>, index: number, key: string) {
+    const sending = send(s, 'hi', key);
+    const pty = await waitFor(() => s.ptys[index]);
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end').length > index);
+    return pty;
+  }
+
+  function settingsOf(pty: FakePty) {
+    return JSON.parse(readFileSync(pty.args[pty.args.indexOf('--settings') + 1] as string, 'utf8'));
+  }
+
+  it('signs in with the owner’s own login unless they picked the API key', async () => {
+    const s = start({ setup: chosen({}).setup });
+    const pty = await turn(s, 0, 'k1');
+    expect(settingsOf(pty).apiKeyHelper).toBeUndefined();
+    expect(pty.options.env.ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
+  it('reads the API key from the Keychain through apiKeyHelper, never from its environment or files', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'not-a-real-key');
+    const s = start({ setup: chosen({ auth: 'api-key' }).setup });
+    const pty = await turn(s, 0, 'k1');
+    const settings = settingsOf(pty);
+    expect(settings.apiKeyHelper).toBe(API_KEY_HELPER);
+    expect(settings.apiKeyHelper).toMatch(/^\/usr\/bin\/security find-generic-password -s \S+ -a \S+ -w$/);
+    expect(pty.options.env.ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
+  it('starts Claude Code again on the same session when the owner changes the way in', async () => {
+    const { now, setup: picked } = chosen({});
+    const s = start({ setup: picked });
+    const first = await turn(s, 0, 'k1');
+    now.auth = 'api-key';
+    const second = await turn(s, 1, 'k2');
+    expect(first.killed).toBe(true);
+    expect(settingsOf(second).apiKeyHelper).toBe(API_KEY_HELPER);
+    expect(second.args).toContain('--resume');
+  });
+
+  it('answers Code Mode’s question yes without asking when the owner turned it on', async () => {
+    const s = start({ codeMode: true, readyTimeoutMs: 100, setup: chosen({ codeMode: 'on' }).setup });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    expect(pty.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('1');
+    const write = pty.write.bind(pty);
+    pty.write = (data) => {
+      write(data);
+      if (data === '1') behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    };
+    pty.print('Code Mode\r\n❯ 1. Yes, turn on Code Mode\r\n  2. No, not now\r\n');
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(pty.written[0]).toBe('1');
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
+  });
+
+  it('keeps Code Mode off when the owner switched it off', async () => {
+    const s = start({ codeMode: true, setup: chosen({ codeMode: 'off' }).setup });
+    const pty = await turn(s, 0, 'k1');
+    expect(pty.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
+  });
+
+  it('answers the work folder’s trust question yes when the owner already trusted it', async () => {
+    const s = start({ readyTimeoutMs: 100, setup: chosen({ trusted: true }).setup });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    const write = pty.write.bind(pty);
+    pty.write = (data) => {
+      write(data);
+      if (data === '\u001b[B\r')
+        behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    };
+    pty.print('Quick safety check\r\n❯ No, exit\r\n  Yes, I trust this folder\r\n');
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(pty.written[0]).toBe('\u001b[B\r');
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
   });
 });
 

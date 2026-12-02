@@ -16,6 +16,9 @@ import { Conversations } from './conversations.ts';
 import type { Harness } from './harness.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
+import { Keychain } from './keychain.ts';
+import { Setup } from './setup.ts';
+import { Share } from './share.ts';
 import { Store } from './store.ts';
 
 const config = readConfig();
@@ -26,6 +29,10 @@ const base = `http://127.0.0.1:${config.port}`;
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'));
 // SOUL.md (made in the data folder on the first start) and the list of what Jarvis always loads.
 const always = new Always({ dataDir: config.dataDir, servers: () => store.extensions().mcpServers });
+// What the owner chose in the first-run steps and the settings window: how Claude Code signs in, Code Mode, the
+// work folder. The API key, when they keep one, is only in the macOS Keychain.
+const keychain = new Keychain();
+const setup = new Setup(store, { codeModeDefault: config.claudeCodeMode, keyKept: () => keychain.presence() });
 const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({
@@ -41,6 +48,7 @@ const claudeCode =
         askTimeoutMs: config.askTimeoutMs,
         permissionMode: config.claudePermissionMode,
         codeMode: config.claudeCodeMode,
+        setup,
         extensions: store,
       })
     : null;
@@ -157,6 +165,24 @@ const app = createApp({
   hooks: claudeCode?.handleHook,
   control,
   always,
+  setup: {
+    setup,
+    keychain,
+    harness: harness.name,
+    workDir: config.workDir,
+    share: new Share({ claudeBin: config.claudeBin }),
+    servers: () => store.extensions().mcpServers,
+    mac: {
+      // Read and guided to only: the owner switches Jarvis on in System Settings themselves.
+      accessibility: async () => {
+        const checked = await control.desktop(['permissions']);
+        if (!checked.ok) return 'unknown';
+        const entry = (checked.data as Record<string, { state?: unknown }> | null)?.accessibility;
+        return entry?.state === 'granted' ? 'granted' : entry?.state ? 'missing' : 'unknown';
+      },
+      guide: async () => (await control.desktop(['permissions', '--guide'])).ok,
+    },
+  },
 });
 
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, () => {

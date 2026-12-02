@@ -9,6 +9,7 @@ import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
 import type { AnswerReader } from '../../wrapper/jev.ts';
+import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
 
 export const PORT = 8790;
@@ -62,6 +63,8 @@ export function setup(
     signIn?: AppOptions['signIn'];
     /** Makes what Jarvis always loads, in the test's data folder. */
     always?: (dir: string, store: Store) => Always;
+    /** The setup's routes (setup.ts), made with the test's store and data folder. */
+    setup?: (dir: string, store: Store) => SetupRouteOptions;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -88,6 +91,7 @@ export function setup(
     hooks: options.hooks,
     control: options.control,
     signIn: options.signIn,
+    ...(options.setup ? { setup: options.setup(dir, store) } : {}),
   });
   return {
     app,

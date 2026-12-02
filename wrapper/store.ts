@@ -136,6 +136,18 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       .run(language);
   }
 
+  /** A setting the owner chose in the setup or the settings window (setup.ts), or null when never chosen. */
+  setting(key: string): string | null {
+    const row = this.#db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    return row?.value ?? null;
+  }
+
+  setSetting(key: string, value: string): void {
+    this.#db
+      .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(key, value);
+  }
+
   /** The model the owner picked for this conversation with this harness, or null for the harness's default. */
   modelFor(id: string, harness: string): string | null {
     const row = this.#db
