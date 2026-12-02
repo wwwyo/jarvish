@@ -5,7 +5,7 @@ import type { CliResult } from './cli.ts';
 
 export function macOpen(url: string, app?: string): Promise<CliResult> {
   if (process.platform !== 'darwin') {
-    return Promise.resolve({ ok: false, code: 'PLATFORM_NOT_SUPPORTED', message: 'URL は macOS でだけ開けます。' });
+    return Promise.resolve({ ok: false, code: 'PLATFORM_NOT_SUPPORTED', message: 'URLs can only be opened on macOS.' });
   }
   return new Promise((resolve) => {
     execFile('/usr/bin/open', app ? ['-a', app, '--', url] : ['--', url], { timeout: 30_000 }, (error, _out, stderr) =>

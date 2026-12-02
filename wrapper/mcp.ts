@@ -13,6 +13,7 @@ import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
+import { serverInstructions } from './server-instructions.ts';
 import { registerVisualTools } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
@@ -53,14 +54,14 @@ function buildServer(
   { conversations, visuals, vocabulary, extensions, skillsFolder, control }: McpDeps,
   conversationId: string,
 ): McpServer {
-  const server = new McpServer({ name: 'jarvis', version: '0.2.0' });
+  const server = new McpServer({ name: 'jarvis', version: '0.2.0' }, { instructions: serverInstructions(control) });
 
   server.registerTool(
     SHOW_UI_TOOL,
     {
-      title: '返事に UI の部品を添える',
+      title: 'Add UI pieces to the reply',
       description:
-        '返事に UI の部品を添える。choices は押すとその文字が持ち主の返事として届くボタン、meter は範囲のある量、list は項目の列。画面が部品を描くので、出した部品の中身を文章で繰り返さない。声だけで話しているときは画面に出るだけなので、大事なことは文章でも言う。',
+        "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. The screen draws the pieces, so don't repeat their contents in your text. When the user is talking by voice only, the pieces only appear on screen, so say what matters in words too.",
       inputSchema: showUiShape,
     },
     async (input) => {

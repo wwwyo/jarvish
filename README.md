@@ -17,7 +17,7 @@ What it does today:
 
 Not yet: memory, connections to outside MCP servers.
 
-> The app and Jarvis's built-in instructions are written in Japanese, the owner's language. Jarvis answers in whatever language you write in.
+> What the app shows is in Japanese for now. Jarvis's built-in instructions and everything else the model reads are in English, and Jarvis answers in whatever language you write in.
 
 ```bash
 mise install

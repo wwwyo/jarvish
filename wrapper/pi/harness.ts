@@ -16,7 +16,7 @@ import {
   serverInstructions,
   skillsInstructions,
 } from './added.ts';
-import { connectMcpTools, type McpTools } from './tools.ts';
+import { connectMcpTools, JARVIS_TOOL_PREFIX, type McpTools } from './tools.ts';
 
 const NO_EXTENSIONS: Extensions = { mcpServers: [], plugins: [], skills: [] };
 
@@ -214,6 +214,7 @@ class PiSession implements HarnessSession {
         systemPrompt:
           options.instructions +
           always +
+          jarvisInstructions(this.#tools.instructions) +
           serverInstructions(this.#added.instructions) +
           skillsInstructions(extensions.skills),
         model: options.model,
@@ -244,22 +245,22 @@ class PiSession implements HarnessSession {
     return agent;
   }
 
-  /** Asks the owner to pick one option on the card and by voice. */
+  /** Asks the user to pick one option on the card and by voice. */
   #askOwnerTool(): AgentTool {
     return {
       name: ASK_OWNER_TOOL,
-      label: '持ち主に聞く',
-      description: `持ち主に選択肢から 1 つ選んでもらう。画面に出て、声でも読み上げられる。選択肢は 2〜${MAX_OPTIONS} 個の短い言葉。選ばれた選択肢の言葉が返る。答えがなければ「答えがありませんでした」が返る。`,
+      label: 'Ask the user',
+      description: `Asks the user to pick one of the options. It shows on the screen and is read aloud. Give 2 to ${MAX_OPTIONS} short options. Returns the words of the option picked, or "No answer" when there is none.`,
       parameters: {
         type: 'object',
         properties: {
-          question: { type: 'string', description: '聞くこと（1 文）' },
+          question: { type: 'string', description: 'What to ask (one sentence)' },
           options: {
             type: 'array',
             items: { type: 'string' },
             minItems: 2,
             maxItems: MAX_OPTIONS,
-            description: '選択肢の言葉',
+            description: "The options' words",
           },
         },
         required: ['question', 'options'],
@@ -275,7 +276,7 @@ class PiSession implements HarnessSession {
           options: labels.map((label, index) => ({ id: String(index + 1), label })),
         });
         const picked = choice === null ? undefined : labels[Number(choice) - 1];
-        return { content: [{ type: 'text', text: picked ?? '答えがありませんでした' }], details: undefined };
+        return { content: [{ type: 'text', text: picked ?? 'No answer' }], details: undefined };
       },
     };
   }
@@ -367,4 +368,10 @@ async function within(promise: Promise<unknown>, ms: number): Promise<boolean> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The jarvis server's own instructions, naming its tools as Pi sees them. */
+function jarvisInstructions(text: string): string {
+  if (!text) return '';
+  return `\n\nHow to use Jarvis's own tools (named ${JARVIS_TOOL_PREFIX}<tool> here):\n${text}`;
 }

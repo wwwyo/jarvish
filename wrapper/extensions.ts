@@ -70,9 +70,33 @@ export function runsWithoutAsking(entry: McpServerEntry, tool: string): boolean 
   return (entry.allowed ?? []).some((allowed) => allowed === ALL_TOOLS || allowed === tool);
 }
 
+/** The words of a server's detail: the card's are in the app's language, the list's are for the model. */
+interface DetailWords {
+  headers: string;
+  variables: string;
+  allowed: string;
+  all: string;
+  /** The brackets around a server's type. */
+  type: [string, string];
+}
+const CARD_WORDS: DetailWords = {
+  headers: 'ヘッダー',
+  variables: '渡す環境変数',
+  allowed: '確認なしで使う道具',
+  all: 'すべての道具',
+  type: ['（', '）'],
+};
+const MODEL_WORDS: DetailWords = {
+  headers: 'headers',
+  variables: 'environment variables passed',
+  allowed: 'tools that run without asking',
+  all: 'every tool',
+  type: [' (', ')'],
+};
+
 /** The allowed tools in words, for the card and the list. */
-function allowedText(allowed: readonly string[]): string {
-  return allowed.includes(ALL_TOOLS) ? 'すべての道具' : allowed.join(', ');
+function allowedText(allowed: readonly string[], words = CARD_WORDS): string {
+  return allowed.includes(ALL_TOOLS) ? words.all : allowed.join(', ');
 }
 const MAX_SKILL_BODY = 20_000;
 /** A header with one of these names carries a key, so its value must name a variable instead. */
@@ -166,13 +190,14 @@ const skillInput = v.object({
 export function checkMcpServer(input: unknown): McpServerEntry | string {
   const parsed = v.safeParse(serverInput, input);
   if (!parsed.success) {
-    return 'name は英数字と - _ で 40 文字まで、type は http・sse・stdio のどれか、url は URL で渡してください。';
+    return 'Pass name as letters, digits, - and _ (up to 40 characters), type as http, sse or stdio, and url as a URL.';
   }
   const entry = parsed.output;
-  if (entry.name === RESERVED_SERVER) return `「${RESERVED_SERVER}」は Jarvis 自身のサーバーの名前なので使えません。`;
+  if (entry.name === RESERVED_SERVER)
+    return `"${RESERVED_SERVER}" is the name of Jarvis's own server and cannot be used.`;
   if (entry.type === 'stdio') {
-    if (!entry.command) return 'stdio のサーバーには command（起動するコマンド）が要ります。';
-    if (entry.url || entry.headers) return 'stdio のサーバーには url と headers は要りません。';
+    if (!entry.command) return 'A stdio server needs command (the command that starts it).';
+    if (entry.url || entry.headers) return 'A stdio server takes no url or headers.';
     return checkedVariables({
       name: entry.name,
       type: 'stdio',
@@ -181,16 +206,16 @@ export function checkMcpServer(input: unknown): McpServerEntry | string {
       env: entry.env ?? [],
     });
   }
-  if (!entry.url) return `${entry.type} のサーバーには url が要ります。`;
-  if (!/^https?:\/\//.test(entry.url)) return 'url は http か https で。';
+  if (!entry.url) return `A ${entry.type} server needs url.`;
+  if (!/^https?:\/\//.test(entry.url)) return 'url must be http or https.';
   const url = new URL(entry.url);
   if (url.username || url.password) {
-    return `url にユーザー名やパスワードは書かず、headers に \${環境変数名} の形で書いてください（例: Authorization: Bearer \${SERVICE_TOKEN}）。`;
+    return `Don't write a user name or password in url; write them in headers as \${VARIABLE_NAME} (e.g. Authorization: Bearer \${SERVICE_TOKEN}).`;
   }
-  if (entry.command || entry.args || entry.env) return `${entry.type} のサーバーには command・args・env は要りません。`;
+  if (entry.command || entry.args || entry.env) return `A ${entry.type} server takes no command, args or env.`;
   for (const [header, value] of Object.entries(entry.headers ?? {})) {
     if (SECRET_HEADER.test(header) && !onlyVariables(value)) {
-      return `ヘッダー ${header} の鍵はそのまま書かず、\${環境変数名} の形で書いてください（例: Bearer \${NOTION_TOKEN}）。`;
+      return `Don't write the key in header ${header} as it is; write it as \${VARIABLE_NAME} (e.g. Bearer \${NOTION_TOKEN}).`;
     }
   }
   return checkedVariables({ name: entry.name, type: entry.type, url: entry.url, headers: entry.headers ?? {} });
@@ -200,10 +225,10 @@ export function checkMcpServer(input: unknown): McpServerEntry | string {
 function checkedVariables(entry: McpServerEntry): McpServerEntry | string {
   const written = keyWrittenOut(entry);
   if (written) {
-    return `${written} の鍵はそのまま書かず、\${環境変数名} の形で書いてください（例: \${SERVICE_API_KEY}）。`;
+    return `Don't write the key in ${written} as it is; write it as \${VARIABLE_NAME} (e.g. \${SERVICE_API_KEY}).`;
   }
   const refused = variablesOf(entry).filter((variable) => !passesToServer(variable));
-  if (refused.length > 0) return `${refused.join('、')} は Jarvis 自身の変数なので、サーバーには渡せません。`;
+  if (refused.length > 0) return `Jarvis's own variables cannot be passed to a server: ${refused.join(', ')}.`;
   return entry;
 }
 
@@ -215,17 +240,17 @@ export function variablesOf(entry: McpServerEntry): string[] {
   return [...names];
 }
 
-/** What the card shows of a server: what will really be reached or run. Never spoken. */
-export function serverDetail(entry: McpServerEntry): string {
+/** What the card (or the list) shows of a server: what will really be reached or run. Never spoken. */
+export function serverDetail(entry: McpServerEntry, words = CARD_WORDS): string {
   const lines =
     entry.type === 'stdio'
-      ? [`${entry.name}（stdio）: ${[entry.command, ...(entry.args ?? [])].join(' ')}`]
-      : [`${entry.name}（${entry.type}）: ${entry.url}`];
+      ? [`${entry.name}${words.type[0]}stdio${words.type[1]}: ${[entry.command, ...(entry.args ?? [])].join(' ')}`]
+      : [`${entry.name}${words.type[0]}${entry.type}${words.type[1]}: ${entry.url}`];
   const headers = Object.keys(entry.headers ?? {});
-  if (headers.length > 0) lines.push(`ヘッダー: ${headers.join(', ')}`);
+  if (headers.length > 0) lines.push(`${words.headers}: ${headers.join(', ')}`);
   const variables = variablesOf(entry);
-  if (variables.length > 0) lines.push(`渡す環境変数: ${variables.join(', ')}`);
-  if (entry.allowed && entry.allowed.length > 0) lines.push(`確認なしで使う道具: ${allowedText(entry.allowed)}`);
+  if (variables.length > 0) lines.push(`${words.variables}: ${variables.join(', ')}`);
+  if (entry.allowed && entry.allowed.length > 0) lines.push(`${words.allowed}: ${allowedText(entry.allowed, words)}`);
   return lines.join('\n');
 }
 
@@ -290,7 +315,7 @@ const CONFIRM = [
   { id: ALLOW, label: '許可' },
   { id: 'deny', label: '許可しない' },
 ];
-const APPLIED = '次に話しかけたときから使えます（Jarvis が起動し直し、会話はそのまま続きます）。';
+const APPLIED = 'It takes effect from the next message (Jarvis restarts, and the conversation carries on).';
 
 export function registerExtensionTools(server: McpServer, { store, ask, skillsFolder }: ExtensionToolsDeps): void {
   const confirm = async (question: string, detail: string) =>
@@ -299,21 +324,21 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
   server.registerTool(
     'extensions_list',
     {
-      title: '足した MCP サーバー・プラグイン・スキルを見る',
-      description: '持ち主が Jarvis に足した MCP サーバー、Claude Code のプラグイン、スキルを一覧する。',
+      title: 'List the added MCP servers, plugins and skills',
+      description: 'Lists the MCP servers, Claude Code plugins and skills the user added to Jarvis.',
       inputSchema: {},
     },
     async () => {
       const { mcpServers, plugins, skills } = store.extensions();
       const lines = [
-        'MCP サーバー:',
+        'MCP servers:',
         ...(mcpServers.length > 0
-          ? mcpServers.map((entry) => `- ${serverDetail(entry).replace(/\n/g, ' / ')}`)
-          : ['- なし']),
-        'プラグイン:',
-        ...(plugins.length > 0 ? plugins.map((path) => `- ${path}`) : ['- なし']),
-        'スキル:',
-        ...(skills.length > 0 ? skills.map((skill) => `- ${skill.name}: ${skill.description}`) : ['- なし']),
+          ? mcpServers.map((entry) => `- ${serverDetail(entry, MODEL_WORDS).replace(/\n/g, ' / ')}`)
+          : ['- none']),
+        'Plugins:',
+        ...(plugins.length > 0 ? plugins.map((path) => `- ${path}`) : ['- none']),
+        'Skills:',
+        ...(skills.length > 0 ? skills.map((skill) => `- ${skill.name}: ${skill.description}`) : ['- none']),
       ];
       return text(lines.join('\n'));
     },
@@ -322,17 +347,17 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
   server.registerTool(
     'mcp_server_set',
     {
-      title: 'MCP サーバーを足す・直す',
-      description: `持ち主に頼まれたときだけ、Jarvis が使う MCP サーバーを足すか、同じ名前のものを直す（渡さない項目は消える）。保存の前に持ち主へ画面で確認する。http・sse は url（と headers）、stdio は command・args・env。鍵や token の値は headers・url のクエリ・args のどこにも書かず、\${環境変数名} で書く（例: headers {"Authorization": "Bearer \${NOTION_TOKEN}"}、args ["--api-key", "\${SERVICE_API_KEY}"]）。JARVIS_ で始まる変数と Claude のサインインの変数は渡せない。stdio の env は渡す環境変数の名前の列。名前「${RESERVED_SERVER}」は使えない。${MAX_SERVERS} 個まで。${APPLIED}`,
+      title: 'Add or change an MCP server',
+      description: `Only when the user asks, adds an MCP server for Jarvis to use, or changes the one with the same name (fields not passed are dropped). Confirms with the user on screen before saving. http and sse take url (and headers); stdio takes command, args and env. Never write a key or token value in headers, the url's query or args; write \${VARIABLE_NAME} instead (e.g. headers {"Authorization": "Bearer \${NOTION_TOKEN}"}, args ["--api-key", "\${SERVICE_API_KEY}"]). Variables starting with JARVIS_ and Claude's sign-in variables cannot be passed. For stdio, env is the list of the names of environment variables to pass. The name "${RESERVED_SERVER}" cannot be used. Up to ${MAX_SERVERS} servers. ${APPLIED}`,
       inputSchema: {
-        name: z.string().describe('サーバーの名前（英数字と - _）'),
+        name: z.string().describe("The server's name (letters, digits, - and _)"),
         type: z.enum(['http', 'sse', 'stdio']),
         url: z.string().optional(),
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the ${NAME} form is meant literally
-        headers: z.record(z.string(), z.string()).optional().describe('鍵は ${環境変数名} で書く'),
+        headers: z.record(z.string(), z.string()).optional().describe('Write keys as ${VARIABLE_NAME}'),
         command: z.string().optional(),
         args: z.array(z.string()).optional(),
-        env: z.array(z.string()).optional().describe('サーバーに渡す環境変数の名前'),
+        env: z.array(z.string()).optional().describe('The names of environment variables to pass to the server'),
       },
     },
     async (input) => {
@@ -341,7 +366,7 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       const before = store.extensions().mcpServers.find((server) => server.name === entry.name);
       const known = before !== undefined;
       if (!known && store.extensions().mcpServers.length >= MAX_SERVERS) {
-        return failed(`MCP サーバーは ${MAX_SERVERS} 個までです。`);
+        return failed(`Up to ${MAX_SERVERS} MCP servers can be added.`);
       }
       const verb = known ? '直します' : 'つなぎます';
       // A changed server is a new thing to trust, so the tools that ran without a question ask again.
@@ -349,100 +374,105 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
         ? `\n確認なしで使っていた道具（${allowedText(before.allowed)}）は、また毎回確認するようになります。`
         : '';
       if (!(await confirm(`MCP サーバー「${entry.name}」を${verb}。いいですか？`, serverDetail(entry) + dropped))) {
-        return failed('持ち主が許可しなかったので、保存していません。');
+        return failed('The user did not allow it, so nothing was saved.');
       }
       // Another server may have been added while the card waited.
       const now = store.extensions().mcpServers;
       if (!now.some((server) => server.name === entry.name) && now.length >= MAX_SERVERS) {
-        return failed(`MCP サーバーは ${MAX_SERVERS} 個までです。`);
+        return failed(`Up to ${MAX_SERVERS} MCP servers can be added.`);
       }
       store.setMcpServer(entry);
-      return text(`MCP サーバー「${entry.name}」を保存しました。${APPLIED}`);
+      return text(`Saved MCP server "${entry.name}". ${APPLIED}`);
     },
   );
 
   server.registerTool(
     'mcp_server_remove',
     {
-      title: 'MCP サーバーを外す',
-      description: `持ち主に頼まれたら、足した MCP サーバーを外す。${APPLIED}`,
+      title: 'Remove an MCP server',
+      description: `When the user asks, removes an added MCP server. ${APPLIED}`,
       inputSchema: { name: z.string() },
     },
     async (input) => {
       const parsed = v.safeParse(v.object({ name: serverName }), input);
-      if (!parsed.success) return failed('外すサーバーの名前を渡してください。');
+      if (!parsed.success) return failed('Pass the name of the server to remove.');
       return store.removeMcpServer(parsed.output.name)
-        ? text(`MCP サーバー「${parsed.output.name}」を外しました。${APPLIED}`)
-        : failed(`MCP サーバー「${parsed.output.name}」はありません。`);
+        ? text(`Removed MCP server "${parsed.output.name}". ${APPLIED}`)
+        : failed(`There is no MCP server "${parsed.output.name}".`);
     },
   );
 
   server.registerTool(
     'mcp_tool_allow',
     {
-      title: '足したサーバーの道具を確認なしにする',
-      description: `持ち主に頼まれたときだけ、足した MCP サーバーの道具を、毎回の確認なしで使えるようにする。保存の前に持ち主へ画面で確認する。tool は道具の名前（mcp__サーバー名__ の後ろの部分）、${ALL_TOOLS} はそのサーバーのすべての道具。サーバーを直すと、この設定は消える。${APPLIED}`,
+      title: "Let an added server's tools run without asking",
+      description: `Only when the user asks, lets tools of an added MCP server run without asking each time. Confirms with the user on screen before saving. tool is the tool's name (the part after mcp__<server>__), and ${ALL_TOOLS} means every tool of that server. Changing the server drops this setting. ${APPLIED}`,
       inputSchema: {
-        server: z.string().describe('足した MCP サーバーの名前'),
-        tool: z.string().describe(`道具の名前。${ALL_TOOLS} ならすべての道具`),
+        server: z.string().describe('The name of the added MCP server'),
+        tool: z.string().describe(`The tool's name; ${ALL_TOOLS} for every tool`),
       },
     },
     async (input) => {
       const parsed = v.safeParse(toolInput, input);
       if (!parsed.success)
-        return failed('server にサーバーの名前、tool に道具の名前（すべてなら *）を渡してください。');
+        return failed("Pass the server's name as server and the tool's name as tool (* for every tool).");
       const { server: name, tool } = parsed.output;
       const entry = store.extensions().mcpServers.find((server) => server.name === name);
-      if (!entry) return failed(`MCP サーバー「${name}」はありません。`);
-      if (runsWithoutAsking(entry, tool)) return text(`「${name}」の道具「${tool}」は、もう確認なしで使えます。`);
+      if (!entry) return failed(`There is no MCP server "${name}".`);
+      if (runsWithoutAsking(entry, tool)) return text(`Tool "${tool}" of "${name}" already runs without asking.`);
       const allowed = tool === ALL_TOOLS ? [ALL_TOOLS] : [...(entry.allowed ?? []), tool];
       if (allowed.length > MAX_ALLOWED)
-        return failed(`確認なしにできる道具は 1 つのサーバーで ${MAX_ALLOWED} 個までです。`);
+        return failed(`Up to ${MAX_ALLOWED} tools of one server can run without asking.`);
       const what = tool === ALL_TOOLS ? 'すべての道具' : `道具「${tool}」`;
       const question = `MCP サーバー「${name}」の${what}を、今後は確認なしで使えるようにします。いいですか？`;
       if (!(await confirm(question, serverDetail({ ...entry, allowed })))) {
-        return failed('持ち主が許可しなかったので、毎回の確認はそのままです。');
+        return failed('The user did not allow it, so it still asks every time.');
       }
       // What the owner allowed was this server as shown; if it changed or went while the card waited, keep nothing.
       const now = store.extensions().mcpServers.find((server) => server.name === name);
       if (!now || !sameServer(now, entry)) {
-        return failed(`確認を待つ間に MCP サーバー「${name}」が変わったので、保存していません。`);
+        return failed(`MCP server "${name}" changed while waiting for the user, so nothing was saved.`);
       }
       const merged = tool === ALL_TOOLS ? [ALL_TOOLS] : [...new Set([...(now.allowed ?? []), tool])];
       store.setMcpServer({ ...now, allowed: merged });
-      return text(`「${name}」の${what}を、確認なしで使えるようにしました。${APPLIED}`);
+      return text(
+        `${tool === ALL_TOOLS ? 'Every tool' : `Tool "${tool}"`} of "${name}" now runs without asking. ${APPLIED}`,
+      );
     },
   );
 
   server.registerTool(
     'mcp_tool_ask',
     {
-      title: '足したサーバーの道具を毎回確認に戻す',
-      description: `持ち主に頼まれたら、確認なしにした道具を、また毎回確認するように戻す。tool を渡さなければ、そのサーバーのすべての道具を戻す。${APPLIED}`,
+      title: "Make an added server's tools ask every time again",
+      description: `When the user asks, makes tools that run without asking ask every time again. Without tool, does this for every tool of that server. ${APPLIED}`,
       inputSchema: {
-        server: z.string().describe('足した MCP サーバーの名前'),
-        tool: z.string().optional().describe(`道具の名前（${ALL_TOOLS} は「すべての道具」の設定）。渡さなければすべて`),
+        server: z.string().describe('The name of the added MCP server'),
+        tool: z
+          .string()
+          .optional()
+          .describe(`The tool's name (${ALL_TOOLS} is the "every tool" setting); leave it out for all`),
       },
     },
     async (input) => {
       const parsed = v.safeParse(v.object({ server: serverName, tool: v.optional(toolName) }), input);
-      if (!parsed.success) return failed('server にサーバーの名前を渡してください。');
+      if (!parsed.success) return failed("Pass the server's name as server.");
       const { server: name, tool } = parsed.output;
       const entry = store.extensions().mcpServers.find((server) => server.name === name);
-      if (!entry) return failed(`MCP サーバー「${name}」はありません。`);
+      if (!entry) return failed(`There is no MCP server "${name}".`);
       const allowed = entry.allowed ?? [];
       const kept = tool === undefined ? [] : allowed.filter((allowedTool) => allowedTool !== tool);
       if (kept.length === allowed.length) {
         return text(
           tool === undefined || !allowed.includes(ALL_TOOLS)
-            ? `「${name}」の${tool === undefined ? '道具' : `道具「${tool}」`}は、もう毎回確認します。`
-            : `「${name}」はすべての道具を確認なしにしています。戻すときは tool に ${ALL_TOOLS} を渡すか、tool を省いてください。`,
+            ? `${tool === undefined ? 'The tools' : `Tool "${tool}"`} of "${name}" already ask every time.`
+            : `Every tool of "${name}" runs without asking. To undo that, pass ${ALL_TOOLS} as tool or leave tool out.`,
         );
       }
       const { allowed: _dropped, ...rest } = entry;
       store.setMcpServer(kept.length > 0 ? { ...rest, allowed: kept } : rest);
       return text(
-        `「${name}」の${tool === undefined ? 'すべての道具' : `道具「${tool}」`}を、毎回確認するように戻しました。${APPLIED}`,
+        `${tool === undefined ? 'Every tool' : `Tool "${tool}"`} of "${name}" asks every time again. ${APPLIED}`,
       );
     },
   );
@@ -450,101 +480,101 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
   server.registerTool(
     'plugin_add',
     {
-      title: 'Claude Code のプラグインを足す',
-      description: `持ち主に頼まれたときだけ、Mac にある Claude Code のプラグインのフォルダ（絶対パス、.claude-plugin/plugin.json があるもの）を足す。保存の前に持ち主へ画面で確認する。プラグインは Claude Code でだけ使える。${MAX_PLUGINS} 個まで。${APPLIED}`,
-      inputSchema: { path: z.string().describe('プラグインのフォルダの絶対パス') },
+      title: 'Add a Claude Code plugin',
+      description: `Only when the user asks, adds a Claude Code plugin folder on the Mac (an absolute path, holding .claude-plugin/plugin.json). Confirms with the user on screen before saving. Plugins only work with Claude Code. Up to ${MAX_PLUGINS} plugins. ${APPLIED}`,
+      inputSchema: { path: z.string().describe('The absolute path of the plugin folder') },
     },
     async (input) => {
       const parsed = v.safeParse(pluginInput, input);
-      if (!parsed.success) return failed('プラグインのフォルダを絶対パスで渡してください。');
+      if (!parsed.success) return failed('Pass the plugin folder as an absolute path.');
       const { path } = parsed.output;
       if (!existsSync(join(path, '.claude-plugin', 'plugin.json'))) {
-        return failed(`${path} にプラグイン（.claude-plugin/plugin.json）が見つかりません。`);
+        return failed(`No plugin (.claude-plugin/plugin.json) found at ${path}.`);
       }
       const plugins = store.extensions().plugins;
-      if (plugins.includes(path)) return text(`${path} はもう足してあります。`);
-      if (plugins.length >= MAX_PLUGINS) return failed(`プラグインは ${MAX_PLUGINS} 個までです。`);
+      if (plugins.includes(path)) return text(`${path} is already added.`);
+      if (plugins.length >= MAX_PLUGINS) return failed(`Up to ${MAX_PLUGINS} plugins can be added.`);
       if (!(await confirm('Claude Code のプラグインを足します。いいですか？', path))) {
-        return failed('持ち主が許可しなかったので、保存していません。');
+        return failed('The user did not allow it, so nothing was saved.');
       }
       const now = store.extensions().plugins;
-      if (!now.includes(path) && now.length >= MAX_PLUGINS) return failed(`プラグインは ${MAX_PLUGINS} 個までです。`);
+      if (!now.includes(path) && now.length >= MAX_PLUGINS) return failed(`Up to ${MAX_PLUGINS} plugins can be added.`);
       store.addPlugin(path);
-      return text(`プラグイン ${path} を足しました。${APPLIED}`);
+      return text(`Added plugin ${path}. ${APPLIED}`);
     },
   );
 
   server.registerTool(
     'plugin_remove',
     {
-      title: 'Claude Code のプラグインを外す',
-      description: `持ち主に頼まれたら、足したプラグインを外す。${APPLIED}`,
+      title: 'Remove a Claude Code plugin',
+      description: `When the user asks, removes an added plugin. ${APPLIED}`,
       inputSchema: { path: z.string() },
     },
     async (input) => {
       const parsed = v.safeParse(pluginInput, input);
-      if (!parsed.success) return failed('外すプラグインのフォルダを絶対パスで渡してください。');
+      if (!parsed.success) return failed('Pass the folder of the plugin to remove as an absolute path.');
       return store.removePlugin(parsed.output.path)
-        ? text(`プラグイン ${parsed.output.path} を外しました。${APPLIED}`)
-        : failed(`プラグイン ${parsed.output.path} は足してありません。`);
+        ? text(`Removed plugin ${parsed.output.path}. ${APPLIED}`)
+        : failed(`Plugin ${parsed.output.path} is not added.`);
     },
   );
 
   server.registerTool(
     'skill_set',
     {
-      title: 'スキルを足す・直す',
-      description: `持ち主に頼まれたときだけ、Jarvis のスキルを足すか、同じ名前のものを書き直す。保存の前に持ち主へ画面で確認する。name は小文字の英数字と -、description はいつ使うかを 1 行で、body は手順の本文（Markdown、${MAX_SKILL_BODY} 文字まで）。${MAX_SKILLS} 個まで。${APPLIED}`,
+      title: 'Add or change a skill',
+      description: `Only when the user asks, adds a skill for Jarvis or rewrites the one with the same name. Confirms with the user on screen before saving. name is lowercase letters, digits and -, description says when to use it in one line, and body is the steps (Markdown, up to ${MAX_SKILL_BODY} characters). Up to ${MAX_SKILLS} skills. ${APPLIED}`,
       inputSchema: {
-        name: z.string().describe('小文字の英数字と -（例: weekly-report）'),
-        description: z.string().describe('いつ使うか（1 行）'),
-        body: z.string().describe('スキルの本文'),
+        name: z.string().describe('Lowercase letters, digits and - (e.g. weekly-report)'),
+        description: z.string().describe('When to use it (one line)'),
+        body: z.string().describe("The skill's body"),
       },
     },
     async (input) => {
       const parsed = v.safeParse(skillInput, input);
       if (!parsed.success) {
         return failed(
-          `name は小文字の英数字と - で 64 文字まで、description は 1 行、body は ${MAX_SKILL_BODY} 文字までで渡してください。`,
+          `Pass name as lowercase letters, digits and - (up to 64 characters), description as one line, and body up to ${MAX_SKILL_BODY} characters.`,
         );
       }
       const skill = parsed.output;
       if (skillsFolder && ownersSkill(skillsFolder, skill.name)) {
         return failed(
-          `「${skill.name}」という名前のスキルは持ち主が自分で置いたものがあり、書き換えられません。別の名前にしてください。`,
+          `The user placed a skill named "${skill.name}" themselves, and it cannot be rewritten. Use another name.`,
         );
       }
       const known = store.extensions().skills.some((entry) => entry.name === skill.name);
       if (!known && store.extensions().skills.length >= MAX_SKILLS)
-        return failed(`スキルは ${MAX_SKILLS} 個までです。`);
+        return failed(`Up to ${MAX_SKILLS} skills can be added.`);
       const verb = known ? '書き直します' : '足します';
       // The whole body, so what the owner allows is what is kept (the card scrolls).
       const detail = `${skill.name}: ${skill.description}\n\n${skill.body}`;
       if (!(await confirm(`スキル「${skill.name}」を${verb}。いいですか？`, detail))) {
-        return failed('持ち主が許可しなかったので、保存していません。');
+        return failed('The user did not allow it, so nothing was saved.');
       }
       const now = store.extensions().skills;
       if (!now.some((entry) => entry.name === skill.name) && now.length >= MAX_SKILLS) {
-        return failed(`スキルは ${MAX_SKILLS} 個までです。`);
+        return failed(`Up to ${MAX_SKILLS} skills can be added.`);
       }
       store.setSkill(skill);
-      return text(`スキル「${skill.name}」を保存しました。${APPLIED}`);
+      return text(`Saved skill "${skill.name}". ${APPLIED}`);
     },
   );
 
   server.registerTool(
     'skill_remove',
     {
-      title: 'スキルを消す',
-      description: `持ち主に頼まれたら、足したスキルを消す。${APPLIED}`,
+      title: 'Remove a skill',
+      description: `When the user asks, removes an added skill. ${APPLIED}`,
       inputSchema: { name: z.string() },
     },
     async (input) => {
       const parsed = v.safeParse(v.object({ name: skillName }), input);
-      if (!parsed.success) return failed('消すスキルの名前を渡してください。');
+      if (!parsed.success) return failed('Pass the name of the skill to remove.');
       return store.removeSkill(parsed.output.name)
-        ? text(`スキル「${parsed.output.name}」を消しました。${APPLIED}`)
-        : failed(`スキル「${parsed.output.name}」はありません。`);
+        ? text(`Removed skill "${parsed.output.name}". ${APPLIED}`)
+        : failed(`There is no skill "${parsed.output.name}".`);
     },
   );
 }

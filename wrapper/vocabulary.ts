@@ -43,14 +43,14 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
   server.registerTool(
     'vocabulary_list',
     {
-      title: '聞き取りの単語帳を見る',
+      title: 'List the speech vocabulary',
       description:
-        '聞き取りの単語帳（声を文字にするときに正しく聞き取ってほしい名前や言葉）を一覧する。正しい書き方［読み方・別の書き方・聞き間違い］の形で並ぶ。',
+        'Lists the speech vocabulary (names and words that speech-to-text should get right), each as its right spelling [readings, other spellings, mishearings].',
       inputSchema: {},
     },
     async () => {
       const words = store.words();
-      if (words.length === 0) return text('単語帳は空です。');
+      if (words.length === 0) return text('The vocabulary is empty.');
       return text(words.map(describe).join('\n'));
     },
   );
@@ -58,51 +58,55 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
   server.registerTool(
     'vocabulary_set',
     {
-      title: '聞き取りの単語帳に言葉を足す・直す',
-      description: `持ち主に頼まれたら、聞き取りの単語帳に言葉を足すか、すでにある言葉を直す（直すときは readings も全部渡す。渡さないものは消える）。word は正しい書き方（例: 風土記）。readings はその言葉の別の出方の一覧で、読み方・別の書き方・聞き間違いを区別せずに並べる（例: ふどき、フドキ、不動機）。聞き取った文にこのどれかがあれば word に直し、声で読むときは一覧の中のかなのものの最初で読む。readings は ${MAX_READINGS} 個まで、省ける。単語帳は ${MAX_WORDS} 語まで。`,
+      title: 'Add or fix a word in the speech vocabulary',
+      description: `When the user asks, adds a word to the speech vocabulary or fixes one already there (when fixing, pass every reading again: the ones not passed are dropped). word is the right spelling (e.g. 風土記). readings lists the other ways the word comes out, without telling readings, other spellings and mishearings apart (e.g. ふどき, フドキ, 不動機). Any of them in what was heard is replaced by word, and when spoken the word is read as the first kana one in the list. Up to ${MAX_READINGS} readings; they may be left out. The vocabulary holds up to ${MAX_WORDS} words.`,
       inputSchema: {
-        word: z.string().describe('正しい書き方'),
+        word: z.string().describe('The right spelling'),
         readings: z
           .array(z.string())
           .optional()
-          .describe(`読み方・別の書き方・聞き間違い（区別しない、${MAX_READINGS} 個まで）`),
+          .describe(`Readings, other spellings and mishearings, not told apart (up to ${MAX_READINGS})`),
       },
     },
     async (input) => {
       const parsed = v.safeParse(setInput, input);
       if (!parsed.success) {
-        return failed(`言葉と読み方は 1〜${MAX_WORD} 文字の 1 行で。読み方は ${MAX_READINGS} 個まで。`);
+        return failed(
+          `Give the word and each reading as one line of 1 to ${MAX_WORD} characters, and at most ${MAX_READINGS} readings.`,
+        );
       }
       const { word } = parsed.output;
       const readings = [...new Set(parsed.output.readings ?? [])].filter((reading) => reading !== word);
       const known = store.words().some((entry) => entry.word === word);
       if (!known && store.words().length >= MAX_WORDS) {
-        return failed(`単語帳は ${MAX_WORDS} 語までです。要らない言葉を消してから足してください。`);
+        return failed(
+          `The vocabulary holds up to ${MAX_WORDS} words. Remove words that are no longer needed before adding one.`,
+        );
       }
       store.setWord(word, readings);
-      return text(known ? `「${word}」を直しました。` : `「${word}」を足しました。`);
+      return text(known ? `Fixed "${word}".` : `Added "${word}".`);
     },
   );
 
   server.registerTool(
     'vocabulary_remove',
     {
-      title: '聞き取りの単語帳から言葉を消す',
-      description: '持ち主に頼まれたら、聞き取りの単語帳から言葉を消す。',
-      inputSchema: { word: z.string().describe('消す言葉（単語帳にある書き方のまま）') },
+      title: 'Remove a word from the speech vocabulary',
+      description: 'When the user asks, removes a word from the speech vocabulary.',
+      inputSchema: { word: z.string().describe('The word to remove, spelled as in the vocabulary') },
     },
     async (input) => {
       const parsed = v.safeParse(removeInput, input);
-      if (!parsed.success) return failed('消す言葉を 1 行で。');
+      if (!parsed.success) return failed('Give the word to remove on one line.');
       return store.removeWord(parsed.output.word)
-        ? text(`「${parsed.output.word}」を消しました。`)
-        : failed(`「${parsed.output.word}」は単語帳にありません。`);
+        ? text(`Removed "${parsed.output.word}".`)
+        : failed(`"${parsed.output.word}" is not in the vocabulary.`);
     },
   );
 }
 
 function describe(entry: VocabularyWord): string {
-  return entry.readings.length > 0 ? `${entry.word}［${entry.readings.join('、')}］` : entry.word;
+  return entry.readings.length > 0 ? `${entry.word} [${entry.readings.join(', ')}]` : entry.word;
 }
 
 function text(message: string) {
