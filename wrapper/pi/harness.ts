@@ -120,6 +120,11 @@ class PiSession implements HarnessSession {
     this.#picked = model;
   }
 
+  /** True until the next message builds the agent with the model picked since it was last built. */
+  get modelPending(): boolean {
+    return this.#picked !== this.#built;
+  }
+
   /** The model to think with: the owner's pick when Pi still knows it, else the default. */
   #model(): Model<Api> {
     return this.#options.choices?.find((choice) => choice.id === this.#picked)?.model ?? this.#options.model;

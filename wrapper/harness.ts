@@ -44,6 +44,12 @@ export interface HarnessSession {
    * called with one of the harness's `models`.
    */
   setModel?(model: string | null): void;
+  /**
+   * True while the model the next message will use has not answered yet: the harness still runs on the model
+   * picked before it, and only a restart (the next message) applies the pick. A panel that reloads keeps
+   * showing which model the pick will bring in, so this is read rather than remembered in the page.
+   */
+  readonly modelPending?: boolean;
   /** Stops the turn in progress, if any, and sends its `turn-end` (aborted). */
   abort(): Promise<void>;
   close(): Promise<void>;

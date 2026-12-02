@@ -255,15 +255,20 @@ describe('Pi as a harness', () => {
     await waitFor(() => turnEnds(s).length === 1);
     const models = await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json();
     const mini = `${piModelId(faux.getModel())}-mini`;
-    expect(models).toMatchObject({ choices: [{ id: mini, label: 'Faux mini' }], selected: null });
+    expect(models).toMatchObject({ choices: [{ id: mini, label: 'Faux mini' }], selected: null, pending: false });
     const picked = await s.app.request('/conversations/c1/model', {
       method: 'POST',
       headers: clientHeaders(),
       body: JSON.stringify({ model: mini }),
     });
     expect(picked.status).toBe(204);
+    // The pick has not answered yet, and the wrapper says so (a reloaded panel reads it from here).
+    const pending = await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json();
+    expect(pending).toMatchObject({ selected: mini, pending: true });
     await send(s, 'again', 'k2');
     await waitFor(() => turnEnds(s).length === 2);
+    const applied = await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json();
+    expect(applied).toMatchObject({ selected: mini, pending: false });
     const last = eventsOf(s.store, 'c1')
       .filter((event) => event.type === 'status')
       .at(-1);

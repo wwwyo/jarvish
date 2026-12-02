@@ -102,8 +102,12 @@ function ModelPicker({
   }
   const selected = models.selected ?? DEFAULT;
   // A pick, the default included, takes effect with the next message; until then the model answering is the one
-  // before. Picking the model that already answers changes nothing.
-  const pending = switching && model !== null && !(models.selected !== null && sameModel(model.id, models.selected));
+  // before, which the wrapper reports (`models.pending`) so a reloaded panel shows it too. Picking the model that
+  // already answers changes nothing.
+  const pending =
+    (switching || models.pending) &&
+    model !== null &&
+    !(models.selected !== null && sameModel(model.id, models.selected));
   return (
     <label className="model">
       <span className="visually-hidden">{t.model}</span>

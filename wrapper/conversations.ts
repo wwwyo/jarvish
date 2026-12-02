@@ -52,11 +52,13 @@ interface Live {
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
 
-/** The models the panel offers for a conversation, and the one picked (null: the harness's default). */
+/** The models the panel offers for a conversation, the one picked (null: the harness's default), and whether
+ * the pick has yet to answer. */
 export interface ModelChoices {
   choices: readonly ModelChoice[];
   defaultLabel: string;
   selected: string | null;
+  pending: boolean;
 }
 
 export class Conversations {
@@ -66,6 +68,8 @@ export class Conversations {
   readonly #askTimeoutMs: number;
   readonly #readAnswer: AnswerReader | undefined;
   readonly #live = new Map<string, Promise<Live>>();
+  /** The same sessions, once made, to be read without waiting on a start that may still be running. */
+  readonly #lives = new Map<string, Live>();
   readonly #byMcpToken = new Map<string, string>();
   readonly #listeners = new Map<string, Set<Listener>>();
   /** Messages to one conversation are taken one after another. */
@@ -174,6 +178,8 @@ export class Conversations {
       choices: this.#harness.models ?? [],
       defaultLabel: this.#harness.defaultModelLabel?.(this.words()) ?? this.words().model.default,
       selected: this.#pickedModel(conversationId),
+      // A session not started yet has nothing picked but not applied: the first message starts it with the pick.
+      pending: this.#lives.get(conversationId)?.session?.modelPending === true,
     };
   }
 
@@ -273,6 +279,7 @@ export class Conversations {
     this.#store.ensureConversation(conversationId, this.#harness.name);
     const mcpToken = randomBytes(32).toString('base64url');
     const live: Live = { session: undefined as unknown as HarnessSession, mcpToken, turnId: null, asks: new Map() };
+    this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
     try {
       live.session = await this.#harness.start({
@@ -285,6 +292,7 @@ export class Conversations {
         ask: (request) => this.#ask(conversationId, live, request),
       });
     } catch (error) {
+      this.#lives.delete(conversationId);
       this.#byMcpToken.delete(mcpToken);
       this.#append(conversationId, {
         type: 'notice',
