@@ -117,7 +117,10 @@ fn read_choices(dir: &Path) -> Choices {
 fn write_choices(dir: &Path, choices: &Choices) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     let json = serde_json::to_vec_pretty(choices).map_err(|error| error.to_string())?;
-    fs::write(voice_file(dir), json).map_err(|error| error.to_string())
+    // Written beside it and moved in place, so a crash never leaves half a file.
+    let partial = dir.join(".voice.json.partial");
+    fs::write(&partial, json).map_err(|error| error.to_string())?;
+    fs::rename(&partial, voice_file(dir)).map_err(|error| error.to_string())
 }
 
 /// Only known models and engines, and a short voice id, are kept.
@@ -292,8 +295,14 @@ pub fn voice_download(
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut all = downloads.0.lock().map_err(|error| error.to_string())?;
-        if all.get(&id).is_some_and(|d| d.running) {
-            return Ok(());
+        if let Some(download) = all.get(&id).filter(|d| d.running) {
+            // A cancelled download stops at its next chunk; a new one waits until it has, so the two never
+            // write the same folder.
+            return if download.cancel.load(Ordering::Relaxed) {
+                Err("the last download is still stopping; try again in a moment".into())
+            } else {
+                Ok(())
+            };
         }
         all.insert(
             id.clone(),
