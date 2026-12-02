@@ -7,7 +7,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import * as v from 'valibot';
 import { z } from 'zod';
 import type { AskRequest } from './events.ts';
 
@@ -160,39 +159,50 @@ function keyWrittenOut(entry: { url?: string; args?: string[] }): string | null 
   return null;
 }
 
-const name = (pattern: RegExp, max: number) =>
-  v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(pattern, 'name'));
+const name = (pattern: RegExp, max: number) => z.string().trim().min(1).max(max).regex(pattern, 'name');
 const oneLine = (max: number) =>
-  v.pipe(v.string(), v.minLength(1), v.maxLength(max), v.regex(/^[^\r\n\t]*$/, 'one line'));
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .regex(/^[^\r\n\t]*$/, 'one line');
 const serverName = name(/^[A-Za-z0-9_-]+$/, 40);
 const skillName = name(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 64);
-const variableName = v.pipe(v.string(), v.regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'variable'), v.maxLength(80));
+const variableName = z
+  .string()
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'variable')
+  .max(80);
 
-const serverInput = v.object({
+const serverInput = z.object({
   name: serverName,
-  type: v.picklist(['http', 'sse', 'stdio']),
-  url: v.optional(v.pipe(oneLine(2000), v.url())),
-  headers: v.optional(v.record(v.pipe(v.string(), v.regex(/^[A-Za-z0-9-]{1,80}$/)), oneLine(2000))),
-  command: v.optional(oneLine(500)),
-  args: v.optional(v.pipe(v.array(oneLine(2000)), v.maxLength(40))),
-  env: v.optional(v.pipe(v.array(variableName), v.maxLength(20))),
+  type: z.enum(['http', 'sse', 'stdio']),
+  url: oneLine(2000)
+    .refine((value) => URL.canParse(value), 'url')
+    .optional(),
+  headers: z.record(z.string().regex(/^[A-Za-z0-9-]{1,80}$/), oneLine(2000)).optional(),
+  command: oneLine(500).optional(),
+  args: z.array(oneLine(2000)).max(40).optional(),
+  env: z.array(variableName).max(20).optional(),
 });
-const toolName = v.pipe(v.string(), v.trim(), v.regex(/^(?:\*|[A-Za-z0-9_.-]{1,128})$/, 'tool'));
-const toolInput = v.object({ server: serverName, tool: toolName });
-const pluginInput = v.object({ path: v.pipe(oneLine(1000), v.check(isAbsolute, 'absolute')) });
-const skillInput = v.object({
+const toolName = z
+  .string()
+  .trim()
+  .regex(/^(?:\*|[A-Za-z0-9_.-]{1,128})$/, 'tool');
+const toolInput = z.object({ server: serverName, tool: toolName });
+const pluginInput = z.object({ path: oneLine(1000).refine(isAbsolute, 'absolute') });
+const skillInput = z.object({
   name: skillName,
   description: oneLine(1024),
-  body: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_SKILL_BODY)),
+  body: z.string().min(1).max(MAX_SKILL_BODY),
 });
 
 /** Checks an MCP server the owner asked for; the reason in plain words when it cannot be kept. */
 export function checkMcpServer(input: unknown): McpServerEntry | string {
-  const parsed = v.safeParse(serverInput, input);
+  const parsed = serverInput.safeParse(input);
   if (!parsed.success) {
     return 'Pass name as letters, digits, - and _ (up to 40 characters), type as http, sse or stdio, and url as a URL.';
   }
-  const entry = parsed.output;
+  const entry = parsed.data;
   if (entry.name === RESERVED_SERVER)
     return `"${RESERVED_SERVER}" is the name of Jarvis's own server and cannot be used.`;
   if (entry.type === 'stdio') {
@@ -394,11 +404,11 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       inputSchema: { name: z.string() },
     },
     async (input) => {
-      const parsed = v.safeParse(v.object({ name: serverName }), input);
+      const parsed = z.object({ name: serverName }).safeParse(input);
       if (!parsed.success) return failed('Pass the name of the server to remove.');
-      return store.removeMcpServer(parsed.output.name)
-        ? text(`Removed MCP server "${parsed.output.name}". ${APPLIED}`)
-        : failed(`There is no MCP server "${parsed.output.name}".`);
+      return store.removeMcpServer(parsed.data.name)
+        ? text(`Removed MCP server "${parsed.data.name}". ${APPLIED}`)
+        : failed(`There is no MCP server "${parsed.data.name}".`);
     },
   );
 
@@ -413,10 +423,10 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       },
     },
     async (input) => {
-      const parsed = v.safeParse(toolInput, input);
+      const parsed = toolInput.safeParse(input);
       if (!parsed.success)
         return failed("Pass the server's name as server and the tool's name as tool (* for every tool).");
-      const { server: name, tool } = parsed.output;
+      const { server: name, tool } = parsed.data;
       const entry = store.extensions().mcpServers.find((server) => server.name === name);
       if (!entry) return failed(`There is no MCP server "${name}".`);
       if (runsWithoutAsking(entry, tool)) return text(`Tool "${tool}" of "${name}" already runs without asking.`);
@@ -455,9 +465,9 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       },
     },
     async (input) => {
-      const parsed = v.safeParse(v.object({ server: serverName, tool: v.optional(toolName) }), input);
+      const parsed = z.object({ server: serverName, tool: toolName.optional() }).safeParse(input);
       if (!parsed.success) return failed("Pass the server's name as server.");
-      const { server: name, tool } = parsed.output;
+      const { server: name, tool } = parsed.data;
       const entry = store.extensions().mcpServers.find((server) => server.name === name);
       if (!entry) return failed(`There is no MCP server "${name}".`);
       const allowed = entry.allowed ?? [];
@@ -485,9 +495,9 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       inputSchema: { path: z.string().describe('The absolute path of the plugin folder') },
     },
     async (input) => {
-      const parsed = v.safeParse(pluginInput, input);
+      const parsed = pluginInput.safeParse(input);
       if (!parsed.success) return failed('Pass the plugin folder as an absolute path.');
-      const { path } = parsed.output;
+      const { path } = parsed.data;
       if (!existsSync(join(path, '.claude-plugin', 'plugin.json'))) {
         return failed(`No plugin (.claude-plugin/plugin.json) found at ${path}.`);
       }
@@ -512,11 +522,11 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       inputSchema: { path: z.string() },
     },
     async (input) => {
-      const parsed = v.safeParse(pluginInput, input);
+      const parsed = pluginInput.safeParse(input);
       if (!parsed.success) return failed('Pass the folder of the plugin to remove as an absolute path.');
-      return store.removePlugin(parsed.output.path)
-        ? text(`Removed plugin ${parsed.output.path}. ${APPLIED}`)
-        : failed(`Plugin ${parsed.output.path} is not added.`);
+      return store.removePlugin(parsed.data.path)
+        ? text(`Removed plugin ${parsed.data.path}. ${APPLIED}`)
+        : failed(`Plugin ${parsed.data.path} is not added.`);
     },
   );
 
@@ -532,13 +542,13 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       },
     },
     async (input) => {
-      const parsed = v.safeParse(skillInput, input);
+      const parsed = skillInput.safeParse(input);
       if (!parsed.success) {
         return failed(
           `Pass name as lowercase letters, digits and - (up to 64 characters), description as one line, and body up to ${MAX_SKILL_BODY} characters.`,
         );
       }
-      const skill = parsed.output;
+      const skill = parsed.data;
       if (skillsFolder && ownersSkill(skillsFolder, skill.name)) {
         return failed(
           `The user placed a skill named "${skill.name}" themselves, and it cannot be rewritten. Use another name.`,
@@ -570,11 +580,11 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       inputSchema: { name: z.string() },
     },
     async (input) => {
-      const parsed = v.safeParse(v.object({ name: skillName }), input);
+      const parsed = z.object({ name: skillName }).safeParse(input);
       if (!parsed.success) return failed('Pass the name of the skill to remove.');
-      return store.removeSkill(parsed.output.name)
-        ? text(`Removed skill "${parsed.output.name}". ${APPLIED}`)
-        : failed(`There is no skill "${parsed.output.name}".`);
+      return store.removeSkill(parsed.data.name)
+        ? text(`Removed skill "${parsed.data.name}". ${APPLIED}`)
+        : failed(`There is no skill "${parsed.data.name}".`);
     },
   );
 }

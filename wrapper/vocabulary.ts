@@ -6,7 +6,6 @@
 // The owner keeps the list by asking Jarvis, through the tools here; the voice reads it from the wrapper.
 // Nothing else fills or reads it.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import * as v from 'valibot';
 import { z } from 'zod';
 
 export interface VocabularyWord {
@@ -32,12 +31,17 @@ const MAX_WORD = 40;
 const MAX_READINGS = 20;
 
 const oneLine = (max: number) =>
-  v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\r\n\t]*$/, 'one line'));
-const setInput = v.object({
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .regex(/^[^\r\n\t]*$/, 'one line');
+const setInput = z.object({
   word: oneLine(MAX_WORD),
-  readings: v.optional(v.pipe(v.array(oneLine(MAX_WORD)), v.maxLength(MAX_READINGS))),
+  readings: z.array(oneLine(MAX_WORD)).max(MAX_READINGS).optional(),
 });
-const removeInput = v.object({ word: oneLine(MAX_WORD) });
+const removeInput = z.object({ word: oneLine(MAX_WORD) });
 
 export function registerVocabularyTools(server: McpServer, store: VocabularyStore): void {
   server.registerTool(
@@ -69,14 +73,14 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
       },
     },
     async (input) => {
-      const parsed = v.safeParse(setInput, input);
+      const parsed = setInput.safeParse(input);
       if (!parsed.success) {
         return failed(
           `Give the word and each reading as one line of 1 to ${MAX_WORD} characters, and at most ${MAX_READINGS} readings.`,
         );
       }
-      const { word } = parsed.output;
-      const readings = [...new Set(parsed.output.readings ?? [])].filter((reading) => reading !== word);
+      const { word } = parsed.data;
+      const readings = [...new Set(parsed.data.readings ?? [])].filter((reading) => reading !== word);
       const known = store.words().some((entry) => entry.word === word);
       if (!known && store.words().length >= MAX_WORDS) {
         return failed(
@@ -96,11 +100,11 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
       inputSchema: { word: z.string().describe('The word to remove, spelled as in the vocabulary') },
     },
     async (input) => {
-      const parsed = v.safeParse(removeInput, input);
+      const parsed = removeInput.safeParse(input);
       if (!parsed.success) return failed('Give the word to remove on one line.');
-      return store.removeWord(parsed.output.word)
-        ? text(`Removed "${parsed.output.word}".`)
-        : failed(`"${parsed.output.word}" is not in the vocabulary.`);
+      return store.removeWord(parsed.data.word)
+        ? text(`Removed "${parsed.data.word}".`)
+        : failed(`"${parsed.data.word}" is not in the vocabulary.`);
     },
   );
 }

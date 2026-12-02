@@ -6,7 +6,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
-import * as v from 'valibot';
+import { z } from 'zod';
 import { type Always, checkAlwaysList } from './always.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
@@ -41,18 +41,15 @@ export interface AppOptions {
   always?: Always;
 }
 
-const messageBody = v.object({
-  text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(20_000)),
-  key: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+const messageBody = z.object({
+  text: z.string().trim().min(1).max(20_000),
+  key: z.string().min(1).max(200),
 });
-const answerBody = v.object({ choice: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) });
-const codeBody = v.object({ code: v.pipe(v.string(), v.minLength(1), v.maxLength(512)) });
+const answerBody = z.object({ choice: z.string().min(1).max(200) });
+const codeBody = z.object({ code: z.string().min(1).max(512) });
 /** What the frame's agent answered, passed on by the app; the frame is the visual's own code, so it is data. */
-const visualAnswerBody = v.union([
-  v.object({ result: v.unknown() }),
-  v.object({ error: v.pipe(v.string(), v.maxLength(2_000)) }),
-]);
-const visualChangesBody = v.object({ changes: v.pipe(v.array(v.unknown()), v.maxLength(50)) });
+const visualAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ error: z.string().max(2_000) })]);
+const visualChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
 const VISUAL_ID = /^v-[0-9a-f]{8}$/;
 /** A frame's answer is cut to this size before it reaches Jarvis anyway. */
 const MAX_VISUAL_BODY = 256_000;
@@ -117,9 +114,9 @@ export function createApp(options: AppOptions): Hono {
     app.get('/claude/sign-in', async (c) => c.json(await signIn.status()));
     app.post('/claude/sign-in', async (c) => c.json(await signIn.start()));
     app.post('/claude/sign-in/code', async (c) => {
-      const parsed = v.safeParse(codeBody, await c.req.json().catch(() => null));
+      const parsed = codeBody.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.text('bad code', 400);
-      return signIn.code(parsed.output.code) ? c.body(null, 204) : c.text('no sign-in waiting for a code', 409);
+      return signIn.code(parsed.data.code) ? c.body(null, 204) : c.text('no sign-in waiting for a code', 409);
     });
   }
 
@@ -173,9 +170,9 @@ export function createApp(options: AppOptions): Hono {
   });
 
   app.post('/conversations/:id/messages', async (c) => {
-    const parsed = v.safeParse(messageBody, await c.req.json().catch(() => null));
+    const parsed = messageBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
-    const result = await conversations.send(c.req.param('id'), parsed.output.text, parsed.output.key);
+    const result = await conversations.send(c.req.param('id'), parsed.data.text, parsed.data.key);
     return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 
@@ -223,20 +220,20 @@ export function createApp(options: AppOptions): Hono {
   });
 
   app.post('/conversations/:id/answers/:askId', async (c) => {
-    const parsed = v.safeParse(answerBody, await c.req.json().catch(() => null));
+    const parsed = answerBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad answer', 400);
-    const taken = await conversations.answer(c.req.param('id'), c.req.param('askId'), parsed.output.choice);
+    const taken = await conversations.answer(c.req.param('id'), c.req.param('askId'), parsed.data.choice);
     return taken ? c.body(null, 204) : c.text('no such open question', 404);
   });
 
   app.post('/conversations/:id/visual-calls/:callId', async (c) => {
     const body = await boundedJson(c.req.raw, MAX_VISUAL_BODY);
-    const parsed = v.safeParse(visualAnswerBody, body);
+    const parsed = visualAnswerBody.safeParse(body);
     if (!parsed.success) return c.text('bad answer', 400);
     const answer =
-      'error' in parsed.output
-        ? { ok: false as const, message: `It failed inside the visual: ${parsed.output.error}` }
-        : { ok: true as const, result: parsed.output.result };
+      'error' in parsed.data
+        ? { ok: false as const, message: `It failed inside the visual: ${parsed.data.error}` }
+        : { ok: true as const, result: parsed.data.result };
     const taken = visuals.answer(c.req.param('id'), c.req.param('callId'), answer);
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
@@ -244,10 +241,10 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/visuals/:visualId/changes', async (c) => {
     const visualId = c.req.param('visualId');
     if (!VISUAL_ID.test(visualId)) return c.text('bad visual id', 400);
-    const parsed = v.safeParse(visualChangesBody, await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+    const parsed = visualChangesBody.safeParse(await boundedJson(c.req.raw, MAX_VISUAL_BODY));
     if (!parsed.success) return c.text('bad changes', 400);
     if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
-    visuals.record(c.req.param('id'), visualId, parsed.output.changes);
+    visuals.record(c.req.param('id'), visualId, parsed.data.changes);
     return c.body(null, 204);
   });
 

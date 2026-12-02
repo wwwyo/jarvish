@@ -17,7 +17,7 @@ import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import * as v from 'valibot';
+import { z } from 'zod';
 import type { McpServerEntry } from './extensions.ts';
 import { transportFor } from './mcp-client.ts';
 
@@ -29,27 +29,30 @@ export const MAX_ALWAYS = 50;
 const READ_TIMEOUT_MS = 7_000;
 
 const oneLine = (max: number) =>
-  v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\r\n\t]*$/, 'one line'));
-const ITEM = v.union([
-  v.strictObject({ file: oneLine(1000) }),
-  v.strictObject({
-    server: v.pipe(oneLine(40), v.regex(/^[A-Za-z0-9_-]+$/, 'server name')),
-    uri: v.pipe(oneLine(2000), v.check(isUri, 'uri')),
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .regex(/^[^\r\n\t]*$/, 'one line');
+const ITEM = z.union([
+  z.strictObject({ file: oneLine(1000) }),
+  z.strictObject({
+    server: oneLine(40).regex(/^[A-Za-z0-9_-]+$/, 'server name'),
+    uri: oneLine(2000).refine((value) => URL.canParse(value), 'uri'),
   }),
 ]);
-export const ALWAYS_LIST = v.pipe(
-  v.array(ITEM),
-  v.maxLength(MAX_ALWAYS),
-  v.check((items) => new Set(items.map(itemKey)).size === items.length, 'duplicate'),
-);
+export const ALWAYS_LIST = z
+  .array(ITEM)
+  .max(MAX_ALWAYS)
+  .refine((items) => new Set(items.map(itemKey)).size === items.length, 'duplicate');
 
-function isUri(value: string): boolean {
-  try {
-    new URL(value);
-    return true;
-  } catch {
-    return false;
-  }
+/** Every message in a failed check, those inside a union's branches too. */
+function messages(issues: readonly z.core.$ZodIssue[]): string[] {
+  return issues.flatMap((issue) => [
+    issue.message,
+    ...(issue.code === 'invalid_union' ? issue.errors.flatMap(messages) : []),
+  ]);
 }
 
 function itemKey(item: AlwaysItem): string {
@@ -63,12 +66,12 @@ export function itemLabel(item: AlwaysItem): string {
 
 /** Checks a list from the settings window; the list, or why it was refused, in words for the owner. */
 export function checkAlwaysList(input: unknown): AlwaysItem[] | string {
-  const parsed = v.safeParse(ALWAYS_LIST, input);
-  if (parsed.success) return parsed.output;
-  const issue = parsed.issues[0];
-  if (issue?.message === 'duplicate') return '同じものが二度入っています。';
-  if (issue?.message === 'uri') return 'resource の URI が正しくありません（例: seahorse:///USER.md）。';
-  if (issue?.message === 'server name') return 'サーバーの名前は、足した MCP サーバーの名前で書いてください。';
+  const parsed = ALWAYS_LIST.safeParse(input);
+  if (parsed.success) return parsed.data;
+  const said = messages(parsed.error.issues);
+  if (said.includes('duplicate')) return '同じものが二度入っています。';
+  if (said.includes('uri')) return 'resource の URI が正しくありません（例: seahorse:///USER.md）。';
+  if (said.includes('server name')) return 'サーバーの名前は、足した MCP サーバーの名前で書いてください。';
   return `ファイルか、MCP サーバーの名前と resource の URI で、${MAX_ALWAYS} 個まで並べてください。`;
 }
 
@@ -83,8 +86,8 @@ export class AlwaysFile {
   read(): { items: AlwaysItem[]; broken?: string } {
     if (!existsSync(this.path)) return { items: [] };
     try {
-      const parsed = v.safeParse(v.object({ items: ALWAYS_LIST }), JSON.parse(readFileSync(this.path, 'utf8')));
-      if (parsed.success) return { items: parsed.output.items };
+      const parsed = z.object({ items: ALWAYS_LIST }).safeParse(JSON.parse(readFileSync(this.path, 'utf8')));
+      if (parsed.success) return { items: parsed.data.items };
       return { items: [], broken: 'always.json の形が正しくありません' };
     } catch {
       return { items: [], broken: 'always.json が読めません' };
