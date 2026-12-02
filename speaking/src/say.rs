@@ -94,22 +94,23 @@ impl Speak for Say {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| Error(format!("cannot run {}: {e}", self.program.display())))?;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin
-                .write_all(text.as_bytes())
-                .map_err(|e| Error(format!("say: {e}")))?;
-        }
-        let done = child
-            .wait_with_output()
-            .map_err(|e| Error(format!("say: {e}")))?;
+        // On a failed write, still wait for say and remove its file; its
+        // stderr says why it stopped reading.
+        let written = match child.stdin.take() {
+            Some(mut stdin) => stdin.write_all(text.as_bytes()),
+            None => Ok(()),
+        };
+        let done = child.wait_with_output();
         let wav = std::fs::read(&out);
         let _ = std::fs::remove_file(&out);
+        let done = done.map_err(|e| Error(format!("say: {e}")))?;
         if !done.status.success() {
             return Err(Error(format!(
                 "say failed: {}",
                 String::from_utf8_lossy(&done.stderr).trim()
             )));
         }
+        written.map_err(|e| Error(format!("say: {e}")))?;
         wav.map_err(|e| Error(format!("say wrote nothing: {e}")))
     }
 }
@@ -167,5 +168,24 @@ mod tests {
                 "-"
             ]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_say_that_stops_early_is_reported_and_waited_for() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("speaking-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let program = dir.join("say");
+        std::fs::write(&program, "#!/bin/sh\necho 'no such voice' >&2\nexit 1\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut say = Say {
+            program: program.clone(),
+            rate: None,
+        };
+        // More than a pipe holds, so writing fails once the program has gone.
+        let err = say.synthesize(&"a".repeat(1 << 20), "Nobody").unwrap_err();
+        assert!(err.0.contains("no such voice"), "{}", err.0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
