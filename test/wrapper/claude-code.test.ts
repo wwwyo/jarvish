@@ -52,13 +52,7 @@ afterEach(async () => {
 });
 
 function start(
-  options: {
-    askTimeoutMs?: number;
-    readyTimeoutMs?: number;
-    codeMode?: boolean;
-    extensions?: Extensions;
-    ownFolder?: boolean;
-  } = {},
+  options: { askTimeoutMs?: number; readyTimeoutMs?: number; codeMode?: boolean; extensions?: Extensions } = {},
 ) {
   const ptys: FakePty[] = [];
   let harness!: ClaudeCodeHarness;
@@ -71,7 +65,6 @@ function start(
   );
   harness = new ClaudeCodeHarness({
     claudeBin: 'claude',
-    ...(options.ownFolder ? { configDir: join(base.dir, 'claude') } : {}),
     dataDir: base.dir,
     workDir: join(base.dir, 'work'),
     hookUrl: `http://${HOST}/hooks`,
@@ -184,13 +177,14 @@ describe('Claude Code in a hidden terminal', () => {
     expect(mcp.mcpServers.jarvis.url).toBe(`http://${HOST}/mcp`);
   });
 
-  it('uses a Claude Code folder of Jarvis’s own, with its own login, when given one', async () => {
-    const s = start({ ownFolder: true });
+  it('keeps the owner’s own Claude Code folder when their shell names one', async () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '/Users/owner/.claude-work');
+    const s = start();
     const sending = send(s, 'hi', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
     behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
     await sending;
-    expect(pty.options.env.CLAUDE_CONFIG_DIR).toBe(join(s.dir, 'claude'));
+    expect(pty.options.env.CLAUDE_CONFIG_DIR).toBe('/Users/owner/.claude-work');
     expect(pty.args).toEqual(expect.arrayContaining(['--setting-sources', 'project']));
   });
 

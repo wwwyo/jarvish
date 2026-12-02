@@ -68,11 +68,6 @@ const JARVIS_MCP = 'jarvis';
 export interface ClaudeCodeOptions {
   /** The `claude` command. */
   claudeBin: string;
-  /**
-   * A Claude Code folder of Jarvis's own (CLAUDE_CONFIG_DIR), with its own login. Unset, Jarvis uses the owner's
-   * own Claude Code folder and login.
-   */
-  configDir?: string;
   /** Where the per-conversation settings and MCP files are written. */
   dataDir: string;
   /** The folder Claude Code works in. */
@@ -197,7 +192,6 @@ class ClaudeCodeSession implements HarnessSession {
   spawn(): void {
     const options = this.#options;
     mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
-    if (options.configDir) mkdirSync(options.configDir, { recursive: true, mode: 0o700 });
     mkdirSync(options.workDir, { recursive: true });
 
     const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
@@ -638,8 +632,6 @@ function claudeEnv(
   return {
     ...env,
     TERM: 'xterm-256color',
-    // Unset, the owner's own folder (and so their login): CLAUDE_CONFIG_DIR as their shell has it, or ~/.claude.
-    ...(options.configDir ? { CLAUDE_CONFIG_DIR: options.configDir } : {}),
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     // No CLAUDE.md, not even the owner's own ~/.claude/CLAUDE.md, which no setting source keeps out.
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',

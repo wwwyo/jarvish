@@ -27,7 +27,6 @@ const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({
         claudeBin: config.claudeBin,
-        configDir: config.claudeConfigDir,
         dataDir: config.dataDir,
         workDir: config.workDir,
         hookUrl: `${base}/hooks`,
@@ -41,9 +40,7 @@ const claudeCode =
       })
     : null;
 const harness: Harness = claudeCode ?? (await startPi());
-const signIn = claudeCode
-  ? new ClaudeSignIn({ claudeBin: config.claudeBin, configDir: config.claudeConfigDir, workDir: config.workDir })
-  : undefined;
+const signIn = claudeCode ? new ClaudeSignIn({ claudeBin: config.claudeBin, workDir: config.workDir }) : undefined;
 
 /** Pi and its model catalog are loaded only when Pi is the harness. */
 async function startPi(): Promise<Harness> {
@@ -152,9 +149,7 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
   console.log(config.typesafeApiKey ? 'Unclear answers are read with Jev' : 'Jev is off (no TYPESAFE_API_KEY)');
   if (claudeCode) {
     console.log(
-      config.claudeConfigDir
-        ? `Claude Code works in ${config.workDir} with its own folder and login in ${config.claudeConfigDir}`
-        : `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,
+      `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,
     );
   }
 });

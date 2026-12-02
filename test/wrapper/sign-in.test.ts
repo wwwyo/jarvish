@@ -47,7 +47,6 @@ function signIn(
     signedIn?: () => boolean;
     authMethod?: string;
     missing?: boolean;
-    configDir?: string;
     workDir?: string;
     /** Holds each `auth status` until the test lets it answer. */
     gate?: () => Promise<void>;
@@ -67,7 +66,6 @@ function signIn(
   folders.push(workDir);
   const it = new ClaudeSignIn({
     claudeBin: 'claude',
-    configDir: options.configDir,
     workDir,
     run,
     spawn: (_file, args, ptyOptions) => {
@@ -130,8 +128,9 @@ describe('signing Claude Code in', () => {
     expect(ptys).toHaveLength(1);
   });
 
-  it('signs Jarvis’s own folder in when it has one', () => {
-    expect(signInEnv('/data/claude').CLAUDE_CONFIG_DIR).toBe('/data/claude');
+  it('signs in where the owner’s own login is, when their shell names the folder', () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '/Users/owner/.claude-work');
+    expect(signInEnv().CLAUDE_CONFIG_DIR).toBe('/Users/owner/.claude-work');
   });
 
   it('says when Claude Code is not installed', async () => {

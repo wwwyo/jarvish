@@ -50,7 +50,7 @@ pnpm wrapper         # http://127.0.0.1:8790
   | MCP servers (`~/.claude.json`, `.mcp.json`, your claude.ai account's) | Not connected: `--strict-mcp-config` with only the wrapper's `mcp.json`, and `ENABLE_CLAUDEAI_MCP_SERVERS=false` |
   | Auto memory | Off (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) |
 
-  What is still shared, because it is the same Claude Code: the login itself (signing out in one signs out both), `~/.claude.json` (which folders you trusted, the account, UI state), the transcripts, which go under `~/.claude/projects/` for Jarvis's work folder, and your organization's managed settings. To keep even these apart, give Jarvis a folder of its own with `JARVIS_CLAUDE_CONFIG_DIR`: it then has its own login, signed in once from the app.
+  What is still shared, because it is the same Claude Code: the login itself (signing out in one signs out both), `~/.claude.json` (which folders you trusted, the account, UI state), the transcripts, which go under `~/.claude/projects/` for Jarvis's work folder, and your organization's managed settings.
 
   Claude's sign-in variables (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`), every other `*_API_KEY` (unless a server you added names it) and `JARVIS_*` are removed, so it always uses the subscription signed in there. Other variables of the wrapper's environment still reach it.
 - **Signing in from the app**: when Claude Code is not signed in, the desktop app starts on a sign-in screen instead of the conversation. Its button runs `claude auth login --claudeai` in a terminal nobody sees, which opens Claude's sign-in page in your browser; the screen moves on by itself once you have signed in, and takes the code the browser shows if it shows one. The app reads and drives it through `GET /claude/sign-in` (`signed-in`, `signed-out`, `waiting` with the link, `not-installed` or `failed`), `POST /claude/sign-in` and `POST /claude/sign-in/code` (`{ code }`), with the client token. Only a Claude subscription login counts as signed in; a Console API key or a key helper shows the sign-in screen, since Jarvis runs on your subscription. From a terminal, `pnpm wrapper:login` does the same.
@@ -108,7 +108,6 @@ Jarvis opens apps and URLs, brings windows forward, moves, resizes and tiles the
 | --- | --- |
 | `JARVIS_PORT` | `8790` |
 | `JARVIS_DATA_DIR` | `~/Library/Application Support/Jarvis` |
-| `JARVIS_CLAUDE_CONFIG_DIR` | unset: your own Claude Code folder and login (set it for a folder and login of Jarvis's own) |
 | `JARVIS_WORKDIR` | `~/Jarvis` (the folder Claude Code works in) |
 | `JARVIS_CLAUDE_BIN` | `claude` |
 | `JARVIS_CLAUDE_MODEL` | Claude Code's own default |

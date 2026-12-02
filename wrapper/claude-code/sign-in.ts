@@ -1,7 +1,7 @@
 // Signing Jarvis's Claude Code in, from the app: whether it is signed in (`claude auth status`), and if not,
 // `claude auth login` in a terminal nobody sees, whose sign-in link the app opens in the browser. Jarvis uses
-// the owner's own Claude Code login unless JARVIS_CLAUDE_CONFIG_DIR gives it a folder of its own, so this is the
-// same sign-in as the owner's own `claude`; an owner already signed in there never sees it.
+// the owner's own Claude Code login, so this is the same sign-in as the owner's own `claude`; an owner already
+// signed in there never sees it.
 import { execFile } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import type { SignInState } from '../events.ts';
@@ -19,8 +19,6 @@ export type Run = (file: string, args: string[], env: Record<string, string>) =>
 
 export interface SignInOptions {
   claudeBin: string;
-  /** Jarvis's own Claude Code folder, when it has one (JARVIS_CLAUDE_CONFIG_DIR). */
-  configDir?: string;
   /** Where `claude auth login` runs. */
   workDir: string;
   spawn?: SpawnPty;
@@ -67,7 +65,7 @@ export class ClaudeSignIn {
     mkdirSync(this.#options.workDir, { recursive: true });
     const pty = (this.#options.spawn ?? spawnPty)(this.#options.claudeBin, ['auth', 'login', '--claudeai'], {
       cwd: this.#options.workDir,
-      env: { ...signInEnv(this.#options.configDir), TERM: 'xterm-256color' },
+      env: { ...signInEnv(), TERM: 'xterm-256color' },
       // Wide, so the sign-in link is printed on one line.
       cols: 400,
       rows: 50,
@@ -104,7 +102,7 @@ export class ClaudeSignIn {
    */
   async #check(): Promise<SignInState> {
     const run = this.#options.run ?? runFile;
-    const result = await run(this.#options.claudeBin, ['auth', 'status', '--json'], signInEnv(this.#options.configDir));
+    const result = await run(this.#options.claudeBin, ['auth', 'status', '--json'], signInEnv());
     if (result.missing) return { state: 'not-installed' };
     try {
       const status = JSON.parse(result.stdout) as { loggedIn?: unknown; authMethod?: unknown };
@@ -134,14 +132,14 @@ export class ClaudeSignIn {
 
 /**
  * The wrapper's environment less what would change whose account Claude Code signs in to (API keys, sign-in
- * tokens) and the wrapper's own variables, with Jarvis's own folder when it has one.
+ * tokens) and the wrapper's own variables. CLAUDE_CONFIG_DIR, when the owner's shell sets one, is kept: it is
+ * where their own login is.
  */
-export function signInEnv(configDir: string | undefined): Record<string, string> {
+export function signInEnv(): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && passesToServer(key) && !key.endsWith('_API_KEY')) env[key] = value;
   }
-  if (configDir) env.CLAUDE_CONFIG_DIR = configDir;
   return env;
 }
 
