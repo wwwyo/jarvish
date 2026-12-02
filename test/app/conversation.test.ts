@@ -8,7 +8,7 @@ import {
   orbState,
   shownParts,
 } from '../../app/conversation.ts';
-import { tokens } from '../../app/StatusBar.tsx';
+import { sameModel, tokens } from '../../app/StatusBar.tsx';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 
@@ -217,6 +217,12 @@ describe('what the panel shows', () => {
       ['v-v1', 'visual'],
       ['a-x2-1', 'ui'],
     ]);
+  });
+
+  it('takes the answering model for the picked one only when it is that model', () => {
+    expect(sameModel('claude-opus-5-5', 'claude-opus-5-5')).toBe(true);
+    expect(sameModel('claude-opus-5-5[1m]', 'claude-opus-5-5')).toBe(true);
+    expect(sameModel('openai/gpt-4o-mini', 'openai/gpt-4o')).toBe(false);
   });
 
   it('writes token counts short', () => {

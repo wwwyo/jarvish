@@ -100,7 +100,7 @@ function ModelPicker({
   const selected = models.selected ?? DEFAULT;
   // A pick, the default included, takes effect with the next message; until then the model answering is the one
   // before. Picking the model that already answers changes nothing.
-  const pending = switching && model !== null && !(models.selected !== null && model.id.startsWith(models.selected));
+  const pending = switching && model !== null && !(models.selected !== null && sameModel(model.id, models.selected));
   return (
     <label className="model">
       <span className="visually-hidden">モデル</span>
@@ -109,8 +109,9 @@ function ModelPicker({
         onChange={(event) => onPick(event.currentTarget.value === DEFAULT ? null : event.currentTarget.value)}
         title={model ? `いま答えているモデル: ${model.id}` : undefined}
       >
+        {/* The default's own name, and while it is picked, the model that really answers after it. */}
         <option value={DEFAULT}>
-          {models.selected === null && current ? `${current}（既定）` : models.defaultLabel}
+          {models.selected === null && current ? `${models.defaultLabel}: ${current}` : models.defaultLabel}
         </option>
         {models.choices.map((choice) => (
           <option key={choice.id} value={choice.id}>
@@ -121,6 +122,14 @@ function ModelPicker({
       {pending ? <span className="model-pending">次の発言から</span> : null}
     </label>
   );
+}
+
+/**
+ * True when the model that answers is the one picked. Exact, except a context-window suffix Claude Code may add
+ * (`claude-opus-5-5[1m]`), so `openai/gpt-4o` is not taken for `openai/gpt-4o-mini`.
+ */
+export function sameModel(answering: string, picked: string): boolean {
+  return answering === picked || answering.startsWith(`${picked}[`);
 }
 
 function ContextMeter({ context }: { context: ContextUse }) {

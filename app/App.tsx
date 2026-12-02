@@ -24,9 +24,25 @@ export function App() {
   const [models, setModels] = useState<Models | null>(null);
   const exchangeEnd = useRef<HTMLDivElement>(null);
 
+  // The models the menu offers. A failed read is tried again a little later, so the menu comes back by itself.
   useEffect(() => {
     if (!client) return;
-    client.models().then(setModels, (error: unknown) => console.warn('[jarvis] models:', error));
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (wait: number) => {
+      client.models().then(
+        (found) => !stopped && setModels(found),
+        (error: unknown) => {
+          console.warn('[jarvis] models:', error);
+          if (!stopped) timer = setTimeout(() => load(Math.min(wait * 2, 60_000)), wait);
+        },
+      );
+    };
+    load(2_000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [client]);
 
   const exchange = lastExchange(state);
