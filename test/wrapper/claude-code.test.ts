@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, DENY, PERMISSION_OPTIONS } from '../../wrapper/answers.ts';
-import { ClaudeCodeHarness, HOOK_SCRIPT } from '../../wrapper/claude-code/harness.ts';
+import { ClaudeCodeHarness, HOOK_SCRIPT, skillsFolder } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
-import { CODE_MODE_QUESTION, permissionQuestion } from '../../wrapper/claude-code/questions.ts';
-import { codeModeOptIn } from '../../wrapper/claude-code/screen.ts';
+import { CODE_MODE_QUESTION, permissionQuestion, trustQuestion } from '../../wrapper/claude-code/questions.ts';
+import { codeModeOptIn, stripAnsi, trustPrompt } from '../../wrapper/claude-code/screen.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -47,6 +47,7 @@ class FakePty implements Pty {
 
 let current: (Setup & { ptys: FakePty[]; harness: ClaudeCodeHarness }) | null = null;
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await current?.cleanup();
   current = null;
 });
@@ -71,7 +72,6 @@ function start(
   );
   harness = new ClaudeCodeHarness({
     claudeBin: 'claude',
-    configDir: join(base.dir, 'claude'),
     dataDir: base.dir,
     workDir: join(base.dir, 'work'),
     hookUrl: `http://${HOST}/hooks`,
@@ -142,6 +142,7 @@ describe('Claude Code in a hidden terminal', () => {
   });
 
   it('starts claude apart from the owner’s own setup, with the hooks and only the jarvis MCP server', async () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
     const s = start();
     const sending = send(s, 'hi', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
@@ -149,13 +150,16 @@ describe('Claude Code in a hidden terminal', () => {
     await sending;
 
     const args = pty.args;
-    expect(args).toEqual(expect.arrayContaining(['--setting-sources', 'user', '--strict-mcp-config']));
+    expect(args).toEqual(expect.arrayContaining(['--setting-sources', 'project', '--strict-mcp-config']));
     expect(args).toEqual(expect.arrayContaining(['--permission-mode', 'default']));
     expect(args[args.indexOf('--session-id') + 1]).toMatch(/^[0-9a-f-]{36}$/);
     expect(args[args.indexOf('--append-system-prompt') + 1]).toBe('あなたは Jarvis。');
 
-    expect(pty.options.env.CLAUDE_CONFIG_DIR).toBe(join(s.dir, 'claude'));
+    // The owner's own Claude Code folder and login, but none of its CLAUDE.md or claude.ai MCP servers.
+    expect(pty.options.env.CLAUDE_CONFIG_DIR).toBeUndefined();
     expect(pty.options.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
+    expect(pty.options.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe('1');
+    expect(pty.options.env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe('false');
     expect(pty.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
     expect(pty.options.env.ANTHROPIC_API_KEY).toBeUndefined();
     // The PATH the app gave the wrapper (the login shell's), so `claude` and the servers' commands are found.
@@ -181,6 +185,17 @@ describe('Claude Code in a hidden terminal', () => {
     const mcp = JSON.parse(readFileSync(args[args.indexOf('--mcp-config') + 1] as string, 'utf8'));
     expect(Object.keys(mcp.mcpServers)).toEqual(['jarvis']);
     expect(mcp.mcpServers.jarvis.url).toBe(`http://${HOST}/mcp`);
+  });
+
+  it('keeps the owner’s own Claude Code folder when their shell names one', async () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '/Users/owner/.claude-work');
+    const s = start();
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await sending;
+    expect(pty.options.env.CLAUDE_CONFIG_DIR).toBe('/Users/owner/.claude-work');
+    expect(pty.args).toEqual(expect.arrayContaining(['--setting-sources', 'project']));
   });
 
   it('pastes the words, and turns Stop into the answer and the end of the turn', async () => {
@@ -477,7 +492,10 @@ describe('what the owner adds', () => {
       // Only the key the server names reaches Claude Code.
       expect(again.options.env.NOTION_API_KEY).toBe('not-a-real-key');
       expect(again.options.env.OTHER_API_KEY).toBeUndefined();
-      expect(readFileSync(join(s.dir, 'claude', 'skills', 'weekly-report', 'SKILL.md'), 'utf8')).toContain('本文');
+      // Skills go into the work folder, the only skills this Claude Code reads.
+      expect(readFileSync(join(skillsFolder(join(s.dir, 'work')), 'weekly-report', 'SKILL.md'), 'utf8')).toContain(
+        '本文',
+      );
       // Nothing changed: the next message goes to the same Claude Code.
       const third = send(s, 'more', 'k3');
       behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
@@ -649,6 +667,69 @@ describe('Code Mode', () => {
     expect(codeModeOptIn('Code Mode\n1) Yes, turn on Code Mode')).toEqual({ yes: '1', no: null });
     expect(codeModeOptIn('1. Yes, turn on Code Mode')).toBeNull();
     expect(codeModeOptIn('Code Mode is on.')).toBeNull();
+  });
+});
+
+describe('the work folder’s trust question', () => {
+  // As Claude Code draws it: words placed with cursor moves, not spaces, and options without numbers.
+  const TRUST =
+    '\u001b[2GQuick\u001b[8Gsafety\u001b[15Gcheck:\u001b[22GIs this a project you created or one you trust?\r\r\n' +
+    '\u001b[2G\u001b[38;5;153m❯\u001b[4GNo,\u001b[8Gexit\u001b[39m\r\r\n' +
+    '\u001b[4GYes,\u001b[9GI\u001b[11Gtrust\u001b[17Gthis\u001b[22Gfolder\r\r\n';
+
+  async function answer(s: Setup, choice: string) {
+    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    expect(ask).toMatchObject({ kind: 'permission', question: trustQuestion(join(s.dir, 'work')).question });
+    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice }),
+    });
+  }
+
+  it('asks the owner, then picks yes in the terminal before the words go in', async () => {
+    const s = start({ readyTimeoutMs: 100 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    const write = pty.write.bind(pty);
+    pty.write = (data) => {
+      write(data);
+      if (data === '\u001b[B\r')
+        behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    };
+    pty.print(TRUST);
+    await answer(s, ALLOW);
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(pty.written[0]).toBe('\u001b[B\r');
+    expect(pty.written.indexOf('\u001b[B\r')).toBeLessThan(pty.written.indexOf('\r'));
+  });
+
+  it('stops the start at once when the owner says no', async () => {
+    // A long wait for the start: the refusal must end it, not the timeout.
+    const s = start({ readyTimeoutMs: 60_000 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    pty.print(TRUST);
+    await answer(s, DENY);
+    await sending;
+    expect(pty.written).toEqual(['\u001b']);
+    const notices = eventsOf(s.store, 'c1').filter((e) => e.type === 'notice');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ kind: 'stopped', message: expect.stringContaining('作業フォルダ') });
+  });
+
+  it('reads where the cursor is and which option is yes', () => {
+    expect(stripAnsi(TRUST)).toContain('Yes, I trust this folder');
+    expect(trustPrompt(stripAnsi(TRUST))).toEqual({ yes: '\u001b[B\r' });
+    expect(trustPrompt('Do you trust this folder?\n❯ Yes, I trust this folder\n  No, exit\n')).toEqual({ yes: '\r' });
+    expect(trustPrompt('Do you trust this folder?\n  No, exit\n❯ 2. Yes, I trust this folder\n')).toEqual({
+      yes: '\r',
+    });
+    expect(trustPrompt('Do you trust this folder?\n  Yes, I trust this folder\n❯ No, exit\n')).toEqual({
+      yes: '\u001b[A\r',
+    });
+    expect(trustPrompt('Quick safety check\n❯ Trust\n  Leave\n')).toBeNull();
   });
 });
 

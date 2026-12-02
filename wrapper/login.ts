@@ -1,20 +1,21 @@
-// Signs Jarvis's own Claude Code in to the owner's subscription, once, in the terminal:
+// Signs Claude Code in to the owner's subscription from the terminal, for when the app cannot:
 //   pnpm wrapper:login
-// It opens the ordinary Claude Code in Jarvis's config folder. Sign in when it asks, then type /exit.
+// Jarvis uses the owner's own Claude Code login, so this is the same as `claude auth login`. The desktop app does
+// this itself.
 import { spawn } from 'node:child_process';
-import { ensureDir, readConfig } from './config.ts';
+import { mkdirSync } from 'node:fs';
+import { AUTH_SETTINGS, signInEnv } from './claude-code/sign-in.ts';
+import { readConfig } from './config.ts';
 
 const config = readConfig();
-ensureDir(config.claudeConfigDir);
-ensureDir(config.workDir);
 
-const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: config.claudeConfigDir };
-for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDECODE'])
-  delete env[key];
-
-console.log(`Opening Claude Code with Jarvis's own settings (${config.claudeConfigDir}).`);
-console.log('Sign in with your Claude subscription when it asks, then type /exit.');
-const child = spawn(config.claudeBin, [], { cwd: config.workDir, env, stdio: 'inherit' });
+console.log('Signing in your Claude Code, which Jarvis uses too.');
+mkdirSync(config.workDir, { recursive: true });
+const child = spawn(config.claudeBin, [...AUTH_SETTINGS, 'auth', 'login', '--claudeai'], {
+  cwd: config.workDir,
+  env: signInEnv(),
+  stdio: 'inherit',
+});
 child.on('error', (error) => {
   console.error(`Could not start ${config.claudeBin}: ${error.message}. Is Claude Code installed?`);
   process.exit(1);
