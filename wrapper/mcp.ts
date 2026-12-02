@@ -5,9 +5,6 @@
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { toJsonSchema } from '@valibot/to-json-schema';
-import * as v from 'valibot';
-import { z } from 'zod';
 import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
@@ -18,12 +15,8 @@ import { registerVisualTools } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 
-// The blocks' shape is written once, in valibot (src/ui/blocks.ts). The MCP SDK wants zod, so the JSON schema
-// derived from it is turned back into zod for the tool listing; the call itself is checked with valibot.
 /** Opens the settings window (app/Settings.tsx) on the owner's Mac. */
 export const SETTINGS_TOOL = 'settings_open';
-
-const showUiShape = (z.fromJSONSchema(toJsonSchema(showUiInputSchema) as never) as z.ZodObject).shape;
 
 /** Stateless Streamable HTTP, one server per POST, like the settings server it replaces. */
 export interface McpDeps {
@@ -65,15 +58,14 @@ function buildServer(
       title: 'Add UI pieces to the reply',
       description:
         "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. The screen draws the pieces, so don't repeat their contents in your text. When the user is talking by voice only, the pieces only appear on screen, so say what matters in words too.",
-      inputSchema: showUiShape,
+      // The blocks' shape (src/ui/blocks.ts): the MCP SDK checks the call against it before it gets here.
+      inputSchema: showUiInputSchema.shape,
     },
-    async (input) => {
-      const parsed = v.safeParse(showUiInputSchema, input);
-      if (!parsed.success) return invalid(parsed.issues);
+    async ({ blocks }) => {
       await conversations.emitFromTool(conversationId, (turnId) => ({
         type: 'ui',
         turnId,
-        blocks: parsed.output.blocks,
+        blocks,
       }));
       return { content: [{ type: 'text' as const, text: 'shown' }] };
     },
@@ -128,11 +120,6 @@ function buildServer(
   }
 
   return server;
-}
-
-function invalid(issues: readonly v.BaseIssue<unknown>[]) {
-  const lines = issues.map((issue) => `${v.getDotPath(issue) ?? '(root)'}: ${issue.message}`);
-  return { isError: true, content: [{ type: 'text' as const, text: lines.join('\n') }] };
 }
 
 function bearer(request: Request): string | null {

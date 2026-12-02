@@ -70,7 +70,7 @@ pnpm build
 
 - Wrapper: Node 26 (`node:sqlite`, type stripping), Hono with `@hono/node-server`, `@lydell/node-pty`, Claude Code hooks, Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
 - Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Vite 8, htm in visuals
-- MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas in zod; the UI pieces' shape in valibot
+- MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the UI pieces' shape too)
 - Voice in Rust: ONNX Runtime through `ort` (loaded at run time), whisper.cpp through `whisper-rs`, realfft
 - Voice: Python 3.13, [Pipecat](https://github.com/pipecat-ai/pipecat) (SmallWebRTC, Silero VAD, Smart Turn v3, MLX Whisper), macOS `say`, Ruff and pytest
 - Biome (lint and format), Vitest (unit)

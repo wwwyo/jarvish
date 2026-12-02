@@ -3,7 +3,7 @@
 // (extensions.ts), but here the owner's own click in the window is the yes, so no card is asked. Only the app
 // reaches these routes: app.ts checks the host, the origin and the install token before any of them.
 import { Hono } from 'hono';
-import * as v from 'valibot';
+import { z } from 'zod';
 import type { SettingsView } from './events.ts';
 import {
   allowTool,
@@ -24,7 +24,7 @@ import {
 import type { LanguageStore } from './language.ts';
 import { wordsFor } from './words/index.ts';
 
-const toolBody = v.object({ tool: TOOL_NAME });
+const toolBody = z.object({ tool: TOOL_NAME });
 
 /** `language` is where the owner's pick is kept: what a change came to is said in it. */
 export function settingsRoutes(store: ExtensionsStore, language: LanguageStore): Hono {
@@ -50,27 +50,27 @@ export function settingsRoutes(store: ExtensionsStore, language: LanguageStore):
   });
 
   app.delete('/mcp-servers/:name', (c) => {
-    const name = v.safeParse(SERVER_NAME, c.req.param('name'));
+    const name = SERVER_NAME.safeParse(c.req.param('name'));
     if (!name.success) return c.json({ error: words().extensions.badServerName }, 400);
-    const change = removeMcpServer(store, name.output, words());
+    const change = removeMcpServer(store, name.data, words());
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 
   // A tool of the server, or `*` for all of them, runs without asking from the next message on.
   app.post('/mcp-servers/:name/allowed', async (c) => {
-    const name = v.safeParse(SERVER_NAME, c.req.param('name'));
-    const body = v.safeParse(toolBody, await c.req.json().catch(() => null));
+    const name = SERVER_NAME.safeParse(c.req.param('name'));
+    const body = toolBody.safeParse(await c.req.json().catch(() => null));
     if (!name.success || !body.success) return c.json({ error: words().extensions.needTool }, 400);
-    const change = allowTool(store, name.output, body.output.tool, words());
+    const change = allowTool(store, name.data, body.data.tool, words());
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 
   // Asks again before the tool (or, with `*`, the "all tools" setting) runs.
   app.delete('/mcp-servers/:name/allowed/:tool', (c) => {
-    const name = v.safeParse(SERVER_NAME, c.req.param('name'));
-    const tool = v.safeParse(TOOL_NAME, c.req.param('tool'));
+    const name = SERVER_NAME.safeParse(c.req.param('name'));
+    const tool = TOOL_NAME.safeParse(c.req.param('tool'));
     if (!name.success || !tool.success) return c.json({ error: words().extensions.badToolName }, 400);
-    const change = askAgain(store, name.output, words(), tool.output);
+    const change = askAgain(store, name.data, words(), tool.data);
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 
@@ -82,16 +82,16 @@ export function settingsRoutes(store: ExtensionsStore, language: LanguageStore):
   });
 
   app.delete('/plugins', (c) => {
-    const checked = v.safeParse(v.pipe(v.string(), v.minLength(1), v.maxLength(1000)), c.req.query('path'));
+    const checked = z.string().min(1).max(1000).safeParse(c.req.query('path'));
     if (!checked.success) return c.json({ error: words().extensions.needPlugin }, 400);
-    const change = removePlugin(store, checked.output, words());
+    const change = removePlugin(store, checked.data, words());
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 
   app.delete('/skills/:name', (c) => {
-    const name = v.safeParse(SKILL_NAME, c.req.param('name'));
+    const name = SKILL_NAME.safeParse(c.req.param('name'));
     if (!name.success) return c.json({ error: words().extensions.badSkillName }, 400);
-    const change = removeSkill(store, name.output, words());
+    const change = removeSkill(store, name.data, words());
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 
