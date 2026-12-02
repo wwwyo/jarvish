@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Always } from '../../wrapper/always.ts';
 import { createApp, type HookHandler } from '../../wrapper/app.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
@@ -50,7 +51,14 @@ export interface Setup {
 
 export function setup(
   harness: Harness,
-  options: { hooks?: HookHandler; askTimeoutMs?: number; readAnswer?: AnswerReader; control?: ControlSetup } = {},
+  options: {
+    hooks?: HookHandler;
+    askTimeoutMs?: number;
+    readAnswer?: AnswerReader;
+    control?: ControlSetup;
+    /** Makes what Jarvis always loads, in the test's data folder. */
+    always?: (dir: string, store: Store) => Always;
+  } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
   const store = new Store(join(dir, 'jarvis.sqlite'));
@@ -61,8 +69,10 @@ export function setup(
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
     readAnswer: options.readAnswer,
   });
+  const always = options.always?.(dir, store);
   const app = createApp({
     conversations,
+    always,
     clientToken: CLIENT_TOKEN,
     port: PORT,
     vocabulary: store,

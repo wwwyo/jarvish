@@ -8,6 +8,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { type AlwaysContext, alwaysWarning } from '../always.ts';
 import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
 import type { NoticeKind } from '../events.ts';
 import {
@@ -70,6 +71,11 @@ export interface ClaudeCodeOptions {
   /** Where hook.mjs posts, for example http://127.0.0.1:8790/hooks. */
   hookUrl: string;
   instructions: string;
+  /**
+   * SOUL.md and what the owner always loads (always.ts). SOUL.md joins the system prompt; the list is read at
+   * each SessionStart (start, resume, compaction) and given to Claude as that hook's context.
+   */
+  always?: AlwaysContext;
   model?: string;
   pluginDirs?: readonly string[];
   /**
@@ -183,7 +189,7 @@ class ClaudeCodeSession implements HarnessSession {
     mkdirSync(options.workDir, { recursive: true });
 
     const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
-    this.#extensionsSeen = fingerprint(extensions);
+    this.#extensionsSeen = this.#fingerprint(extensions);
     // Skills live in Jarvis's own Claude Code folder, which only this Claude Code reads.
     syncSkills(join(options.configDir, 'skills'), extensions.skills);
 
@@ -211,7 +217,7 @@ class ClaudeCodeSession implements HarnessSession {
       '--permission-mode',
       options.permissionMode ?? 'default',
       '--append-system-prompt',
-      options.instructions,
+      [options.instructions, options.always?.soul() ?? ''].filter(Boolean).join('\n\n'),
       ...(this.#resuming ? ['--resume', this.#sessionId] : ['--session-id', this.#sessionId]),
       ...(options.model ? ['--model', options.model] : []),
       ...pluginDirs.flatMap((dir) => ['--plugin-dir', dir]),
@@ -258,9 +264,24 @@ class ClaudeCodeSession implements HarnessSession {
     }
   }
 
+  /** What the owner added, and what Jarvis always loads, changed since Claude Code last started. */
   #extensionsChanged(): boolean {
-    const extensions = this.#options.extensions?.extensions();
-    return extensions !== undefined && fingerprint(extensions) !== this.#extensionsSeen;
+    const extensions = this.#options.extensions?.extensions() ?? NO_EXTENSIONS;
+    return this.#fingerprint(extensions) !== this.#extensionsSeen;
+  }
+
+  #fingerprint(extensions: Extensions): string {
+    return fingerprint(extensions) + (this.#options.always?.fingerprint() ?? '');
+  }
+
+  /** What the owner always loads, as SessionStart's context; a warning names whatever could not be read. */
+  async #sessionStart(): Promise<unknown> {
+    const always = this.#options.always;
+    if (!always) return {};
+    const loaded = await always.load().catch((error: unknown) => ({ text: '', failed: [String(error)] }));
+    if (loaded.failed.length > 0) this.#notice('warning', alwaysWarning(loaded.failed));
+    if (!loaded.text) return {};
+    return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: loaded.text } };
   }
 
   /** Starts Claude Code again on the same session, so what the owner added is picked up and the talk goes on. */
@@ -300,10 +321,12 @@ class ClaudeCodeSession implements HarnessSession {
     const ours = toolName.startsWith(`mcp__${JARVIS_MCP}__`);
 
     switch (event) {
-      case 'SessionStart':
+      case 'SessionStart': {
+        const output = await this.#sessionStart();
         this.#started = true;
         this.#ready.resolve();
-        return {};
+        return output;
+      }
       case 'UserPromptSubmit':
         this.#accepted?.resolve();
         return {};
