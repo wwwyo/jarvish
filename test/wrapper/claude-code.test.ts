@@ -566,16 +566,26 @@ describe('what the panel shows', () => {
       });
     expect((await pick('claude-unknown-1')).status).toBe(404);
     expect((await pick('claude-opus-5-5')).status).toBe(204);
-    const listed = await s.app.request('/conversations/c1/models', { headers: clientHeaders() });
-    expect(await listed.json()).toEqual({ choices: models, defaultLabel: '既定', selected: 'claude-opus-5-5' });
+    const listNow = async () =>
+      (await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json()) as object;
+    // Nothing has started yet, so nothing answers on a model older than the pick.
+    expect(await listNow()).toEqual({
+      choices: models,
+      defaultLabel: '既定',
+      selected: 'claude-opus-5-5',
+      pending: false,
+    });
 
     const first = send(s, 'hi', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
     behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
     await first;
     expect(pty.args[pty.args.indexOf('--model') + 1]).toBe('claude-opus-5-5');
+    expect(await listNow()).toMatchObject({ selected: 'claude-opus-5-5', pending: false });
 
+    // A pick shows as pending from the wrapper, so a reloaded panel knows which model still answers.
     expect((await pick('claude-haiku-5-5')).status).toBe(204);
+    expect(await listNow()).toMatchObject({ selected: 'claude-haiku-5-5', pending: true });
     const second = send(s, 'next', 'k2');
     const again = await waitFor(() => s.ptys[1]);
     behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
@@ -583,14 +593,17 @@ describe('what the panel shows', () => {
     expect(pty.killed).toBe(true);
     expect(again.args[again.args.indexOf('--model') + 1]).toBe('claude-haiku-5-5');
     expect(again.args[again.args.indexOf('--resume') + 1]).toBe(pty.args[pty.args.indexOf('--session-id') + 1]);
+    expect(await listNow()).toMatchObject({ selected: 'claude-haiku-5-5', pending: false });
 
     // Back to the default: no --model, so Claude Code's own (or JARVIS_CLAUDE_MODEL) applies.
     expect((await pick(null)).status).toBe(204);
+    expect(await listNow()).toMatchObject({ selected: null, pending: true });
     const third = send(s, 'more', 'k3');
     const last = await waitFor(() => s.ptys[2]);
     behave(s, last, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
     await third;
     expect(last.args).not.toContain('--model');
+    expect(await listNow()).toMatchObject({ selected: null, pending: false });
   });
 });
 

@@ -11,11 +11,13 @@ export interface Connection {
 /** `at` is when the wrapper stored it (ISO time). */
 export type StoredEvent = JarvisEvent & { seq: number; at?: string };
 
-/** The models the owner can pick for the conversation, and the one picked (null: the default). */
+/** The models the owner can pick for the conversation, the one picked (null: the default), and whether the
+ * pick has yet to answer (`pending`: the harness still runs on the model from before). */
 export interface Models {
   choices: ModelChoice[];
   defaultLabel: string;
   selected: string | null;
+  pending: boolean;
 }
 
 /** Null while the wrapper is still starting (no token file yet). */

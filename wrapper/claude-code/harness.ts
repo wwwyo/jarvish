@@ -281,6 +281,11 @@ class ClaudeCodeSession implements HarnessSession {
     this.#model = model;
   }
 
+  /** True until the next message starts Claude Code with the model picked since it was last started. */
+  get modelPending(): boolean {
+    return this.#model !== this.#modelStarted;
+  }
+
   /** What the owner added, and what Jarvis always loads, changed since Claude Code last started. */
   #extensionsChanged(): boolean {
     const extensions = this.#options.extensions?.extensions() ?? NO_EXTENSIONS;
