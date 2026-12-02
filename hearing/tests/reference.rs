@@ -156,14 +156,22 @@ mod models {
         let audio = fixture();
         let whole = f64::from(turn.probability(&audio).unwrap());
         let first = f64::from(turn.probability(&audio[..3 * SAMPLE_RATE / 2]).unwrap());
-        assert!(
-            (whole - want["whole"].as_f64().unwrap()).abs() < 1e-3,
-            "whole: {whole}"
-        );
-        assert!(
-            (first - want["first_1500ms"].as_f64().unwrap()).abs() < 1e-3,
-            "first 1.5 s: {first}"
-        );
+        // The model is quantized to int8, and ONNX Runtime's int8 kernels
+        // round differently on different CPUs (with and without AVX-512
+        // VNNI), so the same input can move by a few tenths in logits from one
+        // machine to the next. The features going in are checked exactly in
+        // `smart_turn_features_match_python`; here the model's answer only has
+        // to land close to Python's.
+        let logit = |p: f64| (p / (1.0 - p)).ln();
+        for (name, got, want) in [
+            ("whole", whole, want["whole"].as_f64().unwrap()),
+            ("first 1.5 s", first, want["first_1500ms"].as_f64().unwrap()),
+        ] {
+            assert!(
+                (logit(got) - logit(want)).abs() < 1.0,
+                "{name}: {got} vs {want}"
+            );
+        }
     }
 
     /// 16-bit mono PCM from a WAV file's `data` chunk.
