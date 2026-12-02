@@ -20,6 +20,7 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import * as v from 'valibot';
 import type { McpServerEntry } from './extensions.ts';
 import { transportFor } from './mcp-client.ts';
+import type { Words } from './words/index.ts';
 
 export type AlwaysItem = { file: string } | { server: string; uri: string };
 
@@ -56,20 +57,75 @@ function itemKey(item: AlwaysItem): string {
   return 'file' in item ? `file:${item.file}` : `mcp:${item.server}:${item.uri}`;
 }
 
-/** The entry in words, for the owner and for Jarvis: the file, or the resource and its server. */
+/** The entry as Jarvis is shown it: the file, or the resource and its server. */
 export function itemLabel(item: AlwaysItem): string {
   return 'file' in item ? item.file : `${item.uri}（${item.server}）`;
 }
 
-/** Checks a list from the settings window; the list, or why it was refused, in words for the owner. */
-export function checkAlwaysList(input: unknown): AlwaysItem[] | string {
+/** Checks a list from the settings window; the list, or why it was refused, in the owner's words. */
+export function checkAlwaysList(input: unknown, w: Words): AlwaysItem[] | string {
   const parsed = v.safeParse(ALWAYS_LIST, input);
   if (parsed.success) return parsed.output;
   const issue = parsed.issues[0];
-  if (issue?.message === 'duplicate') return '同じものが二度入っています。';
-  if (issue?.message === 'uri') return 'resource の URI が正しくありません（例: seahorse:///USER.md）。';
-  if (issue?.message === 'server name') return 'サーバーの名前は、足した MCP サーバーの名前で書いてください。';
-  return `ファイルか、MCP サーバーの名前と resource の URI で、${MAX_ALWAYS} 個まで並べてください。`;
+  if (issue?.message === 'duplicate') return w.always.duplicate;
+  if (issue?.message === 'uri') return w.always.badUri;
+  if (issue?.message === 'server name') return w.always.badServer;
+  return w.always.badList(MAX_ALWAYS);
+}
+
+/** Why an entry could not be read, said in the owner's words when it is shown (words/). */
+export type UnreadWhy =
+  | { kind: 'missing'; name: string }
+  | { kind: 'no-server'; server: string }
+  | { kind: 'timeout'; seconds: number }
+  | { kind: 'no-text' }
+  | { kind: 'list-broken' }
+  | { kind: 'list-unreadable' }
+  /** What the server or the system said, as it said it. */
+  | { kind: 'error'; message: string };
+
+/** An entry that could not be read; the list itself (always.json) has no entry. */
+export interface Unread {
+  item?: AlwaysItem;
+  why: UnreadWhy;
+}
+
+class UnreadError extends Error {
+  readonly why: UnreadWhy;
+  constructor(why: UnreadWhy) {
+    super(why.kind);
+    this.why = why;
+  }
+}
+
+/** The reason in the owner's words. */
+function unreadWhy(why: UnreadWhy, w: Words): string {
+  switch (why.kind) {
+    case 'missing':
+      return w.always.missing(why.name);
+    case 'no-server':
+      return w.always.noServer(why.server);
+    case 'timeout':
+      return w.always.timeout(why.seconds);
+    case 'no-text':
+      return w.always.noText;
+    case 'list-broken':
+      return w.always.listBroken;
+    case 'list-unreadable':
+      return w.always.listUnreadable;
+    case 'error':
+      return shorten(why.message, 160);
+  }
+}
+
+/** One entry that could not be read, with why, in the owner's words; no entry is the list itself. */
+export function unreadText({ item, why }: Unread, w: Words): string {
+  return w.always.unreadEntry(item ? w.always.entry(item) : 'always.json', unreadWhy(why, w));
+}
+
+/** The warning the owner sees when entries could not be read; the talk goes on without them. */
+export function alwaysWarning(failed: readonly Unread[], w: Words): string {
+  return w.always.unread(failed.map((unread) => unreadText(unread, w)));
 }
 
 /** The list, kept as JSON in the data folder (owner-only). A broken file reads as no list, with why. */
@@ -80,14 +136,14 @@ export class AlwaysFile {
     this.path = join(dataDir, 'always.json');
   }
 
-  read(): { items: AlwaysItem[]; broken?: string } {
+  read(): { items: AlwaysItem[]; broken?: UnreadWhy } {
     if (!existsSync(this.path)) return { items: [] };
     try {
       const parsed = v.safeParse(v.object({ items: ALWAYS_LIST }), JSON.parse(readFileSync(this.path, 'utf8')));
       if (parsed.success) return { items: parsed.output.items };
-      return { items: [], broken: 'always.json の形が正しくありません' };
+      return { items: [], broken: { kind: 'list-broken' } };
     } catch {
-      return { items: [], broken: 'always.json が読めません' };
+      return { items: [], broken: { kind: 'list-unreadable' } };
     }
   }
 
@@ -114,8 +170,8 @@ export function ensureSoul(dataDir: string): string {
 export interface AlwaysLoaded {
   /** What goes in front of Jarvis, or '' when the list is empty or nothing could be read. */
   text: string;
-  /** The entries that could not be read, in words, with why. */
-  failed: string[];
+  /** The entries that could not be read, with why. */
+  failed: Unread[];
 }
 
 /** What a harness asks for at the start of a conversation. */
@@ -161,7 +217,7 @@ export class Always implements AlwaysContext {
 
   async load(): Promise<AlwaysLoaded> {
     const { items, broken } = this.list.read();
-    const failed: string[] = broken ? [broken] : [];
+    const failed: Unread[] = broken ? [{ why: broken }] : [];
     const timeout = this.#options.timeoutMs ?? READ_TIMEOUT_MS;
     const read = this.#options.readResource ?? ((entry, uri) => readResource(entry, uri, this.#options, timeout));
     const servers = this.#options.servers();
@@ -169,7 +225,7 @@ export class Always implements AlwaysContext {
       items.map(async (item) => {
         if ('file' in item) return readFile(item.file, this.#options.dataDir);
         const entry = servers.find((server) => server.name === item.server);
-        if (!entry) throw new Error(`MCP サーバー ${item.server} は足されていません`);
+        if (!entry) throw new UnreadError({ kind: 'no-server', server: item.server });
         return within(read(entry, item.uri), timeout);
       }),
     );
@@ -180,8 +236,7 @@ export class Always implements AlwaysContext {
       if (result.status === 'fulfilled') {
         parts.push(`<always source="${itemLabel(item)}">\n${result.value.trimEnd()}\n</always>`);
       } else {
-        const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
-        failed.push(`${itemLabel(item)}（${shorten(reason, 160)}）`);
+        failed.push({ item, why: whyOf(result.reason) });
       }
     });
     const text =
@@ -192,16 +247,16 @@ export class Always implements AlwaysContext {
   }
 }
 
-/** The warning the owner sees when entries could not be read; the talk goes on without them. */
-export function alwaysWarning(failed: readonly string[]): string {
-  return `常に読み込むもののうち、${failed.join('、')} を読めませんでした。ほかのものだけで続けます。`;
+function whyOf(reason: unknown): UnreadWhy {
+  if (reason instanceof UnreadError) return reason.why;
+  return { kind: 'error', message: reason instanceof Error ? reason.message : String(reason) };
 }
 
 /** A file on the list: absolute, from the home folder (~/), or in the data folder. */
 function readFile(file: string, dataDir: string): string {
   const path = file.startsWith('~/') ? join(homedir(), file.slice(2)) : isAbsolute(file) ? file : join(dataDir, file);
   const text = readText(path);
-  if (text === null) throw new Error(`${basename(path)} が見つからないか、読めません`);
+  if (text === null) throw new UnreadError({ kind: 'missing', name: basename(path) });
   return text;
 }
 
@@ -225,7 +280,7 @@ async function readResource(
     await client.connect((options.transport ?? transportFor)(entry, options.env ?? process.env), { timeout });
     const result = await client.readResource({ uri }, { timeout });
     const texts = result.contents.flatMap((content) => ('text' in content ? [content.text] : []));
-    if (texts.length === 0) throw new Error('文字の中身がありません');
+    if (texts.length === 0) throw new UnreadError({ kind: 'no-text' });
     return texts.join('\n');
   } finally {
     await client.close().catch(() => undefined);
@@ -237,7 +292,7 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
     promise,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${ms / 1000} 秒で読めませんでした`)), ms);
+      timer = setTimeout(() => reject(new UnreadError({ kind: 'timeout', seconds: ms / 1000 })), ms);
     }),
   ]).finally(() => clearTimeout(timer));
 }

@@ -3,9 +3,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
 import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
-import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
+import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
+import { type Words, wordsFor } from './words/index.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -51,6 +52,15 @@ interface Live {
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
 
+/** The models the panel offers for a conversation, the one picked (null: the harness's default), and whether
+ * the pick has yet to answer. */
+export interface ModelChoices {
+  choices: readonly ModelChoice[];
+  defaultLabel: string;
+  selected: string | null;
+  pending: boolean;
+}
+
 export class Conversations {
   readonly #store: Store;
   readonly #harness: Harness;
@@ -58,12 +68,16 @@ export class Conversations {
   readonly #askTimeoutMs: number;
   readonly #readAnswer: AnswerReader | undefined;
   readonly #live = new Map<string, Promise<Live>>();
+  /** The same sessions, once made, to be read without waiting on a start that may still be running. */
+  readonly #lives = new Map<string, Live>();
   readonly #byMcpToken = new Map<string, string>();
   readonly #listeners = new Map<string, Set<Listener>>();
   /** Messages to one conversation are taken one after another. */
   readonly #queues = new Map<string, Promise<unknown>>();
   /** Per conversation, the visuals open now and their titles: read from the store once, then kept up to date. */
   readonly #visuals = new Map<string, Map<string, string>>();
+  /** Per conversation, the last status a harness sent, so an unchanged one is not stored again. */
+  readonly #statuses = new Map<string, string>();
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -158,6 +172,45 @@ export class Conversations {
     return listeners.length;
   }
 
+  /** The models the owner can pick for the conversation. */
+  models(conversationId: string): ModelChoices {
+    return {
+      choices: this.#harness.models ?? [],
+      defaultLabel: this.#harness.defaultModelLabel?.(this.words()) ?? this.words().model.default,
+      selected: this.#pickedModel(conversationId),
+      // A session not started yet has nothing picked but not applied: the first message starts it with the pick.
+      pending: this.#lives.get(conversationId)?.session?.modelPending === true,
+    };
+  }
+
+  /**
+   * Picks the model the conversation thinks with from the next message on (null: the default). False when the
+   * harness does not offer that model.
+   */
+  setModel(conversationId: string, model: string | null): Promise<boolean> {
+    if (model !== null && !(this.#harness.models ?? []).some((choice) => choice.id === model)) {
+      return Promise.resolve(false);
+    }
+    return this.#enqueue(conversationId, async () => {
+      this.#store.ensureConversation(conversationId, this.#harness.name);
+      this.#store.setModel(conversationId, this.#harness.name, model);
+      const live = await this.#live.get(conversationId)?.catch(() => null);
+      live?.session.setModel?.(model);
+      return true;
+    });
+  }
+
+  /** The kept pick, if the harness still offers it. */
+  /** The owner's words in the language they picked in the settings window, as it is now. */
+  words(): Words {
+    return wordsFor(this.#store.language());
+  }
+
+  #pickedModel(conversationId: string): string | null {
+    const model = this.#store.modelFor(conversationId, this.#harness.name);
+    return model !== null && (this.#harness.models ?? []).some((choice) => choice.id === model) ? model : null;
+  }
+
   /** The title of a visual shown in the conversation and not closed since, or null. */
   visualTitle(conversationId: string, visualId: string): string | null {
     return this.#openVisuals(conversationId).get(visualId) ?? null;
@@ -226,21 +279,25 @@ export class Conversations {
     this.#store.ensureConversation(conversationId, this.#harness.name);
     const mcpToken = randomBytes(32).toString('base64url');
     const live: Live = { session: undefined as unknown as HarnessSession, mcpToken, turnId: null, asks: new Map() };
+    this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
     try {
       live.session = await this.#harness.start({
         conversationId,
         resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
+        model: this.#pickedModel(conversationId),
+        language: () => this.#store.language(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
         emit: (event) => this.#fromHarness(conversationId, live, event),
         ask: (request) => this.#ask(conversationId, live, request),
       });
     } catch (error) {
+      this.#lives.delete(conversationId);
       this.#byMcpToken.delete(mcpToken);
       this.#append(conversationId, {
         type: 'notice',
         kind: 'failed',
-        message: 'Jarvis を起動できませんでした。もう一度試してください。',
+        message: this.words().notice.couldNotStart,
       });
       throw error;
     }
@@ -253,6 +310,12 @@ export class Conversations {
       if (event.turnId !== live.turnId) return; // a late end of a turn already stopped
       live.turnId = null;
       this.#closeAsks(live, 'abort');
+    }
+    if (event.type === 'status') {
+      // A harness may say the same thing after every answer; only a change is news.
+      const key = JSON.stringify([event.model, event.context]);
+      if (this.#statuses.get(conversationId) === key) return;
+      this.#statuses.set(conversationId, key);
     }
     this.#append(conversationId, event);
   }
@@ -277,7 +340,13 @@ export class Conversations {
         return true;
       };
       live.asks.set(askId, { turnId, request, settle });
-      this.#append(conversationId, { type: 'ask', turnId, askId, spoken: spokenQuestion(request), ...request });
+      this.#append(conversationId, {
+        type: 'ask',
+        turnId,
+        askId,
+        spoken: spokenQuestion(request, this.words()),
+        ...request,
+      });
     });
   }
 
@@ -299,7 +368,7 @@ export class Conversations {
     if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
     if (choice === null) {
       if (!live.asks.has(askId)) return { closed: askId };
-      const message = retryMessage(ask.request);
+      const message = retryMessage(ask.request, this.words());
       this.#append(conversationId, { type: 'ask-retry', askId, heard: words, message });
       return { retry: askId, message };
     }

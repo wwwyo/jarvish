@@ -31,8 +31,8 @@ const VOCABULARY = `## Speech vocabulary: the vocabulary_ tools
 - When you notice the user's speech was misheard (the user said it again, or a name or word was clearly mistaken given the context), ask the user in one short sentence whether to add that word to the speech vocabulary, giving its right spelling and its reading or the misheard spelling.
 - If they say yes, add it with vocabulary_set. Never add one without asking, and don't ask about the same word twice in one conversation. vocabulary_list and vocabulary_remove see and remove words.`;
 
-const EXTENSIONS = `## What the user adds to Jarvis: extensions_list and the mcp_server_, mcp_tool_, plugin_ and skill_ tools
-- extensions_list shows the MCP servers, Claude Code plugins and skills the user added.
+const EXTENSIONS = `## What the user adds to Jarvis: settings_open, extensions_list and the mcp_server_, mcp_tool_, plugin_ and skill_ tools
+- When the user asks to see their MCP servers or the settings, open the settings window with settings_open; extensions_list shows the same as text (the MCP servers, Claude Code plugins and skills the user added).
 - Only when the user asks, add, change or remove them, or let an added server's tools run without asking (mcp_tool_allow, and mcp_tool_ask to undo it). Each change is confirmed on the screen and takes effect from the next message.`;
 
 /** The jarvis server's instructions; the Mac's groups only when the wrapper runs those tools. */

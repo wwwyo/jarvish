@@ -4,6 +4,7 @@
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { type FormEvent, useEffect, useState } from 'react';
+import { useMessages } from './i18n/index.ts';
 import { openLink, type SignInClient, type SignInState } from './wrapper.ts';
 
 /** How often the screen looks again while the sign-in waits for the browser. */
@@ -18,6 +19,7 @@ export function SignIn({
   state: SignInState;
   onState: (state: SignInState) => void;
 }) {
+  const t = useMessages();
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +51,7 @@ export function SignIn({
     try {
       onState(await client.start());
     } catch {
-      setError('Jarvis につながりませんでした。少し待ってもう一度押してください。');
+      setError(t.signInUnreachable);
     }
   };
 
@@ -57,7 +59,7 @@ export function SignIn({
     event.preventDefault();
     setCodeError(null);
     if (await client.code(code).catch(() => false)) setCode('');
-    else setCodeError('コードを受け取れませんでした。ブラウザに出たコードをそのまま貼ってください。');
+    else setCodeError(t.signInCodeFailed);
   };
 
   return (
@@ -66,35 +68,32 @@ export function SignIn({
         <span>Jarvis</span>
       </header>
       <section className="sign-in-body">
-        <h1>はじめに Claude にサインイン</h1>
-        <p>
-          Jarvis はあなたの Claude のサブスクリプションで考えます。いつもの Claude Code
-          と同じサインインで、一度だけです。
-        </p>
+        <h1>{t.signInTitle}</h1>
+        <p>{t.signInBody}</p>
         {state.state === 'not-installed' ? (
-          <p className="error">Claude Code が見つかりません。Claude Code を入れてから、Jarvis を開き直してください。</p>
+          <p className="error">{t.signInNotInstalled}</p>
         ) : state.state === 'waiting' ? (
           <>
-            <p>ブラウザで Claude にサインインして、許可してください。終わるとこの画面は自動で進みます。</p>
+            <p>{t.signInWaiting}</p>
             {url ? (
               <Button type="button" onClick={() => openLink(url)}>
-                サインインのページを開く
+                {t.signInOpenPage}
               </Button>
             ) : (
-              <p className="sign-in-hint">サインインのページを開いています…</p>
+              <p className="sign-in-hint">{t.signInOpening}</p>
             )}
             <form className="sign-in-code" onSubmit={sendCode}>
-              <p className="sign-in-hint">ブラウザにコードが表示されたときだけ、ここに貼ってください。</p>
+              <p className="sign-in-hint">{t.signInCodeHint}</p>
               <Input
-                aria-label="ブラウザに表示されたコード"
-                placeholder="コード"
+                aria-label={t.signInCodeLabel}
+                placeholder={t.signInCodePlaceholder}
                 value={code}
                 onValueChange={setCode}
                 autoComplete="off"
                 spellCheck={false}
               />
               <Button type="submit" disabled={!code.trim()}>
-                送る
+                {t.signInCodeSend}
               </Button>
               {codeError ? <p className="error">{codeError}</p> : null}
             </form>
@@ -103,7 +102,7 @@ export function SignIn({
           <>
             {state.state === 'failed' ? <p className="error">{state.message}</p> : null}
             <Button type="button" onClick={start}>
-              Claude にサインイン
+              {t.signInStart}
             </Button>
           </>
         )}

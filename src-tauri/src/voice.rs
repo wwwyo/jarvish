@@ -1,0 +1,557 @@
+// The settings window's voice section: which speech recognition model Jarvis hears with (from the hearing
+// crate's menu, downloaded into the data folder) and which engine and voice it speaks with (from the speaking
+// crate). The owner's choices are kept in voice.json in the data folder, for the voice engine to read. Only the
+// settings window calls these commands. The language is not chosen here: it is the owner's pick in the settings
+// window, which the page passes in.
+use std::collections::HashMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use hearing::models::{Engine, Languages};
+use hearing::{CATALOG, DEFAULT_MODEL, Fetch, ModelStore};
+use serde::{Deserialize, Serialize};
+use speaking::{DEFAULT_ENGINE, ENGINES, EngineInfo};
+use tauri::ipc::Response;
+use tauri::{State, WebviewWindow};
+
+use crate::{SETTINGS, data_dir};
+
+/// The longest voice id kept (an engine's ids are short; this only keeps the file small).
+const VOICE_ID_MAX: usize = 200;
+/// The longest text a voice reads as a sample.
+const SAMPLE_MAX: usize = 200;
+
+/// The owner's choices. A missing one means the default.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Choices {
+    pub model: Option<String>,
+    pub engine: Option<String>,
+    pub voice: Option<String>,
+}
+
+/// One model on the menu, for the page.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelView {
+    id: &'static str,
+    name: &'static str,
+    engine: &'static str,
+    /// The language codes it knows; `None` for nearly every language.
+    languages: Option<&'static [&'static str]>,
+    accuracy: u8,
+    speed: u8,
+    disk_mb: u32,
+    download_mb: u32,
+    license: &'static str,
+    installed: bool,
+    /// While it downloads: the bytes so far.
+    downloaded: Option<u64>,
+    /// Why the last download failed.
+    error: Option<String>,
+}
+
+/// One speaking engine on the menu, for the page.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineView {
+    id: &'static str,
+    name: &'static str,
+    languages: Option<&'static [&'static str]>,
+    /// Runs on its own on this Mac (AivisSpeech, VOICEVOX), so it must be started first.
+    local_app: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceSettings {
+    models: Vec<ModelView>,
+    engines: Vec<EngineView>,
+    model: String,
+    engine: String,
+    voice: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceView {
+    id: String,
+    name: String,
+    language: String,
+}
+
+/// A download under way, or the last one that failed.
+#[derive(Debug, Default)]
+struct Download {
+    bytes: u64,
+    running: bool,
+    cancel: Arc<AtomicBool>,
+    error: Option<String>,
+}
+
+/// The downloads, by model id.
+#[derive(Default)]
+pub struct Downloads(Arc<Mutex<HashMap<String, Download>>>);
+
+fn voice_file(dir: &Path) -> PathBuf {
+    dir.join("voice.json")
+}
+
+fn models_dir(dir: &Path) -> PathBuf {
+    dir.join("models")
+}
+
+/// The choices kept in the data folder; the defaults when there are none or the file cannot be read.
+fn read_choices(dir: &Path) -> Choices {
+    fs::read(voice_file(dir))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn write_choices(dir: &Path, choices: &Choices) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    let json = serde_json::to_vec_pretty(choices).map_err(|error| error.to_string())?;
+    // Written beside it and moved in place, so a crash never leaves half a file.
+    let partial = dir.join(".voice.json.partial");
+    fs::write(&partial, json).map_err(|error| error.to_string())?;
+    fs::rename(&partial, voice_file(dir)).map_err(|error| error.to_string())
+}
+
+/// Only known models and engines, and a short voice id, are kept.
+fn check_choices(choices: &Choices) -> Result<(), String> {
+    if let Some(model) = &choices.model
+        && !CATALOG.iter().any(|m| m.id == model)
+    {
+        return Err(format!("no model {model:?}"));
+    }
+    if let Some(engine) = &choices.engine
+        && EngineInfo::get(engine).is_none()
+    {
+        return Err(format!("no engine {engine:?}"));
+    }
+    if let Some(voice) = &choices.voice
+        && (voice.is_empty() || voice.len() > VOICE_ID_MAX || voice.chars().any(char::is_control))
+    {
+        return Err("not a voice".into());
+    }
+    Ok(())
+}
+
+fn languages(languages: Languages) -> Option<&'static [&'static str]> {
+    match languages {
+        Languages::Many => None,
+        Languages::Only(codes) => Some(codes),
+    }
+}
+
+fn speaking_languages(languages: speaking::Languages) -> Option<&'static [&'static str]> {
+    match languages {
+        speaking::Languages::Many => None,
+        speaking::Languages::Only(codes) => Some(codes),
+    }
+}
+
+fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSettings {
+    let store = ModelStore::new(models_dir(dir));
+    let choices = read_choices(dir);
+    let models = store
+        .list()
+        .into_iter()
+        .map(|status| {
+            let info = status.info;
+            let download = downloads.get(info.id);
+            ModelView {
+                id: info.id,
+                name: info.name,
+                engine: match info.engine {
+                    Engine::Whisper => "whisper",
+                    Engine::SenseVoice => "sense-voice",
+                },
+                languages: languages(info.languages),
+                accuracy: info.accuracy,
+                speed: info.speed,
+                disk_mb: info.disk_mb,
+                download_mb: info.download_mb,
+                license: info.license,
+                installed: status.installed,
+                downloaded: download.filter(|d| d.running).map(|d| d.bytes),
+                error: download.and_then(|d| d.error.clone()),
+            }
+        })
+        .collect();
+    let engines = ENGINES
+        .iter()
+        .map(|engine| EngineView {
+            id: engine.id,
+            name: engine.name,
+            languages: speaking_languages(engine.languages),
+            local_app: engine.address.is_some(),
+        })
+        .collect();
+    VoiceSettings {
+        models,
+        engines,
+        model: choices.model.unwrap_or_else(|| DEFAULT_MODEL.into()),
+        engine: choices.engine.unwrap_or_else(|| DEFAULT_ENGINE.into()),
+        voice: choices.voice,
+    }
+}
+
+/// These commands answer the settings window only.
+fn from_settings(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == SETTINGS {
+        Ok(())
+    } else {
+        Err("only the settings window changes the voice".into())
+    }
+}
+
+#[tauri::command]
+pub fn voice_settings(
+    window: WebviewWindow,
+    downloads: State<'_, Downloads>,
+) -> Result<VoiceSettings, String> {
+    from_settings(&window)?;
+    let downloads = downloads.0.lock().map_err(|error| error.to_string())?;
+    Ok(settings_view(&data_dir(), &downloads))
+}
+
+/// Keeps the owner's choices. A model is chosen only once it is downloaded.
+#[tauri::command]
+pub fn voice_pick(window: WebviewWindow, choices: Choices) -> Result<(), String> {
+    from_settings(&window)?;
+    check_choices(&choices)?;
+    let dir = data_dir();
+    if let Some(model) = &choices.model
+        && !ModelStore::new(models_dir(&dir)).is_installed(model)
+    {
+        return Err(format!("{model} is not downloaded"));
+    }
+    write_choices(&dir, &choices)
+}
+
+/// The voices an engine has now. A local engine (AivisSpeech, VOICEVOX) must be running.
+#[tauri::command]
+pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<VoiceView>, String> {
+    from_settings(&window)?;
+    let info = EngineInfo::get(&engine).ok_or_else(|| format!("no engine {engine:?}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let voices = info.open()?.voices()?;
+        Ok::<_, speaking::Error>(
+            voices
+                .into_iter()
+                .map(|voice| VoiceView {
+                    id: voice.id,
+                    name: voice.name,
+                    language: voice.language,
+                })
+                .collect(),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
+}
+
+/// A short sample read by a voice, as a WAV file the page plays.
+#[tauri::command]
+pub async fn voice_sample(
+    window: WebviewWindow,
+    engine: String,
+    voice: String,
+    text: String,
+) -> Result<Response, String> {
+    from_settings(&window)?;
+    let info = EngineInfo::get(&engine).ok_or_else(|| format!("no engine {engine:?}"))?;
+    let text: String = text
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(SAMPLE_MAX)
+        .collect();
+    let wav = tauri::async_runtime::spawn_blocking(move || info.open()?.synthesize(&text, &voice))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+    Ok(Response::new(wav))
+}
+
+/// Starts downloading a model; the page follows it through voice_settings.
+#[tauri::command]
+pub fn voice_download(
+    window: WebviewWindow,
+    downloads: State<'_, Downloads>,
+    id: String,
+) -> Result<(), String> {
+    from_settings(&window)?;
+    if !CATALOG.iter().any(|m| m.id == id) {
+        return Err(format!("no model {id:?}"));
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut all = downloads.0.lock().map_err(|error| error.to_string())?;
+        if let Some(download) = all.get(&id).filter(|d| d.running) {
+            // A cancelled download stops at its next chunk; a new one waits until it has, so the two never
+            // write the same folder.
+            return if download.cancel.load(Ordering::Relaxed) {
+                Err("the last download is still stopping; try again in a moment".into())
+            } else {
+                Ok(())
+            };
+        }
+        all.insert(
+            id.clone(),
+            Download {
+                running: true,
+                cancel: cancel.clone(),
+                ..Default::default()
+            },
+        );
+    }
+    let downloads = downloads.0.clone();
+    thread::spawn(move || {
+        let store = ModelStore::new(models_dir(&data_dir()));
+        let mut progress = |progress: hearing::Progress| {
+            if let Ok(mut all) = downloads.lock()
+                && let Some(download) = all.get_mut(&id)
+            {
+                download.bytes = progress.bytes;
+            }
+            !cancel.load(Ordering::Relaxed)
+        };
+        let result = store.download(&id, &mut Curl, &mut progress);
+        if let Ok(mut all) = downloads.lock() {
+            match result {
+                Ok(()) => {
+                    all.remove(&id);
+                }
+                Err(_) if cancel.load(Ordering::Relaxed) => {
+                    all.remove(&id);
+                }
+                Err(error) => {
+                    if let Some(download) = all.get_mut(&id) {
+                        download.running = false;
+                        download.error = Some(error.to_string());
+                    }
+                }
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Stops a download; nothing of it is kept.
+#[tauri::command]
+pub fn voice_cancel(
+    window: WebviewWindow,
+    downloads: State<'_, Downloads>,
+    id: String,
+) -> Result<(), String> {
+    from_settings(&window)?;
+    let all = downloads.0.lock().map_err(|error| error.to_string())?;
+    if let Some(download) = all.get(&id) {
+        download.cancel.store(true, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+/// Removes a downloaded model. The chosen one is kept, so the voice always has a model to open.
+#[tauri::command]
+pub fn voice_remove(
+    window: WebviewWindow,
+    downloads: State<'_, Downloads>,
+    id: String,
+) -> Result<(), String> {
+    from_settings(&window)?;
+    let dir = data_dir();
+    let chosen = read_choices(&dir)
+        .model
+        .unwrap_or_else(|| DEFAULT_MODEL.into());
+    if chosen == id {
+        return Err("the chosen model is kept".into());
+    }
+    let mut all = downloads.0.lock().map_err(|error| error.to_string())?;
+    if all.get(&id).is_some_and(|d| d.running) {
+        return Err("the model is downloading".into());
+    }
+    all.remove(&id);
+    ModelStore::new(models_dir(&dir))
+        .remove(&id)
+        .map_err(|error| error.to_string())
+}
+
+/// Downloads with the Mac's own curl, https only (redirects too). The hearing crate checks every file against
+/// its checksum before the model counts as installed.
+struct Curl;
+
+impl Fetch for Curl {
+    fn fetch(
+        &mut self,
+        url: &str,
+        out: &mut dyn Write,
+        progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+    ) -> Result<(), hearing::Error> {
+        let mut child = Command::new("curl")
+            .args(curl_args(url))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| hearing::Error(format!("cannot run curl: {error}")))?;
+        let mut body = child.stdout.take().expect("piped stdout");
+        let mut buffer = vec![0; 64 * 1024];
+        let mut bytes = 0u64;
+        loop {
+            let read = match body.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(hearing::Error(format!("download stopped: {error}")));
+                }
+            };
+            if let Err(error) = out.write_all(&buffer[..read]) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(hearing::Error(format!("cannot save the download: {error}")));
+            }
+            bytes += read as u64;
+            if !progress(bytes, None) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(hearing::Error::new("cancelled"));
+            }
+        }
+        let mut errors = String::new();
+        if let Some(mut stderr) = child.stderr.take() {
+            let _ = stderr.read_to_string(&mut errors);
+        }
+        let status = child
+            .wait()
+            .map_err(|error| hearing::Error(error.to_string()))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(hearing::Error(format!(
+                "download failed: {}",
+                errors.trim()
+            )))
+        }
+    }
+}
+
+fn curl_args(url: &str) -> Vec<&str> {
+    vec![
+        "--fail",
+        "--location",
+        "--silent",
+        "--show-error",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--max-redirs",
+        "5",
+        "--",
+        url,
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("jarvis-voice-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn keeps_the_choices_and_falls_back_to_the_defaults() {
+        let dir = temp_dir("choices");
+        let view = settings_view(&dir, &HashMap::new());
+        assert_eq!(view.model, DEFAULT_MODEL);
+        assert_eq!(view.engine, DEFAULT_ENGINE);
+        assert_eq!(view.voice, None);
+        assert!(view.models.iter().all(|m| !m.installed));
+
+        let choices = Choices {
+            model: None,
+            engine: Some("voicevox".into()),
+            voice: Some("3".into()),
+        };
+        write_choices(&dir, &choices).unwrap();
+        assert_eq!(read_choices(&dir), choices);
+        let view = settings_view(&dir, &HashMap::new());
+        assert_eq!(view.engine, "voicevox");
+        assert_eq!(view.voice.as_deref(), Some("3"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_broken_file_reads_as_the_defaults() {
+        let dir = temp_dir("broken");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(voice_file(&dir), "not json").unwrap();
+        assert_eq!(read_choices(&dir), Choices::default());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn keeps_only_known_models_and_engines() {
+        let pick = |model: Option<&str>, engine: Option<&str>, voice: Option<&str>| Choices {
+            model: model.map(Into::into),
+            engine: engine.map(Into::into),
+            voice: voice.map(Into::into),
+        };
+        assert!(check_choices(&pick(Some(DEFAULT_MODEL), Some("say"), Some("Samantha"))).is_ok());
+        assert!(check_choices(&pick(Some("nope"), None, None)).is_err());
+        assert!(check_choices(&pick(None, Some("nope"), None)).is_err());
+        assert!(check_choices(&pick(None, None, Some(""))).is_err());
+        assert!(check_choices(&pick(None, None, Some("a\nb"))).is_err());
+        assert!(check_choices(&pick(None, None, Some(&"x".repeat(VOICE_ID_MAX + 1)))).is_err());
+    }
+
+    #[test]
+    fn shows_a_running_download_and_the_last_failure() {
+        let dir = temp_dir("downloads");
+        let mut downloads = HashMap::new();
+        downloads.insert(
+            DEFAULT_MODEL.to_string(),
+            Download {
+                bytes: 42,
+                running: true,
+                ..Default::default()
+            },
+        );
+        downloads.insert(
+            CATALOG[1].id.to_string(),
+            Download {
+                error: Some("download failed".into()),
+                ..Default::default()
+            },
+        );
+        let view = settings_view(&dir, &downloads);
+        assert_eq!(view.models[0].downloaded, Some(42));
+        assert_eq!(view.models[1].downloaded, None);
+        assert_eq!(view.models[1].error.as_deref(), Some("download failed"));
+    }
+
+    #[test]
+    fn downloads_over_https_only() {
+        let args = curl_args("https://example.com/model.bin");
+        assert!(args.windows(2).any(|w| w == ["--proto", "=https"]));
+        assert!(args.windows(2).any(|w| w == ["--proto-redir", "=https"]));
+        assert_eq!(
+            args[args.len() - 2..],
+            ["--", "https://example.com/model.bin"]
+        );
+    }
+}

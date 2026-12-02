@@ -1,9 +1,13 @@
 // Everything the wrapper keeps lives in one SQLite file in its data folder: conversations, the events
-// clients replay from an offset, the idempotency keys of messages already taken, and the messages of harnesses
-// that run inside the wrapper (Pi), so a restart picks their talk up again.
+// clients replay from an offset, the idempotency keys of messages already taken, the model the owner picked for
+// each conversation, and the messages of harnesses
+// that run inside the wrapper (Pi), so a restart picks their talk up again, and the owner's settings (the
+// language Jarvis answers in).
 import { DatabaseSync } from 'node:sqlite';
+import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../src/language.ts';
 import type { JarvisEvent, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
+import type { LanguageStore } from './language.ts';
 import type { VocabularyStore, VocabularyWord } from './vocabulary.ts';
 
 export interface ConversationRow {
@@ -14,7 +18,7 @@ export interface ConversationRow {
   createdAt: string;
 }
 
-export class Store implements VocabularyStore, ExtensionsStore {
+export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
   readonly #db: DatabaseSync;
 
   constructor(path: string) {
@@ -56,6 +60,16 @@ export class Store implements VocabularyStore, ExtensionsStore {
         data TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         PRIMARY KEY (kind, name)
+      );
+      CREATE TABLE IF NOT EXISTS models (
+        conversation_id TEXT NOT NULL,
+        harness TEXT NOT NULL,
+        model TEXT NOT NULL,
+        PRIMARY KEY (conversation_id, harness)
+      );
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS transcripts (
         id TEXT PRIMARY KEY,
@@ -104,6 +118,43 @@ export class Store implements VocabularyStore, ExtensionsStore {
     // Conversations kept before each harness's id was kept on its own.
     const conversation = this.conversation(id);
     return conversation?.harness === harness ? conversation.harnessSession : null;
+  }
+
+  /** The language the owner picked in the settings window, or the default until they pick one. */
+  language(): Language {
+    const row = this.#db.prepare("SELECT value FROM settings WHERE key = 'language'").get() as
+      | { value: string }
+      | undefined;
+    return isLanguage(row?.value) ? row.value : DEFAULT_LANGUAGE;
+  }
+
+  setLanguage(language: Language): void {
+    this.#db
+      .prepare(
+        "INSERT INTO settings (key, value) VALUES ('language', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .run(language);
+  }
+
+  /** The model the owner picked for this conversation with this harness, or null for the harness's default. */
+  modelFor(id: string, harness: string): string | null {
+    const row = this.#db
+      .prepare('SELECT model FROM models WHERE conversation_id = ? AND harness = ?')
+      .get(id, harness) as { model: string } | undefined;
+    return row?.model ?? null;
+  }
+
+  /** Keeps the owner's pick of model (null goes back to the default). */
+  setModel(id: string, harness: string, model: string | null): void {
+    if (model === null) {
+      this.#db.prepare('DELETE FROM models WHERE conversation_id = ? AND harness = ?').run(id, harness);
+      return;
+    }
+    this.#db
+      .prepare(
+        'INSERT INTO models (conversation_id, harness, model) VALUES (?, ?, ?) ON CONFLICT(conversation_id, harness) DO UPDATE SET model = excluded.model',
+      )
+      .run(id, harness, model);
   }
 
   /**

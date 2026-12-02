@@ -6,8 +6,9 @@
 // refused. What a screen or a page says comes back marked as untrusted data.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
+import { ALLOW, permissionOptions } from '../answers.ts';
 import type { AskRequest, NoticeKind } from '../events.ts';
+import type { Words } from '../words/index.ts';
 import type { Cli, CliResult } from './cli.ts';
 import type { ActionKind, Policy } from './policy.ts';
 import { type Area, areaOf, displayRects } from './screen.ts';
@@ -27,6 +28,8 @@ export interface ControlDeps extends ControlSetup {
   /** The conversation's question card (click or voice); resolves with the picked option id or null. */
   ask(request: AskRequest): Promise<string | null>;
   notice(kind: NoticeKind, message: string): Promise<void>;
+  /** The owner's words for the cards and notices, in the language they picked. */
+  words(): Words;
 }
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -59,22 +62,6 @@ const DESKTOP_ACTS = [
 ] as const;
 const BROWSER_ACTS = ['click', 'fill', 'type', 'press', 'select', 'check', 'uncheck', 'scroll'] as const;
 
-const ACT_LABELS: Record<string, string> = {
-  click: '押す',
-  type: '文字を入れる',
-  fill: '文字を入れる',
-  clear: '中身を消す',
-  press: 'キーを押す',
-  select: '選ぶ',
-  toggle: '切り替える',
-  check: 'チェックを入れる',
-  uncheck: 'チェックを外す',
-  expand: '開く',
-  collapse: '閉じる',
-  focus: '選択する',
-  scroll: 'スクロールする',
-};
-
 /** An app's name or bundle ID; never something a CLI could read as a flag. */
 const appName = z.string().regex(/^[^\s-][^\n]{0,99}$/);
 
@@ -83,11 +70,12 @@ const what = z
   .min(1)
   .max(120)
   .describe(
-    'A short phrase in the user\'s language, shown to the user on the confirmation card, saying what this step does (e.g. "press the send button on the mail")',
+    'A short phrase in the language the user picked in the settings, shown to the user on the confirmation card, saying what this step does (e.g. "press the send button on the mail")',
   );
 
 export function registerControlTools(server: McpServer, deps: ControlDeps): void {
   const control = new Control(deps);
+  const w = deps.words();
 
   server.registerTool(
     'desktop_list',
@@ -117,14 +105,14 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
         if (!isWebUrl(url)) return failure('Only http and https URLs can be opened.');
         const refusal = await control.gate(
           urlKind(url),
-          `${app ? `${app} で` : 'ブラウザで'} ${url} を開きます。`,
+          w.step.openUrl(app ?? w.step.inBrowser, url),
           commandLine('open', [...(app ? ['-a', app] : []), url]),
         );
         if (refusal) return failure(refusal);
         return control.answer(await deps.openUrl(url, app), false);
       }
       if (!app) return failure('Pass app or url.');
-      return control.desktop('open', `${app} を開きます。`, ['launch', app, '--activate']);
+      return control.desktop('open', w.step.openApp(app), ['launch', app, '--activate']);
     },
   );
 
@@ -200,11 +188,10 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
       description: 'Quits an app normally (the app itself asks about saving).',
       inputSchema: { app: appName },
     },
-    ({ app }) => control.desktop('quit', `${app} を終了します。`, ['close-app', app]),
+    ({ app }) => control.desktop('quit', w.step.quitApp(app), ['close-app', app]),
   );
 
   const own = deps.browserMode === 'own';
-  const where = own ? '持ち主の Chrome の Jarvis のタブ' : 'Jarvis 専用のブラウザ';
 
   server.registerTool(
     'browser_open',
@@ -220,7 +207,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
       // The owner's Chrome is already on screen; a Chrome of Jarvis's own is started with a window.
       return control.browser(
         urlKind(url),
-        `${where}で ${url} を開きます。`,
+        w.step.openUrl(own ? w.step.ownTab : w.step.ownBrowser, url),
         own ? ['open', url] : ['--headed', 'open', url],
       );
     },
@@ -260,7 +247,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
       },
     },
     ({ tool, what: doing, params, frame }) =>
-      control.browser('operate', `ページのツール「${tool}」を使います（${doing}）。`, [
+      control.browser('operate', w.step.usePageTool(tool, doing), [
         'webmcp',
         'invoke',
         '--params',
@@ -349,34 +336,36 @@ class Control {
   }
 
   /**
-   * Null when the step may go ahead, else why not (for the agent). The sentence is Jarvis's own words; the
-   * detail is the command that will really run, shown on the card so the two can be compared.
+   * Null when the step may go ahead, else why not (for the agent). The step is said in the owner's language,
+   * with Jarvis's own words in it; the detail is the command that will really run, shown on the card so the two
+   * can be compared.
    */
-  async gate(kind: ActionKind, sentence: string | null, detail?: string): Promise<string | null> {
+  async gate(kind: ActionKind, step: string | null, detail?: string): Promise<string | null> {
     const decision = this.#deps.policy[kind];
     if (decision === 'deny') return "The user's settings forbid this kind of step.";
     if (decision === 'allow') return null;
     // The card must show all of what will run; a step too long to show is not asked about blind.
     if (detail && detail.length > MAX_DETAIL) return TOO_LONG_TO_ASK;
+    const w = this.#deps.words();
     const choice = await this.#deps.ask({
       kind: 'permission',
-      question: `${sentence ?? 'Mac を操作します。'}いいですか？`,
-      options: PERMISSION_OPTIONS,
+      question: w.ask(step ?? w.step.operateMac),
+      options: permissionOptions(w),
       ...(detail ? { detail } : {}),
     });
     return choice === ALLOW ? null : 'The user did not allow it.';
   }
 
-  async desktop(kind: ActionKind, sentence: string | null, args: string[]): Promise<ToolResult> {
-    const refusal = await this.gate(kind, sentence, commandLine('agent-desktop', args));
+  async desktop(kind: ActionKind, step: string | null, args: string[]): Promise<ToolResult> {
+    const refusal = await this.gate(kind, step, commandLine('agent-desktop', args));
     if (refusal) return failure(refusal);
     const missing = await this.#accessibility();
     if (missing) return failure(missing);
     return this.answer(await this.#deps.desktop(args), kind === 'look');
   }
 
-  async browser(kind: ActionKind, sentence: string | null, args: string[]): Promise<ToolResult> {
-    const refusal = await this.gate(kind, sentence, commandLine('agent-browser', args));
+  async browser(kind: ActionKind, step: string | null, args: string[]): Promise<ToolResult> {
+    const refusal = await this.gate(kind, step, commandLine('agent-browser', args));
     if (refusal) return failure(refusal);
     const result = await this.#deps.browser(args);
     // Whatever a page says (a read, a tool's result, even the title an open returns) is page data.
@@ -408,10 +397,11 @@ class Control {
     if (target.length === 0 && !(input.action === 'focus' && input.title)) {
       return failure('Pass app or windowId.');
     }
-    const name = input.app ?? input.title ?? 'ウィンドウ';
+    const w = this.#deps.words();
+    const name = input.app ?? input.title ?? w.step.window;
     switch (input.action) {
       case 'focus':
-        return this.desktop('arrange', `${name} を前に出します。`, [
+        return this.desktop('arrange', w.step.focusWindow(name), [
           'focus-window',
           '--headed',
           ...target,
@@ -420,10 +410,10 @@ class Control {
       case 'minimize':
       case 'maximize':
       case 'restore':
-        return this.desktop('arrange', `${name} の大きさを変えます。`, [input.action, ...target]);
+        return this.desktop('arrange', w.step.resizeWindow(name), [input.action, ...target]);
       case 'move':
         if (input.x === undefined || input.y === undefined) return failure('move needs x and y.');
-        return this.desktop('arrange', `${name} を動かします。`, [
+        return this.desktop('arrange', w.step.moveWindow(name), [
           'move-window',
           ...target,
           `--x=${input.x}`,
@@ -431,7 +421,7 @@ class Control {
         ]);
       case 'resize':
         if (!input.width || !input.height) return failure('resize needs width and height.');
-        return this.desktop('arrange', `${name} の大きさを変えます。`, [
+        return this.desktop('arrange', w.step.resizeWindow(name), [
           'resize-window',
           ...target,
           '--width',
@@ -440,7 +430,7 @@ class Control {
           String(input.height),
         ]);
       case 'place': {
-        const refusal = await this.gate('arrange', `${name} を並べ直します。`);
+        const refusal = await this.gate('arrange', w.step.arrangeWindow(name));
         if (refusal) return failure(refusal);
         const missing = await this.#accessibility();
         if (missing) return failure(missing);
@@ -474,23 +464,24 @@ class Control {
     direction?: 'up' | 'down' | 'left' | 'right';
     app?: string;
   }): Promise<ToolResult> | ToolResult {
-    const sentence = this.#actSentence(input.app ?? '画面', input.action, input.what, input.text ?? input.keys);
+    const w = this.#deps.words();
+    const step = this.#actStep(w, input.app ?? w.step.screen, input.action, input.what, input.text ?? input.keys);
     if (input.action === 'press') {
       if (!input.keys) return failure('press needs keys.');
-      return this.desktop('operate', sentence, ['press', ...(input.app ? ['--app', input.app] : []), '--', input.keys]);
+      return this.desktop('operate', step, ['press', ...(input.app ? ['--app', input.app] : []), '--', input.keys]);
     }
     if (!input.ref) return failure(`${input.action} needs ref.`);
     switch (input.action) {
       case 'type':
         if (input.text === undefined) return failure('type needs text.');
-        return this.desktop('operate', sentence, ['type', input.ref, '--', input.text]);
+        return this.desktop('operate', step, ['type', input.ref, '--', input.text]);
       case 'select':
         if (!input.text) return failure('select needs text (the option to pick).');
-        return this.desktop('operate', sentence, ['select', input.ref, '--', input.text]);
+        return this.desktop('operate', step, ['select', input.ref, '--', input.text]);
       case 'scroll':
-        return this.desktop('operate', sentence, ['scroll', input.ref, '--direction', input.direction ?? 'down']);
+        return this.desktop('operate', step, ['scroll', input.ref, '--direction', input.direction ?? 'down']);
       default:
-        return this.desktop('operate', sentence, [input.action, input.ref]);
+        return this.desktop('operate', step, [input.action, input.ref]);
     }
   }
 
@@ -501,22 +492,23 @@ class Control {
     text?: string;
     direction?: 'up' | 'down' | 'left' | 'right';
   }): Promise<ToolResult> | ToolResult {
-    const sentence = this.#actSentence('ページ', input.action, input.what, input.text);
+    const w = this.#deps.words();
+    const step = this.#actStep(w, w.step.page, input.action, input.what, input.text);
     const ref = input.ref?.startsWith('@') ? input.ref : input.ref && `@${input.ref}`;
     switch (input.action) {
       case 'press':
         if (!input.text) return failure('press needs text (the keys).');
-        return this.browser('operate', sentence, ['press', '--', input.text]);
+        return this.browser('operate', step, ['press', '--', input.text]);
       case 'scroll':
-        return this.browser('operate', sentence, ['scroll', input.direction ?? 'down']);
+        return this.browser('operate', step, ['scroll', input.direction ?? 'down']);
       case 'fill':
       case 'type':
       case 'select':
         if (!ref || input.text === undefined) return failure(`${input.action} needs ref and text.`);
-        return this.browser('operate', sentence, [input.action, ref, '--', input.text]);
+        return this.browser('operate', step, [input.action, ref, '--', input.text]);
       default:
         if (!ref) return failure(`${input.action} needs ref.`);
-        return this.browser('operate', sentence, [input.action, ref]);
+        return this.browser('operate', step, [input.action, ref]);
     }
   }
 
@@ -527,9 +519,9 @@ class Control {
     return success(untrusted ? UNTRUSTED + clipped : clipped);
   }
 
-  #actSentence(where: string, action: string, doing: string, text: string | undefined): string {
-    const typed = text && (action === 'type' || action === 'fill') ? `「${shorten(text)}」と` : '';
-    return `${where}で${typed}${ACT_LABELS[action] ?? action}操作をします（${doing}）。`;
+  #actStep(w: Words, where: string, action: string, doing: string, text: string | undefined): string {
+    const typed = text && (action === 'type' || action === 'fill') ? shorten(text) : null;
+    return w.step.act(where, w.step.actions[action] ?? action, typed, doing);
   }
 
   /** Null when agent-desktop may read the screen, else what the agent is told. Offers the guide once. */
@@ -541,17 +533,16 @@ class Control {
       this.#run.accessible = true;
       return null;
     }
-    const told =
-      'Mac を操作するにはアクセシビリティの許可が要ります。システム設定 > プライバシーとセキュリティ > アクセシビリティで Jarvis をオンにしてください。';
-    await this.#deps.notice('permission', told);
+    const w = this.#deps.words();
+    await this.#deps.notice('permission', w.notice.accessibility);
     if (!this.#run.guideOffered) {
       this.#run.guideOffered = true;
       const choice = await this.#deps.ask({
         kind: 'question',
-        question: 'アクセシビリティの設定画面を開きますか？',
+        question: w.notice.openAccessibility,
         options: [
-          { id: 'open', label: '設定を開く' },
-          { id: 'later', label: 'あとで' },
+          { id: 'open', label: w.notice.openSettings },
+          { id: 'later', label: w.notice.later },
         ],
       });
       // The guide only opens System Settings and shows where to switch Jarvis on; the owner grants it.

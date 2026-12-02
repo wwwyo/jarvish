@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { loudness, pick, smooth } from '../../app/voice-level.ts';
+
+describe('loudness', () => {
+  it('is 0 for silence and for no samples', () => {
+    expect(loudness(new Uint8Array(512).fill(128))).toBe(0);
+    expect(loudness(new Uint8Array(0))).toBe(0);
+  });
+
+  it('rises with the sound and stops at 1', () => {
+    const quiet = Uint8Array.from({ length: 512 }, (_, i) => (i % 2 ? 132 : 124));
+    const loud = Uint8Array.from({ length: 512 }, (_, i) => (i % 2 ? 160 : 96));
+    const full = Uint8Array.from({ length: 512 }, (_, i) => (i % 2 ? 255 : 0));
+    expect(loudness(quiet)).toBeGreaterThan(0);
+    expect(loudness(loud)).toBeGreaterThan(loudness(quiet));
+    expect(loudness(full)).toBe(1);
+  });
+});
+
+describe('pick', () => {
+  const levels = { owner: 0.2, jarvis: 0.6 };
+
+  it('follows the voice it is set to', () => {
+    expect(pick(levels, 'owner')).toBe(0.2);
+    expect(pick(levels, 'jarvis')).toBe(0.6);
+    expect(pick(levels, 'both')).toBe(0.6);
+  });
+});
+
+describe('smooth', () => {
+  it('rises at once and falls back slowly', () => {
+    expect(smooth(0.1, 0.8)).toBe(0.8);
+    const falling = smooth(0.8, 0);
+    expect(falling).toBeLessThan(0.8);
+    expect(falling).toBeGreaterThan(0.5);
+  });
+});

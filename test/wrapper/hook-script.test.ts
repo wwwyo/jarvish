@@ -11,9 +11,9 @@ afterEach(() => {
   server = null;
 });
 
-function runHook(payload: unknown, env: Record<string, string>): Promise<string> {
+function runHook(payload: unknown, env: Record<string, string>, args: string[] = []): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [HOOK_SCRIPT], { env: { PATH: process.env.PATH ?? '', ...env } });
+    const child = spawn(process.execPath, [HOOK_SCRIPT, ...args], { env: { PATH: process.env.PATH ?? '', ...env } });
     let out = '';
     child.stdout.on('data', (chunk) => {
       out += chunk;
@@ -82,5 +82,17 @@ describe('hook.mjs', () => {
       { JARVIS_HOOK_URL: 'http://127.0.0.1:9/hooks', JARVIS_HOOK_TOKEN: 't' },
     );
     expect(out).toBe('');
+  });
+
+  it('posts the status line as a StatusLine event and draws nothing', async () => {
+    const seen: string[] = [];
+    const url = await listen((body) => {
+      seen.push(body);
+      return '{}';
+    });
+    const status = { model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' }, context_window: {} };
+    const out = await runHook(status, { JARVIS_HOOK_URL: url, JARVIS_HOOK_TOKEN: 't' }, ['status']);
+    expect(out).toBe('');
+    expect(seen.map((body) => JSON.parse(body))).toEqual([{ ...status, hook_event_name: 'StatusLine' }]);
   });
 });

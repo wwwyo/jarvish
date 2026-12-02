@@ -5,9 +5,13 @@
 // If the wrapper cannot be reached, a hook that waits for the person (a permission request, Claude's own
 // AskUserQuestion) is answered no, since Claude Code would otherwise wait on a screen nobody sees; every other
 // hook does nothing.
+//
+// Run as `hook.mjs status`, it is Claude Code's status line instead: what it gets (the model, how full the context
+// is) is posted as a StatusLine event, and nothing is printed, since nobody sees that terminal.
 
 const url = process.env.JARVIS_HOOK_URL;
 const token = process.env.JARVIS_HOOK_TOKEN;
+const statusLine = process.argv[2] === 'status';
 
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
@@ -18,6 +22,10 @@ try {
   const hook = JSON.parse(input);
   event = hook.hook_event_name ?? null;
   tool = hook.tool_name ?? null;
+  if (statusLine) {
+    event = 'StatusLine';
+    input = JSON.stringify({ ...hook, hook_event_name: event });
+  }
 } catch {
   // not JSON: nothing to pass on
 }
@@ -40,7 +48,9 @@ if (url && token && event) {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: input,
-      signal: AbortSignal.timeout(waitsForPerson ? Number(process.env.JARVIS_ASK_WAIT_MS ?? 600_000) : 10_000),
+      signal: AbortSignal.timeout(
+        waitsForPerson ? Number(process.env.JARVIS_ASK_WAIT_MS ?? 600_000) : statusLine ? 3_000 : 10_000,
+      ),
     });
     if (response.ok) {
       const body = await response.json();
@@ -52,5 +62,5 @@ if (url && token && event) {
 }
 
 output ??= fallback;
-if (output) process.stdout.write(JSON.stringify(output));
+if (output && !statusLine) process.stdout.write(JSON.stringify(output));
 process.exit(0);

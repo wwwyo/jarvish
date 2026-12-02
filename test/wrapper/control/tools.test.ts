@@ -6,6 +6,7 @@ import type { CliResult } from '../../../wrapper/control/cli.ts';
 import { DEFAULT_POLICY, type Policy } from '../../../wrapper/control/policy.ts';
 import { commandLine, isLocalUrl, registerControlTools } from '../../../wrapper/control/tools.ts';
 import type { AskRequest } from '../../../wrapper/events.ts';
+import { en, ja, type Words } from '../../../wrapper/words/index.ts';
 
 type Handler = (input: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 
@@ -16,6 +17,7 @@ interface Setup {
   desktop?: (args: string[]) => CliResult;
   browser?: (args: string[]) => CliResult;
   browserMode?: 'own' | 'separate';
+  words?: Words;
 }
 
 function setup(options: Setup = {}) {
@@ -54,6 +56,7 @@ function setup(options: Setup = {}) {
     notice: async (_kind, message) => {
       notices.push(message);
     },
+    words: () => options.words ?? ja,
   };
   registerControlTools(server, deps);
   /** The wrapper registers the tools again for every MCP request, with the same CLIs. */
@@ -92,6 +95,13 @@ describe('the tools for the Mac', () => {
     await it.call('desktop_act', { action: 'type', ref: '@s8f3k2p9:e2', text: '--help', what: '検索欄に入れる' });
     expect(it.asks[0]?.question).toContain('「--help」と');
     expect(it.desktopCalls).toContainEqual(['type', '@s8f3k2p9:e2', '--', '--help']);
+  });
+
+  it('asks in the language the owner picked, with Jarvis’s own words in it', async () => {
+    const it = setup({ words: en });
+    await it.call('desktop_act', { action: 'type', ref: '@s8f3k2p9:e2', text: 'hello', what: 'the search box' });
+    expect(it.asks[0]?.question).toBe('Type "hello" in the screen (the search box). Is that OK?');
+    expect(it.asks[0]?.options.map((option) => option.label)).toEqual(['Allow', "Don't allow"]);
   });
 
   it('refuses what the policy denies without asking', async () => {

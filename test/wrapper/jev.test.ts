@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ALLOW, PERMISSION_OPTIONS } from '../../wrapper/answers.ts';
+import { ALLOW, permissionOptions } from '../../wrapper/answers.ts';
 import type { AskRequest } from '../../wrapper/events.ts';
 import { jevReader } from '../../wrapper/jev.ts';
+import { ja } from '../../wrapper/words/index.ts';
 
 const PERMISSION: AskRequest = {
   kind: 'permission',
   question: 'rm -rf build を実行します。いいですか？',
-  options: PERMISSION_OPTIONS,
+  options: permissionOptions(ja),
 };
 const CITIES: AskRequest = {
   kind: 'question',

@@ -1,11 +1,12 @@
 """Talk to Jarvis by voice on a Mac.
 
-Microphone and speakers go through a browser tab on localhost (SmallWebRTC),
-which also cancels the echo of Jarvis's own voice. Speech is transcribed on
+Microphone and speakers are the Jarvis app's panel (or a browser tab on
+localhost), joined to this bot over SmallWebRTC; either one cancels the echo of
+Jarvis's own voice. Speech is transcribed on
 the Mac (MLX Whisper), sent to Jarvis on this Mac (the wrapper), and Jarvis's answer is
 read aloud with AivisSpeech (or macOS's ``say`` while AivisSpeech is not running).
 
-    uv run bot.py            # then open http://localhost:7860/client
+    uv run bot.py            # then press 声 on the panel (or open http://localhost:7860/client)
 
 See README.md for setup.
 """
@@ -34,6 +35,7 @@ from pipecat.workers.runner import WorkerRunner
 
 from jarvis_voice.aivis_tts import DEFAULT_URL, AivisSpeechTTSService, voice_speed
 from jarvis_voice.brains import EchoLLMService, JarvisLLMService
+from jarvis_voice.panel import keep_to_this_mac
 from jarvis_voice.quiet import QuietGate
 from jarvis_voice.say_tts import MacSayTTSService, Say, say_rate
 from jarvis_voice.vocabulary import Vocabulary, hinted, spoken_transform, transcript_transform
@@ -164,4 +166,5 @@ async def bot(runner_args: RunnerArguments):
 if __name__ == "__main__":
     from pipecat.runner.run import main
 
+    keep_to_this_mac()
     main()

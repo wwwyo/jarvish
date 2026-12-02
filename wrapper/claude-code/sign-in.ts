@@ -4,8 +4,10 @@
 // signed in there never sees it.
 import { execFile } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import type { Language } from '../../src/language.ts';
 import type { SignInState } from '../events.ts';
 import { passesToServer } from '../extensions.ts';
+import { wordsFor } from '../words/index.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
 import { Screen } from './screen.ts';
 
@@ -25,6 +27,8 @@ export interface SignInOptions {
   run?: Run;
   /** How long a sign-in may wait for the browser before it is given up. */
   loginTimeoutMs?: number;
+  /** The language the owner picked, for what a failed sign-in says (English when not given). */
+  language?: () => Language;
 }
 
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
@@ -42,7 +46,8 @@ export class ClaudeSignIn {
   #login: Pty | null = null;
   #screen = new Screen();
   #timer: ReturnType<typeof setTimeout> | undefined;
-  #failed: string | null = null;
+  /** Why the last sign-in failed, said in the owner's language when it is read. */
+  #failed: 'signInFailed' | 'signInTimedOut' | null = null;
   #closed = false;
 
   constructor(options: SignInOptions) {
@@ -56,7 +61,8 @@ export class ClaudeSignIn {
     if (this.#login) return this.#waiting();
     if (now.state === 'signed-in') this.#failed = null;
     // A failed sign-in stays said until the owner is signed in, here or with their own `claude`.
-    if (this.#failed && now.state === 'signed-out') return { state: 'failed', message: this.#failed };
+    if (this.#failed && now.state === 'signed-out')
+      return { state: 'failed', message: this.#words().notice[this.#failed] };
     return now;
   }
 
@@ -90,13 +96,13 @@ export class ClaudeSignIn {
     pty.onExit(({ exitCode }) => {
       if (this.#login !== pty) return;
       this.#stop();
-      if (exitCode !== 0) this.#failed = 'サインインできませんでした。もう一度試してください。';
+      if (exitCode !== 0) this.#failed = 'signInFailed';
     });
     this.#timer = setTimeout(() => {
       if (this.#login !== pty) return;
       this.#stop();
       pty.kill();
-      this.#failed = 'サインインが終わらないまま時間が過ぎました。もう一度試してください。';
+      this.#failed = 'signInTimedOut';
     }, this.#options.loginTimeoutMs ?? LOGIN_TIMEOUT_MS);
     return { state: 'waiting', url: null };
   }
@@ -130,8 +136,12 @@ export class ClaudeSignIn {
         ? { state: 'signed-in' }
         : { state: 'signed-out' };
     } catch {
-      return { state: 'failed', message: 'Claude Code にサインインしているか確かめられませんでした。' };
+      return { state: 'failed', message: this.#words().notice.signInUnknown };
     }
+  }
+
+  #words() {
+    return wordsFor(this.#options.language?.() ?? 'en');
   }
 
   #waiting(): SignInState {

@@ -19,10 +19,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { AlwaysContext } from '../../wrapper/always.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
+import { languageInstruction } from '../../wrapper/instructions.ts';
 import { connectAddedServers } from '../../wrapper/pi/added.ts';
-import { errorNotice, PiHarness, type TranscriptStore } from '../../wrapper/pi/harness.ts';
+import { contextUse, errorNotice, PiHarness, piModelId, type TranscriptStore } from '../../wrapper/pi/harness.ts';
 import { toToolResult } from '../../wrapper/pi/tools.ts';
 import { Store } from '../../wrapper/store.ts';
+import { ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 let current: Setup | null = null;
@@ -44,7 +46,7 @@ class MemoryTranscripts implements TranscriptStore {
 interface PiSetup {
   s: Setup;
   faux: FauxProviderHandle;
-  transcripts: MemoryTranscripts;
+  transcripts: TranscriptStore;
 }
 
 /** An added MCP server, reached in memory: its one tool notes the words it is given. */
@@ -63,11 +65,13 @@ function notesServer(noted: string[]) {
 
 function start(
   options: {
-    transcripts?: MemoryTranscripts;
+    transcripts?: TranscriptStore;
     faux?: FauxProviderHandle;
     tokensPerSecond?: number;
     extensions?: Extensions;
     noted?: string[];
+    /** Offer a second model on the panel. */
+    second?: boolean;
     always?: AlwaysContext;
   } = {},
 ): PiSetup {
@@ -76,10 +80,13 @@ function start(
   const models = createModels();
   models.setProvider(faux.provider);
   const transcripts = options.transcripts ?? new MemoryTranscripts();
+  const base = faux.getModel();
+  const other = { ...base, id: `${base.id}-mini`, name: 'Faux mini', contextWindow: 1_000 };
   let app: Setup['app'] | null = null;
   const harness = new PiHarness({
     models,
-    model: faux.getModel(),
+    model: base,
+    ...(options.second ? { choices: [{ id: piModelId(other), label: other.name, model: other }] } : {}),
     instructions: 'あなたは Jarvis。',
     always: options.always,
     transcripts,
@@ -144,7 +151,7 @@ describe('Pi as a harness', () => {
       fingerprint: () => 'v1',
       load: async () => ({
         text: '<always source="USER.md（seahorse）">猫はモチ</always>',
-        failed: ['notes.md（見つかりません）'],
+        failed: [{ item: { file: 'notes.md' }, why: { kind: 'missing', name: 'notes.md' } }],
       }),
     };
     const { s, faux } = start({
@@ -162,7 +169,9 @@ describe('Pi as a harness', () => {
     await waitFor(() => turnEnds(s).length === 1);
     expect(
       prompt.startsWith(
-        'あなたは Jarvis。\n\n人となり: 率直に話す\n\n<always source="USER.md（seahorse）">猫はモチ</always>',
+        'あなたは Jarvis。\n\n' +
+          languageInstruction('ja') +
+          '\n\n人となり: 率直に話す\n\n<always source="USER.md（seahorse）">猫はモチ</always>',
       ),
     ).toBe(true);
     // The jarvis server's own instructions come next, then what the added servers say about themselves.
@@ -193,6 +202,25 @@ describe('Pi as a harness', () => {
     expect(names).toEqual(expect.arrayContaining(['mcp__jarvis__show_ui', 'mcp__jarvis__show_visual', 'ask_owner']));
   });
 
+  it('answers in the language picked in the settings window, a new pick from the next message on', async () => {
+    const { s, faux } = start();
+    s.store.setLanguage('en');
+    const prompts: string[] = [];
+    const remember = (context: { messages: unknown[] }) => {
+      prompts.push(JSON.stringify(context.messages[0]));
+      return fauxAssistantMessage('ok');
+    };
+    faux.setResponses([remember, remember]);
+    await send(s, 'hi', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    s.store.setLanguage('ja');
+    await send(s, 'もう一度', 'k2');
+    await waitFor(() => turnEnds(s).length === 2);
+    expect(prompts[0]).toContain('The language the user picked in the settings is English.');
+    expect(prompts[1]).toContain('The language the user picked in the settings is Japanese');
+    expect(prompts[1]).not.toContain('English');
+  });
+
   it('calls show_ui through the wrapper, then answers on a new paragraph', async () => {
     const { s, faux } = start();
     const blocks = [{ type: 'choices', options: ['はい', 'いいえ'] }];
@@ -208,6 +236,89 @@ describe('Pi as a harness', () => {
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'ui', turnId, blocks });
     expect(answerText(s)).toBe('出します。\n\n選んでください。');
     expect(turnEnds(s)[0]).toMatchObject({ reason: 'completed' });
+  });
+
+  it('says what each step does and which model answers, with how full its context is', async () => {
+    const { s, faux } = start();
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('mcp__jarvis__vocabulary_list', {})], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('ありません。'),
+    ]);
+    await send(s, '言葉は？', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    const events = eventsOf(s.store, 'c1');
+    const turnId = (events[0] as { turnId: string }).turnId;
+    expect(events.filter((event) => event.type === 'tool')).toEqual([
+      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__vocabulary_list', label: '聞き取る言葉を整理' },
+      { type: 'tool', turnId, phase: 'end', name: 'mcp__jarvis__vocabulary_list' },
+    ]);
+    const model = faux.getModel();
+    const statuses = events.filter((event) => event.type === 'status');
+    expect(statuses[0]).toMatchObject({ model: { id: piModelId(model), name: model.name } });
+    expect(statuses.at(-1)).toMatchObject({ context: { size: model.contextWindow } });
+  });
+
+  it('switches to the model the owner picks at the next message, on the same talk', async () => {
+    const { s, faux } = start({ second: true });
+    faux.setResponses([fauxAssistantMessage('一つ目'), fauxAssistantMessage('二つ目')]);
+    await send(s, 'hi', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    const models = await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json();
+    const mini = `${piModelId(faux.getModel())}-mini`;
+    expect(models).toMatchObject({ choices: [{ id: mini, label: 'Faux mini' }], selected: null, pending: false });
+    const picked = await s.app.request('/conversations/c1/model', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ model: mini }),
+    });
+    expect(picked.status).toBe(204);
+    // The pick has not answered yet, and the wrapper says so (a reloaded panel reads it from here).
+    const pending = await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json();
+    expect(pending).toMatchObject({ selected: mini, pending: true });
+    await send(s, 'again', 'k2');
+    await waitFor(() => turnEnds(s).length === 2);
+    const applied = await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json();
+    expect(applied).toMatchObject({ selected: mini, pending: false });
+    const last = eventsOf(s.store, 'c1')
+      .filter((event) => event.type === 'status')
+      .at(-1);
+    expect(last).toMatchObject({ model: { id: mini, name: 'Faux mini' }, context: { size: 1_000 } });
+    expect(answerText(s)).toBe('一つ目二つ目');
+  });
+
+  it('carries the talk into another model even when the transcript could not be written', async () => {
+    const kept = new MemoryTranscripts();
+    const failing: TranscriptStore = {
+      loadTranscript: (id) => kept.loadTranscript(id),
+      saveTranscript: () => {
+        throw new Error('the disk is full');
+      },
+    };
+    let seen: string[] = [];
+    const { s, faux } = start({ transcripts: failing, second: true });
+    faux.setResponses([
+      fauxAssistantMessage('一つ目'),
+      (context) => {
+        seen = context.messages.map((message) => `${message.role}:${JSON.stringify(message.content)}`);
+        return fauxAssistantMessage('二つ目');
+      },
+    ]);
+    await send(s, 'ひとつ目', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    // The talk is only in memory: the store has nothing to give back.
+    expect(kept.loadTranscript('unused')).toBeNull();
+    const mini = `${piModelId(faux.getModel())}-mini`;
+    const picked = await s.app.request('/conversations/c1/model', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ model: mini }),
+    });
+    expect(picked.status).toBe(204);
+    await send(s, '二つ目', 'k2');
+    await waitFor(() => turnEnds(s).length === 2);
+    // The first exchange came with it, though the store has nothing to give back.
+    expect(seen.some((message) => message.startsWith('user:') && message.includes('ひとつ目'))).toBe(true);
+    expect(seen.some((message) => message.startsWith('user:') && message.includes('二つ目'))).toBe(true);
   });
 
   it('asks the owner with ask_owner and hands the picked words back', async () => {
@@ -369,11 +480,18 @@ describe('Pi with what the owner added', () => {
 });
 
 describe('Pi’s pieces', () => {
+  it('counts the context as what the last answer was given and wrote', () => {
+    const usage = { input: 1_000, output: 500, cacheRead: 8_000, cacheWrite: 500, totalTokens: 10_000 };
+    expect(contextUse(usage as never, 200_000)).toEqual({ used: 10_000, size: 200_000, percent: 5 });
+    expect(contextUse(undefined, 200_000)).toEqual({ used: 0, size: 200_000, percent: 0 });
+    expect(contextUse(undefined, 0)).toBeNull();
+  });
+
   it('reads model errors as a sign-in, a limit or a plain failure', () => {
-    expect(errorNotice('No API key for provider: anthropic')[0]).toBe('sign-in');
-    expect(errorNotice('Provider is not configured: anthropic')[0]).toBe('sign-in');
-    expect(errorNotice('429 rate_limit_error')[0]).toBe('limit');
-    expect(errorNotice('socket hang up')[0]).toBe('failed');
+    expect(errorNotice('No API key for provider: anthropic', ja)[0]).toBe('sign-in');
+    expect(errorNotice('Provider is not configured: anthropic', ja)[0]).toBe('sign-in');
+    expect(errorNotice('429 rate_limit_error', ja)[0]).toBe('limit');
+    expect(errorNotice('socket hang up', ja)[0]).toBe('failed');
   });
 
   it('turns MCP results into Pi tool results', () => {
@@ -433,6 +551,7 @@ describe('Pi’s pieces', () => {
       ],
       {
         timeoutMs: 1000,
+        words: () => ja,
         ask: async (question) => {
           asked.push(question.question);
           return 'allow';
@@ -471,6 +590,7 @@ describe('Pi’s pieces', () => {
         timeoutMs: 1000,
         connectTimeoutMs: 50,
         ask: async () => null,
+        words: () => ja,
         transport: (entry) => {
           if (entry.name === 'slow') return stalled;
           const [client, side] = InMemoryTransport.createLinkedPair();

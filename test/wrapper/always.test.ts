@@ -5,6 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Always, alwaysWarning, checkAlwaysList } from '../../wrapper/always.ts';
 import type { McpServerEntry } from '../../wrapper/extensions.ts';
+import { en, ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
 const MEMORY: McpServerEntry = { name: 'memory', type: 'stdio', command: 'memory-server' };
@@ -78,26 +79,40 @@ describe('what Jarvis always loads', () => {
     const loaded = await always.load();
     expect(loaded.text).toContain('週末は山に行く');
     expect(loaded.failed).toHaveLength(3);
-    expect(loaded.failed[0]).toMatch(/^missing\.md（/);
-    expect(loaded.failed[1]).toMatch(/^gone:\/\/\/USER\.md（gone）（MCP サーバー gone は足されていません）$/);
-    expect(loaded.failed[2]).toMatch(/^memory:\/\/\/NOPE\.md（memory）/);
-    expect(alwaysWarning(loaded.failed)).toMatch(/を読めませんでした。ほかのものだけで続けます。$/);
+    expect(loaded.failed[0]).toEqual({ item: { file: 'missing.md' }, why: { kind: 'missing', name: 'missing.md' } });
+    expect(loaded.failed[1]).toEqual({
+      item: { server: 'gone', uri: 'gone:///USER.md' },
+      why: { kind: 'no-server', server: 'gone' },
+    });
+    expect(loaded.failed[2]?.item).toEqual({ server: 'memory', uri: 'memory:///NOPE.md' });
+    const warning = alwaysWarning(loaded.failed, ja);
+    expect(warning).toContain('gone:///USER.md（gone）（MCP サーバー gone は足されていません）');
+    expect(warning).toMatch(/^常に読み込むもののうち、missing\.md（missing\.md が見つからないか、読めません）、/);
+    expect(warning).toMatch(/を読めませんでした。ほかのものだけで続けます。$/);
+    expect(alwaysWarning(loaded.failed, en)).toMatch(
+      /^Couldn't read missing\.md \(missing\.md isn't there or can't be read\), gone:\/\/\/USER\.md \(gone\) \(the MCP server gone hasn't been added\), /,
+    );
   });
 
   it('says so when always.json is broken', async () => {
     const { s, always } = start();
     writeFileSync(join(s.dir, 'always.json'), '{"items": "USER.md"}');
-    expect(await always.load()).toEqual({ text: '', failed: ['always.json の形が正しくありません'] });
+    const loaded = await always.load();
+    expect(loaded).toEqual({ text: '', failed: [{ why: { kind: 'list-broken' } }] });
+    expect(alwaysWarning(loaded.failed, en)).toBe(
+      "Couldn't read always.json (it isn't in the right shape) from what Jarvis always loads. Going on with the rest.",
+    );
   });
 
   it('checks a list from the settings window', () => {
-    expect(checkAlwaysList([{ file: '~/notes.md' }, { server: 'seahorse', uri: 'seahorse:///USER.md' }])).toEqual([
+    expect(checkAlwaysList([{ file: '~/notes.md' }, { server: 'seahorse', uri: 'seahorse:///USER.md' }], ja)).toEqual([
       { file: '~/notes.md' },
       { server: 'seahorse', uri: 'seahorse:///USER.md' },
     ]);
-    expect(checkAlwaysList([{ file: 'a.md' }, { file: 'a.md' }])).toBe('同じものが二度入っています。');
-    expect(checkAlwaysList([{ server: 'seahorse', uri: 'USER.md' }])).toMatch(/URI/);
-    expect(checkAlwaysList([{ file: 'a.md', extra: 1 }])).toMatch(/並べて/);
+    expect(checkAlwaysList([{ file: 'a.md' }, { file: 'a.md' }], ja)).toBe('同じものが二度入っています。');
+    expect(checkAlwaysList([{ server: 'seahorse', uri: 'USER.md' }], ja)).toMatch(/URI/);
+    expect(checkAlwaysList([{ file: 'a.md', extra: 1 }], ja)).toMatch(/並べて/);
+    expect(checkAlwaysList([{ file: 'a.md' }, { file: 'a.md' }], en)).toBe('The same entry is in the list twice.');
   });
 
   it('is read and changed from the settings window with the install token only', async () => {

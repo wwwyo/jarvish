@@ -4,11 +4,15 @@
 // Claude Code's, and its history is kept in the wrapper's SQLite file, so a restart picks the talk up again.
 import { randomUUID } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@earendil-works/pi-agent-core';
-import type { Api, Model, Models } from '@earendil-works/pi-ai';
-import { type AlwaysContext, alwaysWarning } from '../always.ts';
-import type { NoticeKind } from '../events.ts';
+import type { Api, Model, Models, Usage } from '@earendil-works/pi-ai';
+import type { Language } from '../../src/language.ts';
+import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
+import type { ContextUse, NoticeKind } from '../events.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
-import type { HarnessContext, HarnessEvent, HarnessSession } from '../harness.ts';
+import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
+import { languageInstruction } from '../instructions.ts';
+import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
+import { type Words, wordsFor } from '../words/index.ts';
 import {
   type AddedServers,
   connectAddedServers,
@@ -28,7 +32,10 @@ export interface TranscriptStore {
 
 export interface PiOptions {
   models: Models;
+  /** The model when the owner picked none (JARVIS_PI_MODEL). */
   model: Model<Api>;
+  /** The models the owner can switch a conversation to on the panel (JARVIS_PI_MODELS), by `provider/model-id`. */
+  choices?: readonly PiModelChoice[];
   thinkingLevel?: ThinkingLevel;
   /** Jarvis's base instructions, the system prompt. */
   instructions: string;
@@ -50,16 +57,31 @@ export interface PiOptions {
   connectAdded?: typeof connectAddedServers;
 }
 
+export interface PiModelChoice extends ModelChoice {
+  model: Model<Api>;
+}
+
+/** A Pi model as the panel and the owner's settings name it. */
+export function piModelId(model: Model<Api>): string {
+  return `${model.provider}/${model.id}`;
+}
+
 /** Pi's own way to ask the owner to pick, like Claude Code's AskUserQuestion. */
 export const ASK_OWNER_TOOL = 'ask_owner';
 const MAX_OPTIONS = 4;
 
 export class PiHarness {
   readonly name = 'pi';
+  readonly models: readonly ModelChoice[];
   readonly #options: PiOptions;
 
   constructor(options: PiOptions) {
     this.#options = options;
+    this.models = (options.choices ?? []).map(({ id, label }) => ({ id, label }));
+  }
+
+  defaultModelLabel(w: Words): string {
+    return w.model.defaultOf(this.#options.model.name);
   }
 
   async start(context: HarnessContext): Promise<HarnessSession> {
@@ -76,6 +98,16 @@ class PiSession implements HarnessSession {
   #added: AddedServers | null = null;
   /** What the owner had added when the agent was built. */
   #extensionsSeen = '';
+  /** The model the owner picked (null: the default), and the one the agent was built with. */
+  #picked: string | null;
+  #built: string | null = null;
+  /** The language the agent's instructions were built with; a new pick rebuilds it before the next message. */
+  #builtLanguage: Language | null = null;
+  /**
+   * The talk as it is in memory, carried from one agent to the next while one is built again. A transcript
+   * write that failed would otherwise come back as the older talk, losing the messages since.
+   */
+  #carried: AgentMessage[] | null = null;
   #turnId: string | null = null;
   /** True once the turn has said something, so the next answer after a tool starts on a new paragraph. */
   #saidSomething = false;
@@ -86,10 +118,30 @@ class PiSession implements HarnessSession {
     this.#options = options;
     this.#context = context;
     this.resumeId = context.resumeId ?? randomUUID();
+    this.#picked = context.model;
+  }
+
+  setModel(model: string | null): void {
+    this.#picked = model;
+  }
+
+  /** True until the next message builds the agent with the model picked since it was last built. */
+  get modelPending(): boolean {
+    return this.#picked !== this.#built;
+  }
+
+  /** The model to think with: the owner's pick when Pi still knows it, else the default. */
+  #model(): Model<Api> {
+    return this.#options.choices?.find((choice) => choice.id === this.#picked)?.model ?? this.#options.model;
   }
 
   async send(turnId: string, text: string): Promise<void> {
-    if (this.#agent && this.#extensionsChanged()) await this.#rebuild();
+    if (
+      this.#agent &&
+      (this.#extensionsChanged() || this.#picked !== this.#built || this.#context.language() !== this.#builtLanguage)
+    ) {
+      await this.#rebuild();
+    }
     const agent = await this.#ensureAgent();
     this.#turnId = turnId;
     this.#saidSomething = false;
@@ -150,10 +202,14 @@ class PiSession implements HarnessSession {
   async #always(): Promise<string> {
     const always = this.#options.always;
     if (!always) return '';
-    const loaded = await always.load().catch((error: unknown) => ({ text: '', failed: [String(error)] }));
+    const loaded = await always
+      .load()
+      .catch(
+        (error: unknown): AlwaysLoaded => ({ text: '', failed: [{ why: { kind: 'error', message: String(error) } }] }),
+      );
     // Once per change: a resume or a compaction that finds the same entries unreadable says nothing new.
-    const unread = loaded.failed.join('\n');
-    if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed));
+    const unread = loaded.failed.length > 0 ? JSON.stringify(loaded.failed) : '';
+    if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed, this.#words()));
     this.#unread = unread;
     return [always.soul(), loaded.text]
       .filter(Boolean)
@@ -166,9 +222,11 @@ class PiSession implements HarnessSession {
     // A stopped turn may still be finishing a call on the added servers; they are closed only once it is idle.
     const agent = this.#agent;
     if (agent && !(await within(agent.waitForIdle(), this.#options.stopTimeoutMs ?? 10_000))) {
-      this.#notice('failed', 'まだ前の作業を止めているところです。少し待ってから、もう一度話しかけてください。');
+      this.#notice('failed', this.#words().notice.stillStopping);
       throw new Error('Pi is still stopping the last turn');
     }
+    // Without the old system message: the next agent writes its own (language, always-load, servers).
+    this.#carried = agent ? restored(agent.state.messages) : null;
     this.#save();
     this.#agent = null;
     await this.#added?.close().catch(() => undefined);
@@ -188,7 +246,7 @@ class PiSession implements HarnessSession {
           fetch: options.fetch,
         });
       } catch (error) {
-        this.#notice('failed', 'Jarvis の道具につながりませんでした。もう一度話しかけてください。');
+        this.#notice('failed', this.#words().notice.noTools);
         throw error;
       }
     }
@@ -197,6 +255,7 @@ class PiSession implements HarnessSession {
     const added = await (options.connectAdded ?? connectAddedServers)(extensions.mcpServers, {
       timeoutMs: options.askTimeoutMs + 60_000,
       ask: (request) => this.#context.ask(request),
+      words: () => this.#words(),
     });
     // Closed while connecting: nothing would close these later (a stdio server is a process of its own).
     if (this.#closed) {
@@ -205,32 +264,53 @@ class PiSession implements HarnessSession {
     }
     this.#added = added;
     if (this.#added.failed.length > 0) {
-      this.#notice('failed', `MCP サーバー ${this.#added.failed.join('、')} につながりませんでした。`);
+      this.#notice('failed', this.#words().notice.serversFailed(this.#added.failed));
     }
     const skills = extensions.skills.length > 0 ? [readSkillTool(extensions.skills)] : [];
+    const model = this.#model();
+    this.#built = this.#picked;
+    const language = this.#context.language();
+    this.#builtLanguage = language;
+    const messages = this.#carried ?? restored(options.transcripts.loadTranscript(this.resumeId));
     const always = await this.#always();
     const agent = new Agent({
       initialState: {
         systemPrompt:
-          options.instructions +
+          `${options.instructions}\n\n${languageInstruction(language)}` +
           always +
           jarvisInstructions(this.#tools.instructions) +
           serverInstructions(this.#added.instructions) +
           skillsInstructions(extensions.skills),
-        model: options.model,
+        model,
         ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
         tools: [...this.#tools.tools, ...this.#added.tools, ...skills, this.#askOwnerTool()],
-        messages: restored(options.transcripts.loadTranscript(this.resumeId)),
+        messages,
       },
       streamFn: options.models.streamSimple.bind(options.models),
       sessionId: this.resumeId,
       // No attribution headers: requests name neither pi nor the owner.
       identity: { attribution: null },
     });
+    this.#carried = null;
+    this.#status(model, lastUsage(messages));
     agent.subscribe((event) => {
+      if (event.type === 'message_end' && event.message.role === 'assistant') {
+        this.#status(model, event.message.usage);
+      }
       const turnId = this.#turnId;
       if (!turnId) return;
-      if (event.type === 'message_start' && event.message.role === 'assistant') {
+      if (
+        (event.type === 'tool_execution_start' || event.type === 'tool_execution_end') &&
+        !drawsOnPanel(event.toolName)
+      ) {
+        const phase = event.type === 'tool_execution_start' ? 'start' : 'end';
+        const label = toolLabel(
+          event.toolName,
+          event.type === 'tool_execution_start' ? event.args : undefined,
+          this.#words(),
+        );
+        this.#emit({ type: 'tool', turnId, phase, name: event.toolName, ...(phase === 'start' ? { label } : {}) });
+      } else if (event.type === 'message_start' && event.message.role === 'assistant') {
         this.#breakBeforeNext = this.#saidSomething;
       } else if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_delta') {
         const delta = event.assistantMessageEvent.delta;
@@ -290,7 +370,7 @@ class PiSession implements HarnessSession {
     if (stopReason === 'error') {
       const errorMessage = last && last.role === 'assistant' ? (last.errorMessage ?? '') : '';
       console.error(`[jarvis] pi turn ${turnId} in ${this.#context.conversationId} failed: ${errorMessage}`);
-      const [kind, message] = errorNotice(errorMessage);
+      const [kind, message] = errorNotice(errorMessage, this.#words());
       this.#notice(kind, message);
       this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
       return;
@@ -303,7 +383,7 @@ class PiSession implements HarnessSession {
     this.#save();
     if (this.#turnId !== turnId) return;
     this.#turnId = null;
-    this.#notice('failed', 'Pi の側でエラーが起きました。もう一度話しかけてください。');
+    this.#notice('failed', this.#words().notice.piError);
     this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
   }
 
@@ -317,8 +397,22 @@ class PiSession implements HarnessSession {
     }
   }
 
+  /** Which model answers and how full its context is, from the usage of its last answer. */
+  #status(model: Model<Api>, usage: Usage | undefined): void {
+    this.#emit({
+      type: 'status',
+      model: { id: piModelId(model), name: model.name },
+      context: contextUse(usage, model.contextWindow),
+    });
+  }
+
   #emit(event: HarnessEvent): void {
     if (!this.#closed) this.#context.emit(event);
+  }
+
+  /** The owner's words in the language they picked. */
+  #words(): Words {
+    return wordsFor(this.#context.language());
   }
 
   #notice(kind: NoticeKind, message: string): void {
@@ -341,20 +435,33 @@ function restored(messages: unknown[] | null): AgentMessage[] {
   );
 }
 
+/** The usage of the last answer in the kept talk, if any. */
+function lastUsage(messages: readonly AgentMessage[]): Usage | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message && message.role === 'assistant') return message.usage;
+  }
+  return undefined;
+}
+
+/** The tokens the last answer was given (what the conversation takes up now) against the model's window. */
+export function contextUse(usage: Usage | undefined, size: number): ContextUse | null {
+  if (!(size > 0)) return null;
+  const used = usage ? usage.input + usage.cacheRead + usage.cacheWrite + usage.output : 0;
+  return { used, size, percent: Math.min(100, Math.round((used / size) * 100)) };
+}
+
 /** What the person is told when the model's answer ends on an error, in plain words. */
-export function errorNotice(errorMessage: string): [NoticeKind, string] {
+export function errorNotice(errorMessage: string, w: Words): [NoticeKind, string] {
   if (
     /api[ _-]?key|not configured|unauthori[sz]ed|authenticat|\b401\b|\b403\b|credential|no auth/i.test(errorMessage)
   ) {
-    return [
-      'sign-in',
-      'Pi が使うモデルの API キーが見つからないか、使えませんでした。Jarvis を起動するときに、そのモデルの API キーを設定してください。',
-    ];
+    return ['sign-in', w.notice.noKey];
   }
   if (/rate.?limit|\b429\b|quota|billing|credit|overloaded|\b529\b/i.test(errorMessage)) {
-    return ['limit', 'モデルの利用上限に達しました。時間をおいてもう一度話しかけてください。'];
+    return ['limit', w.notice.modelLimit];
   }
-  return ['failed', 'モデルの側でエラーが起きました。もう一度話しかけてください。'];
+  return ['failed', w.notice.modelError];
 }
 
 /** True when the promise settles within the time, false otherwise. */

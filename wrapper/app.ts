@@ -7,15 +7,18 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import * as v from 'valibot';
-import { type Always, checkAlwaysList } from './always.ts';
+import { type Always, checkAlwaysList, unreadText } from './always.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
+import { type LanguageStore, languageRoutes } from './language.ts';
 import { handleMcp } from './mcp.ts';
+import { settingsRoutes } from './settings.ts';
 import { VisualBridge } from './visuals.ts';
 import type { VocabularyStore } from './vocabulary.ts';
+import { wordsFor } from './words/index.ts';
 
 /** Answers a harness hook. Null when the token belongs to no running session. */
 export type HookHandler = (token: string, payload: unknown) => Promise<{ output: unknown } | null>;
@@ -29,6 +32,8 @@ export interface AppOptions {
   hooks?: HookHandler;
   /** The words speech recognition should hear right: kept through MCP, read by the voice. */
   vocabulary: VocabularyStore;
+  /** The language the owner picked: changed in the settings window, read by the app and the voice. */
+  language: LanguageStore;
   /** The MCP servers, plugins and skills the owner adds, kept through MCP. */
   extensions: ExtensionsStore;
   /** Jarvis's Claude Code skills folder, so a skill never takes the name of the owner's own. */
@@ -45,6 +50,8 @@ const messageBody = v.object({
   text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(20_000)),
   key: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
 });
+/** A model the harness offers, or null for its default. */
+const modelBody = v.object({ model: v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(200))) });
 const answerBody = v.object({ choice: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) });
 const codeBody = v.object({ code: v.pipe(v.string(), v.minLength(1), v.maxLength(512)) });
 /** What the frame's agent answered, passed on by the app; the frame is the visual's own code, so it is data. */
@@ -131,6 +138,43 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
 
+  // The settings window: what the owner added to Jarvis, read and changed with the same install token. The
+  // owner's click in that window is the yes, so these never ask on the card.
+  for (const path of ['/extensions', '/extensions/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'POST', 'DELETE'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      await next();
+    });
+  }
+  app.route('/extensions', settingsRoutes(options.extensions, options.language));
+
+  // The language Jarvis answers in: picked in the settings window, read by the app's windows and the voice.
+  app.use(
+    '/language',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['GET', 'PUT'],
+      allowHeaders: ['authorization', 'content-type'],
+      maxAge: 600,
+    }),
+  );
+  app.use('/language', async (c, next) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    await next();
+  });
+  app.route('/language', languageRoutes(options.language));
+
   // The voice: the words to hint to speech recognition, with the same install token.
   app.get('/vocabulary', (c) => {
     const token = bearerOf(c.req.header('authorization'));
@@ -159,14 +203,14 @@ export function createApp(options: AppOptions): Hono {
     const { items, broken } = always.list.read();
     return c.json({
       items,
-      ...(broken ? { broken } : {}),
+      ...(broken ? { broken: unreadText({ why: broken }, wordsFor(options.language.language())) } : {}),
       soul: always.soulPath,
       servers: options.extensions.extensions().mcpServers.map((server) => server.name),
     });
   });
   app.put('/always', async (c) => {
     const body = (await c.req.json().catch(() => null)) as { items?: unknown } | null;
-    const items = checkAlwaysList(body?.items);
+    const items = checkAlwaysList(body?.items, wordsFor(options.language.language()));
     if (typeof items === 'string') return c.json({ error: items }, 400);
     (options.always as Always).list.write(items);
     return c.json({ items });
@@ -249,6 +293,15 @@ export function createApp(options: AppOptions): Hono {
     if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
     visuals.record(c.req.param('id'), visualId, parsed.output.changes);
     return c.body(null, 204);
+  });
+
+  app.get('/conversations/:id/models', (c) => c.json(conversations.models(c.req.param('id'))));
+
+  app.post('/conversations/:id/model', async (c) => {
+    const parsed = v.safeParse(modelBody, await c.req.json().catch(() => null));
+    if (!parsed.success) return c.text('bad model', 400);
+    const taken = await conversations.setModel(c.req.param('id'), parsed.output.model);
+    return taken ? c.body(null, 204) : c.text('no such model', 404);
   });
 
   app.post('/conversations/:id/abort', async (c) => {

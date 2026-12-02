@@ -1,5 +1,6 @@
-// Jarvis's panel on the owner's Mac: a small window that stays on top and shows the conversation, the
-// questions Jarvis asks and the visuals it draws. It talks to the wrapper (wrapper/main.ts) on 127.0.0.1,
+// Jarvis's panel on the owner's Mac: a small window that stays on top and shows the assistant, the last
+// exchange and the questions Jarvis asks, a second window (canvas) for the UI pieces and visuals it draws, and a
+// settings window for what the owner added to Jarvis. It talks to the wrapper (wrapper/main.ts) on 127.0.0.1,
 // and starts the wrapper itself when nothing is listening there yet.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -15,7 +16,14 @@ use std::{env, io, thread};
 
 use serde::Serialize;
 use tauri::http::Response;
-use tauri::{Manager, RunEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+
+mod voice;
+
+/// The window for UI pieces and visuals (app/canvas.html). Made hidden at start; closing it only hides it.
+const CANVAS: &str = "canvas";
+/// The settings window (app/settings.html): what the owner added to Jarvis. Made hidden; closing it hides it.
+pub(crate) const SETTINGS: &str = "settings";
 
 const DEFAULT_PORT: u16 = 8790;
 /// How long the owner's login shell may take to say its PATH before the panel goes on without it.
@@ -54,7 +62,7 @@ fn port() -> u16 {
 }
 
 /// Where the wrapper keeps its files (the same rule as wrapper/config.ts).
-fn data_dir() -> PathBuf {
+pub(crate) fn data_dir() -> PathBuf {
     if let Ok(dir) = env::var("JARVIS_DATA_DIR") {
         return PathBuf::from(dir);
     }
@@ -97,6 +105,27 @@ fn open_link(url: String) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
+}
+
+/// Brings the window for UI pieces and visuals to the front.
+#[tauri::command]
+fn show_canvas(app: AppHandle) -> Result<(), String> {
+    bring_forward(&app, CANVAS)
+}
+
+/// Brings the settings window to the front; it reads the list afresh when shown.
+#[tauri::command]
+fn show_settings(app: AppHandle) -> Result<(), String> {
+    bring_forward(&app, SETTINGS)
+}
+
+fn bring_forward(app: &AppHandle, label: &str) -> Result<(), String> {
+    let window = app
+        .get_webview_window(label)
+        .ok_or_else(|| format!("the {label} window is missing"))?;
+    window.unminimize().map_err(|error| error.to_string())?;
+    window.show().map_err(|error| error.to_string())?;
+    window.set_focus().map_err(|error| error.to_string())
 }
 
 fn link_allowed(url: &str) -> bool {
@@ -260,7 +289,36 @@ fn main() {
                 .expect("a fixed response")
         })
         .manage(Wrapper(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![connection, open_link])
+        .manage(voice::Downloads::default())
+        .invoke_handler(tauri::generate_handler![
+            connection,
+            open_link,
+            show_canvas,
+            show_settings,
+            voice::voice_settings,
+            voice::voice_pick,
+            voice::voice_voices,
+            voice::voice_sample,
+            voice::voice_download,
+            voice::voice_cancel,
+            voice::voice_remove
+        ])
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            // The panel is the app: closing it quits, so the wrapper and Claude Code are let go of
+            // (RunEvent::Exit). Without this the canvas window, hidden but alive, keeps the app running with
+            // nothing on screen.
+            if window.label() != CANVAS && window.label() != SETTINGS {
+                window.app_handle().exit(0);
+                return;
+            }
+            // A visual in the canvas keeps answering Jarvis's calls while it is drawn, so that window is
+            // hidden, not closed. The settings window is hidden too, so it can be shown again.
+            api.prevent_close();
+            let _ = window.hide();
+        })
         .setup(|app| {
             if !listening(port()) {
                 match start_wrapper() {
