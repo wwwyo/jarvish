@@ -134,23 +134,32 @@ def main(pipecat: Path, models: Path, sense_voice_dir: Path | None) -> None:
     turn_plain = ort.InferenceSession(
         str(models / "smart-turn-v3.2-cpu.onnx"), plain_options, providers=["CPUExecutionProvider"]
     )
+    # How hearing runs it on x86 without VNNI (see int8_kernels_saturate in onnx.rs).
+    unfused_options = ort.SessionOptions()
+    unfused_options.intra_op_num_threads = 1
+    unfused_options.add_session_config_entry("session.disable_quant_qdq", "1")
+    turn_unfused = ort.InferenceSession(
+        str(models / "smart-turn-v3.2-cpu.onnx"), unfused_options, providers=["CPUExecutionProvider"]
+    )
     rng = np.random.default_rng(1)
 
     def smart_turn(clip: np.ndarray) -> dict:
         """Smart Turn's answer for a clip, and how far it moves when the features
-        move by 1e-5 (relative) or the int8 layers run unfused.
+        move by 1e-5 (relative) or the int8 layers run unfused (with and
+        without the rest of ONNX Runtime's graph optimizations).
 
         The model is int8, and on a buzz like the fixture's its answer can move a
         lot for tiny changes in its input: rounding into int8 lands on the other
         side of a step. ONNX Runtime's int8 kernels also differ by CPU (with and
-        without AVX-512 VNNI). The range shows how much of that to expect, so
-        the Rust test can check against it instead of one machine's number.
+        without VNNI); hearing runs them unfused where they would saturate. The
+        range shows how much of that to expect, so the Rust test can check
+        against it instead of one machine's number.
         """
         clip = np.concatenate([np.zeros(8 * RATE - len(clip), dtype=np.float32), clip])
         x = features.compute_whisper_log_mel_features(clip, do_normalize=True)[None]
         p = float(turn.run(None, {"input_features": x})[0][0][0])
         seen = [p]
-        for session in (turn, turn_plain):
+        for session in (turn, turn_plain, turn_unfused):
             seen.append(float(session.run(None, {"input_features": x})[0][0][0]))
             for _ in range(6):
                 jittered = (x * (1 + 1e-5 * rng.standard_normal(x.shape))).astype(np.float32)
