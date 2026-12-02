@@ -160,10 +160,20 @@ describe('Pi as a harness', () => {
     ]);
     await send(s, 'hi', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
-    expect(prompt).toBe(
-      'あなたは Jarvis。\n\n人となり: 率直に話す\n\n<always source="USER.md（seahorse）">猫はモチ</always>' +
-        '\n\n持ち主が足した MCP サーバーの使い方（各サーバーが自分で書いたもの）:\n### notes\nメモは add で足す。',
+    expect(
+      prompt.startsWith(
+        'あなたは Jarvis。\n\n人となり: 率直に話す\n\n<always source="USER.md（seahorse）">猫はモチ</always>',
+      ),
+    ).toBe(true);
+    // The jarvis server's own instructions come next, then what the added servers say about themselves.
+    expect(prompt).toContain(
+      "\n\nHow to use Jarvis's own tools (named mcp__jarvis__<tool> here):\nJarvis's own tools:",
     );
+    expect(
+      prompt.endsWith(
+        '\n\nHow to use the MCP servers the user added (as each server describes itself):\n### notes\nメモは add で足す。',
+      ),
+    ).toBe(true);
     expect(eventsOf(s.store, 'c1')).toContainEqual(
       expect.objectContaining({ type: 'notice', kind: 'warning', message: expect.stringContaining('notes.md') }),
     );

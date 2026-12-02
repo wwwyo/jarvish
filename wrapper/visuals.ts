@@ -32,8 +32,7 @@ export class VisualBridge {
     const callId = randomUUID();
     return new Promise<VisualAnswer>((resolve) => {
       const timer = setTimeout(
-        () =>
-          settle({ ok: false, message: 'パネルから返事がありませんでした。パネルが開いているか確かめてください。' }),
+        () => settle({ ok: false, message: 'The panel did not answer. Check that it is open.' }),
         this.#timeoutMs,
       );
       const settle = (answer: VisualAnswer) => {
@@ -49,7 +48,7 @@ export class VisualBridge {
         method,
         input,
       });
-      if (listening === 0) settle({ ok: false, message: 'パネルが開いていないので、図に届きません。' });
+      if (listening === 0) settle({ ok: false, message: 'The panel is not open, so the visual cannot be reached.' });
     });
   }
 
@@ -112,7 +111,7 @@ function tooLarge(change: unknown): Record<string, unknown> {
   const ref = change && typeof change === 'object' ? (change as Record<string, unknown>).ref : undefined;
   return {
     ...(typeof ref === 'string' && ref.length <= 200 ? { ref } : {}),
-    note: '大きすぎる変更なので中身を省きました。今の値は visual_read の components か visual_query で読めます。',
+    note: 'These changes were too large, so their contents were left out. Read the current values with visual_read (components) or visual_query.',
   };
 }
 

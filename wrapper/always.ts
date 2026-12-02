@@ -152,7 +152,7 @@ export class Always implements AlwaysContext {
 
   soul(): string {
     const text = readText(this.soulPath)?.trim() ?? '';
-    return text ? `持ち主が書いた Jarvis の人となり（SOUL.md）:\n${text}` : '';
+    return text ? `Your SOUL.md, who you are and how you act:\n${text}` : '';
   }
 
   fingerprint(): string {
@@ -186,7 +186,7 @@ export class Always implements AlwaysContext {
     });
     const text =
       parts.length > 0
-        ? `持ち主が「常に読み込む」に選んだもの。会話の頭で毎回読み込んでいる:\n\n${parts.join('\n\n')}`
+        ? `What the user chose to always load, read at the start of every conversation:\n\n${parts.join('\n\n')}`
         : '';
     return { text, failed };
   }

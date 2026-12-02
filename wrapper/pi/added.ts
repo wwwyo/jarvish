@@ -127,7 +127,7 @@ function asPiTool(
         });
         if (choice !== ALLOW) {
           return {
-            content: [{ type: 'text', text: '持ち主が許可しませんでした。' }],
+            content: [{ type: 'text', text: 'The user did not allow it.' }],
             details: undefined,
             isError: true,
           };
@@ -148,7 +148,7 @@ export { fillVariables } from '../mcp-client.ts';
 export function serverInstructions(instructions: AddedServers['instructions']): string {
   if (instructions.length === 0) return '';
   const parts = instructions.map(({ server, text }) => `### ${server}\n${text}`);
-  return `\n\n持ち主が足した MCP サーバーの使い方（各サーバーが自分で書いたもの）:\n${parts.join('\n\n')}`;
+  return `\n\nHow to use the MCP servers the user added (as each server describes itself):\n${parts.join('\n\n')}`;
 }
 
 /** The skills, as Pi reads them: their names and when to use them in the instructions, the body on request. */
@@ -157,17 +157,18 @@ export const READ_SKILL_TOOL = 'read_skill';
 export function skillsInstructions(skills: readonly Skill[]): string {
   if (skills.length === 0) return '';
   const lines = skills.map((skill) => `- ${skill.name}: ${skill.description}`);
-  return `\n\n持ち主が足したスキル（使うときは ${READ_SKILL_TOOL} で本文を読んで、その手順に従う）:\n${lines.join('\n')}`;
+  return `\n\nSkills the user added (to use one, read its body with ${READ_SKILL_TOOL} and follow its steps):\n${lines.join('\n')}`;
 }
 
 export function readSkillTool(skills: readonly Skill[]): AgentTool {
   return {
     name: READ_SKILL_TOOL,
-    label: 'スキルを読む',
-    description: '持ち主が足したスキルの本文（手順）を読む。名前は指示に並んでいるもの。',
+    label: 'Read a skill',
+    description:
+      'Reads the body (the steps) of a skill the user added. Its name is one of those listed in your instructions.',
     parameters: {
       type: 'object',
-      properties: { name: { type: 'string', description: 'スキルの名前' } },
+      properties: { name: { type: 'string', description: "The skill's name" } },
       required: ['name'],
       additionalProperties: false,
     },
@@ -178,7 +179,7 @@ export function readSkillTool(skills: readonly Skill[]): AgentTool {
       return skill
         ? { content: [{ type: 'text', text: skill.body }], details: undefined }
         : {
-            content: [{ type: 'text', text: `スキル「${String(name)}」はありません。` }],
+            content: [{ type: 'text', text: `There is no skill "${String(name)}".` }],
             details: undefined,
             isError: true,
           };

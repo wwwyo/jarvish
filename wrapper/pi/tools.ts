@@ -11,6 +11,8 @@ export const JARVIS_TOOL_PREFIX = 'mcp__jarvis__';
 
 export interface McpTools {
   tools: AgentTool[];
+  /** What the server says about its tools, for Pi's prompt (Claude Code shows it to Claude the same way). */
+  instructions: string;
   close(): Promise<void>;
 }
 
@@ -36,6 +38,7 @@ export async function connectMcpTools(options: McpToolsOptions): Promise<McpTool
   await client.connect(transport);
   const { tools } = await client.listTools();
   return {
+    instructions: client.getInstructions()?.trim() ?? '',
     tools: tools.map(
       (tool): AgentTool => ({
         name: `${JARVIS_TOOL_PREFIX}${tool.name}`,

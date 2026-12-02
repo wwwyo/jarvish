@@ -63,7 +63,7 @@ pnpm build
 - **Every step on the Mac passes the policy.** Desktop and browser tools go through `Control.gate` in `wrapper/control/tools.ts` (allow, ask on the card, or deny); a page's or tool's own hints never skip it. No screenshots, no traces or logs from the CLIs, and their versions stay pinned.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
 - **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no fetch, connections, frames or forms, and never reaches the page, the token or the wrapper. Its only line out is `postMessage` to the page, whose messages the page checks for shape and passes on as data (UI SDK agent calls and changes).
-- Docs are in English. The app and Jarvis's built-in instructions stay in Japanese, the owner's language.
+- Docs are in English, and so is everything the model reads: Jarvis's built-in instructions (`wrapper/instructions.ts`), the jarvis MCP server's instructions (`wrapper/server-instructions.ts`), tool descriptions and results, and the SOUL.md starter. They call the person "the user". Jarvis replies in the user's language. What the app shows on screen (the app, notices, question cards) stays in Japanese until it is translated.
 
 ## Tech stack
 

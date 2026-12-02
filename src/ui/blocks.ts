@@ -1,10 +1,10 @@
-// Jarvis が返事に添える UI の部品。wrapper（show_ui tool の入力の検証）とアプリ（app/Blocks.tsx の描画）が共有する。
-// 部品を足すときは、ここに型を足し、app/Blocks.tsx に描き方を足す。
+// The UI pieces Jarvis adds to a reply, shared by the wrapper (checking show_ui's input) and the app (drawing them in app/Blocks.tsx).
+// To add a piece, add its type here and how to draw it in app/Blocks.tsx.
 import * as v from 'valibot';
 
 const choices = v.object({
   type: v.literal('choices'),
-  /** 押すと label がそのまま本人の返事として Jarvis に送られる。 */
+  /** Pressing it sends label to Jarvis as the user's reply, as it is. */
   options: v.pipe(v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(80))), v.minLength(1), v.maxLength(6)),
 });
 
@@ -29,7 +29,7 @@ export const showUiInputSchema = v.object({
 });
 export type ShowUiInput = v.InferOutput<typeof showUiInputSchema>;
 
-/** 画面が tool の呼び出しを見分ける名前。 */
+/** The names the screen tells the tool calls apart by. */
 export const SHOW_UI_TOOL = 'show_ui';
 
 /**
