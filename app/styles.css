@@ -145,6 +145,12 @@ body {
   animation: orb-breathe 1.4s ease-in-out infinite;
 }
 
+/* While the voice is on, the shape swells and glows with how loud the voices are (--level, 0 to 1). */
+.orb[data-voice] .orb-core {
+  scale: calc(1 + var(--level, 0) * 0.3);
+  box-shadow: 0 0 calc(40px + var(--level, 0) * 60px) color-mix(in srgb, var(--orb) 45%, transparent);
+}
+
 @keyframes orb-breathe {
   50% {
     transform: scale(0.94);
@@ -170,6 +176,10 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .orb[data-state] :is(.orb-core, .orb-ring, .orb-orbit) {
     animation: none;
+  }
+
+  .orb[data-voice] .orb-core {
+    scale: none;
   }
 }
 
@@ -438,6 +448,12 @@ body {
 
 .composer textarea {
   flex: 1;
+}
+
+.voice-note {
+  margin: 0 0 4px;
+  font-size: 12px;
+  opacity: 0.75;
 }
 
 /* A question takes the assistant's place at the top. */

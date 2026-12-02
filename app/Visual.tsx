@@ -94,9 +94,18 @@ export function Visual({ visualId, title, html, bridge }: Props) {
   return (
     <figure className="visual">
       <figcaption>{title}</figcaption>
-      {/* A new document needs a new frame: the frame's loader takes one document only. */}
+      {/* A new document needs a new frame: the frame's loader takes one document only. The web view grants the
+          microphone and camera to any page that asks, so the frame is told plainly it has neither. */}
       {doc ? (
-        <iframe key={doc} ref={frame} title={title} sandbox="allow-scripts" src={FRAME_URL} style={{ height }} />
+        <iframe
+          key={doc}
+          ref={frame}
+          title={title}
+          sandbox="allow-scripts"
+          allow="microphone 'none'; camera 'none'; display-capture 'none'"
+          src={FRAME_URL}
+          style={{ height }}
+        />
       ) : null}
     </figure>
   );

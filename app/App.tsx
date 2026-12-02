@@ -1,6 +1,7 @@
 // The Jarvis panel, shaped like a voice assistant: the assistant at the top, a round shape that shows what
 // Jarvis is doing (and gives way to a question Jarvis waits on), under it the last exchange only, then the
-// box to type in, and in the bottom-left corner the step it is on, the model it thinks with and how full that
+// box to type in (and the switch for the voice, whose microphone and speaker are the panel's own), and in the
+// bottom-left corner the step it is on, the model it thinks with and how full that
 // model's context is. UI pieces and visuals show in their own window (Canvas.tsx), not here.
 // Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
 // drawn here from ready-made parts at once; no AI is called to draw them.
@@ -13,6 +14,8 @@ import { NoticeCard } from './NoticeCard.tsx';
 import { Orb } from './Orb.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
+import { startVoice, type VoiceLink } from './voice.ts';
+import { ORB_FOLLOWS } from './voice-level.ts';
 import { type Models, showCanvas } from './wrapper.ts';
 
 export function App() {
@@ -23,6 +26,13 @@ export function App() {
   const [retry, setRetry] = useState<string | null>(null);
   const [models, setModels] = useState<Models | null>(null);
   const exchangeEnd = useRef<HTMLDivElement>(null);
+  const [voice, setVoice] = useState<VoiceLink | null>(null);
+  const [joining, setJoining] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const hangingUp = useRef(false);
+
+  // The microphone is let go of when the panel goes.
+  useEffect(() => () => voice?.stop(), [voice]);
 
   // The models the menu offers. A failed read is tried again a little later, so the menu comes back by itself.
   useEffect(() => {
@@ -83,6 +93,34 @@ export function App() {
     }
   };
 
+  const toggleVoice = async () => {
+    if (voice) {
+      hangingUp.current = true;
+      voice.stop();
+      return;
+    }
+    setJoining(true);
+    setVoiceNote(null);
+    hangingUp.current = false;
+    try {
+      const link = await startVoice(ORB_FOLLOWS, () => {
+        setVoice(null);
+        if (!hangingUp.current) setVoiceNote('声が切れました。');
+      });
+      setVoice(link);
+      if (!link.echoCancelled) setVoiceNote('エコー消しが効いていません。ヘッドホンを使ってください。');
+    } catch (error) {
+      console.warn('[jarvis] voice:', error);
+      setVoiceNote(
+        error instanceof DOMException && error.name === 'NotAllowedError'
+          ? 'マイクが許可されていません。システム設定 > プライバシーとセキュリティ > マイク で Jarvis を許可してください。'
+          : '声につなげませんでした。voice/ で uv run bot.py が動いているか確かめてください。',
+      );
+    } finally {
+      setJoining(false);
+    }
+  };
+
   const busy = state.turnId !== null;
   const ask = state.asks.at(-1);
   const orb = orbState(state, client !== null);
@@ -90,7 +128,7 @@ export function App() {
   return (
     <main className="panel">
       <section className="stage" data-asking={ask ? '' : undefined}>
-        <Orb state={orb} small={ask !== undefined} />
+        <Orb state={orb} small={ask !== undefined} level={voice ? voice.level : null} />
         {ask && client ? (
           <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
         ) : null}
@@ -113,6 +151,11 @@ export function App() {
       ) : retry && ask ? (
         <p className="error">{retry}</p>
       ) : null}
+      {voiceNote ? (
+        <p className="voice-note" role="status">
+          {voiceNote}
+        </p>
+      ) : null}
       <form className="composer" onSubmit={submit}>
         <Textarea
           aria-label="Jarvis へのメッセージ"
@@ -124,6 +167,15 @@ export function App() {
           }}
           rows={1}
         />
+        <Button
+          type="button"
+          data-variant="secondary"
+          aria-pressed={voice !== null}
+          disabled={joining}
+          onClick={() => void toggleVoice()}
+        >
+          {joining ? 'つないでいます…' : voice ? '声を切る' : '声'}
+        </Button>
         {busy && !ask ? (
           <Button type="button" onClick={() => client?.abort()}>
             止める

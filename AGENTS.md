@@ -23,7 +23,7 @@ jarvish/
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
-├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP
+├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP; the panel's microphone and speaker join it over WebRTC (app/voice.ts)
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 
