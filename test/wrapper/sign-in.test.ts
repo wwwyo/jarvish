@@ -53,9 +53,9 @@ function signIn(
   } = {},
 ) {
   const ptys: FakePty[] = [];
-  const runs: { args: string[]; env: Record<string, string> }[] = [];
-  const run: Run = async (_file, args, env) => {
-    runs.push({ args, env });
+  const runs: { args: string[]; env: Record<string, string>; cwd: string }[] = [];
+  const run: Run = async (_file, args, env, cwd) => {
+    runs.push({ args, env, cwd });
     await options.gate?.();
     if (options.missing) return { stdout: '', missing: true };
     const loggedIn = options.signedIn?.() ?? false;
@@ -91,7 +91,8 @@ describe('signing Claude Code in', () => {
     vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'not-a-real-token');
     const { it: s, runs } = signIn({ signedIn: () => true });
     expect(await s.status()).toEqual({ state: 'signed-in' });
-    expect(runs[0]?.args).toEqual(['auth', 'status', '--json']);
+    // The same settings as the conversation, so a key helper in the owner's own settings does not answer.
+    expect(runs[0]?.args).toEqual(['--setting-sources', 'project', 'auth', 'status', '--json']);
     expect(runs[0]?.env.CLAUDE_CONFIG_DIR).toBeUndefined();
     expect(runs[0]?.env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(runs[0]?.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
@@ -110,10 +111,23 @@ describe('signing Claude Code in', () => {
     const parent = mkdtempSync(join(tmpdir(), 'jarvis-sign-in-'));
     folders.push(parent);
     const workDir = join(parent, 'work');
-    const { it: s, ptys } = signIn({ workDir });
+    const { it: s, ptys, runs } = signIn({ workDir });
     await s.start();
     expect(existsSync(workDir)).toBe(true);
     expect(ptys[0]?.options.cwd).toBe(workDir);
+    // `auth status` reads the work folder's project settings too, as the conversation does.
+    expect(runs[0]?.cwd).toBe(workDir);
+  });
+
+  it('starts no sign-in once the wrapper has closed while it looked', async () => {
+    const waiting: (() => void)[] = [];
+    const { it: s, ptys } = signIn({ gate: () => new Promise((resolve) => waiting.push(resolve)) });
+    const started = s.start();
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    s.close();
+    waiting[0]?.();
+    expect(await started).toEqual({ state: 'signed-out' });
+    expect(ptys).toHaveLength(0);
   });
 
   it('keeps one sign-in when two starts look at the same time', async () => {
@@ -142,7 +156,7 @@ describe('signing Claude Code in', () => {
     const { it: s, ptys } = signIn({ signedIn: () => signedIn });
     expect(await s.start()).toEqual({ state: 'waiting', url: null });
     const pty = ptys[0] as FakePty;
-    expect(pty.args).toEqual(['auth', 'login', '--claudeai']);
+    expect(pty.args).toEqual(['--setting-sources', 'project', 'auth', 'login', '--claudeai']);
     pty.print(`\u001b[2GVisit:\u001b[9G${LINK}\r\n`);
     expect(await s.status()).toEqual({ state: 'waiting', url: LINK });
     // A second press keeps the sign-in that is running.

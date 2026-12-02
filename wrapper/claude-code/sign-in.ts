@@ -15,7 +15,7 @@ export interface RunResult {
   missing: boolean;
 }
 
-export type Run = (file: string, args: string[], env: Record<string, string>) => Promise<RunResult>;
+export type Run = (file: string, args: string[], env: Record<string, string>, cwd: string) => Promise<RunResult>;
 
 export interface SignInOptions {
   claudeBin: string;
@@ -28,6 +28,12 @@ export interface SignInOptions {
 }
 
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
+/**
+ * The settings Jarvis's Claude Code reads (`--setting-sources project`, in the work folder), so `auth` sees the
+ * same way in as the conversation does. Without it, a key helper in the owner's own settings would answer for
+ * the subscription, though the conversation never reads it.
+ */
+export const AUTH_SETTINGS = ['--setting-sources', 'project'];
 /** A code the browser shows for pasting back: letters, digits and a few separators, never control characters. */
 const CODE = /^[\w.~#=+/-]{1,512}$/;
 
@@ -37,6 +43,7 @@ export class ClaudeSignIn {
   #screen = new Screen();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #failed: string | null = null;
+  #closed = false;
 
   constructor(options: SignInOptions) {
     this.#options = options;
@@ -57,19 +64,25 @@ export class ClaudeSignIn {
   async start(): Promise<SignInState> {
     const now = await this.status();
     if (now.state === 'signed-in' || now.state === 'not-installed') return now;
+    // The wrapper shut down while this looked: start nothing that would outlive it.
+    if (this.#closed) return now;
     // Another request started a sign-in while this one looked: keep that one.
     if (this.#login) return this.#waiting();
     this.#failed = null;
     this.#screen = new Screen();
     // `claude auth login` runs in the work folder, which a first start may not have made yet.
     mkdirSync(this.#options.workDir, { recursive: true });
-    const pty = (this.#options.spawn ?? spawnPty)(this.#options.claudeBin, ['auth', 'login', '--claudeai'], {
-      cwd: this.#options.workDir,
-      env: { ...signInEnv(), TERM: 'xterm-256color' },
-      // Wide, so the sign-in link is printed on one line.
-      cols: 400,
-      rows: 50,
-    });
+    const pty = (this.#options.spawn ?? spawnPty)(
+      this.#options.claudeBin,
+      [...AUTH_SETTINGS, 'auth', 'login', '--claudeai'],
+      {
+        cwd: this.#options.workDir,
+        env: { ...signInEnv(), TERM: 'xterm-256color' },
+        // Wide, so the sign-in link is printed on one line.
+        cols: 400,
+        rows: 50,
+      },
+    );
     this.#login = pty;
     pty.onData((data) => {
       if (this.#login === pty) this.#screen.append(data);
@@ -102,7 +115,14 @@ export class ClaudeSignIn {
    */
   async #check(): Promise<SignInState> {
     const run = this.#options.run ?? runFile;
-    const result = await run(this.#options.claudeBin, ['auth', 'status', '--json'], signInEnv());
+    // Run in the work folder, whose project settings are the ones the conversation reads.
+    mkdirSync(this.#options.workDir, { recursive: true });
+    const result = await run(
+      this.#options.claudeBin,
+      [...AUTH_SETTINGS, 'auth', 'status', '--json'],
+      signInEnv(),
+      this.#options.workDir,
+    );
     if (result.missing) return { state: 'not-installed' };
     try {
       const status = JSON.parse(result.stdout) as { loggedIn?: unknown; authMethod?: unknown };
@@ -119,6 +139,7 @@ export class ClaudeSignIn {
   }
 
   close(): void {
+    this.#closed = true;
     const pty = this.#login;
     this.#stop();
     pty?.kill();
@@ -143,9 +164,9 @@ export function signInEnv(): Record<string, string> {
   return env;
 }
 
-const runFile: Run = (file, args, env) =>
+const runFile: Run = (file, args, env, cwd) =>
   new Promise((resolve) => {
-    execFile(file, args, { env, timeout: 15_000, maxBuffer: 64 * 1024 }, (error, stdout) => {
+    execFile(file, args, { env, cwd, timeout: 15_000, maxBuffer: 64 * 1024 }, (error, stdout) => {
       const missing = (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
       // `auth status` ends with a failure code when signed out, and still prints its answer.
       resolve({ stdout: String(stdout ?? ''), missing });

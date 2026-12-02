@@ -3,13 +3,16 @@
 // Jarvis uses the owner's own Claude Code login, so this is the same as `claude auth login`. The desktop app does
 // this itself.
 import { spawn } from 'node:child_process';
-import { signInEnv } from './claude-code/sign-in.ts';
+import { mkdirSync } from 'node:fs';
+import { AUTH_SETTINGS, signInEnv } from './claude-code/sign-in.ts';
 import { readConfig } from './config.ts';
 
 const config = readConfig();
 
 console.log('Signing in your Claude Code, which Jarvis uses too.');
-const child = spawn(config.claudeBin, ['auth', 'login', '--claudeai'], {
+mkdirSync(config.workDir, { recursive: true });
+const child = spawn(config.claudeBin, [...AUTH_SETTINGS, 'auth', 'login', '--claudeai'], {
+  cwd: config.workDir,
   env: signInEnv(),
   stdio: 'inherit',
 });
