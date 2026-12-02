@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
 import { ClaudeSignIn, type Run, signInEnv } from '../../wrapper/claude-code/sign-in.ts';
@@ -37,18 +40,35 @@ class FakePty implements Pty {
 
 const LINK = 'https://claude.com/cai/oauth/authorize?code=true&client_id=x';
 
-function signIn(options: { signedIn?: () => boolean; missing?: boolean; configDir?: string } = {}) {
+const folders: string[] = [];
+
+function signIn(
+  options: {
+    signedIn?: () => boolean;
+    authMethod?: string;
+    missing?: boolean;
+    configDir?: string;
+    workDir?: string;
+    /** Holds each `auth status` until the test lets it answer. */
+    gate?: () => Promise<void>;
+  } = {},
+) {
   const ptys: FakePty[] = [];
   const runs: { args: string[]; env: Record<string, string> }[] = [];
   const run: Run = async (_file, args, env) => {
     runs.push({ args, env });
+    await options.gate?.();
     if (options.missing) return { stdout: '', missing: true };
-    return { stdout: JSON.stringify({ loggedIn: options.signedIn?.() ?? false }), missing: false };
+    const loggedIn = options.signedIn?.() ?? false;
+    const authMethod = loggedIn ? (options.authMethod ?? 'claude.ai') : 'none';
+    return { stdout: JSON.stringify({ loggedIn, authMethod }), missing: false };
   };
+  const workDir = options.workDir ?? mkdtempSync(join(tmpdir(), 'jarvis-sign-in-'));
+  folders.push(workDir);
   const it = new ClaudeSignIn({
     claudeBin: 'claude',
     configDir: options.configDir,
-    workDir: '/tmp/jarvis-work',
+    workDir,
     run,
     spawn: (_file, args, ptyOptions) => {
       const pty = new FakePty(args, ptyOptions);
@@ -63,6 +83,7 @@ function signIn(options: { signedIn?: () => boolean; missing?: boolean; configDi
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
 describe('signing Claude Code in', () => {
@@ -78,7 +99,38 @@ describe('signing Claude Code in', () => {
     expect(runs[0]?.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
   });
 
-  it('signs in Jarvis’s own folder when it has one', () => {
+  it('counts only a Claude subscription as signed in', async () => {
+    expect(await signIn({ signedIn: () => true, authMethod: 'api_key' }).it.status()).toEqual({
+      state: 'signed-out',
+    });
+    expect(await signIn({ signedIn: () => true, authMethod: 'api_key_helper' }).it.status()).toEqual({
+      state: 'signed-out',
+    });
+  });
+
+  it('makes the work folder before `claude auth login` runs there', async () => {
+    const parent = mkdtempSync(join(tmpdir(), 'jarvis-sign-in-'));
+    folders.push(parent);
+    const workDir = join(parent, 'work');
+    const { it: s, ptys } = signIn({ workDir });
+    await s.start();
+    expect(existsSync(workDir)).toBe(true);
+    expect(ptys[0]?.options.cwd).toBe(workDir);
+  });
+
+  it('keeps one sign-in when two starts look at the same time', async () => {
+    const waiting: (() => void)[] = [];
+    const { it: s, ptys } = signIn({ gate: () => new Promise((resolve) => waiting.push(resolve)) });
+    const first = s.start();
+    const second = s.start();
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    for (const resolve of waiting.splice(0)) resolve();
+    expect(await first).toEqual({ state: 'waiting', url: null });
+    expect(await second).toEqual({ state: 'waiting', url: null });
+    expect(ptys).toHaveLength(1);
+  });
+
+  it('signs Jarvis’s own folder in when it has one', () => {
     expect(signInEnv('/data/claude').CLAUDE_CONFIG_DIR).toBe('/data/claude');
   });
 
@@ -115,6 +167,19 @@ describe('signing Claude Code in', () => {
     expect(await s.status()).toMatchObject({ state: 'failed' });
     await s.start();
     expect(ptys).toHaveLength(2);
+  });
+
+  it('forgets a failed sign-in once the owner is signed in another way', async () => {
+    let signedIn = false;
+    const { it: s, ptys } = signIn({ signedIn: () => signedIn });
+    await s.start();
+    ptys[0]?.exit(1);
+    expect(await s.status()).toMatchObject({ state: 'failed' });
+    // Signed in with their own `claude` in a terminal.
+    signedIn = true;
+    expect(await s.status()).toEqual({ state: 'signed-in' });
+    signedIn = false;
+    expect(await s.status()).toEqual({ state: 'signed-out' });
   });
 
   it('gives up a sign-in that never ends', async () => {

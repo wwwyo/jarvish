@@ -643,8 +643,9 @@ describe('the work folder’s trust question', () => {
     expect(pty.written.indexOf('\u001b[B\r')).toBeLessThan(pty.written.indexOf('\r'));
   });
 
-  it('stops the start when the owner says no', async () => {
-    const s = start({ readyTimeoutMs: 50 });
+  it('stops the start at once when the owner says no', async () => {
+    // A long wait for the start: the refusal must end it, not the timeout.
+    const s = start({ readyTimeoutMs: 60_000 });
     const sending = send(s, 'hi', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
     pty.print(TRUST);

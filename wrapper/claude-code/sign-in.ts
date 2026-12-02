@@ -3,6 +3,7 @@
 // the owner's own Claude Code login unless JARVIS_CLAUDE_CONFIG_DIR gives it a folder of its own, so this is the
 // same sign-in as the owner's own `claude`; an owner already signed in there never sees it.
 import { execFile } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import type { SignInState } from '../events.ts';
 import { passesToServer } from '../extensions.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
@@ -44,25 +45,26 @@ export class ClaudeSignIn {
   }
 
   async status(): Promise<SignInState> {
-    if (this.#login) return { state: 'waiting', url: this.#screen.signInUrl() };
-    if (this.#failed) return { state: 'failed', message: this.#failed };
-    const run = this.#options.run ?? runFile;
-    const result = await run(this.#options.claudeBin, ['auth', 'status', '--json'], signInEnv(this.#options.configDir));
-    if (result.missing) return { state: 'not-installed' };
-    try {
-      const status = JSON.parse(result.stdout) as { loggedIn?: unknown };
-      return status.loggedIn === true ? { state: 'signed-in' } : { state: 'signed-out' };
-    } catch {
-      return { state: 'failed', message: 'Claude Code にサインインしているか確かめられませんでした。' };
-    }
+    if (this.#login) return this.#waiting();
+    const now = await this.#check();
+    // A sign-in that ended while this looked (a second request started one) is where things stand.
+    if (this.#login) return this.#waiting();
+    if (now.state === 'signed-in') this.#failed = null;
+    // A failed sign-in stays said until the owner is signed in, here or with their own `claude`.
+    if (this.#failed && now.state === 'signed-out') return { state: 'failed', message: this.#failed };
+    return now;
   }
 
   /** Starts `claude auth login` (once; a running one is kept) and answers where it stands. */
   async start(): Promise<SignInState> {
     const now = await this.status();
-    if (now.state === 'signed-in' || now.state === 'not-installed' || this.#login) return now;
+    if (now.state === 'signed-in' || now.state === 'not-installed') return now;
+    // Another request started a sign-in while this one looked: keep that one.
+    if (this.#login) return this.#waiting();
     this.#failed = null;
     this.#screen = new Screen();
+    // `claude auth login` runs in the work folder, which a first start may not have made yet.
+    mkdirSync(this.#options.workDir, { recursive: true });
     const pty = (this.#options.spawn ?? spawnPty)(this.#options.claudeBin, ['auth', 'login', '--claudeai'], {
       cwd: this.#options.workDir,
       env: { ...signInEnv(this.#options.configDir), TERM: 'xterm-256color' },
@@ -94,6 +96,28 @@ export class ClaudeSignIn {
     if (!this.#login || !CODE.test(value)) return false;
     this.#login.write(`${value}\r`);
     return true;
+  }
+
+  /**
+   * Whether Claude Code is signed in to a Claude subscription. Any other way in (a Console API key, a key
+   * helper, a cloud provider) is not the owner's subscription, so it counts as signed out.
+   */
+  async #check(): Promise<SignInState> {
+    const run = this.#options.run ?? runFile;
+    const result = await run(this.#options.claudeBin, ['auth', 'status', '--json'], signInEnv(this.#options.configDir));
+    if (result.missing) return { state: 'not-installed' };
+    try {
+      const status = JSON.parse(result.stdout) as { loggedIn?: unknown; authMethod?: unknown };
+      return status.loggedIn === true && status.authMethod === 'claude.ai'
+        ? { state: 'signed-in' }
+        : { state: 'signed-out' };
+    } catch {
+      return { state: 'failed', message: 'Claude Code にサインインしているか確かめられませんでした。' };
+    }
+  }
+
+  #waiting(): SignInState {
+    return { state: 'waiting', url: this.#screen.signInUrl() };
   }
 
   close(): void {

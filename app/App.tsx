@@ -15,6 +15,8 @@ import { connect, SignInClient, type SignInState, type StoredEvent, WrapperClien
 
 // One conversation, shared with the voice. ?c=<id> opens another.
 const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
+/** How many times the app asks whether Claude Code is signed in before it goes on without knowing. */
+const SIGN_IN_CHECKS = 5;
 
 type Action = { type: 'event'; event: StoredEvent } | { type: 'reset' };
 
@@ -52,12 +54,18 @@ export function App() {
           const visuals = new VisualBridge(it);
           const signing = new SignInClient(connection);
           // Not knowing (an error) shows the panel: a sign-in Claude Code still needs is said there too.
-          void signing.status().then(
-            (state) => {
-              if (!stopped && state && state.state !== 'signed-in') setSignIn({ client: signing, state });
-            },
-            () => {},
-          );
+          void (async () => {
+            // The wrapper may still be starting: look again a few times before giving up on knowing.
+            for (let attempt = 0; attempt < SIGN_IN_CHECKS && !stopped; attempt++) {
+              try {
+                const state = await signing.status();
+                if (!stopped && state && state.state !== 'signed-in') setSignIn({ client: signing, state });
+                return;
+              } catch {
+                await new Promise((resolve) => setTimeout(resolve, 2_000));
+              }
+            }
+          })();
           setClient(it);
           setBridge(visuals);
           dispatch({ type: 'reset' });

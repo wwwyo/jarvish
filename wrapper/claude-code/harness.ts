@@ -175,6 +175,8 @@ class ClaudeCodeSession implements HarnessSession {
   #trustAsked = false;
   /** The owner did not let Claude Code use the work folder, so this start cannot go on. */
   #trustRefused = false;
+  /** Settled when the owner refuses the work folder, so the start stops waiting at once. */
+  #refused = deferred();
   /** What the owner had added when Claude Code last started. */
   #extensionsSeen = '';
   #closed = false;
@@ -239,6 +241,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#codeModeAsked = false;
     this.#trustAsked = false;
     this.#trustRefused = false;
+    this.#refused = deferred();
     // A message may already be waiting for the start (a resume that failed and is tried again fresh);
     // keep its promise and only make a new one once the last start has happened.
     if (this.#started) this.#ready = deferred();
@@ -415,12 +418,21 @@ class ClaudeCodeSession implements HarnessSession {
 
   async #waitReady(): Promise<void> {
     const readyMs = this.#options.readyTimeoutMs ?? 60_000;
-    if (await within(this.#ready.promise, readyMs)) return;
+    // Ready, or the owner refused the work folder: either ends the wait at once.
+    const settled = () => within(Promise.race([this.#ready.promise, this.#refused.promise]), readyMs);
+    const refused = () => new Error('The owner did not let Claude Code use the work folder');
+    if (await settled()) {
+      if (this.#trustRefused) throw refused();
+      return;
+    }
     // The folder-trust and Code Mode questions hold the start until the owner answers them.
     while (this.#trustAsk || this.#codeModeAsk) {
       await (this.#trustAsk ?? this.#codeModeAsk);
-      if (this.#trustRefused) throw new Error('The owner did not let Claude Code use the work folder');
-      if (await within(this.#ready.promise, readyMs)) return;
+      if (this.#trustRefused) throw refused();
+      if (await settled()) {
+        if (this.#trustRefused) throw refused();
+        return;
+      }
     }
     if (this.#trustRefused) {
       // Already said on the card.
@@ -476,6 +488,7 @@ class ClaudeCodeSession implements HarnessSession {
       return;
     }
     this.#trustRefused = true;
+    this.#refused.resolve();
     this.#notice(
       'stopped',
       '作業フォルダを使えないので、Claude Code を起動できません。もう一度話しかけると、また確認します。',

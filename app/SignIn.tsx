@@ -25,13 +25,20 @@ export function SignIn({
   // While the browser sign-in runs, look again until it ends.
   useEffect(() => {
     if (state.state !== 'waiting') return;
+    // An answer that comes back after this wait ended (a new sign-in started) is old news.
+    let current = true;
     const timer = setInterval(() => {
       client.status().then(
-        (next) => onState(next ?? { state: 'signed-in' }),
+        (next) => {
+          if (current) onState(next ?? { state: 'signed-in' });
+        },
         () => {},
       );
     }, POLL_MS);
-    return () => clearInterval(timer);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
   }, [client, state.state, onState]);
 
   // Claude Code opens the sign-in page in the browser itself; the button is for when it did not.
