@@ -2,6 +2,7 @@
 // process (it reads the token file only the owner can read); the page never stores them.
 import { invoke } from '@tauri-apps/api/core';
 import { isLanguage, type Language } from '../src/language.ts';
+import type { AlwaysItem } from '../wrapper/always.ts';
 import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView } from '../wrapper/events.ts';
 
 export interface Connection {
@@ -72,6 +73,35 @@ export async function saveLanguage(connection: Connection, language: Language): 
   } catch {
     return false;
   }
+}
+
+/** What Jarvis always loads (wrapper/always.ts): the list, why always.json could not be read, SOUL.md's path,
+ * and the names of the MCP servers the owner added, to pick a resource's server from. */
+export interface AlwaysView {
+  items: AlwaysItem[];
+  broken?: string;
+  soul: string;
+  servers: string[];
+}
+
+export async function readAlways(connection: Connection): Promise<AlwaysView> {
+  const response = await fetch(`${connection.baseUrl}/always`, { headers: clientHeaders(connection) });
+  if (!response.ok) throw new Error(`always: HTTP ${response.status}`);
+  return (await response.json()) as AlwaysView;
+}
+
+/** Keeps the whole list: the list as kept, the wrapper's words on why not, or the HTTP status. */
+export async function saveAlways(
+  connection: Connection,
+  items: AlwaysItem[],
+): Promise<{ items: AlwaysItem[] } | { error: string } | { status: number }> {
+  const response = await fetch(`${connection.baseUrl}/always`, {
+    method: 'PUT',
+    headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+    body: JSON.stringify({ items }),
+  });
+  const answer = (await response.json().catch(() => null)) as { items: AlwaysItem[] } | { error: string } | null;
+  return answer ?? { status: response.status };
 }
 
 function clientHeaders(connection: Connection): Record<string, string> {

@@ -278,7 +278,7 @@ function AddPlugin({ onAdd }: { onAdd: (path: string) => Promise<boolean> }) {
 }
 
 /** A form field with its label tied to its control. */
-function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
+export function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <div className="settings-field">
@@ -289,7 +289,7 @@ function Field({ label, children }: { label: string; children: (id: string) => R
 }
 
 /** A button that acts on its second press, a few seconds apart at most. */
-function Twice({
+export function Twice({
   label,
   again,
   onPress,
