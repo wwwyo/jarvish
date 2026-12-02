@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import * as v from 'valibot';
+import { type Always, checkAlwaysList } from './always.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
@@ -36,6 +37,8 @@ export interface AppOptions {
   control?: ControlSetup;
   /** Signing Claude Code in from the app; only with the Claude Code harness. */
   signIn?: Pick<ClaudeSignIn, 'status' | 'start' | 'code'>;
+  /** SOUL.md and the list of what Jarvis always loads, read and changed by the settings window. */
+  always?: Always;
 }
 
 const messageBody = v.object({
@@ -133,6 +136,40 @@ export function createApp(options: AppOptions): Hono {
     const token = bearerOf(c.req.header('authorization'));
     if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
     return c.json({ words: options.vocabulary.words() });
+  });
+
+  // The settings window: what Jarvis always loads, with the install token. The owner's own save is the yes.
+  app.use(
+    '/always',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['GET', 'PUT'],
+      allowHeaders: ['authorization', 'content-type'],
+      maxAge: 600,
+    }),
+  );
+  app.use('/always', async (c, next) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    if (!options.always) return c.text('not here', 404);
+    await next();
+  });
+  app.get('/always', (c) => {
+    const always = options.always as Always;
+    const { items, broken } = always.list.read();
+    return c.json({
+      items,
+      ...(broken ? { broken } : {}),
+      soul: always.soulPath,
+      servers: options.extensions.extensions().mcpServers.map((server) => server.name),
+    });
+  });
+  app.put('/always', async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { items?: unknown } | null;
+    const items = checkAlwaysList(body?.items);
+    if (typeof items === 'string') return c.json({ error: items }, 400);
+    (options.always as Always).list.write(items);
+    return c.json({ items });
   });
 
   app.post('/conversations/:id/messages', async (c) => {
