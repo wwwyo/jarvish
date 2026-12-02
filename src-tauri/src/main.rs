@@ -193,15 +193,20 @@ fn main() {
         .manage(Wrapper(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![connection, open_link, show_canvas])
         .on_window_event(|window, event| {
-            // A visual in the canvas keeps answering Jarvis's calls while it is drawn, so the window is
-            // hidden, not closed.
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            // The panel is the app: closing it quits, so the wrapper and Claude Code are let go of
+            // (RunEvent::Exit). Without this the canvas window, hidden but alive, keeps the app running with
+            // nothing on screen.
             if window.label() != CANVAS {
+                window.app_handle().exit(0);
                 return;
             }
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-            }
+            // A visual in the canvas keeps answering Jarvis's calls while it is drawn, so that window is
+            // hidden, not closed.
+            api.prevent_close();
+            let _ = window.hide();
         })
         .setup(|app| {
             if !listening(port()) {

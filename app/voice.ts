@@ -11,6 +11,9 @@ export const VOICE_URL = 'http://localhost:7860';
 /** How long to wait for the network addresses before the offer is sent without the rest. */
 const GATHER_MS = 2_000;
 
+/** How long the bot may take to answer the offer, body and all, while the microphone is held for it. */
+const ANSWER_MS = 15_000;
+
 export interface VoiceLink {
   /** True when the web view says it cancels echo on the microphone. */
   echoCancelled: boolean;
@@ -38,6 +41,9 @@ export async function startVoice(follows: LevelSource, onEnd: () => void): Promi
     void context.close();
     onEnd();
   };
+  // Permission taken back or the microphone unplugged: the peer may stay connected while nothing is heard,
+  // so it is let go of like a failure.
+  for (const track of microphone.getAudioTracks()) track.addEventListener('ended', stop);
 
   try {
     const owner = meter(context, microphone);
@@ -58,16 +64,28 @@ export async function startVoice(follows: LevelSource, onEnd: () => void): Promi
     await gathered(peer);
     const offer = peer.localDescription;
     if (!offer) throw new Error('no offer');
-    const response = await fetch(`${VOICE_URL}/api/offer`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sdp: offer.sdp, type: offer.type }),
-    });
-    if (!response.ok) throw new Error(`the voice bot answered ${response.status}`);
-    const answer = (await response.json()) as { sdp?: unknown; type?: unknown };
+    // The microphone is held while the bot is asked, so the wait is bounded: past the deadline the catch lets
+    // it go rather than leaving the owner holding a microphone with no way to hang up.
+    const abort = new AbortController();
+    const deadline = setTimeout(() => abort.abort(), ANSWER_MS);
+    let answer: { sdp?: unknown; type?: unknown };
+    try {
+      const response = await fetch(`${VOICE_URL}/api/offer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sdp: offer.sdp, type: offer.type }),
+        signal: abort.signal,
+      });
+      if (!response.ok) throw new Error(`the voice bot answered ${response.status}`);
+      answer = (await response.json()) as { sdp?: unknown; type?: unknown };
+    } finally {
+      clearTimeout(deadline);
+    }
     if (typeof answer.sdp !== 'string' || answer.type !== 'answer') throw new Error('the voice bot sent no answer');
     await peer.setRemoteDescription({ sdp: answer.sdp, type: 'answer' });
     if (context.state === 'suspended') await context.resume();
+    // The microphone may have gone while the bot was answering: nothing to hand back.
+    if (ended) throw new Error('the microphone ended before the voice answered');
 
     let shown = 0;
     return {
