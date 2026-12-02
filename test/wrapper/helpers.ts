@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Language } from '../../src/language.ts';
+import type { Always } from '../../wrapper/always.ts';
 import { createApp, type HookHandler } from '../../wrapper/app.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
@@ -58,6 +59,8 @@ export function setup(
     control?: ControlSetup;
     /** The owner's pick; Japanese unless a test says otherwise, null to keep the wrapper's default (English). */
     language?: Language | null;
+    /** Makes what Jarvis always loads, in the test's data folder. */
+    always?: (dir: string, store: Store) => Always;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -71,8 +74,10 @@ export function setup(
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
     readAnswer: options.readAnswer,
   });
+  const always = options.always?.(dir, store);
   const app = createApp({
     conversations,
+    always,
     clientToken: CLIENT_TOKEN,
     port: PORT,
     vocabulary: store,

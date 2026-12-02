@@ -447,6 +447,10 @@ body {
   border-color: color-mix(in srgb, #dc2626 50%, transparent);
 }
 
+.notice-warning {
+  border-color: color-mix(in srgb, #d97706 50%, transparent);
+}
+
 .error {
   color: #c62828;
 }

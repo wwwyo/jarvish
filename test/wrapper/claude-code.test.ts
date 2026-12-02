@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, DENY, permissionOptions } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, HOOK_SCRIPT } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
@@ -59,6 +60,7 @@ function start(
     codeMode?: boolean;
     extensions?: Extensions;
     models?: ModelChoice[];
+    always?: AlwaysContext;
   } = {},
 ) {
   const ptys: FakePty[] = [];
@@ -85,6 +87,7 @@ function start(
     acceptTimeoutMs: 500,
     codeMode: options.codeMode,
     ...(options.models ? { models: options.models } : {}),
+    always: options.always,
     ...(options.extensions
       ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
       : {}),
@@ -607,6 +610,64 @@ describe('what the panel shows', () => {
     behave(s, last, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
     await third;
     expect(last.args).not.toContain('--model');
+  });
+});
+
+describe('what Jarvis always loads', () => {
+  it('puts SOUL.md in the system prompt and the list in SessionStart, warns about what it could not read, and restarts when they change', async () => {
+    let soul = '人となり: 率直に話す';
+    let list = 'v1';
+    let loaded: AlwaysLoaded = {
+      text: '<always source="USER.md（seahorse）">猫はモチ</always>',
+      failed: [{ item: { file: 'notes.md' }, why: { kind: 'missing', name: 'notes.md' } }],
+    };
+    const always: AlwaysContext = {
+      soul: () => soul,
+      fingerprint: () => soul + list,
+      load: async () => loaded,
+    };
+    const s = start({ always });
+    const first = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    const started = await hook(s, pty, { hook_event_name: 'SessionStart', source: 'startup' });
+    expect(await started.json()).toEqual({
+      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: loaded.text },
+    });
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await first;
+    expect(pty.args[pty.args.indexOf('--append-system-prompt') + 1]).toBe('あなたは Jarvis。\n\n人となり: 率直に話す');
+    // The talk went on; the owner is warned, by name, about what was left out.
+    expect(eventsOf(s.store, 'c1')).toContainEqual(
+      expect.objectContaining({
+        type: 'notice',
+        kind: 'warning',
+        message: expect.stringContaining('notes.md（notes.md が見つからないか、読めません）'),
+      }),
+    );
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    // A compaction that finds the same entry unreadable says nothing new.
+    await hook(s, pty, { hook_event_name: 'SessionStart', source: 'compact' });
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'notice' && e.kind === 'warning')).toHaveLength(1);
+
+    // Nothing changed: the same Claude Code.
+    const second = send(s, 'more', 'k2');
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await second;
+    expect(s.ptys).toHaveLength(1);
+
+    // The list changed: Claude Code starts again on the same session and loads it afresh.
+    list = 'v2';
+    soul = '人となり: 静かに話す';
+    loaded = { text: '', failed: [] };
+    const third = send(s, 'again', 'k3');
+    const again = await waitFor(() => s.ptys[1]);
+    const restarted = await hook(s, again, { hook_event_name: 'SessionStart', source: 'resume' });
+    expect(await restarted.json()).toEqual({});
+    behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await third;
+    expect(pty.killed).toBe(true);
+    expect(again.args).toContain('--resume');
+    expect(again.args[again.args.indexOf('--append-system-prompt') + 1]).toContain('静かに話す');
   });
 });
 

@@ -13,6 +13,7 @@ const TITLES: Record<NoticeKind, keyof Messages> = {
   failed: 'noticeFailed',
   blocked: 'noticeBlocked',
   permission: 'noticePermission',
+  warning: 'noticeWarning',
 };
 
 export function NoticeCard({ kind, message, url }: { kind: NoticeKind; message: string; url?: string }) {

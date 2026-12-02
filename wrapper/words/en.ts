@@ -193,6 +193,24 @@ export const en = {
     needPlugin: 'Give the folder of the plugin to remove.',
     badSkillName: "The skill's name isn't right.",
   },
+  always: {
+    /** An entry of the always-load list: the file, or the resource and its server. */
+    entry: (item: { file: string } | { server: string; uri: string }) =>
+      'file' in item ? item.file : `${item.uri} (${item.server})`,
+    unread: (entries: readonly string[]) =>
+      `Couldn't read ${entries.join(', ')} from what Jarvis always loads. Going on with the rest.`,
+    unreadEntry: (entry: string, why: string) => `${entry} (${why})`,
+    missing: (name: string) => `${name} isn't there or can't be read`,
+    noServer: (server: string) => `the MCP server ${server} hasn't been added`,
+    timeout: (seconds: number) => `not read within ${seconds} seconds`,
+    noText: 'it has no text',
+    listBroken: "it isn't in the right shape",
+    listUnreadable: "it can't be read",
+    duplicate: 'The same entry is in the list twice.',
+    badUri: "The resource URI isn't right (for example seahorse:///USER.md).",
+    badServer: 'Write the server as the name of an MCP server you added.',
+    badList: (max: number) => `List files, or an MCP server's name and a resource URI, up to ${max}.`,
+  },
 };
 
 function capital(text: string): string {

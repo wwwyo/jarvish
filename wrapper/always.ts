@@ -1,0 +1,302 @@
+// What Jarvis has in front of it from the first word of every conversation, beside its built-in instructions
+// (instructions.ts):
+//
+// - SOUL.md: who Jarvis is and how it behaves, in the owner's words. The owner's copy lives in the data folder,
+//   made from wrapper/SOUL.md on the first start, and goes into the system prompt.
+// - The owner's list of what to always load. Each entry is a file on the Mac, or a resource of an MCP server the
+//   owner added (extensions.ts), named by the server and the resource's URI. No entry is treated specially, and
+//   nothing is cut to a length here: a source that wants a limit keeps it itself.
+//
+// The list is kept in always.json in the data folder and changed through /always (app.ts), for the settings window.
+// It is read afresh at the start of each conversation (Claude Code's SessionStart, which also follows a resume
+// and a compaction; Pi's agent being built). A change to the list or to SOUL.md starts the harness again on the
+// same talk before the next message. An entry that cannot be read is left out with a warning that names it, and
+// the talk goes on with the rest.
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, isAbsolute, join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import * as v from 'valibot';
+import type { McpServerEntry } from './extensions.ts';
+import { transportFor } from './mcp-client.ts';
+import type { Words } from './words/index.ts';
+
+export type AlwaysItem = { file: string } | { server: string; uri: string };
+
+/** At most this many entries. */
+export const MAX_ALWAYS = 50;
+/** How long one entry may take to read. Claude Code waits on the SessionStart hook, which gives up at 10 s. */
+const READ_TIMEOUT_MS = 7_000;
+
+const oneLine = (max: number) =>
+  v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\r\n\t]*$/, 'one line'));
+const ITEM = v.union([
+  v.strictObject({ file: oneLine(1000) }),
+  v.strictObject({
+    server: v.pipe(oneLine(40), v.regex(/^[A-Za-z0-9_-]+$/, 'server name')),
+    uri: v.pipe(oneLine(2000), v.check(isUri, 'uri')),
+  }),
+]);
+export const ALWAYS_LIST = v.pipe(
+  v.array(ITEM),
+  v.maxLength(MAX_ALWAYS),
+  v.check((items) => new Set(items.map(itemKey)).size === items.length, 'duplicate'),
+);
+
+function isUri(value: string): boolean {
+  try {
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function itemKey(item: AlwaysItem): string {
+  return 'file' in item ? `file:${item.file}` : `mcp:${item.server}:${item.uri}`;
+}
+
+/** The entry as Jarvis is shown it: the file, or the resource and its server. */
+export function itemLabel(item: AlwaysItem): string {
+  return 'file' in item ? item.file : `${item.uri}（${item.server}）`;
+}
+
+/** Checks a list from the settings window; the list, or why it was refused, in the owner's words. */
+export function checkAlwaysList(input: unknown, w: Words): AlwaysItem[] | string {
+  const parsed = v.safeParse(ALWAYS_LIST, input);
+  if (parsed.success) return parsed.output;
+  const issue = parsed.issues[0];
+  if (issue?.message === 'duplicate') return w.always.duplicate;
+  if (issue?.message === 'uri') return w.always.badUri;
+  if (issue?.message === 'server name') return w.always.badServer;
+  return w.always.badList(MAX_ALWAYS);
+}
+
+/** Why an entry could not be read, said in the owner's words when it is shown (words/). */
+export type UnreadWhy =
+  | { kind: 'missing'; name: string }
+  | { kind: 'no-server'; server: string }
+  | { kind: 'timeout'; seconds: number }
+  | { kind: 'no-text' }
+  | { kind: 'list-broken' }
+  | { kind: 'list-unreadable' }
+  /** What the server or the system said, as it said it. */
+  | { kind: 'error'; message: string };
+
+/** An entry that could not be read; the list itself (always.json) has no entry. */
+export interface Unread {
+  item?: AlwaysItem;
+  why: UnreadWhy;
+}
+
+class UnreadError extends Error {
+  readonly why: UnreadWhy;
+  constructor(why: UnreadWhy) {
+    super(why.kind);
+    this.why = why;
+  }
+}
+
+/** The reason in the owner's words. */
+function unreadWhy(why: UnreadWhy, w: Words): string {
+  switch (why.kind) {
+    case 'missing':
+      return w.always.missing(why.name);
+    case 'no-server':
+      return w.always.noServer(why.server);
+    case 'timeout':
+      return w.always.timeout(why.seconds);
+    case 'no-text':
+      return w.always.noText;
+    case 'list-broken':
+      return w.always.listBroken;
+    case 'list-unreadable':
+      return w.always.listUnreadable;
+    case 'error':
+      return shorten(why.message, 160);
+  }
+}
+
+/** One entry that could not be read, with why, in the owner's words; no entry is the list itself. */
+export function unreadText({ item, why }: Unread, w: Words): string {
+  return w.always.unreadEntry(item ? w.always.entry(item) : 'always.json', unreadWhy(why, w));
+}
+
+/** The warning the owner sees when entries could not be read; the talk goes on without them. */
+export function alwaysWarning(failed: readonly Unread[], w: Words): string {
+  return w.always.unread(failed.map((unread) => unreadText(unread, w)));
+}
+
+/** The list, kept as JSON in the data folder (owner-only). A broken file reads as no list, with why. */
+export class AlwaysFile {
+  readonly path: string;
+
+  constructor(dataDir: string) {
+    this.path = join(dataDir, 'always.json');
+  }
+
+  read(): { items: AlwaysItem[]; broken?: UnreadWhy } {
+    if (!existsSync(this.path)) return { items: [] };
+    try {
+      const parsed = v.safeParse(v.object({ items: ALWAYS_LIST }), JSON.parse(readFileSync(this.path, 'utf8')));
+      if (parsed.success) return { items: parsed.output.items };
+      return { items: [], broken: { kind: 'list-broken' } };
+    } catch {
+      return { items: [], broken: { kind: 'list-unreadable' } };
+    }
+  }
+
+  write(items: readonly AlwaysItem[]): void {
+    const temp = `${this.path}.${process.pid}.tmp`;
+    writeFileSync(temp, `${JSON.stringify({ items }, null, 2)}\n`, { mode: 0o600 });
+    renameSync(temp, this.path);
+  }
+}
+
+/** The owner's SOUL.md in the data folder, made from the starter the first time. */
+export function ensureSoul(dataDir: string): string {
+  const path = join(dataDir, 'SOUL.md');
+  if (!existsSync(path)) {
+    try {
+      writeFileSync(path, readFileSync(new URL('./SOUL.md', import.meta.url), 'utf8'), { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  return path;
+}
+
+export interface AlwaysLoaded {
+  /** What goes in front of Jarvis, or '' when the list is empty or nothing could be read. */
+  text: string;
+  /** The entries that could not be read, with why. */
+  failed: Unread[];
+}
+
+/** What a harness asks for at the start of a conversation. */
+export interface AlwaysContext {
+  /** SOUL.md's text with its heading for the system prompt, or '' when there is none. */
+  soul(): string;
+  /** Changes when the list or SOUL.md changes, so the harness starts again on the same talk. */
+  fingerprint(): string;
+  load(): Promise<AlwaysLoaded>;
+}
+
+export interface AlwaysOptions {
+  dataDir: string;
+  /** The MCP servers the owner added, read when the list is loaded. */
+  servers(): readonly McpServerEntry[];
+  /** Reads one resource's text (tests read without a network or a process). */
+  readResource?: (entry: McpServerEntry, uri: string) => Promise<string>;
+  /** Makes the transport for the default reader. */
+  transport?: (entry: McpServerEntry, env: NodeJS.ProcessEnv) => Transport;
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+}
+
+export class Always implements AlwaysContext {
+  readonly list: AlwaysFile;
+  readonly soulPath: string;
+  readonly #options: AlwaysOptions;
+
+  constructor(options: AlwaysOptions) {
+    this.#options = options;
+    this.list = new AlwaysFile(options.dataDir);
+    this.soulPath = ensureSoul(options.dataDir);
+  }
+
+  soul(): string {
+    const text = readText(this.soulPath)?.trim() ?? '';
+    return text ? `持ち主が書いた Jarvis の人となり（SOUL.md）:\n${text}` : '';
+  }
+
+  fingerprint(): string {
+    return JSON.stringify([this.list.read().items, readText(this.soulPath) ?? '']);
+  }
+
+  async load(): Promise<AlwaysLoaded> {
+    const { items, broken } = this.list.read();
+    const failed: Unread[] = broken ? [{ why: broken }] : [];
+    const timeout = this.#options.timeoutMs ?? READ_TIMEOUT_MS;
+    const read = this.#options.readResource ?? ((entry, uri) => readResource(entry, uri, this.#options, timeout));
+    const servers = this.#options.servers();
+    const results = await Promise.allSettled(
+      items.map(async (item) => {
+        if ('file' in item) return readFile(item.file, this.#options.dataDir);
+        const entry = servers.find((server) => server.name === item.server);
+        if (!entry) throw new UnreadError({ kind: 'no-server', server: item.server });
+        return within(read(entry, item.uri), timeout);
+      }),
+    );
+    const parts: string[] = [];
+    results.forEach((result, index) => {
+      const item = items[index];
+      if (!item) return;
+      if (result.status === 'fulfilled') {
+        parts.push(`<always source="${itemLabel(item)}">\n${result.value.trimEnd()}\n</always>`);
+      } else {
+        failed.push({ item, why: whyOf(result.reason) });
+      }
+    });
+    const text =
+      parts.length > 0
+        ? `持ち主が「常に読み込む」に選んだもの。会話の頭で毎回読み込んでいる:\n\n${parts.join('\n\n')}`
+        : '';
+    return { text, failed };
+  }
+}
+
+function whyOf(reason: unknown): UnreadWhy {
+  if (reason instanceof UnreadError) return reason.why;
+  return { kind: 'error', message: reason instanceof Error ? reason.message : String(reason) };
+}
+
+/** A file on the list: absolute, from the home folder (~/), or in the data folder. */
+function readFile(file: string, dataDir: string): string {
+  const path = file.startsWith('~/') ? join(homedir(), file.slice(2)) : isAbsolute(file) ? file : join(dataDir, file);
+  const text = readText(path);
+  if (text === null) throw new UnreadError({ kind: 'missing', name: basename(path) });
+  return text;
+}
+
+function readText(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** Connects to the server for this one read, and lets go. Text contents only. */
+async function readResource(
+  entry: McpServerEntry,
+  uri: string,
+  options: AlwaysOptions,
+  timeout: number,
+): Promise<string> {
+  const client = new Client({ name: 'jarvis-always', version: '0.1.0' });
+  try {
+    await client.connect((options.transport ?? transportFor)(entry, options.env ?? process.env), { timeout });
+    const result = await client.readResource({ uri }, { timeout });
+    const texts = result.contents.flatMap((content) => ('text' in content ? [content.text] : []));
+    if (texts.length === 0) throw new UnreadError({ kind: 'no-text' });
+    return texts.join('\n');
+  } finally {
+    await client.close().catch(() => undefined);
+  }
+}
+
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new UnreadError({ kind: 'timeout', seconds: ms / 1000 })), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+function shorten(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}

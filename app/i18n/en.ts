@@ -137,6 +137,7 @@ export const en = {
   needCommand: 'Write the command that starts it.',
   needUrl: 'Write the URL.',
   badHeader: 'Write one header per line, as “Name: value”.',
+  noticeWarning: 'Some things could not be read',
   changeFailed: (status: number) => `That did not work (HTTP ${status}).`,
 };
 

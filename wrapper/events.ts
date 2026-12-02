@@ -14,7 +14,9 @@ export type NoticeKind =
   | 'failed'
   | 'blocked'
   /** A macOS permission Jarvis needs and only the owner can give (Accessibility). */
-  | 'permission';
+  | 'permission'
+  /** Something went wrong, but the talk goes on (an entry of what Jarvis always loads could not be read). */
+  | 'warning';
 
 /** One answer the person can pick, by click or by voice. */
 export interface AskOption {

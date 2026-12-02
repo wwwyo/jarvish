@@ -6,14 +6,23 @@ import { randomUUID } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@earendil-works/pi-agent-core';
 import type { Api, Model, Models, Usage } from '@earendil-works/pi-ai';
 import type { Language } from '../../src/language.ts';
+import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import type { ContextUse, NoticeKind } from '../events.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { type Words, wordsFor } from '../words/index.ts';
-import { type AddedServers, connectAddedServers, readSkillTool, skillsInstructions } from './added.ts';
+import {
+  type AddedServers,
+  connectAddedServers,
+  readSkillTool,
+  serverInstructions,
+  skillsInstructions,
+} from './added.ts';
 import { connectMcpTools, type McpTools } from './tools.ts';
+
+const NO_EXTENSIONS: Extensions = { mcpServers: [], plugins: [], skills: [] };
 
 /** Where a conversation's messages are kept between runs (the wrapper's Store). */
 export interface TranscriptStore {
@@ -30,6 +39,8 @@ export interface PiOptions {
   thinkingLevel?: ThinkingLevel;
   /** Jarvis's base instructions, the system prompt. */
   instructions: string;
+  /** SOUL.md and what the owner always loads (always.ts), read each time the agent is built. */
+  always?: AlwaysContext;
   transcripts: TranscriptStore;
   /** How long a question to the owner waits; a tool call may wait that long and a little more. */
   askTimeoutMs: number;
@@ -160,9 +171,40 @@ class PiSession implements HarnessSession {
     this.#added = null;
   }
 
+  /** What the owner added, and what Jarvis always loads, changed since the agent was built. */
   #extensionsChanged(): boolean {
-    const extensions = this.#options.extensions?.extensions();
-    return extensions !== undefined && fingerprint(extensions) !== this.#extensionsSeen;
+    const extensions = this.#options.extensions?.extensions() ?? NO_EXTENSIONS;
+    return this.#fingerprint(extensions) !== this.#extensionsSeen;
+  }
+
+  /**
+   * Taken before SOUL.md and the list are read for the start, so a change made in between costs one more
+   * restart at the next message, never a SOUL.md or a list left stale.
+   */
+  #fingerprint(extensions: Extensions): string {
+    return fingerprint(extensions) + (this.#options.always?.fingerprint() ?? '');
+  }
+
+  /** The entries last warned about, so the same warning is not shown again. */
+  #unread = '';
+
+  /** SOUL.md and the list, for the system prompt; a warning names whatever could not be read. */
+  async #always(): Promise<string> {
+    const always = this.#options.always;
+    if (!always) return '';
+    const loaded = await always
+      .load()
+      .catch(
+        (error: unknown): AlwaysLoaded => ({ text: '', failed: [{ why: { kind: 'error', message: String(error) } }] }),
+      );
+    // Once per change: a resume or a compaction that finds the same entries unreadable says nothing new.
+    const unread = loaded.failed.length > 0 ? JSON.stringify(loaded.failed) : '';
+    if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed, this.#words()));
+    this.#unread = unread;
+    return [always.soul(), loaded.text]
+      .filter(Boolean)
+      .map((part) => `\n\n${part}`)
+      .join('');
   }
 
   /** Builds the agent again, on the talk kept so far, so what the owner added is picked up. */
@@ -196,8 +238,8 @@ class PiSession implements HarnessSession {
         throw error;
       }
     }
-    const extensions = options.extensions?.extensions() ?? { mcpServers: [], plugins: [], skills: [] };
-    this.#extensionsSeen = fingerprint(extensions);
+    const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
+    this.#extensionsSeen = this.#fingerprint(extensions);
     const added = await (options.connectAdded ?? connectAddedServers)(extensions.mcpServers, {
       timeoutMs: options.askTimeoutMs + 60_000,
       ask: (request) => this.#context.ask(request),
@@ -218,9 +260,10 @@ class PiSession implements HarnessSession {
     const language = this.#context.language();
     this.#builtLanguage = language;
     const messages = restored(options.transcripts.loadTranscript(this.resumeId));
+    const always = await this.#always();
     const agent = new Agent({
       initialState: {
-        systemPrompt: `${options.instructions}\n\n${languageInstruction(language)}${skillsInstructions(extensions.skills)}`,
+        systemPrompt: `${options.instructions}\n\n${languageInstruction(language)}${always}${serverInstructions(this.#added.instructions)}${skillsInstructions(extensions.skills)}`,
         model,
         ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
         tools: [...this.#tools.tools, ...this.#added.tools, ...skills, this.#askOwnerTool()],

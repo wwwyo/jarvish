@@ -128,5 +128,6 @@ export const ja: Messages = {
   needCommand: '起動するコマンドを書いてください。',
   needUrl: 'URL を書いてください。',
   badHeader: 'ヘッダーは 1 行に「名前: 値」で書いてください。',
+  noticeWarning: '読み込めないものがありました',
   changeFailed: (status) => `うまくいきませんでした（HTTP ${status}）。`,
 };
