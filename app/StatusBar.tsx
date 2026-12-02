@@ -18,12 +18,15 @@ export interface Activity {
 export function StatusBar({
   activity,
   model,
+  switching,
   context,
   models,
   onPick,
 }: {
   activity: Activity;
   model: ModelInfo | null;
+  /** The owner picked a model that has not answered yet. */
+  switching: boolean;
   context: ContextUse | null;
   models: Models | null;
   onPick: (model: string | null) => void;
@@ -32,7 +35,7 @@ export function StatusBar({
     <footer className="status-bar">
       <ActivityLine activity={activity} />
       <div className="status-meta">
-        <ModelPicker model={model} models={models} onPick={onPick} />
+        <ModelPicker model={model} switching={switching} models={models} onPick={onPick} />
         {context ? <ContextMeter context={context} /> : null}
       </div>
     </footer>
@@ -81,10 +84,12 @@ const DEFAULT = '';
 
 function ModelPicker({
   model,
+  switching,
   models,
   onPick,
 }: {
   model: ModelInfo | null;
+  switching: boolean;
   models: Models | null;
   onPick: (model: string | null) => void;
 }) {
@@ -93,8 +98,9 @@ function ModelPicker({
     return current ? <span className="model">{current}</span> : null;
   }
   const selected = models.selected ?? DEFAULT;
-  // A pick takes effect with the next message; until then the model answering is the one before.
-  const pending = model !== null && models.selected !== null && !model.id.startsWith(models.selected);
+  // A pick, the default included, takes effect with the next message; until then the model answering is the one
+  // before. Picking the model that already answers changes nothing.
+  const pending = switching && model !== null && !(models.selected !== null && model.id.startsWith(models.selected));
   return (
     <label className="model">
       <span className="visually-hidden">モデル</span>

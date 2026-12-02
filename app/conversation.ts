@@ -44,6 +44,11 @@ export interface ConversationState {
   model: ModelInfo | null;
   /** How full the model's context is, as of its last answer. */
   context: ContextUse | null;
+  /**
+   * Where a model the owner picked stands: picked (it takes over with the next message), starting (that message
+   * went out, and the harness has not said which model answers yet), or null (no switch under way).
+   */
+  modelSwitch: 'picked' | 'starting' | null;
   lastSeq: number;
 }
 
@@ -57,6 +62,7 @@ export const EMPTY: ConversationState = {
   steps: 0,
   model: null,
   context: null,
+  modelSwitch: null,
   lastSeq: 0,
 };
 
@@ -79,6 +85,7 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         ...IDLE,
         turnId: event.turnId,
         turnStartedAt: startedAt(event.at),
+        modelSwitch: state.modelSwitch === 'picked' ? 'starting' : state.modelSwitch,
       };
     case 'text-delta':
       return { ...next, items: addPart(state.items, event.turnId, { type: 'text', text: event.text }) };
@@ -104,7 +111,12 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return { ...next, tools: state.tools.filter((_, i) => i !== index), lastStep: ended.label };
     }
     case 'status':
-      return { ...next, model: event.model ?? state.model, context: event.context ?? state.context };
+      return {
+        ...next,
+        model: event.model ?? state.model,
+        context: event.context ?? state.context,
+        modelSwitch: state.modelSwitch === 'starting' ? null : state.modelSwitch,
+      };
     case 'ask':
       return {
         ...next,
@@ -155,6 +167,11 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
     default:
       return next;
   }
+}
+
+/** The owner picked a model (or the default) on the panel: it answers from the next message on. */
+export function modelPicked(state: ConversationState): ConversationState {
+  return { ...state, modelSwitch: 'picked' };
 }
 
 function startedAt(at: string | undefined): number {

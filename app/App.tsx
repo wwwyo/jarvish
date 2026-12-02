@@ -7,7 +7,7 @@ import { Textarea } from '@ui-sdk/react/textarea';
 import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
 import { Blocks } from './Blocks.tsx';
-import { type ConversationState, EMPTY, fold, type Item } from './conversation.ts';
+import { type ConversationState, EMPTY, fold, type Item, modelPicked } from './conversation.ts';
 import { NoticeCard } from './NoticeCard.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { Visual } from './Visual.tsx';
@@ -17,10 +17,12 @@ import { connect, type Models, type StoredEvent, WrapperClient } from './wrapper
 // One conversation, shared with the voice. ?c=<id> opens another.
 const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
 
-type Action = { type: 'event'; event: StoredEvent } | { type: 'reset' };
+type Action = { type: 'event'; event: StoredEvent } | { type: 'reset' } | { type: 'model-picked' };
 
 function reducer(state: ConversationState, action: Action): ConversationState {
-  return action.type === 'reset' ? EMPTY : fold(state, action.event);
+  if (action.type === 'reset') return EMPTY;
+  if (action.type === 'model-picked') return modelPicked(state);
+  return fold(state, action.event);
 }
 
 export function App() {
@@ -98,7 +100,7 @@ export function App() {
   const pickModel = async (model: string | null) => {
     if (!client) return;
     try {
-      await client.setModel(model);
+      if (await client.setModel(model)) dispatch({ type: 'model-picked' });
       setModels(await client.models());
     } catch (error) {
       console.warn('[jarvis] model:', error);
@@ -164,6 +166,7 @@ export function App() {
           steps: state.steps,
         }}
         model={state.model}
+        switching={state.modelSwitch !== null}
         context={state.context}
         models={models}
         onPick={pickModel}
