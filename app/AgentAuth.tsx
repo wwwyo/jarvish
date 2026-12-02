@@ -117,7 +117,7 @@ export function AgentAuth({
           </span>
         </label>
         {method === 'api-key' && setup.apiKey.available ? (
-          <ApiKeyField t={t} client={client} setup={setup} onSetup={onSetup} />
+          <ApiKeyField t={t} client={client} setup={setup} onSetup={onSetup} onBusy={setChanging} />
         ) : null}
         {(['Amazon Bedrock', 'Google Vertex AI', 'Microsoft Foundry'] as const).map((provider) => (
           <label key={provider} className="agent-method" aria-disabled="true">
@@ -263,15 +263,22 @@ function ApiKeyField({
   client,
   setup,
   onSetup,
+  onBusy,
 }: {
   t: Messages;
   client: SetupClient;
   setup: SetupView;
   onSetup: (setup: SetupView) => void;
+  /** Holds the method picks while a key is saved and picked, or removed, so no pick in between is undone. */
+  onBusy: (busy: boolean) => void;
 }) {
   const [key, setKey] = useState('');
   const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyHere] = useState(false);
+  const setBusy = (next: boolean) => {
+    setBusyHere(next);
+    onBusy(next);
+  };
 
   const save = async (event: FormEvent) => {
     event.preventDefault();

@@ -9,13 +9,13 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
+  readlinkSync,
   renameSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { signInEnv } from './claude-code/sign-in.ts';
 import { type McpServerEntry, variablesOf } from './extensions.ts';
 
@@ -180,13 +180,20 @@ export class Share {
 
   #addToml(path: string, name: string, command: string, args: readonly string[]): ShareResult {
     const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
+    // The table can be written with either key bare, double- or single-quoted, spaced around the dot.
+    const parent = `(?:"mcp_servers"|'mcp_servers'|mcp_servers)`;
     const key = `(?:"${escapeRegExp(name)}"|'${escapeRegExp(name)}'|${escapeRegExp(name)})`;
-    // `[mcp_servers.notes]`, `[mcp_servers."notes"]`, `[mcp_servers.'notes']` and their sub-tables.
-    const header = new RegExp(`^\\s*\\[\\s*mcp_servers\\s*\\.\\s*${key}\\s*[\\].]`, 'm');
+    // `[mcp_servers.notes]`, `["mcp_servers".'notes']` and the like, and their sub-tables.
+    const header = new RegExp(`^\\s*\\[\\s*${parent}\\s*\\.\\s*${key}\\s*[\\].]`, 'm');
     if (header.test(text)) return 'already';
-    // Servers written another way (a bare `[mcp_servers]` table, dotted or inline keys) are not read here, so
-    // the file is left alone rather than risk a second table of the same name.
-    if (/^\s*\[\s*mcp_servers\s*\]/m.test(text) || /^\s*mcp_servers\s*[.=]/m.test(text)) return 'failed';
+    // Servers written another way are not read here, so the file is left alone rather than risk a second table
+    // of the same name: a bare `[mcp_servers]` table, dotted or inline keys, or a server name with escapes.
+    const other = [
+      new RegExp(`^\\s*\\[\\s*${parent}\\s*\\]`, 'm'),
+      new RegExp(`^\\s*${parent}\\s*[.=]`, 'm'),
+      new RegExp(`^\\s*\\[\\s*${parent}\\s*\\.[^\\]\\n]*\\\\`, 'm'),
+    ];
+    if (other.some((pattern) => pattern.test(text))) return 'failed';
     const block = [
       `[mcp_servers.${JSON.stringify(name)}]`,
       `command = ${JSON.stringify(command)}`,
@@ -225,13 +232,30 @@ function addJson(path: string, key: string, name: string, server: unknown): Shar
 
 /** Writes through a file beside it, so a crash never leaves half a file; keeps the old file's mode. */
 function writeKeepingMode(at: string, text: string): void {
-  // A list kept elsewhere (a link into the owner's dotfiles) stays linked: its target is what is written.
-  const path = existsSync(at) && lstatSync(at).isSymbolicLink() ? realpathSync(at) : at;
+  // A list kept elsewhere (a link into the owner's dotfiles) stays linked: its target is what is written, even
+  // when the target is not there yet.
+  const path = linkTarget(at);
   mkdirSync(dirname(path), { recursive: true });
   const mode = existsSync(path) ? statSync(path).mode & 0o777 : 0o600;
   const next = `${path}.jarvis-${process.pid}`;
   writeFileSync(next, text, { mode });
   renameSync(next, path);
+}
+
+/** Where a path ends up once its links are followed, also when the last one points at nothing yet. */
+function linkTarget(at: string): string {
+  let path = at;
+  for (let hops = 0; hops < 40; hops += 1) {
+    let link: boolean;
+    try {
+      link = lstatSync(path).isSymbolicLink();
+    } catch {
+      return path;
+    }
+    if (!link) return path;
+    path = resolve(dirname(path), readlinkSync(path));
+  }
+  throw new Error('too many links');
 }
 
 function escapeRegExp(text: string): string {

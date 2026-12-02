@@ -771,6 +771,24 @@ describe('the setup the owner chose', () => {
     expect(second.args).toContain('--resume');
   });
 
+  it('sends the first message to the new choice when the owner changes it while Claude Code is starting', async () => {
+    const { now, setup: picked } = chosen({});
+    const s = start({ setup: picked });
+    const sending = send(s, 'hi', 'k1');
+    const first = await waitFor(() => s.ptys[0]);
+    // Changed after the first start, before Claude Code says it is ready.
+    now.auth = 'api-key';
+    void hook(s, first, { hook_event_name: 'SessionStart', source: 'startup' });
+    const second = await waitFor(() => s.ptys[1]);
+    behave(s, second, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(first.killed).toBe(true);
+    expect(first.written).toEqual([]);
+    expect(settingsOf(second).apiKeyHelper).toBe(API_KEY_HELPER);
+    expect(second.written.some((data) => data.includes('hi'))).toBe(true);
+  });
+
   it('answers Code Mode’s question yes without asking when the owner turned it on', async () => {
     const s = start({ codeMode: true, readyTimeoutMs: 100, setup: chosen({ codeMode: 'on' }).setup });
     const sending = send(s, 'hi', 'k1');

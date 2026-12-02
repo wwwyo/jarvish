@@ -297,20 +297,42 @@ describe('sharing a server with the other AI tools', () => {
     expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({ mcpServers: { notes: { command: 'notes-mcp' } } });
   });
 
+  it('keeps a link whose list is not there yet, and writes the list where it points', async () => {
+    const at = home();
+    mkdirSync(join(at, '.cursor'));
+    const target = join(at, 'dotfiles', 'cursor', 'mcp.json');
+    symlinkSync(target, join(at, '.cursor', 'mcp.json'));
+    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
+    expect(await share.add(entry, ['cursor'])).toEqual({ cursor: 'added' });
+    expect(lstatSync(join(at, '.cursor', 'mcp.json')).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({ mcpServers: { notes: { command: 'notes-mcp' } } });
+  });
+
   it('finds a Codex server however its name is quoted, and leaves forms it does not read alone', async () => {
     const at = home();
     mkdirSync(join(at, '.codex'));
     const file = join(at, '.codex', 'config.toml');
     const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
-    for (const text of ["[mcp_servers.'notes']\ncommand = 'x'\n", '[mcp_servers.notes.env]\nA = "b"\n']) {
+    for (const text of [
+      "[mcp_servers.'notes']\ncommand = 'x'\n",
+      '[mcp_servers.notes.env]\nA = "b"\n',
+      '["mcp_servers".notes]\ncommand = "x"\n',
+      "[ 'mcp_servers' . \"notes\" ]\ncommand = 'x'\n",
+    ]) {
       writeFileSync(file, text);
       expect(await share.add(entry, ['codex'])).toEqual({ codex: 'already' });
       expect(readFileSync(file, 'utf8')).toBe(text);
     }
-    const inline = '[mcp_servers]\nnotes = { command = "x" }\n';
-    writeFileSync(file, inline);
-    expect(await share.add(entry, ['codex'])).toEqual({ codex: 'failed' });
-    expect(readFileSync(file, 'utf8')).toBe(inline);
+    for (const unread of [
+      '[mcp_servers]\nnotes = { command = "x" }\n',
+      '["mcp_servers"]\nnotes = { command = "x" }\n',
+      '"mcp_servers".notes.command = "x"\n',
+      '[mcp_servers."n\\u006ftes"]\ncommand = "x"\n',
+    ]) {
+      writeFileSync(file, unread);
+      expect(await share.add(entry, ['codex'])).toEqual({ codex: 'failed' });
+      expect(readFileSync(file, 'utf8')).toBe(unread);
+    }
   });
 
   it('leaves a file it cannot read as JSON alone', async () => {
