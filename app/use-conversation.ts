@@ -2,18 +2,17 @@
 // follow the conversation's events from the start, folded into what the window shows.
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { LiveEvent } from '../wrapper/events.ts';
-import { type ConversationState, EMPTY, fold, modelPicked } from './conversation.ts';
+import { type ConversationState, EMPTY, fold } from './conversation.ts';
 import { followWrapper } from './i18n/index.ts';
 import { connect, type StoredEvent, WrapperClient } from './wrapper.ts';
 
 // One conversation, shared with the voice. ?c=<id> opens another.
 const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
 
-type Action = { type: 'event'; event: StoredEvent } | { type: 'reset' } | { type: 'model-picked' };
+type Action = { type: 'event'; event: StoredEvent } | { type: 'reset' };
 
 function reducer(state: ConversationState, action: Action): ConversationState {
   if (action.type === 'reset') return EMPTY;
-  if (action.type === 'model-picked') return modelPicked(state);
   return fold(state, action.event);
 }
 
@@ -67,6 +66,5 @@ export function useConversation(listeners: Listeners = {}) {
   return {
     client,
     state,
-    modelPicked: () => dispatch({ type: 'model-picked' }),
   };
 }

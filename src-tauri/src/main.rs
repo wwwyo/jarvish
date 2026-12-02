@@ -211,15 +211,20 @@ fn main() {
             show_settings
         ])
         .on_window_event(|window, event| {
-            // A visual in the canvas keeps answering Jarvis's calls while it is drawn, so the window is
-            // hidden, not closed. The settings window is hidden too, so it can be shown again.
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            // The panel is the app: closing it quits, so the wrapper and Claude Code are let go of
+            // (RunEvent::Exit). Without this the canvas window, hidden but alive, keeps the app running with
+            // nothing on screen.
             if window.label() != CANVAS && window.label() != SETTINGS {
+                window.app_handle().exit(0);
                 return;
             }
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-            }
+            // A visual in the canvas keeps answering Jarvis's calls while it is drawn, so that window is
+            // hidden, not closed. The settings window is hidden too, so it can be shown again.
+            api.prevent_close();
+            let _ = window.hide();
         })
         .setup(|app| {
             if !listening(port()) {

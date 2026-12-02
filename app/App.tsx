@@ -26,7 +26,7 @@ type VoiceNote = 'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJo
 export function App() {
   const t = useMessages();
   // Jarvis asked for the settings window in the talk (settings_open). Only the panel opens it, once.
-  const { client, state, modelPicked } = useConversation({
+  const { client, state } = useConversation({
     onLive: (event) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
     },
@@ -70,6 +70,18 @@ export function App() {
     };
   }, [client]);
 
+  // Whether a pick has answered yet (the wrapper's `pending`) settles when the harness restarts with it and says
+  // which model answers, which is later than the pick: the model answering changes, or, when the pick happens to
+  // be the model that already answered, the turn it went out with ends. Read the list again at either, so the
+  // menu stops saying 次の発言から without a reload.
+  const answering = state.model?.id ?? null;
+  const betweenTurns = state.turnId === null;
+  useEffect(() => {
+    // Nothing has been said yet, so nothing picked can have answered.
+    if (!client || (answering === null && betweenTurns)) return;
+    client.models().then(setModels, (error: unknown) => console.warn('[jarvis] models:', error));
+  }, [client, answering, betweenTurns]);
+
   const exchange = lastExchange(state);
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
@@ -101,7 +113,7 @@ export function App() {
   const pickModel = async (model: string | null) => {
     if (!client) return;
     try {
-      if (await client.setModel(model)) modelPicked();
+      await client.setModel(model);
       setModels(await client.models());
     } catch (error) {
       console.warn('[jarvis] model:', error);
@@ -220,7 +232,6 @@ export function App() {
           steps: state.steps,
         }}
         model={state.model}
-        switching={state.modelSwitch !== null}
         context={state.context}
         models={models}
         onPick={pickModel}

@@ -46,7 +46,7 @@ class MemoryTranscripts implements TranscriptStore {
 interface PiSetup {
   s: Setup;
   faux: FauxProviderHandle;
-  transcripts: MemoryTranscripts;
+  transcripts: TranscriptStore;
 }
 
 /** An added MCP server, reached in memory: its one tool notes the words it is given. */
@@ -65,7 +65,7 @@ function notesServer(noted: string[]) {
 
 function start(
   options: {
-    transcripts?: MemoryTranscripts;
+    transcripts?: TranscriptStore;
     faux?: FauxProviderHandle;
     tokensPerSecond?: number;
     extensions?: Extensions;
@@ -274,6 +274,41 @@ describe('Pi as a harness', () => {
       .at(-1);
     expect(last).toMatchObject({ model: { id: mini, name: 'Faux mini' }, context: { size: 1_000 } });
     expect(answerText(s)).toBe('一つ目二つ目');
+  });
+
+  it('carries the talk into another model even when the transcript could not be written', async () => {
+    const kept = new MemoryTranscripts();
+    const failing: TranscriptStore = {
+      loadTranscript: (id) => kept.loadTranscript(id),
+      saveTranscript: () => {
+        throw new Error('the disk is full');
+      },
+    };
+    let seen: string[] = [];
+    const { s, faux } = start({ transcripts: failing, second: true });
+    faux.setResponses([
+      fauxAssistantMessage('一つ目'),
+      (context) => {
+        seen = context.messages.map((message) => `${message.role}:${JSON.stringify(message.content)}`);
+        return fauxAssistantMessage('二つ目');
+      },
+    ]);
+    await send(s, 'ひとつ目', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    // The talk is only in memory: the store has nothing to give back.
+    expect(kept.loadTranscript('unused')).toBeNull();
+    const mini = `${piModelId(faux.getModel())}-mini`;
+    const picked = await s.app.request('/conversations/c1/model', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ model: mini }),
+    });
+    expect(picked.status).toBe(204);
+    await send(s, '二つ目', 'k2');
+    await waitFor(() => turnEnds(s).length === 2);
+    // The first exchange came with it, though the store has nothing to give back.
+    expect(seen.some((message) => message.startsWith('user:') && message.includes('ひとつ目'))).toBe(true);
+    expect(seen.some((message) => message.startsWith('user:') && message.includes('二つ目'))).toBe(true);
   });
 
   it('asks the owner with ask_owner and hands the picked words back', async () => {

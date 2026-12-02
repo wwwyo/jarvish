@@ -103,6 +103,11 @@ class PiSession implements HarnessSession {
   #built: string | null = null;
   /** The language the agent's instructions were built with; a new pick rebuilds it before the next message. */
   #builtLanguage: Language | null = null;
+  /**
+   * The talk as it is in memory, carried from one agent to the next while one is built again. A transcript
+   * write that failed would otherwise come back as the older talk, losing the messages since.
+   */
+  #carried: AgentMessage[] | null = null;
   #turnId: string | null = null;
   /** True once the turn has said something, so the next answer after a tool starts on a new paragraph. */
   #saidSomething = false;
@@ -220,6 +225,7 @@ class PiSession implements HarnessSession {
       this.#notice('failed', this.#words().notice.stillStopping);
       throw new Error('Pi is still stopping the last turn');
     }
+    this.#carried = agent?.state.messages ?? null;
     this.#save();
     this.#agent = null;
     await this.#added?.close().catch(() => undefined);
@@ -264,7 +270,7 @@ class PiSession implements HarnessSession {
     this.#built = this.#picked;
     const language = this.#context.language();
     this.#builtLanguage = language;
-    const messages = restored(options.transcripts.loadTranscript(this.resumeId));
+    const messages = this.#carried ?? restored(options.transcripts.loadTranscript(this.resumeId));
     const always = await this.#always();
     const agent = new Agent({
       initialState: {
@@ -279,6 +285,7 @@ class PiSession implements HarnessSession {
       // No attribution headers: requests name neither pi nor the owner.
       identity: { attribution: null },
     });
+    this.#carried = null;
     this.#status(model, lastUsage(messages));
     agent.subscribe((event) => {
       if (event.type === 'message_end' && event.message.role === 'assistant') {

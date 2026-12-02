@@ -46,11 +46,6 @@ export interface ConversationState {
   model: ModelInfo | null;
   /** How full the model's context is, as of its last answer. */
   context: ContextUse | null;
-  /**
-   * Where a model the owner picked stands: picked (it takes over with the next message), starting (that message
-   * went out, and the harness has not said which model answers yet), or null (no switch under way).
-   */
-  modelSwitch: 'picked' | 'starting' | null;
   lastSeq: number;
 }
 
@@ -65,7 +60,6 @@ export const EMPTY: ConversationState = {
   lastActivity: null,
   model: null,
   context: null,
-  modelSwitch: null,
   lastSeq: 0,
 };
 
@@ -89,7 +83,6 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         ...IDLE,
         turnId: event.turnId,
         turnStartedAt: startedAt(event.at),
-        modelSwitch: state.modelSwitch === 'picked' ? 'starting' : state.modelSwitch,
       };
     case 'text-delta':
       return {
@@ -128,7 +121,6 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         ...next,
         model: event.model ?? state.model,
         context: event.context ?? state.context,
-        modelSwitch: state.modelSwitch === 'starting' ? null : state.modelSwitch,
       };
     case 'ask':
       return {
@@ -219,11 +211,6 @@ export function shownParts(state: ConversationState): Shown[] {
         )
       : [],
   );
-}
-
-/** The owner picked a model (or the default) on the panel: it answers from the next message on. */
-export function modelPicked(state: ConversationState): ConversationState {
-  return { ...state, modelSwitch: 'picked' };
 }
 
 function startedAt(at: string | undefined): number {

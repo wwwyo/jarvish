@@ -19,15 +19,12 @@ export interface Activity {
 export function StatusBar({
   activity,
   model,
-  switching,
   context,
   models,
   onPick,
 }: {
   activity: Activity;
   model: ModelInfo | null;
-  /** The owner picked a model that has not answered yet. */
-  switching: boolean;
   context: ContextUse | null;
   models: Models | null;
   onPick: (model: string | null) => void;
@@ -36,7 +33,7 @@ export function StatusBar({
     <footer className="status-bar">
       <ActivityLine activity={activity} />
       <div className="status-meta">
-        <ModelPicker model={model} switching={switching} models={models} onPick={onPick} />
+        <ModelPicker model={model} models={models} onPick={onPick} />
         {context ? <ContextMeter context={context} /> : null}
       </div>
     </footer>
@@ -86,12 +83,10 @@ const DEFAULT = '';
 
 function ModelPicker({
   model,
-  switching,
   models,
   onPick,
 }: {
   model: ModelInfo | null;
-  switching: boolean;
   models: Models | null;
   onPick: (model: string | null) => void;
 }) {
@@ -101,13 +96,7 @@ function ModelPicker({
     return current ? <span className="model">{current}</span> : null;
   }
   const selected = models.selected ?? DEFAULT;
-  // A pick, the default included, takes effect with the next message; until then the model answering is the one
-  // before, which the wrapper reports (`models.pending`) so a reloaded panel shows it too. Picking the model that
-  // already answers changes nothing.
-  const pending =
-    (switching || models.pending) &&
-    model !== null &&
-    !(models.selected !== null && sameModel(model.id, models.selected));
+  const pending = pickPending({ pending: models.pending, selected: models.selected }, model);
   return (
     <label className="model">
       <span className="visually-hidden">{t.model}</span>
@@ -132,6 +121,20 @@ function ModelPicker({
       {pending ? <span className="model-pending">{t.fromNextMessage}</span> : null}
     </label>
   );
+}
+
+/**
+ * Whether a pick is still waiting to answer, so the menu says `次の発言から` and the default does not name the
+ * model that answers: a pick has taken effect only with the next message, and until then the model answering is
+ * the one from before. The page keeps nothing of its own here — the harness is the only one that knows whether
+ * the pick has started (`pending`, from `GET /conversations/:id/models`), which a reloaded page would otherwise
+ * have to guess. Picking the model that answers changes nothing.
+ */
+export function pickPending(
+  { pending, selected }: { pending: boolean; selected: string | null },
+  answering: ModelInfo | null,
+): boolean {
+  return pending && answering !== null && !(selected !== null && sameModel(answering.id, selected));
 }
 
 /**
