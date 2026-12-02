@@ -9,6 +9,7 @@ import {
   fauxProvider,
   fauxText,
   fauxToolCall,
+  getCurrentSystemPrompt,
   getCurrentTools,
   type Message,
 } from '@earendil-works/pi-ai';
@@ -16,6 +17,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import type { AlwaysContext } from '../../wrapper/always.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { connectAddedServers } from '../../wrapper/pi/added.ts';
 import { contextUse, errorNotice, PiHarness, piModelId, type TranscriptStore } from '../../wrapper/pi/harness.ts';
@@ -48,7 +50,7 @@ interface PiSetup {
 /** An added MCP server, reached in memory: its one tool notes the words it is given. */
 function notesServer(noted: string[]) {
   return () => {
-    const server = new McpServer({ name: 'notes', version: '0' });
+    const server = new McpServer({ name: 'notes', version: '0' }, { instructions: 'メモは add で足す。' });
     server.registerTool('add', { description: 'メモを足す', inputSchema: { text: z.string() } }, async ({ text }) => {
       noted.push(text);
       return { content: [{ type: 'text' as const, text: 'noted' }] };
@@ -68,6 +70,7 @@ function start(
     noted?: string[];
     /** Offer a second model on the panel. */
     second?: boolean;
+    always?: AlwaysContext;
   } = {},
 ): PiSetup {
   const faux =
@@ -83,6 +86,7 @@ function start(
     model: base,
     ...(options.second ? { choices: [{ id: piModelId(other), label: other.name, model: other }] } : {}),
     instructions: 'あなたは Jarvis。',
+    always: options.always,
     transcripts,
     askTimeoutMs: 5_000,
     ...(options.extensions
@@ -137,6 +141,37 @@ describe('Pi as a harness', () => {
     expect(s.store.conversation('c1')?.harness).toBe('pi');
     const kept = transcripts.loadTranscript(sessionId as string) as Message[];
     expect(kept.map((message) => message.role)).toEqual(['user', 'assistant']);
+  });
+
+  it('starts from SOUL.md, what the owner always loads and the added servers’ own instructions, and warns about what it could not read', async () => {
+    const always: AlwaysContext = {
+      soul: () => '人となり: 率直に話す',
+      fingerprint: () => 'v1',
+      load: async () => ({
+        text: '<always source="USER.md（seahorse）">猫はモチ</always>',
+        failed: ['notes.md（見つかりません）'],
+      }),
+    };
+    const { s, faux } = start({
+      always,
+      extensions: { mcpServers: [{ name: 'notes', type: 'stdio', command: 'notes' }], plugins: [], skills: [] },
+    });
+    let prompt = '';
+    faux.setResponses([
+      (context) => {
+        prompt = getCurrentSystemPrompt(context.messages);
+        return fauxAssistantMessage('はい');
+      },
+    ]);
+    await send(s, 'hi', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    expect(prompt).toBe(
+      'あなたは Jarvis。\n\n人となり: 率直に話す\n\n<always source="USER.md（seahorse）">猫はモチ</always>' +
+        '\n\n持ち主が足した MCP サーバーの使い方（各サーバーが自分で書いたもの）:\n### notes\nメモは add で足す。',
+    );
+    expect(eventsOf(s.store, 'c1')).toContainEqual(
+      expect.objectContaining({ type: 'notice', kind: 'warning', message: expect.stringContaining('notes.md') }),
+    );
   });
 
   it('gets the wrapper’s own tools, named as for Claude Code, and its question tool', async () => {

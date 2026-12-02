@@ -3,6 +3,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
+import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { ClaudeCodeHarness } from './claude-code/harness.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
@@ -22,6 +23,8 @@ const clientToken = ensureClientToken(config.clientTokenPath);
 const base = `http://127.0.0.1:${config.port}`;
 
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'));
+// SOUL.md (made in the data folder on the first start) and the list of what Jarvis always loads.
+const always = new Always({ dataDir: config.dataDir, servers: () => store.extensions().mcpServers });
 const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({
@@ -31,6 +34,7 @@ const claudeCode =
         workDir: config.workDir,
         hookUrl: `${base}/hooks`,
         instructions: BASE_INSTRUCTIONS,
+        always,
         model: config.claudeModel,
         models: config.claudeModels.map((id) => ({ id, label: claudeModelLabel(id) })),
         pluginDirs: config.pluginDirs,
@@ -71,6 +75,7 @@ async function startPi(): Promise<Harness> {
     choices,
     thinkingLevel: config.piThinking,
     instructions: BASE_INSTRUCTIONS,
+    always,
     transcripts: store,
     askTimeoutMs: config.askTimeoutMs,
     extensions: store,
@@ -146,6 +151,7 @@ const app = createApp({
   allowedOrigins: config.allowedOrigins,
   hooks: claudeCode?.handleHook,
   control,
+  always,
 });
 
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, () => {
