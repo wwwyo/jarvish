@@ -1,6 +1,7 @@
-// What a tool call is doing, in a few plain words for the panel ("「東京 天気」を検索"), from its name and input.
-// Shared by every harness, so the panel reads the same whichever one thinks. Only the input's own fields are
-// used, cut short; nothing is looked up.
+// What a tool call is doing, in a few plain words for the panel (Search "weather", 「「東京 天気」を検索」), from its
+// name and input, in the owner's language. Shared by every harness, so the panel reads the same whichever one
+// thinks. Only the input's own fields are used, cut short; nothing is looked up.
+import type { Words } from './words/index.ts';
 
 /** The wrapper's own MCP server, as harnesses name its tools (`mcp__jarvis__…`). */
 export const JARVIS_MCP = 'jarvis';
@@ -16,78 +17,79 @@ export function drawsOnPanel(name: string): boolean {
 
 const MAX = 48;
 
-/** The words for a step, for example 「「東京 天気」を検索」 or 「README.md を読む」. */
-export function toolLabel(name: string, input: unknown): string {
+/** The words for a step, for example 「「東京 天気」を検索」 or "Read README.md". */
+export function toolLabel(name: string, input: unknown, w: Words): string {
   const raw = (key: string): string => {
     const value = input && typeof input === 'object' ? (input as Record<string, unknown>)[key] : undefined;
     return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
   };
   const field = (key: string): string => clip(raw(key));
-  const quoted = (text: string, then: string, otherwise: string) => (text ? `「${text}」${then}` : otherwise);
+  const or = (text: string, words: (text: string) => string, otherwise: string) => (text ? words(text) : otherwise);
+  const l = w.label;
 
   switch (name) {
     case 'WebSearch':
-      return quoted(field('query'), 'を検索', 'ウェブを検索');
-    case 'WebFetch': {
-      const host = hostOf(raw('url'));
-      return host ? `${host} を読む` : 'ページを読む';
-    }
+      return or(field('query'), l.search, l.searchWeb);
+    case 'WebFetch':
+      return or(hostOf(raw('url')), l.read, l.readPage);
     case 'Read':
     case 'NotebookRead':
-      return withFile(raw('file_path') || raw('notebook_path'), 'を読む', 'ファイルを読む');
+      return or(fileName(raw('file_path') || raw('notebook_path')), l.read, l.readFile);
     case 'Edit':
     case 'MultiEdit':
     case 'NotebookEdit':
-      return withFile(raw('file_path') || raw('notebook_path'), 'を書き換える', 'ファイルを書き換える');
+      return or(fileName(raw('file_path') || raw('notebook_path')), l.edit, l.editFile);
     case 'Write':
-      return withFile(raw('file_path'), 'を書く', 'ファイルを書く');
+      return or(fileName(raw('file_path')), l.write, l.writeFile);
     case 'Grep':
     case 'Glob':
-      return quoted(field('pattern'), 'を探す', 'ファイルを探す');
+      return or(field('pattern'), l.find, l.findFiles);
     case 'Bash':
-      return field('description') || quoted(field('command'), 'を実行', 'コマンドを実行');
+      return field('description') || or(field('command'), l.run, l.runCommand);
     case 'Task':
     case 'Agent':
-      return field('description') || '手分けして作業';
+      return field('description') || l.split;
     case 'REPL':
-      return 'コードで作業';
+      return l.code;
     case 'TodoWrite':
-      return 'やることを整理';
+      return l.todos;
     case 'ask_owner':
-      return 'あなたに聞く';
+      return l.askYou;
     case 'read_skill':
-      return quoted(field('name'), 'のスキルを読む', 'スキルを読む');
+      return or(field('name'), l.readSkill, l.readSkills);
     case 'Skill':
-      return quoted(field('skill') || field('command'), 'のスキルを使う', 'スキルを使う');
+      return or(field('skill') || field('command'), l.useSkill, l.useSkills);
   }
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
   if (mcp) {
     const [, server, tool] = mcp as unknown as [string, string, string];
-    if (server === JARVIS_MCP) return jarvisLabel(tool, raw);
-    return `${server} の ${tool}`;
+    if (server === JARVIS_MCP) return jarvisLabel(tool, raw, w);
+    return l.tool(server, tool);
   }
-  return name || '作業';
+  return name || l.working;
 }
 
 /** The wrapper's own tools (the Mac, the browser, visuals, what the owner added). */
-function jarvisLabel(tool: string, raw: (key: string) => string): string {
+function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): string {
+  const l = w.label;
   if (tool === 'desktop_open') {
-    if (raw('url')) return `${hostOf(raw('url')) || 'ページ'} を開く`;
-    return raw('app') ? `${clip(raw('app'))} を開く` : 'アプリを開く';
+    if (raw('url')) return l.open(hostOf(raw('url')) || l.aPage);
+    return l.open(raw('app') ? clip(raw('app')) : l.anApp);
   }
-  if (tool === 'browser_open') return `${hostOf(raw('url')) || 'ページ'} を開く`;
-  if (tool.startsWith('desktop_')) return 'Mac を操作';
-  if (tool.startsWith('browser_')) return 'ブラウザを操作';
-  if (tool.startsWith('visual_')) return '図を確かめる';
-  if (tool.startsWith('vocabulary_')) return '聞き取る言葉を整理';
-  if (tool === 'settings_open') return '設定の窓を開く';
-  if (tool === 'extensions_list') return '足した MCP などを見る';
-  return '設定を整える';
+  if (tool === 'browser_open') return l.open(hostOf(raw('url')) || l.aPage);
+  if (tool.startsWith('desktop_')) return l.mac;
+  if (tool.startsWith('browser_')) return l.browser;
+  if (tool.startsWith('visual_')) return l.visual;
+  if (tool.startsWith('vocabulary_')) return l.vocabulary;
+  if (tool === 'settings_open') return l.settings;
+  if (tool === 'extensions_list') return l.extensions;
+  return l.tune;
 }
 
-function withFile(path: string, then: string, otherwise: string): string {
+/** The last part of a path, cut short, or '' for none. */
+function fileName(path: string): string {
   const name = path.split('/').filter(Boolean).at(-1);
-  return name ? `${clip(name)} ${then}` : otherwise;
+  return name ? clip(name) : '';
 }
 
 function hostOf(url: string): string {

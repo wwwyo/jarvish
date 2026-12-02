@@ -11,6 +11,7 @@ import { type Extensions, fingerprint } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
+import { type Words, wordsFor } from '../words/index.ts';
 import { type AddedServers, connectAddedServers, readSkillTool, skillsInstructions } from './added.ts';
 import { connectMcpTools, type McpTools } from './tools.ts';
 
@@ -61,13 +62,15 @@ const MAX_OPTIONS = 4;
 export class PiHarness {
   readonly name = 'pi';
   readonly models: readonly ModelChoice[];
-  readonly defaultModelLabel: string;
   readonly #options: PiOptions;
 
   constructor(options: PiOptions) {
     this.#options = options;
     this.models = (options.choices ?? []).map(({ id, label }) => ({ id, label }));
-    this.defaultModelLabel = `既定（${options.model.name}）`;
+  }
+
+  defaultModelLabel(w: Words): string {
+    return w.model.defaultOf(this.#options.model.name);
   }
 
   async start(context: HarnessContext): Promise<HarnessSession> {
@@ -167,7 +170,7 @@ class PiSession implements HarnessSession {
     // A stopped turn may still be finishing a call on the added servers; they are closed only once it is idle.
     const agent = this.#agent;
     if (agent && !(await within(agent.waitForIdle(), this.#options.stopTimeoutMs ?? 10_000))) {
-      this.#notice('failed', 'まだ前の作業を止めているところです。少し待ってから、もう一度話しかけてください。');
+      this.#notice('failed', this.#words().notice.stillStopping);
       throw new Error('Pi is still stopping the last turn');
     }
     this.#save();
@@ -189,7 +192,7 @@ class PiSession implements HarnessSession {
           fetch: options.fetch,
         });
       } catch (error) {
-        this.#notice('failed', 'Jarvis の道具につながりませんでした。もう一度話しかけてください。');
+        this.#notice('failed', this.#words().notice.noTools);
         throw error;
       }
     }
@@ -198,6 +201,7 @@ class PiSession implements HarnessSession {
     const added = await (options.connectAdded ?? connectAddedServers)(extensions.mcpServers, {
       timeoutMs: options.askTimeoutMs + 60_000,
       ask: (request) => this.#context.ask(request),
+      words: () => this.#words(),
     });
     // Closed while connecting: nothing would close these later (a stdio server is a process of its own).
     if (this.#closed) {
@@ -206,7 +210,7 @@ class PiSession implements HarnessSession {
     }
     this.#added = added;
     if (this.#added.failed.length > 0) {
-      this.#notice('failed', `MCP サーバー ${this.#added.failed.join('、')} につながりませんでした。`);
+      this.#notice('failed', this.#words().notice.serversFailed(this.#added.failed));
     }
     const skills = extensions.skills.length > 0 ? [readSkillTool(extensions.skills)] : [];
     const model = this.#model();
@@ -239,7 +243,11 @@ class PiSession implements HarnessSession {
         !drawsOnPanel(event.toolName)
       ) {
         const phase = event.type === 'tool_execution_start' ? 'start' : 'end';
-        const label = toolLabel(event.toolName, event.type === 'tool_execution_start' ? event.args : undefined);
+        const label = toolLabel(
+          event.toolName,
+          event.type === 'tool_execution_start' ? event.args : undefined,
+          this.#words(),
+        );
         this.#emit({ type: 'tool', turnId, phase, name: event.toolName, ...(phase === 'start' ? { label } : {}) });
       } else if (event.type === 'message_start' && event.message.role === 'assistant') {
         this.#breakBeforeNext = this.#saidSomething;
@@ -301,7 +309,7 @@ class PiSession implements HarnessSession {
     if (stopReason === 'error') {
       const errorMessage = last && last.role === 'assistant' ? (last.errorMessage ?? '') : '';
       console.error(`[jarvis] pi turn ${turnId} in ${this.#context.conversationId} failed: ${errorMessage}`);
-      const [kind, message] = errorNotice(errorMessage);
+      const [kind, message] = errorNotice(errorMessage, this.#words());
       this.#notice(kind, message);
       this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
       return;
@@ -314,7 +322,7 @@ class PiSession implements HarnessSession {
     this.#save();
     if (this.#turnId !== turnId) return;
     this.#turnId = null;
-    this.#notice('failed', 'Pi の側でエラーが起きました。もう一度話しかけてください。');
+    this.#notice('failed', this.#words().notice.piError);
     this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
   }
 
@@ -339,6 +347,11 @@ class PiSession implements HarnessSession {
 
   #emit(event: HarnessEvent): void {
     if (!this.#closed) this.#context.emit(event);
+  }
+
+  /** The owner's words in the language they picked. */
+  #words(): Words {
+    return wordsFor(this.#context.language());
   }
 
   #notice(kind: NoticeKind, message: string): void {
@@ -378,19 +391,16 @@ export function contextUse(usage: Usage | undefined, size: number): ContextUse |
 }
 
 /** What the person is told when the model's answer ends on an error, in plain words. */
-export function errorNotice(errorMessage: string): [NoticeKind, string] {
+export function errorNotice(errorMessage: string, w: Words): [NoticeKind, string] {
   if (
     /api[ _-]?key|not configured|unauthori[sz]ed|authenticat|\b401\b|\b403\b|credential|no auth/i.test(errorMessage)
   ) {
-    return [
-      'sign-in',
-      'Pi が使うモデルの API キーが見つからないか、使えませんでした。Jarvis を起動するときに、そのモデルの API キーを設定してください。',
-    ];
+    return ['sign-in', w.notice.noKey];
   }
   if (/rate.?limit|\b429\b|quota|billing|credit|overloaded|\b529\b/i.test(errorMessage)) {
-    return ['limit', 'モデルの利用上限に達しました。時間をおいてもう一度話しかけてください。'];
+    return ['limit', w.notice.modelLimit];
   }
-  return ['failed', 'モデルの側でエラーが起きました。もう一度話しかけてください。'];
+  return ['failed', w.notice.modelError];
 }
 
 /** True when the promise settles within the time, false otherwise. */

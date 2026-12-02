@@ -132,7 +132,7 @@ export function createApp(options: AppOptions): Hono {
       await next();
     });
   }
-  app.route('/extensions', settingsRoutes(options.extensions));
+  app.route('/extensions', settingsRoutes(options.extensions, options.language));
 
   // The language Jarvis answers in: picked in the settings window, read by the app's windows and the voice.
   app.use(

@@ -113,6 +113,7 @@ function buildServer(
   registerExtensionTools(server, {
     store: extensions,
     ask: (request) => conversations.askFromTool(conversationId, request),
+    words: () => conversations.words(),
     skillsFolder,
   });
 
@@ -121,6 +122,7 @@ function buildServer(
       ...control,
       ask: (request) => conversations.askFromTool(conversationId, request),
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
+      words: () => conversations.words(),
     });
   }
 

@@ -2,22 +2,29 @@
 // purpose: words that do not clearly pick exactly one option are no answer, and the question is asked again.
 // A permission is never allowed by a guess.
 import type { AskOption, AskRequest } from './events.ts';
+import type { Words } from './words/index.ts';
 
 /** Option ids a permission question always has. */
 export const ALLOW = 'allow';
 export const DENY = 'deny';
 
-export const PERMISSION_OPTIONS: AskOption[] = [
-  { id: ALLOW, label: '許可' },
-  { id: DENY, label: '許可しない' },
-];
+/** The two options of a permission question, in the owner's language. */
+export function permissionOptions(w: Words): AskOption[] {
+  return [
+    { id: ALLOW, label: w.allow },
+    { id: DENY, label: w.deny },
+  ];
+}
 
 // Any no-word in the words makes them no answer for allow: a deny on a near miss costs a retry, an allow
 // cannot be taken back. 「ない」「ません」 catch the negative forms (許可はしない, 許可できない, したくない).
-// 「いいです」 is left out on purpose: it means both yes and no thanks.
+// 「いいです」 is left out on purpose: it means both yes and no thanks. A label (「許可しない」, "don't allow") comes
+// first, so the yes-word inside it is taken out with it.
 const NO_WORDS = [
   '許可しない',
   '許可しません',
+  'dontallow',
+  'donotallow',
   'ない',
   'ません',
   '待って',
@@ -37,6 +44,8 @@ const NO_WORDS = [
   'ストップ',
   'ノー',
   'no',
+  'dont',
+  'wait',
   'cancel',
   'stop',
   'deny',
@@ -62,6 +71,11 @@ const YES_WORDS = [
   'ok',
   'okay',
   'yes',
+  'yeah',
+  'yep',
+  'sure',
+  'goahead',
+  'doit',
   'allow',
 ];
 const FILLERS = [
@@ -77,14 +91,72 @@ const FILLERS = [
   'です',
   'よ',
   'ね',
+  'please',
 ];
 
 // The n-th option by number: 「1」「一番」「いち」「最初」.
 const ORDINALS: readonly (readonly string[])[] = [
-  ['1', '一', 'いち', '一番', 'いちばん', '最初', '1番', '1つ目', '一つ目', 'ひとつめ'],
-  ['2', '二', 'に', '二番', 'にばん', '2番', '2つ目', '二つ目', 'ふたつめ'],
-  ['3', '三', 'さん', '三番', 'さんばん', '3番', '3つ目', '三つ目', 'みっつめ'],
-  ['4', '四', 'よん', '四番', 'よんばん', '4番', '4つ目', '四つ目', 'よっつめ'],
+  [
+    '1',
+    '一',
+    'いち',
+    '一番',
+    'いちばん',
+    '最初',
+    '1番',
+    '1つ目',
+    '一つ目',
+    'ひとつめ',
+    'one',
+    'first',
+    'firstone',
+    'thefirstone',
+  ],
+  [
+    '2',
+    '二',
+    'に',
+    '二番',
+    'にばん',
+    '2番',
+    '2つ目',
+    '二つ目',
+    'ふたつめ',
+    'two',
+    'second',
+    'secondone',
+    'thesecondone',
+  ],
+  [
+    '3',
+    '三',
+    'さん',
+    '三番',
+    'さんばん',
+    '3番',
+    '3つ目',
+    '三つ目',
+    'みっつめ',
+    'three',
+    'third',
+    'thirdone',
+    'thethirdone',
+  ],
+  [
+    '4',
+    '四',
+    'よん',
+    '四番',
+    'よんばん',
+    '4番',
+    '4つ目',
+    '四つ目',
+    'よっつめ',
+    'four',
+    'fourth',
+    'fourthone',
+    'thefourthone',
+  ],
 ];
 
 /** Longer words are someone saying something else, not answering. */
@@ -122,19 +194,18 @@ function byLabel(options: readonly AskOption[], text: string): string | null {
 }
 
 /** What Jarvis says when the words did not pick an option. */
-export function retryMessage(request: AskRequest): string {
-  if (request.kind === 'permission') {
-    return '聞き取れませんでした。「許可」か「やめて」で答えてください。';
-  }
-  const labels = request.options.map((option, index) => `${index + 1}番「${option.label}」`).join('、');
-  return `聞き取れませんでした。${labels}のどれかを言ってください。`;
+export function retryMessage(request: AskRequest, w: Words): string {
+  if (request.kind === 'permission') return w.retryPermission;
+  return w.retryOptions(request.options.map((option) => option.label));
 }
 
 /** The question as the voice reads it: the question, then how to answer. */
-export function spokenQuestion(request: AskRequest): string {
-  if (request.kind === 'permission') return `${request.question}「許可」か「やめて」で答えてください。`;
-  const labels = request.options.map((option, index) => `${index + 1}番、${option.label}`).join('。');
-  return `${request.question}${labels}。`;
+export function spokenQuestion(request: AskRequest, w: Words): string {
+  if (request.kind === 'permission') return w.spokenPermission(request.question);
+  return w.spokenOptions(
+    request.question,
+    request.options.map((option) => option.label),
+  );
 }
 
 function permission(text: string): string | null {

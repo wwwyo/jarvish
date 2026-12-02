@@ -8,10 +8,11 @@ import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
+import { ALLOW, permissionOptions } from '../answers.ts';
 import { permissionQuestion } from '../claude-code/questions.ts';
 import type { AskRequest } from '../events.ts';
 import { type McpServerEntry, passesToServer, runsWithoutAsking, type Skill } from '../extensions.ts';
+import type { Words } from '../words/index.ts';
 import { toToolResult } from './tools.ts';
 
 /** A server that does not answer within this long is left out, so the first message is not held up. */
@@ -31,6 +32,8 @@ export interface AddedServersOptions {
   connectTimeoutMs?: number;
   /** Asks the owner on the card; the option id they picked, or null. */
   ask(request: AskRequest): Promise<string | null>;
+  /** The owner's words for the card, in the language picked when the call is asked. */
+  words(): Words;
   /** Where ${NAME}s are read from (the wrapper's environment). */
   env?: NodeJS.ProcessEnv;
   /** Makes the transport (tests connect without a network or a process). */
@@ -112,10 +115,11 @@ function asPiTool(
     execute: async (_toolCallId, params, signal): Promise<AgentToolResult> => {
       const args = (params ?? {}) as Record<string, unknown>;
       if (asks) {
+        const w = options.words();
         const choice = await options.ask({
           kind: 'permission',
-          question: permissionQuestion(name, args),
-          options: PERMISSION_OPTIONS,
+          question: permissionQuestion(name, args, w),
+          options: permissionOptions(w),
           detail: shorten(JSON.stringify(args), 600),
         });
         if (choice !== ALLOW) {

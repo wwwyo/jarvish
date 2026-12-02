@@ -21,6 +21,7 @@ import { connectAddedServers } from '../../wrapper/pi/added.ts';
 import { contextUse, errorNotice, PiHarness, piModelId, type TranscriptStore } from '../../wrapper/pi/harness.ts';
 import { toToolResult } from '../../wrapper/pi/tools.ts';
 import { Store } from '../../wrapper/store.ts';
+import { ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 let current: Setup | null = null;
@@ -155,6 +156,7 @@ describe('Pi as a harness', () => {
 
   it('answers in the language picked in the settings window, a new pick from the next message on', async () => {
     const { s, faux } = start();
+    s.store.setLanguage('en');
     const prompts: string[] = [];
     const remember = (context: { messages: unknown[] }) => {
       prompts.push(JSON.stringify(context.messages[0]));
@@ -398,10 +400,10 @@ describe('Pi’s pieces', () => {
   });
 
   it('reads model errors as a sign-in, a limit or a plain failure', () => {
-    expect(errorNotice('No API key for provider: anthropic')[0]).toBe('sign-in');
-    expect(errorNotice('Provider is not configured: anthropic')[0]).toBe('sign-in');
-    expect(errorNotice('429 rate_limit_error')[0]).toBe('limit');
-    expect(errorNotice('socket hang up')[0]).toBe('failed');
+    expect(errorNotice('No API key for provider: anthropic', ja)[0]).toBe('sign-in');
+    expect(errorNotice('Provider is not configured: anthropic', ja)[0]).toBe('sign-in');
+    expect(errorNotice('429 rate_limit_error', ja)[0]).toBe('limit');
+    expect(errorNotice('socket hang up', ja)[0]).toBe('failed');
   });
 
   it('turns MCP results into Pi tool results', () => {
@@ -461,6 +463,7 @@ describe('Pi’s pieces', () => {
       ],
       {
         timeoutMs: 1000,
+        words: () => ja,
         ask: async (question) => {
           asked.push(question.question);
           return 'allow';
@@ -499,6 +502,7 @@ describe('Pi’s pieces', () => {
         timeoutMs: 1000,
         connectTimeoutMs: 50,
         ask: async () => null,
+        words: () => ja,
         transport: (entry) => {
           if (entry.name === 'slow') return stalled;
           const [client, side] = InMemoryTransport.createLinkedPair();

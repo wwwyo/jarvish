@@ -1,7 +1,9 @@
 // The line between the wrapper and whatever thinks (Claude Code, later Pi). A harness turns the person's
 // words into events; the wrapper keeps the conversation, the questions and the UI tools.
+
 import type { Language } from '../src/language.ts';
 import type { AskRequest, JarvisEvent, ModelChoice } from './events.ts';
+import type { Words } from './words/index.ts';
 
 export type { ModelChoice } from './events.ts';
 
@@ -51,7 +53,7 @@ export interface Harness {
   readonly name: string;
   /** The models the owner can pick from on the panel, besides the default. Empty when switching is not offered. */
   readonly models?: readonly ModelChoice[];
-  /** What the default is, in a few words (「Claude Code の既定」), for the panel. */
-  readonly defaultModelLabel?: string;
+  /** What the default is, in a few words ("Claude Code's default"), for the panel, in the owner's language. */
+  defaultModelLabel?(w: Words): string;
   start(context: HarnessContext): Promise<HarnessSession>;
 }

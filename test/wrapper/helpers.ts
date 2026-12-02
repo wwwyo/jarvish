@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Language } from '../../src/language.ts';
 import { createApp, type HookHandler } from '../../wrapper/app.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
@@ -50,10 +51,19 @@ export interface Setup {
 
 export function setup(
   harness: Harness,
-  options: { hooks?: HookHandler; askTimeoutMs?: number; readAnswer?: AnswerReader; control?: ControlSetup } = {},
+  options: {
+    hooks?: HookHandler;
+    askTimeoutMs?: number;
+    readAnswer?: AnswerReader;
+    control?: ControlSetup;
+    /** The owner's pick; Japanese unless a test says otherwise, null to keep the wrapper's default (English). */
+    language?: Language | null;
+  } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
   const store = new Store(join(dir, 'jarvis.sqlite'));
+  const language = options.language === undefined ? 'ja' : options.language;
+  if (language) store.setLanguage(language);
   const conversations = new Conversations({
     store,
     harness,

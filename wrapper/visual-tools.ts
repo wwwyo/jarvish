@@ -7,7 +7,7 @@ import { toJsonSchema } from '@valibot/to-json-schema';
 import * as v from 'valibot';
 import { z } from 'zod';
 import { SHOW_VISUAL_TOOL, showVisualInputSchema } from '../src/ui/blocks.ts';
-import { ALLOW, PERMISSION_OPTIONS } from './answers.ts';
+import { ALLOW, permissionOptions } from './answers.ts';
 import type { Policy } from './control/policy.ts';
 import { MAX_DETAIL, TOO_LONG_TO_ASK } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
@@ -163,7 +163,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       const refusal = await gate(
         deps,
         id,
-        `図「${conversations.visualTitle(conversationId, id) ?? id}」の部品を動かします。`,
+        conversations.words().step.actVisual(conversations.visualTitle(conversationId, id) ?? id),
         JSON.stringify(steps, null, 1),
       );
       if (refusal) return refusal;
@@ -183,7 +183,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
 async function gate(
   deps: VisualToolDeps,
   id: string,
-  sentence: string | null,
+  step: string | null,
   detail?: string,
 ): Promise<ToolResult | null> {
   const { conversations, conversationId, policy } = deps;
@@ -192,12 +192,12 @@ async function gate(
   }
   const decision = policy.panel;
   if (decision === 'deny') return failure('持ち主の設定で、図の操作は止められています。');
-  if (decision === 'allow' || sentence === null) return null;
+  if (decision === 'allow' || step === null) return null;
   if (detail && detail.length > MAX_DETAIL) return failure(TOO_LONG_TO_ASK);
   const choice = await conversations.askFromTool(conversationId, {
     kind: 'permission',
-    question: `${sentence}いいですか？`,
-    options: PERMISSION_OPTIONS,
+    question: conversations.words().ask(step),
+    options: permissionOptions(conversations.words()),
     ...(detail ? { detail } : {}),
   });
   return choice === ALLOW ? null : failure('持ち主が許可しなかったので、やめました。');

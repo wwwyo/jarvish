@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkMcpServer, ownersSkill, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
 import { fillVariables } from '../../wrapper/pi/added.ts';
+import { ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 /** A ${NAME} reference, written out. */
@@ -155,34 +156,37 @@ describe('what the owner adds to Jarvis', () => {
 
   it('refuses a key written as it is, the wrapper’s own name, and a server missing its parts', () => {
     expect(
-      checkMcpServer({ name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } }),
+      checkMcpServer(
+        { name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } },
+        ja,
+      ),
     ).toMatch(/環境変数名/);
-    expect(checkMcpServer({ name: 'jarvis', type: 'http', url: 'https://x.dev/mcp' })).toMatch(/Jarvis 自身/);
-    expect(checkMcpServer({ name: 'x', type: 'stdio' })).toMatch(/command/);
-    expect(checkMcpServer({ name: 'x', type: 'http' })).toMatch(/url/);
-    expect(checkMcpServer({ name: 'x', type: 'http', url: 'file:///etc/passwd' })).toMatch(/http/);
-    expect(checkMcpServer({ name: 'bad name', type: 'http', url: 'https://x.dev' })).toMatch(/name/);
+    expect(checkMcpServer({ name: 'jarvis', type: 'http', url: 'https://x.dev/mcp' }, ja)).toMatch(/Jarvis 自身/);
+    expect(checkMcpServer({ name: 'x', type: 'stdio' }, ja)).toMatch(/command/);
+    expect(checkMcpServer({ name: 'x', type: 'http' }, ja)).toMatch(/url/);
+    expect(checkMcpServer({ name: 'x', type: 'http', url: 'file:///etc/passwd' }, ja)).toMatch(/http/);
+    expect(checkMcpServer({ name: 'bad name', type: 'http', url: 'https://x.dev' }, ja)).toMatch(/name/);
   });
 
   it('refuses a key written out in a url, an argument or around a variable, and Jarvis’s own variables', () => {
     const http = (extra: Record<string, unknown>) => ({ name: 'x', type: 'http', url: 'https://x.dev/mcp', ...extra });
     const stdio = (args: string[], env: string[] = []) => ({ name: 'x', type: 'stdio', command: 'run', args, env });
-    expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${variable('X')}` } }))).toMatch(
+    expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${variable('X')}` } }), ja)).toMatch(
       /環境変数名/,
     );
-    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }))).toMatch(/api_key/);
-    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api%5Fkey=abc' }))).toMatch(/api_key/);
-    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_%6B%65%79%ZZ=abc' }))).toMatch(/api_key/);
-    expect(checkMcpServer(http({ url: 'https://me:secret@x.dev/mcp' }))).toMatch(/ユーザー名やパスワード/);
-    expect(checkMcpServer(stdio(['--token=abc']))).toMatch(/--token/);
-    expect(checkMcpServer(stdio(['--api-key', 'abc']))).toMatch(/--api-key/);
-    expect(checkMcpServer(stdio(['--api-key', variable('JARVIS_CLIENT_TOKEN')]))).toMatch(/JARVIS_CLIENT_TOKEN/);
-    expect(checkMcpServer(stdio([], ['ANTHROPIC_API_KEY']))).toMatch(/ANTHROPIC_API_KEY/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }), ja)).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api%5Fkey=abc' }), ja)).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_%6B%65%79%ZZ=abc' }), ja)).toMatch(/api_key/);
+    expect(checkMcpServer(http({ url: 'https://me:secret@x.dev/mcp' }), ja)).toMatch(/ユーザー名やパスワード/);
+    expect(checkMcpServer(stdio(['--token=abc']), ja)).toMatch(/--token/);
+    expect(checkMcpServer(stdio(['--api-key', 'abc']), ja)).toMatch(/--api-key/);
+    expect(checkMcpServer(stdio(['--api-key', variable('JARVIS_CLIENT_TOKEN')]), ja)).toMatch(/JARVIS_CLIENT_TOKEN/);
+    expect(checkMcpServer(stdio([], ['ANTHROPIC_API_KEY']), ja)).toMatch(/ANTHROPIC_API_KEY/);
 
-    expect(checkMcpServer(http({ url: `https://x.dev/mcp?api_key=${variable('X_KEY')}` }))).toMatchObject({
+    expect(checkMcpServer(http({ url: `https://x.dev/mcp?api_key=${variable('X_KEY')}` }), ja)).toMatchObject({
       name: 'x',
     });
-    expect(checkMcpServer(stdio(['--no-auth', '--port', '3000', '--token', variable('T')]))).toMatchObject({
+    expect(checkMcpServer(stdio(['--no-auth', '--port', '3000', '--token', variable('T')]), ja)).toMatchObject({
       name: 'x',
     });
   });

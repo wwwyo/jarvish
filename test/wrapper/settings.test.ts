@@ -125,8 +125,30 @@ describe('the settings window', () => {
 });
 
 describe('the language', () => {
-  it('is English until the owner picks another, and is kept for the voice to read', async () => {
+  it('says what a change came to in the language the owner picked', async () => {
     const s = started();
+    s.store.setLanguage('en');
+    const missing = await call(s, 'DELETE', '/extensions/mcp-servers/nothing');
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: 'There is no MCP server "nothing".' });
+    s.store.setLanguage('ja');
+    expect(await (await call(s, 'DELETE', '/extensions/mcp-servers/nothing')).json()).toEqual({
+      error: 'MCP サーバー「nothing」はありません。',
+    });
+  });
+
+  it('names the default model in the language the owner picked', async () => {
+    const s = started();
+    const label = async () =>
+      ((await (await call(s, 'GET', '/conversations/c1/models')).json()) as { defaultLabel: string }).defaultLabel;
+    expect(await label()).toBe('既定');
+    s.store.setLanguage('en');
+    expect(await label()).toBe('Default');
+  });
+
+  it('is English until the owner picks another, and is kept for the voice to read', async () => {
+    current = setup(new FakeHarness(), { language: null });
+    const s = current;
     expect((await call(s, 'GET', '/language', undefined, { host: HOST })).status).toBe(401);
     expect(await (await call(s, 'GET', '/language')).json()).toEqual({
       language: 'en',

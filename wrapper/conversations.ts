@@ -6,6 +6,7 @@ import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } fro
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
+import { type Words, wordsFor } from './words/index.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -171,7 +172,7 @@ export class Conversations {
   models(conversationId: string): ModelChoices {
     return {
       choices: this.#harness.models ?? [],
-      defaultLabel: this.#harness.defaultModelLabel ?? '既定',
+      defaultLabel: this.#harness.defaultModelLabel?.(this.words()) ?? this.words().model.default,
       selected: this.#pickedModel(conversationId),
     };
   }
@@ -194,6 +195,11 @@ export class Conversations {
   }
 
   /** The kept pick, if the harness still offers it. */
+  /** The owner's words in the language they picked in the settings window, as it is now. */
+  words(): Words {
+    return wordsFor(this.#store.language());
+  }
+
   #pickedModel(conversationId: string): string | null {
     const model = this.#store.modelFor(conversationId, this.#harness.name);
     return model !== null && (this.#harness.models ?? []).some((choice) => choice.id === model) ? model : null;
@@ -283,7 +289,7 @@ export class Conversations {
       this.#append(conversationId, {
         type: 'notice',
         kind: 'failed',
-        message: 'Jarvis を起動できませんでした。もう一度試してください。',
+        message: this.words().notice.couldNotStart,
       });
       throw error;
     }
@@ -326,7 +332,13 @@ export class Conversations {
         return true;
       };
       live.asks.set(askId, { turnId, request, settle });
-      this.#append(conversationId, { type: 'ask', turnId, askId, spoken: spokenQuestion(request), ...request });
+      this.#append(conversationId, {
+        type: 'ask',
+        turnId,
+        askId,
+        spoken: spokenQuestion(request, this.words()),
+        ...request,
+      });
     });
   }
 
@@ -348,7 +360,7 @@ export class Conversations {
     if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
     if (choice === null) {
       if (!live.asks.has(askId)) return { closed: askId };
-      const message = retryMessage(ask.request);
+      const message = retryMessage(ask.request, this.words());
       this.#append(conversationId, { type: 'ask-retry', askId, heard: words, message });
       return { retry: askId, message };
     }

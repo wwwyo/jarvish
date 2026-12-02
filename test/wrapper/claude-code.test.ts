@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ALLOW, DENY, PERMISSION_OPTIONS } from '../../wrapper/answers.ts';
+import { ALLOW, DENY, permissionOptions } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, HOOK_SCRIPT } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
-import { CODE_MODE_QUESTION, permissionQuestion } from '../../wrapper/claude-code/questions.ts';
+import { blockedMessage, codeModeQuestion, permissionQuestion } from '../../wrapper/claude-code/questions.ts';
 import { codeModeOptIn } from '../../wrapper/claude-code/screen.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
+import { en, ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 /** A ${NAME} reference, written out. */
@@ -217,6 +218,7 @@ describe('Claude Code in a hidden terminal', () => {
 
   it('tells Claude Code with each message the language the owner picked', async () => {
     const s = start();
+    s.store.setLanguage('en');
     const sending = send(s, 'hello', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
     void hook(s, pty, { hook_event_name: 'SessionStart', source: 'startup' });
@@ -250,7 +252,7 @@ describe('Claude Code in a hidden terminal', () => {
     expect(ask).toMatchObject({
       kind: 'permission',
       question: 'コマンドを実行します（build フォルダを消す）。いいですか？',
-      options: PERMISSION_OPTIONS,
+      options: permissionOptions(ja),
     });
 
     await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
@@ -628,7 +630,7 @@ describe('Code Mode', () => {
 
   async function answer(s: Setup, choice: string) {
     const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
-    expect(ask).toMatchObject({ kind: 'permission', question: CODE_MODE_QUESTION.question });
+    expect(ask).toMatchObject({ kind: 'permission', question: codeModeQuestion(ja).question });
     await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
       method: 'POST',
       headers: clientHeaders(),
@@ -715,12 +717,20 @@ describe('Code Mode', () => {
 
 describe('permission questions', () => {
   it('says what will happen, without the tool name', () => {
-    expect(permissionQuestion('Edit', { file_path: '/Users/me/notes.md' })).toBe(
+    expect(permissionQuestion('Edit', { file_path: '/Users/me/notes.md' }, ja)).toBe(
       'ファイル /Users/me/notes.md を書き換えます。いいですか？',
     );
-    expect(permissionQuestion('WebFetch', { url: 'https://example.com/a?b' })).toBe(
+    expect(permissionQuestion('WebFetch', { url: 'https://example.com/a?b' }, ja)).toBe(
       'example.com のページを読みます。いいですか？',
     );
-    expect(permissionQuestion('Bash', { command: 'x'.repeat(300) })).toMatch(/…）。いいですか？$/);
+    expect(permissionQuestion('Bash', { command: 'x'.repeat(300) }, ja)).toMatch(/…）。いいですか？$/);
+  });
+
+  it('asks in English when the owner picked English', () => {
+    expect(permissionQuestion('Edit', { file_path: '/Users/me/notes.md' }, en)).toBe(
+      'Change the file /Users/me/notes.md. Is that OK?',
+    );
+    expect(permissionQuestion('mcp__notion__search', {}, en)).toBe('Use search of notion. Is that OK?');
+    expect(blockedMessage('WebSearch', {}, en)).toBe("Auto mode's safety check stopped this: Search the web.");
   });
 });
