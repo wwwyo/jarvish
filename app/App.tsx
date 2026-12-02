@@ -13,13 +13,22 @@ import { AskCard } from './AskCard.tsx';
 import { type Item, lastExchange, orbState } from './conversation.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { NoticeCard } from './NoticeCard.tsx';
+import { Onboarding } from './Onboarding.tsx';
 import { Orb } from './Orb.tsx';
 import { SignIn } from './SignIn.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
 import { startVoice, type VoiceLink } from './voice.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
-import { type Models, SignInClient, type SignInState, showCanvas, showSettings } from './wrapper.ts';
+import {
+  type Models,
+  SetupClient,
+  type SetupView,
+  SignInClient,
+  type SignInState,
+  showCanvas,
+  showSettings,
+} from './wrapper.ts';
 
 /** How many times the app asks whether Claude Code is signed in before it goes on without knowing. */
 const SIGN_IN_CHECKS = 5;
@@ -56,9 +65,41 @@ export function App() {
     [],
   );
 
-  // Not knowing (an error) shows the panel: a sign-in Claude Code still needs is said there too.
+  // The first-run steps, until the owner has gone through them (or left them for later). Known once the wrapper
+  // answers; an older wrapper without them, or one that never answers, goes straight on to the panel.
+  const [onboarding, setOnboarding] = useState<SetupView | null>(null);
+  const [setupRead, setSetupRead] = useState<{ auth: SetupView['auth'] } | null>(null);
+  // An example the owner pressed "try" on in the last step, sent once the conversation is reached.
+  const [tryText, setTryText] = useState<string | null>(null);
+
   useEffect(() => {
     if (!connection) return;
+    let stopped = false;
+    const setup = new SetupClient(connection);
+    void (async () => {
+      for (let attempt = 0; attempt < SIGN_IN_CHECKS && !stopped; attempt++) {
+        try {
+          const found = await setup.read();
+          if (stopped) return;
+          if (found && !found.onboarded) setOnboarding(found);
+          setSetupRead({ auth: found?.auth ?? 'subscription' });
+          return;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 2_000));
+        }
+      }
+      if (!stopped) setSetupRead({ auth: 'subscription' });
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [connection]);
+
+  // Not knowing (an error) shows the panel: a sign-in Claude Code still needs is said there too. Asked only once
+  // the first-run steps are behind, and only for the owner's own login: an API key needs no sign-in.
+  const signInNeeded = setupRead !== null && onboarding === null && setupRead.auth === 'subscription';
+  useEffect(() => {
+    if (!connection || !signInNeeded) return;
     let stopped = false;
     const signing = new SignInClient(connection);
     void (async () => {
@@ -76,7 +117,7 @@ export function App() {
     return () => {
       stopped = true;
     };
-  }, [connection]);
+  }, [connection, signInNeeded]);
 
   useEffect(() => {
     document.title = t.panelTitle;
@@ -179,9 +220,32 @@ export function App() {
     }
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sent once, when both are there
+  useEffect(() => {
+    if (!tryText || !client) return;
+    setTryText(null);
+    void deliver({ text: tryText, key: crypto.randomUUID() });
+  }, [tryText, client]);
+
   const busy = state.turnId !== null;
   const ask = state.asks.at(-1);
   const orb = orbState(state, client !== null);
+
+  if (onboarding && connection) {
+    return (
+      <Onboarding
+        connection={connection}
+        setup={onboarding}
+        onDone={async (text) => {
+          // What the owner chose may have changed the way in: read it again before asking about a sign-in.
+          const now = await new SetupClient(connection).read().catch(() => null);
+          setSetupRead({ auth: now?.auth ?? 'subscription' });
+          setOnboarding(null);
+          setTryText(text);
+        }}
+      />
+    );
+  }
 
   if (signIn) {
     return <SignIn client={signIn.client} state={signIn.state} onState={onSignInState} />;

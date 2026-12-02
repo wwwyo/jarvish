@@ -5,10 +5,12 @@
 // touching the rest.
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { type Messages, useMessages } from './i18n/index.ts';
+import { AgentSection } from './SettingsAgent.tsx';
 import { AlwaysSection } from './SettingsAlways.tsx';
 import { ExtensionsSection } from './SettingsExtensions.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
 import { VoiceSection } from './SettingsVoice.tsx';
+import { takeAskedSection } from './settings-open.ts';
 import { type Connection, connect, SettingsClient } from './wrapper.ts';
 
 interface Section {
@@ -26,6 +28,12 @@ const SECTIONS: Section[] = [
     title: 'generalTitle',
     about: 'generalAbout',
     render: ({ connection }) => <GeneralSection connection={connection} />,
+  },
+  {
+    id: 'agent',
+    title: 'agentTitle',
+    about: 'agentAbout',
+    render: ({ connection }, shown) => <AgentSection connection={connection} shown={shown} />,
   },
   {
     id: 'voice',
@@ -79,12 +87,19 @@ export function Settings() {
 
   useEffect(() => {
     const again = () => {
-      if (document.visibilityState === 'visible') setShown((count) => count + 1);
+      if (document.visibilityState !== 'visible') return;
+      setShown((count) => count + 1);
+      // Another window may have asked for a section (the first-run steps' voice step).
+      const asked = takeAskedSection();
+      if (asked && SECTIONS.some((each) => each.id === asked)) setOpen(asked);
     };
+    again();
     window.addEventListener('focus', again);
+    window.addEventListener('storage', again);
     document.addEventListener('visibilitychange', again);
     return () => {
       window.removeEventListener('focus', again);
+      window.removeEventListener('storage', again);
       document.removeEventListener('visibilitychange', again);
     };
   }, []);

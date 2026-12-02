@@ -346,3 +346,95 @@ async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<{ id?:
     }
   }
 }
+
+/** The owner's setup, as the wrapper keeps it (wrapper/setup.ts). The API key itself is never read back. */
+export interface SetupView {
+  onboarded: boolean;
+  harness: string;
+  auth: 'subscription' | 'api-key';
+  apiKey: { available: boolean; stored: boolean };
+  codeMode: boolean;
+  folderTrusted: boolean;
+  workDir: string;
+}
+
+export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'codeMode' | 'folderTrusted'>>;
+
+/** Another AI tool on the Mac that a server Jarvis has can be added to (wrapper/share.ts). */
+export interface ShareClient {
+  id: string;
+  name: string;
+  found: boolean;
+  where: string;
+}
+
+export type ShareResult = 'added' | 'already' | 'not-found' | 'failed';
+
+/** The first-run steps' and the settings window's line to the wrapper's setup. Each change is the owner's click. */
+export class SetupClient {
+  readonly #connection: Connection;
+
+  constructor(connection: Connection) {
+    this.#connection = connection;
+  }
+
+  /** Null when this wrapper has no setup (an older one): the app then skips the first-run steps. */
+  async read(): Promise<SetupView | null> {
+    const response = await fetch(this.#url(''), { headers: clientHeaders(this.#connection) });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`setup: HTTP ${response.status}`);
+    return (await response.json()) as SetupView;
+  }
+
+  /** The setup as kept, or the wrapper's reason (`no-api-key`) or the HTTP status when it was not. */
+  change(change: SetupChange): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('PUT', '', change);
+  }
+
+  /** Hands the key to the wrapper, which keeps it in the macOS Keychain; the answer never holds it. */
+  saveKey(key: string): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('PUT', 'api-key', { key });
+  }
+
+  removeKey(): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('DELETE', 'api-key');
+  }
+
+  async accessibility(): Promise<'granted' | 'missing' | 'unknown'> {
+    const response = await fetch(this.#url('mac'), { headers: clientHeaders(this.#connection) });
+    if (!response.ok) return 'unknown';
+    return ((await response.json()) as { accessibility: 'granted' | 'missing' | 'unknown' }).accessibility;
+  }
+
+  /** Opens System Settings where the owner switches Jarvis on; Jarvis never grants it itself. */
+  async guideAccessibility(): Promise<void> {
+    await fetch(this.#url('mac/guide'), { method: 'POST', headers: clientHeaders(this.#connection) });
+  }
+
+  async shareList(): Promise<{ clients: ShareClient[]; servers: { name: string; command: string }[] }> {
+    const response = await fetch(this.#url('share'), { headers: clientHeaders(this.#connection) });
+    if (!response.ok) return { clients: [], servers: [] };
+    return (await response.json()) as { clients: ShareClient[]; servers: { name: string; command: string }[] };
+  }
+
+  async share(server: string, clients: string[]): Promise<Record<string, ShareResult>> {
+    const answer = await this.#send<{ results: Record<string, ShareResult> }>('POST', 'share', { server, clients });
+    return 'results' in answer ? answer.results : {};
+  }
+
+  async #send<T>(method: string, path: string, body?: unknown): Promise<T | { error: string } | { status: number }> {
+    const response = await fetch(this.#url(path), {
+      method,
+      headers: { ...clientHeaders(this.#connection), 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const answer = (await response.json().catch(() => null)) as T | { error: string } | null;
+    if (!response.ok)
+      return answer && typeof answer === 'object' && 'error' in answer ? answer : { status: response.status };
+    return answer ?? { status: response.status };
+  }
+
+  #url(path: string): string {
+    return `${this.#connection.baseUrl}/setup${path ? `/${path}` : ''}`;
+  }
+}
