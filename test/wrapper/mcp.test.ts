@@ -63,6 +63,7 @@ describe('the jarvis MCP server', () => {
       'mcp_tool_ask',
       'plugin_add',
       'plugin_remove',
+      'settings_open',
       'show_ui',
       'show_visual',
       'skill_remove',

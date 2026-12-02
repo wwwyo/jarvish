@@ -1,4 +1,5 @@
-// The Jarvis panel, shaped like a voice assistant: the assistant at the top, a round shape that shows what
+// The Jarvis panel, shaped like a voice assistant: a gear in the top-right corner that opens the settings
+// window (Settings.tsx), the assistant at the top, a round shape that shows what
 // Jarvis is doing (and gives way to a question Jarvis waits on), under it the last exchange only, then the
 // box to type in (and the switch for the voice, whose microphone and speaker are the panel's own), and in the
 // bottom-left corner the step it is on, the model it thinks with and how full that
@@ -16,10 +17,15 @@ import { StatusBar } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
 import { startVoice, type VoiceLink } from './voice.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
-import { type Models, showCanvas } from './wrapper.ts';
+import { type Models, showCanvas, showSettings } from './wrapper.ts';
 
 export function App() {
-  const { client, state, modelPicked } = useConversation();
+  // Jarvis asked for the settings window in the talk (settings_open). Only the panel opens it, once.
+  const { client, state, modelPicked } = useConversation({
+    onLive: (event) => {
+      if (event.type === 'open-settings') void showSettings().catch(() => undefined);
+    },
+  });
   const [input, setInput] = useState('');
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
@@ -127,6 +133,16 @@ export function App() {
 
   return (
     <main className="panel">
+      <Button
+        type="button"
+        className="settings-open"
+        data-variant="secondary"
+        aria-label="設定"
+        title="設定"
+        onClick={() => void showSettings().catch(() => undefined)}
+      >
+        <Gear />
+      </Button>
       <section className="stage" data-asking={ask ? '' : undefined}>
         <Orb state={orb} small={ask !== undefined} level={voice ? voice.level : null} />
         {ask && client ? (
@@ -231,4 +247,14 @@ function ExchangeItem({ item }: { item: Item }) {
       );
     }
   }
+}
+
+/** The settings button's mark. */
+function Gear() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+    </svg>
+  );
 }

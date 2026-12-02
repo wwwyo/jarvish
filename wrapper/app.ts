@@ -12,6 +12,7 @@ import { type Conversations, isConversationId } from './conversations.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
 import { handleMcp } from './mcp.ts';
+import { settingsRoutes } from './settings.ts';
 import { VisualBridge } from './visuals.ts';
 import type { VocabularyStore } from './vocabulary.ts';
 
@@ -109,6 +110,26 @@ export function createApp(options: AppOptions): Hono {
     if (!isConversationId(c.req.path.split('/')[2] ?? '')) return c.text('bad conversation id', 400);
     await next();
   });
+
+  // The settings window: what the owner added to Jarvis, read and changed with the same install token. The
+  // owner's click in that window is the yes, so these never ask on the card.
+  for (const path of ['/extensions', '/extensions/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'POST', 'DELETE'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      await next();
+    });
+  }
+  app.route('/extensions', settingsRoutes(options.extensions));
 
   // The voice: the words to hint to speech recognition, with the same install token.
   app.get('/vocabulary', (c) => {

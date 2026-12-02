@@ -100,12 +100,37 @@ export type VisualMethod = 'snapshot' | 'query' | 'act';
 
 /**
  * Events sent to the clients listening now and never stored or replayed: a call only means something while
- * the tool that made it waits.
+ * the tool that made it waits, and a window opened once must not open again when the talk is read back.
  */
-export type LiveEvent = {
-  type: 'visual-call';
-  callId: string;
-  visualId: string;
-  method: VisualMethod;
-  input: unknown;
-};
+export type LiveEvent =
+  | {
+      type: 'visual-call';
+      callId: string;
+      visualId: string;
+      method: VisualMethod;
+      input: unknown;
+    }
+  /** Bring the settings window (what the owner added to Jarvis) to the front. */
+  | { type: 'open-settings' };
+
+/** An MCP server the owner added, as the settings window shows it (extensions.ts keeps it). */
+export interface AddedServer {
+  name: string;
+  type: 'http' | 'sse' | 'stdio';
+  url?: string;
+  /** Header names and values; a key is only ever written as ${NAME}. */
+  headers?: Record<string, string>;
+  command?: string;
+  args?: string[];
+  /** The environment variables handed to the server, by name. */
+  env?: string[];
+  /** The tools that run without asking; `*` is every tool. */
+  allowed?: string[];
+}
+
+/** What the settings window shows (GET /extensions): what the owner added. A skill's body stays out. */
+export interface SettingsView {
+  mcpServers: AddedServer[];
+  plugins: string[];
+  skills: { name: string; description: string }[];
+}

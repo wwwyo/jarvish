@@ -1,7 +1,7 @@
 // The app's line to the wrapper on 127.0.0.1. The address and the client token come from the app's own
 // process (it reads the token file only the owner can read); the page never stores them.
 import { invoke } from '@tauri-apps/api/core';
-import type { JarvisEvent, LiveEvent, ModelChoice } from '../wrapper/events.ts';
+import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView } from '../wrapper/events.ts';
 
 export interface Connection {
   baseUrl: string;
@@ -35,6 +35,77 @@ export function openLink(url: string): Promise<void> {
 /** Brings the window where UI pieces and visuals show to the front (src-tauri/src/main.rs). */
 export function showCanvas(): Promise<void> {
   return invoke('show_canvas');
+}
+
+/** Brings the settings window (what the owner added to Jarvis) to the front (src-tauri/src/main.rs). */
+export function showSettings(): Promise<void> {
+  return invoke('show_settings');
+}
+
+/** What a change in the settings window came to, in words for the owner. */
+export type SettingsChange = { message: string } | { error: string };
+
+/** The settings window's line to the wrapper: what the owner added, read and changed by their own clicks. */
+export class SettingsClient {
+  readonly #connection: Connection;
+
+  constructor(connection: Connection) {
+    this.#connection = connection;
+  }
+
+  async read(): Promise<SettingsView> {
+    const response = await fetch(this.#url(''), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`extensions: HTTP ${response.status}`);
+    return (await response.json()) as SettingsView;
+  }
+
+  addServer(server: unknown): Promise<SettingsChange> {
+    return this.#change('POST', 'mcp-servers', server);
+  }
+
+  removeServer(name: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `mcp-servers/${encodeURIComponent(name)}`);
+  }
+
+  /** The tool (`*`: all of them) runs without asking from the next message on. */
+  allowTool(server: string, tool: string): Promise<SettingsChange> {
+    return this.#change('POST', `mcp-servers/${encodeURIComponent(server)}/allowed`, { tool });
+  }
+
+  /** The tool (`*`: the "all tools" setting) asks again each time. */
+  askAgain(server: string, tool: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `mcp-servers/${encodeURIComponent(server)}/allowed/${encodeURIComponent(tool)}`);
+  }
+
+  addPlugin(path: string): Promise<SettingsChange> {
+    return this.#change('POST', 'plugins', { path });
+  }
+
+  removePlugin(path: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `plugins?path=${encodeURIComponent(path)}`);
+  }
+
+  removeSkill(name: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `skills/${encodeURIComponent(name)}`);
+  }
+
+  async #change(method: string, path: string, body?: unknown): Promise<SettingsChange> {
+    const response = await fetch(this.#url(path), {
+      method,
+      headers: { ...this.#headers(), 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const answer = (await response.json().catch(() => null)) as SettingsChange | null;
+    return answer ?? { error: `うまくいきませんでした（HTTP ${response.status}）。` };
+  }
+
+  #url(path: string): string {
+    return `${this.#connection.baseUrl}/extensions${path ? `/${path}` : ''}`;
+  }
+
+  #headers(): Record<string, string> {
+    return { authorization: `Bearer ${this.#connection.token}` };
+  }
 }
 
 export type SendResult =

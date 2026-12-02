@@ -277,6 +277,113 @@ export function fingerprint(extensions: Extensions): string {
   return JSON.stringify(extensions);
 }
 
+const ALLOW = 'allow';
+const CONFIRM = [
+  { id: ALLOW, label: '許可' },
+  { id: 'deny', label: '許可しない' },
+];
+const APPLIED = '次に話しかけたときから使えます（Jarvis が起動し直し、会話はそのまま続きます）。';
+
+/** What a change came to, in words for the owner. */
+export type Change = { ok: true; message: string } | { ok: false; message: string };
+
+const done = (message: string): Change => ({ ok: true, message });
+const refused = (message: string): Change => ({ ok: false, message });
+
+/**
+ * Keeps a checked server, or the same name changed (which drops the tools that ran without asking). Called once
+ * the owner has said yes: on the card for Jarvis's tool, by their own click in the settings window.
+ */
+export function saveMcpServer(store: ExtensionsStore, entry: McpServerEntry): Change {
+  const now = store.extensions().mcpServers;
+  if (!now.some((server) => server.name === entry.name) && now.length >= MAX_SERVERS) {
+    return refused(`MCP サーバーは ${MAX_SERVERS} 個までです。`);
+  }
+  store.setMcpServer(entry);
+  return done(`MCP サーバー「${entry.name}」を保存しました。${APPLIED}`);
+}
+
+export function removeMcpServer(store: ExtensionsStore, name: string): Change {
+  return store.removeMcpServer(name)
+    ? done(`MCP サーバー「${name}」を外しました。${APPLIED}`)
+    : refused(`MCP サーバー「${name}」はありません。`);
+}
+
+/**
+ * Lets a tool of the server (or `*`, all of them) run without asking. `seen` is the server as the owner saw it
+ * when they said yes; if it changed or went since, nothing is kept.
+ */
+export function allowTool(store: ExtensionsStore, name: string, tool: string, seen?: McpServerEntry): Change {
+  const now = store.extensions().mcpServers.find((server) => server.name === name);
+  if (seen && (!now || !sameServer(now, seen))) {
+    return refused(`確認を待つ間に MCP サーバー「${name}」が変わったので、保存していません。`);
+  }
+  if (!now) return refused(`MCP サーバー「${name}」はありません。`);
+  const what = tool === ALL_TOOLS ? 'すべての道具' : `道具「${tool}」`;
+  if (runsWithoutAsking(now, tool)) return done(`「${name}」の${what}は、もう確認なしで使えます。`);
+  const allowed = tool === ALL_TOOLS ? [ALL_TOOLS] : [...new Set([...(now.allowed ?? []), tool])];
+  if (allowed.length > MAX_ALLOWED) {
+    return refused(`確認なしにできる道具は 1 つのサーバーで ${MAX_ALLOWED} 個までです。`);
+  }
+  store.setMcpServer({ ...now, allowed });
+  return done(`「${name}」の${what}を、確認なしで使えるようにしました。${APPLIED}`);
+}
+
+/** Has a tool that ran without asking ask again; with no tool, every tool of the server. */
+export function askAgain(store: ExtensionsStore, name: string, tool?: string): Change {
+  const entry = store.extensions().mcpServers.find((server) => server.name === name);
+  if (!entry) return refused(`MCP サーバー「${name}」はありません。`);
+  const allowed = entry.allowed ?? [];
+  const kept = tool === undefined ? [] : allowed.filter((allowedTool) => allowedTool !== tool);
+  if (kept.length === allowed.length) {
+    return done(
+      tool === undefined || !allowed.includes(ALL_TOOLS)
+        ? `「${name}」の${tool === undefined ? '道具' : `道具「${tool}」`}は、もう毎回確認します。`
+        : `「${name}」はすべての道具を確認なしにしています。戻すときは tool に ${ALL_TOOLS} を渡すか、tool を省いてください。`,
+    );
+  }
+  const { allowed: _dropped, ...rest } = entry;
+  store.setMcpServer(kept.length > 0 ? { ...rest, allowed: kept } : rest);
+  return done(
+    `「${name}」の${tool === undefined ? 'すべての道具' : `道具「${tool}」`}を、毎回確認するように戻しました。${APPLIED}`,
+  );
+}
+
+/** The plugin folder from what was asked, or why it cannot be added. */
+export function checkPlugin(input: unknown): string | { path: string } {
+  const parsed = v.safeParse(pluginInput, input);
+  if (!parsed.success) return 'プラグインのフォルダを絶対パスで渡してください。';
+  const { path } = parsed.output;
+  if (!existsSync(join(path, '.claude-plugin', 'plugin.json'))) {
+    return `${path} にプラグイン（.claude-plugin/plugin.json）が見つかりません。`;
+  }
+  return { path };
+}
+
+export function savePlugin(store: ExtensionsStore, path: string): Change {
+  const now = store.extensions().plugins;
+  if (now.includes(path)) return done(`${path} はもう足してあります。`);
+  if (now.length >= MAX_PLUGINS) return refused(`プラグインは ${MAX_PLUGINS} 個までです。`);
+  store.addPlugin(path);
+  return done(`プラグイン ${path} を足しました。${APPLIED}`);
+}
+
+export function removePlugin(store: ExtensionsStore, path: string): Change {
+  return store.removePlugin(path)
+    ? done(`プラグイン ${path} を外しました。${APPLIED}`)
+    : refused(`プラグイン ${path} は足してありません。`);
+}
+
+export function removeSkill(store: ExtensionsStore, name: string): Change {
+  return store.removeSkill(name)
+    ? done(`スキル「${name}」を消しました。${APPLIED}`)
+    : refused(`スキル「${name}」はありません。`);
+}
+
+export const SERVER_NAME = serverName;
+export const SKILL_NAME = skillName;
+export const TOOL_NAME = toolName;
+
 export interface ExtensionToolsDeps {
   store: ExtensionsStore;
   /** Asks the owner on the card; the option id they picked, or null. */
@@ -284,13 +391,6 @@ export interface ExtensionToolsDeps {
   /** Jarvis's Claude Code skills folder, to refuse a name the owner's own skill already uses. */
   skillsFolder?: string;
 }
-
-const ALLOW = 'allow';
-const CONFIRM = [
-  { id: ALLOW, label: '許可' },
-  { id: 'deny', label: '許可しない' },
-];
-const APPLIED = '次に話しかけたときから使えます（Jarvis が起動し直し、会話はそのまま続きます）。';
 
 export function registerExtensionTools(server: McpServer, { store, ask, skillsFolder }: ExtensionToolsDeps): void {
   const confirm = async (question: string, detail: string) =>
@@ -300,7 +400,8 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     'extensions_list',
     {
       title: '足した MCP サーバー・プラグイン・スキルを見る',
-      description: '持ち主が Jarvis に足した MCP サーバー、Claude Code のプラグイン、スキルを一覧する。',
+      description:
+        '持ち主が Jarvis に足した MCP サーバー（と道具ごとの確認の有無）、Claude Code のプラグイン、スキルを文字で一覧する。持ち主の「MCP を見せて」は Claude Code の /mcp や claude.ai のコネクタではなく、これのこと。画面で見せるときは settings_open で設定の窓を開く。',
       inputSchema: {},
     },
     async () => {
@@ -308,7 +409,10 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       const lines = [
         'MCP サーバー:',
         ...(mcpServers.length > 0
-          ? mcpServers.map((entry) => `- ${serverDetail(entry).replace(/\n/g, ' / ')}`)
+          ? mcpServers.map(
+              (entry) =>
+                `- ${serverDetail(entry).replace(/\n/g, ' / ')}${entry.allowed?.length ? '' : ' / 道具はすべて毎回確認'}`,
+            )
           : ['- なし']),
         'プラグイン:',
         ...(plugins.length > 0 ? plugins.map((path) => `- ${path}`) : ['- なし']),
@@ -352,12 +456,7 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
         return failed('持ち主が許可しなかったので、保存していません。');
       }
       // Another server may have been added while the card waited.
-      const now = store.extensions().mcpServers;
-      if (!now.some((server) => server.name === entry.name) && now.length >= MAX_SERVERS) {
-        return failed(`MCP サーバーは ${MAX_SERVERS} 個までです。`);
-      }
-      store.setMcpServer(entry);
-      return text(`MCP サーバー「${entry.name}」を保存しました。${APPLIED}`);
+      return answered(saveMcpServer(store, entry));
     },
   );
 
@@ -371,9 +470,7 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     async (input) => {
       const parsed = v.safeParse(v.object({ name: serverName }), input);
       if (!parsed.success) return failed('外すサーバーの名前を渡してください。');
-      return store.removeMcpServer(parsed.output.name)
-        ? text(`MCP サーバー「${parsed.output.name}」を外しました。${APPLIED}`)
-        : failed(`MCP サーバー「${parsed.output.name}」はありません。`);
+      return answered(removeMcpServer(store, parsed.output.name));
     },
   );
 
@@ -404,13 +501,7 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
         return failed('持ち主が許可しなかったので、毎回の確認はそのままです。');
       }
       // What the owner allowed was this server as shown; if it changed or went while the card waited, keep nothing.
-      const now = store.extensions().mcpServers.find((server) => server.name === name);
-      if (!now || !sameServer(now, entry)) {
-        return failed(`確認を待つ間に MCP サーバー「${name}」が変わったので、保存していません。`);
-      }
-      const merged = tool === ALL_TOOLS ? [ALL_TOOLS] : [...new Set([...(now.allowed ?? []), tool])];
-      store.setMcpServer({ ...now, allowed: merged });
-      return text(`「${name}」の${what}を、確認なしで使えるようにしました。${APPLIED}`);
+      return answered(allowTool(store, name, tool, entry));
     },
   );
 
@@ -427,23 +518,7 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     async (input) => {
       const parsed = v.safeParse(v.object({ server: serverName, tool: v.optional(toolName) }), input);
       if (!parsed.success) return failed('server にサーバーの名前を渡してください。');
-      const { server: name, tool } = parsed.output;
-      const entry = store.extensions().mcpServers.find((server) => server.name === name);
-      if (!entry) return failed(`MCP サーバー「${name}」はありません。`);
-      const allowed = entry.allowed ?? [];
-      const kept = tool === undefined ? [] : allowed.filter((allowedTool) => allowedTool !== tool);
-      if (kept.length === allowed.length) {
-        return text(
-          tool === undefined || !allowed.includes(ALL_TOOLS)
-            ? `「${name}」の${tool === undefined ? '道具' : `道具「${tool}」`}は、もう毎回確認します。`
-            : `「${name}」はすべての道具を確認なしにしています。戻すときは tool に ${ALL_TOOLS} を渡すか、tool を省いてください。`,
-        );
-      }
-      const { allowed: _dropped, ...rest } = entry;
-      store.setMcpServer(kept.length > 0 ? { ...rest, allowed: kept } : rest);
-      return text(
-        `「${name}」の${tool === undefined ? 'すべての道具' : `道具「${tool}」`}を、毎回確認するように戻しました。${APPLIED}`,
-      );
+      return answered(askAgain(store, parsed.output.server, parsed.output.tool));
     },
   );
 
@@ -455,22 +530,16 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
       inputSchema: { path: z.string().describe('プラグインのフォルダの絶対パス') },
     },
     async (input) => {
-      const parsed = v.safeParse(pluginInput, input);
-      if (!parsed.success) return failed('プラグインのフォルダを絶対パスで渡してください。');
-      const { path } = parsed.output;
-      if (!existsSync(join(path, '.claude-plugin', 'plugin.json'))) {
-        return failed(`${path} にプラグイン（.claude-plugin/plugin.json）が見つかりません。`);
-      }
+      const checked = checkPlugin(input);
+      if (typeof checked === 'string') return failed(checked);
+      const { path } = checked;
       const plugins = store.extensions().plugins;
       if (plugins.includes(path)) return text(`${path} はもう足してあります。`);
       if (plugins.length >= MAX_PLUGINS) return failed(`プラグインは ${MAX_PLUGINS} 個までです。`);
       if (!(await confirm('Claude Code のプラグインを足します。いいですか？', path))) {
         return failed('持ち主が許可しなかったので、保存していません。');
       }
-      const now = store.extensions().plugins;
-      if (!now.includes(path) && now.length >= MAX_PLUGINS) return failed(`プラグインは ${MAX_PLUGINS} 個までです。`);
-      store.addPlugin(path);
-      return text(`プラグイン ${path} を足しました。${APPLIED}`);
+      return answered(savePlugin(store, path));
     },
   );
 
@@ -484,9 +553,7 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     async (input) => {
       const parsed = v.safeParse(pluginInput, input);
       if (!parsed.success) return failed('外すプラグインのフォルダを絶対パスで渡してください。');
-      return store.removePlugin(parsed.output.path)
-        ? text(`プラグイン ${parsed.output.path} を外しました。${APPLIED}`)
-        : failed(`プラグイン ${parsed.output.path} は足してありません。`);
+      return answered(removePlugin(store, parsed.output.path));
     },
   );
 
@@ -542,15 +609,17 @@ export function registerExtensionTools(server: McpServer, { store, ask, skillsFo
     async (input) => {
       const parsed = v.safeParse(v.object({ name: skillName }), input);
       if (!parsed.success) return failed('消すスキルの名前を渡してください。');
-      return store.removeSkill(parsed.output.name)
-        ? text(`スキル「${parsed.output.name}」を消しました。${APPLIED}`)
-        : failed(`スキル「${parsed.output.name}」はありません。`);
+      return answered(removeSkill(store, parsed.output.name));
     },
   );
 }
 
 function text(message: string) {
   return { content: [{ type: 'text' as const, text: message }] };
+}
+
+function answered(change: Change) {
+  return change.ok ? text(change.message) : failed(change.message);
 }
 
 function failed(message: string) {

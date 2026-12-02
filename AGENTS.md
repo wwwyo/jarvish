@@ -15,7 +15,7 @@ Core actions:
 
 ```
 jarvish/
-├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel and the window for UI pieces and visuals; talks to wrapper/
+├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, the window for UI pieces and visuals, and the settings window; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/
 ├── wrapper/             Jarvis on the owner's Mac (Node): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server (UI, visuals and their UI SDK agent bridge)
 │   ├── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions

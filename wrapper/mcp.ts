@@ -1,6 +1,6 @@
 // The wrapper's own MCP server, given to every harness: tools that tell the clients what to draw (show_ui),
 // the visuals on the panel (visual-tools.ts), the words speech recognition should hear right (vocabulary.ts),
-// the MCP servers, plugins and skills the owner adds (extensions.ts), and, when the wrapper runs them, the tools for the owner's Mac
+// the MCP servers, plugins and skills the owner adds (extensions.ts) and the window that shows them, and, when the wrapper runs them, the tools for the owner's Mac
 // (control/tools.ts). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -19,6 +19,9 @@ import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 
 // The blocks' shape is written once, in valibot (src/ui/blocks.ts). The MCP SDK wants zod, so the JSON schema
 // derived from it is turned back into zod for the tool listing; the call itself is checked with valibot.
+/** Opens the settings window (app/Settings.tsx) on the owner's Mac. */
+export const SETTINGS_TOOL = 'settings_open';
+
 const showUiShape = (z.fromJSONSchema(toJsonSchema(showUiInputSchema) as never) as z.ZodObject).shape;
 
 /** Stateless Streamable HTTP, one server per POST, like the settings server it replaces. */
@@ -81,6 +84,30 @@ function buildServer(
     conversationId,
     policy: control?.policy ?? DEFAULT_POLICY,
   });
+
+  server.registerTool(
+    SETTINGS_TOOL,
+    {
+      title: '設定の窓を開く',
+      description:
+        '持ち主の Mac に Jarvis の設定の窓を開く。持ち主が Jarvis に足した MCP サーバー・プラグイン・スキルの一覧と、道具ごとの確認の有無が出て、持ち主はそこで足す・外す・確認なしにする・毎回確認に戻すができる。「MCP を見せて」「設定を開いて」と言われたらこれ（Claude Code の /mcp や claude.ai のコネクタではない）。',
+      inputSchema: {},
+    },
+    async () => {
+      const listening = conversations.broadcast(conversationId, { type: 'open-settings' });
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text:
+              listening > 0
+                ? '設定の窓を開きました。'
+                : '画面がつながっていないので開けませんでした。文字で見せるなら extensions_list を使ってください。',
+          },
+        ],
+      };
+    },
+  );
 
   registerVocabularyTools(server, vocabulary);
   registerExtensionTools(server, {

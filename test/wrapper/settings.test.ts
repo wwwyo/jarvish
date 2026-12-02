@@ -1,0 +1,125 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
+
+let current: Setup | null = null;
+const folders: string[] = [];
+afterEach(async () => {
+  await current?.cleanup();
+  current = null;
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+function started(): Setup {
+  current = setup(new FakeHarness());
+  return current;
+}
+
+function call(s: Setup, method: string, path: string, body?: unknown, headers = clientHeaders()) {
+  return s.app.request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+const notes = { name: 'notes', type: 'http', url: 'https://notes.example/mcp' };
+
+describe('the settings window', () => {
+  it('needs the host, the origin and the install token', async () => {
+    const s = started();
+    expect((await call(s, 'GET', '/extensions', undefined, { host: HOST })).status).toBe(401);
+    expect(
+      (await call(s, 'GET', '/extensions', undefined, clientHeaders({ authorization: 'Bearer wrong' }))).status,
+    ).toBe(401);
+    expect((await call(s, 'GET', '/extensions', undefined, clientHeaders({ host: 'evil.example' }))).status).toBe(403);
+    expect(
+      (await call(s, 'GET', '/extensions', undefined, clientHeaders({ origin: 'https://evil.example' }))).status,
+    ).toBe(403);
+    const page = await call(
+      s,
+      'DELETE',
+      '/extensions/skills/x',
+      undefined,
+      clientHeaders({ origin: `http://${HOST}` }),
+    );
+    expect(page.status).toBe(404);
+    expect(page.headers.get('access-control-allow-origin')).toBe(`http://${HOST}`);
+  });
+
+  it('shows what was added, without the skills’ bodies', async () => {
+    const s = started();
+    s.store.setMcpServer({ ...notes, type: 'http', headers: {}, allowed: ['add'] });
+    s.store.setSkill({ name: 'weekly-report', description: '週報を書くとき', body: '手順の本文' });
+    const response = await call(s, 'GET', '/extensions');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      mcpServers: [{ name: 'notes', type: 'http', url: 'https://notes.example/mcp', headers: {}, allowed: ['add'] }],
+      plugins: [],
+      skills: [{ name: 'weekly-report', description: '週報を書くとき' }],
+    });
+  });
+
+  it('adds and removes a server on the owner’s click, with the same checks as Jarvis’s tool', async () => {
+    const s = started();
+    const added = await call(s, 'POST', '/extensions/mcp-servers', notes);
+    expect(added.status).toBe(200);
+    expect(((await added.json()) as { message: string }).message).toContain('保存しました');
+    expect(s.store.extensions().mcpServers.map((entry) => entry.name)).toEqual(['notes']);
+
+    const key = await call(s, 'POST', '/extensions/mcp-servers', {
+      name: 'leaky',
+      type: 'http',
+      url: 'https://x.example/mcp',
+      headers: { Authorization: 'Bearer sk-live-123' },
+    });
+    expect(key.status).toBe(400);
+    expect(((await key.json()) as { error: string }).error).toContain('そのまま書かず');
+    expect((await call(s, 'POST', '/extensions/mcp-servers', { ...notes, name: 'jarvis' })).status).toBe(400);
+
+    expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes')).status).toBe(200);
+    expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes')).status).toBe(404);
+    expect(s.store.extensions().mcpServers).toEqual([]);
+  });
+
+  it('lets a tool run without asking, and asks again, per tool', async () => {
+    const s = started();
+    await call(s, 'POST', '/extensions/mcp-servers', notes);
+    expect((await call(s, 'POST', '/extensions/mcp-servers/notes/allowed', { tool: 'add' })).status).toBe(200);
+    expect((await call(s, 'POST', '/extensions/mcp-servers/notes/allowed', { tool: 'search' })).status).toBe(200);
+    expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['add', 'search']);
+    expect((await call(s, 'POST', '/extensions/mcp-servers/notes/allowed', { tool: 'a b' })).status).toBe(400);
+    expect((await call(s, 'POST', '/extensions/mcp-servers/missing/allowed', { tool: 'add' })).status).toBe(404);
+
+    expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes/allowed/add')).status).toBe(200);
+    expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['search']);
+
+    await call(s, 'POST', '/extensions/mcp-servers/notes/allowed', { tool: '*' });
+    expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['*']);
+    expect((await call(s, 'DELETE', `/extensions/mcp-servers/notes/allowed/${encodeURIComponent('*')}`)).status).toBe(
+      200,
+    );
+    expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
+
+    // Changing the server trusts it afresh.
+    await call(s, 'POST', '/extensions/mcp-servers/notes/allowed', { tool: 'add' });
+    await call(s, 'POST', '/extensions/mcp-servers', { ...notes, url: 'https://other.example/mcp' });
+    expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
+  });
+
+  it('adds a plugin only where one is, and removes plugins and skills', async () => {
+    const s = started();
+    const folder = mkdtempSync(join(tmpdir(), 'jarvis-plugin-'));
+    folders.push(folder);
+    expect((await call(s, 'POST', '/extensions/plugins', { path: folder })).status).toBe(400);
+    expect((await call(s, 'POST', '/extensions/plugins', { path: 'relative/path' })).status).toBe(400);
+    mkdirSync(join(folder, '.claude-plugin'));
+    writeFileSync(join(folder, '.claude-plugin', 'plugin.json'), '{"name":"p"}');
+    expect((await call(s, 'POST', '/extensions/plugins', { path: folder })).status).toBe(200);
+    expect(s.store.extensions().plugins).toEqual([folder]);
+    expect((await call(s, 'DELETE', `/extensions/plugins?path=${encodeURIComponent(folder)}`)).status).toBe(200);
+    expect(s.store.extensions().plugins).toEqual([]);
+
+    s.store.setSkill({ name: 'weekly-report', description: '週報', body: '本文' });
+    expect((await call(s, 'DELETE', '/extensions/skills/weekly-report')).status).toBe(200);
+    expect(s.store.extensions().skills).toEqual([]);
+  });
+});

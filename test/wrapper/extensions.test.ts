@@ -276,3 +276,27 @@ describe('what the owner adds to Jarvis', () => {
     }
   });
 });
+
+describe('the settings window, from the talk', () => {
+  it('opens on the panel that listens, and says so when none does', async () => {
+    const { s, client } = await started();
+    expect(textOf(await client.callTool({ name: 'settings_open', arguments: {} }))).toContain('開けませんでした');
+
+    const heard: unknown[] = [];
+    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => heard.push(event));
+    try {
+      expect(textOf(await client.callTool({ name: 'settings_open', arguments: {} }))).toBe('設定の窓を開きました。');
+      expect(heard).toEqual([{ type: 'open-settings' }]);
+    } finally {
+      stop();
+    }
+    // Never stored, so reading the talk back never opens it again.
+    expect(s.store.events('c1', 0).some((event) => (event.type as string) === 'open-settings')).toBe(false);
+  });
+
+  it('lists each server’s tools as asking every time until some run without asking', async () => {
+    const { s, client } = await started();
+    s.store.setMcpServer({ name: 'notes', type: 'http', url: 'https://notes.example/mcp', headers: {} });
+    expect(textOf(await client.callTool({ name: 'extensions_list', arguments: {} }))).toContain('道具はすべて毎回確認');
+  });
+});

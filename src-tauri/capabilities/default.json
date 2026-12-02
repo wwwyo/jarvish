@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The panel and the window for UI pieces and visuals: Jarvis's own commands only.",
-  "windows": ["main", "canvas"],
+  "description": "The panel, the window for UI pieces and visuals, and the settings window: Jarvis's own commands only.",
+  "windows": ["main", "canvas", "settings"],
   "permissions": ["core:default"]
 }

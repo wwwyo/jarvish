@@ -80,6 +80,8 @@ function jarvisLabel(tool: string, raw: (key: string) => string): string {
   if (tool.startsWith('browser_')) return 'ブラウザを操作';
   if (tool.startsWith('visual_')) return '図を確かめる';
   if (tool.startsWith('vocabulary_')) return '聞き取る言葉を整理';
+  if (tool === 'settings_open') return '設定の窓を開く';
+  if (tool === 'extensions_list') return '足した MCP などを見る';
   return '設定を整える';
 }
 

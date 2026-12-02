@@ -12,11 +12,23 @@ body {
 }
 
 .panel {
+  position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto auto;
   height: 100dvh;
   padding: 0 12px;
   box-sizing: border-box;
+}
+
+/* The gear in the top-right corner, outside the grid's rows: opens the settings window. */
+.settings-open {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 6px;
 }
 
 /* The top: the assistant, and a question Jarvis waits on in its place. */
@@ -462,4 +474,139 @@ body {
   margin-top: 0;
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* The settings window (Settings.tsx): what the owner added to Jarvis. */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px;
+  box-sizing: border-box;
+  min-height: 100dvh;
+}
+
+.settings h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.settings h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.settings-head p,
+.settings-sub,
+.settings-empty {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.settings-sub {
+  display: block;
+}
+
+.settings h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.settings-section,
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-nav button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-nav button[aria-current="page"] {
+  background: var(--line);
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.settings-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-where {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.settings-asking {
+  margin: 0;
+}
+
+.settings-inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.settings-inline input {
+  flex: 1;
+}
+
+.settings-add summary {
+  cursor: pointer;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.settings-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+.settings-note-failed {
+  color: #c62828;
 }
