@@ -55,14 +55,17 @@ export function App() {
     };
   }, [client]);
 
-  // Whether a pick has answered yet (the wrapper's `pending`) moves with the model that answers: the harness
-  // restarts with the pick at the next message, and says which model answers at the first answer after that,
-  // later than the pick itself. Read the list again then, so the menu stops saying 次の発言から without a reload.
+  // Whether a pick has answered yet (the wrapper's `pending`) settles when the harness restarts with it and says
+  // which model answers, which is later than the pick: the model answering changes, or, when the pick happens to
+  // be the model that already answered, the turn it went out with ends. Read the list again at either, so the
+  // menu stops saying 次の発言から without a reload.
   const answering = state.model?.id ?? null;
+  const betweenTurns = state.turnId === null;
   useEffect(() => {
-    if (!client || answering === null) return;
+    // Nothing has been said yet, so nothing picked can have answered.
+    if (!client || (answering === null && betweenTurns)) return;
     client.models().then(setModels, (error: unknown) => console.warn('[jarvis] models:', error));
-  }, [client, answering]);
+  }, [client, answering, betweenTurns]);
 
   const exchange = lastExchange(state);
   const last = exchange.at(-1);

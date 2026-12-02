@@ -22,5 +22,9 @@ describe('the model menu', () => {
     ).toBe(false);
     // Nothing answers yet, so no wait is claimed.
     expect(pickPending({ switching: true, pending: true, selected: null }, null)).toBe(false);
+    // The default that happens to be the model that already answers: the answer's model does not change, so
+    // only the wrapper can say the pick has answered, and the menu follows it rather than the model name.
+    expect(pickPending({ switching: false, pending: true, selected: null }, answering)).toBe(true);
+    expect(pickPending({ switching: false, pending: false, selected: null }, answering)).toBe(false);
   });
 });
