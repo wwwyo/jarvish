@@ -193,6 +193,8 @@ describe('Claude Code in a hidden terminal', () => {
     ]);
     expect(settings.hooks.Stop[0].hooks[0].command).toBe(`'/usr/bin/node' '${HOOK_SCRIPT}'`);
     expect(settings.permissions.allow).toEqual(['mcp__jarvis']);
+    // Agent Teams stays off even when the owner's own settings turn it on: Code Mode does not work with it.
+    expect(settings.env).toEqual({ CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' });
     expect(settings.statusLine).toEqual({
       type: 'command',
       command: `'/usr/bin/node' '${HOOK_SCRIPT}' status`,
@@ -753,6 +755,30 @@ describe('Code Mode', () => {
     expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'ask')).toHaveLength(1);
   });
 
+  it('picks yes with the arrow keys on the first-run screen, whose options have no numbers', async () => {
+    const s = start({ codeMode: true, readyTimeoutMs: 100 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    const write = pty.write.bind(pty);
+    const keys: string[] = [];
+    pty.write = (data) => {
+      write(data);
+      if (data === '\u001b[B\r') {
+        keys.push(data);
+        behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+      }
+    };
+    pty.print(
+      '\u001b[2GCode\u001b[7GMode\u001b[12G(experimental)\r\r\n' +
+        '\u001b[2G\u001b[38;5;153m❯\u001b[4GNo,\u001b[8Gnot\u001b[12Gnow\u001b[39m\r\r\n' +
+        '\u001b[4GYes,\u001b[9Gturn\u001b[14Gon\u001b[17GCode\u001b[22GMode\r\r\n',
+    );
+    await answer(s, ALLOW);
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(keys).toEqual(['\u001b[B\r']);
+  });
+
   it('keeps it off for the session when the owner says no', async () => {
     const s = start({ codeMode: true, readyTimeoutMs: 100 });
     const keys: string[] = [];
@@ -811,6 +837,26 @@ describe('Code Mode', () => {
     expect(codeModeOptIn('Code Mode\n1) Yes, turn on Code Mode')).toEqual({ yes: '1', no: null });
     expect(codeModeOptIn('1. Yes, turn on Code Mode')).toBeNull();
     expect(codeModeOptIn('Code Mode is on.')).toBeNull();
+  });
+
+  it('reads options without numbers by where the cursor is', () => {
+    expect(codeModeOptIn('Code Mode (experimental)\n❯ No, not now\n  Yes, turn on Code Mode\n')).toEqual({
+      yes: '\u001b[B\r',
+      no: '\r',
+    });
+    expect(codeModeOptIn('Code Mode (experimental)\n❯ Yes, turn on Code Mode\n  No, not now\n')).toEqual({
+      yes: '\r',
+      no: '\u001b[B\r',
+    });
+    // Drawn twice: the last drawing counts.
+    const twice = 'Code Mode\n❯ Yes, turn on Code Mode\n  No, not now\n';
+    expect(codeModeOptIn(`${twice}  Yes, turn on Code Mode\n❯ No, not now\n`)).toEqual({
+      yes: '\u001b[A\r',
+      no: '\r',
+    });
+    expect(codeModeOptIn('Code Mode\n❯ Yes, turn on Code Mode\n')).toEqual({ yes: '\r', no: null });
+    // No cursor to move from: not read.
+    expect(codeModeOptIn('Code Mode\n  No, not now\n  Yes, turn on Code Mode\n')).toBeNull();
   });
 });
 
