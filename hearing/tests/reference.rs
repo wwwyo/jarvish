@@ -154,22 +154,26 @@ mod models {
         let mut turn = SmartTurn::new(dir.join("smart-turn-v3.2-cpu.onnx"), Provider::Cpu).unwrap();
         let want = &expected()["smart_turn"];
         let audio = fixture();
-        let whole = f64::from(turn.probability(&audio).unwrap());
-        let first = f64::from(turn.probability(&audio[..3 * SAMPLE_RATE / 2]).unwrap());
-        // The model is quantized to int8, and ONNX Runtime's int8 kernels
-        // round differently on different CPUs (with and without AVX-512
-        // VNNI), so the same input can move by a few tenths in logits from one
-        // machine to the next. The features going in are checked exactly in
-        // `smart_turn_features_match_python`; here the model's answer only has
-        // to land close to Python's.
+        // The model is int8: on the fixture's buzz a change of 1e-5 in its
+        // input, or another CPU's int8 kernels, can move its answer by a lot
+        // (`make_reference.py` measures how much, as `low` to `high`). So the
+        // features going in are checked exactly in
+        // `smart_turn_features_match_python`, and here the answer must reach the
+        // same decision as Python's and stay within the range Python's own
+        // answers spread over, with a little room on the logit scale.
         let logit = |p: f64| (p / (1.0 - p)).ln();
-        for (name, got, want) in [
-            ("whole", whole, want["whole"].as_f64().unwrap()),
-            ("first 1.5 s", first, want["first_1500ms"].as_f64().unwrap()),
+        for (name, samples) in [
+            ("750ms", 3 * SAMPLE_RATE / 4),
+            ("2500ms", 5 * SAMPLE_RATE / 2),
         ] {
+            let got = f64::from(turn.probability(&audio[..samples]).unwrap());
+            let at = |key: &str| want[name][key].as_f64().unwrap();
+            assert_eq!(got > 0.5, at("p") > 0.5, "{name}: {got} vs {}", at("p"));
             assert!(
-                (logit(got) - logit(want)).abs() < 1.0,
-                "{name}: {got} vs {want}"
+                logit(got) > logit(at("low")) - 0.5 && logit(got) < logit(at("high")) + 0.5,
+                "{name}: {got} outside {}..{}",
+                at("low"),
+                at("high")
             );
         }
     }
