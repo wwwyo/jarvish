@@ -4,11 +4,20 @@
 // variables (their values never leave the owner's shell), and never over an entry of the same name that is
 // already there: nothing in another tool's list is changed or removed.
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { signInEnv } from './claude-code/sign-in.ts';
-import type { McpServerEntry } from './extensions.ts';
+import { type McpServerEntry, variablesOf } from './extensions.ts';
 
 export type ClientId = 'claude-code' | 'codex' | 'gemini' | 'claude-desktop' | 'cursor' | 'opencode' | 'kiro';
 export type ShareResult = 'added' | 'already' | 'not-found' | 'failed';
@@ -65,7 +74,7 @@ const JSON_CLIENTS: JsonClient[] = [
 
 /** A server another tool can start as it is: stdio, and no variables to fill in. */
 export function shareable(entry: McpServerEntry): boolean {
-  return entry.type === 'stdio' && typeof entry.command === 'string' && (entry.env ?? []).length === 0;
+  return entry.type === 'stdio' && typeof entry.command === 'string' && variablesOf(entry).length === 0;
 }
 
 export class Share {
@@ -88,7 +97,10 @@ export class Share {
       {
         id: 'claude-code',
         name: 'Claude Code',
-        found: existsSync(join(home, '.claude')) || existsSync(join(home, '.claude.json')),
+        found:
+          (this.#claudeConfigDir !== undefined && existsSync(this.#claudeConfigDir)) ||
+          existsSync(join(home, '.claude')) ||
+          existsSync(join(home, '.claude.json')),
         where: 'claude mcp add --scope user',
       },
       {
@@ -168,8 +180,13 @@ export class Share {
 
   #addToml(path: string, name: string, command: string, args: readonly string[]): ShareResult {
     const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
-    const header = new RegExp(`^\\s*\\[\\s*mcp_servers\\s*\\.\\s*"?${escapeRegExp(name)}"?\\s*\\]`, 'm');
+    const key = `(?:"${escapeRegExp(name)}"|'${escapeRegExp(name)}'|${escapeRegExp(name)})`;
+    // `[mcp_servers.notes]`, `[mcp_servers."notes"]`, `[mcp_servers.'notes']` and their sub-tables.
+    const header = new RegExp(`^\\s*\\[\\s*mcp_servers\\s*\\.\\s*${key}\\s*[\\].]`, 'm');
     if (header.test(text)) return 'already';
+    // Servers written another way (a bare `[mcp_servers]` table, dotted or inline keys) are not read here, so
+    // the file is left alone rather than risk a second table of the same name.
+    if (/^\s*\[\s*mcp_servers\s*\]/m.test(text) || /^\s*mcp_servers\s*[.=]/m.test(text)) return 'failed';
     const block = [
       `[mcp_servers.${JSON.stringify(name)}]`,
       `command = ${JSON.stringify(command)}`,
@@ -207,7 +224,9 @@ function addJson(path: string, key: string, name: string, server: unknown): Shar
 }
 
 /** Writes through a file beside it, so a crash never leaves half a file; keeps the old file's mode. */
-function writeKeepingMode(path: string, text: string): void {
+function writeKeepingMode(at: string, text: string): void {
+  // A list kept elsewhere (a link into the owner's dotfiles) stays linked: its target is what is written.
+  const path = existsSync(at) && lstatSync(at).isSymbolicLink() ? realpathSync(at) : at;
   mkdirSync(dirname(path), { recursive: true });
   const mode = existsSync(path) ? statSync(path).mode & 0o777 : 0o600;
   const next = `${path}.jarvis-${process.pid}`;

@@ -1,4 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,6 +24,11 @@ const FAKE_KEY = ['sk', 'ant', 'test', 'x'.repeat(40)].join('-');
 function fakeSecurity() {
   const calls: { args: readonly string[]; input?: string }[] = [];
   let kept = false;
+  const fake = {
+    calls,
+    run: null as unknown as (args: readonly string[], input?: string) => Promise<number>,
+    refuseDelete: false,
+  };
   const run = async (args: readonly string[], input?: string) => {
     calls.push({ args, input });
     if (args[0] === '-i') {
@@ -22,13 +37,15 @@ function fakeSecurity() {
     }
     if (args[0] === 'find-generic-password') return kept ? 0 : 44;
     if (args[0] === 'delete-generic-password') {
+      if (fake.refuseDelete) return 1;
       const was = kept;
       kept = false;
       return was ? 0 : 44;
     }
     return 1;
   };
-  return { calls, run };
+  fake.run = run;
+  return fake;
 }
 
 const dirs: string[] = [];
@@ -84,7 +101,7 @@ describe('the setup routes', () => {
     const s = setup(new FakeHarness(), {
       setup: (dir, store) => {
         const keychain = new Keychain({ available: options.available ?? true, run: security.run });
-        made = new Setup(store, { codeModeDefault: true, keyKept: () => keychain.stored() });
+        made = new Setup(store, { codeModeDefault: true, keyKept: () => keychain.presence() });
         return {
           setup: made,
           keychain,
@@ -154,6 +171,42 @@ describe('the setup routes', () => {
     });
   });
 
+  it('keeps the API key picked when the Keychain cannot be asked', async () => {
+    const store = new Map<string, string>();
+    const made = new Setup(
+      { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
+      { codeModeDefault: true, keyKept: async () => 'unknown' },
+    );
+    made.setAuth('api-key');
+    await made.check();
+    expect(made.auth()).toBe('api-key');
+  });
+
+  it('never undoes a pick made while the Keychain was being asked', async () => {
+    const store = new Map<string, string>();
+    let answer!: (presence: 'absent') => void;
+    const made = new Setup(
+      { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
+      { codeModeDefault: true, keyKept: () => new Promise((resolve) => (answer = resolve)) },
+    );
+    made.setAuth('api-key');
+    const checking = made.check();
+    made.setAuth('api-key');
+    answer('absent');
+    await checking;
+    expect(made.auth()).toBe('api-key');
+  });
+
+  it('keeps the API key picked when letting it go failed', async () => {
+    const { s, security, setup: made } = start();
+    await request(s, '/setup/api-key', { method: 'PUT', body: JSON.stringify({ key: FAKE_KEY }) });
+    await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ auth: 'api-key' }) });
+    security.refuseDelete = true;
+    const removed = await request(s, '/setup/api-key', { method: 'DELETE' });
+    expect(removed.status).toBe(500);
+    expect(made().auth()).toBe('api-key');
+  });
+
   it('refuses what is no key', async () => {
     const { s } = start();
     const response = await request(s, '/setup/api-key', { method: 'PUT', body: JSON.stringify({ key: 'hunter2' }) });
@@ -219,6 +272,45 @@ describe('sharing a server with the other AI tools', () => {
     expect(statSync(file).mode & 0o777).toBe(0o644);
     // Never over one of the same name.
     expect(await share.add(entry, ['gemini'])).toEqual({ gemini: 'already' });
+  });
+
+  it('shares no server whose command or arguments need a variable', async () => {
+    const at = home();
+    mkdirSync(join(at, '.cursor'));
+    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the variable reference is the point
+    const needs = { ...entry, args: ['--folder', '${NOTES_FOLDER}'] };
+    expect(await share.add(needs, ['cursor'])).toEqual({});
+    expect(existsSync(join(at, '.cursor', 'mcp.json'))).toBe(false);
+  });
+
+  it('writes through a link to the list, keeping the link', async () => {
+    const at = home();
+    mkdirSync(join(at, '.cursor'));
+    mkdirSync(join(at, 'dotfiles'));
+    const target = join(at, 'dotfiles', 'mcp.json');
+    writeFileSync(target, '{}');
+    symlinkSync(target, join(at, '.cursor', 'mcp.json'));
+    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
+    expect(await share.add(entry, ['cursor'])).toEqual({ cursor: 'added' });
+    expect(lstatSync(join(at, '.cursor', 'mcp.json')).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({ mcpServers: { notes: { command: 'notes-mcp' } } });
+  });
+
+  it('finds a Codex server however its name is quoted, and leaves forms it does not read alone', async () => {
+    const at = home();
+    mkdirSync(join(at, '.codex'));
+    const file = join(at, '.codex', 'config.toml');
+    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
+    for (const text of ["[mcp_servers.'notes']\ncommand = 'x'\n", '[mcp_servers.notes.env]\nA = "b"\n']) {
+      writeFileSync(file, text);
+      expect(await share.add(entry, ['codex'])).toEqual({ codex: 'already' });
+      expect(readFileSync(file, 'utf8')).toBe(text);
+    }
+    const inline = '[mcp_servers]\nnotes = { command = "x" }\n';
+    writeFileSync(file, inline);
+    expect(await share.add(entry, ['codex'])).toEqual({ codex: 'failed' });
+    expect(readFileSync(file, 'utf8')).toBe(inline);
   });
 
   it('leaves a file it cannot read as JSON alone', async () => {

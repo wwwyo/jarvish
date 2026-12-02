@@ -220,6 +220,7 @@ export const ja: Messages = {
   agentApiKeySave: '保存',
   agentApiKeySaved: 'キーチェーンに保存しました。次の発言から使います。',
   agentApiKeyNotKept: '保存できませんでした。sk-ant- から始まるキーを丸ごと貼ってください。',
+  agentApiKeyNotPicked: 'キーは保存しましたが、切り替えられませんでした。もう一度 API キーを選んでください。',
   agentApiKeyKept: 'API キー保存済み',
   agentApiKeyMissing: 'API キーがありません',
   agentApiKeyRemove: 'キーを削除',
@@ -244,12 +245,16 @@ export const ja: Messages = {
   macMissing: 'アクセシビリティはオフ',
   macUnknown: '確認できませんでした',
   macOpenSettings: 'システム設定を開く',
+  macGuideFailed:
+    'システム設定を開けませんでした。「プライバシーとセキュリティ」→「アクセシビリティ」を開いてください。',
   onboardingOthersTitle: 'ほかの AI とつなぐ',
   onboardingOthersBody:
     'Jarvis にある MCP サーバーを、この Mac のほかの AI ツールにも足して、同じものを使えるようにします。ツールにチェックを入れるまで何も足しません。',
   othersNoServers:
     'まだ共有できるサーバーがありません。設定の「MCP・プラグイン・スキル」で足してから、ここで共有できます。',
   othersNoTools: 'この Mac にほかの AI ツールは見つかりませんでした。',
+  othersFailed:
+    'Jarvis から返事がなく、どのツールに追加されたか分かりません。もう一度押すと、追加済みのものは「追加済み」と出ます。',
   othersServer: 'サーバー',
   othersResult: (result: 'added' | 'already' | 'not-found' | 'failed') =>
     ({

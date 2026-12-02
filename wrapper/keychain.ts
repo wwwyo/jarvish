@@ -9,6 +9,8 @@ import { execFile, spawn } from 'node:child_process';
 export const KEYCHAIN_SERVICE = 'jarvish.anthropic-api-key';
 export const KEYCHAIN_ACCOUNT = 'anthropic';
 const SECURITY = '/usr/bin/security';
+/** `security`'s exit code when the item is not there (errSecItemNotFound). */
+const NOT_FOUND = 44;
 
 /**
  * What an Anthropic API key looks like. Checked before it is kept, so nothing else (a password pasted by mistake,
@@ -20,7 +22,7 @@ export function isApiKey(value: string): boolean {
   return API_KEY.test(value);
 }
 
-/** Runs `security` with these arguments and this standard input; resolves with its exit code only. */
+/** Runs `security` with these arguments and this standard input; resolves with its exit code only (-1: it never ended on its own). */
 export type RunSecurity = (args: readonly string[], input?: string) => Promise<number>;
 
 export interface KeychainOptions {
@@ -40,8 +42,17 @@ export class Keychain {
 
   /** Whether a key is kept. Asks for the item without its secret (no `-w`). */
   async stored(): Promise<boolean> {
-    if (!this.available) return false;
-    return (await this.#run(['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT])) === 0;
+    return (await this.presence()) === 'kept';
+  }
+
+  /**
+   * `kept`, `absent` (security's "could not be found", exit 44), or `unknown` when the lookup itself failed
+   * (a timeout, a locked keychain): only `absent` means the owner let the key go.
+   */
+  async presence(): Promise<'kept' | 'absent' | 'unknown'> {
+    if (!this.available) return 'absent';
+    const code = await this.#run(['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]);
+    return code === 0 ? 'kept' : code === NOT_FOUND ? 'absent' : 'unknown';
   }
 
   /**
@@ -72,18 +83,31 @@ export const API_KEY_HELPER = `${SECURITY} find-generic-password -s ${KEYCHAIN_S
 const runSecurity: RunSecurity = (args, input) =>
   new Promise((resolve) => {
     if (input === undefined) {
-      execFile(SECURITY, [...args], { timeout: 15_000 }, (error) => resolve(error ? 1 : 0));
+      execFile(SECURITY, [...args], { timeout: 15_000 }, (error) => {
+        if (!error) return resolve(0);
+        const code = (error as NodeJS.ErrnoException).code;
+        resolve(typeof code === 'number' ? code : -1);
+      });
       return;
     }
     const child = spawn(SECURITY, [...args], { stdio: ['pipe', 'ignore', 'ignore'] });
-    const timer = setTimeout(() => child.kill(), 15_000);
-    child.on('error', () => {
+    let settled = false;
+    const settle = (code: number) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
-      resolve(1);
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve(code ?? 1);
+      resolve(code);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      settle(-1);
+    }, 15_000);
+    child.on('error', () => settle(-1));
+    child.on('close', (code) => settle(code ?? -1));
+    // security may close its input early; that is a failed save, never a crash of the wrapper.
+    child.stdin.on('error', () => {
+      child.kill();
+      settle(-1);
     });
     child.stdin.end(input);
   });

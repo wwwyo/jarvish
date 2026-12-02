@@ -32,6 +32,8 @@ export function AgentAuth({
   // The radio the owner is on: the API key can be chosen before one is kept, to show its field.
   const [method, setMethod] = useState<Method>(setup.auth);
   const [note, setNote] = useState<string | null>(null);
+  // While one change is on its way, no other pick is taken, so the method kept is always the last one picked.
+  const [changing, setChanging] = useState(false);
   const client = new SetupClient(connection);
 
   const check = useCallback(async () => {
@@ -57,9 +59,17 @@ export function AgentAuth({
     // The API key is kept only once there is one; until then the radio only shows its field.
     if (next === 'api-key' && !setup.apiKey.stored) return;
     if (next === setup.auth) return;
-    const answer = await client.change({ auth: next }).catch(() => ({ status: 0 }));
-    if ('auth' in answer) onSetup(answer);
-    else setNote(t.setupNotKept);
+    setChanging(true);
+    try {
+      const answer = await client.change({ auth: next }).catch(() => ({ status: 0 }));
+      if ('auth' in answer) onSetup(answer);
+      else {
+        setMethod(setup.auth);
+        setNote(t.setupNotKept);
+      }
+    } finally {
+      setChanging(false);
+    }
   };
 
   return (
@@ -82,6 +92,7 @@ export function AgentAuth({
             type="radio"
             name={name}
             checked={method === 'subscription'}
+            disabled={changing}
             onChange={() => void pick('subscription')}
           />
           <span>
@@ -94,7 +105,7 @@ export function AgentAuth({
             type="radio"
             name={name}
             checked={method === 'api-key'}
-            disabled={!setup.apiKey.available}
+            disabled={changing || !setup.apiKey.available}
             onChange={() => void pick('api-key')}
           />
           <span>
@@ -276,8 +287,13 @@ function ApiKeyField({
       }
       // Keeping a key is picking it: the owner chose the API key and saved one.
       const picked = await client.change({ auth: 'api-key' }).catch(() => ({ status: 0 }));
-      onSetup('auth' in picked ? picked : kept);
-      setNote({ text: t.agentApiKeySaved, failed: false });
+      if ('auth' in picked) {
+        onSetup(picked);
+        setNote({ text: t.agentApiKeySaved, failed: false });
+      } else {
+        onSetup(kept);
+        setNote({ text: t.agentApiKeyNotPicked, failed: true });
+      }
     } finally {
       setBusy(false);
     }

@@ -203,8 +203,11 @@ class ClaudeCodeSession implements HarnessSession {
   #codeModeAsk: Promise<void> | null = null;
   /** Code Mode's question is asked at most once for each start of Claude Code. */
   #codeModeAsked = false;
-  /** Code Mode was turned down on a question whose "no" could not be read, so it is left off from then on. */
-  #codeModeOff = false;
+  /**
+   * Code Mode was turned down on a question whose "no" could not be read, so it is left off while the owner's
+   * setup stays the choice it was then (this holds the choice); a new choice in the setup wins.
+   */
+  #codeModeOffFor: CodeModeChoice | null = null;
   /** The folder-trust question while the owner is being asked; words wait until it is answered. */
   #trustAsk: Promise<void> | null = null;
   /** The folder-trust question is asked at most once for each start of Claude Code. */
@@ -318,6 +321,13 @@ class ClaudeCodeSession implements HarnessSession {
     await this.#waitReady();
     if (this.#trustAsk) await this.#trustAsk;
     if (this.#codeModeAsk) await this.#codeModeAsk;
+    // The owner changed how Claude Code starts while it was still starting: this message goes to the new choice.
+    if (this.#setupNow() !== this.#setupStarted) {
+      this.#restart();
+      await this.#waitReady();
+      if (this.#trustAsk) await this.#trustAsk;
+      if (this.#codeModeAsk) await this.#codeModeAsk;
+    }
     this.#turnId = turnId;
     const accepted = deferred();
     this.#accepted = accepted;
@@ -347,8 +357,11 @@ class ClaudeCodeSession implements HarnessSession {
 
   /** Code Mode for this start: the owner's setup, else on with its question asked when the wrapper turns it on. */
   #codeModeNow(): CodeModeChoice {
-    if (this.#codeModeOff) return 'off';
-    return this.#options.setup?.codeMode() ?? (this.#options.codeMode ? 'ask' : 'off');
+    const chosen = this.#options.setup?.codeMode() ?? (this.#options.codeMode ? 'ask' : 'off');
+    if (this.#codeModeOffFor === null) return chosen;
+    if (this.#codeModeOffFor === chosen) return 'off';
+    this.#codeModeOffFor = null;
+    return chosen;
   }
 
   /** The setup that changes how Claude Code starts, as one string to compare. */
@@ -626,7 +639,7 @@ class ClaudeCodeSession implements HarnessSession {
     else if (optIn.no) this.#pty?.write(optIn.no);
     else {
       // No "no" to pick: start again with Code Mode off, which asks nothing.
-      this.#codeModeOff = true;
+      this.#codeModeOffFor = this.#options.setup?.codeMode() ?? (this.#options.codeMode ? 'ask' : 'off');
       this.#respawn();
     }
   }

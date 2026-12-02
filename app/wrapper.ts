@@ -407,8 +407,10 @@ export class SetupClient {
   }
 
   /** Opens System Settings where the owner switches Jarvis on; Jarvis never grants it itself. */
-  async guideAccessibility(): Promise<void> {
-    await fetch(this.#url('mac/guide'), { method: 'POST', headers: clientHeaders(this.#connection) });
+  /** False when System Settings did not open. */
+  async guideAccessibility(): Promise<boolean> {
+    const response = await fetch(this.#url('mac/guide'), { method: 'POST', headers: clientHeaders(this.#connection) });
+    return response.ok;
   }
 
   async shareList(): Promise<{ clients: ShareClient[]; servers: { name: string; command: string }[] }> {
@@ -417,9 +419,10 @@ export class SetupClient {
     return (await response.json()) as { clients: ShareClient[]; servers: { name: string; command: string }[] };
   }
 
-  async share(server: string, clients: string[]): Promise<Record<string, ShareResult>> {
+  /** Each tool's answer; null when the wrapper did not answer, so what happened is not known. */
+  async share(server: string, clients: string[]): Promise<Record<string, ShareResult> | null> {
     const answer = await this.#send<{ results: Record<string, ShareResult> }>('POST', 'share', { server, clients });
-    return 'results' in answer ? answer.results : {};
+    return 'results' in answer ? answer.results : null;
   }
 
   async #send<T>(method: string, path: string, body?: unknown): Promise<T | { error: string } | { status: number }> {

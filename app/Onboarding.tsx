@@ -324,6 +324,7 @@ function VoiceStep({ t }: { t: Messages }) {
 
 function MacStep({ connection, t }: { connection: Connection; t: Messages }) {
   const [state, setState] = useState<'granted' | 'missing' | 'unknown' | null>(null);
+  const [guideFailed, setGuideFailed] = useState(false);
   const client = new SetupClient(connection);
   const look = useCallback(async () => {
     setState(null);
@@ -353,23 +354,50 @@ function MacStep({ connection, t }: { connection: Connection; t: Messages }) {
         </Button>
       </div>
       {state !== 'granted' ? (
-        <Button type="button" onClick={() => void client.guideAccessibility()}>
+        <Button
+          type="button"
+          onClick={async () => {
+            setGuideFailed(false);
+            setGuideFailed(!(await client.guideAccessibility().catch(() => false)));
+          }}
+        >
           {t.macOpenSettings}
         </Button>
+      ) : null}
+      {guideFailed ? (
+        <p className="settings-note settings-note-failed" role="status">
+          {t.macGuideFailed}
+        </p>
       ) : null}
     </>
   );
 }
 
 function OthersStep({ connection, t }: { connection: Connection; t: Messages }) {
+  return (
+    <>
+      <h1>{t.onboardingOthersTitle}</h1>
+      <p>{t.onboardingOthersBody}</p>
+      <ShareServers connection={connection} t={t} />
+    </>
+  );
+}
+
+/**
+ * Adds a server the owner added to Jarvis to the other AI tools they tick, on their click only (the first-run
+ * steps and the settings window's Agent section). Nothing is ticked at first, and an entry already there is kept.
+ */
+export function ShareServers({ connection, t }: { connection: Connection; t: Messages }) {
   const [list, setList] = useState<{ clients: ShareClient[]; servers: { name: string; command: string }[] } | null>(
     null,
   );
   const [server, setServer] = useState('');
   // Off until the owner ticks a tool: nothing is added to another tool by default.
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [results, setResults] = useState<Record<string, ShareResult> | null>(null);
+  // Each answer belongs to the server it was for, so another server never shows it.
+  const [results, setResults] = useState<{ server: string; answers: Record<string, ShareResult> | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const shown = results?.server === server ? results.answers : null;
   const id = useId();
 
   useEffect(() => {
@@ -386,8 +414,6 @@ function OthersStep({ connection, t }: { connection: Connection; t: Messages }) 
 
   return (
     <>
-      <h1>{t.onboardingOthersTitle}</h1>
-      <p>{t.onboardingOthersBody}</p>
       {list === null ? (
         <p className="settings-empty">{t.agentChecking}</p>
       ) : list.servers.length === 0 ? (
@@ -423,7 +449,7 @@ function OthersStep({ connection, t }: { connection: Connection; t: Messages }) 
                   <span>
                     <strong>{client.name}</strong>
                     <span className="settings-sub settings-where">
-                      {results?.[client.id] ? t.othersResult(results[client.id] as ShareResult) : client.where}
+                      {shown?.[client.id] ? t.othersResult(shown[client.id] as ShareResult) : client.where}
                     </span>
                   </span>
                 </label>
@@ -435,8 +461,10 @@ function OthersStep({ connection, t }: { connection: Connection; t: Messages }) 
             disabled={busy || picked.size === 0 || !server}
             onClick={async () => {
               setBusy(true);
+              const asked = server;
               try {
-                setResults(await new SetupClient(connection).share(server, [...picked]).catch(() => ({})));
+                const answers = await new SetupClient(connection).share(asked, [...picked]).catch(() => null);
+                setResults({ server: asked, answers });
               } finally {
                 setBusy(false);
               }
@@ -444,6 +472,11 @@ function OthersStep({ connection, t }: { connection: Connection; t: Messages }) 
           >
             {t.othersAdd(picked.size)}
           </Button>
+          {results?.server === server && results.answers === null ? (
+            <p className="settings-note settings-note-failed" role="status">
+              {t.othersFailed}
+            </p>
+          ) : null}
         </>
       )}
     </>

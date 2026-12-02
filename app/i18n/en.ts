@@ -229,6 +229,7 @@ export const en = {
   agentApiKeySave: 'Save',
   agentApiKeySaved: 'Saved in the Keychain. Jarvis uses it from your next message.',
   agentApiKeyNotKept: 'The key was not saved. Paste the whole key, starting with sk-ant-.',
+  agentApiKeyNotPicked: 'The key was saved, but Jarvis could not switch to it. Pick the API key again.',
   agentApiKeyKept: 'API key saved',
   agentApiKeyMissing: 'No API key saved',
   agentApiKeyRemove: 'Remove the key',
@@ -255,12 +256,14 @@ export const en = {
   macMissing: 'Accessibility is off',
   macUnknown: 'Could not check',
   macOpenSettings: 'Open System Settings',
+  macGuideFailed: 'System Settings did not open. Open Privacy & Security, then Accessibility, yourself.',
   onboardingOthersTitle: 'Connect your other AIs',
   onboardingOthersBody:
     'Add an MCP server Jarvis has to the other AI tools on this Mac, so they use it too. Nothing is added until you tick a tool.',
   othersNoServers:
     'Jarvis has no server to share yet. Add one under MCP, plugins and skills in Settings, then share it from here.',
   othersNoTools: 'No other AI tools were found on this Mac.',
+  othersFailed: 'Jarvis did not answer, so it is not known which tools got the server. Look again to see.',
   othersServer: 'Server',
   othersResult: (result: 'added' | 'already' | 'not-found' | 'failed') =>
     ({

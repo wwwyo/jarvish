@@ -32,7 +32,7 @@ const always = new Always({ dataDir: config.dataDir, servers: () => store.extens
 // What the owner chose in the first-run steps and the settings window: how Claude Code signs in, Code Mode, the
 // work folder. The API key, when they keep one, is only in the macOS Keychain.
 const keychain = new Keychain();
-const setup = new Setup(store, { codeModeDefault: config.claudeCodeMode, keyKept: () => keychain.stored() });
+const setup = new Setup(store, { codeModeDefault: config.claudeCodeMode, keyKept: () => keychain.presence() });
 const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({
@@ -180,9 +180,7 @@ const app = createApp({
         const entry = (checked.data as Record<string, { state?: unknown }> | null)?.accessibility;
         return entry?.state === 'granted' ? 'granted' : entry?.state ? 'missing' : 'unknown';
       },
-      guide: async () => {
-        await control.desktop(['permissions', '--guide']);
-      },
+      guide: async () => (await control.desktop(['permissions', '--guide'])).ok,
     },
   },
 });

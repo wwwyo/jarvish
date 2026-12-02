@@ -28,9 +28,14 @@ export class Setup implements ClaudeSetup {
   /** Code Mode when the owner never chose: `ask` when the wrapper turns it on, else `off`. */
   readonly #codeModeDefault: CodeModeChoice;
   /** Whether an API key is still kept (the Keychain); the owner can remove it outside Jarvis. */
-  readonly #keyKept?: () => Promise<boolean>;
+  readonly #keyKept?: () => Promise<'kept' | 'absent' | 'unknown'>;
+  /** Counts auth changes, so a lookup that started before one never undoes it. */
+  #authChanges = 0;
 
-  constructor(store: SettingStore, options: { codeModeDefault: boolean; keyKept?: () => Promise<boolean> }) {
+  constructor(
+    store: SettingStore,
+    options: { codeModeDefault: boolean; keyKept?: () => Promise<'kept' | 'absent' | 'unknown'> },
+  ) {
     this.#store = store;
     this.#codeModeDefault = options.codeModeDefault ? 'ask' : 'off';
     this.#keyKept = options.keyKept;
@@ -42,7 +47,10 @@ export class Setup implements ClaudeSetup {
    */
   async check(): Promise<void> {
     if (this.auth() !== 'api-key' || !this.#keyKept) return;
-    if (!(await this.#keyKept().catch(() => true))) this.setAuth('subscription');
+    const before = this.#authChanges;
+    const presence = await this.#keyKept().catch(() => 'unknown' as const);
+    // Only a key surely gone, and only when the owner picked nothing meanwhile; a failed lookup keeps the choice.
+    if (presence === 'absent' && before === this.#authChanges) this.setAuth('subscription');
   }
 
   auth(): ClaudeAuth {
@@ -50,6 +58,7 @@ export class Setup implements ClaudeSetup {
   }
 
   setAuth(auth: ClaudeAuth): void {
+    this.#authChanges += 1;
     this.#store.setSetting(AUTH, auth);
   }
 
@@ -82,8 +91,8 @@ export class Setup implements ClaudeSetup {
 /** The Mac's accessibility permission, read and guided to with agent-desktop (never granted by Jarvis). */
 export interface MacAccess {
   accessibility(): Promise<'granted' | 'missing' | 'unknown'>;
-  /** Opens System Settings where the owner switches it on. */
-  guide(): Promise<void>;
+  /** Opens System Settings where the owner switches it on; false when that failed. */
+  guide(): Promise<boolean>;
 }
 
 export interface SetupRouteOptions {
@@ -158,15 +167,15 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
   // Letting the key go also goes back to the owner's own login, which needs no key.
   app.delete('/api-key', async (c) => {
     const removed = await keychain.remove();
+    if (!removed) return c.json({ error: 'not-removed' }, 500);
     if (setup.auth() === 'api-key') setup.setAuth('subscription');
-    return removed ? c.json(await answer()) : c.json({ error: 'not-removed' }, 500);
+    return c.json(await answer());
   });
 
   app.get('/mac', async (c) => c.json({ accessibility: (await options.mac?.accessibility()) ?? 'unknown' }));
   app.post('/mac/guide', async (c) => {
     if (!options.mac) return c.text('not here', 404);
-    await options.mac.guide();
-    return c.body(null, 204);
+    return (await options.mac.guide()) ? c.body(null, 204) : c.json({ error: 'guide-failed' }, 502);
   });
 
   app.get('/share', (c) =>
