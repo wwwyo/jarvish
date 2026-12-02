@@ -55,6 +55,15 @@ export function App() {
     };
   }, [client]);
 
+  // Whether a pick has answered yet (the wrapper's `pending`) moves with the model that answers: the harness
+  // restarts with the pick at the next message, and says which model answers at the first answer after that,
+  // later than the pick itself. Read the list again then, so the menu stops saying 次の発言から without a reload.
+  const answering = state.model?.id ?? null;
+  useEffect(() => {
+    if (!client || answering === null) return;
+    client.models().then(setModels, (error: unknown) => console.warn('[jarvis] models:', error));
+  }, [client, answering]);
+
   const exchange = lastExchange(state);
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
