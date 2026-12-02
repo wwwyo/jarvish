@@ -23,6 +23,8 @@ jarvish/
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
+├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
+├── speaking/            Rust library: text to speech from say, AivisSpeech or VOICEVOX on the Mac (no dependency on the rest)
 ├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
@@ -34,7 +36,7 @@ Tools are managed with mise.
 ```bash
 mise install
 pnpm install
-pnpm wrapper                     # Jarvis on 127.0.0.1:8790 (pnpm wrapper:login once first)
+pnpm wrapper                     # Jarvis on 127.0.0.1:8790 (uses the owner's own Claude Code login)
 pnpm desktop                     # the desktop app in development
 pnpm check                       # Biome lint + format check; pnpm format writes fixes
 pnpm typecheck
@@ -44,6 +46,7 @@ pnpm build
 
 - `wrapper/` runs on plain Node with type stripping (`pnpm wrapper`, no build) and has its own `tsconfig.wrapper.json` (erasable syntax only). Its tests fake the terminal; they never start a real `claude`. `@lydell/node-pty` ships prebuilt binaries, so it needs no install script.
 - `app/` builds with `pnpm app:build` (the visual runtime first, then the page into `dist/app`) and has its own `tsconfig.app.json`. `src-tauri/` needs Rust (`cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` in `src-tauri/`); its crates are exact-pinned with the same 7-day cooldown. On Linux it also needs WebKitGTK (see the `desktop` job in `.github/workflows/ci.yml`).
+- `hearing/` and `speaking/` are standalone Rust crates: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in each (`hearing/` also with `--features onnx,whisper,coreml` for clippy and, after `scripts/fetch-test-assets.sh`, `cargo test --features onnx`). Same exact pins and 7-day cooldown.
 - `voice/` is a separate Python project: `cd voice && uv sync && uv run pytest && uv run ruff check .` (uv from `voice/mise.toml`). It only reaches Jarvis through the wrapper's conversation API, like the app; running it needs a Mac (see README, "Voice"). Its dependencies are exact-pinned with the same 7-day cooldown (`exclude-newer` in `voice/pyproject.toml`).
 - Dependencies are exact-pinned with a 7-day cooldown (`saveExact`, `minimumReleaseAge` in `pnpm-workspace.yaml`; pnpm 11 ignores them in `.npmrc`).
 - Only esbuild (`allowBuilds`) may run install scripts.
@@ -56,7 +59,7 @@ pnpm build
 - **Anything published, deployed or put on DNS is changed by the owner.** Agents write the steps.
 - **No memory implementation in this repo.** Memory will be plugged in from outside.
 - **No outside MCP servers yet.** Connecting one is the owner's decision. This holds for the wrapper's Claude Code too: it gets only the wrapper's own MCP server.
-- **Keep Jarvis's Claude Code apart from the owner's.** Its own `CLAUDE_CONFIG_DIR`, `--setting-sources user`, `--strict-mcp-config`, and no API-key variables in its environment. It runs on the owner's subscription, for the owner only.
+- **Keep Jarvis's Claude Code apart from the owner's setup.** It shares only the owner's login (their own `CLAUDE_CONFIG_DIR`): `--setting-sources project` (Jarvis's work folder), `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`, `--strict-mcp-config`, `ENABLE_CLAUDEAI_MCP_SERVERS=false`, skills in the work folder, and no API-key variables in its environment. It runs on the owner's subscription, for the owner only.
 - **Every step on the Mac passes the policy.** Desktop and browser tools go through `Control.gate` in `wrapper/control/tools.ts` (allow, ask on the card, or deny); a page's or tool's own hints never skip it. No screenshots, no traces or logs from the CLIs, and their versions stay pinned.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
 - **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no fetch, connections, frames or forms, and never reaches the page, the token or the wrapper. Its only line out is `postMessage` to the page, whose messages the page checks for shape and passes on as data (UI SDK agent calls and changes).
@@ -67,6 +70,7 @@ pnpm build
 - Wrapper: Node 26 (`node:sqlite`, type stripping), Hono with `@hono/node-server`, `@lydell/node-pty`, Claude Code hooks, Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
 - Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Vite 8, htm in visuals
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas in zod; the UI pieces' shape in valibot
+- Voice in Rust: ONNX Runtime through `ort` (loaded at run time), whisper.cpp through `whisper-rs`, realfft
 - Voice: Python 3.13, [Pipecat](https://github.com/pipecat-ai/pipecat) (SmallWebRTC, Silero VAD, Smart Turn v3, MLX Whisper), macOS `say`, Ruff and pytest
 - Biome (lint and format), Vitest (unit)
 

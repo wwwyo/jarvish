@@ -42,6 +42,15 @@ export const CODE_MODE_QUESTION: AskRequest = {
   options: PERMISSION_OPTIONS,
 };
 
+/** Claude Code's question the first time it starts in Jarvis's work folder: may it read and run files there. */
+export function trustQuestion(folder: string): AskRequest {
+  return {
+    kind: 'permission',
+    question: `Jarvis の作業フォルダ ${folder} を Claude Code が使えるようにします（初回だけの確認です）。いいですか？`,
+    options: PERMISSION_OPTIONS,
+  };
+}
+
 /** What the person is told when auto mode's classifier stopped a step. */
 export function blockedMessage(toolName: string, toolInput: unknown): string {
   const step = permissionQuestion(toolName, toolInput).replace(/。いいですか？$/, '');
