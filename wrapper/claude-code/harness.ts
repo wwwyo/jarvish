@@ -637,6 +637,9 @@ function claudeSettings(options: ClaudeCodeOptions, added: readonly McpServerEnt
     // The wrapper's own tools only draw UI, so they never need a question; nor do the added servers' tools the
     // owner chose to let run without one. Every other tool of an added server asks.
     permissions: { allow: [`mcp__${JARVIS_MCP}`, ...added.flatMap(allowRules)] },
+    // A settings file's env wins over the process's, and the owner's own settings may turn Agent Teams on, which
+    // Code Mode does not work with. Jarvis's Claude Code never uses it.
+    env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' },
   };
 }
 
