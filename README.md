@@ -18,7 +18,7 @@ What it does today:
 
 Not yet: memory, connections to outside MCP servers.
 
-> Jarvis answers in the language you pick in the settings window (English until you pick another; English and Japanese for now), whatever language you write or speak in. The app's words follow the same pick, and so do the words the wrapper itself writes: the questions on the cards, notices, the steps shown while Jarvis works, and what a change in the settings window came to. Jarvis's built-in instructions, and its tools' descriptions and results, stay in Japanese, the owner's language.
+> Jarvis answers in the language you pick in the settings window (English until you pick another; English and Japanese for now), whatever language you write or speak in. The app's words follow the same pick, and so do the words the wrapper itself writes: the questions on the cards, notices, the steps shown while Jarvis works, and what a change in the settings window came to. Jarvis's built-in instructions and everything else the model reads are in English.
 
 ```bash
 mise install

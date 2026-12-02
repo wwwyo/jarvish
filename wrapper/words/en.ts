@@ -176,13 +176,16 @@ export const en = {
     noServer: (name: string) => `There is no MCP server "${name}".`,
     serverChanged: (name: string) =>
       `The MCP server "${name}" changed while waiting for your answer, so nothing was saved.`,
-    alreadyAllowed: (name: string, what: string) => `${capital(what)} of "${name}" already run without asking.`,
+    alreadyAllowed: (name: string, what: string) =>
+      `${capital(what)} of "${name}" already ${verb(what, 'run')} without asking.`,
     allowedMax: (max: number) => `Up to ${max} tools of one server can run without asking.`,
-    allowedNow: (name: string, what: string) => `${capital(what)} of "${name}" now run without asking.`,
-    alreadyAsks: (name: string, what: string) => `${capital(what)} of "${name}" already ask each time.`,
+    allowedNow: (name: string, what: string) =>
+      `${capital(what)} of "${name}" now ${verb(what, 'run')} without asking.`,
+    alreadyAsks: (name: string, what: string) =>
+      `${capital(what)} of "${name}" already ${verb(what, 'ask')} each time.`,
     allToolsSet: (name: string, all: string) =>
       `"${name}" lets all its tools run without asking. To undo that, pass ${all} as tool, or leave tool out.`,
-    asksNow: (name: string, what: string) => `${capital(what)} of "${name}" ask each time again.`,
+    asksNow: (name: string, what: string) => `${capital(what)} of "${name}" ${verb(what, 'ask')} each time again.`,
     pluginPath: 'Give the plugin folder as an absolute path.',
     noPluginThere: (path: string) => `No plugin (.claude-plugin/plugin.json) found in ${path}.`,
     pluginAlready: (path: string) => `${path} is already added.`,
@@ -217,6 +220,11 @@ export const en = {
     badList: (max: number) => `List files, or an MCP server's name and a resource URI, up to ${max}.`,
   },
 };
+
+/** The verb for what a change is about: one tool takes "runs", all of them "run". */
+function verb(what: string, plural: string): string {
+  return what.startsWith('the tool ') ? `${plural}s` : plural;
+}
 
 function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

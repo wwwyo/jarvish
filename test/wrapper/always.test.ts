@@ -46,7 +46,7 @@ describe('what Jarvis always loads', () => {
     expect(readFileSync(join(s.dir, 'SOUL.md'), 'utf8')).toContain('# SOUL');
     writeFileSync(join(s.dir, 'SOUL.md'), '落ち着いて、率直に話す。\n');
     const again = new Always({ dataDir: s.dir, servers: () => [] });
-    expect(again.soul()).toBe('持ち主が書いた Jarvis の人となり（SOUL.md）:\n落ち着いて、率直に話す。');
+    expect(again.soul()).toBe('Your SOUL.md, who you are and how you act:\n落ち着いて、率直に話す。');
     expect(always.fingerprint()).toContain('落ち着いて');
   });
 

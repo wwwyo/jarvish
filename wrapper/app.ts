@@ -279,7 +279,7 @@ export function createApp(options: AppOptions): Hono {
     if (!parsed.success) return c.text('bad answer', 400);
     const answer =
       'error' in parsed.output
-        ? { ok: false as const, message: `図の中で失敗しました: ${parsed.output.error}` }
+        ? { ok: false as const, message: `It failed inside the visual: ${parsed.output.error}` }
         : { ok: true as const, result: parsed.output.result };
     const taken = visuals.answer(c.req.param('id'), c.req.param('callId'), answer);
     return taken ? c.body(null, 204) : c.text('no such call', 404);

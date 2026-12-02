@@ -167,12 +167,22 @@ describe('Pi as a harness', () => {
     ]);
     await send(s, 'hi', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
-    expect(prompt).toBe(
-      'あなたは Jarvis。\n\n' +
-        languageInstruction('ja') +
-        '\n\n人となり: 率直に話す\n\n<always source="USER.md（seahorse）">猫はモチ</always>' +
-        '\n\n持ち主が足した MCP サーバーの使い方（各サーバーが自分で書いたもの）:\n### notes\nメモは add で足す。',
+    expect(
+      prompt.startsWith(
+        'あなたは Jarvis。\n\n' +
+          languageInstruction('ja') +
+          '\n\n人となり: 率直に話す\n\n<always source="USER.md（seahorse）">猫はモチ</always>',
+      ),
+    ).toBe(true);
+    // The jarvis server's own instructions come next, then what the added servers say about themselves.
+    expect(prompt).toContain(
+      "\n\nHow to use Jarvis's own tools (named mcp__jarvis__<tool> here):\nJarvis's own tools:",
     );
+    expect(
+      prompt.endsWith(
+        '\n\nHow to use the MCP servers the user added (as each server describes itself):\n### notes\nメモは add で足す。',
+      ),
+    ).toBe(true);
     expect(eventsOf(s.store, 'c1')).toContainEqual(
       expect.objectContaining({ type: 'notice', kind: 'warning', message: expect.stringContaining('notes.md') }),
     );
@@ -206,8 +216,8 @@ describe('Pi as a harness', () => {
     s.store.setLanguage('ja');
     await send(s, 'もう一度', 'k2');
     await waitFor(() => turnEnds(s).length === 2);
-    expect(prompts[0]).toContain('持ち主が設定で選んだ言語は英語（English）です');
-    expect(prompts[1]).toContain('持ち主が設定で選んだ言語は日本語です');
+    expect(prompts[0]).toContain('The language the user picked in the settings is English.');
+    expect(prompts[1]).toContain('The language the user picked in the settings is Japanese');
     expect(prompts[1]).not.toContain('English');
   });
 

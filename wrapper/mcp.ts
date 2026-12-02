@@ -13,6 +13,7 @@ import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
+import { serverInstructions } from './server-instructions.ts';
 import { registerVisualTools } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
@@ -56,14 +57,14 @@ function buildServer(
   { conversations, visuals, vocabulary, extensions, skillsFolder, control }: McpDeps,
   conversationId: string,
 ): McpServer {
-  const server = new McpServer({ name: 'jarvis', version: '0.2.0' });
+  const server = new McpServer({ name: 'jarvis', version: '0.2.0' }, { instructions: serverInstructions(control) });
 
   server.registerTool(
     SHOW_UI_TOOL,
     {
-      title: '返事に UI の部品を添える',
+      title: 'Add UI pieces to the reply',
       description:
-        '返事に UI の部品を添える。choices は押すとその文字が持ち主の返事として届くボタン、meter は範囲のある量、list は項目の列。画面が部品を描くので、出した部品の中身を文章で繰り返さない。声だけで話しているときは画面に出るだけなので、大事なことは文章でも言う。',
+        "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. The screen draws the pieces, so don't repeat their contents in your text. When the user is talking by voice only, the pieces only appear on screen, so say what matters in words too.",
       inputSchema: showUiShape,
     },
     async (input) => {
@@ -88,9 +89,9 @@ function buildServer(
   server.registerTool(
     SETTINGS_TOOL,
     {
-      title: '設定の窓を開く',
+      title: "Open Jarvis's settings window",
       description:
-        '持ち主の Mac に Jarvis の設定の窓を開く。持ち主が Jarvis に足した MCP サーバー・プラグイン・スキルの一覧と、道具ごとの確認の有無が出て、持ち主はそこで足す・外す・確認なしにする・毎回確認に戻すができる。「MCP を見せて」「設定を開いて」と言われたらこれ（Claude Code の /mcp や claude.ai のコネクタではない）。',
+        "Opens Jarvis's settings window on the user's Mac. It lists the MCP servers, plugins and skills the user added to Jarvis and which tools ask each time, and there the user can add, remove, let tools run without asking or make them ask again. Use it when the user asks to see their MCP or to open the settings (not Claude Code's /mcp or claude.ai's connectors).",
       inputSchema: {},
     },
     async () => {
@@ -101,8 +102,8 @@ function buildServer(
             type: 'text' as const,
             text:
               listening > 0
-                ? '設定の窓を開きました。'
-                : '画面がつながっていないので開けませんでした。文字で見せるなら extensions_list を使ってください。',
+                ? 'Opened the settings window.'
+                : 'Could not open it: no screen is connected. To show them as text, use extensions_list.',
           },
         ],
       };

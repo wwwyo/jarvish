@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
+import { serverInstructions } from '../../wrapper/server-instructions.ts';
 import { MAX_WORDS } from '../../wrapper/vocabulary.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -78,6 +79,18 @@ describe('the jarvis MCP server', () => {
     ]);
     const showUi = tools.find((tool) => tool.name === 'show_ui');
     expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');
+  });
+
+  it('tells the model what each group of its tools is for, and leaves out the Mac when it has no Mac tools', async () => {
+    const { client } = await started();
+    const instructions = client.getInstructions() ?? '';
+    for (const group of ['show_ui', 'show_visual', 'visual_read', 'vocabulary_set', 'extensions_list']) {
+      expect(instructions).toContain(group);
+    }
+    expect(instructions).not.toContain('desktop_');
+    expect(instructions).not.toContain('browser_open');
+    expect(serverInstructions({ browserMode: 'own' })).toContain("in the user's Chrome");
+    expect(serverInstructions({ browserMode: 'separate' })).toContain('desktop_open');
   });
 
   it('turns show_ui into a ui event of the turn in progress', async () => {
@@ -243,7 +256,7 @@ describe('the jarvis MCP server', () => {
     const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
     const nobody = await client.callTool({ name: 'visual_read', arguments: { id } });
     expect(nobody.isError).toBe(true);
-    expect(textOf(nobody)).toContain('パネルが開いていない');
+    expect(textOf(nobody)).toContain('panel is not open');
 
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
       if (event.type !== 'visual-call') return;
@@ -340,9 +353,9 @@ describe('the jarvis MCP server', () => {
 
   it('keeps the words speech recognition should hear right, and hands them to the voice', async () => {
     const { s, client } = await started();
-    expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe('単語帳は空です。');
+    expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe('The vocabulary is empty.');
     expect(textOf(await client.callTool({ name: 'vocabulary_set', arguments: { word: '風土記' } }))).toBe(
-      '「風土記」を足しました。',
+      'Added "風土記".',
     );
     await client.callTool({ name: 'vocabulary_set', arguments: { word: 'Jarvis' } });
     expect(
@@ -352,9 +365,9 @@ describe('the jarvis MCP server', () => {
           arguments: { word: ' 風土記 ', readings: ['ふどき', 'フドキ', '不動機', '不動機', '風土記'] },
         }),
       ),
-    ).toBe('「風土記」を直しました。');
+    ).toBe('Fixed "風土記".');
     expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe(
-      '風土記［ふどき、フドキ、不動機］\nJarvis',
+      '風土記 [ふどき, フドキ, 不動機]\nJarvis',
     );
 
     const bad = await client.callTool({ name: 'vocabulary_set', arguments: { word: '二行\nの言葉' } });
@@ -362,7 +375,7 @@ describe('the jarvis MCP server', () => {
     const missing = await client.callTool({ name: 'vocabulary_remove', arguments: { word: 'ない' } });
     expect(missing.isError).toBe(true);
     expect(textOf(await client.callTool({ name: 'vocabulary_remove', arguments: { word: 'Jarvis' } }))).toBe(
-      '「Jarvis」を消しました。',
+      'Removed "Jarvis".',
     );
 
     const response = await s.app.request('/vocabulary', { headers: clientHeaders() });

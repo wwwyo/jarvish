@@ -46,7 +46,7 @@ export function jevReader(options: JevOptions): AnswerReader {
             answer: {
               type: 'choice',
               instructions:
-                'The owner was asked `question` and answered with `heard` (Japanese speech-to-text, which may have errors). Which option did they pick?',
+                'The user was asked `question` and answered with `heard` (Japanese speech-to-text, which may have errors). Which option did they pick?',
               criteria,
             },
           },

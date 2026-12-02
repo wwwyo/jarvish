@@ -254,9 +254,9 @@ describe('Claude Code in a hidden terminal', () => {
       };
     const first = await told();
     expect(first.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit');
-    expect(first.hookSpecificOutput.additionalContext).toContain('英語（English）');
+    expect(first.hookSpecificOutput.additionalContext).toContain('is English.');
     s.store.setLanguage('ja');
-    expect((await told()).hookSpecificOutput.additionalContext).toContain('選んだ言語は日本語です');
+    expect((await told()).hookSpecificOutput.additionalContext).toContain('is Japanese');
   });
 
   it('asks the owner before a risky step and answers the hook with their allow', async () => {
