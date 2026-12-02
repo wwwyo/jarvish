@@ -72,6 +72,9 @@ pub(crate) fn session(model: &Path, provider: Provider, threads: usize) -> Resul
         .map_err(ort::Error::from)?
         .with_intra_threads(threads)
         .map_err(ort::Error::from)?;
+    if int8_kernels_saturate() {
+        builder = builder.with_quant_qdq(false).map_err(ort::Error::from)?;
+    }
     match provider {
         Provider::Cpu => {}
         #[cfg(feature = "coreml")]
@@ -84,6 +87,24 @@ pub(crate) fn session(model: &Path, provider: Provider, threads: usize) -> Resul
     builder
         .commit_from_file(model)
         .map_err(|e| Error(format!("cannot load the model {}: {e}", model.display())))
+}
+
+/// Whether ONNX Runtime's fused int8 kernels would round this CPU's answers
+/// off. On x86 without VNNI they multiply with `VPMADDUBSW`, whose 16-bit sums
+/// saturate for int8 weights that use the whole range, as Smart Turn's do: there
+/// the model gives the same answer for very different audio. The models are
+/// then run with their int8 layers unfused (dequantized to float), which agrees
+/// with VNNI and Apple silicon to within the model's own rounding.
+fn int8_kernels_saturate() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        !(std::arch::is_x86_feature_detected!("avx512vnni")
+            || std::arch::is_x86_feature_detected!("avxvnni"))
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        false
+    }
 }
 
 /// Silero VAD (v5, 16 kHz): 512 samples at a time, with the last 64 samples of
