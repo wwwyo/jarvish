@@ -32,6 +32,11 @@ export function openLink(url: string): Promise<void> {
   return invoke('open_link', { url });
 }
 
+/** Brings the window where UI pieces and visuals show to the front (src-tauri/src/main.rs). */
+export function showCanvas(): Promise<void> {
+  return invoke('show_canvas');
+}
+
 export type SendResult =
   | { turnId: string; seq: number }
   | { answered: string; choice: string }

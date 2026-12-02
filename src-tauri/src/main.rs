@@ -1,5 +1,5 @@
-// Jarvis's panel on the owner's Mac: a small window that stays on top and shows the conversation, the
-// questions Jarvis asks and the visuals it draws. It talks to the wrapper (wrapper/main.ts) on 127.0.0.1,
+// Jarvis's panel on the owner's Mac: a small window that stays on top and shows the assistant, the last
+// exchange and the questions Jarvis asks, and a second window (canvas) for the UI pieces and visuals it draws. It talks to the wrapper (wrapper/main.ts) on 127.0.0.1,
 // and starts the wrapper itself when nothing is listening there yet.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -13,7 +13,10 @@ use std::{env, io};
 
 use serde::Serialize;
 use tauri::http::Response;
-use tauri::{Manager, RunEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+
+/// The window for UI pieces and visuals (app/canvas.html). Made hidden at start; closing it only hides it.
+const CANVAS: &str = "canvas";
 
 const DEFAULT_PORT: u16 = 8790;
 /// Links the panel may open in the browser: Claude's sign-in pages.
@@ -91,6 +94,17 @@ fn open_link(url: String) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
+}
+
+/// Brings the window for UI pieces and visuals to the front.
+#[tauri::command]
+fn show_canvas(app: AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window(CANVAS)
+        .ok_or("the window for visuals is missing")?;
+    window.unminimize().map_err(|error| error.to_string())?;
+    window.show().map_err(|error| error.to_string())?;
+    window.set_focus().map_err(|error| error.to_string())
 }
 
 fn link_allowed(url: &str) -> bool {
@@ -177,7 +191,18 @@ fn main() {
                 .expect("a fixed response")
         })
         .manage(Wrapper(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![connection, open_link])
+        .invoke_handler(tauri::generate_handler![connection, open_link, show_canvas])
+        .on_window_event(|window, event| {
+            // A visual in the canvas keeps answering Jarvis's calls while it is drawn, so the window is
+            // hidden, not closed.
+            if window.label() != CANVAS {
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .setup(|app| {
             if !listening(port()) {
                 match start_wrapper() {

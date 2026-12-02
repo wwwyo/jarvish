@@ -7,12 +7,12 @@
 
 [![CI](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-jarvish runs Jarvis, a personal AI for one owner, on the owner's Mac. You write or talk to it, and it answers in text, small UI pieces and visuals, in a window that stays on top.
+jarvish runs Jarvis, a personal AI for one owner, on the owner's Mac. You write or talk to it, and it answers in text, small UI pieces and visuals: a small panel that stays on top, shaped like a voice assistant, and a second window for the UI pieces and visuals.
 
 What it does today:
 
 - **Answers with UI 💬**: Jarvis replies with text plus UI pieces (choice buttons, a meter, a list) and, when you ask to be shown something, a visual it draws itself. Pressing a button sends its label back as your reply.
-- **Shows what it is doing 👀**: the panel's bottom-left corner says what Jarvis is doing right now (「「東京 天気」を検索…」, with the seconds so far), which model answers, with a menu to switch it, and how full that model's context is.
+- **Shows what it is doing 👀**: the round assistant at the top of the panel moves and changes colour with what Jarvis is doing (idle, thinking, working a step, answering, waiting on you), and the panel's bottom-left corner says what Jarvis is doing right now (「「東京 天気」を検索…」, with the seconds so far), which model answers, with a menu to switch it, and how full that model's context is.
 - **Asks before it acts 🙋**: when Claude Code wants to run a command, edit a file or asks you to pick something, a card shows at once; answer by click, by typing or by voice.
 - **Talks 🎙️**: a voice prototype on the Mac reads answers aloud and hears yours ([Voice](#voice-prototype)).
 
@@ -129,13 +129,15 @@ JARVIS_HARNESS=pi JARVIS_PI_MODEL=anthropic/claude-sonnet-4-6 pnpm wrapper
 
 ## The desktop app (Tauri)
 
-A small window that stays on top of the Mac's other windows: the conversation, the questions Jarvis asks (answered by a click, or by words in the box or the voice), notices such as a sign-in or a blocked step, and the visuals Jarvis draws. It is a [Tauri 2](https://tauri.app/) app: the page is [app/](app/), the native side [src-tauri/](src-tauri/).
+A small panel that stays on top of the Mac's other windows, shaped like a voice assistant, and a second window for what Jarvis shows. It is a [Tauri 2](https://tauri.app/) app: the page is [app/](app/), the native side [src-tauri/](src-tauri/).
 
 ```bash
 pnpm desktop         # development: Vite on 127.0.0.1:1420 and the window
 pnpm desktop:build   # Jarvis.app in src-tauri/target/release/bundle/macos/
 ```
 
+- **The panel** ([app/App.tsx](app/App.tsx)): at the top, the assistant, a round shape whose colour and movement say what Jarvis is doing ([app/Orb.tsx](app/Orb.tsx)): idle (breathes slowly), thinking (a ring goes round), working a step such as a search (a quicker ring and a point), answering (beats as the words come in), waiting on you (amber). A question Jarvis waits on (answered by a click, or by words in the box or the voice) takes its place, with the assistant made small above it. Under it, the last exchange only, your words and Jarvis's answer, with notices such as a sign-in or a blocked step; earlier turns are not listed. Then the box to type in (the voice talks to the same conversation), and the bottom-left corner.
+- **The window for UI pieces and visuals** ([app/Canvas.tsx](app/Canvas.tsx), `canvas.html`): the UI pieces and visuals Jarvis makes show here, in the order they came, not in the panel; the answer in the panel says how many went there, with a button to bring the window forward. The window is made hidden when the app starts, comes forward by itself when something new is shown, and closing it only hides it, so a visual stays drawn and keeps answering Jarvis's calls.
 - **The wrapper**: when nothing listens on `127.0.0.1:<JARVIS_PORT>`, the app starts `node wrapper/main.ts` in this repository (or `JARVIS_REPO`) with Node from `JARVIS_NODE`, mise or Homebrew, writes its output to `wrapper.log` in the data folder, and stops it on quit. A wrapper you started yourself is used as it is; while developing, start it with `JARVIS_ALLOWED_ORIGINS=http://127.0.0.1:1420`.
 - **The token**: the app's native side reads `client-token` from the data folder and hands it to the page, which keeps it in memory only.
 - **The bottom-left corner**: what Jarvis is doing now (the step's words, or 「考えています…」 with the step before, the steps and seconds so far), the model that answers and how full its context is (tokens taken of the window, as of its last answer). The menu switches the model for this conversation, kept in the wrapper's SQLite file: Claude Code starts again on the same session with `--model` at the next message (Pi builds its agent again on the kept talk), so the corner says 「次の発言から」 until then. Claude's choices are full names, since Code Mode does not take aliases.
@@ -156,7 +158,7 @@ Browser tab (mic, speakers, echo cancelling) ──WebRTC──▶ voice/bot.py
 - **Barge in**: speaking while Jarvis talks stops its voice, and the answer it was still writing is aborted.
 - **Questions by voice**: when Jarvis asks something (allow a step, pick an option), the question is read out and what you say next answers it, the same as a click on the app's card. Barging in does not abort the turn while a question waits.
 - **Quiet mode**: say 「黙って」 (or 「静かに」「ストップ」). Jarvis stops and stays quiet, and what you say meanwhile is not sent. Call it by name (「ジャービス、…」) to bring it back; that sentence is answered. The words are fixed lists in [voice/jarvis_voice/quiet.py](voice/jarvis_voice/quiet.py).
-- **Read along**: the app shows the same conversation, UI pieces and visuals included.
+- **Read along**: the app shows the same conversation: the last exchange in the panel, UI pieces and visuals in their window.
 - **Vocabulary**: names and terms Whisper gets wrong are kept in the wrapper and fixed as the words come in. Ask Jarvis to add one (「風土記を単語帳に足して。ふどき、不動機とも出る」); it uses the `vocabulary_set`, `vocabulary_list` and `vocabulary_remove` tools of its MCP server. Each word has its right spelling and a list of the other ways it comes out, readings, other spellings and mishearings alike (ふどき, フドキ, 不動機). Each word is given to Whisper as its initial prompt; then a transcript gets the word wherever it has one of those (a hiragana reading counts in katakana too), and the voice reads the word by the first of them in kana. When Jarvis notices it was misheard, it asks whether to add the word. The voice reads the list from `GET /vocabulary` (with the client token) every 30 seconds at most, so a new word counts from the next few sentences. The list lives only in the wrapper's SQLite file; nothing else fills or reads it.
 
 Why these parts: MLX Whisper (large-v3-turbo) and [AivisSpeech](https://aivis-project.com/speech/) run on the Mac, are free, and handle Japanese; AivisSpeech sounds far more natural than macOS's `say`, which is kept as the fallback while AivisSpeech is not running. Pipecat's own local voices (Kokoro, Piper) are weak at Japanese and Pipecat has no AivisSpeech service, so [voice/jarvis_voice/aivis_tts.py](voice/jarvis_voice/aivis_tts.py) calls its HTTP API. The browser tab is used instead of local audio because it cancels the echo of Jarvis's own voice, which would otherwise interrupt it.

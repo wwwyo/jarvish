@@ -1,77 +1,42 @@
-// The Jarvis panel: the conversation, the questions Jarvis waits on, what it shows, and in the bottom-left
-// corner what it is doing, which model it thinks with and how full that model's context is.
+// The Jarvis panel, shaped like a voice assistant: the assistant at the top, a round shape that shows what
+// Jarvis is doing (and gives way to a question Jarvis waits on), under it the last exchange only, then the
+// box to type in, and in the bottom-left corner the step it is on, the model it thinks with and how full that
+// model's context is. UI pieces and visuals show in their own window (Canvas.tsx), not here.
 // Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
 // drawn here from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
 import { Textarea } from '@ui-sdk/react/textarea';
-import { type FormEvent, useEffect, useReducer, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
-import { Blocks } from './Blocks.tsx';
-import { type ConversationState, EMPTY, fold, type Item, modelPicked } from './conversation.ts';
+import { type Item, lastExchange, orbState } from './conversation.ts';
 import { NoticeCard } from './NoticeCard.tsx';
+import { Orb } from './Orb.tsx';
 import { StatusBar } from './StatusBar.tsx';
-import { Visual } from './Visual.tsx';
-import { VisualBridge } from './visual-bridge.ts';
-import { connect, type Models, type StoredEvent, WrapperClient } from './wrapper.ts';
-
-// One conversation, shared with the voice. ?c=<id> opens another.
-const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
-
-type Action = { type: 'event'; event: StoredEvent } | { type: 'reset' } | { type: 'model-picked' };
-
-function reducer(state: ConversationState, action: Action): ConversationState {
-  if (action.type === 'reset') return EMPTY;
-  if (action.type === 'model-picked') return modelPicked(state);
-  return fold(state, action.event);
-}
+import { useConversation } from './use-conversation.ts';
+import { type Models, showCanvas } from './wrapper.ts';
 
 export function App() {
-  const [client, setClient] = useState<WrapperClient | null>(null);
-  const [bridge, setBridge] = useState<VisualBridge | null>(null);
-  const [state, dispatch] = useReducer(reducer, EMPTY);
+  const { client, state, modelPicked } = useConversation();
   const [input, setInput] = useState('');
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
   const [retry, setRetry] = useState<string | null>(null);
   const [models, setModels] = useState<Models | null>(null);
-  const bottom = useRef<HTMLLIElement>(null);
+  const exchangeEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let stopped = false;
-    const controller = new AbortController();
-    (async () => {
-      // The app starts the wrapper; its token file appears once it is up.
-      while (!stopped) {
-        const connection = await connect();
-        if (stopped) return;
-        if (connection) {
-          const it = new WrapperClient(connection, CONVERSATION);
-          const visuals = new VisualBridge(it);
-          setClient(it);
-          setBridge(visuals);
-          it.models().then(setModels, (error: unknown) => console.warn('[jarvis] models:', error));
-          dispatch({ type: 'reset' });
-          await it.follow(
-            0,
-            (event) => dispatch({ type: 'event', event }),
-            controller.signal,
-            (event) => void visuals.handle(event),
-          );
-          return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 1_000));
-      }
-    })();
-    return () => {
-      stopped = true;
-      controller.abort();
-    };
-  }, []);
+    if (!client) return;
+    client.models().then(setModels, (error: unknown) => console.warn('[jarvis] models:', error));
+  }, [client]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when something new arrives
+  const exchange = lastExchange(state);
+  const last = exchange.at(-1);
+  const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follow the answer as it streams in
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' });
-  }, [state.items.length, state.asks.length]);
+    exchangeEnd.current?.scrollIntoView({ block: 'end' });
+  }, [exchange.length, lastText, last]);
 
   const deliver = async (pending: { text: string; key: string }) => {
     if (!client) return;
@@ -85,22 +50,17 @@ export function App() {
     }
   };
 
-  const send = async (text: string) => {
-    const message = text.trim();
-    if (message) await deliver({ text: message, key: crypto.randomUUID() });
-  };
-
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const text = input;
+    const message = input.trim();
     setInput('');
-    await send(text);
+    if (message) await deliver({ text: message, key: crypto.randomUUID() });
   };
 
   const pickModel = async (model: string | null) => {
     if (!client) return;
     try {
-      if (await client.setModel(model)) dispatch({ type: 'model-picked' });
+      if (await client.setModel(model)) modelPicked();
       setModels(await client.models());
     } catch (error) {
       console.warn('[jarvis] model:', error);
@@ -109,21 +69,24 @@ export function App() {
 
   const busy = state.turnId !== null;
   const ask = state.asks.at(-1);
+  const orb = orbState(state, client !== null);
 
   return (
     <main className="panel">
-      <header className="panel-header">
-        <span>Jarvis</span>
-      </header>
-      <ol className="items" aria-live="polite">
-        {state.items.map((item) => (
-          <ItemView key={item.id} item={item} onChoose={send} bridge={bridge} />
-        ))}
-        <li ref={bottom} aria-hidden />
-      </ol>
-      {ask && client ? (
-        <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
-      ) : null}
+      <section className="stage" data-asking={ask ? '' : undefined}>
+        <Orb state={orb} small={ask !== undefined} />
+        {ask && client ? (
+          <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
+        ) : null}
+      </section>
+      <section className="exchange" aria-live="polite" aria-label="直近のやりとり">
+        {exchange.length === 0 ? (
+          <p className="exchange-empty">文字か声で話しかけてください。</p>
+        ) : (
+          exchange.map((item) => <ExchangeItem key={item.id} item={item} />)
+        )}
+        <div ref={exchangeEnd} aria-hidden />
+      </section>
       {unsent && !busy ? (
         <div className="error">
           <p>送れたか確かめられませんでした。</p>
@@ -143,7 +106,7 @@ export function App() {
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit();
           }}
-          rows={2}
+          rows={1}
         />
         {busy && !ask ? (
           <Button type="button" onClick={() => client?.abort()}>
@@ -175,42 +138,29 @@ export function App() {
   );
 }
 
-function ItemView({
-  item,
-  onChoose,
-  bridge,
-}: {
-  item: Item;
-  onChoose: (text: string) => void;
-  bridge: VisualBridge | null;
-}) {
+function ExchangeItem({ item }: { item: Item }) {
   switch (item.kind) {
     case 'user':
-      return <li className="message message-user">{item.text}</li>;
+      return <p className="said said-owner">{item.text}</p>;
     case 'notice':
+      return <NoticeCard kind={item.notice} message={item.message} url={item.url} />;
+    case 'assistant': {
+      const text = item.parts
+        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+        .join('\n\n')
+        .trim();
+      const shown = item.parts.filter((part) => part.type !== 'text').length;
       return (
-        <li>
-          <NoticeCard kind={item.notice} message={item.message} url={item.url} />
-        </li>
+        <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
+          {text ? <p>{text}</p> : null}
+          {shown > 0 ? (
+            <Button type="button" data-variant="secondary" onClick={() => void showCanvas().catch(() => undefined)}>
+              {shown === 1 ? '別ウィンドウに出しました' : `別ウィンドウに ${shown} つ出しました`}
+            </Button>
+          ) : null}
+          {item.failed ? <p className="said-note">うまくいきませんでした。</p> : null}
+        </div>
       );
-    case 'assistant':
-      return (
-        <li className={`message message-assistant${item.failed ? ' message-failed' : ''}`}>
-          {item.parts.map((part, index) => {
-            const key = `${item.id}-${index}`;
-            if (part.type === 'text') return <p key={key}>{part.text}</p>;
-            if (part.type === 'ui') return <Blocks key={key} blocks={part.blocks} onChoose={onChoose} />;
-            return (
-              <Visual
-                key={part.visualId}
-                visualId={part.visualId}
-                title={part.title}
-                html={part.html}
-                bridge={bridge}
-              />
-            );
-          })}
-        </li>
-      );
+    }
   }
 }

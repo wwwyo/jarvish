@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { type ConversationState, EMPTY, fold, modelPicked } from '../../app/conversation.ts';
+import {
+  type ConversationState,
+  EMPTY,
+  fold,
+  lastExchange,
+  modelPicked,
+  orbState,
+  shownParts,
+} from '../../app/conversation.ts';
 import { tokens } from '../../app/StatusBar.tsx';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
@@ -163,6 +171,52 @@ describe('what the panel shows', () => {
     expect(state.modelSwitch).toBe('starting');
     state = fold(state, at({ type: 'status', model: { id: 'claude-fable-5-2', name: 'Fable 5.2' }, context: null }));
     expect(state.modelSwitch).toBeNull();
+  });
+
+  it('shapes the assistant after what Jarvis is doing', () => {
+    expect(orbState(EMPTY, false)).toBe('offline');
+    expect(orbState(EMPTY, true)).toBe('idle');
+    let state = play([at({ type: 'turn-start', turnId: 'o1', text: '東京の天気' })]);
+    expect(orbState(state, true)).toBe('thinking');
+    state = fold(
+      state,
+      at({ type: 'tool', turnId: 'o1', phase: 'start', name: 'WebSearch', label: '「東京 天気」を検索' }),
+    );
+    expect(orbState(state, true)).toBe('working');
+    state = fold(state, at({ type: 'tool', turnId: 'o1', phase: 'end', name: 'WebSearch' }));
+    expect(orbState(state, true)).toBe('thinking');
+    state = fold(state, at({ type: 'text-delta', turnId: 'o1', text: '晴れです' }));
+    expect(orbState(state, true)).toBe('answering');
+    state = fold(
+      state,
+      at({
+        type: 'ask',
+        askId: 'k1',
+        turnId: 'o1',
+        kind: 'permission',
+        question: '開いてよいですか',
+        options: [{ id: 'allow', label: '許可' }],
+      } as JarvisEvent),
+    );
+    expect(orbState(state, true)).toBe('waiting');
+  });
+
+  it('keeps only the last exchange for the panel, and the UI pieces and visuals for their own window', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'x1', text: 'はじめ' }),
+      at({ type: 'text-delta', turnId: 'x1', text: '前の答え' }),
+      at({ type: 'visual', turnId: 'x1', visualId: 'v1', title: '図', html: '<p>1</p>' }),
+      at({ type: 'turn-end', turnId: 'x1', reason: 'completed' }),
+      at({ type: 'turn-start', turnId: 'x2', text: 'つぎ' }),
+      at({ type: 'text-delta', turnId: 'x2', text: '今の答え' }),
+      at({ type: 'ui', turnId: 'x2', blocks: [{ type: 'choices', options: ['はい'] }] }),
+    ]);
+    expect(lastExchange(state).map((item) => item.kind)).toEqual(['user', 'assistant']);
+    expect(lastExchange(state)[0]).toMatchObject({ text: 'つぎ' });
+    expect(shownParts(state).map(({ key, part }) => [key, part.type])).toEqual([
+      ['v-v1', 'visual'],
+      ['a-x2-1', 'ui'],
+    ]);
   });
 
   it('writes token counts short', () => {

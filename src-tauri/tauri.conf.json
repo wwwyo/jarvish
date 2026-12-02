@@ -20,6 +20,16 @@
         "minHeight": 360,
         "alwaysOnTop": true,
         "visibleOnAllWorkspaces": true
+      },
+      {
+        "label": "canvas",
+        "title": "Jarvis の図と部品",
+        "url": "canvas.html",
+        "width": 720,
+        "height": 640,
+        "minWidth": 360,
+        "minHeight": 320,
+        "visible": false
       }
     ],
     "security": {

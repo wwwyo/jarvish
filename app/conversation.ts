@@ -40,6 +40,8 @@ export interface ConversationState {
   lastStep: string | null;
   /** How many steps the turn has taken so far. */
   steps: number;
+  /** What the turn in progress did last: a step started or ended, or words of the answer came in. */
+  lastActivity: 'step' | 'text' | null;
   /** The model the conversation thinks with, as the harness last said. */
   model: ModelInfo | null;
   /** How full the model's context is, as of its last answer. */
@@ -60,18 +62,20 @@ export const EMPTY: ConversationState = {
   tools: [],
   lastStep: null,
   steps: 0,
+  lastActivity: null,
   model: null,
   context: null,
   modelSwitch: null,
   lastSeq: 0,
 };
 
-const IDLE: Pick<ConversationState, 'turnId' | 'turnStartedAt' | 'tools' | 'lastStep' | 'steps'> = {
+const IDLE: Pick<ConversationState, 'turnId' | 'turnStartedAt' | 'tools' | 'lastStep' | 'steps' | 'lastActivity'> = {
   turnId: null,
   turnStartedAt: null,
   tools: [],
   lastStep: null,
   steps: 0,
+  lastActivity: null,
 };
 
 export function fold(state: ConversationState, event: StoredEvent): ConversationState {
@@ -88,7 +92,11 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         modelSwitch: state.modelSwitch === 'picked' ? 'starting' : state.modelSwitch,
       };
     case 'text-delta':
-      return { ...next, items: addPart(state.items, event.turnId, { type: 'text', text: event.text }) };
+      return {
+        ...next,
+        items: addPart(state.items, event.turnId, { type: 'text', text: event.text }),
+        lastActivity: event.turnId !== null && event.turnId === state.turnId ? 'text' : state.lastActivity,
+      };
     case 'ui':
       return { ...next, items: addPart(state.items, event.turnId, { type: 'ui', blocks: event.blocks }, event.seq) };
     case 'visual': {
@@ -103,12 +111,17 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       if (event.turnId !== state.turnId) return next;
       if (event.phase === 'start') {
         const step = { name: event.name, label: event.label || event.name };
-        return { ...next, tools: [...state.tools, step], steps: state.steps + 1 };
+        return { ...next, tools: [...state.tools, step], steps: state.steps + 1, lastActivity: 'step' };
       }
       const index = state.tools.findLastIndex((step) => step.name === event.name);
       if (index === -1) return next;
       const ended = state.tools[index] as Step;
-      return { ...next, tools: state.tools.filter((_, i) => i !== index), lastStep: ended.label };
+      return {
+        ...next,
+        tools: state.tools.filter((_, i) => i !== index),
+        lastStep: ended.label,
+        lastActivity: 'step',
+      };
     }
     case 'status':
       return {
@@ -167,6 +180,45 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
     default:
       return next;
   }
+}
+
+/** How the assistant (the round shape at the top of the panel) looks: what Jarvis is doing, at a glance. */
+export type OrbState = 'offline' | 'idle' | 'thinking' | 'working' | 'answering' | 'waiting';
+
+export function orbState(state: ConversationState, connected: boolean): OrbState {
+  if (!connected) return 'offline';
+  if (state.asks.length > 0) return 'waiting';
+  if (state.turnId === null) return 'idle';
+  if (state.tools.length > 0) return 'working';
+  return state.lastActivity === 'text' ? 'answering' : 'thinking';
+}
+
+/**
+ * The last exchange, which is all the panel shows of the conversation: the owner's last words and what came
+ * after them (the answer, notices). Before the owner has said anything, the notices so far.
+ */
+export function lastExchange(state: ConversationState): Item[] {
+  const start = state.items.findLastIndex((item) => item.kind === 'user');
+  if (start !== -1) return state.items.slice(start);
+  return state.items.filter((item) => item.kind === 'notice');
+}
+
+/** A UI piece or a visual, which show in their own window, in the order they came. */
+export interface Shown {
+  key: string;
+  part: Exclude<Part, { type: 'text' }>;
+}
+
+export function shownParts(state: ConversationState): Shown[] {
+  return state.items.flatMap((item) =>
+    item.kind === 'assistant'
+      ? item.parts.flatMap((part, index): Shown[] =>
+          part.type === 'text'
+            ? []
+            : [{ key: part.type === 'visual' && part.visualId ? `v-${part.visualId}` : `${item.id}-${index}`, part }],
+        )
+      : [],
+  );
 }
 
 /** The owner picked a model (or the default) on the panel: it answers from the next message on. */
