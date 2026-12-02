@@ -112,9 +112,12 @@ function ModelPicker({
         onChange={(event) => onPick(event.currentTarget.value === DEFAULT ? null : event.currentTarget.value)}
         title={model ? t.modelAnswering(model.id) : undefined}
       >
-        {/* The default's own name, and while it is picked, the model that really answers after it. */}
+        {/*
+          The default's own name, and once it has taken effect, the model that really answers after it. While
+          the switch is still pending, the answering model is the one from before, so it is left out.
+        */}
         <option value={DEFAULT}>
-          {models.selected === null && current ? `${models.defaultLabel}: ${current}` : models.defaultLabel}
+          {models.selected === null && !pending && current ? `${models.defaultLabel}: ${current}` : models.defaultLabel}
         </option>
         {models.choices.map((choice) => (
           <option key={choice.id} value={choice.id}>
