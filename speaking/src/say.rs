@@ -1,0 +1,171 @@
+//! macOS's `say`: the voices installed on the Mac, in many languages.
+//!
+//! The text goes in on standard input, so nothing in it can be read as an
+//! option, and the speech comes out as a 16-bit WAV file that is read back
+//! and removed.
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use crate::{Error, Speak, Voice};
+
+pub struct Say {
+    /// The program, `/usr/bin/say` on a Mac.
+    pub program: PathBuf,
+    /// Words per minute; the voice's own pace when `None`.
+    pub rate: Option<u32>,
+}
+
+impl Default for Say {
+    fn default() -> Self {
+        Self {
+            program: "/usr/bin/say".into(),
+            rate: None,
+        }
+    }
+}
+
+static NEXT: AtomicU64 = AtomicU64::new(0);
+
+impl Say {
+    /// The command that writes `voice` reading standard input to `out`.
+    pub fn command(&self, voice: &str, out: &std::path::Path) -> Command {
+        let mut c = Command::new(&self.program);
+        c.arg("-v").arg(voice);
+        if let Some(rate) = self.rate {
+            c.arg("-r").arg(rate.to_string());
+        }
+        c.arg("--file-format=WAVE")
+            .arg("--data-format=LEI16@24000")
+            .arg("-o")
+            .arg(out)
+            .arg("-f")
+            .arg("-");
+        c
+    }
+}
+
+/// Reads `say -v ?`: `Name   locale   # sample sentence`, where the name may
+/// hold spaces and brackets.
+pub fn parse_voices(listing: &str) -> Vec<Voice> {
+    listing
+        .lines()
+        .filter_map(|line| {
+            let left = line.split_once('#').map_or(line, |(l, _)| l).trim_end();
+            let (name, locale) = left.rsplit_once(char::is_whitespace)?;
+            let name = name.trim();
+            if name.is_empty() || !locale.contains(['_', '-']) {
+                return None;
+            }
+            let language = locale.split(['_', '-']).next()?.to_lowercase();
+            Some(Voice {
+                id: name.to_string(),
+                name: name.to_string(),
+                language,
+            })
+        })
+        .collect()
+}
+
+impl Speak for Say {
+    fn voices(&mut self) -> Result<Vec<Voice>, Error> {
+        let out = Command::new(&self.program)
+            .args(["-v", "?"])
+            .output()
+            .map_err(|e| Error(format!("cannot run {}: {e}", self.program.display())))?;
+        if !out.status.success() {
+            return Err(Error::new("say could not list its voices"));
+        }
+        Ok(parse_voices(&String::from_utf8_lossy(&out.stdout)))
+    }
+
+    fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, Error> {
+        let out = std::env::temp_dir().join(format!(
+            "speaking-{}-{}.wav",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut child = self
+            .command(voice, &out)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| Error(format!("cannot run {}: {e}", self.program.display())))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(text.as_bytes())
+                .map_err(|e| Error(format!("say: {e}")))?;
+        }
+        let done = child
+            .wait_with_output()
+            .map_err(|e| Error(format!("say: {e}")))?;
+        let wav = std::fs::read(&out);
+        let _ = std::fs::remove_file(&out);
+        if !done.status.success() {
+            return Err(Error(format!(
+                "say failed: {}",
+                String::from_utf8_lossy(&done.stderr).trim()
+            )));
+        }
+        wav.map_err(|e| Error(format!("say wrote nothing: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_listing_is_read() {
+        let listing = "Albert              en_US    # Hello! My name is Albert.\n\
+                       Eddy (English (US)) en_US    # Hello! My name is Eddy.\n\
+                       Kyoko               ja_JP    # こんにちは、私の名前はKyokoです。\n\
+                       Flo (French (France)) fr_FR  # Bonjour, je m’appelle Flo.\n\
+                       \n";
+        let voices = parse_voices(listing);
+        let got: Vec<(&str, &str)> = voices
+            .iter()
+            .map(|v| (v.id.as_str(), v.language.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("Albert", "en"),
+                ("Eddy (English (US))", "en"),
+                ("Kyoko", "ja"),
+                ("Flo (French (France))", "fr")
+            ]
+        );
+    }
+
+    #[test]
+    fn text_goes_in_on_stdin_never_as_an_argument() {
+        let say = Say {
+            program: "/usr/bin/say".into(),
+            rate: Some(200),
+        };
+        let c = say.command("Kyoko", std::path::Path::new("/tmp/x.wav"));
+        let args: Vec<_> = c
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "-v",
+                "Kyoko",
+                "-r",
+                "200",
+                "--file-format=WAVE",
+                "--data-format=LEI16@24000",
+                "-o",
+                "/tmp/x.wav",
+                "-f",
+                "-"
+            ]
+        );
+    }
+}
