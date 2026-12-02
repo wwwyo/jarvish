@@ -32,7 +32,7 @@ pnpm build       # the app's page into dist/app
 
 `wrapper/` is a small Node server on `127.0.0.1` that runs the ordinary interactive Claude Code on the owner's own subscription, in a terminal nobody sees, and turns what it does into events for the desktop app and the voice.
 
-You need Claude Code installed (`claude` on the `PATH`) and a Claude subscription.
+You need Claude Code installed (`claude` on the `PATH` your terminal has) and a Claude subscription. Nothing needs an absolute path: the desktop app reads the `PATH` from your login shell, even when opened from the Finder or the Dock.
 
 ```bash
 pnpm install
@@ -134,7 +134,7 @@ pnpm desktop         # development: Vite on 127.0.0.1:1420 and the window
 pnpm desktop:build   # Jarvis.app in src-tauri/target/release/bundle/macos/
 ```
 
-- **The wrapper**: when nothing listens on `127.0.0.1:<JARVIS_PORT>`, the app starts `node wrapper/main.ts` in this repository (or `JARVIS_REPO`) with Node from `JARVIS_NODE`, mise or Homebrew, writes its output to `wrapper.log` in the data folder, and stops it on quit. A wrapper you started yourself is used as it is; while developing, start it with `JARVIS_ALLOWED_ORIGINS=http://127.0.0.1:1420`.
+- **The wrapper**: when nothing listens on `127.0.0.1:<JARVIS_PORT>`, the app starts `node wrapper/main.ts` in this repository (or `JARVIS_REPO`) with the `PATH` your login shell sets (asked once, `$SHELL -ilc`, given up after 5 seconds; then mise's and Homebrew's folders and the app's own `PATH`, in that order) and Node from `JARVIS_NODE` or that `PATH`. Claude Code, and the MCP servers Jarvis starts, inherit the same `PATH`, so `claude`, `npx` or `uvx` are found as in your terminal. The app writes the wrapper's output to `wrapper.log` in the data folder, and stops it on quit. A wrapper you started yourself is used as it is; while developing, start it with `JARVIS_ALLOWED_ORIGINS=http://127.0.0.1:1420`.
 - **The token**: the app's native side reads `client-token` from the data folder and hands it to the page, which keeps it in memory only.
 - **What hooks raise is prebuilt**: permission requests, Claude's questions, auto mode's blocks, errors, limits and sign-in come with fixed cards ([app/AskCard.tsx](app/AskCard.tsx), [app/NoticeCard.tsx](app/NoticeCard.tsx)) and show at once; no model is asked to draw them. Links open in the browser only for Claude's own sign-in hosts.
 - **Visuals Jarvis draws**: when you ask to be shown something, Jarvis can call `show_visual` with its own HTML and scripts (SVG, canvas, animation). [UI SDK](https://ui-sdk.dev) (`window.UI`), React (`window.React`, `window.render`) and [htm](https://github.com/developit/htm) (`window.html`, JSX without a build) are loaded first, to use or not ([app/visual-runtime.ts](app/visual-runtime.ts)). The visual runs in a sandboxed frame with an opaque origin, served by the app's own `visual:` scheme. Its policy blocks fetch, connections, frames and forms, and the frame turns off WebRTC and DNS prefetching before the visual runs, since the policy does not cover them in WebKit. It cannot reach the page, the token, the wrapper or your files, and the page's `frame-src` keeps it from navigating elsewhere. This makes sending data out hard, not impossible: the wall is no stronger than WebKit under it.
