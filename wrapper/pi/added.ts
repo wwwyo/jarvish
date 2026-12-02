@@ -1,17 +1,15 @@
 // The MCP servers the owner added (extensions.ts), connected for Pi as Claude Code connects them: each tool is
 // named mcp__<server>__<tool>, and each call is asked of the owner first, as Claude Code's default mode asks
-// before a tool it has not been told to allow. Keys are filled in here from the wrapper's environment, from the
-// ${NAME}s the server's entry names, and go nowhere else.
+// before a tool it has not been told to allow. How a server is reached, and its keys filled in, is mcp-client.ts.
+// A server's own instructions (how to use it) go into Pi's instructions, as Claude Code shows them to Claude.
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { ALLOW, PERMISSION_OPTIONS } from '../answers.ts';
 import { permissionQuestion } from '../claude-code/questions.ts';
 import type { AskRequest } from '../events.ts';
-import { type McpServerEntry, passesToServer, runsWithoutAsking, type Skill } from '../extensions.ts';
+import { type McpServerEntry, runsWithoutAsking, type Skill } from '../extensions.ts';
+import { transportFor } from '../mcp-client.ts';
 import { toToolResult } from './tools.ts';
 
 /** A server that does not answer within this long is left out, so the first message is not held up. */
@@ -19,6 +17,8 @@ const CONNECT_TIMEOUT_MS = 15_000;
 
 export interface AddedServers {
   tools: AgentTool[];
+  /** The instructions the connected servers gave, by server, in the order they were added. */
+  instructions: { server: string; text: string }[];
   /** The servers that could not be reached, by name. */
   failed: string[];
   close(): Promise<void>;
@@ -59,7 +59,11 @@ export async function connectAddedServers(
           (async () => {
             await client.connect((options.transport ?? transportFor)(entry, env), connectOptions);
             const listed = await client.listTools(undefined, connectOptions);
-            return { client, tools: listed.tools.map((tool) => asPiTool(entry, tool, client, options)) };
+            return {
+              client,
+              tools: listed.tools.map((tool) => asPiTool(entry, tool, client, options)),
+              instructions: client.getInstructions()?.trim() ?? '',
+            };
           })(),
           deadline,
         ]);
@@ -73,6 +77,7 @@ export async function connectAddedServers(
   );
   const clients: Client[] = [];
   const tools: AgentTool[] = [];
+  const instructions: AddedServers['instructions'] = [];
   const failed: string[] = [];
   results.forEach((result, index) => {
     const entry = entries[index];
@@ -80,6 +85,7 @@ export async function connectAddedServers(
     if (result.status === 'fulfilled') {
       clients.push(result.value.client);
       tools.push(...result.value.tools);
+      if (result.value.instructions) instructions.push({ server: entry.name, text: result.value.instructions });
     } else {
       console.error(`[jarvis] could not connect the MCP server ${entry.name}:`, result.reason);
       failed.push(entry.name);
@@ -87,6 +93,7 @@ export async function connectAddedServers(
   });
   return {
     tools,
+    instructions,
     failed,
     close: async () => {
       await Promise.allSettled(clients.map((client) => client.close()));
@@ -135,32 +142,13 @@ function asPiTool(
   };
 }
 
-/** Fills in the ${NAME}s of a server's entry, leaving out what is never passed to a server (as for Claude Code). */
-export function fillVariables(text: string, env: NodeJS.ProcessEnv): string {
-  return text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, key: string) =>
-    passesToServer(key) ? (env[key] ?? '') : '',
-  );
-}
+export { fillVariables } from '../mcp-client.ts';
 
-function transportFor(entry: McpServerEntry, env: NodeJS.ProcessEnv): Transport {
-  const fill = (text: string) => fillVariables(text, env);
-  if (entry.type === 'stdio') {
-    const named: Record<string, string> = {};
-    for (const key of entry.env ?? [])
-      if (passesToServer(key) && env[key] !== undefined) named[key] = env[key] as string;
-    // The SDK adds only the basics (PATH, HOME and the like) to these.
-    return new StdioClientTransport({
-      command: fill(entry.command ?? ''),
-      args: (entry.args ?? []).map(fill),
-      env: named,
-      stderr: 'ignore',
-    });
-  }
-  const headers = Object.fromEntries(Object.entries(entry.headers ?? {}).map(([key, value]) => [key, fill(value)]));
-  const url = new URL(fill(entry.url ?? ''));
-  return entry.type === 'sse'
-    ? new SSEClientTransport(url, { requestInit: { headers } })
-    : new StreamableHTTPClientTransport(url, { requestInit: { headers } });
+/** What each added server says about how to use it, for Pi's instructions. */
+export function serverInstructions(instructions: AddedServers['instructions']): string {
+  if (instructions.length === 0) return '';
+  const parts = instructions.map(({ server, text }) => `### ${server}\n${text}`);
+  return `\n\n持ち主が足した MCP サーバーの使い方（各サーバーが自分で書いたもの）:\n${parts.join('\n\n')}`;
 }
 
 /** The skills, as Pi reads them: their names and when to use them in the instructions, the body on request. */
