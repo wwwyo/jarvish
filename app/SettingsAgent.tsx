@@ -36,7 +36,23 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
 
   if (failed) return <p className="settings-empty">{t.setupUnreadable}</p>;
   if (!setup) return <p className="settings-empty">{t.settingsConnecting}</p>;
-  if (setup.harness !== 'claude-code') return <p className="settings-empty">{t.onboardingAgentOther(setup.harness)}</p>;
+  // Adding a server to the other AI tools does not depend on the harness Jarvis runs.
+  const sharing = (
+    <div className="settings-group">
+      <h3>{t.onboardingOthersTitle}</h3>
+      <p className="settings-sub">{t.onboardingOthersBody}</p>
+      <ShareServers connection={connection} t={t} refresh={shown} />
+    </div>
+  );
+
+  if (setup.harness !== 'claude-code') {
+    return (
+      <>
+        <p className="settings-empty">{t.onboardingAgentOther(setup.harness)}</p>
+        {sharing}
+      </>
+    );
+  }
 
   return (
     <>
@@ -52,11 +68,7 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
         <FolderTrust connection={connection} setup={setup} onSetup={changed} t={t} />
       </div>
       <p className="settings-sub">{t.agentFromNextMessage}</p>
-      <div className="settings-group">
-        <h3>{t.onboardingOthersTitle}</h3>
-        <p className="settings-sub">{t.onboardingOthersBody}</p>
-        <ShareServers connection={connection} t={t} />
-      </div>
+      {sharing}
     </>
   );
 }

@@ -387,7 +387,16 @@ function OthersStep({ connection, t }: { connection: Connection; t: Messages }) 
  * Adds a server the owner added to Jarvis to the other AI tools they tick, on their click only (the first-run
  * steps and the settings window's Agent section). Nothing is ticked at first, and an entry already there is kept.
  */
-export function ShareServers({ connection, t }: { connection: Connection; t: Messages }) {
+export function ShareServers({
+  connection,
+  t,
+  refresh = 0,
+}: {
+  connection: Connection;
+  t: Messages;
+  /** Changes each time the list should be read again (the settings window shown anew). */
+  refresh?: number;
+}) {
   const [list, setList] = useState<{ clients: ShareClient[]; servers: { name: string; command: string }[] } | null>(
     null,
   );
@@ -400,15 +409,24 @@ export function ShareServers({ connection, t }: { connection: Connection; t: Mes
   const shown = results?.server === server ? results.answers : null;
   const id = useId();
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again each time the window is shown
   useEffect(() => {
+    let current = true;
     new SetupClient(connection).shareList().then(
       (found) => {
+        if (!current) return;
         setList(found);
-        setServer(found.servers[0]?.name ?? '');
+        // The server picked stays picked while it is still there.
+        setServer((was) => (found.servers.some((each) => each.name === was) ? was : (found.servers[0]?.name ?? '')));
       },
-      () => setList({ clients: [], servers: [] }),
+      () => {
+        if (current) setList({ clients: [], servers: [] });
+      },
     );
-  }, [connection]);
+    return () => {
+      current = false;
+    };
+  }, [connection, refresh]);
 
   const found = list?.clients.filter((client) => client.found) ?? [];
 
