@@ -13,8 +13,10 @@ use serde_json::Value;
 
 fn fixture() -> Vec<f32> {
     include_bytes!("reference/fixture.s16le")
-        .chunks_exact(2)
-        .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&b| f32::from(i16::from_le_bytes(b)) / 32768.0)
         .collect()
 }
 
@@ -136,7 +138,7 @@ mod models {
         let mut vad = SileroVad::new(dir.join("silero_vad.onnx"), Provider::Cpu).unwrap();
         let want = floats(&expected()["silero"]);
         let audio = fixture();
-        for (i, (window, want)) in audio.chunks_exact(512).zip(want).enumerate() {
+        for (i, (window, want)) in audio.as_chunks::<512>().0.iter().zip(want).enumerate() {
             let got = f64::from(vad.probability(window).unwrap());
             assert!((got - want).abs() < 1e-4, "window {i}: {got} vs {want}");
         }
@@ -173,8 +175,10 @@ mod models {
             let len = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
             if id == b"data" {
                 return bytes[at + 8..at + 8 + len]
-                    .chunks_exact(2)
-                    .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&b| f32::from(i16::from_le_bytes(b)) / 32768.0)
                     .collect();
             }
             at += 8 + len + (len & 1);
