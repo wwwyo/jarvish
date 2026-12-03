@@ -440,28 +440,6 @@ html[data-window="panel"] body {
   color: var(--accent);
 }
 
-.ask-voice {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin-top: 2px;
-  border-radius: 50%;
-  opacity: 0.7;
-  animation: ask-voice 2.4s ease-in-out infinite;
-}
-
-@keyframes ask-voice {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 30%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 4px transparent;
-  }
-}
-
 .ask-number {
   display: inline-grid;
   place-items: center;
@@ -473,12 +451,6 @@ html[data-window="panel"] body {
   background: rgb(255 255 255 / 0.25);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ask-voice {
-    animation: none;
-  }
-}
-
 .ask-hint {
   font-size: 12px;
   opacity: 0.7;
@@ -486,6 +458,7 @@ html[data-window="panel"] body {
 
 .ask-detail {
   margin: 0 0 6px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
   padding: 6px 8px;
   max-height: 160px;
   overflow: auto;

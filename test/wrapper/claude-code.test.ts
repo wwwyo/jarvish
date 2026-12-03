@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
-import { ALLOW, DENY, permissionOptions } from '../../wrapper/answers.ts';
+import { ALLOW, DENY, permissionOptions, spokenQuestion } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, type ClaudeSetup, HOOK_SCRIPT, skillsFolder } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
-import { blockedMessage, permissionQuestion } from '../../wrapper/claude-code/questions.ts';
+import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
 import { codeModeOptIn, stripAnsi, trustPrompt } from '../../wrapper/claude-code/screen.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
@@ -282,6 +282,8 @@ describe('Claude Code in a hidden terminal', () => {
       kind: 'permission',
       question: 'コマンドを実行します（build フォルダを消す）。いいですか？',
       options: permissionOptions(ja),
+      detail: 'rm -rf build',
+      spoken: 'コマンドを実行します。いいですか？「許可」か「やめて」で答えてください。',
     });
 
     await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
@@ -1014,5 +1016,24 @@ describe('permission questions', () => {
     );
     expect(permissionQuestion('mcp__notion__search', {}, en)).toBe('Use search of notion. Is that OK?');
     expect(blockedMessage('WebSearch', {}, en)).toBe("Auto mode's safety check stopped this: Search the web.");
+  });
+
+  it('shows a command as itself on the card, and the voice says only that a command will run', () => {
+    const request = permissionRequest(
+      'Bash',
+      { command: 'ls node_modules/agent-desktop', description: 'Check whether the agent-desktop package is installed' },
+      ja,
+    );
+    expect(request).toEqual({
+      kind: 'permission',
+      question: 'コマンドを実行します（Check whether the agent-desktop package is installed）。いいですか？',
+      options: permissionOptions(ja),
+      detail: 'ls node_modules/agent-desktop',
+      say: 'コマンドを実行します。いいですか？',
+    });
+    expect(spokenQuestion(request, ja)).toBe(
+      'コマンドを実行します。いいですか？「許可」か「やめて」で答えてください。',
+    );
+    expect(permissionRequest('Edit', { file_path: '/a.md' }, ja)).not.toHaveProperty('detail');
   });
 });

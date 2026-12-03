@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
-import { ALLOW, permissionOptions } from '../answers.ts';
+import { ALLOW } from '../answers.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
 import type { ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
@@ -32,7 +32,7 @@ import { pluginMcpServers } from '../plugins.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
-import { blockedMessage, permissionQuestion, toolQuestions } from './questions.ts';
+import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
 import { Screen } from './screen.ts';
 
 export const HOOK_SCRIPT = fileURLToPath(new URL('./hook.mjs', import.meta.url));
@@ -463,11 +463,7 @@ class ClaudeCodeSession implements HarnessSession {
         if (toolName !== ASK_USER_QUESTION) this.#toolPhase('end', toolName, hook.tool_input);
         return {};
       case 'PermissionRequest': {
-        const choice = await this.#context.ask({
-          kind: 'permission',
-          question: permissionQuestion(toolName, hook.tool_input, this.#words()),
-          options: permissionOptions(this.#words()),
-        });
+        const choice = await this.#context.ask(permissionRequest(toolName, hook.tool_input, this.#words()));
         // Anything but a clear allow (no, no answer, a stopped turn) is a no.
         return {
           hookSpecificOutput: {

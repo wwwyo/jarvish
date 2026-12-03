@@ -62,19 +62,18 @@ export function nodeCli(
       });
       child.on('close', (code, signal) => {
         done();
-        const cut = timedOut || aborted;
-        const failed =
-          cut || code !== 0
-            ? new Error(
-                timedOut ? `timed out after ${timeoutMs} ms` : aborted ? 'stopped' : `exited with ${code ?? signal}`,
-              )
-            : null;
-        resolve(readAnswer(cut ? '' : stdout, failed, cut ? '' : stderr));
+        if (timedOut) return resolve({ ok: false, code: 'TIMEOUT', message: `timed out after ${timeoutMs} ms` });
+        if (aborted) return resolve({ ok: false, code: 'STOPPED', message: 'stopped' });
+        const failed = code !== 0 ? new Error(`exited with ${code ?? signal}`) : null;
+        resolve(readAnswer(stdout, failed, stderr));
       });
     });
 }
 
 const MAX_OUTPUT = 16 * 1024 * 1024;
+
+/** The two lines agent-desktop's launcher prints once when its install script did not run. */
+const LAUNCHER_NOTICE = ['agent-desktop: this command runs through the Node launcher', 'Allow it and reinstall'];
 
 function stopGroup(pid: number | undefined): void {
   if (pid === undefined) return;
@@ -86,8 +85,15 @@ function stopGroup(pid: number | undefined): void {
 }
 
 /**
+ * The code of a CLI that gave no answer of its own: it could not run at all (a missing or broken install, a
+ * crash), as opposed to a step it ran and refused.
+ */
+export const NO_ANSWER = 'NO_ANSWER';
+
+/**
  * agent-desktop answers `{ok, data | error: {code, message}}`, agent-browser `{success, data, error: string}`.
- * Anything else is a failure with the start of what it printed.
+ * Anything else is NO_ANSWER with the start of what it printed, less agent-desktop's note that its install
+ * script did not run: Jarvis runs it through that launcher on purpose (only esbuild runs install scripts).
  */
 export function readAnswer(stdout: string, error: Error | null, stderr: string): CliResult {
   const line = stdout
@@ -111,8 +117,13 @@ export function readAnswer(stdout: string, error: Error | null, stderr: string):
       // not the answer; fall through
     }
   }
-  const why = (stderr.trim() || error?.message || 'no answer').slice(0, 500);
-  return { ok: false, code: error ? 'FAILED' : 'NO_ANSWER', message: why };
+  const printed = stderr
+    .split('\n')
+    .filter((text) => !LAUNCHER_NOTICE.some((start) => text.startsWith(start)))
+    .join('\n')
+    .trim();
+  const why = (printed || error?.message || 'no answer').slice(0, 500);
+  return { ok: false, code: NO_ANSWER, message: why };
 }
 
 /** Empties a state folder and makes it again, readable by the owner only. */

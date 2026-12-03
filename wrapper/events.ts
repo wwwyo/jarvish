@@ -43,6 +43,8 @@ export interface AskRequest {
   options: AskOption[];
   /** What will really run (a command, a page tool's input), shown on the card and never spoken. */
   detail?: string;
+  /** What the voice says in place of `question`, when the card's sentence is too long to hear. */
+  say?: string;
 }
 
 /** The model a conversation thinks with, as the harness names it. */

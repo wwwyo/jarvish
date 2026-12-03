@@ -128,6 +128,31 @@ describe('talking by voice', () => {
     expect(said).toEqual(['Say allow or no.', 'closed']);
   });
 
+  it('asks a question again aloud only once, however much else it hears while it waits', async () => {
+    const { talk, said, event } = talking([
+      { retry: 'a1', message: 'Say allow or no.' },
+      { retry: 'a1', message: 'Say allow or no.' },
+      { retry: 'a1', message: 'Say allow or no.' },
+      { retry: 'a2', message: 'Say allow or no.' },
+    ]);
+    event({
+      type: 'ask',
+      turnId: null,
+      askId: 'a1',
+      spoken: 'Run a command?',
+      kind: 'permission',
+      question: 'q',
+      options: [],
+    });
+    await talk.heard('the radio');
+    await talk.heard('Say allow or no.');
+    await talk.heard('someone talking');
+    expect(said).toEqual(['Say allow or no.']);
+    event({ type: 'ask-closed', askId: 'a1', choice: null, by: 'timeout' });
+    await talk.heard('again');
+    expect(said).toEqual(['Say allow or no.', 'Say allow or no.']);
+  });
+
   it('goes quiet, holds words back, and comes back when called', async () => {
     const { talk, sent, done } = talking([
       { turnId: 't1', seq: 1 },

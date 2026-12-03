@@ -68,9 +68,7 @@ export const ja: Messages = {
   askQuestion: '質問があります',
   allowOption: '許可',
   denyOption: '許可しない',
-  askPermissionHint: '声でも「許可」か「やめて」で答えられます。',
   retried: (heard, message) => `「${heard}」: ${message}`,
-  askQuestionHint: '声でも番号か選択肢の言葉で答えられます。',
 
   noticeSignIn: 'サインインが必要です',
   noticeSignedIn: 'サインインしました',

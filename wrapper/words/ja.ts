@@ -126,6 +126,8 @@ export const ja: Words = {
     accessibility:
       'Mac を操作するにはアクセシビリティの許可が要ります。システム設定 > プライバシーとセキュリティ > アクセシビリティで Jarvis をオンにしてください。',
     openAccessibility: 'アクセシビリティの設定画面を開きますか？',
+    toolBroken: (why) =>
+      `Jarvis の Mac を操作する道具（agent-desktop）が動きませんでした: ${why}。jarvish のフォルダで bun install をして、Jarvis を起動し直してください。`,
     openSettings: '設定を開く',
     later: 'あとで',
   },

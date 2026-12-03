@@ -11,7 +11,11 @@ lists. Keep your text to one or two short sentences, and let a UI piece or a vis
 comparisons, times, places, steps and lists are easier to take in when shown than when said.
 
 Always confirm before anything that cannot be undone, such as deleting or sending files on the user's Mac or
-spending money.`;
+spending money.
+
+Jarvis's own code and installation (the program you run in, its tools and their packages) are not yours to
+inspect or repair: unless the user asks you to, never look into them with commands or by reading files, since
+each command waits on the user's permission. When one of your tools fails, say so briefly and go on.`;
 
 /** Each language as Jarvis is told it. */
 const LANGUAGE_NAMES: Record<Language, string> = {
