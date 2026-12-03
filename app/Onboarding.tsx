@@ -98,6 +98,9 @@ export function Onboarding({
   const step = STEPS[at] as Step;
   // The plugins checked by default, still to keep if the owner goes on without a click (PluginPicker).
   const pendingPlugins = useRef<PluginsChange | null>(null);
+  // While picks are being kept, the step cannot be left.
+  const [pluginsBusy, setPluginsBusy] = useState(false);
+  const held = step === 'plugins' && pluginsBusy;
   const onPendingPlugins = useCallback((picks: PluginsChange | null) => {
     pendingPlugins.current = picks;
   }, []);
@@ -106,10 +109,14 @@ export function Onboarding({
    * cannot be kept, the step stays, with the setup's error, and is kept again on the next try.
    */
   const go = async (next: number) => {
+    // A pick still being kept holds the step, so a failure is shown here and not lost.
+    if (step === 'plugins' && pluginsBusy) return;
     const picks = pendingPlugins.current;
     if (step === 'plugins' && picks) {
       setFailed(false);
+      setPluginsBusy(true);
       const answer = await new SetupClient(connection).setPlugins(picks).catch(() => ({ status: 0 }));
+      setPluginsBusy(false);
       if (!('offered' in answer)) {
         setFailed(true);
         return;
@@ -166,7 +173,13 @@ export function Onboarding({
           {step === 'plugins' ? (
             <>
               <StepTitle icon={Blocks}>{t.onboardingPluginsTitle}</StepTitle>
-              <PluginPicker connection={connection} t={t} draft onPending={onPendingPlugins} />
+              <PluginPicker
+                connection={connection}
+                t={t}
+                draft
+                onPending={onPendingPlugins}
+                onSaving={setPluginsBusy}
+              />
             </>
           ) : null}
           {step === 'access' ? <AccessStep connection={connection} t={t} /> : null}
@@ -182,18 +195,23 @@ export function Onboarding({
         <footer className="setup-foot">
           <div className="setup-foot-row">
             {at > 0 ? (
-              <button type="button" className="link with-icon" onClick={() => void go(at - 1)}>
+              <button type="button" className="link with-icon" disabled={held} onClick={() => void go(at - 1)}>
                 <ChevronLeft size={14} aria-hidden />
                 {t.onboardingBack}
               </button>
             ) : null}
             {SKIPPABLE.has(step) ? (
-              <button type="button" className="link" onClick={() => void go(at + 1)}>
+              <button type="button" className="link" disabled={held} onClick={() => void go(at + 1)}>
                 {t.onboardingSkip}
               </button>
             ) : null}
           </div>
-          <Button type="button" className="setup-continue" onClick={() => (last ? void finish(null) : void go(at + 1))}>
+          <Button
+            type="button"
+            className="setup-continue"
+            disabled={held}
+            onClick={() => (last ? void finish(null) : void go(at + 1))}
+          >
             {last ? t.onboardingStart : t.onboardingContinue}
           </Button>
         </footer>

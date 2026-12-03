@@ -32,6 +32,7 @@ export function PluginPicker({
   t,
   draft = false,
   onPending,
+  onSaving,
 }: {
   connection: Connection;
   t: Messages;
@@ -42,6 +43,8 @@ export function PluginPicker({
    * steps keep it when the owner goes on.
    */
   onPending?: (picks: PluginsChange | null) => void;
+  /** Called with true while a click is being kept, and false once the wrapper answered. */
+  onSaving?: (saving: boolean) => void;
 }) {
   const client = useMemo(() => new SetupClient(connection), [connection]);
   const [view, setView] = useState<PluginsView | null | 'failed'>(null);
@@ -76,10 +79,12 @@ export function PluginPicker({
         owned: view.owned.map((plugin) => (kind === 'carried' && plugin.id === id ? { ...plugin, on } : plugin)),
       });
       setSaving(true);
+      onSaving?.(true);
       setProblem(null);
       onPending?.(null);
       const answer = await client.setPlugins(toggled(picksOf(before), kind, id, on)).catch(() => ({ status: 0 }));
       setSaving(false);
+      onSaving?.(false);
       if ('offered' in answer) {
         drafted.current = false;
         setView(answer);
@@ -91,7 +96,7 @@ export function PluginPicker({
         setProblem(t.setupNotKept);
       }
     },
-    [client, view, saving, onPending, t],
+    [client, view, saving, onPending, onSaving, t],
   );
 
   if (view === null) return <p className="settings-empty">{t.loading}</p>;
