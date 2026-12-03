@@ -30,6 +30,32 @@ jobs:
         working-directory: src-tauri
       - run: cargo test --locked
         working-directory: src-tauri
+  # Jarvis.app as `bun run desktop:build` makes it (unsigned): the wrapper built into one executable with Bun,
+  # beside agent-desktop and agent-browser. The executable in the bundle is run as the hook and started once.
+  desktop-mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - run: bun install --frozen-lockfile
+      - run: bun run desktop:build
+      - name: The wrapper in Jarvis.app runs on its own
+        run: |
+          bin="$PWD/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS"
+          ls -l "$bin"
+          echo '{"hook_event_name":"PermissionRequest"}' | "$bin/jarvis-wrapper" hook | grep '"deny"'
+          "$bin/agent-browser" --version
+          export JARVIS_DATA_DIR="$RUNNER_TEMP/jarvis" JARVIS_WORKDIR="$RUNNER_TEMP/work" JARVIS_PORT=8790
+          cd "$RUNNER_TEMP"
+          "$bin/jarvis-wrapper" > wrapper.log 2>&1 &
+          for _ in $(seq 30); do curl -sf http://127.0.0.1:8790/health && break; sleep 1; done
+          token=$(cat "$JARVIS_DATA_DIR/client-token")
+          # agent-desktop ran from beside the wrapper: it says whether Jarvis has accessibility.
+          curl -sf -H "authorization: Bearer $token" http://127.0.0.1:8790/setup/mac | tee mac.json
+          grep -E '"(granted|missing)"' mac.json
+          test -f "$JARVIS_DATA_DIR/SOUL.md"
+          kill %1
+          cat wrapper.log
   hearing:
     runs-on: ubuntu-latest
     defaults:

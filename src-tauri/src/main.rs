@@ -3,7 +3,8 @@
 // questions Jarvis asks), and that covers the whole screen for the first-run steps and the sign-in; a window per
 // subject for the UI pieces and visuals it draws (as many as there are subjects), and a settings window for what
 // the owner added to Jarvis. It talks to the wrapper (wrapper/main.ts) on 127.0.0.1,
-// and starts the wrapper itself when nothing is listening there yet.
+// and starts the wrapper itself when nothing is listening there yet: the one executable built into the app
+// (jarvis-wrapper), or, while developing, the repository's with Node.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::ffi::OsString;
@@ -515,11 +516,16 @@ fn node(path: &[PathBuf]) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("node"))
 }
 
-/// Starts `node wrapper/main.ts` in the repository, writing its output to wrapper.log in the data dir.
+/// The wrapper built into the app (`bun run sidecars`, beside the app's own program in Contents/MacOS), unless
+/// JARVIS_REPO asks for a repository's. None while developing, where the app has no such file.
+fn bundled_wrapper(dir: Option<&Path>, repo_asked: bool) -> Option<PathBuf> {
+    let path = dir?.join("jarvis-wrapper");
+    (!repo_asked && path.is_file()).then_some(path)
+}
+
+/// Starts the wrapper built into the app, or `node wrapper/main.ts` in the repository, writing its output to
+/// wrapper.log in the data dir.
 fn start_wrapper() -> io::Result<Child> {
-    let repo = env::var("JARVIS_REPO")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join(".."));
     let home = PathBuf::from(env::var("HOME").unwrap_or_default());
     let dir = data_dir();
     fs::create_dir_all(&dir)?;
@@ -534,10 +540,26 @@ fn start_wrapper() -> io::Result<Child> {
         &home,
         env::var_os("PATH").as_ref(),
     );
-    let mut command = Command::new(node(&path));
+    let exe = env::current_exe().ok();
+    let mut command = match bundled_wrapper(
+        exe.as_deref().and_then(Path::parent),
+        env::var_os("JARVIS_REPO").is_some(),
+    ) {
+        Some(wrapper) => {
+            let mut command = Command::new(wrapper);
+            command.current_dir(&dir);
+            command
+        }
+        None => {
+            let repo = env::var("JARVIS_REPO")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join(".."));
+            let mut command = Command::new(node(&path));
+            command.arg("wrapper/main.ts").current_dir(repo);
+            command
+        }
+    };
     command
-        .arg("wrapper/main.ts")
-        .current_dir(repo)
         .env("PATH", env::join_paths(&path).map_err(io::Error::other)?)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
@@ -665,8 +687,24 @@ mod tests {
 
     use super::{
         Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, VIEW_SIZE, VIEW_SLOTS, VIEW_STEP,
-        cascade, link_allowed, marked_path, placed, view_label, view_name, wrapper_path,
+        bundled_wrapper, cascade, link_allowed, marked_path, placed, view_label, view_name,
+        wrapper_path,
     };
+
+    #[test]
+    fn starts_the_wrapper_built_into_the_app_unless_a_repository_is_asked_for() {
+        let dir = std::env::temp_dir().join(format!("jarvis-bundled-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a temp folder");
+        assert_eq!(bundled_wrapper(Some(&dir), false), None);
+        std::fs::write(dir.join("jarvis-wrapper"), b"").expect("a stand-in wrapper");
+        assert_eq!(
+            bundled_wrapper(Some(&dir), false),
+            Some(dir.join("jarvis-wrapper"))
+        );
+        assert_eq!(bundled_wrapper(Some(&dir), true), None);
+        assert_eq!(bundled_wrapper(None, false), None);
+        std::fs::remove_dir_all(&dir).expect("the temp folder removed");
+    }
 
     #[test]
     fn reads_the_path_between_the_marks() {

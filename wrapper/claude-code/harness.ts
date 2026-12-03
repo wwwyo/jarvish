@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW } from '../answers.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
+import { BUNDLED } from '../bundled.ts';
 import type { ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
   ALL_TOOLS,
@@ -119,7 +120,7 @@ export interface ClaudeCodeOptions {
    */
   setup?: ClaudeSetup;
   spawn?: SpawnPty;
-  /** The Node that runs hook.mjs. */
+  /** The Node that runs hook.mjs (in the app's executable, the executable itself runs it). */
   nodeBin?: string;
   readyTimeoutMs?: number;
   acceptTimeoutMs?: number;
@@ -630,7 +631,7 @@ function claudeSettings(
   added: readonly McpServerEntry[],
   auth: ClaudeAuth = 'subscription',
 ): unknown {
-  const command = `${shellQuote(options.nodeBin ?? process.execPath)} ${shellQuote(HOOK_SCRIPT)}`;
+  const command = hookCommand(options.nodeBin);
   const askSeconds = Math.ceil(options.askTimeoutMs / 1000);
   const hooks: Record<string, unknown> = {};
   for (const event of HOOK_EVENTS) {
@@ -655,6 +656,11 @@ function claudeSettings(
     // the command, never the key, and without it Claude Code uses the owner's own login (the subscription).
     ...(auth === 'api-key' ? { apiKeyHelper: API_KEY_HELPER } : {}),
   };
+}
+
+/** How Claude Code runs hook.mjs: with Node from the repository, or as the app's executable's `hook` command. */
+export function hookCommand(nodeBin: string = process.execPath, bundled: boolean = BUNDLED): string {
+  return bundled ? `${shellQuote(process.execPath)} hook` : `${shellQuote(nodeBin)} ${shellQuote(HOOK_SCRIPT)}`;
 }
 
 /** Claude Code's allow rules for the tools of an added server that run without asking (`mcp__server` is all). */

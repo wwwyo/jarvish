@@ -17,11 +17,12 @@ Core actions:
 jarvish/
 ├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a window per subject for UI pieces and visuals, and the settings window; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's voice (hearing/ and speaking/)
-├── wrapper/             Jarvis on the owner's Mac (Node): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server (UI, visuals and their UI SDK agent bridge)
+├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server (UI, visuals and their UI SDK agent bridge)
 │   ├── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions
 │   ├── pi/              The Pi harness (JARVIS_HARNESS=pi): pi-agent-core in process, the wrapper's MCP tools
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
 ├── .agents/skills/      Skills for agents working here; the built-in ones are also Jarvis's own (wrapper/built-in-skills.ts)
+├── scripts/sidecars.ts  What Jarvis.app ships beside its program (src-tauri/binaries/): the wrapper as one executable (bun build --compile), agent-desktop and agent-browser
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
@@ -44,10 +45,11 @@ bun run check                    # oxlint + bun fmt check; bun run format writes
 bun run typecheck
 bun run test
 bun run build
+bun run desktop:build            # Jarvis.app (Mac): bun run sidecars, then tauri build with the wrapper built in
 ```
 
 - Bun is the package manager and runs the scripts; the wrapper and the tests run on Node. Always `bun run test` and `bun run build`: `bun test` and `bun build` are Bun's own runner and bundler.
-- `wrapper/` runs on plain Node with type stripping (`bun run wrapper`, no build) and has its own `tsconfig.wrapper.json` (erasable syntax only). Its tests fake the terminal; they never start a real `claude`. `@lydell/node-pty` ships prebuilt binaries, so it needs no install script.
+- `wrapper/` runs on plain Node with type stripping (`bun run wrapper`, no build) and has its own `tsconfig.wrapper.json` (erasable syntax only). The app ships it as one executable built with Bun (`bun run sidecars`, [scripts/sidecars.ts](scripts/sidecars.ts)), so the wrapper's code runs on both: anything Node-only (a native add-on such as node-pty) gets a Bun path too (`wrapper/claude-code/pty.ts`), files it reads from the repository go through `ROOT` in `wrapper/bundled.ts` and are listed in the build, and a separate process it starts is a command of the executable (`hook`, `wrapper/bin.ts`). Check a change there with `bun run sidecars` and the executable in `src-tauri/binaries/` (it builds on Linux too). Its tests fake the terminal; they never start a real `claude`. `@lydell/node-pty` ships prebuilt binaries, so it needs no install script.
 - `app/` builds with `bun run app:build` (the visual runtime first, then the page into `dist/app`) and has its own `tsconfig.app.json`. `src-tauri/` needs Rust (`cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` in `src-tauri/`); its crates are exact-pinned with the same 7-day cooldown. On Linux it also needs WebKitGTK (see the `desktop` job in `.github/workflows/ci.yml`).
 - `hearing/` and `speaking/` are standalone Rust crates: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in each (`hearing/` also with `--features onnx,whisper,coreml` for clippy and, after `scripts/fetch-test-assets.sh`, `cargo test --features onnx`). Same exact pins and 7-day cooldown.
 - `voice/` is a separate Python project: `cd voice && uv sync && uv run pytest && uv run ruff check .` (uv from `voice/mise.toml`). It only reaches Jarvis through the wrapper's conversation API, like the app; running it needs a Mac (see README, "Voice"). Its dependencies are exact-pinned with the same 7-day cooldown (`exclude-newer` in `voice/pyproject.toml`).
@@ -70,7 +72,7 @@ bun run build
 
 ## Tech stack
 
-- Wrapper: Node 26 (`node:sqlite`, type stripping), Hono with `@hono/node-server`, `@lydell/node-pty`, Claude Code hooks, Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
+- Wrapper: Node 26 (`node:sqlite`, type stripping), in the app Bun's `--compile` (Bun's own terminal for Claude Code), Hono with `@hono/node-server`, `@lydell/node-pty`, Claude Code hooks, Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
 - Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, htm in visuals
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the UI pieces' shape too)
 - Voice in Rust: ONNX Runtime through `ort` (loaded at run time), whisper.cpp through `whisper-rs`, realfft

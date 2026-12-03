@@ -20,6 +20,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { z } from 'zod';
 
+import { ROOT } from './bundled.ts';
 import type { McpServerEntry } from './extensions.ts';
 import { transportFor } from './mcp-client.ts';
 import type { Words } from './words/index.ts';
@@ -164,7 +165,7 @@ export function ensureSoul(dataDir: string): string {
   const path = join(dataDir, 'SOUL.md');
   if (!existsSync(path)) {
     try {
-      writeFileSync(path, readFileSync(new URL('./SOUL.md', import.meta.url), 'utf8'), { flag: 'wx', mode: 0o600 });
+      writeFileSync(path, readFileSync(join(ROOT, 'wrapper', 'SOUL.md'), 'utf8'), { flag: 'wx', mode: 0o600 });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }

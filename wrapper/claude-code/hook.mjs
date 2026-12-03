@@ -6,12 +6,12 @@
 // AskUserQuestion) is answered no, since Claude Code would otherwise wait on a screen nobody sees; every other
 // hook does nothing.
 //
-// Run as `hook.mjs status`, it is Claude Code's status line instead: what it gets (the model, how full the context
+// Run as `hook.mjs status` (or the app's executable as `hook status`), it is Claude Code's status line instead: what it gets (the model, how full the context
 // is) is posted as a StatusLine event, and nothing is printed, since nobody sees that terminal.
 
 const url = process.env.JARVIS_HOOK_URL;
 const token = process.env.JARVIS_HOOK_TOKEN;
-const statusLine = process.argv[2] === 'status';
+const statusLine = process.argv.at(-1) === 'status';
 
 let input = '';
 for await (const chunk of process.stdin) input += chunk;

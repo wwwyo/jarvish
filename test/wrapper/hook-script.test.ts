@@ -95,6 +95,11 @@ describe('hook.mjs', () => {
     const status = { model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' }, context_window: {} };
     const out = await runHook(status, { JARVIS_HOOK_URL: url, JARVIS_HOOK_TOKEN: 't' }, ['status']);
     expect(out).toBe('');
-    expect(seen.map((body) => JSON.parse(body))).toEqual([{ ...status, hook_event_name: 'StatusLine' }]);
+    // The app's executable runs it as `hook status`.
+    expect(await runHook(status, { JARVIS_HOOK_URL: url, JARVIS_HOOK_TOKEN: 't' }, ['hook', 'status'])).toBe('');
+    expect(seen.map((body) => JSON.parse(body))).toEqual([
+      { ...status, hook_event_name: 'StatusLine' },
+      { ...status, hook_event_name: 'StatusLine' },
+    ]);
   });
 });
