@@ -1,15 +1,15 @@
 // The owner's setup: what the first-run steps (app/Onboarding.tsx) and the settings window's Agent section
 // choose. How Jarvis's Claude Code signs in (the owner's own Claude Code login, the default, or an Anthropic API key
-// kept in the macOS Keychain), Code Mode, whether the owner already let Claude Code use the work folder, and
-// whether the first-run steps were done. The owner's click in those windows is the yes, so these never ask on
-// the card. The key itself only passes through here on its way into the Keychain: it is never kept, answered,
-// logged or written to a file.
+// kept in the macOS Keychain), and whether the first-run steps were done. Code Mode is always on (unless
+// JARVIS_CLAUDE_CODE_MODE=0) and the work folder is always trusted, so neither is a choice here. The owner's click
+// in those windows is the yes, so these never ask on the card. The key itself only passes through here on its way
+// into the Keychain: it is never kept, answered, logged or written to a file.
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ClaudeAuth, ClaudeSetup, CodeModeChoice } from './claude-code/harness.ts';
-import type { McpServerEntry } from './extensions.ts';
 import type { Keychain } from './keychain.ts';
-import { type ClientId, type Share, shareable } from './share.ts';
 
 /** Where the choices are kept (the wrapper's Store). */
 export interface SettingStore {
@@ -18,15 +18,13 @@ export interface SettingStore {
 }
 
 const AUTH = 'claude-auth';
-const CODE_MODE = 'claude-code-mode';
-const FOLDER_TRUSTED = 'claude-folder-trusted';
 const ONBOARDED = 'onboarded';
 
 /** The setup choices, read where they are kept each time, so a change holds from the next message on. */
 export class Setup implements ClaudeSetup {
   readonly #store: SettingStore;
-  /** Code Mode when the owner never chose: `ask` when the wrapper turns it on, else `off`. */
-  readonly #codeModeDefault: CodeModeChoice;
+  /** Code Mode: on unless the wrapper turns it off (JARVIS_CLAUDE_CODE_MODE=0). */
+  readonly #codeMode: CodeModeChoice;
   /** Whether an API key is still kept (the Keychain); the owner can remove it outside Jarvis. */
   readonly #keyKept?: () => Promise<'kept' | 'absent' | 'unknown'>;
   /** Counts auth changes, so a lookup that started before one never undoes it. */
@@ -34,10 +32,10 @@ export class Setup implements ClaudeSetup {
 
   constructor(
     store: SettingStore,
-    options: { codeModeDefault: boolean; keyKept?: () => Promise<'kept' | 'absent' | 'unknown'> },
+    options: { codeMode: boolean; keyKept?: () => Promise<'kept' | 'absent' | 'unknown'> },
   ) {
     this.#store = store;
-    this.#codeModeDefault = options.codeModeDefault ? 'ask' : 'off';
+    this.#codeMode = options.codeMode ? 'on' : 'off';
     this.#keyKept = options.keyKept;
   }
 
@@ -62,21 +60,9 @@ export class Setup implements ClaudeSetup {
     this.#store.setSetting(AUTH, auth);
   }
 
+  /** On: Claude Code's own first-run question is answered yes by the wrapper. */
   codeMode(): CodeModeChoice {
-    const kept = this.#store.setting(CODE_MODE);
-    return kept === 'on' || kept === 'off' ? kept : this.#codeModeDefault;
-  }
-
-  setCodeMode(on: boolean): void {
-    this.#store.setSetting(CODE_MODE, on ? 'on' : 'off');
-  }
-
-  folderTrusted(): boolean {
-    return this.#store.setting(FOLDER_TRUSTED) === 'yes';
-  }
-
-  setFolderTrusted(trusted: boolean): void {
-    this.#store.setSetting(FOLDER_TRUSTED, trusted ? 'yes' : 'no');
+    return this.#codeMode;
   }
 
   onboarded(): boolean {
@@ -93,16 +79,41 @@ export interface MacAccess {
   accessibility(): Promise<'granted' | 'missing' | 'unknown'>;
   /** Opens System Settings where the owner switches it on; false when that failed. */
   guide(): Promise<boolean>;
+  /** Reads the folders macOS guards, so it asks the owner about each now (macOS only). */
+  folders?(): Promise<FolderAccess>;
+}
+
+/** The folders in the home folder that macOS asks about the first time an app reads them (Files and Folders). */
+export const MAC_FOLDERS = { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads' } as const;
+export type MacFolder = keyof typeof MAC_FOLDERS;
+/** Per folder: it could be read, macOS (or the owner) refused it, or there is no such folder. */
+export type FolderAccess = Record<MacFolder, 'granted' | 'denied' | 'missing'>;
+
+/**
+ * Lists each guarded folder once, so macOS asks the owner about it now, together, instead of the first time Claude
+ * Code reaches into it. Only whether a folder could be read is answered: nothing in it is kept or passed on.
+ */
+export async function askFolders(
+  home: string,
+  read: (path: string) => Promise<unknown> = (path) => readdir(path),
+): Promise<FolderAccess> {
+  const access = {} as FolderAccess;
+  for (const [key, name] of Object.entries(MAC_FOLDERS) as [MacFolder, string][]) {
+    try {
+      await read(join(home, name));
+      access[key] = 'granted';
+    } catch (error) {
+      access[key] = (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'denied';
+    }
+  }
+  return access;
 }
 
 export interface SetupRouteOptions {
   setup: Setup;
   keychain: Keychain;
-  /** The harness the wrapper runs; the auth and Code Mode choices are Claude Code's. */
+  /** The harness the wrapper runs; the auth choice is Claude Code's. */
   harness: string;
-  workDir: string;
-  share?: Share;
-  servers: () => readonly McpServerEntry[];
   mac?: MacAccess;
 }
 
@@ -110,16 +121,11 @@ const setupBody = z
   .object({
     onboarded: z.boolean(),
     auth: z.enum(['subscription', 'api-key']),
-    codeMode: z.boolean(),
-    folderTrusted: z.boolean(),
   })
   .partial()
   .strict();
 
 const keyBody = z.object({ key: z.string().max(400) }).strict();
-
-const CLIENT_IDS = ['claude-code', 'codex', 'gemini', 'claude-desktop', 'cursor', 'opencode', 'kiro'] as const;
-const shareBody = z.object({ server: z.string().min(1).max(200), clients: z.array(z.enum(CLIENT_IDS)).max(20) });
 
 /** The setup's routes. app.ts checks the Host, the Origin and the install token first. */
 export function setupRoutes(options: SetupRouteOptions): Hono {
@@ -135,9 +141,6 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     harness: options.harness,
     auth: setup.auth(),
     apiKey: { available: keychain.available, stored: await keychain.stored() },
-    codeMode: setup.codeMode() !== 'off',
-    folderTrusted: setup.folderTrusted(),
-    workDir: options.workDir,
   });
 
   app.get('/', async (c) => c.json(await answer()));
@@ -149,8 +152,6 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     // The API key is only picked once one is kept, so Claude Code never starts on a helper with nothing to read.
     if (change.auth === 'api-key' && !(await keychain.stored())) return c.json({ error: 'no-api-key' }, 409);
     if (change.auth) setup.setAuth(change.auth);
-    if (change.codeMode !== undefined) setup.setCodeMode(change.codeMode);
-    if (change.folderTrusted !== undefined) setup.setFolderTrusted(change.folderTrusted);
     if (change.onboarded !== undefined) setup.setOnboarded(change.onboarded);
     return c.json(await answer());
   });
@@ -177,24 +178,9 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     if (!options.mac) return c.text('not here', 404);
     return (await options.mac.guide()) ? c.body(null, 204) : c.json({ error: 'guide-failed' }, 502);
   });
-
-  app.get('/share', (c) =>
-    c.json({
-      clients: options.share?.clients() ?? [],
-      servers: options
-        .servers()
-        .filter(shareable)
-        .map((entry) => ({ name: entry.name, command: [entry.command, ...(entry.args ?? [])].join(' ') })),
-    }),
-  );
-  app.post('/share', async (c) => {
-    if (!options.share) return c.text('not here', 404);
-    const body = shareBody.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'bad share' }, 400);
-    const entry = options.servers().find((each) => each.name === body.data.server);
-    if (!entry || !shareable(entry)) return c.json({ error: 'no-such-server' }, 404);
-    const results = await options.share.add(entry, body.data.clients as ClientId[]);
-    return c.json({ results });
+  app.post('/mac/folders', async (c) => {
+    if (!options.mac?.folders) return c.text('not here', 404);
+    return c.json({ folders: await options.mac.folders() });
   });
 
   return app;

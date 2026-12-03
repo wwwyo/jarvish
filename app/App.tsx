@@ -1,13 +1,13 @@
-// The Jarvis panel, shaped like a voice assistant: a gear in the top-right corner that opens the settings
-// window (Settings.tsx), the assistant at the top, a round shape that shows what
-// Jarvis is doing (and gives way to a question Jarvis waits on), under it the last exchange only, then the
-// box to type in (and the switch for the voice, whose microphone and speaker are the panel's own), and in the
-// bottom-left corner the step it is on, the model it thinks with and how full that
-// model's context is. UI pieces and visuals show in their own window (Canvas.tsx), not here.
+// The Jarvis panel, shaped like a voice assistant and kept small: a gear in the top-right corner that opens the
+// settings window (Settings.tsx), the assistant at the top, a round shape that shows what Jarvis is doing (and
+// gives way to a question Jarvis waits on), under it the last exchange only, then a one-line box to type in, with
+// the switch for the voice (whose microphone and speaker are the panel's own) and the send button inside it, and
+// at the foot the step it is on, the model it thinks with and how full that model's context is. UI pieces and visuals show in their own window (Canvas.tsx), not here.
 // Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
 // drawn here from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
-import { Textarea } from '@ui-sdk/react/textarea';
+import { Input } from '@ui-sdk/react/input';
+import { ArrowUp, LoaderCircle, Mic, MicOff, PanelsTopLeft, Settings as SettingsIcon, Square } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
 import { type Item, lastExchange, orbState } from './conversation.ts';
@@ -261,7 +261,7 @@ export function App() {
         title={t.openSettings}
         onClick={() => void showSettings().catch(() => undefined)}
       >
-        <Gear />
+        <SettingsIcon size={16} aria-hidden />
       </Button>
       <section className="stage" data-asking={ask ? '' : undefined}>
         <Orb state={orb} small={ask !== undefined} level={voice ? voice.level : null} />
@@ -293,32 +293,51 @@ export function App() {
         </p>
       ) : null}
       <form className="composer" onSubmit={submit}>
-        <Textarea
+        {/* One line: Enter sends. */}
+        <Input
           aria-label={t.messageLabel}
           placeholder={ask ? t.answerPlaceholder : t.talkPlaceholder}
           value={input}
           onValueChange={setInput}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit();
-          }}
-          rows={1}
+          autoComplete="off"
         />
         <Button
           type="button"
           data-variant="secondary"
+          className="icon-button"
           aria-pressed={voice !== null}
+          aria-label={joining ? t.voiceJoining : voice ? t.voiceOff : t.voiceOn}
+          title={joining ? t.voiceJoining : voice ? t.voiceOff : t.voiceOn}
           disabled={joining}
           onClick={() => void toggleVoice()}
         >
-          {joining ? t.voiceJoining : voice ? t.voiceOff : t.voiceOn}
+          {joining ? (
+            <LoaderCircle size={16} className="spin" aria-hidden />
+          ) : voice ? (
+            <MicOff size={16} aria-hidden />
+          ) : (
+            <Mic size={16} aria-hidden />
+          )}
         </Button>
         {busy && !ask ? (
-          <Button type="button" onClick={() => client?.abort()}>
-            {t.stop}
+          <Button
+            type="button"
+            className="icon-button"
+            aria-label={t.stop}
+            title={t.stop}
+            onClick={() => client?.abort()}
+          >
+            <Square size={14} fill="currentColor" aria-hidden />
           </Button>
         ) : (
-          <Button type="submit" disabled={!input.trim() || !client}>
-            {t.send}
+          <Button
+            type="submit"
+            className="icon-button"
+            aria-label={t.send}
+            title={t.send}
+            disabled={!input.trim() || !client}
+          >
+            <ArrowUp size={16} aria-hidden />
           </Button>
         )}
       </form>
@@ -357,7 +376,13 @@ function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
           {text ? <p>{text}</p> : null}
           {shown > 0 ? (
-            <Button type="button" data-variant="secondary" onClick={() => void showCanvas().catch(() => undefined)}>
+            <Button
+              type="button"
+              data-variant="secondary"
+              className="with-icon"
+              onClick={() => void showCanvas().catch(() => undefined)}
+            >
+              <PanelsTopLeft size={14} aria-hidden />
               {t.shownElsewhere(shown)}
             </Button>
           ) : null}
@@ -366,14 +391,4 @@ function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
       );
     }
   }
-}
-
-/** The settings button's mark. */
-function Gear() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
-    </svg>
-  );
 }

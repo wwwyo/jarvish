@@ -4,5 +4,11 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Jarvis に声で話しかけるために、パネルでマイクを使います。</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>頼まれた作業で、デスクトップのファイルを Jarvis が扱います。</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>頼まれた作業で、書類フォルダのファイルを Jarvis が扱います。</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>頼まれた作業で、ダウンロードフォルダのファイルを Jarvis が扱います。</string>
 </dict>
 </plist>

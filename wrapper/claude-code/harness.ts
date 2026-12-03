@@ -28,8 +28,8 @@ import { API_KEY_HELPER } from '../keychain.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
-import { blockedMessage, codeModeQuestion, permissionQuestion, toolQuestions, trustQuestion } from './questions.ts';
-import { Screen, type TrustPrompt } from './screen.ts';
+import { blockedMessage, permissionQuestion, toolQuestions } from './questions.ts';
+import { Screen } from './screen.ts';
 
 export const HOOK_SCRIPT = fileURLToPath(new URL('./hook.mjs', import.meta.url));
 
@@ -99,12 +99,12 @@ export interface ClaudeCodeOptions {
   /**
    * Claude Code's Code Mode (experimental): Claude writes JavaScript that calls its tools, run in the session's
    * REPL tool, instead of calling them one at a time. Each tool call inside still passes the same hooks and
-   * permission questions. Its first session asks once whether to turn it on; that question goes to the owner.
+   * permission questions. Its first session asks once whether to turn it on; the wrapper answers yes itself.
    */
   codeMode?: boolean;
   /**
-   * What the owner set up (setup.ts), read at each start: the way Claude Code signs in, Code Mode, and whether the
-   * owner already let Claude Code use the work folder. A change restarts Claude Code at the next message.
+   * What the owner set up (setup.ts), read at each start: the way Claude Code signs in, and Code Mode. A change
+   * restarts Claude Code at the next message.
    */
   setup?: ClaudeSetup;
   spawn?: SpawnPty;
@@ -121,16 +121,14 @@ export interface ClaudeSetup {
    * Keychain, which Claude Code reads itself through its `apiKeyHelper`; never put in its environment or files.
    */
   auth(): ClaudeAuth;
-  /** `on`: Code Mode, and its first-run question answered yes; `off`; `ask`: on, its question asked on the card. */
+  /** `on`: Code Mode, its first-run question answered yes by the wrapper; `off`: Code Mode stays off. */
   codeMode(): CodeModeChoice;
-  /** The owner already let Claude Code use the work folder, so its trust question is answered yes. */
-  folderTrusted(): boolean;
   /** Called before each message: lets the setup notice what changed outside it (a key removed from the Keychain). */
   check?(): Promise<void>;
 }
 
 export type ClaudeAuth = 'subscription' | 'api-key';
-export type CodeModeChoice = 'on' | 'off' | 'ask';
+export type CodeModeChoice = 'on' | 'off';
 
 export class ClaudeCodeHarness {
   readonly name = 'claude-code';
@@ -199,23 +197,10 @@ class ClaudeCodeSession implements HarnessSession {
   #accepted: Deferred | null = null;
   #turnId: string | null = null;
   #signInShown: string | null = null;
-  /** Code Mode's one-time question while the owner is being asked; words wait until it is answered. */
-  #codeModeAsk: Promise<void> | null = null;
-  /** Code Mode's question is asked at most once for each start of Claude Code. */
-  #codeModeAsked = false;
-  /**
-   * Code Mode was turned down on a question whose "no" could not be read, so it is left off while the owner's
-   * setup stays the choice it was then (this holds the choice); a new choice in the setup wins.
-   */
-  #codeModeOffFor: CodeModeChoice | null = null;
-  /** The folder-trust question while the owner is being asked; words wait until it is answered. */
-  #trustAsk: Promise<void> | null = null;
-  /** The folder-trust question is asked at most once for each start of Claude Code. */
-  #trustAsked = false;
-  /** The owner did not let Claude Code use the work folder, so this start cannot go on. */
-  #trustRefused = false;
-  /** Settled when the owner refuses the work folder, so the start stops waiting at once. */
-  #refused = deferred();
+  /** Code Mode's one-time question is answered at most once for each start of Claude Code. */
+  #codeModeAnswered = false;
+  /** The folder-trust question is answered at most once for each start of Claude Code. */
+  #trustAnswered = false;
   /** What the owner had added when Claude Code last started. */
   #extensionsSeen = '';
   /** The model the owner picked (null: the default), and the one Claude Code last started with. */
@@ -288,10 +273,8 @@ class ClaudeCodeSession implements HarnessSession {
     ];
 
     this.#screen = new Screen();
-    this.#codeModeAsked = false;
-    this.#trustAsked = false;
-    this.#trustRefused = false;
-    this.#refused = deferred();
+    this.#codeModeAnswered = false;
+    this.#trustAnswered = false;
     // A message may already be waiting for the start (a resume that failed and is tried again fresh);
     // keep its promise and only make a new one once the last start has happened.
     if (this.#started) this.#ready = deferred();
@@ -319,14 +302,10 @@ class ClaudeCodeSession implements HarnessSession {
     }
     if (!this.#pty) this.spawn();
     await this.#waitReady();
-    if (this.#trustAsk) await this.#trustAsk;
-    if (this.#codeModeAsk) await this.#codeModeAsk;
     // The owner changed how Claude Code starts while it was still starting: this message goes to the new choice.
     if (this.#setupNow() !== this.#setupStarted) {
       this.#restart();
       await this.#waitReady();
-      if (this.#trustAsk) await this.#trustAsk;
-      if (this.#codeModeAsk) await this.#codeModeAsk;
     }
     this.#turnId = turnId;
     const accepted = deferred();
@@ -355,13 +334,9 @@ class ClaudeCodeSession implements HarnessSession {
     return this.#model !== this.#modelStarted;
   }
 
-  /** Code Mode for this start: the owner's setup, else on with its question asked when the wrapper turns it on. */
+  /** Code Mode for this start: the setup's, else on when the wrapper turns it on. */
   #codeModeNow(): CodeModeChoice {
-    const chosen = this.#options.setup?.codeMode() ?? (this.#options.codeMode ? 'ask' : 'off');
-    if (this.#codeModeOffFor === null) return chosen;
-    if (this.#codeModeOffFor === chosen) return 'off';
-    this.#codeModeOffFor = null;
-    return chosen;
+    return this.#options.setup?.codeMode() ?? (this.#options.codeMode ? 'on' : 'off');
   }
 
   /** The setup that changes how Claude Code starts, as one string to compare. */
@@ -553,25 +528,8 @@ class ClaudeCodeSession implements HarnessSession {
 
   async #waitReady(): Promise<void> {
     const readyMs = this.#options.readyTimeoutMs ?? 60_000;
-    // Ready, or the owner refused the work folder: either ends the wait at once.
-    const settled = () => within(Promise.race([this.#ready.promise, this.#refused.promise]), readyMs);
-    const refused = () => new Error('The owner did not let Claude Code use the work folder');
-    if (await settled()) {
-      if (this.#trustRefused) throw refused();
-      return;
-    }
-    // The folder-trust and Code Mode questions hold the start until the owner answers them.
-    while (this.#trustAsk || this.#codeModeAsk) {
-      await (this.#trustAsk ?? this.#codeModeAsk);
-      if (this.#trustRefused) throw refused();
-      if (await settled()) {
-        if (this.#trustRefused) throw refused();
-        return;
-      }
-    }
-    if (this.#trustRefused) {
-      // Already said on the card.
-    } else if (this.#signInShown) {
+    if (await within(this.#ready.promise, readyMs)) return;
+    if (this.#signInShown) {
       // The sign-in link is already on the card.
     } else if (this.#codeModeChoice !== 'off' && this.#screen.mentionsCodeMode()) {
       // Code Mode's question is up, but in words the harness does not know.
@@ -584,63 +542,28 @@ class ClaudeCodeSession implements HarnessSession {
 
   #onScreen(data: string): void {
     this.#screen.append(data);
-    // Asked the first time Claude Code starts in the work folder, before anything else.
-    if (!this.#started && !this.#trustAsked) {
+    // Asked the first time Claude Code starts in the work folder, before anything else. The work folder is
+    // Jarvis's own, so the wrapper picks "Yes, I trust this folder" without asking the owner.
+    if (!this.#started && !this.#trustAnswered) {
       const trust = this.#screen.trustPrompt();
       if (trust) {
-        this.#trustAsked = true;
-        this.#trustAsk = this.#askTrust(trust).finally(() => (this.#trustAsk = null));
+        this.#trustAnswered = true;
+        this.#pty?.write(trust.yes);
       }
     }
-    // The question comes before the session starts; anything drawn later is the session's own output.
-    if (this.#codeModeChoice !== 'off' && !this.#started && !this.#codeModeAsked) {
+    // Code Mode's one-time question comes before the session starts; anything drawn later is the session's own
+    // output. Code Mode is always on, so the wrapper picks yes without asking the owner.
+    if (this.#codeModeChoice !== 'off' && !this.#started && !this.#codeModeAnswered) {
       const optIn = this.#screen.codeModeOptIn();
       if (optIn) {
-        this.#codeModeAsked = true;
-        this.#codeModeAsk = this.#askCodeMode(optIn).finally(() => (this.#codeModeAsk = null));
+        this.#codeModeAnswered = true;
+        this.#pty?.write(optIn.yes);
       }
     }
     const url = this.#screen.signInUrl();
     if (url && url !== this.#signInShown) {
       this.#signInShown = url;
       this.#notice('sign-in', this.#words().notice.signIn, url);
-    }
-  }
-
-  /**
-   * Asks the owner whether Claude Code may use the work folder (its one-time trust question) and picks "yes" in
-   * the hidden terminal. Anything else stops this start: Claude Code does not run in a folder it does not trust.
-   */
-  async #askTrust(trust: TrustPrompt): Promise<void> {
-    const pty = this.#pty;
-    // The owner already let Claude Code use this folder in the setup, so the question is not asked again.
-    const choice = this.#options.setup?.folderTrusted()
-      ? ALLOW
-      : await this.#context.ask(trustQuestion(this.#options.workDir, this.#words()));
-    if (this.#pty !== pty) return;
-    if (choice === ALLOW) {
-      this.#pty?.write(trust.yes);
-      return;
-    }
-    this.#trustRefused = true;
-    this.#refused.resolve();
-    this.#notice('stopped', this.#words().notice.folderRefused);
-    this.#pty?.write('\u001b');
-  }
-
-  /** Asks the owner Code Mode's one-time question and picks their answer in the hidden terminal. */
-  async #askCodeMode(optIn: { yes: string; no: string | null }): Promise<void> {
-    const pty = this.#pty;
-    // The owner turned Code Mode on in the setup: that switch is their yes, so the question is not asked again.
-    const choice = this.#codeModeChoice === 'on' ? ALLOW : await this.#context.ask(codeModeQuestion(this.#words()));
-    if (this.#pty !== pty) return;
-    // Anything but a clear yes (no, no answer) keeps Code Mode off for this session.
-    if (choice === ALLOW) this.#pty?.write(optIn.yes);
-    else if (optIn.no) this.#pty?.write(optIn.no);
-    else {
-      // No "no" to pick: start again with Code Mode off, which asks nothing.
-      this.#codeModeOffFor = this.#options.setup?.codeMode() ?? (this.#options.codeMode ? 'ask' : 'off');
-      this.#respawn();
     }
   }
 

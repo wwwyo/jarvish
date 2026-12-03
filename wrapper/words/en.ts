@@ -21,8 +21,6 @@ export const en = {
     `${question} ${numbered(labels, (label, number) => `${number}, ${label}`, '. ')}.`,
 
   step: {
-    codeMode: "Turn on Claude Code's code mode (an experimental feature)",
-    trustFolder: (folder: string) => `Let Claude Code use Jarvis's work folder ${folder} (asked only the first time)`,
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),
     writeFile: (path: string | null) => (path ? `Change the file ${path}` : 'Change a file'),
     readPage: (host: string | null) => (host ? `Read a page on ${host}` : 'Read a web page'),
@@ -116,7 +114,6 @@ export const en = {
     codeModeUnreadable:
       "Couldn't read Claude Code's code mode screen. With JARVIS_CLAUDE_CODE_MODE=0, it starts without code mode.",
     wontStart: "Claude Code won't start. Check that it is installed and signed in.",
-    folderRefused: "Claude Code can't start without its work folder. Talk to Jarvis again to be asked once more.",
     signIn: 'Jarvis needs to sign in to your Claude account once.',
     signInFailed: "Couldn't sign in. Please try again.",
     signInTimedOut: 'The sign-in took too long and was stopped. Please try again.',

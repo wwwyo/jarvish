@@ -17,9 +17,6 @@ export const ja: Words = {
     `${question}${numbered(labels, (label, number) => `${number}番、${label}`, '。')}。`,
 
   step: {
-    codeMode: 'Claude Code のコードモード（試験的な機能）をオンにします',
-    trustFolder: (folder) =>
-      `Jarvis の作業フォルダ ${folder} を Claude Code が使えるようにします（初回だけの確認です）`,
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),
     writeFile: (path) => (path ? `ファイル ${path} を書き換えます` : 'ファイルを書き換えます'),
     readPage: (host) => (host ? `${host} のページを読みます` : 'Web のページを読みます'),
@@ -109,7 +106,6 @@ export const ja: Words = {
     codeModeUnreadable:
       'Claude Code のコードモードの確認画面を読めませんでした。JARVIS_CLAUDE_CODE_MODE=0 にすると、コードモードなしで起動します。',
     wontStart: 'Claude Code が起動しません。インストールとサインインを確かめてください。',
-    folderRefused: '作業フォルダを使えないので、Claude Code を起動できません。もう一度話しかけると、また確認します。',
     signIn: 'Jarvis があなたの Claude のアカウントに一度サインインする必要があります。',
     signInFailed: 'サインインできませんでした。もう一度試してください。',
     signInTimedOut: 'サインインが終わらないまま時間が過ぎました。もう一度試してください。',

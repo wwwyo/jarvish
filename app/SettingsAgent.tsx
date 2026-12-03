@@ -1,11 +1,10 @@
 // The settings window's Agent section: how Jarvis's Claude Code signs in (the owner's own login, or an Anthropic
-// API key kept in the macOS Keychain), Code Mode, whether it may use the work folder, and adding a server to the
-// other AI tools. The same choices as the first-run steps' (Onboarding.tsx), kept by the wrapper (wrapper/setup.ts)
-// and used from the next message on.
+// API key kept in the macOS Keychain). The same choice as the first-run steps' (Onboarding.tsx), kept by the
+// wrapper (wrapper/setup.ts) and used from the next message on.
+import { Bot } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentAuth } from './AgentAuth.tsx';
 import { useMessages } from './i18n/index.ts';
-import { CodeModeSwitch, FolderTrust, ShareServers } from './Onboarding.tsx';
 import { type Connection, SetupClient, type SetupView } from './wrapper.ts';
 
 export function AgentSection({ connection, shown }: { connection: Connection; shown: number }) {
@@ -36,39 +35,20 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
 
   if (failed) return <p className="settings-empty">{t.setupUnreadable}</p>;
   if (!setup) return <p className="settings-empty">{t.settingsConnecting}</p>;
-  // Adding a server to the other AI tools does not depend on the harness Jarvis runs.
-  const sharing = (
-    <div className="settings-group">
-      <h3>{t.onboardingOthersTitle}</h3>
-      <p className="settings-sub">{t.onboardingOthersBody}</p>
-      <ShareServers connection={connection} t={t} refresh={shown} />
-    </div>
-  );
-
   if (setup.harness !== 'claude-code') {
-    return (
-      <>
-        <p className="settings-empty">{t.onboardingAgentOther(setup.harness)}</p>
-        {sharing}
-      </>
-    );
+    return <p className="settings-empty">{t.onboardingAgentOther(setup.harness)}</p>;
   }
 
   return (
     <>
       <div className="settings-group">
-        <h3>Claude Code</h3>
+        <h3 className="with-icon">
+          <Bot size={15} aria-hidden />
+          Claude Code
+        </h3>
         <AgentAuth connection={connection} setup={setup} onSetup={changed} />
       </div>
-      <div className="settings-group">
-        <CodeModeSwitch connection={connection} setup={setup} onSetup={changed} t={t} />
-      </div>
-      <div className="settings-group">
-        <h3>{t.onboardingFolderTitle}</h3>
-        <FolderTrust connection={connection} setup={setup} onSetup={changed} t={t} />
-      </div>
       <p className="settings-sub">{t.agentFromNextMessage}</p>
-      {sharing}
     </>
   );
 }

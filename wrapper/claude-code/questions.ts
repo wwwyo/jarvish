@@ -1,7 +1,6 @@
 // Turns what Claude Code asks into plain questions for the owner: a permission request into one sentence
 // answered with allow or not, and AskUserQuestion into questions with options. The tool's name and raw input
 // stay out of the sentences.
-import { permissionOptions } from '../answers.ts';
 import type { AskRequest } from '../events.ts';
 import type { Words } from '../words/index.ts';
 
@@ -33,16 +32,6 @@ export function permissionStep(toolName: string, toolInput: unknown, w: Words): 
 
 export function permissionQuestion(toolName: string, toolInput: unknown, w: Words): string {
   return w.ask(permissionStep(toolName, toolInput, w));
-}
-
-/** Code Mode's one-time question, asked of the owner when Claude Code first starts with it. */
-export function codeModeQuestion(w: Words): AskRequest {
-  return { kind: 'permission', question: w.ask(w.step.codeMode), options: permissionOptions(w) };
-}
-
-/** Claude Code's question the first time it starts in Jarvis's work folder: may it read and run files there. */
-export function trustQuestion(folder: string, w: Words): AskRequest {
-  return { kind: 'permission', question: w.ask(w.step.trustFolder(folder)), options: permissionOptions(w) };
 }
 
 /** What the person is told when auto mode's classifier stopped a step. */
