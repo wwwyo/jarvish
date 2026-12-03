@@ -65,6 +65,7 @@ describe('the jarvis MCP server', () => {
       'mcp_server_set',
       'mcp_tool_allow',
       'mcp_tool_ask',
+      'move_to_window',
       'plugin_add',
       'plugin_remove',
       'read_window',
@@ -262,6 +263,62 @@ describe('the jarvis MCP server', () => {
     expect((await windowsNow()).find((view) => view.window === 'weather')?.pieces).toEqual([]);
     await client.callTool({ name: 'close_window', arguments: { window: 'weather' } });
     expect((await windowsNow()).map((view) => view.window)).toEqual(['budget']);
+  });
+
+  it('moves a piece to another window, puts two windows together, and keeps the order things were shown', async () => {
+    const { s, client } = await started();
+    const weather = idOf(
+      await client.callTool({
+        name: 'show_visual',
+        arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' },
+      }),
+    );
+    await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'list', items: ['傘'] }], window: 'todo' },
+    });
+    await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'list', items: ['洗濯'] }], window: 'weather' },
+    });
+    const windowsNow = () =>
+      s.conversations.windows('c1').map((view) => [view.window, view.title, view.pieces.map((piece) => piece.kind)]);
+    const move = async (args: Record<string, unknown>) => client.callTool({ name: 'move_to_window', arguments: args });
+
+    // One piece out of "this" (weather, the last added to) into a new window of its own.
+    expect(textOf(await move({ to: 'laundry', piece: 1 }))).toBe('Moved to the window "laundry".');
+    expect(windowsNow()).toEqual([
+      ['todo', null, ['ui']],
+      ['weather', '天気', ['visual']],
+      ['laundry', null, ['ui']],
+    ]);
+    // Everything in todo goes into weather, after the visual shown before it; todo is gone.
+    expect(textOf(await move({ from: 'todo', to: 'weather' }))).toContain('Nothing was left in "todo", so it closed.');
+    expect(windowsNow()).toEqual([
+      ['laundry', null, ['ui']],
+      ['weather', '天気', ['visual', 'ui']],
+    ]);
+    // A moved visual is in its new window: a redraw stays there.
+    await move({ from: 'weather', to: 'laundry', piece: 0 });
+    await client.callTool({ name: 'update_visual', arguments: { id: weather, html: '<p>雨</p>' } });
+    expect(s.conversations.visualWindow('c1', weather)).toBe('laundry');
+    expect(windowsNow()).toEqual([
+      ['weather', null, ['ui']],
+      ['laundry', '天気', ['visual', 'ui']],
+    ]);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'moved')).toHaveLength(3);
+
+    // Nothing to move, or a place past the end, moves nothing.
+    expect((await move({ from: 'nothing-here', to: 'weather' })).isError).toBe(true);
+    expect((await move({ from: 'weather', to: 'laundry', piece: 5 })).isError).toBe(true);
+    expect(textOf(await move({ from: 'weather', to: 'weather' }))).toContain('already');
+
+    // The record holds the moves: read back, the windows are the same.
+    const fresh = new Conversations({ store: s.store, harness: new FakeHarness(), mcpUrl: 'http://127.0.0.1/mcp' });
+    expect(fresh.windows('c1').map((view) => [view.window, view.pieces.length])).toEqual([
+      ['weather', 1],
+      ['laundry', 2],
+    ]);
   });
 
   it('reads the windows back from the record after a restart', async () => {

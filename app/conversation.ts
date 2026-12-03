@@ -108,6 +108,8 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return { ...next, items: mapVisual(state.items, event.visualId, () => null) ?? state.items };
     case 'window-closed':
       return { ...next, items: withoutWindow(state.items, event.window) };
+    case 'moved':
+      return { ...next, items: moveParts(state.items, event.from, event.to, event.piece) };
     case 'tool': {
       if (event.turnId !== state.turnId) return next;
       if (event.phase === 'start') {
@@ -281,6 +283,26 @@ function withoutWindow(items: Item[], window: string): Item[] {
       ? { ...item, parts: item.parts.filter((part) => part.type === 'text' || part.window !== window) }
       : item,
   );
+}
+
+/**
+ * The items with the window's piece at `piece` (its place among the window's pieces, in the order shown), or all
+ * of them, shown in the window `to`. Each stays where it stands in the conversation, so in the order shown.
+ */
+function moveParts(items: Item[], from: string, to: string, piece?: number): Item[] {
+  let at = -1;
+  return items.map((item) => {
+    if (item.kind !== 'assistant') return item;
+    let changed = false;
+    const parts = item.parts.map((part) => {
+      if (part.type === 'text' || part.window !== from) return part;
+      at += 1;
+      if (piece !== undefined && at !== piece) return part;
+      changed = true;
+      return { ...part, window: to };
+    });
+    return changed ? { ...item, parts } : item;
+  });
 }
 
 type VisualPart = Extract<Part, { type: 'visual' }>;

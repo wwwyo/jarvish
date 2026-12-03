@@ -7,7 +7,7 @@ import type { Words } from './words/index.ts';
 export const JARVIS_MCP = 'jarvis';
 
 /** The wrapper's tools that draw on the panel: what they show is the news, so they are no "working…" step. */
-const DRAWS = new Set(['show_ui', 'show_visual', 'update_visual', 'close_visual', 'close_window']);
+const DRAWS = new Set(['show_ui', 'show_visual', 'update_visual', 'close_visual', 'close_window', 'move_to_window']);
 
 /** True for a tool whose call shows on the panel by itself (a UI piece, a visual). */
 export function drawsOnPanel(name: string): boolean {
