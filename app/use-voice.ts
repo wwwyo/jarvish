@@ -24,29 +24,37 @@ export function useVoice(enabled: boolean): Voice {
     if (!enabled) return;
     let stopped = false;
     let link: VoiceLink | null = null;
+    let joining = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
 
+    // One way back for every failure: one timer, never a second join while one is under way or on.
     const again = (note: VoiceNote) => {
       if (stopped) return;
       setVoice({ link: null, state: 'away', note });
+      clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
       failures += 1;
     };
 
     const join = async () => {
-      if (stopped) return;
+      if (stopped || joining || link) return;
+      joining = true;
       setVoice((now) => ({ ...now, state: now.state === 'away' ? 'away' : 'joining' }));
+      let mine: VoiceLink | null = null;
       try {
         const joined = await startVoice(ORB_FOLLOWS, () => {
+          // A join that fails ends its line too; only a line that was on comes back this way, the failure below.
+          if (mine === null || link !== mine) return;
           link = null;
-          if (!stopped) again('voiceCut');
+          again('voiceCut');
         });
         // The panel went while the bot was answering: let the microphone go at once.
         if (stopped) {
           joined.stop();
           return;
         }
+        mine = joined;
         link = joined;
         failures = 0;
         setVoice({ link: joined, state: 'on', note: joined.echoCancelled ? null : 'noEchoCancelling' });
@@ -58,6 +66,8 @@ export function useVoice(enabled: boolean): Voice {
         }
         console.warn('[jarvis] voice:', error);
         again('voiceNotJoined');
+      } finally {
+        joining = false;
       }
     };
 

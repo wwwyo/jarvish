@@ -55,3 +55,24 @@ pub(crate) fn lift(window: &WebviewWindow, over: bool) -> Option<Top> {
 pub(crate) fn lift(_window: &WebviewWindow, _over: bool) -> Option<Top> {
     None
 }
+
+/// Lets other windows come over the panel: the first-run steps cover the screen above other apps, and System
+/// Settings must come over them while the owner turns on Accessibility. Placing the panel again lifts it back.
+#[cfg(target_os = "macos")]
+pub(crate) fn lower(window: &WebviewWindow) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSNormalWindowLevel, NSWindow};
+
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    let Ok(pointer) = window.ns_window() else {
+        return;
+    };
+    // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
+    let ns_window: &NSWindow = unsafe { &*pointer.cast() };
+    ns_window.setLevel(NSNormalWindowLevel);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn lower(_window: &WebviewWindow) {}

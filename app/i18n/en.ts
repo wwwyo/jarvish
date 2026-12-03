@@ -261,7 +261,7 @@ export const en = {
   accessLoginAbout: 'So Jarvis is listening as soon as you open your Mac.',
   accessLoginOn: 'Turn on',
   accessLoginOff: 'Turn off',
-  accessLoginFailed: 'Could not change it. Try again from the settings window.',
+  accessLoginFailed: 'Could not change it. It works only from the installed Jarvis.app.',
   loginTitle: 'Open at login',
   guideSettings: 'Accessibility',
   guideSettingsAbout: 'Allow the apps below to control your computer.',

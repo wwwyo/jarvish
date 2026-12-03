@@ -201,13 +201,30 @@ fn place_panel(
     window
         .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
         .map_err(|error| error.to_string())?;
+    window
+        .set_always_on_top(true)
+        .map_err(|error| error.to_string())?;
     let menu_bar = (work.y - whole.y) / scale;
-    Ok(
-        notch::lift(&window, placement == Placement::Notch).unwrap_or(notch::Top {
-            bar: if menu_bar > 0.0 { menu_bar } else { MENU_BAR },
-            notch: 0.0,
-        }),
-    )
+    let top = notch::lift(&window, placement == Placement::Notch);
+    // The panel starts hidden, so it is first seen where it belongs, not at its first size in the middle.
+    window.show().map_err(|error| error.to_string())?;
+    Ok(top.unwrap_or(notch::Top {
+        bar: if menu_bar > 0.0 { menu_bar } else { MENU_BAR },
+        notch: 0.0,
+    }))
+}
+
+/// Lets other windows, such as System Settings, come over the panel until it is placed again.
+#[tauri::command]
+fn lower_panel(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != PANEL {
+        return Err("only the panel is lowered".into());
+    }
+    window
+        .set_always_on_top(false)
+        .map_err(|error| error.to_string())?;
+    notch::lower(&window);
+    Ok(())
 }
 
 /// A display's area: where it starts in physical pixels, and its size in points.
@@ -417,6 +434,7 @@ fn main() {
             show_canvas,
             show_settings,
             place_panel,
+            lower_panel,
             login::start_at_login,
             login::set_start_at_login,
             voice::voice_settings,
@@ -452,6 +470,18 @@ fn main() {
                     Err(error) => eprintln!("[jarvis] could not start the wrapper: {error}"),
                 }
             }
+            // The page shows the panel once it has placed it; if it never does (it failed to load), show the
+            // panel anyway after a while, so the app is never running with nothing on the screen.
+            let handle = app.handle().clone();
+            thread::spawn(move || {
+                thread::sleep(Duration::from_secs(4));
+                if let Some(panel) = handle.get_webview_window(PANEL) {
+                    if !panel.is_visible().unwrap_or(true) {
+                        let _ = panel.center();
+                        let _ = panel.show();
+                    }
+                }
+            });
             Ok(())
         })
         .build(tauri::generate_context!())

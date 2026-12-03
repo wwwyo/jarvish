@@ -35,10 +35,22 @@ pub(crate) fn set_start_at_login(on: bool) -> Result<bool, String> {
     if on {
         let program = std::env::current_exe().map_err(|error| error.to_string())?;
         let program = program.to_str().ok_or("the app's path is not text")?;
+        // A development build lives in target/, which is rebuilt and cleaned: only the installed Jarvis.app is
+        // kept for opening at login.
+        if !in_app_bundle(program) {
+            return Err("opening at login works only from the installed Jarvis.app".into());
+        }
         if let Some(folder) = file.parent() {
             fs::create_dir_all(folder).map_err(|error| error.to_string())?;
         }
-        fs::write(&file, agent(program)).map_err(|error| error.to_string())?;
+        // Written beside it first and moved into place, so a failed write never leaves half a launch agent.
+        let draft = file.with_extension("plist.new");
+        if let Err(error) =
+            fs::write(&draft, agent(program)).and_then(|()| fs::rename(&draft, &file))
+        {
+            let _ = fs::remove_file(&draft);
+            return Err(error.to_string());
+        }
     } else {
         match fs::remove_file(&file) {
             Ok(()) => {}
@@ -47,6 +59,11 @@ pub(crate) fn set_start_at_login(on: bool) -> Result<bool, String> {
         }
     }
     Ok(file.is_file())
+}
+
+/// Whether the program runs from inside a macOS app bundle (`….app/Contents/MacOS/…`).
+fn in_app_bundle(program: &str) -> bool {
+    program.contains(".app/Contents/MacOS/")
 }
 
 /// The launch agent: start the app once at login, in the owner's own session, and leave it be after that.
@@ -91,7 +108,7 @@ fn escaped(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{LABEL, agent};
+    use super::{LABEL, agent, in_app_bundle};
 
     #[test]
     fn starts_the_app_once_at_login() {
@@ -104,5 +121,15 @@ mod tests {
         );
         assert!(plist.contains("<key>RunAtLoad</key>\n  <true/>"));
         assert!(plist.contains("<key>KeepAlive</key>\n  <false/>"));
+    }
+
+    #[test]
+    fn opens_at_login_only_from_the_installed_app() {
+        assert!(in_app_bundle(
+            "/Applications/Jarvis.app/Contents/MacOS/jarvis"
+        ));
+        assert!(!in_app_bundle(
+            "/Users/me/jarvish/src-tauri/target/debug/jarvis"
+        ));
     }
 }

@@ -58,6 +58,11 @@ export function placePanel(placement: 'notch' | 'screen', width: number, height:
   return invoke<ScreenTop>('place_panel', { placement, width, height });
 }
 
+/** Lets other windows, such as System Settings, come over the panel until it is placed again. */
+export function lowerPanel(): Promise<void> {
+  return invoke<void>('lower_panel');
+}
+
 /** Whether Jarvis opens when the owner logs in to their Mac (src-tauri/src/login.rs). */
 export function startAtLogin(): Promise<boolean> {
   return invoke<boolean>('start_at_login');

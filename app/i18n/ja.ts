@@ -251,7 +251,7 @@ export const ja: Messages = {
   accessLoginAbout: 'Mac を開いたらすぐ、Jarvis が聞き始めます。',
   accessLoginOn: 'オンにする',
   accessLoginOff: 'オフにする',
-  accessLoginFailed: '変更できませんでした。設定ウィンドウからもう一度試してください。',
+  accessLoginFailed: '変更できませんでした。インストールした Jarvis.app からだけ設定できます。',
   loginTitle: 'ログイン時に開く',
   guideSettings: 'アクセシビリティ',
   guideSettingsAbout: '以下のアプリケーションにコンピュータの制御を許可します。',

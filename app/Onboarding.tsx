@@ -42,7 +42,9 @@ import { CONVERSATION } from './use-conversation.ts';
 import {
   type Connection,
   type FolderAccess,
+  lowerPanel,
   type Models,
+  placePanel,
   SetupClient,
   type SetupView,
   SignInClient,
@@ -400,8 +402,12 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
     void micState().then(setMic);
     void lookMac();
     startAtLogin().then(setLogin, () => setLogin(false));
-    // Coming back from System Settings looks again, so a switch turned on there shows here.
-    const back = () => void lookMac();
+    // Coming back from System Settings covers the screen again and looks again, so a switch turned on there
+    // shows here.
+    const back = () => {
+      void placePanel('screen', 0, 0).catch(() => undefined);
+      void lookMac();
+    };
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, [lookMac]);
@@ -427,12 +433,26 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
     return () => clearInterval(timer);
   }, [current, done.mac, lookMac]);
 
+  // Accessibility turned on while its card was picked: go on to the next card not done.
+  useEffect(() => {
+    if (picked === 'mac' && done.mac) setPicked(null);
+  }, [picked, done.mac]);
+
   const act = async (kind: AccessKind) => {
-    setPicked(null);
-    if (kind === 'mic') setMic(await askMic());
-    if (kind === 'folders') setFolders((await setup.folders().catch(() => null)) ?? 'unknown');
+    // macOS answers the microphone and folders at once, so the next card not done opens after them; the
+    // Accessibility card stays open while the owner is in System Settings.
+    if (kind === 'mic') {
+      setMic(await askMic());
+      setPicked(null);
+    }
+    if (kind === 'folders') {
+      setFolders((await setup.folders().catch(() => null)) ?? 'unknown');
+      setPicked(null);
+    }
     if (kind === 'mac') {
       setGuideFailed(false);
+      // The steps cover the screen above other apps: let System Settings come over them until the owner is back.
+      await lowerPanel().catch(() => undefined);
       setGuideFailed(!(await setup.guideAccessibility().catch(() => false)));
     }
     if (kind === 'login') {
@@ -494,7 +514,13 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
                     </span>
                   ) : null}
                 </button>
-                {done[kind] || open ? <p className="access-about">{card.about}</p> : null}
+                {done[kind] || open ? (
+                  <p className="access-about">
+                    {card.about}
+                    {/* The guide on the right is hidden from screen readers; its instruction is read here. */}
+                    {kind === 'mac' && !done.mac ? <span className="visually-hidden"> {t.guideMacHint}</span> : null}
+                  </p>
+                ) : null}
                 {open && (!done[kind] || kind === 'login') ? (
                   <div className="settings-inline">
                     <Button
