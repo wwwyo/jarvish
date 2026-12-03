@@ -1,5 +1,5 @@
 // The microphone's samples on their way to the listener (src-tauri/src/listen.rs), kept apart from the audio graph
-// (voice.ts) so it runs in tests: brought down to the listener's 16 kHz and sent in pieces of about 100 ms.
+// (voice.ts) so it runs in tests: brought to the listener's 16 kHz and sent in pieces of about 100 ms.
 
 /** The rate the listener hears at. */
 export const LISTEN_RATE = 16_000;
@@ -8,23 +8,32 @@ export const LISTEN_RATE = 16_000;
 export const PIECE = LISTEN_RATE / 10;
 
 /**
- * Brings a stream of samples down to `LISTEN_RATE`. Each sample out is the mean of the samples in its span, which
- * also takes out most of what lies above the new rate's limit. A rate at or below `LISTEN_RATE` passes as it is.
+ * Brings a stream of samples to `LISTEN_RATE`. Down: each sample out is the mean of the samples in its span, which
+ * also takes out most of what lies above the new rate's limit. Up: each sample out lies on the line between its two
+ * neighbours in. The rate itself passes as it is.
  */
-export class Downsampler {
+export class Resampler {
+  /** Samples in per sample out. */
   readonly #step: number;
-  /** Where the next span ends, counted in samples in, from the start of the next piece in. */
+  /** Down: where the next span ends, counted in samples in, from the start of the next piece in. */
   #end: number;
   #sum = 0;
   #count = 0;
+  /** Up: where the next sample out lies, from the start of the next piece in (-1 is the last sample before it). */
+  #at = 0;
+  #last = 0;
 
   constructor(rate: number) {
-    this.#step = rate > LISTEN_RATE ? rate / LISTEN_RATE : 1;
+    this.#step = rate / LISTEN_RATE;
     this.#end = this.#step;
   }
 
   push(samples: Float32Array): Float32Array {
     if (this.#step === 1) return samples;
+    return this.#step > 1 ? this.#down(samples) : this.#up(samples);
+  }
+
+  #down(samples: Float32Array): Float32Array {
     const out = new Float32Array(Math.ceil(samples.length / this.#step) + 1);
     let written = 0;
     for (let i = 0; i < samples.length; i += 1) {
@@ -39,6 +48,24 @@ export class Downsampler {
       }
     }
     this.#end -= samples.length;
+    return out.subarray(0, written);
+  }
+
+  #up(samples: Float32Array): Float32Array {
+    if (samples.length === 0) return samples;
+    const last = samples.length - 1;
+    const out = new Float32Array(Math.ceil((samples.length + 1) / this.#step) + 1);
+    let written = 0;
+    while (this.#at <= last) {
+      const i = Math.floor(this.#at);
+      const from = i < 0 ? this.#last : (samples[i] ?? 0);
+      const to = samples[i + 1] ?? from;
+      out[written] = from + (to - from) * (this.#at - i);
+      written += 1;
+      this.#at += this.#step;
+    }
+    this.#at -= samples.length;
+    this.#last = samples[last] ?? 0;
     return out.subarray(0, written);
   }
 }

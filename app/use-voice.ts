@@ -84,7 +84,9 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
           headers: { authorization: `Bearer ${connection.token}` },
         });
         if (!response.ok || stopped || !talk.current) return;
-        const words = vocabularyFrom(await response.json());
+        const body: unknown = await response.json();
+        if (stopped) return;
+        const words = vocabularyFrom(body);
         talk.current.words = words;
         const hint = whisperHint(words);
         if (hint !== last) {
@@ -117,6 +119,8 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     let retry = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    /** Ends a start under way when the panel goes. */
+    const giveUp = new AbortController();
 
     // One way back for every failure: one timer, never a second join while one is under way or on.
     const again = (note: VoiceNote) => {
@@ -153,9 +157,11 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
         }
         setVoice((now) => ({ ...now, state: now.state === 'away' ? 'away' : 'joining', progress: null }));
         let mine: VoiceLink | null = null;
+        const language = latest.current.language;
+        const hint = whisperHint(talk.current?.words ?? []);
         const joined = await startVoice({
-          language: latest.current.language,
-          hint: whisperHint(talk.current?.words ?? []),
+          language,
+          hint,
           modelName: readiness.modelName,
           follows: ORB_FOLLOWS,
           onHeard: (heard) => {
@@ -168,6 +174,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
             link.current = null;
             again('voiceCut');
           },
+          signal: giveUp.signal,
         });
         // The panel went while the voice was getting ready: let the microphone go at once.
         if (stopped) {
@@ -177,6 +184,11 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
         mine = joined;
         link.current = joined;
         failures = 0;
+        // What changed while it started counts from now.
+        if (latest.current.language !== language) joined.setLanguage(latest.current.language);
+        const hintNow = whisperHint(talk.current?.words ?? []);
+        if (hintNow !== hint) joined.setHint(hintNow);
+        void changed();
         setVoice((now) => ({
           ...now,
           link: joined,
@@ -218,13 +230,17 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
       const readiness = await prepareVoice(false).catch(() => null);
       if (readiness && readiness.modelName !== now.modelName) restart();
     };
-    const unlisten = listen(VOICE_CHANGED, () => void changed());
+    const unlisten = listen(VOICE_CHANGED, () => void changed()).catch((error) => {
+      console.warn('[jarvis] voice: cannot hear the settings window:', error);
+      return null;
+    });
 
     void join();
     return () => {
       stopped = true;
+      giveUp.abort();
       clearTimeout(timer);
-      void unlisten.then((stop) => stop());
+      void unlisten.then((stop) => stop?.()).catch(() => undefined);
       link.current?.stop();
       link.current = null;
     };

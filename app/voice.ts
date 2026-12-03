@@ -6,7 +6,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { Language } from '../src/language.ts';
 import workletUrl from './mic-worklet.ts?worker&url';
-import { Downsampler, Pieces } from './voice-audio.ts';
+import { Pieces, Resampler } from './voice-audio.ts';
 import { type LevelSource, loudness, pick, smooth } from './voice-level.ts';
 
 /** What the settings window sends when the owner picks another model, engine or voice (src-tauri/src/voice.rs). */
@@ -75,13 +75,22 @@ export interface VoiceOptions {
   onHeard: (heard: Heard) => void;
   /** The microphone or the listener stopped by itself (not by `stop`). */
   onEnd: () => void;
+  /** Gives up while it starts: the microphone and the listener are let go of. */
+  signal?: AbortSignal;
 }
+
+/** How long the audio may take to start before the voice gives up and lets the microphone go. */
+const RESUME_WAIT_MS = 5_000;
 
 /** Takes the microphone, starts the listener and waits until it hears. */
 export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
   const microphone = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
+  if (options.signal?.aborted) {
+    for (const track of microphone.getTracks()) track.stop();
+    throw new Error('the voice was stopped while it started');
+  }
   let context: AudioContext;
   try {
     context = new AudioContext();
@@ -113,6 +122,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
   };
   // Permission taken back or the microphone unplugged.
   for (const track of microphone.getAudioTracks()) track.addEventListener('ended', fail);
+  options.signal?.addEventListener('abort', end, { once: true });
 
   try {
     await context.audioWorklet.addModule(workletUrl);
@@ -135,6 +145,8 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
         }
       };
     });
+    // Ending first rejects it while nothing waits on it yet.
+    loaded.catch(() => undefined);
     session = await invoke<number>('voice_listen', { language, vocabulary: options.hint, onHeard: heard });
     // Stopped while the listener was asked for: it is let go of at once.
     if (ended) void invoke('voice_unlisten', { session }).catch(() => undefined);
@@ -143,7 +155,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
 
     const input = context.createMediaStreamSource(microphone);
     const node = new AudioWorkletNode(context, 'jarvis-microphone', { numberOfInputs: 1, numberOfOutputs: 1 });
-    const down = new Downsampler(context.sampleRate);
+    const down = new Resampler(context.sampleRate);
     let inFlight = 0;
     const pieces = new Pieces((piece) => {
       // A listener that falls behind loses audio rather than piling it up.
@@ -161,7 +173,8 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
     silent.gain.value = 0;
     input.connect(node).connect(silent).connect(context.destination);
     const owner = meter(context, input);
-    if (context.state === 'suspended') await context.resume();
+    if (context.state === 'suspended') await resumed(context);
+    if (ended) throw new Error('the voice was stopped while it started');
 
     let shown = 0;
     return {
@@ -285,6 +298,21 @@ class Speaker {
       });
       source.start();
     });
+  }
+}
+
+/** The audio started, or an error once it has not started in time. */
+async function resumed(context: AudioContext): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      context.resume(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('the audio did not start')), RESUME_WAIT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -75,8 +75,9 @@ describe('talking by voice', () => {
     const { talk, said, event } = talking([{ answered: 'a1', choice: '1' }]);
     event({ type: 'ask', turnId: 'typed', askId: 'a1', spoken: 'Which one?' });
     expect(said).toEqual([]);
-    await talk.heard('the first');
+    // The question's closing can arrive before the answer's reply.
     event({ type: 'ask-closed', askId: 'a1', choice: '1', by: 'message' });
+    await talk.heard('the first');
     event({ type: 'text-delta', turnId: 'typed', text: 'Picked the first. ' });
     expect(said).toEqual(['Picked the first.']);
   });

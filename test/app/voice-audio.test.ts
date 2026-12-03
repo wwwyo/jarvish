@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Downsampler, LISTEN_RATE, PIECE, Pieces } from '../../app/voice-audio.ts';
+import { LISTEN_RATE, PIECE, Pieces, Resampler } from '../../app/voice-audio.ts';
 
 describe('the microphone on its way to the listener', () => {
   it('brings 48 kHz down to 16 kHz across pieces', () => {
-    const down = new Downsampler(48_000);
+    const down = new Resampler(48_000);
     const ramp = Float32Array.from({ length: 128 }, (_, i) => i);
     const first = down.push(ramp);
     const second = down.push(ramp);
@@ -12,15 +12,25 @@ describe('the microphone on its way to the listener', () => {
     expect(first[1]).toBeCloseTo(4);
   });
 
-  it('keeps the rate it is given when it is not above the listener’s', () => {
+  it('keeps the listener’s own rate as it is', () => {
     const samples = new Float32Array([0.1, 0.2]);
-    expect(new Downsampler(LISTEN_RATE).push(samples)).toBe(samples);
+    expect(new Resampler(LISTEN_RATE).push(samples)).toBe(samples);
   });
 
   it('keeps the count right for a rate that does not divide evenly', () => {
-    const down = new Downsampler(44_100);
+    const down = new Resampler(44_100);
     let total = 0;
     for (let i = 0; i < 100; i += 1) total += down.push(new Float32Array(441)).length;
+    expect(Math.abs(total - 16_000)).toBeLessThanOrEqual(1);
+  });
+
+  it('brings 8 kHz up to 16 kHz across pieces', () => {
+    const up = new Resampler(8_000);
+    const first = up.push(new Float32Array([0, 2, 4]));
+    const second = up.push(new Float32Array([6, 8]));
+    expect([...first, ...second]).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    let total = 0;
+    for (let i = 0; i < 100; i += 1) total += up.push(new Float32Array(80)).length;
     expect(Math.abs(total - 16_000)).toBeLessThanOrEqual(1);
   });
 

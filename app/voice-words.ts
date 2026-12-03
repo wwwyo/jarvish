@@ -30,8 +30,9 @@ export class Quiet {
 
   hear(text: string): Gate {
     const said = normalize(text);
-    // "Jarvis, be quiet" silences it: the stop phrase wins over the name.
-    if (said.length > 0 && said.length <= MAX_STOP_LENGTH && this.#stops.some((stop) => said.includes(stop))) {
+    // "Jarvis, be quiet" silences it: the stop phrase wins over the name, which does not count toward the length.
+    const unnamed = this.#names.reduce((rest, name) => rest.split(name).join(''), said);
+    if (unnamed.length > 0 && unnamed.length <= MAX_STOP_LENGTH && this.#stops.some((stop) => unnamed.includes(stop))) {
       this.quiet = true;
       return 'quiet';
     }
@@ -134,8 +135,8 @@ export function plain(line: string): string {
     .trim();
 }
 
-/** Where a sentence ends: a full stop of either language, or a Latin one followed by a space. */
-const ENDS = /[。！？!?]|[.;:](?=\s)/u;
+/** Where a sentence ends: a full stop of Japanese, or a Latin one followed by a space (so a link or a URL holds). */
+const ENDS = /[。！？]|[.!?;:](?=\s)/u;
 
 /**
  * Jarvis's streamed answer cut into sentences, each ready to read aloud. Code blocks and table rules are not

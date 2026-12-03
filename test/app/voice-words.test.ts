@@ -35,6 +35,7 @@ describe('quiet mode', () => {
   it('lets the stop phrase win over the name, and ignores it inside a longer sentence', () => {
     const quiet = new Quiet();
     expect(quiet.hear('ジャービス、黙って')).toBe('quiet');
+    expect(new Quiet().hear('Jarvis, be quiet.')).toBe('quiet');
     const other = new Quiet();
     expect(other.hear('黙ってたら先生にすごく怒られた話')).toBe('pass');
     expect(other.hear('')).toBe('pass');
@@ -103,8 +104,8 @@ describe('reading an answer aloud', () => {
     expect(sentences.push('です！明日は')).toEqual(['今日は晴れです！']);
     expect(sentences.flush()).toEqual(['明日は']);
     expect(sentences.push('Hello there. How are')).toEqual(['Hello there.']);
-    expect(sentences.push(' you?')).toEqual(['How are you?']);
-    expect(sentences.flush()).toEqual([]);
+    expect(sentences.push(' you?')).toEqual([]);
+    expect(sentences.flush()).toEqual(['How are you?']);
   });
 
   it('keeps a number with a dot together and ends a line as a sentence', () => {
@@ -112,6 +113,11 @@ describe('reading an answer aloud', () => {
     expect(sentences.push('Version 3.5 is out')).toEqual([]);
     expect(sentences.push('\n# Next\n- one')).toEqual(['Version 3.5 is out', 'Next']);
     expect(sentences.flush()).toEqual(['one']);
+  });
+
+  it('keeps a link whole', () => {
+    const sentences = new Sentences();
+    expect(sentences.push('Read [docs](https://example.com/help?mode=1) now. Then')).toEqual(['Read docs now.']);
   });
 
   it('does not read code blocks or table rules', () => {

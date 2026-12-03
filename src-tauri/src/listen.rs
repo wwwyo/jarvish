@@ -7,6 +7,7 @@
 // Before the first listen the voice needs its kit (voice_kit.rs) and the chosen model on disk; voice_prepare starts
 // whatever is missing and says how far it has come.
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -64,7 +65,13 @@ struct Line {
     /// Counts the listeners started, so one started earlier can tell it was replaced.
     session: u64,
     to: Option<Sender<Message>>,
+    /// Pieces of audio sent and not yet heard.
+    queued: Arc<AtomicUsize>,
 }
+
+/// Pieces of audio (100 ms each) that may wait for the listener; past this a listener that fell behind loses audio
+/// rather than piling it up.
+const QUEUED_MAX: usize = 30;
 
 /// The kit's download, run once at a time.
 #[derive(Default)]
@@ -227,8 +234,15 @@ pub fn voice_listen(
         let mut line = ear.0.lock().map_err(|error| error.to_string())?;
         line.session += 1;
         line.to = Some(to);
+        line.queued = Arc::new(AtomicUsize::new(0));
         line.session
     };
+    let queued = ear
+        .0
+        .lock()
+        .map_err(|error| error.to_string())?
+        .queued
+        .clone();
     let vocabulary = hint(&vocabulary);
     let line = ear.0.clone();
     thread::spawn(move || {
@@ -236,14 +250,17 @@ pub fn voice_listen(
             let _ = on_heard.send(heard);
         };
         let opened = open(&kit, &store, &model, &language);
-        // Replaced while the models loaded: the newer listener answers instead.
+        // Replaced while the models loaded: the newer listener answers instead, and this one ends.
         if line.lock().map_or(true, |line| line.session != session) {
+            send(Heard::Failed {
+                message: "replaced by a newer listener".into(),
+            });
             return;
         }
         match opened {
             Ok((listener, transcriber)) => {
                 send(Heard::Ready);
-                Session::new(listener, transcriber, vocabulary).run(from, send);
+                Session::new(listener, transcriber, vocabulary).run(from, &queued, send);
             }
             Err(message) => send(Heard::Failed { message }),
         }
@@ -262,7 +279,23 @@ pub fn voice_hear(
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("send the audio as raw bytes".into());
     };
-    tell(&ear, Message::Audio(samples(bytes)?))
+    let samples = samples(bytes)?;
+    let mut line = ear.0.lock().map_err(|error| error.to_string())?;
+    // Counted and sent under one lock, so the count is always that of the listener that gets the piece.
+    if line.queued.load(Ordering::Relaxed) >= QUEUED_MAX {
+        return Ok(());
+    }
+    let Some(to) = line.to.as_ref() else {
+        return Err("not listening".into());
+    };
+    // Counted before it is sent, so the listener never takes it off first.
+    line.queued.fetch_add(1, Ordering::Relaxed);
+    if to.send(Message::Audio(samples)).is_err() {
+        line.queued.fetch_sub(1, Ordering::Relaxed);
+        line.to = None;
+        return Err("not listening".into());
+    }
+    Ok(())
 }
 
 /// Whether Jarvis's voice is playing now, so talking over it is judged as a barge-in.
@@ -417,8 +450,11 @@ impl Session {
     }
 
     /// Hears until the panel's line is dropped or a model fails.
-    fn run(mut self, from: Receiver<Message>, send: impl Fn(Heard)) {
+    fn run(mut self, from: Receiver<Message>, queued: &AtomicUsize, send: impl Fn(Heard)) {
         for message in from {
+            if matches!(message, Message::Audio(_)) {
+                queued.fetch_sub(1, Ordering::Relaxed);
+            }
             match self.take(message) {
                 Ok(heard) => heard.into_iter().for_each(&send),
                 Err(message) => {

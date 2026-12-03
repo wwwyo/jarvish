@@ -25,8 +25,10 @@ export class Talk {
   readonly #quiet = new Quiet();
   /** The turns started (or answered) by voice, each with its sentences so far. */
   readonly #turns = new Map<string, Sentences>();
-  /** The questions open now, and the turn each belongs to. */
-  readonly #asks = new Map<string, string | null>();
+  /** The questions open now. */
+  readonly #open = new Set<string>();
+  /** The turn each question belongs to, kept after it closes: its closing may arrive before the answer's reply. */
+  readonly #askTurns = new Map<string, string | null>();
   /** Turns aborted by cutting in: their end is not read as a failure. */
   readonly #cut = new Set<string>();
   words: Word[] = [];
@@ -61,7 +63,7 @@ export class Talk {
       this.#turns.set(result.turnId, new Sentences());
     } else if ('answered' in result) {
       // A question asked in a typed turn and answered by voice: the rest of that turn is read too.
-      const turn = this.#asks.get(result.answered);
+      const turn = this.#askTurns.get(result.answered);
       if (turn && !this.#turns.has(turn)) this.#turns.set(turn, new Sentences());
     } else if ('retry' in result) {
       this.#say(result.message);
@@ -79,7 +81,8 @@ export class Talk {
         return;
       }
       case 'ask': {
-        this.#asks.set(event.askId, event.turnId);
+        this.#open.add(event.askId);
+        this.#askTurns.set(event.askId, event.turnId);
         const sentences =
           event.turnId === null || this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
         if (!sentences) return;
@@ -88,7 +91,7 @@ export class Talk {
         return;
       }
       case 'ask-closed':
-        this.#asks.delete(event.askId);
+        this.#open.delete(event.askId);
         return;
       case 'notice':
         if (this.#turns.size > 0) this.#say(event.message);
@@ -111,7 +114,7 @@ export class Talk {
   /** The owner cut Jarvis off: its voice stops, and so does its answer unless it waits on a question. */
   cutIn(): void {
     this.#parts.hush();
-    if (this.#asks.size > 0) return;
+    if (this.#open.size > 0) return;
     const running = [...this.#turns.keys()].filter((turn) => !this.#cut.has(turn));
     if (running.length === 0) return;
     for (const turn of running) this.#cut.add(turn);
@@ -119,6 +122,8 @@ export class Talk {
   }
 
   #say(text: string): void {
+    // Nothing is read while Jarvis is told to be quiet, not even a late answer.
+    if (this.#quiet.quiet) return;
     const line = readAloud(text, this.words).trim();
     if (line) this.#parts.speak(line);
   }
