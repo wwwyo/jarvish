@@ -2,6 +2,7 @@ import '@ui-sdk/core/web.css';
 import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+
 import { Settings } from './Settings.tsx';
 
 // The window is see-through: macOS draws the desktop behind it as glass (tauri.conf.json, windowEffects).

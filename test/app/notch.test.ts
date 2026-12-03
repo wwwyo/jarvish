@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { glassPane, type NotchInputs, notchOpen, readingHold, retryDelay } from '../../app/notch.ts';
 
 const quiet: NotchInputs = {

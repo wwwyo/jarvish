@@ -12,12 +12,13 @@ import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { AlertCircle, PanelsTopLeft, RotateCw, Square } from 'lucide-react';
 import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
 import { AskCard } from './AskCard.tsx';
 import { answerWindows, type Item, lastExchange, orbState } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
+import { glassPane, notchOpen, readingHold } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
-import { glassPane, notchOpen, readingHold } from './notch.ts';
 import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
 import { ActivityLine, StatusMeta } from './StatusBar.tsx';
@@ -32,10 +33,10 @@ import {
   type ScreenTop,
   SetupClient,
   type SetupView,
+  showSettings,
   SignInClient,
   type SignInState,
   type StoredEvent,
-  showSettings,
 } from './wrapper.ts';
 
 /** How many times the app asks whether Claude Code is signed in before it goes on without knowing. */
@@ -175,7 +176,6 @@ export function App() {
   // Follows the answer as it streams in by scrolling the exchange alone. scrollIntoView would also scroll the
   // panel's page while the window is still smaller than the card that just grew, which cut off the card's top
   // left until the next scroll.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: follow the answer as it streams in
   useEffect(() => {
     const box = exchangeBox.current;
     if (box) box.scrollTop = box.scrollHeight;
@@ -212,11 +212,11 @@ export function App() {
     }
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sent once, when both are there
   useEffect(() => {
     if (!tryText || !client) return;
     setTryText(null);
     void deliver({ text: tryText, key: crypto.randomUUID() });
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Sent once, when both are there.
   }, [tryText, client]);
 
   const busy = state.turnId !== null;
@@ -247,7 +247,6 @@ export function App() {
     .join('\n');
   // What was already there when the panel opened is not news: only what comes after opens the card.
   const firstSeen = useRef<string | null | undefined>(undefined);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: held from the moment a turn ends or something new comes
   useEffect(() => {
     if (firstSeen.current === undefined) {
       firstSeen.current = lastId;
@@ -257,6 +256,7 @@ export function App() {
     firstSeen.current = null;
     setDismissed(false);
     if (!busy) setHeldUntil(Date.now() + readingHold(answerText));
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Held from the moment a turn ends or something new comes.
   }, [busy, lastId, ask?.askId]);
   // Look again when the hold runs out, so the card closes by itself.
   useEffect(() => {
@@ -269,10 +269,12 @@ export function App() {
   const shownOpen = useRef(false);
   // The owner's words while they talk, until their turn is sent; not in quiet mode, where talk is not for Jarvis.
   const hearing = voice.quiet ? null : voice.hearing;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new turn being heard is news, as a new answer is
+  // A new turn being heard is news, as a new answer is.
+  // oxlint-disable react-hooks/exhaustive-deps
   useEffect(() => {
     if (hearing !== null) setDismissed(false);
   }, [hearing === null]);
+  // oxlint-enable react-hooks/exhaustive-deps
   const open = notchOpen({
     asking: ask !== undefined,
     busy,

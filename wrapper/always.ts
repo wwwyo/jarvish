@@ -15,9 +15,11 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
+
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { z } from 'zod';
+
 import type { McpServerEntry } from './extensions.ts';
 import { transportFor } from './mcp-client.ts';
 import type { Words } from './words/index.ts';

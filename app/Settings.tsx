@@ -5,14 +5,15 @@
 // touching the rest.
 import { BookOpen, Bot, type LucideIcon, Plug, SlidersHorizontal, Volume2 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
+
 import { type Messages, useMessages } from './i18n/index.ts';
+import { takeAskedSection } from './settings-open.ts';
 import { AgentSection } from './SettingsAgent.tsx';
 import { AlwaysSection } from './SettingsAlways.tsx';
 import { ExtensionsSection } from './SettingsExtensions.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
 import { VoiceSection } from './SettingsVoice.tsx';
-import { takeAskedSection } from './settings-open.ts';
-import { type Connection, connect, SettingsClient } from './wrapper.ts';
+import { connect, type Connection, SettingsClient } from './wrapper.ts';
 
 interface Section {
   id: string;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { drawsOnPanel, toolLabel } from '../../wrapper/tool-labels.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 

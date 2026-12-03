@@ -3,6 +3,7 @@
 // (voice-level.ts, audible), and lie still otherwise. While Jarvis thinks or works a step, no voice is heard: the
 // bars draw together into a small ring that turns slowly, so thinking never looks like a voice.
 import { type CSSProperties, useEffect, useRef } from 'react';
+
 import type { OrbState } from './conversation.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 
@@ -58,7 +59,7 @@ export function NotchSignal({
     >
       {BARS.map((weight, index) => (
         <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of bars
+          // A fixed row of bars.
           key={index}
           className="notch-bar"
           style={{ '--weight': weight, '--index': index } as CSSProperties}

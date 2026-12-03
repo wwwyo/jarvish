@@ -1,6 +1,7 @@
 // The app's line to the wrapper on 127.0.0.1. The address and the client token come from the app's own
 // process (it reads the token file only the owner can read); the page never stores them.
 import { invoke } from '@tauri-apps/api/core';
+
 import { isLanguage, type Language } from '../src/language.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView, SignInState } from '../wrapper/events.ts';

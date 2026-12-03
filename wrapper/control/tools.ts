@@ -6,6 +6,7 @@
 // refused. What a screen or a page says comes back marked as untrusted data.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+
 import { ALLOW, permissionOptions } from '../answers.ts';
 import type { AskRequest, NoticeKind } from '../events.ts';
 import type { Words } from '../words/index.ts';

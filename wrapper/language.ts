@@ -3,7 +3,8 @@
 // shows its words in it, and the voice reads it (GET /language) to know which language it hears and speaks.
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { isLanguage, LANGUAGES, type Language } from '../src/language.ts';
+
+import { isLanguage, type Language, LANGUAGES } from '../src/language.ts';
 
 /** Where the pick is kept (the wrapper's Store). */
 export interface LanguageStore {

@@ -3,6 +3,7 @@
 // sentence kept for the tooltip and screen readers.
 import { CloudOff, Ear, Headphones, type LucideIcon, MicOff, Unplug, VolumeOff } from 'lucide-react';
 import type { CSSProperties } from 'react';
+
 import { type Messages, useMessages } from './i18n/index.ts';
 import type { VoiceNote } from './use-voice.ts';
 
@@ -16,7 +17,7 @@ export function Listening({ label }: { label: string }) {
       <span className="listening-wave" aria-hidden>
         {WAVE.map((weight, index) => (
           <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of bars
+            // A fixed row of bars.
             key={index}
             style={{ '--weight': weight, '--index': index } as CSSProperties}
           />

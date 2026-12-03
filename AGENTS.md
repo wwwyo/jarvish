@@ -40,7 +40,7 @@ mise install
 bun install
 bun run wrapper                  # Jarvis on 127.0.0.1:8790 (uses the owner's own Claude Code login)
 bun run desktop                  # the desktop app in development
-bun run check                    # Biome lint + format check; bun run format writes fixes
+bun run check                    # oxlint + bun fmt check; bun run format writes fixes
 bun run typecheck
 bun run test
 bun run build
@@ -53,7 +53,7 @@ bun run build
 - `voice/` is a separate Python project: `cd voice && uv sync && uv run pytest && uv run ruff check .` (uv from `voice/mise.toml`). It only reaches Jarvis through the wrapper's conversation API, like the app; running it needs a Mac (see README, "Voice"). Its dependencies are exact-pinned with the same 7-day cooldown (`exclude-newer` in `voice/pyproject.toml`).
 - Dependencies are exact-pinned with a 7-day cooldown (`exact`, `minimumReleaseAge` in `bunfig.toml`).
 - Only esbuild (`trustedDependencies` in `package.json`) may run install scripts.
-- Biome skips Markdown and YAML.
+- Lint is oxlint (`.oxlintrc.json`); formatting is `bun fmt` (`[fmt]` in `bunfig.toml`), which leaves Markdown, YAML and TOML as written.
 
 ## Rules
 
@@ -75,7 +75,7 @@ bun run build
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the UI pieces' shape too)
 - Voice in Rust: ONNX Runtime through `ort` (loaded at run time), whisper.cpp through `whisper-rs`, realfft
 - Voice: Python 3.13, [Pipecat](https://github.com/pipecat-ai/pipecat) (SmallWebRTC, Silero VAD, Smart Turn v3, MLX Whisper), macOS `say`, Ruff and pytest
-- Biome (lint and format), Vitest (unit)
+- oxlint (lint), `bun fmt` (format), Vitest (unit)
 
 ## Skills
 

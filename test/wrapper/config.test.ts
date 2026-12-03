@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { claudeModelLabel, DEFAULT_CLAUDE_MODELS, readConfig } from '../../wrapper/config.ts';
 
 describe('the wrapper config', () => {

@@ -23,7 +23,7 @@ Not yet: memory, connections to outside MCP servers.
 ```bash
 mise install
 bun install
-bun run check       # Biome lint and format check (bun run format writes the fixes)
+bun run check       # oxlint and bun fmt check (bun run format writes the fixes)
 bun run typecheck   # tsc for the wrapper and the app
 bun run test        # Vitest unit tests (test/)
 bun run build       # the app's page into dist/app

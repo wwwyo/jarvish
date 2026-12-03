@@ -3,7 +3,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+
 import { serve } from '@hono/node-server';
+
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
@@ -212,9 +214,9 @@ async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   server.close();
-  await Promise.race([Promise.allSettled([...browserSteps]), new Promise((done) => setTimeout(done, 5_000))]);
+  await Promise.race([Promise.allSettled(browserSteps), new Promise((done) => setTimeout(done, 5_000))]);
   stopBrowserSteps.abort();
-  await Promise.allSettled([...browserSteps]);
+  await Promise.allSettled(browserSteps);
   await letGoOfBrowser();
   signIn?.close();
   await conversations.close();

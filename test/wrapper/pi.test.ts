@@ -2,11 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+
 import {
   createModels,
-  type FauxProviderHandle,
   fauxAssistantMessage,
   fauxProvider,
+  type FauxProviderHandle,
   fauxText,
   fauxToolCall,
   getCurrentSystemPrompt,
@@ -17,6 +18,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+
 import type { AlwaysContext } from '../../wrapper/always.ts';
 import type { Extensions, Skill } from '../../wrapper/extensions.ts';
 import { languageInstruction } from '../../wrapper/instructions.ts';

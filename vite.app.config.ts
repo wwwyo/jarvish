@@ -3,6 +3,7 @@
 // dist/visual-runtime and served from the same origin as the page (bun run app:build).
 
 import { fileURLToPath } from 'node:url';
+
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 

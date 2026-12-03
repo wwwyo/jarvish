@@ -4,10 +4,10 @@
 
 const KEEP = 64 * 1024;
 // CSI and OSC sequences, then any other single escape.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to find control characters
+// oxlint-disable-next-line no-control-regex -- The point is to find control characters.
 const ANSI = /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]/g;
 // Moving the cursor forward or to a column (CSI n C, CSI n G), and saving or restoring it (ESC 7, ESC 8).
-// biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to find control characters
+// oxlint-disable-next-line no-control-regex -- The point is to find control characters.
 const CURSOR_MOVE = /\u001b\[\d*[CG]|\u001b[78]/g;
 const SIGN_IN_URL = /https:\/\/(?:claude\.ai|claude\.com|console\.anthropic\.com)\/[^\s"'<>]*oauth[^\s"'<>]*/;
 

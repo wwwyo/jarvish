@@ -6,6 +6,7 @@ import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { ListOrdered, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+
 import type { AlwaysItem } from '../wrapper/always.ts';
 import { useMessages } from './i18n/index.ts';
 import { Field, Twice } from './SettingsExtensions.tsx';
@@ -34,7 +35,7 @@ export function AlwaysSection({ connection, shown }: { connection: Connection; s
     }
   }, [connection, t]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: shown only says when to read again
+  // Shown only says when to read again.
   useEffect(() => {
     void load();
   }, [load, shown]);

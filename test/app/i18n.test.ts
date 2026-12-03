@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { en } from '../../app/i18n/en.ts';
 import { DEFAULT_LANGUAGE, LANGUAGES, messagesFor, storedLanguage } from '../../app/i18n/index.ts';
 import { ja } from '../../app/i18n/ja.ts';

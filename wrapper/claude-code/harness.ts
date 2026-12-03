@@ -10,6 +10,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, permissionOptions } from '../answers.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
@@ -333,7 +334,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#accepted = accepted;
     // Bracketed paste, so line breaks in the words do not send early; escapes are removed so the words
     // cannot drive the terminal. Enter goes separately, after the paste has landed.
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters on purpose
+    // oxlint-disable-next-line no-control-regex -- Removing control characters on purpose.
     const words = text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
     this.#pty?.write(`\u001b[200~${words}\u001b[201~`);
     await sleep(50);
@@ -390,11 +391,10 @@ class ClaudeCodeSession implements HarnessSession {
   async #sessionStart(): Promise<unknown> {
     const always = this.#options.always;
     if (!always) return {};
-    const loaded = await always
-      .load()
-      .catch(
-        (error: unknown): AlwaysLoaded => ({ text: '', failed: [{ why: { kind: 'error', message: String(error) } }] }),
-      );
+    const loaded = await always.load().catch((error: unknown): AlwaysLoaded => ({
+      text: '',
+      failed: [{ why: { kind: 'error', message: String(error) } }],
+    }));
     // Once per change: a resume or a compaction that finds the same entries unreadable says nothing new.
     const unread = loaded.failed.length > 0 ? JSON.stringify(loaded.failed) : '';
     if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed, this.#words()));

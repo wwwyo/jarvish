@@ -6,6 +6,7 @@ import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Textarea } from '@ui-sdk/react/textarea';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from 'react';
+
 import type { AddedServer, SettingsView } from '../wrapper/events.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import {
@@ -20,7 +21,7 @@ import {
 import type { SettingsChange, SettingsClient } from './wrapper.ts';
 
 /** How a key is written, shown as an example. */
-// biome-ignore lint/suspicious/noTemplateCurlyInString: the ${NAME} form is meant literally
+// The ${NAME} form is meant literally.
 const KEY_EXAMPLE = 'Bearer ${NOTION_TOKEN}';
 
 /** What a change came to, in the owner's language when the wrapper gave no words. */
@@ -44,7 +45,7 @@ export function ExtensionsSection({ client, shown }: { client: SettingsClient; s
   }, [client, t]);
 
   // Read again each time the window is shown, since Jarvis may have changed something in the talk.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: shown only says when to read again
+  // Shown only says when to read again.
   useEffect(() => {
     void load();
   }, [load, shown]);

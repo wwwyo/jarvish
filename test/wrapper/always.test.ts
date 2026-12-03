@@ -1,8 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
+
 import { Always, alwaysWarning, checkAlwaysList } from '../../wrapper/always.ts';
 import type { McpServerEntry } from '../../wrapper/extensions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';

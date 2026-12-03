@@ -4,7 +4,8 @@
 // window share, so a window shows the right words before it reaches the wrapper and all of them follow a new
 // pick at once. A language is added with a catalog here and a line in src/language.ts.
 import { useEffect, useState } from 'react';
-import { DEFAULT_LANGUAGE, isLanguage, LANGUAGES, type Language } from '../../src/language.ts';
+
+import { DEFAULT_LANGUAGE, isLanguage, type Language, LANGUAGES } from '../../src/language.ts';
 import { type Connection, readLanguage, saveLanguage } from '../wrapper.ts';
 import { en, type Messages } from './en.ts';
 import { ja } from './ja.ts';

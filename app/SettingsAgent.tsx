@@ -3,6 +3,7 @@
 // wrapper (wrapper/setup.ts) and used from the next message on.
 import { Blocks, Bot } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
 import { AgentAuth } from './AgentAuth.tsx';
 import { useMessages } from './i18n/index.ts';
 import { PluginPicker } from './PluginPicker.tsx';
@@ -19,7 +20,7 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
     setSetup(next);
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again each time the window is shown
+  // Read again each time the window is shown.
   useEffect(() => {
     const before = changes.current;
     new SetupClient(connection).read().then(

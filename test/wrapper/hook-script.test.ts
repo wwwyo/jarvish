@@ -2,7 +2,9 @@
 import { spawn } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+
 import { afterEach, describe, expect, it } from 'vitest';
+
 import { HOOK_SCRIPT } from '../../wrapper/claude-code/harness.ts';
 
 let server: Server | null = null;

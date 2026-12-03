@@ -1,6 +1,7 @@
 // Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
 // store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
 import { randomBytes, randomUUID } from 'node:crypto';
+
 import type { UiBlock } from '../src/ui/blocks.ts';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
 import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
@@ -458,6 +459,7 @@ export class Conversations {
   }
 
   #closeAsks(live: Live, by: 'abort'): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- Each one removes itself from the map while settling.
     for (const ask of [...live.asks.values()]) ask.settle(null, by);
   }
 

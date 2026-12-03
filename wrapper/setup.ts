@@ -6,11 +6,13 @@
 // into the Keychain: it is never kept, answered, logged or written to a file.
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+
 import { Hono } from 'hono';
 import { z } from 'zod';
+
 import type { ClaudeAuth, ClaudeSetup, CodeModeChoice } from './claude-code/harness.ts';
 import type { Keychain } from './keychain.ts';
-import { type Plugins, pluginRoutes } from './plugins.ts';
+import { pluginRoutes, type Plugins } from './plugins.ts';
 
 /** Where the choices are kept (the wrapper's Store). */
 export interface SettingStore {

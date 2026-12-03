@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { picksOf, toggled, withDefaults } from '../../app/PluginPicker.tsx';
 import type { PluginsView } from '../../app/wrapper.ts';
 

@@ -1,7 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { afterEach, describe, expect, it } from 'vitest';
+
 import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
 let current: Setup | null = null;

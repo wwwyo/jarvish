@@ -4,6 +4,7 @@
 // signed in there never sees it.
 import { execFile } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+
 import type { Language } from '../../src/language.ts';
 import type { SignInState } from '../events.ts';
 import { passesToServer } from '../extensions.ts';

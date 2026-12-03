@@ -6,8 +6,10 @@
 // names the environment variables that hold them, as ${NAME}, and only those variables reach it.
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+
 import { ALLOW, permissionOptions } from './answers.ts';
 import { isBuiltInSkill } from './built-in-skills.ts';
 import type { AskRequest } from './events.ts';
@@ -435,7 +437,7 @@ export function registerExtensionTools(
         name: z.string().describe("The server's name (letters, digits, - and _)"),
         type: z.enum(['http', 'sse', 'stdio']),
         url: z.string().optional(),
-        // biome-ignore lint/suspicious/noTemplateCurlyInString: the ${NAME} form is meant literally
+        // The ${NAME} form is meant literally.
         headers: z.record(z.string(), z.string()).optional().describe('Write keys as ${VARIABLE_NAME}'),
         command: z.string().optional(),
         args: z.array(z.string()).optional(),

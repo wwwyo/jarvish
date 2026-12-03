@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { Talk } from '../../app/voice-talk.ts';
 import type { SendResult, StoredEvent } from '../../app/wrapper.ts';
 

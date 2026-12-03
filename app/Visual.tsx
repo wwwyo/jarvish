@@ -7,6 +7,7 @@
 // checked for shape and passed on as data.
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
+
 import type { VisualMethod } from '../wrapper/events.ts';
 import type { FrameAnswer, VisualBridge } from './visual-bridge.ts';
 import { frameDocument, loadRuntime } from './visual-document.ts';
@@ -87,6 +88,7 @@ export function Visual({ visualId, title, html, bridge }: Props) {
     return () => {
       window.removeEventListener('message', onMessage);
       unregister?.();
+      // oxlint-disable-next-line unicorn/no-useless-spread -- Each one removes itself from the map while settling.
       for (const settle of [...pending.values()]) settle({ error: 'この図は描き直されたか、閉じられました。' });
     };
   }, [doc, visualId, bridge]);

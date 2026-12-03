@@ -3,7 +3,8 @@
 // it, so Jarvis answers in it and the voice reads it, and every window's words follow it at once.
 import { Languages, Power } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
-import { followWrapper, LANGUAGES, type Language, pickLanguage, useLanguage, useMessages } from './i18n/index.ts';
+
+import { followWrapper, type Language, LANGUAGES, pickLanguage, useLanguage, useMessages } from './i18n/index.ts';
 import { type Connection, setStartAtLogin, startAtLogin } from './wrapper.ts';
 
 export function GeneralSection({ connection }: { connection: Connection }) {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { VisualBridge } from '../../app/visual-bridge.ts';
 import type { WrapperClient } from '../../app/wrapper.ts';
 

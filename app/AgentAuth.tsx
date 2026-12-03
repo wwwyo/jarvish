@@ -6,6 +6,7 @@
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { type FormEvent, useCallback, useEffect, useId, useState } from 'react';
+
 import { type Messages, useMessages } from './i18n/index.ts';
 import { type Connection, openLink, SetupClient, type SetupView, SignInClient, type SignInState } from './wrapper.ts';
 

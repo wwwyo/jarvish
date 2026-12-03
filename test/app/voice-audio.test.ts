@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { LISTEN_RATE, PIECE, Pieces, Resampler } from '../../app/voice-audio.ts';
 
 describe('the microphone on its way to the listener', () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { ALLOW, DENY, permissionOptions, pickOption, retryMessage, spokenQuestion } from '../../wrapper/answers.ts';
 import type { AskRequest } from '../../wrapper/events.ts';
 import { en, ja } from '../../wrapper/words/index.ts';

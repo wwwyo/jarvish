@@ -1,7 +1,9 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
 import { ClaudeSignIn, type Run, signInEnv } from '../../wrapper/claude-code/sign-in.ts';
 import { CLIENT_TOKEN, clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';

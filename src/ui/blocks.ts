@@ -1,6 +1,7 @@
 // The UI pieces Jarvis adds to a reply, shared by the wrapper (checking show_ui's input) and the app (drawing them in app/Blocks.tsx).
 // To add a piece, add its type here and how to draw it in app/Blocks.tsx.
 import { z } from 'zod';
+
 import { WINDOW_NAME } from './window-name.ts';
 
 const choices = z.object({

@@ -11,9 +11,9 @@
     "wrapper": "node wrapper/main.ts",
     "wrapper:login": "node wrapper/login.ts",
     "typecheck": "tsc -p tsconfig.wrapper.json && tsc -p tsconfig.app.json",
-    "lint": "biome lint .",
-    "format": "biome format --write .",
-    "check": "biome check .",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives",
+    "format": "bun fmt",
+    "check": "bun run lint && bun fmt --check",
     "test": "vitest run"
   },
   "dependencies": {
@@ -35,12 +35,12 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
     "@tauri-apps/cli": "2.12.6",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
+    "oxlint": "1.95.0",
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vitest": "5.1.2"
