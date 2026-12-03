@@ -178,8 +178,10 @@ export function App() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const message = input.trim();
+    // With no button to grey out, Enter works before Jarvis is connected: keep the words until it is.
+    if (!message || !client) return;
     setInput('');
-    if (message) await deliver({ text: message, key: crypto.randomUUID() });
+    await deliver({ text: message, key: crypto.randomUUID() });
   };
 
   const pickModel = async (model: string | null) => {
