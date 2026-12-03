@@ -1,7 +1,8 @@
 // The Claude Code plugins Jarvis starts with, picked in the first-run steps and the settings window's Agent
-// section: a tile for each plugin Jarvis offers (memory, checked until the owner unticks it), and the plugins the
-// owner's own Claude Code already has, each off until ticked, so they need not be installed again. Every click is
-// kept at once (wrapper/plugins.ts), which fetches an offered plugin the first time it is on.
+// section: a tile for each plugin Jarvis offers, and the plugins the owner's own Claude Code already has, each off
+// until ticked, so they need not be installed again. In the first-run steps the offered ones checked by default
+// (memory) start checked, as a draft kept when the owner goes on; the settings window shows only what is kept. Every
+// click is kept at once, one at a time (wrapper/plugins.ts), which fetches an offered plugin the first time it is on.
 import { Blocks, Brain, Check, Loader, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Messages } from './i18n/index.ts';
@@ -21,16 +22,24 @@ export function toggled(picks: PluginsChange, kind: keyof PluginsChange, id: str
   return { ...picks, [kind]: on ? [...rest, id] : rest };
 }
 
+/** The view with the offered plugins checked by default turned on: the first-run steps' draft. */
+export function withDefaults(view: PluginsView): PluginsView {
+  return { ...view, offered: view.offered.map((plugin) => ({ ...plugin, on: plugin.byDefault })) };
+}
+
 export function PluginPicker({
   connection,
   t,
+  draft = false,
   onPending,
 }: {
   connection: Connection;
   t: Messages;
+  /** The first-run steps: before the owner chose, show the defaults checked and hand them to onPending. */
+  draft?: boolean;
   /**
-   * Called with the picks still to keep when the owner has not chosen yet (the defaults), or null once kept; the
-   * first-run steps keep them when the owner goes on.
+   * Called with the draft still to keep (the defaults, before the owner chose), or null once kept; the first-run
+   * steps keep it when the owner goes on.
    */
   onPending?: (picks: PluginsChange | null) => void;
 }) {
@@ -38,24 +47,28 @@ export function PluginPicker({
   const [view, setView] = useState<PluginsView | null | 'failed'>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // Counts the clicks, so an answer to an earlier one never shows over a later one.
-  const clicks = useRef(0);
+  // Whether the view shows a draft not kept yet, so a failed save hands it back to the first-run steps.
+  const drafted = useRef(false);
 
   useEffect(() => {
     client.plugins().then(
       (found) => {
-        setView(found ?? 'failed');
-        if (found) onPending?.(found.chosen ? null : picksOf(found));
+        if (!found) return setView('failed');
+        const shown = draft && !found.chosen ? withDefaults(found) : found;
+        drafted.current = shown !== found;
+        setView(shown);
+        onPending?.(drafted.current ? picksOf(shown) : null);
       },
       () => setView('failed'),
     );
-  }, [client, onPending]);
+  }, [client, draft, onPending]);
 
+  // One save at a time (the boxes are off while one runs), so each starts from what the wrapper last answered.
   const pick = useCallback(
     async (kind: keyof PluginsChange, id: string, on: boolean) => {
-      if (!view || view === 'failed') return;
-      const picks = toggled(picksOf(view), kind, id, on);
-      const click = ++clicks.current;
+      if (!view || view === 'failed' || saving) return;
+      const before = view;
+      const wasDraft = drafted.current;
       // Shown at once; the wrapper's answer follows.
       setView({
         ...view,
@@ -65,17 +78,20 @@ export function PluginPicker({
       setSaving(true);
       setProblem(null);
       onPending?.(null);
-      const answer = await client.setPlugins(picks).catch(() => ({ status: 0 }));
-      if (click !== clicks.current) return;
+      const answer = await client.setPlugins(toggled(picksOf(before), kind, id, on)).catch(() => ({ status: 0 }));
       setSaving(false);
       if ('offered' in answer) {
+        drafted.current = false;
         setView(answer);
         if (answer.failed.length > 0) setProblem(t.pluginNotFetched);
       } else {
+        // Not kept: back to what was shown before, and the draft is still the first-run steps' to keep.
+        setView(before);
+        if (wasDraft) onPending?.(picksOf(before));
         setProblem(t.setupNotKept);
       }
     },
-    [client, view, onPending, t],
+    [client, view, saving, onPending, t],
   );
 
   if (view === null) return <p className="settings-empty">{t.loading}</p>;
@@ -98,6 +114,7 @@ export function PluginPicker({
               <input
                 type="checkbox"
                 checked={plugin.on}
+                disabled={saving}
                 onChange={(event) => void pick('offered', plugin.key, event.currentTarget.checked)}
               />
               <span className="plugin-mark" aria-hidden>
@@ -127,6 +144,7 @@ export function PluginPicker({
                   <input
                     type="checkbox"
                     checked={plugin.on}
+                    disabled={saving}
                     onChange={(event) => void pick('carried', plugin.id, event.currentTarget.checked)}
                   />
                   <span>

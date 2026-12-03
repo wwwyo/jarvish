@@ -49,7 +49,8 @@ export interface PluginsView {
   harness: string;
   /** False until the owner has chosen, so the app shows what is checked by default. */
   chosen: boolean;
-  offered: { key: string; plugin: string; on: boolean; installed: boolean }[];
+  /** on: kept as on (none before the owner chose); byDefault: checked in the first-run steps until they choose. */
+  offered: { key: string; plugin: string; on: boolean; byDefault: boolean; installed: boolean }[];
   /** The owner's own Claude Code's plugins, and whether each is carried over. */
   owned: { id: string; name: string; marketplace: string; version?: string; description?: string; on: boolean }[];
 }
@@ -160,7 +161,8 @@ export class Plugins {
 
   view(): PluginsView {
     const chosen = this.#chosen();
-    const on = new Set(chosen ? this.#offeredOn() : OFFERED_PLUGINS.filter((p) => p.byDefault).map((p) => p.key));
+    // What loads, never the defaults: those are only the first-run steps' draft until the owner goes on.
+    const on = new Set(this.#offeredOn());
     const carried = new Set(this.#carried());
     const offeredNames = new Set(OFFERED_PLUGINS.map((p) => p.plugin));
     return {
@@ -170,6 +172,7 @@ export class Plugins {
         key: offered.key,
         plugin: offered.plugin,
         on: on.has(offered.key),
+        byDefault: offered.byDefault,
         installed: this.installedPath(offered) !== null,
       })),
       // One Jarvis offers is picked above, not carried over.
@@ -347,15 +350,17 @@ export async function untar(stream: Readable, into: string): Promise<void> {
   });
   let stderr = '';
   tar.stderr.on('data', (chunk) => {
-    stderr += String(chunk).slice(0, 500);
+    stderr = (stderr + String(chunk)).slice(0, 500);
   });
   const exited = new Promise<number | null>((resolve, reject) => {
     tar.on('error', reject);
     tar.on('close', resolve);
   });
-  await pipeline(stream, tar.stdin);
-  const code = await exited;
-  if (code !== 0) throw new Error(`tar failed (${code}): ${stderr.trim()}`);
+  // Both watched from the start, so tar failing to start never goes unhandled, and its own message is kept.
+  const [piped, exit] = await Promise.allSettled([pipeline(stream, tar.stdin), exited]);
+  if (exit.status === 'rejected') throw exit.reason;
+  if (exit.value !== 0) throw new Error(`tar failed (${exit.value}): ${stderr.trim()}`);
+  if (piped.status === 'rejected') throw piped.reason;
 }
 
 const changeBody = z
@@ -394,13 +399,10 @@ export function pluginMcpServers(dir: string, dataFolder: string): Record<string
   const about = readPluginJson(dir);
   const name = typeof about?.name === 'string' ? about.name : null;
   if (!name) return {};
+  // As Claude Code does: .mcp.json first, then what plugin.json declares, which wins on the same name.
   let declared: unknown = about?.mcpServers;
   if (typeof declared === 'string') declared = readJson(join(dir, declared));
-  if (declared === undefined) declared = readJson(join(dir, '.mcp.json'));
-  const file = mcpFile.safeParse(declared);
-  if (!file.success) return {};
-  const servers = mcpFile.safeParse(file.data.mcpServers ?? file.data);
-  if (!servers.success) return {};
+  const servers = { ...serversIn(readJson(join(dir, '.mcp.json'))), ...serversIn(declared) };
   const data = join(dataFolder, safeName(name));
   const filled = (value: unknown): unknown =>
     typeof value === 'string'
@@ -411,12 +413,20 @@ export function pluginMcpServers(dir: string, dataFolder: string): Record<string
           ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, filled(inner)]))
           : value;
   const out: Record<string, unknown> = {};
-  for (const [server, entry] of Object.entries(servers.data)) {
+  for (const [server, entry] of Object.entries(servers)) {
     if (!entry || typeof entry !== 'object') continue;
     if (JSON.stringify(entry).includes(PLUGIN_DATA)) mkdirSync(data, { recursive: true, mode: 0o700 });
     out[`plugin_${safeName(name)}_${safeName(server)}`] = filled(entry);
   }
   return out;
+}
+
+/** The servers in an MCP file's contents: under `mcpServers`, or the whole object. */
+function serversIn(content: unknown): Record<string, unknown> {
+  const file = mcpFile.safeParse(content);
+  if (!file.success) return {};
+  const servers = mcpFile.safeParse(file.data.mcpServers ?? file.data);
+  return servers.success ? servers.data : {};
 }
 
 /** Claude Code's way of turning a name into one an MCP server may have. */

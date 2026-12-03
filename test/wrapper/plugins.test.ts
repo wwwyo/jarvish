@@ -102,11 +102,11 @@ describe('the plugins Jarvis offers', () => {
     ]);
   });
 
-  it('shows memory checked before the owner chose, but fetches and loads nothing until they do', () => {
+  it('marks memory as checked by default, but keeps, fetches and loads nothing until the owner chooses', () => {
     const { made, calls } = plugins();
     const view = made.view();
     expect(view.chosen).toBe(false);
-    expect(view.offered).toEqual([{ key: 'memory', plugin: 'seahorse', on: true, installed: false }]);
+    expect(view.offered).toEqual([{ key: 'memory', plugin: 'seahorse', on: false, byDefault: true, installed: false }]);
     expect(made.dirs()).toEqual([]);
     expect(calls).toEqual([]);
   });
@@ -294,6 +294,17 @@ describe("a plugin's MCP servers", () => {
     expect(existsSync(join(dir, 'data', 'notes'))).toBe(true);
   });
 
+  it('take .mcp.json first and what plugin.json declares over it, as Claude Code does', () => {
+    const dir = folder();
+    write(join(dir, '.claude-plugin', 'plugin.json'), { name: 'both', mcpServers: './extra.json' });
+    write(join(dir, '.mcp.json'), { mcpServers: { a: { command: 'from-default' }, b: { command: 'default-b' } } });
+    write(join(dir, 'extra.json'), { mcpServers: { b: { command: 'declared-b' } } });
+    expect(pluginMcpServers(dir, dir)).toEqual({
+      plugin_both_a: { command: 'from-default' },
+      plugin_both_b: { command: 'declared-b' },
+    });
+  });
+
   it('are none for a folder without them', () => {
     const dir = folder();
     write(join(dir, '.claude-plugin', 'plugin.json'), { name: 'quiet' });
@@ -307,7 +318,7 @@ describe('the plugin routes', () => {
     const { made } = plugins();
     const app = pluginRoutes(made);
     const view = await (await app.request('/')).json();
-    expect(view).toMatchObject({ harness: 'claude-code', chosen: false, offered: [{ key: 'memory', on: true }] });
+    expect(view).toMatchObject({ harness: 'claude-code', chosen: false, offered: [{ key: 'memory', on: false }] });
     const changed = await app.request('/', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },

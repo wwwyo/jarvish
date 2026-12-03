@@ -551,9 +551,16 @@ describe('what the owner adds', () => {
     writeFileSync(
       join(plugin, '.mcp.json'),
       JSON.stringify({
-        mcpServers: { seahorse: { command: 'node', args: [`${variable('CLAUDE_PLUGIN_ROOT')}/s.mjs`] } },
+        mcpServers: {
+          seahorse: {
+            command: 'node',
+            args: [`${variable('CLAUDE_PLUGIN_ROOT')}/s.mjs`],
+            env: { KEY: variable('NOTION_API_KEY') },
+          },
+        },
       }),
     );
+    vi.stubEnv('NOTION_API_KEY', 'not-a-real-key');
 
     const first = send(s, 'hi', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
@@ -570,8 +577,11 @@ describe('what the owner adds', () => {
     expect(again.args).toEqual(expect.arrayContaining(['--plugin-dir', plugin, '--strict-mcp-config']));
     // --strict-mcp-config leaves out a plugin's own servers, so they are written where Claude Code reads them.
     const mcp = JSON.parse(readFileSync(again.args[again.args.indexOf('--mcp-config') + 1] as string, 'utf8'));
-    expect(mcp.mcpServers.plugin_seahorse_seahorse).toEqual({ command: 'node', args: [join(plugin, 's.mjs')] });
+    expect(mcp.mcpServers.plugin_seahorse_seahorse).toMatchObject({ command: 'node', args: [join(plugin, 's.mjs')] });
     expect(mcp.mcpServers.jarvis).toBeDefined();
+    // A plugin's own server never lets a key through: only one the owner added does.
+    expect(again.options.env.NOTION_API_KEY).toBeUndefined();
+    vi.unstubAllEnvs();
   });
 });
 

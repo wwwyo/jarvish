@@ -264,7 +264,8 @@ class ClaudeCodeSession implements HarnessSession {
       JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers, pluginServers), null, 2),
       { mode: 0o600 },
     );
-    const variables = new Set([...extensions.mcpServers.flatMap(variablesOf), ...namedVariables(pluginServers)]);
+    // Only a server the owner added lets a key through (its *_API_KEY); a plugin's own servers never do.
+    const variables = new Set(extensions.mcpServers.flatMap(variablesOf));
     this.#modelStarted = this.#model;
     const model = this.#model ?? options.model;
 
@@ -729,13 +730,6 @@ function mcpConfig(
   }
   servers[JARVIS_MCP] = { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } };
   return { mcpServers: servers };
-}
-
-/** The variables a plugin's MCP servers name as ${NAME}, which Claude Code fills in for them. */
-function namedVariables(servers: Record<string, unknown>): string[] {
-  return [...JSON.stringify(servers).matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].flatMap((match) =>
-    match[1] && passesToServer(match[1]) ? [match[1]] : [],
-  );
 }
 
 /**

@@ -411,7 +411,7 @@ export interface PluginsView {
   harness: string;
   /** False until the owner has chosen: `on` then says what is checked by default. */
   chosen: boolean;
-  offered: { key: string; plugin: string; on: boolean; installed: boolean }[];
+  offered: { key: string; plugin: string; on: boolean; byDefault: boolean; installed: boolean }[];
   owned: { id: string; name: string; marketplace: string; version?: string; description?: string; on: boolean }[];
 }
 
