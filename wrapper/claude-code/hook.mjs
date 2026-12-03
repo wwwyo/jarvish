@@ -3,7 +3,7 @@
 // wrapper's answer, which Claude Code reads as the hook's output. Plain JavaScript so it starts fast.
 //
 // If the wrapper cannot be reached, a hook that waits for the person (a permission request, Claude's own
-// AskUserQuestion) is answered no, since Claude Code would otherwise wait on a screen nobody sees; every other
+// AskUserQuestion, an MCP server's request for input) is answered no, since Claude Code would otherwise wait on a screen nobody sees; every other
 // hook does nothing.
 //
 // Run as `hook.mjs status` (or the app's executable as `hook status`), it is Claude Code's status line instead: what it gets (the model, how full the context
@@ -38,8 +38,12 @@ const fallback =
       ? {
           hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: NO },
         }
-      : null;
+      : event === 'Elicitation'
+        ? { hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' } }
+        : null;
 const waitsForPerson = fallback !== null;
+// An MCP server's form is asked field by field (elicitation.ts: at most 6 fields, after one card).
+const questions = event === 'Elicitation' ? 7 : 1;
 
 let output = null;
 if (url && token && event) {
@@ -49,7 +53,7 @@ if (url && token && event) {
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: input,
       signal: AbortSignal.timeout(
-        waitsForPerson ? Number(process.env.JARVIS_ASK_WAIT_MS ?? 600_000) : statusLine ? 3_000 : 10_000,
+        waitsForPerson ? Number(process.env.JARVIS_ASK_WAIT_MS ?? 600_000) * questions : statusLine ? 3_000 : 10_000,
       ),
     });
     if (response.ok) {

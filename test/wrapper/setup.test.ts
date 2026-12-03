@@ -364,7 +364,17 @@ describe('the plugin picks', () => {
     expect(await response.json()).toEqual({
       harness: 'claude-code',
       chosen: false,
-      offered: [{ key: 'memory', plugin: 'seahorse', on: false, byDefault: true, installed: false }],
+      offered: [
+        {
+          key: 'memory',
+          plugin: 'seahorse',
+          marketplace: 'wwwyo/seahorse',
+          withoutAsking: true,
+          on: false,
+          byDefault: true,
+          installed: false,
+        },
+      ],
       owned: [],
     });
   });

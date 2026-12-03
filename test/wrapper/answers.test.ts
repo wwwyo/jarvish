@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { ALLOW, DENY, permissionOptions, pickOption, retryMessage, spokenQuestion } from '../../wrapper/answers.ts';
+import {
+  ALLOW,
+  ALWAYS,
+  alwaysOptions,
+  DENY,
+  permissionOptions,
+  pickOption,
+  retryMessage,
+  spokenQuestion,
+} from '../../wrapper/answers.ts';
 import type { AskRequest } from '../../wrapper/events.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 
@@ -21,7 +30,30 @@ const CITIES: AskRequest = {
 
 const CALLS = ['ジャービス', 'Jarvis'];
 
+const MCP_TOOL: AskRequest = {
+  kind: 'permission',
+  question: 'メモを書きます。いいですか？',
+  options: alwaysOptions(ja),
+};
+
 describe('reading words as an answer', () => {
+  it.each([
+    ['常に許可', ALWAYS],
+    ['いつも許可して', ALWAYS],
+    ['ずっと許可でお願い', ALWAYS],
+    ['Always allow', ALWAYS],
+    ['許可', ALLOW],
+    ['はい', ALLOW],
+    ['常に許可はしない', DENY],
+    ['いつもはダメ', DENY],
+  ])('reads %s on an MCP tool’s card that offers 「常に許可」', (words, choice) => {
+    expect(pickOption(MCP_TOOL, words, CALLS)).toBe(choice);
+  });
+
+  it('never reads 「常に」 on a card that does not offer it', () => {
+    expect(pickOption(PERMISSION, '常に許可', CALLS)).toBe(ALLOW);
+  });
+
   it.each([
     ['許可', ALLOW],
     ['ジャービス、許可します。', ALLOW],

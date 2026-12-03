@@ -271,6 +271,7 @@ export function Onboarding({
               <PluginPicker
                 connection={connection}
                 t={t}
+                onSetup={setSetup}
                 onAdd={() => void openSettingsFromSetup('connectors/plugins')}
               />
             </>

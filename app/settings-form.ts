@@ -1,6 +1,6 @@
 // The settings window's words and form, kept apart from the window (Settings.tsx) so they run in tests: what
 // the window says about each server, and the server the owner typed in, in the shape the wrapper checks.
-import type { AddedServer } from '../wrapper/events.ts';
+import type { AddedServer, PluginServerView } from '../wrapper/events.ts';
 import type { Messages } from './i18n/en.ts';
 
 /** Every tool of a server, in `allowed`. */
@@ -12,7 +12,7 @@ export function whereOf(server: AddedServer): string {
 }
 
 /** How the server's tools are asked about, in the owner's words. */
-export function askingOf(server: AddedServer, t: Messages): string {
+export function askingOf(server: AddedServer | PluginServerView, t: Messages): string {
   const allowed = server.allowed ?? [];
   if (allowed.includes(ALL_TOOLS)) return t.askingAll;
   if (allowed.length === 0) return t.askingNone;

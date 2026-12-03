@@ -5,7 +5,7 @@
 //
 // The key comes from TYPESAFE_API_KEY. What is sent: the words heard and the options. A permission question's
 // own text (a command, a file path) is not sent.
-import { ALLOW } from './answers.ts';
+import { ALLOW, ALWAYS } from './answers.ts';
 import type { AskRequest } from './events.ts';
 
 const URL_SYSTEM_ONE = 'https://api.typesafe.ai/v1/systemone';
@@ -62,7 +62,8 @@ export function jevReader(options: JevOptions): AnswerReader {
       const confidence = body.answers?.answer?.confidence;
       if (typeof choice !== 'string' || typeof confidence !== 'number') return null;
       if (choice === UNCLEAR || !request.options.some((option) => option.id === choice)) return null;
-      const needed = request.kind === 'permission' && choice === ALLOW ? ALLOW_CONFIDENCE : PICK_CONFIDENCE;
+      const needed =
+        request.kind === 'permission' && (choice === ALLOW || choice === ALWAYS) ? ALLOW_CONFIDENCE : PICK_CONFIDENCE;
       return confidence >= needed ? choice : null;
     } catch (error) {
       console.error('[jarvis] Jev could not be reached:', error instanceof Error ? error.message : error);

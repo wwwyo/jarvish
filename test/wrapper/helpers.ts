@@ -69,6 +69,7 @@ export function setup(
     setup?: (dir: string, store: Store) => SetupRouteOptions;
     /** Reads what an added MCP server offers, for the settings window's page of it. */
     inspect?: AppOptions['inspect'];
+    pluginServers?: (dir: string, store: Store) => AppOptions['pluginServers'];
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -97,6 +98,7 @@ export function setup(
     control: options.control,
     signIn: options.signIn,
     ...(options.inspect ? { inspect: options.inspect } : {}),
+    ...(options.pluginServers ? { pluginServers: options.pluginServers(dir, store) } : {}),
     ...(options.setup ? { setup: options.setup(dir, store) } : {}),
   });
   return {

@@ -2,7 +2,6 @@
 // Agent section. The default is the owner's own Claude Code login (their subscription), signed in here with the
 // browser when it is not yet. The owner can instead keep an Anthropic API key, which the wrapper puts in the
 // macOS Keychain: the page sends it once and never sees it again (the field empties, and only "kept" comes back).
-// Bedrock, Vertex AI and Foundry are listed as coming later.
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
@@ -120,17 +119,6 @@ export function AgentAuth({
           {method === 'api-key' && setup.apiKey.available ? (
             <ApiKeyField t={t} client={client} setup={setup} onSetup={onSetup} onBusy={setChanging} />
           ) : null}
-          {(['Amazon Bedrock', 'Google Vertex AI', 'Microsoft Foundry'] as const).map((provider) => (
-            <label key={provider} className="agent-method" aria-disabled="true">
-              <Radio value={provider} disabled>
-                <RadioIndicator />
-              </Radio>
-              <span>
-                <strong>{provider}</strong>
-                <span className="settings-sub">{t.comingSoon}</span>
-              </span>
-            </label>
-          ))}
         </RadioGroup>
       </Field>
       {note ? (
