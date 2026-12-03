@@ -3,8 +3,9 @@
 Hearing for Jarvis's voice, in Rust: when the owner starts talking, when they have finished, whether talking over Jarvis means "stop" or is only 「うん」, and what they said. It is a library with no dependency on the rest of this repository, so the desktop app can use it and it could live on its own.
 
 ```
-microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─▶ TurnEnded ─▶ Transcribe (Whisper or SenseVoice)
+microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─▶ TurnEnded (the phrases' words, sent)
                             │
+                            ├─ each pause: Phrase ─▶ Transcribe (Whisper or SenseVoice), shown at once
                             └─ while Jarvis talks: barge-in judge ─▶ Interrupt / Backchannel
 ```
 
@@ -13,9 +14,9 @@ It does what the Python prototype in `voice/` does with Pipecat, with the same m
 ## Parts
 
 - `vad`: Silero VAD every 32 ms, with Pipecat's start and stop timing (0.2 s each) and its volume gate (`volume`, BS.1770 loudness).
-- `turn`: collects the turn, asks Smart Turn whether it is finished once the owner pauses, and ends it anyway after 3 s of silence. Smart Turn sees the last 8 s as Whisper features (`mel`).
+- `turn`: collects the turn, cuts it into phrases at each pause, asks Smart Turn whether it is finished once the owner pauses, and ends it anyway after 3 s of silence. Smart Turn sees the last 8 s as Whisper features (`mel`).
 - `barge_in`: while Jarvis reads aloud. `ByWords` (default) transcribes a short utterance and lets it pass only when it is backchannel words of the owner's language (「うん」「なるほど」, "yeah", "uh-huh"); stop words (「待って」「ストップ」, "wait", "hold on") or anything else stop Jarvis, and so does talking for more than 1.5 s. `ByLength` decides by length alone, with no words. Japanese and English rules are built in; `WordRules::new` adds a language.
-- `listener`: puts them together and emits `Started`, `Stopped`, `Interrupt`, `Backchannel`, `NeedWords` and `TurnEnded`.
+- `listener`: puts them together and emits `Started`, `Stopped`, `Phrase`, `Interrupt`, `Backchannel`, `NeedWords` and `TurnEnded`. Like Pipecat's segmented speech-to-text, each pause (0.2 s) gives a `Phrase`, the talk since the last one, to transcribe at once, so the words show while the owner goes on; the turn's words are its phrases' words, and `TurnEnd::rest` holds any talk not yet given as one.
 - `transcribe`, `whisper`, `sense_voice`: the speech-to-text engines behind one trait.
 - `models`: the menu of transcription models, their downloads and opening the chosen one.
 

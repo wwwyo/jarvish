@@ -15,6 +15,12 @@ pub enum Event {
     Started,
     /// The owner stopped talking; the turn may go on.
     Stopped,
+    /// Talk between two pauses, ended by the [`Event::Stopped`] before it:
+    /// transcribe it now, so its words can show while the turn goes on, as
+    /// Pipecat's segmented speech-to-text does. A turn's phrases, with its
+    /// [`TurnEnd::rest`], are all of it. Talk over Jarvis comes as a phrase
+    /// only once it is known not to be a backchannel.
+    Phrase { audio: Vec<f32> },
     /// Stop Jarvis's voice now: the owner is cutting in.
     Interrupt,
     /// The owner talked over Jarvis only to show they are listening: keep
@@ -120,6 +126,9 @@ impl Listener {
                 if !self.stopped_over_jarvis(&mut events) {
                     continue;
                 }
+                if !matches!(self.barge, Barge::AwaitingWords { .. }) {
+                    self.phrase(&mut events);
+                }
                 if let Some(end) = self.turn.analyze()? {
                     self.turn_ended(end, &mut events);
                 }
@@ -176,6 +185,13 @@ impl Listener {
         }
     }
 
+    fn phrase(&mut self, events: &mut Vec<Event>) {
+        let audio = self.turn.take_phrase();
+        if !audio.is_empty() {
+            events.push(Event::Phrase { audio });
+        }
+    }
+
     fn turn_ended(&mut self, end: TurnEnd, events: &mut Vec<Event>) {
         if matches!(self.barge, Barge::AwaitingWords { .. }) {
             self.held = Some(end);
@@ -205,8 +221,11 @@ impl Listener {
                 self.barge = Barge::Interrupted;
                 let mut events = vec![Event::Interrupt];
                 if let Some(end) = self.held.take() {
+                    // Its last phrase comes as the turn's rest.
                     self.barge = Barge::None;
                     events.push(Event::TurnEnded(end));
+                } else {
+                    self.phrase(&mut events);
                 }
                 events
             }
@@ -266,6 +285,7 @@ mod tests {
             .map(|e| match e {
                 Event::Started => "started",
                 Event::Stopped => "stopped",
+                Event::Phrase { .. } => "phrase",
                 Event::Interrupt => "interrupt",
                 Event::Backchannel => "backchannel",
                 Event::NeedWords { .. } => "words?",
@@ -278,18 +298,20 @@ mod tests {
     fn an_ordinary_turn() {
         let mut l = listener(Box::new(ByWords::for_language("ja")));
         let events = l.push(&[speech(40), silence(8)].concat()).unwrap();
-        assert_eq!(kinds(&events), ["started", "stopped", "turn"]);
-        let Event::TurnEnded(end) = &events[2] else {
+        assert_eq!(kinds(&events), ["started", "stopped", "phrase", "turn"]);
+        let Event::TurnEnded(end) = &events[3] else {
             unreachable!()
         };
         assert!(end.probability.is_some());
+        // The phrase was all of it.
+        assert!(end.rest.is_empty());
     }
 
     #[test]
     fn a_short_turn_waits_for_silence() {
         let mut l = listener(Box::new(ByWords::for_language("ja")));
         let events = l.push(&[speech(10), silence(8)].concat()).unwrap();
-        assert_eq!(kinds(&events), ["started", "stopped"]);
+        assert_eq!(kinds(&events), ["started", "stopped", "phrase"]);
         // Three seconds of silence end it.
         let events = l.push(&silence(100)).unwrap();
         assert_eq!(kinds(&events), ["turn"]);
@@ -318,7 +340,11 @@ mod tests {
         let Event::NeedWords { id, .. } = events[2] else {
             panic!("{events:?}")
         };
-        assert_eq!(kinds(&l.words(id, "ちょっと待って")), ["interrupt"]);
+        // Known now not to be a backchannel, it comes as a phrase.
+        assert_eq!(
+            kinds(&l.words(id, "ちょっと待って")),
+            ["interrupt", "phrase"]
+        );
         assert_eq!(kinds(&l.push(&silence(100)).unwrap()), ["turn"]);
     }
 
@@ -335,7 +361,13 @@ mod tests {
         let Event::NeedWords { id, .. } = events[2] else {
             unreachable!()
         };
-        assert_eq!(kinds(&l.words(id, "それは何？")), ["interrupt", "turn"]);
+        let events = l.words(id, "それは何？");
+        assert_eq!(kinds(&events), ["interrupt", "turn"]);
+        // Its only phrase comes as the turn's rest.
+        let Event::TurnEnded(end) = &events[1] else {
+            unreachable!()
+        };
+        assert_eq!(end.rest, end.audio);
     }
 
     #[test]
@@ -345,7 +377,7 @@ mod tests {
         let events = l.push(&speech(60)).unwrap();
         assert_eq!(kinds(&events), ["started", "interrupt"]);
         let events = l.push(&silence(8)).unwrap();
-        assert_eq!(kinds(&events), ["stopped", "turn"]);
+        assert_eq!(kinds(&events), ["stopped", "phrase", "turn"]);
     }
 
     #[test]
@@ -355,7 +387,10 @@ mod tests {
         let events = l.push(&[speech(10), silence(8)].concat()).unwrap();
         assert_eq!(kinds(&events), ["started", "stopped", "backchannel"]);
         let events = l.push(&[speech(30), silence(8)].concat()).unwrap();
-        assert_eq!(kinds(&events), ["started", "interrupt", "stopped"]);
+        assert_eq!(
+            kinds(&events),
+            ["started", "interrupt", "stopped", "phrase"]
+        );
     }
 
     #[test]
@@ -383,6 +418,26 @@ mod tests {
         l.push(&speech(8)).unwrap();
         l.set_speaking(false);
         let events = l.push(&silence(8)).unwrap();
-        assert_eq!(kinds(&events), ["stopped"]);
+        assert_eq!(kinds(&events), ["stopped", "phrase"]);
+    }
+
+    #[test]
+    fn each_pause_gives_a_phrase_and_the_turn_ends_once() {
+        let mut l = listener(Box::new(ByWords::for_language("ja")));
+        // Too short for the turn model: a pause, not the end.
+        let events = l.push(&[speech(10), silence(8)].concat()).unwrap();
+        assert_eq!(kinds(&events), ["started", "stopped", "phrase"]);
+        let events = l.push(&[speech(40), silence(8)].concat()).unwrap();
+        assert_eq!(kinds(&events), ["started", "stopped", "phrase", "turn"]);
+        let Event::Phrase { audio } = &events[2] else {
+            unreachable!()
+        };
+        let Event::TurnEnded(end) = &events[3] else {
+            unreachable!()
+        };
+        // The second phrase is only the second stretch of talk, and the turn is both.
+        assert!(audio.len() < end.audio.len());
+        assert!(end.audio.ends_with(audio));
+        assert!(end.rest.is_empty());
     }
 }

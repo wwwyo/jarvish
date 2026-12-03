@@ -37,6 +37,8 @@ export interface Voice {
   progress: number | null;
   /** Quiet mode: Jarvis answers again when it is called by name. */
   quiet: boolean;
+  /** The owner's words so far while they talk, phrase by phrase, until their turn ends; null otherwise. */
+  hearing: string | null;
 }
 
 /** How often the vocabulary is read again, so a word Jarvis just added counts from the next few sentences. */
@@ -59,9 +61,13 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     note: null,
     progress: null,
     quiet: false,
+    hearing: null,
   });
   // Whether the listener hears the owner speaking now, from its own start and stop.
   const ownerSpeaking = useRef(false);
+  // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
+  const turns = useRef(0);
+  const wordsAt = useRef(0);
   const latest = useRef(inputs);
   latest.current = inputs;
   const link = useRef<VoiceLink | null>(null);
@@ -138,7 +144,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     // One way back for every failure: one timer, never a second join while one is under way or on.
     const again = (note: VoiceNote) => {
       if (stopped) return;
-      setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null }));
+      setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null, hearing: null }));
       clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
       failures += 1;
@@ -180,8 +186,19 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
           onHeard: (heard) => {
             if (heard.type === 'started') ownerSpeaking.current = true;
             else if (heard.type === 'stopped' || heard.type === 'turn') ownerSpeaking.current = false;
-            if (heard.type === 'turn') void talk.current?.heard(heard.text);
-            else if (heard.type === 'interrupt') talk.current?.cutIn();
+            const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
+            if (heard.type === 'words') {
+              wordsAt.current = turns.current;
+              setVoice((now) => ({ ...now, hearing: heard.text }));
+            } else if (heard.type === 'backchannel' || heard.type === 'missed') heardAll();
+            if (heard.type === 'turn') {
+              // The words stay until they are sent, when the conversation shows them as the owner's; the next
+              // turn's words, heard meanwhile, stay.
+              const turn = ++turns.current;
+              void (talk.current?.heard(heard.text) ?? Promise.resolve()).finally(() => {
+                if (wordsAt.current < turn) heardAll();
+              });
+            } else if (heard.type === 'interrupt') talk.current?.cutIn();
             else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
           },
           onEnd: () => {
