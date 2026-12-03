@@ -1,0 +1,649 @@
+// The panel's ears: the microphone's audio, sent by the panel at 16 kHz, goes through the hearing crate's listener
+// (Silero VAD, Smart Turn v3.2 and the barge-in words of the owner's language) and the transcription model the owner
+// chose in the settings window, and what it heard goes back to the panel: when the owner starts and stops talking,
+// when they cut Jarvis off, and the words of each finished turn. The panel sends those words to Jarvis and reads the
+// answer aloud (speak.rs). Only the panel calls these commands.
+//
+// Before the first listen the voice needs its kit (voice_kit.rs) and the chosen model on disk; voice_prepare starts
+// whatever is missing and says how far it has come.
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use hearing::{BargeIn, ByWords, Event, Listener, ModelInfo, ModelStore, Transcribe};
+use serde::Serialize;
+use tauri::ipc::{Channel, InvokeBody, Request};
+use tauri::{State, WebviewWindow};
+
+use crate::voice::{Downloads, chosen_model, models_dir, start_download};
+use crate::voice_kit::{self, Kit, Unzip};
+use crate::{PANEL, data_dir};
+
+/// The most audio one call may carry: two seconds of 16 kHz samples, as 32-bit floats.
+const CHUNK_MAX: usize = 2 * hearing::SAMPLE_RATE * 4;
+/// The longest vocabulary hint kept; Whisper reads only about 220 tokens of it anyway.
+const HINT_MAX: usize = 1_000;
+
+/// What the panel hears from the listener.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Heard {
+    /// The models are loaded: audio sent from now on is heard.
+    Ready,
+    /// The owner started talking.
+    Started,
+    /// The owner stopped talking; the turn may go on.
+    Stopped,
+    /// The owner is cutting Jarvis off: stop its voice now.
+    Interrupt,
+    /// The owner talked over Jarvis only to show they are listening: keep reading.
+    Backchannel,
+    /// The words of a finished turn.
+    Turn { text: String },
+    /// One turn could not be transcribed; the listener goes on.
+    Missed { message: String },
+    /// The listener stopped and must be started again.
+    Failed { message: String },
+}
+
+/// What the panel tells the listener.
+enum Message {
+    Audio(Vec<f32>),
+    Speaking(bool),
+    Language(String),
+    Vocabulary(String),
+}
+
+/// The listener running now, if any. Replacing or dropping its line ends it.
+#[derive(Default)]
+pub struct Ear(Mutex<Option<Sender<Message>>>);
+
+/// The kit's download, run once at a time.
+#[derive(Default)]
+pub struct KitDownload(Arc<Mutex<KitState>>);
+
+#[derive(Debug, Default)]
+struct KitState {
+    running: bool,
+    bytes: u64,
+    error: Option<String>,
+}
+
+/// One thing the voice needs, for the panel.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Part {
+    ready: bool,
+    /// While it downloads: the bytes so far.
+    downloaded: Option<u64>,
+    download_mb: u32,
+    /// Why the last download failed.
+    error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Readiness {
+    /// False where the voice cannot listen at all (no ONNX Runtime is pinned for this machine).
+    supported: bool,
+    kit: Part,
+    model: Part,
+    /// The chosen transcription model's name.
+    model_name: String,
+}
+
+fn from_panel(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == PANEL {
+        Ok(())
+    } else {
+        Err("only the panel listens".into())
+    }
+}
+
+/// Says how far the kit and the chosen model have come, and starts downloading what is missing. A download that
+/// failed starts again only when `retry` is true, so the panel can wait before asking again.
+#[tauri::command]
+pub fn voice_prepare(
+    window: WebviewWindow,
+    kit_download: State<'_, KitDownload>,
+    downloads: State<'_, Downloads>,
+    retry: bool,
+) -> Result<Readiness, String> {
+    from_panel(&window)?;
+    let dir = data_dir();
+    let Some(wheels) = voice_kit::wheels() else {
+        return Ok(Readiness {
+            supported: false,
+            kit: Part {
+                ready: false,
+                downloaded: None,
+                download_mb: 0,
+                error: None,
+            },
+            model: Part {
+                ready: false,
+                downloaded: None,
+                download_mb: 0,
+                error: None,
+            },
+            model_name: String::new(),
+        });
+    };
+    let kit = Kit::new(&dir);
+    let kit_part = {
+        let mut state = kit_download.0.lock().map_err(|error| error.to_string())?;
+        if !kit.is_installed() && !state.running && (state.error.is_none() || retry) {
+            *state = KitState {
+                running: true,
+                ..Default::default()
+            };
+            let shared = kit_download.0.clone();
+            let kit = kit.clone();
+            thread::spawn(move || {
+                let progress_to = shared.clone();
+                let result =
+                    kit.install(&wheels, &mut crate::voice::Curl, &mut Unzip, &mut |bytes| {
+                        if let Ok(mut state) = progress_to.lock() {
+                            state.bytes = bytes;
+                        }
+                        true
+                    });
+                if let Ok(mut state) = shared.lock() {
+                    state.running = false;
+                    state.error = result.err();
+                }
+            });
+        }
+        Part {
+            ready: kit.is_installed(),
+            downloaded: state.running.then_some(state.bytes),
+            download_mb: Kit::download_mb(&wheels),
+            error: state.error.clone(),
+        }
+    };
+
+    let model = chosen_model(&dir);
+    let info = ModelInfo::get(&model).ok_or_else(|| format!("no model {model:?}"))?;
+    let installed = ModelStore::new(models_dir(&dir)).is_installed(&model);
+    let model_part = {
+        let failed = downloads
+            .0
+            .lock()
+            .map_err(|error| error.to_string())?
+            .get(&model)
+            .is_some_and(|d| !d.running && d.error.is_some());
+        if !installed && (!failed || retry) {
+            start_download(&downloads.0, &model)?;
+        }
+        let all = downloads.0.lock().map_err(|error| error.to_string())?;
+        let download = all.get(&model);
+        Part {
+            ready: installed,
+            downloaded: download.filter(|d| d.running).map(|d| d.bytes),
+            download_mb: info.download_mb,
+            error: download.and_then(|d| d.error.clone()),
+        }
+    };
+    Ok(Readiness {
+        supported: true,
+        kit: kit_part,
+        model: model_part,
+        model_name: info.name.into(),
+    })
+}
+
+/// Starts listening in `language` (a code such as `en` or `ja`), with `vocabulary` as the words Whisper should
+/// hear right. A listener already running is stopped. What it hears goes to `on_heard`, starting with `ready` once
+/// the models are loaded, or `failed`.
+#[tauri::command]
+pub fn voice_listen(
+    window: WebviewWindow,
+    ear: State<'_, Ear>,
+    language: String,
+    vocabulary: String,
+    on_heard: Channel<Heard>,
+) -> Result<(), String> {
+    from_panel(&window)?;
+    let dir = data_dir();
+    let kit = Kit::new(&dir);
+    if !kit.is_installed() {
+        return Err("the voice kit is not downloaded".into());
+    }
+    let model = chosen_model(&dir);
+    let store = ModelStore::new(models_dir(&dir));
+    if !store.is_installed(&model) {
+        return Err(format!("{model} is not downloaded"));
+    }
+    let (to, from) = mpsc::channel();
+    *ear.0.lock().map_err(|error| error.to_string())? = Some(to);
+    let vocabulary = hint(&vocabulary);
+    thread::spawn(move || {
+        let send = |heard: Heard| {
+            let _ = on_heard.send(heard);
+        };
+        match open(&kit, &store, &model, &language) {
+            Ok((listener, transcriber)) => {
+                send(Heard::Ready);
+                Session::new(listener, transcriber, vocabulary).run(from, send);
+            }
+            Err(message) => send(Heard::Failed { message }),
+        }
+    });
+    Ok(())
+}
+
+/// Microphone audio: 16 kHz mono 32-bit floats, little-endian, as the call's raw body.
+#[tauri::command]
+pub fn voice_hear(
+    window: WebviewWindow,
+    ear: State<'_, Ear>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    from_panel(&window)?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("send the audio as raw bytes".into());
+    };
+    tell(&ear, Message::Audio(samples(bytes)?))
+}
+
+/// Whether Jarvis's voice is playing now, so talking over it is judged as a barge-in.
+#[tauri::command]
+pub fn voice_speaking(
+    window: WebviewWindow,
+    ear: State<'_, Ear>,
+    speaking: bool,
+) -> Result<(), String> {
+    from_panel(&window)?;
+    tell(&ear, Message::Speaking(speaking))
+}
+
+/// The owner picked another language.
+#[tauri::command]
+pub fn voice_language(
+    window: WebviewWindow,
+    ear: State<'_, Ear>,
+    language: String,
+) -> Result<(), String> {
+    from_panel(&window)?;
+    tell(&ear, Message::Language(language))
+}
+
+/// The words Whisper should hear right changed.
+#[tauri::command]
+pub fn voice_vocabulary(
+    window: WebviewWindow,
+    ear: State<'_, Ear>,
+    vocabulary: String,
+) -> Result<(), String> {
+    from_panel(&window)?;
+    tell(&ear, Message::Vocabulary(hint(&vocabulary)))
+}
+
+/// Stops listening.
+#[tauri::command]
+pub fn voice_unlisten(window: WebviewWindow, ear: State<'_, Ear>) -> Result<(), String> {
+    from_panel(&window)?;
+    ear.0.lock().map_err(|error| error.to_string())?.take();
+    Ok(())
+}
+
+fn tell(ear: &Ear, message: Message) -> Result<(), String> {
+    let mut line = ear.0.lock().map_err(|error| error.to_string())?;
+    let sent = line.as_ref().is_some_and(|to| to.send(message).is_ok());
+    if sent {
+        Ok(())
+    } else {
+        // The listener ended (it failed, or was never started).
+        line.take();
+        Err("not listening".into())
+    }
+}
+
+fn samples(bytes: &[u8]) -> Result<Vec<f32>, String> {
+    if bytes.len() % 4 != 0 || bytes.len() > CHUNK_MAX {
+        return Err("not a chunk of 32-bit samples".into());
+    }
+    Ok(bytes
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .map(|s| {
+            if s.is_finite() {
+                s.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+        .collect())
+}
+
+fn hint(vocabulary: &str) -> String {
+    vocabulary
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(HINT_MAX)
+        .collect()
+}
+
+/// ONNX Runtime is loaded once per process; a second load is refused, so a failure is remembered.
+static RUNTIME_LOADED: AtomicBool = AtomicBool::new(false);
+
+fn open(
+    kit: &Kit,
+    store: &ModelStore,
+    model: &str,
+    language: &str,
+) -> Result<(Listener, Box<dyn Transcribe>), String> {
+    let listener = open_listener(kit, language)?;
+    let options = hearing::models::OpenOptions {
+        // whisper.cpp on Metal where the app is built with it.
+        gpu: cfg!(target_os = "macos"),
+        ..Default::default()
+    };
+    let transcriber = store
+        .open(model, language, &options)
+        .map_err(|error| error.to_string())?;
+    Ok((listener, transcriber))
+}
+
+fn open_listener(kit: &Kit, language: &str) -> Result<Listener, String> {
+    use hearing::onnx::{Provider, SileroVad, SmartTurn, load_runtime};
+    use hearing::{TurnDetector, TurnParams, Vad, VadParams};
+
+    if !RUNTIME_LOADED.load(Ordering::Relaxed) {
+        load_runtime(kit.file(voice_kit::RUNTIME)).map_err(|error| error.to_string())?;
+        RUNTIME_LOADED.store(true, Ordering::Relaxed);
+    }
+    let vad = SileroVad::new(kit.file(voice_kit::SILERO), Provider::Cpu)
+        .map_err(|error| error.to_string())?;
+    let turn = SmartTurn::new(kit.file(voice_kit::SMART_TURN), Provider::Cpu)
+        .map_err(|error| error.to_string())?;
+    Ok(Listener::new(
+        Vad::new(Box::new(vad), VadParams::default()),
+        TurnDetector::new(Box::new(turn), TurnParams::default()),
+        judge(language),
+    ))
+}
+
+/// Talking over Jarvis is judged by its words: only backchannel words of the owner's language keep it reading.
+fn judge(language: &str) -> Box<dyn BargeIn> {
+    Box::new(ByWords::for_language(language))
+}
+
+/// One listener at work, kept apart from the models' loading so it can be tested with stand-ins.
+struct Session {
+    listener: Listener,
+    transcriber: Box<dyn Transcribe>,
+    vocabulary: String,
+}
+
+impl Session {
+    fn new(listener: Listener, transcriber: Box<dyn Transcribe>, vocabulary: String) -> Self {
+        Self {
+            listener,
+            transcriber,
+            vocabulary,
+        }
+    }
+
+    /// Hears until the panel's line is dropped or a model fails.
+    fn run(mut self, from: Receiver<Message>, send: impl Fn(Heard)) {
+        for message in from {
+            match self.take(message) {
+                Ok(heard) => heard.into_iter().for_each(&send),
+                Err(message) => {
+                    send(Heard::Failed { message });
+                    return;
+                }
+            }
+        }
+    }
+
+    fn take(&mut self, message: Message) -> Result<Vec<Heard>, String> {
+        match message {
+            Message::Audio(samples) => {
+                let events = self
+                    .listener
+                    .push(&samples)
+                    .map_err(|error| error.to_string())?;
+                Ok(self.answer(events))
+            }
+            Message::Speaking(speaking) => {
+                self.listener.set_speaking(speaking);
+                Ok(Vec::new())
+            }
+            Message::Language(language) => {
+                self.transcriber
+                    .set_language(&language)
+                    .map_err(|error| error.to_string())?;
+                self.listener.set_judge(judge(&language));
+                Ok(Vec::new())
+            }
+            Message::Vocabulary(vocabulary) => {
+                self.vocabulary = vocabulary;
+                Ok(Vec::new())
+            }
+        }
+    }
+
+    /// Turns the listener's events into what the panel hears, transcribing where words are needed.
+    fn answer(&mut self, events: Vec<Event>) -> Vec<Heard> {
+        let mut queue = VecDeque::from(events);
+        let mut heard = Vec::new();
+        while let Some(event) = queue.pop_front() {
+            match event {
+                Event::Started => heard.push(Heard::Started),
+                Event::Stopped => heard.push(Heard::Stopped),
+                Event::Interrupt => heard.push(Heard::Interrupt),
+                Event::Backchannel => heard.push(Heard::Backchannel),
+                Event::NeedWords { id, audio } => {
+                    // Words that cannot be had count as no words: the judge then stops Jarvis.
+                    let text = self
+                        .transcriber
+                        .transcribe(&audio, &self.vocabulary)
+                        .unwrap_or_default();
+                    queue.extend(self.listener.words(id, &text));
+                }
+                Event::TurnEnded(end) => {
+                    match self.transcriber.transcribe(&end.audio, &self.vocabulary) {
+                        Ok(text) if text.trim().is_empty() => {}
+                        Ok(text) => heard.push(Heard::Turn { text }),
+                        Err(error) => heard.push(Heard::Missed {
+                            message: error.to_string(),
+                        }),
+                    }
+                }
+            }
+        }
+        heard
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hearing::vad::WINDOW;
+    use hearing::{SpeechModel, TurnDetector, TurnModel, TurnParams, Vad, VadParams};
+
+    /// Speech when a window's first sample is positive.
+    struct Sign;
+    impl SpeechModel for Sign {
+        fn probability(&mut self, window: &[f32]) -> Result<f32, hearing::Error> {
+            Ok(if window[0] > 0.0 { 0.95 } else { 0.02 })
+        }
+        fn reset(&mut self) {}
+    }
+
+    /// Finished once the turn is longer than 1.5 s.
+    struct LongEnough;
+    impl TurnModel for LongEnough {
+        fn probability(&mut self, audio: &[f32]) -> Result<f32, hearing::Error> {
+            Ok(if audio.len() > 24_000 { 0.9 } else { 0.1 })
+        }
+    }
+
+    /// Answers every transcription with the same words.
+    struct Says(&'static str, Arc<Mutex<Vec<String>>>);
+    impl Transcribe for Says {
+        fn transcribe(
+            &mut self,
+            _audio: &[f32],
+            vocabulary: &str,
+        ) -> Result<String, hearing::Error> {
+            self.1.lock().unwrap().push(vocabulary.to_string());
+            Ok(self.0.into())
+        }
+        fn set_language(&mut self, language: &str) -> Result<(), hearing::Error> {
+            if language == "xx" {
+                Err(hearing::Error::new("no xx"))
+            } else {
+                Ok(())
+            }
+        }
+        fn language(&self) -> &str {
+            "ja"
+        }
+    }
+
+    fn speech(windows: usize) -> Vec<f32> {
+        (0..windows * WINDOW)
+            .map(|i| if i % 2 == 0 { 0.5 } else { -0.5 })
+            .collect()
+    }
+
+    fn silence(windows: usize) -> Vec<f32> {
+        vec![0.0; windows * WINDOW]
+    }
+
+    fn session(words: &'static str) -> (Session, Arc<Mutex<Vec<String>>>) {
+        let hints = Arc::new(Mutex::new(Vec::new()));
+        let listener = Listener::new(
+            Vad::new(Box::new(Sign), VadParams::default()),
+            TurnDetector::new(Box::new(LongEnough), TurnParams::default()),
+            judge("ja"),
+        );
+        let mut session = Session::new(
+            listener,
+            Box::new(Says(words, hints.clone())),
+            "風土記。".into(),
+        );
+        // Warm the volume meter with loud non-speech.
+        let mut warm = speech(30);
+        for s in warm.iter_mut().step_by(WINDOW) {
+            *s = -0.5;
+        }
+        assert!(session.take(Message::Audio(warm)).unwrap().is_empty());
+        (session, hints)
+    }
+
+    fn audio(samples: Vec<f32>) -> Message {
+        Message::Audio(samples)
+    }
+
+    #[test]
+    fn hears_a_turn_with_the_vocabulary() {
+        let (mut session, hints) = session("ふどきの予算");
+        let heard = session
+            .take(audio([speech(40), silence(8)].concat()))
+            .unwrap();
+        assert_eq!(
+            heard,
+            [
+                Heard::Started,
+                Heard::Stopped,
+                Heard::Turn {
+                    text: "ふどきの予算".into()
+                }
+            ]
+        );
+        assert_eq!(*hints.lock().unwrap(), ["風土記。"]);
+    }
+
+    #[test]
+    fn a_backchannel_keeps_jarvis_reading() {
+        let (mut session, _) = session("うんうん");
+        session.take(Message::Speaking(true)).unwrap();
+        let heard = session
+            .take(audio([speech(10), silence(8)].concat()))
+            .unwrap();
+        assert_eq!(heard, [Heard::Started, Heard::Stopped, Heard::Backchannel]);
+    }
+
+    #[test]
+    fn stop_words_cut_jarvis_off() {
+        let (mut session, _) = session("ちょっと待って");
+        session.take(Message::Speaking(true)).unwrap();
+        let heard = session
+            .take(audio([speech(12), silence(8)].concat()))
+            .unwrap();
+        assert_eq!(heard, [Heard::Started, Heard::Stopped, Heard::Interrupt]);
+        let heard = session.take(audio(silence(100))).unwrap();
+        assert_eq!(
+            heard,
+            [Heard::Turn {
+                text: "ちょっと待って".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn silence_alone_says_nothing_and_empty_words_are_dropped() {
+        let (mut session, _) = session("  ");
+        assert!(session.take(audio(silence(50))).unwrap().is_empty());
+        let heard = session
+            .take(audio([speech(40), silence(8)].concat()))
+            .unwrap();
+        assert_eq!(heard, [Heard::Started, Heard::Stopped]);
+    }
+
+    #[test]
+    fn a_language_the_model_does_not_know_stops_the_listener() {
+        let (mut session, _) = session("x");
+        assert!(session.take(Message::Language("en".into())).is_ok());
+        assert!(session.take(Message::Language("xx".into())).is_err());
+    }
+
+    #[test]
+    fn takes_only_whole_bounded_samples() {
+        let bytes: Vec<u8> = [0.5f32, -2.0, f32::NAN]
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect();
+        assert_eq!(samples(&bytes).unwrap(), [0.5, -1.0, 0.0]);
+        assert!(samples(&bytes[..5]).is_err());
+        assert!(samples(&vec![0; CHUNK_MAX + 4]).is_err());
+        assert_eq!(hint("a\nb"), "ab");
+    }
+
+    /// Downloads the real kit (about 40 MB) and runs Silero VAD and Smart Turn on ONNX Runtime:
+    /// `cargo test -- --ignored the_real_kit`.
+    #[test]
+    #[ignore = "downloads the voice kit"]
+    fn the_real_kit_installs_and_listens() {
+        let dir = std::env::temp_dir().join(format!("jarvis-real-kit-{}", std::process::id()));
+        let kit = Kit::new(&dir);
+        let wheels = voice_kit::wheels().expect("a kit for this machine");
+        kit.install(&wheels, &mut crate::voice::Curl, &mut Unzip, &mut |_| true)
+            .unwrap();
+        let mut listener = open_listener(&kit, "ja").unwrap();
+        assert!(listener.push(&silence(100)).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn heard_reads_as_the_panel_expects() {
+        let json = |heard: Heard| serde_json::to_string(&heard).unwrap();
+        assert_eq!(json(Heard::Ready), r#"{"type":"ready"}"#);
+        assert_eq!(
+            json(Heard::Turn { text: "hi".into() }),
+            r#"{"type":"turn","text":"hi"}"#
+        );
+        assert_eq!(
+            json(Heard::Failed {
+                message: "x".into()
+            }),
+            r#"{"type":"failed","message":"x"}"#
+        );
+    }
+}

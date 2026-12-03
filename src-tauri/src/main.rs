@@ -25,9 +25,12 @@ use tauri::{
 };
 
 mod glass;
+mod listen;
 mod login;
 mod notch;
+mod speak;
 mod voice;
+mod voice_kit;
 
 /// A subject's window (app/canvas.html), where the UI pieces and visuals Jarvis shows under one window name go:
 /// labelled `view-<name>`, made when Jarvis first shows something under that name, and gone when closed. The name
@@ -49,7 +52,7 @@ pub(crate) const SETTINGS: &str = "settings";
 
 /// The panel (app/index.html): the notch at the top of the screen, or the first-run steps and the sign-in over
 /// the whole screen.
-const PANEL: &str = "main";
+pub(crate) const PANEL: &str = "main";
 /// How tall the menu bar is taken to be where the screen does not say, in points.
 const MENU_BAR: f64 = 24.0;
 /// The smallest and largest size the panel's page may ask for, in points.
@@ -560,6 +563,9 @@ fn main() {
         })
         .manage(Wrapper(Mutex::new(None)))
         .manage(voice::Downloads::default())
+        .manage(listen::Ear::default())
+        .manage(listen::KitDownload::default())
+        .manage(speak::Mouth::default())
         .invoke_handler(tauri::generate_handler![
             connection,
             open_link,
@@ -577,7 +583,15 @@ fn main() {
             voice::voice_sample,
             voice::voice_download,
             voice::voice_cancel,
-            voice::voice_remove
+            voice::voice_remove,
+            listen::voice_prepare,
+            listen::voice_listen,
+            listen::voice_hear,
+            listen::voice_speaking,
+            listen::voice_language,
+            listen::voice_vocabulary,
+            listen::voice_unlisten,
+            speak::voice_speak
         ])
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {

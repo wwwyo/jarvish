@@ -17,9 +17,9 @@ use hearing::{CATALOG, DEFAULT_MODEL, Fetch, ModelStore};
 use serde::{Deserialize, Serialize};
 use speaking::{DEFAULT_ENGINE, ENGINES, EngineInfo};
 use tauri::ipc::Response;
-use tauri::{State, WebviewWindow};
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
-use crate::{SETTINGS, data_dir};
+use crate::{PANEL, SETTINGS, data_dir};
 
 /// The longest voice id kept (an engine's ids are short; this only keeps the file small).
 const VOICE_ID_MAX: usize = 200;
@@ -87,27 +87,34 @@ pub struct VoiceView {
 
 /// A download under way, or the last one that failed.
 #[derive(Debug, Default)]
-struct Download {
-    bytes: u64,
-    running: bool,
+pub(crate) struct Download {
+    pub(crate) bytes: u64,
+    pub(crate) running: bool,
     cancel: Arc<AtomicBool>,
-    error: Option<String>,
+    pub(crate) error: Option<String>,
 }
 
-/// The downloads, by model id.
+/// The downloads, by model id. The settings window starts them, and so does the panel for the chosen model.
 #[derive(Default)]
-pub struct Downloads(Arc<Mutex<HashMap<String, Download>>>);
+pub struct Downloads(pub(crate) Arc<Mutex<HashMap<String, Download>>>);
 
 fn voice_file(dir: &Path) -> PathBuf {
     dir.join("voice.json")
 }
 
-fn models_dir(dir: &Path) -> PathBuf {
+pub(crate) fn models_dir(dir: &Path) -> PathBuf {
     dir.join("models")
 }
 
+/// The transcription model the owner chose, or the default.
+pub(crate) fn chosen_model(dir: &Path) -> String {
+    read_choices(dir)
+        .model
+        .unwrap_or_else(|| DEFAULT_MODEL.into())
+}
+
 /// The choices kept in the data folder; the defaults when there are none or the file cannot be read.
-fn read_choices(dir: &Path) -> Choices {
+pub(crate) fn read_choices(dir: &Path) -> Choices {
     fs::read(voice_file(dir))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -224,7 +231,7 @@ pub fn voice_settings(
 
 /// Keeps the owner's choices. A model is chosen only once it is downloaded.
 #[tauri::command]
-pub fn voice_pick(window: WebviewWindow, choices: Choices) -> Result<(), String> {
+pub fn voice_pick(app: AppHandle, window: WebviewWindow, choices: Choices) -> Result<(), String> {
     from_settings(&window)?;
     check_choices(&choices)?;
     let dir = data_dir();
@@ -233,8 +240,14 @@ pub fn voice_pick(window: WebviewWindow, choices: Choices) -> Result<(), String>
     {
         return Err(format!("{model} is not downloaded"));
     }
-    write_choices(&dir, &choices)
+    write_choices(&dir, &choices)?;
+    // The panel listens again with the new model, and reads with the new voice.
+    let _ = app.emit_to(PANEL, VOICE_CHANGED, ());
+    Ok(())
 }
+
+/// Told to the panel when the owner changes a voice choice.
+pub const VOICE_CHANGED: &str = "voice-changed";
 
 /// The voices an engine has now. A local engine (AivisSpeech, VOICEVOX) must be running.
 #[tauri::command]
@@ -289,12 +302,21 @@ pub fn voice_download(
     id: String,
 ) -> Result<(), String> {
     from_settings(&window)?;
+    start_download(&downloads.0, &id)
+}
+
+/// Starts downloading a model in the background, unless it is downloading already.
+pub(crate) fn start_download(
+    downloads: &Arc<Mutex<HashMap<String, Download>>>,
+    id: &str,
+) -> Result<(), String> {
+    let id = id.to_string();
     if !CATALOG.iter().any(|m| m.id == id) {
         return Err(format!("no model {id:?}"));
     }
     let cancel = Arc::new(AtomicBool::new(false));
     {
-        let mut all = downloads.0.lock().map_err(|error| error.to_string())?;
+        let mut all = downloads.lock().map_err(|error| error.to_string())?;
         if let Some(download) = all.get(&id).filter(|d| d.running) {
             // A cancelled download stops at its next chunk; a new one waits until it has, so the two never
             // write the same folder.
@@ -313,7 +335,7 @@ pub fn voice_download(
             },
         );
     }
-    let downloads = downloads.0.clone();
+    let downloads = downloads.clone();
     thread::spawn(move || {
         let store = ModelStore::new(models_dir(&data_dir()));
         let mut progress = |progress: hearing::Progress| {
@@ -387,7 +409,7 @@ pub fn voice_remove(
 
 /// Downloads with the Mac's own curl, https only (redirects too). The hearing crate checks every file against
 /// its checksum before the model counts as installed.
-struct Curl;
+pub(crate) struct Curl;
 
 impl Fetch for Curl {
     fn fetch(
