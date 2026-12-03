@@ -203,20 +203,41 @@ html[data-window="panel"] body {
   min-width: 0;
 }
 
-/* A long model name is cut short, so the foot never grows past the panel. */
-.model select {
-  max-width: 160px;
+/* Only the name, faint and small, so it never competes with the answer. A long name is cut short, so the foot
+   never grows past the panel. The real select lies over it, invisible, and opens the list. */
+.model-pick {
+  position: relative;
+  font-size: 11px;
+  opacity: 0.55;
+  transition: opacity 150ms ease;
+}
+
+.model-pick:hover,
+.model-pick:focus-within {
+  opacity: 1;
+}
+
+.model-shown {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 140px;
+  overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.model-pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
   font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 1px 4px;
 }
 
 .model-pending {
-  opacity: 0.7;
+  display: inline-flex;
 }
 
 .context {
@@ -226,9 +247,34 @@ html[data-window="panel"] body {
   font-variant-numeric: tabular-nums;
 }
 
-.context meter {
-  width: 64px;
-  height: 8px;
+/* A ring that fills with the context used: green, then amber, then red. */
+.context svg {
+  transform: rotate(-90deg);
+}
+
+.context circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.context-track {
+  stroke: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.context-fill {
+  stroke: #34c759;
+  stroke-linecap: round;
+  transition:
+    stroke-dasharray 400ms ease,
+    stroke 400ms ease;
+}
+
+.context[data-level="mid"] .context-fill {
+  stroke: #ff9f0a;
+}
+
+.context[data-level="high"] .context-fill {
+  stroke: #ff453a;
 }
 
 .visually-hidden {
@@ -308,6 +354,73 @@ html[data-window="panel"] body {
   font-size: 15px;
 }
 
+/* The kind as a mark, the question, and a microphone: it can be answered by speaking. */
+.ask-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ask-head .ask-question {
+  flex: 1;
+  margin: 0;
+}
+
+.ask-kind {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #ffb340;
+  background: color-mix(in srgb, #ffb340 16%, transparent);
+}
+
+.ask.ask-question .ask-kind {
+  color: var(--accent);
+}
+
+.ask-voice {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  border-radius: 50%;
+  opacity: 0.7;
+  animation: ask-voice 2.4s ease-in-out infinite;
+}
+
+@keyframes ask-voice {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 30%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+.ask-number {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgb(255 255 255 / 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-voice {
+    animation: none;
+  }
+}
+
 .ask-hint {
   font-size: 12px;
   opacity: 0.7;
@@ -366,9 +479,94 @@ html[data-window="panel"] body {
 }
 
 .voice-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0 0 4px;
   font-size: 12px;
   opacity: 0.75;
+}
+
+/* A send that may not have arrived: a mark, a few words and the retry. */
+.unsent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.unsent span {
+  flex: 1;
+}
+
+/* What Jarvis put in the other window: a button with the window's mark, and how many when more than one. */
+.shown-elsewhere {
+  position: relative;
+  align-self: flex-start;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.shown-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  color: #fff;
+  background: var(--accent);
+}
+
+/* Nothing said yet: a slow wave and an ear, in place of "talk to me". */
+.listening {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 40px;
+  opacity: 0.7;
+}
+
+.listening-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+}
+
+.listening-wave span {
+  width: 3px;
+  height: calc(24px * var(--weight));
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: center;
+  animation: listening-wave 1.8s ease-in-out infinite;
+  animation-delay: calc(var(--index) * -0.16s);
+}
+
+@keyframes listening-wave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listening-wave span {
+    animation: none;
+  }
 }
 
 /* The settings window (Settings.tsx): what the owner added to Jarvis. */
@@ -489,6 +687,10 @@ html[data-window="panel"] body {
 
 .settings-inline input {
   flex: 1;
+}
+
+.settings-inline input[type="checkbox"] {
+  flex: none;
 }
 
 .settings-add summary {
@@ -1848,4 +2050,455 @@ html[data-window="panel"] body {
 /* The sign-in, on the same card. */
 .setup-card.sign-in-body {
   gap: 12px;
+}
+
+/* The first-run steps drawn rather than told (Onboarding.tsx): tiles, a duet of voices, a hub of connections. */
+.step-action {
+  align-self: center;
+}
+
+.spin {
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The language: one big tile each, the language's own letters on it. */
+.language-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.language-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 12px 16px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: var(--setup-field);
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.language-tile:hover {
+  transform: translateY(-2px);
+}
+
+.language-tile:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.language-tile:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: only ever inside its own component, no rule above reaches it */
+.language-tile input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.language-glyph {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.language-picked {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--accent);
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+.language-tile:has(input:checked) .language-picked {
+  opacity: 1;
+  transform: none;
+}
+
+/* The agent: a tile per agent, its state as a mark. */
+.agent-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.agent-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 12px 14px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: var(--setup-field);
+}
+
+.agent-tile[data-picked] {
+  border-color: var(--accent);
+}
+
+.agent-tile[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.agent-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(135deg, #d97757, #b4532f);
+}
+
+.agent-tile[aria-disabled="true"] .agent-mark {
+  background: linear-gradient(135deg, #8e8e93, #636366);
+}
+
+.agent-state {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--setup-quiet);
+  background: rgb(127 127 127 / 0.15);
+}
+
+.agent-tile[data-ready] .agent-state {
+  color: #fff;
+  background: #34c759;
+}
+
+.agent-tile .pill {
+  font-size: 11px;
+}
+
+.first-model {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.first-model label {
+  flex: none;
+}
+
+.first-model select {
+  flex: 1;
+}
+
+/* Permissions: a mark, a word, and a ring that fills with a check once done. */
+.access-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.access-card[data-state="done"] .access-mark {
+  color: #34c759;
+  background: color-mix(in srgb, #34c759 14%, transparent);
+}
+
+.access-label {
+  flex: 1;
+}
+
+.access-card .access-done {
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  border: 2px solid var(--setup-line);
+  background: transparent;
+}
+
+.access-card[data-state="done"] .access-done {
+  border-color: #34c759;
+  background: #34c759;
+  animation: access-tick 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes access-tick {
+  from {
+    transform: scale(0.5);
+  }
+}
+
+/* The voice: the owner on the left, Jarvis on the right, a wave going each way between them. */
+.voice-duet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 20px 0 8px;
+}
+
+.duet-end {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--setup-field);
+}
+
+.duet-jarvis {
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent), #8e5cf6);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+  animation: duet-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes duet-glow {
+  50% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+.duet-waves {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.duet-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+}
+
+.duet-wave i {
+  width: 3px;
+  height: calc(22px * var(--weight));
+  border-radius: 2px;
+  background: var(--setup-quiet);
+  animation: listening-wave 1.6s ease-in-out infinite;
+  animation-delay: calc(var(--index) * -0.14s);
+}
+
+.duet-wave[data-way="out"] i {
+  background: var(--accent);
+  animation-delay: calc(var(--index) * 0.14s - 0.8s);
+}
+
+/* MCP: Jarvis in the middle, a line out to each thing it can reach, a dot running along each. */
+.mcp-hub {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin: 4px 0;
+}
+
+.mcp-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mcp-lines line {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 4 6;
+  stroke-linecap: round;
+  opacity: 0.6;
+  animation: mcp-flow 1.2s linear infinite;
+  animation-delay: calc(var(--index) * -0.3s);
+}
+
+@keyframes mcp-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.mcp-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent), #8e5cf6);
+  transform: translate(-50%, -50%);
+}
+
+.mcp-node {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 56px;
+  padding: 8px 8px 6px;
+  border-radius: 14px;
+  background: var(--setup-field);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  transform: translate(-50%, -50%);
+}
+
+.mcp-node small {
+  font-size: 11px;
+  color: var(--setup-quiet);
+}
+
+.mcp-node[data-more] {
+  border: 1.5px dashed var(--setup-line);
+  background: transparent;
+  box-shadow: none;
+  color: var(--setup-quiet);
+}
+
+/* What Jarvis can do: three tiles, a mark, a word and what to say, as a speech bubble. */
+.tour-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 10px 12px;
+  border-radius: 18px;
+  background: var(--setup-field);
+  text-align: center;
+}
+
+.tour-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.tour-bubble {
+  position: relative;
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: rgb(255 255 255 / 0.7);
+}
+
+.tour-bubble::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+@media (prefers-color-scheme: dark) {
+  .tour-bubble {
+    background: rgb(255 255 255 / 0.1);
+  }
+}
+
+/* The settings window: model scores as dots, a download as a bar. */
+.model-scores {
+  display: flex;
+  gap: 14px;
+}
+
+.score {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.8;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: only ever inside its own component, no rule above reaches it */
+.score svg {
+  margin-right: 3px;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: only ever inside its own component, no rule above reaches it */
+.score i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.score i[data-on] {
+  background: var(--accent);
+}
+
+.model-download {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.model-download progress {
+  flex: 1;
+  height: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .duet-jarvis,
+  .duet-wave i,
+  .mcp-lines line,
+  .access-card[data-state="done"] .access-done {
+    animation: none;
+  }
 }

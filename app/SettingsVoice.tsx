@@ -3,6 +3,7 @@
 // (app/voice-choices.ts), which keeps the choices in the data folder. Both follow the language the owner picked
 // in the general section: a model or engine that does not know it cannot be chosen, and only its voices show.
 import { Button } from '@ui-sdk/react/button';
+import { Download, Ear, type LucideIcon, Target, Volume2, Zap } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { LANGUAGES } from '../src/language.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
@@ -84,8 +85,10 @@ export function VoiceSection() {
   return (
     <>
       <section className="settings-group" aria-labelledby="voice-transcription">
-        <h3 id="voice-transcription">{t.transcription}</h3>
-        <p className="settings-sub">{t.transcriptionAbout}</p>
+        <h3 id="voice-transcription" className="with-icon">
+          <Ear size={15} aria-hidden />
+          {t.transcription}
+        </h3>
         <ul className="settings-list">
           {settings.models.map((model) => (
             <ModelCard
@@ -106,8 +109,10 @@ export function VoiceSection() {
         ) : null}
       </section>
       <section className="settings-group" aria-labelledby="voice-speaking">
-        <h3 id="voice-speaking">{t.speaking}</h3>
-        <p className="settings-sub">{t.speakingAbout}</p>
+        <h3 id="voice-speaking" className="with-icon">
+          <Volume2 size={15} aria-hidden />
+          {t.speaking}
+        </h3>
         {engine ? <Speaking settings={settings} engine={engine} language={language} t={t} onPick={pick} /> : null}
       </section>
       {failed ? (
@@ -156,12 +161,21 @@ function ModelCard({
         </span>
         <span className="settings-sub">{t.modelSize(model.diskMb)}</span>
       </label>
-      <span className="settings-sub">{t.modelStars(model.accuracy, model.speed)}</span>
+      <span className="model-scores" role="img" aria-label={t.modelStars(model.accuracy, model.speed)}>
+        <Score icon={Target} value={model.accuracy} />
+        <Score icon={Zap} value={model.speed} />
+      </span>
       {fits ? null : <span className="settings-sub">{t.modelNotForLanguage(languageName(language))}</span>}
       {model.downloaded !== null ? (
         <div className="settings-row">
-          <span className="settings-note" role="status">
-            {t.modelDownloading(Math.round(model.downloaded / MB), model.downloadMb)}
+          <span className="model-download" role="status">
+            <progress max={model.downloadMb} value={Math.round(model.downloaded / MB)} />
+            <span className="visually-hidden">
+              {t.modelDownloading(Math.round(model.downloaded / MB), model.downloadMb)}
+            </span>
+            <span aria-hidden>
+              {Math.round(model.downloaded / MB)} / {model.downloadMb} MB
+            </span>
           </span>
           <Button type="button" onClick={onCancel}>
             {t.modelCancel}
@@ -179,7 +193,8 @@ function ModelCard({
       ) : (
         <div className="settings-row">
           <span className="settings-sub">{t.modelSize(model.downloadMb)}</span>
-          <Button type="button" onClick={onDownload} disabled={!fits}>
+          <Button type="button" className="with-icon" onClick={onDownload} disabled={!fits}>
+            <Download size={14} aria-hidden />
             {t.modelDownload}
           </Button>
         </div>
@@ -291,5 +306,17 @@ function Speaking({
         </div>
       ) : null}
     </>
+  );
+}
+
+/** A score out of five as five dots, with its mark (accuracy, speed). */
+function Score({ icon: Icon, value }: { icon: LucideIcon; value: number }) {
+  return (
+    <span className="score" aria-hidden>
+      <Icon size={12} />
+      {[1, 2, 3, 4, 5].map((dot) => (
+        <i key={dot} data-on={dot <= value ? '' : undefined} />
+      ))}
+    </span>
   );
 }

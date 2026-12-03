@@ -18,8 +18,6 @@ interface Section {
   id: string;
   title: keyof Messages;
   icon: LucideIcon;
-  /** One line on what the section holds. */
-  about: keyof Messages;
   /** `shown` changes each time the window is shown, so the section reads its settings again. */
   render(line: { connection: Connection; client: SettingsClient }, shown: number): ReactNode;
 }
@@ -29,35 +27,30 @@ const SECTIONS: Section[] = [
     id: 'general',
     icon: SlidersHorizontal,
     title: 'generalTitle',
-    about: 'generalAbout',
     render: ({ connection }) => <GeneralSection connection={connection} />,
   },
   {
     id: 'agent',
     icon: Bot,
     title: 'agentTitle',
-    about: 'agentAbout',
     render: ({ connection }, shown) => <AgentSection connection={connection} shown={shown} />,
   },
   {
     id: 'voice',
     icon: Volume2,
     title: 'voiceTitle',
-    about: 'voiceAbout',
     render: () => <VoiceSection />,
   },
   {
     id: 'extensions',
     icon: Plug,
     title: 'extensionsTitle',
-    about: 'extensionsAbout',
     render: ({ client }, shown) => <ExtensionsSection client={client} shown={shown} />,
   },
   {
     id: 'always',
     icon: BookOpen,
     title: 'alwaysTitle',
-    about: 'alwaysAbout',
     render: ({ connection }, shown) => <AlwaysSection connection={connection} shown={shown} />,
   },
 ];
@@ -139,7 +132,6 @@ export function Settings() {
             <section.icon size={16} aria-hidden />
             {t[section.title] as string}
           </h2>
-          <p className="settings-sub">{t[section.about] as string}</p>
           {line ? section.render(line, shown) : <p className="settings-empty">{t.settingsConnecting}</p>}
         </section>
       ) : null}

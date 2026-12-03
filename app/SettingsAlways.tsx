@@ -4,6 +4,7 @@
 // a source that wants a limit keeps it itself.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
+import { ListOrdered, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import { useMessages } from './i18n/index.ts';
@@ -78,13 +79,17 @@ export function AlwaysSection({ connection, shown }: { connection: Connection; s
         </p>
       ) : null}
       <section className="settings-group" aria-labelledby="always-soul">
-        <h3 id="always-soul">{t.soulTitle}</h3>
-        <p className="settings-sub">{t.soulAbout}</p>
+        <h3 id="always-soul" className="with-icon">
+          <Sparkles size={15} aria-hidden />
+          {t.soulTitle}
+        </h3>
         <code className="settings-where">{view.soul}</code>
       </section>
       <section className="settings-group" aria-labelledby="always-list">
-        <h3 id="always-list">{t.alwaysList}</h3>
-        <p className="settings-sub">{t.alwaysListAbout}</p>
+        <h3 id="always-list" className="with-icon">
+          <ListOrdered size={15} aria-hidden />
+          {t.alwaysList}
+        </h3>
         {view.broken ? <p className="settings-note settings-note-failed">{view.broken}</p> : null}
         {items.length === 0 ? <p className="settings-empty">{t.none}</p> : null}
         <ol className="settings-list">

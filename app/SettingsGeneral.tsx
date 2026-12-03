@@ -1,6 +1,7 @@
 // The settings window's general section: the language, and whether Jarvis opens at login. The owner picks the
 // language here, English until they pick another, and it is never guessed from what they say. The wrapper keeps
 // it, so Jarvis answers in it and the voice reads it, and every window's words follow it at once.
+import { Languages, Power } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { followWrapper, LANGUAGES, type Language, pickLanguage, useLanguage, useMessages } from './i18n/index.ts';
 import { type Connection, setStartAtLogin, startAtLogin } from './wrapper.ts';
@@ -21,7 +22,10 @@ export function GeneralSection({ connection }: { connection: Connection }) {
   return (
     <>
       <div className="settings-field">
-        <label htmlFor={id}>{t.language}</label>
+        <label htmlFor={id} className="with-icon">
+          <Languages size={14} aria-hidden />
+          {t.language}
+        </label>
         <select
           id={id}
           value={language}
@@ -36,7 +40,6 @@ export function GeneralSection({ connection }: { connection: Connection }) {
             </option>
           ))}
         </select>
-        <p className="settings-sub">{t.languageAbout}</p>
         {failed ? (
           <p className="settings-note settings-note-failed" role="status">
             {t.languageNotKept}
@@ -55,9 +58,9 @@ export function GeneralSection({ connection }: { connection: Connection }) {
               if (now !== null) setLogin(now);
             }}
           />
+          <Power size={14} aria-hidden />
           {t.loginTitle}
         </label>
-        <p className="settings-sub">{t.accessLoginAbout}</p>
         {loginFailed ? (
           <p className="settings-note settings-note-failed" role="status">
             {t.accessLoginFailed}

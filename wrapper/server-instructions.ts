@@ -6,7 +6,8 @@ import { SHOW_UI_TOOL, SHOW_VISUAL_TOOL } from '../src/ui/blocks.ts';
 import type { ControlSetup } from './control/tools.ts';
 
 const SHOWING = `## Showing things: ${SHOW_UI_TOOL}, ${SHOW_VISUAL_TOOL} and the visual_ tools
-- When a piece of UI would get the answer across faster (picking from options, showing an amount, listing items), add it with ${SHOW_UI_TOOL}, and don't repeat its contents in your text.
+- Show rather than tell. When a piece of UI would get the answer across faster (picking from options, showing an amount or a change, listing items, a schedule, steps), add it with ${SHOW_UI_TOOL}, and don't repeat its contents in your text: your text says the point in a sentence, the piece holds the details.
+- When a picture would explain it better than words (how parts fit together, a flow, a map, a comparison), draw it with ${SHOW_VISUAL_TOOL} even if the user didn't ask for one.
 - When the user asks to be shown something as a picture or visual, draw it freely with ${SHOW_VISUAL_TOOL}. With the id it returns, update_visual redraws it and close_visual removes it.
 - For a visual drawn with UI SDK components, visual_read reads its current values (including ones the user changed), visual_query finds its components and visual_act operates them. When the user talks about a visual, read it with visual_read first.`;
 

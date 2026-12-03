@@ -9,23 +9,39 @@
 import { Button } from '@ui-sdk/react/button';
 import {
   ArrowUp,
+  AudioLines,
   Bot,
+  CalendarDays,
   Check,
   ChevronLeft,
   Cpu,
   Eye,
+  FileSearch,
+  FolderOpen,
   Hand,
+  Languages,
+  Loader,
   type LucideIcon,
   MessageSquare,
+  Mic,
+  PersonStanding,
+  Play,
   Plug,
+  Plus,
+  Power,
   RefreshCw,
   Search,
   Settings as SettingsIcon,
+  ShieldCheck,
   Sparkles,
+  SquareTerminal,
+  Unplug,
+  User,
   Volume2,
   VolumeX,
+  Wrench,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { AgentAuth } from './AgentAuth.tsx';
 import {
   followWrapper,
@@ -182,17 +198,19 @@ function StepTitle({ icon: Icon, children }: { icon: LucideIcon; children: React
   );
 }
 
+/** How each language looks at a glance, on its tile. */
+const GLYPHS: Record<Language, string> = { en: 'Aa', ja: 'あ' };
+
 function LanguageStep({ connection, t }: { connection: Connection; t: Messages }) {
   const language = useLanguage();
   const [failed, setFailed] = useState(false);
   return (
     <>
-      <h1 className="setup-title">{t.onboardingLanguageTitle}</h1>
-      <p className="setup-lead">{t.onboardingLanguageBody}</p>
-      <fieldset className="setup-choices">
+      <StepTitle icon={Languages}>{t.onboardingLanguageTitle}</StepTitle>
+      <fieldset className="language-tiles">
         <legend className="visually-hidden">{t.onboardingLanguageList}</legend>
         {(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => (
-          <label key={code} className="setup-choice" lang={code}>
+          <label key={code} className="language-tile" lang={code}>
             <input
               type="radio"
               name="language"
@@ -200,10 +218,13 @@ function LanguageStep({ connection, t }: { connection: Connection; t: Messages }
               checked={language === code}
               onChange={async () => setFailed(!(await pickLanguage(connection, code)))}
             />
-            <span className="setup-check" aria-hidden>
-              {language === code ? <Check size={13} strokeWidth={3} /> : null}
+            <span className="language-glyph" aria-hidden>
+              {GLYPHS[code]}
             </span>
             <strong>{name}</strong>
+            <span className="language-picked" aria-hidden>
+              <Check size={13} strokeWidth={3} />
+            </span>
           </label>
         ))}
       </fieldset>
@@ -251,51 +272,59 @@ function AgentStep({
           <ChevronLeft size={14} aria-hidden />
           {t.onboardingBackToAgents}
         </button>
-        <StepTitle icon={Bot}>{t.agentConnectTitle}</StepTitle>
-        <p>{t.agentConnectBody}</p>
+        <StepTitle icon={Plug}>{t.agentConnectTitle}</StepTitle>
         <AgentAuth connection={connection} setup={setup} onSetup={onSetup} />
       </>
     );
   }
 
   const ready = setup.auth === 'api-key' ? setup.apiKey.stored : signIn === null ? null : signIn.state === 'signed-in';
+  const state =
+    ready === null
+      ? t.agentChecking
+      : ready
+        ? setup.auth === 'api-key'
+          ? t.agentApiKeyKept
+          : t.agentSignedIn
+        : t.agentNotConnected;
 
   return (
     <>
       <StepTitle icon={Bot}>{t.onboardingAgentTitle}</StepTitle>
-      <p>{t.onboardingAgentBody}</p>
-      <div className="settings-card agent-card" data-picked="">
-        <div className="settings-row">
-          <strong>Claude Code</strong>
-          <span className="pill with-icon" data-ok={ready ? '' : undefined}>
-            {ready ? <Check size={12} aria-hidden /> : null}
-            {ready === null
-              ? t.agentChecking
-              : ready
-                ? setup.auth === 'api-key'
-                  ? t.agentApiKeyKept
-                  : t.agentSignedIn
-                : t.agentNotConnected}
+      <div className="agent-tiles">
+        <div className="agent-tile" data-picked="" data-ready={ready ? '' : undefined}>
+          <span className="agent-mark" aria-hidden>
+            <SquareTerminal size={22} />
           </span>
+          <strong>Claude Code</strong>
+          <span className="agent-state" role="img" aria-label={state} title={state}>
+            {ready === null ? (
+              <Loader size={14} className="spin" aria-hidden />
+            ) : ready ? (
+              <Check size={14} strokeWidth={3} aria-hidden />
+            ) : (
+              <Unplug size={14} aria-hidden />
+            )}
+          </span>
+          <Button
+            type="button"
+            className="with-icon"
+            data-variant={ready ? 'secondary' : undefined}
+            onClick={() => setDetail(true)}
+          >
+            <Plug size={15} aria-hidden />
+            {t.agentConnectTitle}
+          </Button>
         </div>
-        <Button
-          type="button"
-          className="with-icon"
-          data-variant={ready ? 'secondary' : undefined}
-          onClick={() => setDetail(true)}
-        >
-          <Plug size={15} aria-hidden />
-          {t.agentConnectTitle}
-        </Button>
-        <FirstModel connection={connection} t={t} />
-      </div>
-      <div className="settings-card agent-card" aria-disabled="true">
-        <div className="settings-row">
+        <div className="agent-tile" aria-disabled="true">
+          <span className="agent-mark" aria-hidden>
+            <Cpu size={22} />
+          </span>
           <strong>Pi</strong>
           <span className="pill">{t.comingSoon}</span>
         </div>
-        <span className="settings-sub">{t.onboardingPiAbout}</span>
       </div>
+      <FirstModel connection={connection} t={t} />
     </>
   );
 }
@@ -314,12 +343,10 @@ function FirstModel({ connection, t }: { connection: Connection; t: Messages }) 
     client.models().then(setModels, () => setModels('failed'));
   }, [client]);
 
-  if (models === null) return <p className="settings-sub">{t.agentChecking}</p>;
-  if (models === 'failed' || models.choices.length === 0) {
-    return <p className="settings-sub">{t.onboardingModelLater}</p>;
-  }
+  if (models === null) return null;
+  if (models === 'failed' || models.choices.length === 0) return null;
   return (
-    <div className="settings-field">
+    <div className="settings-field first-model">
       <label htmlFor={id} className="with-icon">
         <Cpu size={14} aria-hidden />
         {t.onboardingModel}
@@ -345,7 +372,7 @@ function FirstModel({ connection, t }: { connection: Connection; t: Messages }) 
           </option>
         ))}
       </select>
-      <span className="settings-sub">{notKept ? t.setupNotKept : t.onboardingModelAbout}</span>
+      {notKept ? <span className="error">{t.setupNotKept}</span> : null}
     </div>
   );
 }
@@ -463,34 +490,35 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
     }
   };
 
-  const cards: Record<AccessKind, { ask: string; done: string; about: string; button: string }> = {
+  // Each card is a mark and a word; what it takes shows moving on the right, so only a problem needs a sentence.
+  const cards: Record<AccessKind, { icon: LucideIcon; label: string; problem: string | null; button: string }> = {
     mic: {
-      ask: t.accessMicAsk,
-      done: t.accessMicDone,
-      about: mic === 'denied' ? t.micNotAllowed : t.accessMicAbout,
+      icon: Mic,
+      label: t.accessMicLabel,
+      problem: mic === 'denied' ? t.micNotAllowed : null,
       button: t.accessAllow,
     },
     folders: {
-      ask: t.accessFoldersAsk,
-      done: t.accessFoldersDone,
-      about:
+      icon: FolderOpen,
+      label: t.accessFoldersLabel,
+      problem:
         folders === 'unknown'
           ? t.accessFoldersUnknown
           : refused.length > 0
             ? t.accessFoldersRefused(refused.map((key) => folderNames[key]))
-            : t.accessFoldersAbout,
+            : null,
       button: t.accessAllow,
     },
     mac: {
-      ask: t.accessMacAsk,
-      done: t.accessMacDone,
-      about: guideFailed ? t.macGuideFailed : t.accessMacAbout,
+      icon: PersonStanding,
+      label: t.accessMacLabel,
+      problem: guideFailed ? t.macGuideFailed : null,
       button: t.accessOpen,
     },
     login: {
-      ask: t.accessLoginAsk,
-      done: t.accessLoginDone,
-      about: loginFailed ? t.accessLoginFailed : t.accessLoginAbout,
+      icon: Power,
+      label: t.accessLoginLabel,
+      problem: loginFailed ? t.accessLoginFailed : null,
       button: login ? t.accessLoginOff : t.accessLoginOn,
     },
   };
@@ -498,7 +526,7 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
   return (
     <div className="access-step">
       <div className="access-side">
-        <h1 className="setup-title">{t.onboardingAccessTitle}</h1>
+        <StepTitle icon={ShieldCheck}>{t.onboardingAccessTitle}</StepTitle>
         <ul className="access-cards">
           {ACCESS_ORDER.map((kind) => {
             const card = cards[kind];
@@ -507,20 +535,17 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
             return (
               <li key={kind} className="access-card" data-state={state}>
                 <button type="button" className="access-card-head" aria-expanded={open} onClick={() => setPicked(kind)}>
-                  <span>{done[kind] ? card.done : card.ask}</span>
-                  {done[kind] ? (
-                    <span className="access-done" aria-hidden>
-                      <Check size={15} strokeWidth={3} />
-                    </span>
-                  ) : null}
+                  <span className="access-mark" aria-hidden>
+                    <card.icon size={16} />
+                  </span>
+                  <span className="access-label">{card.label}</span>
+                  <span className="access-done" role="img" aria-label={done[kind] ? t.accessDone : t.accessNotYet}>
+                    {done[kind] ? <Check size={14} strokeWidth={3} aria-hidden /> : null}
+                  </span>
                 </button>
-                {done[kind] || open ? (
-                  <p className="access-about">
-                    {card.about}
-                    {/* The guide on the right is hidden from screen readers; its instruction is read here. */}
-                    {kind === 'mac' && !done.mac ? <span className="visually-hidden"> {t.guideMacHint}</span> : null}
-                  </p>
-                ) : null}
+                {card.problem ? <p className="access-about error">{card.problem}</p> : null}
+                {/* The guide on the right is hidden from screen readers; its instruction is read here. */}
+                {open && kind === 'mac' && !done.mac ? <p className="visually-hidden">{t.guideMacHint}</p> : null}
                 {open && (!done[kind] || kind === 'login') ? (
                   <div className="settings-inline">
                     <Button
@@ -648,13 +673,42 @@ function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
   );
 }
 
-/** The voice's choices live in the settings window, whose native side is the only one allowed to change them. */
+/**
+ * Talking, drawn: the owner's voice going in, Jarvis's coming back. The voice's choices live in the settings
+ * window, whose native side is the only one allowed to change them.
+ */
 function VoiceStep({ t }: { t: Messages }) {
   return (
     <>
-      <StepTitle icon={Volume2}>{t.onboardingVoiceTitle}</StepTitle>
-      <p>{t.onboardingVoiceBody}</p>
-      <Button type="button" className="with-icon" onClick={() => void openSettingsAt('voice')}>
+      <StepTitle icon={AudioLines}>{t.onboardingVoiceTitle}</StepTitle>
+      <div className="voice-duet" role="img" aria-label={t.onboardingVoiceBody}>
+        <span className="duet-end">
+          <User size={26} aria-hidden />
+        </span>
+        <span className="duet-waves" aria-hidden>
+          <span className="duet-wave" data-way="in">
+            {DUET.map((weight, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of bars
+              <i key={index} style={{ '--weight': weight, '--index': index } as CSSProperties} />
+            ))}
+          </span>
+          <span className="duet-wave" data-way="out">
+            {DUET.map((weight, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of bars
+              <i key={index} style={{ '--weight': weight, '--index': index } as CSSProperties} />
+            ))}
+          </span>
+        </span>
+        <span className="duet-end duet-jarvis">
+          <Sparkles size={26} aria-hidden />
+        </span>
+      </div>
+      <Button
+        type="button"
+        data-variant="secondary"
+        className="with-icon step-action"
+        onClick={() => void openSettingsAt('voice')}
+      >
         <SettingsIcon size={15} aria-hidden />
         {t.onboardingVoiceOpen}
       </Button>
@@ -662,33 +716,72 @@ function VoiceStep({ t }: { t: Messages }) {
   );
 }
 
-/** What connecting an MCP server adds. Servers are added in the settings window, not here. */
+const DUET = [0.35, 0.6, 0.9, 0.6, 1, 0.7, 0.4, 0.75, 0.5, 0.3];
+
+/** What connecting an MCP server adds, drawn: Jarvis in the middle, joined to what it can reach. Servers are
+ * added in the settings window, not here. */
 function McpStep({ t }: { t: Messages }) {
+  const reach: { icon: LucideIcon; label: string }[] = [
+    { icon: CalendarDays, label: t.onboardingMcpExample1 },
+    { icon: FileSearch, label: t.onboardingMcpExample2 },
+    { icon: Wrench, label: t.onboardingMcpExample3 },
+    { icon: Plus, label: t.onboardingMcpMore },
+  ];
   return (
     <>
       <StepTitle icon={Plug}>{t.onboardingMcpTitle}</StepTitle>
-      <p>{t.onboardingMcpBody}</p>
-      <ul className="mcp-points">
-        {[t.onboardingMcpExample1, t.onboardingMcpExample2, t.onboardingMcpExample3].map((point) => (
-          <li key={point} className="with-icon">
-            <Sparkles size={14} aria-hidden />
-            {point}
-          </li>
+      <div className="mcp-hub" role="img" aria-label={t.onboardingMcpBody}>
+        <svg className="mcp-lines" viewBox="0 0 320 180" aria-hidden>
+          {HUB.map(([x, y], index) => (
+            <line
+              // biome-ignore lint/suspicious/noArrayIndexKey: four fixed spokes
+              key={index}
+              x1="160"
+              y1="90"
+              x2={x}
+              y2={y}
+              style={{ '--index': index } as CSSProperties}
+            />
+          ))}
+        </svg>
+        <span className="mcp-center" aria-hidden>
+          <Sparkles size={22} />
+        </span>
+        {reach.map(({ icon: Icon, label }, index) => (
+          <span
+            key={label}
+            className="mcp-node"
+            data-more={index === reach.length - 1 ? '' : undefined}
+            style={
+              { '--x': `${(HUB[index]?.[0] ?? 0) / 3.2}%`, '--y': `${(HUB[index]?.[1] ?? 0) / 1.8}%` } as CSSProperties
+            }
+            aria-hidden
+          >
+            <Icon size={18} />
+            <small>{label}</small>
+          </span>
         ))}
-      </ul>
-      <p className="settings-sub">{t.onboardingMcpHow}</p>
+      </div>
       <Button
         type="button"
         data-variant="secondary"
-        className="with-icon"
+        className="with-icon step-action"
         onClick={() => void openSettingsAt('extensions')}
       >
-        <SettingsIcon size={15} aria-hidden />
+        <Plus size={15} aria-hidden />
         {t.onboardingMcpOpen}
       </Button>
     </>
   );
 }
+
+/** Where the hub's four nodes sit, in the 320 by 180 drawing. */
+const HUB: readonly (readonly [number, number])[] = [
+  [48, 36],
+  [272, 36],
+  [48, 144],
+  [272, 144],
+];
 
 function TourStep({ t, onTry }: { t: Messages; onTry: (text: string) => void }) {
   const cards = [
@@ -699,20 +792,24 @@ function TourStep({ t, onTry }: { t: Messages; onTry: (text: string) => void }) 
   return (
     <>
       <StepTitle icon={Sparkles}>{t.onboardingTourTitle}</StepTitle>
-      <ul className="settings-list">
+      <ul className="tour-tiles">
         {cards.map(({ icon: Icon, ...card }) => (
-          <li key={card.title} className="settings-card tour-card">
-            <strong className="with-icon">
-              <Icon size={15} aria-hidden />
-              {card.title}
-            </strong>
-            <span className="settings-sub">{card.body}</span>
-            <div className="settings-row">
-              <span className="tour-example">{t.quote(card.example)}</span>
-              <Button type="button" data-variant="secondary" onClick={() => onTry(card.example)}>
-                {t.tourTry}
-              </Button>
-            </div>
+          <li key={card.title} className="tour-tile" title={card.body}>
+            <span className="tour-mark" aria-hidden>
+              <Icon size={22} />
+            </span>
+            <strong>{card.title}</strong>
+            <span className="tour-bubble">{card.example}</span>
+            <Button
+              type="button"
+              data-variant="secondary"
+              className="with-icon"
+              aria-label={`${t.tourTry}: ${t.quote(card.example)}`}
+              onClick={() => onTry(card.example)}
+            >
+              <Play size={13} aria-hidden />
+              {t.tourTry}
+            </Button>
           </li>
         ))}
       </ul>
