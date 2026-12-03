@@ -114,7 +114,7 @@ export const en = {
   modelFailed: (why: string) => `The download failed: ${why}`,
   modelBuiltIn: 'Built into macOS',
   modelBuiltInNote: 'Shows your words as you speak. The first time, macOS fetches its language files itself.',
-  modelUnavailable: (code: string) =>
+  modelUnavailable: (code: string): string =>
     code === 'needs-macos-26'
       ? 'Needs macOS 26 or later.'
       : code === 'not-on-this-mac'
