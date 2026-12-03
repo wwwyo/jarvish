@@ -2,7 +2,7 @@
 // clients replay from an offset, the idempotency keys of messages already taken, the model the owner picked for
 // each conversation, and the messages of harnesses
 // that run inside the wrapper (Pi), so a restart picks their talk up again, and the owner's settings (the
-// language Jarvis answers in).
+// language Jarvis answers in, which is the Mac's language until they pick one).
 import { DatabaseSync } from 'node:sqlite';
 
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../src/language.ts';
@@ -21,8 +21,11 @@ export interface ConversationRow {
 
 export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
   readonly #db: DatabaseSync;
+  readonly #defaultLanguage: Language;
 
-  constructor(path: string) {
+  /** `defaultLanguage` is the language until the owner picks one: the Mac's (macLanguage in language.ts). */
+  constructor(path: string, options: { defaultLanguage?: Language } = {}) {
+    this.#defaultLanguage = options.defaultLanguage ?? DEFAULT_LANGUAGE;
     this.#db = new DatabaseSync(path);
     this.#db.exec(`
       PRAGMA journal_mode = WAL;
@@ -121,11 +124,11 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return conversation?.harness === harness ? conversation.harnessSession : null;
   }
 
-  /** The language the owner picked in the settings window, or the default until they pick one. */
+  /** The language the owner picked in the settings window, or the Mac's until they pick one. */
   language(): Language {
     const row = this.#db.prepare("SELECT value FROM settings WHERE key = 'language'").get() as
       { value: string } | undefined;
-    return isLanguage(row?.value) ? row.value : DEFAULT_LANGUAGE;
+    return isLanguage(row?.value) ? row.value : this.#defaultLanguage;
   }
 
   setLanguage(language: Language): void {

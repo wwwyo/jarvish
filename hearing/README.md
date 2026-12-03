@@ -22,7 +22,7 @@ It does what the Python prototype in `voice/` does with Pipecat, with the same m
 
 ## Language
 
-The owner chooses the language in the settings; nothing detects it. English (`en`) is the default (`DEFAULT_LANGUAGE`). The same choice goes to transcription (`Transcribe::set_language`), to the barge-in words (`ByWords::for_language`, swapped with `Listener::set_judge`) and to the voice that reads aloud (the `speaking` crate).
+The language is given from outside (the owner's choice, or the Mac's language until they make one); nothing detects it from speech. English (`en`) is used when none is given (`DEFAULT_LANGUAGE`). The same choice goes to transcription (`Transcribe::set_language`), to the barge-in words (`ByWords::for_language`, swapped with `Listener::set_judge`) and to the voice that reads aloud (the `speaking` crate).
 
 ## Transcription models
 

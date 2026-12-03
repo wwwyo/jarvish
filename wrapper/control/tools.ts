@@ -71,7 +71,7 @@ const what = z
   .min(1)
   .max(120)
   .describe(
-    'A short phrase in the language the user picked in the settings, shown to the user on the confirmation card, saying what this step does (e.g. "press the send button on the mail")',
+    'A short phrase in the language of the user, shown to the user on the confirmation card, saying what this step does (e.g. "press the send button on the mail")',
   );
 
 export function registerControlTools(server: McpServer, deps: ControlDeps): void {

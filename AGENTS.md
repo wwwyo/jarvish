@@ -23,7 +23,7 @@ jarvish/
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
 ├── .agents/skills/      Skills for agents working here; the built-in ones are also Jarvis's own (wrapper/built-in-skills.ts)
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
-├── src/language.ts      The languages the owner can pick (default English), shared by wrapper/ and app/
+├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
 ├── speaking/            Rust library: text to speech from say, AivisSpeech or VOICEVOX on the Mac (no dependency on the rest)
@@ -66,7 +66,7 @@ bun run build
 - **Every step on the Mac passes the policy.** Desktop and browser tools go through `Control.gate` in `wrapper/control/tools.ts` (allow, ask on the card, or deny); a page's or tool's own hints never skip it. No screenshots, no traces or logs from the CLIs, and their versions stay pinned.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
 - **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no fetch, connections, frames or forms, and never reaches the page, the token or the wrapper. Its only line out is `postMessage` to the page, whose messages the page checks for shape and passes on as data (UI SDK agent calls and changes).
-- Docs are in English, and so is everything the model reads: Jarvis's built-in instructions (`wrapper/instructions.ts`), the jarvis MCP server's instructions (`wrapper/server-instructions.ts`), tool descriptions and results, and the SOUL.md starter. They call the person "the user". What the owner reads follows the language picked in the settings window (English by default, or Japanese): the app's words live in `app/i18n/`, the words the wrapper writes for the owner (cards, notices, step labels, settings answers) in `wrapper/words/`, and Jarvis replies in that language, never one guessed from what the owner says.
+- Docs are in English, and so is everything the model reads: Jarvis's built-in instructions (`wrapper/instructions.ts`), the jarvis MCP server's instructions (`wrapper/server-instructions.ts`), tool descriptions and results, and the SOUL.md starter. They call the person "the user". What the owner reads follows the language picked in the settings window (English or Japanese; until the owner picks one, the Mac's language, English when it is neither): the app's words live in `app/i18n/`, the words the wrapper writes for the owner (cards, notices, step labels, settings answers) in `wrapper/words/`, and Jarvis replies in that language, never one guessed from what the owner says.
 
 ## Tech stack
 

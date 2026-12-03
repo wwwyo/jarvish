@@ -1,6 +1,7 @@
 // The settings window's general section: the language, and whether Jarvis opens at login. The owner picks the
-// language here, English until they pick another, and it is never guessed from what they say. The wrapper keeps
-// it, so Jarvis answers in it and the voice reads it, and every window's words follow it at once.
+// language here; until they do it is the Mac's (English when the Mac's is none Jarvis has), and it is never
+// guessed from what they say. The wrapper keeps it, so Jarvis answers in it and the voice reads it, and every
+// window's words follow it at once.
 import { Languages, Power } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 

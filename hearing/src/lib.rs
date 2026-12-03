@@ -16,8 +16,9 @@
 //! transcribes with whisper.cpp; with `apple-speech` on a Mac,
 //! [`speech_analyzer`] transcribes with Apple's SpeechAnalyzer (macOS 26), and
 //! shows the words while the owner talks. [`models`] lists the transcription models,
-//! downloads them and opens the chosen one. The language is always the
-//! owner's choice ([`DEFAULT_LANGUAGE`] until they make one). The crate depends
+//! downloads them and opens the chosen one. The language is always
+//! given from outside, never detected from speech ([`DEFAULT_LANGUAGE`] when
+//! none is given). The crate depends
 //! on nothing else in its repository.
 
 pub mod barge_in;

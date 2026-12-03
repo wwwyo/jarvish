@@ -18,7 +18,7 @@ What the app calls:
 
 The app plays the WAV in its web view, where the microphone is open: the browser's echo cancellation then knows what is being played, and the page can draw its volume. Stopping Jarvis is stopping that playback.
 
-The language is the owner's setting, the same one transcription uses (English by default).
+The language is the owner's setting, the same one transcription uses (the Mac's language until they pick one).
 
 ```bash
 cargo test   # the engines' calls against a fake local server; say's arguments and voice list
