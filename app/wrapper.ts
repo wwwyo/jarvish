@@ -43,6 +43,36 @@ export function showCanvas(): Promise<void> {
   return invoke('show_canvas');
 }
 
+/** The top of the screen the notch hangs from, in points: the menu bar's height and the camera notch's width (0 without one). */
+export interface ScreenTop {
+  bar: number;
+  notch: number;
+}
+
+/**
+ * Sizes the panel's window to what it shows, in points, and keeps it in place: the notch hanging from the top
+ * centre of the screen, over the menu bar, or the whole screen for the first-run steps and the sign-in
+ * (src-tauri/src/main.rs). Answers the top of the screen the notch hangs from.
+ */
+export function placePanel(placement: 'notch' | 'screen', width: number, height: number): Promise<ScreenTop> {
+  return invoke<ScreenTop>('place_panel', { placement, width, height });
+}
+
+/** Lets other windows, such as System Settings, come over the panel until it is placed again. */
+export function lowerPanel(): Promise<void> {
+  return invoke<void>('lower_panel');
+}
+
+/** Whether Jarvis opens when the owner logs in to their Mac (src-tauri/src/login.rs). */
+export function startAtLogin(): Promise<boolean> {
+  return invoke<boolean>('start_at_login');
+}
+
+/** Turns opening at login on or off; answers how it now stands. */
+export function setStartAtLogin(on: boolean): Promise<boolean> {
+  return invoke<boolean>('set_start_at_login', { on });
+}
+
 /** Brings the settings window (what the owner added to Jarvis) to the front (src-tauri/src/main.rs). */
 export function showSettings(): Promise<void> {
   return invoke('show_settings');

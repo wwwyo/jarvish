@@ -1,0 +1,78 @@
+// The notch on a MacBook's screen: the panel hangs from it, over the menu bar, so Jarvis looks like it grows out
+// of the camera's notch. On a Mac without one it hangs from the top centre of the screen the same way.
+
+use serde::Serialize;
+use tauri::WebviewWindow;
+
+/// The top of the screen the panel hangs from, in points: how tall the menu bar is, and how wide the camera's
+/// notch is (0 without one). The page leaves the notch's width empty in the middle of its top row.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Top {
+    pub bar: f64,
+    pub notch: f64,
+}
+
+/// Puts the panel over the menu bar (`over` true, for the notch) or back at the usual floating level (the
+/// first-run steps), on every Space and over full-screen apps, and reads the screen's notch.
+#[cfg(target_os = "macos")]
+pub(crate) fn lift(window: &WebviewWindow, over: bool) -> Option<Top> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{
+        NSFloatingWindowLevel, NSMainMenuWindowLevel, NSWindow, NSWindowCollectionBehavior,
+    };
+
+    // AppKit only on the main thread, where Tauri runs this command.
+    MainThreadMarker::new()?;
+    let pointer = window.ns_window().ok()?;
+    // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
+    let ns_window: &NSWindow = unsafe { &*pointer.cast() };
+    ns_window.setLevel(if over {
+        NSMainMenuWindowLevel + 2
+    } else {
+        NSFloatingWindowLevel
+    });
+    ns_window.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::FullScreenAuxiliary
+            | NSWindowCollectionBehavior::IgnoresCycle,
+    );
+    let screen = ns_window.screen()?;
+    let top = screen.safeAreaInsets().top;
+    if top <= 0.0 {
+        return None;
+    }
+    let width = screen.frame().size.width
+        - screen.auxiliaryTopLeftArea().size.width
+        - screen.auxiliaryTopRightArea().size.width;
+    Some(Top {
+        bar: top,
+        notch: width.max(0.0),
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn lift(_window: &WebviewWindow, _over: bool) -> Option<Top> {
+    None
+}
+
+/// Lets other windows come over the panel: the first-run steps cover the screen above other apps, and System
+/// Settings must come over them while the owner turns on Accessibility. Placing the panel again lifts it back.
+#[cfg(target_os = "macos")]
+pub(crate) fn lower(window: &WebviewWindow) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSNormalWindowLevel, NSWindow};
+
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    let Ok(pointer) = window.ns_window() else {
+        return;
+    };
+    // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
+    let ns_window: &NSWindow = unsafe { &*pointer.cast() };
+    ns_window.setLevel(NSNormalWindowLevel);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn lower(_window: &WebviewWindow) {}

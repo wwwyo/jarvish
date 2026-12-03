@@ -1,5 +1,6 @@
-// Jarvis's panel on the owner's Mac: a small window that stays on top and shows the assistant, the last
-// exchange and the questions Jarvis asks, a second window (canvas) for the UI pieces and visuals it draws, and a
+// Jarvis's panel on the owner's Mac: a small window that stays on top at the top centre of the screen, under the
+// menu bar, shaped like a notch that grows into a card when Jarvis has something to show (the last exchange, the
+// questions Jarvis asks), and that covers the whole screen for the first-run steps and the sign-in; a second window (canvas) for the UI pieces and visuals it draws, and a
 // settings window for what the owner added to Jarvis. It talks to the wrapper (wrapper/main.ts) on 127.0.0.1,
 // and starts the wrapper itself when nothing is listening there yet.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -14,16 +15,30 @@ use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 use std::{env, io, thread};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::http::Response;
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::window::{Effect, EffectState, EffectsBuilder};
+use tauri::{
+    AppHandle, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewWindow, WindowEvent,
+};
 
+mod login;
+mod notch;
 mod voice;
 
 /// The window for UI pieces and visuals (app/canvas.html). Made hidden at start; closing it only hides it.
 const CANVAS: &str = "canvas";
 /// The settings window (app/settings.html): what the owner added to Jarvis. Made hidden; closing it hides it.
 pub(crate) const SETTINGS: &str = "settings";
+
+/// The panel (app/index.html): the notch at the top of the screen, or the first-run steps and the sign-in over
+/// the whole screen.
+const PANEL: &str = "main";
+/// How tall the menu bar is taken to be where the screen does not say, in points.
+const MENU_BAR: f64 = 24.0;
+/// The smallest and largest size the panel's page may ask for, in points.
+const PANEL_MIN: (f64, f64) = (120.0, 32.0);
+const PANEL_MAX: (f64, f64) = (720.0, 900.0);
 
 const DEFAULT_PORT: u16 = 8790;
 /// How long the owner's login shell may take to say its PATH before the panel goes on without it.
@@ -117,6 +132,129 @@ fn show_canvas(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn show_settings(app: AppHandle) -> Result<(), String> {
     bring_forward(&app, SETTINGS)
+}
+
+/// Where the panel sits: the notch at the top centre of the screen (the conversation), or over the whole screen
+/// (the first-run steps and the sign-in).
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+enum Placement {
+    Notch,
+    Screen,
+}
+
+/// Sizes the panel to what its page shows and keeps it in place: the notch hangs from the top of the screen, over
+/// the menu bar, and grows down; the first-run steps and the sign-in cover the screen under the menu bar, the
+/// desktop blurred behind them. The page calls it whenever what it shows changes size; the window itself is
+/// clear, so only the page's own shape is seen. Answers the top of the screen the notch hangs from.
+#[tauri::command]
+fn place_panel(
+    window: WebviewWindow,
+    placement: Placement,
+    width: f64,
+    height: f64,
+) -> Result<notch::Top, String> {
+    if window.label() != PANEL {
+        return Err("only the panel is placed".into());
+    }
+    let monitor = window
+        .current_monitor()
+        .map_err(|error| error.to_string())?
+        .or(window
+            .primary_monitor()
+            .map_err(|error| error.to_string())?)
+        .ok_or("no display")?;
+    let scale = monitor.scale_factor();
+    let whole = Area {
+        x: f64::from(monitor.position().x),
+        y: f64::from(monitor.position().y),
+        width: f64::from(monitor.size().width) / scale,
+        height: f64::from(monitor.size().height) / scale,
+    };
+    let work = monitor.work_area();
+    let work = Area {
+        x: f64::from(work.position.x),
+        y: f64::from(work.position.y),
+        width: f64::from(work.size.width) / scale,
+        height: f64::from(work.size.height) / scale,
+    };
+    let area = match placement {
+        Placement::Notch => whole,
+        Placement::Screen => work,
+    };
+    let (size, (x, y)) = placed(placement, area, scale, (width, height));
+    // macOS blurs what is behind the window while it covers the screen; the notch is drawn by the page alone.
+    window
+        .set_effects(match placement {
+            Placement::Screen => Some(
+                EffectsBuilder::new()
+                    .effect(Effect::FullScreenUI)
+                    .state(EffectState::Active)
+                    .build(),
+            ),
+            Placement::Notch => None,
+        })
+        .map_err(|error| error.to_string())?;
+    window
+        .set_size(LogicalSize::new(size.0, size.1))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_always_on_top(true)
+        .map_err(|error| error.to_string())?;
+    let menu_bar = (work.y - whole.y) / scale;
+    let top = notch::lift(&window, placement == Placement::Notch);
+    // The panel starts hidden, so it is first seen where it belongs, not at its first size in the middle.
+    window.show().map_err(|error| error.to_string())?;
+    Ok(top.unwrap_or(notch::Top {
+        bar: if menu_bar > 0.0 { menu_bar } else { MENU_BAR },
+        notch: 0.0,
+    }))
+}
+
+/// Lets other windows, such as System Settings, come over the panel until it is placed again.
+#[tauri::command]
+fn lower_panel(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != PANEL {
+        return Err("only the panel is lowered".into());
+    }
+    window
+        .set_always_on_top(false)
+        .map_err(|error| error.to_string())?;
+    notch::lower(&window);
+    Ok(())
+}
+
+/// A display's area: where it starts in physical pixels, and its size in points.
+#[derive(Clone, Copy, Debug)]
+struct Area {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+/// The panel's size in points, kept within bounds and the display, and where its top-left corner goes in
+/// physical pixels: the notch at the very top, in the middle; the first-run steps over the whole area.
+fn placed(
+    placement: Placement,
+    area: Area,
+    scale: f64,
+    (width, height): (f64, f64),
+) -> ((f64, f64), (f64, f64)) {
+    if let Placement::Screen = placement {
+        return ((area.width, area.height), (area.x, area.y));
+    }
+    let fit = |value: f64, min: f64, max: f64, room: f64| {
+        let value = if value.is_finite() { value } else { min };
+        value.clamp(min, max.min(room).max(min))
+    };
+    let width = fit(width, PANEL_MIN.0, PANEL_MAX.0, area.width);
+    let height = fit(height, PANEL_MIN.1, PANEL_MAX.1, area.height);
+    let x = area.x + (area.width - width) / 2.0 * scale;
+    ((width, height), (x, area.y))
 }
 
 fn bring_forward(app: &AppHandle, label: &str) -> Result<(), String> {
@@ -295,6 +433,10 @@ fn main() {
             open_link,
             show_canvas,
             show_settings,
+            place_panel,
+            lower_panel,
+            login::start_at_login,
+            login::set_start_at_login,
             voice::voice_settings,
             voice::voice_pick,
             voice::voice_voices,
@@ -328,6 +470,18 @@ fn main() {
                     Err(error) => eprintln!("[jarvis] could not start the wrapper: {error}"),
                 }
             }
+            // The page shows the panel once it has placed it; if it never does (it failed to load), show the
+            // panel anyway after a while, so the app is never running with nothing on the screen.
+            let handle = app.handle().clone();
+            thread::spawn(move || {
+                thread::sleep(Duration::from_secs(4));
+                if let Some(panel) = handle.get_webview_window(PANEL) {
+                    if !panel.is_visible().unwrap_or(true) {
+                        let _ = panel.center();
+                        let _ = panel.show();
+                    }
+                }
+            });
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -353,7 +507,10 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
-    use super::{PATH_MARK, link_allowed, marked_path, wrapper_path};
+    use super::{
+        Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, link_allowed, marked_path, placed,
+        wrapper_path,
+    };
 
     #[test]
     fn reads_the_path_between_the_marks() {
@@ -402,6 +559,40 @@ mod tests {
         // Whatever shell runs the tests: it should answer, and with absolute folders.
         let path = super::login_shell_path().expect("the login shell said its PATH");
         assert!(std::env::split_paths(&path).any(|dir| dir.is_absolute()));
+    }
+
+    #[test]
+    fn hangs_the_notch_from_the_top_and_puts_the_steps_over_the_screen() {
+        // A 1440 by 875 point area at 2x, starting 50 pixels down.
+        let area = Area {
+            x: 0.0,
+            y: 50.0,
+            width: 1440.0,
+            height: 875.0,
+        };
+        let (size, (x, y)) = placed(Placement::Notch, area, 2.0, (240.0, 36.0));
+        assert_eq!(size, (240.0, 36.0));
+        assert_eq!(x, (1440.0 - 240.0) / 2.0 * 2.0);
+        assert_eq!(y, 50.0);
+
+        let (size, at) = placed(Placement::Screen, area, 2.0, (420.0, 575.0));
+        assert_eq!(size, (1440.0, 875.0));
+        assert_eq!(at, (0.0, 50.0));
+    }
+
+    #[test]
+    fn keeps_the_panel_within_bounds_and_the_display() {
+        let area = Area {
+            x: 1440.0,
+            y: 0.0,
+            width: 800.0,
+            height: 600.0,
+        };
+        let (size, (x, _)) = placed(Placement::Notch, area, 1.0, (5000.0, 5000.0));
+        assert_eq!(size, (PANEL_MAX.0, 600.0));
+        assert_eq!(x, 1440.0 + (800.0 - PANEL_MAX.0) / 2.0);
+        let (size, _) = placed(Placement::Notch, area, 1.0, (0.0, f64::NAN));
+        assert_eq!(size, PANEL_MIN);
     }
 
     #[test]

@@ -1,5 +1,6 @@
-// The panel's bottom-left corner: what Jarvis is doing now, which model it thinks with (and a way to switch),
-// and how full that model's context is. Everything comes from the wrapper's events and its model list.
+// What Jarvis is doing now (the line in the notch), which model it thinks with (and a way to switch) and how full
+// that model's context is (the foot of the notch's card). Everything comes from the wrapper's events and its
+// model list.
 import { useEffect, useState } from 'react';
 import type { ContextUse, ModelInfo } from '../wrapper/events.ts';
 import type { Step } from './conversation.ts';
@@ -16,31 +17,28 @@ export interface Activity {
   steps: number;
 }
 
-export function StatusBar({
-  activity,
+/** The model that answers, with the menu to switch it, and how full its context is. */
+export function StatusMeta({
   model,
   context,
   models,
   onPick,
 }: {
-  activity: Activity;
   model: ModelInfo | null;
   context: ContextUse | null;
   models: Models | null;
   onPick: (model: string | null) => void;
 }) {
   return (
-    <footer className="status-bar">
-      <ActivityLine activity={activity} />
-      <div className="status-meta">
-        <ModelPicker model={model} models={models} onPick={onPick} />
-        {context ? <ContextMeter context={context} /> : null}
-      </div>
-    </footer>
+    <div className="status-meta">
+      <ModelPicker model={model} models={models} onPick={onPick} />
+      {context ? <ContextMeter context={context} /> : null}
+    </div>
   );
 }
 
-function ActivityLine({ activity }: { activity: Activity }) {
+/** What Jarvis is doing now, in a few words; `idle` is what it says while nothing is under way. */
+export function ActivityLine({ activity, idle }: { activity: Activity; idle?: string }) {
   const t = useMessages();
   const seconds = useElapsed(activity.busy ? activity.startedAt : null);
   const running = activity.tools.at(-1);
@@ -52,7 +50,7 @@ function ActivityLine({ activity }: { activity: Activity }) {
         ? [`${running.label}…`, true]
         : activity.busy
           ? [activity.lastStep ? t.thinkingAfter(activity.lastStep) : t.thinking, true]
-          : [t.idle, false];
+          : [idle ?? t.idle, false];
   return (
     <p className="activity" data-working={working ? '' : undefined} role="status" title={running?.name}>
       <span className="activity-dot" aria-hidden />
