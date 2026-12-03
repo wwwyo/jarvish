@@ -8,7 +8,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import type { Language } from '../src/language.ts';
 import workletUrl from './mic-worklet.ts?worker&url';
 import { Pieces, Resampler } from './voice-audio.ts';
-import { type LevelSource, loudness, pick, pieceLoudness, smooth } from './voice-level.ts';
+import { audible, type LevelSource, loudness, pieceLoudness, smooth } from './voice-level.ts';
 import { firstPieces } from './voice-words.ts';
 
 /** What the settings window sends when the owner picks another model, engine or voice (src-tauri/src/voice.rs). */
@@ -60,7 +60,7 @@ export interface VoiceLink {
   echoCancelled: boolean;
   /** The transcription model it listens with. */
   modelName: string;
-  /** The level the assistant shows now, from 0 to 1. */
+  /** The level the notch's bars show now, from 0 to 1: 0 unless someone speaks (voice-level.ts, audible). */
   level(): number;
   /** Reads one sentence aloud, after those already waiting. */
   speak(text: string): void;
@@ -110,6 +110,8 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
   let language = options.language;
   let ended = false;
   let ready = false;
+  /** Whether the listener hears the owner speaking now, from its own start and stop. */
+  let ownerSpeaking = false;
   /** The listener this voice started, so stopping it never stops a newer one. */
   let session: number | null = null;
   /** Ends the wait for the listener when the voice ends first. */
@@ -150,6 +152,8 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
             fail();
           }
         } else if (ready && !ended) {
+          if (message.type === 'started') ownerSpeaking = true;
+          else if (message.type === 'stopped' || message.type === 'turn') ownerSpeaking = false;
           options.onHeard(message);
         }
       };
@@ -177,16 +181,20 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
         });
     });
     // How loud the owner is, read from the same samples the listener gets, so the bars follow what is heard.
-    // The loudest piece since the bars last looked counts.
+    // The loudest piece since the bars last looked counts; a piece comes about every 40 ms and the bars look
+    // every frame, so between pieces the last one holds rather than dropping to silence.
     let heardLevel = 0;
+    let freshLevel: number | null = null;
     node.port.onmessage = (event: MessageEvent<Float32Array>) => {
-      heardLevel = Math.max(heardLevel, pieceLoudness(event.data));
+      freshLevel = Math.max(freshLevel ?? 0, pieceLoudness(event.data));
       pieces.push(down.push(event.data));
     };
     const owner = () => {
-      const level = heardLevel;
-      heardLevel = 0;
-      return level;
+      if (freshLevel !== null) {
+        heardLevel = freshLevel;
+        freshLevel = null;
+      }
+      return heardLevel;
     };
     // The node only runs while it is connected: through a silent gain, so the microphone is not played back.
     const silent = context.createGain();
@@ -202,7 +210,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
       echoCancelled: microphone.getAudioTracks().every((track) => track.getSettings().echoCancellation === true),
       modelName: options.modelName,
       level: () => {
-        shown = smooth(shown, pick({ owner: owner(), jarvis: speaker.level() }, options.follows));
+        shown = smooth(shown, audible({ owner: owner(), jarvis: speaker.level() }, ownerSpeaking, options.follows));
         return shown;
       },
       speak: (text) => speaker.speak(text),

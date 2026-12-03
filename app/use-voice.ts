@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../src/language.ts';
 import type { Messages } from './i18n/index.ts';
 import { retryDelay } from './notch.ts';
-import { audible, ORB_FOLLOWS } from './voice-level.ts';
+import { ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
 import { vocabularyFrom, whisperHint } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
@@ -59,8 +59,6 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     quiet: false,
     hearing: null,
   });
-  // Whether the listener hears the owner speaking now, from its own start and stop.
-  const ownerSpeaking = useRef(false);
   // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
   const turns = useRef(0);
   const wordsAt = useRef(0);
@@ -180,8 +178,6 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
           modelName: readiness.modelName,
           follows: ORB_FOLLOWS,
           onHeard: (heard) => {
-            if (heard.type === 'started') ownerSpeaking.current = true;
-            else if (heard.type === 'stopped' || heard.type === 'turn') ownerSpeaking.current = false;
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
             if (heard.type === 'words') {
               wordsAt.current = turns.current;
@@ -277,6 +273,6 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
   }, [inputs.enabled]);
 
   const linked = voice.link;
-  const level = useMemo(() => (linked ? () => audible(linked.level(), ownerSpeaking.current) : null), [linked]);
+  const level = useMemo(() => (linked ? () => linked.level() : null), [linked]);
   return { ...voice, level, onEvent };
 }

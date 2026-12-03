@@ -28,21 +28,39 @@ describe('pick', () => {
   });
 });
 
+/** A piece of 2048 samples at `decibels` below full scale (root mean square). */
+function voiceAt(decibels: number): Float32Array {
+  const amplitude = 10 ** (decibels / 20) * Math.SQRT2;
+  return Float32Array.from({ length: 2048 }, (_, i) => amplitude * Math.sin(i / 7));
+}
+
 describe('pieceLoudness', () => {
-  it('is 0 for silence and rises with the voice, on the same scale as loudness', () => {
+  it('is 0 for silence, for no samples and for what is not a number', () => {
     expect(pieceLoudness(new Float32Array(2048))).toBe(0);
     expect(pieceLoudness(new Float32Array(0))).toBe(0);
-    const wave = (amplitude: number) => Float32Array.from({ length: 2048 }, (_, i) => amplitude * Math.sin(i / 7));
-    expect(pieceLoudness(wave(0.05))).toBeGreaterThan(0);
-    expect(pieceLoudness(wave(0.2))).toBeGreaterThan(pieceLoudness(wave(0.05)));
-    expect(pieceLoudness(wave(1))).toBe(1);
-    const bytes = Uint8Array.from(wave(0.05), (sample) => Math.round(128 + sample * 128));
-    expect(pieceLoudness(wave(0.05))).toBeCloseTo(loudness(bytes), 1);
+    expect(pieceLoudness(Float32Array.of(Number.NaN, 0.1))).toBe(0);
   });
 
-  it('a voice heard once the listener hears speaking moves the bars', () => {
-    const wave = Float32Array.from({ length: 2048 }, (_, i) => 0.05 * Math.sin(i / 7));
-    expect(audible(pieceLoudness(wave), true)).toBeGreaterThan(0);
+  it('rises with the voice and stops at 1', () => {
+    expect(pieceLoudness(voiceAt(-40))).toBeGreaterThan(pieceLoudness(voiceAt(-50)));
+    expect(pieceLoudness(voiceAt(-30))).toBeGreaterThan(pieceLoudness(voiceAt(-40)));
+    expect(pieceLoudness(voiceAt(-6))).toBe(1);
+    expect(pieceLoudness(voiceAt(-70))).toBe(0);
+  });
+
+  it('spreads an ordinary voice after echo cancelling over most of the height', () => {
+    expect(pieceLoudness(voiceAt(-30))).toBeGreaterThan(0.6);
+    expect(pieceLoudness(voiceAt(-40))).toBeGreaterThan(0.35);
+  });
+});
+
+describe('pick', () => {
+  const levels = { owner: 0.2, jarvis: 0.6 };
+
+  it('follows the voice it is set to', () => {
+    expect(pick(levels, 'owner')).toBe(0.2);
+    expect(pick(levels, 'jarvis')).toBe(0.6);
+    expect(pick(levels, 'both')).toBe(0.6);
   });
 });
 
@@ -55,17 +73,35 @@ describe('smooth', () => {
   });
 });
 
+/** How tall the middle bar stands for a level (styles.css, .notch-bar: its weight is 1, its rest 0.18). */
+const middleBar = (level: number) => Math.max(0.18, level * 1.4);
+
 describe('audible', () => {
+  const owner = (decibels: number) => ({ owner: pieceLoudness(voiceAt(decibels)), jarvis: 0 });
+
   it('keeps the bars still for the sound of the room', () => {
-    expect(audible(0, false)).toBe(0);
-    expect(audible(0.1, false)).toBe(0);
-    expect(audible(Number.NaN, true)).toBe(0);
+    expect(audible({ owner: 0, jarvis: 0 }, false, 'both')).toBe(0);
+    expect(audible(owner(-45), false, 'both')).toBe(0);
+    expect(audible({ owner: Number.NaN, jarvis: Number.NaN }, true, 'both')).toBe(0);
+    expect(audible({ owner: 0, jarvis: 0.1 }, false, 'both')).toBe(0);
   });
 
-  it('moves them for a voice, and for a softer one while the owner is heard speaking', () => {
-    expect(audible(0.6, false)).toBeGreaterThan(0);
-    expect(audible(0.1, true)).toBeGreaterThan(0);
-    expect(audible(1, false)).toBe(1);
-    expect(audible(0.5, false)).toBeLessThan(audible(0.8, false));
+  it('stands the middle bar well above its rest for an ordinary voice the listener hears speaking', () => {
+    expect(middleBar(audible(owner(-30), true, 'both'))).toBeGreaterThan(0.7);
+    expect(middleBar(audible(owner(-40), true, 'both'))).toBeGreaterThan(0.35);
+  });
+
+  it('moves them for a loud voice before the listener says it hears speaking', () => {
+    expect(audible(owner(-25), false, 'both')).toBeGreaterThan(0);
+  });
+
+  it("moves them for Jarvis's voice, and follows the louder voice", () => {
+    expect(audible({ owner: 0, jarvis: 0.6 }, false, 'both')).toBeGreaterThan(0);
+    expect(audible({ owner: 0, jarvis: 1 }, false, 'both')).toBe(1);
+    expect(audible({ owner: 0, jarvis: 0.5 }, false, 'both')).toBeLessThan(
+      audible({ owner: 0, jarvis: 0.8 }, false, 'both'),
+    );
+    expect(audible({ owner: 0, jarvis: 0.6 }, false, 'owner')).toBe(0);
+    expect(audible(owner(-30), true, 'jarvis')).toBe(0);
   });
 });
