@@ -13,7 +13,9 @@
 //! [`barge_in::BargeIn`]), so the logic is tested without models. With the
 //! `onnx` feature, [`onnx`] runs Silero VAD and Smart Turn on ONNX Runtime and
 //! `sense_voice` transcribes with SenseVoice; with `whisper`, `whisper`
-//! transcribes with whisper.cpp. [`models`] lists the transcription models,
+//! transcribes with whisper.cpp; with `apple-speech` on a Mac,
+//! [`speech_analyzer`] transcribes with Apple's SpeechAnalyzer (macOS 26), and
+//! shows the words while the owner talks. [`models`] lists the transcription models,
 //! downloads them and opens the chosen one. The language is always the
 //! owner's choice ([`DEFAULT_LANGUAGE`] until they make one). The crate depends
 //! on nothing else in its repository.
@@ -23,6 +25,7 @@ pub mod fbank;
 pub mod listener;
 pub mod mel;
 pub mod models;
+pub mod speech_analyzer;
 pub mod transcribe;
 pub mod turn;
 pub mod vad;
@@ -38,7 +41,7 @@ pub mod whisper;
 pub use barge_in::{BargeIn, ByLength, ByWords, Verdict, WordRules};
 pub use listener::{Event, Listener};
 pub use models::{CATALOG, DEFAULT_MODEL, Fetch, ModelInfo, ModelStatus, ModelStore, Progress};
-pub use transcribe::Transcribe;
+pub use transcribe::{Live, Transcribe};
 pub use turn::{TurnDetector, TurnEnd, TurnModel, TurnParams};
 pub use vad::{SpeechModel, Vad, VadParams, VadState};
 

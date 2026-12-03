@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use hearing::models::{Engine, Languages};
+use hearing::models::{Engine, Languages, ModelInfo};
 use hearing::{CATALOG, DEFAULT_MODEL, Fetch, ModelStore};
 use serde::{Deserialize, Serialize};
 use speaking::{DEFAULT_ENGINE, ENGINES, EngineInfo};
@@ -49,6 +49,12 @@ pub struct ModelView {
     disk_mb: u32,
     download_mb: u32,
     license: &'static str,
+    /// Built into macOS: nothing to download or remove.
+    system: bool,
+    /// For a model built into macOS: why it cannot be used here (`needs-macos-26`, `not-on-this-mac`,
+    /// `not-in-this-build`).
+    unavailable: Option<&'static str>,
+    /// Downloaded; for a model built into macOS, usable here.
     installed: bool,
     /// While it downloads: the bytes so far.
     downloaded: Option<u64>,
@@ -110,6 +116,9 @@ pub(crate) fn models_dir(dir: &Path) -> PathBuf {
 pub(crate) fn chosen_model(dir: &Path) -> String {
     read_choices(dir)
         .model
+        // A model built into macOS that cannot run here (picked on another Mac, or before an update went back)
+        // gives way to the default.
+        .filter(|model| ModelInfo::get(model).is_none_or(|info| info.unavailable().is_none()))
         .unwrap_or_else(|| DEFAULT_MODEL.into())
 }
 
@@ -179,6 +188,7 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
                 engine: match info.engine {
                     Engine::Whisper => "whisper",
                     Engine::SenseVoice => "sense-voice",
+                    Engine::SpeechAnalyzer => "speech-analyzer",
                 },
                 languages: languages(info.languages),
                 accuracy: info.accuracy,
@@ -186,6 +196,8 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
                 disk_mb: info.disk_mb,
                 download_mb: info.download_mb,
                 license: info.license,
+                system: info.is_system(),
+                unavailable: info.unavailable().map(|why| why.code()),
                 installed: status.installed,
                 downloaded: download.filter(|d| d.running).map(|d| d.bytes),
                 error: download.and_then(|d| d.error.clone()),
@@ -564,6 +576,43 @@ mod tests {
         assert_eq!(view.models[0].downloaded, Some(42));
         assert_eq!(view.models[1].downloaded, None);
         assert_eq!(view.models[1].error.as_deref(), Some("download failed"));
+    }
+
+    #[test]
+    fn shows_why_speech_analyzer_cannot_run_here() {
+        let dir = temp_dir("system");
+        let view = settings_view(&dir, &HashMap::new());
+        let model = view
+            .models
+            .iter()
+            .find(|m| m.engine == "speech-analyzer")
+            .expect("on the menu");
+        assert!(model.system);
+        assert_eq!(model.download_mb, 0);
+        assert_eq!(model.installed, model.unavailable.is_none());
+        assert!(
+            view.models
+                .iter()
+                .filter(|m| !m.system)
+                .all(|m| m.unavailable.is_none())
+        );
+    }
+
+    #[test]
+    fn a_system_model_that_cannot_run_here_gives_way_to_the_default() {
+        let dir = temp_dir("system-pick");
+        let id = "apple-speech-analyzer";
+        write_choices(
+            &dir,
+            &Choices {
+                model: Some(id.into()),
+                ..Choices::default()
+            },
+        )
+        .unwrap();
+        let usable = ModelInfo::get(id).unwrap().unavailable().is_none();
+        let expected = if usable { id } else { DEFAULT_MODEL };
+        assert_eq!(chosen_model(&dir), expected);
     }
 
     #[test]

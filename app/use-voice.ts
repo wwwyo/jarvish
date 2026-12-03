@@ -189,7 +189,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
             if (heard.type === 'words') {
               wordsAt.current = turns.current;
-              setVoice((now) => ({ ...now, hearing: heard.text }));
+              setVoice((now) => ({ ...now, hearing: heard.text || null }));
             } else if (heard.type === 'backchannel' || heard.type === 'missed') heardAll();
             if (heard.type === 'turn') {
               // The words stay until they are sent, when the conversation shows them as the owner's; the next

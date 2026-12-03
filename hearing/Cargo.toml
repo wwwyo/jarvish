@@ -17,6 +17,9 @@ coreml = ["onnx", "ort/coreml"]
 whisper = ["dep:whisper-rs"]
 # whisper.cpp on the GPU through Metal (macOS).
 metal = ["whisper", "whisper-rs/metal"]
+# Apple's SpeechAnalyzer (macOS 26), built from swift/ by build.rs on a Mac with the macOS 26 SDK; elsewhere the
+# engine is on the menu and says it cannot run here.
+apple-speech = []
 
 [dependencies]
 realfft = "=3.5.1"

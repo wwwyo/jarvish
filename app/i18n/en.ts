@@ -112,6 +112,14 @@ export const en = {
   modelRemove: 'Remove',
   modelChosenMissing: 'The chosen model is not downloaded yet. Download it to hear you.',
   modelFailed: (why: string) => `The download failed: ${why}`,
+  modelBuiltIn: 'Built into macOS',
+  modelBuiltInNote: 'Shows your words as you speak. The first time, macOS fetches its language files itself.',
+  modelUnavailable: (code: string): string =>
+    code === 'needs-macos-26'
+      ? 'Needs macOS 26 or later.'
+      : code === 'not-on-this-mac'
+        ? 'macOS cannot transcribe with it on this Mac.'
+        : 'Not in this build of Jarvis (it needs the macOS 26 SDK).',
   voiceChangeFailed: (why: string) => `That did not work: ${why}`,
   speakingEngine: 'Engine',
   speakingEngineOnly: (name: string, languages: string) => `${name} (${languages} only)`,

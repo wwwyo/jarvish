@@ -38,7 +38,8 @@ pub enum Heard {
     Started,
     /// The owner stopped talking; the turn may go on.
     Stopped,
-    /// The words of the turn under way so far, phrase by phrase, while the owner talks.
+    /// The words of the turn under way so far, phrase by phrase, while the owner talks; from an engine that hears
+    /// as they talk (SpeechAnalyzer), as it hears them. Empty: the turn ended with no words, so stop showing them.
     Words { text: String },
     /// The owner is cutting Jarvis off: stop its voice now.
     Interrupt,
@@ -184,7 +185,15 @@ pub fn voice_prepare(
     let model = chosen_model(&dir);
     let info = ModelInfo::get(&model).ok_or_else(|| format!("no model {model:?}"))?;
     let installed = ModelStore::new(models_dir(&dir)).is_installed(&model);
-    let model_part = {
+    let model_part = if info.is_system() {
+        // Built into macOS: nothing to download (`chosen_model` has made sure it runs here).
+        Part {
+            ready: installed,
+            downloaded: None,
+            download_mb: 0,
+            error: info.unavailable().map(|why| why.code().to_string()),
+        }
+    } else {
         let failed = downloads
             .0
             .lock()
@@ -437,6 +446,10 @@ fn judge(language: &str) -> Box<dyn BargeIn> {
     Box::new(ByWords::for_language(language))
 }
 
+/// How much audio from before the owner started talking goes into an engine that hears while they talk, so the
+/// first word is not cut (the listener hears speech a little after it starts).
+const LEAD_IN: usize = hearing::SAMPLE_RATE / 2;
+
 /// One listener at work, kept apart from the models' loading so it can be tested with stand-ins.
 struct Session {
     listener: Listener,
@@ -449,6 +462,26 @@ struct Session {
     /// The words last had to judge talk over Jarvis, with their audio, so the same talk is not transcribed twice
     /// when it turns out to be a phrase (which starts with that audio).
     judged: Option<(Vec<f32>, String)>,
+    /// The turn being spoken, for an engine that hears while the owner talks.
+    live: LiveTurn,
+}
+
+#[derive(Default)]
+struct LiveTurn {
+    /// Between the owner starting to talk and the end of their turn.
+    on: bool,
+    /// The engine stopped hearing this turn; its words show again from the next.
+    broken: bool,
+    /// The last words shown.
+    shown: String,
+    /// Set while answering when the turn ended or was dropped.
+    over: bool,
+    /// The latest audio while no turn goes on, to lead the next one in.
+    before: VecDeque<f32>,
+    /// Jarvis is speaking (as the panel says).
+    jarvis_speaking: bool,
+    /// The turn started over Jarvis: its words wait until it cuts Jarvis off, so a backchannel never shows.
+    held: bool,
 }
 
 impl Session {
@@ -460,6 +493,7 @@ impl Session {
             phrases: Vec::new(),
             missed: false,
             judged: None,
+            live: LiveTurn::default(),
         }
     }
 
@@ -486,16 +520,40 @@ impl Session {
                     .listener
                     .push(&samples)
                     .map_err(|error| error.to_string())?;
-                Ok(self.answer(events))
+                let partial = self.hear_live(&samples, &events);
+                // An engine that hears as the owner talks shows its own words, not the phrases'.
+                let live = self.transcriber.live().is_some() && !self.live.broken;
+                self.live.over = false;
+                let mut heard = self.answer(events);
+                if live {
+                    heard.retain(|h| !matches!(h, Heard::Words { .. }));
+                }
+                // The words so far go before the turn's final words.
+                let at = heard
+                    .iter()
+                    .position(|h| matches!(h, Heard::Turn { .. } | Heard::Missed { .. }))
+                    .unwrap_or(heard.len());
+                if let Some(partial) = partial {
+                    heard.insert(at, partial);
+                }
+                if self.live.over {
+                    heard.extend(self.end_live(&heard));
+                }
+                Ok(heard)
             }
             Message::Speaking(speaking) => {
                 self.listener.set_speaking(speaking);
+                self.live.jarvis_speaking = speaking;
                 Ok(Vec::new())
             }
             Message::Language(language) => {
                 self.transcriber
                     .set_language(&language)
                     .map_err(|error| error.to_string())?;
+                self.live = LiveTurn {
+                    jarvis_speaking: self.live.jarvis_speaking,
+                    ..LiveTurn::default()
+                };
                 self.listener.set_judge(judge(&language));
                 Ok(Vec::new())
             }
@@ -504,6 +562,64 @@ impl Session {
                 Ok(Vec::new())
             }
         }
+    }
+
+    /// Feeds an engine that hears while the owner talks (SpeechAnalyzer) from the start of a turn to its end,
+    /// and says the words so far when they changed. Other engines say nothing here.
+    fn hear_live(&mut self, samples: &[f32], events: &[Event]) -> Option<Heard> {
+        let live = self.transcriber.live()?;
+        let turn = &mut self.live;
+        if !turn.on && !events.iter().any(|e| matches!(e, Event::Started)) {
+            turn.before.extend(samples);
+            let extra = turn.before.len().saturating_sub(LEAD_IN);
+            turn.before.drain(..extra);
+            return None;
+        }
+        if !turn.on {
+            turn.on = true;
+            turn.broken = false;
+            turn.held = turn.jarvis_speaking;
+            let before: Vec<f32> = turn.before.drain(..).collect();
+            if live.hear(&before).is_err() {
+                turn.broken = true;
+            }
+        }
+        if events.iter().any(|e| matches!(e, Event::Interrupt)) {
+            turn.held = false;
+        }
+        if turn.broken {
+            return None;
+        }
+        match live.hear(samples) {
+            Ok(text) if !turn.held && !text.is_empty() && text != turn.shown => {
+                turn.shown.clone_from(&text);
+                Some(Heard::Words { text })
+            }
+            Ok(_) => None,
+            Err(_) => {
+                // No more words while this turn lasts; its final words still come from the whole turn.
+                turn.broken = true;
+                live.end();
+                None
+            }
+        }
+    }
+
+    /// The turn ended (or was dropped as a backchannel): the engine starts afresh with the next, and words shown
+    /// with no final words after them are taken down.
+    fn end_live(&mut self, heard: &[Heard]) -> Option<Heard> {
+        if !self.live.on {
+            return None;
+        }
+        if let Some(live) = self.transcriber.live() {
+            live.end();
+        }
+        self.live.on = false;
+        let shown = std::mem::take(&mut self.live.shown);
+        let answered = heard.iter().any(|h| matches!(h, Heard::Turn { .. }));
+        (!shown.is_empty() && !answered).then(|| Heard::Words {
+            text: String::new(),
+        })
     }
 
     /// Turns the listener's events into what the panel hears, transcribing where words are needed.
@@ -523,6 +639,7 @@ impl Session {
                 }
                 Event::Interrupt => heard.push(Heard::Interrupt),
                 Event::Backchannel => {
+                    self.live.over = true;
                     self.forget();
                     heard.push(Heard::Backchannel);
                 }
@@ -536,6 +653,7 @@ impl Session {
                     queue.extend(self.listener.words(id, &text));
                 }
                 Event::TurnEnded(end) => {
+                    self.live.over = true;
                     if !end.rest.is_empty() && self.phrase(&end.rest) {
                         heard.push(Heard::Words {
                             text: self.words_so_far(),
@@ -667,6 +785,36 @@ mod tests {
         }
     }
 
+    /// Hears while the owner talks: says how many samples it has heard in this turn, as words.
+    struct Hears {
+        heard: usize,
+        ends: Arc<Mutex<usize>>,
+    }
+    impl Transcribe for Hears {
+        fn transcribe(&mut self, _audio: &[f32], _: &str) -> Result<String, hearing::Error> {
+            Ok("final words".into())
+        }
+        fn set_language(&mut self, _: &str) -> Result<(), hearing::Error> {
+            Ok(())
+        }
+        fn language(&self) -> &str {
+            "ja"
+        }
+        fn live(&mut self) -> Option<&mut dyn hearing::Live> {
+            Some(self)
+        }
+    }
+    impl hearing::Live for Hears {
+        fn hear(&mut self, audio: &[f32]) -> Result<String, hearing::Error> {
+            self.heard += audio.len();
+            Ok(format!("{}", self.heard))
+        }
+        fn end(&mut self) {
+            self.heard = 0;
+            *self.ends.lock().unwrap() += 1;
+        }
+    }
+
     fn speech(windows: usize) -> Vec<f32> {
         (0..windows * WINDOW)
             .map(|i| if i % 2 == 0 { 0.5 } else { -0.5 })
@@ -723,6 +871,59 @@ mod tests {
         );
         // Transcribed once, as its phrase: the turn's words were ready when it ended.
         assert_eq!(*hints.lock().unwrap(), ["風土記。"]);
+    }
+
+    #[test]
+    fn shows_the_words_while_the_owner_talks() {
+        let ends = Arc::new(Mutex::new(0));
+        let listener = Listener::new(
+            Vad::new(Box::new(Sign), VadParams::default()),
+            TurnDetector::new(Box::new(LongEnough), TurnParams::default()),
+            judge("ja"),
+        );
+        let mut session = Session::new(
+            listener,
+            Box::new(Hears {
+                heard: 0,
+                ends: ends.clone(),
+            }),
+            String::new(),
+        );
+        // Loud non-speech before the turn (warming the volume meter): kept only as its lead-in, and nothing is
+        // shown.
+        let mut warm = speech(30);
+        for s in warm.iter_mut().step_by(WINDOW) {
+            *s = -0.5;
+        }
+        assert!(session.take(audio(warm)).unwrap().is_empty());
+        let heard = session.take(audio(speech(20))).unwrap();
+        assert_eq!(heard.first(), Some(&Heard::Started));
+        // The lead-in and the first piece of the turn.
+        assert_eq!(
+            heard.last(),
+            Some(&Heard::Words {
+                text: (LEAD_IN + 20 * WINDOW).to_string()
+            })
+        );
+        let heard = session.take(audio(speech(20))).unwrap();
+        assert_eq!(
+            heard,
+            [Heard::Words {
+                text: (LEAD_IN + 40 * WINDOW).to_string()
+            }]
+        );
+        let heard = session.take(audio(silence(8))).unwrap();
+        let at = |wanted: fn(&Heard) -> bool| heard.iter().position(wanted).unwrap();
+        assert!(at(|h| matches!(h, Heard::Words { .. })) < at(|h| matches!(h, Heard::Turn { .. })));
+        assert_eq!(
+            heard.last(),
+            Some(&Heard::Turn {
+                text: "final words".into()
+            })
+        );
+        assert_eq!(*ends.lock().unwrap(), 1);
+        // Quiet after the turn shows nothing.
+        assert!(session.take(audio(silence(20))).unwrap().is_empty());
     }
 
     #[test]

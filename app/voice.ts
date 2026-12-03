@@ -33,7 +33,10 @@ export interface Readiness {
 export type Heard =
   | { type: 'ready' | 'started' | 'stopped' | 'interrupt' | 'backchannel' }
   | { type: 'turn'; text: string }
-  /** The words of the turn under way so far, phrase by phrase, while the owner talks. */
+  /**
+   * The words of the turn under way so far while the owner talks, phrase by phrase or as an engine such as
+   * SpeechAnalyzer hears them. Empty: stop showing them.
+   */
   | { type: 'words'; text: string }
   | { type: 'missed' | 'failed'; message: string };
 
