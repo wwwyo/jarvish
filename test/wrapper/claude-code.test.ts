@@ -371,7 +371,7 @@ describe('Claude Code in a hidden terminal', () => {
         { id: 'option-2', label: '大阪' },
       ],
     });
-    expect(await (await send(s, '2番', 'k2')).json()).toMatchObject({ choice: 'option-2' });
+    expect(await (await send(s, '大阪', 'k2')).json()).toMatchObject({ choice: 'option-2' });
     await waitFor(() => output);
     expect(output).toEqual({
       hookSpecificOutput: {

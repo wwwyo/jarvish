@@ -1,9 +1,6 @@
 // The words the wrapper writes for the owner in Japanese. Each one matches en.ts.
 import type { Words } from './en.ts';
 
-const numbered = (labels: readonly string[], each: (label: string, number: number) => string, join: string) =>
-  labels.map((label, index) => each(label, index + 1)).join(join);
-
 export const ja: Words = {
   ask: (step) => `${step}が、いいですか？`,
   blocked: (step) => `「${step}」は自動モードの安全確認で止められました。`,
@@ -12,8 +9,7 @@ export const ja: Words = {
   retryPermission: 'すみません、聞き取れませんでした。進めてもいいですか？',
   retryOptions: (labels) => `すみません、聞き取れませんでした。${labels.join('、')}、どれにしますか？`,
   spokenPermission: (question) => question,
-  spokenOptions: (question, labels) =>
-    `${question}${numbered(labels, (label, number) => `${number}番、${label}`, '。')}。`,
+  spokenOptions: (question, labels) => `${question}${labels.join('、')}から選んでください。`,
 
   step: {
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),

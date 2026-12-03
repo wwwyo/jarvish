@@ -3,10 +3,6 @@
 // came to. ja.ts has the same words in Japanese.
 // What Jarvis itself reads (tool descriptions, tool results, built-in instructions) is not here.
 
-/** A list of labels with their numbers, for the voice and for a retry. */
-const numbered = (labels: readonly string[], each: (label: string, number: number) => string, join: string) =>
-  labels.map((label, index) => each(label, index + 1)).join(join);
-
 /** Labels as said in a sentence: "a, b or c". */
 const spokenList = (labels: readonly string[]) =>
   labels.length > 1 ? `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}` : (labels[0] ?? '');
@@ -23,8 +19,8 @@ export const en = {
   retryOptions: (labels: readonly string[]) => `Sorry, I didn't catch that. Which one: ${spokenList(labels)}?`,
   /** A permission is read as the question alone; the card and plain words answer it. */
   spokenPermission: (question: string) => question,
-  spokenOptions: (question: string, labels: readonly string[]) =>
-    `${question} ${numbered(labels, (label, number) => `${number}, ${label}`, '. ')}.`,
+  /** The options by their labels, which are what the owner says to pick one (no numbers). */
+  spokenOptions: (question: string, labels: readonly string[]) => `${question} Say ${spokenList(labels)}.`,
 
   step: {
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),

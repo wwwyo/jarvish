@@ -11,7 +11,7 @@ import type { Messages } from './i18n/index.ts';
 import { retryDelay } from './notch.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
-import { vocabularyFrom, whisperHint } from './voice-words.ts';
+import { commandsFrom, vocabularyFrom, whisperHint } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import type { Connection, StoredEvent, WrapperClient } from './wrapper.ts';
 
@@ -86,6 +86,10 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   latest.current = inputs;
   const link = useRef<VoiceLink | null>(null);
   const talk = useRef<Talk | null>(null);
+  // The hint the voice is given: the way the owner calls the assistant, then the vocabulary. Every start of the voice
+  // (the first, after a cut, after unmuting) takes it from here.
+  const hinted = useRef('');
+  const hintOf = () => hinted.current || whisperHint(talk.current?.words ?? []);
   talk.current ??= new Talk({
     send: (text) => {
       const client = latest.current.client;
@@ -104,7 +108,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   });
   const onEvent = useRef((event: StoredEvent) => talk.current?.event(event)).current;
 
-  // The vocabulary, read again now and then while the wrapper is there.
+  // The vocabulary and the command dictionary, read again now and then while the wrapper is there.
   const connection = inputs.connection;
   useEffect(() => {
     if (!connection) return;
@@ -112,15 +116,25 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     let last = '';
     const read = async () => {
       try {
-        const response = await fetch(`${connection.baseUrl}/vocabulary`, {
-          headers: { authorization: `Bearer ${connection.token}` },
-        });
+        const headers = { authorization: `Bearer ${connection.token}` };
+        const [response, assistant] = await Promise.all([
+          fetch(`${connection.baseUrl}/vocabulary`, { headers }),
+          fetch(`${connection.baseUrl}/assistant`, { headers }).catch(() => null),
+        ]);
         if (!response.ok || stopped || !talk.current) return;
         const body: unknown = await response.json();
+        const named: unknown = assistant?.ok ? await assistant.json().catch(() => null) : null;
         if (stopped) return;
         const words = vocabularyFrom(body);
         talk.current.words = words;
-        const hint = whisperHint(words);
+        // The dictionary the owner keeps (or its defaults); the way they call the assistant is heard first.
+        const commands = commandsFrom(named);
+        if (commands) talk.current.commands = commands;
+        const calling = (named as { calling?: unknown } | null)?.calling;
+        const hint = whisperHint(
+          typeof calling === 'string' && calling !== '' ? [{ word: calling, readings: [] }, ...words] : words,
+        );
+        hinted.current = hint;
         if (hint !== last) {
           last = hint;
           link.current?.setHint(hint);
@@ -194,7 +208,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         setVoice((now) => ({ ...now, state: now.state === 'away' ? 'away' : 'joining', progress: null }));
         let mine: VoiceLink | null = null;
         const language = latest.current.language;
-        const hint = whisperHint(talk.current?.words ?? []);
+        const hint = hintOf();
         const joined = await startVoice({
           language,
           hint,
@@ -235,7 +249,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         failures = 0;
         // What changed while it started counts from now.
         if (latest.current.language !== language) joined.setLanguage(latest.current.language);
-        const hintNow = whisperHint(talk.current?.words ?? []);
+        const hintNow = hintOf();
         if (hintNow !== hint) joined.setHint(hintNow);
         void changed();
         setVoice((now) => ({

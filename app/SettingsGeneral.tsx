@@ -1,6 +1,7 @@
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
-// The settings window's general section: the language, and whether Jarvis opens at login. The owner picks the
+// The settings window's general section: the assistant's name and how the owner calls it, the language, and
+// whether Jarvis opens at login. The owner picks the
 // language here; until they do it is the Mac's (English when the Mac's is none Jarvis has), and it is never
 // guessed from what they say. The wrapper keeps it, so Jarvis answers in it and the voice reads it, and every
 // window's words follow it at once.
@@ -9,9 +10,10 @@ import { useEffect, useState } from 'react';
 
 import { SelectField } from './form-parts.tsx';
 import { followWrapper, type Language, LANGUAGES, pickLanguage, useLanguage, useMessages } from './i18n/index.ts';
+import { AssistantFields } from './SettingsAssistant.tsx';
 import { type Connection, setStartAtLogin, startAtLogin } from './wrapper.ts';
 
-export function GeneralSection({ connection }: { connection: Connection }) {
+export function GeneralSection({ connection, shown }: { connection: Connection; shown?: number }) {
   const t = useMessages();
   const language = useLanguage();
   const [failed, setFailed] = useState(false);
@@ -25,6 +27,7 @@ export function GeneralSection({ connection }: { connection: Connection }) {
 
   return (
     <>
+      <AssistantFields connection={connection} shown={shown} />
       <SelectField
         label={
           <>

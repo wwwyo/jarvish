@@ -327,4 +327,28 @@ export const ja: Messages = {
   permissionAddedAsk: '追加した MCP サーバーの道具は、確認なしにしない限り毎回確認します。',
   setupNotKept: '保存できませんでした。もう一度試してください。',
   setupUnreadable: 'セットアップを読めませんでした。',
+  // アシスタントの名前と呼び方（はじめの設定と一般の節）
+  assistantName: '名前',
+  assistantNameAbout: '画面でのアシスタントの名前です。アシスタントも自分をこう名乗ります。',
+  assistantCalling: '呼び方',
+  assistantCallingAbout: '声で呼ぶときの言い方です。音声コマンドに入るので「呼び方、ストップ」でも止まります。',
+  assistantUnreadable: 'アシスタントの名前を読めませんでした。Jarvis が動いているか確かめてください。',
+  onboardingNameTitle: 'アシスタントの名前',
+  onboardingNameLead: 'Jarvis のままでも、好きな名前をつけても大丈夫です。あとで設定から変えられます。',
+  onboardingCallingTitle: '呼び方',
+  onboardingCallingLead:
+    '声で呼ぶときの言い方を、言うとおりに書いてください。音声コマンドの辞書に入り、名前を変えると入れ替わります。',
+  onboardingCallingExample: (calling) => `たとえば「${calling}、ストップ」で話すのをやめます。`,
+  // 音声コマンドの辞書（設定画面）
+  commandsTitle: '音声コマンド',
+  commandsAbout: '言葉として送らず、声ですぐに動く短いフレーズです。',
+  commandsStop: '止める',
+  commandsStopAbout: 'Jarvis が話していること、していることを止めます。聞くのはやめません。',
+  commandsCall: '呼びかけ',
+  commandsCallAbout: 'Jarvis の呼び方です。フレーズを聞き分けるときは除いて読みます（「呼び方、ストップ」）。',
+  commandsAdd: (group) => `${group}に追加`,
+  commandsAddPlaceholder: 'フレーズを追加',
+  commandsRemove: (phrase) => `「${phrase}」を消す`,
+  commandsReset: '最初の状態に戻す',
+  commandsResetAgain: 'もう一度押すと戻します',
 };

@@ -19,6 +19,8 @@ const CITIES: AskRequest = {
   ],
 };
 
+const CALLS = ['ジャービス', 'Jarvis'];
+
 describe('reading words as an answer', () => {
   it.each([
     ['許可', ALLOW],
@@ -35,10 +37,49 @@ describe('reading words as an answer', () => {
     ['やめて', DENY],
     ['ううん', DENY],
     ['ダメ！', DENY],
-    ['1', ALLOW],
-    ['二番で', DENY],
   ])('reads %s on a permission question', (words, choice) => {
-    expect(pickOption(PERMISSION, words)).toBe(choice);
+    expect(pickOption(PERMISSION, words, CALLS)).toBe(choice);
+  });
+
+  it('takes the way the owner calls the assistant off the front, whatever they named it', () => {
+    expect(pickOption(PERMISSION, 'フライデー、許可します', ['フライデー', 'Friday'])).toBe(ALLOW);
+    expect(pickOption(CITIES, 'Friday, 大阪', ['フライデー', 'Friday'])).toBe('osaka');
+    expect(pickOption(PERMISSION, 'フライデー、許可します')).toBeNull();
+  });
+
+  it('never lets a calling phrase turn a no into a yes', () => {
+    const calls = ["Don't", 'Jarvis'];
+    expect(pickOption(PERMISSION, "Don't allow", calls)).not.toBe(ALLOW);
+    expect(pickOption(PERMISSION, 'Jarvis, allow', calls)).toBe(ALLOW);
+  });
+
+  it('picks a whole label even when it is a calling phrase or a long one', () => {
+    const days: AskRequest = {
+      kind: 'question',
+      question: 'Which day?',
+      options: [
+        { id: 'fri', label: 'Friday' },
+        { id: 'sat', label: 'Saturday' },
+      ],
+    };
+    expect(pickOption(days, 'Friday', ['Friday'])).toBe('fri');
+    expect(pickOption(days, 'Friday, Saturday', ['Friday'])).toBe('sat');
+    const config: AskRequest = {
+      kind: 'question',
+      question: 'Which setup?',
+      options: [
+        { id: 'current', label: 'Use the current configuration' },
+        { id: 'new', label: 'Start over' },
+      ],
+    };
+    expect(pickOption(config, 'Use the current configuration.', CALLS)).toBe('current');
+    expect(pickOption(config, 'Jarvis, use the current configuration', CALLS)).toBe('current');
+  });
+
+  it('never picks by a number: the owner says the words on the button', () => {
+    expect(pickOption(PERMISSION, '1')).toBeNull();
+    expect(pickOption(CITIES, '3番')).toBeNull();
+    expect(pickOption(CITIES, 'the second one')).toBeNull();
   });
 
   it.each([
@@ -57,12 +98,13 @@ describe('reading words as an answer', () => {
     expect(pickOption(CITIES, '東京')).toBe('tokyo');
     expect(pickOption(CITIES, '大阪でお願い')).toBe('osaka');
     expect(pickOption(CITIES, '東京と大阪で')).toBe('both');
-    expect(pickOption(CITIES, '3番')).toBe('both');
     expect(pickOption(CITIES, '名古屋')).toBeNull();
   });
 
-  it('asks as a person would, without saying how to answer', () => {
+  it('asks as a person would, reading a choice by the words on its buttons', () => {
     expect(spokenQuestion(PERMISSION, ja)).toBe('ファイルを消します。いいですか？');
+    expect(spokenQuestion(CITIES, ja)).toBe('どこに泊まりますか？東京、大阪、東京と大阪から選んでください。');
+    expect(spokenQuestion(CITIES, en)).toBe('どこに泊まりますか？ Say 東京, 大阪 or 東京と大阪.');
     expect(retryMessage(PERMISSION, ja)).toBe('すみません、聞き取れませんでした。進めてもいいですか？');
     expect(retryMessage(CITIES, ja)).toBe('すみません、聞き取れませんでした。東京、大阪、東京と大阪、どれにしますか？');
   });
@@ -80,6 +122,5 @@ describe('reading words as an answer', () => {
     expect(pickOption(PERMISSION, "Don't allow")).toBe(DENY);
     expect(pickOption(PERMISSION, 'No, wait')).toBe(DENY);
     expect(pickOption(PERMISSION, 'Yes, no')).toBeNull();
-    expect(pickOption(CITIES, 'the second one')).toBe('osaka');
   });
 });

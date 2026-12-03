@@ -3,6 +3,7 @@
 
 import type { Language } from '../src/language.ts';
 import type { AskRequest, JarvisEvent, ModelChoice } from './events.ts';
+import type { Assistant } from './voice-commands.ts';
 import type { Words } from './words/index.ts';
 
 export type { ModelChoice } from './events.ts';
@@ -24,6 +25,8 @@ export interface HarnessContext {
    * the next message on. Jarvis answers in it whatever language the owner writes or speaks in.
    */
   language(): Language;
+  /** The name the owner gave the assistant and how they call it, read again for each message like the language. */
+  assistant?(): Assistant;
   /** The wrapper's MCP server for this conversation (show_ui). */
   mcp: { url: string; token: string };
   emit(event: HarnessEvent): void;

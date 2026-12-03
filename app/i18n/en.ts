@@ -337,6 +337,30 @@ export const en = {
   permissionAddedAsk: 'Tools of MCP servers you added still ask before each call, unless you let them run.',
   setupNotKept: 'That was not kept. Try again.',
   setupUnreadable: 'Could not read the setup.',
+  // The assistant's name and how you call it (first-run steps and the general section)
+  assistantName: 'Name',
+  assistantNameAbout: 'What the assistant is called on screen and calls itself.',
+  assistantCalling: 'How you call it',
+  assistantCallingAbout: 'How you say its name out loud. It is in the voice commands, so “name, stop” works too.',
+  assistantUnreadable: 'Could not read the assistant’s name. Check that Jarvis is running.',
+  onboardingNameTitle: 'Name your assistant',
+  onboardingNameLead: 'Keep Jarvis, or give it a name of your own. You can change it later in settings.',
+  onboardingCallingTitle: 'How do you call it?',
+  onboardingCallingLead:
+    'Write it the way you say it, so the voice hears it right. It goes in the voice commands and changes with the name.',
+  onboardingCallingExample: (calling: string) => `For example: “${calling}, stop” stops what it is saying.`,
+  // The voice's command dictionary (settings window)
+  commandsTitle: 'Voice commands',
+  commandsAbout: 'Short phrases the voice acts on at once, instead of sending them as words.',
+  commandsStop: 'Stop',
+  commandsStopAbout: 'Stops what Jarvis is saying and doing. It keeps listening.',
+  commandsCall: 'Calling',
+  commandsCallAbout: 'Ways of calling Jarvis. They are left out when a phrase is matched (“Jarvis, stop”).',
+  commandsAdd: (group: string) => `Add to ${group}`,
+  commandsAddPlaceholder: 'Add a phrase',
+  commandsRemove: (phrase: string) => `Remove “${phrase}”`,
+  commandsReset: 'Back to the defaults',
+  commandsResetAgain: 'Press again to reset',
 };
 
 export type Messages = typeof en;

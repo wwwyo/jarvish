@@ -24,6 +24,7 @@ import { macLanguage } from './language.ts';
 import { claudePluginsDir, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
 import { Store } from './store.ts';
+import { VoiceCommands } from './voice-commands.ts';
 
 const config = readConfig();
 ensureDir(config.dataDir);
@@ -178,6 +179,7 @@ const app = createApp({
   vocabulary: store,
   language: store,
   extensions: store,
+  voice: new VoiceCommands(store),
   // Pi reads skills from the store, so only Claude Code's folder can hold the owner's own.
   skillsFolder: claudeCode ? skillsFolder(config.workDir) : undefined,
   signIn,

@@ -4,12 +4,13 @@
 // in its own tab, so more are added as entries of SECTIONS without touching the rest. Another window can ask for a
 // section, and for a tab inside it, as `section/tab` (the first-run steps ask for `connectors/mcp`).
 import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from '@ui-sdk/react/tabs';
-import { AudioLines, Bot, Ear, type LucideIcon, Plug, SlidersHorizontal } from 'lucide-react';
+import { AudioLines, BookA, Bot, Ear, type LucideIcon, Plug, SlidersHorizontal } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Messages, useMessages } from './i18n/index.ts';
 import { takeAskedSection } from './settings-open.ts';
 import { AgentSection } from './SettingsAgent.tsx';
+import { CommandsSection } from './SettingsAssistant.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
 import { HearingSection, SpeakingSection } from './SettingsVoice.tsx';
@@ -31,7 +32,7 @@ const SECTIONS: Section[] = [
     id: 'general',
     icon: SlidersHorizontal,
     title: 'generalTitle',
-    render: ({ connection }) => <GeneralSection connection={connection} />,
+    render: ({ connection }, shown) => <GeneralSection connection={connection} shown={shown} />,
   },
   {
     id: 'agent',
@@ -50,6 +51,12 @@ const SECTIONS: Section[] = [
     icon: AudioLines,
     title: 'voiceTitle',
     render: () => <SpeakingSection />,
+  },
+  {
+    id: 'commands',
+    icon: BookA,
+    title: 'commandsTitle',
+    render: ({ connection }, shown) => <CommandsSection connection={connection} shown={shown} />,
   },
   {
     id: 'connectors',

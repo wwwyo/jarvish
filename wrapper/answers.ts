@@ -94,102 +94,58 @@ const FILLERS = [
   'please',
 ];
 
-// The n-th option by number: 「1」「一番」「いち」「最初」.
-const ORDINALS: readonly (readonly string[])[] = [
-  [
-    '1',
-    '一',
-    'いち',
-    '一番',
-    'いちばん',
-    '最初',
-    '1番',
-    '1つ目',
-    '一つ目',
-    'ひとつめ',
-    'one',
-    'first',
-    'firstone',
-    'thefirstone',
-  ],
-  [
-    '2',
-    '二',
-    'に',
-    '二番',
-    'にばん',
-    '2番',
-    '2つ目',
-    '二つ目',
-    'ふたつめ',
-    'two',
-    'second',
-    'secondone',
-    'thesecondone',
-  ],
-  [
-    '3',
-    '三',
-    'さん',
-    '三番',
-    'さんばん',
-    '3番',
-    '3つ目',
-    '三つ目',
-    'みっつめ',
-    'three',
-    'third',
-    'thirdone',
-    'thethirdone',
-  ],
-  [
-    '4',
-    '四',
-    'よん',
-    '四番',
-    'よんばん',
-    '4番',
-    '4つ目',
-    '四つ目',
-    'よっつめ',
-    'four',
-    'fourth',
-    'fourthone',
-    'thefourthone',
-  ],
-];
-
 /** Longer words are someone saying something else, not answering. */
 const MAX_ANSWER_LENGTH = 24;
 
-/** The id of the one option the words pick, or null when they pick none or more than one. */
-export function pickOption(request: AskRequest, words: string): string | null {
-  const text = normalize(words);
+/**
+ * The id of the one option the words pick, or null when they pick none or more than one. An option is picked by
+ * its label (the words on its button), never by a number. `calls` are the ways the owner calls the assistant
+ * (voice-commands.ts), taken off the front ("Jarvis, allow").
+ */
+export function pickOption(request: AskRequest, words: string, calls: readonly string[] = []): string | null {
+  const said = normalize(words);
+  const text = normalize(words, calls);
+  if (request.kind !== 'permission') {
+    // A whole label is picked however long it is, and before a call is taken off: a label may be a calling.
+    const whole = exactLabel(request.options, said) ?? exactLabel(request.options, text);
+    if (whole !== undefined) return whole;
+  }
   if (!text || text.length > MAX_ANSWER_LENGTH) return null;
 
-  const byNumber = ordinal(text, request.options.length);
-  if (byNumber !== null) return request.options[byNumber]?.id ?? null;
-
-  if (request.kind === 'permission') return permission(text);
+  if (request.kind === 'permission') {
+    const answer = permission(text);
+    // A no-word is a no even inside a calling phrase: an answer that holds one is never a yes.
+    return answer === ALLOW && NO_WORDS.some((word) => said.includes(normalize(word))) ? null : answer;
+  }
 
   return byLabel(request.options, text);
 }
 
-function byLabel(options: readonly AskOption[], text: string): string | null {
-  const labelled = options
+function labelled(options: readonly AskOption[]) {
+  return options
     .map((option) => ({ id: option.id, label: normalize(option.label) }))
     .filter((option) => option.label.length > 0);
-  const exact = labelled.filter((option) => option.label === text);
-  if (exact.length > 0) return exact.length === 1 ? (exact[0]?.id ?? null) : null;
+}
+
+/** The option whose whole label the words are, null when more than one is, undefined when none is. */
+function exactLabel(options: readonly AskOption[], text: string): string | null | undefined {
+  if (!text) return undefined;
+  const exact = labelled(options).filter((option) => option.label === text);
+  if (exact.length === 0) return undefined;
+  return exact.length === 1 ? (exact[0]?.id ?? null) : null;
+}
+
+function byLabel(options: readonly AskOption[], text: string): string | null {
+  const labels = labelled(options);
   // The words hold a label (「東京でお願い」): the longest one, so 「東京と大阪」 wins over 「東京」.
-  const held = labelled.filter((option) => text.includes(option.label));
+  const held = labels.filter((option) => text.includes(option.label));
   if (held.length > 0) {
     const longest = Math.max(...held.map((option) => option.label.length));
     const best = held.filter((option) => option.label.length === longest);
     return best.length === 1 ? (best[0]?.id ?? null) : null;
   }
   // The words are part of one label only (「大阪」 for 「大阪にする」).
-  const part = text.length >= 2 ? labelled.filter((option) => option.label.includes(text)) : [];
+  const part = text.length >= 2 ? labels.filter((option) => option.label.includes(text)) : [];
   return part.length === 1 ? (part[0]?.id ?? null) : null;
 }
 
@@ -226,8 +182,8 @@ function permission(text: string): string | null {
 
 /** Whether the words are made of yes-words and fillers only, with at least one yes-word. */
 function onlyYes(text: string): boolean {
-  const yes = YES_WORDS.map(normalize);
-  const pieces = [...yes, ...FILLERS.map(normalize)].sort((a, b) => b.length - a.length);
+  const yes = YES_WORDS.map((word) => normalize(word));
+  const pieces = [...yes, ...FILLERS.map((word) => normalize(word))].sort((a, b) => b.length - a.length);
   let rest = text;
   let saidYes = false;
   while (rest.length > 0) {
@@ -239,19 +195,16 @@ function onlyYes(text: string): boolean {
   return saidYes;
 }
 
-function ordinal(text: string, count: number): number | null {
-  // Only when the words are just the number (with 「番」「で」 and the like), so 「2つ目のファイルを消して」 is not one.
-  const bare = text.replace(/(番目?|でお願い|で|にして|です|ね|を)$/u, '');
-  for (let index = 0; index < Math.min(count, ORDINALS.length); index++) {
-    if (ORDINALS[index]?.some((word) => normalize(word) === bare)) return index;
-  }
-  return null;
-}
-
-function normalize(words: string): string {
-  return words
+function normalize(words: string, calls: readonly string[] = []): string {
+  const text = words
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/^(ジャービス|じゃーびす|jarvis)[、,]?/u, '')
     .replace(/[\s、。，．,.!！?？「」『』"'`〜~…・]/gu, '');
+  // The longest call first, so 「ジャービス」 goes whole before a shorter one could.
+  const call = calls
+    .map((each) => normalize(each))
+    .filter((each) => each.length > 0)
+    .sort((a, b) => b.length - a.length)
+    .find((each) => text.startsWith(each));
+  return call ? text.slice(call.length) : text;
 }

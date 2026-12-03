@@ -7,7 +7,6 @@ import { randomUUID } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@earendil-works/pi-agent-core';
 import type { Api, Model, Models, Usage } from '@earendil-works/pi-ai';
 
-import type { Language } from '../../src/language.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
 import type { ContextUse, NoticeKind } from '../events.ts';
@@ -106,8 +105,11 @@ class PiSession implements HarnessSession {
   /** The model the owner picked (null: the default), and the one the agent was built with. */
   #picked: string | null;
   #built: string | null = null;
-  /** The language the agent's instructions were built with; a new pick rebuilds it before the next message. */
-  #builtLanguage: Language | null = null;
+  /**
+   * What the agent's instructions told it of the language and the assistant's name; a new pick or name rebuilds it
+   * before the next message.
+   */
+  #builtLanguage: string | null = null;
   /**
    * The talk as it is in memory, carried from one agent to the next while one is built again. A transcript
    * write that failed would otherwise come back as the older talk, losing the messages since.
@@ -143,7 +145,7 @@ class PiSession implements HarnessSession {
   async send(turnId: string, text: string): Promise<void> {
     if (
       this.#agent &&
-      (this.#extensionsChanged() || this.#picked !== this.#built || this.#context.language() !== this.#builtLanguage)
+      (this.#extensionsChanged() || this.#picked !== this.#built || this.#told() !== this.#builtLanguage)
     ) {
       await this.#rebuild();
     }
@@ -202,6 +204,11 @@ class PiSession implements HarnessSession {
 
   /** The entries last warned about, so the same warning is not shown again. */
   #unread = '';
+
+  /** The language and the name, as told in the instructions. */
+  #told(): string {
+    return languageInstruction(this.#context.language(), this.#context.assistant?.());
+  }
 
   /** SOUL.md and the list, for the system prompt; a warning names whatever could not be read. */
   async #always(): Promise<string> {
@@ -274,14 +281,14 @@ class PiSession implements HarnessSession {
     const skills = allSkills.length > 0 ? [readSkillTool(allSkills)] : [];
     const model = this.#model();
     this.#built = this.#picked;
-    const language = this.#context.language();
-    this.#builtLanguage = language;
+    const told = this.#told();
+    this.#builtLanguage = told;
     const messages = this.#carried ?? restored(options.transcripts.loadTranscript(this.resumeId));
     const always = await this.#always();
     const agent = new Agent({
       initialState: {
         systemPrompt:
-          `${options.instructions}\n\n${languageInstruction(language)}` +
+          `${options.instructions}\n\n${told}` +
           always +
           jarvisInstructions(this.#tools.instructions) +
           serverInstructions(this.#added.instructions) +
