@@ -1,6 +1,6 @@
 // What Claude Code last drew in its hidden terminal. Nobody is shown it; the harness reads it only for what
-// no hook tells: a sign-in link, why the process will not start, the folder-trust question and Code Mode's
-// one-time question.
+// no hook tells: a sign-in link, why the process will not start, the folder-trust question, Code Mode's
+// one-time question, and what holds it when it stops moving (its last lines, put in the owner's notice).
 
 const KEEP = 64 * 1024;
 // CSI and OSC sequences, then any other single escape.
@@ -16,6 +16,11 @@ export class Screen {
 
   append(data: string): void {
     this.#raw = (this.#raw + data).slice(-KEEP);
+  }
+
+  /** Forgets what was drawn so far: the next look reads only what comes after. */
+  clear(): void {
+    this.#raw = '';
   }
 
   /** The kept output without colours and cursor moves. */
@@ -36,6 +41,11 @@ export class Screen {
     return /code mode/i.test(this.text());
   }
 
+  /** Its last lines of words, joined, at most `max` characters: what it shows when it stops moving. */
+  lastWords(max = 300): string {
+    return lastWords(this.text(), max);
+  }
+
   /** The sign-in link Claude Code printed, if it is waiting for one. */
   signInUrl(): string | null {
     return signInUrl(this.text());
@@ -45,6 +55,24 @@ export class Screen {
   trustPrompt(): TrustPrompt | null {
     return trustPrompt(this.text());
   }
+}
+
+// A line with no letter or digit in it: a frame, a rule or a spinner.
+const NO_WORDS = /^[^\p{L}\p{N}]*$/u;
+
+/**
+ * The last lines with words in them, each once in a row (a redraw repeats them), joined with " / " and cut from
+ * the front to `max` characters. The screen is a stream of redraws, not a grid, so this is a rough read.
+ */
+export function lastWords(text: string, max: number): string {
+  const lines: string[] = [];
+  for (const raw of text.split(/\r\n|\r|\n/)) {
+    const line = raw.replace(/\s+/g, ' ').trim();
+    if (!line || NO_WORDS.test(line) || lines.at(-1) === line) continue;
+    lines.push(line);
+  }
+  const joined = lines.slice(-6).join(' / ');
+  return joined.length > max ? `…${joined.slice(-(max - 1))}` : joined;
 }
 
 /** The first sign-in link in the text. */

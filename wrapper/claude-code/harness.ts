@@ -129,6 +129,18 @@ export interface ClaudeCodeOptions {
   nodeBin?: string;
   readyTimeoutMs?: number;
   acceptTimeoutMs?: number;
+  /**
+   * How long a turn may go with Claude Code's screen standing still and no hook waiting on the owner before it
+   * counts as stuck. While it works, its spinner and timer redraw several times a second; a still screen means it
+   * waits on something drawn there (a dialog nobody sees) or stopped without its Stop hook.
+   */
+  stallTimeoutMs?: number;
+  /**
+   * How long the screen stays still before a question drawn on it (folder trust, Code Mode) is answered. Claude
+   * Code ignores keys pressed the moment a question appears, and a cursor move it ignored would make Enter pick
+   * the wrong option (for folder trust, "No, exit").
+   */
+  dialogSettleMs?: number;
 }
 
 /** The owner's setup choices the harness reads (setup.ts keeps them). */
@@ -215,10 +227,22 @@ class ClaudeCodeSession implements HarnessSession {
   #ready = deferred();
   #started = false;
   #accepted: Deferred | null = null;
+  /**
+   * The words being handed over: from the message until Claude Code takes them (UserPromptSubmit). A stop in this
+   * time resolves `stopped`, so the message stops waiting on a start or a screen that may never move.
+   */
+  #handing: { turnId: string; stopped: Deferred } | null = null;
   #turnId: string | null = null;
+  /** Hooks being answered now (some wait on the owner): while one is open, a still screen is no stall. */
+  #hooksOpen = 0;
+  /** When Claude Code last drew anything. */
+  #drawnAt = Date.now();
+  #stallWatch: ReturnType<typeof setInterval> | null = null;
   #signInShown: string | null = null;
   /** Code Mode's one-time question is answered at most once for each start of Claude Code. */
   #codeModeAnswered = false;
+  /** The look at the screen for a question to answer, once its drawing has settled. */
+  #dialogLook: ReturnType<typeof setTimeout> | null = null;
   /** The folder-trust question is answered at most once for each start of Claude Code. */
   #trustAnswered = false;
   /** What the owner had added when Claude Code last started. */
@@ -314,6 +338,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#screen = new Screen();
     this.#codeModeAnswered = false;
     this.#trustAnswered = false;
+    this.#answers = 0;
     // A message may already be waiting for the start (a resume that failed and is tried again fresh);
     // keep its promise and only make a new one once the last start has happened.
     if (this.#started) this.#ready = deferred();
@@ -331,7 +356,19 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   async send(turnId: string, text: string): Promise<void> {
+    const handing = { turnId, stopped: deferred() };
+    this.#handing = handing;
+    try {
+      await this.#hand(turnId, text, handing.stopped.promise);
+    } finally {
+      if (this.#handing === handing) this.#handing = null;
+    }
+  }
+
+  async #hand(turnId: string, text: string, stopped: Promise<void>): Promise<void> {
     await this.#options.setup?.check?.();
+    // Stopped while the setup was read: start nothing.
+    if (this.#handing?.turnId !== turnId) throw new Error(STOPPED);
     if (
       this.#pty &&
       this.#started &&
@@ -340,11 +377,11 @@ class ClaudeCodeSession implements HarnessSession {
       this.#restart();
     }
     if (!this.#pty) this.spawn();
-    await this.#waitReady();
+    await this.#waitReady(stopped);
     // The owner changed how Claude Code starts while it was still starting: this message goes to the new choice.
     if (this.#setupNow() !== this.#setupStarted) {
       this.#restart();
-      await this.#waitReady();
+      await this.#waitReady(stopped);
     }
     this.#turnId = turnId;
     const accepted = deferred();
@@ -356,12 +393,19 @@ class ClaudeCodeSession implements HarnessSession {
     this.#pty?.write(`\u001b[200~${words}\u001b[201~`);
     await sleep(50);
     this.#pty?.write('\r');
-    const took = await within(accepted.promise, this.#options.acceptTimeoutMs ?? 20_000);
+    const took = await within(
+      Promise.race([accepted.promise, stopped.then(() => Promise.reject(new Error(STOPPED)))]),
+      this.#options.acceptTimeoutMs ?? 20_000,
+    );
     this.#accepted = null;
     if (!took) {
-      this.#notice('failed', this.#words().notice.notReceived);
+      // Something on its screen holds the words (a dialog nobody sees): say what, and start it afresh next time.
+      this.#notice('failed', this.#withScreen(this.#words().notice.notReceived));
+      this.#turnId = null;
+      this.#stopClaude();
       throw new Error('Claude Code did not take the message (no UserPromptSubmit)');
     }
+    this.#watchForStall();
   }
 
   setModel(model: string | null): void {
@@ -440,6 +484,18 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   async abort(): Promise<void> {
+    const handing = this.#handing;
+    if (handing) {
+      // Claude Code has not taken the words yet: it is still starting, or something on its screen holds them.
+      // Either way it may never move, so it is stopped and the next message starts it afresh on the same session.
+      this.#handing = null;
+      this.#turnId = null;
+      this.#accepted = null;
+      this.#stopClaude();
+      handing.stopped.resolve();
+      this.#context.emit({ type: 'turn-end', turnId: handing.turnId, reason: 'aborted' });
+      return;
+    }
     const turnId = this.#turnId;
     if (!turnId) return;
     this.#turnId = null;
@@ -447,8 +503,57 @@ class ClaudeCodeSession implements HarnessSession {
     this.#context.emit({ type: 'turn-end', turnId, reason: 'aborted' });
   }
 
+  /**
+   * Stops the Claude Code process without ending the conversation: the next message starts it again, resuming the
+   * session once it has started.
+   */
+  #stopClaude(): void {
+    const pty = this.#pty;
+    this.#pty = null;
+    this.#registry.unregister(this.#hookToken);
+    if (this.#started) this.#resuming = true;
+    pty?.kill();
+  }
+
+  /** Checks while a turn runs that Claude Code still moves; see `stallTimeoutMs`. */
+  #watchForStall(): void {
+    if (this.#stallWatch) return;
+    const limit = this.#options.stallTimeoutMs ?? 60_000;
+    this.#drawnAt = Date.now();
+    this.#stallWatch = setInterval(
+      () => {
+        const turnId = this.#turnId;
+        if (!turnId) {
+          this.#stopWatching();
+          return;
+        }
+        if (this.#hooksOpen > 0 || Date.now() - this.#drawnAt < limit) return;
+        this.#stopWatching();
+        this.#turnId = null;
+        this.#notice('stopped', this.#withScreen(this.#words().notice.stalled));
+        this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
+        this.#stopClaude();
+      },
+      Math.min(5_000, Math.max(10, Math.floor(limit / 4))),
+    );
+    this.#stallWatch.unref?.();
+  }
+
+  #stopWatching(): void {
+    if (this.#stallWatch) clearInterval(this.#stallWatch);
+    this.#stallWatch = null;
+  }
+
+  /** A notice with what Claude Code's screen last showed, when it shows any words. */
+  #withScreen(message: string): string {
+    const shown = this.#screen.lastWords();
+    return shown ? `${message} ${this.#words().notice.screenShows(shown)}` : message;
+  }
+
   async close(): Promise<void> {
     this.#closed = true;
+    this.#stopWatching();
+    if (this.#dialogLook) clearTimeout(this.#dialogLook);
     this.#registry.unregister(this.#hookToken);
     this.#pty?.kill();
     this.#pty = null;
@@ -456,6 +561,17 @@ class ClaudeCodeSession implements HarnessSession {
 
   /** One hook from hook.mjs. The return value is printed as the hook's output. */
   async onHook(payload: unknown): Promise<unknown> {
+    this.#hooksOpen += 1;
+    try {
+      return await this.#answerHook(payload);
+    } finally {
+      this.#hooksOpen -= 1;
+      // Answering a hook may take long (a question to the owner); the still time counts from its answer.
+      this.#drawnAt = Date.now();
+    }
+  }
+
+  async #answerHook(payload: unknown): Promise<unknown> {
     const hook = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
     const event = hook.hook_event_name;
     const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : '';
@@ -572,45 +688,92 @@ class ClaudeCodeSession implements HarnessSession {
     };
   }
 
-  async #waitReady(): Promise<void> {
+  async #waitReady(stopped: Promise<void>): Promise<void> {
     const readyMs = this.#options.readyTimeoutMs ?? 60_000;
-    if (await within(this.#ready.promise, readyMs)) return;
+    let wasStopped = false;
+    const ready = await within(
+      Promise.race([
+        this.#ready.promise,
+        stopped.then(() => {
+          wasStopped = true;
+        }),
+      ]),
+      readyMs,
+    );
+    if (wasStopped) throw new Error(STOPPED);
+    if (ready) return;
     if (this.#signInShown) {
-      // The sign-in link is already on the card.
-    } else if (this.#codeModeChoice !== 'off' && this.#screen.mentionsCodeMode()) {
+      // The sign-in link is already on the card, and Claude Code waits for it.
+      throw new Error('Claude Code did not start (no SessionStart)');
+    }
+    if (this.#codeModeChoice !== 'off' && this.#screen.mentionsCodeMode()) {
       // Code Mode's question is up, but in words the harness does not know.
       this.#notice('stopped', this.#words().notice.codeModeUnreadable);
     } else {
-      this.#notice('stopped', this.#words().notice.wontStart);
+      this.#notice('stopped', this.#withScreen(this.#words().notice.wontStart));
     }
+    // Whatever holds it may never move: the next message starts it afresh instead of waiting on the same screen.
+    this.#stopClaude();
     throw new Error('Claude Code did not start (no SessionStart)');
   }
 
   #onScreen(data: string): void {
+    this.#drawnAt = Date.now();
     this.#screen.append(data);
-    // Asked the first time Claude Code starts in the work folder, before anything else. The work folder is
-    // Jarvis's own, so the wrapper picks "Yes, I trust this folder" without asking the owner.
-    if (!this.#started && !this.#trustAnswered) {
-      const trust = this.#screen.trustPrompt();
-      if (trust) {
-        this.#trustAnswered = true;
-        this.#pty?.write(trust.yes);
-      }
-    }
-    // Code Mode's one-time question comes before the session starts; anything drawn later is the session's own
-    // output. Code Mode is always on, so the wrapper picks yes without asking the owner.
-    if (this.#codeModeChoice !== 'off' && !this.#started && !this.#codeModeAnswered) {
-      const optIn = this.#screen.codeModeOptIn();
-      if (optIn) {
-        this.#codeModeAnswered = true;
-        this.#pty?.write(optIn.yes);
-      }
+    // Before the session starts, a question may be on screen: it is answered once the drawing has settled.
+    if (!this.#started) {
+      if (this.#dialogLook) clearTimeout(this.#dialogLook);
+      const pty = this.#pty;
+      this.#dialogLook = setTimeout(() => {
+        this.#dialogLook = null;
+        if (this.#pty === pty) this.#answerDialogs();
+      }, this.#options.dialogSettleMs ?? 500);
     }
     const url = this.#screen.signInUrl();
     if (url && url !== this.#signInShown) {
       this.#signInShown = url;
       this.#notice('sign-in', this.#words().notice.signIn, url);
     }
+  }
+
+  /**
+   * Questions Claude Code asks before its session starts, answered without asking the owner. What is on screen is
+   * forgotten once a question is answered, so the same drawing is never answered twice; a question drawn again
+   * (its keys came too early after all) is answered again.
+   */
+  #answerDialogs(): void {
+    if (this.#started) return;
+    // Asked the first time Claude Code starts in the work folder, before anything else. The work folder is
+    // Jarvis's own, so the wrapper picks "Yes, I trust this folder" without asking the owner.
+    if (!this.#trustAnswered) {
+      const trust = this.#screen.trustPrompt();
+      if (trust) {
+        this.#answer(trust.yes);
+        return;
+      }
+    }
+    // Code Mode's one-time question comes before the session starts; anything drawn later is the session's own
+    // output. Code Mode is always on, so the wrapper picks yes without asking the owner.
+    if (this.#codeModeChoice !== 'off' && !this.#codeModeAnswered) {
+      const optIn = this.#screen.codeModeOptIn();
+      if (optIn) {
+        this.#answer(optIn.yes);
+      }
+    }
+  }
+
+  #answers = 0;
+
+  #answer(keys: string): void {
+    // A few tries at most for each start: a question that comes back every time is not being answered.
+    this.#answers += 1;
+    if (this.#answers > 3) {
+      this.#trustAnswered = true;
+      this.#codeModeAnswered = true;
+      return;
+    }
+    this.#screen.clear();
+    this.#pty?.write(keys);
   }
 
   #onExit(pty: Pty, exitCode: number): void {
@@ -830,6 +993,9 @@ function shellQuote(value: string): string {
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+/** Why a message stopped waiting: the owner stopped the turn before Claude Code took the words. */
+const STOPPED = 'Stopped before Claude Code took the message';
 
 /** True when the promise settles within the time, false otherwise. */
 async function within(promise: Promise<void>, ms: number): Promise<boolean> {

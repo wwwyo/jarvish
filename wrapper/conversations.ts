@@ -132,12 +132,14 @@ export class Conversations {
     });
   }
 
-  /** Stops the turn in progress (barge-in). Open questions close as no. */
-  abort(conversationId: string): Promise<void> {
-    return this.#enqueue(conversationId, async () => {
-      const live = await this.#live.get(conversationId);
-      if (live?.turnId) await this.#stop(conversationId, live);
-    });
+  /**
+   * Stops the turn in progress (barge-in). Open questions close as no. Not queued behind the message that started
+   * the turn: that message may still be waiting on the harness (Claude Code starting, or not taking the words),
+   * and the stop is what lets it go.
+   */
+  async abort(conversationId: string): Promise<void> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    if (live?.turnId) await this.#stop(conversationId, live);
   }
 
   /** The person picked an option (a click). False when the question is not open or has no such option. */
