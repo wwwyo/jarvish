@@ -7,19 +7,25 @@ import { ja } from '../../app/i18n/ja.ts';
 const kept = (value: string | null) => ({ getItem: () => value });
 
 describe('the app’s languages', () => {
-  it('is English until the owner picks another', () => {
+  it('keeps the wrapper’s language, or follows the web view’s until it has one', () => {
     expect(DEFAULT_LANGUAGE).toBe('en');
-    expect(storedLanguage(kept(null))).toBe('en');
-    expect(storedLanguage(kept('fr'))).toBe('en');
-    expect(storedLanguage(kept('ja'))).toBe('ja');
+    expect(storedLanguage(kept('ja'), ['en-US'])).toBe('ja');
+    expect(storedLanguage(kept('en'), ['ja-JP'])).toBe('en');
+    expect(storedLanguage(kept(null), ['ja-JP', 'en-US'])).toBe('ja');
+    expect(storedLanguage(kept('fr'), ['fr-FR', 'ja-JP'])).toBe('ja');
+    expect(storedLanguage(kept(null), ['fr-FR', 'de-DE'])).toBe('en');
+    expect(storedLanguage(kept(null), [])).toBe('en');
     expect(
-      storedLanguage({
-        getItem: () => {
-          throw new Error('blocked');
+      storedLanguage(
+        {
+          getItem: () => {
+            throw new Error('blocked');
+          },
         },
-      }),
-    ).toBe('en');
-    expect(storedLanguage(undefined)).toBe('en');
+        ['ja'],
+      ),
+    ).toBe('ja');
+    expect(storedLanguage(undefined, ['en-GB'])).toBe('en');
   });
 
   it('has every word in every language', () => {

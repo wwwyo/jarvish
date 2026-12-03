@@ -1,5 +1,6 @@
-// The words the wrapper writes for the owner in English (the default): questions on the cards, notices, the
-// panel's step labels and what a change in the settings window came to. ja.ts has the same words in Japanese.
+// The words the wrapper writes for the owner in English (when neither their pick nor the Mac's language gives
+// another): questions on the cards, notices, the panel's step labels and what a change in the settings window
+// came to. ja.ts has the same words in Japanese.
 // What Jarvis itself reads (tool descriptions, tool results, built-in instructions) is not here.
 
 /** A list of labels with their numbers, for the voice and for a retry. */

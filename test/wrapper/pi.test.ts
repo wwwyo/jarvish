@@ -221,8 +221,8 @@ describe('Pi as a harness', () => {
     s.store.setLanguage('ja');
     await send(s, 'もう一度', 'k2');
     await waitFor(() => turnEnds(s).length === 2);
-    expect(prompts[0]).toContain('The language the user picked in the settings is English.');
-    expect(prompts[1]).toContain('The language the user picked in the settings is Japanese');
+    expect(prompts[0]).toContain("The user's language is English.");
+    expect(prompts[1]).toContain("The user's language is Japanese");
     expect(prompts[1]).not.toContain('English');
   });
 

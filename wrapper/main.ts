@@ -20,6 +20,7 @@ import type { Harness } from './harness.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
+import { macLanguage } from './language.ts';
 import { claudePluginsDir, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
 import { Store } from './store.ts';
@@ -29,7 +30,8 @@ ensureDir(config.dataDir);
 const clientToken = ensureClientToken(config.clientTokenPath);
 const base = `http://127.0.0.1:${config.port}`;
 
-const store = new Store(join(config.dataDir, 'jarvis.sqlite'));
+// Until the owner picks a language, Jarvis speaks the Mac's.
+const store = new Store(join(config.dataDir, 'jarvis.sqlite'), { defaultLanguage: await macLanguage() });
 // SOUL.md (made in the data folder on the first start) and the list of what Jarvis always loads.
 const always = new Always({ dataDir: config.dataDir, servers: () => store.extensions().mcpServers });
 // What the owner chose in the first-run steps and the settings window: how Claude Code signs in. The API key, when

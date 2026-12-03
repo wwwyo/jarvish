@@ -1,5 +1,6 @@
-// The app's words in English, the default language. Every other language gives the same keys (ja.ts), so a
-// missing word is a type error, not a blank on the screen. A word that takes values is a function.
+// The app's words in English, the language when neither the owner's pick nor the Mac's gives one. Every other
+// language gives the same keys (ja.ts), so a missing word is a type error, not a blank on the screen. A word
+// that takes values is a function.
 
 export const en = {
   // Window titles
