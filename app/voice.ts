@@ -94,6 +94,8 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
   let ready = false;
   /** The listener this voice started, so stopping it never stops a newer one. */
   let session: number | null = null;
+  /** Ends the wait for the listener when the voice ends first. */
+  let unwait: ((error: Error) => void) | null = null;
   const speaker = new Speaker(context, () => language);
 
   const end = () => {
@@ -103,6 +105,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
     speaker.hush();
     void context.close();
     if (session !== null) void invoke('voice_unlisten', { session }).catch(() => undefined);
+    unwait?.(new Error('the voice ended before the listener was ready'));
     return true;
   };
   const fail = () => {
@@ -115,6 +118,8 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
     await context.audioWorklet.addModule(workletUrl);
     const heard = new Channel<Heard>();
     const loaded = new Promise<void>((resolve, reject) => {
+      unwait = reject;
+      if (ended) reject(new Error('the voice ended before the listener was ready'));
       heard.onmessage = (message) => {
         if (message.type === 'ready') {
           ready = true;
