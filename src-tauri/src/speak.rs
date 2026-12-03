@@ -9,6 +9,7 @@
 // (voice_speak_ready, when the voice starts), and a local engine that is not running is not tried again for a
 // while, so each sentence does not wait on it.
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -127,16 +128,22 @@ impl Engines {
                         self.down.remove(engine.id);
                         return Ok(done);
                     }
-                    // AivisSpeech or VOICEVOX not running: macOS reads it instead.
-                    Err(_) => {
-                        self.down.insert(engine.id, now);
+                    // AivisSpeech or VOICEVOX not running: macOS reads it instead, and the engine is left alone
+                    // for a while. One sentence it could not read is read by macOS, and the next goes back to it.
+                    Err(failed) => {
+                        if !failed.reached {
+                            self.down.insert(engine.id, now);
+                        }
                     }
                 }
             }
             let say = EngineInfo::get(DEFAULT_ENGINE).expect("say is on the menu");
-            return self.with_voice(open, say, None, language, act, now);
+            return self
+                .with_voice(open, say, None, language, act, now)
+                .map_err(|failed| failed.error.to_string());
         }
         self.with_voice(open, engine, chosen_voice, language, act, now)
+            .map_err(|failed| failed.error.to_string())
     }
 
     fn with_voice<T>(
@@ -147,29 +154,15 @@ impl Engines {
         language: &str,
         act: Act<T>,
         now: Instant,
-    ) -> Result<T, String> {
-        let result = self.try_voice(open, engine, chosen_voice, language, act, now);
-        // Opened again next time: the engine may have stopped or lost the voice.
-        if result.is_err() {
-            self.open.remove(engine.id);
-        }
-        result.map_err(|error| error.to_string())
-    }
-
-    fn try_voice<T>(
-        &mut self,
-        open: Open,
-        engine: &'static EngineInfo,
-        chosen_voice: Option<&str>,
-        language: &str,
-        act: Act<T>,
-        now: Instant,
-    ) -> Result<T, Error> {
+    ) -> Result<T, Failed> {
         let opened = match self.open.entry(engine.id) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                let mut speak = open(engine)?;
-                let voices = speak.voices()?;
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let reached = open(engine).and_then(|mut speak| Ok((speak.voices()?, speak)));
+                let (voices, speak) = reached.map_err(|error| Failed {
+                    reached: false,
+                    error,
+                })?;
                 entry.insert(Opened {
                     speak,
                     voices,
@@ -178,24 +171,50 @@ impl Engines {
                 })
             }
         };
-        // A voice the owner just added, or none for this language yet: the engine is asked again, now and then.
-        let missing = voice_for(&opened.voices, chosen_voice, language).is_none()
-            || chosen_voice.is_some_and(|id| !opened.voices.iter().any(|v| v.id == id));
-        if missing && now.duration_since(opened.read_at) >= VOICES_FOR {
-            opened.voices = opened.speak.voices()?;
-            opened.read_at = now;
+        let result = read_with(opened, engine, chosen_voice, language, act, now);
+        // Opened again next time: the engine may have stopped or lost the voice.
+        if result.is_err() {
+            self.open.remove(engine.id);
         }
-        let voice = voice_for(&opened.voices, chosen_voice, language)
-            .ok_or_else(|| Error(format!("{} has no voice for {language:?}", engine.name)))?
-            .id
-            .clone();
-        if opened.ready.as_deref() != Some(voice.as_str()) {
-            // Loading ahead only saves time; if it fails, reading still tries and says why.
-            let _ = opened.speak.prepare(&voice);
-            opened.ready = Some(voice.clone());
-        }
-        act(opened.speak.as_mut(), &voice)
+        result.map_err(|error| Failed {
+            reached: true,
+            error,
+        })
     }
+}
+
+/// Why an engine did not read: it could not be reached (opened, its voices listed), or it was and then failed.
+struct Failed {
+    reached: bool,
+    error: Error,
+}
+
+/// Does `act` with the voice of an opened engine.
+fn read_with<T>(
+    opened: &mut Opened,
+    engine: &'static EngineInfo,
+    chosen_voice: Option<&str>,
+    language: &str,
+    act: Act<T>,
+    now: Instant,
+) -> Result<T, Error> {
+    // A voice the owner just added, or none for this language yet: the engine is asked again, now and then.
+    let missing = voice_for(&opened.voices, chosen_voice, language).is_none()
+        || chosen_voice.is_some_and(|id| !opened.voices.iter().any(|v| v.id == id));
+    if missing && now.duration_since(opened.read_at) >= VOICES_FOR {
+        opened.voices = opened.speak.voices()?;
+        opened.read_at = now;
+    }
+    let voice = voice_for(&opened.voices, chosen_voice, language)
+        .ok_or_else(|| Error(format!("{} has no voice for {language:?}", engine.name)))?
+        .id
+        .clone();
+    if opened.ready.as_deref() != Some(voice.as_str()) {
+        // Loading ahead only saves time; if it fails, reading still tries and says why.
+        let _ = opened.speak.prepare(&voice);
+        opened.ready = Some(voice.clone());
+    }
+    act(opened.speak.as_mut(), &voice)
 }
 
 /// The text as one line, without control characters, cut to a bounded length.
@@ -245,6 +264,10 @@ mod tests {
         }
 
         fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, Error> {
+            // A sentence the engine refuses.
+            if self.id != "say" && text == "×" {
+                return Err(Error::new("cannot read it"));
+            }
             self.calls
                 .lock()
                 .unwrap()
@@ -366,6 +389,27 @@ mod tests {
                 "aivisspeech voices",
                 "say reads 三 as Kyoko"
             ]
+        );
+    }
+
+    #[test]
+    fn a_sentence_an_engine_cannot_read_does_not_leave_it_for_a_while() {
+        let calls = Calls::default();
+        let open = opener(&calls, true);
+        let mut engines = Engines::default();
+        let start = Instant::now();
+        read(&mut engines, &open, "aivisspeech", "×", start).unwrap();
+        read(&mut engines, &open, "aivisspeech", "二", start).unwrap();
+        let read_by: Vec<String> = calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|call| call.contains(" reads "))
+            .cloned()
+            .collect();
+        assert_eq!(
+            read_by,
+            ["say reads × as Kyoko", "aivisspeech reads 二 as 888753760"]
         );
     }
 
