@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { PermissionMode } from '../../src/permission-mode.ts';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, DENY, permissionOptions, spokenQuestion } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, type ClaudeSetup, HOOK_SCRIPT, skillsFolder } from '../../wrapper/claude-code/harness.ts';
@@ -165,7 +166,8 @@ describe('Claude Code in a hidden terminal', () => {
 
     const args = pty.args;
     expect(args).toEqual(expect.arrayContaining(['--setting-sources', 'project', '--strict-mcp-config']));
-    expect(args).toEqual(expect.arrayContaining(['--permission-mode', 'default']));
+    // Auto mode unless the owner picks another, with Claude Code's own opt-in about it answered by the settings file.
+    expect(args).toEqual(expect.arrayContaining(['--permission-mode', 'auto']));
     expect(args[args.indexOf('--session-id') + 1]).toMatch(/^[0-9a-f-]{36}$/);
     expect(args[args.indexOf('--append-system-prompt') + 1]).toBe('あなたは Jarvis。');
 
@@ -195,6 +197,7 @@ describe('Claude Code in a hidden terminal', () => {
     ]);
     expect(settings.hooks.Stop[0].hooks[0].command).toBe(`'/usr/bin/node' '${HOOK_SCRIPT}'`);
     expect(settings.permissions.allow).toEqual(['mcp__jarvis']);
+    expect(settings.skipAutoPermissionPrompt).toBe(true);
     // Agent Teams stays off even when the owner's own settings turn it on: Code Mode does not work with it.
     expect(settings.env).toEqual({ CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' });
     expect(settings.statusLine).toEqual({
@@ -529,6 +532,19 @@ describe('what the owner adds', () => {
       // Only the tools the owner let run without asking skip the card; the rest of notion still asks.
       const settings = JSON.parse(readFileSync(again.args[again.args.indexOf('--settings') + 1] as string, 'utf8'));
       expect(settings.permissions.allow).toEqual(['mcp__jarvis', 'mcp__notion__search', 'mcp__files']);
+      // Whatever the mode, the rest of an added server's tools ask before each call (auto mode would decide).
+      const ask = async (tool: string) =>
+        (await hook(s, again, { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: {} })).json();
+      expect(await ask('mcp__notion__create_page')).toMatchObject({
+        hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask' },
+      });
+      expect(await ask('mcp__plugin_mine_server__tool')).toMatchObject({
+        hookSpecificOutput: { permissionDecision: 'ask' },
+      });
+      expect(await ask('mcp__notion__search')).toEqual({});
+      expect(await ask('mcp__files__read')).toEqual({});
+      expect(await ask('mcp__jarvis__show_ui')).toEqual({});
+      expect(await ask('Bash')).toEqual({});
       expect(mcp.mcpServers.notion.headers.Authorization).toBe(`Bearer ${variable('NOTION_API_KEY')}`);
       // Only the key the server names reaches Claude Code.
       expect(again.options.env.NOTION_API_KEY).toBe('not-a-real-key');
@@ -757,13 +773,23 @@ describe('what Jarvis always loads', () => {
 });
 
 describe('the setup the owner chose', () => {
-  function chosen(change: Partial<{ auth: 'subscription' | 'api-key'; codeMode: 'on' | 'off' }>) {
+  function chosen(
+    change: Partial<{ auth: 'subscription' | 'api-key'; codeMode: 'on' | 'off'; permissionMode: PermissionMode }>,
+  ) {
     const now = {
       auth: 'subscription' as 'subscription' | 'api-key',
       codeMode: 'off' as 'on' | 'off',
+      permissionMode: 'auto' as PermissionMode,
       ...change,
     };
-    return { now, setup: { auth: () => now.auth, codeMode: () => now.codeMode } as ClaudeSetup };
+    return {
+      now,
+      setup: {
+        auth: () => now.auth,
+        codeMode: () => now.codeMode,
+        permissionMode: () => now.permissionMode,
+      } as ClaudeSetup,
+    };
   }
 
   async function turn(s: ReturnType<typeof start>, index: number, key: string) {
@@ -805,6 +831,19 @@ describe('the setup the owner chose', () => {
     expect(first.killed).toBe(true);
     expect(settingsOf(second).apiKeyHelper).toBe(API_KEY_HELPER);
     expect(second.args).toContain('--resume');
+  });
+
+  it('starts in the permission mode the owner picked, again on the same session when they change it', async () => {
+    const { now, setup: picked } = chosen({ permissionMode: 'default' });
+    const s = start({ setup: picked });
+    const first = await turn(s, 0, 'k1');
+    expect(first.args).toEqual(expect.arrayContaining(['--permission-mode', 'default']));
+    expect(settingsOf(first).skipAutoPermissionPrompt).toBeUndefined();
+    now.permissionMode = 'auto';
+    const second = await turn(s, 1, 'k2');
+    expect(first.killed).toBe(true);
+    expect(second.args).toEqual(expect.arrayContaining(['--permission-mode', 'auto', '--resume']));
+    expect(settingsOf(second).skipAutoPermissionPrompt).toBe(true);
   });
 
   it('sends the first message to the new choice when the owner changes it while Claude Code is starting', async () => {

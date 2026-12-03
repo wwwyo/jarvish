@@ -24,6 +24,7 @@ jarvish/
 ├── .agents/skills/      Skills for agents working here; the built-in ones are also Jarvis's own (wrapper/built-in-skills.ts)
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
+├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
 ├── speaking/            Rust library: text to speech from say, AivisSpeech or VOICEVOX on the Mac (no dependency on the rest)
