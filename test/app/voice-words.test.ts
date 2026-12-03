@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   corrected,
+  firstPieces,
   katakana,
   MAX_HINT_CHARS,
   normalize,
@@ -118,6 +119,22 @@ describe('reading an answer aloud', () => {
   it('keeps a link whole', () => {
     const sentences = new Sentences();
     expect(sentences.push('Read [docs](https://example.com/help?mode=1) now. Then')).toEqual(['Read docs now.']);
+  });
+
+  it('reads the first words on their own, cut at a pause', () => {
+    expect(firstPieces('こんにちは。')).toEqual(['こんにちは。']);
+    expect(firstPieces('はい、明日の予定は午前に会議が二つと、午後に歯医者があります。')).toEqual([
+      'はい、明日の予定は午前に会議が二つと、',
+      '午後に歯医者があります。',
+    ]);
+    expect(firstPieces('Sure, the meeting moved to Thursday, at 3,000 feet and 10:30.')).toEqual([
+      'Sure, the meeting moved to Thursday,',
+      'at 3,000 feet and 10:30.',
+    ]);
+    const noPause = '明日の予定は午前に会議が二つあって午後は空いています。';
+    expect(firstPieces(noPause)).toEqual([noPause]);
+    const shortRest = '明日の予定は午前に会議が二つあって、はい。';
+    expect(firstPieces(shortRest)).toEqual([shortRest]);
   });
 
   it('does not read code blocks or table rules', () => {

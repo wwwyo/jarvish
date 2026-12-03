@@ -8,6 +8,7 @@ import type { Language } from '../src/language.ts';
 import workletUrl from './mic-worklet.ts?worker&url';
 import { Pieces, Resampler } from './voice-audio.ts';
 import { type LevelSource, loudness, pick, smooth } from './voice-level.ts';
+import { firstPieces } from './voice-words.ts';
 
 /** What the settings window sends when the owner picks another model, engine or voice (src-tauri/src/voice.rs). */
 export const VOICE_CHANGED = 'voice-changed';
@@ -61,6 +62,8 @@ export interface VoiceLink {
   hush(): void;
   /** Listens and speaks in another language from now on. */
   setLanguage(language: Language): void;
+  /** Opens the engine and loads the voice picked in the settings window now, so the next sentence does not wait. */
+  warm(): void;
   /** The words Whisper should hear right (voice-words.ts, whisperHint). */
   setHint(hint: string): void;
   /** Stops listening and lets go of the microphone. */
@@ -176,6 +179,8 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
     if (context.state === 'suspended') await resumed(context);
     if (ended) throw new Error('the voice was stopped while it started');
 
+    const warm = () => void invoke('voice_speak_ready', { language }).catch(() => undefined);
+    warm();
     let shown = 0;
     return {
       echoCancelled: microphone.getAudioTracks().every((track) => track.getSettings().echoCancellation === true),
@@ -189,7 +194,9 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
       setLanguage: (next) => {
         language = next;
         void invoke('voice_language', { language: next }).catch(() => undefined);
+        warm();
       },
+      warm,
       setHint: (hint) => {
         void invoke('voice_vocabulary', { vocabulary: hint }).catch(() => undefined);
       },
@@ -235,8 +242,13 @@ class Speaker {
   }
 
   speak(text: string): void {
-    this.#waiting.push(text);
-    if (!this.#running) void this.#run();
+    if (this.#running) {
+      this.#waiting.push(text);
+      return;
+    }
+    // Nothing is playing: the first words are read on their own, so Jarvis starts speaking sooner.
+    this.#waiting.push(...firstPieces(text));
+    void this.#run();
   }
 
   hush(): void {
