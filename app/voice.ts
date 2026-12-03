@@ -33,8 +33,11 @@ export interface Readiness {
 export type Heard =
   | { type: 'ready' | 'started' | 'stopped' | 'interrupt' | 'backchannel' }
   | { type: 'turn'; text: string }
-  /** The words so far in the turn being spoken (SpeechAnalyzer only); empty: stop showing them. */
-  | { type: 'partial'; text: string }
+  /**
+   * The words of the turn under way so far while the owner talks, phrase by phrase or as an engine such as
+   * SpeechAnalyzer hears them. Empty: stop showing them.
+   */
+  | { type: 'words'; text: string }
   | { type: 'missed' | 'failed'; message: string };
 
 /** How far the kit and the model have come, and starts downloading what is missing (`retry`: after a failure). */

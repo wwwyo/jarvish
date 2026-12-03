@@ -38,39 +38,11 @@ export function StatusMeta({
   );
 }
 
-/** How many characters of the owner's words the line shows while they talk: the latest ones. */
-const HEARING_CHARS = 48;
-
-/** The end of the words heard so far, cut at the front so the latest stay in view. */
-export function latestWords(text: string, max = HEARING_CHARS): string {
-  const chars = Array.from(text.trim());
-  return chars.length <= max ? chars.join('') : `…${chars.slice(-max).join('').trimStart()}`;
-}
-
-/**
- * What Jarvis is doing now, in a few words; `idle` is what it says while nothing is under way, and nothing when it
- * is empty. `hearing`: the owner's words so far while they talk, shown before anything else.
- */
-export function ActivityLine({
-  activity,
-  idle,
-  hearing,
-}: {
-  activity: Activity;
-  idle?: string;
-  hearing?: string | null;
-}) {
+/** What Jarvis is doing now, in a few words; `idle` is what it says while nothing is under way, and nothing when it is empty. */
+export function ActivityLine({ activity, idle }: { activity: Activity; idle?: string }) {
   const t = useMessages();
   const seconds = useElapsed(activity.busy ? activity.startedAt : null);
   const running = activity.tools.at(-1);
-  if (activity.connected && hearing) {
-    return (
-      <p className="activity" data-hearing="" aria-live="off">
-        <span className="activity-dot" aria-hidden />
-        <span className="activity-text">{latestWords(hearing)}</span>
-      </p>
-    );
-  }
   const [text, working] = !activity.connected
     ? [t.connecting, true]
     : activity.waiting

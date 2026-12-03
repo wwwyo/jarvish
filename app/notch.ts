@@ -9,6 +9,8 @@ export interface NotchInputs {
   asking: boolean;
   /** A turn is under way: the owner's words were taken and Jarvis is thinking, working or answering. */
   busy: boolean;
+  /** The owner is talking and their words so far show, before the turn ends. */
+  hearing: boolean;
   /** Until when the last exchange is kept open after its turn, in ms since the epoch; null when nothing is. */
   heldUntil: number | null;
   /** The owner closed it by a click since the last thing that opened it. */
@@ -21,13 +23,14 @@ export interface NotchInputs {
 }
 
 /**
- * Open while Jarvis has something for the owner (a question, a turn, the answer just given) unless the owner
+ * Open while Jarvis has something for the owner (a question, the words it is hearing, a turn, the answer just
+ * given) unless the owner
  * closed it, and while the owner holds it open. Otherwise only the notch shows.
  */
 export function notchOpen(inputs: NotchInputs): boolean {
   if (inputs.pinned || inputs.engaged) return true;
   if (inputs.dismissed) return false;
-  return inputs.asking || inputs.busy || (inputs.heldUntil !== null && inputs.now < inputs.heldUntil);
+  return inputs.asking || inputs.busy || inputs.hearing || (inputs.heldUntil !== null && inputs.now < inputs.heldUntil);
 }
 
 const HOLD_MIN_MS = 6_000;

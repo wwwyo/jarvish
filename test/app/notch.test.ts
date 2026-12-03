@@ -4,6 +4,7 @@ import { glassPane, type NotchInputs, notchOpen, readingHold, retryDelay } from 
 const quiet: NotchInputs = {
   asking: false,
   busy: false,
+  hearing: false,
   heldUntil: null,
   dismissed: false,
   pinned: false,
@@ -18,8 +19,10 @@ describe('the notch', () => {
     expect(notchOpen({ ...quiet, heldUntil: 9_000 })).toBe(false);
   });
 
-  it('opens for a question, a turn and the answer just given', () => {
+  it('opens for a question, the words being heard, a turn and the answer just given', () => {
     expect(notchOpen({ ...quiet, asking: true })).toBe(true);
+    expect(notchOpen({ ...quiet, hearing: true })).toBe(true);
+    expect(notchOpen({ ...quiet, hearing: true, dismissed: true })).toBe(false);
     expect(notchOpen({ ...quiet, busy: true })).toBe(true);
     expect(notchOpen({ ...quiet, heldUntil: 12_000 })).toBe(true);
   });

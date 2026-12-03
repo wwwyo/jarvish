@@ -1115,11 +1115,6 @@ html[data-window="panel"] body {
   color: var(--notch-text);
 }
 
-/* The owner's words while they talk (SpeechAnalyzer). */
-.notch .activity[data-hearing] {
-  color: var(--notch-text);
-}
-
 .notch .activity .activity-dot {
   display: none;
 }
@@ -2904,4 +2899,9 @@ html[data-window="settings"]
   border-color: transparent;
   background: var(--settings-text);
   color: #141415;
+}
+
+/* The owner's words while they talk, before the turn is sent: the same line, a little fainter. */
+.said-hearing {
+  opacity: 0.75;
 }

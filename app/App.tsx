@@ -267,9 +267,16 @@ export function App() {
     return () => clearTimeout(timer);
   }, [heldUntil]);
   const shownOpen = useRef(false);
+  // The owner's words while they talk, until their turn is sent; not in quiet mode, where talk is not for Jarvis.
+  const hearing = voice.quiet ? null : voice.hearing;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new turn being heard is news, as a new answer is
+  useEffect(() => {
+    if (hearing !== null) setDismissed(false);
+  }, [hearing === null]);
   const open = notchOpen({
     asking: ask !== undefined,
     busy,
+    hearing: hearing !== null,
     heldUntil,
     dismissed,
     pinned,
@@ -403,18 +410,21 @@ export function App() {
                 <span className="notch-glyph" aria-hidden />
               </>
             ) : (
-              <ActivityLine activity={activity} idle={idleLine} hearing={voice.hearing} />
+              <ActivityLine activity={activity} idle={idleLine} />
             )}
           </button>
         </div>
         {open ? (
           <div className="notch-card">
-            {cutout ? <ActivityLine activity={activity} idle={idleLine} hearing={voice.hearing} /> : null}
+            {cutout ? <ActivityLine activity={activity} idle={idleLine} /> : null}
             {ask && client ? (
               <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
             ) : null}
             <section ref={exchangeBox} className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
-              {exchange.length === 0 ? (
+              {hearing !== null ? (
+                // A new turn: its words so far, until it is sent and shows as the owner's words.
+                <p className="said said-owner said-hearing">{hearing}</p>
+              ) : exchange.length === 0 ? (
                 <Listening label={t.exchangeEmpty} />
               ) : (
                 exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)

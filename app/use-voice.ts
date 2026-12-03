@@ -37,10 +37,7 @@ export interface Voice {
   progress: number | null;
   /** Quiet mode: Jarvis answers again when it is called by name. */
   quiet: boolean;
-  /**
-   * The words heard so far while the owner talks, from a model that hears as they talk (SpeechAnalyzer); null
-   * otherwise and once the turn is over.
-   */
+  /** The owner's words so far while they talk, phrase by phrase, until their turn ends; null otherwise. */
   hearing: string | null;
 }
 
@@ -68,6 +65,9 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
   });
   // Whether the listener hears the owner speaking now, from its own start and stop.
   const ownerSpeaking = useRef(false);
+  // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
+  const turns = useRef(0);
+  const wordsAt = useRef(0);
   const latest = useRef(inputs);
   latest.current = inputs;
   const link = useRef<VoiceLink | null>(null);
@@ -186,12 +186,19 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
           onHeard: (heard) => {
             if (heard.type === 'started') ownerSpeaking.current = true;
             else if (heard.type === 'stopped' || heard.type === 'turn') ownerSpeaking.current = false;
-            if (heard.type === 'partial' || heard.type === 'turn' || heard.type === 'backchannel') {
-              const words = heard.type === 'partial' ? heard.text || null : null;
-              setVoice((now) => (now.hearing === words ? now : { ...now, hearing: words }));
-            }
-            if (heard.type === 'turn') void talk.current?.heard(heard.text);
-            else if (heard.type === 'interrupt') talk.current?.cutIn();
+            const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
+            if (heard.type === 'words') {
+              wordsAt.current = turns.current;
+              setVoice((now) => ({ ...now, hearing: heard.text || null }));
+            } else if (heard.type === 'backchannel' || heard.type === 'missed') heardAll();
+            if (heard.type === 'turn') {
+              // The words stay until they are sent, when the conversation shows them as the owner's; the next
+              // turn's words, heard meanwhile, stay.
+              const turn = ++turns.current;
+              void (talk.current?.heard(heard.text) ?? Promise.resolve()).finally(() => {
+                if (wordsAt.current < turn) heardAll();
+              });
+            } else if (heard.type === 'interrupt') talk.current?.cutIn();
             else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
           },
           onEnd: () => {
@@ -247,7 +254,6 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
       clearTimeout(timer);
       link.current?.stop();
       link.current = null;
-      setVoice((now) => ({ ...now, hearing: null }));
       void join();
     };
     const changed = async () => {
