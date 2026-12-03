@@ -1,5 +1,6 @@
-// Jarvis's panel on the owner's Mac: a small window that stays on top and shows the assistant, the last
-// exchange and the questions Jarvis asks, a second window (canvas) for the UI pieces and visuals it draws, and a
+// Jarvis's panel on the owner's Mac: a small window that stays on top at the top centre of the screen, under the
+// menu bar, shaped like a notch that grows into a card when Jarvis has something to show (the last exchange, the
+// questions Jarvis asks), a second window (canvas) for the UI pieces and visuals it draws, and a
 // settings window for what the owner added to Jarvis. It talks to the wrapper (wrapper/main.ts) on 127.0.0.1,
 // and starts the wrapper itself when nothing is listening there yet.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -14,9 +15,11 @@ use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 use std::{env, io, thread};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::http::Response;
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{
+    AppHandle, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewWindow, WindowEvent,
+};
 
 mod voice;
 
@@ -24,6 +27,14 @@ mod voice;
 const CANVAS: &str = "canvas";
 /// The settings window (app/settings.html): what the owner added to Jarvis. Made hidden; closing it hides it.
 pub(crate) const SETTINGS: &str = "settings";
+
+/// The panel (app/index.html): the notch at the top of the screen, and the first-run steps and the sign-in.
+const PANEL: &str = "main";
+/// The room between the menu bar and the notch, in points.
+const NOTCH_GAP: f64 = 6.0;
+/// The smallest and largest size the panel's page may ask for, in points.
+const PANEL_MIN: (f64, f64) = (120.0, 32.0);
+const PANEL_MAX: (f64, f64) = (720.0, 900.0);
 
 const DEFAULT_PORT: u16 = 8790;
 /// How long the owner's login shell may take to say its PATH before the panel goes on without it.
@@ -117,6 +128,83 @@ fn show_canvas(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn show_settings(app: AppHandle) -> Result<(), String> {
     bring_forward(&app, SETTINGS)
+}
+
+/// Where the panel sits: the notch at the top centre of the screen (the conversation), or a sheet in the middle
+/// (the first-run steps and the sign-in).
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+enum Placement {
+    Notch,
+    Sheet,
+}
+
+/// Sizes the panel to what its page shows and keeps it in place: the notch grows down from under the menu bar,
+/// a sheet stays in the middle. The page calls it whenever what it shows changes size; the window itself is
+/// clear, so only the page's own shape is seen.
+#[tauri::command]
+fn place_panel(
+    window: WebviewWindow,
+    placement: Placement,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    if window.label() != PANEL {
+        return Err("only the panel is placed".into());
+    }
+    let monitor = window
+        .current_monitor()
+        .map_err(|error| error.to_string())?
+        .or(window
+            .primary_monitor()
+            .map_err(|error| error.to_string())?)
+        .ok_or("no display")?;
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    let area = Area {
+        x: f64::from(area.position.x),
+        y: f64::from(area.position.y),
+        width: f64::from(area.size.width) / scale,
+        height: f64::from(area.size.height) / scale,
+    };
+    let (size, (x, y)) = placed(placement, area, scale, (width, height));
+    window
+        .set_size(LogicalSize::new(size.0, size.1))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
+        .map_err(|error| error.to_string())
+}
+
+/// A display's usable area: where it starts in physical pixels, and its size in points.
+#[derive(Clone, Copy, Debug)]
+struct Area {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+/// The panel's size in points, kept within bounds and the display, and where its top-left corner goes in
+/// physical pixels.
+fn placed(
+    placement: Placement,
+    area: Area,
+    scale: f64,
+    (width, height): (f64, f64),
+) -> ((f64, f64), (f64, f64)) {
+    let fit = |value: f64, min: f64, max: f64, room: f64| {
+        let value = if value.is_finite() { value } else { min };
+        value.clamp(min, max.min(room).max(min))
+    };
+    let width = fit(width, PANEL_MIN.0, PANEL_MAX.0, area.width);
+    let height = fit(height, PANEL_MIN.1, PANEL_MAX.1, area.height - NOTCH_GAP);
+    let x = area.x + (area.width - width) / 2.0 * scale;
+    let y = match placement {
+        Placement::Notch => area.y + NOTCH_GAP * scale,
+        Placement::Sheet => area.y + ((area.height - height) / 2.0).max(0.0) * scale,
+    };
+    ((width, height), (x, y))
 }
 
 fn bring_forward(app: &AppHandle, label: &str) -> Result<(), String> {
@@ -295,6 +383,7 @@ fn main() {
             open_link,
             show_canvas,
             show_settings,
+            place_panel,
             voice::voice_settings,
             voice::voice_pick,
             voice::voice_voices,
@@ -353,7 +442,10 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
-    use super::{PATH_MARK, link_allowed, marked_path, wrapper_path};
+    use super::{
+        Area, NOTCH_GAP, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, link_allowed, marked_path,
+        placed, wrapper_path,
+    };
 
     #[test]
     fn reads_the_path_between_the_marks() {
@@ -402,6 +494,40 @@ mod tests {
         // Whatever shell runs the tests: it should answer, and with absolute folders.
         let path = super::login_shell_path().expect("the login shell said its PATH");
         assert!(std::env::split_paths(&path).any(|dir| dir.is_absolute()));
+    }
+
+    #[test]
+    fn puts_the_notch_under_the_menu_bar_and_a_sheet_in_the_middle() {
+        // A 1440 by 875 point display at 2x, its usable area starting under a 25 point menu bar.
+        let area = Area {
+            x: 0.0,
+            y: 50.0,
+            width: 1440.0,
+            height: 875.0,
+        };
+        let (size, (x, y)) = placed(Placement::Notch, area, 2.0, (240.0, 36.0));
+        assert_eq!(size, (240.0, 36.0));
+        assert_eq!(x, (1440.0 - 240.0) / 2.0 * 2.0);
+        assert_eq!(y, 50.0 + NOTCH_GAP * 2.0);
+
+        let (size, (_, y)) = placed(Placement::Sheet, area, 2.0, (420.0, 575.0));
+        assert_eq!(size, (420.0, 575.0));
+        assert_eq!(y, 50.0 + 150.0 * 2.0);
+    }
+
+    #[test]
+    fn keeps_the_panel_within_bounds_and_the_display() {
+        let area = Area {
+            x: 1440.0,
+            y: 0.0,
+            width: 800.0,
+            height: 600.0,
+        };
+        let (size, (x, _)) = placed(Placement::Notch, area, 1.0, (5000.0, 5000.0));
+        assert_eq!(size, (PANEL_MAX.0, 600.0 - NOTCH_GAP));
+        assert_eq!(x, 1440.0 + (800.0 - PANEL_MAX.0) / 2.0);
+        let (size, _) = placed(Placement::Notch, area, 1.0, (0.0, f64::NAN));
+        assert_eq!(size, PANEL_MIN);
     }
 
     #[test]

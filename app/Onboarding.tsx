@@ -88,7 +88,7 @@ export function Onboarding({
 
   return (
     <main className="panel onboarding">
-      <header className="onboarding-head">
+      <header className="onboarding-head" data-tauri-drag-region>
         <span>{t.onboardingStep(at + 1, STEPS.length)}</span>
         <button type="button" className="link" onClick={() => void finish(null)}>
           {t.onboardingLater}

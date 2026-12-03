@@ -64,7 +64,7 @@ export function SignIn({
 
   return (
     <main className="panel sign-in">
-      <header className="panel-header">
+      <header className="panel-header" data-tauri-drag-region>
         <span>Jarvis</span>
       </header>
       <section className="sign-in-body">

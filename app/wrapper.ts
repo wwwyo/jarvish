@@ -43,6 +43,14 @@ export function showCanvas(): Promise<void> {
   return invoke('show_canvas');
 }
 
+/**
+ * Sizes the panel's window to what it shows, in points, and keeps it in place: the notch at the top centre of the
+ * screen, or a sheet in the middle for the first-run steps and the sign-in (src-tauri/src/main.rs).
+ */
+export function placePanel(placement: 'notch' | 'sheet', width: number, height: number): Promise<void> {
+  return invoke('place_panel', { placement, width, height });
+}
+
 /** Brings the settings window (what the owner added to Jarvis) to the front (src-tauri/src/main.rs). */
 export function showSettings(): Promise<void> {
   return invoke('show_settings');
