@@ -358,9 +358,11 @@ export async function untar(stream: Readable, into: string): Promise<void> {
   });
   // Both watched from the start, so tar failing to start never goes unhandled, and its own message is kept.
   const [piped, exit] = await Promise.allSettled([pipeline(stream, tar.stdin), exited]);
-  if (exit.status === 'rejected') throw exit.reason;
-  if (exit.value !== 0) throw new Error(`tar failed (${exit.value}): ${stderr.trim()}`);
-  if (piped.status === 'rejected') throw piped.reason;
+  const failures: string[] = [];
+  if (exit.status === 'rejected') failures.push(String(exit.reason));
+  else if (exit.value !== 0) failures.push(`tar failed (${exit.value}): ${stderr.trim()}`);
+  if (piped.status === 'rejected') failures.push(String(piped.reason));
+  if (failures.length > 0) throw new Error(failures.join('; '));
 }
 
 const changeBody = z
