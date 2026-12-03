@@ -1,13 +1,14 @@
 // The subjects' windows, kept by the panel, which is always there: a UI piece or a visual Jarvis shows opens the
 // window of its subject, or brings it to the front (one window per subject, as many as there are subjects;
 // src/ui/blocks.ts); close_window takes one off the screen; a window the owner closes is told to the wrapper,
-// so Jarvis knows what showed in it is gone. Jarvis's calls to a visual whose window is not open are answered
-// here, since no window holds it.
+// so Jarvis knows what showed in it is gone. When the app starts, the windows still open in the conversation's
+// record open again. Jarvis's calls to a visual whose window is not open are answered here, since no window
+// holds it.
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useRef } from 'react';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type ConversationState, EMPTY, shownParts, windowOf } from './conversation.ts';
-import { isLive } from './views.ts';
+import { isLive, toReopen } from './views.ts';
 import { closeView, openView, type StoredEvent, viewOpen, type WrapperClient } from './wrapper.ts';
 
 /** What the app (src-tauri/src/main.rs) says when the owner closes a subject's window. */
@@ -15,6 +16,7 @@ const VIEW_CLOSED = 'view-closed';
 
 export function useViews() {
   const latest = useRef<{ client: WrapperClient | null; state: ConversationState }>({ client: null, state: EMPTY });
+  const reopened = useRef<WrapperClient | null>(null);
 
   useEffect(() => {
     const stop = listen<string>(VIEW_CLOSED, (event) => {
@@ -37,8 +39,18 @@ export function useViews() {
     /** The connection and what the conversation shows now, for the calls above. */
     follow(client: WrapperClient | null, state: ConversationState) {
       latest.current = { client, state };
+      if (client && reopened.current !== client) {
+        reopened.current = client;
+        void reopen(client);
+      }
     },
   };
+}
+
+/** Opens again, one after another, the windows still open in the record, the newest last so it is in front. */
+async function reopen(client: WrapperClient): Promise<void> {
+  const windows = toReopen(await client.windows().catch(() => null));
+  for (const { window, title } of windows) await openView(window, title).catch(() => undefined);
 }
 
 /**
