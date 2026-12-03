@@ -8,7 +8,6 @@ export const en = {
   settingsTitle: 'Jarvis settings',
 
   // The panel
-  openSettings: 'Settings',
   exchangeLabel: 'Latest exchange',
   exchangeEmpty: 'Just talk. Jarvis is listening.',
   unsentNote: 'Could not confirm it was sent.',
@@ -16,7 +15,6 @@ export const en = {
   messageLabel: 'Message to Jarvis',
   answerPlaceholder: 'Answer',
   talkPlaceholder: 'Say something',
-  notchListening: 'Listening',
   notchVoiceJoining: 'Starting the voice…',
   notchVoicePreparing: (progress: number | null) =>
     progress === null ? 'Getting the voice ready…' : `Getting the voice ready… ${Math.round(progress * 100)}%`,

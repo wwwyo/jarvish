@@ -1,5 +1,5 @@
-// The settings window: a fixed page that the panel's gear button, or Jarvis in the talk (settings_open), brings
-// to the front. It is made hidden when the app starts and only hidden when closed; each section reads what it
+// The settings window: a fixed page that Jarvis brings to the front when asked in the talk (settings_open), or
+// the first-run steps do. It is made hidden when the app starts and only hidden when closed; each section reads what it
 // shows afresh whenever the window is shown. Each setting lives in its own section, so more (the model, what
 // Jarvis may do on the Mac, the words speech recognition should hear) are added as entries of SECTIONS without
 // touching the rest.
@@ -112,7 +112,7 @@ export function Settings() {
         <h1>{t.settingsTitle}</h1>
       </header>
       {SECTIONS.length > 1 ? (
-        <nav className="settings-nav glass" aria-label={t.settingsSections}>
+        <nav className="settings-nav" aria-label={t.settingsSections}>
           {SECTIONS.map((each) => (
             <button
               key={each.id}

@@ -3,12 +3,12 @@
 // with no button to press. It starts again by itself after a failure, and when the owner picks another
 // transcription model. Only a microphone macOS does not allow, or a computer the voice does not run on, stops it.
 import { listen } from '@tauri-apps/api/event';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../src/language.ts';
 import type { Messages } from './i18n/index.ts';
 import { retryDelay } from './notch.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
-import { ORB_FOLLOWS } from './voice-level.ts';
+import { audible, ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
 import { vocabularyFrom, whisperHint } from './voice-words.ts';
 import type { Connection, StoredEvent, WrapperClient } from './wrapper.ts';
@@ -26,6 +26,11 @@ export type VoiceState = 'preparing' | 'joining' | 'on' | 'away' | 'denied' | 'u
 
 export interface Voice {
   link: VoiceLink | null;
+  /**
+   * How loud the voice heard now is, from 0 to 1, read once a frame for the notch's bars: 0 unless someone speaks
+   * (voice-level.ts, audible). Null while the voice is off.
+   */
+  level: (() => number) | null;
   state: VoiceState;
   note: VoiceNote | null;
   /** While the voice downloads what it needs: how far, from 0 to 1. */
@@ -48,7 +53,15 @@ export interface VoiceInputs {
 }
 
 export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: StoredEvent) => void } {
-  const [voice, setVoice] = useState<Voice>({ link: null, state: 'joining', note: null, progress: null, quiet: false });
+  const [voice, setVoice] = useState<Omit<Voice, 'level'>>({
+    link: null,
+    state: 'joining',
+    note: null,
+    progress: null,
+    quiet: false,
+  });
+  // Whether the listener hears the owner speaking now, from its own start and stop.
+  const ownerSpeaking = useRef(false);
   const latest = useRef(inputs);
   latest.current = inputs;
   const link = useRef<VoiceLink | null>(null);
@@ -165,6 +178,8 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
           modelName: readiness.modelName,
           follows: ORB_FOLLOWS,
           onHeard: (heard) => {
+            if (heard.type === 'started') ownerSpeaking.current = true;
+            else if (heard.type === 'stopped' || heard.type === 'turn') ownerSpeaking.current = false;
             if (heard.type === 'turn') void talk.current?.heard(heard.text);
             else if (heard.type === 'interrupt') talk.current?.cutIn();
             else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
@@ -248,5 +263,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     };
   }, [inputs.enabled]);
 
-  return { ...voice, onEvent };
+  const linked = voice.link;
+  const level = useMemo(() => (linked ? () => audible(linked.level(), ownerSpeaking.current) : null), [linked]);
+  return { ...voice, level, onEvent };
 }

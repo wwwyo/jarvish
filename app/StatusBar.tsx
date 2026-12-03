@@ -38,7 +38,7 @@ export function StatusMeta({
   );
 }
 
-/** What Jarvis is doing now, in a few words; `idle` is what it says while nothing is under way. */
+/** What Jarvis is doing now, in a few words; `idle` is what it says while nothing is under way, and nothing when it is empty. */
 export function ActivityLine({ activity, idle }: { activity: Activity; idle?: string }) {
   const t = useMessages();
   const seconds = useElapsed(activity.busy ? activity.startedAt : null);
@@ -52,6 +52,8 @@ export function ActivityLine({ activity, idle }: { activity: Activity; idle?: st
         : activity.busy
           ? [t.thinking, true]
           : [idle ?? t.idle, false];
+  // Nothing to say (the voice listening as it always does): no line at all.
+  if (!text) return null;
   return (
     <p
       className="activity"
