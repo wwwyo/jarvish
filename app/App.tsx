@@ -10,7 +10,7 @@
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { ArrowUp, PanelsTopLeft, Settings as SettingsIcon, Square } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
 import { type Item, lastExchange, orbState } from './conversation.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
@@ -25,6 +25,7 @@ import { useVoice } from './use-voice.ts';
 import {
   type Models,
   placePanel,
+  type ScreenTop,
   SetupClient,
   type SetupView,
   SignInClient,
@@ -36,8 +37,8 @@ import {
 /** How many times the app asks whether Claude Code is signed in before it goes on without knowing. */
 const SIGN_IN_CHECKS = 5;
 
-/** The first-run steps and the sign-in show as a sheet of this size in the middle of the screen, in points. */
-const SHEET = { width: 420, height: 600 };
+/** Before the screen says otherwise: a menu bar this tall, and no camera notch. */
+const FIRST_TOP: ScreenTop = { bar: 24, notch: 0 };
 
 export function App() {
   const t = useMessages();
@@ -266,10 +267,11 @@ export function App() {
   };
 
   // The window is sized to what shows, so nothing but the notch and its card is there to catch a click.
-  const notch = useRef<HTMLElement>(null);
+  const notch = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState<ScreenTop>(FIRST_TOP);
   useLayoutEffect(() => {
     if (sheet) {
-      void placePanel('sheet', SHEET.width, SHEET.height).catch(() => undefined);
+      void placePanel('screen', 0, 0).catch(() => undefined);
       return;
     }
     const element = notch.current;
@@ -283,7 +285,10 @@ export function App() {
         const size = `${Math.ceil(box.width)}x${Math.ceil(box.height)}`;
         if (size === placed) return;
         placed = size;
-        void placePanel('notch', Math.ceil(box.width), Math.ceil(box.height)).catch(() => undefined);
+        placePanel('notch', Math.ceil(box.width), Math.ceil(box.height)).then(
+          (now) => setTop((was) => (was.bar === now.bar && was.notch === now.notch ? was : now)),
+          () => undefined,
+        );
       });
     };
     const watch = new ResizeObserver(place);
@@ -324,125 +329,149 @@ export function App() {
           ? t.notchVoiceAway
           : t.notchVoiceJoining;
 
-  return (
-    <main
-      ref={notch}
-      className="notch"
-      data-open={open ? '' : undefined}
-      data-state={orb}
-      onMouseEnter={() => setResting(true)}
-      onMouseLeave={() => setResting(false)}
+  const activity = {
+    connected: client !== null,
+    busy,
+    waiting: ask !== undefined,
+    startedAt: state.turnStartedAt,
+    tools: state.tools,
+    lastStep: state.lastStep,
+    steps: state.steps,
+  };
+  // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the state on its
+  // right, and what Jarvis is doing on the card's first line. Without one, the row says it itself.
+  const cutout = top.notch > 0;
+  const gear = (
+    <Button
+      type="button"
+      className="notch-settings"
+      data-variant="secondary"
+      aria-label={t.openSettings}
+      title={t.openSettings}
+      onClick={() => void showSettings().catch(() => undefined)}
     >
-      <div className="notch-bar-row">
-        <button
-          type="button"
-          className="notch-toggle"
-          aria-expanded={open}
-          aria-label={open ? t.notchClose : t.notchOpen}
-          onClick={toggleOpen}
-        >
-          <NotchSignal state={orb} level={voice.link ? voice.link.level : null} />
-          <ActivityLine
-            activity={{
-              connected: client !== null,
-              busy,
-              waiting: ask !== undefined,
-              startedAt: state.turnStartedAt,
-              tools: state.tools,
-              lastStep: state.lastStep,
-              steps: state.steps,
-            }}
-            idle={idleLine}
-          />
-        </button>
-        {open ? (
-          <Button
+      <SettingsIcon size={14} aria-hidden />
+    </Button>
+  );
+
+  return (
+    <div
+      ref={notch}
+      className="notch-frame"
+      style={{ '--bar': `${top.bar}px`, '--cutout': `${top.notch}px` } as CSSProperties}
+    >
+      <main
+        className="notch"
+        data-open={open ? '' : undefined}
+        data-cutout={cutout ? '' : undefined}
+        data-state={orb}
+        onMouseEnter={() => setResting(true)}
+        onMouseLeave={() => setResting(false)}
+      >
+        <div className="notch-bar-row">
+          <button
             type="button"
-            className="notch-settings"
-            data-variant="secondary"
-            aria-label={t.openSettings}
-            title={t.openSettings}
-            onClick={() => void showSettings().catch(() => undefined)}
+            className="notch-toggle"
+            aria-expanded={open}
+            aria-label={open ? t.notchClose : t.notchOpen}
+            onClick={toggleOpen}
           >
-            <SettingsIcon size={14} aria-hidden />
-          </Button>
-        ) : null}
-      </div>
-      {open ? (
-        <div className="notch-card">
-          {ask && client ? (
-            <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
-          ) : null}
-          <section className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
-            {exchange.length === 0 ? (
-              <p className="exchange-empty">{t.exchangeEmpty}</p>
+            <NotchSignal state={orb} level={voice.link ? voice.link.level : null} />
+            {cutout ? (
+              <>
+                <span className="notch-cutout" aria-hidden />
+                <span className="notch-glyph" aria-hidden />
+              </>
             ) : (
-              exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
+              <ActivityLine activity={activity} idle={idleLine} />
             )}
-            <div ref={exchangeEnd} aria-hidden />
-          </section>
-          {unsent && !busy ? (
-            <div className="error">
-              <p>{t.unsentNote}</p>
-              <Button type="button" onClick={() => deliver(unsent)}>
-                {t.sendAgain}
-              </Button>
-            </div>
-          ) : retry && ask ? (
-            <p className="error">{retry}</p>
-          ) : null}
-          {voice.note ? (
-            <p className="voice-note" role="status">
-              {t[voice.note]}
-            </p>
-          ) : null}
-          <form
-            className="composer"
-            onSubmit={submit}
-            onFocus={() => setTyping(true)}
-            onBlur={() => setTyping(false)}
-            onKeyDown={(event) => {
-              // The Enter that ends a Japanese input conversion picks the words; it must not send them.
-              if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229))
-                event.preventDefault();
-            }}
-          >
-            {/* One line: Enter sends. Talking needs no button; this box is for when talking is not the moment. */}
-            <Input
-              aria-label={t.messageLabel}
-              placeholder={ask ? t.answerPlaceholder : t.talkPlaceholder}
-              value={input}
-              onValueChange={setInput}
-              autoComplete="off"
-            />
-            {busy && !ask ? (
-              <Button
-                type="button"
-                className="icon-button"
-                aria-label={t.stop}
-                title={t.stop}
-                onClick={() => client?.abort()}
-              >
-                <Square size={12} fill="currentColor" aria-hidden />
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                className="icon-button"
-                aria-label={t.send}
-                title={t.send}
-                disabled={!input.trim() || !client}
-              >
-                <ArrowUp size={14} aria-hidden />
-              </Button>
-            )}
-          </form>
-          <footer className="notch-foot">
-            <StatusMeta model={state.model} context={state.context} models={models} onPick={pickModel} />
-          </footer>
+          </button>
+          {open && !cutout ? gear : null}
         </div>
-      ) : null}
-    </main>
+        {open ? (
+          <div className="notch-card">
+            {cutout ? (
+              <div className="notch-card-head">
+                <ActivityLine activity={activity} idle={idleLine} />
+                {gear}
+              </div>
+            ) : null}
+            {ask && client ? (
+              <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
+            ) : null}
+            <section className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
+              {exchange.length === 0 ? (
+                <p className="exchange-empty">{t.exchangeEmpty}</p>
+              ) : (
+                exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
+              )}
+              <div ref={exchangeEnd} aria-hidden />
+            </section>
+            {unsent && !busy ? (
+              <div className="error">
+                <p>{t.unsentNote}</p>
+                <Button type="button" onClick={() => deliver(unsent)}>
+                  {t.sendAgain}
+                </Button>
+              </div>
+            ) : retry && ask ? (
+              <p className="error">{retry}</p>
+            ) : null}
+            {voice.note ? (
+              <p className="voice-note" role="status">
+                {t[voice.note]}
+              </p>
+            ) : null}
+            <form
+              className="composer"
+              onSubmit={submit}
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
+              onKeyDown={(event) => {
+                // The Enter that ends a Japanese input conversion picks the words; it must not send them.
+                if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229))
+                  event.preventDefault();
+              }}
+            >
+              {/* One line: Enter sends. Talking needs no button; this box is for when talking is not the moment. */}
+              <Input
+                aria-label={t.messageLabel}
+                placeholder={ask ? t.answerPlaceholder : t.talkPlaceholder}
+                value={input}
+                onValueChange={setInput}
+                autoComplete="off"
+              />
+              {busy && !ask ? (
+                <Button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t.stop}
+                  title={t.stop}
+                  onClick={() => client?.abort()}
+                >
+                  <Square size={12} fill="currentColor" aria-hidden />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  className="icon-button"
+                  aria-label={t.send}
+                  title={t.send}
+                  disabled={!input.trim() || !client}
+                >
+                  <ArrowUp size={14} aria-hidden />
+                </Button>
+              )}
+            </form>
+            <footer className="notch-foot">
+              <StatusMeta model={state.model} context={state.context} models={models} onPick={pickModel} />
+            </footer>
+          </div>
+        ) : null}
+      </main>
+      <span className="notch-ear" data-side="left" aria-hidden />
+      <span className="notch-ear" data-side="right" aria-hidden />
+    </div>
   );
 }
 

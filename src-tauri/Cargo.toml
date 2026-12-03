@@ -17,3 +17,10 @@ serde_json = "=1.0.154"
 # The voice: the transcription models' menu and downloads, and the speaking engines and their voices.
 hearing = { path = "../hearing" }
 speaking = { path = "../speaking" }
+
+# The notch: the panel sits over the menu bar, at the camera's notch, and reads the notch's size from the
+# screen. The same versions Tauri already uses.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSResponder", "NSScreen", "NSWindow"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSGeometry"] }

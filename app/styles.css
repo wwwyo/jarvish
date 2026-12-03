@@ -83,20 +83,6 @@ html[data-window="panel"] body {
   background: transparent;
 }
 
-/* The first-run steps and the sign-in: a sheet in the middle of the screen. */
-.panel {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
-  height: 100dvh;
-  padding: 0 14px;
-  box-sizing: border-box;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: Canvas;
-  overflow: hidden;
-}
-
 /* The last exchange only: the owner's words and Jarvis's answer. */
 .exchange {
   display: flex;
@@ -553,54 +539,6 @@ html[data-window="panel"] body {
   opacity: 0.7;
 }
 
-/* The first-run steps (Onboarding.tsx): a header with where the owner is, the step, and Back / Next at the foot. */
-.panel.onboarding {
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
-  gap: 8px;
-}
-
-.onboarding-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-top: 10px;
-  font-size: 12px;
-  opacity: 0.8;
-}
-
-.onboarding-dots {
-  display: flex;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.onboarding-dots li {
-  flex: 1;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--line);
-}
-
-.onboarding-dots li[data-done],
-.onboarding-dots li[data-here] {
-  background: var(--accent);
-}
-
-.onboarding-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-  padding: 6px 0;
-}
-
-.onboarding-body h1 {
-  margin: 0;
-  font-size: 17px;
-}
-
 /* A step's heading, with its mark in a tinted square. */
 .step-title {
   display: flex;
@@ -608,8 +546,7 @@ html[data-window="panel"] body {
   gap: 10px;
 }
 
-.step-icon,
-.access-icon {
+.step-icon {
   display: grid;
   place-items: center;
   flex: none;
@@ -620,8 +557,6 @@ html[data-window="panel"] body {
   color: var(--accent);
 }
 
-/* The permissions step: one row per permission, its state, and what to press. */
-.access-list,
 .mcp-points {
   display: flex;
   flex-direction: column;
@@ -631,27 +566,6 @@ html[data-window="panel"] body {
   list-style: none;
 }
 
-.access-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 2px 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-
-.access-icon {
-  grid-row: span 2;
-  align-self: start;
-  width: 28px;
-  height: 28px;
-}
-
-.access-about {
-  grid-column: 2 / 4;
-}
-
 .mcp-points li svg {
   flex: none;
   color: var(--accent);
@@ -659,17 +573,6 @@ html[data-window="panel"] body {
 
 .tour-card strong svg {
   color: var(--accent);
-}
-
-.onboarding-body p {
-  margin: 0;
-}
-
-.onboarding-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 12px;
 }
 
 /* A state in a few words: what is connected, what is on. */
@@ -763,9 +666,37 @@ html[data-window="panel"] body {
   color: inherit;
 }
 
-/* The notch (App.tsx): always dark, like the menu bar it hangs from. The window is sized to it. */
+/* The notch (App.tsx): black, hanging from the top of the screen over the menu bar, so it reads as part of the
+   camera's notch. The window is sized to .notch-frame; the ears curve its top corners into the screen's edge. */
+.notch-frame {
+  --ear: 10px;
+  --wing: 44px;
+  --notch-bg: #000;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  padding: 0 var(--ear);
+}
+
+.notch-ear {
+  position: absolute;
+  top: 0;
+  width: var(--ear);
+  height: var(--ear);
+}
+
+.notch-ear[data-side="left"] {
+  left: 0;
+  background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), var(--notch-bg) var(--ear));
+}
+
+.notch-ear[data-side="right"] {
+  right: 0;
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), var(--notch-bg) var(--ear));
+}
+
 .notch {
-  --notch-bg: rgb(12 12 14 / 0.96);
   --notch-text: #f5f5f7;
   --notch-quiet: rgb(245 245 247 / 0.55);
   --notch-line: rgb(255 255 255 / 0.1);
@@ -774,36 +705,37 @@ html[data-window="panel"] body {
   --accent-soft: rgb(47 124 246 / 0.2);
   --line: var(--notch-line);
   color-scheme: dark;
-  position: absolute;
-  top: 0;
-  left: 0;
   display: flex;
   flex-direction: column;
-  width: max-content;
-  max-width: 400px;
   box-sizing: border-box;
-  padding: 0 14px;
-  border-radius: 10px 10px 18px 18px;
+  min-width: calc(var(--cutout) + 2 * var(--wing));
+  padding: 0 12px;
+  border-radius: 0 0 14px 14px;
   background: var(--notch-bg);
   color: var(--notch-text);
   font-size: 13px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  transition: border-radius 160ms ease;
+}
+
+.notch:not([data-cutout]) {
+  max-width: 400px;
 }
 
 .notch[data-open] {
-  width: 400px;
-  padding-bottom: 10px;
-  border-radius: 12px 12px 20px 20px;
+  width: max(400px, calc(var(--cutout) + 2 * var(--wing)));
+  padding-bottom: 12px;
+  border-radius: 0 0 24px 24px;
 }
 
 .notch-bar-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
+  height: var(--bar);
+  min-height: 24px;
 }
 
-/* The whole bar opens or closes the card. */
+/* The whole top row opens or closes the card. */
 .notch-toggle {
   display: flex;
   flex: 1;
@@ -811,7 +743,7 @@ html[data-window="panel"] body {
   gap: 10px;
   min-width: 0;
   height: 100%;
-  padding: 0 4px 0 0;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -823,10 +755,53 @@ html[data-window="panel"] body {
   user-select: none;
 }
 
+.notch[data-cutout] .notch-toggle {
+  justify-content: space-between;
+  gap: 0;
+}
+
 .notch-toggle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 8px;
+}
+
+/* Under a camera notch: nothing is drawn where the camera is. */
+.notch-cutout {
+  flex: none;
+  width: var(--cutout);
+}
+
+/* The state at the right of the camera: a dot in the signal's colour. */
+.notch-glyph {
+  display: grid;
+  place-items: center;
+  width: 20px;
+}
+
+.notch-glyph::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(245 245 247 / 0.35);
+}
+
+.notch[data-state="thinking"] .notch-glyph::before,
+.notch[data-state="working"] .notch-glyph::before {
+  background: #6ea8ff;
+}
+
+.notch[data-state="answering"] .notch-glyph::before {
+  background: #7ee2b8;
+}
+
+.notch[data-state="waiting"] .notch-glyph::before {
+  background: #ffb340;
+}
+
+.notch[data-state="offline"] .notch-glyph::before {
+  background: #8e8e93;
 }
 
 .notch .activity {
@@ -929,16 +904,23 @@ html[data-window="panel"] body {
   }
 }
 
-/* The card under the bar: the question, the last exchange, the box to type in and the model. */
+/* The card under the top row: what Jarvis is doing, the question, the last exchange, the box and the model. */
 .notch-card {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.notch-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding-top: 2px;
 }
 
 .notch .exchange {
-  max-height: 340px;
+  max-height: 360px;
   padding: 0;
   border: 0;
 }
@@ -960,8 +942,8 @@ html[data-window="panel"] body {
 .notch .ask {
   margin-top: 0;
   border: 0;
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.07);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.08);
   -webkit-user-select: text;
   user-select: text;
 }
@@ -975,7 +957,7 @@ html[data-window="panel"] body {
 }
 
 .notch .ask-detail {
-  background: rgb(0 0 0 / 0.35);
+  background: rgb(0 0 0 / 0.45);
 }
 
 .notch .notice {
@@ -992,14 +974,14 @@ html[data-window="panel"] body {
 }
 
 .notch .composer input {
-  height: 30px;
+  height: 32px;
   border-color: transparent;
-  background: rgb(255 255 255 / 0.08);
+  background: rgb(255 255 255 / 0.1);
 }
 
 .notch .composer .icon-button {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
 }
 
 .notch .voice-note {
@@ -1017,4 +999,853 @@ html[data-window="panel"] body {
 .notch-foot .status-meta {
   opacity: 1;
   color: var(--notch-quiet);
+}
+
+/* The first-run steps and the sign-in (Onboarding.tsx, SignIn.tsx): over the whole screen, the desktop blurred
+   by macOS behind the window and dimmed here, with a slow glow moving under a card in the middle. */
+.setup-screen {
+  --setup-card: rgb(255 255 255 / 0.84);
+  --setup-text: #1d1d1f;
+  --setup-quiet: rgb(29 29 31 / 0.6);
+  --setup-line: rgb(0 0 0 / 0.08);
+  --setup-field: rgb(0 0 0 / 0.045);
+  --accent: #2f7cf6;
+  --accent-soft: rgb(47 124 246 / 0.14);
+  --line: var(--setup-line);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--setup-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  .setup-screen {
+    --setup-card: rgb(36 36 40 / 0.86);
+    --setup-text: #f5f5f7;
+    --setup-quiet: rgb(245 245 247 / 0.6);
+    --setup-line: rgb(255 255 255 / 0.1);
+    --setup-field: rgb(255 255 255 / 0.07);
+  }
+}
+
+.setup-world {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 115%, rgb(47 124 246 / 0.38), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 18% 20%, rgb(124 92 255 / 0.22), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 85% 30%, rgb(34 211 238 / 0.16), transparent 70%), rgb(6 8 16 / 0.58);
+  background-size:
+    100% 100%,
+    140% 140%,
+    140% 140%,
+    100% 100%;
+  animation: setup-drift 24s ease-in-out infinite alternate;
+}
+
+@keyframes setup-drift {
+  to {
+    background-position:
+      50% 50%,
+      30% 20%,
+      70% 40%,
+      0 0;
+  }
+}
+
+.setup-progress {
+  position: absolute;
+  top: 14px;
+  left: 24px;
+  right: 24px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.18);
+  overflow: hidden;
+}
+
+.setup-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2f7cf6, #7cc4ff);
+  transition: width 400ms ease;
+}
+
+.setup-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  padding: 26px 24px 20px;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 26px;
+  background: var(--setup-card);
+  box-shadow:
+    0 30px 80px rgb(0 0 0 / 0.35),
+    0 2px 6px rgb(0 0 0 / 0.12);
+  -webkit-backdrop-filter: blur(30px) saturate(1.4);
+  backdrop-filter: blur(30px) saturate(1.4);
+  animation: setup-rise 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.setup-card[data-step="access"] {
+  width: min(1040px, calc(100vw - 48px));
+  padding: 34px 36px 24px;
+}
+
+@keyframes setup-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+
+.setup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  animation: setup-fade 350ms ease;
+}
+
+@keyframes setup-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.setup-body p {
+  margin: 0;
+}
+
+.setup-body h1,
+.setup-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.setup-lead,
+.setup-body .settings-sub {
+  color: var(--setup-quiet);
+  opacity: 1;
+}
+
+.setup-card :is(select, input:not([type="radio"])) {
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--setup-field);
+}
+
+.setup-card .settings-card {
+  border-color: var(--setup-line);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+  .setup-card .settings-card {
+    background: rgb(255 255 255 / 0.04);
+  }
+}
+
+/* The language: a list to tick, like macOS's own. */
+.setup-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.setup-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.setup-choice:hover {
+  background: var(--setup-field);
+}
+
+.setup-choices .setup-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.setup-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid rgb(128 128 128 / 0.5);
+  border-radius: 6px;
+  color: #fff;
+}
+
+.setup-choice:has(input:checked) .setup-check {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.setup-choice:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.setup-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.setup-foot-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  font-size: 13px;
+  color: var(--setup-quiet);
+}
+
+.setup-foot-row:empty {
+  display: none;
+}
+
+.setup-foot-row .link {
+  text-decoration: none;
+}
+
+.setup-continue {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.setup-card[data-step="access"] .setup-foot {
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.setup-card[data-step="access"] .setup-continue {
+  width: 240px;
+}
+
+.setup-card[data-step="access"] .setup-foot-row {
+  justify-content: flex-end;
+}
+
+.setup-later {
+  position: absolute;
+  right: 76px;
+  bottom: 27px;
+  color: rgb(255 255 255 / 0.7);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.setup-sound {
+  position: absolute;
+  right: 24px;
+  bottom: 16px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+  color: rgb(255 255 255 / 0.85);
+}
+
+/* The basics: cards on the left, one open at a time; what the open one takes, moving, on the right. */
+.access-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 36px;
+  align-items: center;
+}
+
+.access-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.access-step .setup-title {
+  font-size: 28px;
+}
+
+.access-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.access-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--setup-line);
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  transition:
+    box-shadow 200ms ease,
+    background 200ms ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  .access-card {
+    background: rgb(255 255 255 / 0.05);
+  }
+}
+
+.access-card[data-state="open"] {
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+}
+
+.access-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.access-card[data-state="later"] .access-card-head {
+  color: var(--setup-quiet);
+  font-weight: 500;
+}
+
+.access-done {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+}
+
+.access-about {
+  margin: 0;
+  color: var(--setup-quiet);
+  font-size: 13px;
+}
+
+.access-allow {
+  min-width: 120px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+/* The moving pictures: drawn, never pressed. */
+.access-guide {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 420px;
+  font-size: 11px;
+  color: #1d1d1f;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.guide {
+  position: relative;
+  width: 100%;
+  animation: setup-fade 400ms ease;
+}
+
+.guide-app {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: radial-gradient(circle at 50% 60%, #fff 0 18%, transparent 20%), linear-gradient(135deg, #111, #3a3a3c);
+}
+
+.guide-pointer {
+  position: absolute;
+  width: 16px;
+  height: 22px;
+  background: #111;
+  clip-path: polygon(0 0, 0 78%, 26% 60%, 44% 100%, 58% 94%, 40% 56%, 74% 56%);
+  filter: drop-shadow(0 1px 0 #fff) drop-shadow(0 0 1px #fff);
+}
+
+/* The macOS question, its Allow pressed. */
+.guide-prompt .guide-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 260px;
+  margin: 0 auto;
+  padding: 20px 18px 16px;
+  border-radius: 16px;
+  background: rgb(246 246 248 / 0.96);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);
+  text-align: center;
+}
+
+.guide-prompt .guide-app {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+}
+
+.guide-prompt strong {
+  font-size: 12px;
+}
+
+.guide-dialog-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.guide-dialog-buttons span {
+  padding: 6px 0;
+  border-radius: 7px;
+  background: rgb(0 0 0 / 0.07);
+}
+
+.guide-dialog-buttons .guide-dialog-allow {
+  background: #2f7cf6;
+  color: #fff;
+  animation: guide-press 4s ease-in-out infinite;
+}
+
+.guide-prompt .guide-pointer {
+  animation: guide-to-allow 4s ease-in-out infinite;
+}
+
+@keyframes guide-to-allow {
+  0% {
+    left: 110%;
+    top: 120%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  45%,
+  70% {
+    left: 72%;
+    top: 84%;
+  }
+  90%,
+  100% {
+    left: 72%;
+    top: 84%;
+    opacity: 0;
+  }
+}
+
+@keyframes guide-press {
+  0%,
+  48% {
+    filter: none;
+  }
+  52% {
+    filter: brightness(0.8);
+  }
+  60%,
+  100% {
+    filter: none;
+  }
+}
+
+/* System Settings' Accessibility list, Jarvis's switch turning on. */
+.guide-window {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  height: 330px;
+  border: 1px solid rgb(0 0 0 / 0.08);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.18);
+  overflow: hidden;
+}
+
+.guide-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 10px;
+  background: #f3f3f5;
+}
+
+.guide-lights {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.guide-lights i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+
+.guide-lights i:nth-child(2) {
+  background: #febc2e;
+}
+
+.guide-lights i:nth-child(3) {
+  background: #28c840;
+}
+
+.guide-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.06);
+  color: rgb(0 0 0 / 0.4);
+}
+
+.guide-blur-row {
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.08) 0 14px, transparent 14px 20px, rgb(0 0 0 / 0.06) 20px 70%);
+}
+
+.guide-blur-row[data-picked] {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  overflow: hidden;
+  background: #2f7cf6;
+  color: #fff;
+  font-size: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.guide-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.guide-pane-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.guide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: #f5f5f7;
+}
+
+.guide-list-about {
+  padding-bottom: 8px;
+  color: rgb(0 0 0 / 0.55);
+}
+
+.guide-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  border-top: 1px solid rgb(0 0 0 / 0.06);
+}
+
+.guide-app-blur {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.1);
+}
+
+.guide-line {
+  width: 60px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.1);
+}
+
+.guide-switch {
+  position: relative;
+  width: 26px;
+  height: 15px;
+  margin-left: auto;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.15);
+}
+
+.guide-switch::after {
+  content: "";
+  position: absolute;
+  top: 1.5px;
+  left: 1.5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.guide-jarvis {
+  font-weight: 600;
+  animation: guide-row-in 6s ease-in-out infinite;
+}
+
+.guide-jarvis .guide-switch {
+  animation: guide-switch-on 6s ease-in-out infinite;
+}
+
+.guide-jarvis .guide-switch::after {
+  animation: guide-knob-on 6s ease-in-out infinite;
+}
+
+.guide-plus {
+  padding-top: 6px;
+  color: rgb(0 0 0 / 0.5);
+  letter-spacing: 4px;
+}
+
+.guide-mac .guide-pointer {
+  animation: guide-to-switch 6s ease-in-out infinite;
+}
+
+@keyframes guide-row-in {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  25%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes guide-to-switch {
+  0% {
+    left: 40%;
+    top: 95%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  40%,
+  70% {
+    left: 90%;
+    top: 47%;
+    opacity: 1;
+  }
+  85%,
+  100% {
+    left: 90%;
+    top: 47%;
+    opacity: 0;
+  }
+}
+
+@keyframes guide-switch-on {
+  0%,
+  45% {
+    background: rgb(0 0 0 / 0.15);
+  }
+  52%,
+  100% {
+    background: #2f7cf6;
+  }
+}
+
+@keyframes guide-knob-on {
+  0%,
+  45% {
+    transform: none;
+  }
+  52%,
+  100% {
+    transform: translateX(11px);
+  }
+}
+
+.guide-hint {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 86%;
+  margin: -34px auto 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.18);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.guide-hint-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #2f7cf6;
+  color: #fff;
+}
+
+/* The note macOS shows when Jarvis is added to the login items, and the notch opening after. */
+.guide-desktop {
+  position: relative;
+  height: 330px;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 30% 110%, #2f7cf6 0, transparent 60%), linear-gradient(160deg, #1b2a4a, #0b0f1c);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);
+  overflow: hidden;
+}
+
+.guide-banner {
+  position: absolute;
+  top: 26px;
+  right: 12px;
+  display: flex;
+  gap: 10px;
+  width: 62%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(246 246 248 / 0.92);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  animation: guide-banner-in 5s ease-in-out infinite;
+}
+
+.guide-banner span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.guide-gear {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #9a9aa0 0 30%, #6e6e73 32% 100%);
+}
+
+@keyframes guide-banner-in {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+  20%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  95%,
+  100% {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+}
+
+.guide-notch-demo {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.guide-notch-demo span {
+  display: block;
+  width: 70px;
+  height: 14px;
+  border-radius: 0 0 8px 8px;
+  background: #000;
+  animation: guide-notch-open 5s ease-in-out infinite;
+}
+
+@keyframes guide-notch-open {
+  0%,
+  40% {
+    width: 70px;
+    height: 14px;
+  }
+  60%,
+  85% {
+    width: 160px;
+    height: 70px;
+    border-radius: 0 0 16px 16px;
+  }
+  100% {
+    width: 70px;
+    height: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-world,
+  .setup-card,
+  .setup-body,
+  .guide,
+  .guide *,
+  .guide *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: stills every moving picture, whatever its own selector */
+    animation: none !important;
+  }
+}
+
+/* The sign-in, on the same card. */
+.setup-card.sign-in-body {
+  gap: 12px;
 }

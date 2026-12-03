@@ -1,32 +1,29 @@
-// The first start, before the panel: six short steps that set Jarvis up, each kept as the owner clicks.
+// The first start, before the panel: six short steps that set Jarvis up, each kept as the owner clicks. They
+// cover the whole screen, the desktop blurred and dimmed behind them, with each step on a card in the middle and
+// quiet music under them (setup-music.ts), muted from the corner.
 // 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with; 3 the macOS permissions
-// Jarvis uses (the microphone, the folders macOS guards, Accessibility), asked for here together so none comes up
+// Jarvis uses (the microphone, the folders macOS guards, Accessibility) and opening at login, asked for here together so none comes up
 // later in the middle of a task; 4 the voice; 5 what connecting an MCP server adds; 6 what Jarvis can do, whose
 // "try" buttons send an example to Jarvis. Steps 3 and 4 can be skipped, and the whole setup can be left for
 // later; nothing here acts beyond what the owner clicks.
 import { Button } from '@ui-sdk/react/button';
 import {
-  Accessibility,
+  ArrowUp,
   Bot,
   Check,
   ChevronLeft,
-  ChevronRight,
   Cpu,
-  ExternalLink,
   Eye,
-  FolderOpen,
   Hand,
-  Languages,
   type LucideIcon,
   MessageSquare,
-  Mic,
   Plug,
   RefreshCw,
-  Rocket,
+  Search,
   Settings as SettingsIcon,
-  ShieldCheck,
   Sparkles,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { AgentAuth } from './AgentAuth.tsx';
@@ -40,6 +37,7 @@ import {
   useMessages,
 } from './i18n/index.ts';
 import { openSettingsAt } from './settings-open.ts';
+import { setupMusic } from './setup-music.ts';
 import { CONVERSATION } from './use-conversation.ts';
 import {
   type Connection,
@@ -49,6 +47,8 @@ import {
   type SetupView,
   SignInClient,
   type SignInState,
+  setStartAtLogin,
+  startAtLogin,
   WrapperClient,
 } from './wrapper.ts';
 
@@ -56,6 +56,8 @@ const STEPS = ['language', 'agent', 'access', 'voice', 'mcp', 'tour'] as const;
 type Step = (typeof STEPS)[number];
 /** The steps the owner can skip without anything changing. */
 const SKIPPABLE: ReadonlySet<Step> = new Set(['access', 'voice']);
+/** The steps that use the microphone, or send the owner to try the voice: the music goes quiet for them. */
+const QUIET: ReadonlySet<Step> = new Set(['access', 'voice']);
 
 export function Onboarding({
   connection,
@@ -86,53 +88,82 @@ export function Onboarding({
 
   const last = at === STEPS.length - 1;
 
+  // The music starts on the first click anywhere, since macOS plays no sound before one.
+  const music = useMemo(() => setupMusic(), []);
+  const [muted, setMuted] = useState(false);
+  useEffect(() => {
+    const begin = () => music.start();
+    window.addEventListener('pointerdown', begin);
+    return () => {
+      window.removeEventListener('pointerdown', begin);
+      music.stop();
+    };
+  }, [music]);
+  useEffect(() => music.duck(QUIET.has(step)), [music, step]);
+  useEffect(() => music.mute(muted), [music, muted]);
+
   return (
-    <main className="panel onboarding">
-      <header className="onboarding-head" data-tauri-drag-region>
-        <span>{t.onboardingStep(at + 1, STEPS.length)}</span>
-        <button type="button" className="link" onClick={() => void finish(null)}>
-          {t.onboardingLater}
-        </button>
-      </header>
-      <ol className="onboarding-dots" aria-hidden>
-        {STEPS.map((each, index) => (
-          <li key={each} data-done={index < at ? '' : undefined} data-here={index === at ? '' : undefined} />
-        ))}
-      </ol>
-      <section className="onboarding-body" aria-live="polite">
-        {step === 'language' ? <LanguageStep connection={connection} t={t} /> : null}
-        {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}
-        {step === 'access' ? <AccessStep connection={connection} t={t} /> : null}
-        {step === 'voice' ? <VoiceStep t={t} /> : null}
-        {step === 'mcp' ? <McpStep t={t} /> : null}
-        {step === 'tour' ? <TourStep t={t} onTry={(text) => void finish(text)} /> : null}
-      </section>
-      {failed ? (
-        <p className="error" role="status">
-          {t.setupNotKept}
-        </p>
-      ) : null}
-      <footer className="onboarding-foot">
-        {at > 0 ? (
-          <Button type="button" data-variant="secondary" className="with-icon" onClick={() => setAt(at - 1)}>
-            <ChevronLeft size={15} aria-hidden />
-            {t.onboardingBack}
-          </Button>
-        ) : (
-          <span />
-        )}
-        <div className="settings-inline">
-          {SKIPPABLE.has(step) ? (
-            <Button type="button" data-variant="secondary" onClick={() => setAt(at + 1)}>
-              {t.onboardingSkip}
-            </Button>
-          ) : null}
-          <Button type="button" className="with-icon" onClick={() => (last ? void finish(null) : setAt(at + 1))}>
-            {last ? t.onboardingStart : t.onboardingNext}
-            {last ? <Rocket size={15} aria-hidden /> : <ChevronRight size={15} aria-hidden />}
-          </Button>
+    <main className="setup-screen">
+      <div className="setup-world" data-tauri-drag-region aria-hidden />
+      <div
+        className="setup-progress"
+        role="progressbar"
+        aria-valuemin={1}
+        aria-valuemax={STEPS.length}
+        aria-valuenow={at + 1}
+        aria-label={t.onboardingStep(at + 1, STEPS.length)}
+      >
+        <span style={{ width: `${((at + 1) / STEPS.length) * 100}%` }} />
+      </div>
+      <section className="setup-card" data-step={step} aria-live="polite">
+        <div className="setup-body" key={step}>
+          {step === 'language' ? <LanguageStep connection={connection} t={t} /> : null}
+          {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}
+          {step === 'access' ? <AccessStep connection={connection} t={t} /> : null}
+          {step === 'voice' ? <VoiceStep t={t} /> : null}
+          {step === 'mcp' ? <McpStep t={t} /> : null}
+          {step === 'tour' ? <TourStep t={t} onTry={(text) => void finish(text)} /> : null}
         </div>
-      </footer>
+        {failed ? (
+          <p className="error" role="status">
+            {t.setupNotKept}
+          </p>
+        ) : null}
+        <footer className="setup-foot">
+          <div className="setup-foot-row">
+            {at > 0 ? (
+              <button type="button" className="link with-icon" onClick={() => setAt(at - 1)}>
+                <ChevronLeft size={14} aria-hidden />
+                {t.onboardingBack}
+              </button>
+            ) : null}
+            {SKIPPABLE.has(step) ? (
+              <button type="button" className="link" onClick={() => setAt(at + 1)}>
+                {t.onboardingSkip}
+              </button>
+            ) : null}
+          </div>
+          <Button type="button" className="setup-continue" onClick={() => (last ? void finish(null) : setAt(at + 1))}>
+            {last ? t.onboardingStart : t.onboardingContinue}
+          </Button>
+        </footer>
+      </section>
+      <button type="button" className="link setup-later" onClick={() => void finish(null)}>
+        {t.onboardingLater}
+      </button>
+      <button
+        type="button"
+        className="setup-sound"
+        aria-pressed={!muted}
+        aria-label={muted ? t.onboardingMusicOn : t.onboardingMusicOff}
+        title={muted ? t.onboardingMusicOn : t.onboardingMusicOff}
+        onClick={() => {
+          music.start();
+          setMuted(!muted);
+        }}
+      >
+        {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
+      </button>
     </main>
   );
 }
@@ -151,28 +182,29 @@ function StepTitle({ icon: Icon, children }: { icon: LucideIcon; children: React
 
 function LanguageStep({ connection, t }: { connection: Connection; t: Messages }) {
   const language = useLanguage();
-  const id = useId();
   const [failed, setFailed] = useState(false);
   return (
     <>
-      <StepTitle icon={Languages}>{t.onboardingLanguageTitle}</StepTitle>
-      <p>{t.onboardingLanguageBody}</p>
-      <div className="settings-field">
-        <label htmlFor={id}>{t.language}</label>
-        <select
-          id={id}
-          value={language}
-          onChange={async (event) => {
-            setFailed(!(await pickLanguage(connection, event.currentTarget.value as Language)));
-          }}
-        >
-          {(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => (
-            <option key={code} value={code} lang={code}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <h1 className="setup-title">{t.onboardingLanguageTitle}</h1>
+      <p className="setup-lead">{t.onboardingLanguageBody}</p>
+      <fieldset className="setup-choices">
+        <legend className="visually-hidden">{t.onboardingLanguageList}</legend>
+        {(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => (
+          <label key={code} className="setup-choice" lang={code}>
+            <input
+              type="radio"
+              name="language"
+              value={code}
+              checked={language === code}
+              onChange={async () => setFailed(!(await pickLanguage(connection, code)))}
+            />
+            <span className="setup-check" aria-hidden>
+              {language === code ? <Check size={13} strokeWidth={3} /> : null}
+            </span>
+            <strong>{name}</strong>
+          </label>
+        ))}
+      </fieldset>
       {failed ? <p className="error">{t.languageNotKept}</p> : null}
     </>
   );
@@ -339,50 +371,40 @@ async function askMic(): Promise<MicState> {
   }
 }
 
+/** One thing to turn on in the access step. */
+type AccessKind = 'mic' | 'folders' | 'mac' | 'login';
+const ACCESS_ORDER: readonly AccessKind[] = ['mic', 'folders', 'mac', 'login'];
+
 /**
  * The macOS permissions Jarvis uses, asked for here, together, so none comes up in the middle of a task later:
- * the microphone (the panel's voice), the folders macOS guards (Claude Code's work in them), and Accessibility
- * (operating apps). macOS lets no app switch Accessibility on for itself, so that one is the owner's switch in
- * System Settings, which this step opens.
+ * the microphone (the voice, always on), the folders macOS guards (Claude Code's work in them), and Accessibility
+ * (operating apps); then opening Jarvis at login. They show as cards, one open at a time, with what it takes shown
+ * moving on the right. macOS lets no app switch Accessibility on for itself, so that one is the owner's switch in
+ * System Settings, which this step opens and watches.
  */
 function AccessStep({ connection, t }: { connection: Connection; t: Messages }) {
   const setup = useMemo(() => new SetupClient(connection), [connection]);
   const [mic, setMic] = useState<MicState | null>(null);
   const [folders, setFolders] = useState<FolderAccess | 'unknown' | null>(null);
   const [mac, setMac] = useState<'granted' | 'missing' | 'unknown' | null>(null);
+  const [login, setLogin] = useState<boolean | null>(null);
+  const [loginFailed, setLoginFailed] = useState(false);
   const [guideFailed, setGuideFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<AccessKind | null>(null);
 
   const lookMac = useCallback(async () => {
-    setMac(null);
     setMac(await setup.accessibility().catch(() => 'unknown' as const));
   }, [setup]);
 
   useEffect(() => {
     void micState().then(setMic);
     void lookMac();
+    startAtLogin().then(setLogin, () => setLogin(false));
     // Coming back from System Settings looks again, so a switch turned on there shows here.
     const back = () => void lookMac();
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, [lookMac]);
-
-  const askFolders = async () => setFolders((await setup.folders().catch(() => null)) ?? 'unknown');
-  const guide = async () => {
-    setGuideFailed(false);
-    setGuideFailed(!(await setup.guideAccessibility().catch(() => false)));
-  };
-
-  const all = async () => {
-    setBusy(true);
-    try {
-      if (mic !== 'granted') setMic(await askMic());
-      await askFolders();
-      if (mac !== 'granted') await guide();
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const folderNames = { desktop: t.folderDesktop, documents: t.folderDocuments, downloads: t.folderDownloads };
   const refused =
@@ -390,120 +412,213 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
       ? (Object.keys(folderNames) as (keyof typeof folderNames)[]).filter((key) => folders[key] === 'denied')
       : [];
 
+  const done: Record<AccessKind, boolean> = {
+    mic: mic === 'granted',
+    folders: folders !== null && folders !== 'unknown' && refused.length === 0,
+    mac: mac === 'granted',
+    login: login === true,
+  };
+  const current = picked ?? ACCESS_ORDER.find((kind) => !done[kind]) ?? null;
+
+  // While the owner is in System Settings, look now and then, so the card turns done without a click.
+  useEffect(() => {
+    if (current !== 'mac' || done.mac) return;
+    const timer = setInterval(() => void lookMac(), 3000);
+    return () => clearInterval(timer);
+  }, [current, done.mac, lookMac]);
+
+  const act = async (kind: AccessKind) => {
+    setPicked(null);
+    if (kind === 'mic') setMic(await askMic());
+    if (kind === 'folders') setFolders((await setup.folders().catch(() => null)) ?? 'unknown');
+    if (kind === 'mac') {
+      setGuideFailed(false);
+      setGuideFailed(!(await setup.guideAccessibility().catch(() => false)));
+    }
+    if (kind === 'login') {
+      setLoginFailed(false);
+      const now = await setStartAtLogin(!login).catch(() => null);
+      if (now === null) setLoginFailed(true);
+      else setLogin(now);
+    }
+  };
+
+  const cards: Record<AccessKind, { ask: string; done: string; about: string; button: string }> = {
+    mic: {
+      ask: t.accessMicAsk,
+      done: t.accessMicDone,
+      about: mic === 'denied' ? t.micNotAllowed : t.accessMicAbout,
+      button: t.accessAllow,
+    },
+    folders: {
+      ask: t.accessFoldersAsk,
+      done: t.accessFoldersDone,
+      about:
+        folders === 'unknown'
+          ? t.accessFoldersUnknown
+          : refused.length > 0
+            ? t.accessFoldersRefused(refused.map((key) => folderNames[key]))
+            : t.accessFoldersAbout,
+      button: t.accessAllow,
+    },
+    mac: {
+      ask: t.accessMacAsk,
+      done: t.accessMacDone,
+      about: guideFailed ? t.macGuideFailed : t.accessMacAbout,
+      button: t.accessOpen,
+    },
+    login: {
+      ask: t.accessLoginAsk,
+      done: t.accessLoginDone,
+      about: loginFailed ? t.accessLoginFailed : t.accessLoginAbout,
+      button: login ? t.accessLoginOff : t.accessLoginOn,
+    },
+  };
+
   return (
-    <>
-      <StepTitle icon={ShieldCheck}>{t.onboardingAccessTitle}</StepTitle>
-      <p>{t.onboardingAccessBody}</p>
-      <Button type="button" className="with-icon" disabled={busy} onClick={() => void all()}>
-        <ShieldCheck size={15} aria-hidden />
-        {t.accessAll}
-      </Button>
-      <ul className="access-list">
-        <AccessRow
-          icon={Mic}
-          title={t.accessMicTitle}
-          about={mic === 'denied' ? t.micNotAllowed : t.accessMicAbout}
-          state={mic === null ? null : mic === 'granted' ? 'on' : mic === 'denied' ? 'refused' : 'off'}
-          t={t}
-          action={
-            mic !== 'granted' && mic !== 'denied' ? (
-              <Button type="button" data-variant="secondary" onClick={async () => setMic(await askMic())}>
-                {t.accessAllow}
-              </Button>
-            ) : null
-          }
-        />
-        <AccessRow
-          icon={FolderOpen}
-          title={t.accessFoldersTitle}
-          about={
-            folders === 'unknown'
-              ? t.accessFoldersUnknown
-              : refused.length > 0
-                ? t.accessFoldersRefused(refused.map((key) => folderNames[key]))
-                : t.accessFoldersAbout
-          }
-          state={folders === null ? 'off' : folders === 'unknown' ? 'unknown' : refused.length > 0 ? 'refused' : 'on'}
-          t={t}
-          action={
-            folders === null || folders === 'unknown' ? (
-              <Button type="button" data-variant="secondary" onClick={() => void askFolders()}>
-                {t.accessAllow}
-              </Button>
-            ) : null
-          }
-        />
-        <AccessRow
-          icon={Accessibility}
-          title={t.accessMacTitle}
-          about={guideFailed ? t.macGuideFailed : t.accessMacAbout}
-          state={mac === null ? null : mac === 'granted' ? 'on' : mac === 'missing' ? 'off' : 'unknown'}
-          t={t}
-          action={
-            <span className="settings-inline">
-              <Button type="button" data-variant="secondary" className="with-icon" onClick={() => void guide()}>
-                <ExternalLink size={13} aria-hidden />
-                {t.accessOpen}
-              </Button>
-              <Button
-                type="button"
-                data-variant="secondary"
-                className="icon-button"
-                aria-label={t.agentRecheck}
-                title={t.agentRecheck}
-                onClick={() => void lookMac()}
-              >
-                <RefreshCw size={14} aria-hidden />
-              </Button>
-            </span>
-          }
-        />
-      </ul>
-    </>
+    <div className="access-step">
+      <div className="access-side">
+        <h1 className="setup-title">{t.onboardingAccessTitle}</h1>
+        <ul className="access-cards">
+          {ACCESS_ORDER.map((kind) => {
+            const card = cards[kind];
+            const open = kind === current;
+            const state = done[kind] ? 'done' : open ? 'open' : 'later';
+            return (
+              <li key={kind} className="access-card" data-state={state}>
+                <button type="button" className="access-card-head" aria-expanded={open} onClick={() => setPicked(kind)}>
+                  <span>{done[kind] ? card.done : card.ask}</span>
+                  {done[kind] ? (
+                    <span className="access-done" aria-hidden>
+                      <Check size={15} strokeWidth={3} />
+                    </span>
+                  ) : null}
+                </button>
+                {done[kind] || open ? <p className="access-about">{card.about}</p> : null}
+                {open && (!done[kind] || kind === 'login') ? (
+                  <div className="settings-inline">
+                    <Button
+                      type="button"
+                      className="access-allow"
+                      data-variant={done[kind] ? 'secondary' : undefined}
+                      onClick={() => void act(kind)}
+                    >
+                      {card.button}
+                    </Button>
+                    {kind === 'mac' ? (
+                      <Button
+                        type="button"
+                        data-variant="secondary"
+                        className="icon-button"
+                        aria-label={t.agentRecheck}
+                        title={t.agentRecheck}
+                        onClick={() => void lookMac()}
+                      >
+                        <RefreshCw size={14} aria-hidden />
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div className="access-guide" aria-hidden>
+        {current ? <AccessGuide kind={current} t={t} /> : <AccessGuide kind="login" t={t} />}
+      </div>
+    </div>
   );
 }
 
-/** One permission: its mark, its name and state (or the button that asks for it), and what it is for. */
-function AccessRow({
-  icon: Icon,
-  title,
-  about,
-  state,
-  action,
-  t,
-}: {
-  icon: LucideIcon;
-  title: string;
-  about: string;
-  /** null while it is being looked at. */
-  state: 'on' | 'off' | 'refused' | 'unknown' | null;
-  /** What to press while it is not on; the state shows in its place otherwise. */
-  action: ReactNode;
-  t: Messages;
-}) {
-  const pill = (
-    <span className="pill with-icon" data-ok={state === 'on' ? '' : undefined} role="status">
-      {state === 'on' ? <Check size={12} aria-hidden /> : null}
-      {state === null
-        ? t.agentChecking
-        : state === 'on'
-          ? t.accessOn
-          : state === 'refused'
-            ? t.accessRefused
-            : state === 'off'
-              ? t.accessOff
-              : t.macUnknown}
-    </span>
-  );
+/**
+ * What the open card takes, shown moving: the macOS question with the pointer pressing Allow, System Settings'
+ * Accessibility list with Jarvis's switch turning on, or the note macOS shows when a login item is added. Drawn
+ * here in HTML and CSS; nothing in it can be pressed.
+ */
+function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
+  if (kind === 'mac') {
+    return (
+      <div className="guide guide-mac" key={kind}>
+        <div className="guide-window">
+          <div className="guide-sidebar">
+            <span className="guide-lights">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="guide-search">
+              <Search size={11} aria-hidden />
+              {t.guideSearch}
+            </span>
+            {Array.from({ length: 9 }, (_, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of blurred lines
+              <span key={index} className="guide-blur-row" data-picked={index === 6 ? '' : undefined}>
+                {index === 6 ? t.guidePrivacy : null}
+              </span>
+            ))}
+          </div>
+          <div className="guide-pane">
+            <strong className="guide-pane-title">
+              <ChevronLeft size={13} aria-hidden />
+              {t.guideSettings}
+            </strong>
+            <div className="guide-list">
+              <span className="guide-list-about">{t.guideSettingsAbout}</span>
+              <span className="guide-list-row">
+                <i className="guide-app-blur" />
+                <i className="guide-line" />
+                <i className="guide-switch" />
+              </span>
+              <span className="guide-list-row guide-jarvis">
+                <i className="guide-app" />
+                Jarvis
+                <i className="guide-switch" />
+              </span>
+              <span className="guide-plus">+ −</span>
+            </div>
+          </div>
+          <span className="guide-pointer" />
+        </div>
+        <div className="guide-hint">
+          <span className="guide-hint-icon">
+            <ArrowUp size={13} aria-hidden />
+          </span>
+          {t.guideMacHint}
+        </div>
+      </div>
+    );
+  }
+  if (kind === 'login') {
+    return (
+      <div className="guide guide-login" key={kind}>
+        <div className="guide-desktop">
+          <div className="guide-banner">
+            <i className="guide-gear" />
+            <span>
+              <strong>{t.guideLoginTitle}</strong>
+              {t.guideLoginBody}
+            </span>
+          </div>
+          <div className="guide-notch-demo">
+            <span />
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
-    <li className="access-row">
-      <span className="access-icon" aria-hidden>
-        <Icon size={16} />
-      </span>
-      <strong>{title}</strong>
-      <span className="access-side">{state !== 'on' && state !== null && action ? action : pill}</span>
-      <span className="settings-sub access-about">{about}</span>
-    </li>
+    <div className="guide guide-prompt" key={kind}>
+      <div className="guide-dialog">
+        <i className="guide-app" />
+        <strong>{kind === 'mic' ? t.guideMicPrompt : t.guideFolderPrompt}</strong>
+        <span className="guide-dialog-buttons">
+          <span>{t.guidePromptDeny}</span>
+          <span className="guide-dialog-allow">{t.guidePromptAllow}</span>
+        </span>
+        <span className="guide-pointer" />
+      </div>
+    </div>
   );
 }
 

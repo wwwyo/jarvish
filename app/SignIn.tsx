@@ -63,11 +63,9 @@ export function SignIn({
   };
 
   return (
-    <main className="panel sign-in">
-      <header className="panel-header" data-tauri-drag-region>
-        <span>Jarvis</span>
-      </header>
-      <section className="sign-in-body">
+    <main className="setup-screen">
+      <div className="setup-world" data-tauri-drag-region aria-hidden />
+      <section className="setup-card sign-in-body">
         <h1>{t.signInTitle}</h1>
         <p>{t.signInBody}</p>
         {state.state === 'not-installed' ? (
