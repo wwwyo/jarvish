@@ -22,13 +22,24 @@ export function loudness(samples: Uint8Array): number {
   return Math.min(1, Math.sqrt(sum / samples.length) * GAIN);
 }
 
-/** The loudness of one piece of the microphone's samples (from -1 to 1), on the same scale as loudness. */
+/** The owner's voice is drawn from silence at this many decibels below full scale... */
+const QUIET_DB = -55;
+/** ...to full height at this many: a voice heard through echo cancelling and noise suppression sits far below 0. */
+const LOUD_DB = -18;
+
+/**
+ * The loudness of one piece of the microphone's samples (from -1 to 1), from 0 to 1 on a decibel scale. A voice
+ * after the web view's echo cancelling is quiet (often -40 to -25 dB), so a straight scale left the bars at rest
+ * while the owner spoke; decibels spread an ordinary voice over most of the height.
+ */
 export function pieceLoudness(samples: Float32Array): number {
   if (samples.length === 0) return 0;
   let sum = 0;
   for (const sample of samples) sum += sample * sample;
-  const level = Math.sqrt(sum / samples.length) * GAIN;
-  return Number.isFinite(level) ? Math.min(1, level) : 0;
+  const rms = Math.sqrt(sum / samples.length);
+  if (!Number.isFinite(rms) || rms <= 0) return 0;
+  const decibels = 20 * Math.log10(rms);
+  return Math.min(1, Math.max(0, (decibels - QUIET_DB) / (LOUD_DB - QUIET_DB)));
 }
 
 /** The level the assistant shows for the voices it follows. */
@@ -43,17 +54,31 @@ export function smooth(previous: number, next: number): number {
   return next > previous ? next : previous * 0.85 + next * 0.15;
 }
 
-/** Below this the microphone hears only the room (a fan, typing), not a voice: the bars stay still. */
-const ROOM = 0.16;
-/** While the listener hears the owner speaking, a softer voice is enough to move the bars. */
-const SPEAKING = 0.04;
+/** Below this Jarvis's voice is a pause between its words: the bars stay still. */
+const JARVIS_FLOOR = 0.16;
+/** Below this (about -31 dB) the microphone hears only the room (a fan, typing), not a voice. */
+const ROOM = 0.65;
+/** While the listener hears the owner speaking, a soft voice (above about -49 dB) is enough to move the bars. */
+const SPEAKING = 0.15;
 
-/**
- * The level the bars show: 0 unless a voice is heard, so they move only while someone speaks (the owner, by the
- * listener's word, or Jarvis's voice playing, which is far louder than the room), then rising from 0 above it.
- */
-export function audible(level: number, ownerSpeaking: boolean): number {
-  const floor = ownerSpeaking ? SPEAKING : ROOM;
+/** The level above `floor`, from 0 at it to 1 at the top; 0 at or below it. */
+function above(level: number, floor: number): number {
   if (!Number.isFinite(level) || level <= floor) return 0;
   return Math.min(1, (level - floor) / (1 - floor));
+}
+
+/**
+ * The level the bars show for the voices they follow: 0 unless a voice is heard, so they move only while someone
+ * speaks. The owner's voice (pieceLoudness) counts above the room, or above a lower floor once the listener says
+ * the owner is speaking; Jarvis's (loudness) counts above the pauses between its words.
+ */
+export function audible(
+  levels: { owner: number; jarvis: number },
+  ownerSpeaking: boolean,
+  follows: LevelSource,
+): number {
+  return pick(
+    { owner: above(levels.owner, ownerSpeaking ? SPEAKING : ROOM), jarvis: above(levels.jarvis, JARVIS_FLOOR) },
+    follows,
+  );
 }
