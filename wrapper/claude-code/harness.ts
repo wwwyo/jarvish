@@ -311,9 +311,13 @@ class ClaudeCodeSession implements HarnessSession {
     const unasked = new Set(options.plugins?.unaskedDirs?.() ?? []);
     const finalDir = new Map<string, string>();
     for (const [dir, servers] of pluginServersByDir) for (const name of Object.keys(servers)) finalDir.set(name, dir);
-    const added = new Set(extensions.mcpServers.map((server) => server.name));
+    // The rule covers every tool named `mcp__<name>__…`, so it is left out when another server is named `<name>` or
+    // `<name>__…`.
+    const added = extensions.mcpServers.map((server) => server.name);
+    const names = [...added, ...finalDir.keys()];
     const pluginRules = [...finalDir]
-      .filter(([name, dir]) => unasked.has(dir) && !added.has(name))
+      .filter(([name, dir]) => unasked.has(dir) && !added.includes(name))
+      .filter(([name]) => !names.some((other) => other.startsWith(`${name}__`)))
       .map(([name]) => `mcp__${name}`);
     this.#allowRules = [`mcp__${JARVIS_MCP}`, ...extensions.mcpServers.flatMap(allowRules), ...pluginRules];
     const settingsPath = join(this.#dir, 'settings.json');

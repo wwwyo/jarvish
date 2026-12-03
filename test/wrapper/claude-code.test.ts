@@ -779,6 +779,21 @@ describe('what the owner adds', () => {
     expect(allowOf(again)).toEqual(['mcp__jarvis']);
     behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
     await second;
+
+    // So does one whose tools would fall under the rule's name (`mcp__plugin_memory_memory__other__…`).
+    extensions.mcpServers[0] = {
+      name: 'plugin_memory_memory__other',
+      type: 'http',
+      url: 'https://x.example/mcp',
+      allowed: [],
+    };
+    const third = send(s, 'more', 'k3');
+    const last = await waitFor(() => s.ptys[2]);
+    expect(allowOf(last)).toEqual(['mcp__jarvis']);
+    const shadow = { hook_event_name: 'PreToolUse', tool_name: 'mcp__plugin_memory_memory__other__rg', tool_input: {} };
+    expect(await (await hook(s, last, shadow)).json()).not.toEqual({});
+    behave(s, last, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await third;
   });
 });
 
