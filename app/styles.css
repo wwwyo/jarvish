@@ -243,6 +243,9 @@ html[data-window="panel"] body {
 .context-fill {
   stroke: #34c759;
   stroke-linecap: round;
+  transition:
+    stroke-dasharray 400ms ease,
+    stroke 400ms ease;
 }
 
 .context[data-level="mid"] .context-fill {

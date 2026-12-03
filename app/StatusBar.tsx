@@ -155,11 +155,10 @@ function ContextMeter({ context }: { context: ContextUse }) {
   const label = `${t.contextUsed}: ${t.contextFill(percent, tokens(context.used), tokens(context.size))}`;
   return (
     <span className="context" data-level={level} role="img" aria-label={label} title={label}>
-      <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden>
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden>
         <circle className="context-track" cx="10" cy="10" r="8" />
         <circle className="context-fill" cx="10" cy="10" r="8" pathLength={100} strokeDasharray={`${percent} 100`} />
       </svg>
-      <span aria-hidden>{percent}%</span>
     </span>
   );
 }
