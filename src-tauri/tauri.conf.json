@@ -35,7 +35,7 @@
         "minHeight": 320,
         "visible": false,
         "transparent": true,
-        "titleBarStyle": "Transparent",
+        "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "theme": "Dark",
         "windowEffects": {

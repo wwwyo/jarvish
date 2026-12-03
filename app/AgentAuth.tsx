@@ -4,8 +4,10 @@
 // macOS Keychain: the page sends it once and never sees it again (the field empties, and only "kept" comes back).
 // Bedrock, Vertex AI and Foundry are listed as coming later.
 import { Button } from '@ui-sdk/react/button';
+import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
-import { type FormEvent, useCallback, useEffect, useId, useState } from 'react';
+import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 
 import { type Messages, useMessages } from './i18n/index.ts';
 import { type Connection, openLink, SetupClient, type SetupView, SignInClient, type SignInState } from './wrapper.ts';
@@ -27,7 +29,6 @@ export function AgentAuth({
   onSetup: (setup: SetupView) => void;
 }) {
   const t = useMessages();
-  const name = useId();
   const [signIn, setSignIn] = useState<SignInState | null>(null);
   const [checking, setChecking] = useState(false);
   // The radio the owner is on: the API key can be chosen before one is kept, to show its field.
@@ -86,50 +87,52 @@ export function AgentAuth({
         <SignInFlow t={t} connection={connection} state={signIn} onState={setSignIn} />
       ) : null}
 
-      <fieldset className="agent-methods">
-        <legend>{t.agentMethod}</legend>
-        <label className="agent-method">
-          <input
-            type="radio"
-            name={name}
-            checked={method === 'subscription'}
-            disabled={changing}
-            onChange={() => void pick('subscription')}
-          />
-          <span>
-            <strong>{t.agentMethodLogin}</strong>
-            <span className="settings-sub">{t.agentMethodLoginAbout}</span>
-          </span>
-        </label>
-        <label className="agent-method">
-          <input
-            type="radio"
-            name={name}
-            checked={method === 'api-key'}
-            disabled={changing || !setup.apiKey.available}
-            onChange={() => void pick('api-key')}
-          />
-          <span>
-            <strong>{t.agentMethodApiKey}</strong>
-            {/* Said before the owner picks it: a key is billed for what it uses, apart from the subscription. */}
-            <span className="settings-sub">
-              {setup.apiKey.available ? t.agentApiKeyBilling : t.agentApiKeyNoKeychain}
-            </span>
-          </span>
-        </label>
-        {method === 'api-key' && setup.apiKey.available ? (
-          <ApiKeyField t={t} client={client} setup={setup} onSetup={onSetup} onBusy={setChanging} />
-        ) : null}
-        {(['Amazon Bedrock', 'Google Vertex AI', 'Microsoft Foundry'] as const).map((provider) => (
-          <label key={provider} className="agent-method" aria-disabled="true">
-            <input type="radio" name={name} disabled />
+      <Field className="agent-methods">
+        <FieldLabel>{t.agentMethod}</FieldLabel>
+        <RadioGroup
+          value={method}
+          disabled={changing}
+          onValueChange={(next) => {
+            if (next === 'subscription' || next === 'api-key') void pick(next);
+          }}
+        >
+          <label className="agent-method">
+            <Radio value="subscription">
+              <RadioIndicator />
+            </Radio>
             <span>
-              <strong>{provider}</strong>
-              <span className="settings-sub">{t.comingSoon}</span>
+              <strong>{t.agentMethodLogin}</strong>
+              <span className="settings-sub">{t.agentMethodLoginAbout}</span>
             </span>
           </label>
-        ))}
-      </fieldset>
+          <label className="agent-method">
+            <Radio value="api-key" disabled={!setup.apiKey.available}>
+              <RadioIndicator />
+            </Radio>
+            <span>
+              <strong>{t.agentMethodApiKey}</strong>
+              {/* Said before the owner picks it: a key is billed for what it uses, apart from the subscription. */}
+              <span className="settings-sub">
+                {setup.apiKey.available ? t.agentApiKeyBilling : t.agentApiKeyNoKeychain}
+              </span>
+            </span>
+          </label>
+          {method === 'api-key' && setup.apiKey.available ? (
+            <ApiKeyField t={t} client={client} setup={setup} onSetup={onSetup} onBusy={setChanging} />
+          ) : null}
+          {(['Amazon Bedrock', 'Google Vertex AI', 'Microsoft Foundry'] as const).map((provider) => (
+            <label key={provider} className="agent-method" aria-disabled="true">
+              <Radio value={provider} disabled>
+                <RadioIndicator />
+              </Radio>
+              <span>
+                <strong>{provider}</strong>
+                <span className="settings-sub">{t.comingSoon}</span>
+              </span>
+            </label>
+          ))}
+        </RadioGroup>
+      </Field>
       {note ? (
         <p className="settings-note settings-note-failed" role="status">
           {note}
