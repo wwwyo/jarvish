@@ -6,6 +6,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+import { isPermissionMode, type PermissionMode } from '../src/permission-mode.ts';
+
 export interface WrapperConfig {
   port: number;
   dataDir: string;
@@ -16,8 +18,8 @@ export interface WrapperConfig {
   pluginDirs: string[];
   workDir: string;
   askTimeoutMs: number;
-  /** Claude Code's permission mode (JARVIS_CLAUDE_PERMISSION_MODE). */
-  claudePermissionMode: 'default' | 'auto' | 'acceptEdits';
+  /** Claude Code's permission mode until the owner picks one in the settings window (JARVIS_CLAUDE_PERMISSION_MODE). */
+  claudePermissionMode: PermissionMode;
   /** Claude Code's Code Mode (JARVIS_CLAUDE_CODE_MODE, on unless `0`). */
   claudeCodeMode: boolean;
   /** Set when TYPESAFE_API_KEY is: Jev reads answers the plain word lists cannot. The value is never printed. */
@@ -58,9 +60,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
       ? join(homedir(), 'Library', 'Application Support', 'Jarvis')
       : join(homedir(), '.local', 'share', 'jarvis'));
   const askSeconds = Number(env.JARVIS_ASK_TIMEOUT_SECONDS ?? 120);
-  const mode = env.JARVIS_CLAUDE_PERMISSION_MODE ?? 'default';
-  if (mode !== 'default' && mode !== 'auto' && mode !== 'acceptEdits') {
-    throw new Error(`JARVIS_CLAUDE_PERMISSION_MODE must be default, auto or acceptEdits: ${mode}`);
+  const mode = env.JARVIS_CLAUDE_PERMISSION_MODE ?? 'auto';
+  if (!isPermissionMode(mode)) {
+    throw new Error(`JARVIS_CLAUDE_PERMISSION_MODE must be auto, default or acceptEdits: ${mode}`);
   }
   const browser = env.JARVIS_BROWSER ?? 'separate';
   if (browser !== 'own' && browser !== 'separate') {

@@ -1,6 +1,7 @@
 // The owner's setup: what the first-run steps (app/Onboarding.tsx) and the settings window's Agent section
 // choose. How Jarvis's Claude Code signs in (the owner's own Claude Code login, the default, or an Anthropic API key
-// kept in the macOS Keychain), and whether the first-run steps were done. Code Mode is always on (unless
+// kept in the macOS Keychain), its permission mode (auto unless the owner picks another), and whether the first-run
+// steps were done. Code Mode is always on (unless
 // JARVIS_CLAUDE_CODE_MODE=0) and the work folder is always trusted, so neither is a choice here. The owner's click
 // in those windows is the yes, so these never ask on the card. The key itself only passes through here on its way
 // into the Keychain: it is never kept, answered, logged or written to a file.
@@ -10,6 +11,7 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import type { ClaudeAuth, ClaudeSetup, CodeModeChoice } from './claude-code/harness.ts';
 import type { Keychain } from './keychain.ts';
 import { pluginRoutes, type Plugins } from './plugins.ts';
@@ -22,12 +24,15 @@ export interface SettingStore {
 
 const AUTH = 'claude-auth';
 const ONBOARDED = 'onboarded';
+const PERMISSION_MODE = 'claude-permission-mode';
 
 /** The setup choices, read where they are kept each time, so a change holds from the next message on. */
 export class Setup implements ClaudeSetup {
   readonly #store: SettingStore;
   /** Code Mode: on unless the wrapper turns it off (JARVIS_CLAUDE_CODE_MODE=0). */
   readonly #codeMode: CodeModeChoice;
+  /** The permission mode until the owner picks one (JARVIS_CLAUDE_PERMISSION_MODE, else auto). */
+  readonly #permissionMode: PermissionMode;
   /** Whether an API key is still kept (the Keychain); the owner can remove it outside Jarvis. */
   readonly #keyKept?: () => Promise<'kept' | 'absent' | 'unknown'>;
   /** Counts auth changes, so a lookup that started before one never undoes it. */
@@ -35,10 +40,15 @@ export class Setup implements ClaudeSetup {
 
   constructor(
     store: SettingStore,
-    options: { codeMode: boolean; keyKept?: () => Promise<'kept' | 'absent' | 'unknown'> },
+    options: {
+      codeMode: boolean;
+      permissionMode?: PermissionMode;
+      keyKept?: () => Promise<'kept' | 'absent' | 'unknown'>;
+    },
   ) {
     this.#store = store;
     this.#codeMode = options.codeMode ? 'on' : 'off';
+    this.#permissionMode = options.permissionMode ?? 'auto';
     this.#keyKept = options.keyKept;
   }
 
@@ -66,6 +76,16 @@ export class Setup implements ClaudeSetup {
   /** On: Claude Code's own first-run question is answered yes by the wrapper. */
   codeMode(): CodeModeChoice {
     return this.#codeMode;
+  }
+
+  /** The owner's pick in the settings window, else the wrapper's default. */
+  permissionMode(): PermissionMode {
+    const kept = this.#store.setting(PERMISSION_MODE);
+    return PERMISSION_MODES.find((mode) => mode === kept) ?? this.#permissionMode;
+  }
+
+  setPermissionMode(mode: PermissionMode): void {
+    this.#store.setSetting(PERMISSION_MODE, mode);
   }
 
   onboarded(): boolean {
@@ -126,6 +146,7 @@ const setupBody = z
   .object({
     onboarded: z.boolean(),
     auth: z.enum(['subscription', 'api-key']),
+    permissionMode: z.enum(PERMISSION_MODES),
   })
   .partial()
   .strict();
@@ -145,6 +166,7 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     onboarded: setup.onboarded(),
     harness: options.harness,
     auth: setup.auth(),
+    permissionMode: setup.permissionMode(),
     apiKey: { available: keychain.available, stored: await keychain.stored() },
   });
 
@@ -157,6 +179,7 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     // The API key is only picked once one is kept, so Claude Code never starts on a helper with nothing to read.
     if (change.auth === 'api-key' && !(await keychain.stored())) return c.json({ error: 'no-api-key' }, 409);
     if (change.auth) setup.setAuth(change.auth);
+    if (change.permissionMode) setup.setPermissionMode(change.permissionMode);
     if (change.onboarded !== undefined) setup.setOnboarded(change.onboarded);
     return c.json(await answer());
   });

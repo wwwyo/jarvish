@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW } from '../answers.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
@@ -105,8 +106,12 @@ export interface ClaudeCodeOptions {
   builtInSkills?: readonly Skill[];
   /** How long a permission question waits; must match the wrapper's own limit. */
   askTimeoutMs: number;
-  /** Claude Code's permission mode: `default` asks before risky steps, `auto` lets its classifier decide. */
-  permissionMode?: 'default' | 'auto' | 'acceptEdits';
+  /**
+   * Claude Code's permission mode when the owner has not picked one in the settings window: `auto` (the default)
+   * lets its classifier run what it judges safe and block the rest, `default` asks before each step no rule
+   * allows, `acceptEdits` asks for all but file edits.
+   */
+  permissionMode?: PermissionMode;
   /**
    * Claude Code's Code Mode (experimental): Claude writes JavaScript that calls its tools, run in the session's
    * REPL tool, instead of calling them one at a time. Each tool call inside still passes the same hooks and
@@ -114,8 +119,8 @@ export interface ClaudeCodeOptions {
    */
   codeMode?: boolean;
   /**
-   * What the owner set up (setup.ts), read at each start: the way Claude Code signs in, and Code Mode. A change
-   * restarts Claude Code at the next message.
+   * What the owner set up (setup.ts), read at each start: the way Claude Code signs in, its permission mode and
+   * Code Mode. A change restarts Claude Code at the next message.
    */
   setup?: ClaudeSetup;
   spawn?: SpawnPty;
@@ -134,11 +139,14 @@ export interface ClaudeSetup {
   auth(): ClaudeAuth;
   /** `on`: Code Mode, its first-run question answered yes by the wrapper; `off`: Code Mode stays off. */
   codeMode(): CodeModeChoice;
+  /** The permission mode the owner picked in the settings window, or the wrapper's default. */
+  permissionMode?(): PermissionMode;
   /** Called before each message: lets the setup notice what changed outside it (a key removed from the Keychain). */
   check?(): Promise<void>;
 }
 
 export type ClaudeAuth = 'subscription' | 'api-key';
+export type { PermissionMode };
 export type CodeModeChoice = 'on' | 'off';
 
 export class ClaudeCodeHarness {
@@ -220,6 +228,8 @@ class ClaudeCodeSession implements HarnessSession {
   /** The setup Claude Code last started with (setup.ts), so a change restarts it. */
   #setupStarted = '';
   #codeModeChoice: CodeModeChoice = 'off';
+  /** The allow rules this start's settings file gave: Jarvis's own tools and those the owner let run. */
+  #allowRules: readonly string[] = [`mcp__${JARVIS_MCP}`];
   #closed = false;
 
   constructor(options: ClaudeCodeOptions, context: HarnessContext, registry: Registry) {
@@ -251,12 +261,18 @@ class ClaudeCodeSession implements HarnessSession {
     this.#registry.register(this.#hookToken, this);
     const auth = options.setup?.auth() ?? 'subscription';
     this.#codeModeChoice = this.#codeModeNow();
+    const permissionMode = this.#permissionModeNow();
     this.#setupStarted = this.#setupNow();
+    this.#allowRules = [`mcp__${JARVIS_MCP}`, ...extensions.mcpServers.flatMap(allowRules)];
     const settingsPath = join(this.#dir, 'settings.json');
     const mcpPath = join(this.#dir, 'mcp.json');
-    writeFileSync(settingsPath, JSON.stringify(claudeSettings(options, extensions.mcpServers, auth), null, 2), {
-      mode: 0o600,
-    });
+    writeFileSync(
+      settingsPath,
+      JSON.stringify(claudeSettings(options, extensions.mcpServers, auth, permissionMode), null, 2),
+      {
+        mode: 0o600,
+      },
+    );
     const pluginDirs = [
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
     ];
@@ -286,7 +302,7 @@ class ClaudeCodeSession implements HarnessSession {
       '--mcp-config',
       mcpPath,
       '--permission-mode',
-      options.permissionMode ?? 'default',
+      permissionMode,
       '--append-system-prompt',
       [options.instructions, options.always?.soul() ?? ''].filter(Boolean).join('\n\n'),
       ...(this.#resuming ? ['--resume', this.#sessionId] : ['--session-id', this.#sessionId]),
@@ -363,7 +379,12 @@ class ClaudeCodeSession implements HarnessSession {
 
   /** The setup that changes how Claude Code starts, as one string to compare. */
   #setupNow(): string {
-    return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#codeModeNow()}`;
+    return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#codeModeNow()} ${this.#permissionModeNow()}`;
+  }
+
+  /** The permission mode for this start: the owner's pick, else the wrapper's default, else auto. */
+  #permissionModeNow(): PermissionMode {
+    return this.#options.setup?.permissionMode?.() ?? this.#options.permissionMode ?? 'auto';
   }
 
   /** What the owner added, and what Jarvis always loads, changed since Claude Code last started. */
@@ -457,6 +478,9 @@ class ClaudeCodeSession implements HarnessSession {
       case 'PreToolUse':
         if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(hook.tool_input);
         this.#toolPhase('start', toolName, hook.tool_input);
+        // A tool of an added server (or a plugin's) asks before each call unless the owner let it run without
+        // asking, whatever the mode: auto mode's classifier would otherwise decide for it.
+        if (asksFirst(toolName, this.#allowRules)) return askFirst();
         return {};
       case 'PostToolUse':
       case 'PostToolUseFailure':
@@ -629,6 +653,7 @@ function claudeSettings(
   options: ClaudeCodeOptions,
   added: readonly McpServerEntry[],
   auth: ClaudeAuth = 'subscription',
+  permissionMode: PermissionMode = 'auto',
 ): unknown {
   const command = `${shellQuote(options.nodeBin ?? process.execPath)} ${shellQuote(HOOK_SCRIPT)}`;
   const askSeconds = Math.ceil(options.askTimeoutMs / 1000);
@@ -654,6 +679,25 @@ function claudeSettings(
     // Only while the owner picked the API key: Claude Code reads it from the macOS Keychain itself. The file holds
     // the command, never the key, and without it Claude Code uses the owner's own login (the subscription).
     ...(auth === 'api-key' ? { apiKeyHelper: API_KEY_HELPER } : {}),
+    // The owner picked auto mode in Jarvis, so Claude Code's own opt-in about it (a question or a notice on a
+    // screen nobody sees) is answered here. Only this settings file (--settings) says so, not the owner's own.
+    ...(permissionMode === 'auto' ? { skipAutoPermissionPrompt: true } : {}),
+  };
+}
+
+/** Whether a tool is an MCP server's other than Jarvis's own that no allow rule lets run without asking. */
+export function asksFirst(toolName: string, allow: readonly string[]): boolean {
+  if (!toolName.startsWith('mcp__')) return false;
+  return !allow.some((rule) => toolName === rule || toolName.startsWith(`${rule}__`));
+}
+
+function askFirst(): unknown {
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'ask',
+      permissionDecisionReason: 'The owner asked to be asked before each call of this tool.',
+    },
   };
 }
 

@@ -107,9 +107,35 @@ describe('the setup routes', () => {
       onboarded: false,
       harness: 'claude-code',
       auth: 'subscription',
+      permissionMode: 'auto',
       apiKey: { available: true, stored: false },
     });
     expect(made().codeMode()).toBe('on');
+  });
+
+  it('keeps the permission mode the owner picks, auto until then', async () => {
+    const { s, setup: made } = start();
+    expect(made().permissionMode()).toBe('auto');
+    const picked = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ permissionMode: 'default' }) });
+    expect(await picked.json()).toMatchObject({ permissionMode: 'default' });
+    expect(made().permissionMode()).toBe('default');
+    const wrong = await request(s, '/setup', {
+      method: 'PUT',
+      body: JSON.stringify({ permissionMode: 'bypassPermissions' }),
+    });
+    expect(wrong.status).toBe(400);
+    expect(made().permissionMode()).toBe('default');
+  });
+
+  it('starts in the wrapper’s permission mode until the owner picks one', () => {
+    const store = new Map<string, string>();
+    const made = new Setup(
+      { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
+      { codeMode: true, permissionMode: 'acceptEdits' },
+    );
+    expect(made.permissionMode()).toBe('acceptEdits');
+    made.setPermissionMode('auto');
+    expect(made.permissionMode()).toBe('auto');
   });
 
   it('keeps Code Mode off only when the wrapper turns it off', () => {

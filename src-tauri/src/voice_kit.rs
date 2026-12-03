@@ -66,7 +66,7 @@ const RUNTIME_WHEEL: Option<Wheel> = Some(Wheel {
 )))]
 const RUNTIME_WHEEL: Option<Wheel> = None;
 
-/// The two models the Python prototype runs, from Pipecat's wheel.
+/// The two models Pipecat ships, from its wheel.
 const MODELS_WHEEL: Wheel = Wheel {
     url: "https://files.pythonhosted.org/packages/67/9d/0d1c0bad8e1726cf76e4ef250954b5dea4a1c9fa7510e3330c1213996312/pipecat_ai-1.17.0-py3-none-any.whl",
     sha256: "28dacb0729ceee4650d3d503ee1eb68bd15e01f861e3deae6f14a13d665a4200",
