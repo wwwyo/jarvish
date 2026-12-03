@@ -112,7 +112,7 @@ export function Settings() {
         <h1>{t.settingsTitle}</h1>
       </header>
       {SECTIONS.length > 1 ? (
-        <nav className="settings-nav" aria-label={t.settingsSections}>
+        <nav className="settings-nav glass" aria-label={t.settingsSections}>
           {SECTIONS.map((each) => (
             <button
               key={each.id}

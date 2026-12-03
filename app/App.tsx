@@ -16,7 +16,7 @@ import { type Item, lastExchange, orbState } from './conversation.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
-import { notchOpen, readingHold } from './notch.ts';
+import { glassPane, notchOpen, readingHold } from './notch.ts';
 import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
 import { ActivityLine, StatusMeta } from './StatusBar.tsx';
@@ -285,11 +285,26 @@ export function App() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const box = element.getBoundingClientRect();
-        const size = `${Math.ceil(box.width)}x${Math.ceil(box.height)}`;
-        if (size === placed) return;
-        placed = size;
-        placePanel('notch', Math.ceil(box.width), Math.ceil(box.height)).then(
-          (now) => setTop((was) => (was.bar === now.bar && was.notch === now.notch ? was : now)),
+        // The open card is glass under its black top row; the closed notch is only the black row.
+        const card = element.querySelector<HTMLElement>('.notch[data-open]');
+        const shape = card?.getBoundingClientRect();
+        const glass =
+          card && shape
+            ? glassPane(
+                { x: shape.left - box.left, y: shape.top - box.top, width: shape.width, height: shape.height },
+                card.querySelector('.notch-bar-row')?.getBoundingClientRect().height ?? 0,
+                // The corners' end size, not one caught midway through their change.
+                Number.parseFloat(getComputedStyle(card).getPropertyValue('--notch-radius')),
+              )
+            : null;
+        const key = `${Math.ceil(box.width)}x${Math.ceil(box.height)} ${JSON.stringify(glass)}`;
+        if (key === placed) return;
+        placed = key;
+        placePanel('notch', Math.ceil(box.width), Math.ceil(box.height), glass).then(
+          (now) =>
+            setTop((was) =>
+              was.bar === now.bar && was.notch === now.notch && Boolean(was.glass) === Boolean(now.glass) ? was : now,
+            ),
           () => undefined,
         );
       });
@@ -361,6 +376,7 @@ export function App() {
     <div
       ref={notch}
       className="notch-frame"
+      data-glass={top.glass ? '' : undefined}
       style={{ '--bar': `${top.bar}px`, '--cutout': `${top.notch}px` } as CSSProperties}
     >
       <main
