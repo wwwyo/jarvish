@@ -76,14 +76,20 @@ export type JarvisEvent =
   | { type: 'turn-start'; turnId: string; text: string }
   /** Part of the answer. A harness that only knows the whole answer at the end sends it as one delta. */
   | { type: 'text-delta'; turnId: string; text: string }
-  | { type: 'ui'; turnId: string | null; blocks: UiBlock[] }
   /**
-   * A free-form visual (HTML) the app draws in a sandboxed frame. A later one with the same `visualId` replaces
-   * it where it stands (update_visual).
+   * UI pieces, shown in the window named `window` (one window per subject, src/ui/blocks.ts). Events stored before
+   * windows had names have none, and each shows in a window of its own.
    */
-  | { type: 'visual'; turnId: string | null; visualId: string; title: string; html: string }
-  /** The visual is taken off the panel (close_visual). */
+  | { type: 'ui'; turnId: string | null; blocks: UiBlock[]; window?: string }
+  /**
+   * A free-form visual (HTML) the app draws in a sandboxed frame, in the window named `window`. A later one with the
+   * same `visualId` replaces it where it stands (update_visual), in the same window.
+   */
+  | { type: 'visual'; turnId: string | null; visualId: string; title: string; html: string; window?: string }
+  /** The visual is taken off its window (close_visual). */
   | { type: 'visual-closed'; visualId: string }
+  /** The window is closed (the owner closed it, or close_window): what showed in it is gone, its visuals closed. */
+  | { type: 'window-closed'; window: string }
   /** A step of the turn. `label` says in a few words what it is doing (「「東京 天気」を検索」), for the panel. */
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
   /**
@@ -122,7 +128,9 @@ export type LiveEvent =
       input: unknown;
     }
   /** Bring the settings window (what the owner added to Jarvis) to the front. */
-  | { type: 'open-settings' };
+  | { type: 'open-settings' }
+  /** Take the window off the screen (close_window); the stored window-closed event says it is gone. */
+  | { type: 'close-window'; window: string };
 
 /** An MCP server the owner added, as the settings window shows it (extensions.ts keeps it). */
 export interface AddedServer {

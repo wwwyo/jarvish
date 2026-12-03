@@ -1,7 +1,8 @@
 // Jarvis's panel on the owner's Mac: a small window that stays on top at the top centre of the screen, under the
 // menu bar, shaped like a notch that grows into a card when Jarvis has something to show (the last exchange, the
-// questions Jarvis asks), and that covers the whole screen for the first-run steps and the sign-in; a second window (canvas) for the UI pieces and visuals it draws, and a
-// settings window for what the owner added to Jarvis. It talks to the wrapper (wrapper/main.ts) on 127.0.0.1,
+// questions Jarvis asks), and that covers the whole screen for the first-run steps and the sign-in; a window per
+// subject for the UI pieces and visuals it draws (as many as there are subjects), and a settings window for what
+// the owner added to Jarvis. It talks to the wrapper (wrapper/main.ts) on 127.0.0.1,
 // and starts the wrapper itself when nothing is listening there yet.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -19,7 +20,8 @@ use serde::{Deserialize, Serialize};
 use tauri::http::Response;
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewWindow, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 mod glass;
@@ -27,8 +29,21 @@ mod login;
 mod notch;
 mod voice;
 
-/// The window for UI pieces and visuals (app/canvas.html). Made hidden at start; closing it only hides it.
-const CANVAS: &str = "canvas";
+/// A subject's window (app/canvas.html), where the UI pieces and visuals Jarvis shows under one window name go:
+/// labelled `view-<name>`, made when Jarvis first shows something under that name, and gone when closed. The name
+/// follows the rule in src/ui/blocks.ts (WINDOW_NAME).
+const VIEW_PREFIX: &str = "view-";
+/// The page a subject's window shows; it reads its subject from its own label.
+const VIEW_PAGE: &str = "canvas.html";
+/// A subject's window's size, and the smallest it may be made, in points.
+const VIEW_SIZE: (f64, f64) = (720.0, 640.0);
+const VIEW_MIN: (f64, f64) = (360.0, 320.0);
+/// How far each new subject's window is set off from the last, in points, and how many places there are before
+/// they start over at the first.
+const VIEW_STEP: f64 = 32.0;
+const VIEW_SLOTS: usize = 8;
+/// What the panel hears when the owner closes a subject's window, with the window's name.
+const VIEW_CLOSED: &str = "view-closed";
 /// The settings window (app/settings.html): what the owner added to Jarvis. Made hidden; closing it hides it.
 pub(crate) const SETTINGS: &str = "settings";
 
@@ -123,10 +138,120 @@ fn open_link(url: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// Brings the window for UI pieces and visuals to the front.
+/// Opens a subject's window, or brings it to the front when it is open already: one window per subject, a new one
+/// set off from those open so none hides another. `title`, when given, names it until its page says otherwise; an
+/// open window keeps its title when none is given. Async, so the
+/// window is made off the main thread's command loop.
 #[tauri::command]
-fn show_canvas(app: AppHandle) -> Result<(), String> {
-    bring_forward(&app, CANVAS)
+async fn open_view(app: AppHandle, window: String, title: Option<String>) -> Result<(), String> {
+    let label = view_label(&window).ok_or("not a window name")?;
+    let title = title.filter(|title| !title.trim().is_empty());
+    if let Some(open) = app.get_webview_window(&label) {
+        // Only a new title replaces the one it has (a UI piece brings no title of its own).
+        if let Some(title) = &title {
+            open.set_title(title).map_err(|error| error.to_string())?;
+        }
+        return bring_forward(&app, &label);
+    }
+    let title = title.unwrap_or_else(|| "Jarvis".into());
+    let made = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(VIEW_PAGE.into()))
+        .title(&title)
+        .inner_size(VIEW_SIZE.0, VIEW_SIZE.1)
+        .min_inner_size(VIEW_MIN.0, VIEW_MIN.1)
+        .visible(false)
+        .build()
+        .map_err(|error| error.to_string())?;
+    if let Some(at) = view_place(&app, &label) {
+        made.set_position(PhysicalPosition::new(
+            at.0.round() as i32,
+            at.1.round() as i32,
+        ))
+        .map_err(|error| error.to_string())?;
+    } else {
+        made.center().map_err(|error| error.to_string())?;
+    }
+    bring_forward(&app, &label)
+}
+
+/// Takes a subject's window off the screen (close_window, or nothing left in it). The wrapper already knows, so
+/// the panel is not told; a window already gone is fine.
+#[tauri::command]
+fn close_view(app: AppHandle, window: String) -> Result<(), String> {
+    let label = view_label(&window).ok_or("not a window name")?;
+    match app.get_webview_window(&label) {
+        Some(open) => open.destroy().map_err(|error| error.to_string()),
+        None => Ok(()),
+    }
+}
+
+/// Whether a subject's window is open now.
+#[tauri::command]
+fn view_open(app: AppHandle, window: String) -> Result<bool, String> {
+    let label = view_label(&window).ok_or("not a window name")?;
+    Ok(app.get_webview_window(&label).is_some())
+}
+
+/// The label of a subject's window, or None for a name outside the rule (src/ui/blocks.ts, WINDOW_NAME): 1 to 40
+/// lowercase letters, digits and hyphens, not starting with a hyphen.
+fn view_label(window: &str) -> Option<String> {
+    let fits = (1..=40).contains(&window.len())
+        && !window.starts_with('-')
+        && window
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    fits.then(|| format!("{VIEW_PREFIX}{window}"))
+}
+
+/// The subject a window's label names, or None for the panel and the settings window.
+fn view_name(label: &str) -> Option<&str> {
+    let name = label.strip_prefix(VIEW_PREFIX)?;
+    view_label(name).map(|_| name)
+}
+
+/// Where a new subject's window goes, in physical pixels: on the main display, at the first place no other
+/// subject's window has taken. None when the display cannot be read (the window is centred then).
+fn view_place(app: &AppHandle, label: &str) -> Option<(f64, f64)> {
+    let monitor = app.primary_monitor().ok().flatten()?;
+    let scale = monitor.scale_factor();
+    let work = monitor.work_area();
+    let area = Area {
+        x: f64::from(work.position.x),
+        y: f64::from(work.position.y),
+        width: f64::from(work.size.width) / scale,
+        height: f64::from(work.size.height) / scale,
+    };
+    let taken: Vec<(f64, f64)> = app
+        .webview_windows()
+        .iter()
+        .filter(|(other, _)| other.as_str() != label && view_name(other).is_some())
+        .filter_map(|(_, window)| window.outer_position().ok())
+        .map(|at| (f64::from(at.x), f64::from(at.y)))
+        .collect();
+    Some(cascade(area, scale, &taken))
+}
+
+/// The first of VIEW_SLOTS places, each VIEW_STEP down and right of the last, around the middle of the area, that
+/// no window in `taken` sits at (physical pixels). With every place taken, they are used over again in turn.
+fn cascade(area: Area, scale: f64, taken: &[(f64, f64)]) -> (f64, f64) {
+    let span = VIEW_STEP * (VIEW_SLOTS - 1) as f64;
+    let start = |room: f64, size: f64| ((room - size - span) / 2.0).max(0.0);
+    let base = (
+        area.x + start(area.width, VIEW_SIZE.0) * scale,
+        area.y + start(area.height, VIEW_SIZE.1) * scale,
+    );
+    let slot = |index: usize| {
+        let step = VIEW_STEP * index as f64 * scale;
+        (base.0 + step, base.1 + step)
+    };
+    let near = VIEW_STEP / 2.0 * scale;
+    (0..VIEW_SLOTS)
+        .map(slot)
+        .find(|at| {
+            !taken
+                .iter()
+                .any(|other| (other.0 - at.0).abs() < near && (other.1 - at.1).abs() < near)
+        })
+        .unwrap_or_else(|| slot(taken.len() % VIEW_SLOTS))
 }
 
 /// Brings the settings window to the front; it reads the list afresh when shown.
@@ -438,7 +563,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             connection,
             open_link,
-            show_canvas,
+            open_view,
+            close_view,
+            view_open,
             show_settings,
             place_panel,
             lower_panel,
@@ -456,17 +583,24 @@ fn main() {
             let WindowEvent::CloseRequested { api, .. } = event else {
                 return;
             };
-            // The panel is the app: closing it quits, so the wrapper and Claude Code are let go of
-            // (RunEvent::Exit). Without this the canvas window, hidden but alive, keeps the app running with
-            // nothing on screen.
-            if window.label() != CANVAS && window.label() != SETTINGS {
-                window.app_handle().exit(0);
+            // A subject's window closes for good: what showed in it is gone, and the panel tells the wrapper, so
+            // Jarvis knows its visuals are closed. Windows do not pile up hidden.
+            if let Some(name) = view_name(window.label()) {
+                let _ = window
+                    .app_handle()
+                    .emit_to(PANEL, VIEW_CLOSED, name.to_string());
                 return;
             }
-            // A visual in the canvas keeps answering Jarvis's calls while it is drawn, so that window is
-            // hidden, not closed. The settings window is hidden too, so it can be shown again.
-            api.prevent_close();
-            let _ = window.hide();
+            // The settings window is hidden, so it can be shown again.
+            if window.label() == SETTINGS {
+                api.prevent_close();
+                let _ = window.hide();
+                return;
+            }
+            // The panel is the app: closing it quits, so the wrapper and Claude Code are let go of
+            // (RunEvent::Exit), and the hidden settings window does not keep the app running with nothing on
+            // screen.
+            window.app_handle().exit(0);
         })
         .setup(|app| {
             if !listening(port()) {
@@ -515,8 +649,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, link_allowed, marked_path, placed,
-        wrapper_path,
+        Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, VIEW_SIZE, VIEW_SLOTS, VIEW_STEP,
+        cascade, link_allowed, marked_path, placed, view_label, view_name, wrapper_path,
     };
 
     #[test]
@@ -600,6 +734,74 @@ mod tests {
         assert_eq!(x, 1440.0 + (800.0 - PANEL_MAX.0) / 2.0);
         let (size, _) = placed(Placement::Notch, area, 1.0, (0.0, f64::NAN));
         assert_eq!(size, PANEL_MIN);
+    }
+
+    #[test]
+    fn names_a_window_per_subject_by_the_same_rule_as_the_wrapper() {
+        assert_eq!(
+            view_label("tokyo-weather").as_deref(),
+            Some("view-tokyo-weather")
+        );
+        assert_eq!(view_label("v-0a1b2c3d").as_deref(), Some("view-v-0a1b2c3d"));
+        assert_eq!(
+            view_label(&"a".repeat(40)).map(|label| label.len()),
+            Some(45)
+        );
+        for bad in ["", "-x", "Tokyo", "a b", "a/b", "日本", &"a".repeat(41)] {
+            assert_eq!(view_label(bad), None, "{bad}");
+        }
+        assert_eq!(view_name("view-tokyo-weather"), Some("tokyo-weather"));
+        assert_eq!(view_name("main"), None);
+        assert_eq!(view_name("settings"), None);
+        assert_eq!(view_name("view-"), None);
+        assert_eq!(view_name("view-Bad"), None);
+    }
+
+    #[test]
+    fn sets_each_new_window_off_from_those_open() {
+        let area = Area {
+            x: 0.0,
+            y: 50.0,
+            width: 1440.0,
+            height: 875.0,
+        };
+        let span = VIEW_STEP * (VIEW_SLOTS - 1) as f64;
+        let first = cascade(area, 2.0, &[]);
+        assert_eq!(
+            first,
+            (
+                (1440.0 - VIEW_SIZE.0 - span) / 2.0 * 2.0,
+                50.0 + (875.0 - VIEW_SIZE.1 - span) / 2.0 * 2.0
+            )
+        );
+        let second = cascade(area, 2.0, &[first]);
+        assert_eq!(
+            second,
+            (first.0 + VIEW_STEP * 2.0, first.1 + VIEW_STEP * 2.0)
+        );
+        // A place freed by a closed window is taken again first; a window moved a little still holds its place.
+        let moved = (second.0 + 3.0, second.1 - 3.0);
+        assert_eq!(cascade(area, 2.0, &[moved]), first);
+        assert_eq!(
+            cascade(area, 2.0, &[first, moved]),
+            (first.0 + VIEW_STEP * 4.0, first.1 + VIEW_STEP * 4.0)
+        );
+        // Every place taken: they are used over again, in turn.
+        let all: Vec<_> = (0..VIEW_SLOTS)
+            .map(|index| {
+                let step = VIEW_STEP * index as f64 * 2.0;
+                (first.0 + step, first.1 + step)
+            })
+            .collect();
+        assert_eq!(cascade(area, 2.0, &all), first);
+        // A small display: the windows start at its corner, not off it.
+        let small = Area {
+            x: 0.0,
+            y: 0.0,
+            width: 800.0,
+            height: 600.0,
+        };
+        assert_eq!(cascade(small, 1.0, &[]), (0.0, 0.0));
     }
 
     #[test]
