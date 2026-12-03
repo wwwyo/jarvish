@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
+import { Conversations } from '../../wrapper/conversations.ts';
 import { serverInstructions } from '../../wrapper/server-instructions.ts';
 import { MAX_WORDS } from '../../wrapper/vocabulary.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
@@ -59,12 +60,14 @@ describe('the jarvis MCP server', () => {
       'close_visual',
       'close_window',
       'extensions_list',
+      'list_windows',
       'mcp_server_remove',
       'mcp_server_set',
       'mcp_tool_allow',
       'mcp_tool_ask',
       'plugin_add',
       'plugin_remove',
+      'read_window',
       'settings_open',
       'show_ui',
       'show_visual',
@@ -181,6 +184,99 @@ describe('the jarvis MCP server', () => {
     const after = await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['x'] }] } });
     expect(textOf(after)).toMatch(/window "u-[0-9a-f]{8}"/);
     stop();
+  });
+
+  it('lists the windows and reads one, from what the conversation showed, the last changed one as "this"', async () => {
+    const { s, client } = await started();
+    expect(textOf(await client.callTool({ name: 'list_windows', arguments: {} }))).toBe('No window shows anything.');
+    expect((await client.callTool({ name: 'read_window', arguments: {} })).isError).toBe(true);
+    const weather = idOf(
+      await client.callTool({
+        name: 'show_visual',
+        arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' },
+      }),
+    );
+    await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], window: 'budget' },
+    });
+    const windowsNow = async () => {
+      const answer = textOf(await client.callTool({ name: 'list_windows', arguments: {} }));
+      return (
+        JSON.parse(answer.slice(answer.indexOf('{'))) as {
+          windows: { window: string; title: unknown; pieces: unknown[] }[];
+        }
+      ).windows;
+    };
+    expect(await windowsNow()).toEqual([
+      { window: 'weather', title: '天気', pieces: [{ kind: 'visual', id: weather, title: '天気' }] },
+      { window: 'budget', title: null, pieces: [{ kind: 'ui', blocks: ['list'] }] },
+    ]);
+    // Redrawing the weather brings it to the front: it is "this" now.
+    await client.callTool({
+      name: 'update_visual',
+      arguments: { id: weather, html: '<p>雨</p>', title: '明日の天気' },
+    });
+    expect((await windowsNow()).map((view) => [view.window, view.title])).toEqual([
+      ['budget', null],
+      ['weather', '明日の天気'],
+    ]);
+
+    // Reading a window asks its visuals for their components, as visual_read does.
+    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
+      if (event.type !== 'visual-call') return;
+      void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
+        method: 'POST',
+        headers: clientHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({ result: [{ ref: 'c1', component: 'meter', label: '降水確率', value: 80 }] }),
+      });
+    });
+    const read = async (window?: string) => {
+      const answer = textOf(await client.callTool({ name: 'read_window', arguments: window ? { window } : {} }));
+      return JSON.parse(answer.slice(answer.indexOf('{'))) as unknown;
+    };
+    expect(await read()).toEqual({
+      window: 'weather',
+      title: '明日の天気',
+      pieces: [
+        {
+          kind: 'visual',
+          id: weather,
+          title: '明日の天気',
+          changes: [],
+          components: [{ ref: 'c1', component: 'meter', label: '降水確率', value: 80 }],
+        },
+      ],
+    });
+    expect(await read('budget')).toEqual({
+      window: 'budget',
+      title: null,
+      pieces: [{ kind: 'ui', blocks: [{ type: 'list', items: ['家賃'] }] }],
+    });
+    stop();
+    const missing = await client.callTool({ name: 'read_window', arguments: { window: 'nothing-here' } });
+    expect(missing.isError).toBe(true);
+
+    // A closed visual leaves its window; a closed window leaves the list.
+    await client.callTool({ name: 'close_visual', arguments: { id: weather } });
+    expect((await windowsNow()).find((view) => view.window === 'weather')?.pieces).toEqual([]);
+    await client.callTool({ name: 'close_window', arguments: { window: 'weather' } });
+    expect((await windowsNow()).map((view) => view.window)).toEqual(['budget']);
+  });
+
+  it('reads the windows back from the record after a restart', async () => {
+    const { s, client } = await started();
+    await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' } });
+    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['a'] }], window: 'todo' } });
+    const fresh = new Conversations({
+      store: s.store,
+      harness: new FakeHarness(),
+      mcpUrl: 'http://127.0.0.1/mcp',
+    });
+    expect(fresh.windows('c1').map((view) => [view.window, view.title, view.pieces.length])).toEqual([
+      ['weather', '天気', 1],
+      ['todo', null, 1],
+    ]);
   });
 
   it('refuses blocks that break the schema and draws nothing', async () => {
