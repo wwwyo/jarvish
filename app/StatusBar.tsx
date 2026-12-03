@@ -1,5 +1,5 @@
-// What Jarvis is doing now (the line in the notch) and how full the conversation's context is (the foot of the
-// notch's card). Both come from the wrapper's events.
+// What Jarvis is doing now (the line in the notch) and how full the conversation's context is (a ring at the
+// notch's top right). Both come from the wrapper's events.
 import { useEffect, useState } from 'react';
 
 import type { ContextUse } from '../wrapper/events.ts';
@@ -14,11 +14,6 @@ export interface Activity {
   tools: Step[];
   lastStep: string | null;
   steps: number;
-}
-
-/** How full the conversation's context is, at the foot of the notch's card. The model is picked in the settings. */
-export function StatusMeta({ context }: { context: ContextUse | null }) {
-  return <div className="status-meta">{context ? <ContextMeter context={context} /> : null}</div>;
 }
 
 /** What Jarvis is doing now, in a few words; `idle` is what it says while nothing is under way, and nothing when it is empty. */
@@ -45,7 +40,9 @@ export function ActivityLine({ activity, idle }: { activity: Activity; idle?: st
       title={running?.name ?? (activity.busy && activity.lastStep ? t.thinkingAfter(activity.lastStep) : undefined)}
     >
       <span className="activity-dot" aria-hidden />
-      <span className="activity-text">{text}</span>
+      <span key={text} className="activity-text">
+        {text}
+      </span>
       {activity.busy && seconds !== null ? (
         <span className="activity-time" title={activity.steps > 0 ? t.steps(activity.steps) : undefined}>
           {t.seconds(seconds)}
@@ -67,8 +64,8 @@ function useElapsed(from: number | null): number | null {
   return from === null ? null : Math.max(0, Math.floor((now - from) / 1_000));
 }
 
-/** How full the context is: a ring that fills, the share used and the tokens. */
-function ContextMeter({ context }: { context: ContextUse }) {
+/** How full the context is: a ring that fills, with the share and the tokens only in its label. */
+export function ContextMeter({ context }: { context: ContextUse }) {
   const t = useMessages();
   const percent = Math.min(100, Math.max(0, Math.round(context.percent)));
   const level = percent >= 85 ? 'high' : percent >= 60 ? 'mid' : 'low';
@@ -79,7 +76,6 @@ function ContextMeter({ context }: { context: ContextUse }) {
         <circle className="context-track" cx="10" cy="10" r="8" />
         <circle className="context-fill" cx="10" cy="10" r="8" pathLength={100} strokeDasharray={`${percent} 100`} />
       </svg>
-      <span aria-hidden>{t.contextShort(percent, tokens(context.used), tokens(context.size))}</span>
     </span>
   );
 }

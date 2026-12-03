@@ -212,13 +212,11 @@ export const en = {
     badSkillName: "The skill's name isn't right.",
   },
   always: {
-    /** An entry of the always-load list: the file, or the resource and its server. */
-    entry: (item: { file: string } | { server: string; uri: string }) =>
-      'file' in item ? item.file : `${item.uri} (${item.server})`,
+    /** An entry of the always-load list: the resource and its server. */
+    entry: (item: { server: string; uri: string }) => `${item.uri} (${item.server})`,
     unread: (entries: readonly string[]) =>
       `Couldn't read ${entries.join(', ')} from what Jarvis always loads. Going on with the rest.`,
     unreadEntry: (entry: string, why: string) => `${entry} (${why})`,
-    missing: (name: string) => `${name} isn't there or can't be read`,
     noServer: (server: string) => `the MCP server ${server} hasn't been added`,
     timeout: (seconds: number) => `not read within ${seconds} seconds`,
     noText: 'it has no text',

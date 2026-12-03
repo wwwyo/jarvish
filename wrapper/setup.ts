@@ -3,7 +3,8 @@
 // kept in the macOS Keychain), its permission mode (auto unless the owner picks another), and whether the first-run
 // steps were done. Code Mode is always on (unless
 // JARVIS_CLAUDE_CODE_MODE=0) and the work folder is always trusted, so neither is a choice here. The owner's click
-// in those windows is the yes, so these never ask on the card. The key itself only passes through here on its way
+// in those windows is the yes, so these never ask on the card. Which memory Jarvis keeps is picked here too: its
+// own (the memory plugin it offers, plugins.ts) or, with Claude Code, Claude Code's own auto memory. The key itself only passes through here on its way
 // into the Keychain: it is never kept, answered, logged or written to a file.
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,7 +13,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
-import type { ClaudeAuth, ClaudeSetup, CodeModeChoice } from './claude-code/harness.ts';
+import type { ClaudeAuth, ClaudeSetup, CodeModeChoice, MemoryChoice } from './claude-code/harness.ts';
 import type { Keychain } from './keychain.ts';
 import { pluginRoutes, type Plugins } from './plugins.ts';
 
@@ -25,6 +26,14 @@ export interface SettingStore {
 const AUTH = 'claude-auth';
 const ONBOARDED = 'onboarded';
 const PERMISSION_MODE = 'claude-permission-mode';
+const MEMORY = 'memory';
+/** The memory plugin Jarvis offers (plugins.ts). */
+const MEMORY_PLUGIN = 'memory';
+
+/** The memories the owner can pick with this harness: Claude Code's own only where Claude Code runs. */
+export function memoryChoices(harness: string): MemoryChoice[] {
+  return harness === 'claude-code' ? ['jarvis', 'claude-code'] : ['jarvis'];
+}
 
 /** The setup choices, read where they are kept each time, so a change holds from the next message on. */
 export class Setup implements ClaudeSetup {
@@ -88,6 +97,15 @@ export class Setup implements ClaudeSetup {
     this.#store.setSetting(PERMISSION_MODE, mode);
   }
 
+  /** The owner's pick, else Jarvis's own memory. */
+  memory(): MemoryChoice {
+    return this.#store.setting(MEMORY) === 'claude-code' ? 'claude-code' : 'jarvis';
+  }
+
+  setMemory(memory: MemoryChoice): void {
+    this.#store.setSetting(MEMORY, memory);
+  }
+
   onboarded(): boolean {
     return this.#store.setting(ONBOARDED) === 'yes';
   }
@@ -147,6 +165,7 @@ const setupBody = z
     onboarded: z.boolean(),
     auth: z.enum(['subscription', 'api-key']),
     permissionMode: z.enum(PERMISSION_MODES),
+    memory: z.enum(['jarvis', 'claude-code']),
   })
   .partial()
   .strict();
@@ -167,6 +186,8 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     harness: options.harness,
     auth: setup.auth(),
     permissionMode: setup.permissionMode(),
+    memory: setup.memory(),
+    memories: memoryChoices(options.harness),
     apiKey: { available: keychain.available, stored: await keychain.stored() },
   });
 
@@ -180,6 +201,13 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     if (change.auth === 'api-key' && !(await keychain.stored())) return c.json({ error: 'no-api-key' }, 409);
     if (change.auth) setup.setAuth(change.auth);
     if (change.permissionMode) setup.setPermissionMode(change.permissionMode);
+    if (change.memory) {
+      if (!memoryChoices(options.harness).includes(change.memory)) return c.json({ error: 'no-such-memory' }, 400);
+      setup.setMemory(change.memory);
+      // Jarvis's memory is its plugin: on with it, off with Claude Code's own. A fetch that fails is tried again at
+      // the next start; the pick holds.
+      await options.plugins?.setOffered(MEMORY_PLUGIN, change.memory === 'jarvis');
+    }
     if (change.onboarded !== undefined) setup.setOnboarded(change.onboarded);
     return c.json(await answer());
   });

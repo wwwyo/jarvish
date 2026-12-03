@@ -6,8 +6,9 @@ import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView, SignInState } from '../wrapper/events.ts';
+import type { ServerInside } from '../wrapper/mcp-inspect.ts';
 
-export type { SignInState };
+export type { ServerInside, SignInState };
 
 export interface Connection {
   baseUrl: string;
@@ -193,6 +194,15 @@ export class SettingsClient {
 
   addServer(server: unknown): Promise<SettingsChange> {
     return this.#change('POST', 'mcp-servers', server);
+  }
+
+  /** What the server offers now (its tools and resources), or why it could not be reached. */
+  async inside(name: string): Promise<ServerInside | { unreachable: string } | { error: string } | { status: number }> {
+    const response = await fetch(this.#url(`mcp-servers/${encodeURIComponent(name)}/inside`), {
+      headers: this.#headers(),
+    });
+    const answer = (await response.json().catch(() => null)) as ServerInside | { unreachable: string } | null;
+    return answer ?? { status: response.status };
   }
 
   removeServer(name: string): Promise<SettingsChange> {
@@ -431,10 +441,16 @@ export interface SetupView {
   auth: 'subscription' | 'api-key';
   /** How Claude Code asks before a step: `auto` (the default), `default` or `acceptEdits`. */
   permissionMode: PermissionMode;
+  /** Which memory Jarvis keeps: its own, or Claude Code's own (only offered with Claude Code). */
+  memory: Memory;
+  /** The memories the owner can pick with this harness. */
+  memories: Memory[];
   apiKey: { available: boolean; stored: boolean };
 }
 
-export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode'>>;
+export type Memory = 'jarvis' | 'claude-code';
+
+export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode' | 'memory'>>;
 
 /** The plugins Jarvis's Claude Code starts with, as wrapper/plugins.ts answers them. */
 export interface PluginsView {

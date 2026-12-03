@@ -3,9 +3,10 @@
 //
 // - SOUL.md: who Jarvis is and how it behaves, in the owner's words. The owner's copy lives in the data folder,
 //   made from wrapper/SOUL.md on the first start, and goes into the system prompt.
-// - The owner's list of what to always load. Each entry is a file on the Mac, or a resource of an MCP server the
-//   owner added (extensions.ts), named by the server and the resource's URI. No entry is treated specially, and
-//   nothing is cut to a length here: a source that wants a limit keeps it itself.
+// - The owner's list of what to always load: resources of the MCP servers the owner added (extensions.ts), each
+//   named by the server and the resource's URI, switched on in the settings window on that server's page. No entry
+//   is treated specially, and nothing is cut to a length here: a source that wants a limit keeps it itself. (Files
+//   on the Mac were once entries too; a list that still holds one reads without it.)
 //
 // The list is kept in always.json in the data folder and changed through /always (app.ts), for the settings window.
 // It is read afresh at the start of each conversation (Claude Code's SessionStart, which also follows a resume
@@ -13,8 +14,7 @@
 // same talk before the next message. An entry that cannot be read is left out with a warning that names it, and
 // the talk goes on with the rest.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -25,7 +25,10 @@ import type { McpServerEntry } from './extensions.ts';
 import { transportFor } from './mcp-client.ts';
 import type { Words } from './words/index.ts';
 
-export type AlwaysItem = { file: string } | { server: string; uri: string };
+export interface AlwaysItem {
+  server: string;
+  uri: string;
+}
 
 /** At most this many entries. */
 export const MAX_ALWAYS = 50;
@@ -39,13 +42,12 @@ const oneLine = (max: number) =>
     .min(1)
     .max(max)
     .regex(/^[^\r\n\t]*$/, 'one line');
-const ITEM = z.union([
-  z.strictObject({ file: oneLine(1000) }),
-  z.strictObject({
-    server: oneLine(40).regex(/^[A-Za-z0-9_-]+$/, 'server name'),
-    uri: oneLine(2000).refine((value) => URL.canParse(value), 'uri'),
-  }),
-]);
+const ITEM = z.strictObject({
+  server: oneLine(40).regex(/^[A-Za-z0-9_-]+$/, 'server name'),
+  uri: oneLine(2000).refine((value) => URL.canParse(value), 'uri'),
+});
+/** A file entry from before files were taken off the list: read past, never loaded. */
+const OLD_FILE = z.strictObject({ file: z.string() });
 export const ALWAYS_LIST = z
   .array(ITEM)
   .max(MAX_ALWAYS)
@@ -60,12 +62,12 @@ function messages(issues: readonly z.core.$ZodIssue[]): string[] {
 }
 
 function itemKey(item: AlwaysItem): string {
-  return 'file' in item ? `file:${item.file}` : `mcp:${item.server}:${item.uri}`;
+  return `mcp:${item.server}:${item.uri}`;
 }
 
-/** The entry as Jarvis is shown it: the file, or the resource and its server. */
+/** The entry as Jarvis is shown it: the resource and its server. */
 export function itemLabel(item: AlwaysItem): string {
-  return 'file' in item ? item.file : `${item.uri}（${item.server}）`;
+  return `${item.uri}（${item.server}）`;
 }
 
 /** Checks a list from the settings window; the list, or why it was refused, in the owner's words. */
@@ -81,7 +83,6 @@ export function checkAlwaysList(input: unknown, w: Words): AlwaysItem[] | string
 
 /** Why an entry could not be read, said in the owner's words when it is shown (words/). */
 export type UnreadWhy =
-  | { kind: 'missing'; name: string }
   | { kind: 'no-server'; server: string }
   | { kind: 'timeout'; seconds: number }
   | { kind: 'no-text' }
@@ -107,8 +108,6 @@ class UnreadError extends Error {
 /** The reason in the owner's words. */
 function unreadWhy(why: UnreadWhy, w: Words): string {
   switch (why.kind) {
-    case 'missing':
-      return w.always.missing(why.name);
     case 'no-server':
       return w.always.noServer(why.server);
     case 'timeout':
@@ -145,7 +144,9 @@ export class AlwaysFile {
   read(): { items: AlwaysItem[]; broken?: UnreadWhy } {
     if (!existsSync(this.path)) return { items: [] };
     try {
-      const parsed = z.object({ items: ALWAYS_LIST }).safeParse(JSON.parse(readFileSync(this.path, 'utf8')));
+      const raw = z.object({ items: z.array(z.unknown()) }).safeParse(JSON.parse(readFileSync(this.path, 'utf8')));
+      const items = raw.success ? raw.data.items.filter((item) => !OLD_FILE.safeParse(item).success) : null;
+      const parsed = z.object({ items: ALWAYS_LIST }).safeParse({ items });
       if (parsed.success) return { items: parsed.data.items };
       return { items: [], broken: { kind: 'list-broken' } };
     } catch {
@@ -229,7 +230,6 @@ export class Always implements AlwaysContext {
     const servers = this.#options.servers();
     const results = await Promise.allSettled(
       items.map(async (item) => {
-        if ('file' in item) return readFile(item.file, this.#options.dataDir);
         const entry = servers.find((server) => server.name === item.server);
         if (!entry) throw new UnreadError({ kind: 'no-server', server: item.server });
         return within(read(entry, item.uri), timeout);
@@ -256,14 +256,6 @@ export class Always implements AlwaysContext {
 function whyOf(reason: unknown): UnreadWhy {
   if (reason instanceof UnreadError) return reason.why;
   return { kind: 'error', message: reason instanceof Error ? reason.message : String(reason) };
-}
-
-/** A file on the list: absolute, from the home folder (~/), or in the data folder. */
-function readFile(file: string, dataDir: string): string {
-  const path = file.startsWith('~/') ? join(homedir(), file.slice(2)) : isAbsolute(file) ? file : join(dataDir, file);
-  const text = readText(path);
-  if (text === null) throw new UnreadError({ kind: 'missing', name: basename(path) });
-  return text;
 }
 
 function readText(path: string): string | null {

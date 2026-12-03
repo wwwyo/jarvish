@@ -17,6 +17,7 @@ import { type Conversations, isConversationId } from './conversations.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
 import { languageRoutes, type LanguageStore } from './language.ts';
+import type { Inspect } from './mcp-inspect.ts';
 import { handleMcp } from './mcp.ts';
 import { settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
@@ -50,6 +51,8 @@ export interface AppOptions {
   always?: Always;
   /** The first-run steps and the settings window's Agent section (setup.ts). */
   setup?: SetupRouteOptions;
+  /** Reads what an added MCP server offers, for its page in the settings window (mcp-inspect.ts). */
+  inspect?: Inspect;
 }
 
 const messageBody = z.object({
@@ -159,7 +162,7 @@ export function createApp(options: AppOptions): Hono {
       await next();
     });
   }
-  app.route('/extensions', settingsRoutes(options.extensions, options.language));
+  app.route('/extensions', settingsRoutes(options.extensions, options.language, options.inspect));
 
   // The owner's setup: the first-run steps and the settings window's Agent section, with the install token.
   for (const path of ['/setup', '/setup/*']) {

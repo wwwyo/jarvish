@@ -1,7 +1,6 @@
-// Small pieces the first-run steps and the settings window share, each made of UI SDK parts: a labelled field, a
-// menu to pick one of a few values, and a section that opens to add something. Their look is web.css's, with the
+// Small pieces the first-run steps and the settings window share, each made of UI SDK parts: a labelled field and a
+// menu to pick one of a few values. Their look is web.css's, with the
 // tokens set in styles.css.
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import {
   Select,
@@ -78,15 +77,5 @@ export function SelectField({
         </SelectContent>
       </Select>
     </LabeledField>
-  );
-}
-
-/** A closed section that opens to a form for adding something. */
-export function AddSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Collapsible className="add-section">
-      <CollapsibleTrigger>{title}</CollapsibleTrigger>
-      <CollapsiblePanel>{children}</CollapsiblePanel>
-    </Collapsible>
   );
 }

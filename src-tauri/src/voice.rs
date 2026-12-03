@@ -222,6 +222,15 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
     }
 }
 
+/// The voice is picked in the settings window and in the first-run steps, which show in the panel.
+fn from_picker(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == SETTINGS || window.label() == PANEL {
+        Ok(())
+    } else {
+        Err("only the settings window and the first-run steps pick the voice".into())
+    }
+}
+
 /// These commands answer the settings window only.
 fn from_settings(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == SETTINGS {
@@ -236,7 +245,7 @@ pub fn voice_settings(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
 ) -> Result<VoiceSettings, String> {
-    from_settings(&window)?;
+    from_picker(&window)?;
     let downloads = downloads.0.lock().map_err(|error| error.to_string())?;
     Ok(settings_view(&data_dir(), &downloads))
 }
@@ -244,7 +253,7 @@ pub fn voice_settings(
 /// Keeps the owner's choices. A model is chosen only once it is downloaded.
 #[tauri::command]
 pub fn voice_pick(app: AppHandle, window: WebviewWindow, choices: Choices) -> Result<(), String> {
-    from_settings(&window)?;
+    from_picker(&window)?;
     check_choices(&choices)?;
     let dir = data_dir();
     if let Some(model) = &choices.model
@@ -264,7 +273,7 @@ pub const VOICE_CHANGED: &str = "voice-changed";
 /// The voices an engine has now. A local engine (AivisSpeech, VOICEVOX) must be running.
 #[tauri::command]
 pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<VoiceView>, String> {
-    from_settings(&window)?;
+    from_picker(&window)?;
     let info = EngineInfo::get(&engine).ok_or_else(|| format!("no engine {engine:?}"))?;
     tauri::async_runtime::spawn_blocking(move || {
         let voices = info.open()?.voices()?;
@@ -292,7 +301,7 @@ pub async fn voice_sample(
     voice: String,
     text: String,
 ) -> Result<Response, String> {
-    from_settings(&window)?;
+    from_picker(&window)?;
     let info = EngineInfo::get(&engine).ok_or_else(|| format!("no engine {engine:?}"))?;
     let text: String = text
         .chars()

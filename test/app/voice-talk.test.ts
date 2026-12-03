@@ -6,7 +6,7 @@ import type { SendResult, StoredEvent } from '../../app/wrapper.ts';
 function talking(answers: (SendResult | Error)[] = []) {
   const said: string[] = [];
   const sent: string[] = [];
-  const done = { aborts: 0, hushes: 0, quiet: [] as boolean[] };
+  const done = { aborts: 0, hushes: 0 };
   const talk = new Talk({
     send: async (text) => {
       sent.push(text);
@@ -22,7 +22,6 @@ function talking(answers: (SendResult | Error)[] = []) {
       done.hushes += 1;
     },
     lines: { unreachable: 'unreachable', answerFailed: 'failed', closedAlready: 'closed' },
-    onQuiet: (quiet) => done.quiet.push(quiet),
   });
   let seq = 0;
   const event = (e: Record<string, unknown>) => {
@@ -153,18 +152,16 @@ describe('talking by voice', () => {
     expect(said).toEqual(['Say allow or no.', 'Say allow or no.']);
   });
 
-  it('goes quiet, holds words back, and comes back when called', async () => {
+  it('stops what Jarvis says and does on "stop", and keeps sending what comes next', async () => {
     const { talk, sent, done } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 2 },
     ]);
     await talk.heard('tell me');
-    await talk.heard('黙って');
-    expect(talk.quiet).toBe(true);
+    await talk.heard('ストップ');
     expect(done.aborts).toBe(1);
+    expect(done.hushes).toBeGreaterThan(0);
     await talk.heard('what time is it');
-    await talk.heard('ジャービス、今何時？');
-    expect(sent).toEqual(['tell me', 'ジャービス、今何時？']);
-    expect(done.quiet).toEqual([true, false]);
+    expect(sent).toEqual(['tell me', 'what time is it']);
   });
 });

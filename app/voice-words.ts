@@ -1,14 +1,14 @@
-// What the voice does with words, kept apart from the audio (voice.ts) so it runs in tests: quiet mode
-// ("be quiet" silences Jarvis, its name brings it back), the vocabulary the wrapper keeps (GET /vocabulary) so
+// What the voice does with words, kept apart from the audio (voice.ts) so it runs in tests: the stop phrase
+// ("stop" ends what Jarvis is saying and doing, and it keeps listening), the vocabulary the wrapper keeps (GET /vocabulary) so
 // words are heard and read right, and Jarvis's streamed answer cut into sentences and cleaned for reading aloud.
 
-/** Short utterances that ask Jarvis to stop talking, matched after normalize(). */
+/** Short utterances that ask Jarvis to stop what it is saying and doing, matched after normalize(). */
 export const STOP_PHRASES = ['黙って', 'だまって', '静かに', 'しずかに', 'うるさい', 'ストップ', 'shutup', 'bequiet'];
 
-/** Names that count as speaking to Jarvis while it is quiet. */
+/** Jarvis's names, which do not count toward a stop phrase's length ("Jarvis, stop"). */
 export const WAKE_NAMES = ['ジャービス', 'ジャーヴィス', 'じゃーびす', 'jarvis'];
 
-/** A stop phrase only counts in a short utterance, so one inside a longer sentence does not silence Jarvis. */
+/** A stop phrase only counts in a short utterance, so one inside a longer sentence is sent as words. */
 export const MAX_STOP_LENGTH = 12;
 
 /** Width and case folded, spaces and punctuation dropped. */
@@ -19,29 +19,24 @@ export function normalize(text: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
-/** What to do with one finished utterance: send it, or hold it back. */
-export type Gate = 'pass' | 'quiet' | 'wake' | 'ignore';
+/** What to do with one finished utterance: send it, or stop Jarvis. */
+export type Gate = 'pass' | 'stop';
 
-/** Whether Jarvis may speak, decided one utterance at a time. */
-export class Quiet {
-  quiet = false;
+/**
+ * Whether an utterance is the stop phrase. Stopping ends Jarvis's voice and its answer and nothing else: it keeps
+ * listening, and the next words go to it as always.
+ */
+export class StopGate {
   readonly #stops = STOP_PHRASES.map(normalize);
   readonly #names = WAKE_NAMES.map(normalize);
 
   hear(text: string): Gate {
     const said = normalize(text);
-    // "Jarvis, be quiet" silences it: the stop phrase wins over the name, which does not count toward the length.
+    // "Jarvis, stop": the name does not count toward the length.
     const unnamed = this.#names.reduce((rest, name) => rest.split(name).join(''), said);
-    if (unnamed.length > 0 && unnamed.length <= MAX_STOP_LENGTH && this.#stops.some((stop) => unnamed.includes(stop))) {
-      this.quiet = true;
-      return 'quiet';
-    }
-    if (!this.quiet) return 'pass';
-    if (this.#names.some((name) => said.includes(name))) {
-      this.quiet = false;
-      return 'wake';
-    }
-    return 'ignore';
+    const stop =
+      unnamed.length > 0 && unnamed.length <= MAX_STOP_LENGTH && this.#stops.some((phrase) => unnamed.includes(phrase));
+    return stop ? 'stop' : 'pass';
   }
 }
 

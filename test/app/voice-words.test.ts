@@ -7,40 +7,34 @@ import {
   MAX_HINT_CHARS,
   normalize,
   plain,
-  Quiet,
   readAloud,
   Sentences,
+  StopGate,
   vocabularyFrom,
   whisperHint,
   type Word,
 } from '../../app/voice-words.ts';
 
-describe('quiet mode', () => {
+describe('the stop phrase', () => {
   it('folds width, case, spaces and punctuation', () => {
     expect(normalize('Ｓｈｕｔ up!')).toBe('shutup');
     expect(normalize('黙って。')).toBe('黙って');
     expect(normalize('ジャービス、')).toBe('ジャービス');
   });
 
-  it('goes quiet on a short stop phrase and comes back when called', () => {
-    const quiet = new Quiet();
-    expect(quiet.hear('今日の天気は？')).toBe('pass');
-    expect(quiet.hear('黙って')).toBe('quiet');
-    expect(quiet.quiet).toBe(true);
-    expect(quiet.hear('明日の予定は？')).toBe('ignore');
-    expect(quiet.hear('ジャービス、明日の予定は？')).toBe('wake');
-    expect(quiet.quiet).toBe(false);
-    expect(quiet.hear('Be quiet.')).toBe('quiet');
-    expect(quiet.hear('Jarvis, are you there?')).toBe('wake');
+  it('stops on a short stop phrase, with or without the name, and keeps passing the rest', () => {
+    const gate = new StopGate();
+    expect(gate.hear('今日の天気は？')).toBe('pass');
+    expect(gate.hear('ストップ')).toBe('stop');
+    expect(gate.hear('明日の予定は？')).toBe('pass');
+    expect(gate.hear('ジャービス、黙って')).toBe('stop');
+    expect(gate.hear('Jarvis, be quiet.')).toBe('stop');
   });
 
-  it('lets the stop phrase win over the name, and ignores it inside a longer sentence', () => {
-    const quiet = new Quiet();
-    expect(quiet.hear('ジャービス、黙って')).toBe('quiet');
-    expect(new Quiet().hear('Jarvis, be quiet.')).toBe('quiet');
-    const other = new Quiet();
-    expect(other.hear('黙ってたら先生にすごく怒られた話')).toBe('pass');
-    expect(other.hear('')).toBe('pass');
+  it('ignores a stop phrase inside a longer sentence', () => {
+    const gate = new StopGate();
+    expect(gate.hear('黙ってたら先生にすごく怒られた話')).toBe('pass');
+    expect(gate.hear('')).toBe('pass');
   });
 });
 

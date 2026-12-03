@@ -5,7 +5,7 @@
 import { Button } from '@ui-sdk/react/button';
 import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
-import { Download, type LucideIcon, Play, Target, Zap } from 'lucide-react';
+import { Check, Download, type LucideIcon, Target, Zap } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { LANGUAGES } from '../src/language.ts';
@@ -261,11 +261,11 @@ function Speaking({
   // engine lists the language's usual voice first (Kyoko in Japanese for macOS), so that is the one shown.
   const voice = ofLanguage.find((v) => v.id === settings.voice) ?? ofLanguage[0];
 
-  const listen = async () => {
-    if (!voice) return;
+  // Picking a voice reads a sample with it at once, so the owner hears what they picked.
+  const listen = async (id: string) => {
     setSampleFailed(false);
     try {
-      const wav = await sampleVoice(engine.id, voice.id, t.speakingSample);
+      const wav = await sampleVoice(engine.id, id, t.speakingSample);
       playing.current?.pause();
       const url = URL.createObjectURL(wav);
       const audio = new Audio(url);
@@ -300,20 +300,36 @@ function Speaking({
       ) : voices && ofLanguage.length === 0 ? (
         <p className="settings-note">{t.speakingNoVoices(engine.name, languageName(language))}</p>
       ) : voices && voice ? (
-        <div className="settings-inline voice-pick">
-          <SelectField
-            label={t.speakingVoice}
-            value={voice.id}
-            choices={ofLanguage.map((v) => ({ value: v.id, label: v.name }))}
-            onPick={(picked) => onPick({ voice: picked })}
-            description={
-              sampleFailed ? <span className="settings-note-failed">{t.speakingSampleFailed}</span> : undefined
-            }
-          />
-          <Button type="button" className="with-icon" onClick={() => void listen()}>
-            <Play size={13} aria-hidden />
-            {t.speakingListen}
-          </Button>
+        <div className="voice-field">
+          <span className="voice-field-label">{t.speakingVoice}</span>
+          {/* One voice a row, the chosen one ticked; picking a row reads a sample with that voice. */}
+          <div className="row-list voice-list" role="radiogroup" aria-label={t.speakingVoice}>
+            {ofLanguage.map((v) => {
+              const chosen = v.id === voice.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={chosen}
+                  className="list-row voice-row"
+                  data-picked={chosen ? '' : undefined}
+                  onClick={() => {
+                    if (!chosen) onPick({ voice: v.id });
+                    void listen(v.id);
+                  }}
+                >
+                  <span className="list-row-text">
+                    <strong>{v.name}</strong>
+                  </span>
+                  <span className="list-row-check" aria-hidden>
+                    {chosen ? <Check size={16} strokeWidth={2.5} /> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {sampleFailed ? <span className="settings-note settings-note-failed">{t.speakingSampleFailed}</span> : null}
         </div>
       ) : null}
     </>

@@ -1,13 +1,14 @@
 // The first start, before the panel: seven short steps that set Jarvis up, each kept as the owner clicks. They
 // cover the whole screen, the desktop blurred and dimmed behind them, with each step on a card in the middle and
 // quiet music under them (setup-music.ts), muted from the corner.
-// 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with (ModelField.tsx); 3 the agent's plugins
-// (memory checked, the owner's own Claude Code's plugins to carry over unchecked); 4 the macOS permissions Jarvis
-// uses (the microphone, the folders macOS guards, Accessibility) and opening at login, asked for here together so
-// none comes up later in the middle of a task; 5 the voice; 6 what connecting an MCP server adds; 7 what Jarvis can
-// do, whose "try" buttons send an example to Jarvis. Each step says in its heading what it sets and in one line
-// under it what that is; the bar at the top has a piece per step. A step whose things are not done is simply
-// passed with Continue, and the whole setup can be left for later; nothing here acts beyond what the owner clicks.
+// 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with (ModelField.tsx); 3 the
+// memory Jarvis keeps (MemoryPicker.tsx: Jarvis's own by default, Claude Code's own as the other choice); 4 the
+// plugins the owner's own Claude Code has, to carry over, or one to add (PluginPicker.tsx); 5 the macOS permissions
+// Jarvis uses (the microphone, the folders macOS guards, Accessibility) and opening at login, asked for here together
+// so none comes up later in the middle of a task; 6 the voice Jarvis speaks with, which reads a line as it is picked;
+// 7 what connecting an MCP server adds. Each step says in its heading what it sets and in one line under it what that
+// is; the bar at the top has a piece per step. A step whose things are not done is simply passed with Continue, and
+// the whole setup can be left for later; nothing here acts beyond what the owner clicks.
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from '@ui-sdk/react/accordion';
 import { Button } from '@ui-sdk/react/button';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
@@ -17,37 +18,33 @@ import {
   AudioLines,
   Blocks,
   Bot,
+  Brain,
   CalendarDays,
   Check,
   ChevronLeft,
+  ChevronRight,
   Cpu,
-  Eye,
   FileSearch,
   FolderOpen,
-  Hand,
   Languages,
   Loader,
   type LucideIcon,
-  MessageSquare,
   Mic,
   PersonStanding,
-  Play,
   Plug,
   Plus,
   Power,
   RefreshCw,
   Search,
-  Settings as SettingsIcon,
   ShieldCheck,
   Sparkles,
   SquareTerminal,
   Unplug,
-  User,
   Volume2,
   VolumeX,
   Wrench,
 } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { AgentAuth } from './AgentAuth.tsx';
 import {
@@ -59,16 +56,17 @@ import {
   useLanguage,
   useMessages,
 } from './i18n/index.ts';
+import { MemoryPicker } from './MemoryPicker.tsx';
 import { ModelField } from './ModelField.tsx';
 import { PluginPicker } from './PluginPicker.tsx';
 import { openSettingsAt } from './settings-open.ts';
+import { SpeakingSection } from './SettingsVoice.tsx';
 import { setupMusic } from './setup-music.ts';
 import {
   type Connection,
   type FolderAccess,
   lowerPanel,
   placePanel,
-  type PluginsChange,
   setStartAtLogin,
   SetupClient,
   type SetupView,
@@ -77,9 +75,9 @@ import {
   startAtLogin,
 } from './wrapper.ts';
 
-const STEPS = ['language', 'agent', 'plugins', 'access', 'voice', 'mcp', 'tour'] as const;
+const STEPS = ['language', 'agent', 'memory', 'plugins', 'access', 'voice', 'mcp'] as const;
 type Step = (typeof STEPS)[number];
-/** The steps that use the microphone, or send the owner to try the voice: the music goes quiet for them. */
+/** The steps that use the microphone, or play a voice: the music goes quiet for them. */
 const QUIET: ReadonlySet<Step> = new Set(['access', 'voice']);
 
 export function Onboarding({
@@ -89,40 +87,34 @@ export function Onboarding({
 }: {
   connection: Connection;
   setup: SetupView;
-  /** Called once the setup is kept as done, with an example to send to Jarvis when the owner pressed "try". */
-  onDone: (tryText: string | null) => void;
+  /** Called once the setup is kept as done. */
+  onDone: () => void;
 }) {
   const t = useMessages();
   const [setup, setSetup] = useState(first);
   const [at, setAt] = useState(0);
   const [failed, setFailed] = useState(false);
   const step = STEPS[at] as Step;
-  // The plugins checked by default, still to keep if the owner goes on without a click (PluginPicker).
-  const pendingPlugins = useRef<PluginsChange | null>(null);
-  // While picks are being kept, the step cannot be left.
-  const [pluginsBusy, setPluginsBusy] = useState(false);
-  const held = step === 'plugins' && pluginsBusy;
-  const onPendingPlugins = useCallback((picks: PluginsChange | null) => {
-    pendingPlugins.current = picks;
-  }, []);
+  // While the memory is being kept on leaving its step, the steps cannot be left.
+  const [keeping, setKeeping] = useState(false);
+  const [memoryKept, setMemoryKept] = useState(false);
   /**
-   * Moves to a step; leaving the plugins step keeps what it showed checked, unless the owner already chose. If that
-   * cannot be kept, the step stays, with the setup's error, and is kept again on the next try.
+   * Moves to a step. Leaving the memory step keeps the memory it shows (Jarvis's own until the owner picks), so
+   * going on without a click still sets it up. If that cannot be kept, the step stays, with the setup's error.
    */
   const go = async (next: number) => {
-    // A pick still being kept holds the step, so a failure is shown here and not lost.
-    if (step === 'plugins' && pluginsBusy) return;
-    const picks = pendingPlugins.current;
-    if (step === 'plugins' && picks) {
+    if (keeping) return;
+    if (step === 'memory' && !memoryKept) {
       setFailed(false);
-      setPluginsBusy(true);
-      const answer = await new SetupClient(connection).setPlugins(picks).catch(() => ({ status: 0 }));
-      setPluginsBusy(false);
-      if (!('offered' in answer)) {
+      setKeeping(true);
+      const answer = await new SetupClient(connection).change({ memory: setup.memory }).catch(() => ({ status: 0 }));
+      setKeeping(false);
+      if (!('memory' in answer)) {
         setFailed(true);
         return;
       }
-      pendingPlugins.current = null;
+      setSetup(answer);
+      setMemoryKept(true);
     }
     setAt(next);
   };
@@ -131,20 +123,22 @@ export function Onboarding({
     void followWrapper(connection);
   }, [connection]);
 
-  const finish = async (tryText: string | null) => {
+  const finish = async () => {
     setFailed(false);
     const answer = await new SetupClient(connection).change({ onboarded: true }).catch(() => ({ status: 0 }));
-    if ('onboarded' in answer) onDone(tryText);
+    if ('onboarded' in answer) onDone();
     else setFailed(true);
   };
 
   const last = at === STEPS.length - 1;
 
-  // The music starts on the first click anywhere, since macOS plays no sound before one.
+  // The music starts with the screen. It used to wait for the first click, so it only began once the owner pressed
+  // something; the web view lets the page play sound without one. A click still resumes it, should it be held back.
   const music = useMemo(() => setupMusic(), []);
   const [muted, setMuted] = useState(false);
   useEffect(() => {
     const begin = () => music.start();
+    begin();
     window.addEventListener('pointerdown', begin);
     return () => {
       window.removeEventListener('pointerdown', begin);
@@ -181,6 +175,22 @@ export function Onboarding({
         <div className="setup-body" key={step}>
           {step === 'language' ? <LanguageStep connection={connection} t={t} /> : null}
           {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}
+          {step === 'memory' ? (
+            <>
+              <StepTitle icon={Brain} lead={t.onboardingMemoryLead}>
+                {t.onboardingMemoryTitle}
+              </StepTitle>
+              <MemoryPicker
+                connection={connection}
+                setup={setup}
+                onSetup={(next) => {
+                  setSetup(next);
+                  setMemoryKept(true);
+                }}
+                t={t}
+              />
+            </>
+          ) : null}
           {step === 'plugins' ? (
             <>
               <StepTitle icon={Blocks} lead={t.onboardingPluginsLead}>
@@ -189,17 +199,13 @@ export function Onboarding({
               <PluginPicker
                 connection={connection}
                 t={t}
-                draft
-                onPending={onPendingPlugins}
-                onSaving={setPluginsBusy}
-                locked={pluginsBusy}
+                onAdd={() => void openSettingsFromSetup('connectors/plugins')}
               />
             </>
           ) : null}
           {step === 'access' ? <AccessStep connection={connection} t={t} /> : null}
           {step === 'voice' ? <VoiceStep t={t} /> : null}
           {step === 'mcp' ? <McpStep t={t} /> : null}
-          {step === 'tour' ? <TourStep t={t} onTry={(text) => void finish(text)} /> : null}
         </div>
         {failed ? (
           <p className="error" role="status">
@@ -208,21 +214,21 @@ export function Onboarding({
         ) : null}
         <footer className="setup-foot">
           {at > 0 ? (
-            <Button type="button" className="with-icon" disabled={held} onClick={() => void go(at - 1)}>
+            <Button type="button" className="with-icon" disabled={keeping} onClick={() => void go(at - 1)}>
               <ChevronLeft size={14} aria-hidden />
               {t.onboardingBack}
             </Button>
           ) : null}
           <span className="setup-foot-gap" />
-          <Button type="button" className="setup-later" disabled={held} onClick={() => void finish(null)}>
+          <Button type="button" className="setup-later" disabled={keeping} onClick={() => void finish()}>
             {t.onboardingLater}
           </Button>
           <Button
             type="button"
             data-variant="solid"
             className="setup-continue"
-            disabled={held}
-            onClick={() => (last ? void finish(null) : void go(at + 1))}
+            disabled={keeping}
+            onClick={() => (last ? void finish() : void go(at + 1))}
           >
             {last ? t.onboardingStart : t.onboardingContinue}
           </Button>
@@ -718,8 +724,8 @@ function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
 }
 
 /**
- * Talking, drawn: the owner's voice going in, Jarvis's coming back. The voice's choices live in the settings
- * window, whose native side is the only one allowed to change them.
+ * The voice Jarvis speaks with, as the settings window shows it (SettingsVoice.tsx): one voice a row, the picked one
+ * ticked, and a line read with each voice as it is picked. How Jarvis hears is set in the settings window.
  */
 function VoiceStep({ t }: { t: Messages }) {
   return (
@@ -727,48 +733,16 @@ function VoiceStep({ t }: { t: Messages }) {
       <StepTitle icon={AudioLines} lead={t.onboardingVoiceLead}>
         {t.onboardingVoiceTitle}
       </StepTitle>
-      <div className="voice-duet" role="img" aria-label={t.onboardingVoiceBody}>
-        <span className="duet-side">
-          <span className="duet-end">
-            <User size={26} aria-hidden />
-          </span>
-          <small aria-hidden>{t.onboardingVoiceYou}</small>
-        </span>
-        <span className="duet-waves" aria-hidden>
-          <span className="duet-wave" data-way="in">
-            {DUET.map((weight, index) => (
-              // A fixed row of bars.
-              <i key={index} style={{ '--weight': weight, '--index': index } as CSSProperties} />
-            ))}
-          </span>
-          <span className="duet-wave" data-way="out">
-            {DUET.map((weight, index) => (
-              // A fixed row of bars.
-              <i key={index} style={{ '--weight': weight, '--index': index } as CSSProperties} />
-            ))}
-          </span>
-        </span>
-        <span className="duet-side">
-          <span className="duet-end duet-jarvis">
-            <Sparkles size={26} aria-hidden />
-          </span>
-          <small aria-hidden>Jarvis</small>
-        </span>
+      <div className="voice-step">
+        <SpeakingSection />
       </div>
-      <Button
-        type="button"
-        data-variant="secondary"
-        className="with-icon step-action"
-        onClick={() => void openSettingsFromSetup('hearing')}
-      >
-        <SettingsIcon size={15} aria-hidden />
+      <button type="button" className="link with-icon step-link" onClick={() => void openSettingsFromSetup('hearing')}>
         {t.onboardingVoiceOpen}
-      </Button>
+        <ChevronRight size={14} aria-hidden />
+      </button>
     </>
   );
 }
-
-const DUET = [0.35, 0.6, 0.9, 0.6, 1, 0.7, 0.4, 0.75, 0.5, 0.3];
 
 /** What connecting an MCP server adds, drawn: Jarvis in the middle, joined to what it can reach. Servers are
  * added in the settings window, not here. */
@@ -820,7 +794,7 @@ function McpStep({ t }: { t: Messages }) {
         type="button"
         data-variant="secondary"
         className="with-icon step-action"
-        onClick={() => void openSettingsFromSetup('extensions')}
+        onClick={() => void openSettingsFromSetup('connectors/mcp')}
       >
         <Plus size={15} aria-hidden />
         {t.onboardingMcpOpen}
@@ -836,40 +810,3 @@ const HUB: readonly (readonly [number, number])[] = [
   [48, 144],
   [272, 144],
 ];
-
-function TourStep({ t, onTry }: { t: Messages; onTry: (text: string) => void }) {
-  const cards = [
-    { icon: MessageSquare, title: t.tourTalkTitle, body: t.tourTalkBody, example: t.tourTalkExample },
-    { icon: Eye, title: t.tourShowTitle, body: t.tourShowBody, example: t.tourShowExample },
-    { icon: Hand, title: t.tourDoTitle, body: t.tourDoBody, example: t.tourDoExample },
-  ];
-  return (
-    <>
-      <StepTitle icon={Sparkles} lead={t.onboardingTourLead}>
-        {t.onboardingTourTitle}
-      </StepTitle>
-      <ul className="tour-tiles">
-        {cards.map(({ icon: Icon, ...card }) => (
-          <li key={card.title} className="tour-tile" title={card.body}>
-            <span className="tour-mark" aria-hidden>
-              <Icon size={22} />
-            </span>
-            <strong>{card.title}</strong>
-            <span className="tour-bubble">{card.example}</span>
-            <Button
-              type="button"
-              data-variant="secondary"
-              className="with-icon"
-              aria-label={`${t.tourTry}: ${t.quote(card.example)}`}
-              onClick={() => onTry(card.example)}
-            >
-              <Play size={13} aria-hidden />
-              {/* In its own element, so UI SDK does not take the icon for the button's only content. */}
-              <span>{t.tourTry}</span>
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}

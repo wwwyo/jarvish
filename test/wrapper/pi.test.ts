@@ -156,7 +156,7 @@ describe('Pi as a harness', () => {
       fingerprint: () => 'v1',
       load: async () => ({
         text: '<always source="USER.md（seahorse）">猫はモチ</always>',
-        failed: [{ item: { file: 'notes.md' }, why: { kind: 'missing', name: 'notes.md' } }],
+        failed: [{ item: { server: 'notes', uri: 'notes:///USER.md' }, why: { kind: 'no-server', server: 'notes' } }],
       }),
     };
     const { s, faux } = start({
@@ -189,7 +189,11 @@ describe('Pi as a harness', () => {
       ),
     ).toBe(true);
     expect(eventsOf(s.store, 'c1')).toContainEqual(
-      expect.objectContaining({ type: 'notice', kind: 'warning', message: expect.stringContaining('notes.md') }),
+      expect.objectContaining({
+        type: 'notice',
+        kind: 'warning',
+        message: expect.stringContaining('notes:///USER.md'),
+      }),
     );
   });
 

@@ -57,6 +57,7 @@ pub async fn voice_speak(
     window: WebviewWindow,
     text: String,
     language: String,
+    speed: Option<f32>,
 ) -> Result<Response, String> {
     if window.label() != PANEL {
         return Err("only the panel speaks".into());
@@ -65,7 +66,10 @@ pub async fn voice_speak(
     if text.is_empty() {
         return Err("nothing to read".into());
     }
+    // The pace the owner picked in the notch, for this sentence.
+    let speed = speed.unwrap_or(1.0);
     let wav = with_mouth(window, language, move |speak, voice| {
+        speak.set_speed(speed);
         speak.synthesize(&text, voice)
     })
     .await?;

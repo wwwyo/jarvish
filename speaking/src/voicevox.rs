@@ -21,6 +21,8 @@ pub const ADDRESS: &str = "127.0.0.1:50021";
 pub struct VoicevoxEngine {
     name: String,
     address: SocketAddr,
+    /// A share of the voice's own pace (`speedScale` in the query).
+    speed: f32,
 }
 
 impl VoicevoxEngine {
@@ -30,6 +32,7 @@ impl VoicevoxEngine {
         Ok(Self {
             name: name.into(),
             address,
+            speed: 1.0,
         })
     }
 
@@ -116,6 +119,7 @@ impl Speak for VoicevoxEngine {
             None,
             b"",
         )?;
+        let query = at_speed(query, self.speed);
         self.call(
             "POST",
             &format!("/synthesis?speaker={style}"),
@@ -123,6 +127,26 @@ impl Speak for VoicevoxEngine {
             &query,
         )
     }
+
+    fn set_speed(&mut self, speed: f32) {
+        self.speed = crate::clamp_speed(speed);
+    }
+}
+
+/// The query with its `speedScale` times `speed`; a query that is not the
+/// usual JSON goes as it came.
+fn at_speed(query: Vec<u8>, speed: f32) -> Vec<u8> {
+    if (speed - 1.0).abs() < f32::EPSILON {
+        return query;
+    }
+    let Ok(mut parsed) = serde_json::from_slice::<Value>(&query) else {
+        return query;
+    };
+    let Some(scale) = parsed.get("speedScale").and_then(Value::as_f64) else {
+        return query;
+    };
+    parsed["speedScale"] = Value::from(scale * f64::from(speed));
+    serde_json::to_vec(&parsed).unwrap_or(query)
 }
 
 #[cfg(test)]
@@ -137,6 +161,15 @@ mod tests {
         ]},
         {"name": "Anneli", "speaker_uuid": "b", "styles": [{"name": "", "id": 1}]}
     ]"#;
+
+    #[test]
+    fn speed_scales_the_query() {
+        let query = br#"{"speedScale":1.0,"pitchScale":0.0}"#.to_vec();
+        let faster: Value = serde_json::from_slice(&at_speed(query.clone(), 1.5)).unwrap();
+        assert_eq!(faster["speedScale"], 1.5);
+        assert_eq!(at_speed(query.clone(), 1.0), query);
+        assert_eq!(at_speed(b"nope".to_vec(), 1.5), b"nope");
+    }
 
     #[test]
     fn speakers_become_voices() {

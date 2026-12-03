@@ -8,8 +8,16 @@
   font-size: 14px;
   --gap: 10px;
   --line: color-mix(in srgb, currentColor 15%, transparent);
-  --accent: #4f46e5;
-  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  /* One ink for everything Jarvis draws: the text's own colour, no brand blue. What needs attention keeps its
+     meaning colour (amber for a question, red for an error, green for what is picked), nothing else is tinted. */
+  --accent: #1d1d1f;
+  --accent-ink: #fff;
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  /* Motion: things come in and go out on these curves (Apple's spring-like ease), never at once. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* Focus draws no ring and no shadow anywhere: UI SDK's parts read these. A field only lightens its edge. */
+  --ui-ring: transparent;
   /* Glass, after Apple's Liquid Glass: only for what floats over content (the notch's card, the first-run card,
      the settings' section bar, a lone control), never on content and never glass on glass; what sits on glass
      is a plain fill. A thin fill, the content behind blurred and made more vivid, a light rim brightest at the
@@ -32,7 +40,8 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --picked: #30d158;
-    --accent: #818cf8;
+    --accent: #f5f5f7;
+    --accent-ink: #141415;
     --glass-fill: rgb(30 30 34 / 0.5);
     --glass-rim: rgb(255 255 255 / 0.32);
     --glass-rim-low: rgb(255 255 255 / 0.06);
@@ -95,7 +104,7 @@
 ) {
   border-color: transparent;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
 }
 
 :where(
@@ -222,6 +231,8 @@ html[data-window="panel"] body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* Each new state (listening, thinking, a step, answering) comes in instead of switching at once. */
+  animation: rise-in 220ms var(--ease-out);
 }
 
 .activity-time {
@@ -253,15 +264,6 @@ html[data-window="panel"] body {
   .activity[data-working] .activity-dot {
     animation: none;
   }
-}
-
-.status-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  min-width: 0;
-  opacity: 0.75;
 }
 
 .context {
@@ -450,31 +452,6 @@ html[data-window="panel"] body {
   color: #c62828;
 }
 
-/* One line: the words, then the send button. Enter sends. */
-.composer {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 8px 0;
-}
-
-.composer input {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-
-/* No ring or shadow when the words get focus: the caret is enough. */
-.composer input:focus-visible {
-  outline: none;
-}
-
 .voice-note {
   display: flex;
   align-items: center;
@@ -517,7 +494,7 @@ html[data-window="panel"] body {
   font-size: 10px;
   font-weight: 700;
   line-height: 16px;
-  color: #fff;
+  color: var(--accent-ink);
   background: var(--accent);
 }
 
@@ -638,10 +615,6 @@ html[data-window="panel"] body {
 .settings-where {
   overflow-wrap: anywhere;
   font-size: 12px;
-}
-
-.settings-asking {
-  margin: 0;
 }
 
 .settings-inline {
@@ -827,8 +800,8 @@ html[data-window="panel"] body {
   /* What sits on the glass: a thin light fill, never more glass. */
   --notch-fill: rgb(255 255 255 / 0.08);
   --signal: #f5f5f7;
-  --accent: #2f7cf6;
-  --accent-soft: rgb(47 124 246 / 0.2);
+  --accent: #f5f5f7;
+  --accent-soft: rgb(245 245 247 / 0.14);
   --line: var(--notch-line);
   color-scheme: dark;
   display: flex;
@@ -842,7 +815,7 @@ html[data-window="panel"] body {
   background: var(--notch-bg);
   color: var(--notch-text);
   font-size: 13px;
-  transition: border-radius 160ms ease;
+  transition: border-radius 220ms var(--ease-out);
 }
 
 .notch:not([data-cutout]) {
@@ -916,53 +889,79 @@ html[data-window="panel"] body {
   user-select: none;
 }
 
-.notch[data-cutout] .notch-toggle {
-  justify-content: space-between;
+/* Under a camera notch the row is three columns, the camera's in the middle and the two sides equal, so the
+   camera stays over the camera whatever sits on either side. */
+.notch[data-cutout] .notch-bar-row {
+  display: grid;
+  grid-template-columns: 1fr var(--cutout) 1fr;
   gap: 0;
 }
 
 .notch-toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: 8px;
+  outline: none;
+}
+
+/* The microphone and the speaking speed, at the row's right end, with the context ring before them. */
+.notch-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+}
+
+.notch-control {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--notch-quiet);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.notch-control:hover {
+  background: var(--notch-fill);
+  color: var(--notch-text);
+}
+
+.notch-control:focus-visible {
+  outline: none;
+  background: var(--notch-fill);
+  color: var(--notch-text);
+}
+
+.notch-control[data-muted] {
+  color: #ff6b6b;
+}
+
+.notch-speed-value {
+  display: inline-block;
+  animation: rise-in 220ms var(--ease-out);
+}
+
+.notch-controls .context {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  animation: fade-in 220ms var(--ease-out);
 }
 
 /* Under a camera notch: nothing is drawn where the camera is. */
 .notch-cutout {
   flex: none;
   width: var(--cutout);
-}
-
-/* The state at the right of the camera: a dot in the signal's colour. */
-.notch-glyph {
-  display: grid;
-  place-items: center;
-  width: 20px;
-}
-
-.notch-glyph::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgb(245 245 247 / 0.35);
-}
-
-.notch[data-state="thinking"] .notch-glyph::before,
-.notch[data-state="working"] .notch-glyph::before {
-  background: #6ea8ff;
-}
-
-.notch[data-state="answering"] .notch-glyph::before {
-  background: #7ee2b8;
-}
-
-.notch[data-state="waiting"] .notch-glyph::before {
-  background: #ffb340;
-}
-
-.notch[data-state="offline"] .notch-glyph::before {
-  background: #8e8e93;
 }
 
 .notch .activity {
@@ -1023,11 +1022,7 @@ html[data-window="panel"] body {
 
 .notch-signal[data-state="thinking"] .notch-bar,
 .notch-signal[data-state="working"] .notch-bar {
-  --signal: #6ea8ff;
-}
-
-.notch-signal[data-state="answering"] .notch-bar {
-  --signal: #7ee2b8;
+  --signal: rgb(245 245 247 / 0.7);
 }
 
 .notch-signal[data-state="waiting"] .notch-bar {
@@ -1051,12 +1046,89 @@ html[data-window="panel"] body {
   }
 }
 
-/* The card under the top row: what Jarvis is doing, the question, the last exchange, the box and the model. */
+/* The card under the top row: what Jarvis is doing, the question, the last exchange and the words being heard. */
 .notch-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding-top: 8px;
+  animation: card-in 280ms var(--ease-out) both;
+}
+
+/* The card unfolds out of the notch and folds back into it: the window takes the card's size at once (so nothing
+   around it moves while it grows), and only what is drawn changes, from the notch's own size to the card's. */
+.notch[data-open] {
+  animation: notch-unfold 320ms var(--ease-out) both;
+}
+
+.notch[data-closing] {
+  animation: notch-fold 220ms var(--ease-in-out) both;
+}
+
+.notch[data-closing] .notch-card {
+  animation: card-out 160ms var(--ease-in-out) both;
+}
+
+@keyframes notch-unfold {
+  from {
+    clip-path: inset(0 calc(50% - var(--cutout) / 2 - var(--wing)) calc(100% - var(--bar)) round 0 0 14px 14px);
+  }
+  to {
+    clip-path: inset(0 0 0 round 0 0 var(--notch-radius) var(--notch-radius));
+  }
+}
+
+@keyframes notch-fold {
+  from {
+    clip-path: inset(0 0 0 round 0 0 var(--notch-radius) var(--notch-radius));
+  }
+  to {
+    clip-path: inset(0 calc(50% - var(--cutout) / 2 - var(--wing)) calc(100% - var(--bar)) round 0 0 14px 14px);
+  }
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes card-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* The owner's words as they are heard, where a box to type in would be: one line, from its start while the words
+   fit. Laid out right to left (the words themselves stay left to right), so words that no longer fit spill off
+   its start and the newest stay in view; the oldest then fade out (data-long). */
+.hearing-line {
+  height: 20px;
+  margin: 0;
+  overflow: hidden;
+  direction: rtl;
+  color: var(--notch-text);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.hearing-line[data-long] {
+  -webkit-mask: linear-gradient(to right, transparent, #000 48px);
+  mask: linear-gradient(to right, transparent, #000 48px);
+}
+
+.hearing-text {
+  direction: ltr;
+  unicode-bidi: isolate;
+  transition: opacity 200ms var(--ease-out);
+}
+
+.hearing-text:empty {
+  opacity: 0;
 }
 
 /* The words on the glass stay readable over a bright desktop. */
@@ -1077,6 +1149,10 @@ html[data-window="panel"] body {
   margin: 6px 0;
   color: var(--notch-quiet);
   opacity: 1;
+}
+
+.notch .said {
+  animation: rise-in 240ms var(--ease-out) both;
 }
 
 .notch .said-owner {
@@ -1122,50 +1198,10 @@ html[data-window="panel"] body {
   color: #ff6b6b;
 }
 
-.notch .composer {
-  padding: 0;
-}
-
-.notch .composer input {
-  height: 32px;
-  padding-inline: 14px;
-  border-color: var(--notch-line);
-  border-radius: 999px;
-  background: var(--notch-fill);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
-}
-
-.notch .composer input::placeholder {
-  color: var(--notch-quiet);
-}
-
-.notch .composer .icon-button {
-  width: 32px;
-  height: 32px;
-}
-
 .notch .voice-note {
   margin: 0;
   color: var(--notch-quiet);
   opacity: 1;
-}
-
-/* How full the context is, small under the box. Closer to the box than the card's gap, and gone while there is
-   nothing to show, so the box sits as near the card's bottom edge as its sides. */
-.notch-foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: -6px;
-  font-size: 11px;
-}
-
-.notch-foot:has(> .status-meta:empty) {
-  display: none;
-}
-
-.notch-foot .status-meta {
-  opacity: 1;
-  color: var(--notch-quiet);
 }
 
 /* The first-run steps and the sign-in (Onboarding.tsx, SignIn.tsx): over the whole screen, the desktop blurred
@@ -1182,8 +1218,9 @@ html[data-window="panel"] body {
   --glass-shine: inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 -1px 1px rgb(255 255 255 / 0.05);
   --on-glass: rgb(255 255 255 / 0.06);
   --picked: #30d158;
-  --accent: #2f7cf6;
-  --accent-soft: rgb(47 124 246 / 0.14);
+  --accent: #f5f5f7;
+  --accent-ink: #141415;
+  --accent-soft: rgb(255 255 255 / 0.1);
   --line: var(--setup-line);
   position: fixed;
   inset: 0;
@@ -1202,10 +1239,10 @@ html:has(.setup-screen) {
   --ui-muted-foreground: rgb(245 245 247 / 0.6);
   --ui-border: rgb(255 255 255 / 0.1);
   --ui-input: rgb(255 255 255 / 0.16);
-  --ui-primary: #2f7cf6;
-  --ui-primary-foreground: #fff;
-  --ui-ring: rgb(47 124 246 / 0.35);
-  --ui-ring-border: rgb(124 196 255 / 0.6);
+  --ui-primary: #f5f5f7;
+  --ui-primary-foreground: #141415;
+  --ui-ring: transparent;
+  --ui-ring-border: rgb(255 255 255 / 0.32);
   --ui-popup: #2a2a2d;
   --ui-radius: 8px;
   --ui-font-size: 13px;
@@ -1218,9 +1255,9 @@ html:has(.setup-screen) {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 70% 45% at 50% 115%, rgb(47 124 246 / 0.38), transparent 70%),
-    radial-gradient(ellipse 40% 35% at 18% 20%, rgb(124 92 255 / 0.22), transparent 70%),
-    radial-gradient(ellipse 45% 40% at 85% 30%, rgb(34 211 238 / 0.16), transparent 70%), rgb(6 8 16 / 0.5);
+    radial-gradient(ellipse 70% 45% at 50% 115%, rgb(255 255 255 / 0.14), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 18% 20%, rgb(255 255 255 / 0.07), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 85% 30%, rgb(255 255 255 / 0.05), transparent 70%), rgb(8 8 10 / 0.55);
   background-size:
     100% 100%,
     140% 140%,
@@ -1260,11 +1297,11 @@ html:has(.setup-screen) {
 }
 
 .setup-progress span[data-state="done"] {
-  background: rgb(124 196 255 / 0.55);
+  background: rgb(255 255 255 / 0.5);
 }
 
 .setup-progress span[data-state="now"] {
-  background: #7cc4ff;
+  background: #f5f5f7;
 }
 
 .setup-progress small {
@@ -1383,8 +1420,7 @@ html:has(.setup-screen) {
 }
 
 .choice:has(:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  border-color: var(--setup-line-strong, var(--line));
 }
 
 .choice > :is([data-slot="radio"], [data-slot="checkbox"]) {
@@ -1405,8 +1441,8 @@ html:has(.setup-screen) {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #5e5ce6, #3634a3);
-  color: #fff;
+  background: rgb(255 255 255 / 0.1);
+  color: var(--setup-text);
 }
 
 .choice-claude {
@@ -1937,8 +1973,8 @@ html:has(.setup-screen) {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #2f7cf6;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* The note macOS shows when Jarvis is added to the login items, and the notch opening after. */
@@ -2049,7 +2085,7 @@ html:has(.setup-screen) {
   gap: 12px;
 }
 
-/* The first-run steps drawn rather than told (Onboarding.tsx): tiles, a duet of voices, a hub of connections. */
+/* The first-run steps drawn rather than told (Onboarding.tsx): tiles and a hub of connections. */
 .step-action {
   align-self: center;
 }
@@ -2109,77 +2145,6 @@ html:has(.setup-screen) {
   }
 }
 
-/* The voice: the owner on the left, Jarvis on the right, a wave going each way between them. */
-.voice-duet {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 20px 0 8px;
-}
-
-.duet-side {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.duet-side small {
-  color: var(--setup-quiet);
-  font-size: 12px;
-}
-
-.duet-end {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--setup-field);
-}
-
-.duet-jarvis {
-  color: #fff;
-  background: linear-gradient(135deg, var(--accent), #8e5cf6);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
-  animation: duet-glow 2.4s ease-in-out infinite;
-}
-
-@keyframes duet-glow {
-  50% {
-    box-shadow: 0 0 0 10px transparent;
-  }
-}
-
-.duet-waves {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.duet-wave {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-}
-
-.duet-wave i {
-  width: 3px;
-  height: calc(22px * var(--weight));
-  border-radius: 2px;
-  background: var(--setup-quiet);
-  animation: listening-wave 1.6s ease-in-out infinite;
-  animation-delay: calc(var(--index) * -0.14s);
-}
-
-.duet-wave[data-way="out"] i {
-  background: var(--accent);
-  animation-delay: calc(var(--index) * 0.14s - 0.8s);
-}
-
 /* MCP: Jarvis in the middle, a line out to each thing it can reach, a dot running along each. */
 .mcp-hub {
   position: relative;
@@ -2219,8 +2184,8 @@ html:has(.setup-screen) {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  color: #fff;
-  background: linear-gradient(135deg, var(--accent), #8e5cf6);
+  color: var(--accent-ink);
+  background: var(--accent);
   transform: translate(-50%, -50%);
 }
 
@@ -2250,66 +2215,6 @@ html:has(.setup-screen) {
   background: transparent;
   box-shadow: none;
   color: var(--setup-quiet);
-}
-
-/* What Jarvis can do: a row each, a mark, a word, what to say as a speech bubble, and the button that says it. */
-.tour-tiles {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tour-tile {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 12px 14px;
-  border-radius: var(--round-inner);
-  background: var(--setup-field);
-}
-
-.tour-mark {
-  display: grid;
-  grid-row: 1 / span 2;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-.tour-tile > strong {
-  grid-column: 2;
-  font-size: 14px;
-}
-
-/* What to say, as the owner's own bubble: rounded but for the corner it comes from. */
-.tour-bubble {
-  grid-column: 2;
-  justify-self: start;
-  max-width: 100%;
-  padding: 5px 10px;
-  border-radius: 12px 12px 12px 4px;
-  font-size: 12px;
-  line-height: 1.4;
-  background: rgb(0 0 0 / 0.06);
-}
-
-.tour-tile > button {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-  white-space: nowrap;
-}
-
-@media (prefers-color-scheme: dark) {
-  .tour-bubble {
-    background: rgb(255 255 255 / 0.1);
-  }
 }
 
 /* The settings window: model scores as dots, a download as a bar. */
@@ -2350,16 +2255,13 @@ html:has(.setup-screen) {
 
 @media (prefers-reduced-motion: reduce) {
   .spin,
-  .duet-jarvis,
-  .duet-wave i,
   .mcp-lines line,
   .access-card[data-done] .access-done {
     animation: none;
   }
 }
 
-/* The plugins: a card for each one Jarvis offers, like the language's, and a quiet list of the owner's own
-   Claude Code's to carry over. */
+/* The plugins: what to do (carry all over, add one) on top, then the owner's own Claude Code's, a switch each. */
 .plugin-picker {
   display: flex;
   flex-direction: column;
@@ -2446,18 +2348,6 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
   background: var(--ui-popup, var(--ui-background));
 }
 
-.add-section [data-slot="collapsible-panel"] {
-  padding-top: 8px;
-}
-
-.voice-pick {
-  align-items: flex-end;
-}
-
-.voice-pick > [data-slot="field"] {
-  flex: 1;
-}
-
 /* The settings window on glass, in the notch's world: the window is see-through and macOS draws the desktop
    behind it as glass (tauri.conf.json, windowEffects), dimmed so light words stay readable. Graphite and white
    only, one quiet fill for what sits on the glass, hairlines, green for what is picked, red for a failure. Its
@@ -2480,8 +2370,8 @@ html[data-window="settings"] {
   --ui-input: rgb(255 255 255 / 0.14);
   --ui-primary: var(--settings-text);
   --ui-primary-foreground: #141415;
-  --ui-ring: rgb(255 255 255 / 0.22);
-  --ui-ring-border: rgb(255 255 255 / 0.4);
+  --ui-ring: transparent;
+  --ui-ring-border: rgb(255 255 255 / 0.32);
   --ui-popup: #2a2a2d;
   --ui-radius: 8px;
   --ui-font-size: 13px;
@@ -2494,8 +2384,9 @@ html[data-window="settings"] {
 html[data-window="settings"] body {
   margin: 0;
   overflow: hidden;
-  /* Dark enough that what is behind the window stays a blur and never reads as words. */
-  background: rgb(20 20 22 / 0.72);
+  /* As the notch's open card: black at the top under the window's buttons, melting into the glass below, dark
+     enough that what is behind the window stays a blur and never reads as words. */
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.62) 120px, rgb(12 12 14 / 0.56));
 }
 
 /* Reduce Transparency: no glass behind, so the page is solid graphite. */
@@ -2588,8 +2479,7 @@ html[data-window="settings"] :is(.settings-sub, .settings-empty, .settings-head 
 }
 
 /* What sits on the glass: a quiet fill and a hairline, never more glass. */
-html[data-window="settings"]
-  :is(.settings-card, .settings-section > .form-field, .voice-pick, .add-section, .agent-methods) {
+html[data-window="settings"] :is(.settings-card, .settings-section > .form-field, .grouped-form, .agent-methods) {
   padding: 12px 14px;
   border: 1px solid var(--settings-hairline);
   border-radius: 12px;
@@ -2609,7 +2499,310 @@ html[data-window="settings"] [data-slot="button"]:not([data-variant]) {
   border-color: var(--settings-hairline);
 }
 
+/* Lists, as macOS's own settings draw them: rows in one rounded group with hairlines between, a mark, the words
+   and what is picked ticked in green on the right. The same in the first-run steps and the settings window. */
+.setup-screen {
+  --row-fill: var(--setup-field);
+  --row-hover: var(--setup-field-hover);
+  --row-line: var(--setup-line);
+  --row-quiet: var(--setup-quiet);
+}
+
+html[data-window="settings"] {
+  --row-fill: var(--settings-fill);
+  --row-hover: rgb(255 255 255 / 0.1);
+  --row-line: var(--settings-hairline);
+  --row-quiet: var(--settings-quiet);
+}
+
+:is(.row-list, .grouped) {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--row-line);
+  border-radius: 12px;
+  background: var(--row-fill);
+  list-style: none;
+}
+
+:is(.row-list, .grouped) > * + * {
+  border-top: 1px solid var(--row-line);
+}
+
+:is(.list-row, .grouped-row) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  transition: background-color 180ms var(--ease-out);
+}
+
+:is(button.list-row, button.grouped-row) {
+  cursor: pointer;
+}
+
+:is(button.list-row, button.grouped-row):hover:not(:disabled) {
+  background: var(--row-hover);
+}
+
+:is(button.list-row, button.grouped-row):disabled {
+  cursor: default;
+}
+
+.grouped-row > .form-toggle {
+  flex: 1;
+  min-width: 0;
+}
+
+.grouped-row > code {
+  flex: 1;
+  min-width: 0;
+}
+
+.grouped-stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+:is(.list-row-mark, .grouped-mark) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.grouped-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+:is(.list-row-text, .grouped-text) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+:is(.list-row-text, .grouped-text) > strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+:is(.list-row-text, .grouped-text) > small {
+  color: var(--row-quiet);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.list-row-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--row-quiet);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.list-row-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  color: var(--picked);
+}
+
+.list-row-check > svg {
+  animation: tick-in 220ms var(--ease-out) both;
+}
+
+@keyframes tick-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.grouped-chevron {
+  flex: none;
+  color: var(--row-quiet);
+}
+
+/* The voices: as many as the engine has, so the list scrolls inside its group. */
+.voice-list {
+  max-height: 264px;
+  overflow-y: auto;
+}
+
+.voice-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.voice-field-label {
+  color: var(--row-quiet);
+  font-size: 12px;
+}
+
+.voice-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.step-link {
+  align-self: flex-start;
+  gap: 2px;
+  color: var(--row-quiet);
+  text-decoration: none;
+}
+
+.plugin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Connectors: the kinds as a segmented control, as macOS's own, and a page inside a tab that slides in from the
+   side with the way back on its top. */
+html[data-window="settings"] .connector-tabs {
+  gap: 12px;
+}
+
+html[data-window="settings"] .connector-tabs > [data-slot="tabs-list"] {
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--settings-hairline);
+  border-radius: 9px;
+  background: var(--settings-fill);
+}
+
+html[data-window="settings"] .connector-tabs [data-slot="tabs-tab"] {
+  justify-content: center;
+  height: 26px;
+  margin: 0;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12.5px;
+  transition: background-color 200ms var(--ease-out);
+}
+
+html[data-window="settings"] .connector-tabs [data-slot="tabs-tab"][data-selected] {
+  background: var(--settings-fill-strong);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.connector-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-block-start: 0;
+  animation: rise-in 260ms var(--ease-out) both;
+}
+
+.sub-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: slide-in 280ms var(--ease-out) both;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+.sub-page-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.sub-page-back {
+  gap: 2px;
+  color: var(--row-quiet);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+html[data-window="settings"] .settings .sub-page-title {
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sub-page-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.grouped-form {
+  gap: 12px;
+  padding-top: 12px;
+}
+
+/* A section of the settings window comes in as it is picked, never at once. */
+html[data-window="settings"] .settings-section:not([hidden]) > * {
+  animation: rise-in 260ms var(--ease-out) both;
+}
+
 /* The owner's words while they talk, before the turn is sent: the same line, a little fainter. */
 .said-hearing {
   opacity: 0.75;
+}
+
+/* Shared motion: what comes in rises a little and fades in; what only changes fades. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Focus never draws a ring, a glow or a shadow: Jarvis is talked to, and a lit edge only gets in the way. */
+:focus,
+:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }

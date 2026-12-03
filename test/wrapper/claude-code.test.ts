@@ -846,7 +846,7 @@ describe('what Jarvis always loads', () => {
     let list = 'v1';
     let loaded: AlwaysLoaded = {
       text: '<always source="USER.md（seahorse）">猫はモチ</always>',
-      failed: [{ item: { file: 'notes.md' }, why: { kind: 'missing', name: 'notes.md' } }],
+      failed: [{ item: { server: 'notes', uri: 'notes:///USER.md' }, why: { kind: 'no-server', server: 'notes' } }],
     };
     const always: AlwaysContext = {
       soul: () => soul,
@@ -868,7 +868,7 @@ describe('what Jarvis always loads', () => {
       expect.objectContaining({
         type: 'notice',
         kind: 'warning',
-        message: expect.stringContaining('notes.md（notes.md が見つからないか、読めません）'),
+        message: expect.stringContaining('notes:///USER.md（notes）（MCP サーバー notes は足されていません）'),
       }),
     );
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
@@ -900,12 +900,18 @@ describe('what Jarvis always loads', () => {
 
 describe('the setup the owner chose', () => {
   function chosen(
-    change: Partial<{ auth: 'subscription' | 'api-key'; codeMode: 'on' | 'off'; permissionMode: PermissionMode }>,
+    change: Partial<{
+      auth: 'subscription' | 'api-key';
+      codeMode: 'on' | 'off';
+      permissionMode: PermissionMode;
+      memory: 'jarvis' | 'claude-code';
+    }>,
   ) {
     const now = {
       auth: 'subscription' as 'subscription' | 'api-key',
       codeMode: 'off' as 'on' | 'off',
       permissionMode: 'auto' as PermissionMode,
+      memory: 'jarvis' as 'jarvis' | 'claude-code',
       ...change,
     };
     return {
@@ -914,6 +920,7 @@ describe('the setup the owner chose', () => {
         auth: () => now.auth,
         codeMode: () => now.codeMode,
         permissionMode: () => now.permissionMode,
+        memory: () => now.memory,
       } as ClaudeSetup,
     };
   }
@@ -1005,6 +1012,18 @@ describe('the setup the owner chose', () => {
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
     expect(pty.written[0]).toBe('1');
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
+  });
+
+  it('turns Claude Code’s own memory on only when the owner picked it over Jarvis’s, again on the same session', async () => {
+    const { now, setup: picked } = chosen({});
+    const s = start({ setup: picked });
+    const first = await turn(s, 0, 'k1');
+    expect(first.options.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
+    now.memory = 'claude-code';
+    const second = await turn(s, 1, 'k2');
+    expect(first.killed).toBe(true);
+    expect(second.options.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('0');
+    expect(second.args).toContain('--resume');
   });
 
   it('keeps Code Mode off when the wrapper turned it off', async () => {

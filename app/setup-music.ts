@@ -1,6 +1,7 @@
 // The quiet music under the first-run steps, made here with Web Audio, so no recording is shipped: a slow pad of
-// soft chords, low-passed and breathing. It starts on the owner's first click (macOS lets no page play sound
-// before that), can be muted from the corner, and is turned down while a step uses the microphone.
+// soft chords, low-passed and breathing. It starts as soon as the steps show: the app's page may play sound
+// without a click (Tauri's web view allows autoplay), and a click still resumes it should the web view ever hold
+// it back. It can be muted from the corner, and is turned down while a step uses the microphone.
 
 /** The chords the pad moves through, as frequencies in hertz: Cmaj9, Am9, Fmaj9, Gsus2. */
 const CHORDS = [
@@ -11,12 +12,15 @@ const CHORDS = [
 ];
 /** How long each chord lasts, in seconds. */
 const CHORD_TIME = 8;
+/** How long a chord takes to swell, in seconds; the first one is quick, so the music is there with the screen. */
+const SWELL = 3;
+const FIRST_SWELL = 0.6;
 /** The loudest the music gets, and how far down it goes while a step uses the microphone. */
 const FULL = 0.16;
 const LOW = 0.035;
 
 export interface SetupMusic {
-  /** Starts it, if it has not started; called from a click. */
+  /** Starts it, or resumes it if the web view held it back; called when the steps show, and again on a click. */
   start(): void;
   /** Mutes it or lets it play. */
   mute(muted: boolean): void;
@@ -34,13 +38,13 @@ export function setupMusic(): SetupMusic {
   let at = 0;
 
   const level = () => (muted ? 0 : low ? LOW : FULL);
-  const settle = () => {
+  const settle = (pace = 0.6) => {
     if (!context || !master) return;
     master.gain.cancelScheduledValues(context.currentTime);
-    master.gain.setTargetAtTime(level(), context.currentTime, 0.6);
+    master.gain.setTargetAtTime(level(), context.currentTime, pace);
   };
 
-  const chord = () => {
+  const chord = (swell = SWELL) => {
     if (!context || !master) return;
     const now = context.currentTime;
     const notes = CHORDS[at % CHORDS.length] ?? [];
@@ -54,7 +58,7 @@ export function setupMusic(): SetupMusic {
         const gain = context.createGain();
         const peak = (index === 0 ? 0.22 : 0.1) / notes.length;
         gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(peak, now + 3);
+        gain.gain.linearRampToValueAtTime(peak, now + swell);
         gain.gain.setValueAtTime(peak, now + CHORD_TIME - 1);
         gain.gain.linearRampToValueAtTime(0, now + CHORD_TIME + 3);
         voice.connect(gain).connect(master);
@@ -62,7 +66,7 @@ export function setupMusic(): SetupMusic {
         voice.stop(now + CHORD_TIME + 3.2);
       }
     }
-    timer = setTimeout(chord, CHORD_TIME * 1000);
+    timer = setTimeout(() => chord(), CHORD_TIME * 1000);
   };
 
   return {
@@ -91,8 +95,8 @@ export function setupMusic(): SetupMusic {
       filter.connect(echo);
       echo.connect(feedback).connect(echo);
       echo.connect(context.destination);
-      settle();
-      chord();
+      settle(0.1);
+      chord(FIRST_SWELL);
     },
     mute(next) {
       muted = next;

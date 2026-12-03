@@ -35,6 +35,9 @@ impl Default for Say {
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
+/// About the pace macOS's voices read at, in words per minute; a speed is a share of it.
+const PACE_WPM: f32 = 185.0;
+
 /// The voice macOS speaks each language with by default. A language is added
 /// with a line here; one without a line keeps its plain voices first.
 const USUAL: &[(&str, &str)] = &[("en", "Samantha"), ("ja", "Kyoko")];
@@ -138,6 +141,15 @@ pub fn parse_voices(listing: &str) -> Vec<Voice> {
 }
 
 impl Speak for Say {
+    fn set_speed(&mut self, speed: f32) {
+        let speed = crate::clamp_speed(speed);
+        self.rate = if (speed - 1.0).abs() < f32::EPSILON {
+            None
+        } else {
+            Some((PACE_WPM * speed).round() as u32)
+        };
+    }
+
     fn voices(&mut self) -> Result<Vec<Voice>, Error> {
         let out = Command::new(&self.program)
             .args(["-v", "?"])
@@ -301,6 +313,15 @@ mod tests {
                 "-"
             ]
         );
+    }
+
+    #[test]
+    fn speed_sets_the_rate() {
+        let mut say = Say::default();
+        say.set_speed(1.5);
+        assert_eq!(say.rate, Some(278));
+        say.set_speed(1.0);
+        assert_eq!(say.rate, None);
     }
 
     #[cfg(unix)]

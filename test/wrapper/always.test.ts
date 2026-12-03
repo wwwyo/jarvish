@@ -52,14 +52,21 @@ describe('what Jarvis always loads', () => {
     expect(always.fingerprint()).toContain('落ち着いて');
   });
 
-  it('loads files and MCP resources in the owner’s order, none of them treated specially', async () => {
-    const { s, always } = start();
-    writeFileSync(join(s.dir, 'notes.md'), '週末は山に行く\n');
-    always.list.write([{ server: 'memory', uri: 'memory:///USER.md' }, { file: 'notes.md' }]);
+  it('loads the MCP resources the owner picked, in their order', async () => {
+    const { always } = start([MEMORY, { ...MEMORY, name: 'notes' }]);
+    always.list.write([{ server: 'memory', uri: 'memory:///USER.md' }]);
     const loaded = await always.load();
     expect(loaded.failed).toEqual([]);
     expect(loaded.text).toContain('<always source="memory:///USER.md（memory）">\n- 猫の名前はモチ\n</always>');
-    expect(loaded.text.indexOf('猫の名前')).toBeLessThan(loaded.text.indexOf('週末は山'));
+  });
+
+  it('drops the files an older list held, and keeps the resources', () => {
+    const { s, always } = start();
+    writeFileSync(
+      join(s.dir, 'always.json'),
+      JSON.stringify({ items: [{ file: 'notes.md' }, { server: 'memory', uri: 'memory:///USER.md' }] }),
+    );
+    expect(always.list.read()).toEqual({ items: [{ server: 'memory', uri: 'memory:///USER.md' }] });
   });
 
   it('cuts nothing to a length', async () => {
@@ -70,29 +77,27 @@ describe('what Jarvis always loads', () => {
   });
 
   it('leaves out what it cannot read, names it, and goes on with the rest', async () => {
-    const { s, always } = start();
-    writeFileSync(join(s.dir, 'notes.md'), '週末は山に行く\n');
+    const { always } = start();
     always.list.write([
-      { file: 'missing.md' },
       { server: 'gone', uri: 'gone:///USER.md' },
       { server: 'memory', uri: 'memory:///NOPE.md' },
-      { file: 'notes.md' },
+      { server: 'memory', uri: 'memory:///USER.md' },
     ]);
     const loaded = await always.load();
-    expect(loaded.text).toContain('週末は山に行く');
-    expect(loaded.failed).toHaveLength(3);
-    expect(loaded.failed[0]).toEqual({ item: { file: 'missing.md' }, why: { kind: 'missing', name: 'missing.md' } });
-    expect(loaded.failed[1]).toEqual({
+    expect(loaded.text).toContain('猫の名前はモチ');
+    expect(loaded.failed).toHaveLength(2);
+    expect(loaded.failed[0]).toEqual({
       item: { server: 'gone', uri: 'gone:///USER.md' },
       why: { kind: 'no-server', server: 'gone' },
     });
-    expect(loaded.failed[2]?.item).toEqual({ server: 'memory', uri: 'memory:///NOPE.md' });
+    expect(loaded.failed[1]?.item).toEqual({ server: 'memory', uri: 'memory:///NOPE.md' });
     const warning = alwaysWarning(loaded.failed, ja);
-    expect(warning).toContain('gone:///USER.md（gone）（MCP サーバー gone は足されていません）');
-    expect(warning).toMatch(/^常に読み込むもののうち、missing\.md（missing\.md が見つからないか、読めません）、/);
+    expect(warning).toMatch(
+      /^常に読み込むもののうち、gone:\/\/\/USER\.md（gone）（MCP サーバー gone は足されていません）、/,
+    );
     expect(warning).toMatch(/を読めませんでした。ほかのものだけで続けます。$/);
     expect(alwaysWarning(loaded.failed, en)).toMatch(
-      /^Couldn't read missing\.md \(missing\.md isn't there or can't be read\), gone:\/\/\/USER\.md \(gone\) \(the MCP server gone hasn't been added\), /,
+      /^Couldn't read gone:\/\/\/USER\.md \(gone\) \(the MCP server gone hasn't been added\), /,
     );
   });
 
@@ -107,14 +112,14 @@ describe('what Jarvis always loads', () => {
   });
 
   it('checks a list from the settings window', () => {
-    expect(checkAlwaysList([{ file: '~/notes.md' }, { server: 'seahorse', uri: 'seahorse:///USER.md' }], ja)).toEqual([
-      { file: '~/notes.md' },
+    expect(checkAlwaysList([{ server: 'seahorse', uri: 'seahorse:///USER.md' }], ja)).toEqual([
       { server: 'seahorse', uri: 'seahorse:///USER.md' },
     ]);
-    expect(checkAlwaysList([{ file: 'a.md' }, { file: 'a.md' }], ja)).toBe('同じものが二度入っています。');
+    const twice = { server: 'seahorse', uri: 'seahorse:///USER.md' };
+    expect(checkAlwaysList([twice, twice], ja)).toBe('同じものが二度入っています。');
     expect(checkAlwaysList([{ server: 'seahorse', uri: 'USER.md' }], ja)).toMatch(/URI/);
-    expect(checkAlwaysList([{ file: 'a.md', extra: 1 }], ja)).toMatch(/並べて/);
-    expect(checkAlwaysList([{ file: 'a.md' }, { file: 'a.md' }], en)).toBe('The same entry is in the list twice.');
+    expect(checkAlwaysList([{ file: 'a.md' }], ja)).toMatch(/並べて/);
+    expect(checkAlwaysList([twice, twice], en)).toBe('The same entry is in the list twice.');
   });
 
   it('is read and changed from the settings window with the install token only', async () => {
@@ -125,12 +130,12 @@ describe('what Jarvis always loads', () => {
     const put = await s.app.request('/always', {
       method: 'PUT',
       headers: clientHeaders(),
-      body: JSON.stringify({ items: [{ server: 'memory', uri: 'memory:///USER.md' }, { file: 'notes.md' }] }),
+      body: JSON.stringify({ items: [{ server: 'memory', uri: 'memory:///USER.md' }] }),
     });
     expect(put.status).toBe(200);
     const got = await (await s.app.request('/always', { headers: clientHeaders() })).json();
     expect(got).toEqual({
-      items: [{ server: 'memory', uri: 'memory:///USER.md' }, { file: 'notes.md' }],
+      items: [{ server: 'memory', uri: 'memory:///USER.md' }],
       soul: join(s.dir, 'SOUL.md'),
       servers: [],
     });
@@ -139,7 +144,7 @@ describe('what Jarvis always loads', () => {
     const bad = await s.app.request('/always', {
       method: 'PUT',
       headers: clientHeaders(),
-      body: JSON.stringify({ items: [{ file: '' }] }),
+      body: JSON.stringify({ items: [{ server: 'memory', uri: '' }] }),
     });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toHaveProperty('error');

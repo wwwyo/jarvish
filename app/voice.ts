@@ -79,6 +79,8 @@ export interface VoiceLink {
 export interface VoiceOptions {
   language: Language;
   hint: string;
+  /** How fast Jarvis reads aloud now, read for each sentence (use-voice.ts, SPEEDS). */
+  speed?: () => number;
   modelName: string;
   follows: LevelSource;
   onHeard: (heard: Heard) => void;
@@ -118,7 +120,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
   let session: number | null = null;
   /** Ends the wait for the listener when the voice ends first. */
   let unwait: ((error: Error) => void) | null = null;
-  const speaker = new Speaker(context, () => language, options.onSpeaking);
+  const speaker = new Speaker(context, () => language, options.speed ?? (() => 1), options.onSpeaking);
 
   const end = () => {
     if (ended) return false;
@@ -243,6 +245,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
 class Speaker {
   readonly #context: AudioContext;
   readonly #language: () => Language;
+  readonly #speed: () => number;
   readonly #analyser: AnalyserNode;
   readonly #samples: Uint8Array<ArrayBuffer>;
   readonly #onSpeaking: ((speaking: boolean) => void) | undefined;
@@ -255,9 +258,15 @@ class Speaker {
   #playing: AudioBufferSourceNode | null = null;
   #ended: (() => void) | null = null;
 
-  constructor(context: AudioContext, language: () => Language, onSpeaking?: (speaking: boolean) => void) {
+  constructor(
+    context: AudioContext,
+    language: () => Language,
+    speed: () => number,
+    onSpeaking?: (speaking: boolean) => void,
+  ) {
     this.#context = context;
     this.#language = language;
+    this.#speed = speed;
     this.#onSpeaking = onSpeaking;
     this.#analyser = context.createAnalyser();
     this.#analyser.fftSize = 512;
@@ -326,7 +335,7 @@ class Speaker {
   #read(): Promise<AudioBuffer | null> | null {
     const text = this.#waiting.shift();
     if (text === undefined) return null;
-    return invoke<ArrayBuffer>('voice_speak', { text, language: this.#language() })
+    return invoke<ArrayBuffer>('voice_speak', { text, language: this.#language(), speed: this.#speed() })
       .then((wav) => this.#context.decodeAudioData(wav))
       .catch((error) => {
         console.warn('[jarvis] voice: could not read a sentence aloud:', error);

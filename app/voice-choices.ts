@@ -1,6 +1,7 @@
 // The voice choices the settings window shows and changes: the speech recognition models (from the hearing
 // crate's menu, with their downloads) and the speaking engines and voices (from the speaking crate). The app's
-// native side keeps them in the data folder (src-tauri/src/voice.rs); only the settings window may call these.
+// native side keeps them in the data folder (src-tauri/src/voice.rs). The settings window calls these, and so do the
+// first-run steps for the speaking voice (downloads stay in the settings window).
 import { invoke } from '@tauri-apps/api/core';
 
 export interface VoiceModel {

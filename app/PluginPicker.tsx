@@ -1,19 +1,18 @@
-// The Claude Code plugins Jarvis starts with, picked in the first-run steps and the settings window's Agent
-// section: a card with a check box for each plugin Jarvis offers, and a switch for each plugin the owner's own Claude
-// Code already has, off until turned on, so they need not be installed again. In the first-run steps the offered
-// ones checked by default (memory) start checked, as a draft kept when the owner goes on; the settings window shows
-// only what is kept. Every click is kept at once, one at a time (wrapper/plugins.ts), which fetches an offered
-// plugin the first time it is on.
-import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox';
+// The plugins the owner's own Claude Code already has, carried over to Jarvis's Claude Code, picked in the first-run
+// steps and the settings window's connectors: a switch for each (off until turned on, so nothing is loaded unasked),
+// "Carry over all" to turn them all on at once, and "Add a plugin" for one Claude Code does not have. Jarvis's own
+// memory plugin is not shown here: it is the memory picked in MemoryPicker.tsx, and its state is kept as it is.
+// Every click is kept at once, one at a time (wrapper/plugins.ts).
+import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
-import { Blocks, Brain, Loader, type LucideIcon, SquareTerminal } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CopyCheck, Plus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Messages } from './i18n/index.ts';
 import { type Connection, type PluginsChange, type PluginsView, SetupClient } from './wrapper.ts';
 
-/** The picks the view shows: what is kept, or what is checked by default before the owner chose. */
+/** The picks the view shows, as kept. */
 export function picksOf(view: PluginsView): PluginsChange {
   return {
     offered: view.offered.filter((plugin) => plugin.on).map((plugin) => plugin.key),
@@ -21,146 +20,102 @@ export function picksOf(view: PluginsView): PluginsChange {
   };
 }
 
-/** The picks with one plugin turned on or off. */
-export function toggled(picks: PluginsChange, kind: keyof PluginsChange, id: string, on: boolean): PluginsChange {
-  const rest = picks[kind].filter((each) => each !== id);
-  return { ...picks, [kind]: on ? [...rest, id] : rest };
-}
-
-/** The view with the offered plugins checked by default turned on: the first-run steps' draft. */
-export function withDefaults(view: PluginsView): PluginsView {
-  return { ...view, offered: view.offered.map((plugin) => ({ ...plugin, on: plugin.byDefault })) };
+/** The picks with the owner's plugins carried over as given, the offered ones as they are. */
+export function carrying(view: PluginsView, carried: readonly string[]): PluginsChange {
+  return { offered: picksOf(view).offered, carried: [...carried] };
 }
 
 export function PluginPicker({
   connection,
   t,
-  draft = false,
-  onPending,
-  onSaving,
-  locked = false,
+  onAdd,
+  shown = 0,
 }: {
   connection: Connection;
   t: Messages;
-  /** The first-run steps: before the owner chose, show the defaults checked and hand them to onPending. */
-  draft?: boolean;
-  /**
-   * Called with the draft still to keep (the defaults, before the owner chose), or null once kept; the first-run
-   * steps keep it when the owner goes on.
-   */
-  onPending?: (picks: PluginsChange | null) => void;
-  /** Called with true while a click is being kept, and false once the wrapper answered. */
-  onSaving?: (saving: boolean) => void;
-  /** True while the first-run steps keep the draft themselves, so no click starts a second save meanwhile. */
-  locked?: boolean;
+  /** Opens where a plugin is added; without it there is no "Add a plugin" button. */
+  onAdd?: () => void;
+  /** Changes each time the window is shown, so the list is read again. */
+  shown?: number;
 }) {
   const client = useMemo(() => new SetupClient(connection), [connection]);
   const [view, setView] = useState<PluginsView | null | 'failed'>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // Whether the view shows a draft not kept yet, so a failed save hands it back to the first-run steps.
-  const drafted = useRef(false);
 
   useEffect(() => {
+    void shown;
     client.plugins().then(
-      (found) => {
-        if (!found) return setView('failed');
-        const shown = draft && !found.chosen ? withDefaults(found) : found;
-        drafted.current = shown !== found;
-        setView(shown);
-        onPending?.(drafted.current ? picksOf(shown) : null);
-      },
+      (found) => setView(found ?? 'failed'),
       () => setView('failed'),
     );
-  }, [client, draft, onPending]);
+  }, [client, shown]);
 
-  // One save at a time (the boxes are off while one runs), so each starts from what the wrapper last answered.
-  const pick = useCallback(
-    async (kind: keyof PluginsChange, id: string, on: boolean) => {
-      if (!view || view === 'failed' || saving || locked) return;
+  // One save at a time (the switches are off while one runs), so each starts from what the wrapper last answered.
+  const keep = useCallback(
+    async (carried: string[]) => {
+      if (!view || view === 'failed' || saving) return;
       const before = view;
-      const wasDraft = drafted.current;
       // Shown at once; the wrapper's answer follows.
-      setView({
-        ...view,
-        offered: view.offered.map((plugin) => (kind === 'offered' && plugin.key === id ? { ...plugin, on } : plugin)),
-        owned: view.owned.map((plugin) => (kind === 'carried' && plugin.id === id ? { ...plugin, on } : plugin)),
-      });
+      setView({ ...view, owned: view.owned.map((plugin) => ({ ...plugin, on: carried.includes(plugin.id) })) });
       setSaving(true);
-      onSaving?.(true);
       setProblem(null);
-      onPending?.(null);
-      const answer = await client.setPlugins(toggled(picksOf(before), kind, id, on)).catch(() => ({ status: 0 }));
+      const answer = await client.setPlugins(carrying(before, carried)).catch(() => ({ status: 0 }));
       setSaving(false);
-      onSaving?.(false);
       if ('offered' in answer) {
-        drafted.current = false;
         setView(answer);
         if (answer.failed.length > 0) setProblem(t.pluginNotFetched);
       } else {
-        // Not kept: back to what was shown before, and the draft is still the first-run steps' to keep.
         setView(before);
-        if (wasDraft) onPending?.(picksOf(before));
         setProblem(t.setupNotKept);
       }
     },
-    [client, view, saving, locked, onPending, onSaving, t],
+    [client, view, saving, t],
   );
 
   if (view === null) return <p className="settings-empty">{t.loading}</p>;
   if (view === 'failed') return <p className="error">{t.pluginsUnreadable}</p>;
   if (view.harness !== 'claude-code') return <p className="settings-empty">{t.pluginsOnlyClaudeCode}</p>;
 
-  const off = saving || locked;
-  const marks: Record<string, { icon: LucideIcon; label: string }> = {
-    memory: { icon: Brain, label: t.pluginMemory },
-  };
+  const on = view.owned.filter((plugin) => plugin.on).map((plugin) => plugin.id);
+  const allOn = view.owned.length > 0 && on.length === view.owned.length;
 
   return (
     <div className="plugin-picker">
-      <div className="choice-grid" role="group" aria-label={t.onboardingPluginsTitle}>
-        {view.offered.map((plugin) => {
-          const mark = marks[plugin.key] ?? { icon: Blocks, label: plugin.plugin };
-          const fetching = saving && plugin.on && !plugin.installed;
-          return (
-            <label key={plugin.key} className="choice" title={plugin.plugin}>
-              <span className="choice-mark" aria-hidden>
-                <mark.icon size={22} />
-              </span>
-              <strong>{mark.label}</strong>
-              {fetching ? (
-                <span className="choice-busy">
-                  <Loader size={14} className="spin" aria-hidden />
-                  <span className="visually-hidden">{t.pluginFetching}</span>
-                </span>
-              ) : null}
-              <Checkbox
-                checked={plugin.on}
-                disabled={off}
-                onCheckedChange={(on) => void pick('offered', plugin.key, on === true)}
-              >
-                <CheckboxIndicator />
-              </Checkbox>
-            </label>
-          );
-        })}
+      <div className="plugin-actions">
+        {view.owned.length > 0 ? (
+          <Button
+            type="button"
+            className="with-icon"
+            disabled={saving || allOn}
+            onClick={() => void keep(view.owned.map((plugin) => plugin.id))}
+          >
+            <CopyCheck size={14} aria-hidden />
+            {t.pluginsCarryAll}
+          </Button>
+        ) : null}
+        {onAdd ? (
+          <Button type="button" className="with-icon" onClick={onAdd}>
+            <Plus size={14} aria-hidden />
+            {t.addPlugin}
+          </Button>
+        ) : null}
       </div>
       <section className="plugin-carry" aria-labelledby="plugin-carry">
-        <h3 id="plugin-carry" className="with-icon">
-          <SquareTerminal size={14} aria-hidden />
-          {t.pluginsCarryTitle}
-        </h3>
+        <h3 id="plugin-carry">{t.pluginsCarryTitle}</h3>
         {view.owned.length === 0 ? (
           <p className="settings-empty">{t.pluginsCarryNone}</p>
         ) : (
-          <ul className="settings-list plugin-owned">
+          <ul className="grouped plugin-owned">
             {view.owned.map((plugin) => (
-              <li key={plugin.id}>
+              <li key={plugin.id} className="grouped-row">
                 <Field className="form-toggle" title={plugin.description}>
                   <Switch
                     checked={plugin.on}
-                    disabled={off}
-                    onCheckedChange={(on) => void pick('carried', plugin.id, on)}
+                    disabled={saving}
+                    onCheckedChange={(next) =>
+                      void keep(next ? [...on, plugin.id] : on.filter((each) => each !== plugin.id))
+                    }
                   >
                     <SwitchThumb />
                   </Switch>

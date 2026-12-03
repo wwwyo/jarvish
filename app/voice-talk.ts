@@ -1,9 +1,9 @@
 // The conversation by voice, kept apart from the audio (voice.ts) so it runs in tests. A finished turn the
-// listener heard passes the quiet gate, gets the vocabulary's spellings, and goes to the wrapper like typed words.
+// listener heard passes the stop gate, gets the vocabulary's spellings, and goes to the wrapper like typed words.
 // What Jarvis writes in the turns started by voice is read aloud a sentence at a time, and so is a question it
 // asks in them. When the owner cuts in, Jarvis's voice stops and its answer is aborted, unless it is waiting on a
 // question: an abort would answer it no, and the owner's words answer it instead.
-import { corrected, Quiet, readAloud, Sentences, type Word } from './voice-words.ts';
+import { corrected, readAloud, Sentences, StopGate, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
 /** What the voice needs from the rest of the panel. */
@@ -16,8 +16,6 @@ export interface TalkParts {
   hush(): void;
   /** The lines the voice says itself, in the owner's language. */
   lines: { unreachable: string; answerFailed: string; closedAlready: string };
-  /** Quiet mode changed. */
-  onQuiet?(quiet: boolean): void;
 }
 
 /** How many events of unknown turns are kept for a reply that comes late. */
@@ -25,7 +23,7 @@ const EARLY_KEPT = 200;
 
 export class Talk {
   readonly #parts: TalkParts;
-  readonly #quiet = new Quiet();
+  readonly #stop = new StopGate();
   /** The turns started (or answered) by voice, each with its sentences so far. */
   readonly #turns = new Map<string, Sentences>();
   /** The questions open now. */
@@ -51,20 +49,13 @@ export class Talk {
     this.#parts = parts;
   }
 
-  get quiet(): boolean {
-    return this.#quiet.quiet;
-  }
-
   /** The words of a finished turn. */
   async heard(text: string): Promise<void> {
-    const gate = this.#quiet.hear(text);
-    if (gate === 'quiet') {
-      this.#parts.onQuiet?.(true);
+    // "Stop" ends what Jarvis is saying and doing, and nothing more: it keeps listening, and says nothing back.
+    if (this.#stop.hear(text) === 'stop') {
       this.cutIn();
       return;
     }
-    if (gate === 'ignore') return;
-    if (gate === 'wake') this.#parts.onQuiet?.(false);
     let result: SendResult;
     try {
       result = await this.#parts.send(corrected(text, this.words));
@@ -146,8 +137,6 @@ export class Talk {
   }
 
   #say(text: string): void {
-    // Nothing is read while Jarvis is told to be quiet, not even a late answer.
-    if (this.#quiet.quiet) return;
     const line = readAloud(text, this.words).trim();
     if (line) this.#parts.speak(line);
   }
