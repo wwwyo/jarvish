@@ -11,6 +11,8 @@ const model = (id: string, installed: boolean): VoiceModel => ({
   diskMb: 1600,
   downloadMb: 1600,
   license: '',
+  system: false,
+  unavailable: null,
   installed,
   downloaded: null,
   error: null,

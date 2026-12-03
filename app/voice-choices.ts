@@ -6,7 +6,7 @@ import { invoke } from '@tauri-apps/api/core';
 export interface VoiceModel {
   id: string;
   name: string;
-  engine: 'whisper' | 'sense-voice';
+  engine: 'whisper' | 'sense-voice' | 'speech-analyzer';
   /** The language codes it knows; null for nearly every language. */
   languages: string[] | null;
   accuracy: number;
@@ -14,6 +14,11 @@ export interface VoiceModel {
   diskMb: number;
   downloadMb: number;
   license: string;
+  /** Built into macOS: nothing to download or remove. */
+  system: boolean;
+  /** For a model built into macOS: why it cannot be used here. */
+  unavailable: 'needs-macos-26' | 'not-on-this-mac' | 'not-in-this-build' | null;
+  /** Downloaded; for a model built into macOS, usable here. */
   installed: boolean;
   /** While it downloads: the bytes so far. */
   downloaded: number | null;

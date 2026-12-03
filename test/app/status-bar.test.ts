@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickPending } from '../../app/StatusBar.tsx';
+import { latestWords, pickPending } from '../../app/StatusBar.tsx';
 
 describe('the model menu', () => {
   const answering = { id: 'faux-mini', name: 'Faux mini' };
@@ -19,5 +19,16 @@ describe('the model menu', () => {
     expect(pickPending({ pending: true, selected: 'opus-5-5' }, { id: 'opus-5-5[1m]', name: 'Opus 5.5' })).toBe(false);
     // Nothing answers yet, so no wait is claimed.
     expect(pickPending({ pending: true, selected: null }, null)).toBe(false);
+  });
+});
+
+describe('the words heard while the owner talks', () => {
+  it('keeps the latest words in view', () => {
+    expect(latestWords('  明日の予定を  ')).toBe('明日の予定を');
+    expect(latestWords('abcdef', 6)).toBe('abcdef');
+    expect(latestWords('abcdefgh', 6)).toBe('…cdefgh');
+    // Cut by characters, not code units, and with no space after the mark.
+    expect(latestWords('one two 😀😀', 5)).toBe('…wo 😀😀');
+    expect(latestWords('one two three', 6)).toBe('…three');
   });
 });

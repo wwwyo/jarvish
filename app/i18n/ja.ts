@@ -103,6 +103,14 @@ export const ja: Messages = {
   modelRemove: '削除',
   modelChosenMissing: '選んでいるモデルがまだダウンロードされていません。聞き取るにはダウンロードしてください。',
   modelFailed: (why) => `ダウンロードできませんでした: ${why}`,
+  modelBuiltIn: 'macOS に内蔵',
+  modelBuiltInNote: '話している途中の文字も出ます。初めて使うときは macOS が言語のデータを取ってきます。',
+  modelUnavailable: (code) =>
+    code === 'needs-macos-26'
+      ? 'macOS 26 以降が必要です。'
+      : code === 'not-on-this-mac'
+        ? 'この Mac では macOS がこれで文字起こしできません。'
+        : 'この Jarvis のビルドには入っていません（macOS 26 SDK が必要です）。',
   voiceChangeFailed: (why) => `うまくいきませんでした: ${why}`,
   speakingEngine: 'エンジン',
   speakingEngineOnly: (name, languages) => `${name}（${languages}のみ）`,

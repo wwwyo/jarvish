@@ -29,6 +29,8 @@ pub enum Engine {
     Whisper,
     /// SenseVoice Small on ONNX Runtime (feature `onnx`).
     SenseVoice,
+    /// Apple's SpeechAnalyzer, built into macOS 26 (feature `apple-speech`).
+    SpeechAnalyzer,
 }
 
 /// The languages a model knows.
@@ -96,8 +98,11 @@ pub struct ModelInfo {
     /// About how much is downloaded, in MB.
     pub download_mb: u32,
     /// The files in the model's folder; the first is the one the engine loads.
+    /// None for a model built into the system.
     pub files: &'static [&'static str],
-    pub source: Source,
+    /// What to download; `None` for a model built into the system, which is
+    /// ready whenever the system can run it ([`ModelInfo::is_system`]).
+    pub source: Option<Source>,
     /// Who made it and under what license.
     pub license: &'static str,
 }
@@ -105,6 +110,19 @@ pub struct ModelInfo {
 impl ModelInfo {
     pub fn get(id: &str) -> Option<&'static ModelInfo> {
         CATALOG.iter().find(|m| m.id == id)
+    }
+
+    /// Built into the system: nothing to download or remove.
+    pub fn is_system(&self) -> bool {
+        self.source.is_none()
+    }
+
+    /// For a system model: why it cannot run here, if it cannot.
+    pub fn unavailable(&self) -> Option<crate::speech_analyzer::Unavailable> {
+        match self.engine {
+            Engine::SpeechAnalyzer => crate::speech_analyzer::status().err(),
+            Engine::Whisper | Engine::SenseVoice => None,
+        }
     }
 }
 
@@ -123,12 +141,12 @@ pub const CATALOG: &[ModelInfo] = &[
         disk_mb: 1600,
         download_mb: 1600,
         files: &["ggml-large-v3-turbo.bin"],
-        source: Source {
+        source: Some(Source {
             url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
             // From whisper.cpp's models/README.md.
             checksum: Checksum::Sha1("4af2b29d7ec73d781377bfd1758ca957a807e941"),
             members: &[],
-        },
+        }),
         license: "OpenAI Whisper, MIT",
     },
     ModelInfo {
@@ -141,11 +159,11 @@ pub const CATALOG: &[ModelInfo] = &[
         disk_mb: 574,
         download_mb: 574,
         files: &["ggml-large-v3-turbo-q5_0.bin"],
-        source: Source {
+        source: Some(Source {
             url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
             checksum: Checksum::Sha1("e050f7970618a659205450ad97eb95a18d69c9ee"),
             members: &[],
-        },
+        }),
         license: "OpenAI Whisper, MIT",
     },
     ModelInfo {
@@ -159,7 +177,7 @@ pub const CATALOG: &[ModelInfo] = &[
         // The archive also holds the full-precision model, which is not kept.
         download_mb: 1050,
         files: &["model.int8.onnx", "tokens.txt"],
-        source: Source {
+        source: Some(Source {
             url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2",
             checksum: Checksum::Sha256(
                 "f6b2a72ebcb1ac7a764d4cfccd886e6bcb2a95c4657c2199d0ba95ed4b9ea71a",
@@ -176,8 +194,22 @@ pub const CATALOG: &[ModelInfo] = &[
                     sha256: "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc",
                 },
             ],
-        },
+        }),
         license: "FunAudioLLM SenseVoice (model license), ONNX export by sherpa-onnx",
+    },
+    ModelInfo {
+        id: "apple-speech-analyzer",
+        name: "Apple SpeechAnalyzer",
+        engine: Engine::SpeechAnalyzer,
+        languages: Languages::Only(crate::speech_analyzer::LANGUAGES),
+        accuracy: 3,
+        speed: 5,
+        // macOS keeps the language assets itself.
+        disk_mb: 0,
+        download_mb: 0,
+        files: &[],
+        source: None,
+        license: "Apple, part of macOS",
     },
 ];
 
@@ -251,8 +283,14 @@ impl ModelStore {
             .collect()
     }
 
+    /// Downloaded and complete; for a system model, whether the system can
+    /// run it.
     pub fn is_installed(&self, id: &str) -> bool {
-        self.folder(id).is_some_and(|f| f.join(COMPLETE).is_file())
+        match ModelInfo::get(id) {
+            Some(info) if info.is_system() => info.unavailable().is_none(),
+            Some(_) => self.folder(id).is_some_and(|f| f.join(COMPLETE).is_file()),
+            None => false,
+        }
     }
 
     /// The model's folder, installed or not, for a known id.
@@ -262,7 +300,7 @@ impl ModelStore {
 
     /// The file the engine loads, when the model is installed.
     pub fn model_file(&self, id: &str) -> Option<PathBuf> {
-        let info = ModelInfo::get(id)?;
+        let info = ModelInfo::get(id).filter(|m| !m.is_system())?;
         self.is_installed(id)
             .then(|| self.dir.join(info.id).join(info.files[0]))
     }
@@ -276,6 +314,12 @@ impl ModelStore {
         progress: &mut dyn FnMut(Progress) -> bool,
     ) -> Result<(), Error> {
         let info = ModelInfo::get(id).ok_or_else(|| Error(format!("no model {id:?}")))?;
+        if info.is_system() {
+            return Err(Error(format!(
+                "{} is built into the system; there is nothing to download",
+                info.name
+            )));
+        }
         if self.is_installed(id) {
             return Ok(());
         }
@@ -288,8 +332,11 @@ impl ModelStore {
         fetch: &mut dyn Fetch,
         progress: &mut dyn FnMut(Progress) -> bool,
     ) -> Result<(), Error> {
-        if !info.source.url.starts_with("https://") {
-            return Err(Error(format!("{} is not https", info.source.url)));
+        let Some(source) = info.source else {
+            return Err(Error(format!("{} has nothing to download", info.name)));
+        };
+        if !source.url.starts_with("https://") {
+            return Err(Error(format!("{} is not https", source.url)));
         }
         fs::create_dir_all(&self.dir).map_err(|e| io_error("create", &self.dir, e))?;
         let partial = self.dir.join(format!(".{}.partial", info.id));
@@ -309,7 +356,7 @@ impl ModelStore {
         fetch: &mut dyn Fetch,
         progress: &mut dyn FnMut(Progress) -> bool,
     ) -> Result<(), Error> {
-        let source = info.source;
+        let source = info.source.expect("checked in download_model");
         let download = partial.join(if source.members.is_empty() {
             info.files[0]
         } else {
@@ -348,7 +395,7 @@ impl ModelStore {
         fs::rename(partial, &folder).map_err(|e| io_error("move", partial, e))
     }
 
-    /// Removes a downloaded model.
+    /// Removes a downloaded model. A system model has nothing to remove.
     pub fn remove(&self, id: &str) -> Result<(), Error> {
         let folder = self
             .folder(id)
@@ -361,8 +408,9 @@ impl ModelStore {
     }
 
     /// Loads an installed model to transcribe `language`. The engine must be
-    /// built in (features `whisper`, `onnx`), and for SenseVoice ONNX Runtime
-    /// must be loaded ([`crate::onnx::load_runtime`]).
+    /// built in (features `whisper`, `onnx`, `apple-speech`), and for
+    /// SenseVoice ONNX Runtime must be loaded ([`crate::onnx::load_runtime`]).
+    /// SpeechAnalyzer may first download the language's assets through macOS.
     pub fn open(
         &self,
         id: &str,
@@ -375,6 +423,11 @@ impl ModelStore {
                 "{} does not know the language {language:?}",
                 info.name
             )));
+        }
+        if info.engine == Engine::SpeechAnalyzer {
+            return Ok(Box::new(crate::speech_analyzer::SpeechAnalyzer::open(
+                language,
+            )?));
         }
         let file = self
             .model_file(id)
@@ -543,9 +596,14 @@ mod tests {
         assert!(ModelInfo::get(DEFAULT_MODEL).is_some());
         assert_eq!(CATALOG[0].id, DEFAULT_MODEL);
         for m in CATALOG {
-            assert!(m.source.url.starts_with("https://"), "{}", m.id);
             assert!((1..=5).contains(&m.accuracy) && (1..=5).contains(&m.speed));
-            let hash = match m.source.checksum {
+            let Some(source) = m.source else {
+                assert!(m.files.is_empty() && m.download_mb == 0, "{}", m.id);
+                continue;
+            };
+            assert!(!m.files.is_empty(), "{}", m.id);
+            assert!(source.url.starts_with("https://"), "{}", m.id);
+            let hash = match source.checksum {
                 Checksum::Sha1(h) => {
                     assert_eq!(h.len(), 40);
                     h
@@ -559,7 +617,7 @@ mod tests {
                 hash.chars()
                     .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
             );
-            for member in m.source.members {
+            for member in source.members {
                 assert!(m.files.contains(&member.save_as));
             }
         }
@@ -631,8 +689,39 @@ mod tests {
             .err()
             .unwrap();
         assert!(err.0.contains("does not know"), "{err}");
-        assert!(store.list().iter().all(|s| !s.installed));
+        assert!(
+            store
+                .list()
+                .iter()
+                .all(|s| !s.installed || s.info.is_system())
+        );
         store.remove("sense-voice-small").unwrap();
+    }
+
+    #[test]
+    fn a_system_model_has_nothing_to_download() {
+        let store = ModelStore::new(temp("system"));
+        let info = ModelInfo::get("apple-speech-analyzer").unwrap();
+        assert!(info.is_system());
+        assert_eq!(store.is_installed(info.id), info.unavailable().is_none());
+        assert_eq!(store.model_file(info.id), None);
+        let mut fetch = Fake {
+            body: vec![],
+            urls: vec![],
+        };
+        let err = store
+            .download(info.id, &mut fetch, &mut |_| true)
+            .unwrap_err();
+        assert!(err.0.contains("nothing to download"), "{err}");
+        assert!(fetch.urls.is_empty());
+        store.remove(info.id).unwrap();
+        if let Some(why) = info.unavailable() {
+            assert!(
+                store.open(info.id, "ja", &OpenOptions::default()).is_err(),
+                "{why:?}"
+            );
+        }
+        assert!(store.open(info.id, "fr", &OpenOptions::default()).is_err());
     }
 
     fn sha256(bytes: &[u8]) -> String {
@@ -678,11 +767,11 @@ mod tests {
         let info = ModelInfo {
             id: "test-model",
             files: &["model.onnx", "tokens.txt"],
-            source: Source {
+            source: Some(Source {
                 url: "https://example.invalid/m.tar.bz2",
                 checksum: Checksum::Sha256(archive_hash),
                 members,
-            },
+            }),
             ..*ModelInfo::get("sense-voice-small").unwrap()
         };
         let store = ModelStore::new(temp("archive"));

@@ -3,7 +3,7 @@
 Hearing for Jarvis's voice, in Rust: when the owner starts talking, when they have finished, whether talking over Jarvis means "stop" or is only 「うん」, and what they said. It is a library with no dependency on the rest of this repository, so the desktop app can use it and it could live on its own.
 
 ```
-microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─▶ TurnEnded ─▶ Transcribe (Whisper or SenseVoice)
+microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─▶ TurnEnded ─▶ Transcribe (Whisper, SenseVoice or SpeechAnalyzer)
                             │
                             └─ while Jarvis talks: barge-in judge ─▶ Interrupt / Backchannel
 ```
@@ -16,7 +16,7 @@ It does what the Python prototype in `voice/` does with Pipecat, with the same m
 - `turn`: collects the turn, asks Smart Turn whether it is finished once the owner pauses, and ends it anyway after 3 s of silence. Smart Turn sees the last 8 s as Whisper features (`mel`).
 - `barge_in`: while Jarvis reads aloud. `ByWords` (default) transcribes a short utterance and lets it pass only when it is backchannel words of the owner's language (「うん」「なるほど」, "yeah", "uh-huh"); stop words (「待って」「ストップ」, "wait", "hold on") or anything else stop Jarvis, and so does talking for more than 1.5 s. `ByLength` decides by length alone, with no words. Japanese and English rules are built in; `WordRules::new` adds a language.
 - `listener`: puts them together and emits `Started`, `Stopped`, `Interrupt`, `Backchannel`, `NeedWords` and `TurnEnded`.
-- `transcribe`, `whisper`, `sense_voice`: the speech-to-text engines behind one trait.
+- `transcribe`, `whisper`, `sense_voice`, `speech_analyzer`: the speech-to-text engines behind one trait. An engine that can also hear while the owner talks gives a `Live` (`Transcribe::live`): the words so far, to show as they talk; the final words still come from the finished turn.
 - `models`: the menu of transcription models, their downloads and opening the chosen one.
 
 ## Language
@@ -32,6 +32,9 @@ The settings offer a fixed menu (`models::CATALOG`), like Hex's model picker: ea
 | `whisper-large-v3-turbo` (default) | whisper.cpp | about 100 | 1.6 GB |
 | `whisper-large-v3-turbo-q5_0` | whisper.cpp | about 100 | 574 MB |
 | `sense-voice-small` | SenseVoice on ONNX Runtime | zh, en, ja, ko, yue | 240 MB (1 GB download) |
+| `apple-speech-analyzer` | Apple's SpeechAnalyzer (macOS 26) | en, ja | none: built into macOS |
+
+SpeechAnalyzer has nothing to download here: macOS fetches its language files itself the first time a language is opened, which can take a while. It is on the menu everywhere, but `ModelInfo::unavailable` says why it cannot run (`needs-macos-26`, `not-on-this-mac`, `not-in-this-build`), and then it does not count as installed. It hears while the owner talks (`Live`, with the system's volatile guess at the end) and takes no vocabulary hint.
 
 What the app calls:
 
@@ -51,6 +54,7 @@ Which model is chosen is the owner's setting, kept by the app (`DEFAULT_MODEL` u
 | `coreml` | Core ML for the ONNX models on a Mac (`Provider::CoreMl`) |
 | `whisper` | whisper.cpp |
 | `metal` | whisper.cpp on the GPU (Metal) |
+| `apple-speech` | SpeechAnalyzer on a Mac: `build.rs` compiles `swift/SpeechAnalyzer.swift` with Xcode's `swiftc` and links it; needs the macOS 26 SDK (Xcode 26), else it is left out with a warning |
 
 ## Tests
 
@@ -59,10 +63,11 @@ cargo test                                   # logic and features, against tests
 eval "$(bash scripts/fetch-test-assets.sh)"  # ONNX Runtime + Silero + Smart Turn, from pinned wheels
 cargo test --features onnx                   # the models against ONNX Runtime in Python
 HEARING_SENSE_VOICE=<unpacked SenseVoice release> cargo test --features onnx   # SenseVoice too (1 GB, not in CI)
+cargo test --features apple-speech -- --ignored speech_analyzer   # on a Mac with macOS 26: SpeechAnalyzer on a sentence `say` reads
 ```
 
-`tests/reference/make_reference.py` writes the reference numbers from the Python side (Pipecat's features, pyloudnorm, kaldi-native-fbank, ONNX Runtime, sherpa-onnx). CI runs `fmt`, `clippy` with every feature, and both test runs on Linux.
+`tests/reference/make_reference.py` writes the reference numbers from the Python side (Pipecat's features, pyloudnorm, kaldi-native-fbank, ONNX Runtime, sherpa-onnx). CI runs `fmt`, `clippy` with every feature, and both test runs on Linux, and builds the Swift part with `clippy` and `cargo test --features apple-speech` on a macOS 26 runner.
 
-Only a Mac can check: Whisper on Metal, Core ML, the macOS ONNX Runtime library inside the app, and the microphone with echo cancellation in the web view.
+Only a Mac can check: SpeechAnalyzer's words (it downloads the system's language files), Whisper on Metal, Core ML, the macOS ONNX Runtime library inside the app, and the microphone with echo cancellation in the web view.
 
 Third-party models and where the methods come from: [NOTICE.md](NOTICE.md).

@@ -37,6 +37,11 @@ export interface Voice {
   progress: number | null;
   /** Quiet mode: Jarvis answers again when it is called by name. */
   quiet: boolean;
+  /**
+   * The words heard so far while the owner talks, from a model that hears as they talk (SpeechAnalyzer); null
+   * otherwise and once the turn is over.
+   */
+  hearing: string | null;
 }
 
 /** How often the vocabulary is read again, so a word Jarvis just added counts from the next few sentences. */
@@ -59,6 +64,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     note: null,
     progress: null,
     quiet: false,
+    hearing: null,
   });
   // Whether the listener hears the owner speaking now, from its own start and stop.
   const ownerSpeaking = useRef(false);
@@ -138,7 +144,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     // One way back for every failure: one timer, never a second join while one is under way or on.
     const again = (note: VoiceNote) => {
       if (stopped) return;
-      setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null }));
+      setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null, hearing: null }));
       clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
       failures += 1;
@@ -180,6 +186,10 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
           onHeard: (heard) => {
             if (heard.type === 'started') ownerSpeaking.current = true;
             else if (heard.type === 'stopped' || heard.type === 'turn') ownerSpeaking.current = false;
+            if (heard.type === 'partial' || heard.type === 'turn' || heard.type === 'backchannel') {
+              const words = heard.type === 'partial' ? heard.text || null : null;
+              setVoice((now) => (now.hearing === words ? now : { ...now, hearing: words }));
+            }
             if (heard.type === 'turn') void talk.current?.heard(heard.text);
             else if (heard.type === 'interrupt') talk.current?.cutIn();
             else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
@@ -237,6 +247,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
       clearTimeout(timer);
       link.current?.stop();
       link.current = null;
+      setVoice((now) => ({ ...now, hearing: null }));
       void join();
     };
     const changed = async () => {

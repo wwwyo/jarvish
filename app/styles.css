@@ -1115,6 +1115,11 @@ html[data-window="panel"] body {
   color: var(--notch-text);
 }
 
+/* The owner's words while they talk (SpeechAnalyzer). */
+.notch .activity[data-hearing] {
+  color: var(--notch-text);
+}
+
 .notch .activity .activity-dot {
   display: none;
 }

@@ -158,14 +158,18 @@ function ModelCard({
           />
           <strong>{model.name}</strong>
         </span>
-        <span className="settings-sub">{t.modelSize(model.diskMb)}</span>
+        <span className="settings-sub">{model.system ? t.modelBuiltIn : t.modelSize(model.diskMb)}</span>
       </label>
       <span className="model-scores" role="img" aria-label={t.modelStars(model.accuracy, model.speed)}>
         <Score icon={Target} value={model.accuracy} />
         <Score icon={Zap} value={model.speed} />
       </span>
       {fits ? null : <span className="settings-sub">{t.modelNotForLanguage(languageName(language))}</span>}
-      {model.downloaded !== null ? (
+      {model.system ? (
+        <span className={model.unavailable ? 'settings-note settings-note-failed' : 'settings-sub'}>
+          {model.unavailable ? t.modelUnavailable(model.unavailable) : t.modelBuiltInNote}
+        </span>
+      ) : model.downloaded !== null ? (
         <div className="settings-row">
           <span className="model-download" role="status">
             <progress max={model.downloadMb} value={Math.round(model.downloaded / MB)} />

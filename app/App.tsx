@@ -403,13 +403,13 @@ export function App() {
                 <span className="notch-glyph" aria-hidden />
               </>
             ) : (
-              <ActivityLine activity={activity} idle={idleLine} />
+              <ActivityLine activity={activity} idle={idleLine} hearing={voice.hearing} />
             )}
           </button>
         </div>
         {open ? (
           <div className="notch-card">
-            {cutout ? <ActivityLine activity={activity} idle={idleLine} /> : null}
+            {cutout ? <ActivityLine activity={activity} idle={idleLine} hearing={voice.hearing} /> : null}
             {ask && client ? (
               <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
             ) : null}

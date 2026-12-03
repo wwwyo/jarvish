@@ -18,4 +18,21 @@ pub trait Transcribe: Send {
 
     /// The language in use.
     fn language(&self) -> &str;
+
+    /// Engines that can hear a turn while it is spoken return that side of
+    /// themselves; the others nothing.
+    fn live(&mut self) -> Option<&mut dyn Live> {
+        None
+    }
+}
+
+/// Hearing a turn while the owner speaks it, to show the words as they come.
+/// The turn's final words still come from [`Transcribe::transcribe`].
+pub trait Live {
+    /// More of the turn (16 kHz mono, in order). Returns the words heard so
+    /// far in this turn; the end may still change.
+    fn hear(&mut self, audio: &[f32]) -> Result<String, Error>;
+
+    /// The turn is over (or dropped); the next [`Live::hear`] starts another.
+    fn end(&mut self);
 }
