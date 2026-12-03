@@ -16,7 +16,7 @@ import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEf
 import { AskCard } from './AskCard.tsx';
 import { answerWindows, type Item, lastExchange, orbState } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
-import { glassPane, notchOpen, readingHold } from './notch.ts';
+import { closesAt, glassPane, notchOpen } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
@@ -229,22 +229,13 @@ export function App() {
   voiceEvent.current = voice.onEvent;
 
   // When the card opens: what Jarvis has for the owner, and what the owner did with it (notch.ts).
-  const [heldUntil, setHeldUntil] = useState<number | null>(null);
+  const [lastTalk, setLastTalk] = useState<number | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [typing, setTyping] = useState(false);
   const [resting, setResting] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const lastId = last?.id ?? null;
-  const answerText = exchange
-    .flatMap((item) =>
-      item.kind === 'assistant'
-        ? item.parts.flatMap((part) => (part.type === 'text' ? [part.text] : []))
-        : item.kind === 'notice'
-          ? [item.message]
-          : [],
-    )
-    .join('\n');
   // What was already there when the panel opened is not news: only what comes after opens the card.
   const firstSeen = useRef<string | null | undefined>(undefined);
   useEffect(() => {
@@ -255,17 +246,9 @@ export function App() {
     if (lastId === firstSeen.current && !busy) return;
     firstSeen.current = null;
     setDismissed(false);
-    if (!busy) setHeldUntil(Date.now() + readingHold(answerText));
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Held from the moment a turn ends or something new comes.
+    // A turn ending, or something new coming in, counts as talk: the wait to close starts from here.
+    if (!busy) setLastTalk(Date.now());
   }, [busy, lastId, ask?.askId]);
-  // Look again when the hold runs out, so the card closes by itself.
-  useEffect(() => {
-    if (heldUntil === null) return;
-    const wait = heldUntil - Date.now();
-    if (wait <= 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), wait + 50);
-    return () => clearTimeout(timer);
-  }, [heldUntil]);
   const shownOpen = useRef(false);
   // The owner's words while they talk, until their turn is sent; not in quiet mode, where talk is not for Jarvis.
   const hearing = voice.quiet ? null : voice.hearing;
@@ -275,11 +258,30 @@ export function App() {
     if (hearing !== null) setDismissed(false);
   }, [hearing === null]);
   // oxlint-enable react-hooks/exhaustive-deps
+  // Each phrase the owner says starts the wait again, and so does Jarvis's voice when it stops.
+  useEffect(() => {
+    if (hearing !== null) setLastTalk(Date.now());
+  }, [hearing]);
+  const spoke = useRef(false);
+  useEffect(() => {
+    if (spoke.current && !voice.speaking) setLastTalk(Date.now());
+    spoke.current = voice.speaking;
+  }, [voice.speaking]);
+  // Look again when the wait runs out, so the card closes by itself.
+  useEffect(() => {
+    const closes = closesAt(lastTalk);
+    if (closes === null) return;
+    const wait = closes - Date.now();
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), wait + 50);
+    return () => clearTimeout(timer);
+  }, [lastTalk]);
   const open = notchOpen({
     asking: ask !== undefined,
     busy,
     hearing: hearing !== null,
-    heldUntil,
+    speaking: voice.speaking,
+    lastTalk,
     dismissed,
     pinned,
     engaged: typing || (resting && shownOpen.current),

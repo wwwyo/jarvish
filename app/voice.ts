@@ -82,6 +82,8 @@ export interface VoiceOptions {
   modelName: string;
   follows: LevelSource;
   onHeard: (heard: Heard) => void;
+  /** Jarvis's voice started or stopped reading aloud. */
+  onSpeaking?: (speaking: boolean) => void;
   /** The microphone or the listener stopped by itself (not by `stop`). */
   onEnd: () => void;
   /** Gives up while it starts: the microphone and the listener are let go of. */
@@ -116,7 +118,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
   let session: number | null = null;
   /** Ends the wait for the listener when the voice ends first. */
   let unwait: ((error: Error) => void) | null = null;
-  const speaker = new Speaker(context, () => language);
+  const speaker = new Speaker(context, () => language, options.onSpeaking);
 
   const end = () => {
     if (ended) return false;
@@ -243,6 +245,9 @@ class Speaker {
   readonly #language: () => Language;
   readonly #analyser: AnalyserNode;
   readonly #samples: Uint8Array<ArrayBuffer>;
+  readonly #onSpeaking: ((speaking: boolean) => void) | undefined;
+  /** What the panel was last told, so it hears only of a change. */
+  #told = false;
   #waiting: string[] = [];
   /** Bumped by hush, which ends whatever was under way. */
   #round = 0;
@@ -250,9 +255,10 @@ class Speaker {
   #playing: AudioBufferSourceNode | null = null;
   #ended: (() => void) | null = null;
 
-  constructor(context: AudioContext, language: () => Language) {
+  constructor(context: AudioContext, language: () => Language, onSpeaking?: (speaking: boolean) => void) {
     this.#context = context;
     this.#language = language;
+    this.#onSpeaking = onSpeaking;
     this.#analyser = context.createAnalyser();
     this.#analyser.fftSize = 512;
     this.#analyser.connect(context.destination);
@@ -287,13 +293,21 @@ class Speaker {
     this.#playing = null;
     this.#ended?.();
     this.#ended = null;
-    void invoke('voice_speaking', { speaking: false }).catch(() => undefined);
+    this.#tell(false);
+  }
+
+  /** Tells the listener, and the panel when it changed, whether Jarvis speaks now. */
+  #tell(speaking: boolean): void {
+    void invoke('voice_speaking', { speaking }).catch(() => undefined);
+    if (this.#told === speaking) return;
+    this.#told = speaking;
+    this.#onSpeaking?.(speaking);
   }
 
   async #run(): Promise<void> {
     const round = this.#round;
     this.#running = true;
-    void invoke('voice_speaking', { speaking: true }).catch(() => undefined);
+    this.#tell(true);
     let next = this.#read();
     while (next && round === this.#round) {
       const audio = await next;
@@ -305,7 +319,7 @@ class Speaker {
     }
     if (round !== this.#round) return;
     this.#running = false;
-    void invoke('voice_speaking', { speaking: false }).catch(() => undefined);
+    this.#tell(false);
   }
 
   /** The next sentence waiting, made into audio, or null when none waits. */

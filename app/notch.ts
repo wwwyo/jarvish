@@ -1,5 +1,5 @@
-// When the notch at the top of the screen opens into its card, how long an answer stays open, and how soon the
-// voice is tried again, and where the glass goes under the card. Kept apart from the page (App.tsx, Notch.tsx) so
+// When the notch at the top of the screen opens into its card, how long it stays open once nobody speaks, how
+// soon the voice is tried again, and where the glass goes under the card. Kept apart from the page (App.tsx, Notch.tsx) so
 // it runs in tests.
 
 import type { GlassPane } from './wrapper.ts';
@@ -11,8 +11,13 @@ export interface NotchInputs {
   busy: boolean;
   /** The owner is talking and their words so far show, before the turn ends. */
   hearing: boolean;
-  /** Until when the last exchange is kept open after its turn, in ms since the epoch; null when nothing is. */
-  heldUntil: number | null;
+  /** Jarvis is reading its answer aloud. */
+  speaking: boolean;
+  /**
+   * When someone last spoke, in ms since the epoch: the owner's words heard, Jarvis's voice ending, or a turn
+   * ending or something new coming in. Null when nothing has yet.
+   */
+  lastTalk: number | null;
   /** The owner closed it by a click since the last thing that opened it. */
   dismissed: boolean;
   /** The owner opened it by a click and has not closed it. */
@@ -22,27 +27,25 @@ export interface NotchInputs {
   now: number;
 }
 
+/** How long the card stays open after the last time someone spoke, before only the notch shows again. */
+export const QUIET_CLOSE_MS = 60_000;
+
 /**
- * Open while Jarvis has something for the owner (a question, the words it is hearing, a turn, the answer just
- * given) unless the owner
- * closed it, and while the owner holds it open. Otherwise only the notch shows.
+ * Open while Jarvis has something for the owner (a question, the words it is hearing, a turn, its voice) and
+ * until nobody has spoken for QUIET_CLOSE_MS, unless the owner closed it, and while the owner holds it open.
+ * Each time the owner or Jarvis speaks, the wait starts again. Otherwise only the notch shows.
  */
 export function notchOpen(inputs: NotchInputs): boolean {
   if (inputs.pinned || inputs.engaged) return true;
   if (inputs.dismissed) return false;
-  return inputs.asking || inputs.busy || inputs.hearing || (inputs.heldUntil !== null && inputs.now < inputs.heldUntil);
+  if (inputs.asking || inputs.busy || inputs.hearing || inputs.speaking) return true;
+  const closes = closesAt(inputs.lastTalk);
+  return closes !== null && inputs.now < closes;
 }
 
-const HOLD_MIN_MS = 6_000;
-const HOLD_MAX_MS = 40_000;
-const HOLD_BASE_MS = 4_000;
-/** About as long as reading a character takes, Japanese or English, at a glance. */
-const HOLD_PER_CHARACTER_MS = 80;
-
-/** How long the last exchange stays open once its turn ends: long enough to read it, then the notch closes. */
-export function readingHold(text: string): number {
-  const length = [...text.trim()].length;
-  return Math.min(HOLD_MAX_MS, Math.max(HOLD_MIN_MS, HOLD_BASE_MS + length * HOLD_PER_CHARACTER_MS));
+/** When the card closes by itself after the last time someone spoke, or null when nobody has. */
+export function closesAt(lastTalk: number | null): number | null {
+  return lastTalk === null ? null : lastTalk + QUIET_CLOSE_MS;
 }
 
 /**

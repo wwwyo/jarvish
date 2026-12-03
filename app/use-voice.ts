@@ -35,6 +35,8 @@ export interface Voice {
   quiet: boolean;
   /** The owner's words so far while they talk, phrase by phrase, until their turn ends; null otherwise. */
   hearing: string | null;
+  /** Jarvis is reading aloud now. */
+  speaking: boolean;
 }
 
 /** How often the vocabulary is read again, so a word Jarvis just added counts from the next few sentences. */
@@ -58,6 +60,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     progress: null,
     quiet: false,
     hearing: null,
+    speaking: false,
   });
   // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
   const turns = useRef(0);
@@ -138,7 +141,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     // One way back for every failure: one timer, never a second join while one is under way or on.
     const again = (note: VoiceNote) => {
       if (stopped) return;
-      setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null, hearing: null }));
+      setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null, hearing: null, speaking: false }));
       clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
       failures += 1;
@@ -193,6 +196,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
             } else if (heard.type === 'interrupt') talk.current?.cutIn();
             else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
           },
+          onSpeaking: (speaking) => setVoice((now) => (now.speaking === speaking ? now : { ...now, speaking })),
           onEnd: () => {
             if (mine === null || link.current !== mine) return;
             link.current = null;
