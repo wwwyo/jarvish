@@ -14,8 +14,8 @@ afterEach(async () => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-function started(): Setup {
-  current = setup(new FakeHarness());
+function started(options: Parameters<typeof setup>[1] = {}): Setup {
+  current = setup(new FakeHarness(), options);
   return current;
 }
 
@@ -160,5 +160,29 @@ describe('the language', () => {
     expect((await call(s, 'PUT', '/language', { language: 'ja' })).status).toBe(200);
     expect(s.store.language()).toBe('ja');
     expect(((await (await call(s, 'GET', '/language')).json()) as { language: string }).language).toBe('ja');
+  });
+
+  it('reads what an added server offers for its page, and says when it cannot be reached', async () => {
+    const asked: string[] = [];
+    const s = started({
+      inspect: async (entry) => {
+        asked.push(entry.name);
+        if (entry.name === 'down') throw new Error('connect ECONNREFUSED');
+        return { tools: [{ name: 'search', description: 'Searches notes' }], resources: [] };
+      },
+    });
+    s.store.setMcpServer({ ...notes, type: 'http', headers: {} });
+    s.store.setMcpServer({ ...notes, name: 'down', type: 'http', headers: {} });
+    const inside = await call(s, 'GET', '/extensions/mcp-servers/notes/inside');
+    expect(inside.status).toBe(200);
+    expect(await inside.json()).toEqual({ tools: [{ name: 'search', description: 'Searches notes' }], resources: [] });
+    const down = await call(s, 'GET', '/extensions/mcp-servers/down/inside');
+    expect(down.status).toBe(502);
+    expect(await down.json()).toEqual({ unreachable: 'connect ECONNREFUSED' });
+    expect((await call(s, 'GET', '/extensions/mcp-servers/gone/inside')).status).toBe(404);
+    expect((await call(s, 'GET', '/extensions/mcp-servers/no%20such/inside')).status).toBe(400);
+    expect(asked).toEqual(['notes', 'down']);
+    const outside = await call(s, 'GET', '/extensions/mcp-servers/notes/inside', undefined, { host: HOST });
+    expect(outside.status).toBe(401);
   });
 });

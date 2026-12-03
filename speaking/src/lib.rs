@@ -67,6 +67,23 @@ pub trait Speak: Send {
     fn prepare(&mut self, _voice: &str) -> Result<(), Error> {
         Ok(())
     }
+
+    /// Reads faster or slower from the next sentence on: `speed` is a share of
+    /// the voice's own pace (1.5 is half as fast again), kept within
+    /// [`SPEED_RANGE`]. The voice's own pace by default.
+    fn set_speed(&mut self, _speed: f32) {}
+}
+
+/// The slowest and fastest an engine is asked to read.
+pub const SPEED_RANGE: (f32, f32) = (0.5, 2.0);
+
+/// `speed` within [`SPEED_RANGE`]; 1 when it is not a number.
+pub fn clamp_speed(speed: f32) -> f32 {
+    if speed.is_finite() {
+        speed.clamp(SPEED_RANGE.0, SPEED_RANGE.1)
+    } else {
+        1.0
+    }
 }
 
 /// The languages an engine speaks.
@@ -169,6 +186,14 @@ pub fn voice_for<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speed_stays_in_range() {
+        assert_eq!(clamp_speed(1.25), 1.25);
+        assert_eq!(clamp_speed(9.0), 2.0);
+        assert_eq!(clamp_speed(0.0), 0.5);
+        assert_eq!(clamp_speed(f32::NAN), 1.0);
+    }
 
     #[test]
     fn say_is_the_default_and_speaks_everything() {

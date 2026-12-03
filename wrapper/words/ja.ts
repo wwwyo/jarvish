@@ -189,10 +189,9 @@ export const ja: Words = {
     badSkillName: 'スキルの名前が正しくありません。',
   },
   always: {
-    entry: (item) => ('file' in item ? item.file : `${item.uri}（${item.server}）`),
+    entry: (item) => `${item.uri}（${item.server}）`,
     unread: (entries) => `常に読み込むもののうち、${entries.join('、')} を読めませんでした。ほかのものだけで続けます。`,
     unreadEntry: (entry, why) => `${entry}（${why}）`,
-    missing: (name) => `${name} が見つからないか、読めません`,
     noServer: (server) => `MCP サーバー ${server} は足されていません`,
     timeout: (seconds) => `${seconds} 秒で読めませんでした`,
     noText: '文字の中身がありません',

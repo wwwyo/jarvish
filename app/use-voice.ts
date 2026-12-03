@@ -1,7 +1,8 @@
 // The voice is always on: once the conversation shows, the panel gets the voice ready (the listener's kit and the
 // transcription model picked in the settings window download the first time), takes the microphone and listens,
 // with no button to press. It starts again by itself after a failure, and when the owner picks another
-// transcription model. Only a microphone macOS does not allow, or a computer the voice does not run on, stops it.
+// transcription model. Only a microphone macOS does not allow, a computer the voice does not run on, or the owner
+// muting it in the notch stops it; muted, the microphone is let go of until it is unmuted.
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -18,7 +19,11 @@ import type { Connection, StoredEvent, WrapperClient } from './wrapper.ts';
 export type VoiceNote =
   'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined' | 'voiceDownloadFailed' | 'voiceUnsupported';
 
-export type VoiceState = 'preparing' | 'joining' | 'on' | 'away' | 'denied' | 'unsupported';
+export type VoiceState = 'preparing' | 'joining' | 'on' | 'away' | 'denied' | 'unsupported' | 'muted';
+
+/** How fast Jarvis reads aloud, as a share of the voice's own pace: the notch steps through these. */
+export const SPEEDS = [1, 1.25, 1.5] as const;
+export type Speed = (typeof SPEEDS)[number];
 
 export interface Voice {
   link: VoiceLink | null;
@@ -31,8 +36,10 @@ export interface Voice {
   note: VoiceNote | null;
   /** While the voice downloads what it needs: how far, from 0 to 1. */
   progress: number | null;
-  /** Quiet mode: Jarvis answers again when it is called by name. */
-  quiet: boolean;
+  /** The owner muted the microphone in the notch: nothing is heard until they unmute it. */
+  muted: boolean;
+  /** How fast Jarvis reads aloud. */
+  speed: Speed;
   /** The owner's words so far while they talk, phrase by phrase, until their turn ends; null otherwise. */
   hearing: string | null;
   /** Jarvis is reading aloud now. */
@@ -52,16 +59,26 @@ export interface VoiceInputs {
   words: Messages;
 }
 
-export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: StoredEvent) => void } {
+export interface VoiceControls {
+  onEvent: (event: StoredEvent) => void;
+  setMuted: (muted: boolean) => void;
+  /** Steps to the next speed, round to the first. */
+  nextSpeed: () => void;
+}
+
+export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const [voice, setVoice] = useState<Omit<Voice, 'level'>>({
     link: null,
     state: 'joining',
     note: null,
     progress: null,
-    quiet: false,
+    muted: readMuted(),
+    speed: readSpeed(),
     hearing: null,
     speaking: false,
   });
+  const speed = useRef(voice.speed);
+  speed.current = voice.speed;
   // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
   const turns = useRef(0);
   const wordsAt = useRef(0);
@@ -84,7 +101,6 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
       const t = latest.current.words;
       return { unreachable: t.voiceUnreachable, answerFailed: t.voiceAnswerFailed, closedAlready: t.voiceAskClosed };
     },
-    onQuiet: (quiet) => setVoice((now) => ({ ...now, quiet })),
   });
   const onEvent = useRef((event: StoredEvent) => talk.current?.event(event)).current;
 
@@ -127,8 +143,12 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
     link.current?.setLanguage(language);
   }, [language]);
 
+  const on = inputs.enabled && !voice.muted;
   useEffect(() => {
-    if (!inputs.enabled) return;
+    if (!on) {
+      if (voice.muted) setVoice((now) => ({ ...now, state: 'muted', note: null, progress: null, hearing: null }));
+      return;
+    }
     let stopped = false;
     let joining = false;
     let rejoin = false;
@@ -178,6 +198,7 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
         const joined = await startVoice({
           language,
           hint,
+          speed: () => speed.current,
           modelName: readiness.modelName,
           follows: ORB_FOLLOWS,
           onHeard: (heard) => {
@@ -274,9 +295,51 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
       link.current?.stop();
       link.current = null;
     };
-  }, [inputs.enabled]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Muting is read from the state it changes.
+  }, [on]);
 
   const linked = voice.link;
   const level = useMemo(() => (linked ? () => linked.level() : null), [linked]);
-  return { ...voice, level, onEvent };
+  const controls = useRef({
+    setMuted: (muted: boolean) => {
+      keep(MUTED_KEY, muted ? 'yes' : 'no');
+      setVoice((now) => ({ ...now, muted, ...(muted ? {} : { state: 'joining' as const }) }));
+    },
+    nextSpeed: () =>
+      setVoice((now) => {
+        const next = SPEEDS[(SPEEDS.indexOf(now.speed) + 1) % SPEEDS.length] ?? 1;
+        keep(SPEED_KEY, String(next));
+        return { ...now, speed: next };
+      }),
+  }).current;
+  return { ...voice, level, onEvent, ...controls };
+}
+
+const MUTED_KEY = 'jarvis-muted';
+const SPEED_KEY = 'jarvis-speech-speed';
+
+/** The owner's last mute and speed, kept in the panel's own storage; unreadable storage keeps the defaults. */
+function readMuted(): boolean {
+  try {
+    return localStorage.getItem(MUTED_KEY) === 'yes';
+  } catch {
+    return false;
+  }
+}
+
+function readSpeed(): Speed {
+  try {
+    const kept = Number(localStorage.getItem(SPEED_KEY));
+    return SPEEDS.find((speed) => speed === kept) ?? 1;
+  } catch {
+    return 1;
+  }
+}
+
+function keep(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Kept for this run only.
+  }
 }

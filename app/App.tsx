@@ -1,17 +1,17 @@
 // The Jarvis panel, shaped like a notch at the top centre of the screen, under the menu bar. The voice is always
 // on, with no button to press (use-voice.ts), so the notch is all that shows while nothing is going on: a signal
 // that moves with the voices and a line that says what Jarvis is doing. When Jarvis has something for the owner
-// (their words were taken, it answers, it asks, a notice) the notch grows down into a dark card with the last
-// exchange, the question, a one-line box to type in when talking is not the moment, and how full the context is at its foot;
-// it closes by itself once the answer has had time to be read (notch.ts). A click on the notch opens or closes
-// it. UI pieces and visuals show in windows of their own, one per subject (Canvas.tsx), not here: the panel, which
+// (they talk, it answers, it asks, a notice) the notch grows down into a dark card with the last exchange, the
+// question, and at its foot the owner's words as they are heard; it closes by itself once the answer has had time
+// to be read (notch.ts). A click on the notch opens or closes it. Its top row keeps the microphone's mute and the
+// speaking speed always in reach, and how full the context is at the right while the card is open. There is no
+// box to type in: talking is the way in. UI pieces and visuals show in windows of their own, one per subject (Canvas.tsx), not here: the panel, which
 // is always there, opens them as Jarvis shows things (use-views.ts).
 // Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
 // drawn here from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
-import { Input } from '@ui-sdk/react/input';
-import { AlertCircle, PanelsTopLeft, RotateCw, Square } from 'lucide-react';
-import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AlertCircle, Mic, MicOff, PanelsTopLeft, RotateCw } from 'lucide-react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { AskCard } from './AskCard.tsx';
 import { answerWindows, type Item, lastExchange, orbState } from './conversation.ts';
@@ -21,10 +21,10 @@ import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
-import { ActivityLine, StatusMeta } from './StatusBar.tsx';
+import { ActivityLine, ContextMeter } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
 import { useViews } from './use-views.ts';
-import { useVoice, type Voice } from './use-voice.ts';
+import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
 import { Listening, VoiceNoteLine } from './VoiceMarks.tsx';
 import {
   openView,
@@ -63,7 +63,6 @@ export function App() {
     },
   });
   views.follow(client, state);
-  const [input, setInput] = useState('');
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
   const [retry, setRetry] = useState<string | null>(null);
@@ -80,8 +79,6 @@ export function App() {
   // answers; an older wrapper without them, or one that never answers, goes straight on to the panel.
   const [onboarding, setOnboarding] = useState<SetupView | null>(null);
   const [setupRead, setSetupRead] = useState<{ auth: SetupView['auth'] } | null>(null);
-  // An example the owner pressed "try" on in the last step, sent once the conversation is reached.
-  const [tryText, setTryText] = useState<string | null>(null);
 
   useEffect(() => {
     if (!connection) return;
@@ -158,22 +155,6 @@ export function App() {
     }
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const message = input.trim();
-    // With no button to grey out, Enter works before Jarvis is connected: keep the words until it is.
-    if (!message || !client) return;
-    setInput('');
-    await deliver({ text: message, key: crypto.randomUUID() });
-  };
-
-  useEffect(() => {
-    if (!tryText || !client) return;
-    setTryText(null);
-    void deliver({ text: tryText, key: crypto.randomUUID() });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Sent once, when both are there.
-  }, [tryText, client]);
-
   const busy = state.turnId !== null;
   const ask = state.asks.at(-1);
   const orb = orbState(state, client !== null);
@@ -187,7 +168,6 @@ export function App() {
   const [lastTalk, setLastTalk] = useState<number | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [pinned, setPinned] = useState(false);
-  const [typing, setTyping] = useState(false);
   const [resting, setResting] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const lastId = last?.id ?? null;
@@ -205,8 +185,8 @@ export function App() {
     if (!busy) setLastTalk(Date.now());
   }, [busy, lastId, ask?.askId]);
   const shownOpen = useRef(false);
-  // The owner's words while they talk, until their turn is sent; not in quiet mode, where talk is not for Jarvis.
-  const hearing = voice.quiet ? null : voice.hearing;
+  // The owner's words while they talk, until their turn is sent.
+  const hearing = voice.hearing;
   // A new turn being heard is news, as a new answer is.
   // oxlint-disable react-hooks/exhaustive-deps
   useEffect(() => {
@@ -239,10 +219,12 @@ export function App() {
     lastTalk,
     dismissed,
     pinned,
-    engaged: typing || (resting && shownOpen.current),
+    engaged: resting && shownOpen.current,
     now: Math.max(now, Date.now()),
   });
   shownOpen.current = open;
+  // The card stays a moment after it closes, so it can fold back into the notch instead of vanishing.
+  const shown = useLinger(open, CLOSE_MS);
 
   const toggleOpen = () => {
     if (open) {
@@ -308,12 +290,11 @@ export function App() {
       <Onboarding
         connection={connection}
         setup={onboarding}
-        onDone={async (text) => {
+        onDone={async () => {
           // What the owner chose may have changed the way in: read it again before asking about a sign-in.
           const now = await new SetupClient(connection).read().catch(() => null);
           setSetupRead({ auth: now?.auth ?? 'subscription' });
           setOnboarding(null);
-          setTryText(text);
         }}
       />
     );
@@ -348,7 +329,8 @@ export function App() {
     >
       <main
         className="notch"
-        data-open={open ? '' : undefined}
+        data-open={shown ? '' : undefined}
+        data-closing={shown && !open ? '' : undefined}
         data-cutout={cutout ? '' : undefined}
         data-state={orb}
         onMouseEnter={() => setResting(true)}
@@ -363,27 +345,21 @@ export function App() {
             onClick={toggleOpen}
           >
             <NotchSignal state={orb} level={voice.level} />
-            {cutout ? (
-              <>
-                <span className="notch-cutout" aria-hidden />
-                <span className="notch-glyph" aria-hidden />
-              </>
-            ) : (
-              <ActivityLine activity={activity} idle={idleLine} />
-            )}
+            {cutout ? null : <ActivityLine activity={activity} idle={idleLine} />}
           </button>
+          {cutout ? <span className="notch-cutout" aria-hidden /> : null}
+          <NotchControls voice={voice} t={t}>
+            {shown && state.context ? <ContextMeter context={state.context} /> : null}
+          </NotchControls>
         </div>
-        {open ? (
+        {shown ? (
           <div className="notch-card">
             {cutout ? <ActivityLine activity={activity} idle={idleLine} /> : null}
             {ask && client ? (
               <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
             ) : null}
             <section ref={exchangeBox} className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
-              {hearing !== null ? (
-                // A new turn: its words so far, until it is sent and shows as the owner's words.
-                <p className="said said-owner said-hearing">{hearing}</p>
-              ) : exchange.length === 0 ? (
+              {exchange.length === 0 ? (
                 <Listening label={t.exchangeEmpty} />
               ) : (
                 exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
@@ -407,41 +383,9 @@ export function App() {
               <p className="error">{retry}</p>
             ) : null}
             {voice.note ? <VoiceNoteLine note={voice.note} /> : null}
-            <form
-              className="composer"
-              onSubmit={submit}
-              onFocus={() => setTyping(true)}
-              onBlur={() => setTyping(false)}
-              onKeyDown={(event) => {
-                // The Enter that ends a Japanese input conversion picks the words; it must not send them.
-                if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229))
-                  event.preventDefault();
-              }}
-            >
-              {/* One line, and no send button: talking is the way in, and Enter sends what is typed here. */}
-              <Input
-                aria-label={t.messageLabel}
-                placeholder={ask ? t.answerPlaceholder : t.talkPlaceholder}
-                value={input}
-                onValueChange={setInput}
-                autoComplete="off"
-                enterKeyHint="send"
-              />
-              {busy && !ask ? (
-                <Button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t.stop}
-                  title={t.stop}
-                  onClick={() => client?.abort()}
-                >
-                  <Square size={12} fill="currentColor" aria-hidden />
-                </Button>
-              ) : null}
-            </form>
-            <footer className="notch-foot">
-              <StatusMeta context={state.context} />
-            </footer>
+            {/* Where a box to type in would be: the owner's words as they are heard, the newest at the end. Always
+                there, one line high, so nothing moves when they start or stop talking. */}
+            <HearingLine text={hearing} label={t.hearingLabel} />
           </div>
         ) : null}
       </main>
@@ -453,15 +397,86 @@ export function App() {
 
 /**
  * The notch's line while nothing else is going on: nothing while the voice listens as it always does, and a few
- * words only when it does not (quiet, no microphone, still starting).
+ * words only when it does not (muted, no microphone, still starting).
  */
 function voiceLine(t: Messages, voice: Voice): string {
-  if (voice.state === 'on') return voice.quiet ? t.notchQuiet : '';
+  if (voice.state === 'on') return '';
+  if (voice.state === 'muted') return t.notchMuted;
   if (voice.state === 'denied') return t.notchMicDenied;
   if (voice.state === 'unsupported') return t.notchVoiceUnsupported;
   if (voice.state === 'away') return t.notchVoiceAway;
   if (voice.state === 'preparing') return t.notchVoicePreparing(voice.progress);
   return t.notchVoiceJoining;
+}
+
+/**
+ * The owner's words as they are heard, on one line: from its start while they fit, and once they do not, the
+ * newest words at its end with the oldest fading out at its start.
+ */
+function HearingLine({ text, label }: { text: string | null; label: string }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const element = line.current;
+    if (element) setLong(element.scrollWidth > element.clientWidth + 1);
+  }, [text]);
+  return (
+    <p ref={line} className="hearing-line" data-long={long ? '' : undefined} aria-live="polite" aria-label={label}>
+      <span className="hearing-text">{text ?? ''}</span>
+    </p>
+  );
+}
+
+/** How long the card takes to fold back into the notch (the notch-fold animation in styles.css). */
+const CLOSE_MS = 220;
+
+/** True while `on`, and for `ms` after it turns off, so what closes can animate away first. */
+function useLinger(on: boolean, ms: number): boolean {
+  const [lingering, setLingering] = useState(on);
+  useEffect(() => {
+    if (on) {
+      setLingering(true);
+      return;
+    }
+    const timer = setTimeout(() => setLingering(false), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return on || lingering;
+}
+
+/**
+ * The top row's right end, always there: the microphone's mute and the speaking speed (each press goes to the next
+ * of 1×, 1.25× and 1.5×). Whatever the panel adds (the context ring while the card is open) comes first.
+ */
+function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t: Messages; children?: ReactNode }) {
+  const speed = `${voice.speed}×`;
+  return (
+    <div className="notch-controls">
+      {children}
+      <button
+        type="button"
+        className="notch-control notch-speed"
+        aria-label={t.speechSpeed(speed)}
+        title={t.speechSpeed(speed)}
+        onClick={voice.nextSpeed}
+      >
+        <span key={speed} className="notch-speed-value">
+          {speed}
+        </span>
+      </button>
+      <button
+        type="button"
+        className="notch-control"
+        aria-pressed={voice.muted}
+        aria-label={voice.muted ? t.unmute : t.mute}
+        title={voice.muted ? t.unmute : t.mute}
+        data-muted={voice.muted ? '' : undefined}
+        onClick={() => voice.setMuted(!voice.muted)}
+      >
+        {voice.muted ? <MicOff size={14} aria-hidden /> : <Mic size={14} aria-hidden />}
+      </button>
+    </div>
+  );
 }
 
 function ExchangeItem({ item, t }: { item: Item; t: Messages }) {

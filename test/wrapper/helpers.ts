@@ -66,6 +66,8 @@ export function setup(
     always?: (dir: string, store: Store) => Always;
     /** The setup's routes (setup.ts), made with the test's store and data folder. */
     setup?: (dir: string, store: Store) => SetupRouteOptions;
+    /** Reads what an added MCP server offers, for the settings window's page of it. */
+    inspect?: AppOptions['inspect'];
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -92,6 +94,7 @@ export function setup(
     hooks: options.hooks,
     control: options.control,
     signIn: options.signIn,
+    ...(options.inspect ? { inspect: options.inspect } : {}),
     ...(options.setup ? { setup: options.setup(dir, store) } : {}),
   });
   return {

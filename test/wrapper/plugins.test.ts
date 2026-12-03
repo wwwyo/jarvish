@@ -125,6 +125,18 @@ describe('the plugins Jarvis offers', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('turns one offered plugin on or off and keeps the owner’s carried ones as they are', async () => {
+    const { made } = plugins();
+    await made.set({ offered: [], carried: ['formatter@tools'] });
+    expect(await made.setOffered('memory', true)).toEqual({ failed: [] });
+    expect(made.view()).toMatchObject({ offered: [{ key: 'memory', on: true }] });
+    await made.setOffered('memory', false);
+    expect(made.view()).toMatchObject({
+      offered: [{ key: 'memory', on: false }],
+      owned: expect.arrayContaining([expect.objectContaining({ id: 'formatter@tools', on: true })]),
+    });
+  });
+
   it('keeps memory off when the owner unticks it', async () => {
     const { made, calls } = plugins();
     await made.set({ offered: [], carried: [] });

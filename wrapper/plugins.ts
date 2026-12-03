@@ -198,6 +198,15 @@ export class Plugins {
     return { failed: await this.installMissing() };
   }
 
+  /**
+   * Turns one offered plugin on or off and keeps the rest as they are (the memory step picks the memory plugin this
+   * way). Answers whether it could not be fetched.
+   */
+  async setOffered(key: string, on: boolean): Promise<{ failed: string[] }> {
+    const rest = this.#offeredOn().filter((each) => each !== key);
+    return this.set({ offered: on ? [...rest, key] : rest, carried: this.#carried() });
+  }
+
   /** Fetches each offered plugin that is on and not fetched yet; answers the keys that failed. */
   installMissing(): Promise<string[]> {
     const run = this.#installing.then(async () => {

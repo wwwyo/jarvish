@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { picksOf, toggled, withDefaults } from '../../app/PluginPicker.tsx';
+import { carrying, picksOf } from '../../app/PluginPicker.tsx';
 import type { PluginsView } from '../../app/wrapper.ts';
 
 const view: PluginsView = {
@@ -18,18 +18,12 @@ describe('the plugin picks', () => {
     expect(picksOf(view)).toEqual({ offered: ['memory'], carried: ['notes@tools'] });
   });
 
-  it('turn one plugin on or off and leave the rest', () => {
-    const picks = picksOf(view);
-    expect(toggled(picks, 'offered', 'memory', false)).toEqual({ offered: [], carried: ['notes@tools'] });
-    expect(toggled(picks, 'carried', 'formatter@tools', true)).toEqual({
+  it('carry over what the owner turned on and keep the memory plugin as it is', () => {
+    expect(carrying(view, ['formatter@tools', 'notes@tools'])).toEqual({
       offered: ['memory'],
-      carried: ['notes@tools', 'formatter@tools'],
+      carried: ['formatter@tools', 'notes@tools'],
     });
-    expect(toggled(picks, 'carried', 'notes@tools', true).carried).toEqual(['notes@tools']);
-  });
-
-  it('start the first-run steps with what is checked by default, and nothing carried over added', () => {
-    const fresh: PluginsView = { ...view, offered: [{ ...view.offered[0], on: false }] } as PluginsView;
-    expect(picksOf(withDefaults(fresh))).toEqual({ offered: ['memory'], carried: ['notes@tools'] });
+    const off: PluginsView = { ...view, offered: [{ ...view.offered[0], on: false }] } as PluginsView;
+    expect(carrying(off, [])).toEqual({ offered: [], carried: [] });
   });
 });
