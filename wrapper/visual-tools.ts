@@ -387,7 +387,7 @@ It is drawn in the app's isolated frame, with no network, outside files or image
 Loaded beforehand (you don't have to use them):
 - window.React and window.ReactDOM
 - window.html: htm bound to React. Instead of JSX you can write html\`<\${UI.Button} onClick=\${f}>Press</\${UI.Button}>\`
-- window.UI: the UI SDK (@ui-sdk/react) components. Button, Tabs, Accordion, Meter, Progress, Slider, Switch, Select, Listbox, Tooltip, Popover and more
+- window.UI: the UI SDK (@ui-sdk/react) components. Button, Tabs, Accordion, Meter, Progress, Slider, Switch, Select, Listbox, Tooltip, Popover and more (the ui-sdk skill lists each one's parts and props)
 - window.render(element): draws a React element in the body's #root
 Drawn with UI SDK components, it can later be read and operated with visual_read and visual_act, and values the user changes reach you too. Give components labels.
 With the id it returns you can later update_visual and close_visual it.

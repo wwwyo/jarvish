@@ -155,21 +155,20 @@ export function serverInstructions(instructions: AddedServers['instructions']): 
   return `\n\nHow to use the MCP servers the user added (as each server describes itself):\n${parts.join('\n\n')}`;
 }
 
-/** The skills, as Pi reads them: their names and when to use them in the instructions, the body on request. */
+/** The skills (built in and added), as Pi reads them: names and when to use them in the instructions, the body on request. */
 export const READ_SKILL_TOOL = 'read_skill';
 
 export function skillsInstructions(skills: readonly Skill[]): string {
   if (skills.length === 0) return '';
   const lines = skills.map((skill) => `- ${skill.name}: ${skill.description}`);
-  return `\n\nSkills the user added (to use one, read its body with ${READ_SKILL_TOOL} and follow its steps):\n${lines.join('\n')}`;
+  return `\n\nSkills (to use one, read its body with ${READ_SKILL_TOOL} and follow its steps):\n${lines.join('\n')}`;
 }
 
 export function readSkillTool(skills: readonly Skill[]): AgentTool {
   return {
     name: READ_SKILL_TOOL,
     label: 'Read a skill',
-    description:
-      'Reads the body (the steps) of a skill the user added. Its name is one of those listed in your instructions.',
+    description: 'Reads the body (the steps) of a skill. Its name is one of those listed in your instructions.',
     parameters: {
       type: 'object',
       properties: { name: { type: 'string', description: "The skill's name" } },

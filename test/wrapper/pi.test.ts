@@ -18,7 +18,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { AlwaysContext } from '../../wrapper/always.ts';
-import type { Extensions } from '../../wrapper/extensions.ts';
+import type { Extensions, Skill } from '../../wrapper/extensions.ts';
 import { languageInstruction } from '../../wrapper/instructions.ts';
 import { connectAddedServers } from '../../wrapper/pi/added.ts';
 import { contextUse, errorNotice, PiHarness, piModelId, type TranscriptStore } from '../../wrapper/pi/harness.ts';
@@ -73,6 +73,8 @@ function start(
     /** Offer a second model on the panel. */
     second?: boolean;
     always?: AlwaysContext;
+    /** The skills built into Jarvis; none unless a test gives some. */
+    builtInSkills?: Skill[];
   } = {},
 ): PiSetup {
   const faux =
@@ -91,6 +93,7 @@ function start(
     always: options.always,
     transcripts,
     askTimeoutMs: 5_000,
+    builtInSkills: options.builtInSkills ?? [],
     ...(options.extensions
       ? {
           extensions: { extensions: () => structuredClone(options.extensions as Extensions) },
@@ -449,6 +452,36 @@ describe('Pi with what the owner added', () => {
     expect(prompt).toContain('weekly-report: 週報を書くとき');
     expect(skillBody).toContain('予定を読んでまとめる');
     expect(noted).toEqual(['牛乳']);
+  });
+
+  it('lists the built-in skills before the added ones and reads them with read_skill', async () => {
+    const extensions: Extensions = {
+      mcpServers: [],
+      plugins: [],
+      skills: [{ name: 'ui-sdk', description: '上書き', body: '別の中身' }],
+    };
+    const { s, faux } = start({
+      extensions,
+      builtInSkills: [{ name: 'ui-sdk', description: 'UI SDK の使い方', body: '部品の組み方' }],
+    });
+    let prompt = '';
+    let body = '';
+    faux.setResponses([
+      (context) => {
+        prompt = JSON.stringify(context.messages.filter((message) => message.role === 'system'));
+        return fauxAssistantMessage(fauxToolCall('read_skill', { name: 'ui-sdk' }), { stopReason: 'toolUse' });
+      },
+      (context) => {
+        const result = context.messages.findLast((message) => message.role === 'toolResult');
+        body = JSON.stringify(result?.content ?? []);
+        return fauxAssistantMessage('読みました。');
+      },
+    ]);
+    await send(s, 'UI を作って', 'k1');
+    await waitFor(() => turnEnds(s).length === 1);
+    expect(prompt).toContain('- ui-sdk: UI SDK の使い方');
+    expect(prompt).not.toContain('上書き');
+    expect(body).toContain('部品の組み方');
   });
 
   it('builds the agent again on the kept talk when what was added changes', async () => {
