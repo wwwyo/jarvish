@@ -542,9 +542,17 @@ impl Session {
                         });
                     }
                     let words = if self.missed {
-                        // A phrase was lost: the whole turn at once, which also catches the words around it.
+                        // A phrase was lost: the whole turn at once, which also catches the words around it. When
+                        // that hears nothing, the words already shown still go, so they never stay on the notch.
                         self.transcriber
                             .transcribe(&end.audio, &self.vocabulary)
+                            .map(|text| {
+                                if text.trim().is_empty() {
+                                    self.words_so_far()
+                                } else {
+                                    text
+                                }
+                            })
                             .map_err(|error| error.to_string())
                     } else {
                         Ok(self.words_so_far())
@@ -887,6 +895,23 @@ mod tests {
             ]
         );
         assert_eq!(*calls.lock().unwrap(), 3);
+    }
+
+    #[test]
+    fn words_shown_go_even_when_the_whole_turn_hears_nothing() {
+        let (mut session, _) = session_saying(&[None, Some("予定は"), Some("")], "ja");
+        session
+            .take(audio([speech(10), silence(8)].concat()))
+            .unwrap();
+        let heard = session
+            .take(audio([speech(40), silence(8)].concat()))
+            .unwrap();
+        assert_eq!(
+            heard.last(),
+            Some(&Heard::Turn {
+                text: "予定は".into()
+            })
+        );
     }
 
     #[test]
