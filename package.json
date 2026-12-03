@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm app:build",
+    "build": "bun run app:build",
     "app:build": "vite build -c vite.visual.config.ts && vite build -c vite.app.config.ts",
     "app:dev": "vite build -c vite.visual.config.ts && vite dev -c vite.app.config.ts",
     "desktop": "tauri dev",
@@ -44,5 +44,8 @@
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vitest": "5.1.1"
-  }
+  },
+  "trustedDependencies": [
+    "esbuild"
+  ]
 }

@@ -1,0 +1,4 @@
+[install]
+# Exact pins and a 7-day cooldown on new releases (in seconds).
+exact = true
+minimumReleaseAge = 604800
