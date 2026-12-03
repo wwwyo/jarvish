@@ -228,7 +228,9 @@ export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: Stored
       const now = link.current;
       if (!now) return;
       const readiness = await prepareVoice(false).catch(() => null);
+      // Another engine or voice is loaded now, so the next sentence does not wait on it.
       if (readiness && readiness.modelName !== now.modelName) restart();
+      else if (link.current === now) now.warm();
     };
     const unlisten = listen(VOICE_CHANGED, () => void changed()).catch((error) => {
       console.warn('[jarvis] voice: cannot hear the settings window:', error);

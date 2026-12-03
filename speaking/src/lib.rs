@@ -61,6 +61,12 @@ pub trait Speak: Send {
 
     /// `text` read aloud by `voice`, as a WAV file.
     fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, Error>;
+
+    /// Gets `voice` ready before the first sentence, so that sentence is not
+    /// kept waiting while the engine loads it. Nothing to do by default.
+    fn prepare(&mut self, _voice: &str) -> Result<(), Error> {
+        Ok(())
+    }
 }
 
 /// The languages an engine speaks.
