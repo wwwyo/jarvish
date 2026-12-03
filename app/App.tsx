@@ -4,7 +4,8 @@
 // (their words were taken, it answers, it asks, a notice) the notch grows down into a dark card with the last
 // exchange, the question, a one-line box to type in when talking is not the moment, and the model at its foot;
 // it closes by itself once the answer has had time to be read (notch.ts). A click on the notch opens or closes
-// it. UI pieces and visuals show in their own window (Canvas.tsx), not here.
+// it. UI pieces and visuals show in windows of their own, one per subject (Canvas.tsx), not here: the panel, which
+// is always there, opens them as Jarvis shows things (use-views.ts).
 // Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
 // drawn here from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
@@ -12,7 +13,7 @@ import { Input } from '@ui-sdk/react/input';
 import { AlertCircle, PanelsTopLeft, RotateCw, Settings as SettingsIcon, Square } from 'lucide-react';
 import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
-import { type Item, lastExchange, orbState } from './conversation.ts';
+import { answerWindows, type Item, lastExchange, orbState } from './conversation.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
@@ -21,17 +22,18 @@ import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
 import { ActivityLine, StatusMeta } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
+import { useViews } from './use-views.ts';
 import { useVoice } from './use-voice.ts';
 import { Listening, VoiceNoteLine } from './VoiceMarks.tsx';
 import {
   type Models,
+  openView,
   placePanel,
   type ScreenTop,
   SetupClient,
   type SetupView,
   SignInClient,
   type SignInState,
-  showCanvas,
   showSettings,
 } from './wrapper.ts';
 
@@ -43,12 +45,17 @@ const FIRST_TOP: ScreenTop = { bar: 24, notch: 0 };
 
 export function App() {
   const t = useMessages();
-  // Jarvis asked for the settings window in the talk (settings_open). Only the panel opens it, once.
+  const views = useViews();
+  // Jarvis asked for the settings window in the talk (settings_open). Only the panel opens it, once. The
+  // subjects' windows are opened and closed here too (use-views.ts).
   const { client, connection, state } = useConversation({
-    onLive: (event) => {
+    onEvent: views.onEvent,
+    onLive: (event, it) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
+      views.onLive(event, it);
     },
   });
+  views.follow(client, state);
   const [input, setInput] = useState('');
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
@@ -500,6 +507,7 @@ function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
         .join('\n\n')
         .trim();
       const shown = item.parts.filter((part) => part.type !== 'text').length;
+      const windows = answerWindows(item.parts);
       return (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
           {text ? <p>{text}</p> : null}
@@ -510,7 +518,9 @@ function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
               className="shown-elsewhere"
               aria-label={t.shownElsewhere(shown)}
               title={t.shownElsewhere(shown)}
-              onClick={() => void showCanvas().catch(() => undefined)}
+              onClick={() => {
+                for (const { window, title } of windows) void openView(window, title).catch(() => undefined);
+              }}
             >
               <PanelsTopLeft size={16} aria-hidden />
               {shown > 1 ? <span className="shown-count">{shown}</span> : null}

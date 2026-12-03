@@ -3,6 +3,7 @@
 // the MCP servers, plugins and skills the owner adds (extensions.ts) and the window that shows them, and, when the wrapper runs them, the tools for the owner's Mac
 // (control/tools.ts). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
+import { randomBytes } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
@@ -11,7 +12,7 @@ import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import { serverInstructions } from './server-instructions.ts';
-import { registerVisualTools } from './visual-tools.ts';
+import { registerVisualTools, windowFor } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 
@@ -57,17 +58,17 @@ function buildServer(
     {
       title: 'Add UI pieces to the reply',
       description:
-        "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. The screen draws the pieces, so don't repeat their contents in your text. When the user is talking by voice only, the pieces only appear on screen, so say what matters in words too.",
+        "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. They show in a window of their own (see window). The screen draws the pieces, so don't repeat their contents in your text. When the user is talking by voice only, the pieces only appear on screen, so say what matters in words too.",
       // The blocks' shape (src/ui/blocks.ts): the MCP SDK checks the call against it before it gets here.
       inputSchema: showUiInputSchema.shape,
     },
-    async ({ blocks }) => {
-      await conversations.emitFromTool(conversationId, (turnId) => ({
-        type: 'ui',
-        turnId,
-        blocks,
-      }));
-      return { content: [{ type: 'text' as const, text: 'shown' }] };
+    async ({ blocks, window: named }) => {
+      let window = '';
+      await conversations.emitFromTool(conversationId, (turnId) => {
+        window = windowFor(conversations, conversationId, turnId, named, `u-${randomBytes(4).toString('hex')}`);
+        return { type: 'ui', turnId, blocks, window };
+      });
+      return { content: [{ type: 'text' as const, text: `Shown in the window "${window}".` }] };
     },
   );
 

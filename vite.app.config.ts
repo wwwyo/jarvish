@@ -1,5 +1,5 @@
-// The desktop app's pages (app/), built for Tauri (src-tauri/): the panel (index.html), the window for UI
-// pieces and visuals (canvas.html) and the settings window (settings.html). The visual runtime is built first into
+// The desktop app's pages (app/), built for Tauri (src-tauri/): the panel (index.html), a subject's window for UI
+// pieces and visuals (canvas.html, one per subject) and the settings window (settings.html). The visual runtime is built first into
 // dist/visual-runtime and served from the same origin as the page (bun run app:build).
 
 import { fileURLToPath } from 'node:url';

@@ -1,10 +1,15 @@
-// The tools for the visuals Jarvis draws on its panel: show one, change it in place or take it away, and read
-// and work its components through UI SDK's agent inside the frame (visuals.ts). Working a visual reaches
-// nothing outside its sandboxed frame, yet it still passes the owner's policy (panel).
+// The tools for the visuals Jarvis draws and the windows they show in: show one, change it in place or take it
+// away, close a window, and read and work a visual's components through UI SDK's agent inside the frame
+// (visuals.ts). Working a visual reaches nothing outside its sandboxed frame, yet it still passes the owner's
+// policy (panel).
+//
+// One window per subject: what Jarvis shows under the same window name shares a window, a new name opens a new
+// window beside the others (src/ui/blocks.ts). Left unnamed, a piece joins the window the reply already showed
+// something in, or gets a window of its own.
 import { randomBytes } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { SHOW_VISUAL_TOOL, showVisualInputSchema } from '../src/ui/blocks.ts';
+import { SHOW_VISUAL_TOOL, showVisualInputSchema, windowNameSchema } from '../src/ui/blocks.ts';
 import { ALLOW, permissionOptions } from './answers.ts';
 import type { Policy } from './control/policy.ts';
 import { MAX_DETAIL, TOO_LONG_TO_ASK } from './control/tools.ts';
@@ -38,16 +43,32 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
     SHOW_VISUAL_TOOL,
     { title: 'Show it visually', description: SHOW_VISUAL_DESCRIPTION, inputSchema: showVisualInputSchema.shape },
     // The MCP SDK checks the call against the shape (src/ui/blocks.ts) before it gets here.
-    async ({ title, html }) => {
+    async ({ title, html, window: named }) => {
       const id = `v-${randomBytes(4).toString('hex')}`;
-      await conversations.emitFromTool(conversationId, (turnId) => ({
-        type: 'visual',
-        turnId,
-        visualId: id,
-        title,
-        html,
-      }));
-      return text(`Shown. The visual's id is ${id} (for update_visual, close_visual, visual_read and visual_act).`);
+      let window = id;
+      await conversations.emitFromTool(conversationId, (turnId) => {
+        window = windowFor(conversations, conversationId, turnId, named, id);
+        return { type: 'visual', turnId, visualId: id, title, html, window };
+      });
+      return text(
+        `Shown in the window "${window}". The visual's id is ${id} (for update_visual, close_visual, visual_read and visual_act).`,
+      );
+    },
+  );
+
+  server.registerTool(
+    CLOSE_WINDOW_TOOL,
+    {
+      title: 'Close a window',
+      description:
+        'Closes a window that show_ui or show_visual opened, with everything in it (its visuals are closed too). Use it when the user asks to close or put away a window ("close that", "close the weather one").',
+      inputSchema: { window: windowNameSchema.describe('The name of the window, as show_ui or show_visual said') },
+    },
+    async ({ window }) => {
+      if (!conversations.windowOpen(conversationId, window)) return text('That window is no longer open.');
+      for (const id of conversations.closeWindow(conversationId, window)) visuals.forget(conversationId, id);
+      conversations.broadcast(conversationId, { type: 'close-window', window });
+      return text('Closed.');
     },
   );
 
@@ -73,6 +94,8 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
         visualId: id,
         title: title ?? current,
         html,
+        // Redrawn where it stands, in its window.
+        window: conversations.visualWindow(conversationId, id) ?? id,
       }));
       return text('Redrawn.');
     },
@@ -82,7 +105,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
     'close_visual',
     {
       title: 'Close a visual',
-      description: 'Removes a visual shown earlier from the panel.',
+      description: 'Removes a visual shown earlier from its window. To close the whole window, use close_window.',
       inputSchema: { id: visualId },
     },
     async ({ id }) => {
@@ -174,6 +197,22 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       return data(result);
     },
   );
+}
+
+export const CLOSE_WINDOW_TOOL = 'close_window';
+
+/**
+ * The window a new UI piece or visual shows in: the one Jarvis named; unnamed, the window the reply already showed
+ * something in, or `fresh`, a window of its own.
+ */
+export function windowFor(
+  conversations: Conversations,
+  conversationId: string,
+  turnId: string | null,
+  named: string | undefined,
+  fresh: string,
+): string {
+  return named ?? conversations.turnWindow(conversationId, turnId) ?? fresh;
 }
 
 /** The owner's policy for working a visual; null to go on. A visual that is not open is refused first. */

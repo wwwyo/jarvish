@@ -4,10 +4,11 @@ import type { UiBlock } from '../src/ui/blocks.ts';
 import type { AskRequest, ContextUse, ModelInfo, NoticeKind } from '../wrapper/events.ts';
 import type { StoredEvent } from './wrapper.ts';
 
+/** UI pieces and visuals show in the window named `window`, one window per subject (src/ui/blocks.ts). */
 export type Part =
   | { type: 'text'; text: string }
-  | { type: 'ui'; blocks: UiBlock[] }
-  | { type: 'visual'; visualId: string; title: string; html: string };
+  | { type: 'ui'; blocks: UiBlock[]; window: string }
+  | { type: 'visual'; visualId: string; title: string; html: string; window: string };
 
 export type Item =
   | { kind: 'user'; id: string; text: string }
@@ -90,16 +91,23 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         items: addPart(state.items, event.turnId, { type: 'text', text: event.text }),
         lastActivity: event.turnId !== null && event.turnId === state.turnId ? 'text' : state.lastActivity,
       };
-    case 'ui':
-      return { ...next, items: addPart(state.items, event.turnId, { type: 'ui', blocks: event.blocks }, event.seq) };
+    case 'ui': {
+      const part: Part = { type: 'ui', blocks: event.blocks, window: windowOf(event) };
+      return { ...next, items: addPart(state.items, event.turnId, part, event.seq) };
+    }
     case 'visual': {
-      const part: Part = { type: 'visual', visualId: event.visualId, title: event.title, html: event.html };
-      // A redrawn visual stays where it was shown first. Visuals stored before they had ids are each new.
-      const redrawn = event.visualId ? mapVisual(state.items, event.visualId, () => part) : null;
+      const window = windowOf(event);
+      const part: Part = { type: 'visual', visualId: event.visualId, title: event.title, html: event.html, window };
+      // A redrawn visual stays where it was shown first, in its window. Visuals stored before they had ids are each new.
+      const redrawn = event.visualId
+        ? mapVisual(state.items, event.visualId, (old) => ({ ...part, window: old.window }))
+        : null;
       return { ...next, items: redrawn ?? addPart(state.items, event.turnId, part, event.seq) };
     }
     case 'visual-closed':
       return { ...next, items: mapVisual(state.items, event.visualId, () => null) ?? state.items };
+    case 'window-closed':
+      return { ...next, items: withoutWindow(state.items, event.window) };
     case 'tool': {
       if (event.turnId !== state.turnId) return next;
       if (event.phase === 'start') {
@@ -174,6 +182,15 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
   }
 }
 
+/**
+ * The window a UI piece or a visual shows in. Those stored before windows had names each have one of their own:
+ * a visual its id's, a piece its place in the conversation's.
+ */
+export function windowOf(event: Extract<StoredEvent, { type: 'ui' | 'visual' }>): string {
+  if (event.window) return event.window;
+  return event.type === 'visual' && event.visualId ? event.visualId : `p-${event.seq}`;
+}
+
 /** How the assistant (the round shape at the top of the panel) looks: what Jarvis is doing, at a glance. */
 export type OrbState = 'offline' | 'idle' | 'thinking' | 'working' | 'answering' | 'waiting';
 
@@ -195,10 +212,32 @@ export function lastExchange(state: ConversationState): Item[] {
   return state.items.filter((item) => item.kind === 'notice');
 }
 
-/** A UI piece or a visual, which show in their own window, in the order they came. */
+/** A UI piece or a visual, which show in their subject's own window, in the order they came. */
 export interface Shown {
   key: string;
   part: Exclude<Part, { type: 'text' }>;
+}
+
+/** What shows in one subject's window, in the order it came. */
+export function windowParts(state: ConversationState, window: string): Shown[] {
+  return shownParts(state).filter(({ part }) => part.window === window);
+}
+
+/** A window's title: its newest visual's, or null when it holds only UI pieces (or nothing). */
+export function windowTitle(shown: Shown[]): string | null {
+  const last = shown.findLast(({ part }) => part.type === 'visual')?.part;
+  return last?.type === 'visual' ? last.title : null;
+}
+
+/** The windows an answer's pieces and visuals show in, each once, with the title each should carry. */
+export function answerWindows(parts: Part[]): { window: string; title: string | null }[] {
+  const windows = new Map<string, string | null>();
+  for (const part of parts) {
+    if (part.type === 'text') continue;
+    const title = part.type === 'visual' ? part.title : (windows.get(part.window) ?? null);
+    windows.set(part.window, title);
+  }
+  return [...windows].map(([window, title]) => ({ window, title }));
 }
 
 export function shownParts(state: ConversationState): Shown[] {
@@ -235,8 +274,19 @@ function addPart(items: Item[], turnId: string | null, part: Part, seq?: number)
   return [...items, { kind: 'assistant', id, turnId, parts: [part], failed: false }];
 }
 
+/** The items without what showed in the window. */
+function withoutWindow(items: Item[], window: string): Item[] {
+  return items.map((item) =>
+    item.kind === 'assistant' && item.parts.some((part) => part.type !== 'text' && part.window === window)
+      ? { ...item, parts: item.parts.filter((part) => part.type === 'text' || part.window !== window) }
+      : item,
+  );
+}
+
+type VisualPart = Extract<Part, { type: 'visual' }>;
+
 /** The items with the visual's part replaced (or removed, for null), or null when no part shows it. */
-function mapVisual(items: Item[], visualId: string, change: (part: Part) => Part | null): Item[] | null {
+function mapVisual(items: Item[], visualId: string, change: (part: VisualPart) => Part | null): Item[] | null {
   let found = false;
   const next = items.map((item) => {
     if (item.kind !== 'assistant' || !item.parts.some((p) => p.type === 'visual' && p.visualId === visualId)) {

@@ -57,6 +57,7 @@ describe('the jarvis MCP server', () => {
     const names = tools.map((tool) => tool.name).sort();
     expect(names).toEqual([
       'close_visual',
+      'close_window',
       'extensions_list',
       'mcp_server_remove',
       'mcp_server_set',
@@ -105,7 +106,81 @@ describe('the jarvis MCP server', () => {
       type: 'ui',
       turnId,
       blocks: [{ type: 'choices', options: ['はい', 'いいえ'] }],
+      window: expect.stringMatching(/^u-[0-9a-f]{8}$/),
     });
+  });
+
+  it('shows one subject per window: a reply joins its own window, a named subject has its own', async () => {
+    const { s, client } = await started();
+    const first = await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>' } });
+    const id = idOf(first);
+    // Unnamed, the first thing of the reply gets a window of its own, and the rest of the reply joins it.
+    expect(textOf(first)).toContain(`window "${id}"`);
+    const joined = await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'list', items: ['傘'] }] },
+    });
+    expect(textOf(joined)).toContain(`window "${id}"`);
+    // A named subject opens its own window, and that name brings it back later.
+    const budget = await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], window: 'march-budget' },
+    });
+    expect(textOf(budget)).toContain('window "march-budget"');
+    const next = await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'list', items: ['食費'] }] },
+    });
+    expect(textOf(next)).toContain('window "march-budget"');
+    const bad = await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'list', items: ['x'] }], window: 'Not A Name' },
+    });
+    expect(bad.isError).toBe(true);
+    // Redrawn, a visual stays in its window whatever the reply showed since.
+    await client.callTool({ name: 'update_visual', arguments: { id, html: '<p>雨</p>' } });
+    const windows = eventsOf(s.store, 'c1').flatMap((event) =>
+      event.type === 'ui' || event.type === 'visual' ? [event.window] : [],
+    );
+    expect(windows).toEqual([id, id, 'march-budget', 'march-budget', id]);
+  });
+
+  it('closes a window with everything in it, by the tool or when the owner closes it', async () => {
+    const { s, client } = await started();
+    const live: unknown[] = [];
+    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
+      if (event.type === 'close-window') live.push(event);
+    });
+    const id = idOf(
+      await client.callTool({
+        name: 'show_visual',
+        arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' },
+      }),
+    );
+    const closed = await client.callTool({ name: 'close_window', arguments: { window: 'weather' } });
+    expect(textOf(closed)).toBe('Closed.');
+    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'window-closed', window: 'weather' });
+    expect(live).toEqual([{ type: 'close-window', window: 'weather' }]);
+    // Its visual is closed with it.
+    expect((await client.callTool({ name: 'visual_read', arguments: { id } })).isError).toBe(true);
+    expect(textOf(await client.callTool({ name: 'close_window', arguments: { window: 'weather' } }))).toContain(
+      'no longer open',
+    );
+
+    // The owner closes a window on the Mac: the app says so, and the next reply starts a window of its own.
+    await client.callTool({
+      name: 'show_ui',
+      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], window: 'budget' },
+    });
+    const close = (window: string) =>
+      s.app.request(`/conversations/c1/windows/${window}/close`, { method: 'POST', headers: clientHeaders() });
+    expect((await close('budget')).status).toBe(204);
+    expect((await close('budget')).status).toBe(404);
+    expect((await close('Bad_Name')).status).toBe(400);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'window-closed')).toHaveLength(2);
+    const after = await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['x'] }] } });
+    expect(textOf(after)).toMatch(/window "u-[0-9a-f]{8}"/);
+    stop();
   });
 
   it('refuses blocks that break the schema and draws nothing', async () => {

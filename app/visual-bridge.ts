@@ -1,5 +1,7 @@
-// Passes Jarvis's calls to the visuals on the panel and their answers back (wrapper/visuals.ts). Each drawn
-// visual registers its frame here; a call for a visual that is not drawn is answered as such at once.
+// Passes Jarvis's calls to the visuals in a subject's window and their answers back (wrapper/visuals.ts). Each
+// drawn visual registers its frame here. Every open window hears every call, so a window answers only for the
+// visuals that belong to it: one of its own that is not drawn is answered as such at once, another window's is
+// left to that window (or to the panel, when that window is closed).
 import type { LiveEvent, VisualMethod } from '../wrapper/events.ts';
 import type { WrapperClient } from './wrapper.ts';
 
@@ -11,10 +13,13 @@ const MAX_ANSWER = 200_000;
 
 export class VisualBridge {
   readonly #client: WrapperClient;
+  readonly #owns: (visualId: string) => boolean;
   readonly #frames = new Map<string, FrameCall>();
 
-  constructor(client: WrapperClient) {
+  /** `owns` says whether a visual belongs to this window; left out, every visual does. */
+  constructor(client: WrapperClient, owns: (visualId: string) => boolean = () => true) {
     this.#client = client;
+    this.#owns = owns;
   }
 
   /** A visual's frame is ready for calls. Returns the function that takes it off. */
@@ -28,6 +33,7 @@ export class VisualBridge {
   async handle(event: LiveEvent): Promise<void> {
     if (event.type !== 'visual-call') return;
     const frame = this.#frames.get(event.visualId);
+    if (!frame && !this.#owns(event.visualId)) return;
     let answer: FrameAnswer = frame
       ? await frame(event.method, event.input).catch((error: unknown) => ({ error: String(error) }))
       : { error: 'この図はパネルに描かれていません。' };
