@@ -153,7 +153,8 @@ pub fn engine_for(chosen: &str, language: &str) -> &'static EngineInfo {
 }
 
 /// The voice to use: the chosen one if it is there and speaks `language`,
-/// else the first voice that does.
+/// else the first voice that does. Engines list a language's usual voice
+/// first (for `say`, Samantha in English and Kyoko in Japanese).
 pub fn voice_for<'a>(
     voices: &'a [Voice],
     chosen: Option<&str>,

@@ -246,7 +246,8 @@ function Speaking({
   useEffect(() => () => playing.current?.pause(), []);
 
   const ofLanguage = voices?.filter((v) => v.language === language) ?? [];
-  // The chosen voice when it speaks the language, else the first that does (as the voice engine picks it).
+  // The chosen voice when it speaks the language, else the first that does (as the voice engine picks it). The
+  // engine lists the language's usual voice first (Kyoko in Japanese for macOS), so that is the one shown.
   const voice = ofLanguage.find((v) => v.id === settings.voice) ?? ofLanguage[0];
 
   const listen = async () => {

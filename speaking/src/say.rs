@@ -1,5 +1,11 @@
 //! macOS's `say`: the voices installed on the Mac, in many languages.
 //!
+//! `say -v ?` lists them by name. They are given in the usual order instead
+//! ([`usual_order`]): for each language the voice macOS itself speaks it with
+//! first (Samantha for English, Kyoko for Japanese), then the other plain
+//! voices, then the character voices (Eddy, Flo, Grandma…) and the novelty
+//! ones (Bells, Bubbles, Zarvox…). With no voice chosen, the first is used.
+//!
 //! The text goes in on standard input, so nothing in it can be read as an
 //! option, and the speech comes out as a 16-bit WAV file that is read back
 //! and removed.
@@ -29,6 +35,68 @@ impl Default for Say {
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
+/// The voice macOS speaks each language with by default. A language is added
+/// with a line here; one without a line keeps its plain voices first.
+const USUAL: &[(&str, &str)] = &[("en", "Samantha"), ("ja", "Kyoko")];
+
+/// The character voices, in many languages: `Eddy (Japanese (Japan))`.
+const CHARACTERS: &[&str] = &[
+    "Eddy", "Flo", "Grandma", "Grandpa", "Reed", "Rocko", "Sandy", "Shelley",
+];
+
+/// The novelty voices, and the old ones from the first Macs.
+const NOVELTIES: &[&str] = &[
+    "Albert",
+    "Bad News",
+    "Bahh",
+    "Bells",
+    "Boing",
+    "Bubbles",
+    "Cellos",
+    "Fred",
+    "Good News",
+    "Jester",
+    "Junior",
+    "Kathy",
+    "Organ",
+    "Ralph",
+    "Superstar",
+    "Trinoids",
+    "Whisper",
+    "Wobble",
+    "Zarvox",
+];
+
+/// Where a voice goes in [`usual_order`]: the usual voice of its language
+/// first, its best download first (`Kyoko (Premium)`, `Kyoko (Enhanced)`,
+/// `Kyoko`); then the plain voices, the characters and the novelties.
+fn rank(voice: &Voice) -> (u8, u8) {
+    let base = voice.name.split(" (").next().unwrap_or(&voice.name);
+    if USUAL.contains(&(voice.language.as_str(), base)) {
+        let quality = if voice.name.ends_with("(Premium)") {
+            0
+        } else if voice.name.ends_with("(Enhanced)") {
+            1
+        } else {
+            2
+        };
+        (0, quality)
+    } else if NOVELTIES.contains(&base) {
+        (3, 0)
+    } else if CHARACTERS.contains(&base) {
+        (2, 0)
+    } else {
+        (1, 0)
+    }
+}
+
+/// The voices in the usual order rather than by name; within each group they
+/// keep the order they came in.
+pub fn usual_order(mut voices: Vec<Voice>) -> Vec<Voice> {
+    voices.sort_by_key(rank);
+    voices
+}
+
 impl Say {
     /// The command that writes `voice` reading standard input to `out`.
     pub fn command(&self, voice: &str, out: &std::path::Path) -> Command {
@@ -45,75 +113,6 @@ impl Say {
             .arg("-");
         c
     }
-}
-
-/// The voice macOS speaks each language with by default: first in its
-/// list, and the one picked when the owner has picked none.
-const USUAL: &[(&str, &str)] = &[
-    ("en", "Samantha"),
-    ("ja", "Kyoko"),
-    ("zh", "Tingting"),
-    ("ko", "Yuna"),
-    ("fr", "Thomas"),
-    ("de", "Anna"),
-    ("es", "Mónica"),
-    ("it", "Alice"),
-    ("pt", "Luciana"),
-    ("nl", "Xander"),
-    ("ru", "Milena"),
-    ("sv", "Alva"),
-];
-
-/// The character voices macOS has in many languages (Eddy, Flo, …), which
-/// sound alike in every one of them.
-const CHARACTERS: &[&str] = &[
-    "Eddy", "Flo", "Grandma", "Grandpa", "Reed", "Rocko", "Sandy", "Shelley",
-];
-
-/// The novelty voices (sound effects and singing), last of all.
-const NOVELTY: &[&str] = &[
-    "Albert",
-    "Bad News",
-    "Bahh",
-    "Bells",
-    "Boing",
-    "Bubbles",
-    "Cellos",
-    "Fred",
-    "Good News",
-    "Jester",
-    "Junior",
-    "Organ",
-    "Ralph",
-    "Superstar",
-    "Trinoids",
-    "Whisper",
-    "Wobble",
-    "Zarvox",
-];
-
-/// Puts the voices in the order people expect rather than `say`'s
-/// alphabetical one: each language's usual voice first (Kyoko for Japanese,
-/// Samantha for English), then its other voices, then the character voices
-/// and the novelty ones last. Within each, `say`'s order stays.
-pub fn common_order(voices: &mut [Voice]) {
-    voices.sort_by_key(|v| {
-        // "Eddy (Japanese (Japan))", "Kyoko (Enhanced)": the name before the brackets.
-        let base = v.name.split(" (").next().unwrap_or(&v.name).trim();
-        let usual = USUAL
-            .iter()
-            .any(|(language, name)| *language == v.language && *name == base);
-        if usual {
-            // The plain voice before its Enhanced or Premium downloads.
-            if base == v.name { 0 } else { 1 }
-        } else if NOVELTY.contains(&base) {
-            4
-        } else if CHARACTERS.contains(&base) {
-            3
-        } else {
-            2
-        }
-    });
 }
 
 /// Reads `say -v ?`: `Name   locale   # sample sentence`, where the name may
@@ -147,9 +146,9 @@ impl Speak for Say {
         if !out.status.success() {
             return Err(Error::new("say could not list its voices"));
         }
-        let mut voices = parse_voices(&String::from_utf8_lossy(&out.stdout));
-        common_order(&mut voices);
-        Ok(voices)
+        Ok(usual_order(parse_voices(&String::from_utf8_lossy(
+            &out.stdout,
+        ))))
     }
 
     fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, Error> {
@@ -191,45 +190,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_usual_voice_comes_first_and_the_novelty_ones_last() {
-        let v = |name: &str, language: &str| Voice {
-            id: name.to_string(),
-            name: name.to_string(),
-            language: language.to_string(),
-        };
-        let mut voices = vec![
-            v("Albert", "en"),
-            v("Eddy (Japanese (Japan))", "ja"),
-            v("Flo (Japanese (Japan))", "ja"),
-            v("Kyoko", "ja"),
-            v("Kyoko (Enhanced)", "ja"),
-            v("Otoya", "ja"),
-            v("Reed (English (US))", "en"),
-            v("Samantha", "en"),
-            v("Daniel", "en"),
-            v("Zarvox", "en"),
-        ];
-        common_order(&mut voices);
-        let names: Vec<&str> = voices.iter().map(|v| v.name.as_str()).collect();
-        assert_eq!(
-            names,
-            [
-                "Kyoko",
-                "Samantha",
-                "Kyoko (Enhanced)",
-                "Otoya",
-                "Daniel",
-                "Eddy (Japanese (Japan))",
-                "Flo (Japanese (Japan))",
-                "Reed (English (US))",
-                "Albert",
-                "Zarvox"
-            ]
-        );
-        assert_eq!(crate::voice_for(&voices, None, "ja").unwrap().id, "Kyoko");
-    }
-
-    #[test]
     fn the_listing_is_read() {
         let listing = "Albert              en_US    # Hello! My name is Albert.\n\
                        Eddy (English (US)) en_US    # Hello! My name is Eddy.\n\
@@ -250,6 +210,69 @@ mod tests {
                 ("Flo (French (France))", "fr")
             ]
         );
+    }
+
+    #[test]
+    fn the_usual_voice_comes_first_not_the_first_name() {
+        // As `say -v ?` lists them on a Mac with a few voices added: by name.
+        let listing = "Albert              en_US    # Hello! My name is Albert.\n\
+                       Bells               en_US    # Hello! My name is Bells.\n\
+                       Daniel              en_GB    # Hello! My name is Daniel.\n\
+                       Eddy (English (US)) en_US    # Hello! My name is Eddy.\n\
+                       Eddy (Japanese (Japan)) ja_JP # こんにちは、私の名前はEddyです。\n\
+                       Flo (Japanese (Japan)) ja_JP # こんにちは、私の名前はFloです。\n\
+                       Grandma (Japanese (Japan)) ja_JP # こんにちは、私の名前はGrandmaです。\n\
+                       Kyoko               ja_JP    # こんにちは、私の名前はKyokoです。\n\
+                       Kyoko (Enhanced)    ja_JP    # こんにちは、私の名前はKyokoです。\n\
+                       Otoya               ja_JP    # こんにちは、私の名前はOtoyaです。\n\
+                       Samantha            en_US    # Hello! My name is Samantha.\n\
+                       Zarvox              en_US    # Hello! My name is Zarvox.\n";
+        let voices = usual_order(parse_voices(listing));
+        let of = |language: &str| -> Vec<&str> {
+            voices
+                .iter()
+                .filter(|v| v.language == language)
+                .map(|v| v.id.as_str())
+                .collect()
+        };
+        assert_eq!(
+            of("ja"),
+            [
+                "Kyoko (Enhanced)",
+                "Kyoko",
+                "Otoya",
+                "Eddy (Japanese (Japan))",
+                "Flo (Japanese (Japan))",
+                "Grandma (Japanese (Japan))"
+            ]
+        );
+        assert_eq!(
+            of("en"),
+            [
+                "Samantha",
+                "Daniel",
+                "Eddy (English (US))",
+                "Albert",
+                "Bells",
+                "Zarvox"
+            ]
+        );
+        assert_eq!(
+            crate::voice_for(&voices, None, "ja").unwrap().id,
+            "Kyoko (Enhanced)"
+        );
+        assert_eq!(
+            crate::voice_for(&voices, None, "en").unwrap().id,
+            "Samantha"
+        );
+    }
+
+    #[test]
+    fn without_the_usual_voice_the_plain_ones_come_first() {
+        let listing = "Eddy (Japanese (Japan)) ja_JP # こんにちは。\n\
+                       Otoya               ja_JP    # こんにちは。\n";
+        let voices = usual_order(parse_voices(listing));
+        assert_eq!(crate::voice_for(&voices, None, "ja").unwrap().id, "Otoya");
     }
 
     #[test]
