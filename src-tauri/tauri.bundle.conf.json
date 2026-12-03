@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "externalBin": [
+      "binaries/jarvis-wrapper",
+      "binaries/agent-desktop",
+      "binaries/agent-desktop-macos-helper",
+      "binaries/agent-browser"
+    ]
+  }
+}

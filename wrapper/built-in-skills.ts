@@ -3,14 +3,14 @@
 // the owner's to add or remove, are not listed with what the owner added, and no added skill can take their names.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
+import { ROOT } from './bundled.ts';
 import type { Skill } from './extensions.ts';
 
 /** The skills under .agents/skills that are part of Jarvis; the others there are only for working on this repository. */
 export const BUILT_IN_SKILL_NAMES: readonly string[] = ['ui-sdk'];
 
-const SKILLS_DIR = fileURLToPath(new URL('../.agents/skills/', import.meta.url));
+const SKILLS_DIR = join(ROOT, '.agents', 'skills');
 
 export function isBuiltInSkill(name: string): boolean {
   return BUILT_IN_SKILL_NAMES.includes(name);

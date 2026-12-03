@@ -11,7 +11,7 @@ import { createApp } from './app.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
-import { type Cli, nodeCli, packageScript, resetStateDir } from './control/cli.ts';
+import { browserProgram, type Cli, desktopProgram, programCli, resetStateDir } from './control/cli.ts';
 import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
@@ -122,7 +122,7 @@ const conversations = new Conversations({
 // The desktop and browser CLIs keep their state (snapshot refs, the browser's socket) here, emptied at start
 // and stop. No traces or logs are written: agent-desktop writes one only when asked.
 const controlDir = join(config.dataDir, 'control');
-const browserScript = packageScript('agent-browser', 'bin/agent-browser.js');
+const browserCommand = browserProgram();
 const browserEnv = { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' };
 // By default Jarvis starts a Chrome of its own whose profile is kept in the data folder (owner-only), so a site
 // the owner signs in to there once stays signed in. With JARVIS_BROWSER=own it attaches to the owner's Chrome
@@ -139,7 +139,7 @@ const browserFlags =
 let closing = false;
 const browserSteps = new Set<Promise<unknown>>();
 const stopBrowserSteps = new AbortController();
-const browserCli = nodeCli(browserScript, browserEnv, { flags: browserFlags, signal: stopBrowserSteps.signal });
+const browserCli = programCli(browserCommand, browserEnv, { flags: browserFlags, signal: stopBrowserSteps.signal });
 const browser: Cli = (args) => {
   if (closing) return Promise.resolve({ ok: false, code: 'CLOSING', message: 'Jarvis is stopping.' });
   const step = browserCli(args);
@@ -148,7 +148,7 @@ const browser: Cli = (args) => {
   return step;
 };
 const control: ControlSetup = {
-  desktop: nodeCli(packageScript('agent-desktop', 'bin/agent-desktop'), {
+  desktop: programCli(desktopProgram(), {
     AGENT_DESKTOP_HOME: join(controlDir, 'desktop'),
   }),
   browser,
@@ -157,7 +157,7 @@ const control: ControlSetup = {
   policy: readPolicy(join(config.dataDir, 'control-policy.json')),
 };
 // Starting and stopping never wait long on a browser that does not answer.
-const browserNow = nodeCli(browserScript, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
+const browserNow = programCli(browserCommand, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
 /**
  * Jarvis's tab in the owner's Chrome is closed, never the owner's Chrome; its own Chrome is closed whole. Only
  * when a browser session is there: asking with none would start one and attach to the owner's Chrome.

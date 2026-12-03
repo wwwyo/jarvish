@@ -1,10 +1,11 @@
 {
-  // The wrapper on the owner's Mac (wrapper/). Plain Node: run directly with type stripping, no build.
+  // The wrapper on the owner's Mac (wrapper/). Plain Node: run directly with type stripping, no build (the app ships it
+  // built into one executable by scripts/sidecars.ts).
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023"],
     "types": ["node"],
     "erasableSyntaxOnly": true
   },
-  "include": ["wrapper/**/*.ts", "test/wrapper/**/*.ts"]
+  "include": ["wrapper/**/*.ts", "test/wrapper/**/*.ts", "scripts/**/*.ts"]
 }

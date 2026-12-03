@@ -1,0 +1,76 @@
+// Builds the programs the desktop app ships beside its own (Tauri's externalBin, src-tauri/tauri.bundle.conf.json),
+// into src-tauri/binaries/ with the target's name at the end, as Tauri wants them:
+// - jarvis-wrapper: the wrapper as one executable (Bun's --compile of wrapper/bin.ts), with SOUL.md and the built-in
+//   skills built in, so the app needs neither this repository nor Node
+// - agent-desktop and its macOS helper, and agent-browser: the native programs their packages' launchers run
+// Only for this machine's own target, since the native programs come from the packages installed for it.
+//   bun run sidecars (bun run desktop:build runs it first)
+import { execFileSync } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+
+import { BUILT_IN_SKILL_NAMES } from '../wrapper/built-in-skills.ts';
+
+const root = join(import.meta.dirname, '..');
+const out = join(root, 'src-tauri', 'binaries');
+const require = createRequire(import.meta.url);
+
+const host = /^host: (\S+)$/m.exec(execFileSync('rustc', ['-vV'], { encoding: 'utf8' }))?.[1];
+const TARGETS: Record<string, { bun: string; desktop: string; helper?: string; browser: string }> = {
+  'aarch64-apple-darwin': {
+    bun: 'bun-darwin-arm64',
+    desktop: 'agent-desktop-darwin-arm64',
+    helper: 'agent-desktop-macos-helper-darwin-arm64',
+    browser: '@agent-browser/cli-darwin-arm64',
+  },
+  'x86_64-apple-darwin': {
+    bun: 'bun-darwin-x64',
+    desktop: 'agent-desktop-darwin-x64',
+    helper: 'agent-desktop-macos-helper-darwin-x64',
+    browser: '@agent-browser/cli-darwin-x64',
+  },
+  // Not an app target; only so the executable can be built and tried on Linux.
+  'x86_64-unknown-linux-gnu': {
+    bun: 'bun-linux-x64',
+    desktop: 'agent-desktop-linux-x64',
+    browser: '@agent-browser/cli-linux-x64-gnu',
+  },
+};
+const target = host ? TARGETS[host] : undefined;
+if (!host || !target) throw new Error(`no sidecars for this machine's target: ${host ?? 'unknown'}`);
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+// The files the wrapper reads from the repository go in at the same paths (bundled.ts, ROOT).
+const files = ['wrapper/SOUL.md', ...BUILT_IN_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`)];
+execFileSync(
+  'bun',
+  [
+    'build',
+    '--compile',
+    `--target=${target.bun}`,
+    '--root=.',
+    '--loader=.md:file',
+    '--asset-naming=[dir]/[name].[ext]',
+    `--outfile=${join(out, `jarvis-wrapper-${host}`)}`,
+    'wrapper/bin.ts',
+    ...files,
+  ],
+  { cwd: root, stdio: 'inherit' },
+);
+
+const desktopBin = join(dirname(require.resolve('agent-desktop/package.json')), 'bin');
+const browserBin = join(dirname(require.resolve(`${target.browser}/package.json`)), 'bin');
+const copies: [string, string][] = [
+  [join(desktopBin, target.desktop), 'agent-desktop'],
+  [join(browserBin, 'agent-browser'), 'agent-browser'],
+];
+if (target.helper) copies.push([join(desktopBin, target.helper), 'agent-desktop-macos-helper']);
+for (const [from, name] of copies) {
+  const to = join(out, `${name}-${host}`);
+  copyFileSync(from, to);
+  chmodSync(to, 0o755);
+}
+console.log(`sidecars for ${host} are in ${out}`);
