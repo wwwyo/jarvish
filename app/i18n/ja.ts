@@ -280,7 +280,7 @@ export const ja: Messages = {
   memoryTitle: '記憶',
   memoryJarvis: 'Jarvis のメモリ',
   memoryJarvisAbout:
-    '会話をまたいで話したことを覚え、必要なときに思い出します。この Mac に Markdown のファイルで残ります。',
+    '会話をまたいで話したことを覚え、必要なときに思い出します。この Mac に Markdown のファイルで残ります。ツールは確認なしで動きます。',
   memoryClaude: 'Claude Code のメモリ',
   memoryClaudeAbout:
     'Claude Code が作業しながら自分用のメモを残し、次に読み返します。Jarvis の作業フォルダの分だけです。',

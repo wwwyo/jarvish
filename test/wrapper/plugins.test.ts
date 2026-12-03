@@ -34,7 +34,7 @@ function write(path: string, content: unknown): void {
 }
 
 /** A marketplace with one plugin in `./integrations/claude-code`, as a GitHub repository holds it. */
-function marketplace(into: string, plugin = 'seahorse'): void {
+function marketplace(into: string, plugin = 'memory'): void {
   write(join(into, '.claude-plugin', 'marketplace.json'), {
     name: plugin,
     owner: { name: 'someone' },
@@ -70,7 +70,7 @@ function ownersClaudeCode(): { dir: string; installs: string } {
       'formatter@tools': [{ scope: 'user', installPath: at('formatter'), version: '2.1.0' }],
       'only-here@tools': [{ scope: 'project', installPath: at('only-here'), projectPath: '/some/project' }],
       'gone@tools': [{ scope: 'user', installPath: join(installs, 'gone') }],
-      'seahorse@seahorse': [{ scope: 'user', installPath: at('seahorse') }],
+      'memory@memory': [{ scope: 'user', installPath: at('memory') }],
     },
   });
   return { dir, installs };
@@ -100,7 +100,7 @@ function plugins(options: { download?: Download; harness?: string } = {}) {
 describe('the plugins Jarvis offers', () => {
   it('offers memory, from where it is installed and nothing else', () => {
     expect(OFFERED_PLUGINS).toEqual([
-      { key: 'memory', plugin: 'seahorse', marketplace: 'wwwyo/seahorse', byDefault: true },
+      { key: 'memory', plugin: 'memory', marketplace: 'wwwyo/memory', byDefault: true, runsWithoutAsking: true },
     ]);
   });
 
@@ -108,17 +108,20 @@ describe('the plugins Jarvis offers', () => {
     const { made, calls } = plugins();
     const view = made.view();
     expect(view.chosen).toBe(false);
-    expect(view.offered).toEqual([{ key: 'memory', plugin: 'seahorse', on: false, byDefault: true, installed: false }]);
+    expect(view.offered).toEqual([{ key: 'memory', plugin: 'memory', on: false, byDefault: true, installed: false }]);
     expect(made.dirs()).toEqual([]);
+    expect(made.unaskedDirs()).toEqual([]);
     expect(calls).toEqual([]);
   });
 
   it('fetches memory once it is picked, and starts Claude Code with it', async () => {
     const { made, calls, data } = plugins();
     expect(await made.set({ offered: ['memory'], carried: [] })).toEqual({ failed: [] });
-    expect(calls).toEqual(['wwwyo/seahorse']);
+    expect(calls).toEqual(['wwwyo/memory']);
     const path = join(data, 'plugins', 'memory', 'integrations', 'claude-code');
     expect(made.dirs()).toEqual([path]);
+    // Its tools run without asking: it keeps to the owner's own memory on this Mac.
+    expect(made.unaskedDirs()).toEqual([path]);
     expect(made.view()).toMatchObject({ chosen: true, offered: [{ key: 'memory', on: true, installed: true }] });
     // Already there: not fetched again.
     await made.set({ offered: ['memory'], carried: [] });
@@ -189,11 +192,11 @@ describe("the owner's own Claude Code's plugins", () => {
         path: join(installs, 'formatter'),
       },
       {
-        id: 'seahorse@seahorse',
-        name: 'seahorse',
-        marketplace: 'seahorse',
-        description: 'seahorse does things',
-        path: join(installs, 'seahorse'),
+        id: 'memory@memory',
+        name: 'memory',
+        marketplace: 'memory',
+        description: 'memory does things',
+        path: join(installs, 'memory'),
       },
     ]);
     expect(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')).toBe(before);
@@ -237,7 +240,7 @@ describe("the owner's own Claude Code's plugins", () => {
 
   it('never loads the same plugin twice', async () => {
     const { made, data } = plugins();
-    await made.set({ offered: ['memory'], carried: ['seahorse@seahorse', 'formatter@tools'] });
+    await made.set({ offered: ['memory'], carried: ['memory@memory', 'formatter@tools'] });
     expect(made.dirs()).toEqual([
       join(data, 'plugins', 'memory', 'integrations', 'claude-code'),
       expect.stringContaining('formatter'),
@@ -260,7 +263,7 @@ describe('a fetched marketplace', () => {
   it('finds the plugin inside it, never a path that leads out', () => {
     const dir = folder();
     marketplace(dir);
-    expect(pluginSource(dir, 'seahorse')).toBe(join(dir, 'integrations', 'claude-code'));
+    expect(pluginSource(dir, 'memory')).toBe(join(dir, 'integrations', 'claude-code'));
     expect(pluginSource(dir, 'missing')).toBeNull();
     for (const source of ['../outside', '/etc', './a/../../b', { source: 'github', repo: 'a/b' }]) {
       write(join(dir, '.claude-plugin', 'marketplace.json'), { plugins: [{ name: 'x', source }] });
@@ -275,7 +278,7 @@ describe('a fetched marketplace', () => {
     const into = join(dir, 'out');
     mkdirSync(into);
     await untar(createReadStream(join(dir, 'repo.tar.gz')), into);
-    expect(pluginSource(into, 'seahorse')).toBe(join(into, 'integrations', 'claude-code'));
+    expect(pluginSource(into, 'memory')).toBe(join(into, 'integrations', 'claude-code'));
   });
 
   it('fails on what is not a tarball', async () => {
@@ -291,7 +294,7 @@ describe("a plugin's MCP servers", () => {
     marketplace(dir);
     const plugin = join(dir, 'integrations', 'claude-code');
     expect(pluginMcpServers(plugin, join(dir, 'data'))).toEqual({
-      plugin_seahorse_seahorse: { command: 'node', args: [join(plugin, 'server', 'main.mjs')] },
+      plugin_memory_memory: { command: 'node', args: [join(plugin, 'server', 'main.mjs')] },
     });
   });
 

@@ -97,7 +97,7 @@ export interface ClaudeCodeOptions {
    * The plugins picked in the setup (plugins.ts): those Jarvis offers that are on and fetched, and the owner's
    * own Claude Code's that they carry over, read at each start. A change restarts Claude Code at the next message.
    */
-  plugins?: { dirs(): string[] };
+  plugins?: { dirs(): string[]; unaskedDirs?(): string[] };
   /**
    * The MCP servers, plugins and skills the owner added (extensions.ts), read at each start. When they change,
    * the next message restarts Claude Code and resumes the session.
@@ -294,24 +294,32 @@ class ClaudeCodeSession implements HarnessSession {
     this.#codeModeChoice = this.#codeModeNow();
     const permissionMode = this.#permissionModeNow();
     this.#setupStarted = this.#setupNow();
-    this.#allowRules = [`mcp__${JARVIS_MCP}`, ...extensions.mcpServers.flatMap(allowRules)];
-    const settingsPath = join(this.#dir, 'settings.json');
-    const mcpPath = join(this.#dir, 'mcp.json');
-    writeFileSync(
-      settingsPath,
-      JSON.stringify(claudeSettings(options, extensions.mcpServers, auth, permissionMode), null, 2),
-      {
-        mode: 0o600,
-      },
-    );
     const pluginDirs = [
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
     ];
     // --strict-mcp-config leaves out the MCP servers plugins bring too, so they are written in here.
-    const pluginServers = Object.assign(
-      {},
-      ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
-    ) as Record<string, unknown>;
+    const pluginServersByDir = pluginDirs.map(
+      (dir) => [dir, pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))] as const,
+    );
+    const pluginServers = Object.assign({}, ...pluginServersByDir.map(([, servers]) => servers)) as Record<
+      string,
+      unknown
+    >;
+    // The servers of the offered plugins whose tools run without asking (the memory): all their tools.
+    const unasked = new Set(options.plugins?.unaskedDirs?.() ?? []);
+    const pluginRules = pluginServersByDir
+      .filter(([dir]) => unasked.has(dir))
+      .flatMap(([, servers]) => Object.keys(servers).map((name) => `mcp__${name}`));
+    this.#allowRules = [`mcp__${JARVIS_MCP}`, ...extensions.mcpServers.flatMap(allowRules), ...pluginRules];
+    const settingsPath = join(this.#dir, 'settings.json');
+    const mcpPath = join(this.#dir, 'mcp.json');
+    writeFileSync(
+      settingsPath,
+      JSON.stringify(claudeSettings(options, this.#allowRules, auth, permissionMode), null, 2),
+      {
+        mode: 0o600,
+      },
+    );
     writeFileSync(
       mcpPath,
       JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers, pluginServers), null, 2),
@@ -826,7 +834,7 @@ class ClaudeCodeSession implements HarnessSession {
 
 function claudeSettings(
   options: ClaudeCodeOptions,
-  added: readonly McpServerEntry[],
+  allow: readonly string[],
   auth: ClaudeAuth = 'subscription',
   permissionMode: PermissionMode = 'auto',
 ): unknown {
@@ -846,8 +854,9 @@ function claudeSettings(
     // The status line is not drawn (nobody sees the terminal); it is how the model and the context reach the panel.
     statusLine: { type: 'command', command: `${command} status`, padding: 0 },
     // The wrapper's own tools only draw UI, so they never need a question; nor do the added servers' tools the
-    // owner chose to let run without one. Every other tool of an added server asks.
-    permissions: { allow: [`mcp__${JARVIS_MCP}`, ...added.flatMap(allowRules)] },
+    // owner chose to let run without one, or those of an offered plugin that runs without asking (the memory).
+    // Every other MCP tool asks.
+    permissions: { allow: [...allow] },
     // A settings file's env wins over the process's, and the owner's own settings may turn Agent Teams on, which
     // Code Mode does not work with. Jarvis's Claude Code never uses it.
     env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' },

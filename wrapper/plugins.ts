@@ -26,11 +26,14 @@ export interface OfferedPlugin {
   marketplace: string;
   /** Checked when the owner has not chosen yet. */
   byDefault: boolean;
+  /** Its MCP servers' tools run without asking once it is on: only for a plugin that keeps to the owner's own data. */
+  runsWithoutAsking: boolean;
 }
 
 /** What Jarvis offers. Only where each is installed from is kept here, nothing of what it does. */
 export const OFFERED_PLUGINS: readonly OfferedPlugin[] = [
-  { key: 'memory', plugin: 'seahorse', marketplace: 'wwwyo/seahorse', byDefault: true },
+  // The memory reads and keeps the owner's own notes on this Mac, so its tools run without a question each time.
+  { key: 'memory', plugin: 'memory', marketplace: 'wwwyo/memory', byDefault: true, runsWithoutAsking: true },
 ];
 
 /** A plugin the owner's own Claude Code has installed, which they can carry over. */
@@ -159,6 +162,14 @@ export class Plugins {
       }
     }
     return dirs;
+  }
+
+  /** The folders of the offered plugins that are on and fetched and whose tools run without asking. */
+  unaskedDirs(): string[] {
+    const on = new Set(this.#offeredOn());
+    return OFFERED_PLUGINS.filter((offered) => offered.runsWithoutAsking && on.has(offered.key))
+      .map((offered) => this.installedPath(offered))
+      .filter((path) => path !== null);
   }
 
   view(): PluginsView {

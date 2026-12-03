@@ -219,7 +219,7 @@ export const en = {
     listBroken: "it isn't in the right shape",
     listUnreadable: "it can't be read",
     duplicate: 'The same entry is in the list twice.',
-    badUri: "The resource URI isn't right (for example seahorse:///USER.md).",
+    badUri: "The resource URI isn't right (for example memory:///USER.md).",
     badServer: 'Write the server as the name of an MCP server you added.',
     badList: (max: number) => `List files, or an MCP server's name and a resource URI, up to ${max}.`,
   },
