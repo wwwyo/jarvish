@@ -9,6 +9,7 @@ import { isAbsolute, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { ALLOW, permissionOptions } from './answers.ts';
+import { isBuiltInSkill } from './built-in-skills.ts';
 import type { AskRequest } from './events.ts';
 import { en, type Words } from './words/index.ts';
 
@@ -578,6 +579,9 @@ export function registerExtensionTools(
         );
       }
       const skill = parsed.data;
+      if (isBuiltInSkill(skill.name)) {
+        return failed(`"${skill.name}" is a skill built into Jarvis, and it cannot be rewritten. Use another name.`);
+      }
       if (skillsFolder && ownersSkill(skillsFolder, skill.name)) {
         return failed(
           `The user placed a skill named "${skill.name}" themselves, and it cannot be rewritten. Use another name.`,

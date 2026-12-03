@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, permissionOptions } from '../answers.ts';
+import { withBuiltInSkills } from '../built-in-skills.ts';
 import type { ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
   ALL_TOOLS,
@@ -19,6 +20,7 @@ import {
   fingerprint,
   type McpServerEntry,
   passesToServer,
+  type Skill,
   syncSkills,
   variablesOf,
 } from '../extensions.ts';
@@ -98,6 +100,8 @@ export interface ClaudeCodeOptions {
    * the next message restarts Claude Code and resumes the session.
    */
   extensions?: { extensions(): Extensions };
+  /** The skills that are part of Jarvis (built-in-skills.ts); read from their files at each start when left out. */
+  builtInSkills?: readonly Skill[];
   /** How long a permission question waits; must match the wrapper's own limit. */
   askTimeoutMs: number;
   /** Claude Code's permission mode: `default` asks before risky steps, `auto` lets its classifier decide. */
@@ -238,8 +242,9 @@ class ClaudeCodeSession implements HarnessSession {
 
     const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
     this.#extensionsSeen = this.#fingerprint(extensions);
-    // Skills live in the work folder's .claude/skills, which only this Claude Code reads (project settings).
-    syncSkills(skillsFolder(options.workDir), extensions.skills);
+    // Skills live in the work folder's .claude/skills, which only this Claude Code reads (project settings): the
+    // built-in ones, written afresh at every start, and those the owner added.
+    syncSkills(skillsFolder(options.workDir), withBuiltInSkills(extensions.skills, options.builtInSkills));
 
     this.#hookToken = randomBytes(32).toString('base64url');
     this.#registry.register(this.#hookToken, this);

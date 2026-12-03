@@ -257,6 +257,18 @@ describe('what the owner adds to Jarvis', () => {
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'ask')).toHaveLength(3);
   });
 
+  it('refuses a skill with a built-in skill’s name, without asking', async () => {
+    const { s, client } = await started();
+    const result = await client.callTool({
+      name: 'skill_set',
+      arguments: { name: 'ui-sdk', description: '上書き', body: '別の中身' },
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('built into Jarvis');
+    expect(s.store.extensions().skills).toEqual([]);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'ask')).toHaveLength(0);
+  });
+
   it('writes the skills into Claude Code’s folder and removes only its own', () => {
     const folder = mkdtempSync(join(tmpdir(), 'jarvis-skills-'));
     try {

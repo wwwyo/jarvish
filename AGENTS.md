@@ -21,6 +21,7 @@ jarvish/
 │   ├── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions
 │   ├── pi/              The Pi harness (JARVIS_HARNESS=pi): pi-agent-core in process, the wrapper's MCP tools
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
+├── .agents/skills/      Skills for agents working here; the built-in ones are also Jarvis's own (wrapper/built-in-skills.ts)
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
 ├── src/language.ts      The languages the owner can pick (default English), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
@@ -78,4 +79,6 @@ bun run build
 
 ## Skills
 
-- ui-sdk components: read the type definitions in `node_modules/@ui-sdk/react/` (beta; changes between versions).
+Skills live in `.agents/skills/<name>/SKILL.md` (`.claude/skills/<name>` links to each). Those named in `BUILT_IN_SKILL_NAMES` (`wrapper/built-in-skills.ts`) are also part of Jarvis itself: the wrapper reads them at every start and gives them to its Claude Code and Pi.
+
+- ui-sdk: UI SDK (`@ui-sdk/react`, `@ui-sdk/core`) components, their parts and props, styling and the agent bridge, for app/, visuals and web apps Jarvis builds. Written for the installed version (beta; changes between versions): when the version changes, update the skill from the installed docs and types (`test/wrapper/built-in-skills.test.ts` checks the version and the visual's components).
