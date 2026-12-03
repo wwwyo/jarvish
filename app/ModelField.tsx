@@ -9,7 +9,10 @@ import type { Messages } from './i18n/index.ts';
 import { CONVERSATION } from './use-conversation.ts';
 import { type Connection, type Models, WrapperClient } from './wrapper.ts';
 
-/** The menu's value for the model the harness picks itself (not a model id). */
+/**
+ * The menu's value for the model the harness picks itself. Not a model id: ids have no parentheses, and an empty
+ * value would read as no pick to the menu.
+ */
 const DEFAULT_MODEL = '(default)';
 
 export function ModelField({
@@ -34,6 +37,16 @@ export function ModelField({
     void shown;
     client.models().then(setModels, () => setModels('failed'));
   }, [client, shown]);
+
+  // While a pick waits for the next message, read again now and then, so 「次の発言から」 goes once it is used.
+  const pending = models !== null && models !== 'failed' && models.pending;
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(() => {
+      client.models().then(setModels, () => undefined);
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, [client, pending]);
 
   if (models === null || models === 'failed' || models.choices.length === 0) return null;
   return (
