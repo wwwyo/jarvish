@@ -86,6 +86,10 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   latest.current = inputs;
   const link = useRef<VoiceLink | null>(null);
   const talk = useRef<Talk | null>(null);
+  // The hint the voice is given: the way the owner calls the assistant, then the vocabulary. Every start of the voice
+  // (the first, after a cut, after unmuting) takes it from here.
+  const hinted = useRef('');
+  const hintOf = () => hinted.current || whisperHint(talk.current?.words ?? []);
   talk.current ??= new Talk({
     send: (text) => {
       const client = latest.current.client;
@@ -130,6 +134,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         const hint = whisperHint(
           typeof calling === 'string' && calling !== '' ? [{ word: calling, readings: [] }, ...words] : words,
         );
+        hinted.current = hint;
         if (hint !== last) {
           last = hint;
           link.current?.setHint(hint);
@@ -203,7 +208,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         setVoice((now) => ({ ...now, state: now.state === 'away' ? 'away' : 'joining', progress: null }));
         let mine: VoiceLink | null = null;
         const language = latest.current.language;
-        const hint = whisperHint(talk.current?.words ?? []);
+        const hint = hintOf();
         const joined = await startVoice({
           language,
           hint,
@@ -244,7 +249,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         failures = 0;
         // What changed while it started counts from now.
         if (latest.current.language !== language) joined.setLanguage(latest.current.language);
-        const hintNow = whisperHint(talk.current?.words ?? []);
+        const hintNow = hintOf();
         if (hintNow !== hint) joined.setHint(hintNow);
         void changed();
         setVoice((now) => ({

@@ -88,9 +88,13 @@ export function defaultCommands(assistant: Assistant): VoiceCommand[] {
   return withCalls([...stops, ...calls.map((each): VoiceCommand => ({ phrase: each, action: 'call' }))], assistant);
 }
 
-/** The commands with the assistant's name and calling as `call` phrases, each once. */
+/**
+ * The commands with the assistant's name and calling as `call` phrases, each once. A phrase that did something else
+ * (a stop phrase the owner named the assistant) is a call now.
+ */
 function withCalls(commands: VoiceCommand[], assistant: Assistant): VoiceCommand[] {
-  const out = [...commands];
+  const identity = new Set([assistant.calling, assistant.name].map(normalizePhrase));
+  const out = commands.filter((command) => command.action === 'call' || !identity.has(normalizePhrase(command.phrase)));
   for (const each of [assistant.calling, assistant.name]) {
     if (!out.some((command) => normalizePhrase(command.phrase) === normalizePhrase(each))) {
       out.push({ phrase: each, action: 'call' });
@@ -135,9 +139,11 @@ export class VoiceCommands {
 
   /**
    * A new name or calling. The old ones leave the dictionary and the new ones take their place (the default name's
-   * other spellings leave with it), so the assistant answers to what the owner calls it now.
+   * other spellings leave with it), so the assistant answers to what the owner calls it now. `commands` is the
+   * dictionary to start from (the kept one unless a new one comes with the name). False, and nothing kept, when the
+   * dictionary has no room left for the new name and calling.
    */
-  rename(next: Partial<Assistant>): void {
+  rename(next: Partial<Assistant>, commands: VoiceCommand[] = this.commands()): boolean {
     const before = this.assistant();
     const after: Assistant = {
       name: next.name ?? before.name,
@@ -153,18 +159,19 @@ export class VoiceCommands {
         ...(before.name === DEFAULT_NAME && after.name !== DEFAULT_NAME ? DEFAULT_CALLS : []),
       ].map(normalizePhrase),
     );
-    const kept = this.commands().filter(
-      (command) => command.action !== 'call' || !old.has(normalizePhrase(command.phrase)),
-    );
+    const kept = commands.filter((command) => command.action !== 'call' || !old.has(normalizePhrase(command.phrase)));
     // A phrase now meant for the name leaves whatever it did before.
     const freed = kept.filter(
       (command) =>
         normalizePhrase(command.phrase) !== normalizePhrase(after.name) &&
         normalizePhrase(command.phrase) !== normalizePhrase(after.calling),
     );
+    const out = withCalls(freed, after);
+    if (out.length > MAX_COMMANDS) return false;
     this.#keep.setSetting(NAME_KEY, after.name);
     this.#keep.setSetting(CALLING_KEY, after.calling);
-    this.setCommands(withCalls(freed, after).slice(0, MAX_COMMANDS));
+    this.setCommands(out);
+    return true;
   }
 }
 
@@ -193,10 +200,10 @@ export function voiceRoutes(voice: VoiceCommands): Hono {
     const body = assistantBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'bad-assistant' }, 400);
     const { name, calling, commands } = body.data;
-    if (commands !== undefined) voice.setCommands(commands);
     if (name !== undefined || calling !== undefined) {
-      voice.rename({ ...(name !== undefined ? { name } : {}), ...(calling !== undefined ? { calling } : {}) });
-    }
+      const next = { ...(name !== undefined ? { name } : {}), ...(calling !== undefined ? { calling } : {}) };
+      if (!voice.rename(next, commands ?? voice.commands())) return c.json({ error: 'too-many-commands' }, 400);
+    } else if (commands !== undefined) voice.setCommands(commands);
     return c.json(answer());
   });
   return app;

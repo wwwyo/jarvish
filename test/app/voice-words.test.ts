@@ -48,6 +48,18 @@ describe('the command dictionary', () => {
     expect(gate.hear('ストップ')).toBe('pass');
   });
 
+  it('keeps a stop phrase whole when a calling phrase is inside it, and stops on a long one', () => {
+    const gate = new CommandGate([
+      { phrase: 'be quiet', action: 'stop' },
+      { phrase: 'please stop talking now', action: 'stop' },
+      { phrase: 'Be', action: 'call' },
+    ]);
+    expect(gate.hear('be quiet')).toBe('stop');
+    expect(gate.hear('Be, be quiet')).toBe('stop');
+    expect(gate.hear('Please stop talking now.')).toBe('stop');
+    expect(gate.hear('please stop talking now because I want to tell you about my day')).toBe('pass');
+  });
+
   it('reads the wrapper’s dictionary and leaves out what is not a command', () => {
     expect(
       commandsFrom({

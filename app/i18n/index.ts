@@ -148,18 +148,36 @@ export async function changeAssistant(
   return kept;
 }
 
-/** The words with the assistant called by `name`, except those about the app itself. */
+/** How the catalogs write the assistant's name: Jarvis, and ジャービス in Japanese. */
+const ASSISTANT_NAME = /\bJarvis\b|ジャービス/g;
+
+/**
+ * The words with the assistant called by `name`, except those about the app itself. Only the catalog's own words are
+ * renamed: what a message is given (a phrase the owner added, a name) stays as it was given.
+ */
 export function named(messages: Messages, name: string): Messages {
   if (name === APP_NAME) return messages;
-  const rename = (text: string) => text.replace(/\bJarvis\b/g, name);
+  const rename = (text: string) => text.replace(ASSISTANT_NAME, () => name);
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(messages)) {
     if (ABOUT_THE_APP.has(key as keyof Messages)) out[key] = value;
     else if (typeof value === 'string') out[key] = rename(value);
     else if (typeof value === 'function') {
       out[key] = (...args: unknown[]) => {
-        const said: unknown = (value as (...a: unknown[]) => unknown)(...args);
-        return typeof said === 'string' ? rename(said) : said;
+        // Each given text goes in as a mark the renaming cannot touch, and comes back after it.
+        const given: string[] = [];
+        const mark = (text: string) => `\uE000${given.push(text) - 1}\uE001`;
+        const marked = args.map((arg) =>
+          typeof arg === 'string'
+            ? mark(arg)
+            : Array.isArray(arg)
+              ? arg.map((each: unknown) => (typeof each === 'string' ? mark(each) : each))
+              : arg,
+        );
+        const said: unknown = (value as (...a: unknown[]) => unknown)(...marked);
+        return typeof said === 'string'
+          ? rename(said).replace(/\uE000(\d+)\uE001/g, (_, at: string) => given[Number(at)] ?? '')
+          : said;
       };
     } else out[key] = value;
   }

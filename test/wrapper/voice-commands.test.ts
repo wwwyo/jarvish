@@ -65,6 +65,29 @@ describe('the voice commands', () => {
     ]);
   });
 
+  it('call the assistant by a name that was a stop phrase, in the defaults too', () => {
+    const voice = new VoiceCommands(keeper('en'));
+    voice.rename({ name: 'be quiet' });
+    const defaults = defaultCommands(voice.assistant());
+    expect(defaults.filter((each) => each.phrase === 'be quiet')).toEqual([{ phrase: 'be quiet', action: 'call' }]);
+    expect(defaults.filter((each) => each.action === 'stop').map((each) => each.phrase)).toContain('shut up');
+    voice.setCommands(defaults);
+    expect(voice.calls()).toContain('be quiet');
+  });
+
+  it('keep nothing of a rename the dictionary has no room for', () => {
+    const k = keeper();
+    const voice = new VoiceCommands(k);
+    const full = Array.from({ length: 100 }, (_, i) => ({ phrase: `stop ${i}`, action: 'stop' as const }));
+    voice.setCommands(full);
+    expect(voice.rename({ name: 'Friday', calling: 'フライデー' })).toBe(false);
+    expect(voice.assistant()).toEqual({ name: 'Jarvis', calling: 'ジャービス' });
+    expect(voice.commands()).toEqual(full);
+    voice.setCommands(full.slice(0, 98));
+    expect(voice.rename({ name: 'Friday', calling: 'フライデー' })).toBe(true);
+    expect(voice.calls()).toEqual(['フライデー', 'Friday']);
+  });
+
   it('tell the model the name only when the owner gave one', () => {
     expect(languageInstruction('ja', { name: 'Jarvis', calling: 'ジャービス' })).not.toContain('named you');
     expect(languageInstruction('ja', { name: 'Friday', calling: 'フライデー' })).toContain(
@@ -114,6 +137,9 @@ describe('the assistant route', () => {
     ];
     expect((await call(current, 'PUT', { commands: twice })).status).toBe(400);
     expect((await call(current, 'PUT', { commands: [{ phrase: 'x', action: 'sing' }] })).status).toBe(400);
+    const full = Array.from({ length: 100 }, (_, i) => ({ phrase: `stop ${i}`, action: 'stop' }));
+    expect((await call(current, 'PUT', { name: 'Edith', commands: full })).status).toBe(400);
+    expect(await (await call(current, 'GET')).json()).toMatchObject({ name: 'Friday' });
   });
 
   it('gives the harness the new name and answers a question called by it', async () => {

@@ -113,18 +113,18 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
   if (view === null) return <p className="settings-empty">{t.loading}</p>;
   if (view === 'failed') return <p className="error">{t.assistantUnreadable}</p>;
 
-  const keep = async (commands: VoiceCommand[]) => {
+  const keep = async (commands: VoiceCommand[]): Promise<boolean> => {
     setSaving(true);
     const kept = await changeAssistant(connection, { commands });
     setSaving(false);
     setFailed(kept === null);
     if (kept) setView(kept);
+    return kept !== null;
   };
   const same = (a: string, b: string) => fold(a) === fold(b);
-  const add = (action: VoiceCommand['action'], phrase: string) => {
+  const add = (action: VoiceCommand['action'], phrase: string) =>
     // A phrase already there moves to this kind; each phrase does one thing.
-    void keep([...view.commands.filter((each) => !same(each.phrase, phrase)), { phrase, action }]);
-  };
+    keep([...view.commands.filter((each) => !same(each.phrase, phrase)), { phrase, action }]);
   const remove = (gone: VoiceCommand) => void keep(view.commands.filter((each) => each !== gone));
 
   return (
@@ -188,15 +188,17 @@ function CommandGroup({
   commands: VoiceCommand[];
   tagOf?: (phrase: string) => string | null;
   disabled: boolean;
-  onAdd: (phrase: string) => void;
+  /** Keeps the phrase; true once it is kept. */
+  onAdd: (phrase: string) => Promise<boolean>;
   onRemove: (command: VoiceCommand) => void;
 }) {
   const [text, setText] = useState('');
-  const add = () => {
+  const add = async () => {
     const phrase = text.trim();
-    if (!phrase || fold(phrase) === '') return;
-    onAdd(phrase);
-    setText('');
+    // One save at a time: each sends the whole dictionary, so a second one would drop the first's phrase.
+    if (disabled || !phrase || fold(phrase) === '') return;
+    // The draft stays when it was not kept, and so does anything typed while it was being kept.
+    if (await onAdd(phrase)) setText((now) => (now.trim() === phrase ? '' : now));
   };
   return (
     <section className="command-group" aria-label={title}>
@@ -233,7 +235,7 @@ function CommandGroup({
             aria-label={t.commandsAdd(title)}
             onChange={(event) => setText(event.currentTarget.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') add();
+              if (event.key === 'Enter') void add();
             }}
           />
           <Button
@@ -242,7 +244,7 @@ function CommandGroup({
             aria-label={t.commandsAdd(title)}
             title={t.commandsAdd(title)}
             disabled={disabled || text.trim() === ''}
-            onClick={add}
+            onClick={() => void add()}
           >
             <Plus size={14} aria-hidden />
           </Button>

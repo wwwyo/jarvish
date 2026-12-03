@@ -19,8 +19,11 @@ export const DEFAULT_COMMANDS: readonly Command[] = [
   ...['ジャービス', 'ジャーヴィス', 'じゃーびす', 'Jarvis'].map((phrase): Command => ({ phrase, action: 'call' })),
 ];
 
-/** A stop phrase only counts in a short utterance, so one inside a longer sentence is sent as words. */
-export const MAX_STOP_LENGTH = 12;
+/**
+ * A stop phrase only counts with few other words around it, so one inside a longer sentence is sent as words. The
+ * phrase itself may be as long as the dictionary allows.
+ */
+export const MAX_STOP_EXTRA = 8;
 
 /** Width and case folded, spaces and punctuation dropped. */
 export function normalize(text: string): string {
@@ -64,19 +67,21 @@ export class CommandGate {
         .filter((command) => command.action === action)
         .map((command) => normalize(command.phrase))
         .filter((phrase) => phrase.length > 0);
-    this.#stops = of('stop');
+    // Longest first, so 「黙ってて」 is taken whole before 「黙って」 inside it.
+    this.#stops = of('stop').sort((a, b) => b.length - a.length);
     // Longest first, so a longer call goes whole before a shorter one inside it.
     this.#calls = of('call').sort((a, b) => b.length - a.length);
   }
 
   hear(text: string): Gate {
     const said = normalize(text);
-    // "Jarvis, stop": a call does not count toward the length.
-    const uncalled = this.#calls.reduce((rest, call) => rest.split(call).join(''), said);
-    const stop =
-      uncalled.length > 0 &&
-      uncalled.length <= MAX_STOP_LENGTH &&
-      this.#stops.some((phrase) => uncalled.includes(phrase));
+    // The stop phrase is found first, so a call inside it ("Be" in "be quiet") leaves it whole; then "Jarvis, stop":
+    // a call does not count toward the other words.
+    const stop = this.#stops.some((phrase) => {
+      if (!said.includes(phrase)) return false;
+      const rest = this.#calls.reduce((left, call) => left.split(call).join(''), said.split(phrase).join(''));
+      return rest.length <= MAX_STOP_EXTRA;
+    });
     return stop ? 'stop' : 'pass';
   }
 }

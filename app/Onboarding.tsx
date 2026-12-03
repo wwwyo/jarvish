@@ -110,16 +110,18 @@ export function Onboarding({
   useEffect(() => {
     readAssistant(connection).then((found) => {
       if (!found) return;
-      setAssistant(found);
-      setDraft({ name: found.name, calling: found.calling });
+      // A name already typed or kept here is not overwritten by an answer that came late.
+      setAssistant((now) => now ?? found);
+      setDraft((now) => ({ name: now.name || found.name, calling: now.calling || found.calling }));
     });
   }, [connection]);
   /** Keeps what the name or calling step shows, when it changed. False when it could not be kept. */
   const keepAssistant = async (): Promise<boolean> => {
-    if (!assistant || (step !== 'name' && step !== 'calling')) return true;
+    if (step !== 'name' && step !== 'calling') return true;
     const typed = draft[step].trim();
-    if (!typed || typed === assistant[step]) {
-      setDraft({ name: assistant.name, calling: assistant.calling });
+    // Nothing typed is nothing changed, whether or not the kept name has been read yet; anything typed is kept.
+    if (!typed || typed === assistant?.[step]) {
+      if (assistant) setDraft({ name: assistant.name, calling: assistant.calling });
       return true;
     }
     setKeeping(true);

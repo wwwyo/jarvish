@@ -47,6 +47,35 @@ describe('reading words as an answer', () => {
     expect(pickOption(PERMISSION, 'フライデー、許可します')).toBeNull();
   });
 
+  it('never lets a calling phrase turn a no into a yes', () => {
+    const calls = ["Don't", 'Jarvis'];
+    expect(pickOption(PERMISSION, "Don't allow", calls)).not.toBe(ALLOW);
+    expect(pickOption(PERMISSION, 'Jarvis, allow', calls)).toBe(ALLOW);
+  });
+
+  it('picks a whole label even when it is a calling phrase or a long one', () => {
+    const days: AskRequest = {
+      kind: 'question',
+      question: 'Which day?',
+      options: [
+        { id: 'fri', label: 'Friday' },
+        { id: 'sat', label: 'Saturday' },
+      ],
+    };
+    expect(pickOption(days, 'Friday', ['Friday'])).toBe('fri');
+    expect(pickOption(days, 'Friday, Saturday', ['Friday'])).toBe('sat');
+    const config: AskRequest = {
+      kind: 'question',
+      question: 'Which setup?',
+      options: [
+        { id: 'current', label: 'Use the current configuration' },
+        { id: 'new', label: 'Start over' },
+      ],
+    };
+    expect(pickOption(config, 'Use the current configuration.', CALLS)).toBe('current');
+    expect(pickOption(config, 'Jarvis, use the current configuration', CALLS)).toBe('current');
+  });
+
   it('never picks by a number: the owner says the words on the button', () => {
     expect(pickOption(PERMISSION, '1')).toBeNull();
     expect(pickOption(CITIES, '3番')).toBeNull();
