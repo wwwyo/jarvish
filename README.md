@@ -172,7 +172,7 @@ bun run desktop:build   # Jarvis.app in src-tauri/target/release/bundle/macos/
 
 ## Voice in Rust (hearing, speaking)
 
-The voice is being moved into the desktop app as two Rust libraries. So far the settings window uses their menus (models and their downloads, engines and voices); the voice itself still runs in the prototype below.
+The voice is being moved into the desktop app as two Rust libraries. The settings window uses their menus (models and their downloads, engines and voices), and the app's native side can listen and speak with them (`src-tauri/src/listen.rs`, `speak.rs`): before the first listen it downloads ONNX Runtime, Silero VAD and Smart Turn (about 40 MB, from pinned Python wheels, checked by SHA-256) into `voice-kit/` in the data folder, and the chosen transcription model into `models/`. The panel still joins the prototype below until it is switched over.
 
 - [hearing/](hearing): when you start and finish talking (Silero VAD, Smart Turn v3.2), whether talking over Jarvis means "stop" or only 「うん」, and transcription with the model you choose (Whisper large-v3-turbo or SenseVoice), with the model list, downloads and checksums.
 - [speaking/](speaking): Jarvis's voice from the engine you choose: macOS `say` (default), or AivisSpeech or VOICEVOX running on the Mac, with your own AivisSpeech models.
