@@ -104,6 +104,17 @@ describe('talking by voice', () => {
     expect(said).toEqual(['failed', 'unreachable']);
   });
 
+  it('reads what came before the reply that names the turn', async () => {
+    const { talk, said, event } = talking([{ turnId: 'fast', seq: 1 }]);
+    event({ type: 'text-delta', turnId: 'fast', text: 'Too quick.' });
+    event({ type: 'turn-end', turnId: 'fast', reason: 'failed' });
+    expect(said).toEqual([]);
+    await talk.heard('hello');
+    expect(said).toEqual(['Too quick.', 'failed']);
+    event({ type: 'notice', message: 'Later notice.' });
+    expect(said).toEqual(['Too quick.', 'failed']);
+  });
+
   it('reads what the wrapper says back instead of starting a turn', async () => {
     const { talk, said } = talking([
       { retry: 'a1', message: 'Say allow or no.' },

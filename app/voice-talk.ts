@@ -20,6 +20,9 @@ export interface TalkParts {
   onQuiet?(quiet: boolean): void;
 }
 
+/** How many events of unknown turns are kept for a reply that comes late. */
+const EARLY_KEPT = 200;
+
 export class Talk {
   readonly #parts: TalkParts;
   readonly #quiet = new Quiet();
@@ -31,6 +34,11 @@ export class Talk {
   readonly #askTurns = new Map<string, string | null>();
   /** Turns aborted by cutting in: their end is not read as a failure. */
   readonly #cut = new Set<string>();
+  /**
+   * The last events of turns not known yet: a turn's first words, or its failure, can arrive before the reply that
+   * names it. Played again when a turn started by voice turns out to be one of them.
+   */
+  #early: StoredEvent[] = [];
   words: Word[] = [];
 
   constructor(parts: TalkParts) {
@@ -61,6 +69,9 @@ export class Talk {
     }
     if ('turnId' in result) {
       this.#turns.set(result.turnId, new Sentences());
+      const early = this.#early.filter((event) => 'turnId' in event && event.turnId === result.turnId);
+      this.#early = this.#early.filter((event) => !early.includes(event));
+      for (const event of early) this.event(event);
     } else if ('answered' in result) {
       // A question asked in a typed turn and answered by voice: the rest of that turn is read too.
       const turn = this.#askTurns.get(result.answered);
@@ -74,6 +85,10 @@ export class Talk {
 
   /** Each stored event of the conversation, in order (replayed ones too). */
   event(event: StoredEvent): void {
+    if ((event.type === 'text-delta' || event.type === 'turn-end') && !this.#turns.has(event.turnId)) {
+      this.#early.push(event);
+      if (this.#early.length > EARLY_KEPT) this.#early.shift();
+    }
     switch (event.type) {
       case 'text-delta': {
         const sentences = this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
