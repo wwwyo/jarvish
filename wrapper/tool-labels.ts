@@ -7,7 +7,7 @@ import type { Words } from './words/index.ts';
 export const JARVIS_MCP = 'jarvis';
 
 /** The wrapper's tools that draw on the panel: what they show is the news, so they are no "working…" step. */
-const DRAWS = new Set(['show_ui', 'show_visual', 'update_visual', 'close_visual']);
+const DRAWS = new Set(['show_ui', 'show_visual', 'update_visual', 'close_visual', 'close_window']);
 
 /** True for a tool whose call shows on the panel by itself (a UI piece, a visual). */
 export function drawsOnPanel(name: string): boolean {
@@ -80,6 +80,7 @@ function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): stri
   if (tool.startsWith('desktop_')) return l.mac;
   if (tool.startsWith('browser_')) return l.browser;
   if (tool.startsWith('visual_')) return l.visual;
+  if (tool === 'list_windows' || tool === 'read_window') return l.windows;
   if (tool.startsWith('vocabulary_')) return l.vocabulary;
   if (tool === 'settings_open') return l.settings;
   if (tool === 'extensions_list') return l.extensions;

@@ -38,9 +38,23 @@ export function openLink(url: string): Promise<void> {
   return invoke('open_link', { url });
 }
 
-/** Brings the window where UI pieces and visuals show to the front (src-tauri/src/main.rs). */
-export function showCanvas(): Promise<void> {
-  return invoke('show_canvas');
+/**
+ * Opens the window where the UI pieces and visuals of one subject show (`window`, src/ui/blocks.ts), or brings it
+ * to the front when it is open already; each subject has a window of its own, set off from the others
+ * (src-tauri/src/main.rs). `title` names it in its title bar.
+ */
+export function openView(window: string, title: string | null = null): Promise<void> {
+  return invoke('open_view', { window, title });
+}
+
+/** Takes a subject's window off the screen, without saying so to the wrapper (it already knows). */
+export function closeView(window: string): Promise<void> {
+  return invoke('close_view', { window });
+}
+
+/** Whether a subject's window is open on the screen now. */
+export function viewOpen(window: string): Promise<boolean> {
+  return invoke<boolean>('view_open', { window });
 }
 
 /**
@@ -315,6 +329,11 @@ export class WrapperClient {
   /** What the owner changed in a visual, for Jarvis's next read. */
   async visualChanges(visualId: string, changes: unknown[]): Promise<void> {
     await this.#post(`visuals/${encodeURIComponent(visualId)}/changes`, { changes }, [404]);
+  }
+
+  /** The owner closed a subject's window: what showed in it is gone, and its visuals are closed for Jarvis too. */
+  async closeWindow(window: string): Promise<void> {
+    await this.#post(`windows/${encodeURIComponent(window)}/close`, {}, [404]);
   }
 
   /**

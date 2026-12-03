@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
+import { WINDOW_NAME } from '../src/ui/blocks.ts';
 import { type Always, checkAlwaysList, unreadText } from './always.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
@@ -312,6 +313,16 @@ export function createApp(options: AppOptions): Hono {
     if (!parsed.success) return c.text('bad changes', 400);
     if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
     visuals.record(c.req.param('id'), visualId, parsed.data.changes);
+    return c.body(null, 204);
+  });
+
+  // The owner closed a window on the Mac: what showed in it is gone, and Jarvis is told its visuals are closed.
+  app.post('/conversations/:id/windows/:window/close', (c) => {
+    const id = c.req.param('id');
+    const window = c.req.param('window');
+    if (!WINDOW_NAME.test(window)) return c.text('bad window name', 400);
+    if (!conversations.windowOpen(id, window)) return c.text('no such window', 404);
+    for (const visualId of conversations.closeWindow(id, window)) visuals.forget(id, visualId);
     return c.body(null, 204);
   });
 

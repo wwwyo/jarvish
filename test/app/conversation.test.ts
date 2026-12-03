@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { type ConversationState, EMPTY, fold, lastExchange, orbState, shownParts } from '../../app/conversation.ts';
+import {
+  answerWindows,
+  type ConversationState,
+  EMPTY,
+  fold,
+  lastExchange,
+  orbState,
+  shownParts,
+  windowParts,
+  windowTitle,
+} from '../../app/conversation.ts';
 import { sameModel, tokens } from '../../app/StatusBar.tsx';
+import { isLive, windowOfLabel } from '../../app/views.ts';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 
@@ -34,7 +45,7 @@ describe('what the panel shows', () => {
         failed: false,
         parts: [
           { type: 'text', text: '晴れです。' },
-          { type: 'visual', visualId: 'v-00000001', title: '気温', html: '<p>20℃</p>' },
+          { type: 'visual', visualId: 'v-00000001', title: '気温', html: '<p>20℃</p>', window: 'v-00000001' },
         ],
       },
     ]);
@@ -53,7 +64,7 @@ describe('what the panel shows', () => {
     ]);
     const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't2');
     expect(answer?.kind === 'assistant' && answer.parts).toEqual([
-      { type: 'visual', visualId: 'v-00000002', title: '円', html: '<p>2</p>' },
+      { type: 'visual', visualId: 'v-00000002', title: '円', html: '<p>2</p>', window: 'v-00000002' },
       { type: 'text', text: 'どうぞ' },
     ]);
     expect(shown.items.some((item) => item.kind === 'assistant' && item.turnId === 't3')).toBe(false);
@@ -195,6 +206,81 @@ describe('what the panel shows', () => {
       ['v-v1', 'visual'],
       ['a-x2-1', 'ui'],
     ]);
+  });
+
+  it('puts each subject in its own window, keeps a redrawn visual in its window, and lets a closed window go', () => {
+    const before = [
+      at({ type: 'turn-start', turnId: 'w1', text: '天気と予算' }),
+      at({
+        type: 'visual',
+        turnId: 'w1',
+        visualId: 'v-0000000a',
+        title: '東京の天気',
+        html: '<p>晴</p>',
+        window: 'weather',
+      }),
+      at({
+        type: 'ui',
+        turnId: 'w1',
+        blocks: [{ type: 'meter', label: '降水', value: 10, min: 0, max: 100 }],
+        window: 'weather',
+      }),
+      at({
+        type: 'visual',
+        turnId: 'w1',
+        visualId: 'v-0000000b',
+        title: '3月の予算',
+        html: '<p>表</p>',
+        window: 'budget',
+      }),
+      // Redrawn without a window name of its own: it stays in the window it was in.
+      at({ type: 'visual', turnId: 'w1', visualId: 'v-0000000a', title: '東京の天気', html: '<p>雨</p>' }),
+    ];
+    // Stored before windows had names: a window of its own.
+    const legacy = at({ type: 'ui', turnId: 'w1', blocks: [{ type: 'list', items: ['古い'] }] });
+    const own = `p-${legacy.seq}`;
+    const state = play([...before, legacy]);
+    expect(windowParts(state, 'weather').map(({ part }) => part.type)).toEqual(['visual', 'ui']);
+    expect(windowParts(state, 'weather')[0]?.part).toMatchObject({ html: '<p>雨</p>', window: 'weather' });
+    expect(windowTitle(windowParts(state, 'weather'))).toBe('東京の天気');
+    expect(windowParts(state, 'budget').map(({ part }) => part.type)).toEqual(['visual']);
+    expect(windowParts(state, own).map(({ part }) => part.type)).toEqual(['ui']);
+    expect(windowTitle(windowParts(state, own))).toBeNull();
+    const answer = state.items.find((item) => item.kind === 'assistant');
+    expect(answer?.kind === 'assistant' && answerWindows(answer.parts)).toEqual([
+      { window: 'weather', title: '東京の天気' },
+      { window: 'budget', title: '3月の予算' },
+      { window: own, title: null },
+    ]);
+
+    const closed = [at({ type: 'window-closed', window: 'weather' })].reduce(fold, state);
+    expect(windowParts(closed, 'weather')).toEqual([]);
+    expect(windowParts(closed, 'budget')).toHaveLength(1);
+    // The same name later opens a fresh window, with only what is shown from then on.
+    const again = [
+      at({
+        type: 'visual',
+        turnId: 'w2',
+        visualId: 'v-0000000c',
+        title: '明日の天気',
+        html: '<p>曇</p>',
+        window: 'weather',
+      }),
+    ].reduce(fold, closed);
+    expect(windowParts(again, 'weather').map(({ part }) => part.type === 'visual' && part.visualId)).toEqual([
+      'v-0000000c',
+    ]);
+  });
+
+  it('opens and closes windows only for what happens while the page is open', () => {
+    const opened = Date.parse('2026-12-03T00:00:00Z');
+    expect(isLive({ at: '2026-12-03T00:00:05Z' }, opened)).toBe(true);
+    expect(isLive({ at: '2026-12-02T23:59:59Z' }, opened)).toBe(true);
+    expect(isLive({ at: '2026-12-02T23:00:00Z' }, opened)).toBe(false);
+    expect(isLive({}, opened)).toBe(false);
+    expect(windowOfLabel('view-weather')).toBe('weather');
+    expect(windowOfLabel('main')).toBeNull();
+    expect(windowOfLabel('view-Weather')).toBeNull();
   });
 
   it('takes the answering model for the picked one only when it is that model', () => {

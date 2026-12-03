@@ -1,52 +1,76 @@
-// The window where the UI pieces (show_ui) and visuals (show_visual) Jarvis makes show, apart from the panel,
-// which keeps only the assistant and the last exchange. It is made hidden when the app starts and comes to
-// the front when something new is shown; closing it only hides it, so a visual stays drawn and can still
-// answer Jarvis's calls (visual_read, visual_act).
+// A subject's window: the UI pieces (show_ui) and visuals (show_visual) Jarvis shows under one window name, apart
+// from the panel, which keeps only the assistant and the last exchange. There is one such window per subject, as
+// many as are open (src-tauri/src/main.rs makes them, labelled `view-<name>`); this page shows only what belongs
+// to its own. Closing the window lets what showed in it go (the app tells the wrapper); a window left with nothing
+// in it, because Jarvis took its last visual away, closes itself.
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useMemo, useRef } from 'react';
 import { Blocks } from './Blocks.tsx';
-import { shownParts } from './conversation.ts';
+import { windowParts, windowTitle } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';
 import { useConversation } from './use-conversation.ts';
 import { Visual } from './Visual.tsx';
+import { isLive, windowOfLabel } from './views.ts';
 import { VisualBridge } from './visual-bridge.ts';
-import { showCanvas, type WrapperClient } from './wrapper.ts';
+import { closeView, type WrapperClient } from './wrapper.ts';
 
-/** Events stored before the window opened are a replay: they never bring it forward. */
-const OPENED_AT = Date.now();
-const CLOCK_SLACK_MS = 2_000;
+/** This window's subject, from its label. */
+const WINDOW = windowOfLabel(getCurrentWindow().label) ?? '';
 
 export function Canvas() {
   const t = useMessages();
+  const shown = useRef(new Set<string>());
+  const emptiedLive = useRef(false);
   const bridges = useRef(new WeakMap<WrapperClient, VisualBridge>());
   const bridgeFor = (client: WrapperClient) => {
     let bridge = bridges.current.get(client);
     if (!bridge) {
-      bridge = new VisualBridge(client);
+      bridge = new VisualBridge(client, (visualId) => shown.current.has(visualId));
       bridges.current.set(client, bridge);
     }
     return bridge;
   };
   const { client, state } = useConversation({
     onEvent: (event) => {
-      if (event.type !== 'ui' && event.type !== 'visual') return;
-      const at = event.at ? Date.parse(event.at) : Number.NaN;
-      if (Number.isFinite(at) && at >= OPENED_AT - CLOCK_SLACK_MS) void showCanvas().catch(() => undefined);
+      if ((event.type === 'visual-closed' || event.type === 'window-closed') && isLive(event)) {
+        emptiedLive.current = true;
+      }
     },
     onLive: (event, it) => void bridgeFor(it).handle(event),
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: one bridge per connection
   const bridge = useMemo(() => (client ? bridgeFor(client) : null), [client]);
-  const parts = shownParts(state);
+  const parts = windowParts(state, WINDOW);
+  shown.current = new Set(parts.flatMap(({ part }) => (part.type === 'visual' ? [part.visualId] : [])));
+  const title = windowTitle(parts) ?? t.canvasTitle;
   const bottom = useRef<HTMLDivElement>(null);
+  const hadParts = useRef(false);
 
+  // The title bar names the subject: its newest visual's title.
   useEffect(() => {
-    document.title = t.canvasTitle;
-  }, [t]);
+    document.title = title;
+    void getCurrentWindow()
+      .setTitle(title)
+      .catch(() => undefined);
+  }, [title]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when something new is shown
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
   }, [parts.length]);
+
+  // Jarvis took away the last thing here: the window goes too, and the wrapper hears it is closed.
+  useEffect(() => {
+    if (parts.length > 0) {
+      hadParts.current = true;
+      return;
+    }
+    if (!hadParts.current || !emptiedLive.current || !client) return;
+    void client
+      .closeWindow(WINDOW)
+      .catch(() => undefined)
+      .finally(() => void closeView(WINDOW).catch(() => undefined));
+  }, [parts.length, client]);
 
   const send = (text: string) => {
     void client?.send(text, crypto.randomUUID()).catch(() => undefined);

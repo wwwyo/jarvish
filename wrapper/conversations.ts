@@ -1,6 +1,7 @@
 // Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
 // store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
 import { randomBytes, randomUUID } from 'node:crypto';
+import type { UiBlock } from '../src/ui/blocks.ts';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
 import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
@@ -74,8 +75,13 @@ export class Conversations {
   readonly #listeners = new Map<string, Set<Listener>>();
   /** Messages to one conversation are taken one after another. */
   readonly #queues = new Map<string, Promise<unknown>>();
-  /** Per conversation, the visuals open now and their titles: read from the store once, then kept up to date. */
-  readonly #visuals = new Map<string, Map<string, string>>();
+  /**
+   * Per conversation, the windows open now and the visuals open in them, with their titles: read from the store
+   * once, then kept up to date.
+   */
+  readonly #shown = new Map<string, Shown>();
+  /** Per conversation, the window the turn in progress last showed something in, so the rest of the reply joins it. */
+  readonly #turnWindows = new Map<string, { turnId: string; window: string }>();
   /** Per conversation, the last status a harness sent, so an unchanged one is not stored again. */
   readonly #statuses = new Map<string, string>();
 
@@ -213,17 +219,60 @@ export class Conversations {
 
   /** The title of a visual shown in the conversation and not closed since, or null. */
   visualTitle(conversationId: string, visualId: string): string | null {
-    return this.#openVisuals(conversationId).get(visualId) ?? null;
+    return this.#shownIn(conversationId).visuals.get(visualId)?.title ?? null;
   }
 
-  #openVisuals(conversationId: string): Map<string, string> {
-    let open = this.#visuals.get(conversationId);
-    if (!open) {
-      open = new Map();
-      for (const event of this.#store.events(conversationId, 0)) trackVisual(open, event);
-      this.#visuals.set(conversationId, open);
+  /** The window an open visual shows in, or null. */
+  visualWindow(conversationId: string, visualId: string): string | null {
+    return this.#shownIn(conversationId).visuals.get(visualId)?.window ?? null;
+  }
+
+  /**
+   * The windows something shows in, each with its title (its newest visual's, as its title bar says) and what is
+   * in it, all read from the conversation's record. The one Jarvis last added to or redrew comes last: it is the
+   * one that came to the front, what "this" points at.
+   */
+  windows(conversationId: string): WindowView[] {
+    return [...this.#shownIn(conversationId).windows].map(([window, pieces]) => ({
+      window,
+      title: windowTitle(pieces),
+      pieces,
+    }));
+  }
+
+  /** Whether something shows in the window (it was shown there and the window is not closed since). */
+  windowOpen(conversationId: string, window: string): boolean {
+    return this.#shownIn(conversationId).windows.has(window);
+  }
+
+  /** The window the turn already showed something in, or null (no turn, or nothing shown yet). */
+  turnWindow(conversationId: string, turnId: string | null): string | null {
+    const last = this.#turnWindows.get(conversationId);
+    return turnId !== null && last?.turnId === turnId ? last.window : null;
+  }
+
+  /**
+   * Closes a window: what showed in it is gone and its visuals are closed. Returns the visuals that were open in
+   * it, so their kept changes can be let go of.
+   */
+  closeWindow(conversationId: string, window: string): string[] {
+    const closed = [...this.#shownIn(conversationId).visuals]
+      .filter(([, visual]) => visual.window === window)
+      .map(([visualId]) => visualId);
+    this.#append(conversationId, { type: 'window-closed', window });
+    const last = this.#turnWindows.get(conversationId);
+    if (last?.window === window) this.#turnWindows.delete(conversationId);
+    return closed;
+  }
+
+  #shownIn(conversationId: string): Shown {
+    let shown = this.#shown.get(conversationId);
+    if (!shown) {
+      shown = { visuals: new Map(), windows: new Map() };
+      for (const event of this.#store.events(conversationId, 0)) track(shown, event);
+      this.#shown.set(conversationId, shown);
     }
-    return open;
+    return shown;
   }
 
   /** The conversation an MCP token belongs to, or null for an unknown token. */
@@ -403,14 +452,69 @@ export class Conversations {
 
   #append(conversationId: string, event: JarvisEvent): StoredEvent {
     const stored = this.#store.append(conversationId, event);
-    const open = this.#visuals.get(conversationId);
-    if (open) trackVisual(open, event);
+    const shown = this.#shown.get(conversationId);
+    if (shown) track(shown, event);
+    if ((event.type === 'ui' || event.type === 'visual') && event.turnId !== null && event.window) {
+      this.#turnWindows.set(conversationId, { turnId: event.turnId, window: event.window });
+    }
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
     return stored;
   }
 }
 
-function trackVisual(open: Map<string, string>, event: JarvisEvent): void {
-  if (event.type === 'visual') open.set(event.visualId, event.title);
-  else if (event.type === 'visual-closed') open.delete(event.visualId);
+/** One thing shown in a window, in the order shown: UI pieces (show_ui) or a visual (show_visual). */
+export type WindowPiece = { kind: 'ui'; blocks: UiBlock[] } | { kind: 'visual'; visualId: string; title: string };
+
+/** A window something shows in, as the tools that read the windows give it. */
+export interface WindowView {
+  window: string;
+  /** Its newest visual's title, or null when only UI pieces show in it. */
+  title: string | null;
+  pieces: WindowPiece[];
+}
+
+interface Shown {
+  visuals: Map<string, { title: string; window: string }>;
+  /** The windows something shows in, with what is in each, the one last added to or redrawn last. */
+  windows: Map<string, WindowPiece[]>;
+}
+
+function track(shown: Shown, event: JarvisEvent): void {
+  if (event.type === 'visual') {
+    // Visuals stored before windows had names each showed in a window of their own.
+    const window = shown.visuals.get(event.visualId)?.window ?? event.window ?? event.visualId;
+    shown.visuals.set(event.visualId, { title: event.title, window });
+    const pieces = piecesOf(shown, window);
+    const piece = { kind: 'visual' as const, visualId: event.visualId, title: event.title };
+    // A redrawn visual stays where it stands.
+    const at = pieces.findIndex((it) => it.kind === 'visual' && it.visualId === event.visualId);
+    if (at >= 0) pieces[at] = piece;
+    else pieces.push(piece);
+  } else if (event.type === 'ui' && event.window)
+    piecesOf(shown, event.window).push({ kind: 'ui', blocks: event.blocks });
+  else if (event.type === 'visual-closed') {
+    const window = shown.visuals.get(event.visualId)?.window;
+    shown.visuals.delete(event.visualId);
+    const pieces = window === undefined ? undefined : shown.windows.get(window);
+    if (pieces) {
+      const at = pieces.findIndex((it) => it.kind === 'visual' && it.visualId === event.visualId);
+      if (at >= 0) pieces.splice(at, 1);
+    }
+  } else if (event.type === 'window-closed') {
+    shown.windows.delete(event.window);
+    for (const [visualId, visual] of shown.visuals) if (visual.window === event.window) shown.visuals.delete(visualId);
+  }
+}
+
+/** The pieces of a window something is added to or redrawn in, which moves it last (it comes to the front). */
+function piecesOf(shown: Shown, window: string): WindowPiece[] {
+  const pieces = shown.windows.get(window) ?? [];
+  shown.windows.delete(window);
+  shown.windows.set(window, pieces);
+  return pieces;
+}
+
+function windowTitle(pieces: WindowPiece[]): string | null {
+  const last = pieces.findLast((piece) => piece.kind === 'visual');
+  return last?.kind === 'visual' ? last.title : null;
 }

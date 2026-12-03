@@ -1,0 +1,59 @@
+// The subjects' windows, kept by the panel, which is always there: a UI piece or a visual Jarvis shows opens the
+// window of its subject, or brings it to the front (one window per subject, as many as there are subjects;
+// src/ui/blocks.ts); close_window takes one off the screen; a window the owner closes is told to the wrapper,
+// so Jarvis knows what showed in it is gone. Jarvis's calls to a visual whose window is not open are answered
+// here, since no window holds it.
+import { listen } from '@tauri-apps/api/event';
+import { useEffect, useRef } from 'react';
+import type { LiveEvent } from '../wrapper/events.ts';
+import { type ConversationState, EMPTY, shownParts, windowOf } from './conversation.ts';
+import { isLive } from './views.ts';
+import { closeView, openView, type StoredEvent, viewOpen, type WrapperClient } from './wrapper.ts';
+
+/** What the app (src-tauri/src/main.rs) says when the owner closes a subject's window. */
+const VIEW_CLOSED = 'view-closed';
+
+export function useViews() {
+  const latest = useRef<{ client: WrapperClient | null; state: ConversationState }>({ client: null, state: EMPTY });
+
+  useEffect(() => {
+    const stop = listen<string>(VIEW_CLOSED, (event) => {
+      if (typeof event.payload !== 'string') return;
+      void latest.current.client?.closeWindow(event.payload).catch(() => undefined);
+    });
+    return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
+  }, []);
+
+  return {
+    /** Something new to show opens its subject's window; reading the conversation back opens none. */
+    onEvent(event: StoredEvent) {
+      if ((event.type !== 'ui' && event.type !== 'visual') || !isLive(event)) return;
+      void openView(windowOf(event), event.type === 'visual' ? event.title : null).catch(() => undefined);
+    },
+    onLive(event: LiveEvent, client: WrapperClient) {
+      if (event.type === 'close-window') void closeView(event.window).catch(() => undefined);
+      else if (event.type === 'visual-call') void answerUnheld(event, client, latest.current.state);
+    },
+    /** The connection and what the conversation shows now, for the calls above. */
+    follow(client: WrapperClient | null, state: ConversationState) {
+      latest.current = { client, state };
+    },
+  };
+}
+
+/**
+ * Answers a call to a visual no window holds: one not shown, or one whose window is closed (the app started
+ * again, or the window has not opened). An open window answers for its own visuals.
+ */
+async function answerUnheld(
+  event: Extract<LiveEvent, { type: 'visual-call' }>,
+  client: WrapperClient,
+  state: ConversationState,
+): Promise<void> {
+  const shown = shownParts(state).find(({ part }) => part.type === 'visual' && part.visualId === event.visualId);
+  if (shown && (await viewOpen(shown.part.window).catch(() => true))) return;
+  const error = shown
+    ? `The window "${shown.part.window}" this visual was in is not open, so it cannot be reached. Show it again with show_visual to use it.`
+    : 'This visual is not shown in any window.';
+  await client.answerVisualCall(event.callId, { error }).catch(() => false);
+}
