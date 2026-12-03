@@ -21,9 +21,10 @@ import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
-import { claudePluginsDir, Plugins } from './plugins.ts';
+import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
 import { Store } from './store.ts';
+import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
 import { VoiceCommands } from './voice-commands.ts';
 
 const config = readConfig();
@@ -53,6 +54,15 @@ const plugins = new Plugins({
   harness: config.harness,
 });
 if (config.harness === 'claude-code') void plugins.installMissing();
+// Which MCP tools run without a card: an added server's kept on its entry, a plugin's here (the memory plugin's run
+// without one until the owner says otherwise).
+const pluginDirs = () => [...new Set([...config.pluginDirs, ...plugins.dirs(), ...store.extensions().plugins])];
+const permissions = new ToolPermissions({
+  extensions: store,
+  settings: store,
+  pluginDirs,
+  quietDirs: () => plugins.quietDirs(),
+});
 const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({
@@ -71,6 +81,9 @@ const claudeCode =
         codeMode: config.claudeCodeMode,
         setup,
         extensions: store,
+        permissions,
+        // A page an MCP server asks the owner to open (a sign-in), only after their yes on the card.
+        openUrl: async (url) => (await macOpen(url)).ok,
       })
     : null;
 const harness: Harness = claudeCode ?? (await startPi());
@@ -187,6 +200,18 @@ const app = createApp({
   hooks: claudeCode?.handleHook,
   control,
   always,
+  pluginServers: claudeCode
+    ? {
+        permissions,
+        entry: (name) => {
+          for (const dir of pluginDirs()) {
+            const server = pluginMcpServers(dir, join(config.dataDir, 'plugin-data'))[name];
+            if (server) return pluginServerEntry(name, server);
+          }
+          return null;
+        },
+      }
+    : undefined,
   setup: {
     setup,
     keychain,

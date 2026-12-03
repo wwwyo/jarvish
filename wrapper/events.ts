@@ -155,9 +155,21 @@ export interface AddedServer {
   allowed?: string[];
 }
 
+/** An MCP server a plugin brings (a picked one, the memory, or one the owner added), as the settings window shows it. */
+export interface PluginServerView {
+  /** Its name in Claude Code: `plugin_<plugin>_<server>`. */
+  name: string;
+  /** The plugin it comes with. */
+  plugin: string;
+  /** The tools that run without asking; `*` is every tool. */
+  allowed: string[];
+}
+
 /** What the settings window shows (GET /extensions): what the owner added. A skill's body stays out. */
 export interface SettingsView {
   mcpServers: AddedServer[];
+  /** The servers the plugins bring, whose tools the owner sets like an added server's. */
+  pluginServers: PluginServerView[];
   plugins: string[];
   skills: { name: string; description: string }[];
 }

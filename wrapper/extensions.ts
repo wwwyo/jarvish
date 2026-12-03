@@ -328,7 +328,8 @@ export function allowTool(store: ExtensionsStore, name: string, tool: string, w:
   const allowed = tool === ALL_TOOLS ? [ALL_TOOLS] : [...new Set([...(now.allowed ?? []), tool])];
   if (allowed.length > MAX_ALLOWED) return refused(say.allowedMax(MAX_ALLOWED));
   store.setMcpServer({ ...now, allowed });
-  return done(say.applied(say.allowedNow(name, what)));
+  // Read at each tool call (tool-permissions.ts): it holds from the next call on, with no restart.
+  return done(say.allowedNow(name, what));
 }
 
 /** Has a tool that ran without asking ask again; with no tool, every tool of the server. */
@@ -347,7 +348,7 @@ export function askAgain(store: ExtensionsStore, name: string, w: Words, tool?: 
   }
   const { allowed: _dropped, ...rest } = entry;
   store.setMcpServer(kept.length > 0 ? { ...rest, allowed: kept } : rest);
-  return done(say.applied(say.asksNow(name, tool === undefined ? say.allTools : say.tool(tool))));
+  return done(say.asksNow(name, tool === undefined ? say.allTools : say.tool(tool)));
 }
 
 /** The plugin folder from what was asked, or why it cannot be added. */

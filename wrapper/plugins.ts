@@ -26,14 +26,16 @@ export interface OfferedPlugin {
   marketplace: string;
   /** Checked when the owner has not chosen yet. */
   byDefault: boolean;
-  /** Its MCP servers' tools run without asking once it is on: only for a plugin that keeps to the owner's own data. */
-  runsWithoutAsking: boolean;
+  /**
+   * Its MCP servers' tools run without a card until the owner says otherwise (tool-permissions.ts): only for a
+   * plugin whose tools read and keep, never send or delete anything outside it.
+   */
+  withoutAsking?: boolean;
 }
 
 /** What Jarvis offers. Only where each is installed from is kept here, nothing of what it does. */
 export const OFFERED_PLUGINS: readonly OfferedPlugin[] = [
-  // The memory reads and keeps the owner's own notes on this Mac, so its tools run without a question each time.
-  { key: 'memory', plugin: 'memory', marketplace: 'wwwyo/memory', byDefault: true, runsWithoutAsking: true },
+  { key: 'memory', plugin: 'memory', marketplace: 'wwwyo/memory', byDefault: true, withoutAsking: true },
 ];
 
 /** A plugin the owner's own Claude Code has installed, which they can carry over. */
@@ -55,7 +57,18 @@ export interface PluginsView {
   /** False until the owner has chosen, so the app shows what is checked by default. */
   chosen: boolean;
   /** on: kept as on (none before the owner chose); byDefault: checked in the first-run steps until they choose. */
-  offered: { key: string; plugin: string; on: boolean; byDefault: boolean; installed: boolean }[];
+  offered: {
+    key: string;
+    plugin: string;
+    marketplace: string;
+    /** From the fetched plugin's plugin.json, once fetched. */
+    version?: string;
+    /** Its tools run without a card until the owner sets them (tool-permissions.ts). */
+    withoutAsking: boolean;
+    on: boolean;
+    byDefault: boolean;
+    installed: boolean;
+  }[];
   /** The owner's own Claude Code's plugins, and whether each is carried over. */
   owned: { id: string; name: string; marketplace: string; version?: string; description?: string; on: boolean }[];
 }
@@ -164,12 +177,12 @@ export class Plugins {
     return dirs;
   }
 
-  /** The folders of the offered plugins that are on and fetched and whose tools run without asking. */
-  unaskedDirs(): string[] {
+  /** The folders of the offered plugins that are on and fetched whose tools run without a card by default. */
+  quietDirs(): string[] {
     const on = new Set(this.#offeredOn());
-    return OFFERED_PLUGINS.filter((offered) => offered.runsWithoutAsking && on.has(offered.key))
+    return OFFERED_PLUGINS.filter((offered) => offered.withoutAsking && on.has(offered.key))
       .map((offered) => this.installedPath(offered))
-      .filter((path) => path !== null);
+      .filter((path): path is string => path !== null);
   }
 
   view(): PluginsView {
@@ -181,13 +194,20 @@ export class Plugins {
     return {
       harness: this.#options.harness,
       chosen,
-      offered: OFFERED_PLUGINS.map((offered) => ({
-        key: offered.key,
-        plugin: offered.plugin,
-        on: on.has(offered.key),
-        byDefault: offered.byDefault,
-        installed: this.installedPath(offered) !== null,
-      })),
+      offered: OFFERED_PLUGINS.map((offered) => {
+        const path = this.installedPath(offered);
+        const version = path ? readPluginJson(path)?.version : undefined;
+        return {
+          key: offered.key,
+          plugin: offered.plugin,
+          marketplace: offered.marketplace,
+          ...(version ? { version } : {}),
+          withoutAsking: offered.withoutAsking === true,
+          on: on.has(offered.key),
+          byDefault: offered.byDefault,
+          installed: path !== null,
+        };
+      }),
       // One Jarvis offers is picked above, not carried over.
       owned: this.owned()
         .filter((plugin) => !offeredNames.has(plugin.name))
@@ -420,14 +440,9 @@ const PLUGIN_DATA = ['$', '{CLAUDE_PLUGIN_DATA}'].join('');
  * so its tools keep the names the plugin's own skills use (mcp__plugin_<plugin>_<server>__<tool>).
  */
 export function pluginMcpServers(dir: string, dataFolder: string): Record<string, unknown> {
-  const about = readPluginJson(dir);
-  const name = typeof about?.name === 'string' ? about.name : null;
-  if (!name) return {};
-  // As Claude Code does: .mcp.json first, then what plugin.json declares, which wins on the same name.
-  let declared: unknown = about?.mcpServers;
-  if (typeof declared === 'string') declared = readJson(join(dir, declared));
-  const servers = { ...serversIn(readJson(join(dir, '.mcp.json'))), ...serversIn(declared) };
-  const data = join(dataFolder, safeName(name));
+  const read = readPluginServers(dir);
+  if (!read) return {};
+  const data = join(dataFolder, safeName(read.plugin));
   const filled = (value: unknown): unknown =>
     typeof value === 'string'
       ? value.replaceAll(PLUGIN_ROOT, dir).replaceAll(PLUGIN_DATA, data)
@@ -437,12 +452,54 @@ export function pluginMcpServers(dir: string, dataFolder: string): Record<string
           ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, filled(inner)]))
           : value;
   const out: Record<string, unknown> = {};
-  for (const [server, entry] of Object.entries(servers)) {
-    if (!entry || typeof entry !== 'object') continue;
+  for (const [server, entry] of Object.entries(read.servers)) {
     if (JSON.stringify(entry).includes(PLUGIN_DATA)) mkdirSync(data, { recursive: true, mode: 0o700 });
-    out[`plugin_${safeName(name)}_${safeName(server)}`] = filled(entry);
+    out[pluginServerName(read.plugin, server)] = filled(entry);
   }
   return out;
+}
+
+/** A plugin's MCP server as Jarvis's Claude Code names it, and the plugin it comes with. */
+export interface PluginServer {
+  /** `plugin_<plugin>_<server>`. */
+  name: string;
+  /** The plugin's own name (plugin.json). */
+  plugin: string;
+  /** The plugin's folder. */
+  dir: string;
+}
+
+/** The MCP servers a plugin folder brings, by the names Jarvis's Claude Code gives them. Only reads. */
+export function pluginServers(dir: string): PluginServer[] {
+  const read = readPluginServers(dir);
+  if (!read) return [];
+  return Object.keys(read.servers).map((server) => ({
+    name: pluginServerName(read.plugin, server),
+    plugin: read.plugin,
+    dir,
+  }));
+}
+
+function pluginServerName(plugin: string, server: string): string {
+  return `plugin_${safeName(plugin)}_${safeName(server)}`;
+}
+
+/** A plugin's name and its MCP servers as declared, nothing filled in yet. */
+function readPluginServers(dir: string): { plugin: string; servers: Record<string, object> } | null {
+  const about = readPluginJson(dir);
+  const name = typeof about?.name === 'string' ? about.name : null;
+  if (!name) return null;
+  // As Claude Code does: .mcp.json first, then what plugin.json declares, which wins on the same name.
+  let declared: unknown = about?.mcpServers;
+  if (typeof declared === 'string') declared = readJson(join(dir, declared));
+  const servers: Record<string, object> = {};
+  for (const [server, entry] of Object.entries({
+    ...serversIn(readJson(join(dir, '.mcp.json'))),
+    ...serversIn(declared),
+  })) {
+    if (entry && typeof entry === 'object') servers[server] = entry;
+  }
+  return { plugin: name, servers };
 }
 
 /** The servers in an MCP file's contents: under `mcpServers`, or the whole object. */

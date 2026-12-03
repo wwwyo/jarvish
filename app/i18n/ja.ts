@@ -66,6 +66,9 @@ export const ja: Messages = {
   askPermission: '許可を求めています',
   askQuestion: '質問があります',
   allowOption: '許可',
+  alwaysOption: '常に許可',
+  pluginsOfferedTitle: 'Jarvis のプラグイン',
+  pluginWithoutAsking: '確認なしで実行',
   denyOption: '許可しない',
   retried: (heard, message) => `「${heard}」: ${message}`,
 
@@ -280,7 +283,7 @@ export const ja: Messages = {
   memoryTitle: '記憶',
   memoryJarvis: 'Jarvis のメモリ',
   memoryJarvisAbout:
-    '会話をまたいで話したことを覚え、必要なときに思い出します。この Mac に Markdown のファイルで残ります。ツールは確認なしで動きます。',
+    '会話をまたいで話したことを覚え、必要なときに思い出します。この Mac に Markdown のファイルで残ります。ツールは、変えない限り確認なしで動きます。',
   memoryClaude: 'Claude Code のメモリ',
   memoryClaudeAbout:
     'Claude Code が作業しながら自分用のメモを残し、次に読み返します。Jarvis の作業フォルダの分だけです。',
@@ -302,8 +305,13 @@ export const ja: Messages = {
   serverUnreachable: (why) => `サーバーにつながらず、ツールを一覧できませんでした（${why}）。`,
   serverNoTools: 'このサーバーにツールはありません。',
   serverNoResources: 'このサーバーにリソースはありません。',
-  serverAllTools: 'すべてのツールを確認なしで実行',
-  serverToolAllowed: (tool) => `${tool} を確認なしで実行`,
+  serverAllTools: '全部OK：すべてのツールを確認なしで実行',
+  serverToolLevel: (tool) => `${tool} の実行のしかた`,
+  toolAsk: '毎回聞く',
+  toolAlways: '常に許可',
+  fromPlugin: (asking) => `プラグイン · ${asking}`,
+  pluginServerAbout: (plugin) =>
+    `このサーバーはプラグイン ${plugin} についてきます。外すときはプラグインのタブでオフにします。`,
   serverAlwaysLoad: (resource) => `${resource} を毎回読み込む`,
   serverAlwaysAbout: 'オンにしたリソースは、会話を始めるたびに読み込まれます。',
   serverRemove: 'このサーバーを削除',

@@ -73,6 +73,9 @@ export const en = {
   askPermission: 'Asking for permission',
   askQuestion: 'A question for you',
   allowOption: 'Allow',
+  alwaysOption: 'Always allow',
+  pluginsOfferedTitle: "Jarvis's plugins",
+  pluginWithoutAsking: 'runs without asking',
   denyOption: 'Don’t allow',
   retried: (heard: string, message: string) => `“${heard}”: ${message}`,
 
@@ -289,7 +292,7 @@ export const en = {
   memoryTitle: 'Memory',
   memoryJarvis: 'Jarvis memory',
   memoryJarvisAbout:
-    'Remembers what you say across conversations and recalls it when it matters. Kept as Markdown files on this Mac. Its tools run without asking.',
+    'Remembers what you say across conversations and recalls it when it matters. Kept as Markdown files on this Mac. Its tools run without asking unless you change that.',
   memoryClaude: "Claude Code's memory",
   memoryClaudeAbout:
     'Claude Code keeps notes for itself while it works and reads them next time, for Jarvis’s work folder only.',
@@ -311,8 +314,13 @@ export const en = {
   serverUnreachable: (why: string) => `Could not reach the server, so its tools are not listed (${why}).`,
   serverNoTools: 'This server has no tools.',
   serverNoResources: 'This server has no resources.',
-  serverAllTools: 'Run every tool without asking',
-  serverToolAllowed: (tool: string) => `Run ${tool} without asking`,
+  serverAllTools: 'All OK: run every tool without asking',
+  serverToolLevel: (tool: string) => `How ${tool} runs`,
+  toolAsk: 'Ask every time',
+  toolAlways: 'Always allow',
+  fromPlugin: (asking: string) => `Plugin · ${asking}`,
+  pluginServerAbout: (plugin: string) =>
+    `This server comes with the plugin ${plugin}. To remove it, turn the plugin off under Plugins.`,
   serverAlwaysLoad: (resource: string) => `Load ${resource} at every start`,
   serverAlwaysAbout: 'A resource switched on here is read at the start of every conversation.',
   serverRemove: 'Remove this server',

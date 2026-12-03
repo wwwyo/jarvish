@@ -1,8 +1,10 @@
-// The plugins the owner's own Claude Code already has, carried over to Jarvis's Claude Code, picked in the first-run
-// steps and the settings window's connectors: a switch for each (off until turned on, so nothing is loaded unasked),
-// "Carry over all" to turn them all on at once, and "Add a plugin" for one Claude Code does not have. Jarvis's own
-// memory plugin is not shown here: it is the memory picked in MemoryPicker.tsx, and its state is kept as it is.
-// Every click is kept at once, one at a time (wrapper/plugins.ts).
+// The plugins Jarvis's Claude Code starts with, picked in the first-run steps and the settings window's connectors.
+// First the ones Jarvis offers (its memory, on by default), then the ones the owner's own Claude Code already has,
+// carried over: the same row for each (its name, where it comes from and its version, and a switch). The owner's
+// are off until turned on, so nothing is loaded unasked; "Carry over all" turns them all on at once, and "Add a
+// plugin" opens where one Claude Code does not have is added. The memory plugin's switch is the memory picked in
+// MemoryPicker.tsx (on: Jarvis's own, off: Claude Code's own), so the two never disagree. Every click is kept at
+// once, one at a time (wrapper/plugins.ts, wrapper/setup.ts).
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
@@ -10,7 +12,10 @@ import { CopyCheck, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Messages } from './i18n/index.ts';
-import { type Connection, type PluginsChange, type PluginsView, SetupClient } from './wrapper.ts';
+import { type Connection, type PluginsChange, type PluginsView, SetupClient, type SetupView } from './wrapper.ts';
+
+/** The offered plugin that is Jarvis's memory (wrapper/setup.ts). */
+const MEMORY_PLUGIN = 'memory';
 
 /** The picks the view shows, as kept. */
 export function picksOf(view: PluginsView): PluginsChange {
@@ -29,10 +34,13 @@ export function PluginPicker({
   connection,
   t,
   onAdd,
+  onSetup,
   shown = 0,
 }: {
   connection: Connection;
   t: Messages;
+  /** Told the setup after the memory plugin's switch changed which memory Jarvis keeps. */
+  onSetup?: (setup: SetupView) => void;
   /** Opens where a plugin is added; without it there is no "Add a plugin" button. */
   onAdd?: () => void;
   /** Changes each time the window is shown, so the list is read again. */
@@ -73,6 +81,45 @@ export function PluginPicker({
     [client, view, saving, t],
   );
 
+  /**
+   * An offered plugin on or off. The memory plugin goes with the memory choice; any other is kept with the picks.
+   */
+  const switchOffered = useCallback(
+    async (key: string, next: boolean) => {
+      if (!view || view === 'failed' || saving) return;
+      const before = view;
+      setView({
+        ...view,
+        offered: view.offered.map((plugin) => (plugin.key === key ? { ...plugin, on: next } : plugin)),
+      });
+      setSaving(true);
+      setProblem(null);
+      let kept = false;
+      if (key === MEMORY_PLUGIN) {
+        const answer = await client.change({ memory: next ? 'jarvis' : 'claude-code' }).catch(() => ({ status: 0 }));
+        if ('memory' in answer) {
+          kept = true;
+          onSetup?.(answer);
+        }
+      } else {
+        const offered = picksOf(before).offered.filter((each) => each !== key);
+        const answer = await client
+          .setPlugins({ offered: next ? [...offered, key] : offered, carried: picksOf(before).carried })
+          .catch(() => ({ status: 0 }));
+        kept = 'offered' in answer;
+      }
+      const found = await client.plugins().catch(() => null);
+      setSaving(false);
+      if (found) setView(found);
+      else if (!kept) setView(before);
+      if (!kept) setProblem(t.setupNotKept);
+      else if (next && found && !found.offered.find((plugin) => plugin.key === key)?.installed) {
+        setProblem(t.pluginNotFetched);
+      }
+    },
+    [client, view, saving, t, onSetup],
+  );
+
   if (view === null) return <p className="settings-empty">{t.loading}</p>;
   if (view === 'failed') return <p className="error">{t.pluginsUnreadable}</p>;
   if (view.harness !== 'claude-code') return <p className="settings-empty">{t.pluginsOnlyClaudeCode}</p>;
@@ -101,6 +148,32 @@ export function PluginPicker({
           </Button>
         ) : null}
       </div>
+      {view.offered.length > 0 ? (
+        <section className="plugin-carry" aria-labelledby="plugin-offered">
+          <h3 id="plugin-offered">{t.pluginsOfferedTitle}</h3>
+          <ul className="grouped plugin-owned">
+            {view.offered.map((plugin) => (
+              <li key={plugin.key} className="grouped-row">
+                <Field className="form-toggle">
+                  <Switch
+                    checked={plugin.on || (!view.chosen && plugin.byDefault)}
+                    disabled={saving}
+                    onCheckedChange={(next) => void switchOffered(plugin.key, next)}
+                  >
+                    <SwitchThumb />
+                  </Switch>
+                  <FieldLabel>{plugin.plugin}</FieldLabel>
+                  <FieldDescription>
+                    {plugin.marketplace}
+                    {plugin.version ? ` · ${plugin.version}` : ''}
+                    {plugin.withoutAsking ? ` · ${t.pluginWithoutAsking}` : ''}
+                  </FieldDescription>
+                </Field>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section className="plugin-carry" aria-labelledby="plugin-carry">
         <h3 id="plugin-carry">{t.pluginsCarryTitle}</h3>
         {view.owned.length === 0 ? (

@@ -100,7 +100,7 @@ function plugins(options: { download?: Download; harness?: string } = {}) {
 describe('the plugins Jarvis offers', () => {
   it('offers memory, from where it is installed and nothing else', () => {
     expect(OFFERED_PLUGINS).toEqual([
-      { key: 'memory', plugin: 'memory', marketplace: 'wwwyo/memory', byDefault: true, runsWithoutAsking: true },
+      { key: 'memory', plugin: 'memory', marketplace: 'wwwyo/memory', byDefault: true, withoutAsking: true },
     ]);
   });
 
@@ -108,9 +108,18 @@ describe('the plugins Jarvis offers', () => {
     const { made, calls } = plugins();
     const view = made.view();
     expect(view.chosen).toBe(false);
-    expect(view.offered).toEqual([{ key: 'memory', plugin: 'memory', on: false, byDefault: true, installed: false }]);
+    expect(view.offered).toEqual([
+      {
+        key: 'memory',
+        plugin: 'memory',
+        marketplace: 'wwwyo/memory',
+        withoutAsking: true,
+        on: false,
+        byDefault: true,
+        installed: false,
+      },
+    ]);
     expect(made.dirs()).toEqual([]);
-    expect(made.unaskedDirs()).toEqual([]);
     expect(calls).toEqual([]);
   });
 
@@ -120,8 +129,6 @@ describe('the plugins Jarvis offers', () => {
     expect(calls).toEqual(['wwwyo/memory']);
     const path = join(data, 'plugins', 'memory', 'integrations', 'claude-code');
     expect(made.dirs()).toEqual([path]);
-    // Its tools run without asking: it keeps to the owner's own memory on this Mac.
-    expect(made.unaskedDirs()).toEqual([path]);
     expect(made.view()).toMatchObject({ chosen: true, offered: [{ key: 'memory', on: true, installed: true }] });
     // Already there: not fetched again.
     await made.set({ offered: ['memory'], carried: [] });

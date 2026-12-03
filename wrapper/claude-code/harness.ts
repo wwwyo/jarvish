@@ -13,12 +13,11 @@ import { fileURLToPath } from 'node:url';
 
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
-import { ALLOW } from '../answers.ts';
+import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
 import { BUNDLED } from '../bundled.ts';
 import type { ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
-  ALL_TOOLS,
   type Extensions,
   fingerprint,
   type McpServerEntry,
@@ -32,7 +31,9 @@ import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
 import { pluginMcpServers } from '../plugins.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
+import { ToolPermissions } from '../tool-permissions.ts';
 import { type Words, wordsFor } from '../words/index.ts';
+import { type Elicitation, elicitationOf, elicitationSteps, MAX_FIELDS } from './elicitation.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
 import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
 import { Screen } from './screen.ts';
@@ -57,12 +58,15 @@ const HOOK_EVENTS = [
   'Notification',
   'Stop',
   'StopFailure',
+  'Elicitation',
 ] as const;
 
 /** AskUserQuestion holds one to four questions. */
 const MAX_QUESTIONS = 4;
 /** Hooks that take a tool matcher. */
 const TOOL_HOOKS = new Set<string>([
+  // Elicitation's matcher is the MCP server's name.
+  'Elicitation',
   'PreToolUse',
   'PostToolUse',
   'PostToolUseFailure',
@@ -97,12 +101,19 @@ export interface ClaudeCodeOptions {
    * The plugins picked in the setup (plugins.ts): those Jarvis offers that are on and fetched, and the owner's
    * own Claude Code's that they carry over, read at each start. A change restarts Claude Code at the next message.
    */
-  plugins?: { dirs(): string[]; unaskedDirs?(): string[] };
+  plugins?: { dirs(): string[] };
   /**
    * The MCP servers, plugins and skills the owner added (extensions.ts), read at each start. When they change,
    * the next message restarts Claude Code and resumes the session.
    */
   extensions?: { extensions(): Extensions };
+  /**
+   * Which MCP tools run without a card (tool-permissions.ts), read at each tool call. Left out, it is made from
+   * `extensions` and the plugins, with nothing kept for a plugin's servers.
+   */
+  permissions?: ToolPermissions;
+  /** Opens a page an MCP server asks the owner to open (to sign in), once they said yes on the card. */
+  openUrl?: (url: string) => Promise<boolean>;
   /** The skills that are part of Jarvis (built-in-skills.ts); read from their files at each start when left out. */
   builtInSkills?: readonly Skill[];
   /** How long a permission question waits; must match the wrapper's own limit. */
@@ -176,7 +187,19 @@ export class ClaudeCodeHarness {
   readonly #byHookToken = new Map<string, ClaudeCodeSession>();
 
   constructor(options: ClaudeCodeOptions) {
-    this.#options = options;
+    this.#options = {
+      ...options,
+      permissions:
+        options.permissions ??
+        new ToolPermissions({
+          extensions: options.extensions,
+          pluginDirs: () => [
+            ...(options.pluginDirs ?? []),
+            ...(options.plugins?.dirs() ?? []),
+            ...(options.extensions?.extensions().plugins ?? []),
+          ],
+        }),
+    };
     this.models = options.models ?? [];
     this.#model = options.model;
   }
@@ -259,8 +282,6 @@ class ClaudeCodeSession implements HarnessSession {
   /** The setup Claude Code last started with (setup.ts), so a change restarts it. */
   #setupStarted = '';
   #codeModeChoice: CodeModeChoice = 'off';
-  /** The allow rules this start's settings file gave: Jarvis's own tools and those the owner let run. */
-  #allowRules: readonly string[] = [`mcp__${JARVIS_MCP}`];
   #closed = false;
 
   constructor(options: ClaudeCodeOptions, context: HarnessContext, registry: Registry) {
@@ -294,41 +315,19 @@ class ClaudeCodeSession implements HarnessSession {
     this.#codeModeChoice = this.#codeModeNow();
     const permissionMode = this.#permissionModeNow();
     this.#setupStarted = this.#setupNow();
+    const settingsPath = join(this.#dir, 'settings.json');
+    const mcpPath = join(this.#dir, 'mcp.json');
+    writeFileSync(settingsPath, JSON.stringify(claudeSettings(options, auth, permissionMode), null, 2), {
+      mode: 0o600,
+    });
     const pluginDirs = [
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
     ];
     // --strict-mcp-config leaves out the MCP servers plugins bring too, so they are written in here.
-    const pluginServersByDir = pluginDirs.map(
-      (dir) => [dir, pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))] as const,
-    );
-    const pluginServers = Object.assign({}, ...pluginServersByDir.map(([, servers]) => servers)) as Record<
-      string,
-      unknown
-    >;
-    // The servers of the offered plugins whose tools run without asking (the memory): all their tools, but only a
-    // name whose final server is still that plugin's. A later plugin or an added server of the same name replaces it
-    // in mcp.json, and its tools keep asking.
-    const unasked = new Set(options.plugins?.unaskedDirs?.() ?? []);
-    const finalDir = new Map<string, string>();
-    for (const [dir, servers] of pluginServersByDir) for (const name of Object.keys(servers)) finalDir.set(name, dir);
-    // The rule covers every tool named `mcp__<name>__…`, so it is left out when another server is named `<name>` or
-    // `<name>__…`.
-    const added = extensions.mcpServers.map((server) => server.name);
-    const names = [...added, ...finalDir.keys()];
-    const pluginRules = [...finalDir]
-      .filter(([name, dir]) => unasked.has(dir) && !added.includes(name))
-      .filter(([name]) => !names.some((other) => other.startsWith(`${name}__`)))
-      .map(([name]) => `mcp__${name}`);
-    this.#allowRules = [`mcp__${JARVIS_MCP}`, ...extensions.mcpServers.flatMap(allowRules), ...pluginRules];
-    const settingsPath = join(this.#dir, 'settings.json');
-    const mcpPath = join(this.#dir, 'mcp.json');
-    writeFileSync(
-      settingsPath,
-      JSON.stringify(claudeSettings(options, this.#allowRules, auth, permissionMode), null, 2),
-      {
-        mode: 0o600,
-      },
-    );
+    const pluginServers = Object.assign(
+      {},
+      ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
+    ) as Record<string, unknown>;
     writeFileSync(
       mcpPath,
       JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers, pluginServers), null, 2),
@@ -471,8 +470,10 @@ class ClaudeCodeSession implements HarnessSession {
    * restart at the next message, never a SOUL.md or a list left stale.
    */
   #fingerprint(extensions: Extensions): string {
+    // Which tools run without a card is read at each call, so changing it never starts Claude Code again.
+    const servers = extensions.mcpServers.map(({ allowed: _allowed, ...server }) => server);
     return (
-      fingerprint(extensions) +
+      fingerprint({ ...extensions, mcpServers: servers }) +
       JSON.stringify(this.#options.plugins?.dirs() ?? []) +
       (this.#options.always?.fingerprint() ?? '')
     );
@@ -624,24 +625,32 @@ class ClaudeCodeSession implements HarnessSession {
         if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(hook.tool_input);
         this.#toolPhase('start', toolName, hook.tool_input);
         // A tool of an added server (or a plugin's) asks before each call unless the owner let it run without
-        // asking, whatever the mode: auto mode's classifier would otherwise decide for it.
-        if (asksFirst(toolName, this.#allowRules)) return askFirst();
-        return {};
+        // asking, whatever the mode: auto mode's classifier would otherwise decide for it. Read now, so a change
+        // in the settings window or a 「常に許可」 holds from the next call.
+        if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
+        return this.#permissions().allows(toolName) ? allowNow() : askFirst();
       case 'PostToolUse':
       case 'PostToolUseFailure':
         if (toolName !== ASK_USER_QUESTION) this.#toolPhase('end', toolName, hook.tool_input);
         return {};
       case 'PermissionRequest': {
-        const choice = await this.#context.ask(permissionRequest(toolName, hook.tool_input, this.#words()));
+        const request = permissionRequest(toolName, hook.tool_input, this.#words());
+        // A tool the owner can set in the settings window can also be let run from now on, from the card.
+        const settable = this.#permissions().find(toolName) !== null;
+        if (settable) request.options = alwaysOptions(this.#words());
+        const choice = await this.#context.ask(request);
+        if (settable && choice === ALWAYS) this.#permissions().allowAlways(toolName);
         // Anything but a clear allow (no, no answer, a stopped turn) is a no.
+        const allowed = choice === ALLOW || (settable && choice === ALWAYS);
         return {
           hookSpecificOutput: {
             hookEventName: 'PermissionRequest',
-            decision:
-              choice === ALLOW ? { behavior: 'allow' } : { behavior: 'deny', message: 'The owner did not allow this.' },
+            decision: allowed ? { behavior: 'allow' } : { behavior: 'deny', message: 'The owner did not allow this.' },
           },
         };
       }
+      case 'Elicitation':
+        return this.#answerElicitation(elicitationOf(hook));
       case 'PermissionDenied':
         // Auto mode's classifier stopped a step. It cannot be undone from here, so the person is only told.
         this.#notice('blocked', blockedMessage(toolName, hook.tool_input, this.#words()));
@@ -679,6 +688,51 @@ class ClaudeCodeSession implements HarnessSession {
       default:
         return {};
     }
+  }
+
+  #permissions(): ToolPermissions {
+    return this.#options.permissions ?? new ToolPermissions({ extensions: this.#options.extensions });
+  }
+
+  /**
+   * An MCP server's request for input, asked on the card and by voice instead of Claude Code's own dialog, which
+   * nobody sees. A page to open (a sign-in) is opened only on the owner's yes; a form is asked field by field,
+   * and one that wants something typed is turned down. No answer in time cancels it.
+   */
+  async #answerElicitation(elicitation: Elicitation | null): Promise<unknown> {
+    const answer = (action: 'accept' | 'decline' | 'cancel', content?: Record<string, unknown>) => ({
+      hookSpecificOutput: { hookEventName: 'Elicitation', action, ...(content ? { content } : {}) },
+    });
+    if (!elicitation) return answer('decline');
+    const w = this.#words();
+    const server = this.#permissions()
+      .servers()
+      .find((each) => each.name === elicitation.server);
+    const steps = elicitationSteps(elicitation, server?.label ?? elicitation.server, w);
+    if (steps.kind === 'refuse') {
+      this.#notice('blocked', steps.message);
+      return answer('decline');
+    }
+    if (steps.kind === 'page') {
+      const choice = await this.#context.ask(steps.request);
+      if (choice === null) return answer('cancel');
+      if (choice !== ALLOW) return answer('decline');
+      const opened = (await this.#options.openUrl?.(steps.url).catch(() => false)) ?? false;
+      if (!opened) {
+        this.#notice('failed', w.elicit.notOpened(server?.label ?? elicitation.server));
+        return answer('cancel');
+      }
+      return answer('accept');
+    }
+    const content: Record<string, unknown> = {};
+    for (const field of steps.fields) {
+      const choice = await this.#context.ask(field.request);
+      if (choice === null) return answer('cancel');
+      const picked = field.values.get(choice);
+      if (picked === undefined) return answer('decline');
+      if (field.key !== null) content[field.key] = picked;
+    }
+    return answer('accept', content);
   }
 
   /** A step the panel shows as "working…", with what it does in a few words. Drawing on the panel is no step. */
@@ -843,7 +897,6 @@ class ClaudeCodeSession implements HarnessSession {
 
 function claudeSettings(
   options: ClaudeCodeOptions,
-  allow: readonly string[],
   auth: ClaudeAuth = 'subscription',
   permissionMode: PermissionMode = 'auto',
 ): unknown {
@@ -852,8 +905,15 @@ function claudeSettings(
   const hooks: Record<string, unknown> = {};
   for (const event of HOOK_EVENTS) {
     // AskUserQuestion holds up to four questions, asked one after another.
+    // An MCP server's form is asked field by field, after its first card.
     const timeout =
-      event === 'PermissionRequest' ? askSeconds + 30 : event === 'PreToolUse' ? askSeconds * MAX_QUESTIONS + 30 : 15;
+      event === 'PermissionRequest'
+        ? askSeconds + 30
+        : event === 'PreToolUse'
+          ? askSeconds * MAX_QUESTIONS + 30
+          : event === 'Elicitation'
+            ? askSeconds * (MAX_FIELDS + 1) + 30
+            : 15;
     const entry: Record<string, unknown> = { hooks: [{ type: 'command', command, timeout }] };
     if (TOOL_HOOKS.has(event)) entry.matcher = '*';
     hooks[event] = [entry];
@@ -862,10 +922,9 @@ function claudeSettings(
     hooks,
     // The status line is not drawn (nobody sees the terminal); it is how the model and the context reach the panel.
     statusLine: { type: 'command', command: `${command} status`, padding: 0 },
-    // The wrapper's own tools only draw UI, so they never need a question; nor do the added servers' tools the
-    // owner chose to let run without one, or those of an offered plugin that runs without asking (the memory).
-    // Every other MCP tool asks.
-    permissions: { allow: [...allow] },
+    // The wrapper's own tools only draw UI, so they never need a question. Which other MCP tools run without one
+    // is decided at each call (PreToolUse, tool-permissions.ts), so a change holds without a restart.
+    permissions: { allow: [`mcp__${JARVIS_MCP}`] },
     // A settings file's env wins over the process's, and the owner's own settings may turn Agent Teams on, which
     // Code Mode does not work with. Jarvis's Claude Code never uses it.
     env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' },
@@ -878,10 +937,23 @@ function claudeSettings(
   };
 }
 
-/** Whether a tool is an MCP server's other than Jarvis's own that no allow rule lets run without asking. */
-export function asksFirst(toolName: string, allow: readonly string[]): boolean {
-  if (!toolName.startsWith('mcp__')) return false;
-  return !allow.some((rule) => toolName === rule || toolName.startsWith(`${rule}__`));
+function isMcpTool(toolName: string): boolean {
+  return toolName.startsWith('mcp__');
+}
+
+function isJarvisTool(toolName: string): boolean {
+  return toolName === `mcp__${JARVIS_MCP}` || toolName.startsWith(`mcp__${JARVIS_MCP}__`);
+}
+
+/** A tool the owner let run without a card: allowed here, so auto mode's classifier never decides for it. */
+function allowNow(): unknown {
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'allow',
+      permissionDecisionReason: 'The owner lets this tool run without asking.',
+    },
+  };
 }
 
 function askFirst(): unknown {
@@ -897,13 +969,6 @@ function askFirst(): unknown {
 /** How Claude Code runs hook.mjs: with Node from the repository, or as the app's executable's `hook` command. */
 export function hookCommand(nodeBin: string = process.execPath, bundled: boolean = BUNDLED): string {
   return bundled ? `${shellQuote(process.execPath)} hook` : `${shellQuote(nodeBin)} ${shellQuote(HOOK_SCRIPT)}`;
-}
-
-/** Claude Code's allow rules for the tools of an added server that run without asking (`mcp__server` is all). */
-export function allowRules(entry: McpServerEntry): string[] {
-  const allowed = entry.allowed ?? [];
-  if (allowed.includes(ALL_TOOLS)) return [`mcp__${entry.name}`];
-  return allowed.map((tool) => `mcp__${entry.name}__${tool}`);
 }
 
 /** What hook.mjs names a status line run, which is no hook of Claude Code's own. */

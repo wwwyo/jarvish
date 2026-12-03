@@ -6,6 +6,7 @@ export const ja: Words = {
   blocked: (step) => `「${step}」は自動モードの安全確認で止められました。`,
   allow: '許可',
   deny: '許可しない',
+  alwaysAllow: '常に許可',
   retryPermission: 'すみません、聞き取れませんでした。進めてもいいですか？',
   retryOptions: (labels) => `すみません、聞き取れませんでした。${labels.join('、')}、どれにしますか？`,
   spokenPermission: (question) => question,
@@ -17,6 +18,8 @@ export const ja: Words = {
     readPage: (host) => (host ? `${host} のページを読みます` : 'Web のページを読みます'),
     searchWeb: 'Web を検索します',
     writeCode: 'コードを書いて道具を使います',
+    openServerPage: (server, host) => `${server} のために ${host} のページを開きます`,
+    answerServer: (server) => `${server} の求めに答えます`,
     callTool: (parts) => `${parts.join(' の ')} を使います`,
     operateMac: 'Mac を操作します',
     openApp: (app) => `${app} を開きます`,
@@ -93,6 +96,16 @@ export const ja: Words = {
     settings: '設定の窓を開く',
     extensions: '足した MCP などを見る',
     tune: '設定を整える',
+  },
+
+  elicit: {
+    yes: 'はい',
+    no: 'いいえ',
+    decline: '断る',
+    field: (server, label) => `${server} からの質問：${label}`,
+    typing: (server) => `${server} が文字の入力を求めましたが、ここではまだ答えられないため断りました。`,
+    notHttps: (server) => `${server} が https ではないページを開こうとしたため断りました。`,
+    notOpened: (server) => `${server} が求めたページを開けませんでした。`,
   },
 
   notice: {

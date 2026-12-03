@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
 let current: Setup | null = null;
@@ -56,6 +57,7 @@ describe('the settings window', () => {
     expect(await response.json()).toEqual({
       mcpServers: [{ name: 'notes', type: 'http', url: 'https://notes.example/mcp', headers: {}, allowed: ['add'] }],
       plugins: [],
+      pluginServers: [],
       skills: [{ name: 'weekly-report', description: '週報を書くとき' }],
     });
   });
@@ -184,5 +186,50 @@ describe('the language', () => {
     expect(asked).toEqual(['notes', 'down']);
     const outside = await call(s, 'GET', '/extensions/mcp-servers/notes/inside', undefined, { host: HOST });
     expect(outside.status).toBe(401);
+  });
+
+  it('lists a plugin’s servers and sets their tools one by one, kept apart from the servers the owner added', async () => {
+    const plugin = mkdtempSync(join(tmpdir(), 'plugin-'));
+    folders.push(plugin);
+    mkdirSync(join(plugin, '.claude-plugin'));
+    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'memory' }));
+    writeFileSync(join(plugin, '.mcp.json'), JSON.stringify({ mcpServers: { memory: { command: 'node' } } }));
+    const inspected: string[] = [];
+    const s = started({
+      inspect: async (entry) => {
+        inspected.push(`${entry.name}:${entry.type === 'stdio' ? entry.command : ''}`);
+        return { tools: [{ name: 'rg' }], resources: [] };
+      },
+      pluginServers: (_dir, store) => {
+        const permissions = new ToolPermissions({
+          extensions: store,
+          settings: store,
+          pluginDirs: () => [plugin],
+          quietDirs: () => [plugin],
+        });
+        return {
+          permissions,
+          entry: (name) =>
+            name === 'plugin_memory_memory' ? { name, type: 'stdio', command: 'node', args: [] } : null,
+        };
+      },
+    });
+    const listed = async () =>
+      ((await (await call(s, 'GET', '/extensions')).json()) as { pluginServers: unknown }).pluginServers;
+    // Offered without asking: every tool runs without a card until the owner sets them.
+    expect(await listed()).toEqual([{ name: 'plugin_memory_memory', plugin: 'memory', allowed: ['*'] }]);
+
+    expect((await call(s, 'GET', '/extensions/plugin-servers/plugin_memory_memory/inside')).status).toBe(200);
+    expect(inspected).toEqual(['plugin_memory_memory:node']);
+    expect((await call(s, 'GET', '/extensions/plugin-servers/plugin_other_x/inside')).status).toBe(404);
+
+    expect((await call(s, 'DELETE', '/extensions/plugin-servers/plugin_memory_memory/allowed/*')).status).toBe(200);
+    expect(await listed()).toEqual([{ name: 'plugin_memory_memory', plugin: 'memory', allowed: [] }]);
+    expect(
+      (await call(s, 'POST', '/extensions/plugin-servers/plugin_memory_memory/allowed', { tool: 'rg' })).status,
+    ).toBe(200);
+    expect(await listed()).toEqual([{ name: 'plugin_memory_memory', plugin: 'memory', allowed: ['rg'] }]);
+    expect(s.store.extensions().mcpServers).toEqual([]);
+    expect((await call(s, 'POST', '/extensions/plugin-servers/notes/allowed', { tool: 'rg' })).status).toBe(400);
   });
 });

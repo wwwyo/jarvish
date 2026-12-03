@@ -6,7 +6,17 @@ import type { PluginsView } from '../../app/wrapper.ts';
 const view: PluginsView = {
   harness: 'claude-code',
   chosen: false,
-  offered: [{ key: 'memory', plugin: 'memory', on: true, byDefault: true, installed: false }],
+  offered: [
+    {
+      key: 'memory',
+      plugin: 'memory',
+      marketplace: 'wwwyo/memory',
+      withoutAsking: true,
+      on: true,
+      byDefault: true,
+      installed: false,
+    },
+  ],
   owned: [
     { id: 'formatter@tools', name: 'formatter', marketplace: 'tools', on: false },
     { id: 'notes@tools', name: 'notes', marketplace: 'tools', on: true },
