@@ -82,6 +82,10 @@ fn main() {
     for framework in ["Foundation", "AVFoundation", "Speech"] {
         println!("cargo::rustc-link-lib=framework={framework}");
     }
+    // Built for a macOS older than 12, a binary names the system's Swift libraries by @rpath, so it needs this
+    // rpath to find them in the system. It holds for this crate's own tests; an app that links this crate adds
+    // the same to its own build script (link arguments do not pass on to dependents).
+    println!("cargo::rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     println!("cargo::rustc-cfg=hearing_speech_analyzer");
 }
 

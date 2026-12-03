@@ -54,7 +54,7 @@ Which model is chosen is the owner's setting, kept by the app (`DEFAULT_MODEL` u
 | `coreml` | Core ML for the ONNX models on a Mac (`Provider::CoreMl`) |
 | `whisper` | whisper.cpp |
 | `metal` | whisper.cpp on the GPU (Metal) |
-| `apple-speech` | SpeechAnalyzer on a Mac: `build.rs` compiles `swift/SpeechAnalyzer.swift` with Xcode's `swiftc` and links it; needs the macOS 26 SDK (Xcode 26), else it is left out with a warning |
+| `apple-speech` | SpeechAnalyzer on a Mac: `build.rs` compiles `swift/SpeechAnalyzer.swift` with Xcode's `swiftc` and links it; needs the macOS 26 SDK (Xcode 26), else it is left out with a warning. A binary built for a macOS older than 12 names the system's Swift libraries by `@rpath`, so an app that links this crate adds `-Wl,-rpath,/usr/lib/swift` in its build script |
 
 ## Tests
 
