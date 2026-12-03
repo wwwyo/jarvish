@@ -13,6 +13,26 @@ export function windowOfLabel(label: string): string | null {
   return WINDOW_NAME.test(window) ? window : null;
 }
 
+/** How many windows the app opens again when it starts: as many as fit set off from each other (main.rs). */
+export const REOPEN_MAX = 8;
+
+/**
+ * The windows to open again when the app starts, from the wrapper's list (the one last added to or redrawn last):
+ * the newest REOPEN_MAX, oldest first, so the newest ends up in front. Anything not shaped like a window is left
+ * out.
+ */
+export function toReopen(listed: unknown): { window: string; title: string | null }[] {
+  const windows = (listed as { windows?: unknown } | null)?.windows;
+  if (!Array.isArray(windows)) return [];
+  return windows
+    .flatMap((it): { window: string; title: string | null }[] => {
+      const { window, title } = (it ?? {}) as { window?: unknown; title?: unknown };
+      if (typeof window !== 'string' || !WINDOW_NAME.test(window)) return [];
+      return [{ window, title: typeof title === 'string' && title.trim() ? title : null }];
+    })
+    .slice(-REOPEN_MAX);
+}
+
 /** When this page opened; events stored before it are a replay of the conversation. */
 const OPENED_AT = Date.now();
 /** The wrapper's clock and the page's may be a little apart. */

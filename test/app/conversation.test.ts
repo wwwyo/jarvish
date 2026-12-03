@@ -11,7 +11,7 @@ import {
   windowTitle,
 } from '../../app/conversation.ts';
 import { sameModel, tokens } from '../../app/StatusBar.tsx';
-import { isLive, windowOfLabel } from '../../app/views.ts';
+import { isLive, REOPEN_MAX, toReopen, windowOfLabel } from '../../app/views.ts';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 
@@ -281,6 +281,22 @@ describe('what the panel shows', () => {
     expect(windowOfLabel('view-weather')).toBe('weather');
     expect(windowOfLabel('main')).toBeNull();
     expect(windowOfLabel('view-Weather')).toBeNull();
+  });
+
+  it('opens again, at start, the newest windows still open in the record, the newest last', () => {
+    const listed = {
+      windows: [
+        { window: 'old', title: null },
+        { window: 'Bad Name', title: 'x' },
+        ...Array.from({ length: REOPEN_MAX }, (_, n) => ({ window: `w-${n}`, title: n === 0 ? '天気' : ' ' })),
+      ],
+    };
+    const reopened = toReopen(listed);
+    expect(reopened).toHaveLength(REOPEN_MAX);
+    expect(reopened[0]).toEqual({ window: 'w-0', title: '天気' });
+    expect(reopened.at(-1)).toEqual({ window: `w-${REOPEN_MAX - 1}`, title: null });
+    expect(toReopen(null)).toEqual([]);
+    expect(toReopen({ windows: 'no' })).toEqual([]);
   });
 
   it('takes the answering model for the picked one only when it is that model', () => {

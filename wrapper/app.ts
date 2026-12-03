@@ -316,6 +316,12 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 204);
   });
 
+  // The windows something shows in, read from the conversation's record, the one last added to or redrawn last:
+  // the app opens them again when it starts, so they outlast a restart with nothing more kept.
+  app.get('/conversations/:id/windows', (c) =>
+    c.json({ windows: conversations.windows(c.req.param('id')).map(({ window, title }) => ({ window, title })) }),
+  );
+
   // The owner closed a window on the Mac: what showed in it is gone, and Jarvis is told its visuals are closed.
   app.post('/conversations/:id/windows/:window/close', (c) => {
     const id = c.req.param('id');

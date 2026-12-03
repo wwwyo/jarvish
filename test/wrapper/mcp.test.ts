@@ -277,6 +277,14 @@ describe('the jarvis MCP server', () => {
       ['weather', '天気', 1],
       ['todo', null, 1],
     ]);
+    // The app asks for them when it starts, to open them again.
+    const listed = await s.app.request('/conversations/c1/windows', { headers: clientHeaders() });
+    expect(await listed.json()).toEqual({
+      windows: [
+        { window: 'weather', title: '天気' },
+        { window: 'todo', title: null },
+      ],
+    });
   });
 
   it('refuses blocks that break the schema and draws nothing', async () => {

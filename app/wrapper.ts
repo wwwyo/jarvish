@@ -331,6 +331,13 @@ export class WrapperClient {
     await this.#post(`visuals/${encodeURIComponent(visualId)}/changes`, { changes }, [404]);
   }
 
+  /** The windows something shows in, as the wrapper reads them from the record (app/views.ts, toReopen). */
+  async windows(): Promise<unknown> {
+    const response = await fetch(this.#url('windows'), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`windows: HTTP ${response.status}`);
+    return await response.json();
+  }
+
   /** The owner closed a subject's window: what showed in it is gone, and its visuals are closed for Jarvis too. */
   async closeWindow(window: string): Promise<void> {
     await this.#post(`windows/${encodeURIComponent(window)}/close`, {}, [404]);
