@@ -22,6 +22,15 @@ export function loudness(samples: Uint8Array): number {
   return Math.min(1, Math.sqrt(sum / samples.length) * GAIN);
 }
 
+/** The loudness of one piece of the microphone's samples (from -1 to 1), on the same scale as loudness. */
+export function pieceLoudness(samples: Float32Array): number {
+  if (samples.length === 0) return 0;
+  let sum = 0;
+  for (const sample of samples) sum += sample * sample;
+  const level = Math.sqrt(sum / samples.length) * GAIN;
+  return Number.isFinite(level) ? Math.min(1, level) : 0;
+}
+
 /** The level the assistant shows for the voices it follows. */
 export function pick(levels: { owner: number; jarvis: number }, follows: LevelSource): number {
   if (follows === 'owner') return levels.owner;

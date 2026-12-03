@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audible, loudness, pick, smooth } from '../../app/voice-level.ts';
+import { audible, loudness, pick, pieceLoudness, smooth } from '../../app/voice-level.ts';
 
 describe('loudness', () => {
   it('is 0 for silence and for no samples', () => {
@@ -24,6 +24,24 @@ describe('pick', () => {
     expect(pick(levels, 'owner')).toBe(0.2);
     expect(pick(levels, 'jarvis')).toBe(0.6);
     expect(pick(levels, 'both')).toBe(0.6);
+  });
+});
+
+describe('pieceLoudness', () => {
+  it('is 0 for silence and rises with the voice, on the same scale as loudness', () => {
+    expect(pieceLoudness(new Float32Array(2048))).toBe(0);
+    expect(pieceLoudness(new Float32Array(0))).toBe(0);
+    const wave = (amplitude: number) => Float32Array.from({ length: 2048 }, (_, i) => amplitude * Math.sin(i / 7));
+    expect(pieceLoudness(wave(0.05))).toBeGreaterThan(0);
+    expect(pieceLoudness(wave(0.2))).toBeGreaterThan(pieceLoudness(wave(0.05)));
+    expect(pieceLoudness(wave(1))).toBe(1);
+    const bytes = Uint8Array.from(wave(0.05), (sample) => Math.round(128 + sample * 128));
+    expect(pieceLoudness(wave(0.05))).toBeCloseTo(loudness(bytes), 1);
+  });
+
+  it('a voice heard once the listener hears speaking moves the bars', () => {
+    const wave = Float32Array.from({ length: 2048 }, (_, i) => 0.05 * Math.sin(i / 7));
+    expect(audible(pieceLoudness(wave), true)).toBeGreaterThan(0);
   });
 });
 
