@@ -179,6 +179,7 @@ export function Onboarding({
                 draft
                 onPending={onPendingPlugins}
                 onSaving={setPluginsBusy}
+                locked={pluginsBusy}
               />
             </>
           ) : null}
@@ -216,7 +217,7 @@ export function Onboarding({
           </Button>
         </footer>
       </section>
-      <button type="button" className="link setup-later" onClick={() => void finish(null)}>
+      <button type="button" className="link setup-later" disabled={held} onClick={() => void finish(null)}>
         {t.onboardingLater}
       </button>
       <button

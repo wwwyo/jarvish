@@ -33,6 +33,7 @@ export function PluginPicker({
   draft = false,
   onPending,
   onSaving,
+  locked = false,
 }: {
   connection: Connection;
   t: Messages;
@@ -45,6 +46,8 @@ export function PluginPicker({
   onPending?: (picks: PluginsChange | null) => void;
   /** Called with true while a click is being kept, and false once the wrapper answered. */
   onSaving?: (saving: boolean) => void;
+  /** True while the first-run steps keep the draft themselves, so no click starts a second save meanwhile. */
+  locked?: boolean;
 }) {
   const client = useMemo(() => new SetupClient(connection), [connection]);
   const [view, setView] = useState<PluginsView | null | 'failed'>(null);
@@ -69,7 +72,7 @@ export function PluginPicker({
   // One save at a time (the boxes are off while one runs), so each starts from what the wrapper last answered.
   const pick = useCallback(
     async (kind: keyof PluginsChange, id: string, on: boolean) => {
-      if (!view || view === 'failed' || saving) return;
+      if (!view || view === 'failed' || saving || locked) return;
       const before = view;
       const wasDraft = drafted.current;
       // Shown at once; the wrapper's answer follows.
@@ -96,13 +99,14 @@ export function PluginPicker({
         setProblem(t.setupNotKept);
       }
     },
-    [client, view, saving, onPending, onSaving, t],
+    [client, view, saving, locked, onPending, onSaving, t],
   );
 
   if (view === null) return <p className="settings-empty">{t.loading}</p>;
   if (view === 'failed') return <p className="error">{t.pluginsUnreadable}</p>;
   if (view.harness !== 'claude-code') return <p className="settings-empty">{t.pluginsOnlyClaudeCode}</p>;
 
+  const off = saving || locked;
   const marks: Record<string, { icon: LucideIcon; label: string }> = {
     memory: { icon: Brain, label: t.pluginMemory },
   };
@@ -119,7 +123,7 @@ export function PluginPicker({
               <input
                 type="checkbox"
                 checked={plugin.on}
-                disabled={saving}
+                disabled={off}
                 onChange={(event) => void pick('offered', plugin.key, event.currentTarget.checked)}
               />
               <span className="plugin-mark" aria-hidden>
@@ -149,7 +153,7 @@ export function PluginPicker({
                   <input
                     type="checkbox"
                     checked={plugin.on}
-                    disabled={saving}
+                    disabled={off}
                     onChange={(event) => void pick('carried', plugin.id, event.currentTarget.checked)}
                   />
                   <span>
