@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import {
   corrected,
   firstPieces,
@@ -10,8 +11,8 @@ import {
   readAloud,
   Sentences,
   vocabularyFrom,
-  type Word,
   whisperHint,
+  type Word,
 } from '../../app/voice-words.ts';
 
 describe('quiet mode', () => {

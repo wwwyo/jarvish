@@ -2,6 +2,7 @@ import '@ui-sdk/core/web.css';
 import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+
 import { App } from './App.tsx';
 
 // The panel's window is see-through; styles.css draws only the notch or a sheet on it.

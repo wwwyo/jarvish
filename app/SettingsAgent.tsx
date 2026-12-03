@@ -3,6 +3,7 @@
 // wrapper (wrapper/setup.ts) and used from the next message on.
 import { Blocks, Bot } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
 import { AgentAuth } from './AgentAuth.tsx';
 import { useMessages } from './i18n/index.ts';
 import { PluginPicker } from './PluginPicker.tsx';

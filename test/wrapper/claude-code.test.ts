@@ -1,6 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, DENY, permissionOptions } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, type ClaudeSetup, HOOK_SCRIPT, skillsFolder } from '../../wrapper/claude-code/harness.ts';

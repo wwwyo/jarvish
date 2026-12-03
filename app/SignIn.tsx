@@ -4,6 +4,7 @@
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { type FormEvent, useEffect, useState } from 'react';
+
 import { useMessages } from './i18n/index.ts';
 import { openLink, type SignInClient, type SignInState } from './wrapper.ts';
 

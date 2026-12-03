@@ -1,6 +1,7 @@
 // The ready-made parts Jarvis adds with show_ui. Their shape is shared with the wrapper (src/ui/blocks.ts).
 import { Button } from '@ui-sdk/react/button';
 import { Meter, MeterIndicator, MeterLabel, MeterTrack, MeterValue } from '@ui-sdk/react/meter';
+
 import { type UiBlock, uiBlockSchema } from '../src/ui/blocks.ts';
 
 export function Blocks({ blocks, onChoose }: { blocks: UiBlock[]; onChoose: (text: string) => void }) {

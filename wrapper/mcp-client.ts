@@ -5,6 +5,7 @@ import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+
 import { type McpServerEntry, passesToServer } from './extensions.ts';
 
 /** Fills in the ${NAME}s of a server's entry, leaving out what is never passed to a server (as for Claude Code). */

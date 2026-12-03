@@ -1,7 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
+
 import { nodeCli, readAnswer } from '../../../wrapper/control/cli.ts';
 import { readPolicy } from '../../../wrapper/control/policy.ts';
 import { areaOf, displayRects } from '../../../wrapper/control/screen.ts';

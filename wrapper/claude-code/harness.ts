@@ -10,6 +10,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, permissionOptions } from '../answers.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
@@ -390,11 +391,10 @@ class ClaudeCodeSession implements HarnessSession {
   async #sessionStart(): Promise<unknown> {
     const always = this.#options.always;
     if (!always) return {};
-    const loaded = await always
-      .load()
-      .catch(
-        (error: unknown): AlwaysLoaded => ({ text: '', failed: [{ why: { kind: 'error', message: String(error) } }] }),
-      );
+    const loaded = await always.load().catch((error: unknown): AlwaysLoaded => ({
+      text: '',
+      failed: [{ why: { kind: 'error', message: String(error) } }],
+    }));
     // Once per change: a resume or a compaction that finds the same entries unreadable says nothing new.
     const unread = loaded.failed.length > 0 ? JSON.stringify(loaded.failed) : '';
     if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed, this.#words()));

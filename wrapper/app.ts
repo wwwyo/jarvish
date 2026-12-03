@@ -3,10 +3,12 @@
 // it the Mac. So every request must name this host, a browser request must come from an allowed origin, and
 // each route checks a token: clients use the token written at install, harnesses the ones made per session.
 import { timingSafeEqual } from 'node:crypto';
+
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
+
 import { WINDOW_NAME } from '../src/ui/blocks.ts';
 import { type Always, checkAlwaysList, unreadText } from './always.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -14,7 +16,7 @@ import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
-import { type LanguageStore, languageRoutes } from './language.ts';
+import { languageRoutes, type LanguageStore } from './language.ts';
 import { handleMcp } from './mcp.ts';
 import { settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { frameDocument } from '../../app/visual-document.ts';
 
 describe("a visual's frame document", () => {

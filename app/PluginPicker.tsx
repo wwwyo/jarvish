@@ -5,6 +5,7 @@
 // click is kept at once, one at a time (wrapper/plugins.ts), which fetches an offered plugin the first time it is on.
 import { Blocks, Brain, Check, Loader, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
 import type { Messages } from './i18n/index.ts';
 import { type Connection, type PluginsChange, type PluginsView, SetupClient } from './wrapper.ts';
 

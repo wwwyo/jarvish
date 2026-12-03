@@ -10,8 +10,10 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+
 import { Hono } from 'hono';
 import { z } from 'zod';
+
 import type { SettingStore } from './setup.ts';
 
 /** A plugin Jarvis offers: where it is installed from, a GitHub repository that is a Claude Code marketplace. */

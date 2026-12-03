@@ -12,12 +12,13 @@ import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { AlertCircle, PanelsTopLeft, RotateCw, Square } from 'lucide-react';
 import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
 import { AskCard } from './AskCard.tsx';
 import { answerWindows, type Item, lastExchange, orbState } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
+import { glassPane, notchOpen, readingHold } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
-import { glassPane, notchOpen, readingHold } from './notch.ts';
 import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
 import { ActivityLine, StatusMeta } from './StatusBar.tsx';
@@ -32,10 +33,10 @@ import {
   type ScreenTop,
   SetupClient,
   type SetupView,
+  showSettings,
   SignInClient,
   type SignInState,
   type StoredEvent,
-  showSettings,
 } from './wrapper.ts';
 
 /** How many times the app asks whether Claude Code is signed in before it goes on without knowing. */
@@ -215,7 +216,7 @@ export function App() {
     if (!tryText || !client) return;
     setTryText(null);
     void deliver({ text: tryText, key: crypto.randomUUID() });
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- Sent once, when both are there.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Sent once, when both are there.
   }, [tryText, client]);
 
   const busy = state.turnId !== null;
@@ -255,7 +256,7 @@ export function App() {
     firstSeen.current = null;
     setDismissed(false);
     if (!busy) setHeldUntil(Date.now() + readingHold(answerText));
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- Held from the moment a turn ends or something new comes.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Held from the moment a turn ends or something new comes.
   }, [busy, lastId, ask?.askId]);
   // Look again when the hold runs out, so the card closes by itself.
   useEffect(() => {

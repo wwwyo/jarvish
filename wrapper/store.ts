@@ -4,6 +4,7 @@
 // that run inside the wrapper (Pi), so a restart picks their talk up again, and the owner's settings (the
 // language Jarvis answers in).
 import { DatabaseSync } from 'node:sqlite';
+
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../src/language.ts';
 import type { JarvisEvent, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
@@ -123,8 +124,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
   /** The language the owner picked in the settings window, or the default until they pick one. */
   language(): Language {
     const row = this.#db.prepare("SELECT value FROM settings WHERE key = 'language'").get() as
-      | { value: string }
-      | undefined;
+      { value: string } | undefined;
     return isLanguage(row?.value) ? row.value : DEFAULT_LANGUAGE;
   }
 

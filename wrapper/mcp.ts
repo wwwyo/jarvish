@@ -4,8 +4,10 @@
 // (control/tools.ts). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { randomBytes } from 'node:crypto';
+
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+
 import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';

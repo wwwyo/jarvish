@@ -13,6 +13,7 @@ import {
   ShieldX,
   SquareArrowOutUpRight,
 } from 'lucide-react';
+
 import type { NoticeKind } from '../wrapper/events.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { openLink } from './wrapper.ts';

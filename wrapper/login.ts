@@ -4,6 +4,7 @@
 // this itself.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+
 import { AUTH_SETTINGS, signInEnv } from './claude-code/sign-in.ts';
 import { readConfig } from './config.ts';
 

@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+
 import { ALLOW, DENY } from '../../../wrapper/answers.ts';
 import type { CliResult } from '../../../wrapper/control/cli.ts';
 import { DEFAULT_POLICY, type Policy } from '../../../wrapper/control/policy.ts';

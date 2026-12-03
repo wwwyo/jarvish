@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
 import type { Skill } from './extensions.ts';
 
 /** The skills under .agents/skills that are part of Jarvis; the others there are only for working on this repository. */

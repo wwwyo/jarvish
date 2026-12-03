@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+
 import { showUiInputSchema } from '../src/ui/blocks.ts';
 
 describe('show_ui blocks', () => {

@@ -5,13 +5,14 @@
 // in it, because Jarvis took its last visual away or moved everything out, closes itself.
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useMemo, useRef } from 'react';
+
 import { Blocks } from './Blocks.tsx';
 import { windowParts, windowTitle } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';
 import { useConversation } from './use-conversation.ts';
-import { Visual } from './Visual.tsx';
 import { isLive, windowOfLabel } from './views.ts';
 import { VisualBridge } from './visual-bridge.ts';
+import { Visual } from './Visual.tsx';
 import { closeView, type WrapperClient } from './wrapper.ts';
 
 /** This window's subject, from its label. */

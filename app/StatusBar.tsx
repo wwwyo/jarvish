@@ -3,6 +3,7 @@
 // model list.
 import { ChevronDown, Clock } from 'lucide-react';
 import { useEffect, useState } from 'react';
+
 import type { ContextUse, ModelInfo } from '../wrapper/events.ts';
 import type { Step } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';

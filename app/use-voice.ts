@@ -4,23 +4,19 @@
 // transcription model. Only a microphone macOS does not allow, or a computer the voice does not run on, stops it.
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
+
 import type { Language } from '../src/language.ts';
 import type { Messages } from './i18n/index.ts';
 import { retryDelay } from './notch.ts';
-import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { audible, ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
 import { vocabularyFrom, whisperHint } from './voice-words.ts';
+import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import type { Connection, StoredEvent, WrapperClient } from './wrapper.ts';
 
 /** What the panel says about the voice, by its key in the words (i18n/). */
 export type VoiceNote =
-  | 'voiceCut'
-  | 'noEchoCancelling'
-  | 'micNotAllowed'
-  | 'voiceNotJoined'
-  | 'voiceDownloadFailed'
-  | 'voiceUnsupported';
+  'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined' | 'voiceDownloadFailed' | 'voiceUnsupported';
 
 export type VoiceState = 'preparing' | 'joining' | 'on' | 'away' | 'denied' | 'unsupported';
 

@@ -39,24 +39,22 @@ export async function connectMcpTools(options: McpToolsOptions): Promise<McpTool
   const { tools } = await client.listTools();
   return {
     instructions: client.getInstructions()?.trim() ?? '',
-    tools: tools.map(
-      (tool): AgentTool => ({
-        name: `${JARVIS_TOOL_PREFIX}${tool.name}`,
-        label: tool.title ?? tool.name,
-        description: tool.description ?? '',
-        parameters: tool.inputSchema,
-        // Mac steps and their questions come one at a time, as the owner answers them one at a time.
-        executionMode: 'sequential',
-        execute: async (_toolCallId, params, signal) => {
-          const result = await client.callTool(
-            { name: tool.name, arguments: (params ?? {}) as Record<string, unknown> },
-            undefined,
-            { signal, timeout: options.timeoutMs },
-          );
-          return toToolResult(result);
-        },
-      }),
-    ),
+    tools: tools.map((tool): AgentTool => ({
+      name: `${JARVIS_TOOL_PREFIX}${tool.name}`,
+      label: tool.title ?? tool.name,
+      description: tool.description ?? '',
+      parameters: tool.inputSchema,
+      // Mac steps and their questions come one at a time, as the owner answers them one at a time.
+      executionMode: 'sequential',
+      execute: async (_toolCallId, params, signal) => {
+        const result = await client.callTool(
+          { name: tool.name, arguments: (params ?? {}) as Record<string, unknown> },
+          undefined,
+          { signal, timeout: options.timeoutMs },
+        );
+        return toToolResult(result);
+      },
+    })),
     close: () => client.close(),
   };
 }

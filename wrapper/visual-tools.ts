@@ -7,8 +7,10 @@
 // window beside the others (src/ui/blocks.ts). Left unnamed, a piece joins the window the reply already showed
 // something in, or gets a window of its own.
 import { randomBytes } from 'node:crypto';
+
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+
 import { SHOW_VISUAL_TOOL, showVisualInputSchema, windowNameSchema } from '../src/ui/blocks.ts';
 import { ALLOW, permissionOptions } from './answers.ts';
 import type { Policy } from './control/policy.ts';

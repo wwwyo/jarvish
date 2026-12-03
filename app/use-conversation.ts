@@ -1,10 +1,11 @@
 // The line both windows keep to the wrapper: connect once the wrapper is up (its token file appears), then
 // follow the conversation's events from the start, folded into what the window shows.
 import { useEffect, useReducer, useRef, useState } from 'react';
+
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type ConversationState, EMPTY, fold } from './conversation.ts';
 import { followWrapper } from './i18n/index.ts';
-import { type Connection, connect, type StoredEvent, WrapperClient } from './wrapper.ts';
+import { connect, type Connection, type StoredEvent, WrapperClient } from './wrapper.ts';
 
 // One conversation, shared with the voice. ?c=<id> opens another.
 export const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';

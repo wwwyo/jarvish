@@ -1,6 +1,8 @@
 import { join } from 'node:path';
+
 import { afterEach, describe, expect, it } from 'vitest';
-import { isApiKey, KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE, Keychain } from '../../wrapper/keychain.ts';
+
+import { isApiKey, Keychain, KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE } from '../../wrapper/keychain.ts';
 import { Plugins } from '../../wrapper/plugins.ts';
 import { askFolders, Setup } from '../../wrapper/setup.ts';
 import { clientHeaders, FakeHarness, HOST, setup } from './helpers.ts';

@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
+
 import { Conversations } from '../../wrapper/conversations.ts';
 import { serverInstructions } from '../../wrapper/server-instructions.ts';
 import { MAX_WORDS } from '../../wrapper/vocabulary.ts';

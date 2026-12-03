@@ -5,6 +5,7 @@
 import { Button } from '@ui-sdk/react/button';
 import { Download, Ear, type LucideIcon, Target, Volume2, Zap } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+
 import { LANGUAGES } from '../src/language.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import {
@@ -16,9 +17,9 @@ import {
   pickVoice,
   readVoiceSettings,
   removeModel,
+  sampleVoice,
   type SpeakingEngine,
   type SpeakingVoice,
-  sampleVoice,
   type VoiceModel,
   type VoicePicks,
   type VoiceSettings,

@@ -3,6 +3,7 @@
 // sentence kept for the tooltip and screen readers.
 import { CloudOff, Ear, Headphones, type LucideIcon, MicOff, Unplug, VolumeOff } from 'lucide-react';
 import type { CSSProperties } from 'react';
+
 import { type Messages, useMessages } from './i18n/index.ts';
 import type { VoiceNote } from './use-voice.ts';
 

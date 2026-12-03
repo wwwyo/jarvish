@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+
 import { ALLOW, DENY, permissionOptions } from '../../wrapper/answers.ts';
 import type { AskRequest } from '../../wrapper/events.ts';
 import { ja } from '../../wrapper/words/index.ts';

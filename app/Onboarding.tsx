@@ -44,11 +44,12 @@ import {
   Wrench,
 } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+
 import { AgentAuth } from './AgentAuth.tsx';
 import {
   followWrapper,
-  LANGUAGES,
   type Language,
+  LANGUAGES,
   type Messages,
   pickLanguage,
   useLanguage,
@@ -63,13 +64,13 @@ import {
   type FolderAccess,
   lowerPanel,
   type Models,
-  type PluginsChange,
   placePanel,
+  type PluginsChange,
+  setStartAtLogin,
   SetupClient,
   type SetupView,
   SignInClient,
   type SignInState,
-  setStartAtLogin,
   startAtLogin,
   WrapperClient,
 } from './wrapper.ts';

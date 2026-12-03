@@ -6,6 +6,7 @@ import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Textarea } from '@ui-sdk/react/textarea';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from 'react';
+
 import type { AddedServer, SettingsView } from '../wrapper/events.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import {

@@ -6,6 +6,7 @@
 // holds it.
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useRef } from 'react';
+
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type ConversationState, EMPTY, shownParts, windowOf } from './conversation.ts';
 import { isLive, toReopen } from './views.ts';

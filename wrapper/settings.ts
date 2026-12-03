@@ -4,6 +4,7 @@
 // reaches these routes: app.ts checks the host, the origin and the install token before any of them.
 import { Hono } from 'hono';
 import { z } from 'zod';
+
 import type { SettingsView } from './events.ts';
 import {
   allowTool,
@@ -15,10 +16,10 @@ import {
   removeMcpServer,
   removePlugin,
   removeSkill,
-  SERVER_NAME,
-  SKILL_NAME,
   saveMcpServer,
   savePlugin,
+  SERVER_NAME,
+  SKILL_NAME,
   TOOL_NAME,
 } from './extensions.ts';
 import type { LanguageStore } from './language.ts';

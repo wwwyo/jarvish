@@ -2,6 +2,7 @@ import '@ui-sdk/core/web.css';
 import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+
 import { Canvas } from './Canvas.tsx';
 
 const root = document.getElementById('root');

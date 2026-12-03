@@ -1,6 +1,10 @@
 :root {
   color-scheme: light dark;
-  font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Hiragino Sans",
+    sans-serif;
   font-size: 14px;
   --gap: 10px;
   --line: color-mix(in srgb, currentColor 15%, transparent);
@@ -61,7 +65,7 @@
   background:
     linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
     linear-gradient(170deg, var(--glass-rim), var(--glass-rim-low) 35%, var(--glass-rim-low) 70%, var(--glass-rim))
-    border-box;
+      border-box;
   box-shadow: var(--glass-shine), var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);

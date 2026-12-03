@@ -3,8 +3,10 @@
 // environment variable. Its tools are the wrapper's MCP server (tools.ts), so Mac steps pass the same policy as
 // Claude Code's, and its history is kept in the wrapper's SQLite file, so a restart picks the talk up again.
 import { randomUUID } from 'node:crypto';
+
 import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@earendil-works/pi-agent-core';
 import type { Api, Model, Models, Usage } from '@earendil-works/pi-ai';
+
 import type { Language } from '../../src/language.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
@@ -205,11 +207,10 @@ class PiSession implements HarnessSession {
   async #always(): Promise<string> {
     const always = this.#options.always;
     if (!always) return '';
-    const loaded = await always
-      .load()
-      .catch(
-        (error: unknown): AlwaysLoaded => ({ text: '', failed: [{ why: { kind: 'error', message: String(error) } }] }),
-      );
+    const loaded = await always.load().catch((error: unknown): AlwaysLoaded => ({
+      text: '',
+      failed: [{ why: { kind: 'error', message: String(error) } }],
+    }));
     // Once per change: a resume or a compaction that finds the same entries unreadable says nothing new.
     const unread = loaded.failed.length > 0 ? JSON.stringify(loaded.failed) : '';
     if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed, this.#words()));
