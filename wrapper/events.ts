@@ -90,6 +90,12 @@ export type JarvisEvent =
   | { type: 'visual-closed'; visualId: string }
   /** The window is closed (the owner closed it, or close_window): what showed in it is gone, its visuals closed. */
   | { type: 'window-closed'; window: string }
+  /**
+   * Pieces move from one window to another (move_to_window): the one at `piece` (its place among the pieces of
+   * `from`, in the order shown, counted from 0), or all of them, which puts the two windows together. Each keeps
+   * its place in the order things were shown; a window left with nothing in it is gone.
+   */
+  | { type: 'moved'; from: string; to: string; piece?: number }
   /** A step of the turn. `label` says in a few words what it is doing (「「東京 天気」を検索」), for the panel. */
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
   /**

@@ -233,11 +233,22 @@ export class Conversations {
    * one that came to the front, what "this" points at.
    */
   windows(conversationId: string): WindowView[] {
-    return [...this.#shownIn(conversationId).windows].map(([window, pieces]) => ({
-      window,
-      title: windowTitle(pieces),
-      pieces,
-    }));
+    return [...this.#shownIn(conversationId).windows].map(([window, placed]) => {
+      const pieces = placed.map(({ piece }) => piece);
+      return { window, title: windowTitle(pieces), pieces };
+    });
+  }
+
+  /**
+   * Moves the piece at `piece` in the window `from` (or all of its pieces) to the window `to`, which comes to the
+   * front. Returns whether `from` is left with nothing (it is gone then).
+   */
+  move(conversationId: string, from: string, to: string, piece?: number): boolean {
+    this.#append(conversationId, { type: 'moved', from, to, ...(piece === undefined ? {} : { piece }) });
+    const last = this.#turnWindows.get(conversationId);
+    const emptied = !this.windowOpen(conversationId, from);
+    if (emptied && last?.window === from) this.#turnWindows.set(conversationId, { ...last, window: to });
+    return emptied;
   }
 
   /** Whether something shows in the window (it was shown there and the window is not closed since). */
@@ -453,7 +464,7 @@ export class Conversations {
   #append(conversationId: string, event: JarvisEvent): StoredEvent {
     const stored = this.#store.append(conversationId, event);
     const shown = this.#shown.get(conversationId);
-    if (shown) track(shown, event);
+    if (shown) track(shown, stored);
     if ((event.type === 'ui' || event.type === 'visual') && event.turnId !== null && event.window) {
       this.#turnWindows.set(conversationId, { turnId: event.turnId, window: event.window });
     }
@@ -475,43 +486,64 @@ export interface WindowView {
 
 interface Shown {
   visuals: Map<string, { title: string; window: string }>;
-  /** The windows something shows in, with what is in each, the one last added to or redrawn last. */
-  windows: Map<string, WindowPiece[]>;
+  /**
+   * The windows something shows in, with what is in each in the order it was shown (`seq`, where it was first
+   * shown), the one last added to, redrawn or moved to last.
+   */
+  windows: Map<string, Placed[]>;
 }
 
-function track(shown: Shown, event: JarvisEvent): void {
+interface Placed {
+  seq: number;
+  piece: WindowPiece;
+}
+
+function track(shown: Shown, event: StoredEvent): void {
   if (event.type === 'visual') {
     // Visuals stored before windows had names each showed in a window of their own.
     const window = shown.visuals.get(event.visualId)?.window ?? event.window ?? event.visualId;
     shown.visuals.set(event.visualId, { title: event.title, window });
-    const pieces = piecesOf(shown, window);
+    const placed = placedIn(shown, window);
     const piece = { kind: 'visual' as const, visualId: event.visualId, title: event.title };
     // A redrawn visual stays where it stands.
-    const at = pieces.findIndex((it) => it.kind === 'visual' && it.visualId === event.visualId);
-    if (at >= 0) pieces[at] = piece;
-    else pieces.push(piece);
+    const at = placed.findIndex(({ piece: it }) => it.kind === 'visual' && it.visualId === event.visualId);
+    if (at >= 0) placed[at] = { seq: (placed[at] as Placed).seq, piece };
+    else placed.push({ seq: event.seq, piece });
   } else if (event.type === 'ui' && event.window)
-    piecesOf(shown, event.window).push({ kind: 'ui', blocks: event.blocks });
+    placedIn(shown, event.window).push({ seq: event.seq, piece: { kind: 'ui', blocks: event.blocks } });
   else if (event.type === 'visual-closed') {
     const window = shown.visuals.get(event.visualId)?.window;
     shown.visuals.delete(event.visualId);
-    const pieces = window === undefined ? undefined : shown.windows.get(window);
-    if (pieces) {
-      const at = pieces.findIndex((it) => it.kind === 'visual' && it.visualId === event.visualId);
-      if (at >= 0) pieces.splice(at, 1);
+    const placed = window === undefined ? undefined : shown.windows.get(window);
+    if (placed) {
+      const at = placed.findIndex(({ piece }) => piece.kind === 'visual' && piece.visualId === event.visualId);
+      if (at >= 0) placed.splice(at, 1);
     }
   } else if (event.type === 'window-closed') {
     shown.windows.delete(event.window);
     for (const [visualId, visual] of shown.visuals) if (visual.window === event.window) shown.visuals.delete(visualId);
+  } else if (event.type === 'moved') {
+    const from = shown.windows.get(event.from);
+    if (!from || event.from === event.to) return;
+    const moving = event.piece === undefined ? from.splice(0) : from.splice(event.piece, 1);
+    if (moving.length === 0) return;
+    if (from.length === 0) shown.windows.delete(event.from);
+    const to = placedIn(shown, event.to);
+    to.push(...moving);
+    to.sort((a, b) => a.seq - b.seq);
+    for (const { piece } of moving) {
+      const visual = piece.kind === 'visual' ? shown.visuals.get(piece.visualId) : undefined;
+      if (visual) visual.window = event.to;
+    }
   }
 }
 
-/** The pieces of a window something is added to or redrawn in, which moves it last (it comes to the front). */
-function piecesOf(shown: Shown, window: string): WindowPiece[] {
-  const pieces = shown.windows.get(window) ?? [];
+/** What shows in a window something is added to or redrawn in, which moves it last (it comes to the front). */
+function placedIn(shown: Shown, window: string): Placed[] {
+  const placed = shown.windows.get(window) ?? [];
   shown.windows.delete(window);
-  shown.windows.set(window, pieces);
-  return pieces;
+  shown.windows.set(window, placed);
+  return placed;
 }
 
 function windowTitle(pieces: WindowPiece[]): string | null {

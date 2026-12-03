@@ -2,7 +2,7 @@
 // from the panel, which keeps only the assistant and the last exchange. There is one such window per subject, as
 // many as are open (src-tauri/src/main.rs makes them, labelled `view-<name>`); this page shows only what belongs
 // to its own. Closing the window lets what showed in it go (the app tells the wrapper); a window left with nothing
-// in it, because Jarvis took its last visual away, closes itself.
+// in it, because Jarvis took its last visual away or moved everything out, closes itself.
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useMemo, useRef } from 'react';
 import { Blocks } from './Blocks.tsx';
@@ -32,7 +32,10 @@ export function Canvas() {
   };
   const { client, state } = useConversation({
     onEvent: (event) => {
-      if ((event.type === 'visual-closed' || event.type === 'window-closed') && isLive(event)) {
+      if (
+        (event.type === 'visual-closed' || event.type === 'window-closed' || event.type === 'moved') &&
+        isLive(event)
+      ) {
         emptiedLive.current = true;
       }
     },

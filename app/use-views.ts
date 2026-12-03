@@ -1,6 +1,6 @@
 // The subjects' windows, kept by the panel, which is always there: a UI piece or a visual Jarvis shows opens the
 // window of its subject, or brings it to the front (one window per subject, as many as there are subjects;
-// src/ui/blocks.ts); close_window takes one off the screen; a window the owner closes is told to the wrapper,
+// src/ui/blocks.ts), and so does moving something into it (move_to_window); close_window takes one off the screen; a window the owner closes is told to the wrapper,
 // so Jarvis knows what showed in it is gone. When the app starts, the windows still open in the conversation's
 // record open again. Jarvis's calls to a visual whose window is not open are answered here, since no window
 // holds it.
@@ -27,10 +27,15 @@ export function useViews() {
   }, []);
 
   return {
-    /** Something new to show opens its subject's window; reading the conversation back opens none. */
+    /**
+     * Something new to show, or moved, opens its subject's window or brings it to the front; reading the
+     * conversation back opens none. (The window something moved out of closes itself when it is left empty.)
+     */
     onEvent(event: StoredEvent) {
-      if ((event.type !== 'ui' && event.type !== 'visual') || !isLive(event)) return;
-      void openView(windowOf(event), event.type === 'visual' ? event.title : null).catch(() => undefined);
+      if (!isLive(event)) return;
+      if (event.type === 'moved') void openView(event.to, null).catch(() => undefined);
+      else if (event.type === 'ui' || event.type === 'visual')
+        void openView(windowOf(event), event.type === 'visual' ? event.title : null).catch(() => undefined);
     },
     onLive(event: LiveEvent, client: WrapperClient) {
       if (event.type === 'close-window') void closeView(event.window).catch(() => undefined);

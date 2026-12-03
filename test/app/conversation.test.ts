@@ -253,6 +253,15 @@ describe('what the panel shows', () => {
       { window: own, title: null },
     ]);
 
+    // Moving one piece takes it to the other window, in the order things were shown; moving all puts them together.
+    const moved = [at({ type: 'moved', from: 'weather', to: 'budget', piece: 1 })].reduce(fold, state);
+    expect(windowParts(moved, 'weather').map(({ part }) => part.type)).toEqual(['visual']);
+    expect(windowParts(moved, 'budget').map(({ part }) => part.type)).toEqual(['ui', 'visual']);
+    const together = [at({ type: 'moved', from: 'budget', to: 'weather' })].reduce(fold, moved);
+    expect(windowParts(together, 'budget')).toEqual([]);
+    expect(windowParts(together, 'weather').map(({ part }) => part.type)).toEqual(['visual', 'ui', 'visual']);
+    expect(windowTitle(windowParts(together, 'weather'))).toBe('3月の予算');
+
     const closed = [at({ type: 'window-closed', window: 'weather' })].reduce(fold, state);
     expect(windowParts(closed, 'weather')).toEqual([]);
     expect(windowParts(closed, 'budget')).toHaveLength(1);
