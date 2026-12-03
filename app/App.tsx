@@ -9,7 +9,7 @@
 // drawn here from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
-import { ArrowUp, PanelsTopLeft, Settings as SettingsIcon, Square } from 'lucide-react';
+import { AlertCircle, PanelsTopLeft, RotateCw, Settings as SettingsIcon, Square } from 'lucide-react';
 import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
 import { type Item, lastExchange, orbState } from './conversation.ts';
@@ -22,6 +22,7 @@ import { SignIn } from './SignIn.tsx';
 import { ActivityLine, StatusMeta } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
 import { useVoice } from './use-voice.ts';
+import { Listening, VoiceNoteLine } from './VoiceMarks.tsx';
 import {
   type Models,
   placePanel,
@@ -401,27 +402,30 @@ export function App() {
             ) : null}
             <section className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
               {exchange.length === 0 ? (
-                <p className="exchange-empty">{t.exchangeEmpty}</p>
+                <Listening label={t.exchangeEmpty} />
               ) : (
                 exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
               )}
               <div ref={exchangeEnd} aria-hidden />
             </section>
             {unsent && !busy ? (
-              <div className="error">
-                <p>{t.unsentNote}</p>
-                <Button type="button" onClick={() => deliver(unsent)}>
-                  {t.sendAgain}
+              <div className="error unsent">
+                <AlertCircle size={14} aria-hidden />
+                <span>{t.unsentNote}</span>
+                <Button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t.sendAgain}
+                  title={t.sendAgain}
+                  onClick={() => deliver(unsent)}
+                >
+                  <RotateCw size={14} aria-hidden />
                 </Button>
               </div>
             ) : retry && ask ? (
               <p className="error">{retry}</p>
             ) : null}
-            {voice.note ? (
-              <p className="voice-note" role="status">
-                {t[voice.note]}
-              </p>
-            ) : null}
+            {voice.note ? <VoiceNoteLine note={voice.note} /> : null}
             <form
               className="composer"
               onSubmit={submit}
@@ -433,13 +437,14 @@ export function App() {
                   event.preventDefault();
               }}
             >
-              {/* One line: Enter sends. Talking needs no button; this box is for when talking is not the moment. */}
+              {/* One line, and no send button: talking is the way in, and Enter sends what is typed here. */}
               <Input
                 aria-label={t.messageLabel}
                 placeholder={ask ? t.answerPlaceholder : t.talkPlaceholder}
                 value={input}
                 onValueChange={setInput}
                 autoComplete="off"
+                enterKeyHint="send"
               />
               {busy && !ask ? (
                 <Button
@@ -451,17 +456,7 @@ export function App() {
                 >
                   <Square size={12} fill="currentColor" aria-hidden />
                 </Button>
-              ) : (
-                <Button
-                  type="submit"
-                  className="icon-button"
-                  aria-label={t.send}
-                  title={t.send}
-                  disabled={!input.trim() || !client}
-                >
-                  <ArrowUp size={14} aria-hidden />
-                </Button>
-              )}
+              ) : null}
             </form>
             <footer className="notch-foot">
               <StatusMeta model={state.model} context={state.context} models={models} onPick={pickModel} />
@@ -494,11 +489,13 @@ function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
             <Button
               type="button"
               data-variant="secondary"
-              className="with-icon"
+              className="shown-elsewhere"
+              aria-label={t.shownElsewhere(shown)}
+              title={t.shownElsewhere(shown)}
               onClick={() => void showCanvas().catch(() => undefined)}
             >
-              <PanelsTopLeft size={14} aria-hidden />
-              {t.shownElsewhere(shown)}
+              <PanelsTopLeft size={16} aria-hidden />
+              {shown > 1 ? <span className="shown-count">{shown}</span> : null}
             </Button>
           ) : null}
           {item.failed ? <p className="said-note">{t.failed}</p> : null}

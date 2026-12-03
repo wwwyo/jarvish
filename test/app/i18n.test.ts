@@ -36,7 +36,7 @@ describe('the app’s languages', () => {
     expect(en.shownElsewhere(1)).toBe('Shown in the other window');
     expect(en.shownElsewhere(3)).toBe('Shown 3 things in the other window');
     expect(ja.shownElsewhere(3)).toBe('別ウィンドウに 3 つ出しました');
-    expect(en.steps(1)).toBe('1 step · ');
+    expect(en.steps(1)).toBe('1 step');
     expect(en.changeFailed(500)).toBe('That did not work (HTTP 500).');
   });
 });

@@ -49,15 +49,19 @@ export function ActivityLine({ activity, idle }: { activity: Activity; idle?: st
       : running
         ? [`${running.label}…`, true]
         : activity.busy
-          ? [activity.lastStep ? t.thinkingAfter(activity.lastStep) : t.thinking, true]
+          ? [t.thinking, true]
           : [idle ?? t.idle, false];
   return (
-    <p className="activity" data-working={working ? '' : undefined} role="status" title={running?.name}>
+    <p
+      className="activity"
+      data-working={working ? '' : undefined}
+      role="status"
+      title={running?.name ?? (activity.busy && activity.lastStep ? t.thinkingAfter(activity.lastStep) : undefined)}
+    >
       <span className="activity-dot" aria-hidden />
       <span className="activity-text">{text}</span>
       {activity.busy && seconds !== null ? (
-        <span className="activity-time">
-          {activity.steps > 0 ? t.steps(activity.steps) : ''}
+        <span className="activity-time" title={activity.steps > 0 ? t.steps(activity.steps) : undefined}>
           {t.seconds(seconds)}
         </span>
       ) : null}
@@ -143,14 +147,19 @@ export function sameModel(answering: string, picked: string): boolean {
   return answering === picked || answering.startsWith(`${picked}[`);
 }
 
+/** How full the context is, as a ring that fills; the numbers are in its tooltip. */
 function ContextMeter({ context }: { context: ContextUse }) {
   const t = useMessages();
-  const percent = Math.round(context.percent);
+  const percent = Math.min(100, Math.max(0, Math.round(context.percent)));
+  const level = percent >= 85 ? 'high' : percent >= 60 ? 'mid' : 'low';
+  const label = `${t.contextUsed}: ${t.contextFill(percent, tokens(context.used), tokens(context.size))}`;
   return (
-    <span className="context" title={`${context.used.toLocaleString()} / ${context.size.toLocaleString()} ${t.tokens}`}>
-      <span>ctx</span>
-      <meter min={0} max={100} low={60} high={85} optimum={0} value={percent} aria-label={t.contextUsed} />
-      <span>{t.contextFill(percent, tokens(context.used), tokens(context.size))}</span>
+    <span className="context" data-level={level} role="img" aria-label={label} title={label}>
+      <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden>
+        <circle className="context-track" cx="10" cy="10" r="8" />
+        <circle className="context-fill" cx="10" cy="10" r="8" pathLength={100} strokeDasharray={`${percent} 100`} />
+      </svg>
+      <span aria-hidden>{percent}%</span>
     </span>
   );
 }
