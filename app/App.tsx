@@ -2,7 +2,7 @@
 // on, with no button to press (use-voice.ts), so the notch is all that shows while nothing is going on: a signal
 // that moves with the voices and a line that says what Jarvis is doing. When Jarvis has something for the owner
 // (their words were taken, it answers, it asks, a notice) the notch grows down into a dark card with the last
-// exchange, the question, a one-line box to type in when talking is not the moment, and the model at its foot;
+// exchange, the question, a one-line box to type in when talking is not the moment, and how full the context is at its foot;
 // it closes by itself once the answer has had time to be read (notch.ts). A click on the notch opens or closes
 // it. UI pieces and visuals show in windows of their own, one per subject (Canvas.tsx), not here: the panel, which
 // is always there, opens them as Jarvis shows things (use-views.ts).
@@ -27,7 +27,6 @@ import { useViews } from './use-views.ts';
 import { useVoice, type Voice } from './use-voice.ts';
 import { Listening, VoiceNoteLine } from './VoiceMarks.tsx';
 import {
-  type Models,
   openView,
   placePanel,
   type ScreenTop,
@@ -68,7 +67,6 @@ export function App() {
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
   const [retry, setRetry] = useState<string | null>(null);
-  const [models, setModels] = useState<Models | null>(null);
   const exchangeBox = useRef<HTMLElement>(null);
   // Whether Claude Code still needs signing in (the first start); null once there is nothing to do.
   const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
@@ -136,39 +134,6 @@ export function App() {
     document.title = t.panelTitle;
   }, [t]);
 
-  // The models the menu offers. A failed read is tried again a little later, so the menu comes back by itself.
-  useEffect(() => {
-    if (!client) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const load = (wait: number) => {
-      client.models().then(
-        (found) => !stopped && setModels(found),
-        (error: unknown) => {
-          console.warn('[jarvis] models:', error);
-          if (!stopped) timer = setTimeout(() => load(Math.min(wait * 2, 60_000)), wait);
-        },
-      );
-    };
-    load(2_000);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [client]);
-
-  // Whether a pick has answered yet (the wrapper's `pending`) settles when the harness restarts with it and says
-  // which model answers, which is later than the pick: the model answering changes, or, when the pick happens to
-  // be the model that already answered, the turn it went out with ends. Read the list again at either, so the
-  // menu stops saying 次の発言から without a reload.
-  const answering = state.model?.id ?? null;
-  const betweenTurns = state.turnId === null;
-  useEffect(() => {
-    // Nothing has been said yet, so nothing picked can have answered.
-    if (!client || (answering === null && betweenTurns)) return;
-    client.models().then(setModels, (error: unknown) => console.warn('[jarvis] models:', error));
-  }, [client, answering, betweenTurns]);
-
   const exchange = lastExchange(state);
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
@@ -200,16 +165,6 @@ export function App() {
     if (!message || !client) return;
     setInput('');
     await deliver({ text: message, key: crypto.randomUUID() });
-  };
-
-  const pickModel = async (model: string | null) => {
-    if (!client) return;
-    try {
-      await client.setModel(model);
-      setModels(await client.models());
-    } catch (error) {
-      console.warn('[jarvis] model:', error);
-    }
   };
 
   useEffect(() => {
@@ -485,7 +440,7 @@ export function App() {
               ) : null}
             </form>
             <footer className="notch-foot">
-              <StatusMeta model={state.model} context={state.context} models={models} onPick={pickModel} />
+              <StatusMeta context={state.context} />
             </footer>
           </div>
         ) : null}

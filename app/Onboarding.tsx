@@ -1,13 +1,17 @@
 // The first start, before the panel: seven short steps that set Jarvis up, each kept as the owner clicks. They
 // cover the whole screen, the desktop blurred and dimmed behind them, with each step on a card in the middle and
 // quiet music under them (setup-music.ts), muted from the corner.
-// 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with; 3 the agent's plugins
+// 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with (ModelField.tsx); 3 the agent's plugins
 // (memory checked, the owner's own Claude Code's plugins to carry over unchecked); 4 the macOS permissions Jarvis
 // uses (the microphone, the folders macOS guards, Accessibility) and opening at login, asked for here together so
 // none comes up later in the middle of a task; 5 the voice; 6 what connecting an MCP server adds; 7 what Jarvis can
-// do, whose "try" buttons send an example to Jarvis. Steps 4 and 5 can be skipped, and the whole setup can be left for
-// later; nothing here acts beyond what the owner clicks.
+// do, whose "try" buttons send an example to Jarvis. Each step says in its heading what it sets and in one line
+// under it what that is; the bar at the top has a piece per step. A step whose things are not done is simply
+// passed with Continue, and the whole setup can be left for later; nothing here acts beyond what the owner clicks.
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from '@ui-sdk/react/accordion';
 import { Button } from '@ui-sdk/react/button';
+import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
+import { Toggle } from '@ui-sdk/react/toggle';
 import {
   ArrowUp,
   AudioLines,
@@ -43,7 +47,7 @@ import {
   VolumeX,
   Wrench,
 } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AgentAuth } from './AgentAuth.tsx';
 import {
@@ -55,15 +59,14 @@ import {
   useLanguage,
   useMessages,
 } from './i18n/index.ts';
+import { ModelField } from './ModelField.tsx';
 import { PluginPicker } from './PluginPicker.tsx';
 import { openSettingsAt } from './settings-open.ts';
 import { setupMusic } from './setup-music.ts';
-import { CONVERSATION } from './use-conversation.ts';
 import {
   type Connection,
   type FolderAccess,
   lowerPanel,
-  type Models,
   placePanel,
   type PluginsChange,
   setStartAtLogin,
@@ -72,13 +75,10 @@ import {
   SignInClient,
   type SignInState,
   startAtLogin,
-  WrapperClient,
 } from './wrapper.ts';
 
 const STEPS = ['language', 'agent', 'plugins', 'access', 'voice', 'mcp', 'tour'] as const;
 type Step = (typeof STEPS)[number];
-/** The steps the owner can skip without anything changing. */
-const SKIPPABLE: ReadonlySet<Step> = new Set(['access', 'voice']);
 /** The steps that use the microphone, or send the owner to try the voice: the music goes quiet for them. */
 const QUIET: ReadonlySet<Step> = new Set(['access', 'voice']);
 
@@ -152,6 +152,13 @@ export function Onboarding({
     };
   }, [music]);
   useEffect(() => music.duck(QUIET.has(step)), [music, step]);
+  // A step may let another window come over the steps (System Settings, the settings window); coming back to
+  // them covers the screen again.
+  useEffect(() => {
+    const back = () => void placePanel('screen', 0, 0).catch(() => undefined);
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
+  }, []);
   useEffect(() => music.mute(muted), [music, muted]);
 
   return (
@@ -165,7 +172,10 @@ export function Onboarding({
         aria-valuenow={at + 1}
         aria-label={t.onboardingStep(at + 1, STEPS.length)}
       >
-        <span style={{ width: `${((at + 1) / STEPS.length) * 100}%` }} />
+        {STEPS.map((name, index) => (
+          <span key={name} data-state={index < at ? 'done' : index === at ? 'now' : 'next'} />
+        ))}
+        <small aria-hidden>{`${at + 1} / ${STEPS.length}`}</small>
       </div>
       <section className="setup-card glass" data-step={step} aria-live="polite">
         <div className="setup-body" key={step}>
@@ -173,7 +183,9 @@ export function Onboarding({
           {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}
           {step === 'plugins' ? (
             <>
-              <StepTitle icon={Blocks}>{t.onboardingPluginsTitle}</StepTitle>
+              <StepTitle icon={Blocks} lead={t.onboardingPluginsLead}>
+                {t.onboardingPluginsTitle}
+              </StepTitle>
               <PluginPicker
                 connection={connection}
                 t={t}
@@ -195,21 +207,19 @@ export function Onboarding({
           </p>
         ) : null}
         <footer className="setup-foot">
-          <div className="setup-foot-row">
-            {at > 0 ? (
-              <button type="button" className="link with-icon" disabled={held} onClick={() => void go(at - 1)}>
-                <ChevronLeft size={14} aria-hidden />
-                {t.onboardingBack}
-              </button>
-            ) : null}
-            {SKIPPABLE.has(step) ? (
-              <button type="button" className="link" disabled={held} onClick={() => void go(at + 1)}>
-                {t.onboardingSkip}
-              </button>
-            ) : null}
-          </div>
+          {at > 0 ? (
+            <Button type="button" className="with-icon" disabled={held} onClick={() => void go(at - 1)}>
+              <ChevronLeft size={14} aria-hidden />
+              {t.onboardingBack}
+            </Button>
+          ) : null}
+          <span className="setup-foot-gap" />
+          <Button type="button" className="setup-later" disabled={held} onClick={() => void finish(null)}>
+            {t.onboardingLater}
+          </Button>
           <Button
             type="button"
+            data-variant="solid"
             className="setup-continue"
             disabled={held}
             onClick={() => (last ? void finish(null) : void go(at + 1))}
@@ -218,36 +228,44 @@ export function Onboarding({
           </Button>
         </footer>
       </section>
-      <button type="button" className="link setup-later" disabled={held} onClick={() => void finish(null)}>
-        {t.onboardingLater}
-      </button>
-      <button
-        type="button"
+      <Toggle
         className="setup-sound"
-        aria-pressed={!muted}
-        aria-label={muted ? t.onboardingMusicOn : t.onboardingMusicOff}
+        pressed={!muted}
+        aria-label={t.onboardingMusic}
         title={muted ? t.onboardingMusicOn : t.onboardingMusicOff}
-        onClick={() => {
+        onPressedChange={(on) => {
           music.start();
-          setMuted(!muted);
+          setMuted(!on);
         }}
       >
         {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
-      </button>
+      </Toggle>
     </main>
   );
 }
 
-/** A step's heading, with its mark. */
-function StepTitle({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+/** A step's heading, with its mark, and the one line under it that says what the step is for. */
+function StepTitle({ icon: Icon, lead, children }: { icon: LucideIcon; lead?: string; children: ReactNode }) {
   return (
-    <h1 className="step-title">
-      <span className="step-icon" aria-hidden>
-        <Icon size={18} />
-      </span>
-      {children}
-    </h1>
+    <header className="step-head">
+      <h1 className="step-title">
+        <span className="step-icon" aria-hidden>
+          <Icon size={18} />
+        </span>
+        {children}
+      </h1>
+      {lead ? <p className="setup-lead">{lead}</p> : null}
+    </header>
   );
+}
+
+/**
+ * Opens the settings window at a section from a step. The steps cover the screen above other windows, so they
+ * step back first and let the settings window come in front; coming back to the steps covers the screen again.
+ */
+async function openSettingsFromSetup(section: string): Promise<void> {
+  await lowerPanel().catch(() => undefined);
+  await openSettingsAt(section);
 }
 
 /** How each language looks at a glance, on its tile. */
@@ -258,28 +276,29 @@ function LanguageStep({ connection, t }: { connection: Connection; t: Messages }
   const [failed, setFailed] = useState(false);
   return (
     <>
-      <StepTitle icon={Languages}>{t.onboardingLanguageTitle}</StepTitle>
-      <fieldset className="language-tiles">
-        <legend className="visually-hidden">{t.onboardingLanguageList}</legend>
+      <StepTitle icon={Languages} lead={t.onboardingLanguageLead}>
+        {t.onboardingLanguageTitle}
+      </StepTitle>
+      <RadioGroup
+        className="choice-grid"
+        aria-label={t.onboardingLanguageList}
+        value={language}
+        onValueChange={async (code) => {
+          if (code && code !== language) setFailed(!(await pickLanguage(connection, code as Language)));
+        }}
+      >
         {(Object.entries(LANGUAGES) as [Language, string][]).map(([code, name]) => (
-          <label key={code} className="language-tile" lang={code}>
-            <input
-              type="radio"
-              name="language"
-              value={code}
-              checked={language === code}
-              onChange={async () => setFailed(!(await pickLanguage(connection, code)))}
-            />
-            <span className="language-glyph" aria-hidden>
+          <label key={code} className="choice" lang={code}>
+            <span className="choice-mark choice-glyph" aria-hidden>
               {GLYPHS[code]}
             </span>
             <strong>{name}</strong>
-            <span className="language-picked" aria-hidden>
-              <Check size={13} strokeWidth={3} />
-            </span>
+            <Radio value={code}>
+              <RadioIndicator />
+            </Radio>
           </label>
         ))}
-      </fieldset>
+      </RadioGroup>
       {failed ? <p className="error">{t.languageNotKept}</p> : null}
     </>
   );
@@ -310,9 +329,11 @@ function AgentStep({
   if (setup.harness !== 'claude-code') {
     return (
       <>
-        <StepTitle icon={Bot}>{t.onboardingAgentTitle}</StepTitle>
+        <StepTitle icon={Bot} lead={t.onboardingAgentLead}>
+          {t.onboardingAgentTitle}
+        </StepTitle>
         <p>{t.onboardingAgentOther(setup.harness)}</p>
-        <FirstModel connection={connection} t={t} />
+        <ModelField connection={connection} t={t} label={t.onboardingModel} />
       </>
     );
   }
@@ -342,90 +363,53 @@ function AgentStep({
 
   return (
     <>
-      <StepTitle icon={Bot}>{t.onboardingAgentTitle}</StepTitle>
-      <div className="agent-tiles">
-        <div className="agent-tile" data-picked="" data-ready={ready ? '' : undefined}>
-          <span className="agent-mark" aria-hidden>
+      <StepTitle icon={Bot} lead={t.onboardingAgentLead}>
+        {t.onboardingAgentTitle}
+      </StepTitle>
+      <RadioGroup className="choice-grid" aria-label={t.onboardingAgentTitle} value="claude-code">
+        <label className="choice">
+          <span className="choice-mark choice-claude" aria-hidden>
             <SquareTerminal size={22} />
           </span>
           <strong>Claude Code</strong>
-          <span className="agent-state" role="img" aria-label={state} title={state}>
-            {ready === null ? (
-              <Loader size={14} className="spin" aria-hidden />
-            ) : ready ? (
-              <Check size={14} strokeWidth={3} aria-hidden />
-            ) : (
-              <Unplug size={14} aria-hidden />
-            )}
-          </span>
-          <Button
-            type="button"
-            className="with-icon"
-            data-variant={ready ? 'secondary' : undefined}
-            onClick={() => setDetail(true)}
-          >
-            <Plug size={15} aria-hidden />
-            {t.agentConnectTitle}
-          </Button>
-        </div>
-        <div className="agent-tile" aria-disabled="true">
-          <span className="agent-mark" aria-hidden>
+          <Radio value="claude-code">
+            <RadioIndicator />
+          </Radio>
+        </label>
+        <label className="choice">
+          <span className="choice-mark" aria-hidden>
             <Cpu size={22} />
           </span>
           <strong>Pi</strong>
-          <span className="pill">{t.comingSoon}</span>
-        </div>
+          <small>{t.comingSoon}</small>
+          <Radio value="pi" disabled>
+            <RadioIndicator />
+          </Radio>
+        </label>
+      </RadioGroup>
+      <div className="agent-connect">
+        <span className="agent-state" data-ready={ready ? '' : undefined}>
+          {ready === null ? (
+            <Loader size={14} className="spin" aria-hidden />
+          ) : ready ? (
+            <Check size={14} strokeWidth={3} aria-hidden />
+          ) : (
+            <Unplug size={14} aria-hidden />
+          )}
+          {state}
+        </span>
+        <Button
+          type="button"
+          data-variant={ready ? undefined : 'solid'}
+          className="with-icon"
+          onClick={() => setDetail(true)}
+        >
+          <Plug size={14} aria-hidden />
+          {t.agentConnectTitle}
+        </Button>
       </div>
-      <FirstModel connection={connection} t={t} />
+      <ModelField connection={connection} t={t} label={t.onboardingModel} />
     </>
-  );
-}
-
-const DEFAULT_MODEL = '';
-
-/** The model Jarvis starts with: the same pick as the menu at the panel's foot, for the panel's conversation. */
-function FirstModel({ connection, t }: { connection: Connection; t: Messages }) {
-  const client = useMemo(() => new WrapperClient(connection, CONVERSATION), [connection]);
-  const [models, setModels] = useState<Models | 'failed' | null>(null);
-  const [notKept, setNotKept] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const id = useId();
-
-  useEffect(() => {
-    client.models().then(setModels, () => setModels('failed'));
-  }, [client]);
-
-  if (models === null) return null;
-  if (models === 'failed' || models.choices.length === 0) return null;
-  return (
-    <div className="settings-field first-model">
-      <label htmlFor={id} className="with-icon">
-        <Cpu size={14} aria-hidden />
-        {t.onboardingModel}
-      </label>
-      <select
-        id={id}
-        value={models.selected ?? DEFAULT_MODEL}
-        disabled={saving}
-        onChange={async (event) => {
-          const picked = event.currentTarget.value === DEFAULT_MODEL ? null : event.currentTarget.value;
-          // One pick at a time, so an earlier answer never shows over a later pick.
-          setSaving(true);
-          const kept = await client.setModel(picked).catch(() => false);
-          setNotKept(!kept);
-          if (kept) setModels(await client.models().catch(() => models));
-          setSaving(false);
-        }}
-      >
-        <option value={DEFAULT_MODEL}>{models.defaultLabel}</option>
-        {models.choices.map((choice) => (
-          <option key={choice.id} value={choice.id}>
-            {choice.label}
-          </option>
-        ))}
-      </select>
-      {notKept ? <span className="error">{t.setupNotKept}</span> : null}
-    </div>
   );
 }
 
@@ -481,12 +465,9 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
     void micState().then(setMic);
     void lookMac();
     startAtLogin().then(setLogin, () => setLogin(false));
-    // Coming back from System Settings covers the screen again and looks again, so a switch turned on there
-    // shows here.
-    const back = () => {
-      void placePanel('screen', 0, 0).catch(() => undefined);
-      void lookMac();
-    };
+    // Coming back from System Settings looks again, so a switch turned on there shows here (the steps cover the
+    // screen again on their own, in Onboarding).
+    const back = () => void lookMac();
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, [lookMac]);
@@ -578,54 +559,65 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
   return (
     <div className="access-step">
       <div className="access-side">
-        <StepTitle icon={ShieldCheck}>{t.onboardingAccessTitle}</StepTitle>
-        <ul className="access-cards">
+        <StepTitle icon={ShieldCheck} lead={t.onboardingAccessLead}>
+          {t.onboardingAccessTitle}
+        </StepTitle>
+        <Accordion
+          className="access-cards"
+          value={current ? [current] : []}
+          onValueChange={(open) => {
+            const next = open[0];
+            if (next) setPicked(next);
+          }}
+        >
           {ACCESS_ORDER.map((kind) => {
             const card = cards[kind];
             const open = kind === current;
-            const state = done[kind] ? 'done' : open ? 'open' : 'later';
             return (
-              <li key={kind} className="access-card" data-state={state}>
-                <button type="button" className="access-card-head" aria-expanded={open} onClick={() => setPicked(kind)}>
-                  <span className="access-mark" aria-hidden>
-                    <card.icon size={16} />
-                  </span>
-                  <span className="access-label">{card.label}</span>
-                  <span className="access-done" role="img" aria-label={done[kind] ? t.accessDone : t.accessNotYet}>
-                    {done[kind] ? <Check size={14} strokeWidth={3} aria-hidden /> : null}
-                  </span>
-                </button>
-                {card.problem ? <p className="access-about error">{card.problem}</p> : null}
-                {/* The guide on the right is hidden from screen readers; its instruction is read here. */}
-                {open && kind === 'mac' && !done.mac ? <p className="visually-hidden">{t.guideMacHint}</p> : null}
-                {open && (!done[kind] || kind === 'login') ? (
-                  <div className="settings-inline">
-                    <Button
-                      type="button"
-                      className="access-allow"
-                      data-variant={done[kind] ? 'secondary' : undefined}
-                      onClick={() => void act(kind)}
-                    >
-                      {card.button}
-                    </Button>
-                    {kind === 'mac' ? (
+              <AccordionItem key={kind} value={kind} className="access-card" data-done={done[kind] ? '' : undefined}>
+                <AccordionHeader>
+                  <AccordionTrigger>
+                    <span className="access-mark" aria-hidden>
+                      <card.icon size={16} />
+                    </span>
+                    <span className="access-label">{card.label}</span>
+                    <span className="access-done" role="img" aria-label={done[kind] ? t.accessDone : t.accessNotYet}>
+                      {done[kind] ? <Check size={12} strokeWidth={3} aria-hidden /> : null}
+                    </span>
+                  </AccordionTrigger>
+                </AccordionHeader>
+                <AccordionPanel>
+                  {card.problem ? <p className="error">{card.problem}</p> : null}
+                  {/* The guide on the right is hidden from screen readers; its instruction is read here. */}
+                  {open && kind === 'mac' && !done.mac ? <p className="visually-hidden">{t.guideMacHint}</p> : null}
+                  {!done[kind] || kind === 'login' ? (
+                    <div className="settings-inline">
                       <Button
                         type="button"
-                        data-variant="secondary"
-                        className="icon-button"
-                        aria-label={t.agentRecheck}
-                        title={t.agentRecheck}
-                        onClick={() => void lookMac()}
+                        data-variant={done[kind] ? undefined : 'solid'}
+                        onClick={() => void act(kind)}
                       >
-                        <RefreshCw size={14} aria-hidden />
+                        {card.button}
                       </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </li>
+                      {kind === 'mac' ? (
+                        <Button
+                          type="button"
+                          aria-label={t.agentRecheck}
+                          title={t.agentRecheck}
+                          onClick={() => void lookMac()}
+                        >
+                          <RefreshCw size={14} aria-hidden />
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="settings-sub">{t.accessDone}</p>
+                  )}
+                </AccordionPanel>
+              </AccordionItem>
             );
           })}
-        </ul>
+        </Accordion>
       </div>
       <div className="access-guide" aria-hidden>
         {current ? <AccessGuide kind={current} t={t} /> : <AccessGuide kind="login" t={t} />}
@@ -732,10 +724,15 @@ function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
 function VoiceStep({ t }: { t: Messages }) {
   return (
     <>
-      <StepTitle icon={AudioLines}>{t.onboardingVoiceTitle}</StepTitle>
+      <StepTitle icon={AudioLines} lead={t.onboardingVoiceLead}>
+        {t.onboardingVoiceTitle}
+      </StepTitle>
       <div className="voice-duet" role="img" aria-label={t.onboardingVoiceBody}>
-        <span className="duet-end">
-          <User size={26} aria-hidden />
+        <span className="duet-side">
+          <span className="duet-end">
+            <User size={26} aria-hidden />
+          </span>
+          <small aria-hidden>{t.onboardingVoiceYou}</small>
         </span>
         <span className="duet-waves" aria-hidden>
           <span className="duet-wave" data-way="in">
@@ -751,15 +748,18 @@ function VoiceStep({ t }: { t: Messages }) {
             ))}
           </span>
         </span>
-        <span className="duet-end duet-jarvis">
-          <Sparkles size={26} aria-hidden />
+        <span className="duet-side">
+          <span className="duet-end duet-jarvis">
+            <Sparkles size={26} aria-hidden />
+          </span>
+          <small aria-hidden>Jarvis</small>
         </span>
       </div>
       <Button
         type="button"
         data-variant="secondary"
         className="with-icon step-action"
-        onClick={() => void openSettingsAt('voice')}
+        onClick={() => void openSettingsFromSetup('hearing')}
       >
         <SettingsIcon size={15} aria-hidden />
         {t.onboardingVoiceOpen}
@@ -781,7 +781,9 @@ function McpStep({ t }: { t: Messages }) {
   ];
   return (
     <>
-      <StepTitle icon={Plug}>{t.onboardingMcpTitle}</StepTitle>
+      <StepTitle icon={Plug} lead={t.onboardingMcpLead}>
+        {t.onboardingMcpTitle}
+      </StepTitle>
       <div className="mcp-hub" role="img" aria-label={t.onboardingMcpBody}>
         <svg className="mcp-lines" viewBox="0 0 320 180" aria-hidden>
           {HUB.map(([x, y], index) => (
@@ -818,7 +820,7 @@ function McpStep({ t }: { t: Messages }) {
         type="button"
         data-variant="secondary"
         className="with-icon step-action"
-        onClick={() => void openSettingsAt('extensions')}
+        onClick={() => void openSettingsFromSetup('extensions')}
       >
         <Plus size={15} aria-hidden />
         {t.onboardingMcpOpen}
@@ -843,7 +845,9 @@ function TourStep({ t, onTry }: { t: Messages; onTry: (text: string) => void }) 
   ];
   return (
     <>
-      <StepTitle icon={Sparkles}>{t.onboardingTourTitle}</StepTitle>
+      <StepTitle icon={Sparkles} lead={t.onboardingTourLead}>
+        {t.onboardingTourTitle}
+      </StepTitle>
       <ul className="tour-tiles">
         {cards.map(({ icon: Icon, ...card }) => (
           <li key={card.title} className="tour-tile" title={card.body}>
@@ -860,7 +864,8 @@ function TourStep({ t, onTry }: { t: Messages; onTry: (text: string) => void }) 
               onClick={() => onTry(card.example)}
             >
               <Play size={13} aria-hidden />
-              {t.tourTry}
+              {/* In its own element, so UI SDK does not take the icon for the button's only content. */}
+              <span>{t.tourTry}</span>
             </Button>
           </li>
         ))}

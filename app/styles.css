@@ -25,10 +25,13 @@
   /* Corners nest: a piece inside glass is as round as the glass less the gap between them. */
   --round-glass: 28px;
   --round-inner: 16px;
+  /* What is picked: a green round mark with a white tick, and a green edge on the picked tile, everywhere. */
+  --picked: #34c759;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --picked: #30d158;
     --accent: #818cf8;
     --glass-fill: rgb(30 30 34 / 0.5);
     --glass-rim: rgb(255 255 255 / 0.32);
@@ -71,9 +74,10 @@
   backdrop-filter: var(--glass-blur);
 }
 
-/* Buttons: quiet by default (data-variant="secondary"), the accent for the one to press next. */
-/* :where keeps these at no weight, so any class below wins over them. */
-:where(button:not(.link)) {
+/* Buttons in the panel: quiet by default (data-variant="secondary"), the accent for the one to press next. UI SDK's
+   other parts keep web.css's look, and so do its buttons in the first-run steps and the settings window.
+   :where keeps these at no weight, so any class below wins over them. */
+:where(button:not(.link, [data-slot]), [data-slot="button"]:not(.setup-screen *, html[data-window="settings"] *)) {
   padding: 5px 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -85,13 +89,19 @@
   cursor: pointer;
 }
 
-:where(button:not(.link):not([data-variant])) {
+:where(
+  button:not(.link, [data-slot]):not([data-variant]),
+  [data-slot="button"]:not([data-variant]):not(.setup-screen *, html[data-window="settings"] *)
+) {
   border-color: transparent;
   background: var(--accent);
   color: #fff;
 }
 
-:where(button:not(.link):hover:not(:disabled)) {
+:where(
+  button:not(.link, [data-slot]):hover:not(:disabled),
+  [data-slot="button"]:hover:not(:disabled):not(.setup-screen *, html[data-window="settings"] *)
+) {
   filter: brightness(1.05);
   border-color: color-mix(in srgb, currentColor 30%, transparent);
 }
@@ -252,50 +262,6 @@ html[data-window="panel"] body {
   gap: 4px 12px;
   min-width: 0;
   opacity: 0.75;
-}
-
-.model {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-/* Only the name, faint and small, so it never competes with the answer. A long name is cut short, so the foot
-   never grows past the panel. The real select lies over it, invisible, and opens the list. */
-.model-pick {
-  position: relative;
-  font-size: 11px;
-  opacity: 0.55;
-  transition: opacity 150ms ease;
-}
-
-.model-pick:hover,
-.model-pick:focus-within {
-  opacity: 1;
-}
-
-.model-shown {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  max-width: 140px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.model-pick select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
-  font: inherit;
-}
-
-.model-pending {
-  display: inline-flex;
 }
 
 .context {
@@ -637,50 +603,10 @@ html[data-window="panel"] body {
   font-size: 14px;
 }
 
-.settings-section,
 .settings-group {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-/* The sections: a row of plain buttons (the settings window's own look is below). */
-.settings-nav {
-  position: sticky;
-  top: 10px;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-self: flex-start;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 22px;
-}
-
-.settings-nav button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.settings-nav button[aria-current="page"] {
-  border-color: transparent;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.settings-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
 }
 
 .settings-card {
@@ -728,14 +654,6 @@ html[data-window="panel"] body {
   flex: 1;
 }
 
-.settings-inline input[type="checkbox"] {
-  flex: none;
-}
-
-.settings-add summary {
-  cursor: pointer;
-}
-
 .settings-form {
   display: flex;
   flex-direction: column;
@@ -780,7 +698,18 @@ html[data-window="panel"] body {
   opacity: 0.7;
 }
 
-/* A step's heading, with its mark in a tinted square. */
+/* A step's heading, with its mark in a tinted square, and the line under it that says what the step is for. */
+.step-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.step-head .setup-lead {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .step-title {
   display: flex;
   align-items: center;
@@ -795,24 +724,6 @@ html[data-window="panel"] body {
   height: 30px;
   border-radius: 8px;
   background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.mcp-points {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mcp-points li svg {
-  flex: none;
-  color: var(--accent);
-}
-
-.tour-card strong svg {
   color: var(--accent);
 }
 
@@ -852,59 +763,31 @@ html[data-window="panel"] body {
 }
 
 .agent-methods {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
 }
 
-.agent-methods legend {
-  padding: 0 4px;
-  font-size: 12px;
-}
-
-.agent-method,
-.switch {
+.agent-method {
   display: flex;
   gap: 8px;
   align-items: flex-start;
   cursor: pointer;
 }
 
-.agent-method > span,
-.switch > span {
+.agent-method > span {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.agent-method[aria-disabled],
-.agent-card[aria-disabled] {
+.agent-method[aria-disabled] {
   opacity: 0.55;
   cursor: default;
 }
 
-.agent-key {
-  padding: 0 0 0 24px;
-}
-
-.tour-example {
-  font-size: 12px;
-  opacity: 0.8;
-}
-
 .settings h2 svg,
-.settings h3 svg,
-.settings-nav button svg {
+.settings h3 svg {
   flex: none;
   color: var(--accent);
-}
-
-.settings-nav button[aria-current="page"] svg {
-  color: inherit;
 }
 
 /* The notch (App.tsx): black, hanging from the top of the screen over the menu bar, so it reads as part of the
@@ -1267,7 +1150,7 @@ html[data-window="panel"] body {
   opacity: 1;
 }
 
-/* The model and the context, small under the box. Closer to the box than the card's gap, and gone while there is
+/* How full the context is, small under the box. Closer to the box than the card's gap, and gone while there is
    nothing to show, so the box sits as near the card's bottom edge as its sides. */
 .notch-foot {
   display: flex;
@@ -1288,10 +1171,17 @@ html[data-window="panel"] body {
 /* The first-run steps and the sign-in (Onboarding.tsx, SignIn.tsx): over the whole screen, the desktop blurred
    by macOS behind the window and dimmed here, with a slow glow moving under a card in the middle. */
 .setup-screen {
-  --setup-text: #1d1d1f;
-  --setup-quiet: rgb(29 29 31 / 0.6);
-  --setup-line: rgb(0 0 0 / 0.08);
-  --setup-field: rgb(0 0 0 / 0.045);
+  --setup-text: #f5f5f7;
+  --setup-quiet: rgb(245 245 247 / 0.6);
+  --setup-line: rgb(255 255 255 / 0.1);
+  --setup-field: rgb(255 255 255 / 0.07);
+  --setup-field-hover: rgb(255 255 255 / 0.1);
+  --glass-fill: rgb(30 30 34 / 0.5);
+  --glass-rim: rgb(255 255 255 / 0.32);
+  --glass-rim-low: rgb(255 255 255 / 0.06);
+  --glass-shine: inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 -1px 1px rgb(255 255 255 / 0.05);
+  --on-glass: rgb(255 255 255 / 0.06);
+  --picked: #30d158;
   --accent: #2f7cf6;
   --accent-soft: rgb(47 124 246 / 0.14);
   --line: var(--setup-line);
@@ -1303,13 +1193,25 @@ html[data-window="panel"] body {
   color: var(--setup-text);
 }
 
-@media (prefers-color-scheme: dark) {
-  .setup-screen {
-    --setup-text: #f5f5f7;
-    --setup-quiet: rgb(245 245 247 / 0.6);
-    --setup-line: rgb(255 255 255 / 0.1);
-    --setup-field: rgb(255 255 255 / 0.07);
-  }
+/* The setup is dark whatever the Mac's appearance, so UI SDK's parts (and their menus, drawn outside the screen)
+   take its dark tokens. */
+html:has(.setup-screen) {
+  --ui-background: rgb(255 255 255 / 0.07);
+  --ui-foreground: #f5f5f7;
+  --ui-muted: rgb(255 255 255 / 0.12);
+  --ui-muted-foreground: rgb(245 245 247 / 0.6);
+  --ui-border: rgb(255 255 255 / 0.1);
+  --ui-input: rgb(255 255 255 / 0.16);
+  --ui-primary: #2f7cf6;
+  --ui-primary-foreground: #fff;
+  --ui-ring: rgb(47 124 246 / 0.35);
+  --ui-ring-border: rgb(124 196 255 / 0.6);
+  --ui-popup: #2a2a2d;
+  --ui-radius: 8px;
+  --ui-font-size: 13px;
+  --ui-font-sans: system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --picked: #30d158;
+  color-scheme: dark;
 }
 
 .setup-world {
@@ -1318,7 +1220,7 @@ html[data-window="panel"] body {
   background:
     radial-gradient(ellipse 70% 45% at 50% 115%, rgb(47 124 246 / 0.38), transparent 70%),
     radial-gradient(ellipse 40% 35% at 18% 20%, rgb(124 92 255 / 0.22), transparent 70%),
-    radial-gradient(ellipse 45% 40% at 85% 30%, rgb(34 211 238 / 0.16), transparent 70%), rgb(6 8 16 / 0.58);
+    radial-gradient(ellipse 45% 40% at 85% 30%, rgb(34 211 238 / 0.16), transparent 70%), rgb(6 8 16 / 0.5);
   background-size:
     100% 100%,
     140% 140%,
@@ -1337,23 +1239,42 @@ html[data-window="panel"] body {
   }
 }
 
+/* A piece per step, with a gap between them: the done ones and this one lit, this one brightest; the count after. */
 .setup-progress {
   position: absolute;
   top: 14px;
-  left: 24px;
-  right: 24px;
-  height: 4px;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 0.18);
-  overflow: hidden;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(460px, calc(100vw - 48px));
+  transform: translateX(-50%);
 }
 
 .setup-progress span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #2f7cf6, #7cc4ff);
-  transition: width 400ms ease;
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.18);
+  transition: background-color 300ms ease;
+}
+
+.setup-progress span[data-state="done"] {
+  background: rgb(124 196 255 / 0.55);
+}
+
+.setup-progress span[data-state="now"] {
+  background: #7cc4ff;
+}
+
+.setup-progress small {
+  flex: none;
+  min-width: 34px;
+  margin-left: 4px;
+  color: rgb(255 255 255 / 0.7);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .setup-card {
@@ -1416,131 +1337,171 @@ html[data-window="panel"] body {
   opacity: 1;
 }
 
-.setup-card :is(select, input:not([type="radio"])) {
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: var(--setup-field);
-}
-
 .setup-card .settings-card {
   border-color: transparent;
   border-radius: var(--round-inner);
   background: var(--on-glass);
 }
 
-/* The language: a list to tick, like macOS's own. */
-.setup-choices {
+/* A card to pick from (language, agent, plugin): a label around a UI SDK radio or check box, which sits in the
+   card's corner; the card's edge turns green with it. */
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.choice {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.setup-choice {
-  display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 10px;
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-.setup-choice:hover {
+  gap: 8px;
+  padding: 20px 12px 16px;
+  border: 1.5px solid transparent;
+  border-radius: var(--round-inner);
   background: var(--setup-field);
+  font-size: 14px;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
 }
 
-.setup-choices .setup-choice input {
+.choice:hover {
+  background: var(--setup-field-hover);
+}
+
+.choice:has([data-checked]) {
+  border-color: var(--picked);
+}
+
+.choice:has([data-disabled]) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.choice:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.choice > :is([data-slot="radio"], [data-slot="checkbox"]) {
   position: absolute;
-  opacity: 0;
-  pointer-events: none;
+  top: 10px;
+  right: 10px;
+  margin: 0;
 }
 
-.setup-check {
+.choice small {
+  color: var(--setup-quiet);
+  font-size: 11px;
+}
+
+.choice-mark {
   display: grid;
   place-items: center;
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border: 1.5px solid rgb(128 128 128 / 0.5);
-  border-radius: 6px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #5e5ce6, #3634a3);
   color: #fff;
 }
 
-.setup-choice:has(input:checked) .setup-check {
-  border-color: var(--accent);
-  background: var(--accent);
+.choice-claude {
+  background: linear-gradient(135deg, #d97757, #b4532f);
 }
 
-.setup-choice:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+.choice:has([data-disabled]) .choice-mark {
+  background: linear-gradient(135deg, #8e8e93, #636366);
 }
 
-.setup-foot {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* The language's own letters in place of a mark. */
+.choice-glyph {
+  width: auto;
+  background: none;
+  color: inherit;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
 }
 
-.setup-foot-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  font-size: 13px;
+.choice-busy {
+  position: absolute;
+  top: 12px;
+  left: 12px;
   color: var(--setup-quiet);
 }
 
-.setup-foot-row:empty {
-  display: none;
-}
-
-.setup-foot-row .link {
-  text-decoration: none;
-}
-
-.setup-continue {
-  width: 100%;
-  height: 44px;
-  border-radius: 999px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.setup-card[data-step="access"] .setup-foot {
-  flex-direction: row-reverse;
+/* The agent's connection: its state in a few words, and the button that opens the sign-in. */
+.agent-connect {
+  display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--round-inner);
+  background: var(--setup-field);
 }
 
-.setup-card[data-step="access"] .setup-continue {
-  width: 240px;
+.agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--setup-quiet);
+  font-size: 13px;
 }
 
-.setup-card[data-step="access"] .setup-foot-row {
-  justify-content: flex-end;
+.agent-state[data-ready] {
+  color: var(--setup-text);
+}
+
+.agent-state[data-ready] svg {
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--picked);
+  color: #fff;
+}
+
+/* The foot: back on the left; "later" and the next step on the right. */
+.setup-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 8px;
+}
+
+.setup-foot-gap {
+  flex: 1;
+}
+
+.setup-foot [data-slot="button"] {
+  height: 36px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  font-size: 13px;
 }
 
 .setup-later {
-  position: absolute;
-  right: 76px;
-  bottom: 27px;
-  color: rgb(255 255 255 / 0.7);
-  font-size: 12px;
-  text-decoration: none;
+  border-color: transparent;
+  background: none;
+  color: var(--setup-quiet);
+}
+
+.setup-foot .setup-continue {
+  min-width: 140px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .setup-sound {
   position: absolute;
   right: 24px;
   bottom: 16px;
-  display: grid;
-  place-items: center;
   width: 38px;
   height: 38px;
-  padding: 0;
-  border: 1px solid rgb(255 255 255 / 0.28);
+  border-color: rgb(255 255 255 / 0.28);
   border-radius: 50%;
   background: rgb(255 255 255 / 0.1);
   box-shadow:
@@ -1551,7 +1512,8 @@ html[data-window="panel"] body {
   color: rgb(255 255 255 / 0.9);
 }
 
-/* The basics: cards on the left, one open at a time; what the open one takes, moving, on the right. */
+/* The basics: cards on the left, one open at a time (a UI SDK accordion); what the open one takes, moving, on the
+   right. */
 .access-step {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
@@ -1565,76 +1527,47 @@ html[data-window="panel"] body {
   gap: 18px;
 }
 
-.access-step .setup-title {
+.access-step .step-title {
   font-size: 28px;
 }
 
 .access-cards {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 10px;
+  max-width: none;
+  border: 0;
 }
 
 .access-card {
+  padding: 4px 16px;
+  border: 0;
+  border-radius: var(--round-inner);
+  background: var(--setup-field);
+  transition: background-color 200ms ease;
+}
+
+.access-card[data-open] {
+  background: var(--setup-field-hover);
+}
+
+.access-card [data-slot="accordion-trigger"] {
+  min-height: 52px;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* The ring on the right says whether it is done, so the trigger draws no arrow. */
+.access-card [data-slot="accordion-trigger"]::after {
+  display: none;
+}
+
+.access-card [data-slot="accordion-panel"] {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 18px;
-  border: 1px solid transparent;
-  border-radius: var(--round-inner);
-  background: var(--on-glass);
-  transition: background 200ms ease;
-}
-
-.access-card[data-state="open"] {
-  background: color-mix(in srgb, var(--on-glass), var(--accent) 8%);
-}
-
-.access-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  text-align: start;
-  cursor: pointer;
-}
-
-.access-card[data-state="later"] .access-card-head {
-  color: var(--setup-quiet);
-  font-weight: 500;
-}
-
-.access-done {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-}
-
-.access-about {
-  margin: 0;
-  color: var(--setup-quiet);
-  font-size: 13px;
-}
-
-.access-allow {
-  min-width: 120px;
-  height: 36px;
-  border-radius: 10px;
+  padding-bottom: 14px;
 }
 
 /* The moving pictures: drawn, never pressed. */
@@ -2131,159 +2064,7 @@ html[data-window="panel"] body {
   }
 }
 
-/* The language: one big tile each, the language's own letters on it. */
-.language-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin: 4px 0 0;
-  padding: 0;
-  border: 0;
-}
-
-.language-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 22px 12px 16px;
-  border: 2px solid transparent;
-  border-radius: 18px;
-  background: var(--setup-field);
-  cursor: pointer;
-  transition:
-    border-color 160ms ease,
-    transform 160ms ease;
-}
-
-.language-tile:hover {
-  transform: translateY(-2px);
-}
-
-.language-tile:has(input:checked) {
-  border-color: var(--accent);
-}
-
-.language-tile:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* Only ever inside its own component, no rule above reaches it. */
-.language-tile input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.language-glyph {
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.language-picked {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  color: #fff;
-  background: var(--accent);
-  opacity: 0;
-  transform: scale(0.6);
-  transition:
-    opacity 160ms ease,
-    transform 160ms ease;
-}
-
-.language-tile:has(input:checked) .language-picked {
-  opacity: 1;
-  transform: none;
-}
-
-/* The agent: a tile per agent, its state as a mark. */
-.agent-tiles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.agent-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 18px 12px 14px;
-  border: 2px solid transparent;
-  border-radius: 18px;
-  background: var(--setup-field);
-}
-
-.agent-tile[data-picked] {
-  border-color: var(--accent);
-}
-
-.agent-tile[aria-disabled="true"] {
-  opacity: 0.5;
-}
-
-.agent-mark {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  color: #fff;
-  background: linear-gradient(135deg, #d97757, #b4532f);
-}
-
-.agent-tile[aria-disabled="true"] .agent-mark {
-  background: linear-gradient(135deg, #8e8e93, #636366);
-}
-
-.agent-state {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  color: var(--setup-quiet);
-  background: rgb(127 127 127 / 0.15);
-}
-
-.agent-tile[data-ready] .agent-state {
-  color: #fff;
-  background: #34c759;
-}
-
-.agent-tile .pill {
-  font-size: 11px;
-}
-
-.first-model {
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-}
-
-.first-model label {
-  flex: none;
-}
-
-.first-model select {
-  flex: 1;
-}
-
-/* Permissions: a mark, a word, and a ring that fills with a check once done. */
+/* Permissions: a mark, a word, and a ring that fills green with a check once done. */
 .access-mark {
   display: grid;
   place-items: center;
@@ -2291,30 +2072,34 @@ html[data-window="panel"] body {
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
 }
 
-.access-card[data-state="done"] .access-mark {
-  color: #34c759;
-  background: color-mix(in srgb, #34c759 14%, transparent);
+.access-card[data-done] .access-mark {
+  background: color-mix(in srgb, var(--picked) 14%, transparent);
+  color: var(--picked);
 }
 
 .access-label {
   flex: 1;
 }
 
-.access-card .access-done {
+.access-done {
+  display: grid;
+  place-items: center;
+  flex: none;
   width: 22px;
   height: 22px;
   box-sizing: border-box;
   border: 2px solid var(--setup-line);
-  background: transparent;
+  border-radius: 50%;
+  color: #fff;
 }
 
-.access-card[data-state="done"] .access-done {
-  border-color: #34c759;
-  background: #34c759;
+.access-card[data-done] .access-done {
+  border-color: var(--picked);
+  background: var(--picked);
   animation: access-tick 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -2331,6 +2116,18 @@ html[data-window="panel"] body {
   justify-content: center;
   gap: 14px;
   padding: 20px 0 8px;
+}
+
+.duet-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.duet-side small {
+  color: var(--setup-quiet);
+  font-size: 12px;
 }
 
 .duet-end {
@@ -2455,56 +2252,58 @@ html[data-window="panel"] body {
   color: var(--setup-quiet);
 }
 
-/* What Jarvis can do: three tiles, a mark, a word and what to say, as a speech bubble. */
+/* What Jarvis can do: a row each, a mark, a word, what to say as a speech bubble, and the button that says it. */
 .tour-tiles {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .tour-tile {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 16px 10px 12px;
-  border-radius: 18px;
+  gap: 4px 12px;
+  padding: 12px 14px;
+  border-radius: var(--round-inner);
   background: var(--setup-field);
-  text-align: center;
 }
 
 .tour-mark {
   display: grid;
+  grid-row: 1 / span 2;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-.tour-bubble {
-  position: relative;
-  flex: 1;
-  padding: 8px 10px;
-  border-radius: 12px;
-  font-size: 12px;
-  line-height: 1.4;
-  background: rgb(255 255 255 / 0.7);
+.tour-tile > strong {
+  grid-column: 2;
+  font-size: 14px;
 }
 
-.tour-bubble::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  background: inherit;
-  transform: translateX(-50%) rotate(45deg);
+/* What to say, as the owner's own bubble: rounded but for the corner it comes from. */
+.tour-bubble {
+  grid-column: 2;
+  justify-self: start;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 12px 12px 12px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: rgb(0 0 0 / 0.06);
+}
+
+.tour-tile > button {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  white-space: nowrap;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -2544,17 +2343,9 @@ html[data-window="panel"] body {
 }
 
 .model-download {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   flex: 1;
-  font-size: 12px;
+  min-width: 0;
   font-variant-numeric: tabular-nums;
-}
-
-.model-download progress {
-  flex: 1;
-  height: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2562,77 +2353,17 @@ html[data-window="panel"] body {
   .duet-jarvis,
   .duet-wave i,
   .mcp-lines line,
-  .access-card[data-state="done"] .access-done {
+  .access-card[data-done] .access-done {
     animation: none;
   }
 }
 
-/* The plugins: a tile for each one Jarvis offers, like the language's, and a quiet list of the owner's own
+/* The plugins: a card for each one Jarvis offers, like the language's, and a quiet list of the owner's own
    Claude Code's to carry over. */
 .plugin-picker {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.plugin-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.plugin-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 18px 12px 14px;
-  border: 2px solid transparent;
-  border-radius: 18px;
-  background: var(--setup-field, color-mix(in srgb, currentColor 4%, transparent));
-  cursor: pointer;
-  transition:
-    border-color 160ms ease,
-    transform 160ms ease;
-}
-
-.plugin-tile:hover {
-  transform: translateY(-2px);
-}
-
-.plugin-tile:has(input:checked) {
-  border-color: var(--accent);
-}
-
-.plugin-tile:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* Only ever inside its own component, no rule above reaches it. */
-.plugin-tile input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.plugin-mark {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  color: #fff;
-  background: linear-gradient(135deg, #5e5ce6, #3634a3);
-}
-
-.plugin-tile:has(input:checked) .plugin-picked {
-  opacity: 1;
-  transform: none;
 }
 
 .plugin-carry {
@@ -2653,25 +2384,94 @@ html[data-window="panel"] body {
   overflow-y: auto;
 }
 
-.plugin-row small {
-  font-size: 11px;
-  opacity: 0.6;
+/* UI SDK's parts in the first-run steps and the settings window: its own look (web.css), with a few tokens set here
+   and in each window's block. What is picked is green with a white tick, everywhere. */
+:is(.setup-screen, html[data-window="settings"])
+  :is([data-slot="checkbox"], [data-slot="radio"], [data-slot="switch"]) {
+  --ui-primary: var(--picked);
+  --ui-primary-foreground: #fff;
+}
+
+:is(.setup-screen, html[data-window="settings"]) :is([data-slot="checkbox"], [data-slot="radio"]) {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+:is(.setup-screen, html[data-window="settings"]) [data-slot="radio"][data-checked] {
+  background: var(--picked);
+}
+
+/* The radio's dot drawn as a tick, so a picked radio and a picked check box look the same. */
+:is(.setup-screen, html[data-window="settings"]) [data-slot="radio-indicator"] {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+  background: #fff;
+  mask: var(--ui-icon-check) center / contain no-repeat;
+}
+
+.setup-screen .choice > :is([data-slot="radio"], [data-slot="checkbox"]),
+html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="checkbox"]) {
+  width: 22px;
+  height: 22px;
+}
+
+/* A label with its icon in front. */
+:is(.setup-screen, html[data-window="settings"]) [data-slot="field-label"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A field that is a switch: the words on the left, the switch on the right. */
+.form-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.form-toggle > [data-slot="switch"] {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.form-toggle > :is([data-slot="field-label"], [data-slot="field-description"]) {
+  grid-column: 1;
+}
+
+/* Menus open over the page, so they are solid, not see-through like the fields. */
+:is([data-slot="select-content"], [data-slot="menu-content"]) {
+  background: var(--ui-popup, var(--ui-background));
+}
+
+.add-section [data-slot="collapsible-panel"] {
+  padding-top: 8px;
+}
+
+.voice-pick {
+  align-items: flex-end;
+}
+
+.voice-pick > [data-slot="field"] {
+  flex: 1;
 }
 
 /* The settings window on glass, in the notch's world: the window is see-through and macOS draws the desktop
    behind it as glass (tauri.conf.json, windowEffects), dimmed so light words stay readable. Graphite and white
-   only, one quiet fill for what sits on the glass, hairlines, no colour but for a failure; the sections stay at
-   the top and only the chosen one scrolls. Last in the file, so it wins over the shared rules above. */
+   only, one quiet fill for what sits on the glass, hairlines, green for what is picked, red for a failure. Its
+   controls are UI SDK's: the tokens below give them this look, and the rules after lay out the window. */
 html[data-window="settings"] {
   --settings-text: #ededed;
   --settings-quiet: rgb(237 237 237 / 0.62);
   --settings-fill: rgb(255 255 255 / 0.06);
   --settings-fill-strong: rgb(255 255 255 / 0.12);
   --settings-hairline: rgb(255 255 255 / 0.09);
-  --settings-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --accent: #ededed;
   --accent-soft: var(--settings-fill-strong);
   --line: var(--settings-hairline);
+  --picked: #30d158;
   --ui-background: var(--settings-fill);
   --ui-foreground: var(--settings-text);
   --ui-muted: var(--settings-fill-strong);
@@ -2682,17 +2482,20 @@ html[data-window="settings"] {
   --ui-primary-foreground: #141415;
   --ui-ring: rgb(255 255 255 / 0.22);
   --ui-ring-border: rgb(255 255 255 / 0.4);
+  --ui-popup: #2a2a2d;
   --ui-radius: 8px;
+  --ui-font-size: 13px;
+  --ui-font-sans: system-ui, -apple-system, "Hiragino Sans", sans-serif;
   color-scheme: dark;
   background: transparent;
   color: var(--settings-text);
-  accent-color: var(--settings-text);
 }
 
 html[data-window="settings"] body {
   margin: 0;
   overflow: hidden;
-  background: rgb(0 0 0 / 0.34);
+  /* Dark enough that what is behind the window stays a blur and never reads as words. */
+  background: rgb(20 20 22 / 0.72);
 }
 
 /* Reduce Transparency: no glass behind, so the page is solid graphite. */
@@ -2704,15 +2507,19 @@ html[data-window="settings"] body {
 
 html[data-window="settings"] .settings {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 12px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
   height: 100dvh;
   min-height: 0;
-  padding: 4px 0 0;
+  padding: 0;
 }
 
+/* The window's own title bar is see-through over the page (Overlay): the heading sits under the window's buttons,
+   on the same glass, and the strip above it is where the window is dragged. */
 html[data-window="settings"] .settings-head {
-  padding: 0 20px;
+  padding: 40px 20px 0;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 html[data-window="settings"] .settings h1 {
@@ -2722,8 +2529,8 @@ html[data-window="settings"] .settings h1 {
 }
 
 html[data-window="settings"] .settings h2 {
-  margin: 0 0 4px;
-  font-size: 15px;
+  margin: 0;
+  font-size: 17px;
   font-weight: 600;
 }
 
@@ -2734,43 +2541,45 @@ html[data-window="settings"] .settings h3 {
   font-weight: 500;
 }
 
-/* The sections: one row of plain words on the glass, the chosen one on a quiet fill. */
-html[data-window="settings"] .settings-nav {
-  position: static;
-  margin: 0 16px;
-  padding: 3px;
-  gap: 2px;
-  border: 1px solid var(--settings-hairline);
-  border-radius: 12px;
-  background: var(--settings-fill);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-/* The row already names the chosen section, so its heading is there only for screen readers. */
-html[data-window="settings"] .settings-section > h2 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* The chosen section scrolls under the row, fading out at its top and bottom edges. */
-html[data-window="settings"] .settings-section {
-  gap: 16px;
+/* The sections: UI SDK tabs, the list down the left, the chosen section scrolling on the right. */
+html[data-window="settings"] .settings-tabs {
   min-height: 0;
-  overflow-y: auto;
-  padding: 8px 20px 24px;
-  -webkit-mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 20px), transparent);
-  mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 20px), transparent);
 }
 
-html[data-window="settings"] .settings-group {
-  gap: 8px;
+html[data-window="settings"] .settings-tabs > [data-slot="tabs-list"] {
+  flex: none;
+  gap: 2px;
+  width: 212px;
+  padding: 2px 10px 16px 14px;
+  border-inline-end: 1px solid var(--settings-hairline);
+  overflow-y: auto;
+}
+
+html[data-window="settings"] .settings-tabs [data-slot="tabs-tab"] {
+  justify-content: flex-start;
+  height: 30px;
+  white-space: nowrap;
+  margin: 0;
+  padding-inline: 10px;
+  border: 0;
+  border-radius: 7px;
+}
+
+html[data-window="settings"] .settings-tabs [data-slot="tabs-tab"][data-selected] {
+  background: var(--settings-fill-strong);
+}
+
+html[data-window="settings"] .settings-section:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 20px 24px;
+  overflow-y: auto;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
 }
 
 html[data-window="settings"] :is(.settings-sub, .settings-empty, .settings-head p) {
@@ -2779,110 +2588,25 @@ html[data-window="settings"] :is(.settings-sub, .settings-empty, .settings-head 
 }
 
 /* What sits on the glass: a quiet fill and a hairline, never more glass. */
-html[data-window="settings"] :is(.settings-card, .settings-section > .settings-field, .settings-add, .agent-methods) {
+html[data-window="settings"]
+  :is(.settings-card, .settings-section > .form-field, .voice-pick, .add-section, .agent-methods) {
   padding: 12px 14px;
   border: 1px solid var(--settings-hairline);
   border-radius: 12px;
   background: var(--settings-fill);
 }
 
-html[data-window="settings"] .settings-field {
-  gap: 8px;
-  font-size: 13px;
-}
-
-html[data-window="settings"] .settings-add summary {
-  color: var(--settings-text);
-  font-size: 13px;
+html[data-window="settings"] .model-card[data-chosen] {
+  border-color: var(--picked);
 }
 
 html[data-window="settings"] .settings-note-failed {
   color: #ff8a80;
 }
 
-html[data-window="settings"] .model-download progress {
-  accent-color: var(--settings-text);
-}
-
-/* Fields on the glass. */
-html[data-window="settings"] :is(select, input:not([type="checkbox"], [type="radio"]), textarea) {
-  box-sizing: border-box;
-  min-height: 30px;
-  padding: 4px 10px;
-  border: 1px solid var(--ui-input);
-  border-radius: 8px;
-  background-color: var(--settings-fill);
-  color: var(--settings-text);
-  font: inherit;
-  font-size: 13px;
-}
-
-html[data-window="settings"] select {
-  appearance: none;
-  padding-right: 28px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ededed' stroke-opacity='0.7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-position: right 8px center;
-  background-repeat: no-repeat;
-  background-size: 14px;
-}
-
-/* Fields show no ring or shadow on focus; a slightly brighter edge is all. */
-html[data-window="settings"] :is(select, input, textarea):focus-visible {
-  outline: none;
-  border-color: rgb(237 237 237 / 0.24);
-}
-
-/* Icons take the words' colour. */
-html[data-window="settings"] :is(.settings h2, .settings h3, .settings label, .settings-nav button) svg {
-  color: inherit;
-  opacity: 0.8;
-}
-
-/* Buttons: plain fills; the one to press next is white with dark words, as in the notch. The section row's
-   buttons are plain words, the chosen one on a fill. */
-html[data-window="settings"] :is(button:not(.link), [data-slot="button"]) {
-  border: 1px solid var(--settings-hairline);
-  border-radius: 8px;
-  background: var(--settings-fill);
-  color: var(--settings-text);
-  font-weight: 500;
-  transition:
-    background-color 160ms var(--settings-ease),
-    color 160ms var(--settings-ease);
-}
-
-html[data-window="settings"] .settings-nav button {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 9px;
-  background: none;
-  color: var(--settings-quiet);
-  font-size: 13px;
-}
-
-html[data-window="settings"] .settings-nav button:hover {
-  filter: none;
-  color: var(--settings-text);
-}
-
-html[data-window="settings"] .settings-nav button[aria-current="page"] {
-  background: var(--settings-fill-strong);
-  color: var(--settings-text);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
-}
-
-html[data-window="settings"] :is(button:not(.link), [data-slot="button"]):hover:not(:disabled, [data-disabled]) {
-  filter: none;
-  background: var(--settings-fill-strong);
-}
-
-html[data-window="settings"]
-  :is(button:not(.link):not([data-variant]):not(.settings-nav button), [data-variant="solid"]) {
-  border-color: transparent;
-  background: var(--settings-text);
-  color: #141415;
+/* Buttons are plain fills; the one to press next (solid) is white with dark words, as in the notch. */
+html[data-window="settings"] [data-slot="button"]:not([data-variant]) {
+  border-color: var(--settings-hairline);
 }
 
 /* The owner's words while they talk, before the turn is sent: the same line, a little fainter. */

@@ -5,14 +5,13 @@ const numbered = (labels: readonly string[], each: (label: string, number: numbe
   labels.map((label, index) => each(label, index + 1)).join(join);
 
 export const ja: Words = {
-  ask: (step) => `${step}。いいですか？`,
+  ask: (step) => `${step}が、いいですか？`,
   blocked: (step) => `「${step}」は自動モードの安全確認で止められました。`,
   allow: '許可',
   deny: '許可しない',
-  retryPermission: '聞き取れませんでした。「許可」か「やめて」で答えてください。',
-  retryOptions: (labels) =>
-    `聞き取れませんでした。${numbered(labels, (label, number) => `${number}番「${label}」`, '、')}のどれかを言ってください。`,
-  spokenPermission: (question) => `${question}「許可」か「やめて」で答えてください。`,
+  retryPermission: 'すみません、聞き取れませんでした。進めてもいいですか？',
+  retryOptions: (labels) => `すみません、聞き取れませんでした。${labels.join('、')}、どれにしますか？`,
+  spokenPermission: (question) => question,
   spokenOptions: (question, labels) =>
     `${question}${numbered(labels, (label, number) => `${number}番、${label}`, '。')}。`,
 

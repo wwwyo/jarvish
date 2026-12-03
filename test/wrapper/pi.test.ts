@@ -442,7 +442,7 @@ describe('Pi with what the owner added', () => {
     ]);
     await send(s, 'メモして', 'k1');
     const ask = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
-    expect(ask).toMatchObject({ kind: 'permission', question: 'notes の add を使います。いいですか？' });
+    expect(ask).toMatchObject({ kind: 'permission', question: 'notes の add を使いますが、いいですか？' });
     expect(noted).toEqual([]);
     await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
       method: 'POST',
@@ -603,7 +603,7 @@ describe('Pi’s pieces', () => {
       },
     );
     for (const tool of added.tools) await tool.execute('t', {}, undefined);
-    expect(asked).toEqual(['one の pong を使います。いいですか？']);
+    expect(asked).toEqual(['one の pong を使いますが、いいですか？']);
     await added.close();
   });
 

@@ -11,7 +11,7 @@ import {
   windowParts,
   windowTitle,
 } from '../../app/conversation.ts';
-import { sameModel, tokens } from '../../app/StatusBar.tsx';
+import { tokens } from '../../app/StatusBar.tsx';
 import { isLive, REOPEN_MAX, toReopen, windowOfLabel } from '../../app/views.ts';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
@@ -97,7 +97,7 @@ describe('what the panel shows', () => {
         askId: 'q1',
         kind: 'permission',
         question: 'ファイルを消します。いいですか？',
-        spoken: 'ファイルを消します。いいですか？「許可」か「やめて」で答えてください。',
+        spoken: 'ファイルを消します。いいですか？',
         options: [
           { id: 'allow', label: '許可' },
           { id: 'deny', label: '許可しない' },
@@ -307,12 +307,6 @@ describe('what the panel shows', () => {
     expect(reopened.at(-1)).toEqual({ window: `w-${REOPEN_MAX - 1}`, title: null });
     expect(toReopen(null)).toEqual([]);
     expect(toReopen({ windows: 'no' })).toEqual([]);
-  });
-
-  it('takes the answering model for the picked one only when it is that model', () => {
-    expect(sameModel('claude-opus-5-5', 'claude-opus-5-5')).toBe(true);
-    expect(sameModel('claude-opus-5-5[1m]', 'claude-opus-5-5')).toBe(true);
-    expect(sameModel('openai/gpt-4o-mini', 'openai/gpt-4o')).toBe(false);
   });
 
   it('writes token counts short', () => {

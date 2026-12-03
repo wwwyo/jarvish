@@ -7,17 +7,22 @@
 const numbered = (labels: readonly string[], each: (label: string, number: number) => string, join: string) =>
   labels.map((label, index) => each(label, index + 1)).join(join);
 
+/** Labels as said in a sentence: "a, b or c". */
+const spokenList = (labels: readonly string[]) =>
+  labels.length > 1 ? `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}` : (labels[0] ?? '');
+
 export const en = {
-  /** A step on a permission card, turned into the question. */
-  ask: (step: string) => `${step}. Is that OK?`,
+  /** A step on a permission card, turned into the question, as one would check with a person. */
+  ask: (step: string) => `Can I ${step.charAt(0).toLowerCase()}${step.slice(1)}?`,
   /** A step auto mode's safety check stopped. */
   blocked: (step: string) => `Auto mode's safety check stopped this: ${step}.`,
   allow: 'Allow',
   deny: "Don't allow",
-  retryPermission: 'I didn\'t catch that. Answer "allow" or "stop".',
-  retryOptions: (labels: readonly string[]) =>
-    `I didn't catch that. Say one of: ${numbered(labels, (label, number) => `${number}, "${label}"`, '; ')}.`,
-  spokenPermission: (question: string) => `${question} Answer "allow" or "stop".`,
+  /** Asked again once, as a person would, without saying how to answer. */
+  retryPermission: "Sorry, I didn't catch that. Should I go ahead?",
+  retryOptions: (labels: readonly string[]) => `Sorry, I didn't catch that. Which one: ${spokenList(labels)}?`,
+  /** A permission is read as the question alone; the card and plain words answer it. */
+  spokenPermission: (question: string) => question,
   spokenOptions: (question: string, labels: readonly string[]) =>
     `${question} ${numbered(labels, (label, number) => `${number}, ${label}`, '. ')}.`,
 

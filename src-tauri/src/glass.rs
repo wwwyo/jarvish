@@ -117,6 +117,68 @@ pub(crate) fn place(_window: &WebviewWindow, _pane: Option<Pane>) -> bool {
     false
 }
 
+/// How much of the blurred desktop shows behind the first-run steps: macOS's blur cannot be made softer, so it is
+/// laid over the desktop at part strength and the desktop shows through it a little.
+#[cfg(target_os = "macos")]
+const BACKDROP_STRENGTH: f64 = 0.5;
+
+/// The full-screen blur's name among the window's views.
+#[cfg(target_os = "macos")]
+const BACKDROP: &str = "dev.wwwyo.jarvis.backdrop";
+
+/// Blurs the desktop behind the whole window, softly, while it covers the screen (the first-run steps and the
+/// sign-in), or takes the blur away. It fills the window and follows its size.
+#[cfg(target_os = "macos")]
+pub(crate) fn backdrop(window: &WebviewWindow, on: bool) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{
+        NSAutoresizingMaskOptions, NSUserInterfaceItemIdentification, NSView,
+        NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+        NSVisualEffectView, NSWindow, NSWindowOrderingMode,
+    };
+    use objc2_foundation::NSString;
+
+    // AppKit only on the main thread, where Tauri runs this command.
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let Ok(pointer) = window.ns_window() else {
+        return;
+    };
+    // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
+    let ns_window: &NSWindow = unsafe { &*pointer.cast() };
+    let Some(content) = ns_window.contentView() else {
+        return;
+    };
+    let existing = content.subviews().iter().find(|view| {
+        view.identifier()
+            .is_some_and(|name| name.to_string() == BACKDROP)
+    });
+    match (existing, on) {
+        (Some(view), false) => view.removeFromSuperview(),
+        (Some(view), true) => view.setFrame(content.bounds()),
+        (None, false) => {}
+        (None, true) => {
+            let blur = NSVisualEffectView::initWithFrame(mtm.alloc(), content.bounds());
+            blur.setMaterial(NSVisualEffectMaterial::FullScreenUI);
+            blur.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+            blur.setState(NSVisualEffectState::Active);
+            let view: &NSView = &blur;
+            view.setIdentifier(Some(&NSString::from_str(BACKDROP)));
+            view.setAutoresizingMask(
+                NSAutoresizingMaskOptions::ViewWidthSizable
+                    | NSAutoresizingMaskOptions::ViewHeightSizable,
+            );
+            view.setAlphaValue(BACKDROP_STRENGTH);
+            // Under every other view: the page is drawn over it.
+            content.addSubview_positioned_relativeTo(view, NSWindowOrderingMode::Below, None);
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn backdrop(_window: &WebviewWindow, _on: bool) {}
+
 /// Whether this Mac has Liquid Glass (macOS 26 and later). The class is looked up by name, so an older macOS
 /// gets the blur instead of a missing class.
 #[cfg(target_os = "macos")]

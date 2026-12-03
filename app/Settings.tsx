@@ -1,9 +1,10 @@
 // The settings window: a fixed page that Jarvis brings to the front when asked in the talk (settings_open), or
 // the first-run steps do. It is made hidden when the app starts and only hidden when closed; each section reads what it
-// shows afresh whenever the window is shown. Each setting lives in its own section, so more (the model, what
+// shows afresh whenever the window is shown. Each setting lives in its own tab, so more (the model, what
 // Jarvis may do on the Mac, the words speech recognition should hear) are added as entries of SECTIONS without
 // touching the rest.
-import { BookOpen, Bot, type LucideIcon, Plug, SlidersHorizontal, Volume2 } from 'lucide-react';
+import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from '@ui-sdk/react/tabs';
+import { AudioLines, BookOpen, Bot, Ear, type LucideIcon, Plug, SlidersHorizontal } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { type Messages, useMessages } from './i18n/index.ts';
@@ -12,7 +13,7 @@ import { AgentSection } from './SettingsAgent.tsx';
 import { AlwaysSection } from './SettingsAlways.tsx';
 import { ExtensionsSection } from './SettingsExtensions.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
-import { VoiceSection } from './SettingsVoice.tsx';
+import { HearingSection, SpeakingSection } from './SettingsVoice.tsx';
 import { connect, type Connection, SettingsClient } from './wrapper.ts';
 
 interface Section {
@@ -37,10 +38,16 @@ const SECTIONS: Section[] = [
     render: ({ connection }, shown) => <AgentSection connection={connection} shown={shown} />,
   },
   {
+    id: 'hearing',
+    icon: Ear,
+    title: 'hearingTitle',
+    render: () => <HearingSection />,
+  },
+  {
     id: 'voice',
-    icon: Volume2,
+    icon: AudioLines,
     title: 'voiceTitle',
-    render: () => <VoiceSection />,
+    render: () => <SpeakingSection />,
   },
   {
     id: 'extensions',
@@ -105,37 +112,38 @@ export function Settings() {
     };
   }, []);
 
-  const section = SECTIONS.find((each) => each.id === open) ?? SECTIONS[0];
-
   return (
     <main className="settings">
-      <header className="settings-head">
+      {/* The title bar is the page's own top (Overlay in tauri.conf.json), so the glass reaches the top edge; the
+          strip by the window's buttons and the heading move the window. */}
+      <header className="settings-head" data-tauri-drag-region>
         <h1>{t.settingsTitle}</h1>
       </header>
-      {SECTIONS.length > 1 ? (
-        <nav className="settings-nav" aria-label={t.settingsSections}>
+      <Tabs
+        className="settings-tabs"
+        orientation="vertical"
+        value={open}
+        onValueChange={(next) => {
+          if (next) setOpen(next);
+        }}
+      >
+        <TabsList aria-label={t.settingsSections}>
           {SECTIONS.map((each) => (
-            <button
-              key={each.id}
-              type="button"
-              aria-current={each.id === section?.id ? 'page' : undefined}
-              onClick={() => setOpen(each.id)}
-            >
-              <each.icon size={14} aria-hidden />
+            <TabsTab key={each.id} value={each.id}>
+              <TabsTabIcon>
+                <each.icon size={15} />
+              </TabsTabIcon>
               {t[each.title] as string}
-            </button>
+            </TabsTab>
           ))}
-        </nav>
-      ) : null}
-      {section ? (
-        <section className="settings-section" aria-labelledby={`section-${section.id}`}>
-          <h2 id={`section-${section.id}`} className="with-icon">
-            <section.icon size={16} aria-hidden />
-            {t[section.title] as string}
-          </h2>
-          {line ? section.render(line, shown) : <p className="settings-empty">{t.settingsConnecting}</p>}
-        </section>
-      ) : null}
+        </TabsList>
+        {SECTIONS.map((each) => (
+          <TabsPanel key={each.id} value={each.id} className="settings-section">
+            <h2>{t[each.title] as string}</h2>
+            {line ? each.render(line, shown) : <p className="settings-empty">{t.settingsConnecting}</p>}
+          </TabsPanel>
+        ))}
+      </Tabs>
     </main>
   );
 }
