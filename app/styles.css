@@ -527,9 +527,9 @@ html[data-window="panel"] body {
   font: inherit;
 }
 
+/* No ring or shadow when the words get focus: the caret is enough. */
 .composer input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+  outline: none;
 }
 
 .voice-note {
@@ -2842,9 +2842,10 @@ html[data-window="settings"] select {
   background-size: 14px;
 }
 
+/* Fields show no ring or shadow on focus; a slightly brighter edge is all. */
 html[data-window="settings"] :is(select, input, textarea):focus-visible {
-  outline: 2px solid var(--ui-ring-border);
-  outline-offset: 1px;
+  outline: none;
+  border-color: rgb(237 237 237 / 0.24);
 }
 
 /* Icons take the words' colour. */
