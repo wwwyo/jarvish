@@ -8,6 +8,16 @@ export default defineConfig({
     outDir: 'dist/visual-runtime',
     minify: true,
     emptyOutDir: true,
+    rollupOptions: {
+      // @ui-sdk/react marks its files "use client". Jarvis has no Server Components, so the bundle losing that
+      // directive changes nothing: only that warning, and only for @ui-sdk, is dropped. Every other one shows.
+      onwarn(warning, warn) {
+        if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && /[\\/]node_modules[\\/]@ui-sdk[\\/]/.test(warning.id ?? '')) {
+          return;
+        }
+        warn(warning);
+      },
+    },
     lib: {
       entry: 'app/visual-runtime.ts',
       formats: ['iife'],

@@ -14,6 +14,14 @@ export default defineConfig({
     outDir: '../dist/app',
     emptyOutDir: true,
     rollupOptions: {
+      // @ui-sdk/react marks its files "use client". Jarvis has no Server Components, so the bundle losing that
+      // directive changes nothing: only that warning, and only for @ui-sdk, is dropped. Every other one shows.
+      onwarn(warning, warn) {
+        if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && /[\\/]node_modules[\\/]@ui-sdk[\\/]/.test(warning.id ?? '')) {
+          return;
+        }
+        warn(warning);
+      },
       input: {
         index: fileURLToPath(new URL('app/index.html', import.meta.url)),
         canvas: fileURLToPath(new URL('app/canvas.html', import.meta.url)),
