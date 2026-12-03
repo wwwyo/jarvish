@@ -10,7 +10,7 @@ import os
 from collections.abc import MutableMapping
 
 ORIGINS = (
-    # The panel in the built app (macOS), and in development (`pnpm desktop`).
+    # The panel in the built app (macOS), and in development (`bun run desktop`).
     "tauri://localhost",
     "http://tauri.localhost",
     "http://127.0.0.1:1420",

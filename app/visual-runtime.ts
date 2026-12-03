@@ -1,7 +1,7 @@
 // Loaded into every visual's sandboxed frame, before the visual's own scripts: React, htm (JSX without a
 // compiler) and UI SDK's components, all optional, and UI SDK's agent, through which Jarvis reads and works
 // the visual's components (the app passes its calls in and the answers out, wrapper/visuals.ts). Built as one
-// classic script (pnpm app:build).
+// classic script (bun run app:build).
 import '@ui-sdk/core/web.css';
 import { createAgent } from '@ui-sdk/core/agent';
 import * as accordion from '@ui-sdk/react/accordion';

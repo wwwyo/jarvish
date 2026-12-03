@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "dev.wwwyo.jarvis",
   "build": {
-    "beforeDevCommand": "pnpm app:dev",
+    "beforeDevCommand": "bun run app:dev",
     "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "pnpm app:build",
+    "beforeBuildCommand": "bun run app:build",
     "frontendDist": "../dist/app"
   },
   "app": {

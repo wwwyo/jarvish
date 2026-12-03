@@ -1,5 +1,5 @@
 // Starts Jarvis on the owner's Mac: the conversation API on 127.0.0.1, with Claude Code (or Pi) as the harness.
-//   pnpm wrapper
+//   bun run wrapper
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
