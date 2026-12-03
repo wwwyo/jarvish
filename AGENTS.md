@@ -59,7 +59,7 @@ pnpm build
 - **Never handle secret values.** No keys in the repository, logs or tool output. Write only names and places (environment variables the owner sets).
 - **Anything published, deployed or put on DNS is changed by the owner.** Agents write the steps.
 - **No memory implementation in this repo.** Memory will be plugged in from outside.
-- **No outside MCP servers yet.** Connecting one is the owner's decision. This holds for the wrapper's Claude Code too: it gets only the wrapper's own MCP server. Adding a server the owner added to Jarvis to their other AI tools (the setup's "other AIs" step) happens only on their click, for the tools they tick, and never changes or removes an entry already there.
+- **No outside MCP servers yet.** Connecting one is the owner's decision. This holds for the wrapper's Claude Code too: it gets only the wrapper's own MCP server. Jarvis never writes to the owner's other AI tools' settings.
 - **Keep Jarvis's Claude Code apart from the owner's setup.** It shares only the owner's login (their own `CLAUDE_CONFIG_DIR`): `--setting-sources project` (Jarvis's work folder), `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`, `--strict-mcp-config`, `ENABLE_CLAUDEAI_MCP_SERVERS=false`, skills in the work folder, and no API-key variables in its environment. It runs on the owner's subscription by default, for the owner only. When the owner picks an Anthropic API key (in the first-run steps or the settings window), the key is kept only in the macOS Keychain on their Mac, never in the repository, logs, the wrapper's files or any settings JSON; Claude Code reads it itself through `apiKeyHelper` (a `security` command, no value) only while that choice holds. Agents never handle the key's value, and no test or fixture holds a real key.
 - **Every step on the Mac passes the policy.** Desktop and browser tools go through `Control.gate` in `wrapper/control/tools.ts` (allow, ask on the card, or deny); a page's or tool's own hints never skip it. No screenshots, no traces or logs from the CLIs, and their versions stay pinned.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
@@ -69,7 +69,7 @@ pnpm build
 ## Tech stack
 
 - Wrapper: Node 26 (`node:sqlite`, type stripping), Hono with `@hono/node-server`, `@lydell/node-pty`, Claude Code hooks, Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
-- Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Vite 8, htm in visuals
+- Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, htm in visuals
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the UI pieces' shape too)
 - Voice in Rust: ONNX Runtime through `ort` (loaded at run time), whisper.cpp through `whisper-rs`, realfft
 - Voice: Python 3.13, [Pipecat](https://github.com/pipecat-ai/pipecat) (SmallWebRTC, Silero VAD, Smart Turn v3, MLX Whisper), macOS `say`, Ruff and pytest

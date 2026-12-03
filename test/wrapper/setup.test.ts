@@ -1,20 +1,6 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isApiKey, KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE, Keychain } from '../../wrapper/keychain.ts';
-import { Setup } from '../../wrapper/setup.ts';
-import { Share } from '../../wrapper/share.ts';
+import { askFolders, Setup } from '../../wrapper/setup.ts';
 import { clientHeaders, FakeHarness, HOST, setup } from './helpers.ts';
 
 /** Never a real key: made up here, in the shape the wrapper checks for. */
@@ -48,18 +34,10 @@ function fakeSecurity() {
   return fake;
 }
 
-const dirs: string[] = [];
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
-
-function home(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'jarvis-home-'));
-  dirs.push(dir);
-  return dir;
-}
 
 describe('the API key in the Keychain', () => {
   it('hands the key to security on its standard input, never on its command line', async () => {
@@ -95,21 +73,14 @@ describe('the API key in the Keychain', () => {
 });
 
 describe('the setup routes', () => {
-  function start(options: { available?: boolean; home?: string } = {}) {
+  function start(options: { available?: boolean } = {}) {
     const security = fakeSecurity();
     let made!: Setup;
     const s = setup(new FakeHarness(), {
-      setup: (dir, store) => {
+      setup: (_dir, store) => {
         const keychain = new Keychain({ available: options.available ?? true, run: security.run });
-        made = new Setup(store, { codeModeDefault: true, keyKept: () => keychain.presence() });
-        return {
-          setup: made,
-          keychain,
-          harness: 'claude-code',
-          workDir: join(dir, 'work'),
-          share: new Share({ home: options.home ?? home(), claudeBin: 'claude', run: async () => 1 }),
-          servers: () => store.extensions().mcpServers,
-        };
+        made = new Setup(store, { codeMode: true, keyKept: () => keychain.presence() });
+        return { setup: made, keychain, harness: 'claude-code' };
       },
     });
     cleanups.push(s.cleanup);
@@ -126,15 +97,24 @@ describe('the setup routes', () => {
   });
 
   it('starts on the owner’s own login, with Code Mode on and nothing done yet', async () => {
-    const { s } = start();
+    const { s, setup: made } = start();
     const answer = await (await request(s, '/setup')).json();
-    expect(answer).toMatchObject({
+    expect(answer).toEqual({
       onboarded: false,
+      harness: 'claude-code',
       auth: 'subscription',
       apiKey: { available: true, stored: false },
-      codeMode: true,
-      folderTrusted: false,
     });
+    expect(made().codeMode()).toBe('on');
+  });
+
+  it('keeps Code Mode off only when the wrapper turns it off', () => {
+    const store = new Map<string, string>();
+    const made = new Setup(
+      { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
+      { codeMode: false },
+    );
+    expect(made.codeMode()).toBe('off');
   });
 
   it('keeps a key without ever answering it, and only then lets the owner pick it', async () => {
@@ -175,7 +155,7 @@ describe('the setup routes', () => {
     const store = new Map<string, string>();
     const made = new Setup(
       { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
-      { codeModeDefault: true, keyKept: async () => 'unknown' },
+      { codeMode: true, keyKept: async () => 'unknown' },
     );
     made.setAuth('api-key');
     await made.check();
@@ -187,7 +167,7 @@ describe('the setup routes', () => {
     let answer!: (presence: 'absent') => void;
     const made = new Setup(
       { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
-      { codeModeDefault: true, keyKept: () => new Promise((resolve) => (answer = resolve)) },
+      { codeMode: true, keyKept: () => new Promise((resolve) => (answer = resolve)) },
     );
     made.setAuth('api-key');
     const checking = made.check();
@@ -219,180 +199,62 @@ describe('the setup routes', () => {
     expect(response.status).toBe(501);
   });
 
-  it('keeps Code Mode, the trusted folder and the first-run steps', async () => {
-    const { s, setup: made } = start();
-    const response = await request(s, '/setup', {
-      method: 'PUT',
-      body: JSON.stringify({ codeMode: false, folderTrusted: true, onboarded: true }),
-    });
-    expect(await response.json()).toMatchObject({ codeMode: false, folderTrusted: true, onboarded: true });
-    expect(made().codeMode()).toBe('off');
-    expect(made().folderTrusted()).toBe(true);
-    const unknown = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ model: 'x' }) });
-    expect(unknown.status).toBe(400);
-  });
-
-  it('shares only stdio servers that need no variables', async () => {
-    const at = home();
-    mkdirSync(join(at, '.cursor'));
-    const { s } = start({ home: at });
-    s.store.setMcpServer({ name: 'notes', type: 'stdio', command: 'notes-mcp', args: ['--stdio'] });
-    s.store.setMcpServer({ name: 'keyed', type: 'stdio', command: 'keyed-mcp', env: ['KEYED_TOKEN'] });
-    const listed = (await (await request(s, '/setup/share')).json()) as { servers: unknown; clients: { id: string }[] };
-    expect(listed.servers).toEqual([{ name: 'notes', command: 'notes-mcp --stdio' }]);
-    expect(listed.clients.find((client: { id: string }) => client.id === 'cursor')).toMatchObject({ found: true });
-
-    const shared = await request(s, '/setup/share', {
-      method: 'POST',
-      body: JSON.stringify({ server: 'notes', clients: ['cursor', 'gemini'] }),
-    });
-    expect(((await shared.json()) as { results: unknown }).results).toEqual({ cursor: 'added', gemini: 'not-found' });
-    const keyed = await request(s, '/setup/share', {
-      method: 'POST',
-      body: JSON.stringify({ server: 'keyed', clients: ['cursor'] }),
-    });
-    expect(keyed.status).toBe(404);
+  it('keeps the first-run steps, and takes no Code Mode or folder choice', async () => {
+    const { s } = start();
+    const response = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ onboarded: true }) });
+    expect(await response.json()).toMatchObject({ onboarded: true });
+    for (const body of [{ model: 'x' }, { codeMode: false }, { folderTrusted: true }]) {
+      const refused = await request(s, '/setup', { method: 'PUT', body: JSON.stringify(body) });
+      expect(refused.status).toBe(400);
+    }
   });
 });
 
-describe('sharing a server with the other AI tools', () => {
-  const entry = { name: 'notes', type: 'stdio' as const, command: 'notes-mcp', args: ['--stdio'] };
-
-  it('adds it to a JSON list and keeps everything else there', async () => {
-    const at = home();
-    mkdirSync(join(at, '.gemini'));
-    const file = join(at, '.gemini', 'settings.json');
-    writeFileSync(file, JSON.stringify({ theme: 'dark', mcpServers: { other: { command: 'x' } } }), { mode: 0o644 });
-    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
-    expect(await share.add(entry, ['gemini'])).toEqual({ gemini: 'added' });
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
-      theme: 'dark',
-      mcpServers: { other: { command: 'x' }, notes: { command: 'notes-mcp', args: ['--stdio'] } },
+describe('the folders macOS guards', () => {
+  it('reads each one once and answers only whether it could be read', async () => {
+    const read: string[] = [];
+    const access = await askFolders('/Users/owner', async (path) => {
+      read.push(path);
+      if (path.endsWith('Documents')) throw Object.assign(new Error('not permitted'), { code: 'EPERM' });
+      if (path.endsWith('Downloads')) throw Object.assign(new Error('no such folder'), { code: 'ENOENT' });
+      return ['secret.txt'];
     });
-    expect(statSync(file).mode & 0o777).toBe(0o644);
-    // Never over one of the same name.
-    expect(await share.add(entry, ['gemini'])).toEqual({ gemini: 'already' });
+    expect(access).toEqual({ desktop: 'granted', documents: 'denied', downloads: 'missing' });
+    expect(read).toEqual(['/Users/owner/Desktop', '/Users/owner/Documents', '/Users/owner/Downloads']);
+    expect(JSON.stringify(access)).not.toContain('secret');
   });
 
-  it('shares no server whose command or arguments need a variable', async () => {
-    const at = home();
-    mkdirSync(join(at, '.cursor'));
-    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: the variable reference is the point
-    const needs = { ...entry, args: ['--folder', '${NOTES_FOLDER}'] };
-    expect(await share.add(needs, ['cursor'])).toEqual({});
-    expect(existsSync(join(at, '.cursor', 'mcp.json'))).toBe(false);
-  });
-
-  it('writes through a link to the list, keeping the link', async () => {
-    const at = home();
-    mkdirSync(join(at, '.cursor'));
-    mkdirSync(join(at, 'dotfiles'));
-    const target = join(at, 'dotfiles', 'mcp.json');
-    writeFileSync(target, '{}');
-    symlinkSync(target, join(at, '.cursor', 'mcp.json'));
-    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
-    expect(await share.add(entry, ['cursor'])).toEqual({ cursor: 'added' });
-    expect(lstatSync(join(at, '.cursor', 'mcp.json')).isSymbolicLink()).toBe(true);
-    expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({ mcpServers: { notes: { command: 'notes-mcp' } } });
-  });
-
-  it('keeps a link whose list is not there yet, and writes the list where it points', async () => {
-    const at = home();
-    mkdirSync(join(at, '.cursor'));
-    const target = join(at, 'dotfiles', 'cursor', 'mcp.json');
-    symlinkSync(target, join(at, '.cursor', 'mcp.json'));
-    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
-    expect(await share.add(entry, ['cursor'])).toEqual({ cursor: 'added' });
-    expect(lstatSync(join(at, '.cursor', 'mcp.json')).isSymbolicLink()).toBe(true);
-    expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({ mcpServers: { notes: { command: 'notes-mcp' } } });
-  });
-
-  it('finds a Codex server however its name is quoted, and leaves forms it does not read alone', async () => {
-    const at = home();
-    mkdirSync(join(at, '.codex'));
-    const file = join(at, '.codex', 'config.toml');
-    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
-    for (const text of [
-      "[mcp_servers.'notes']\ncommand = 'x'\n",
-      '[mcp_servers.notes.env]\nA = "b"\n',
-      '["mcp_servers".notes]\ncommand = "x"\n',
-      "[ 'mcp_servers' . \"notes\" ]\ncommand = 'x'\n",
-    ]) {
-      writeFileSync(file, text);
-      expect(await share.add(entry, ['codex'])).toEqual({ codex: 'already' });
-      expect(readFileSync(file, 'utf8')).toBe(text);
-    }
-    for (const unread of [
-      '[mcp_servers]\nnotes = { command = "x" }\n',
-      '["mcp_servers"]\nnotes = { command = "x" }\n',
-      '"mcp_servers".notes.command = "x"\n',
-      '[mcp_servers."n\\u006ftes"]\ncommand = "x"\n',
-    ]) {
-      writeFileSync(file, unread);
-      expect(await share.add(entry, ['codex'])).toEqual({ codex: 'failed' });
-      expect(readFileSync(file, 'utf8')).toBe(unread);
-    }
-  });
-
-  it('leaves a file it cannot read as JSON alone', async () => {
-    const at = home();
-    mkdirSync(join(at, '.cursor'));
-    const file = join(at, '.cursor', 'mcp.json');
-    writeFileSync(file, '// mine\n{}');
-    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
-    expect(await share.add(entry, ['cursor'])).toEqual({ cursor: 'failed' });
-    expect(readFileSync(file, 'utf8')).toBe('// mine\n{}');
-  });
-
-  it('writes OpenCode’s own shape and Codex’s TOML', async () => {
-    const at = home();
-    mkdirSync(join(at, '.config', 'opencode'), { recursive: true });
-    mkdirSync(join(at, '.codex'));
-    writeFileSync(join(at, '.codex', 'config.toml'), 'model = "o4"\n');
-    const share = new Share({ home: at, claudeBin: 'claude', run: async () => 1 });
-    expect(await share.add(entry, ['opencode', 'codex'])).toEqual({ opencode: 'added', codex: 'added' });
-    expect(JSON.parse(readFileSync(join(at, '.config', 'opencode', 'opencode.json'), 'utf8'))).toEqual({
-      mcp: { notes: { type: 'local', command: ['notes-mcp', '--stdio'], enabled: true } },
+  it('is only there on a Mac', async () => {
+    const s = setup(new FakeHarness(), {
+      setup: (_dir, store) => ({
+        setup: new Setup(store, { codeMode: true }),
+        keychain: new Keychain({ available: false, run: async () => 1 }),
+        harness: 'claude-code',
+        mac: { accessibility: async () => 'unknown', guide: async () => false },
+      }),
     });
-    expect(readFileSync(join(at, '.codex', 'config.toml'), 'utf8')).toBe(
-      'model = "o4"\n\n[mcp_servers."notes"]\ncommand = "notes-mcp"\nargs = ["--stdio"]\n',
-    );
-    expect(await share.add(entry, ['codex'])).toEqual({ codex: 'already' });
+    cleanups.push(s.cleanup);
+    const response = await s.app.request('/setup/mac/folders', { method: 'POST', headers: clientHeaders() });
+    expect(response.status).toBe(404);
   });
 
-  it('asks the owner’s own Claude Code to add it to their user scope', async () => {
-    const at = home();
-    mkdirSync(join(at, '.claude'));
-    const calls: string[][] = [];
-    const share = new Share({
-      home: at,
-      claudeBin: 'claude',
-      run: async (_file, args) => {
-        calls.push([...args]);
-        return 0;
-      },
+  it('answers what the Mac said', async () => {
+    const s = setup(new FakeHarness(), {
+      setup: (_dir, store) => ({
+        setup: new Setup(store, { codeMode: true }),
+        keychain: new Keychain({ available: false, run: async () => 1 }),
+        harness: 'claude-code',
+        mac: {
+          accessibility: async () => 'granted',
+          guide: async () => true,
+          folders: async () => ({ desktop: 'granted', documents: 'granted', downloads: 'denied' }),
+        },
+      }),
     });
-    expect(await share.add(entry, ['claude-code'])).toEqual({ 'claude-code': 'added' });
-    expect(calls).toEqual([['mcp', 'add', '--scope', 'user', 'notes', '--', 'notes-mcp', '--stdio']]);
-    expect(existsSync(join(at, '.claude.json'))).toBe(false);
-  });
-
-  it('counts only an entry of the same name in Claude Code’s user scope as already there', async () => {
-    const at = home();
-    const config = { mcpServers: { notes: { command: 'x' } }, projects: { '/w': { mcpServers: { other: {} } } } };
-    writeFileSync(join(at, '.claude.json'), JSON.stringify(config));
-    const calls: string[][] = [];
-    const share = new Share({
-      home: at,
-      claudeBin: 'claude',
-      run: async (_file, args) => {
-        calls.push([...args]);
-        return 0;
-      },
+    cleanups.push(s.cleanup);
+    const response = await s.app.request('/setup/mac/folders', { method: 'POST', headers: clientHeaders() });
+    expect(await response.json()).toEqual({
+      folders: { desktop: 'granted', documents: 'granted', downloads: 'denied' },
     });
-    expect(await share.add(entry, ['claude-code'])).toEqual({ 'claude-code': 'already' });
-    expect(await share.add({ ...entry, name: 'other' }, ['claude-code'])).toEqual({ 'claude-code': 'added' });
-    expect(calls).toEqual([['mcp', 'add', '--scope', 'user', 'other', '--', 'notes-mcp', '--stdio']]);
   });
 });

@@ -1,10 +1,34 @@
-// The first start, before the panel: seven short steps that set Jarvis up, each kept by the wrapper as the owner
-// clicks (wrapper/setup.ts). 1 the language; 2 the agent (Claude Code, how it signs in, Code Mode); 3 letting it
-// use the work folder; 4 the voice; 5 operating the Mac; 6 the other AI tools on the Mac; 7 what Jarvis can do,
-// whose "try" buttons send an example to Jarvis. Steps 4 to 6 can be skipped, and the whole setup can be left
-// for later; nothing here acts beyond what the owner clicks.
+// The first start, before the panel: six short steps that set Jarvis up, each kept as the owner clicks.
+// 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with; 3 the macOS permissions
+// Jarvis uses (the microphone, the folders macOS guards, Accessibility), asked for here together so none comes up
+// later in the middle of a task; 4 the voice; 5 what connecting an MCP server adds; 6 what Jarvis can do, whose
+// "try" buttons send an example to Jarvis. Steps 3 and 4 can be skipped, and the whole setup can be left for
+// later; nothing here acts beyond what the owner clicks.
 import { Button } from '@ui-sdk/react/button';
-import { useCallback, useEffect, useId, useState } from 'react';
+import {
+  Accessibility,
+  Bot,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  ExternalLink,
+  Eye,
+  FolderOpen,
+  Hand,
+  Languages,
+  type LucideIcon,
+  MessageSquare,
+  Mic,
+  Plug,
+  RefreshCw,
+  Rocket,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { AgentAuth } from './AgentAuth.tsx';
 import {
   followWrapper,
@@ -16,20 +40,22 @@ import {
   useMessages,
 } from './i18n/index.ts';
 import { openSettingsAt } from './settings-open.ts';
+import { CONVERSATION } from './use-conversation.ts';
 import {
   type Connection,
+  type FolderAccess,
+  type Models,
   SetupClient,
   type SetupView,
-  type ShareClient,
-  type ShareResult,
   SignInClient,
   type SignInState,
+  WrapperClient,
 } from './wrapper.ts';
 
-const STEPS = ['language', 'agent', 'folder', 'voice', 'mac', 'others', 'tour'] as const;
+const STEPS = ['language', 'agent', 'access', 'voice', 'mcp', 'tour'] as const;
 type Step = (typeof STEPS)[number];
 /** The steps the owner can skip without anything changing. */
-const SKIPPABLE: ReadonlySet<Step> = new Set(['voice', 'mac', 'others']);
+const SKIPPABLE: ReadonlySet<Step> = new Set(['access', 'voice']);
 
 export function Onboarding({
   connection,
@@ -76,10 +102,9 @@ export function Onboarding({
       <section className="onboarding-body" aria-live="polite">
         {step === 'language' ? <LanguageStep connection={connection} t={t} /> : null}
         {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}
-        {step === 'folder' ? <FolderStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}
+        {step === 'access' ? <AccessStep connection={connection} t={t} /> : null}
         {step === 'voice' ? <VoiceStep t={t} /> : null}
-        {step === 'mac' ? <MacStep connection={connection} t={t} /> : null}
-        {step === 'others' ? <OthersStep connection={connection} t={t} /> : null}
+        {step === 'mcp' ? <McpStep t={t} /> : null}
         {step === 'tour' ? <TourStep t={t} onTry={(text) => void finish(text)} /> : null}
       </section>
       {failed ? (
@@ -89,7 +114,8 @@ export function Onboarding({
       ) : null}
       <footer className="onboarding-foot">
         {at > 0 ? (
-          <Button type="button" data-variant="secondary" onClick={() => setAt(at - 1)}>
+          <Button type="button" data-variant="secondary" className="with-icon" onClick={() => setAt(at - 1)}>
+            <ChevronLeft size={15} aria-hidden />
             {t.onboardingBack}
           </Button>
         ) : (
@@ -101,12 +127,25 @@ export function Onboarding({
               {t.onboardingSkip}
             </Button>
           ) : null}
-          <Button type="button" onClick={() => (last ? void finish(null) : setAt(at + 1))}>
+          <Button type="button" className="with-icon" onClick={() => (last ? void finish(null) : setAt(at + 1))}>
             {last ? t.onboardingStart : t.onboardingNext}
+            {last ? <Rocket size={15} aria-hidden /> : <ChevronRight size={15} aria-hidden />}
           </Button>
         </div>
       </footer>
     </main>
+  );
+}
+
+/** A step's heading, with its mark. */
+function StepTitle({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <h1 className="step-title">
+      <span className="step-icon" aria-hidden>
+        <Icon size={18} />
+      </span>
+      {children}
+    </h1>
   );
 }
 
@@ -116,7 +155,7 @@ function LanguageStep({ connection, t }: { connection: Connection; t: Messages }
   const [failed, setFailed] = useState(false);
   return (
     <>
-      <h1>{t.onboardingLanguageTitle}</h1>
+      <StepTitle icon={Languages}>{t.onboardingLanguageTitle}</StepTitle>
       <p>{t.onboardingLanguageBody}</p>
       <div className="settings-field">
         <label htmlFor={id}>{t.language}</label>
@@ -164,8 +203,9 @@ function AgentStep({
   if (setup.harness !== 'claude-code') {
     return (
       <>
-        <h1>{t.onboardingAgentTitle}</h1>
+        <StepTitle icon={Bot}>{t.onboardingAgentTitle}</StepTitle>
         <p>{t.onboardingAgentOther(setup.harness)}</p>
+        <FirstModel connection={connection} t={t} />
       </>
     );
   }
@@ -173,10 +213,11 @@ function AgentStep({
   if (detail) {
     return (
       <>
-        <button type="button" className="link" onClick={() => setDetail(false)}>
+        <button type="button" className="link with-icon" onClick={() => setDetail(false)}>
+          <ChevronLeft size={14} aria-hidden />
           {t.onboardingBackToAgents}
         </button>
-        <h1>{t.agentConnectTitle}</h1>
+        <StepTitle icon={Bot}>{t.agentConnectTitle}</StepTitle>
         <p>{t.agentConnectBody}</p>
         <AgentAuth connection={connection} setup={setup} onSetup={onSetup} />
       </>
@@ -187,12 +228,13 @@ function AgentStep({
 
   return (
     <>
-      <h1>{t.onboardingAgentTitle}</h1>
+      <StepTitle icon={Bot}>{t.onboardingAgentTitle}</StepTitle>
       <p>{t.onboardingAgentBody}</p>
       <div className="settings-card agent-card" data-picked="">
         <div className="settings-row">
           <strong>Claude Code</strong>
-          <span className="pill" data-ok={ready ? '' : undefined}>
+          <span className="pill with-icon" data-ok={ready ? '' : undefined}>
+            {ready ? <Check size={12} aria-hidden /> : null}
             {ready === null
               ? t.agentChecking
               : ready
@@ -202,10 +244,16 @@ function AgentStep({
                 : t.agentNotConnected}
           </span>
         </div>
-        <Button type="button" data-variant={ready ? 'secondary' : undefined} onClick={() => setDetail(true)}>
+        <Button
+          type="button"
+          className="with-icon"
+          data-variant={ready ? 'secondary' : undefined}
+          onClick={() => setDetail(true)}
+        >
+          <Plug size={15} aria-hidden />
           {t.agentConnectTitle}
         </Button>
-        <CodeModeSwitch connection={connection} setup={setup} onSetup={onSetup} t={t} />
+        <FirstModel connection={connection} t={t} />
       </div>
       <div className="settings-card agent-card" aria-disabled="true">
         <div className="settings-row">
@@ -218,93 +266,244 @@ function AgentStep({
   );
 }
 
-/** Code Mode, on or off. On, its own first-run question is answered yes, since this switch is the owner's yes. */
-export function CodeModeSwitch({
-  connection,
-  setup,
-  onSetup,
-  t,
-}: {
-  connection: Connection;
-  setup: SetupView;
-  onSetup: (setup: SetupView) => void;
-  t: Messages;
-}) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <label className="switch">
-      <input
-        type="checkbox"
-        role="switch"
-        aria-checked={setup.codeMode}
-        checked={setup.codeMode}
-        onChange={async (event) => {
-          const answer = await new SetupClient(connection)
-            .change({ codeMode: event.currentTarget.checked })
-            .catch(() => ({ status: 0 }));
-          if ('codeMode' in answer) onSetup(answer);
-          setFailed(!('codeMode' in answer));
-        }}
-      />
-      <span>
-        <strong>{t.codeModeTitle}</strong>
-        <span className="settings-sub">{failed ? t.setupNotKept : t.codeModeAbout}</span>
-      </span>
-    </label>
-  );
-}
+const DEFAULT_MODEL = '';
 
-/** Lets Claude Code use the work folder now, so its own trust question is answered yes when it first starts. */
-export function FolderTrust({
-  connection,
-  setup,
-  onSetup,
-  t,
-}: {
-  connection: Connection;
-  setup: SetupView;
-  onSetup: (setup: SetupView) => void;
-  t: Messages;
-}) {
-  const [failed, setFailed] = useState(false);
+/** The model Jarvis starts with: the same pick as the menu at the panel's foot, for the panel's conversation. */
+function FirstModel({ connection, t }: { connection: Connection; t: Messages }) {
+  const client = useMemo(() => new WrapperClient(connection, CONVERSATION), [connection]);
+  const [models, setModels] = useState<Models | 'failed' | null>(null);
+  const [notKept, setNotKept] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const id = useId();
+
+  useEffect(() => {
+    client.models().then(setModels, () => setModels('failed'));
+  }, [client]);
+
+  if (models === null) return <p className="settings-sub">{t.agentChecking}</p>;
+  if (models === 'failed' || models.choices.length === 0) {
+    return <p className="settings-sub">{t.onboardingModelLater}</p>;
+  }
   return (
-    <>
-      <p className="settings-where">
-        <code>{setup.workDir}</code>
-      </p>
-      <label className="switch">
-        <input
-          type="checkbox"
-          checked={setup.folderTrusted}
-          onChange={async (event) => {
-            const answer = await new SetupClient(connection)
-              .change({ folderTrusted: event.currentTarget.checked })
-              .catch(() => ({ status: 0 }));
-            if ('folderTrusted' in answer) onSetup(answer);
-            setFailed(!('folderTrusted' in answer));
-          }}
-        />
-        <span>
-          <strong>{t.folderTrustLabel}</strong>
-          <span className="settings-sub">{failed ? t.setupNotKept : t.folderTrustAbout}</span>
-        </span>
+    <div className="settings-field">
+      <label htmlFor={id} className="with-icon">
+        <Cpu size={14} aria-hidden />
+        {t.onboardingModel}
       </label>
+      <select
+        id={id}
+        value={models.selected ?? DEFAULT_MODEL}
+        disabled={saving}
+        onChange={async (event) => {
+          const picked = event.currentTarget.value === DEFAULT_MODEL ? null : event.currentTarget.value;
+          // One pick at a time, so an earlier answer never shows over a later pick.
+          setSaving(true);
+          const kept = await client.setModel(picked).catch(() => false);
+          setNotKept(!kept);
+          if (kept) setModels(await client.models().catch(() => models));
+          setSaving(false);
+        }}
+      >
+        <option value={DEFAULT_MODEL}>{models.defaultLabel}</option>
+        {models.choices.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+      <span className="settings-sub">{notKept ? t.setupNotKept : t.onboardingModelAbout}</span>
+    </div>
+  );
+}
+
+type MicState = 'granted' | 'denied' | 'prompt' | 'unknown';
+
+/** Whether the panel may use the microphone, read without asking. */
+async function micState(): Promise<MicState> {
+  try {
+    const status = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+    return status.state;
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Asks for the microphone the way the voice does (app/voice.ts), then lets it go at once. */
+async function askMic(): Promise<MicState> {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    for (const track of stream.getTracks()) track.stop();
+    return 'granted';
+  } catch (error) {
+    return error instanceof DOMException && error.name === 'NotAllowedError' ? 'denied' : 'unknown';
+  }
+}
+
+/**
+ * The macOS permissions Jarvis uses, asked for here, together, so none comes up in the middle of a task later:
+ * the microphone (the panel's voice), the folders macOS guards (Claude Code's work in them), and Accessibility
+ * (operating apps). macOS lets no app switch Accessibility on for itself, so that one is the owner's switch in
+ * System Settings, which this step opens.
+ */
+function AccessStep({ connection, t }: { connection: Connection; t: Messages }) {
+  const setup = useMemo(() => new SetupClient(connection), [connection]);
+  const [mic, setMic] = useState<MicState | null>(null);
+  const [folders, setFolders] = useState<FolderAccess | 'unknown' | null>(null);
+  const [mac, setMac] = useState<'granted' | 'missing' | 'unknown' | null>(null);
+  const [guideFailed, setGuideFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const lookMac = useCallback(async () => {
+    setMac(null);
+    setMac(await setup.accessibility().catch(() => 'unknown' as const));
+  }, [setup]);
+
+  useEffect(() => {
+    void micState().then(setMic);
+    void lookMac();
+    // Coming back from System Settings looks again, so a switch turned on there shows here.
+    const back = () => void lookMac();
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
+  }, [lookMac]);
+
+  const askFolders = async () => setFolders((await setup.folders().catch(() => null)) ?? 'unknown');
+  const guide = async () => {
+    setGuideFailed(false);
+    setGuideFailed(!(await setup.guideAccessibility().catch(() => false)));
+  };
+
+  const all = async () => {
+    setBusy(true);
+    try {
+      if (mic !== 'granted') setMic(await askMic());
+      await askFolders();
+      if (mac !== 'granted') await guide();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const folderNames = { desktop: t.folderDesktop, documents: t.folderDocuments, downloads: t.folderDownloads };
+  const refused =
+    folders && folders !== 'unknown'
+      ? (Object.keys(folderNames) as (keyof typeof folderNames)[]).filter((key) => folders[key] === 'denied')
+      : [];
+
+  return (
+    <>
+      <StepTitle icon={ShieldCheck}>{t.onboardingAccessTitle}</StepTitle>
+      <p>{t.onboardingAccessBody}</p>
+      <Button type="button" className="with-icon" disabled={busy} onClick={() => void all()}>
+        <ShieldCheck size={15} aria-hidden />
+        {t.accessAll}
+      </Button>
+      <ul className="access-list">
+        <AccessRow
+          icon={Mic}
+          title={t.accessMicTitle}
+          about={mic === 'denied' ? t.micNotAllowed : t.accessMicAbout}
+          state={mic === null ? null : mic === 'granted' ? 'on' : mic === 'denied' ? 'refused' : 'off'}
+          t={t}
+          action={
+            mic !== 'granted' && mic !== 'denied' ? (
+              <Button type="button" data-variant="secondary" onClick={async () => setMic(await askMic())}>
+                {t.accessAllow}
+              </Button>
+            ) : null
+          }
+        />
+        <AccessRow
+          icon={FolderOpen}
+          title={t.accessFoldersTitle}
+          about={
+            folders === 'unknown'
+              ? t.accessFoldersUnknown
+              : refused.length > 0
+                ? t.accessFoldersRefused(refused.map((key) => folderNames[key]))
+                : t.accessFoldersAbout
+          }
+          state={folders === null ? 'off' : folders === 'unknown' ? 'unknown' : refused.length > 0 ? 'refused' : 'on'}
+          t={t}
+          action={
+            folders === null || folders === 'unknown' ? (
+              <Button type="button" data-variant="secondary" onClick={() => void askFolders()}>
+                {t.accessAllow}
+              </Button>
+            ) : null
+          }
+        />
+        <AccessRow
+          icon={Accessibility}
+          title={t.accessMacTitle}
+          about={guideFailed ? t.macGuideFailed : t.accessMacAbout}
+          state={mac === null ? null : mac === 'granted' ? 'on' : mac === 'missing' ? 'off' : 'unknown'}
+          t={t}
+          action={
+            <span className="settings-inline">
+              <Button type="button" data-variant="secondary" className="with-icon" onClick={() => void guide()}>
+                <ExternalLink size={13} aria-hidden />
+                {t.accessOpen}
+              </Button>
+              <Button
+                type="button"
+                data-variant="secondary"
+                className="icon-button"
+                aria-label={t.agentRecheck}
+                title={t.agentRecheck}
+                onClick={() => void lookMac()}
+              >
+                <RefreshCw size={14} aria-hidden />
+              </Button>
+            </span>
+          }
+        />
+      </ul>
     </>
   );
 }
 
-function FolderStep(props: {
-  connection: Connection;
-  setup: SetupView;
-  onSetup: (setup: SetupView) => void;
+/** One permission: its mark, its name and state (or the button that asks for it), and what it is for. */
+function AccessRow({
+  icon: Icon,
+  title,
+  about,
+  state,
+  action,
+  t,
+}: {
+  icon: LucideIcon;
+  title: string;
+  about: string;
+  /** null while it is being looked at. */
+  state: 'on' | 'off' | 'refused' | 'unknown' | null;
+  /** What to press while it is not on; the state shows in its place otherwise. */
+  action: ReactNode;
   t: Messages;
 }) {
+  const pill = (
+    <span className="pill with-icon" data-ok={state === 'on' ? '' : undefined} role="status">
+      {state === 'on' ? <Check size={12} aria-hidden /> : null}
+      {state === null
+        ? t.agentChecking
+        : state === 'on'
+          ? t.accessOn
+          : state === 'refused'
+            ? t.accessRefused
+            : state === 'off'
+              ? t.accessOff
+              : t.macUnknown}
+    </span>
+  );
   return (
-    <>
-      <h1>{props.t.onboardingFolderTitle}</h1>
-      <p>{props.t.onboardingFolderBody}</p>
-      <FolderTrust {...props} />
-    </>
+    <li className="access-row">
+      <span className="access-icon" aria-hidden>
+        <Icon size={16} />
+      </span>
+      <strong>{title}</strong>
+      <span className="access-side">{state !== 'on' && state !== null && action ? action : pill}</span>
+      <span className="settings-sub access-about">{about}</span>
+    </li>
   );
 }
 
@@ -312,208 +511,60 @@ function FolderStep(props: {
 function VoiceStep({ t }: { t: Messages }) {
   return (
     <>
-      <h1>{t.onboardingVoiceTitle}</h1>
+      <StepTitle icon={Volume2}>{t.onboardingVoiceTitle}</StepTitle>
       <p>{t.onboardingVoiceBody}</p>
-      <Button type="button" onClick={() => void openSettingsAt('voice')}>
+      <Button type="button" className="with-icon" onClick={() => void openSettingsAt('voice')}>
+        <SettingsIcon size={15} aria-hidden />
         {t.onboardingVoiceOpen}
       </Button>
-      <p className="settings-sub">{t.onboardingVoiceLater}</p>
     </>
   );
 }
 
-function MacStep({ connection, t }: { connection: Connection; t: Messages }) {
-  const [state, setState] = useState<'granted' | 'missing' | 'unknown' | null>(null);
-  const [guideFailed, setGuideFailed] = useState(false);
-  const client = new SetupClient(connection);
-  const look = useCallback(async () => {
-    setState(null);
-    setState(await new SetupClient(connection).accessibility().catch(() => 'unknown' as const));
-  }, [connection]);
-
-  useEffect(() => {
-    void look();
-  }, [look]);
-
+/** What connecting an MCP server adds. Servers are added in the settings window, not here. */
+function McpStep({ t }: { t: Messages }) {
   return (
     <>
-      <h1>{t.onboardingMacTitle}</h1>
-      <p>{t.onboardingMacBody}</p>
-      <div className="settings-row">
-        <span className="pill" data-ok={state === 'granted' ? '' : undefined} role="status">
-          {state === null
-            ? t.agentChecking
-            : state === 'granted'
-              ? t.macGranted
-              : state === 'missing'
-                ? t.macMissing
-                : t.macUnknown}
-        </span>
-        <Button type="button" data-variant="secondary" onClick={() => void look()}>
-          {t.agentRecheck}
-        </Button>
-      </div>
-      {state !== 'granted' ? (
-        <Button
-          type="button"
-          onClick={async () => {
-            setGuideFailed(false);
-            setGuideFailed(!(await client.guideAccessibility().catch(() => false)));
-          }}
-        >
-          {t.macOpenSettings}
-        </Button>
-      ) : null}
-      {guideFailed ? (
-        <p className="settings-note settings-note-failed" role="status">
-          {t.macGuideFailed}
-        </p>
-      ) : null}
-    </>
-  );
-}
-
-function OthersStep({ connection, t }: { connection: Connection; t: Messages }) {
-  return (
-    <>
-      <h1>{t.onboardingOthersTitle}</h1>
-      <p>{t.onboardingOthersBody}</p>
-      <ShareServers connection={connection} t={t} />
-    </>
-  );
-}
-
-/**
- * Adds a server the owner added to Jarvis to the other AI tools they tick, on their click only (the first-run
- * steps and the settings window's Agent section). Nothing is ticked at first, and an entry already there is kept.
- */
-export function ShareServers({
-  connection,
-  t,
-  refresh = 0,
-}: {
-  connection: Connection;
-  t: Messages;
-  /** Changes each time the list should be read again (the settings window shown anew). */
-  refresh?: number;
-}) {
-  const [list, setList] = useState<{ clients: ShareClient[]; servers: { name: string; command: string }[] } | null>(
-    null,
-  );
-  const [server, setServer] = useState('');
-  // Off until the owner ticks a tool: nothing is added to another tool by default.
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  // Each answer belongs to the server it was for, so another server never shows it.
-  const [results, setResults] = useState<{ server: string; answers: Record<string, ShareResult> | null } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const shown = results?.server === server ? results.answers : null;
-  const id = useId();
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again each time the window is shown
-  useEffect(() => {
-    let current = true;
-    new SetupClient(connection).shareList().then(
-      (found) => {
-        if (!current) return;
-        setList(found);
-        // The server picked stays picked while it is still there.
-        setServer((was) => (found.servers.some((each) => each.name === was) ? was : (found.servers[0]?.name ?? '')));
-      },
-      () => {
-        if (current) setList({ clients: [], servers: [] });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [connection, refresh]);
-
-  const found = list?.clients.filter((client) => client.found) ?? [];
-
-  return (
-    <>
-      {list === null ? (
-        <p className="settings-empty">{t.agentChecking}</p>
-      ) : list.servers.length === 0 ? (
-        <p className="settings-note">{t.othersNoServers}</p>
-      ) : found.length === 0 ? (
-        <p className="settings-note">{t.othersNoTools}</p>
-      ) : (
-        <>
-          <div className="settings-field">
-            <label htmlFor={id}>{t.othersServer}</label>
-            <select id={id} value={server} onChange={(event) => setServer(event.currentTarget.value)}>
-              {list.servers.map((each) => (
-                <option key={each.name} value={each.name}>
-                  {each.name} ({each.command})
-                </option>
-              ))}
-            </select>
-          </div>
-          <ul className="settings-list">
-            {found.map((client) => (
-              <li key={client.id}>
-                <label className="switch">
-                  <input
-                    type="checkbox"
-                    checked={picked.has(client.id)}
-                    onChange={(event) => {
-                      const next = new Set(picked);
-                      if (event.currentTarget.checked) next.add(client.id);
-                      else next.delete(client.id);
-                      setPicked(next);
-                    }}
-                  />
-                  <span>
-                    <strong>{client.name}</strong>
-                    <span className="settings-sub settings-where">
-                      {shown?.[client.id] ? t.othersResult(shown[client.id] as ShareResult) : client.where}
-                    </span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          <Button
-            type="button"
-            disabled={busy || picked.size === 0 || !server}
-            onClick={async () => {
-              setBusy(true);
-              const asked = server;
-              try {
-                const answers = await new SetupClient(connection).share(asked, [...picked]).catch(() => null);
-                setResults({ server: asked, answers });
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {t.othersAdd(picked.size)}
-          </Button>
-          {results?.server === server && results.answers === null ? (
-            <p className="settings-note settings-note-failed" role="status">
-              {t.othersFailed}
-            </p>
-          ) : null}
-        </>
-      )}
+      <StepTitle icon={Plug}>{t.onboardingMcpTitle}</StepTitle>
+      <p>{t.onboardingMcpBody}</p>
+      <ul className="mcp-points">
+        {[t.onboardingMcpExample1, t.onboardingMcpExample2, t.onboardingMcpExample3].map((point) => (
+          <li key={point} className="with-icon">
+            <Sparkles size={14} aria-hidden />
+            {point}
+          </li>
+        ))}
+      </ul>
+      <p className="settings-sub">{t.onboardingMcpHow}</p>
+      <Button
+        type="button"
+        data-variant="secondary"
+        className="with-icon"
+        onClick={() => void openSettingsAt('extensions')}
+      >
+        <SettingsIcon size={15} aria-hidden />
+        {t.onboardingMcpOpen}
+      </Button>
     </>
   );
 }
 
 function TourStep({ t, onTry }: { t: Messages; onTry: (text: string) => void }) {
   const cards = [
-    { title: t.tourTalkTitle, body: t.tourTalkBody, example: t.tourTalkExample },
-    { title: t.tourShowTitle, body: t.tourShowBody, example: t.tourShowExample },
-    { title: t.tourDoTitle, body: t.tourDoBody, example: t.tourDoExample },
+    { icon: MessageSquare, title: t.tourTalkTitle, body: t.tourTalkBody, example: t.tourTalkExample },
+    { icon: Eye, title: t.tourShowTitle, body: t.tourShowBody, example: t.tourShowExample },
+    { icon: Hand, title: t.tourDoTitle, body: t.tourDoBody, example: t.tourDoExample },
   ];
   return (
     <>
-      <h1>{t.onboardingTourTitle}</h1>
+      <StepTitle icon={Sparkles}>{t.onboardingTourTitle}</StepTitle>
       <ul className="settings-list">
-        {cards.map((card) => (
-          <li key={card.title} className="settings-card">
-            <strong>{card.title}</strong>
+        {cards.map(({ icon: Icon, ...card }) => (
+          <li key={card.title} className="settings-card tour-card">
+            <strong className="with-icon">
+              <Icon size={15} aria-hidden />
+              {card.title}
+            </strong>
             <span className="settings-sub">{card.body}</span>
             <div className="settings-row">
               <span className="tour-example">{t.quote(card.example)}</span>

@@ -3,6 +3,7 @@
 // shows afresh whenever the window is shown. Each setting lives in its own section, so more (the model, what
 // Jarvis may do on the Mac, the words speech recognition should hear) are added as entries of SECTIONS without
 // touching the rest.
+import { BookOpen, Bot, type LucideIcon, Plug, SlidersHorizontal, Volume2 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { AgentSection } from './SettingsAgent.tsx';
@@ -16,6 +17,7 @@ import { type Connection, connect, SettingsClient } from './wrapper.ts';
 interface Section {
   id: string;
   title: keyof Messages;
+  icon: LucideIcon;
   /** One line on what the section holds. */
   about: keyof Messages;
   /** `shown` changes each time the window is shown, so the section reads its settings again. */
@@ -25,30 +27,35 @@ interface Section {
 const SECTIONS: Section[] = [
   {
     id: 'general',
+    icon: SlidersHorizontal,
     title: 'generalTitle',
     about: 'generalAbout',
     render: ({ connection }) => <GeneralSection connection={connection} />,
   },
   {
     id: 'agent',
+    icon: Bot,
     title: 'agentTitle',
     about: 'agentAbout',
     render: ({ connection }, shown) => <AgentSection connection={connection} shown={shown} />,
   },
   {
     id: 'voice',
+    icon: Volume2,
     title: 'voiceTitle',
     about: 'voiceAbout',
     render: () => <VoiceSection />,
   },
   {
     id: 'extensions',
+    icon: Plug,
     title: 'extensionsTitle',
     about: 'extensionsAbout',
     render: ({ client }, shown) => <ExtensionsSection client={client} shown={shown} />,
   },
   {
     id: 'always',
+    icon: BookOpen,
     title: 'alwaysTitle',
     about: 'alwaysAbout',
     render: ({ connection }, shown) => <AlwaysSection connection={connection} shown={shown} />,
@@ -120,6 +127,7 @@ export function Settings() {
               aria-current={each.id === section?.id ? 'page' : undefined}
               onClick={() => setOpen(each.id)}
             >
+              <each.icon size={14} aria-hidden />
               {t[each.title] as string}
             </button>
           ))}
@@ -127,7 +135,10 @@ export function Settings() {
       ) : null}
       {section ? (
         <section className="settings-section" aria-labelledby={`section-${section.id}`}>
-          <h2 id={`section-${section.id}`}>{t[section.title] as string}</h2>
+          <h2 id={`section-${section.id}`} className="with-icon">
+            <section.icon size={16} aria-hidden />
+            {t[section.title] as string}
+          </h2>
           <p className="settings-sub">{t[section.about] as string}</p>
           {line ? section.render(line, shown) : <p className="settings-empty">{t.settingsConnecting}</p>}
         </section>

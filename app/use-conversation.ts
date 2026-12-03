@@ -7,7 +7,7 @@ import { followWrapper } from './i18n/index.ts';
 import { type Connection, connect, type StoredEvent, WrapperClient } from './wrapper.ts';
 
 // One conversation, shared with the voice. ?c=<id> opens another.
-const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
+export const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
 
 type Action = { type: 'event'; event: StoredEvent } | { type: 'reset' };
 

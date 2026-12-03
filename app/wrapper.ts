@@ -353,22 +353,12 @@ export interface SetupView {
   harness: string;
   auth: 'subscription' | 'api-key';
   apiKey: { available: boolean; stored: boolean };
-  codeMode: boolean;
-  folderTrusted: boolean;
-  workDir: string;
 }
 
-export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'codeMode' | 'folderTrusted'>>;
+export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth'>>;
 
-/** Another AI tool on the Mac that a server Jarvis has can be added to (wrapper/share.ts). */
-export interface ShareClient {
-  id: string;
-  name: string;
-  found: boolean;
-  where: string;
-}
-
-export type ShareResult = 'added' | 'already' | 'not-found' | 'failed';
+/** Per folder macOS guards: it could be read, it was refused, or there is no such folder (wrapper/setup.ts). */
+export type FolderAccess = Record<'desktop' | 'documents' | 'downloads', 'granted' | 'denied' | 'missing'>;
 
 /** The first-run steps' and the settings window's line to the wrapper's setup. Each change is the owner's click. */
 export class SetupClient {
@@ -406,23 +396,21 @@ export class SetupClient {
     return ((await response.json()) as { accessibility: 'granted' | 'missing' | 'unknown' }).accessibility;
   }
 
-  /** Opens System Settings where the owner switches Jarvis on; Jarvis never grants it itself. */
-  /** False when System Settings did not open. */
+  /** Opens System Settings where the owner switches Jarvis on; Jarvis never grants it itself. False when it did
+   * not open. */
   async guideAccessibility(): Promise<boolean> {
     const response = await fetch(this.#url('mac/guide'), { method: 'POST', headers: clientHeaders(this.#connection) });
     return response.ok;
   }
 
-  async shareList(): Promise<{ clients: ShareClient[]; servers: { name: string; command: string }[] }> {
-    const response = await fetch(this.#url('share'), { headers: clientHeaders(this.#connection) });
-    if (!response.ok) return { clients: [], servers: [] };
-    return (await response.json()) as { clients: ShareClient[]; servers: { name: string; command: string }[] };
-  }
-
-  /** Each tool's answer; null when the wrapper did not answer, so what happened is not known. */
-  async share(server: string, clients: string[]): Promise<Record<string, ShareResult> | null> {
-    const answer = await this.#send<{ results: Record<string, ShareResult> }>('POST', 'share', { server, clients });
-    return 'results' in answer ? answer.results : null;
+  /** Has the wrapper read the folders macOS guards, so macOS asks about each now. Null off a Mac. */
+  async folders(): Promise<FolderAccess | null> {
+    const response = await fetch(this.#url('mac/folders'), {
+      method: 'POST',
+      headers: clientHeaders(this.#connection),
+    });
+    if (!response.ok) return null;
+    return ((await response.json()) as { folders: FolderAccess }).folders;
   }
 
   async #send<T>(method: string, path: string, body?: unknown): Promise<T | { error: string } | { status: number }> {

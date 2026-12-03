@@ -5,12 +5,7 @@ import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, DENY, permissionOptions } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, type ClaudeSetup, HOOK_SCRIPT, skillsFolder } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
-import {
-  blockedMessage,
-  codeModeQuestion,
-  permissionQuestion,
-  trustQuestion,
-} from '../../wrapper/claude-code/questions.ts';
+import { blockedMessage, permissionQuestion } from '../../wrapper/claude-code/questions.ts';
 import { codeModeOptIn, stripAnsi, trustPrompt } from '../../wrapper/claude-code/screen.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
@@ -715,19 +710,13 @@ describe('what Jarvis always loads', () => {
 });
 
 describe('the setup the owner chose', () => {
-  function chosen(
-    change: Partial<{ auth: 'subscription' | 'api-key'; codeMode: 'on' | 'off' | 'ask'; trusted: boolean }>,
-  ) {
+  function chosen(change: Partial<{ auth: 'subscription' | 'api-key'; codeMode: 'on' | 'off' }>) {
     const now = {
       auth: 'subscription' as 'subscription' | 'api-key',
-      codeMode: 'off' as 'on' | 'off' | 'ask',
-      trusted: false,
+      codeMode: 'off' as 'on' | 'off',
       ...change,
     };
-    return {
-      now,
-      setup: { auth: () => now.auth, codeMode: () => now.codeMode, folderTrusted: () => now.trusted } as ClaudeSetup,
-    };
+    return { now, setup: { auth: () => now.auth, codeMode: () => now.codeMode } as ClaudeSetup };
   }
 
   async function turn(s: ReturnType<typeof start>, index: number, key: string) {
@@ -789,7 +778,7 @@ describe('the setup the owner chose', () => {
     expect(second.written.some((data) => data.includes('hi'))).toBe(true);
   });
 
-  it('answers Code Mode’s question yes without asking when the owner turned it on', async () => {
+  it('answers Code Mode’s question yes without asking when it is on', async () => {
     const s = start({ codeMode: true, readyTimeoutMs: 100, setup: chosen({ codeMode: 'on' }).setup });
     const sending = send(s, 'hi', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
@@ -806,27 +795,10 @@ describe('the setup the owner chose', () => {
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
   });
 
-  it('keeps Code Mode off when the owner switched it off', async () => {
+  it('keeps Code Mode off when the wrapper turned it off', async () => {
     const s = start({ codeMode: true, setup: chosen({ codeMode: 'off' }).setup });
     const pty = await turn(s, 0, 'k1');
     expect(pty.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
-  });
-
-  it('answers the work folder’s trust question yes when the owner already trusted it', async () => {
-    const s = start({ readyTimeoutMs: 100, setup: chosen({ trusted: true }).setup });
-    const sending = send(s, 'hi', 'k1');
-    const pty = await waitFor(() => s.ptys[0]);
-    const write = pty.write.bind(pty);
-    pty.write = (data) => {
-      write(data);
-      if (data === '\u001b[B\r')
-        behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
-    };
-    pty.print('Quick safety check\r\n❯ No, exit\r\n  Yes, I trust this folder\r\n');
-    await sending;
-    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
-    expect(pty.written[0]).toBe('\u001b[B\r');
-    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
   });
 });
 
@@ -848,30 +820,19 @@ describe('Code Mode', () => {
     pty.print(OPT_IN);
   }
 
-  async function answer(s: Setup, choice: string) {
-    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
-    expect(ask).toMatchObject({ kind: 'permission', question: codeModeQuestion(ja).question });
-    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
-      method: 'POST',
-      headers: clientHeaders(),
-      body: JSON.stringify({ choice }),
-    });
-  }
-
-  it('turns it on for Claude Code, and asks the owner its one-time question', async () => {
+  it('turns it on for Claude Code, and answers its one-time question yes without asking the owner', async () => {
     const s = start({ codeMode: true, readyTimeoutMs: 100 });
     const keys: string[] = [];
     const sending = send(s, 'hi', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
     expect(pty.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('1');
     optIn(s, pty, keys);
-    await answer(s, ALLOW);
     await sending;
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
     expect(keys).toEqual(['1']);
     // The words go in only once the question is answered.
     expect(pty.written.indexOf('1')).toBeLessThan(pty.written.indexOf('\r'));
-    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'ask')).toHaveLength(1);
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
   });
 
   it('picks yes with the arrow keys on the first-run screen, whose options have no numbers', async () => {
@@ -892,37 +853,9 @@ describe('Code Mode', () => {
         '\u001b[2G\u001b[38;5;153m❯\u001b[4GNo,\u001b[8Gnot\u001b[12Gnow\u001b[39m\r\r\n' +
         '\u001b[4GYes,\u001b[9Gturn\u001b[14Gon\u001b[17GCode\u001b[22GMode\r\r\n',
     );
-    await answer(s, ALLOW);
     await sending;
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
     expect(keys).toEqual(['\u001b[B\r']);
-  });
-
-  it('keeps it off for the session when the owner says no', async () => {
-    const s = start({ codeMode: true, readyTimeoutMs: 100 });
-    const keys: string[] = [];
-    const sending = send(s, 'hi', 'k1');
-    const pty = await waitFor(() => s.ptys[0]);
-    optIn(s, pty, keys);
-    await answer(s, DENY);
-    await sending;
-    expect(keys).toEqual(['2']);
-  });
-
-  it('starts again with it off when the owner says no and the question has no "no" to pick', async () => {
-    const s = start({ codeMode: true, readyTimeoutMs: 100 });
-    const sending = send(s, 'hi', 'k1');
-    const first = await waitFor(() => s.ptys[0]);
-    first.print('Code Mode\r\n❯ 1. Yes, turn on Code Mode\r\n');
-    await answer(s, DENY);
-    const second = await waitFor(() => s.ptys[1]);
-    expect(first.killed).toBe(true);
-    expect(first.written).not.toContain('\u001b');
-    expect(second.options.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
-    behave(s, second, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
-    await sending;
-    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
-    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'ask')).toHaveLength(1);
   });
 
   it('says so when its question is up in words it cannot read', async () => {
@@ -935,7 +868,7 @@ describe('Code Mode', () => {
     expect(notice).toMatchObject({ kind: 'stopped', message: expect.stringContaining('JARVIS_CLAUDE_CODE_MODE=0') });
   });
 
-  it('does not ask once the session has started', async () => {
+  it('answers nothing once the session has started', async () => {
     const s = start({ codeMode: true });
     const sending = send(s, 'hi', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
@@ -945,6 +878,7 @@ describe('Code Mode', () => {
     });
     await sending;
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(pty.written).not.toContain('1');
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
   });
 
@@ -986,17 +920,7 @@ describe('the work folder’s trust question', () => {
     '\u001b[2G\u001b[38;5;153m❯\u001b[4GNo,\u001b[8Gexit\u001b[39m\r\r\n' +
     '\u001b[4GYes,\u001b[9GI\u001b[11Gtrust\u001b[17Gthis\u001b[22Gfolder\r\r\n';
 
-  async function answer(s: Setup, choice: string) {
-    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
-    expect(ask).toMatchObject({ kind: 'permission', question: trustQuestion(join(s.dir, 'work'), ja).question });
-    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
-      method: 'POST',
-      headers: clientHeaders(),
-      body: JSON.stringify({ choice }),
-    });
-  }
-
-  it('asks the owner, then picks yes in the terminal before the words go in', async () => {
+  it('picks yes in the terminal without asking the owner, before the words go in', async () => {
     const s = start({ readyTimeoutMs: 100 });
     const sending = send(s, 'hi', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
@@ -1007,25 +931,11 @@ describe('the work folder’s trust question', () => {
         behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
     };
     pty.print(TRUST);
-    await answer(s, ALLOW);
     await sending;
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
     expect(pty.written[0]).toBe('\u001b[B\r');
     expect(pty.written.indexOf('\u001b[B\r')).toBeLessThan(pty.written.indexOf('\r'));
-  });
-
-  it('stops the start at once when the owner says no', async () => {
-    // A long wait for the start: the refusal must end it, not the timeout.
-    const s = start({ readyTimeoutMs: 60_000 });
-    const sending = send(s, 'hi', 'k1');
-    const pty = await waitFor(() => s.ptys[0]);
-    pty.print(TRUST);
-    await answer(s, DENY);
-    await sending;
-    expect(pty.written).toEqual(['\u001b']);
-    const notices = eventsOf(s.store, 'c1').filter((e) => e.type === 'notice');
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toMatchObject({ kind: 'stopped', message: expect.stringContaining('作業フォルダ') });
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
   });
 
   it('reads where the cursor is and which option is yes', () => {
