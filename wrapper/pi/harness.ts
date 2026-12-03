@@ -205,12 +205,12 @@ class PiSession implements HarnessSession {
   /** The entries last warned about, so the same warning is not shown again. */
   #unread = '';
 
-  /** SOUL.md and the list, for the system prompt; a warning names whatever could not be read. */
   /** The language and the name, as told in the instructions. */
   #told(): string {
     return languageInstruction(this.#context.language(), this.#context.assistant?.());
   }
 
+  /** SOUL.md and the list, for the system prompt; a warning names whatever could not be read. */
   async #always(): Promise<string> {
     const always = this.#options.always;
     if (!always) return '';
