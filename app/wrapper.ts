@@ -3,6 +3,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 import { isLanguage, type Language } from '../src/language.ts';
+import type { PermissionMode } from '../src/permission-mode.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView, SignInState } from '../wrapper/events.ts';
 
@@ -428,10 +429,12 @@ export interface SetupView {
   onboarded: boolean;
   harness: string;
   auth: 'subscription' | 'api-key';
+  /** How Claude Code asks before a step: `auto` (the default), `default` or `acceptEdits`. */
+  permissionMode: PermissionMode;
   apiKey: { available: boolean; stored: boolean };
 }
 
-export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth'>>;
+export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode'>>;
 
 /** The plugins Jarvis's Claude Code starts with, as wrapper/plugins.ts answers them. */
 export interface PluginsView {
