@@ -2122,7 +2122,7 @@ html[data-window="panel"] body {
   .guide,
   .guide *,
   .guide *::after {
-    /* biome-ignore lint/complexity/noImportantStyles: stills every moving picture, whatever its own selector */
+    /* Stills every moving picture, whatever its own selector. */
     animation: none !important;
   }
 }
@@ -2186,7 +2186,7 @@ html[data-window="panel"] body {
   outline-offset: 2px;
 }
 
-/* biome-ignore lint/style/noDescendingSpecificity: only ever inside its own component, no rule above reaches it */
+/* Only ever inside its own component, no rule above reaches it. */
 .language-tile input {
   position: absolute;
   opacity: 0;
@@ -2542,12 +2542,12 @@ html[data-window="panel"] body {
   opacity: 0.8;
 }
 
-/* biome-ignore lint/style/noDescendingSpecificity: only ever inside its own component, no rule above reaches it */
+/* Only ever inside its own component, no rule above reaches it. */
 .score svg {
   margin-right: 3px;
 }
 
-/* biome-ignore lint/style/noDescendingSpecificity: only ever inside its own component, no rule above reaches it */
+/* Only ever inside its own component, no rule above reaches it. */
 .score i {
   width: 6px;
   height: 6px;
@@ -2629,7 +2629,7 @@ html[data-window="panel"] body {
   outline-offset: 2px;
 }
 
-/* biome-ignore lint/style/noDescendingSpecificity: only ever inside its own component, no rule above reaches it */
+/* Only ever inside its own component, no rule above reaches it. */
 .plugin-tile input {
   position: absolute;
   opacity: 0;

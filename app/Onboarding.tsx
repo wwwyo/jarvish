@@ -654,7 +654,7 @@ function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
               {t.guideSearch}
             </span>
             {Array.from({ length: 9 }, (_, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of blurred lines
+              // A fixed row of blurred lines.
               <span key={index} className="guide-blur-row" data-picked={index === 6 ? '' : undefined}>
                 {index === 6 ? t.guidePrivacy : null}
               </span>
@@ -739,13 +739,13 @@ function VoiceStep({ t }: { t: Messages }) {
         <span className="duet-waves" aria-hidden>
           <span className="duet-wave" data-way="in">
             {DUET.map((weight, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of bars
+              // A fixed row of bars.
               <i key={index} style={{ '--weight': weight, '--index': index } as CSSProperties} />
             ))}
           </span>
           <span className="duet-wave" data-way="out">
             {DUET.map((weight, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of bars
+              // A fixed row of bars.
               <i key={index} style={{ '--weight': weight, '--index': index } as CSSProperties} />
             ))}
           </span>
@@ -785,7 +785,7 @@ function McpStep({ t }: { t: Messages }) {
         <svg className="mcp-lines" viewBox="0 0 320 180" aria-hidden>
           {HUB.map(([x, y], index) => (
             <line
-              // biome-ignore lint/suspicious/noArrayIndexKey: four fixed spokes
+              // Four fixed spokes.
               key={index}
               x1="160"
               y1="90"

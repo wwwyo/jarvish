@@ -87,6 +87,7 @@ export function Visual({ visualId, title, html, bridge }: Props) {
     return () => {
       window.removeEventListener('message', onMessage);
       unregister?.();
+      // oxlint-disable-next-line unicorn/no-useless-spread -- Each one removes itself from the map while settling.
       for (const settle of [...pending.values()]) settle({ error: 'この図は描き直されたか、閉じられました。' });
     };
   }, [doc, visualId, bridge]);

@@ -58,7 +58,7 @@ export function NotchSignal({
     >
       {BARS.map((weight, index) => (
         <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of bars
+          // A fixed row of bars.
           key={index}
           className="notch-bar"
           style={{ '--weight': weight, '--index': index } as CSSProperties}

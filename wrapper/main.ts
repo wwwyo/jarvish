@@ -212,9 +212,9 @@ async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   server.close();
-  await Promise.race([Promise.allSettled([...browserSteps]), new Promise((done) => setTimeout(done, 5_000))]);
+  await Promise.race([Promise.allSettled(browserSteps), new Promise((done) => setTimeout(done, 5_000))]);
   stopBrowserSteps.abort();
-  await Promise.allSettled([...browserSteps]);
+  await Promise.allSettled(browserSteps);
   await letGoOfBrowser();
   signIn?.close();
   await conversations.close();

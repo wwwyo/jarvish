@@ -34,7 +34,7 @@ export function AlwaysSection({ connection, shown }: { connection: Connection; s
     }
   }, [connection, t]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: shown only says when to read again
+  // Shown only says when to read again.
   useEffect(() => {
     void load();
   }, [load, shown]);

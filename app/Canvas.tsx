@@ -41,7 +41,7 @@ export function Canvas() {
     },
     onLive: (event, it) => void bridgeFor(it).handle(event),
   });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one bridge per connection
+  // One bridge per connection.
   const bridge = useMemo(() => (client ? bridgeFor(client) : null), [client]);
   const parts = windowParts(state, WINDOW);
   shown.current = new Set(parts.flatMap(({ part }) => (part.type === 'visual' ? [part.visualId] : [])));
@@ -57,7 +57,7 @@ export function Canvas() {
       .catch(() => undefined);
   }, [title]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when something new is shown
+  // Scroll when something new is shown.
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
   }, [parts.length]);

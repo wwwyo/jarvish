@@ -333,7 +333,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#accepted = accepted;
     // Bracketed paste, so line breaks in the words do not send early; escapes are removed so the words
     // cannot drive the terminal. Enter goes separately, after the paste has landed.
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters on purpose
+    // oxlint-disable-next-line no-control-regex -- Removing control characters on purpose.
     const words = text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
     this.#pty?.write(`\u001b[200~${words}\u001b[201~`);
     await sleep(50);

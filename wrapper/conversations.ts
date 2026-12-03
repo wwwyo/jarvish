@@ -458,6 +458,7 @@ export class Conversations {
   }
 
   #closeAsks(live: Live, by: 'abort'): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- Each one removes itself from the map while settling.
     for (const ask of [...live.asks.values()]) ask.settle(null, by);
   }
 

@@ -435,7 +435,7 @@ export function registerExtensionTools(
         name: z.string().describe("The server's name (letters, digits, - and _)"),
         type: z.enum(['http', 'sse', 'stdio']),
         url: z.string().optional(),
-        // biome-ignore lint/suspicious/noTemplateCurlyInString: the ${NAME} form is meant literally
+        // The ${NAME} form is meant literally.
         headers: z.record(z.string(), z.string()).optional().describe('Write keys as ${VARIABLE_NAME}'),
         command: z.string().optional(),
         args: z.array(z.string()).optional(),

@@ -16,7 +16,7 @@ export function Listening({ label }: { label: string }) {
       <span className="listening-wave" aria-hidden>
         {WAVE.map((weight, index) => (
           <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of bars
+            // A fixed row of bars.
             key={index}
             style={{ '--weight': weight, '--index': index } as CSSProperties}
           />
