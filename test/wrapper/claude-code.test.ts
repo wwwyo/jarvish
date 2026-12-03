@@ -9,7 +9,7 @@ import { ALLOW, DENY, permissionOptions, spokenQuestion } from '../../wrapper/an
 import { ClaudeCodeHarness, type ClaudeSetup, HOOK_SCRIPT, skillsFolder } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
-import { codeModeOptIn, stripAnsi, trustPrompt } from '../../wrapper/claude-code/screen.ts';
+import { codeModeOptIn, lastWords, stripAnsi, trustPrompt } from '../../wrapper/claude-code/screen.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
@@ -62,6 +62,8 @@ function start(
   options: {
     askTimeoutMs?: number;
     readyTimeoutMs?: number;
+    acceptTimeoutMs?: number;
+    stallTimeoutMs?: number;
     codeMode?: boolean;
     extensions?: Extensions;
     models?: ModelChoice[];
@@ -90,7 +92,9 @@ function start(
     instructions: 'あなたは Jarvis。',
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
     readyTimeoutMs: options.readyTimeoutMs ?? 2_000,
-    acceptTimeoutMs: 500,
+    acceptTimeoutMs: options.acceptTimeoutMs ?? 500,
+    dialogSettleMs: 10,
+    ...(options.stallTimeoutMs ? { stallTimeoutMs: options.stallTimeoutMs } : {}),
     codeMode: options.codeMode,
     ...(options.setup ? { setup: options.setup } : {}),
     ...(options.models ? { models: options.models } : {}),
@@ -253,7 +257,7 @@ describe('Claude Code in a hidden terminal', () => {
     s.store.setLanguage('en');
     const sending = send(s, 'hello', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
-    void hook(s, pty, { hook_event_name: 'SessionStart', source: 'startup' });
+    behave(s, pty, () => undefined);
     await sending;
     const told = async () =>
       (await (await hook(s, pty, { hook_event_name: 'UserPromptSubmit', prompt: 'x' })).json()) as {
@@ -434,6 +438,107 @@ describe('Claude Code in a hidden terminal', () => {
     // A Stop that arrives late for the stopped turn changes nothing.
     await hook(s, pty, { hook_event_name: 'Stop', last_assistant_message: 'late' });
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'text-delta')).toBe(false);
+  });
+
+  it('stops at once while Claude Code is still starting, and starts it afresh for the next message', async () => {
+    const s = start({ readyTimeoutMs: 60_000 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    const turnId = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'turn-start')?.turnId);
+    const at = Date.now();
+    const stop = await s.app.request('/conversations/c1/abort', { method: 'POST', headers: clientHeaders() });
+    expect(stop.status).toBeLessThan(300);
+    await sending;
+    expect(Date.now() - at).toBeLessThan(1_000);
+    expect(pty.killed).toBe(true);
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end')).toEqual([
+      { type: 'turn-end', turnId, reason: 'aborted' },
+    ]);
+
+    const second = send(s, 'again', 'k2');
+    const fresh = await waitFor(() => s.ptys[1]);
+    behave(s, fresh, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await second;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'text-delta'));
+    expect(eventsOf(s.store, 'c1').at(-1)).toMatchObject({ type: 'turn-end', reason: 'completed' });
+  });
+
+  it('stops at once while something on Claude Code’s screen holds the words', async () => {
+    const s = start({ acceptTimeoutMs: 60_000 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    void hook(s, pty, { hook_event_name: 'SessionStart', source: 'startup' });
+    await waitFor(() => pty.written.includes('\r'));
+    await s.app.request('/conversations/c1/abort', { method: 'POST', headers: clientHeaders() });
+    await sending;
+    expect(pty.killed).toBe(true);
+    expect(eventsOf(s.store, 'c1').at(-1)).toMatchObject({ type: 'turn-end', reason: 'aborted' });
+  });
+
+  it('says what the screen shows when Claude Code does not start, and starts it afresh next time', async () => {
+    const s = start({ readyTimeoutMs: 50 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    pty.print('\u001b[1m Make auto mode your default permission mode? \u001b[0m\r\n ❯ Yes \r\n No, keep default\r\n');
+    await sending;
+    const notice = eventsOf(s.store, 'c1').find((e) => e.type === 'notice');
+    expect(notice).toMatchObject({
+      kind: 'stopped',
+      message:
+        'Claude Code が起動しません。インストールとサインインを確かめてください。 画面の表示:「Make auto mode your default permission mode? / ❯ Yes / No, keep default」',
+    });
+    expect(eventsOf(s.store, 'c1').at(-1)).toMatchObject({ type: 'turn-end', reason: 'failed' });
+    expect(pty.killed).toBe(true);
+    send(s, 'again', 'k2');
+    await waitFor(() => s.ptys[1]);
+  });
+
+  it('ends a turn whose screen stands still, saying what it shows, unless a question waits on the owner', async () => {
+    const s = start({ stallTimeoutMs: 200, askTimeoutMs: 2_000 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    let asked: Promise<Response> | null = null;
+    behave(s, pty, (p) => {
+      asked = hook(s, p, { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' } });
+      return undefined;
+    });
+    await sending;
+    // The question waits on the owner well past the still time: no stall.
+    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end')).toBe(false);
+    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice: ALLOW }),
+    });
+    await asked;
+    pty.print('Auto mode is unavailable for your plan\r\n');
+    const end = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'turn-end'), 3_000);
+    expect(end).toMatchObject({ reason: 'failed' });
+    expect(eventsOf(s.store, 'c1')).toContainEqual({
+      type: 'notice',
+      kind: 'stopped',
+      message:
+        'Claude Code が途中で動かなくなったので、この返事を止めました。次に話しかけると起動し直します。 画面の表示:「Auto mode is unavailable for your plan」',
+    });
+    expect(pty.killed).toBe(true);
+  });
+
+  it('keeps a turn going while Claude Code keeps drawing', async () => {
+    const s = start({ stallTimeoutMs: 150 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, () => undefined);
+    await sending;
+    for (let i = 0; i < 8; i += 1) {
+      pty.print(`✻ Thinking… (${i}s)\r`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end')).toBe(false);
+    await hook(s, pty, { hook_event_name: 'Stop', last_assistant_message: 'done' });
+    expect(eventsOf(s.store, 'c1').at(-1)).toMatchObject({ type: 'turn-end', reason: 'completed' });
+    expect(pty.killed).toBe(false);
   });
 
   it('passes the sign-in link Claude Code prints on as a notice', async () => {
@@ -968,6 +1073,14 @@ describe('Code Mode', () => {
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
   });
 
+  it('reads the last lines with words, once each, cut from the front', () => {
+    expect(lastWords('───\r\n  ⏵⏵ auto mode on \r\nHello\r\nHello\r\n✻\r\nBye\r\n', 300)).toBe(
+      '⏵⏵ auto mode on / Hello / Bye',
+    );
+    expect(lastWords('a'.repeat(50), 10)).toBe(`…${'a'.repeat(9)}`);
+    expect(lastWords('│ ╭─╮ │\r\n', 300)).toBe('');
+  });
+
   it('reads the keys of its options from the screen', () => {
     expect(codeModeOptIn('Turn on Code Mode?\n  1. Not now\n❯ 2. Yes, turn on Code Mode')).toEqual({
       yes: '2',
@@ -1022,6 +1135,24 @@ describe('the work folder’s trust question', () => {
     expect(pty.written[0]).toBe('\u001b[B\r');
     expect(pty.written.indexOf('\u001b[B\r')).toBeLessThan(pty.written.indexOf('\r'));
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
+  });
+
+  it('waits for the drawing to settle, and answers again when the question comes back', async () => {
+    const s = start({ readyTimeoutMs: 1_000 });
+    const sending = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    pty.print(TRUST);
+    // Claude Code ignores keys pressed the moment the question appears.
+    expect(pty.written).toEqual([]);
+    await waitFor(() => pty.written.length === 1);
+    expect(pty.written).toEqual(['\u001b[B\r']);
+    // The keys came too early after all: the question is drawn again, cursor back on "No, exit".
+    pty.print(TRUST);
+    await waitFor(() => pty.written.length === 2);
+    expect(pty.written).toEqual(['\u001b[B\r', '\u001b[B\r']);
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await sending;
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
   });
 
   it('reads where the cursor is and which option is yes', () => {
