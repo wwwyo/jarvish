@@ -203,20 +203,41 @@ html[data-window="panel"] body {
   min-width: 0;
 }
 
-/* A long model name is cut short, so the foot never grows past the panel. */
-.model select {
-  max-width: 160px;
+/* Only the name, faint and small, so it never competes with the answer. A long name is cut short, so the foot
+   never grows past the panel. The real select lies over it, invisible, and opens the list. */
+.model-pick {
+  position: relative;
+  font-size: 11px;
+  opacity: 0.55;
+  transition: opacity 150ms ease;
+}
+
+.model-pick:hover,
+.model-pick:focus-within {
+  opacity: 1;
+}
+
+.model-shown {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 140px;
+  overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.model-pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
   font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 1px 4px;
 }
 
 .model-pending {
-  opacity: 0.7;
+  display: inline-flex;
 }
 
 .context {

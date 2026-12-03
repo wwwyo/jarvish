@@ -1,6 +1,7 @@
 // What Jarvis is doing now (the line in the notch), which model it thinks with (and a way to switch) and how full
 // that model's context is (the foot of the notch's card). Everything comes from the wrapper's events and its
 // model list.
+import { ChevronDown, Clock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ContextUse, ModelInfo } from '../wrapper/events.ts';
 import type { Step } from './conversation.ts';
@@ -99,13 +100,23 @@ function ModelPicker({
   }
   const selected = models.selected ?? DEFAULT;
   const pending = pickPending({ pending: models.pending, selected: models.selected }, model);
+  // What shows is only the model's own name, faint, with a small chevron; the select lies invisibly over it.
+  const shown =
+    models.selected === null
+      ? !pending && current
+        ? current
+        : models.defaultLabel
+      : (models.choices.find((choice) => choice.id === models.selected)?.label ?? models.selected);
   return (
-    <label className="model">
+    <label className="model model-pick" title={model ? t.modelAnswering(model.id) : undefined}>
       <span className="visually-hidden">{t.model}</span>
+      <span className="model-shown" aria-hidden>
+        {shown}
+        <ChevronDown size={10} />
+      </span>
       <select
         value={selected}
         onChange={(event) => onPick(event.currentTarget.value === DEFAULT ? null : event.currentTarget.value)}
-        title={model ? t.modelAnswering(model.id) : undefined}
       >
         {/*
           The default's own name, and once it has taken effect, the model that really answers after it. While
@@ -120,7 +131,11 @@ function ModelPicker({
           </option>
         ))}
       </select>
-      {pending ? <span className="model-pending">{t.fromNextMessage}</span> : null}
+      {pending ? (
+        <span className="model-pending" role="img" aria-label={t.fromNextMessage} title={t.fromNextMessage}>
+          <Clock size={10} aria-hidden />
+        </span>
+      ) : null}
     </label>
   );
 }
