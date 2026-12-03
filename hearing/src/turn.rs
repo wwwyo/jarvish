@@ -7,6 +7,10 @@
 //! it anyway. This follows Pipecat's `BaseSmartTurn` and its turn-analyzer stop
 //! strategy, counting time in samples instead of the clock so it is the same on
 //! every run.
+//!
+//! The turn is also cut into phrases at each pause, as Pipecat's segmented
+//! speech-to-text does: [`TurnDetector::take_phrase`] gives the talk since the
+//! last phrase, so its words can be had while the turn goes on.
 
 use crate::{Error, SAMPLE_RATE};
 
@@ -50,6 +54,9 @@ pub struct TurnEnd {
     pub audio: Vec<f32>,
     /// The model's probability, or `None` when silence ended the turn.
     pub probability: Option<f32>,
+    /// The end of the turn not yet taken as a phrase ([`TurnDetector::take_phrase`]),
+    /// from a little before its first word; empty when every phrase was taken.
+    pub rest: Vec<f32>,
 }
 
 pub struct TurnDetector {
@@ -63,6 +70,10 @@ pub struct TurnDetector {
     speech_triggered: bool,
     silence: u64,
     vad_start_secs: f32,
+    /// Sample index of the first speech since the last phrase was taken.
+    phrase_start: Option<u64>,
+    /// Sample index where the last phrase ended; the next one starts no earlier.
+    phrase_floor: u64,
 }
 
 impl TurnDetector {
@@ -76,6 +87,8 @@ impl TurnDetector {
             speech_triggered: false,
             silence: 0,
             vad_start_secs: 0.0,
+            phrase_start: None,
+            phrase_floor: 0,
         }
     }
 
@@ -107,14 +120,17 @@ impl TurnDetector {
             self.silence = 0;
             self.speech_triggered = true;
             self.speech_start.get_or_insert(at);
+            self.phrase_start.get_or_insert(at);
         } else if self.speech_triggered {
             self.silence += samples.len() as u64;
             if self.silence as f32 >= self.params.stop_secs * SAMPLE_RATE as f32 {
                 let audio = self.segment().to_vec();
+                let rest = self.phrase().to_vec();
                 self.clear();
                 return Some(TurnEnd {
                     audio,
                     probability: None,
+                    rest,
                 });
             }
         } else {
@@ -144,13 +160,38 @@ impl TurnDetector {
     }
 
     fn segment_start(&self) -> usize {
-        let Some(start) = self.speech_start else {
+        self.start_from(self.speech_start, self.buffer_start)
+    }
+
+    /// Where audio kept for speech that started at `start` begins in the
+    /// buffer: a little before it, but not before `floor`.
+    fn start_from(&self, start: Option<u64>, floor: u64) -> usize {
+        let Some(start) = start else {
             return self.buffer.len();
         };
         let pre = ((self.params.pre_speech_ms / 1000.0 + self.vad_start_secs) * SAMPLE_RATE as f32)
             as u64;
-        let from = start.saturating_sub(pre).max(self.buffer_start);
+        let from = start
+            .saturating_sub(pre)
+            .max(floor)
+            .max(self.buffer_start)
+            .min(self.end());
         (from - self.buffer_start) as usize
+    }
+
+    /// The talk since the last phrase was taken, from a little before its
+    /// first word; empty when nobody has talked since.
+    fn phrase(&self) -> &[f32] {
+        &self.buffer[self.start_from(self.phrase_start, self.phrase_floor)..]
+    }
+
+    /// Takes the talk since the last phrase: call it when the VAD says the
+    /// owner paused. The turn goes on; the next phrase starts after this one.
+    pub fn take_phrase(&mut self) -> Vec<f32> {
+        let phrase = self.phrase().to_vec();
+        self.phrase_start = None;
+        self.phrase_floor = self.end();
+        phrase
     }
 
     /// Asks the model whether the turn is over. Call it when the VAD says the
@@ -166,10 +207,12 @@ impl TurnDetector {
         let probability = self.model.probability(tail)?;
         if probability > self.params.threshold {
             let audio = self.buffer[from..].to_vec();
+            let rest = self.phrase().to_vec();
             self.clear();
             Ok(Some(TurnEnd {
                 audio,
                 probability: Some(probability),
+                rest,
             }))
         } else {
             Ok(None)
@@ -181,7 +224,9 @@ impl TurnDetector {
         self.speech_triggered = false;
         self.speech_start = None;
         self.silence = 0;
+        self.phrase_start = None;
         let end = self.end();
+        self.phrase_floor = end;
         self.buffer.clear();
         self.buffer_start = end;
     }
@@ -273,6 +318,47 @@ mod tests {
         // The model got 8 s; the transcript gets all 12.
         assert_eq!(*seen.lock().unwrap(), 16_000 * 8);
         assert_eq!(end.audio.len(), 16_000 * 12);
+    }
+
+    #[test]
+    fn phrases_split_the_turn_at_each_pause() {
+        let mut t = detector();
+        t.append(&vec![0.0; 16_000], false);
+        t.append(&vec![-0.1; 1600], true);
+        t.append(&vec![-0.01; 3200], false);
+        // The first phrase keeps half a second before it, like the turn.
+        assert_eq!(t.take_phrase().len(), 8000 + 1600 + 3200);
+        assert!(t.take_phrase().is_empty());
+        t.append(&vec![-0.01; 9600], false);
+        t.append(&vec![-0.2; 1600], true);
+        t.append(&vec![-0.01; 3200], false);
+        // The next one starts half a second before its words, after the last phrase.
+        assert_eq!(t.take_phrase().len(), 8000 + 1600 + 3200);
+        // A short pause: it starts where the last phrase ended.
+        t.append(&vec![-0.01; 1600], false);
+        t.append(&vec![-0.2; 1600], true);
+        t.append(&vec![1.0; 160], false);
+        let end = t.analyze().unwrap().unwrap();
+        assert_eq!(end.rest.len(), 1600 + 1600 + 160);
+        assert_eq!(
+            end.audio.len(),
+            8000 + 1600 + 3200 + 9600 + 1600 + 3200 + 1600 + 1600 + 160
+        );
+        // The next turn's first phrase starts after this turn.
+        t.append(&vec![-0.1; 1600], true);
+        t.append(&vec![1.0; 160], false);
+        assert_eq!(t.take_phrase().len(), 1600 + 160);
+    }
+
+    #[test]
+    fn a_turn_whose_phrases_were_taken_has_no_rest() {
+        let mut t = detector();
+        t.append(&vec![-0.1; 1600], true);
+        t.append(&vec![1.0; 160], false);
+        assert_eq!(t.take_phrase().len(), 1760);
+        let end = t.analyze().unwrap().unwrap();
+        assert!(end.rest.is_empty());
+        assert_eq!(end.audio.len(), 1760);
     }
 
     #[test]

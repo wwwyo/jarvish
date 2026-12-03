@@ -2899,3 +2899,8 @@ html[data-window="settings"]
   background: var(--settings-text);
   color: #141415;
 }
+
+/* The owner's words while they talk, before the turn is sent: the same line, a little fainter. */
+.said-hearing {
+  opacity: 0.75;
+}

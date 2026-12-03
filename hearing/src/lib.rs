@@ -3,8 +3,9 @@
 //! they said.
 //!
 //! ```text
-//! microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─▶ Event::TurnEnded ─▶ Transcribe
+//! microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─▶ Event::TurnEnded
 //!                              │
+//!                              ├─ each pause: Event::Phrase ─▶ Transcribe
 //!                              └─ while the assistant talks: barge-in judge ─▶ Event::Interrupt / Backchannel
 //! ```
 //!
