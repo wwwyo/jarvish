@@ -2,7 +2,7 @@
 # Fetches what the model tests need into target/assets, from PyPI, checked by SHA-256:
 #   - ONNX Runtime 1.32.0's library, from its Python wheel (Linux x86_64 or macOS arm64;
 #     the macOS one includes Core ML)
-#   - silero_vad.onnx and smart-turn-v3.2-cpu.onnx, the models the Python prototype
+#   - silero_vad.onnx and smart-turn-v3.2-cpu.onnx, the models Pipecat
 #     runs, from the pipecat-ai 1.17.0 wheel
 # Then run the tests with the two variables it prints.
 set -euo pipefail

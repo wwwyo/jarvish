@@ -1,8 +1,8 @@
 // The panel's ears: the microphone's audio, sent by the panel at 16 kHz, goes through the hearing crate's listener
 // (Silero VAD, Smart Turn v3.2 and the barge-in words of the owner's language) and the transcription model the owner
 // chose in the settings window, and what it heard goes back to the panel: when the owner starts and stops talking,
-// when they cut Jarvis off, the words heard so far while they talk, and the words of each finished turn. As in the
-// Pipecat prototype (voice/), each pause of 0.2 s is transcribed at once, so the words show phrase by phrase, and a
+// when they cut Jarvis off, the words heard so far while they talk, and the words of each finished turn. As in
+// Pipecat's segmented speech-to-text, each pause of 0.2 s is transcribed at once, so the words show phrase by phrase, and a
 // turn's words are its phrases' words, ready the moment it ends. The panel sends those words to Jarvis and reads the
 // answer aloud (speak.rs). Only the panel calls these commands.
 //
