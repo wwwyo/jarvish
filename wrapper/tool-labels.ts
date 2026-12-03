@@ -80,6 +80,7 @@ function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): stri
   if (tool.startsWith('desktop_')) return l.mac;
   if (tool.startsWith('browser_')) return l.browser;
   if (tool.startsWith('visual_')) return l.visual;
+  if (tool === 'list_windows' || tool === 'read_window') return l.windows;
   if (tool.startsWith('vocabulary_')) return l.vocabulary;
   if (tool === 'settings_open') return l.settings;
   if (tool === 'extensions_list') return l.extensions;

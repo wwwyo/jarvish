@@ -93,6 +93,7 @@ export const ja: Words = {
     mac: 'Mac を操作',
     browser: 'ブラウザを操作',
     visual: '図を確かめる',
+    windows: '窓の中身を見る',
     vocabulary: '聞き取る言葉を整理',
     settings: '設定の窓を開く',
     extensions: '足した MCP などを見る',

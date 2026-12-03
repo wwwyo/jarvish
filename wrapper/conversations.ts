@@ -1,6 +1,7 @@
 // Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
 // store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
 import { randomBytes, randomUUID } from 'node:crypto';
+import type { UiBlock } from '../src/ui/blocks.ts';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
 import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
@@ -226,6 +227,19 @@ export class Conversations {
     return this.#shownIn(conversationId).visuals.get(visualId)?.window ?? null;
   }
 
+  /**
+   * The windows something shows in, each with its title (its newest visual's, as its title bar says) and what is
+   * in it, all read from the conversation's record. The one Jarvis last added to or redrew comes last: it is the
+   * one that came to the front, what "this" points at.
+   */
+  windows(conversationId: string): WindowView[] {
+    return [...this.#shownIn(conversationId).windows].map(([window, pieces]) => ({
+      window,
+      title: windowTitle(pieces),
+      pieces,
+    }));
+  }
+
   /** Whether something shows in the window (it was shown there and the window is not closed since). */
   windowOpen(conversationId: string, window: string): boolean {
     return this.#shownIn(conversationId).windows.has(window);
@@ -254,7 +268,7 @@ export class Conversations {
   #shownIn(conversationId: string): Shown {
     let shown = this.#shown.get(conversationId);
     if (!shown) {
-      shown = { visuals: new Map(), windows: new Set() };
+      shown = { visuals: new Map(), windows: new Map() };
       for (const event of this.#store.events(conversationId, 0)) track(shown, event);
       this.#shown.set(conversationId, shown);
     }
@@ -448,21 +462,59 @@ export class Conversations {
   }
 }
 
+/** One thing shown in a window, in the order shown: UI pieces (show_ui) or a visual (show_visual). */
+export type WindowPiece = { kind: 'ui'; blocks: UiBlock[] } | { kind: 'visual'; visualId: string; title: string };
+
+/** A window something shows in, as the tools that read the windows give it. */
+export interface WindowView {
+  window: string;
+  /** Its newest visual's title, or null when only UI pieces show in it. */
+  title: string | null;
+  pieces: WindowPiece[];
+}
+
 interface Shown {
   visuals: Map<string, { title: string; window: string }>;
-  windows: Set<string>;
+  /** The windows something shows in, with what is in each, the one last added to or redrawn last. */
+  windows: Map<string, WindowPiece[]>;
 }
 
 function track(shown: Shown, event: JarvisEvent): void {
   if (event.type === 'visual') {
     // Visuals stored before windows had names each showed in a window of their own.
-    const window = event.window ?? event.visualId;
+    const window = shown.visuals.get(event.visualId)?.window ?? event.window ?? event.visualId;
     shown.visuals.set(event.visualId, { title: event.title, window });
-    shown.windows.add(window);
-  } else if (event.type === 'ui' && event.window) shown.windows.add(event.window);
-  else if (event.type === 'visual-closed') shown.visuals.delete(event.visualId);
-  else if (event.type === 'window-closed') {
+    const pieces = piecesOf(shown, window);
+    const piece = { kind: 'visual' as const, visualId: event.visualId, title: event.title };
+    // A redrawn visual stays where it stands.
+    const at = pieces.findIndex((it) => it.kind === 'visual' && it.visualId === event.visualId);
+    if (at >= 0) pieces[at] = piece;
+    else pieces.push(piece);
+  } else if (event.type === 'ui' && event.window)
+    piecesOf(shown, event.window).push({ kind: 'ui', blocks: event.blocks });
+  else if (event.type === 'visual-closed') {
+    const window = shown.visuals.get(event.visualId)?.window;
+    shown.visuals.delete(event.visualId);
+    const pieces = window === undefined ? undefined : shown.windows.get(window);
+    if (pieces) {
+      const at = pieces.findIndex((it) => it.kind === 'visual' && it.visualId === event.visualId);
+      if (at >= 0) pieces.splice(at, 1);
+    }
+  } else if (event.type === 'window-closed') {
     shown.windows.delete(event.window);
     for (const [visualId, visual] of shown.visuals) if (visual.window === event.window) shown.visuals.delete(visualId);
   }
+}
+
+/** The pieces of a window something is added to or redrawn in, which moves it last (it comes to the front). */
+function piecesOf(shown: Shown, window: string): WindowPiece[] {
+  const pieces = shown.windows.get(window) ?? [];
+  shown.windows.delete(window);
+  shown.windows.set(window, pieces);
+  return pieces;
+}
+
+function windowTitle(pieces: WindowPiece[]): string | null {
+  const last = pieces.findLast((piece) => piece.kind === 'visual');
+  return last?.kind === 'visual' ? last.title : null;
 }
