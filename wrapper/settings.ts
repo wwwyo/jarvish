@@ -1,5 +1,5 @@
 // What the settings window (app/Settings.tsx) reads and changes: the MCP servers, plugins and skills the owner
-// added to Jarvis, and which tools of a server run without asking. The same changes Jarvis's own tools make
+// added to Jarvis, and which tools of a server (one they added, or one a plugin brings) run without asking. The same changes Jarvis's own tools make
 // (extensions.ts), and what a server offers (mcp-inspect.ts), but here the owner's own click in the window is the yes, so no card is asked. Only the app
 // reaches these routes: app.ts checks the host, the origin and the install token before any of them.
 import { Hono } from 'hono';
@@ -7,12 +7,14 @@ import { z } from 'zod';
 
 import type { SettingsView } from './events.ts';
 import {
+  ALL_TOOLS,
   allowTool,
   askAgain,
   type Change,
   checkMcpServer,
   checkPlugin,
   type ExtensionsStore,
+  type McpServerEntry,
   removeMcpServer,
   removePlugin,
   removeSkill,
@@ -24,9 +26,18 @@ import {
 } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import { type Inspect, inspectServer } from './mcp-inspect.ts';
+import type { ToolPermissions } from './tool-permissions.ts';
 import { wordsFor } from './words/index.ts';
 
 const toolBody = z.object({ tool: TOOL_NAME });
+/** A plugin server's name (`plugin_<plugin>_<server>`). */
+const PLUGIN_SERVER = z.string().regex(/^plugin_[A-Za-z0-9_-]{1,200}$/);
+
+export interface PluginServerRoutes {
+  permissions: ToolPermissions;
+  /** The server as the wrapper reaches it to read what it offers, or null when no plugin brings it now. */
+  entry(name: string): McpServerEntry | null;
+}
 
 /**
  * `language` is where the owner's pick is kept: what a change came to is said in it. `inspect` reads what a server
@@ -36,6 +47,7 @@ export function settingsRoutes(
   store: ExtensionsStore,
   language: LanguageStore,
   inspect: Inspect = (entry) => inspectServer(entry),
+  plugin?: PluginServerRoutes,
 ): Hono {
   const app = new Hono();
   const words = () => wordsFor(language.language());
@@ -45,6 +57,9 @@ export function settingsRoutes(
     const { mcpServers, plugins, skills } = store.extensions();
     const settings: SettingsView = {
       mcpServers,
+      pluginServers: (plugin?.permissions.servers() ?? [])
+        .filter((server) => server.source === 'plugin')
+        .map(({ name, label, allowed }) => ({ name, plugin: label, allowed })),
       plugins,
       skills: skills.map(({ name, description }) => ({ name, description })),
     };
@@ -96,6 +111,39 @@ export function settingsRoutes(
     const change = askAgain(store, name.data, words(), tool.data);
     return c.json(answer(change), change.ok ? 200 : 404);
   });
+
+  // A plugin's server: what it offers, and which of its tools run without asking. It is the plugin's to remove.
+  app.get('/plugin-servers/:name/inside', async (c) => {
+    const name = PLUGIN_SERVER.safeParse(c.req.param('name'));
+    const entry = name.success ? plugin?.entry(name.data) : null;
+    if (!entry) return c.json({ error: words().extensions.badServerName }, 404);
+    try {
+      return c.json(await inspect(entry));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return c.json({ unreachable: message.length > 160 ? `${message.slice(0, 159)}…` : message }, 502);
+    }
+  });
+
+  app.post('/plugin-servers/:name/allowed', async (c) => {
+    const name = PLUGIN_SERVER.safeParse(c.req.param('name'));
+    const body = toolBody.safeParse(await c.req.json().catch(() => null));
+    if (!name.success || !body.success || !plugin) return c.json({ error: words().extensions.needTool }, 400);
+    return plugin.permissions.allow(name.data, body.data.tool)
+      ? c.json({ message: words().extensions.allowedNow(name.data, toolWords(body.data.tool)) })
+      : c.json({ error: words().extensions.noServer(name.data) }, 404);
+  });
+
+  app.delete('/plugin-servers/:name/allowed/:tool', (c) => {
+    const name = PLUGIN_SERVER.safeParse(c.req.param('name'));
+    const tool = TOOL_NAME.safeParse(c.req.param('tool'));
+    if (!name.success || !tool.success || !plugin) return c.json({ error: words().extensions.badToolName }, 400);
+    return plugin.permissions.askAgain(name.data, tool.data)
+      ? c.json({ message: words().extensions.asksNow(name.data, toolWords(tool.data)) })
+      : c.json({ error: words().extensions.noServer(name.data) }, 404);
+  });
+  const toolWords = (tool: string) =>
+    tool === ALL_TOOLS ? words().extensions.allTools : words().extensions.tool(tool);
 
   app.post('/plugins', async (c) => {
     const checked = checkPlugin(await c.req.json().catch(() => null), words());

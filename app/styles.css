@@ -2731,6 +2731,38 @@ html[data-window="settings"] {
   gap: 8px;
 }
 
+/* An MCP tool's level: its name on the left, 「毎回聞く／常に許可」 on the right, as macOS's own segmented
+   control, on glass with no colour and no shadow. */
+.tool-level {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tool-level-control[data-slot="segmented-control"] {
+  border-color: var(--settings-hairline, var(--line));
+  border-radius: 8px;
+  background: var(--settings-fill, transparent);
+}
+
+.tool-level-control [data-slot="segmented-control-item"] {
+  height: 24px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+
+.tool-level-control [data-slot="segmented-control-indicator"] {
+  border: 0;
+  border-radius: 6px;
+  background: var(--settings-fill-strong, var(--accent-soft));
+  transition:
+    left 200ms var(--ease-out),
+    width 200ms var(--ease-out);
+}
+
 /* Connectors: the kinds as a segmented control, as macOS's own, and a page inside a tab that slides in from the
    side with the way back on its top. */
 html[data-window="settings"] .connector-tabs {

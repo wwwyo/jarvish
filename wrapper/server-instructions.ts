@@ -36,7 +36,7 @@ const VOCABULARY = `## Speech vocabulary: the vocabulary_ tools
 
 const EXTENSIONS = `## What the user adds to Jarvis: settings_open, extensions_list and the mcp_server_, mcp_tool_, plugin_ and skill_ tools
 - When the user asks to see their MCP servers or the settings, open the settings window with settings_open; extensions_list shows the same as text (the MCP servers, Claude Code plugins and skills the user added).
-- Only when the user asks, add, change or remove them, or let an added server's tools run without asking (mcp_tool_allow, and mcp_tool_ask to undo it). Each change is confirmed on the screen and takes effect from the next message.`;
+- Only when the user asks, add, change or remove them, or let an added server's tools run without asking (mcp_tool_allow, and mcp_tool_ask to undo it). Each change is confirmed on the screen. Servers, plugins and skills take effect from the next message; which tools run without asking holds from the next tool call.`;
 
 /** The jarvis server's instructions; the Mac's groups only when the wrapper runs those tools. */
 export function serverInstructions(control?: Pick<ControlSetup, 'browserMode'>): string {

@@ -7,6 +7,9 @@ import type { Words } from './words/index.ts';
 /** Option ids a permission question always has. */
 export const ALLOW = 'allow';
 export const DENY = 'deny';
+/** The third option of a permission question about a tool the owner can let run without asking: allow it now and
+ * from now on (「常に許可」). */
+export const ALWAYS = 'always';
 
 /** The two options of a permission question, in the owner's language. */
 export function permissionOptions(w: Words): AskOption[] {
@@ -15,6 +18,19 @@ export function permissionOptions(w: Words): AskOption[] {
     { id: DENY, label: w.deny },
   ];
 }
+
+/** A permission question that can also let the tool run without asking from now on: allow, always allow, or not. */
+export function alwaysOptions(w: Words): AskOption[] {
+  return [
+    { id: ALLOW, label: w.allow },
+    { id: ALWAYS, label: w.alwaysAllow },
+    { id: DENY, label: w.deny },
+  ];
+}
+
+// Said with a yes (or alone), these pick always over a one-time allow: 「常に許可」「いつもいいよ」「always allow」.
+// A no-word still makes the words no answer for it.
+const ALWAYS_WORDS = ['常に許可', 'いつも許可', 'ずっと許可', '常に', 'いつも', 'ずっと', 'alwaysallow', 'always'];
 
 // Any no-word in the words makes them no answer for allow: a deny on a near miss costs a retry, an allow
 // cannot be taken back. 「ない」「ません」 catch the negative forms (許可はしない, 許可できない, したくない).
@@ -87,6 +103,8 @@ const FILLERS = [
   'あー',
   'ああ',
   'します',
+  'して',
+  'で',
   'ください',
   'です',
   'よ',
@@ -113,9 +131,15 @@ export function pickOption(request: AskRequest, words: string, calls: readonly s
   if (!text || text.length > MAX_ANSWER_LENGTH) return null;
 
   if (request.kind === 'permission') {
-    const answer = permission(text);
+    const offersAlways = request.options.some((option) => option.id === ALWAYS);
+    // On a card with no 「常に許可」, saying it is still a yes, for this once.
+    const answer = offersAlways
+      ? (always(text) ?? permission(text))
+      : (permission(text) ?? (always(text) === ALWAYS ? ALLOW : null));
     // A no-word is a no even inside a calling phrase: an answer that holds one is never a yes.
-    return answer === ALLOW && NO_WORDS.some((word) => said.includes(normalize(word))) ? null : answer;
+    return answer !== DENY && answer !== null && NO_WORDS.some((word) => said.includes(normalize(word)))
+      ? null
+      : answer;
   }
 
   return byLabel(request.options, text);
@@ -163,6 +187,33 @@ export function spokenQuestion(request: AskRequest, w: Words): string {
     question,
     request.options.map((option) => option.label),
   );
+}
+
+/** ALWAYS when the words hold an always-word and are otherwise only yes-words and fillers (or nothing). */
+function always(text: string): string | null {
+  if (NO_WORDS.some((word) => text.includes(normalize(word)))) return null;
+  let rest = text;
+  let held = false;
+  for (const word of ALWAYS_WORDS) {
+    const normalized = normalize(word);
+    if (rest.includes(normalized)) {
+      held = true;
+      rest = rest.split(normalized).join('');
+    }
+  }
+  if (!held) return null;
+  return rest.length === 0 || onlyYes(rest) || onlyFillers(rest) ? ALWAYS : null;
+}
+
+function onlyFillers(text: string): boolean {
+  const pieces = FILLERS.map((word) => normalize(word)).sort((a, b) => b.length - a.length);
+  let rest = text;
+  while (rest.length > 0) {
+    const piece = pieces.find((candidate) => rest.startsWith(candidate));
+    if (!piece) return false;
+    rest = rest.slice(piece.length);
+  }
+  return true;
 }
 
 function permission(text: string): string | null {

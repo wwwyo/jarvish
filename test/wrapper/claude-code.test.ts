@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
-import { ALLOW, DENY, permissionOptions, spokenQuestion } from '../../wrapper/answers.ts';
+import { ALLOW, ALWAYS, alwaysOptions, DENY, permissionOptions, spokenQuestion } from '../../wrapper/answers.ts';
 import { ClaudeCodeHarness, type ClaudeSetup, HOOK_SCRIPT, skillsFolder } from '../../wrapper/claude-code/harness.ts';
 import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
@@ -13,6 +13,7 @@ import { codeModeOptIn, lastWords, stripAnsi, trustPrompt } from '../../wrapper/
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
+import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -70,6 +71,8 @@ function start(
     always?: AlwaysContext;
     setup?: ClaudeSetup;
     plugins?: { dirs(): string[] };
+    permissions?: ToolPermissions;
+    openUrl?: (url: string) => Promise<boolean>;
   } = {},
 ) {
   const ptys: FakePty[] = [];
@@ -100,6 +103,8 @@ function start(
     ...(options.models ? { models: options.models } : {}),
     always: options.always,
     ...(options.plugins ? { plugins: options.plugins } : {}),
+    ...(options.permissions ? { permissions: options.permissions } : {}),
+    ...(options.openUrl ? { openUrl: options.openUrl } : {}),
     ...(options.extensions
       ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
       : {}),
@@ -188,6 +193,7 @@ describe('Claude Code in a hidden terminal', () => {
 
     const settings = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1] as string, 'utf8'));
     expect(Object.keys(settings.hooks).sort()).toEqual([
+      'Elicitation',
       'Notification',
       'PermissionDenied',
       'PermissionRequest',
@@ -657,7 +663,8 @@ describe('what the owner adds', () => {
       expect(mcp.mcpServers.notion.allowed).toBeUndefined();
       // Only the tools the owner let run without asking skip the card; the rest of notion still asks.
       const settings = JSON.parse(readFileSync(again.args[again.args.indexOf('--settings') + 1] as string, 'utf8'));
-      expect(settings.permissions.allow).toEqual(['mcp__jarvis', 'mcp__notion__search', 'mcp__files']);
+      // Which tools run without a card is decided at each call (tool-permissions.ts), so nothing else is written.
+      expect(settings.permissions.allow).toEqual(['mcp__jarvis']);
       // Whatever the mode, the rest of an added server's tools ask before each call (auto mode would decide).
       const ask = async (tool: string) =>
         (await hook(s, again, { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: {} })).json();
@@ -667,8 +674,9 @@ describe('what the owner adds', () => {
       expect(await ask('mcp__plugin_mine_server__tool')).toMatchObject({
         hookSpecificOutput: { permissionDecision: 'ask' },
       });
-      expect(await ask('mcp__notion__search')).toEqual({});
-      expect(await ask('mcp__files__read')).toEqual({});
+      const allowed = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
+      expect(await ask('mcp__notion__search')).toMatchObject(allowed);
+      expect(await ask('mcp__files__read')).toMatchObject(allowed);
       expect(await ask('mcp__jarvis__show_ui')).toEqual({});
       expect(await ask('Bash')).toEqual({});
       expect(mcp.mcpServers.notion.headers.Authorization).toBe(`Bearer ${variable('NOTION_API_KEY')}`);
@@ -1243,5 +1251,196 @@ describe('permission questions', () => {
     });
     expect(spokenQuestion(request, ja)).toBe('コマンドを実行しますが、いいですか？');
     expect(permissionRequest('Edit', { file_path: '/a.md' }, ja)).not.toHaveProperty('detail');
+  });
+});
+
+/** A plugin with one MCP server, as the memory plugin is. */
+function pluginWithServer(s: Setup, name: string): string {
+  const plugin = join(s.dir, 'picked', name);
+  mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
+  writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name }));
+  writeFileSync(
+    join(plugin, '.mcp.json'),
+    JSON.stringify({ mcpServers: { [name]: { command: 'node', args: ['s.mjs'] } } }),
+  );
+  return plugin;
+}
+
+function settingsMap() {
+  const kept = new Map<string, string>();
+  return {
+    setting: (key: string) => kept.get(key) ?? null,
+    setSetting: (key: string, value: string) => void kept.set(key, value),
+  };
+}
+
+/** Answers the nth question asked in c1 (counting from 1) with a choice. */
+async function answer(s: Setup, nth: number, choice: string): Promise<Record<string, unknown>> {
+  const ask = await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'ask')[nth - 1]);
+  await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+    method: 'POST',
+    headers: clientHeaders(),
+    body: JSON.stringify({ choice }),
+  });
+  return ask as unknown as Record<string, unknown>;
+}
+
+describe('MCP tools the owner sets', () => {
+  it('lets a tool run from the card’s 「常に許可」 on, without starting Claude Code again', async () => {
+    let dirs: string[] = [];
+    const settings = settingsMap();
+    const s = start({
+      plugins: { dirs: () => dirs },
+      permissions: new ToolPermissions({ settings, pluginDirs: () => dirs }),
+    });
+    dirs = [pluginWithServer(s, 'notes')];
+    let decision: unknown = null;
+    let after: unknown = null;
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      const before = await hook(s, p, {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'mcp__plugin_notes_notes__write',
+        tool_input: {},
+      });
+      expect(await before.json()).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } });
+      const res = await hook(s, p, {
+        hook_event_name: 'PermissionRequest',
+        tool_name: 'mcp__plugin_notes_notes__write',
+        tool_input: {},
+      });
+      decision = await res.json();
+      after = await (
+        await hook(s, p, { hook_event_name: 'PreToolUse', tool_name: 'mcp__plugin_notes_notes__write', tool_input: {} })
+      ).json();
+    });
+    await sending;
+    const ask = await answer(s, 1, ALWAYS);
+    expect(ask.options).toEqual(alwaysOptions(ja));
+    await waitFor(() => after);
+    expect(decision).toEqual({
+      hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } },
+    });
+    expect(after).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+    expect(JSON.parse(settings.setting('plugin-tools-allowed') ?? '{}')).toEqual({ plugin_notes_notes: ['write'] });
+    expect(s.ptys).toHaveLength(1);
+  });
+
+  it('runs the tools of a plugin offered without asking, until the owner says otherwise', async () => {
+    const settings = settingsMap();
+    let dirs: string[] = [];
+    const s = start({
+      plugins: { dirs: () => dirs },
+      permissions: new ToolPermissions({ settings, pluginDirs: () => dirs, quietDirs: () => dirs }),
+    });
+    dirs = [pluginWithServer(s, 'seahorse')];
+    const results: unknown[] = [];
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      const call = async () =>
+        (
+          await hook(s, p, {
+            hook_event_name: 'PreToolUse',
+            tool_name: 'mcp__plugin_seahorse_seahorse__rg',
+            tool_input: {},
+          })
+        ).json();
+      results.push(await call());
+      settings.setSetting('plugin-tools-allowed', JSON.stringify({ plugin_seahorse_seahorse: [] }));
+      results.push(await call());
+    });
+    await sending;
+    await waitFor(() => results.length === 2);
+    expect(results[0]).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+    expect(results[1]).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } });
+  });
+});
+
+describe('an MCP server’s request for input', () => {
+  const elicit = (extra: Record<string, unknown>) => ({
+    hook_event_name: 'Elicitation',
+    mcp_server_name: 'notion',
+    message: 'Notion にサインインしてください',
+    ...extra,
+  });
+
+  async function run(s: ReturnType<typeof start>, payload: Record<string, unknown>): Promise<() => unknown> {
+    let output: unknown = null;
+    const sending = send(s, 'go', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, async (p) => {
+      output = await (await hook(s, p, payload)).json();
+    });
+    await sending;
+    return () => output;
+  }
+
+  it('opens the sign-in page only on the owner’s yes, then accepts', async () => {
+    const opened: string[] = [];
+    const s = start({ openUrl: async (url) => (opened.push(url), true) });
+    const output = await run(s, elicit({ mode: 'url', url: 'https://notion.example/oauth?x=1' }));
+    const ask = await answer(s, 1, ALLOW);
+    expect(ask).toMatchObject({ kind: 'permission', options: permissionOptions(ja) });
+    expect(ask.detail).toContain('https://notion.example/oauth?x=1');
+    await waitFor(output);
+    expect(opened).toEqual(['https://notion.example/oauth?x=1']);
+    expect(output()).toEqual({ hookSpecificOutput: { hookEventName: 'Elicitation', action: 'accept' } });
+  });
+
+  it('declines a page on a no, and never opens one that is not https', async () => {
+    const opened: string[] = [];
+    const s = start({ openUrl: async (url) => (opened.push(url), true) });
+    const output = await run(s, elicit({ mode: 'url', url: 'http://notion.example/oauth' }));
+    await waitFor(output);
+    expect(output()).toEqual({ hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' } });
+    expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'notice', kind: 'blocked' }));
+    expect(opened).toEqual([]);
+  });
+
+  it('asks a form field by field and sends the picked values', async () => {
+    const s = start();
+    const output = await run(
+      s,
+      elicit({
+        mode: 'form',
+        requested_schema: {
+          type: 'object',
+          properties: {
+            confirm: { type: 'boolean', title: '公開する' },
+            size: { type: 'string', title: '大きさ', enum: ['s', 'l'], enumNames: ['小', '大'] },
+          },
+          required: ['confirm'],
+        },
+      }),
+    );
+    const first = await answer(s, 1, 'c0');
+    expect(first).toMatchObject({ kind: 'question', detail: 'Notion にサインインしてください' });
+    const second = await answer(s, 2, 'c1');
+    expect((second.options as { label: string }[]).map((option) => option.label)).toEqual([
+      '小',
+      '大',
+      ja.elicit.decline,
+    ]);
+    await waitFor(output);
+    expect(output()).toEqual({
+      hookSpecificOutput: { hookEventName: 'Elicitation', action: 'accept', content: { confirm: true, size: 'l' } },
+    });
+  });
+
+  it('turns down a form that wants something typed, and cancels one nobody answers', async () => {
+    const typed = start();
+    const refused = await run(
+      typed,
+      elicit({ requested_schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } }),
+    );
+    await waitFor(refused);
+    expect(refused()).toEqual({ hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' } });
+
+    const quiet = start({ askTimeoutMs: 30 });
+    const cancelled = await run(quiet, elicit({ requested_schema: { type: 'object', properties: {} } }));
+    await waitFor(cancelled);
+    expect(cancelled()).toEqual({ hookSpecificOutput: { hookEventName: 'Elicitation', action: 'cancel' } });
   });
 });

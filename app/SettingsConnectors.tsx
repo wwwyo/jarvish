@@ -1,21 +1,23 @@
 // The settings window's Connectors section: what the owner adds to Jarvis, in one place with a tab for each kind,
 // as macOS's own settings list them. Plugins come first: the plugins the owner's own Claude Code has, carried over
-// (PluginPicker.tsx), and plugin folders added here. Then MCP servers: a list, each row opening the server's own page
-// with its tools (each switched to run without asking, or to ask every time) and its resources (each switched to be
-// loaded at every start, wrapper/always.ts). Then skills. These are Jarvis's own, not Claude Code's MCP servers or
+// (PluginPicker.tsx), and plugin folders added here. Then MCP servers: the ones the owner added and the ones plugins
+// bring, each row opening the server's own page with its tools (each set to ask every time or always allow, or the
+// whole server to 「全部OK」) and, for an added one, its resources (each switched to be loaded at every start,
+// wrapper/always.ts). Then skills. These are Jarvis's own, not Claude Code's MCP servers or
 // claude.ai's connectors. The owner's own clicks here are the yes, so nothing is asked on the card; removing a server,
 // a plugin folder or a skill takes a second press.
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { Textarea } from '@ui-sdk/react/textarea';
-import { ChevronLeft, ChevronRight, Plus, Server } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Puzzle, Server } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import type { AlwaysItem } from '../wrapper/always.ts';
-import type { AddedServer, SettingsView } from '../wrapper/events.ts';
+import type { AddedServer, PluginServerView, SettingsView } from '../wrapper/events.ts';
 import { LabeledField, SelectField } from './form-parts.tsx';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { PluginPicker } from './PluginPicker.tsx';
@@ -33,6 +35,7 @@ import {
   readAlways,
   saveAlways,
   type ServerInside,
+  type ServerSource,
   type SettingsChange,
   type SettingsClient,
 } from './wrapper.ts';
@@ -45,7 +48,11 @@ const TABS = ['plugins', 'mcp', 'skills'] as const;
 type Tab = (typeof TABS)[number];
 
 /** Where the section is: a tab's list, or a page inside it (a server's page, or a form to add one). */
-type Page = { kind: 'list' } | { kind: 'server'; name: string } | { kind: 'add-server' } | { kind: 'add-plugin' };
+type Page =
+  | { kind: 'list' }
+  | { kind: 'server'; name: string; source: ServerSource }
+  | { kind: 'add-server' }
+  | { kind: 'add-plugin' };
 
 /** What a change came to, in the owner's language when the wrapper gave no words. */
 function answerText(answer: SettingsChange, t: Messages): { text: string; failed: boolean } {
@@ -111,7 +118,14 @@ export function ConnectorsSection({
     [load, t],
   );
 
-  const server = page.kind === 'server' ? settings?.mcpServers.find((each) => each.name === page.name) : undefined;
+  const server =
+    page.kind === 'server' && page.source === 'added'
+      ? settings?.mcpServers.find((each) => each.name === page.name)
+      : undefined;
+  const pluginServer =
+    page.kind === 'server' && page.source === 'plugin'
+      ? settings?.pluginServers?.find((each) => each.name === page.name)
+      : undefined;
   const list = () => {
     setPage({ kind: 'list' });
     setNote(null);
@@ -196,22 +210,55 @@ export function ConnectorsSection({
                 onRemoved={list}
               />
             </SubPage>
+          ) : page.kind === 'server' && pluginServer ? (
+            <SubPage back={t.serverBack} onBack={list} title={pluginServer.plugin}>
+              <ServerPage
+                key={pluginServer.name}
+                plugin={pluginServer}
+                connection={connection}
+                client={client}
+                change={change}
+                onRemoved={list}
+              />
+            </SubPage>
           ) : page.kind === 'add-server' ? (
             <SubPage back={t.serverBack} onBack={list} title={t.addServer}>
               <AddServer
                 onAdd={async (added) => {
                   const done = await change(client.addServer(added));
-                  if (done) setPage({ kind: 'server', name: added.name });
+                  if (done) setPage({ kind: 'server', name: added.name, source: 'added' });
                   return done;
                 }}
               />
             </SubPage>
           ) : (
             <>
-              {settings.mcpServers.length === 0 ? (
+              {settings.mcpServers.length === 0 && (settings.pluginServers ?? []).length === 0 ? (
                 <p className="settings-empty">{t.none}</p>
               ) : (
                 <ul className="grouped">
+                  {(settings.pluginServers ?? []).map((each) => (
+                    <li key={each.name}>
+                      <button
+                        type="button"
+                        className="grouped-row grouped-link"
+                        aria-label={t.serverOpen(each.plugin)}
+                        onClick={() => {
+                          setNote(null);
+                          setPage({ kind: 'server', name: each.name, source: 'plugin' });
+                        }}
+                      >
+                        <span className="grouped-mark" aria-hidden>
+                          <Puzzle size={15} />
+                        </span>
+                        <span className="grouped-text">
+                          <strong>{each.plugin}</strong>
+                          <small>{t.fromPlugin(askingOf(each, t))}</small>
+                        </span>
+                        <ChevronRight size={15} className="grouped-chevron" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
                   {settings.mcpServers.map((each) => (
                     <li key={each.name}>
                       <button
@@ -220,7 +267,7 @@ export function ConnectorsSection({
                         aria-label={t.serverOpen(each.name)}
                         onClick={() => {
                           setNote(null);
-                          setPage({ kind: 'server', name: each.name });
+                          setPage({ kind: 'server', name: each.name, source: 'added' });
                         }}
                       >
                         <span className="grouped-mark" aria-hidden>
@@ -310,15 +357,20 @@ function SubPage({
 /** What a server offers, read when its page opens. */
 type Inside = 'reading' | ServerInside | { unreachable: string };
 
-/** An MCP server's own page: how Jarvis reaches it, its tools and their permissions, its resources, removing it. */
+/**
+ * An MCP server's own page: how Jarvis reaches it, its tools and their permissions, its resources, removing it.
+ * A plugin's server shows only its tools: it comes and goes with its plugin.
+ */
 function ServerPage({
   server,
+  plugin,
   connection,
   client,
   change,
   onRemoved,
 }: {
-  server: AddedServer;
+  server?: AddedServer;
+  plugin?: PluginServerView;
   connection: Connection;
   client: SettingsClient;
   change: (made: Promise<SettingsChange>) => Promise<boolean>;
@@ -329,13 +381,15 @@ function ServerPage({
   const [always, setAlways] = useState<AlwaysItem[] | null>(null);
   const [alwaysFailed, setAlwaysFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const allowed = server.allowed ?? [];
+  const name = server?.name ?? plugin?.name ?? '';
+  const source: ServerSource = server ? 'added' : 'plugin';
+  const allowed = server?.allowed ?? plugin?.allowed ?? [];
   const all = allowed.includes(ALL_TOOLS);
-  const headers = Object.keys(server.headers ?? {});
+  const headers = Object.keys(server?.headers ?? {});
 
   useEffect(() => {
     let stopped = false;
-    client.inside(server.name).then(
+    client.inside(name, source).then(
       (answer) => {
         if (stopped) return;
         if ('tools' in answer) setInside(answer);
@@ -346,31 +400,34 @@ function ServerPage({
         if (!stopped) setInside({ unreachable: error instanceof Error ? error.message : String(error) });
       },
     );
-    readAlways(connection).then(
-      (found) => {
-        if (!stopped) setAlways(found.items);
-      },
-      () => {
-        if (!stopped) setAlways([]);
-      },
-    );
+    // What Jarvis always loads reaches only the servers the owner added.
+    if (source === 'added') {
+      readAlways(connection).then(
+        (found) => {
+          if (!stopped) setAlways(found.items);
+        },
+        () => {
+          if (!stopped) setAlways([]);
+        },
+      );
+    }
     return () => {
       stopped = true;
     };
-  }, [client, connection, server.name]);
+  }, [client, connection, name, source]);
 
   /** One change at a time, so each starts from what the wrapper last answered. */
   const switchTool = async (tool: string, on: boolean) => {
     if (busy) return;
     setBusy(true);
-    await change(on ? client.allowTool(server.name, tool) : client.askAgain(server.name, tool));
+    await change(on ? client.allowTool(name, tool, source) : client.askAgain(name, tool, source));
     setBusy(false);
   };
 
   const switchResource = async (uri: string, on: boolean) => {
     if (busy || !always) return;
-    const rest = always.filter((item) => !(item.server === server.name && item.uri === uri));
-    const next = on ? [...rest, { server: server.name, uri }] : rest;
+    const rest = always.filter((item) => !(item.server === name && item.uri === uri));
+    const next = on ? [...rest, { server: name, uri }] : rest;
     setBusy(true);
     setAlwaysFailed(null);
     const answer = await saveAlways(connection, next).catch(() => ({ status: 0 }));
@@ -389,19 +446,23 @@ function ServerPage({
 
   return (
     <>
-      <section className="settings-group" aria-labelledby="server-connection">
-        <h3 id="server-connection">{t.serverConnection}</h3>
-        <div className="grouped">
-          <div className="grouped-row grouped-stack">
-            <span className="settings-sub">{server.type}</span>
-            <code className="settings-where">{whereOf(server)}</code>
-            {headers.length > 0 ? <span className="settings-sub">{t.headers(headers.join(', '))}</span> : null}
-            {server.env && server.env.length > 0 ? (
-              <span className="settings-sub">{t.passedVariables(server.env.join(', '))}</span>
-            ) : null}
+      {server ? (
+        <section className="settings-group" aria-labelledby="server-connection">
+          <h3 id="server-connection">{t.serverConnection}</h3>
+          <div className="grouped">
+            <div className="grouped-row grouped-stack">
+              <span className="settings-sub">{server.type}</span>
+              <code className="settings-where">{whereOf(server)}</code>
+              {headers.length > 0 ? <span className="settings-sub">{t.headers(headers.join(', '))}</span> : null}
+              {server.env && server.env.length > 0 ? (
+                <span className="settings-sub">{t.passedVariables(server.env.join(', '))}</span>
+              ) : null}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : (
+        <p className="settings-sub">{t.pluginServerAbout(plugin?.plugin ?? name)}</p>
+      )}
       <section className="settings-group" aria-labelledby="server-tools" aria-busy={inside === 'reading'}>
         <h3 id="server-tools">{t.serverTools}</h3>
         <ul className="grouped">
@@ -415,13 +476,13 @@ function ServerPage({
           </li>
           {tools.map((tool) => (
             <li key={tool.name} className="grouped-row" data-off={all ? '' : undefined}>
-              <ToggleRow
+              <ToolLevelRow
                 label={tool.title ?? tool.name}
                 description={tool.description}
-                aria={t.serverToolAllowed(tool.name)}
-                checked={all || allowed.includes(tool.name)}
+                aria={t.serverToolLevel(tool.name)}
+                always={all || allowed.includes(tool.name)}
                 disabled={busy || all}
-                onChange={(on) => void switchTool(tool.name, on)}
+                onChange={(always) => void switchTool(tool.name, always)}
               />
             </li>
           ))}
@@ -434,7 +495,7 @@ function ServerPage({
           <p className="settings-empty">{t.serverNoTools}</p>
         ) : null}
       </section>
-      {inside !== 'reading' && 'resources' in inside ? (
+      {source === 'added' && inside !== 'reading' && 'resources' in inside ? (
         <section className="settings-group" aria-labelledby="server-resources">
           <h3 id="server-resources">{t.serverResources}</h3>
           {inside.resources.length === 0 ? (
@@ -448,9 +509,7 @@ function ServerPage({
                       label={resource.name}
                       description={resource.description ?? resource.uri}
                       aria={t.serverAlwaysLoad(resource.name)}
-                      checked={
-                        always?.some((item) => item.server === server.name && item.uri === resource.uri) ?? false
-                      }
+                      checked={always?.some((item) => item.server === name && item.uri === resource.uri) ?? false}
                       disabled={busy || always === null}
                       onChange={(on) => void switchResource(resource.uri, on)}
                     />
@@ -463,16 +522,58 @@ function ServerPage({
           {alwaysFailed ? <p className="settings-note settings-note-failed">{alwaysFailed}</p> : null}
         </section>
       ) : null}
-      <div className="sub-page-foot">
-        <Twice
-          label={t.serverRemove}
-          again={t.removeAgain}
-          onPress={async () => {
-            if (await change(client.removeServer(server.name))) onRemoved();
-          }}
-        />
-      </div>
+      {server ? (
+        <div className="sub-page-foot">
+          <Twice
+            label={t.serverRemove}
+            again={t.removeAgain}
+            onPress={async () => {
+              if (await change(client.removeServer(server.name))) onRemoved();
+            }}
+          />
+        </div>
+      ) : null}
     </>
+  );
+}
+
+/** A tool's row: its name on the left, and on the right whether it asks every time or is always allowed. */
+function ToolLevelRow({
+  label,
+  description,
+  aria,
+  always,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  aria: string;
+  always: boolean;
+  disabled: boolean;
+  onChange: (always: boolean) => void;
+}) {
+  const t = useMessages();
+  return (
+    <div className="tool-level">
+      <span className="grouped-text">
+        <strong>{label}</strong>
+        {description ? <small>{description}</small> : null}
+      </span>
+      <SegmentedControl
+        className="tool-level-control"
+        aria-label={aria}
+        value={always ? 'always' : 'ask'}
+        disabled={disabled}
+        onValueChange={(value) => {
+          if (value === 'always' || value === 'ask') onChange(value === 'always');
+        }}
+      >
+        <SegmentedControlIndicator />
+        <SegmentedControlItem value="ask">{t.toolAsk}</SegmentedControlItem>
+        <SegmentedControlItem value="always">{t.toolAlways}</SegmentedControlItem>
+      </SegmentedControl>
+    </div>
   );
 }
 

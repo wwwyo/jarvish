@@ -19,7 +19,7 @@ import type { ExtensionsStore } from './extensions.ts';
 import { languageRoutes, type LanguageStore } from './language.ts';
 import type { Inspect } from './mcp-inspect.ts';
 import { handleMcp } from './mcp.ts';
-import { settingsRoutes } from './settings.ts';
+import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { VisualBridge } from './visuals.ts';
 import type { VocabularyStore } from './vocabulary.ts';
@@ -54,6 +54,8 @@ export interface AppOptions {
   setup?: SetupRouteOptions;
   /** Reads what an added MCP server offers, for its page in the settings window (mcp-inspect.ts). */
   inspect?: Inspect;
+  /** The MCP servers plugins bring: their tools' settings, and how to reach one to read what it offers. */
+  pluginServers?: PluginServerRoutes;
   /** The assistant's name, its calling and the voice's command dictionary (voice-commands.ts). */
   voice?: VoiceCommands;
 }
@@ -165,7 +167,10 @@ export function createApp(options: AppOptions): Hono {
       await next();
     });
   }
-  app.route('/extensions', settingsRoutes(options.extensions, options.language, options.inspect));
+  app.route(
+    '/extensions',
+    settingsRoutes(options.extensions, options.language, options.inspect, options.pluginServers),
+  );
 
   // The owner's setup: the first-run steps and the settings window's Agent section, with the install token.
   for (const path of ['/setup', '/setup/*']) {

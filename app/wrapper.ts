@@ -219,6 +219,13 @@ function clientHeaders(connection: Connection): Record<string, string> {
 }
 
 /** The settings window's line to the wrapper: what the owner added, read and changed by their own clicks. */
+/** Whether the owner added a server, or a plugin brings it (its tools are set alike; only the owner's is removed). */
+export type ServerSource = 'added' | 'plugin';
+
+function serversPath(source: ServerSource): string {
+  return source === 'plugin' ? 'plugin-servers' : 'mcp-servers';
+}
+
 export class SettingsClient {
   readonly #connection: Connection;
 
@@ -236,9 +243,15 @@ export class SettingsClient {
     return this.#change('POST', 'mcp-servers', server);
   }
 
-  /** What the server offers now (its tools and resources), or why it could not be reached. */
-  async inside(name: string): Promise<ServerInside | { unreachable: string } | { error: string } | { status: number }> {
-    const response = await fetch(this.#url(`mcp-servers/${encodeURIComponent(name)}/inside`), {
+  /**
+   * What the server offers now (its tools and resources), or why it could not be reached. `source` says whether
+   * the owner added it or a plugin brings it.
+   */
+  async inside(
+    name: string,
+    source: ServerSource = 'added',
+  ): Promise<ServerInside | { unreachable: string } | { error: string } | { status: number }> {
+    const response = await fetch(this.#url(`${serversPath(source)}/${encodeURIComponent(name)}/inside`), {
       headers: this.#headers(),
     });
     const answer = (await response.json().catch(() => null)) as ServerInside | { unreachable: string } | null;
@@ -249,14 +262,17 @@ export class SettingsClient {
     return this.#change('DELETE', `mcp-servers/${encodeURIComponent(name)}`);
   }
 
-  /** The tool (`*`: all of them) runs without asking from the next message on. */
-  allowTool(server: string, tool: string): Promise<SettingsChange> {
-    return this.#change('POST', `mcp-servers/${encodeURIComponent(server)}/allowed`, { tool });
+  /** The tool (`*`: all of them) runs without asking from its next call on. */
+  allowTool(server: string, tool: string, source: ServerSource = 'added'): Promise<SettingsChange> {
+    return this.#change('POST', `${serversPath(source)}/${encodeURIComponent(server)}/allowed`, { tool });
   }
 
   /** The tool (`*`: the "all tools" setting) asks again each time. */
-  askAgain(server: string, tool: string): Promise<SettingsChange> {
-    return this.#change('DELETE', `mcp-servers/${encodeURIComponent(server)}/allowed/${encodeURIComponent(tool)}`);
+  askAgain(server: string, tool: string, source: ServerSource = 'added'): Promise<SettingsChange> {
+    return this.#change(
+      'DELETE',
+      `${serversPath(source)}/${encodeURIComponent(server)}/allowed/${encodeURIComponent(tool)}`,
+    );
   }
 
   addPlugin(path: string): Promise<SettingsChange> {
@@ -497,7 +513,17 @@ export interface PluginsView {
   harness: string;
   /** False until the owner has chosen: `on` then says what is checked by default. */
   chosen: boolean;
-  offered: { key: string; plugin: string; on: boolean; byDefault: boolean; installed: boolean }[];
+  offered: {
+    key: string;
+    plugin: string;
+    marketplace: string;
+    version?: string;
+    /** Its tools run without asking until the owner sets them otherwise. */
+    withoutAsking: boolean;
+    on: boolean;
+    byDefault: boolean;
+    installed: boolean;
+  }[];
   owned: { id: string; name: string; marketplace: string; version?: string; description?: string; on: boolean }[];
 }
 

@@ -14,6 +14,8 @@ export const en = {
   blocked: (step: string) => `Auto mode's safety check stopped this: ${step}.`,
   allow: 'Allow',
   deny: "Don't allow",
+  /** Allows the tool now and lets it run without asking from now on. */
+  alwaysAllow: 'Always allow',
   /** Asked again once, as a person would, without saying how to answer. */
   retryPermission: "Sorry, I didn't catch that. Should I go ahead?",
   retryOptions: (labels: readonly string[]) => `Sorry, I didn't catch that. Which one: ${spokenList(labels)}?`,
@@ -29,6 +31,10 @@ export const en = {
     searchWeb: 'Search the web',
     writeCode: 'Write code to use tools',
     /** A tool by its name, cut at `__`: `["notion", "search"]` is the server notion's tool search. */
+    /** An MCP server asks the owner to open a page (to sign in or confirm something there). */
+    openServerPage: (server: string, host: string) => `Open a page on ${host} for ${server}`,
+    /** An MCP server asks the owner to answer or confirm something. */
+    answerServer: (server: string) => `Answer ${server}'s request`,
     callTool: (parts: readonly string[]) =>
       parts.length > 1 ? `Use ${parts.slice(1).join(' ')} of ${parts[0]}` : `Use ${parts[0] ?? ''}`,
     operateMac: 'Use the Mac',
@@ -108,6 +114,22 @@ export const en = {
     settings: 'Open the settings window',
     extensions: 'Look at what was added',
     tune: 'Adjust the settings',
+  },
+
+  /** An MCP server's request for input (an elicitation), asked on the card field by field. */
+  elicit: {
+    yes: 'Yes',
+    no: 'No',
+    /** Turns the whole request down. */
+    decline: 'Decline',
+    field: (server: string, label: string) => `${server} asks: ${label}`,
+    /** It wanted something typed in, which the card and the voice cannot give. */
+    typing: (server: string) =>
+      `${server} asked for something to type in, which can't be answered here yet, so it was declined.`,
+    /** It asked to open a page that is not https. */
+    notHttps: (server: string) => `${server} asked to open a page that isn't https, so it was declined.`,
+    /** The page could not be opened. */
+    notOpened: (server: string) => `Couldn't open the page ${server} asked for.`,
   },
 
   notice: {

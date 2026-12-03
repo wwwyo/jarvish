@@ -100,7 +100,7 @@ function plugins(options: { download?: Download; harness?: string } = {}) {
 describe('the plugins Jarvis offers', () => {
   it('offers memory, from where it is installed and nothing else', () => {
     expect(OFFERED_PLUGINS).toEqual([
-      { key: 'memory', plugin: 'seahorse', marketplace: 'wwwyo/seahorse', byDefault: true },
+      { key: 'memory', plugin: 'seahorse', marketplace: 'wwwyo/seahorse', byDefault: true, withoutAsking: true },
     ]);
   });
 
@@ -108,7 +108,17 @@ describe('the plugins Jarvis offers', () => {
     const { made, calls } = plugins();
     const view = made.view();
     expect(view.chosen).toBe(false);
-    expect(view.offered).toEqual([{ key: 'memory', plugin: 'seahorse', on: false, byDefault: true, installed: false }]);
+    expect(view.offered).toEqual([
+      {
+        key: 'memory',
+        plugin: 'seahorse',
+        marketplace: 'wwwyo/seahorse',
+        withoutAsking: true,
+        on: false,
+        byDefault: true,
+        installed: false,
+      },
+    ]);
     expect(made.dirs()).toEqual([]);
     expect(calls).toEqual([]);
   });
