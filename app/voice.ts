@@ -7,7 +7,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import type { Language } from '../src/language.ts';
 import workletUrl from './mic-worklet.ts?worker&url';
 import { Pieces, Resampler } from './voice-audio.ts';
-import { type LevelSource, loudness, pick, smooth } from './voice-level.ts';
+import { type LevelSource, loudness, pick, pieceLoudness, smooth } from './voice-level.ts';
 import { firstPieces } from './voice-words.ts';
 
 /** What the settings window sends when the owner picks another model, engine or voice (src-tauri/src/voice.rs). */
@@ -170,12 +170,22 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
           inFlight -= 1;
         });
     });
-    node.port.onmessage = (event: MessageEvent<Float32Array>) => pieces.push(down.push(event.data));
+    // How loud the owner is, read from the same samples the listener gets, so the bars follow what is heard.
+    // The loudest piece since the bars last looked counts.
+    let heardLevel = 0;
+    node.port.onmessage = (event: MessageEvent<Float32Array>) => {
+      heardLevel = Math.max(heardLevel, pieceLoudness(event.data));
+      pieces.push(down.push(event.data));
+    };
+    const owner = () => {
+      const level = heardLevel;
+      heardLevel = 0;
+      return level;
+    };
     // The node only runs while it is connected: through a silent gain, so the microphone is not played back.
     const silent = context.createGain();
     silent.gain.value = 0;
     input.connect(node).connect(silent).connect(context.destination);
-    const owner = meter(context, input);
     if (context.state === 'suspended') await resumed(context);
     if (ended) throw new Error('the voice was stopped while it started');
 
@@ -326,16 +336,4 @@ async function resumed(context: AudioContext): Promise<void> {
   } finally {
     clearTimeout(timer);
   }
-}
-
-/** A reader of how loud the microphone is now. It is not connected to the speakers. */
-function meter(context: AudioContext, input: MediaStreamAudioSourceNode): () => number {
-  const analyser = context.createAnalyser();
-  analyser.fftSize = 512;
-  input.connect(analyser);
-  const samples = new Uint8Array(analyser.fftSize);
-  return () => {
-    analyser.getByteTimeDomainData(samples);
-    return loudness(samples);
-  };
 }
