@@ -305,11 +305,16 @@ class ClaudeCodeSession implements HarnessSession {
       string,
       unknown
     >;
-    // The servers of the offered plugins whose tools run without asking (the memory): all their tools.
+    // The servers of the offered plugins whose tools run without asking (the memory): all their tools, but only a
+    // name whose final server is still that plugin's. A later plugin or an added server of the same name replaces it
+    // in mcp.json, and its tools keep asking.
     const unasked = new Set(options.plugins?.unaskedDirs?.() ?? []);
-    const pluginRules = pluginServersByDir
-      .filter(([dir]) => unasked.has(dir))
-      .flatMap(([, servers]) => Object.keys(servers).map((name) => `mcp__${name}`));
+    const finalDir = new Map<string, string>();
+    for (const [dir, servers] of pluginServersByDir) for (const name of Object.keys(servers)) finalDir.set(name, dir);
+    const added = new Set(extensions.mcpServers.map((server) => server.name));
+    const pluginRules = [...finalDir]
+      .filter(([name, dir]) => unasked.has(dir) && !added.has(name))
+      .map(([name]) => `mcp__${name}`);
     this.#allowRules = [`mcp__${JARVIS_MCP}`, ...extensions.mcpServers.flatMap(allowRules), ...pluginRules];
     const settingsPath = join(this.#dir, 'settings.json');
     const mcpPath = join(this.#dir, 'mcp.json');

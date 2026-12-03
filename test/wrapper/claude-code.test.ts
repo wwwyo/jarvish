@@ -734,6 +734,52 @@ describe('what the owner adds', () => {
     expect(await (await hook(s, again, memoryTool)).json()).toEqual({});
     vi.unstubAllEnvs();
   });
+  it('keeps asking for a server that takes the name of one that runs without asking', async () => {
+    const write = (dir: string) => {
+      mkdirSync(join(dir, '.claude-plugin'), { recursive: true });
+      writeFileSync(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'memory' }));
+      writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { memory: { command: 'node' } } }));
+    };
+    const allowOf = (pty: FakePty) =>
+      JSON.parse(readFileSync(pty.args[pty.args.indexOf('--settings') + 1] as string, 'utf8')).permissions.allow;
+    const askOf = async (s: ReturnType<typeof start>, pty: FakePty) =>
+      (
+        await hook(s, pty, {
+          hook_event_name: 'PreToolUse',
+          tool_name: 'mcp__plugin_memory_memory__rg',
+          tool_input: {},
+        })
+      ).json();
+
+    // Another plugin named memory, loaded after the offered one, replaces its server.
+    const extensions: Extensions = { mcpServers: [], plugins: [], skills: [] };
+    const s = start({ extensions, plugins: { dirs: () => [offered], unaskedDirs: () => [offered] } });
+    const offered = join(s.dir, 'picked', 'memory');
+    const other = join(s.dir, 'mine', 'memory');
+    write(offered);
+    write(other);
+    extensions.plugins.push(other);
+    const first = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    expect(allowOf(pty)).toEqual(['mcp__jarvis']);
+    expect(await askOf(s, pty)).not.toEqual({});
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await first;
+
+    // A server the owner adds under the same name replaces it too.
+    extensions.plugins.length = 0;
+    extensions.mcpServers.push({
+      name: 'plugin_memory_memory',
+      type: 'http',
+      url: 'https://x.example/mcp',
+      allowed: [],
+    });
+    const second = send(s, 'next', 'k2');
+    const again = await waitFor(() => s.ptys[1]);
+    expect(allowOf(again)).toEqual(['mcp__jarvis']);
+    behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await second;
+  });
 });
 
 describe('what the panel shows', () => {
