@@ -316,7 +316,7 @@ interface RunState {
 }
 const RUNS = new WeakMap<Cli, RunState>();
 
-/** The CLIs whose failure to run the owner was told about this run. */
+/** The desktop CLIs whose failure to run the owner was told about this run. */
 const TOLD_BROKEN = new WeakSet<Cli>();
 
 const BROKEN =
@@ -374,7 +374,7 @@ class Control {
     const missing = await this.#accessibility();
     if (missing) return failure(missing);
     const result = await this.#deps.desktop(args);
-    if (!result.ok && result.code === NO_ANSWER) return this.#broken('mac', this.#deps.desktop, result.message);
+    if (!result.ok && result.code === NO_ANSWER) return this.#broken(result.message);
     return this.answer(result, kind === 'look');
   }
 
@@ -382,7 +382,6 @@ class Control {
     const refusal = await this.gate(kind, step, commandLine('agent-browser', args));
     if (refusal) return failure(refusal);
     const result = await this.#deps.browser(args);
-    if (!result.ok && result.code === NO_ANSWER) return this.#broken('browser', this.#deps.browser, result.message);
     // Whatever a page says (a read, a tool's result, even the title an open returns) is page data.
     const answer = this.answer(result, true);
     if (result.ok) return answer;
@@ -540,14 +539,17 @@ class Control {
   }
 
   /**
-   * One of Jarvis's own CLIs could not run at all (a missing or broken install). The owner is told why and what to
-   * do, once a run; the agent is told it is not its to look into, so it does not go reading Jarvis's install with
-   * commands the owner would have to allow one by one.
+   * agent-desktop could not run at all: it answers every step it runs, refusals too, in JSON, so a run with no
+   * answer is a missing or broken install. The owner is told why and what to do, once a run; the agent is told it
+   * is not its to look into, so it does not go reading Jarvis's install with commands the owner would have to
+   * allow one by one. (agent-browser is left out: it says some of its own failures, such as no Chrome to attach
+   * to, in plain text, and those keep their hints.)
    */
-  async #broken(tool: 'mac' | 'browser', cli: Cli, why: string): Promise<ToolResult> {
+  async #broken(why: string): Promise<ToolResult> {
+    const cli = this.#deps.desktop;
     if (!TOLD_BROKEN.has(cli)) {
       TOLD_BROKEN.add(cli);
-      await this.#deps.notice('failed', this.#deps.words().notice.toolBroken(tool, oneLine(why)));
+      await this.#deps.notice('failed', this.#deps.words().notice.toolBroken(oneLine(why)));
     }
     return failure(BROKEN);
   }
@@ -558,7 +560,7 @@ class Control {
     const checked = await this.#deps.desktop(['permissions']);
     // A tool that does not run says nothing about the permission; the owner is told what is wrong instead.
     if (!checked.ok && checked.code === NO_ANSWER) {
-      return (await this.#broken('mac', this.#deps.desktop, checked.message)).content[0]?.text ?? null;
+      return (await this.#broken(checked.message)).content[0]?.text ?? null;
     }
     const state = checked.ok ? stateOf(checked.data, 'accessibility') : null;
     if (state === 'granted') {

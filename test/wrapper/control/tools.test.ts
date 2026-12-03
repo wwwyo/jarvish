@@ -152,9 +152,10 @@ describe('the tools for the Mac', () => {
     expect(it.notices).toEqual([
       "Jarvis's tool for operating the Mac (agent-desktop) didn't run: Error: Native binary not found Reinstall it. Run bun install in the jarvish folder, then restart Jarvis.",
     ]);
-    await it.call('browser_read', {});
-    expect(it.notices).toHaveLength(2);
-    expect(it.notices[1]).toContain('agent-browser');
+    // agent-browser says some of its own failures in plain text; they reach the agent as they are.
+    const page = await it.call('browser_read', {});
+    expect(page.content[0]?.text).toContain('spawn failed');
+    expect(it.notices).toHaveLength(1);
   });
 
   it('does not take a CLI that cannot run for a missing Accessibility permission', async () => {
