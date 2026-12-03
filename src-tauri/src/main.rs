@@ -139,18 +139,21 @@ fn open_link(url: String) -> Result<(), String> {
 }
 
 /// Opens a subject's window, or brings it to the front when it is open already: one window per subject, a new one
-/// set off from those open so none hides another. `title` names it until its page says otherwise. Async, so the
+/// set off from those open so none hides another. `title`, when given, names it until its page says otherwise; an
+/// open window keeps its title when none is given. Async, so the
 /// window is made off the main thread's command loop.
 #[tauri::command]
 async fn open_view(app: AppHandle, window: String, title: Option<String>) -> Result<(), String> {
     let label = view_label(&window).ok_or("not a window name")?;
-    let title = title
-        .filter(|title| !title.trim().is_empty())
-        .unwrap_or_else(|| "Jarvis".into());
+    let title = title.filter(|title| !title.trim().is_empty());
     if let Some(open) = app.get_webview_window(&label) {
-        open.set_title(&title).map_err(|error| error.to_string())?;
+        // Only a new title replaces the one it has (a UI piece brings no title of its own).
+        if let Some(title) = &title {
+            open.set_title(title).map_err(|error| error.to_string())?;
+        }
         return bring_forward(&app, &label);
     }
+    let title = title.unwrap_or_else(|| "Jarvis".into());
     let made = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(VIEW_PAGE.into()))
         .title(&title)
         .inner_size(VIEW_SIZE.0, VIEW_SIZE.1)
