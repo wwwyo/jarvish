@@ -14,7 +14,7 @@ import { AlertCircle, PanelsTopLeft, RotateCw, Settings as SettingsIcon, Square 
 import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
 import { answerWindows, type Item, lastExchange, orbState } from './conversation.ts';
-import { type Messages, useMessages } from './i18n/index.ts';
+import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { glassPane, notchOpen, readingHold } from './notch.ts';
@@ -23,7 +23,7 @@ import { SignIn } from './SignIn.tsx';
 import { ActivityLine, StatusMeta } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
 import { useViews } from './use-views.ts';
-import { useVoice } from './use-voice.ts';
+import { useVoice, type Voice } from './use-voice.ts';
 import { Listening, VoiceNoteLine } from './VoiceMarks.tsx';
 import {
   type Models,
@@ -34,6 +34,7 @@ import {
   type SetupView,
   SignInClient,
   type SignInState,
+  type StoredEvent,
   showSettings,
 } from './wrapper.ts';
 
@@ -45,11 +46,17 @@ const FIRST_TOP: ScreenTop = { bar: 24, notch: 0 };
 
 export function App() {
   const t = useMessages();
+  const language = useLanguage();
   const views = useViews();
+  // The voice reads what Jarvis writes in the turns it started (use-voice.ts), from the same events.
+  const voiceEvent = useRef<((event: StoredEvent) => void) | null>(null);
   // Jarvis asked for the settings window in the talk (settings_open). Only the panel opens it, once. The
   // subjects' windows are opened and closed here too (use-views.ts).
   const { client, connection, state } = useConversation({
-    onEvent: views.onEvent,
+    onEvent: (event) => {
+      views.onEvent(event);
+      voiceEvent.current?.(event);
+    },
     onLive: (event, it) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
       views.onLive(event, it);
@@ -214,7 +221,8 @@ export function App() {
   const sheet = onboarding !== null || signIn !== null;
   // The voice joins once the conversation shows, not during the first-run steps, where macOS is first asked for
   // the microphone.
-  const voice = useVoice(setupRead !== null && !sheet);
+  const voice = useVoice({ enabled: setupRead !== null && !sheet, client, connection, language, words: t });
+  voiceEvent.current = voice.onEvent;
 
   // When the card opens: what Jarvis has for the owner, and what the owner did with it (notch.ts).
   const [heldUntil, setHeldUntil] = useState<number | null>(null);
@@ -345,14 +353,7 @@ export function App() {
     return <SignIn client={signIn.client} state={signIn.state} onState={onSignInState} />;
   }
 
-  const idleLine =
-    voice.state === 'on'
-      ? t.notchListening
-      : voice.state === 'denied'
-        ? t.notchMicDenied
-        : voice.state === 'away'
-          ? t.notchVoiceAway
-          : t.notchVoiceJoining;
+  const idleLine = voiceLine(t, voice);
 
   const activity = {
     connected: client !== null,
@@ -493,6 +494,16 @@ export function App() {
       <span className="notch-ear" data-side="right" aria-hidden />
     </div>
   );
+}
+
+/** The notch's line while nothing else is going on: what the voice is doing. */
+function voiceLine(t: Messages, voice: Voice): string {
+  if (voice.state === 'on') return voice.quiet ? t.notchQuiet : t.notchListening;
+  if (voice.state === 'denied') return t.notchMicDenied;
+  if (voice.state === 'unsupported') return t.notchVoiceUnsupported;
+  if (voice.state === 'away') return t.notchVoiceAway;
+  if (voice.state === 'preparing') return t.notchVoicePreparing(voice.progress);
+  return t.notchVoiceJoining;
 }
 
 function ExchangeItem({ item, t }: { item: Item; t: Messages }) {

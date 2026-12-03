@@ -120,7 +120,6 @@ export function VoiceSection() {
           {failed}
         </p>
       ) : null}
-      <p className="settings-empty">{t.voiceNotUsedYet}</p>
     </>
   );
 }

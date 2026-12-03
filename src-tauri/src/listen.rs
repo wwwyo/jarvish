@@ -7,7 +7,6 @@
 // Before the first listen the voice needs its kit (voice_kit.rs) and the chosen model on disk; voice_prepare starts
 // whatever is missing and says how far it has come.
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -58,7 +57,14 @@ enum Message {
 
 /// The listener running now, if any. Replacing or dropping its line ends it.
 #[derive(Default)]
-pub struct Ear(Mutex<Option<Sender<Message>>>);
+pub struct Ear(Arc<Mutex<Line>>);
+
+#[derive(Default)]
+struct Line {
+    /// Counts the listeners started, so one started earlier can tell it was replaced.
+    session: u64,
+    to: Option<Sender<Message>>,
+}
 
 /// The kit's download, run once at a time.
 #[derive(Default)]
@@ -196,7 +202,7 @@ pub fn voice_prepare(
 
 /// Starts listening in `language` (a code such as `en` or `ja`), with `vocabulary` as the words Whisper should
 /// hear right. A listener already running is stopped. What it hears goes to `on_heard`, starting with `ready` once
-/// the models are loaded, or `failed`.
+/// the models are loaded, or `failed`. Returns the listener's session, for `voice_unlisten`.
 #[tauri::command]
 pub fn voice_listen(
     window: WebviewWindow,
@@ -204,7 +210,7 @@ pub fn voice_listen(
     language: String,
     vocabulary: String,
     on_heard: Channel<Heard>,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     from_panel(&window)?;
     let dir = data_dir();
     let kit = Kit::new(&dir);
@@ -217,13 +223,24 @@ pub fn voice_listen(
         return Err(format!("{model} is not downloaded"));
     }
     let (to, from) = mpsc::channel();
-    *ear.0.lock().map_err(|error| error.to_string())? = Some(to);
+    let session = {
+        let mut line = ear.0.lock().map_err(|error| error.to_string())?;
+        line.session += 1;
+        line.to = Some(to);
+        line.session
+    };
     let vocabulary = hint(&vocabulary);
+    let line = ear.0.clone();
     thread::spawn(move || {
         let send = |heard: Heard| {
             let _ = on_heard.send(heard);
         };
-        match open(&kit, &store, &model, &language) {
+        let opened = open(&kit, &store, &model, &language);
+        // Replaced while the models loaded: the newer listener answers instead.
+        if line.lock().map_or(true, |line| line.session != session) {
+            return;
+        }
+        match opened {
             Ok((listener, transcriber)) => {
                 send(Heard::Ready);
                 Session::new(listener, transcriber, vocabulary).run(from, send);
@@ -231,7 +248,7 @@ pub fn voice_listen(
             Err(message) => send(Heard::Failed { message }),
         }
     });
-    Ok(())
+    Ok(session)
 }
 
 /// Microphone audio: 16 kHz mono 32-bit floats, little-endian, as the call's raw body.
@@ -281,22 +298,29 @@ pub fn voice_vocabulary(
     tell(&ear, Message::Vocabulary(hint(&vocabulary)))
 }
 
-/// Stops listening.
+/// Stops the listener of `session`; a newer one goes on.
 #[tauri::command]
-pub fn voice_unlisten(window: WebviewWindow, ear: State<'_, Ear>) -> Result<(), String> {
+pub fn voice_unlisten(
+    window: WebviewWindow,
+    ear: State<'_, Ear>,
+    session: u64,
+) -> Result<(), String> {
     from_panel(&window)?;
-    ear.0.lock().map_err(|error| error.to_string())?.take();
+    let mut line = ear.0.lock().map_err(|error| error.to_string())?;
+    if line.session == session {
+        line.to = None;
+    }
     Ok(())
 }
 
 fn tell(ear: &Ear, message: Message) -> Result<(), String> {
     let mut line = ear.0.lock().map_err(|error| error.to_string())?;
-    let sent = line.as_ref().is_some_and(|to| to.send(message).is_ok());
+    let sent = line.to.as_ref().is_some_and(|to| to.send(message).is_ok());
     if sent {
         Ok(())
     } else {
         // The listener ended (it failed, or was never started).
-        line.take();
+        line.to = None;
         Err("not listening".into())
     }
 }
@@ -326,8 +350,9 @@ fn hint(vocabulary: &str) -> String {
         .collect()
 }
 
-/// ONNX Runtime is loaded once per process; a second load is refused, so a failure is remembered.
-static RUNTIME_LOADED: AtomicBool = AtomicBool::new(false);
+/// ONNX Runtime is loaded once per process and a second load is refused, so the first load's result is kept. The
+/// lock is held while it loads, so two listeners starting together load it once.
+static RUNTIME: Mutex<Option<Result<(), String>>> = Mutex::new(None);
 
 fn open(
     kit: &Kit,
@@ -351,9 +376,13 @@ fn open_listener(kit: &Kit, language: &str) -> Result<Listener, String> {
     use hearing::onnx::{Provider, SileroVad, SmartTurn, load_runtime};
     use hearing::{TurnDetector, TurnParams, Vad, VadParams};
 
-    if !RUNTIME_LOADED.load(Ordering::Relaxed) {
-        load_runtime(kit.file(voice_kit::RUNTIME)).map_err(|error| error.to_string())?;
-        RUNTIME_LOADED.store(true, Ordering::Relaxed);
+    {
+        let mut runtime = RUNTIME.lock().map_err(|error| error.to_string())?;
+        runtime
+            .get_or_insert_with(|| {
+                load_runtime(kit.file(voice_kit::RUNTIME)).map_err(|error| error.to_string())
+            })
+            .clone()?;
     }
     let vad = SileroVad::new(kit.file(voice_kit::SILERO), Provider::Cpu)
         .map_err(|error| error.to_string())?;

@@ -17,7 +17,11 @@ export const en = {
   answerPlaceholder: 'Answer',
   talkPlaceholder: 'Say something',
   notchListening: 'Listening',
-  notchVoiceJoining: 'Joining the voice…',
+  notchVoiceJoining: 'Starting the voice…',
+  notchVoicePreparing: (progress: number | null) =>
+    progress === null ? 'Getting the voice ready…' : `Getting the voice ready… ${Math.round(progress * 100)}%`,
+  notchVoiceUnsupported: 'No voice on this computer',
+  notchQuiet: 'Quiet. Say “Jarvis” to talk again.',
   notchVoiceAway: 'Waiting for the voice…',
   notchMicDenied: 'Microphone not allowed',
   notchOpen: 'Open Jarvis',
@@ -29,11 +33,19 @@ export const en = {
   voiceCut: 'The voice was cut off.',
   noEchoCancelling: 'Echo cancelling is not working. Use headphones.',
   micNotAllowed: 'The microphone is not allowed. Allow Jarvis in System Settings > Privacy & Security > Microphone.',
-  voiceNotJoined: 'Could not connect the voice. Check that uv run bot.py is running in voice/.',
+  voiceNotJoined: 'Could not start the voice. Trying again.',
+  voiceDownloadFailed: 'Could not download what the voice needs. Trying again.',
+  voiceUnsupported: 'The voice does not run on this computer.',
   voiceCutShort: 'Voice cut off',
   noEchoCancellingShort: 'Use headphones',
   micNotAllowedShort: 'Microphone not allowed',
-  voiceNotJoinedShort: 'Voice not connected',
+  voiceNotJoinedShort: 'Voice not started',
+  voiceDownloadFailedShort: 'Download failed',
+  voiceUnsupportedShort: 'No voice here',
+  // Said aloud by the voice itself
+  voiceUnreachable: 'Could not reach Jarvis.',
+  voiceAnswerFailed: 'Jarvis’s answer stopped partway.',
+  voiceAskClosed: 'That question was already closed.',
 
   // The assistant's states
   orbOffline: 'Connecting',
@@ -91,8 +103,6 @@ export const en = {
   voiceTitle: 'Voice',
   transcription: 'Speech recognition model',
   speaking: 'Speaking voice',
-  voiceNotUsedYet:
-    'Kept for the new voice engine on this Mac. The current voice (voice/) still uses its own settings until it moves over.',
   voiceLoadFailed: 'Could not read the voice settings.',
   modelChoose: (name: string) => `Use ${name}`,
   modelStars: (accuracy: number, speed: number) => `Accuracy ${accuracy}/5 · speed ${speed}/5`,
