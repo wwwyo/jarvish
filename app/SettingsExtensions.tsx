@@ -5,9 +5,10 @@
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Textarea } from '@ui-sdk/react/textarea';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 
 import type { AddedServer, SettingsView } from '../wrapper/events.ts';
+import { AddSection, LabeledField, SelectField } from './form-parts.tsx';
 import { type Messages, useMessages } from './i18n/index.ts';
 import {
   ALL_TOOLS,
@@ -207,50 +208,48 @@ function AddServer({ onAdd }: { onAdd: (server: AddedServer) => Promise<boolean>
   };
 
   return (
-    <details className="settings-add">
-      <summary>{t.addServer}</summary>
+    <AddSection title={t.addServer}>
       <form className="settings-form" onSubmit={submit}>
-        <Field label={t.name}>
-          {(id) => <Input id={id} value={form.name} onValueChange={set('name')} placeholder="notion" />}
-        </Field>
-        <Field label={t.transport}>
-          {(id) => (
-            <select id={id} value={form.type} onChange={(event) => set('type')(event.currentTarget.value)}>
-              <option value="http">http</option>
-              <option value="sse">sse</option>
-              <option value="stdio">{t.stdioOnMac}</option>
-            </select>
-          )}
-        </Field>
+        <LabeledField label={t.name}>
+          <Input value={form.name} onValueChange={set('name')} placeholder="notion" />
+        </LabeledField>
+        <SelectField
+          label={t.transport}
+          value={form.type}
+          choices={[
+            { value: 'http', label: 'http' },
+            { value: 'sse', label: 'sse' },
+            { value: 'stdio', label: t.stdioOnMac },
+          ]}
+          onPick={set('type')}
+        />
         {stdio ? (
           <>
-            <Field label={t.command}>
-              {(id) => <Input id={id} value={form.command} onValueChange={set('command')} placeholder="npx" />}
-            </Field>
-            <Field label={t.args}>
-              {(id) => <Textarea id={id} value={form.args} onValueChange={set('args')} rows={3} />}
-            </Field>
-            <Field label={t.envNames}>
-              {(id) => <Input id={id} value={form.env} onValueChange={set('env')} placeholder="SERVICE_API_KEY" />}
-            </Field>
+            <LabeledField label={t.command}>
+              <Input value={form.command} onValueChange={set('command')} placeholder="npx" />
+            </LabeledField>
+            <LabeledField label={t.args}>
+              <Textarea value={form.args} onValueChange={set('args')} rows={3} />
+            </LabeledField>
+            <LabeledField label={t.envNames}>
+              <Input value={form.env} onValueChange={set('env')} placeholder="SERVICE_API_KEY" />
+            </LabeledField>
           </>
         ) : (
           <>
-            <Field label={t.url}>
-              {(id) => (
-                <Input id={id} value={form.url} onValueChange={set('url')} placeholder="https://mcp.example.com/mcp" />
-              )}
-            </Field>
-            <Field label={t.headersField}>
-              {(id) => <Textarea id={id} value={form.headers} onValueChange={set('headers')} rows={2} />}
-            </Field>
+            <LabeledField label={t.url}>
+              <Input value={form.url} onValueChange={set('url')} placeholder="https://mcp.example.com/mcp" />
+            </LabeledField>
+            <LabeledField label={t.headersField}>
+              <Textarea value={form.headers} onValueChange={set('headers')} rows={2} />
+            </LabeledField>
           </>
         )}
         <p className="settings-sub">{t.keyHint(KEY_EXAMPLE)}</p>
         {problem ? <p className="settings-note settings-note-failed">{t[problem]}</p> : null}
         <Button type="submit">{t.add}</Button>
       </form>
-    </details>
+    </AddSection>
   );
 }
 
@@ -258,8 +257,7 @@ function AddPlugin({ onAdd }: { onAdd: (path: string) => Promise<boolean> }) {
   const t = useMessages();
   const [path, setPath] = useState('');
   return (
-    <details className="settings-add">
-      <summary>{t.addPlugin}</summary>
+    <AddSection title={t.addPlugin}>
       <form
         className="settings-form"
         onSubmit={async (event) => {
@@ -267,25 +265,14 @@ function AddPlugin({ onAdd }: { onAdd: (path: string) => Promise<boolean> }) {
           if (path.trim() && (await onAdd(path.trim()))) setPath('');
         }}
       >
-        <Field label={t.pluginFolder}>
-          {(id) => <Input id={id} value={path} onValueChange={setPath} placeholder="/Users/me/plugins/example" />}
-        </Field>
+        <LabeledField label={t.pluginFolder}>
+          <Input value={path} onValueChange={setPath} placeholder="/Users/me/plugins/example" />
+        </LabeledField>
         <Button type="submit" disabled={!path.trim()}>
           {t.add}
         </Button>
       </form>
-    </details>
-  );
-}
-
-/** A form field with its label tied to its control. */
-export function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
-  const id = useId();
-  return (
-    <div className="settings-field">
-      <label htmlFor={id}>{label}</label>
-      {children(id)}
-    </div>
+    </AddSection>
   );
 }
 

@@ -8,8 +8,9 @@ import { ListOrdered, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { AlwaysItem } from '../wrapper/always.ts';
+import { AddSection, LabeledField, SelectField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
-import { Field, Twice } from './SettingsExtensions.tsx';
+import { Twice } from './SettingsExtensions.tsx';
 import { type AlwaysView, type Connection, readAlways, saveAlways } from './wrapper.ts';
 
 /** The entry as the owner reads it: the file, or the resource and its server. */
@@ -136,8 +137,7 @@ function AddFile({ onAdd }: { onAdd: (file: string) => Promise<boolean> }) {
   const t = useMessages();
   const [file, setFile] = useState('');
   return (
-    <details className="settings-add">
-      <summary>{t.alwaysAddFile}</summary>
+    <AddSection title={t.alwaysAddFile}>
       <form
         className="settings-form"
         onSubmit={async (event) => {
@@ -145,14 +145,14 @@ function AddFile({ onAdd }: { onAdd: (file: string) => Promise<boolean> }) {
           if (file.trim() && (await onAdd(file.trim()))) setFile('');
         }}
       >
-        <Field label={t.alwaysFile}>
-          {(id) => <Input id={id} value={file} onValueChange={setFile} placeholder="~/notes/me.md" />}
-        </Field>
+        <LabeledField label={t.alwaysFile}>
+          <Input value={file} onValueChange={setFile} placeholder="~/notes/me.md" />
+        </LabeledField>
         <Button type="submit" disabled={!file.trim()}>
           {t.add}
         </Button>
       </form>
-    </details>
+    </AddSection>
   );
 }
 
@@ -168,8 +168,7 @@ function AddResource({
   const [uri, setUri] = useState('');
   const picked = server || servers[0] || '';
   return (
-    <details className="settings-add">
-      <summary>{t.alwaysAddResource}</summary>
+    <AddSection title={t.alwaysAddResource}>
       {servers.length === 0 ? (
         <p className="settings-sub">{t.alwaysNoServers}</p>
       ) : (
@@ -180,25 +179,20 @@ function AddResource({
             if (picked && uri.trim() && (await onAdd(picked, uri.trim()))) setUri('');
           }}
         >
-          <Field label={t.alwaysServer}>
-            {(id) => (
-              <select id={id} value={picked} onChange={(event) => setServer(event.currentTarget.value)}>
-                {servers.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field label={t.alwaysUri}>
-            {(id) => <Input id={id} value={uri} onValueChange={setUri} placeholder="memory:///USER.md" />}
-          </Field>
+          <SelectField
+            label={t.alwaysServer}
+            value={picked}
+            choices={servers.map((name) => ({ value: name, label: name }))}
+            onPick={setServer}
+          />
+          <LabeledField label={t.alwaysUri}>
+            <Input value={uri} onValueChange={setUri} placeholder="memory:///USER.md" />
+          </LabeledField>
           <Button type="submit" disabled={!uri.trim()}>
             {t.add}
           </Button>
         </form>
       )}
-    </details>
+    </AddSection>
   );
 }

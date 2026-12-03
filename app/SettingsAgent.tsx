@@ -1,12 +1,14 @@
 // The settings window's Agent section: how Jarvis's Claude Code signs in (the owner's own login, or an Anthropic
-// API key kept in the macOS Keychain), how it asks before a step (AgentPermissions.tsx), and the plugins it starts with (PluginPicker.tsx). The same choices as the first-run steps' (Onboarding.tsx), kept by the
-// wrapper (wrapper/setup.ts) and used from the next message on.
+// API key kept in the macOS Keychain), the model it thinks with (ModelField.tsx), how it asks before a step
+// (AgentPermissions.tsx) and the plugins it starts with (PluginPicker.tsx). The same choices as the first-run
+// steps' (Onboarding.tsx), kept by the wrapper (wrapper/setup.ts) and used from the next message on.
 import { Blocks, Bot, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AgentAuth } from './AgentAuth.tsx';
 import { AgentPermissions } from './AgentPermissions.tsx';
 import { useMessages } from './i18n/index.ts';
+import { ModelField } from './ModelField.tsx';
 import { PluginPicker } from './PluginPicker.tsx';
 import { type Connection, SetupClient, type SetupView } from './wrapper.ts';
 
@@ -50,6 +52,7 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
           Claude Code
         </h3>
         <AgentAuth connection={connection} setup={setup} onSetup={changed} />
+        <ModelField connection={connection} t={t} label={t.model} shown={shown} />
       </div>
       <div className="settings-group">
         <h3 className="with-icon">

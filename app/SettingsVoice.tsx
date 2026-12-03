@@ -1,12 +1,15 @@
-// The settings window's voice section: the speech recognition model (with its download) and the engine and
-// voice Jarvis speaks with. The menus come from the hearing and speaking crates through the app's native side
+// The settings window's transcription and voice tabs: the speech recognition model (with its download), and the
+// engine and voice Jarvis speaks with. The menus come from the hearing and speaking crates through the app's native side
 // (app/voice-choices.ts), which keeps the choices in the data folder. Both follow the language the owner picked
 // in the general section: a model or engine that does not know it cannot be chosen, and only its voices show.
 import { Button } from '@ui-sdk/react/button';
-import { Download, Ear, type LucideIcon, Target, Volume2, Zap } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress';
+import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
+import { Download, type LucideIcon, Play, Target, Zap } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { LANGUAGES } from '../src/language.ts';
+import { SelectField } from './form-parts.tsx';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import {
   cancelDownload,
@@ -38,7 +41,8 @@ function why(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function VoiceSection() {
+/** The voice settings, read now, again while a model downloads, and after each change. */
+function useVoiceSettings() {
   const t = useMessages();
   const language = useLanguage();
   const [settings, setSettings] = useState<VoiceSettings | null>(null);
@@ -75,52 +79,65 @@ export function VoiceSection() {
   };
 
   const pick = (choice: VoicePicks) => settings && change(() => pickVoice(picks(settings, choice)));
+  return { t, language, settings, failed, change, pick };
+}
 
-  if (!settings) {
-    return failed ? <p className="settings-note settings-note-failed">{failed}</p> : null;
-  }
+function Failed({ text }: { text: string | null }) {
+  return text ? (
+    <p className="settings-note settings-note-failed" role="status">
+      {text}
+    </p>
+  ) : null;
+}
+
+/** The transcription tab: the speech recognition model, with its download. */
+export function HearingSection() {
+  const { t, language, settings, failed, change, pick } = useVoiceSettings();
+  if (!settings) return <Failed text={failed} />;
+  return (
+    <>
+      <p className="settings-sub">{t.transcriptionAbout}</p>
+      <RadioGroup
+        className="settings-list"
+        aria-label={t.transcription}
+        value={settings.model}
+        onValueChange={(model) => {
+          if (model && model !== settings.model) void pick({ model });
+        }}
+      >
+        {settings.models.map((model) => (
+          <ModelCard
+            key={model.id}
+            model={model}
+            chosen={model.id === settings.model}
+            language={language}
+            t={t}
+            onDownload={() => change(() => downloadModel(model.id))}
+            onCancel={() => change(() => cancelDownload(model.id))}
+            onRemove={() => change(() => removeModel(model.id))}
+          />
+        ))}
+      </RadioGroup>
+      {settings.models.some((m) => m.id === settings.model && !m.installed) ? (
+        <p className="settings-note">{t.modelChosenMissing}</p>
+      ) : null}
+      <Failed text={failed} />
+    </>
+  );
+}
+
+/** The voice tab: the engine and voice Jarvis speaks with. */
+export function SpeakingSection() {
+  const { t, language, settings, failed, pick } = useVoiceSettings();
+  if (!settings) return <Failed text={failed} />;
   // The chosen engine when it speaks the language, else the default (as the voice engine picks it).
   const engine =
     settings.engines.find((e) => e.id === settings.engine && knows(e.languages, language)) ?? settings.engines[0];
-
   return (
     <>
-      <section className="settings-group" aria-labelledby="voice-transcription">
-        <h3 id="voice-transcription" className="with-icon">
-          <Ear size={15} aria-hidden />
-          {t.transcription}
-        </h3>
-        <ul className="settings-list">
-          {settings.models.map((model) => (
-            <ModelCard
-              key={model.id}
-              model={model}
-              chosen={model.id === settings.model}
-              language={language}
-              t={t}
-              onChoose={() => pick({ model: model.id })}
-              onDownload={() => change(() => downloadModel(model.id))}
-              onCancel={() => change(() => cancelDownload(model.id))}
-              onRemove={() => change(() => removeModel(model.id))}
-            />
-          ))}
-        </ul>
-        {settings.models.some((m) => m.id === settings.model && !m.installed) ? (
-          <p className="settings-note">{t.modelChosenMissing}</p>
-        ) : null}
-      </section>
-      <section className="settings-group" aria-labelledby="voice-speaking">
-        <h3 id="voice-speaking" className="with-icon">
-          <Volume2 size={15} aria-hidden />
-          {t.speaking}
-        </h3>
-        {engine ? <Speaking settings={settings} engine={engine} language={language} t={t} onPick={pick} /> : null}
-      </section>
-      {failed ? (
-        <p className="settings-note settings-note-failed" role="status">
-          {failed}
-        </p>
-      ) : null}
+      <p className="settings-sub">{t.speakingAbout}</p>
+      {engine ? <Speaking settings={settings} engine={engine} language={language} t={t} onPick={pick} /> : null}
+      <Failed text={failed} />
     </>
   );
 }
@@ -130,7 +147,6 @@ function ModelCard({
   chosen,
   language,
   t,
-  onChoose,
   onDownload,
   onCancel,
   onRemove,
@@ -139,24 +155,18 @@ function ModelCard({
   chosen: boolean;
   language: string;
   t: Messages;
-  onChoose: () => void;
   onDownload: () => void;
   onCancel: () => void;
   onRemove: () => void;
 }) {
   const fits = knows(model.languages, language);
   return (
-    <li className="settings-card">
+    <div className="settings-card model-card" data-chosen={chosen ? '' : undefined}>
       <label className="settings-row">
         <span className="settings-inline">
-          <input
-            type="radio"
-            name="voice-model"
-            checked={chosen}
-            disabled={!model.installed || !fits}
-            onChange={onChoose}
-            aria-label={t.modelChoose(model.name)}
-          />
+          <Radio value={model.id} disabled={!model.installed || !fits} aria-label={t.modelChoose(model.name)}>
+            <RadioIndicator />
+          </Radio>
           <strong>{model.name}</strong>
         </span>
         <span className="settings-sub">{model.system ? t.modelBuiltIn : t.modelSize(model.diskMb)}</span>
@@ -172,15 +182,18 @@ function ModelCard({
         </span>
       ) : model.downloaded !== null ? (
         <div className="settings-row">
-          <span className="model-download" role="status">
-            <progress max={model.downloadMb} value={Math.round(model.downloaded / MB)} />
-            <span className="visually-hidden">
-              {t.modelDownloading(Math.round(model.downloaded / MB), model.downloadMb)}
-            </span>
-            <span aria-hidden>
-              {Math.round(model.downloaded / MB)} / {model.downloadMb} MB
-            </span>
-          </span>
+          <Progress
+            className="model-download"
+            max={model.downloadMb}
+            value={Math.round(model.downloaded / MB)}
+            format={(mb) => `${mb} / ${model.downloadMb} MB`}
+            aria-label={t.modelDownloading(Math.round(model.downloaded / MB), model.downloadMb)}
+          >
+            <ProgressValue />
+            <ProgressTrack>
+              <ProgressIndicator />
+            </ProgressTrack>
+          </Progress>
           <Button type="button" onClick={onCancel}>
             {t.modelCancel}
           </Button>
@@ -204,7 +217,7 @@ function ModelCard({
         </div>
       )}
       {model.error ? <span className="settings-note settings-note-failed">{t.modelFailed(model.error)}</span> : null}
-    </li>
+    </div>
   );
 }
 
@@ -221,8 +234,6 @@ function Speaking({
   t: Messages;
   onPick: (choice: VoicePicks) => void;
 }) {
-  const engineId = useId();
-  const voiceId = useId();
   const [voices, setVoices] = useState<SpeakingVoice[] | null>(null);
   const [unreachable, setUnreachable] = useState(false);
   const [sampleFailed, setSampleFailed] = useState(false);
@@ -268,21 +279,17 @@ function Speaking({
 
   return (
     <>
-      <div className="settings-field">
-        <label htmlFor={engineId}>{t.speakingEngine}</label>
-        <select
-          id={engineId}
-          value={engine.id}
-          onChange={(event) => onPick({ engine: event.currentTarget.value, voice: undefined })}
-        >
-          {settings.engines.map((e) => (
-            <option key={e.id} value={e.id} disabled={!knows(e.languages, language)}>
-              {e.languages ? t.speakingEngineOnly(e.name, e.languages.map(languageName).join(', ')) : e.name}
-            </option>
-          ))}
-        </select>
-        {engine.localApp ? <span className="settings-sub">{t.speakingLocalApp(engine.name)}</span> : null}
-      </div>
+      <SelectField
+        label={t.speakingEngine}
+        value={engine.id}
+        choices={settings.engines.map((e) => ({
+          value: e.id,
+          label: e.languages ? t.speakingEngineOnly(e.name, e.languages.map(languageName).join(', ')) : e.name,
+          disabled: !knows(e.languages, language),
+        }))}
+        onPick={(picked) => onPick({ engine: picked, voice: undefined })}
+        description={engine.localApp ? t.speakingLocalApp(engine.name) : undefined}
+      />
       {unreachable ? (
         <div className="settings-row">
           <span className="settings-note settings-note-failed">{t.speakingUnreachable(engine.name)}</span>
@@ -292,22 +299,21 @@ function Speaking({
         </div>
       ) : voices && ofLanguage.length === 0 ? (
         <p className="settings-note">{t.speakingNoVoices(engine.name, languageName(language))}</p>
-      ) : voices ? (
-        <div className="settings-field">
-          <label htmlFor={voiceId}>{t.speakingVoice}</label>
-          <div className="settings-inline">
-            <select id={voiceId} value={voice?.id} onChange={(event) => onPick({ voice: event.currentTarget.value })}>
-              {ofLanguage.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-            <Button type="button" onClick={() => void listen()}>
-              {t.speakingListen}
-            </Button>
-          </div>
-          {sampleFailed ? <span className="settings-note settings-note-failed">{t.speakingSampleFailed}</span> : null}
+      ) : voices && voice ? (
+        <div className="settings-inline voice-pick">
+          <SelectField
+            label={t.speakingVoice}
+            value={voice.id}
+            choices={ofLanguage.map((v) => ({ value: v.id, label: v.name }))}
+            onPick={(picked) => onPick({ voice: picked })}
+            description={
+              sampleFailed ? <span className="settings-note-failed">{t.speakingSampleFailed}</span> : undefined
+            }
+          />
+          <Button type="button" className="with-icon" onClick={() => void listen()}>
+            <Play size={13} aria-hidden />
+            {t.speakingListen}
+          </Button>
         </div>
       ) : null}
     </>

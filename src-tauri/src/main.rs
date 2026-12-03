@@ -18,7 +18,6 @@ use std::{env, io, thread};
 
 use serde::{Deserialize, Serialize};
 use tauri::http::Response;
-use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -314,18 +313,9 @@ fn place_panel(
         Placement::Screen => work,
     };
     let (size, (x, y)) = placed(placement, area, scale, (width, height));
-    // macOS blurs what is behind the window while it covers the screen; the notch is drawn by the page alone.
-    window
-        .set_effects(match placement {
-            Placement::Screen => Some(
-                EffectsBuilder::new()
-                    .effect(Effect::FullScreenUI)
-                    .state(EffectState::Active)
-                    .build(),
-            ),
-            Placement::Notch => None,
-        })
-        .map_err(|error| error.to_string())?;
+    // The desktop is blurred softly behind the window while it covers the screen; the notch is drawn by the page
+    // and its own glass.
+    glass::backdrop(&window, placement == Placement::Screen);
     window
         .set_size(LogicalSize::new(size.0, size.1))
         .map_err(|error| error.to_string())?;

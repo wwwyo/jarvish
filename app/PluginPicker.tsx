@@ -1,9 +1,13 @@
 // The Claude Code plugins Jarvis starts with, picked in the first-run steps and the settings window's Agent
-// section: a tile for each plugin Jarvis offers, and the plugins the owner's own Claude Code already has, each off
-// until ticked, so they need not be installed again. In the first-run steps the offered ones checked by default
-// (memory) start checked, as a draft kept when the owner goes on; the settings window shows only what is kept. Every
-// click is kept at once, one at a time (wrapper/plugins.ts), which fetches an offered plugin the first time it is on.
-import { Blocks, Brain, Check, Loader, type LucideIcon, SquareTerminal } from 'lucide-react';
+// section: a card with a check box for each plugin Jarvis offers, and a switch for each plugin the owner's own Claude
+// Code already has, off until turned on, so they need not be installed again. In the first-run steps the offered
+// ones checked by default (memory) start checked, as a draft kept when the owner goes on; the settings window shows
+// only what is kept. Every click is kept at once, one at a time (wrapper/plugins.ts), which fetches an offered
+// plugin the first time it is on.
+import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox';
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
+import { Blocks, Brain, Loader, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Messages } from './i18n/index.ts';
@@ -114,31 +118,33 @@ export function PluginPicker({
 
   return (
     <div className="plugin-picker">
-      <fieldset className="plugin-tiles">
-        <legend className="visually-hidden">{t.onboardingPluginsTitle}</legend>
+      <div className="choice-grid" role="group" aria-label={t.onboardingPluginsTitle}>
         {view.offered.map((plugin) => {
           const mark = marks[plugin.key] ?? { icon: Blocks, label: plugin.plugin };
           const fetching = saving && plugin.on && !plugin.installed;
           return (
-            <label key={plugin.key} className="plugin-tile" title={plugin.plugin}>
-              <input
-                type="checkbox"
-                checked={plugin.on}
-                disabled={off}
-                onChange={(event) => void pick('offered', plugin.key, event.currentTarget.checked)}
-              />
-              <span className="plugin-mark" aria-hidden>
-                <mark.icon size={24} />
+            <label key={plugin.key} className="choice" title={plugin.plugin}>
+              <span className="choice-mark" aria-hidden>
+                <mark.icon size={22} />
               </span>
               <strong>{mark.label}</strong>
-              <span className="language-picked plugin-picked" aria-hidden>
-                {fetching ? <Loader size={13} className="spin" /> : <Check size={13} strokeWidth={3} />}
-              </span>
-              {fetching ? <span className="visually-hidden">{t.pluginFetching}</span> : null}
+              {fetching ? (
+                <span className="choice-busy">
+                  <Loader size={14} className="spin" aria-hidden />
+                  <span className="visually-hidden">{t.pluginFetching}</span>
+                </span>
+              ) : null}
+              <Checkbox
+                checked={plugin.on}
+                disabled={off}
+                onCheckedChange={(on) => void pick('offered', plugin.key, on === true)}
+              >
+                <CheckboxIndicator />
+              </Checkbox>
             </label>
           );
         })}
-      </fieldset>
+      </div>
       <section className="plugin-carry" aria-labelledby="plugin-carry">
         <h3 id="plugin-carry" className="with-icon">
           <SquareTerminal size={14} aria-hidden />
@@ -150,21 +156,20 @@ export function PluginPicker({
           <ul className="settings-list plugin-owned">
             {view.owned.map((plugin) => (
               <li key={plugin.id}>
-                <label className="switch plugin-row" title={plugin.description}>
-                  <input
-                    type="checkbox"
+                <Field className="form-toggle" title={plugin.description}>
+                  <Switch
                     checked={plugin.on}
                     disabled={off}
-                    onChange={(event) => void pick('carried', plugin.id, event.currentTarget.checked)}
-                  />
-                  <span>
-                    <strong>{plugin.name}</strong>
-                    <small>
-                      {plugin.marketplace}
-                      {plugin.version ? ` · ${plugin.version}` : ''}
-                    </small>
-                  </span>
-                </label>
+                    onCheckedChange={(on) => void pick('carried', plugin.id, on)}
+                  >
+                    <SwitchThumb />
+                  </Switch>
+                  <FieldLabel>{plugin.name}</FieldLabel>
+                  <FieldDescription>
+                    {plugin.marketplace}
+                    {plugin.version ? ` · ${plugin.version}` : ''}
+                  </FieldDescription>
+                </Field>
               </li>
             ))}
           </ul>

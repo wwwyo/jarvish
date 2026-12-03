@@ -1,7 +1,9 @@
 // The settings window's choice of how Jarvis's Claude Code asks before a step (its permission mode): auto, the
 // default, lets Claude Code's classifier run what it judges safe and stop the rest; the others ask more. Kept by
 // the wrapper (wrapper/setup.ts) and used from the next message on.
-import { useId, useState } from 'react';
+import { Field, FieldLabel } from '@ui-sdk/react/field';
+import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
+import { useState } from 'react';
 
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import type { Messages } from './i18n/index.ts';
@@ -18,7 +20,6 @@ export function AgentPermissions({
   onSetup: (setup: SetupView) => void;
   t: Messages;
 }) {
-  const name = useId();
   const [changing, setChanging] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const words: Record<PermissionMode, [string, string]> = {
@@ -42,24 +43,29 @@ export function AgentPermissions({
 
   return (
     <>
-      <fieldset className="agent-methods">
-        <legend>{t.permissionMode}</legend>
-        {PERMISSION_MODES.map((mode) => (
-          <label key={mode} className="agent-method">
-            <input
-              type="radio"
-              name={name}
-              checked={setup.permissionMode === mode}
-              disabled={changing}
-              onChange={() => void pick(mode)}
-            />
-            <span>
-              <strong>{words[mode][0]}</strong>
-              <span className="settings-sub">{words[mode][1]}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <Field className="agent-methods">
+        <FieldLabel>{t.permissionMode}</FieldLabel>
+        <RadioGroup
+          value={setup.permissionMode}
+          disabled={changing}
+          onValueChange={(next) => {
+            const mode = PERMISSION_MODES.find((each) => each === next);
+            if (mode) void pick(mode);
+          }}
+        >
+          {PERMISSION_MODES.map((mode) => (
+            <label key={mode} className="agent-method">
+              <Radio value={mode}>
+                <RadioIndicator />
+              </Radio>
+              <span>
+                <strong>{words[mode][0]}</strong>
+                <span className="settings-sub">{words[mode][1]}</span>
+              </span>
+            </label>
+          ))}
+        </RadioGroup>
+      </Field>
       <p className="settings-sub">{t.permissionAddedAsk}</p>
       {note ? (
         <p className="settings-note settings-note-failed" role="status">
