@@ -205,6 +205,33 @@ export class Sentences {
   }
 }
 
+/** Where a sentence pauses: a Japanese comma, or a Latin one followed by a space (so 3,000 and 10:30 hold). */
+const PAUSES = /[、，；：]|[,;:](?=\s)/gu;
+/** A first piece shorter than this is not worth reading on its own ("はい、", "Sure,"). */
+const FIRST_PIECE_MIN = 6;
+/** A sentence this short is read whole. */
+const FIRST_PIECE_SHORT = 20;
+/** Nor is a piece left after the cut this short. */
+const REST_MIN = 4;
+
+/**
+ * The sentence that starts Jarvis's voice, cut at its first pause: the engine reads the whole of what it is given
+ * before a sound plays, so a short first piece is heard sooner and the rest is read while it plays.
+ */
+export function firstPieces(sentence: string): string[] {
+  const text = sentence.trim();
+  if ([...text].length <= FIRST_PIECE_SHORT) return [text];
+  for (const pause of text.matchAll(PAUSES)) {
+    const cut = pause.index + pause[0].length;
+    const head = text.slice(0, cut).trim();
+    const rest = text.slice(cut).trim();
+    if ([...head].length < FIRST_PIECE_MIN) continue;
+    if ([...rest].length < REST_MIN) break;
+    return [head, rest];
+  }
+  return [text];
+}
+
 /** The index just after the first sentence end, or 0. */
 function firstEnd(text: string): number {
   const match = ENDS.exec(text);

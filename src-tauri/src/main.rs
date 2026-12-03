@@ -591,7 +591,8 @@ fn main() {
             listen::voice_language,
             listen::voice_vocabulary,
             listen::voice_unlisten,
-            speak::voice_speak
+            speak::voice_speak,
+            speak::voice_speak_ready
         ])
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {

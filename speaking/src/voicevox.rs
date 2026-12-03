@@ -4,7 +4,9 @@
 //!
 //! Speaking takes two calls: `/audio_query` turns the text into a query (the
 //! readings and pitch), `/synthesis` turns the query into a WAV file. A voice is
-//! one style of one speaker, by its style id.
+//! one style of one speaker, by its style id. The engine loads a voice's model
+//! the first time it is used, which can take seconds, so it is loaded ahead
+//! (`/initialize_speaker`) when the voice is chosen.
 
 use std::net::SocketAddr;
 
@@ -84,15 +86,30 @@ pub fn parse_speakers(speakers: &Value) -> Vec<Voice> {
     voices
 }
 
+fn style_of(name: &str, voice: &str) -> Result<u32, Error> {
+    voice
+        .parse()
+        .map_err(|_| Error(format!("{voice:?} is not a {name} voice")))
+}
+
 impl Speak for VoicevoxEngine {
     fn voices(&mut self) -> Result<Vec<Voice>, Error> {
         Ok(parse_speakers(&self.json("GET", "/speakers")?))
     }
 
+    fn prepare(&mut self, voice: &str) -> Result<(), Error> {
+        let style = style_of(&self.name, voice)?;
+        self.call(
+            "POST",
+            &format!("/initialize_speaker?speaker={style}&skip_reinit=true"),
+            None,
+            b"",
+        )
+        .map(|_| ())
+    }
+
     fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, Error> {
-        let style: u32 = voice
-            .parse()
-            .map_err(|_| Error(format!("{voice:?} is not a {} voice", self.name)))?;
+        let style = style_of(&self.name, voice)?;
         let query = self.call(
             "POST",
             &format!("/audio_query?text={}&speaker={style}", encode(text)),
@@ -148,6 +165,19 @@ mod tests {
         let second = server.request(1);
         assert!(second.starts_with("POST /synthesis?speaker=888753760 HTTP/1.1"));
         assert!(second.ends_with(r#"{"accent_phrases": []}"#));
+    }
+
+    #[test]
+    fn a_voice_is_loaded_ahead() {
+        let server = FakeServer::start(vec![answer(204, b"")]);
+        let mut engine = VoicevoxEngine::new("AivisSpeech", server.address).unwrap();
+        engine.prepare("888753760").unwrap();
+        assert!(
+            server.request(0).starts_with(
+                "POST /initialize_speaker?speaker=888753760&skip_reinit=true HTTP/1.1"
+            )
+        );
+        assert!(engine.prepare("not a number").is_err());
     }
 
     #[test]
