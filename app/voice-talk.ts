@@ -1,9 +1,9 @@
 // The conversation by voice, kept apart from the audio (voice.ts) so it runs in tests. A finished turn the
-// listener heard passes the stop gate, gets the vocabulary's spellings, and goes to the wrapper like typed words.
+// listener heard passes the command dictionary, gets the vocabulary's spellings, and goes to the wrapper like typed words.
 // What Jarvis writes in the turns started by voice is read aloud a sentence at a time, and so is a question it
 // asks in them. When the owner cuts in, Jarvis's voice stops and its answer is aborted, unless it is waiting on a
 // question: an abort would answer it no, and the owner's words answer it instead.
-import { corrected, readAloud, Sentences, StopGate, type Word } from './voice-words.ts';
+import { type Command, CommandGate, corrected, readAloud, Sentences, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
 /** What the voice needs from the rest of the panel. */
@@ -23,7 +23,7 @@ const EARLY_KEPT = 200;
 
 export class Talk {
   readonly #parts: TalkParts;
-  readonly #stop = new StopGate();
+  readonly #commands = new CommandGate();
   /** The turns started (or answered) by voice, each with its sentences so far. */
   readonly #turns = new Map<string, Sentences>();
   /** The questions open now. */
@@ -45,6 +45,11 @@ export class Talk {
   #early: StoredEvent[] = [];
   words: Word[] = [];
 
+  /** The command dictionary, as the wrapper keeps it now. */
+  set commands(commands: readonly Command[]) {
+    this.#commands.use(commands);
+  }
+
   constructor(parts: TalkParts) {
     this.#parts = parts;
   }
@@ -52,7 +57,7 @@ export class Talk {
   /** The words of a finished turn. */
   async heard(text: string): Promise<void> {
     // "Stop" ends what Jarvis is saying and doing, and nothing more: it keeps listening, and says nothing back.
-    if (this.#stop.hear(text) === 'stop') {
+    if (this.#commands.hear(text) === 'stop') {
       this.cutIn();
       return;
     }

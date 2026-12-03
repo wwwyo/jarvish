@@ -23,6 +23,7 @@ import { settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { VisualBridge } from './visuals.ts';
 import type { VocabularyStore } from './vocabulary.ts';
+import { type VoiceCommands, voiceRoutes } from './voice-commands.ts';
 import { wordsFor } from './words/index.ts';
 
 /** Answers a harness hook. Null when the token belongs to no running session. */
@@ -53,6 +54,8 @@ export interface AppOptions {
   setup?: SetupRouteOptions;
   /** Reads what an added MCP server offers, for its page in the settings window (mcp-inspect.ts). */
   inspect?: Inspect;
+  /** The assistant's name, its calling and the voice's command dictionary (voice-commands.ts). */
+  voice?: VoiceCommands;
 }
 
 const messageBody = z.object({
@@ -200,6 +203,25 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
   app.route('/language', languageRoutes(options.language));
+
+  // The assistant's name, its calling and the voice's commands: read by the voice, changed by the first-run steps and
+  // the settings window, with the install token. The owner's own save is the yes.
+  app.use(
+    '/assistant',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['GET', 'PUT'],
+      allowHeaders: ['authorization', 'content-type'],
+      maxAge: 600,
+    }),
+  );
+  app.use('/assistant', async (c, next) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    if (!options.voice) return c.text('not here', 404);
+    await next();
+  });
+  if (options.voice) app.route('/assistant', voiceRoutes(options.voice));
 
   // The voice: the words to hint to speech recognition, with the same install token.
   app.get('/vocabulary', (c) => {

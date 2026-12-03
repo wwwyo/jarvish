@@ -8,6 +8,7 @@ import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } fro
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
+import { VoiceCommands } from './voice-commands.ts';
 import { type Words, wordsFor } from './words/index.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -65,6 +66,8 @@ export interface ModelChoices {
 
 export class Conversations {
   readonly #store: Store;
+  /** The assistant's name and the ways it is called (voice-commands.ts). */
+  readonly #voice: VoiceCommands;
   readonly #harness: Harness;
   readonly #mcpUrl: string;
   readonly #askTimeoutMs: number;
@@ -88,6 +91,7 @@ export class Conversations {
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
+    this.#voice = new VoiceCommands(options.store);
     this.#harness = options.harness;
     this.#mcpUrl = options.mcpUrl;
     this.#askTimeoutMs = options.askTimeoutMs ?? 120_000;
@@ -350,6 +354,7 @@ export class Conversations {
         resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
         model: this.#pickedModel(conversationId),
         language: () => this.#store.language(),
+        assistant: () => this.#voice.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
         emit: (event) => this.#fromHarness(conversationId, live, event),
         ask: (request) => this.#ask(conversationId, live, request),
@@ -426,7 +431,7 @@ export class Conversations {
     ask: OpenAsk,
     words: string,
   ): Promise<SendResult> {
-    let choice = pickOption(ask.request, words);
+    let choice = pickOption(ask.request, words, this.#voice.calls());
     if (choice === null && this.#readAnswer) choice = await this.#readAnswer(ask.request, words);
     if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
     if (choice === null) {

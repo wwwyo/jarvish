@@ -145,6 +145,46 @@ export async function saveLanguage(connection: Connection, language: Language): 
   }
 }
 
+/** A phrase of the voice's command dictionary and what it does (wrapper/voice-commands.ts). */
+export interface VoiceCommand {
+  phrase: string;
+  action: 'stop' | 'call';
+}
+
+/** The assistant's name, how the owner calls it, and the voice's command dictionary with its defaults. */
+export interface AssistantView {
+  name: string;
+  calling: string;
+  commands: VoiceCommand[];
+  defaults: VoiceCommand[];
+}
+
+export async function readAssistant(connection: Connection): Promise<AssistantView | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/assistant`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as AssistantView) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps a new name, calling or dictionary: the view as kept, or null when it was not kept. */
+export async function saveAssistant(
+  connection: Connection,
+  change: Partial<Pick<AssistantView, 'name' | 'calling' | 'commands'>>,
+): Promise<AssistantView | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/assistant`, {
+      method: 'PUT',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify(change),
+    });
+    return response.ok ? ((await response.json()) as AssistantView) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What Jarvis always loads (wrapper/always.ts): the list, why always.json could not be read, SOUL.md's path,
  * and the names of the MCP servers the owner added, to pick a resource's server from. */
 export interface AlwaysView {

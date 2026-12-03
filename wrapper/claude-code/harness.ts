@@ -600,7 +600,7 @@ class ClaudeCodeSession implements HarnessSession {
         return {
           hookSpecificOutput: {
             hookEventName: 'UserPromptSubmit',
-            additionalContext: languageInstruction(this.#context.language()),
+            additionalContext: languageInstruction(this.#context.language(), this.#context.assistant?.()),
           },
         };
       case 'PreToolUse':

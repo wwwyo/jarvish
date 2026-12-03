@@ -11,7 +11,7 @@ import type { Messages } from './i18n/index.ts';
 import { retryDelay } from './notch.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
-import { vocabularyFrom, whisperHint } from './voice-words.ts';
+import { commandsFrom, vocabularyFrom, whisperHint } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import type { Connection, StoredEvent, WrapperClient } from './wrapper.ts';
 
@@ -104,7 +104,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   });
   const onEvent = useRef((event: StoredEvent) => talk.current?.event(event)).current;
 
-  // The vocabulary, read again now and then while the wrapper is there.
+  // The vocabulary and the command dictionary, read again now and then while the wrapper is there.
   const connection = inputs.connection;
   useEffect(() => {
     if (!connection) return;
@@ -112,15 +112,24 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     let last = '';
     const read = async () => {
       try {
-        const response = await fetch(`${connection.baseUrl}/vocabulary`, {
-          headers: { authorization: `Bearer ${connection.token}` },
-        });
+        const headers = { authorization: `Bearer ${connection.token}` };
+        const [response, assistant] = await Promise.all([
+          fetch(`${connection.baseUrl}/vocabulary`, { headers }),
+          fetch(`${connection.baseUrl}/assistant`, { headers }).catch(() => null),
+        ]);
         if (!response.ok || stopped || !talk.current) return;
         const body: unknown = await response.json();
+        const named: unknown = assistant?.ok ? await assistant.json().catch(() => null) : null;
         if (stopped) return;
         const words = vocabularyFrom(body);
         talk.current.words = words;
-        const hint = whisperHint(words);
+        // The dictionary the owner keeps (or its defaults); the way they call the assistant is heard first.
+        const commands = commandsFrom(named);
+        if (commands) talk.current.commands = commands;
+        const calling = (named as { calling?: unknown } | null)?.calling;
+        const hint = whisperHint(
+          typeof calling === 'string' && calling !== '' ? [{ word: calling, readings: [] }, ...words] : words,
+        );
         if (hint !== last) {
           last = hint;
           link.current?.setHint(hint);

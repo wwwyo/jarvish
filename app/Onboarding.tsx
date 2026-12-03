@@ -11,10 +11,12 @@
 // the whole setup can be left for later; nothing here acts beyond what the owner clicks.
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from '@ui-sdk/react/accordion';
 import { Button } from '@ui-sdk/react/button';
+import { Input } from '@ui-sdk/react/input';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { Toggle } from '@ui-sdk/react/toggle';
 import {
   ArrowUp,
+  AtSign,
   AudioLines,
   Blocks,
   Bot,
@@ -26,6 +28,7 @@ import {
   Cpu,
   FileSearch,
   FolderOpen,
+  IdCard,
   Languages,
   Loader,
   type LucideIcon,
@@ -48,6 +51,7 @@ import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, us
 
 import { AgentAuth } from './AgentAuth.tsx';
 import {
+  changeAssistant,
   followWrapper,
   type Language,
   LANGUAGES,
@@ -63,10 +67,12 @@ import { openSettingsAt } from './settings-open.ts';
 import { SpeakingSection } from './SettingsVoice.tsx';
 import { setupMusic } from './setup-music.ts';
 import {
+  type AssistantView,
   type Connection,
   type FolderAccess,
   lowerPanel,
   placePanel,
+  readAssistant,
   setStartAtLogin,
   SetupClient,
   type SetupView,
@@ -75,7 +81,7 @@ import {
   startAtLogin,
 } from './wrapper.ts';
 
-const STEPS = ['language', 'agent', 'memory', 'plugins', 'access', 'voice', 'mcp'] as const;
+const STEPS = ['language', 'name', 'calling', 'agent', 'memory', 'plugins', 'access', 'voice', 'mcp'] as const;
 type Step = (typeof STEPS)[number];
 /** The steps that use the microphone, or play a voice: the music goes quiet for them. */
 const QUIET: ReadonlySet<Step> = new Set(['access', 'voice']);
@@ -98,12 +104,45 @@ export function Onboarding({
   // While the memory is being kept on leaving its step, the steps cannot be left.
   const [keeping, setKeeping] = useState(false);
   const [memoryKept, setMemoryKept] = useState(false);
+  // The assistant's name and calling as kept, and as typed in their steps.
+  const [assistant, setAssistant] = useState<AssistantView | null>(null);
+  const [draft, setDraft] = useState({ name: '', calling: '' });
+  useEffect(() => {
+    readAssistant(connection).then((found) => {
+      if (!found) return;
+      setAssistant(found);
+      setDraft({ name: found.name, calling: found.calling });
+    });
+  }, [connection]);
+  /** Keeps what the name or calling step shows, when it changed. False when it could not be kept. */
+  const keepAssistant = async (): Promise<boolean> => {
+    if (!assistant || (step !== 'name' && step !== 'calling')) return true;
+    const typed = draft[step].trim();
+    if (!typed || typed === assistant[step]) {
+      setDraft({ name: assistant.name, calling: assistant.calling });
+      return true;
+    }
+    setKeeping(true);
+    const kept = await changeAssistant(connection, step === 'name' ? { name: typed } : { calling: typed });
+    setKeeping(false);
+    if (!kept) return false;
+    // A new name brings its calling along, unless the calling was set apart from it.
+    setAssistant(kept);
+    setDraft({ name: kept.name, calling: kept.calling });
+    return true;
+  };
   /**
    * Moves to a step. Leaving the memory step keeps the memory it shows (Jarvis's own until the owner picks), so
-   * going on without a click still sets it up. If that cannot be kept, the step stays, with the setup's error.
+   * going on without a click still sets it up; leaving the name or calling step keeps what was typed. If that
+   * cannot be kept, the step stays, with the setup's error.
    */
   const go = async (next: number) => {
     if (keeping) return;
+    setFailed(false);
+    if (!(await keepAssistant())) {
+      setFailed(true);
+      return;
+    }
     if (step === 'memory' && !memoryKept) {
       setFailed(false);
       setKeeping(true);
@@ -125,6 +164,10 @@ export function Onboarding({
 
   const finish = async () => {
     setFailed(false);
+    if (!(await keepAssistant())) {
+      setFailed(true);
+      return;
+    }
     const answer = await new SetupClient(connection).change({ onboarded: true }).catch(() => ({ status: 0 }));
     if ('onboarded' in answer) onDone();
     else setFailed(true);
@@ -174,6 +217,33 @@ export function Onboarding({
       <section className="setup-card glass" data-step={step} aria-live="polite">
         <div className="setup-body" key={step}>
           {step === 'language' ? <LanguageStep connection={connection} t={t} /> : null}
+          {step === 'name' ? (
+            <>
+              <StepTitle icon={IdCard} lead={t.onboardingNameLead}>
+                {t.onboardingNameTitle}
+              </StepTitle>
+              <SetupText
+                label={t.assistantName}
+                value={draft.name}
+                onChange={(name) => setDraft((now) => ({ ...now, name }))}
+                onDone={() => void go(at + 1)}
+              />
+            </>
+          ) : null}
+          {step === 'calling' ? (
+            <>
+              <StepTitle icon={AtSign} lead={t.onboardingCallingLead}>
+                {t.onboardingCallingTitle}
+              </StepTitle>
+              <SetupText
+                label={t.assistantCalling}
+                value={draft.calling}
+                onChange={(calling) => setDraft((now) => ({ ...now, calling }))}
+                onDone={() => void go(at + 1)}
+              />
+              <p className="setup-hint">{t.onboardingCallingExample(draft.calling.trim() || draft.name)}</p>
+            </>
+          ) : null}
           {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}
           {step === 'memory' ? (
             <>
@@ -247,6 +317,33 @@ export function Onboarding({
         {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
       </Toggle>
     </main>
+  );
+}
+
+/** One line of text a step asks for, large; Return goes on to the next step. */
+function SetupText({
+  label,
+  value,
+  onChange,
+  onDone,
+}: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  onDone: () => void;
+}) {
+  return (
+    <Input
+      className="setup-text"
+      aria-label={label}
+      value={value}
+      maxLength={30}
+      autoFocus
+      onChange={(event) => onChange(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onDone();
+      }}
+    />
   );
 }
 

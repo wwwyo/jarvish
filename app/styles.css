@@ -408,17 +408,6 @@ html[data-window="panel"] body {
   color: var(--accent);
 }
 
-.ask-number {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  font-size: 11px;
-  font-weight: 700;
-  background: rgb(255 255 255 / 0.25);
-}
-
 .ask-hint {
   font-size: 12px;
   opacity: 0.7;
@@ -801,6 +790,7 @@ html[data-window="panel"] body {
   --notch-fill: rgb(255 255 255 / 0.08);
   --signal: #f5f5f7;
   --accent: #f5f5f7;
+  --accent-ink: #141415;
   --accent-soft: rgb(245 245 247 / 0.14);
   --line: var(--notch-line);
   color-scheme: dark;
@@ -1378,6 +1368,24 @@ html:has(.setup-screen) {
   border-color: transparent;
   border-radius: var(--round-inner);
   background: var(--on-glass);
+}
+
+/* The one line a step asks for (the assistant's name, its calling): large, on the glass, with a hint under it. */
+.setup-card .setup-text {
+  height: 52px;
+  padding: 0 16px;
+  border-color: transparent;
+  border-radius: var(--round-inner);
+  background: var(--on-glass);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.setup-hint {
+  margin: 0;
+  color: var(--setup-quiet);
+  font-size: 13px;
 }
 
 /* A card to pick from (language, agent, plugin): a label around a UI SDK radio or check box, which sits in the
@@ -2644,6 +2652,47 @@ html[data-window="settings"] {
 .grouped-chevron {
   flex: none;
   color: var(--row-quiet);
+}
+
+/* The voice's command dictionary: a group for each kind of command, a row for each phrase, and a row to add one. */
+.commands {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.command-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.command-group > h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.command-group > .settings-note {
+  margin: 0 0 2px;
+}
+
+.command-group .grouped-row {
+  min-height: 36px;
+  padding-block: 4px;
+}
+
+/* A small round button at the row's end, as macOS lists remove an item. */
+.command-group .icon-button {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+}
+
+.command-add > input {
+  flex: 1;
+  min-width: 0;
 }
 
 /* The voices: as many as the engine has, so the list scrolls inside its group. */

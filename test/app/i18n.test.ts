@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { en } from '../../app/i18n/en.ts';
-import { DEFAULT_LANGUAGE, LANGUAGES, messagesFor, storedLanguage } from '../../app/i18n/index.ts';
+import { DEFAULT_LANGUAGE, LANGUAGES, messagesFor, named, storedLanguage, storedName } from '../../app/i18n/index.ts';
 import { ja } from '../../app/i18n/ja.ts';
 
 const kept = (value: string | null) => ({ getItem: () => value });
@@ -45,5 +45,20 @@ describe('the app’s languages', () => {
     expect(ja.shownElsewhere(3)).toBe('別ウィンドウに 3 つ出しました');
     expect(en.steps(1)).toBe('1 step');
     expect(en.changeFailed(500)).toBe('That did not work (HTTP 500).');
+  });
+
+  it('calls the assistant by the name the owner gave, but keeps the app’s own name where macOS shows it', () => {
+    const words = named(ja, 'Friday');
+    expect(words.panelTitle).toBe('Friday');
+    expect(words.settingsTitle).toBe('Friday の設定');
+    expect(words.speakingSample).toBe('こんにちは、Friday です。こんな声で話します。');
+    expect(words.guideMicPrompt).toBe(ja.guideMicPrompt);
+    expect(words.accessLoginFailed).toBe(ja.accessLoginFailed);
+    expect(named(en, 'Friday').onboardingAgentOther('Pi')).toBe(
+      'Friday runs on Pi here, which is set up outside the app.',
+    );
+    expect(named(en, 'Jarvis')).toBe(en);
+    expect(storedName(kept('Friday'))).toBe('Friday');
+    expect(storedName(kept(null))).toBe('Jarvis');
   });
 });

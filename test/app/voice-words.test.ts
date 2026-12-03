@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CommandGate,
+  commandsFrom,
   corrected,
   firstPieces,
   katakana,
@@ -9,13 +11,12 @@ import {
   plain,
   readAloud,
   Sentences,
-  StopGate,
   vocabularyFrom,
   whisperHint,
   type Word,
 } from '../../app/voice-words.ts';
 
-describe('the stop phrase', () => {
+describe('the command dictionary', () => {
   it('folds width, case, spaces and punctuation', () => {
     expect(normalize('Ｓｈｕｔ up!')).toBe('shutup');
     expect(normalize('黙って。')).toBe('黙って');
@@ -23,7 +24,7 @@ describe('the stop phrase', () => {
   });
 
   it('stops on a short stop phrase, with or without the name, and keeps passing the rest', () => {
-    const gate = new StopGate();
+    const gate = new CommandGate();
     expect(gate.hear('今日の天気は？')).toBe('pass');
     expect(gate.hear('ストップ')).toBe('stop');
     expect(gate.hear('明日の予定は？')).toBe('pass');
@@ -32,9 +33,34 @@ describe('the stop phrase', () => {
   });
 
   it('ignores a stop phrase inside a longer sentence', () => {
-    const gate = new StopGate();
+    const gate = new CommandGate();
     expect(gate.hear('黙ってたら先生にすごく怒られた話')).toBe('pass');
     expect(gate.hear('')).toBe('pass');
+  });
+
+  it('follows the dictionary the owner keeps, with the assistant called by its new name', () => {
+    const gate = new CommandGate();
+    gate.use([
+      { phrase: 'ちょっと待って', action: 'stop' },
+      { phrase: 'フライデー', action: 'call' },
+    ]);
+    expect(gate.hear('フライデー、ちょっと待って')).toBe('stop');
+    expect(gate.hear('ストップ')).toBe('pass');
+  });
+
+  it('reads the wrapper’s dictionary and leaves out what is not a command', () => {
+    expect(
+      commandsFrom({
+        commands: [
+          { phrase: 'ストップ', action: 'stop' },
+          { phrase: '', action: 'stop' },
+          { phrase: 'x', action: 'sing' },
+          null,
+        ],
+      }),
+    ).toEqual([{ phrase: 'ストップ', action: 'stop' }]);
+    expect(commandsFrom({})).toBeNull();
+    expect(commandsFrom(null)).toBeNull();
   });
 });
 

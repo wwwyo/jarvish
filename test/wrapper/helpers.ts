@@ -12,6 +12,7 @@ import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harn
 import type { AnswerReader } from '../../wrapper/jev.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
+import { VoiceCommands } from '../../wrapper/voice-commands.ts';
 
 export const PORT = 8790;
 export const HOST = `127.0.0.1:${PORT}`;
@@ -90,6 +91,7 @@ export function setup(
     vocabulary: store,
     language: store,
     extensions: store,
+    voice: new VoiceCommands(store),
     allowedOrigins: [`http://${HOST}`],
     hooks: options.hooks,
     control: options.control,

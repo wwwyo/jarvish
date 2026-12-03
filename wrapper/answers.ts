@@ -94,81 +94,17 @@ const FILLERS = [
   'please',
 ];
 
-// The n-th option by number: 「1」「一番」「いち」「最初」.
-const ORDINALS: readonly (readonly string[])[] = [
-  [
-    '1',
-    '一',
-    'いち',
-    '一番',
-    'いちばん',
-    '最初',
-    '1番',
-    '1つ目',
-    '一つ目',
-    'ひとつめ',
-    'one',
-    'first',
-    'firstone',
-    'thefirstone',
-  ],
-  [
-    '2',
-    '二',
-    'に',
-    '二番',
-    'にばん',
-    '2番',
-    '2つ目',
-    '二つ目',
-    'ふたつめ',
-    'two',
-    'second',
-    'secondone',
-    'thesecondone',
-  ],
-  [
-    '3',
-    '三',
-    'さん',
-    '三番',
-    'さんばん',
-    '3番',
-    '3つ目',
-    '三つ目',
-    'みっつめ',
-    'three',
-    'third',
-    'thirdone',
-    'thethirdone',
-  ],
-  [
-    '4',
-    '四',
-    'よん',
-    '四番',
-    'よんばん',
-    '4番',
-    '4つ目',
-    '四つ目',
-    'よっつめ',
-    'four',
-    'fourth',
-    'fourthone',
-    'thefourthone',
-  ],
-];
-
 /** Longer words are someone saying something else, not answering. */
 const MAX_ANSWER_LENGTH = 24;
 
-/** The id of the one option the words pick, or null when they pick none or more than one. */
-export function pickOption(request: AskRequest, words: string): string | null {
-  const text = normalize(words);
+/**
+ * The id of the one option the words pick, or null when they pick none or more than one. An option is picked by
+ * its label (the words on its button), never by a number. `calls` are the ways the owner calls the assistant
+ * (voice-commands.ts), taken off the front ("Jarvis, allow").
+ */
+export function pickOption(request: AskRequest, words: string, calls: readonly string[] = []): string | null {
+  const text = normalize(words, calls);
   if (!text || text.length > MAX_ANSWER_LENGTH) return null;
-
-  const byNumber = ordinal(text, request.options.length);
-  if (byNumber !== null) return request.options[byNumber]?.id ?? null;
 
   if (request.kind === 'permission') return permission(text);
 
@@ -226,8 +162,8 @@ function permission(text: string): string | null {
 
 /** Whether the words are made of yes-words and fillers only, with at least one yes-word. */
 function onlyYes(text: string): boolean {
-  const yes = YES_WORDS.map(normalize);
-  const pieces = [...yes, ...FILLERS.map(normalize)].sort((a, b) => b.length - a.length);
+  const yes = YES_WORDS.map((word) => normalize(word));
+  const pieces = [...yes, ...FILLERS.map((word) => normalize(word))].sort((a, b) => b.length - a.length);
   let rest = text;
   let saidYes = false;
   while (rest.length > 0) {
@@ -239,19 +175,16 @@ function onlyYes(text: string): boolean {
   return saidYes;
 }
 
-function ordinal(text: string, count: number): number | null {
-  // Only when the words are just the number (with 「番」「で」 and the like), so 「2つ目のファイルを消して」 is not one.
-  const bare = text.replace(/(番目?|でお願い|で|にして|です|ね|を)$/u, '');
-  for (let index = 0; index < Math.min(count, ORDINALS.length); index++) {
-    if (ORDINALS[index]?.some((word) => normalize(word) === bare)) return index;
-  }
-  return null;
-}
-
-function normalize(words: string): string {
-  return words
+function normalize(words: string, calls: readonly string[] = []): string {
+  const text = words
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/^(ジャービス|じゃーびす|jarvis)[、,]?/u, '')
     .replace(/[\s、。，．,.!！?？「」『』"'`〜~…・]/gu, '');
+  // The longest call first, so 「ジャービス」 goes whole before a shorter one could.
+  const call = calls
+    .map((each) => normalize(each))
+    .filter((each) => each.length > 0)
+    .sort((a, b) => b.length - a.length)
+    .find((each) => text.startsWith(each));
+  return call ? text.slice(call.length) : text;
 }

@@ -3,6 +3,7 @@
 // they pick one), told with each message (languageInstruction), never guessed from what the user says. How to use Jarvis's own tools is in the
 // jarvis MCP server's instructions (server-instructions.ts), not here.
 import type { Language } from '../src/language.ts';
+import { type Assistant, DEFAULT_NAME } from './voice-commands.ts';
 
 export const BASE_INSTRUCTIONS = `You are Jarvis, the user's personal AI, running on the user's Mac.
 Reply briefly, in the user's language (it is told to you with each message). Your
@@ -23,7 +24,12 @@ const LANGUAGE_NAMES: Record<Language, string> = {
   ja: 'Japanese (日本語)',
 };
 
-/** Told to Jarvis with each message: the user's language (their pick, or their Mac's), which every answer is in. */
-export function languageInstruction(language: Language): string {
-  return `The user's language is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in UI pieces and visuals in this language.`;
+/**
+ * Told to Jarvis with each message: the user's language (their pick, or their Mac's), which every answer is in, and
+ * the name the user gave the assistant, when they gave it one.
+ */
+export function languageInstruction(language: Language, assistant?: Assistant): string {
+  const told = `The user's language is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in UI pieces and visuals in this language.`;
+  if (!assistant || assistant.name === DEFAULT_NAME) return told;
+  return `${told} The user named you ${JSON.stringify(assistant.name)} and calls you ${JSON.stringify(assistant.calling)}; that is your name.`;
 }

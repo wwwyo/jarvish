@@ -1,12 +1,23 @@
-// What the voice does with words, kept apart from the audio (voice.ts) so it runs in tests: the stop phrase
-// ("stop" ends what Jarvis is saying and doing, and it keeps listening), the vocabulary the wrapper keeps (GET /vocabulary) so
+// What the voice does with words, kept apart from the audio (voice.ts) so it runs in tests: the command dictionary
+// the wrapper keeps (GET /assistant; a stop phrase ends what Jarvis is saying and doing, and it keeps listening), the vocabulary the wrapper keeps (GET /vocabulary) so
 // words are heard and read right, and Jarvis's streamed answer cut into sentences and cleaned for reading aloud.
 
-/** Short utterances that ask Jarvis to stop what it is saying and doing, matched after normalize(). */
-export const STOP_PHRASES = ['黙って', 'だまって', '静かに', 'しずかに', 'うるさい', 'ストップ', 'shutup', 'bequiet'];
+/** A phrase of the command dictionary and what it does: `stop`, or `call` (a way of calling the assistant). */
+export interface Command {
+  phrase: string;
+  action: 'stop' | 'call';
+}
 
-/** Jarvis's names, which do not count toward a stop phrase's length ("Jarvis, stop"). */
-export const WAKE_NAMES = ['ジャービス', 'ジャーヴィス', 'じゃーびす', 'jarvis'];
+/**
+ * The dictionary until the wrapper answers, the same as its defaults (wrapper/voice-commands.ts), so a stop works
+ * from the first word.
+ */
+export const DEFAULT_COMMANDS: readonly Command[] = [
+  ...['黙って', 'だまって', '静かに', 'しずかに', 'うるさい', 'ストップ', 'shut up', 'be quiet'].map(
+    (phrase): Command => ({ phrase, action: 'stop' }),
+  ),
+  ...['ジャービス', 'ジャーヴィス', 'じゃーびす', 'Jarvis'].map((phrase): Command => ({ phrase, action: 'call' })),
+];
 
 /** A stop phrase only counts in a short utterance, so one inside a longer sentence is sent as words. */
 export const MAX_STOP_LENGTH = 12;
@@ -22,20 +33,50 @@ export function normalize(text: string): string {
 /** What to do with one finished utterance: send it, or stop Jarvis. */
 export type Gate = 'pass' | 'stop';
 
+/** The phrases in the wrapper's answer to GET /assistant; anything else is left out (null: no dictionary there). */
+export function commandsFrom(body: unknown): Command[] | null {
+  const commands = (body as { commands?: unknown } | null)?.commands;
+  if (!Array.isArray(commands)) return null;
+  return commands.flatMap((item) => {
+    const { phrase, action } = (item ?? {}) as { phrase?: unknown; action?: unknown };
+    return typeof phrase === 'string' && phrase !== '' && (action === 'stop' || action === 'call')
+      ? [{ phrase, action }]
+      : [];
+  });
+}
+
 /**
- * Whether an utterance is the stop phrase. Stopping ends Jarvis's voice and its answer and nothing else: it keeps
- * listening, and the next words go to it as always.
+ * Whether an utterance is a command of the dictionary. Stopping ends Jarvis's voice and its answer and nothing else:
+ * it keeps listening, and the next words go to it as always.
  */
-export class StopGate {
-  readonly #stops = STOP_PHRASES.map(normalize);
-  readonly #names = WAKE_NAMES.map(normalize);
+export class CommandGate {
+  #stops: string[] = [];
+  #calls: string[] = [];
+
+  constructor(commands: readonly Command[] = DEFAULT_COMMANDS) {
+    this.use(commands);
+  }
+
+  /** Takes a new dictionary (the owner edited it, or renamed the assistant). */
+  use(commands: readonly Command[]): void {
+    const of = (action: Command['action']) =>
+      commands
+        .filter((command) => command.action === action)
+        .map((command) => normalize(command.phrase))
+        .filter((phrase) => phrase.length > 0);
+    this.#stops = of('stop');
+    // Longest first, so a longer call goes whole before a shorter one inside it.
+    this.#calls = of('call').sort((a, b) => b.length - a.length);
+  }
 
   hear(text: string): Gate {
     const said = normalize(text);
-    // "Jarvis, stop": the name does not count toward the length.
-    const unnamed = this.#names.reduce((rest, name) => rest.split(name).join(''), said);
+    // "Jarvis, stop": a call does not count toward the length.
+    const uncalled = this.#calls.reduce((rest, call) => rest.split(call).join(''), said);
     const stop =
-      unnamed.length > 0 && unnamed.length <= MAX_STOP_LENGTH && this.#stops.some((phrase) => unnamed.includes(phrase));
+      uncalled.length > 0 &&
+      uncalled.length <= MAX_STOP_LENGTH &&
+      this.#stops.some((phrase) => uncalled.includes(phrase));
     return stop ? 'stop' : 'pass';
   }
 }

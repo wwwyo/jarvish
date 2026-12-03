@@ -1,5 +1,5 @@
 // A question Jarvis waits on: a permission (allow or not) or Claude's own multiple-choice question. Answered
-// by a click here, or by words (typed below, or spoken to the voice). Whichever comes first closes it. The kind
+// by a click here, or by saying the words on a button (the voice never asks for a number). Whichever comes first closes it. The kind
 // shows as a mark, not a sentence. The voice needs no mark: Jarvis always listens, and says how to answer.
 import { Button } from '@ui-sdk/react/button';
 import { Check, Ear, ShieldQuestion, Sparkles, X } from 'lucide-react';
@@ -32,7 +32,7 @@ export function AskCard({ ask, onAnswer }: { ask: OpenAsk; onAnswer: (choice: st
       {/* Jarvis's sentence above is its own words; this is what will really run, to compare against it. */}
       {ask.detail ? <pre className="ask-detail">{ask.detail}</pre> : null}
       <div className="ask-options">
-        {ask.options.map((option, index) =>
+        {ask.options.map((option) =>
           permission && (option.id === 'allow' || option.id === 'deny') ? (
             <Button
               key={option.id}
@@ -52,7 +52,6 @@ export function AskCard({ ask, onAnswer }: { ask: OpenAsk; onAnswer: (choice: st
               data-variant={permission ? 'secondary' : undefined}
               onClick={() => pick(option.id)}
             >
-              {permission ? null : <span className="ask-number">{index + 1}</span>}
               {option.label}
             </Button>
           ),
