@@ -244,7 +244,7 @@ describe('a conversation', () => {
       const res = await post(current, '/conversations/c1/messages', { text: words, key });
       expect(await res.json()).toEqual({
         retry: askId,
-        message: '聞き取れませんでした。「許可」か「やめて」で答えてください。',
+        message: 'すみません、聞き取れませんでした。進めてもいいですか？',
       });
     }
     const events = eventsOf(current.store, 'c1');
@@ -269,7 +269,10 @@ describe('a conversation', () => {
     const askId = await askOf(current);
 
     const unsure = await post(current, '/conversations/c1/messages', { text: 'うーん', key: 'k2' });
-    expect(await unsure.json()).toEqual({ retry: askId, message: expect.stringContaining('1番「東京」') });
+    expect(await unsure.json()).toEqual({
+      retry: askId,
+      message: expect.stringContaining('東京、大阪、どれにしますか？'),
+    });
     const sure = await post(current, '/conversations/c1/messages', { text: '関西の方で', key: 'k3' });
     expect(await sure.json()).toEqual({ answered: askId, choice: 'osaka' });
     expect(heard).toEqual(['うーん', '関西の方で']);

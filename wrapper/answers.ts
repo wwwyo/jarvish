@@ -199,7 +199,7 @@ export function retryMessage(request: AskRequest, w: Words): string {
   return w.retryOptions(request.options.map((option) => option.label));
 }
 
-/** The question as the voice reads it: the question, then how to answer. */
+/** The question as the voice reads it: a permission as the question alone, a choice with its options. */
 export function spokenQuestion(request: AskRequest, w: Words): string {
   const question = request.say ?? request.question;
   if (request.kind === 'permission') return w.spokenPermission(question);

@@ -97,7 +97,7 @@ describe('what the panel shows', () => {
         askId: 'q1',
         kind: 'permission',
         question: 'ファイルを消します。いいですか？',
-        spoken: 'ファイルを消します。いいですか？「許可」か「やめて」で答えてください。',
+        spoken: 'ファイルを消します。いいですか？',
         options: [
           { id: 'allow', label: '許可' },
           { id: 'deny', label: '許可しない' },
