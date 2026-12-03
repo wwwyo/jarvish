@@ -10,7 +10,7 @@
 // drawn here from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
-import { AlertCircle, PanelsTopLeft, RotateCw, Settings as SettingsIcon, Square } from 'lucide-react';
+import { AlertCircle, PanelsTopLeft, RotateCw, Square } from 'lucide-react';
 import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AskCard } from './AskCard.tsx';
 import { answerWindows, type Item, lastExchange, orbState } from './conversation.ts';
@@ -68,7 +68,7 @@ export function App() {
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
   const [retry, setRetry] = useState<string | null>(null);
   const [models, setModels] = useState<Models | null>(null);
-  const exchangeEnd = useRef<HTMLDivElement>(null);
+  const exchangeBox = useRef<HTMLElement>(null);
   // Whether Claude Code still needs signing in (the first start); null once there is nothing to do.
   const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
   const onSignInState = useCallback(
@@ -172,9 +172,13 @@ export function App() {
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
 
+  // Follows the answer as it streams in by scrolling the exchange alone. scrollIntoView would also scroll the
+  // panel's page while the window is still smaller than the card that just grew, which cut off the card's top
+  // left until the next scroll.
   // biome-ignore lint/correctness/useExhaustiveDependencies: follow the answer as it streams in
   useEffect(() => {
-    exchangeEnd.current?.scrollIntoView({ block: 'end' });
+    const box = exchangeBox.current;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [exchange.length, lastText, last]);
 
   const deliver = async (pending: { text: string; key: string }) => {
@@ -365,20 +369,9 @@ export function App() {
     steps: state.steps,
   };
   // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the state on its
-  // right, and what Jarvis is doing on the card's first line. Without one, the row says it itself.
+  // right, and what Jarvis is doing on the card's first line. Without one, the row says it itself. The settings
+  // window is opened by asking Jarvis for it, so the notch has no button for it.
   const cutout = top.notch > 0;
-  const gear = (
-    <Button
-      type="button"
-      className="notch-settings"
-      data-variant="secondary"
-      aria-label={t.openSettings}
-      title={t.openSettings}
-      onClick={() => void showSettings().catch(() => undefined)}
-    >
-      <SettingsIcon size={14} aria-hidden />
-    </Button>
-  );
 
   return (
     <div
@@ -403,7 +396,7 @@ export function App() {
             aria-label={open ? t.notchClose : t.notchOpen}
             onClick={toggleOpen}
           >
-            <NotchSignal state={orb} level={voice.link ? voice.link.level : null} />
+            <NotchSignal state={orb} level={voice.level} />
             {cutout ? (
               <>
                 <span className="notch-cutout" aria-hidden />
@@ -413,26 +406,19 @@ export function App() {
               <ActivityLine activity={activity} idle={idleLine} />
             )}
           </button>
-          {open && !cutout ? gear : null}
         </div>
         {open ? (
           <div className="notch-card">
-            {cutout ? (
-              <div className="notch-card-head">
-                <ActivityLine activity={activity} idle={idleLine} />
-                {gear}
-              </div>
-            ) : null}
+            {cutout ? <ActivityLine activity={activity} idle={idleLine} /> : null}
             {ask && client ? (
               <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
             ) : null}
-            <section className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
+            <section ref={exchangeBox} className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
               {exchange.length === 0 ? (
                 <Listening label={t.exchangeEmpty} />
               ) : (
                 exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
               )}
-              <div ref={exchangeEnd} aria-hidden />
             </section>
             {unsent && !busy ? (
               <div className="error unsent">
@@ -496,9 +482,12 @@ export function App() {
   );
 }
 
-/** The notch's line while nothing else is going on: what the voice is doing. */
+/**
+ * The notch's line while nothing else is going on: nothing while the voice listens as it always does, and a few
+ * words only when it does not (quiet, no microphone, still starting).
+ */
 function voiceLine(t: Messages, voice: Voice): string {
-  if (voice.state === 'on') return voice.quiet ? t.notchQuiet : t.notchListening;
+  if (voice.state === 'on') return voice.quiet ? t.notchQuiet : '';
   if (voice.state === 'denied') return t.notchMicDenied;
   if (voice.state === 'unsupported') return t.notchVoiceUnsupported;
   if (voice.state === 'away') return t.notchVoiceAway;

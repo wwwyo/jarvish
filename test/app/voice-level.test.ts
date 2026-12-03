@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loudness, pick, smooth } from '../../app/voice-level.ts';
+import { audible, loudness, pick, smooth } from '../../app/voice-level.ts';
 
 describe('loudness', () => {
   it('is 0 for silence and for no samples', () => {
@@ -33,5 +33,20 @@ describe('smooth', () => {
     const falling = smooth(0.8, 0);
     expect(falling).toBeLessThan(0.8);
     expect(falling).toBeGreaterThan(0.5);
+  });
+});
+
+describe('audible', () => {
+  it('keeps the bars still for the sound of the room', () => {
+    expect(audible(0, false)).toBe(0);
+    expect(audible(0.1, false)).toBe(0);
+    expect(audible(Number.NaN, true)).toBe(0);
+  });
+
+  it('moves them for a voice, and for a softer one while the owner is heard speaking', () => {
+    expect(audible(0.6, false)).toBeGreaterThan(0);
+    expect(audible(0.1, true)).toBeGreaterThan(0);
+    expect(audible(1, false)).toBe(1);
+    expect(audible(0.5, false)).toBeLessThan(audible(0.8, false));
   });
 });

@@ -133,6 +133,7 @@ body {
 /* The panel's window is see-through: only the notch and its card, or a sheet, are drawn on it. */
 html[data-window="panel"],
 html[data-window="panel"] body {
+  overflow: hidden;
   background: transparent;
 }
 
@@ -666,7 +667,7 @@ html[data-window="panel"] body {
   gap: 8px;
 }
 
-/* The sections: a bar of glass that floats over the page as it scrolls, its buttons plain on the glass. */
+/* The sections: a row of plain buttons (the settings window's own look is below). */
 .settings-nav {
   position: sticky;
   top: 10px;
@@ -677,12 +678,6 @@ html[data-window="panel"] body {
   gap: 2px;
   padding: 4px;
   border-radius: 22px;
-}
-
-.settings-nav.glass {
-  box-shadow:
-    var(--glass-shine),
-    0 6px 20px rgb(0 0 0 / 0.12);
 }
 
 .settings-nav button {
@@ -969,6 +964,8 @@ html[data-window="panel"] body {
   --notch-text: #f5f5f7;
   --notch-quiet: rgb(245 245 247 / 0.55);
   --notch-line: rgb(255 255 255 / 0.1);
+  /* What sits on the glass: a thin light fill, never more glass. */
+  --notch-fill: rgb(255 255 255 / 0.08);
   --signal: #f5f5f7;
   --accent: #2f7cf6;
   --accent-soft: rgb(47 124 246 / 0.2);
@@ -980,7 +977,7 @@ html[data-window="panel"] body {
   --notch-radius: 14px;
   position: relative;
   min-width: calc(var(--cutout) + 2 * var(--wing));
-  padding: 0 12px;
+  padding: 0 16px;
   border-radius: 0 0 var(--notch-radius) var(--notch-radius);
   background: var(--notch-bg);
   color: var(--notch-text);
@@ -995,7 +992,7 @@ html[data-window="panel"] body {
 .notch[data-open] {
   --notch-radius: 26px;
   width: max(400px, calc(var(--cutout) + 2 * var(--wing)));
-  padding-bottom: 14px;
+  padding-bottom: 16px;
 }
 
 /* With macOS's glass under the open card (data-glass, src-tauri/src/glass.rs): black under the camera, melting
@@ -1006,9 +1003,9 @@ html[data-window="panel"] body {
   background: linear-gradient(
     to bottom,
     var(--notch-bg) calc(var(--bar) + 2px),
-    rgb(0 0 0 / 0.62) calc(var(--bar) + 40px),
-    rgb(0 0 0 / 0.42) calc(var(--bar) + 120px),
-    rgb(0 0 0 / 0.38)
+    rgb(0 0 0 / 0.56) calc(var(--bar) + 36px),
+    rgb(0 0 0 / 0.24) calc(var(--bar) + 120px),
+    rgb(0 0 0 / 0.18)
   );
 }
 
@@ -1016,8 +1013,9 @@ html[data-window="panel"] body {
   content: "";
   position: absolute;
   inset: 0;
-  border: 1px solid rgb(255 255 255 / 0.2);
+  border: 1px solid rgb(255 255 255 / 0.22);
   border-top: 0;
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.08);
   border-radius: inherit;
   -webkit-mask: linear-gradient(to bottom, transparent calc(var(--bar) + 16px), #000 calc(var(--bar) + 96px));
   mask: linear-gradient(to bottom, transparent calc(var(--bar) + 16px), #000 calc(var(--bar) + 96px));
@@ -1121,41 +1119,41 @@ html[data-window="panel"] body {
   display: none;
 }
 
-.notch-settings {
-  display: grid;
-  place-items: center;
+/* The signal: five bars that follow the voice heard (Notch.tsx), still when nobody speaks. While Jarvis thinks
+   or works a step they draw together into a ring of dots that turns slowly. */
+.notch-signal {
+  position: relative;
   flex: none;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border-radius: 50%;
-  border-color: transparent;
-  background: transparent;
-  color: var(--notch-quiet);
+  width: 23px;
+  height: 16px;
 }
 
-/* The signal: five bars. They follow the voices while the voice is on, and move by themselves while Jarvis works. */
-.notch-signal {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-  height: 16px;
+.notch-signal[data-ring] {
+  animation: notch-turn 2.4s linear infinite;
 }
 
 .notch-bar {
   --rest: 0.18;
+  position: absolute;
+  top: 0;
+  left: calc(var(--index) * 5px);
   width: 3px;
   height: 16px;
   border-radius: 2px;
   background: var(--signal);
   opacity: 0.85;
-  transform: scaleY(var(--rest));
-  transition: transform 90ms linear;
+  transform: scaleY(max(var(--rest), calc(var(--level, 0) * var(--weight) * 1.4)));
+  transition:
+    transform 90ms linear,
+    background-color 180ms ease;
 }
 
-.notch-signal[data-voice] .notch-bar {
-  transform: scaleY(max(var(--rest), calc(var(--level, 0) * var(--weight) * 1.4)));
+/* Each bar becomes a dot on a ring around the middle bar. */
+.notch-signal[data-ring] .notch-bar {
+  transform: translateX(calc((2 - var(--index)) * 5px)) rotate(calc(var(--index) * 72deg)) translateY(-5px) scaleY(0.19);
+  transition:
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease;
 }
 
 .notch-signal[data-state="offline"] .notch-bar {
@@ -1166,12 +1164,6 @@ html[data-window="panel"] body {
 .notch-signal[data-state="thinking"] .notch-bar,
 .notch-signal[data-state="working"] .notch-bar {
   --signal: #6ea8ff;
-  animation: notch-wave 1.1s ease-in-out infinite;
-  animation-delay: calc(var(--index) * 110ms);
-}
-
-.notch-signal[data-state="working"] .notch-bar {
-  animation-duration: 0.7s;
 }
 
 .notch-signal[data-state="answering"] .notch-bar {
@@ -1180,29 +1172,21 @@ html[data-window="panel"] body {
 
 .notch-signal[data-state="waiting"] .notch-bar {
   --signal: #ffb340;
-  animation: notch-wait 1.4s ease-in-out infinite;
 }
 
-@keyframes notch-wave {
-  0%,
-  100% {
-    transform: scaleY(0.25);
-  }
-  50% {
-    transform: scaleY(var(--weight));
-  }
-}
-
-@keyframes notch-wait {
-  50% {
-    opacity: 0.35;
+@keyframes notch-turn {
+  to {
+    transform: rotate(360deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notch-signal .notch-bar,
-  .notch-signal[data-state] .notch-bar {
+  .notch-signal[data-ring] {
     animation: none;
+  }
+
+  .notch-bar,
+  .notch-signal[data-ring] .notch-bar {
     transition: none;
   }
 }
@@ -1211,8 +1195,8 @@ html[data-window="panel"] body {
 .notch-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 6px;
+  gap: 12px;
+  padding-top: 8px;
 }
 
 /* The words on the glass stay readable over a bright desktop. */
@@ -1220,17 +1204,13 @@ html[data-window="panel"] body {
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
 }
 
-.notch-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .notch .exchange {
   max-height: 360px;
-  padding: 0;
+  padding: 2px 0;
   border: 0;
+  border-radius: 0;
+  font-size: 14px;
+  line-height: 1.55;
 }
 
 .notch .exchange-empty {
@@ -1243,16 +1223,19 @@ html[data-window="panel"] body {
   align-self: stretch;
   max-width: none;
   padding: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--notch-quiet);
+  font-size: 13px;
 }
 
 .notch .ask {
   margin-top: 0;
-  border: 0;
-  /* The card's corner less its 12px edge, so the two curves nest. */
-  border-radius: calc(var(--notch-radius) - 12px);
-  background: rgb(255 255 255 / 0.1);
+  border: 1px solid var(--notch-line);
+  /* The card's corner less its 16px edge, so the two curves nest. */
+  border-radius: calc(var(--notch-radius) - 16px);
+  background: var(--notch-fill);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
   -webkit-user-select: text;
   user-select: text;
 }
@@ -1271,7 +1254,8 @@ html[data-window="panel"] body {
 
 .notch .notice {
   border-color: var(--notch-line);
-  background: rgb(255 255 255 / 0.05);
+  border-radius: calc(var(--notch-radius) - 16px);
+  background: var(--notch-fill);
 }
 
 .notch .error {
@@ -1285,9 +1269,14 @@ html[data-window="panel"] body {
 .notch .composer input {
   height: 32px;
   padding-inline: 14px;
-  border-color: transparent;
+  border-color: var(--notch-line);
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.12);
+  background: var(--notch-fill);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+.notch .composer input::placeholder {
+  color: var(--notch-quiet);
 }
 
 .notch .composer .icon-button {
@@ -2683,4 +2672,230 @@ html[data-window="panel"] body {
 .plugin-row small {
   font-size: 11px;
   opacity: 0.6;
+}
+
+/* The settings window on glass, in the notch's world: the window is see-through and macOS draws the desktop
+   behind it as glass (tauri.conf.json, windowEffects), dimmed so light words stay readable. Graphite and white
+   only, one quiet fill for what sits on the glass, hairlines, no colour but for a failure; the sections stay at
+   the top and only the chosen one scrolls. Last in the file, so it wins over the shared rules above. */
+html[data-window="settings"] {
+  --settings-text: #ededed;
+  --settings-quiet: rgb(237 237 237 / 0.62);
+  --settings-fill: rgb(255 255 255 / 0.06);
+  --settings-fill-strong: rgb(255 255 255 / 0.12);
+  --settings-hairline: rgb(255 255 255 / 0.09);
+  --settings-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --accent: #ededed;
+  --accent-soft: var(--settings-fill-strong);
+  --line: var(--settings-hairline);
+  --ui-background: var(--settings-fill);
+  --ui-foreground: var(--settings-text);
+  --ui-muted: var(--settings-fill-strong);
+  --ui-muted-foreground: var(--settings-quiet);
+  --ui-border: var(--settings-hairline);
+  --ui-input: rgb(255 255 255 / 0.14);
+  --ui-primary: var(--settings-text);
+  --ui-primary-foreground: #141415;
+  --ui-ring: rgb(255 255 255 / 0.22);
+  --ui-ring-border: rgb(255 255 255 / 0.4);
+  --ui-radius: 8px;
+  color-scheme: dark;
+  background: transparent;
+  color: var(--settings-text);
+  accent-color: var(--settings-text);
+}
+
+html[data-window="settings"] body {
+  margin: 0;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.34);
+}
+
+/* Reduce Transparency: no glass behind, so the page is solid graphite. */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-window="settings"] body {
+    background: #19191b;
+  }
+}
+
+html[data-window="settings"] .settings {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 12px;
+  height: 100dvh;
+  min-height: 0;
+  padding: 4px 0 0;
+}
+
+html[data-window="settings"] .settings-head {
+  padding: 0 20px;
+}
+
+html[data-window="settings"] .settings h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+html[data-window="settings"] .settings h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+html[data-window="settings"] .settings h3 {
+  margin: 0 0 4px;
+  color: var(--settings-quiet);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* The sections: one row of plain words on the glass, the chosen one on a quiet fill. */
+html[data-window="settings"] .settings-nav {
+  position: static;
+  margin: 0 16px;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--settings-hairline);
+  border-radius: 12px;
+  background: var(--settings-fill);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* The row already names the chosen section, so its heading is there only for screen readers. */
+html[data-window="settings"] .settings-section > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The chosen section scrolls under the row, fading out at its top and bottom edges. */
+html[data-window="settings"] .settings-section {
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 20px 24px;
+  -webkit-mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 20px), transparent);
+}
+
+html[data-window="settings"] .settings-group {
+  gap: 8px;
+}
+
+html[data-window="settings"] :is(.settings-sub, .settings-empty, .settings-head p) {
+  color: var(--settings-quiet);
+  opacity: 1;
+}
+
+/* What sits on the glass: a quiet fill and a hairline, never more glass. */
+html[data-window="settings"] :is(.settings-card, .settings-section > .settings-field, .settings-add, .agent-methods) {
+  padding: 12px 14px;
+  border: 1px solid var(--settings-hairline);
+  border-radius: 12px;
+  background: var(--settings-fill);
+}
+
+html[data-window="settings"] .settings-field {
+  gap: 8px;
+  font-size: 13px;
+}
+
+html[data-window="settings"] .settings-add summary {
+  color: var(--settings-text);
+  font-size: 13px;
+}
+
+html[data-window="settings"] .settings-note-failed {
+  color: #ff8a80;
+}
+
+html[data-window="settings"] .model-download progress {
+  accent-color: var(--settings-text);
+}
+
+/* Fields on the glass. */
+html[data-window="settings"] :is(select, input:not([type="checkbox"], [type="radio"]), textarea) {
+  box-sizing: border-box;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--ui-input);
+  border-radius: 8px;
+  background-color: var(--settings-fill);
+  color: var(--settings-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+html[data-window="settings"] select {
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ededed' stroke-opacity='0.7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 8px center;
+  background-repeat: no-repeat;
+  background-size: 14px;
+}
+
+html[data-window="settings"] :is(select, input, textarea):focus-visible {
+  outline: 2px solid var(--ui-ring-border);
+  outline-offset: 1px;
+}
+
+/* Icons take the words' colour. */
+html[data-window="settings"] :is(.settings h2, .settings h3, .settings label, .settings-nav button) svg {
+  color: inherit;
+  opacity: 0.8;
+}
+
+/* Buttons: plain fills; the one to press next is white with dark words, as in the notch. The section row's
+   buttons are plain words, the chosen one on a fill. */
+html[data-window="settings"] :is(button:not(.link), [data-slot="button"]) {
+  border: 1px solid var(--settings-hairline);
+  border-radius: 8px;
+  background: var(--settings-fill);
+  color: var(--settings-text);
+  font-weight: 500;
+  transition:
+    background-color 160ms var(--settings-ease),
+    color 160ms var(--settings-ease);
+}
+
+html[data-window="settings"] .settings-nav button {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--settings-quiet);
+  font-size: 13px;
+}
+
+html[data-window="settings"] .settings-nav button:hover {
+  filter: none;
+  color: var(--settings-text);
+}
+
+html[data-window="settings"] .settings-nav button[aria-current="page"] {
+  background: var(--settings-fill-strong);
+  color: var(--settings-text);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+}
+
+html[data-window="settings"] :is(button:not(.link), [data-slot="button"]):hover:not(:disabled, [data-disabled]) {
+  filter: none;
+  background: var(--settings-fill-strong);
+}
+
+html[data-window="settings"]
+  :is(button:not(.link):not([data-variant]):not(.settings-nav button), [data-variant="solid"]) {
+  border-color: transparent;
+  background: var(--settings-text);
+  color: #141415;
 }

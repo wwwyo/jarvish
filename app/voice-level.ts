@@ -33,3 +33,18 @@ export function pick(levels: { owner: number; jarvis: number }, follows: LevelSo
 export function smooth(previous: number, next: number): number {
   return next > previous ? next : previous * 0.85 + next * 0.15;
 }
+
+/** Below this the microphone hears only the room (a fan, typing), not a voice: the bars stay still. */
+const ROOM = 0.16;
+/** While the listener hears the owner speaking, a softer voice is enough to move the bars. */
+const SPEAKING = 0.04;
+
+/**
+ * The level the bars show: 0 unless a voice is heard, so they move only while someone speaks (the owner, by the
+ * listener's word, or Jarvis's voice playing, which is far louder than the room), then rising from 0 above it.
+ */
+export function audible(level: number, ownerSpeaking: boolean): number {
+  const floor = ownerSpeaking ? SPEAKING : ROOM;
+  if (!Number.isFinite(level) || level <= floor) return 0;
+  return Math.min(1, (level - floor) / (1 - floor));
+}

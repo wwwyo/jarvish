@@ -6,7 +6,6 @@ export const ja: Messages = {
   canvasTitle: 'Jarvis の図と部品',
   settingsTitle: 'Jarvis の設定',
 
-  openSettings: '設定',
   exchangeLabel: '直近のやりとり',
   exchangeEmpty: 'そのまま話しかけてください。いつも聞いています。',
   unsentNote: '送れたか確かめられませんでした。',
@@ -14,7 +13,6 @@ export const ja: Messages = {
   messageLabel: 'Jarvis へのメッセージ',
   answerPlaceholder: '答える',
   talkPlaceholder: '話しかける',
-  notchListening: '聞いています',
   notchVoiceJoining: '声を起こしています…',
   notchVoicePreparing: (progress) =>
     progress === null ? '声の準備をしています…' : `声の準備をしています… ${Math.round(progress * 100)}%`,
