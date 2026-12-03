@@ -366,6 +366,8 @@ class ClaudeCodeSession implements HarnessSession {
 
   async #hand(turnId: string, text: string, stopped: Promise<void>): Promise<void> {
     await this.#options.setup?.check?.();
+    // Stopped while the setup was read: start nothing.
+    if (this.#handing?.turnId !== turnId) throw new Error(STOPPED);
     if (
       this.#pty &&
       this.#started &&

@@ -475,6 +475,27 @@ describe('Claude Code in a hidden terminal', () => {
     expect(eventsOf(s.store, 'c1').at(-1)).toMatchObject({ type: 'turn-end', reason: 'aborted' });
   });
 
+  it('starts no Claude Code when stopped while the setup is still read', async () => {
+    let checked = () => {};
+    const setup = {
+      auth: () => 'subscription',
+      codeMode: () => 'off',
+      permissionMode: () => 'auto',
+      check: () => new Promise<void>((resolve) => (checked = resolve)),
+    } as ClaudeSetup;
+    const s = start({ setup });
+    const sending = send(s, 'hi', 'k1');
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-start'));
+    await s.app.request('/conversations/c1/abort', { method: 'POST', headers: clientHeaders() });
+    checked();
+    await sending;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The one started with the conversation, stopped; none started after the stop.
+    expect(s.ptys).toHaveLength(1);
+    expect(s.ptys[0]?.killed).toBe(true);
+    expect(eventsOf(s.store, 'c1').at(-1)).toMatchObject({ type: 'turn-end', reason: 'aborted' });
+  });
+
   it('says what the screen shows when Claude Code does not start, and starts it afresh next time', async () => {
     const s = start({ readyTimeoutMs: 50 });
     const sending = send(s, 'hi', 'k1');
