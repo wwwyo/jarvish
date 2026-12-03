@@ -1267,10 +1267,17 @@ html[data-window="panel"] body {
   opacity: 1;
 }
 
+/* The model and the context, small under the box. Closer to the box than the card's gap, and gone while there is
+   nothing to show, so the box sits as near the card's bottom edge as its sides. */
 .notch-foot {
   display: flex;
   justify-content: flex-end;
+  margin-top: -6px;
   font-size: 11px;
+}
+
+.notch-foot:has(> .status-meta:empty) {
+  display: none;
 }
 
 .notch-foot .status-meta {
