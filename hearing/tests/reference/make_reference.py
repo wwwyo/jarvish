@@ -1,6 +1,6 @@
 """Writes the fixture and the numbers tests/reference.rs checks the Rust code against.
 
-The reference implementations are the ones the Python voice prototype runs:
+The reference implementations are the Python ones Pipecat runs:
 Pipecat's Whisper features for Smart Turn (``_whisper_features.py``), the
 Silero VAD wrapper's windowing, pyloudnorm's loudness, and ONNX Runtime with the
 same two models; for SenseVoice, kaldi-native-fbank's features and sherpa-onnx's

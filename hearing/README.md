@@ -9,7 +9,7 @@ microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─�
                             └─ while Jarvis talks: barge-in judge ─▶ Interrupt / Backchannel
 ```
 
-It does what the Python prototype in `voice/` does with Pipecat, with the same models and settings, and checks itself against it number for number.
+It does what Pipecat does, with the same models and settings, and checks itself against Pipecat's Python code number for number.
 
 ## Parts
 
