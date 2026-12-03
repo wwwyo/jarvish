@@ -18,6 +18,7 @@ import type { Harness } from './harness.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
+import { claudePluginsDir, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
 import { Store } from './store.ts';
 
@@ -33,6 +34,16 @@ const always = new Always({ dataDir: config.dataDir, servers: () => store.extens
 // they keep one, is only in the macOS Keychain.
 const keychain = new Keychain();
 const setup = new Setup(store, { codeMode: config.claudeCodeMode, keyKept: () => keychain.presence() });
+// The Claude Code plugins picked in the setup: those Jarvis offers, fetched into the data folder, and the owner's
+// own Claude Code's that they carry over (read from where it keeps them, never changed). One whose fetch failed
+// is tried again now.
+const plugins = new Plugins({
+  store,
+  folder: join(config.dataDir, 'plugins'),
+  claudePluginsDir: claudePluginsDir(),
+  harness: config.harness,
+});
+if (config.harness === 'claude-code') void plugins.installMissing();
 const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({
@@ -45,6 +56,7 @@ const claudeCode =
         model: config.claudeModel,
         models: config.claudeModels.map((id) => ({ id, label: claudeModelLabel(id) })),
         pluginDirs: config.pluginDirs,
+        plugins,
         askTimeoutMs: config.askTimeoutMs,
         permissionMode: config.claudePermissionMode,
         codeMode: config.claudeCodeMode,
@@ -169,6 +181,7 @@ const app = createApp({
     setup,
     keychain,
     harness: harness.name,
+    plugins,
     mac: {
       // Read and guided to only: the owner switches Jarvis on in System Settings themselves.
       accessibility: async () => {

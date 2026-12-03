@@ -257,6 +257,14 @@ export const ja: Messages = {
   macUnknown: '確認できませんでした',
   macGuideFailed:
     'システム設定を開けませんでした。「プライバシーとセキュリティ」→「アクセシビリティ」を開いてください。',
+  onboardingPluginsTitle: 'プラグイン',
+  pluginMemory: '記憶',
+  pluginsCarryTitle: 'Claude Code から引き継ぐ',
+  pluginsCarryNone: '引き継げるプラグインはありません。',
+  pluginsOnlyClaudeCode: 'プラグインは Claude Code 用です。',
+  pluginsUnreadable: 'プラグインを読めませんでした。',
+  pluginFetching: '取得中…',
+  pluginNotFetched: '取得できませんでした。次の起動でもう一度試します。',
   onboardingMcpTitle: 'MCP でつなぐ',
   onboardingMcpBody:
     'MCP サーバーをつなぐと、Jarvis が使えるツールが増えます。話しながら、その先のサービスを使えます。',

@@ -425,6 +425,20 @@ export interface SetupView {
 
 export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth'>>;
 
+/** The plugins Jarvis's Claude Code starts with, as wrapper/plugins.ts answers them. */
+export interface PluginsView {
+  harness: string;
+  /** False until the owner has chosen: `on` then says what is checked by default. */
+  chosen: boolean;
+  offered: { key: string; plugin: string; on: boolean; byDefault: boolean; installed: boolean }[];
+  owned: { id: string; name: string; marketplace: string; version?: string; description?: string; on: boolean }[];
+}
+
+export interface PluginsChange {
+  offered: string[];
+  carried: string[];
+}
+
 /** Per folder macOS guards: it could be read, it was refused, or there is no such folder (wrapper/setup.ts). */
 export type FolderAccess = Record<'desktop' | 'documents' | 'downloads', 'granted' | 'denied' | 'missing'>;
 
@@ -479,6 +493,21 @@ export class SetupClient {
     });
     if (!response.ok) return null;
     return ((await response.json()) as { folders: FolderAccess }).folders;
+  }
+
+  /** The Claude Code plugins Jarvis starts with (wrapper/plugins.ts); null when this wrapper has none. */
+  async plugins(): Promise<PluginsView | null> {
+    const response = await fetch(this.#url('plugins'), { headers: clientHeaders(this.#connection) });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`plugins: HTTP ${response.status}`);
+    return (await response.json()) as PluginsView;
+  }
+
+  /** Keeps the picks; the wrapper fetches the offered plugins turned on, and answers which it could not. */
+  setPlugins(
+    change: PluginsChange,
+  ): Promise<(PluginsView & { failed: string[] }) | { error: string } | { status: number }> {
+    return this.#send<PluginsView & { failed: string[] }>('PUT', 'plugins', change);
   }
 
   async #send<T>(method: string, path: string, body?: unknown): Promise<T | { error: string } | { status: number }> {
