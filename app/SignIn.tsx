@@ -65,7 +65,7 @@ export function SignIn({
   return (
     <main className="setup-screen">
       <div className="setup-world" data-tauri-drag-region aria-hidden />
-      <section className="setup-card sign-in-body">
+      <section className="setup-card glass sign-in-body">
         <h1>{t.signInTitle}</h1>
         <p>{t.signInBody}</p>
         {state.state === 'not-installed' ? (

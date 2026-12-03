@@ -22,6 +22,7 @@ use tauri::{
     AppHandle, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewWindow, WindowEvent,
 };
 
+mod glass;
 mod login;
 mod notch;
 mod voice;
@@ -146,13 +147,15 @@ enum Placement {
 /// Sizes the panel to what its page shows and keeps it in place: the notch hangs from the top of the screen, over
 /// the menu bar, and grows down; the first-run steps and the sign-in cover the screen under the menu bar, the
 /// desktop blurred behind them. The page calls it whenever what it shows changes size; the window itself is
-/// clear, so only the page's own shape is seen. Answers the top of the screen the notch hangs from.
+/// clear, so only the page's own shape is seen, and `glass` (the open card's place, in points) is drawn as glass
+/// under it. Answers the top of the screen the notch hangs from, and whether the glass is there.
 #[tauri::command]
 fn place_panel(
     window: WebviewWindow,
     placement: Placement,
     width: f64,
     height: f64,
+    glass: Option<glass::Pane>,
 ) -> Result<notch::Top, String> {
     if window.label() != PANEL {
         return Err("only the panel is placed".into());
@@ -206,12 +209,16 @@ fn place_panel(
         .map_err(|error| error.to_string())?;
     let menu_bar = (work.y - whole.y) / scale;
     let top = notch::lift(&window, placement == Placement::Notch);
+    // The full-screen steps have macOS's blur over the whole window, so the card's glass is only for the notch.
+    let glass = glass::place(&window, glass.filter(|_| placement == Placement::Notch));
     // The panel starts hidden, so it is first seen where it belongs, not at its first size in the middle.
     window.show().map_err(|error| error.to_string())?;
-    Ok(top.unwrap_or(notch::Top {
+    let top = top.unwrap_or(notch::Top {
         bar: if menu_bar > 0.0 { menu_bar } else { MENU_BAR },
         notch: 0.0,
-    }))
+        glass: false,
+    });
+    Ok(notch::Top { glass, ..top })
 }
 
 /// Lets other windows, such as System Settings, come over the panel until it is placed again.

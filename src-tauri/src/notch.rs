@@ -5,11 +5,13 @@ use serde::Serialize;
 use tauri::WebviewWindow;
 
 /// The top of the screen the panel hangs from, in points: how tall the menu bar is, and how wide the camera's
-/// notch is (0 without one). The page leaves the notch's width empty in the middle of its top row.
+/// notch is (0 without one). The page leaves the notch's width empty in the middle of its top row. `glass` says
+/// whether glass is drawn under the card (glass.rs), so the card is see-through only then.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Top {
     pub bar: f64,
     pub notch: f64,
+    pub glass: bool,
 }
 
 /// Puts the panel over the menu bar (`over` true, for the notch) or back at the usual floating level (the
@@ -48,6 +50,7 @@ pub(crate) fn lift(window: &WebviewWindow, over: bool) -> Option<Top> {
     Some(Top {
         bar: top,
         notch: width.max(0.0),
+        glass: false,
     })
 }
 

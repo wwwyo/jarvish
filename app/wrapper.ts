@@ -43,19 +43,38 @@ export function showCanvas(): Promise<void> {
   return invoke('show_canvas');
 }
 
-/** The top of the screen the notch hangs from, in points: the menu bar's height and the camera notch's width (0 without one). */
+/**
+ * The top of the screen the notch hangs from, in points: the menu bar's height and the camera notch's width (0
+ * without one), and whether macOS draws glass under the open card (Liquid Glass, or the blur before macOS 26).
+ */
 export interface ScreenTop {
   bar: number;
   notch: number;
+  glass?: boolean;
+}
+
+/** Where the glass goes under the open card, in points from the window's top-left corner (app/notch.ts). */
+export interface GlassPane {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
 }
 
 /**
  * Sizes the panel's window to what it shows, in points, and keeps it in place: the notch hanging from the top
  * centre of the screen, over the menu bar, or the whole screen for the first-run steps and the sign-in
- * (src-tauri/src/main.rs). Answers the top of the screen the notch hangs from.
+ * (src-tauri/src/main.rs), with glass under the open card where `glass` says. Answers the top of the screen the
+ * notch hangs from, and whether the glass is drawn.
  */
-export function placePanel(placement: 'notch' | 'screen', width: number, height: number): Promise<ScreenTop> {
-  return invoke<ScreenTop>('place_panel', { placement, width, height });
+export function placePanel(
+  placement: 'notch' | 'screen',
+  width: number,
+  height: number,
+  glass: GlassPane | null = null,
+): Promise<ScreenTop> {
+  return invoke<ScreenTop>('place_panel', { placement, width, height, glass });
 }
 
 /** Lets other windows, such as System Settings, come over the panel until it is placed again. */

@@ -133,7 +133,7 @@ export function Onboarding({
       >
         <span style={{ width: `${((at + 1) / STEPS.length) * 100}%` }} />
       </div>
-      <section className="setup-card" data-step={step} aria-live="polite">
+      <section className="setup-card glass" data-step={step} aria-live="polite">
         <div className="setup-body" key={step}>
           {step === 'language' ? <LanguageStep connection={connection} t={t} /> : null}
           {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}

@@ -6,20 +6,73 @@
   --line: color-mix(in srgb, currentColor 15%, transparent);
   --accent: #4f46e5;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  /* Glass, after Apple's Liquid Glass: only for what floats over content (the notch's card, the first-run card,
+     the settings' section bar, a lone control), never on content and never glass on glass; what sits on glass
+     is a plain fill. A thin fill, the content behind blurred and made more vivid, a light rim brightest at the
+     top, and a soft shadow. The notch's glass is macOS's own (src-tauri/src/glass.rs); the rest is drawn here. */
+  --glass-fill: rgb(255 255 255 / 0.58);
+  --glass-rim: rgb(255 255 255 / 0.75);
+  --glass-rim-low: rgb(255 255 255 / 0.12);
+  --glass-shine: inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -1px 1px rgb(255 255 255 / 0.15);
+  --glass-shadow: 0 24px 60px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.1);
+  --glass-blur: blur(24px) saturate(1.9);
+  /* On glass: fills, not more glass. */
+  --on-glass: rgb(255 255 255 / 0.4);
+  /* Corners nest: a piece inside glass is as round as the glass less the gap between them. */
+  --round-glass: 28px;
+  --round-inner: 16px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --accent: #818cf8;
+    --glass-fill: rgb(30 30 34 / 0.5);
+    --glass-rim: rgb(255 255 255 / 0.32);
+    --glass-rim-low: rgb(255 255 255 / 0.06);
+    --glass-shine: inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 -1px 1px rgb(255 255 255 / 0.05);
+    --on-glass: rgb(255 255 255 / 0.06);
   }
+}
+
+/* Reduce Transparency: the glass turns solid, as macOS's own does. Increase Contrast: a clear edge. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-fill: rgb(246 246 248);
+    --glass-blur: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+  :root {
+    --glass-fill: rgb(36 36 40);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --glass-rim: currentColor;
+    --glass-rim-low: currentColor;
+  }
+}
+
+/* A glass surface: the fill inside, the rim as a border that catches the light at the top. */
+.glass {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
+    linear-gradient(170deg, var(--glass-rim), var(--glass-rim-low) 35%, var(--glass-rim-low) 70%, var(--glass-rim))
+    border-box;
+  box-shadow: var(--glass-shine), var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 /* Buttons: quiet by default (data-variant="secondary"), the accent for the one to press next. */
 /* :where keeps these at no weight, so any class below wins over them. */
 :where(button:not(.link)) {
-  padding: 5px 12px;
+  padding: 5px 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 999px;
   background: color-mix(in srgb, currentColor 4%, transparent);
   color: inherit;
   font: inherit;
@@ -613,18 +666,31 @@ html[data-window="panel"] body {
   gap: 8px;
 }
 
+/* The sections: a bar of glass that floats over the page as it scrolls, its buttons plain on the glass. */
 .settings-nav {
+  position: sticky;
+  top: 10px;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 22px;
+}
+
+.settings-nav.glass {
+  box-shadow:
+    var(--glass-shine),
+    0 6px 20px rgb(0 0 0 / 0.12);
 }
 
 .settings-nav button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
+  padding: 5px 12px;
+  border: 0;
   border-radius: 999px;
   background: none;
   color: inherit;
@@ -649,9 +715,10 @@ html[data-window="panel"] body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
 }
 
 .settings-row {
@@ -910,9 +977,11 @@ html[data-window="panel"] body {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  --notch-radius: 14px;
+  position: relative;
   min-width: calc(var(--cutout) + 2 * var(--wing));
   padding: 0 12px;
-  border-radius: 0 0 14px 14px;
+  border-radius: 0 0 var(--notch-radius) var(--notch-radius);
   background: var(--notch-bg);
   color: var(--notch-text);
   font-size: 13px;
@@ -924,9 +993,41 @@ html[data-window="panel"] body {
 }
 
 .notch[data-open] {
+  --notch-radius: 26px;
   width: max(400px, calc(var(--cutout) + 2 * var(--wing)));
-  padding-bottom: 12px;
-  border-radius: 0 0 24px 24px;
+  padding-bottom: 14px;
+}
+
+/* With macOS's glass under the open card (data-glass, src-tauri/src/glass.rs): black under the camera, melting
+   into the glass below the top row, and a rim of light along the glass's sides and bottom. The glass stays dark
+   enough for the light words over a white page behind it. Without it the card stays black. */
+.notch-frame[data-glass] .notch[data-open] {
+  --notch-quiet: rgb(245 245 247 / 0.72);
+  background: linear-gradient(
+    to bottom,
+    var(--notch-bg) calc(var(--bar) + 2px),
+    rgb(0 0 0 / 0.62) calc(var(--bar) + 40px),
+    rgb(0 0 0 / 0.42) calc(var(--bar) + 120px),
+    rgb(0 0 0 / 0.38)
+  );
+}
+
+.notch-frame[data-glass] .notch[data-open]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-top: 0;
+  border-radius: inherit;
+  -webkit-mask: linear-gradient(to bottom, transparent calc(var(--bar) + 16px), #000 calc(var(--bar) + 96px));
+  mask: linear-gradient(to bottom, transparent calc(var(--bar) + 16px), #000 calc(var(--bar) + 96px));
+  pointer-events: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .notch-frame[data-glass] .notch[data-open] {
+    background: var(--notch-bg);
+  }
 }
 
 .notch-bar-row {
@@ -1114,6 +1215,11 @@ html[data-window="panel"] body {
   padding-top: 6px;
 }
 
+/* The words on the glass stay readable over a bright desktop. */
+.notch-frame[data-glass] .notch-card {
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
 .notch-card-head {
   display: flex;
   align-items: center;
@@ -1144,8 +1250,9 @@ html[data-window="panel"] body {
 .notch .ask {
   margin-top: 0;
   border: 0;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 0.08);
+  /* The card's corner less its 12px edge, so the two curves nest. */
+  border-radius: calc(var(--notch-radius) - 12px);
+  background: rgb(255 255 255 / 0.1);
   -webkit-user-select: text;
   user-select: text;
 }
@@ -1177,8 +1284,10 @@ html[data-window="panel"] body {
 
 .notch .composer input {
   height: 32px;
+  padding-inline: 14px;
   border-color: transparent;
-  background: rgb(255 255 255 / 0.1);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
 }
 
 .notch .composer .icon-button {
@@ -1206,7 +1315,6 @@ html[data-window="panel"] body {
 /* The first-run steps and the sign-in (Onboarding.tsx, SignIn.tsx): over the whole screen, the desktop blurred
    by macOS behind the window and dimmed here, with a slow glow moving under a card in the middle. */
 .setup-screen {
-  --setup-card: rgb(255 255 255 / 0.84);
   --setup-text: #1d1d1f;
   --setup-quiet: rgb(29 29 31 / 0.6);
   --setup-line: rgb(0 0 0 / 0.08);
@@ -1224,7 +1332,6 @@ html[data-window="panel"] body {
 
 @media (prefers-color-scheme: dark) {
   .setup-screen {
-    --setup-card: rgb(36 36 40 / 0.86);
     --setup-text: #f5f5f7;
     --setup-quiet: rgb(245 245 247 / 0.6);
     --setup-line: rgb(255 255 255 / 0.1);
@@ -1285,14 +1392,8 @@ html[data-window="panel"] body {
   width: min(460px, calc(100vw - 48px));
   max-height: calc(100vh - 96px);
   padding: 26px 24px 20px;
-  border: 1px solid rgb(255 255 255 / 0.35);
-  border-radius: 26px;
-  background: var(--setup-card);
-  box-shadow:
-    0 30px 80px rgb(0 0 0 / 0.35),
-    0 2px 6px rgb(0 0 0 / 0.12);
-  -webkit-backdrop-filter: blur(30px) saturate(1.4);
-  backdrop-filter: blur(30px) saturate(1.4);
+  /* Glass (with .glass), over the moving glow so the light bends through it. */
+  border-radius: var(--round-glass);
   animation: setup-rise 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -1349,15 +1450,9 @@ html[data-window="panel"] body {
 }
 
 .setup-card .settings-card {
-  border-color: var(--setup-line);
-  border-radius: 14px;
-  background: rgb(255 255 255 / 0.4);
-}
-
-@media (prefers-color-scheme: dark) {
-  .setup-card .settings-card {
-    background: rgb(255 255 255 / 0.04);
-  }
+  border-color: transparent;
+  border-radius: var(--round-inner);
+  background: var(--on-glass);
 }
 
 /* The language: a list to tick, like macOS's own. */
@@ -1435,7 +1530,7 @@ html[data-window="panel"] body {
 .setup-continue {
   width: 100%;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 999px;
   font-size: 15px;
   font-weight: 600;
 }
@@ -1472,10 +1567,15 @@ html[data-window="panel"] body {
   width: 38px;
   height: 38px;
   padding: 0;
-  border: 1px solid rgb(255 255 255 / 0.2);
+  border: 1px solid rgb(255 255 255 / 0.28);
   border-radius: 50%;
-  background: rgb(255 255 255 / 0.12);
-  color: rgb(255 255 255 / 0.85);
+  background: rgb(255 255 255 / 0.1);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 6px 18px rgb(0 0 0 / 0.25);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: rgb(255 255 255 / 0.9);
 }
 
 /* The basics: cards on the left, one open at a time; what the open one takes, moving, on the right. */
@@ -1510,23 +1610,14 @@ html[data-window="panel"] body {
   flex-direction: column;
   gap: 8px;
   padding: 16px 18px;
-  border: 1px solid var(--setup-line);
-  border-radius: 18px;
-  background: rgb(255 255 255 / 0.55);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
-  transition:
-    box-shadow 200ms ease,
-    background 200ms ease;
-}
-
-@media (prefers-color-scheme: dark) {
-  .access-card {
-    background: rgb(255 255 255 / 0.05);
-  }
+  border: 1px solid transparent;
+  border-radius: var(--round-inner);
+  background: var(--on-glass);
+  transition: background 200ms ease;
 }
 
 .access-card[data-state="open"] {
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+  background: color-mix(in srgb, var(--on-glass), var(--accent) 8%);
 }
 
 .access-card-head {

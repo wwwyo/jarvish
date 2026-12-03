@@ -19,8 +19,24 @@ hearing = { path = "../hearing" }
 speaking = { path = "../speaking" }
 
 # The notch: the panel sits over the menu bar, at the camera's notch, and reads the notch's size from the
-# screen. The same versions Tauri already uses.
+# screen; the glass under its card is a native view (Liquid Glass, or the blur before macOS 26). The same
+# versions Tauri already uses.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "=0.6.5"
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSResponder", "NSScreen", "NSWindow"] }
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSGeometry"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "objc2-quartz-core",
+  "NSAppearance",
+  "NSColor",
+  "NSGlassEffectView",
+  "NSGraphics",
+  "NSResponder",
+  "NSScreen",
+  "NSUserInterfaceItemIdentification",
+  "NSView",
+  "NSVisualEffectView",
+  "NSWindow",
+] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString"] }
+objc2-quartz-core = { version = "=0.3.2", default-features = false, features = ["std", "CALayer", "objc2-core-foundation"] }

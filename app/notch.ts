@@ -1,5 +1,8 @@
 // When the notch at the top of the screen opens into its card, how long an answer stays open, and how soon the
-// voice is tried again. Kept apart from the page (App.tsx, Notch.tsx) so it runs in tests.
+// voice is tried again, and where the glass goes under the card. Kept apart from the page (App.tsx, Notch.tsx) so
+// it runs in tests.
+
+import type { GlassPane } from './wrapper.ts';
 
 export interface NotchInputs {
   /** A question Jarvis waits on. */
@@ -37,6 +40,25 @@ const HOLD_PER_CHARACTER_MS = 80;
 export function readingHold(text: string): number {
   const length = [...text.trim()].length;
   return Math.min(HOLD_MAX_MS, Math.max(HOLD_MIN_MS, HOLD_BASE_MS + length * HOLD_PER_CHARACTER_MS));
+}
+
+/**
+ * Where the glass goes under the open card (src-tauri/src/glass.rs), from the card's box in the window and the
+ * black top row's height: from a corner's radius above the bottom of the top row, so the glass's top corners
+ * are hidden under the black, down to the card's rounded bottom. Null when there is no card under the row.
+ */
+export function glassPane(
+  card: { x: number; y: number; width: number; height: number },
+  bar: number,
+  radius: number,
+): GlassPane | null {
+  const values = [card.x, card.y, card.width, card.height, bar, radius];
+  if (values.some((value) => !Number.isFinite(value))) return null;
+  const round = Math.max(0, radius);
+  const top = Math.max(card.y, card.y + bar - round);
+  const height = card.y + card.height - top;
+  if (card.width <= 0 || height <= round) return null;
+  return { x: card.x, y: top, width: card.width, height, radius: round };
 }
 
 const RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000];

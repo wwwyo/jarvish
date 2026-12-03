@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type NotchInputs, notchOpen, readingHold, retryDelay } from '../../app/notch.ts';
+import { glassPane, type NotchInputs, notchOpen, readingHold, retryDelay } from '../../app/notch.ts';
 
 const quiet: NotchInputs = {
   asking: false,
@@ -43,5 +43,23 @@ describe('the notch', () => {
   it('tries the voice again, less often the longer it stays away', () => {
     expect([0, 1, 2, 3, 4, 5, 50].map(retryDelay)).toEqual([2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000]);
     expect(retryDelay(-1)).toBe(2_000);
+  });
+});
+
+describe('the glass under the card', () => {
+  const card = { x: 10, y: 0, width: 400, height: 260 };
+
+  it('starts a corner above the bottom of the black top row and ends at the card', () => {
+    expect(glassPane(card, 37, 24)).toEqual({ x: 10, y: 13, width: 400, height: 247, radius: 24 });
+  });
+
+  it('never starts above the card', () => {
+    expect(glassPane(card, 10, 24)).toEqual({ x: 10, y: 0, width: 400, height: 260, radius: 24 });
+  });
+
+  it('draws none without a card under the row, or from broken sizes', () => {
+    expect(glassPane({ ...card, height: 37 }, 37, 24)).toBeNull();
+    expect(glassPane({ ...card, width: 0 }, 37, 24)).toBeNull();
+    expect(glassPane(card, 37, Number.NaN)).toBeNull();
   });
 });
