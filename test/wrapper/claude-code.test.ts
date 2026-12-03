@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
@@ -64,6 +64,7 @@ function start(
     models?: ModelChoice[];
     always?: AlwaysContext;
     setup?: ClaudeSetup;
+    plugins?: { dirs(): string[] };
   } = {},
 ) {
   const ptys: FakePty[] = [];
@@ -91,6 +92,7 @@ function start(
     ...(options.setup ? { setup: options.setup } : {}),
     ...(options.models ? { models: options.models } : {}),
     always: options.always,
+    ...(options.plugins ? { plugins: options.plugins } : {}),
     ...(options.extensions
       ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
       : {}),
@@ -539,6 +541,37 @@ describe('what the owner adds', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+  it('loads the plugins picked in setup, with their MCP servers, and restarts when the picks change', async () => {
+    let dirs: string[] = [];
+    const s = start({ plugins: { dirs: () => dirs } });
+    const plugin = join(s.dir, 'picked', 'seahorse');
+    mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'seahorse' }));
+    writeFileSync(
+      join(plugin, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { seahorse: { command: 'node', args: [`${variable('CLAUDE_PLUGIN_ROOT')}/s.mjs`] } },
+      }),
+    );
+
+    const first = send(s, 'hi', 'k1');
+    const pty = await waitFor(() => s.ptys[0]);
+    behave(s, pty, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await first;
+    expect(pty.args).not.toContain('--plugin-dir');
+
+    dirs = [plugin];
+    const second = send(s, 'next', 'k2');
+    const again = await waitFor(() => s.ptys[1]);
+    behave(s, again, (p) => hook(s, p, { hook_event_name: 'Stop', last_assistant_message: 'ok' }));
+    await second;
+    expect(pty.killed).toBe(true);
+    expect(again.args).toEqual(expect.arrayContaining(['--plugin-dir', plugin, '--strict-mcp-config']));
+    // --strict-mcp-config leaves out a plugin's own servers, so they are written where Claude Code reads them.
+    const mcp = JSON.parse(readFileSync(again.args[again.args.indexOf('--mcp-config') + 1] as string, 'utf8'));
+    expect(mcp.mcpServers.plugin_seahorse_seahorse).toEqual({ command: 'node', args: [join(plugin, 's.mjs')] });
+    expect(mcp.mcpServers.jarvis).toBeDefined();
   });
 });
 

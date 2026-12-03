@@ -1,5 +1,7 @@
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isApiKey, KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE, Keychain } from '../../wrapper/keychain.ts';
+import { Plugins } from '../../wrapper/plugins.ts';
 import { askFolders, Setup } from '../../wrapper/setup.ts';
 import { clientHeaders, FakeHarness, HOST, setup } from './helpers.ts';
 
@@ -255,6 +257,36 @@ describe('the folders macOS guards', () => {
     const response = await s.app.request('/setup/mac/folders', { method: 'POST', headers: clientHeaders() });
     expect(await response.json()).toEqual({
       folders: { desktop: 'granted', documents: 'granted', downloads: 'denied' },
+    });
+  });
+});
+
+describe('the plugin picks', () => {
+  it('sit behind the install token, under the setup routes', async () => {
+    const s = setup(new FakeHarness(), {
+      setup: (dir, store) => ({
+        setup: new Setup(store, { codeMode: true }),
+        keychain: new Keychain({ available: false, run: async () => 1 }),
+        harness: 'claude-code',
+        plugins: new Plugins({
+          store,
+          folder: join(dir, 'plugins'),
+          claudePluginsDir: join(dir, 'nothing-here'),
+          harness: 'claude-code',
+          download: async () => {
+            throw new Error('not in tests');
+          },
+        }),
+      }),
+    });
+    cleanups.push(s.cleanup);
+    expect((await s.app.request('/setup/plugins', { headers: { host: HOST } })).status).toBe(401);
+    const response = await s.app.request('/setup/plugins', { headers: clientHeaders() });
+    expect(await response.json()).toEqual({
+      harness: 'claude-code',
+      chosen: false,
+      offered: [{ key: 'memory', plugin: 'seahorse', on: true, installed: false }],
+      owned: [],
     });
   });
 });

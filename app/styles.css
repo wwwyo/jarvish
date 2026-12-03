@@ -2593,3 +2593,94 @@ html[data-window="panel"] body {
     animation: none;
   }
 }
+
+/* The plugins: a tile for each one Jarvis offers, like the language's, and a quiet list of the owner's own
+   Claude Code's to carry over. */
+.plugin-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.plugin-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.plugin-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 12px 14px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: var(--setup-field, color-mix(in srgb, currentColor 4%, transparent));
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.plugin-tile:hover {
+  transform: translateY(-2px);
+}
+
+.plugin-tile:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.plugin-tile:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: only ever inside its own component, no rule above reaches it */
+.plugin-tile input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plugin-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(135deg, #5e5ce6, #3634a3);
+}
+
+.plugin-tile:has(input:checked) .plugin-picked {
+  opacity: 1;
+  transform: none;
+}
+
+.plugin-carry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plugin-carry h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.plugin-owned {
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.plugin-row small {
+  font-size: 11px;
+  opacity: 0.6;
+}

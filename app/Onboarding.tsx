@@ -1,15 +1,17 @@
-// The first start, before the panel: six short steps that set Jarvis up, each kept as the owner clicks. They
+// The first start, before the panel: seven short steps that set Jarvis up, each kept as the owner clicks. They
 // cover the whole screen, the desktop blurred and dimmed behind them, with each step on a card in the middle and
 // quiet music under them (setup-music.ts), muted from the corner.
-// 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with; 3 the macOS permissions
-// Jarvis uses (the microphone, the folders macOS guards, Accessibility) and opening at login, asked for here together so none comes up
-// later in the middle of a task; 4 the voice; 5 what connecting an MCP server adds; 6 what Jarvis can do, whose
-// "try" buttons send an example to Jarvis. Steps 3 and 4 can be skipped, and the whole setup can be left for
+// 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with; 3 the agent's plugins
+// (memory checked, the owner's own Claude Code's plugins to carry over unchecked); 4 the macOS permissions Jarvis
+// uses (the microphone, the folders macOS guards, Accessibility) and opening at login, asked for here together so
+// none comes up later in the middle of a task; 5 the voice; 6 what connecting an MCP server adds; 7 what Jarvis can
+// do, whose "try" buttons send an example to Jarvis. Steps 4 and 5 can be skipped, and the whole setup can be left for
 // later; nothing here acts beyond what the owner clicks.
 import { Button } from '@ui-sdk/react/button';
 import {
   ArrowUp,
   AudioLines,
+  Blocks,
   Bot,
   CalendarDays,
   Check,
@@ -41,7 +43,7 @@ import {
   VolumeX,
   Wrench,
 } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AgentAuth } from './AgentAuth.tsx';
 import {
   followWrapper,
@@ -52,6 +54,7 @@ import {
   useLanguage,
   useMessages,
 } from './i18n/index.ts';
+import { PluginPicker } from './PluginPicker.tsx';
 import { openSettingsAt } from './settings-open.ts';
 import { setupMusic } from './setup-music.ts';
 import { CONVERSATION } from './use-conversation.ts';
@@ -60,6 +63,7 @@ import {
   type FolderAccess,
   lowerPanel,
   type Models,
+  type PluginsChange,
   placePanel,
   SetupClient,
   type SetupView,
@@ -70,7 +74,7 @@ import {
   WrapperClient,
 } from './wrapper.ts';
 
-const STEPS = ['language', 'agent', 'access', 'voice', 'mcp', 'tour'] as const;
+const STEPS = ['language', 'agent', 'plugins', 'access', 'voice', 'mcp', 'tour'] as const;
 type Step = (typeof STEPS)[number];
 /** The steps the owner can skip without anything changing. */
 const SKIPPABLE: ReadonlySet<Step> = new Set(['access', 'voice']);
@@ -92,6 +96,20 @@ export function Onboarding({
   const [at, setAt] = useState(0);
   const [failed, setFailed] = useState(false);
   const step = STEPS[at] as Step;
+  // The plugins checked by default, still to keep if the owner goes on without a click (PluginPicker).
+  const pendingPlugins = useRef<PluginsChange | null>(null);
+  const onPendingPlugins = useCallback((picks: PluginsChange | null) => {
+    pendingPlugins.current = picks;
+  }, []);
+  /** Moves to a step; leaving the plugins step keeps what it showed checked, unless the owner already chose. */
+  const go = (next: number) => {
+    const picks = pendingPlugins.current;
+    if (step === 'plugins' && picks) {
+      pendingPlugins.current = null;
+      void new SetupClient(connection).setPlugins(picks).catch(() => undefined);
+    }
+    setAt(next);
+  };
 
   useEffect(() => {
     void followWrapper(connection);
@@ -137,6 +155,12 @@ export function Onboarding({
         <div className="setup-body" key={step}>
           {step === 'language' ? <LanguageStep connection={connection} t={t} /> : null}
           {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}
+          {step === 'plugins' ? (
+            <>
+              <StepTitle icon={Blocks}>{t.onboardingPluginsTitle}</StepTitle>
+              <PluginPicker connection={connection} t={t} onPending={onPendingPlugins} />
+            </>
+          ) : null}
           {step === 'access' ? <AccessStep connection={connection} t={t} /> : null}
           {step === 'voice' ? <VoiceStep t={t} /> : null}
           {step === 'mcp' ? <McpStep t={t} /> : null}
@@ -150,18 +174,18 @@ export function Onboarding({
         <footer className="setup-foot">
           <div className="setup-foot-row">
             {at > 0 ? (
-              <button type="button" className="link with-icon" onClick={() => setAt(at - 1)}>
+              <button type="button" className="link with-icon" onClick={() => go(at - 1)}>
                 <ChevronLeft size={14} aria-hidden />
                 {t.onboardingBack}
               </button>
             ) : null}
             {SKIPPABLE.has(step) ? (
-              <button type="button" className="link" onClick={() => setAt(at + 1)}>
+              <button type="button" className="link" onClick={() => go(at + 1)}>
                 {t.onboardingSkip}
               </button>
             ) : null}
           </div>
-          <Button type="button" className="setup-continue" onClick={() => (last ? void finish(null) : setAt(at + 1))}>
+          <Button type="button" className="setup-continue" onClick={() => (last ? void finish(null) : go(at + 1))}>
             {last ? t.onboardingStart : t.onboardingContinue}
           </Button>
         </footer>

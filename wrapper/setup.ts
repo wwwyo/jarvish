@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ClaudeAuth, ClaudeSetup, CodeModeChoice } from './claude-code/harness.ts';
 import type { Keychain } from './keychain.ts';
+import { type Plugins, pluginRoutes } from './plugins.ts';
 
 /** Where the choices are kept (the wrapper's Store). */
 export interface SettingStore {
@@ -115,6 +116,8 @@ export interface SetupRouteOptions {
   /** The harness the wrapper runs; the auth choice is Claude Code's. */
   harness: string;
   mac?: MacAccess;
+  /** The Claude Code plugins Jarvis starts with (plugins.ts). */
+  plugins?: Plugins;
 }
 
 const setupBody = z
@@ -182,6 +185,8 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     if (!options.mac?.folders) return c.text('not here', 404);
     return c.json({ folders: await options.mac.folders() });
   });
+
+  if (options.plugins) app.route('/plugins', pluginRoutes(options.plugins));
 
   return app;
 }

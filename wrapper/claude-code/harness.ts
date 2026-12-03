@@ -25,6 +25,7 @@ import {
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
+import { pluginMcpServers } from '../plugins.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
@@ -87,6 +88,11 @@ export interface ClaudeCodeOptions {
   /** The models the owner can switch a conversation to on the panel (full names, so Code Mode stays on). */
   models?: readonly ModelChoice[];
   pluginDirs?: readonly string[];
+  /**
+   * The plugins picked in the setup (plugins.ts): those Jarvis offers that are on and fetched, and the owner's
+   * own Claude Code's that they carry over, read at each start. A change restarts Claude Code at the next message.
+   */
+  plugins?: { dirs(): string[] };
   /**
    * The MCP servers, plugins and skills the owner added (extensions.ts), read at each start. When they change,
    * the next message restarts Claude Code and resumes the session.
@@ -245,11 +251,20 @@ class ClaudeCodeSession implements HarnessSession {
     writeFileSync(settingsPath, JSON.stringify(claudeSettings(options, extensions.mcpServers, auth), null, 2), {
       mode: 0o600,
     });
-    writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers), null, 2), {
-      mode: 0o600,
-    });
-    const pluginDirs = [...new Set([...(options.pluginDirs ?? []), ...extensions.plugins])];
-    const variables = new Set(extensions.mcpServers.flatMap(variablesOf));
+    const pluginDirs = [
+      ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
+    ];
+    // --strict-mcp-config leaves out the MCP servers plugins bring too, so they are written in here.
+    const pluginServers = Object.assign(
+      {},
+      ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
+    ) as Record<string, unknown>;
+    writeFileSync(
+      mcpPath,
+      JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers, pluginServers), null, 2),
+      { mode: 0o600 },
+    );
+    const variables = new Set([...extensions.mcpServers.flatMap(variablesOf), ...namedVariables(pluginServers)]);
     this.#modelStarted = this.#model;
     const model = this.#model ?? options.model;
 
@@ -355,7 +370,11 @@ class ClaudeCodeSession implements HarnessSession {
    * restart at the next message, never a SOUL.md or a list left stale.
    */
   #fingerprint(extensions: Extensions): string {
-    return fingerprint(extensions) + (this.#options.always?.fingerprint() ?? '');
+    return (
+      fingerprint(extensions) +
+      JSON.stringify(this.#options.plugins?.dirs() ?? []) +
+      (this.#options.always?.fingerprint() ?? '')
+    );
   }
 
   /** The entries last warned about, so the same warning is not shown again. */
@@ -689,8 +708,13 @@ export function stopFailureNotice(error: unknown, w: Words): [NoticeKind, string
 
 const NO_EXTENSIONS: Extensions = { mcpServers: [], plugins: [], skills: [] };
 
-function mcpConfig(mcp: { url: string; token: string }, added: readonly McpServerEntry[]): unknown {
-  const servers: Record<string, unknown> = {};
+function mcpConfig(
+  mcp: { url: string; token: string },
+  added: readonly McpServerEntry[],
+  fromPlugins: Record<string, unknown> = {},
+): unknown {
+  // The plugins' first, so a server the owner added under the same name wins, and the jarvis server always does.
+  const servers: Record<string, unknown> = { ...fromPlugins };
   // Claude Code fills each ${NAME} from its environment, so the keys never pass through the wrapper's files.
   for (const entry of added) {
     servers[entry.name] =
@@ -705,6 +729,13 @@ function mcpConfig(mcp: { url: string; token: string }, added: readonly McpServe
   }
   servers[JARVIS_MCP] = { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } };
   return { mcpServers: servers };
+}
+
+/** The variables a plugin's MCP servers name as ${NAME}, which Claude Code fills in for them. */
+function namedVariables(servers: Record<string, unknown>): string[] {
+  return [...JSON.stringify(servers).matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].flatMap((match) =>
+    match[1] && passesToServer(match[1]) ? [match[1]] : [],
+  );
 }
 
 /**
