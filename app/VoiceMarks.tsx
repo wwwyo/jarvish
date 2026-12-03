@@ -1,7 +1,7 @@
 // Marks that say something about the voice without a sentence: the wave the notch's card shows while there is
 // nothing yet to show (Jarvis is listening), and the voice's notes as an icon with a word or two, the whole
 // sentence kept for the tooltip and screen readers.
-import { Ear, Headphones, type LucideIcon, MicOff, Unplug } from 'lucide-react';
+import { CloudOff, Ear, Headphones, type LucideIcon, MicOff, Unplug, VolumeOff } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { type Messages, useMessages } from './i18n/index.ts';
 import type { VoiceNote } from './use-voice.ts';
@@ -31,6 +31,8 @@ const NOTES: Record<VoiceNote, { icon: LucideIcon; short: keyof Messages }> = {
   noEchoCancelling: { icon: Headphones, short: 'noEchoCancellingShort' },
   micNotAllowed: { icon: MicOff, short: 'micNotAllowedShort' },
   voiceNotJoined: { icon: Unplug, short: 'voiceNotJoinedShort' },
+  voiceDownloadFailed: { icon: CloudOff, short: 'voiceDownloadFailedShort' },
+  voiceUnsupported: { icon: VolumeOff, short: 'voiceUnsupportedShort' },
 };
 
 export function VoiceNoteLine({ note }: { note: VoiceNote }) {

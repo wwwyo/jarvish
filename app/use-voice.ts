@@ -1,83 +1,250 @@
-// The voice is always on: the panel joins its microphone and speaker to the voice bot (voice.ts) as soon as the
-// conversation shows, with no button to press, and joins again by itself when the bot is not running yet or the
-// line drops. Only a microphone macOS does not allow stops it, since asking again cannot change that.
-import { useEffect, useState } from 'react';
+// The voice is always on: once the conversation shows, the panel gets the voice ready (the listener's kit and the
+// transcription model picked in the settings window download the first time), takes the microphone and listens,
+// with no button to press. It starts again by itself after a failure, and when the owner picks another
+// transcription model. Only a microphone macOS does not allow, or a computer the voice does not run on, stops it.
+import { listen } from '@tauri-apps/api/event';
+import { useEffect, useRef, useState } from 'react';
+import type { Language } from '../src/language.ts';
+import type { Messages } from './i18n/index.ts';
 import { retryDelay } from './notch.ts';
-import { startVoice, type VoiceLink } from './voice.ts';
+import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
+import { Talk } from './voice-talk.ts';
+import { vocabularyFrom, whisperHint } from './voice-words.ts';
+import type { Connection, StoredEvent, WrapperClient } from './wrapper.ts';
 
 /** What the panel says about the voice, by its key in the words (i18n/). */
-export type VoiceNote = 'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined';
+export type VoiceNote =
+  | 'voiceCut'
+  | 'noEchoCancelling'
+  | 'micNotAllowed'
+  | 'voiceNotJoined'
+  | 'voiceDownloadFailed'
+  | 'voiceUnsupported';
 
-export type VoiceState = 'joining' | 'on' | 'away' | 'denied';
+export type VoiceState = 'preparing' | 'joining' | 'on' | 'away' | 'denied' | 'unsupported';
 
 export interface Voice {
   link: VoiceLink | null;
   state: VoiceState;
   note: VoiceNote | null;
+  /** While the voice downloads what it needs: how far, from 0 to 1. */
+  progress: number | null;
+  /** Quiet mode: Jarvis answers again when it is called by name. */
+  quiet: boolean;
 }
 
-export function useVoice(enabled: boolean): Voice {
-  const [voice, setVoice] = useState<Voice>({ link: null, state: 'joining', note: null });
+/** How often the vocabulary is read again, so a word Jarvis just added counts from the next few sentences. */
+const VOCABULARY_EVERY_MS = 30_000;
+/** How often the downloads are asked about while they run. */
+const PREPARE_EVERY_MS = 1_000;
+
+export interface VoiceInputs {
+  enabled: boolean;
+  client: WrapperClient | null;
+  connection: Connection | null;
+  language: Language;
+  words: Messages;
+}
+
+export function useVoice(inputs: VoiceInputs): Voice & { onEvent: (event: StoredEvent) => void } {
+  const [voice, setVoice] = useState<Voice>({ link: null, state: 'joining', note: null, progress: null, quiet: false });
+  const latest = useRef(inputs);
+  latest.current = inputs;
+  const link = useRef<VoiceLink | null>(null);
+  const talk = useRef<Talk | null>(null);
+  talk.current ??= new Talk({
+    send: (text) => {
+      const client = latest.current.client;
+      if (!client) return Promise.reject(new Error('Jarvis is not connected'));
+      return client.send(text, crypto.randomUUID());
+    },
+    abort: async () => {
+      await latest.current.client?.abort();
+    },
+    speak: (text) => link.current?.speak(text),
+    hush: () => link.current?.hush(),
+    get lines() {
+      const t = latest.current.words;
+      return { unreachable: t.voiceUnreachable, answerFailed: t.voiceAnswerFailed, closedAlready: t.voiceAskClosed };
+    },
+    onQuiet: (quiet) => setVoice((now) => ({ ...now, quiet })),
+  });
+  const onEvent = useRef((event: StoredEvent) => talk.current?.event(event)).current;
+
+  // The vocabulary, read again now and then while the wrapper is there.
+  const connection = inputs.connection;
+  useEffect(() => {
+    if (!connection) return;
+    let stopped = false;
+    let last = '';
+    const read = async () => {
+      try {
+        const response = await fetch(`${connection.baseUrl}/vocabulary`, {
+          headers: { authorization: `Bearer ${connection.token}` },
+        });
+        if (!response.ok || stopped || !talk.current) return;
+        const body: unknown = await response.json();
+        if (stopped) return;
+        const words = vocabularyFrom(body);
+        talk.current.words = words;
+        const hint = whisperHint(words);
+        if (hint !== last) {
+          last = hint;
+          link.current?.setHint(hint);
+        }
+      } catch {
+        // A wrapper that cannot be reached leaves the list as it was.
+      }
+    };
+    void read();
+    const timer = setInterval(read, VOCABULARY_EVERY_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [connection]);
+
+  // A new pick in the settings window is heard and read in from the next sentence.
+  const language = inputs.language;
+  useEffect(() => {
+    link.current?.setLanguage(language);
+  }, [language]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!inputs.enabled) return;
     let stopped = false;
-    let link: VoiceLink | null = null;
     let joining = false;
+    let rejoin = false;
+    let retry = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    /** Ends a start under way when the panel goes. */
+    const giveUp = new AbortController();
 
     // One way back for every failure: one timer, never a second join while one is under way or on.
     const again = (note: VoiceNote) => {
       if (stopped) return;
-      setVoice({ link: null, state: 'away', note });
+      setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null }));
       clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
       failures += 1;
     };
 
     const join = async () => {
-      if (stopped || joining || link) return;
+      if (stopped || joining || link.current) return;
       joining = true;
-      setVoice((now) => ({ ...now, state: now.state === 'away' ? 'away' : 'joining' }));
-      let mine: VoiceLink | null = null;
       try {
-        const joined = await startVoice(ORB_FOLLOWS, () => {
-          // A join that fails ends its line too; only a line that was on comes back this way, the failure below.
-          if (mine === null || link !== mine) return;
-          link = null;
-          again('voiceCut');
+        // What the voice needs, downloaded the first time.
+        let readiness = await prepareVoice(retry);
+        retry = false;
+        while (!stopped && readiness.supported && !(readiness.kit.ready && readiness.model.ready)) {
+          if (readiness.kit.error || readiness.model.error) {
+            console.warn('[jarvis] voice: download:', readiness.kit.error ?? readiness.model.error);
+            retry = true;
+            again('voiceDownloadFailed');
+            return;
+          }
+          const progress = downloaded(readiness);
+          setVoice((now) => ({ ...now, state: 'preparing', note: null, progress }));
+          await new Promise((resolve) => setTimeout(resolve, PREPARE_EVERY_MS));
+          readiness = await prepareVoice(false);
+        }
+        if (stopped) return;
+        if (!readiness.supported) {
+          setVoice((now) => ({ ...now, state: 'unsupported', note: 'voiceUnsupported', progress: null }));
+          return;
+        }
+        setVoice((now) => ({ ...now, state: now.state === 'away' ? 'away' : 'joining', progress: null }));
+        let mine: VoiceLink | null = null;
+        const language = latest.current.language;
+        const hint = whisperHint(talk.current?.words ?? []);
+        const joined = await startVoice({
+          language,
+          hint,
+          modelName: readiness.modelName,
+          follows: ORB_FOLLOWS,
+          onHeard: (heard) => {
+            if (heard.type === 'turn') void talk.current?.heard(heard.text);
+            else if (heard.type === 'interrupt') talk.current?.cutIn();
+            else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
+          },
+          onEnd: () => {
+            if (mine === null || link.current !== mine) return;
+            link.current = null;
+            again('voiceCut');
+          },
+          signal: giveUp.signal,
         });
-        // The panel went while the bot was answering: let the microphone go at once.
+        // The panel went while the voice was getting ready: let the microphone go at once.
         if (stopped) {
           joined.stop();
           return;
         }
         mine = joined;
-        link = joined;
+        link.current = joined;
         failures = 0;
-        setVoice({ link: joined, state: 'on', note: joined.echoCancelled ? null : 'noEchoCancelling' });
+        // What changed while it started counts from now.
+        if (latest.current.language !== language) joined.setLanguage(latest.current.language);
+        const hintNow = whisperHint(talk.current?.words ?? []);
+        if (hintNow !== hint) joined.setHint(hintNow);
+        void changed();
+        setVoice((now) => ({
+          ...now,
+          link: joined,
+          state: 'on',
+          note: joined.echoCancelled ? null : 'noEchoCancelling',
+          progress: null,
+        }));
       } catch (error) {
         if (stopped) return;
         if (error instanceof DOMException && error.name === 'NotAllowedError') {
-          setVoice({ link: null, state: 'denied', note: 'micNotAllowed' });
+          setVoice((now) => ({ ...now, link: null, state: 'denied', note: 'micNotAllowed', progress: null }));
           return;
         }
         console.warn('[jarvis] voice:', error);
         again('voiceNotJoined');
       } finally {
         joining = false;
+        if (rejoin && !stopped) {
+          rejoin = false;
+          restart();
+        }
       }
     };
+
+    // Another model picked: listened with from the next start (downloaded first when it is new).
+    const restart = () => {
+      if (joining) {
+        rejoin = true;
+        return;
+      }
+      clearTimeout(timer);
+      link.current?.stop();
+      link.current = null;
+      void join();
+    };
+    const changed = async () => {
+      const now = link.current;
+      if (!now) return;
+      const readiness = await prepareVoice(false).catch(() => null);
+      if (readiness && readiness.modelName !== now.modelName) restart();
+    };
+    const unlisten = listen(VOICE_CHANGED, () => void changed()).catch((error) => {
+      console.warn('[jarvis] voice: cannot hear the settings window:', error);
+      return null;
+    });
 
     void join();
     return () => {
       stopped = true;
+      giveUp.abort();
       clearTimeout(timer);
-      link?.stop();
+      void unlisten.then((stop) => stop?.()).catch(() => undefined);
+      link.current?.stop();
+      link.current = null;
     };
-  }, [enabled]);
+  }, [inputs.enabled]);
 
-  return voice;
+  return { ...voice, onEvent };
 }

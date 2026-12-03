@@ -16,7 +16,7 @@ Core actions:
 ```
 jarvish/
 ├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a window per subject for UI pieces and visuals, and the settings window; talks to wrapper/
-├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/
+├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's voice (hearing/ and speaking/)
 ├── wrapper/             Jarvis on the owner's Mac (Node): conversation API on 127.0.0.1, Claude Code in a hidden terminal, the jarvis MCP server (UI, visuals and their UI SDK agent bridge)
 │   ├── claude-code/     The Claude Code harness: PTY, hook.mjs, permission questions
 │   ├── pi/              The Pi harness (JARVIS_HARNESS=pi): pi-agent-core in process, the wrapper's MCP tools
@@ -26,7 +26,7 @@ jarvish/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
 ├── speaking/            Rust library: text to speech from say, AivisSpeech or VOICEVOX on the Mac (no dependency on the rest)
-├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP; the panel's microphone and speaker join it over WebRTC (app/voice.ts)
+├── voice/               Voice prototype for a Mac (Python, Pipecat, uv): talks to wrapper/ over HTTP, heard in a browser tab over WebRTC; the panel has its own voice now
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 

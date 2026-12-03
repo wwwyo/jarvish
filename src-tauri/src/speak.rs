@@ -27,6 +27,8 @@ struct Opened {
     speak: Box<dyn Speak>,
     voices: Vec<Voice>,
     read_at: Instant,
+    /// Set when a call failed: the engine is asked again next time.
+    failed: bool,
 }
 
 /// `text` read aloud in `language`, as a WAV file.
@@ -74,7 +76,7 @@ fn speak(
     let mut opened = mouth.0.lock().map_err(|error| error.to_string())?;
     let stale = opened
         .as_ref()
-        .is_none_or(|o| o.engine != engine.id || o.read_at.elapsed() > VOICES_FOR);
+        .is_none_or(|o| o.engine != engine.id || o.failed || o.read_at.elapsed() > VOICES_FOR);
     if stale {
         *opened = None;
         let mut speak = engine.open().map_err(|error| error.to_string())?;
@@ -84,6 +86,7 @@ fn speak(
             speak,
             voices,
             read_at: Instant::now(),
+            failed: false,
         });
     }
     let opened = opened.as_mut().expect("opened above");
@@ -92,10 +95,8 @@ fn speak(
         .id
         .clone();
     let result = opened.speak.synthesize(text, &voice);
-    if result.is_err() {
-        // Asked again next time: the engine may have stopped or lost the voice.
-        opened.read_at = Instant::now() - VOICES_FOR - Duration::from_secs(1);
-    }
+    // Asked again next time: the engine may have stopped or lost the voice.
+    opened.failed = result.is_err();
     result.map_err(|error| error.to_string())
 }
 

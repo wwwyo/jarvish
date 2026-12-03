@@ -1,142 +1,329 @@
-// The voice in the panel: the panel's own microphone and speaker, joined to the voice bot (voice/bot.py) on
-// this Mac over WebRTC, in place of the bot's browser tab. The microphone asks the web view for echo
-// cancelling, and Jarvis's voice plays in the same web view, so its own voice is taken out of what the
-// microphone hears. What is said and answered goes through the wrapper's conversation like typed words, so the
-// panel shows it as the last exchange.
+// The voice in the panel. The panel's own microphone, with the web view's echo cancelling, is heard by the app's
+// native side (src-tauri/src/listen.rs: voice activity, end of turn, barge-in by words, transcription), and
+// Jarvis's answer is read by the engine and voice picked in the settings window (src-tauri/src/speak.rs) and
+// played here, in the same web view, so its own voice is taken out of what the microphone hears. What is said
+// and answered goes through the wrapper's conversation like typed words (voice-talk.ts).
+import { Channel, invoke } from '@tauri-apps/api/core';
+import type { Language } from '../src/language.ts';
+import workletUrl from './mic-worklet.ts?worker&url';
+import { Pieces, Resampler } from './voice-audio.ts';
 import { type LevelSource, loudness, pick, smooth } from './voice-level.ts';
 
-/** The voice bot's own server (Pipecat's runner, `uv run bot.py`). */
-export const VOICE_URL = 'http://localhost:7860';
+/** What the settings window sends when the owner picks another model, engine or voice (src-tauri/src/voice.rs). */
+export const VOICE_CHANGED = 'voice-changed';
 
-/** How long to wait for the network addresses before the offer is sent without the rest. */
-const GATHER_MS = 2_000;
+/** One thing the voice needs, and how far its download has come. */
+export interface Part {
+  ready: boolean;
+  downloaded: number | null;
+  downloadMb: number;
+  error: string | null;
+}
 
-/** How long the bot may take to answer the offer, body and all, while the microphone is held for it. */
-const ANSWER_MS = 15_000;
+export interface Readiness {
+  /** False where the voice cannot listen at all on this computer. */
+  supported: boolean;
+  kit: Part;
+  model: Part;
+  modelName: string;
+}
+
+/** What the listener says (listen.rs, Heard). */
+export type Heard =
+  | { type: 'ready' | 'started' | 'stopped' | 'interrupt' | 'backchannel' }
+  | { type: 'turn'; text: string }
+  | { type: 'missed' | 'failed'; message: string };
+
+/** How far the kit and the model have come, and starts downloading what is missing (`retry`: after a failure). */
+export function prepareVoice(retry: boolean): Promise<Readiness> {
+  return invoke<Readiness>('voice_prepare', { retry });
+}
+
+/** The share of what is downloading that has arrived, from 0 to 1, or null when nothing is. */
+export function downloaded(readiness: Readiness): number | null {
+  const parts = [readiness.kit, readiness.model].filter((part) => !part.ready);
+  const total = parts.reduce((sum, part) => sum + part.downloadMb * 1_000_000, 0);
+  if (total === 0 || parts.every((part) => part.downloaded === null)) return null;
+  const got = parts.reduce((sum, part) => sum + (part.downloaded ?? 0), 0);
+  return Math.min(1, got / total);
+}
 
 export interface VoiceLink {
   /** True when the web view says it cancels echo on the microphone. */
   echoCancelled: boolean;
+  /** The transcription model it listens with. */
+  modelName: string;
   /** The level the assistant shows now, from 0 to 1. */
   level(): number;
-  /** Hangs up and lets go of the microphone. */
+  /** Reads one sentence aloud, after those already waiting. */
+  speak(text: string): void;
+  /** Stops Jarvis's voice now and drops what was waiting. */
+  hush(): void;
+  /** Listens and speaks in another language from now on. */
+  setLanguage(language: Language): void;
+  /** The words Whisper should hear right (voice-words.ts, whisperHint). */
+  setHint(hint: string): void;
+  /** Stops listening and lets go of the microphone. */
   stop(): void;
 }
 
-export async function startVoice(follows: LevelSource, onEnd: () => void): Promise<VoiceLink> {
+export interface VoiceOptions {
+  language: Language;
+  hint: string;
+  modelName: string;
+  follows: LevelSource;
+  onHeard: (heard: Heard) => void;
+  /** The microphone or the listener stopped by itself (not by `stop`). */
+  onEnd: () => void;
+  /** Gives up while it starts: the microphone and the listener are let go of. */
+  signal?: AbortSignal;
+}
+
+/** How long the audio may take to start before the voice gives up and lets the microphone go. */
+const RESUME_WAIT_MS = 5_000;
+
+/** Takes the microphone, starts the listener and waits until it hears. */
+export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
   const microphone = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  const { peer, context } = line(microphone);
-  const audio = new Audio();
-  audio.autoplay = true;
+  if (options.signal?.aborted) {
+    for (const track of microphone.getTracks()) track.stop();
+    throw new Error('the voice was stopped while it started');
+  }
+  let context: AudioContext;
+  try {
+    context = new AudioContext();
+  } catch (error) {
+    for (const track of microphone.getTracks()) track.stop();
+    throw error;
+  }
+  let language = options.language;
   let ended = false;
+  let ready = false;
+  /** The listener this voice started, so stopping it never stops a newer one. */
+  let session: number | null = null;
+  /** Ends the wait for the listener when the voice ends first. */
+  let unwait: ((error: Error) => void) | null = null;
+  const speaker = new Speaker(context, () => language);
 
-  const stop = () => {
-    if (ended) return;
+  const end = () => {
+    if (ended) return false;
     ended = true;
     for (const track of microphone.getTracks()) track.stop();
-    peer.close();
-    audio.srcObject = null;
+    speaker.hush();
     void context.close();
-    onEnd();
+    if (session !== null) void invoke('voice_unlisten', { session }).catch(() => undefined);
+    unwait?.(new Error('the voice ended before the listener was ready'));
+    return true;
   };
-  // Permission taken back or the microphone unplugged: the peer may stay connected while nothing is heard,
-  // so it is let go of like a failure.
-  for (const track of microphone.getAudioTracks()) track.addEventListener('ended', stop);
+  const fail = () => {
+    if (end()) options.onEnd();
+  };
+  // Permission taken back or the microphone unplugged.
+  for (const track of microphone.getAudioTracks()) track.addEventListener('ended', fail);
+  options.signal?.addEventListener('abort', end, { once: true });
 
   try {
-    const owner = meter(context, microphone);
-    let jarvis: (() => number) | null = null;
-    // One audio line, both ways: the bot takes the first line as the microphone and answers on it.
-    for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
-    peer.addEventListener('track', (event) => {
-      const stream = event.streams[0] ?? new MediaStream([event.track]);
-      audio.srcObject = stream;
-      void audio.play().catch(() => undefined);
-      jarvis = meter(context, stream);
+    await context.audioWorklet.addModule(workletUrl);
+    const heard = new Channel<Heard>();
+    const loaded = new Promise<void>((resolve, reject) => {
+      unwait = reject;
+      if (ended) reject(new Error('the voice ended before the listener was ready'));
+      heard.onmessage = (message) => {
+        if (message.type === 'ready') {
+          ready = true;
+          resolve();
+        } else if (message.type === 'failed') {
+          if (!ready) reject(new Error(message.message));
+          else {
+            console.warn('[jarvis] voice: the listener stopped:', message.message);
+            fail();
+          }
+        } else if (ready && !ended) {
+          options.onHeard(message);
+        }
+      };
     });
-    peer.addEventListener('connectionstatechange', () => {
-      if (peer.connectionState === 'failed' || peer.connectionState === 'closed') stop();
-    });
+    // Ending first rejects it while nothing waits on it yet.
+    loaded.catch(() => undefined);
+    session = await invoke<number>('voice_listen', { language, vocabulary: options.hint, onHeard: heard });
+    // Stopped while the listener was asked for: it is let go of at once.
+    if (ended) void invoke('voice_unlisten', { session }).catch(() => undefined);
+    await loaded;
+    if (ended) throw new Error('the microphone ended before the voice was ready');
 
-    await peer.setLocalDescription(await peer.createOffer());
-    await gathered(peer);
-    const offer = peer.localDescription;
-    if (!offer) throw new Error('no offer');
-    // The microphone is held while the bot is asked, so the wait is bounded: past the deadline the catch lets
-    // it go rather than leaving the owner holding a microphone with no way to hang up.
-    const abort = new AbortController();
-    const deadline = setTimeout(() => abort.abort(), ANSWER_MS);
-    let answer: { sdp?: unknown; type?: unknown };
-    try {
-      const response = await fetch(`${VOICE_URL}/api/offer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sdp: offer.sdp, type: offer.type }),
-        signal: abort.signal,
-      });
-      if (!response.ok) throw new Error(`the voice bot answered ${response.status}`);
-      answer = (await response.json()) as { sdp?: unknown; type?: unknown };
-    } finally {
-      clearTimeout(deadline);
-    }
-    if (typeof answer.sdp !== 'string' || answer.type !== 'answer') throw new Error('the voice bot sent no answer');
-    await peer.setRemoteDescription({ sdp: answer.sdp, type: 'answer' });
-    if (context.state === 'suspended') await context.resume();
-    // The microphone may have gone while the bot was answering: nothing to hand back.
-    if (ended) throw new Error('the microphone ended before the voice answered');
+    const input = context.createMediaStreamSource(microphone);
+    const node = new AudioWorkletNode(context, 'jarvis-microphone', { numberOfInputs: 1, numberOfOutputs: 1 });
+    const down = new Resampler(context.sampleRate);
+    let inFlight = 0;
+    const pieces = new Pieces((piece) => {
+      // A listener that falls behind loses audio rather than piling it up.
+      if (ended || inFlight > 10) return;
+      inFlight += 1;
+      invoke('voice_hear', new Uint8Array(piece.buffer, piece.byteOffset, piece.byteLength))
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight -= 1;
+        });
+    });
+    node.port.onmessage = (event: MessageEvent<Float32Array>) => pieces.push(down.push(event.data));
+    // The node only runs while it is connected: through a silent gain, so the microphone is not played back.
+    const silent = context.createGain();
+    silent.gain.value = 0;
+    input.connect(node).connect(silent).connect(context.destination);
+    const owner = meter(context, input);
+    if (context.state === 'suspended') await resumed(context);
+    if (ended) throw new Error('the voice was stopped while it started');
 
     let shown = 0;
     return {
       echoCancelled: microphone.getAudioTracks().every((track) => track.getSettings().echoCancellation === true),
+      modelName: options.modelName,
       level: () => {
-        shown = smooth(shown, pick({ owner: owner(), jarvis: jarvis?.() ?? 0 }, follows));
+        shown = smooth(shown, pick({ owner: owner(), jarvis: speaker.level() }, options.follows));
         return shown;
       },
-      stop,
+      speak: (text) => speaker.speak(text),
+      hush: () => speaker.hush(),
+      setLanguage: (next) => {
+        language = next;
+        void invoke('voice_language', { language: next }).catch(() => undefined);
+      },
+      setHint: (hint) => {
+        void invoke('voice_vocabulary', { vocabulary: hint }).catch(() => undefined);
+      },
+      stop: () => {
+        end();
+      },
     };
   } catch (error) {
-    stop();
+    end();
     throw error;
   }
 }
 
-/** The connection and the audio graph. If the web view cannot make them, the microphone is let go of. */
-function line(microphone: MediaStream): { peer: RTCPeerConnection; context: AudioContext } {
-  let context: AudioContext | undefined;
+/**
+ * Jarvis's voice: one sentence at a time, the next one read while this one plays. The listener is told while
+ * Jarvis speaks, so speech over it is judged as cutting in or not.
+ */
+class Speaker {
+  readonly #context: AudioContext;
+  readonly #language: () => Language;
+  readonly #analyser: AnalyserNode;
+  readonly #samples: Uint8Array<ArrayBuffer>;
+  #waiting: string[] = [];
+  /** Bumped by hush, which ends whatever was under way. */
+  #round = 0;
+  #running = false;
+  #playing: AudioBufferSourceNode | null = null;
+  #ended: (() => void) | null = null;
+
+  constructor(context: AudioContext, language: () => Language) {
+    this.#context = context;
+    this.#language = language;
+    this.#analyser = context.createAnalyser();
+    this.#analyser.fftSize = 512;
+    this.#analyser.connect(context.destination);
+    this.#samples = new Uint8Array(this.#analyser.fftSize);
+  }
+
+  level(): number {
+    if (!this.#playing) return 0;
+    this.#analyser.getByteTimeDomainData(this.#samples);
+    return loudness(this.#samples);
+  }
+
+  speak(text: string): void {
+    this.#waiting.push(text);
+    if (!this.#running) void this.#run();
+  }
+
+  hush(): void {
+    this.#round += 1;
+    this.#waiting = [];
+    this.#running = false;
+    try {
+      this.#playing?.stop();
+    } catch {
+      // Already stopped.
+    }
+    this.#playing = null;
+    this.#ended?.();
+    this.#ended = null;
+    void invoke('voice_speaking', { speaking: false }).catch(() => undefined);
+  }
+
+  async #run(): Promise<void> {
+    const round = this.#round;
+    this.#running = true;
+    void invoke('voice_speaking', { speaking: true }).catch(() => undefined);
+    let next = this.#read();
+    while (next && round === this.#round) {
+      const audio = await next;
+      if (round !== this.#round) return;
+      next = this.#read();
+      if (audio) await this.#play(audio);
+      if (round !== this.#round) return;
+      next ??= this.#read();
+    }
+    if (round !== this.#round) return;
+    this.#running = false;
+    void invoke('voice_speaking', { speaking: false }).catch(() => undefined);
+  }
+
+  /** The next sentence waiting, made into audio, or null when none waits. */
+  #read(): Promise<AudioBuffer | null> | null {
+    const text = this.#waiting.shift();
+    if (text === undefined) return null;
+    return invoke<ArrayBuffer>('voice_speak', { text, language: this.#language() })
+      .then((wav) => this.#context.decodeAudioData(wav))
+      .catch((error) => {
+        console.warn('[jarvis] voice: could not read a sentence aloud:', error);
+        return null;
+      });
+  }
+
+  #play(audio: AudioBuffer): Promise<void> {
+    return new Promise((resolve) => {
+      const source = this.#context.createBufferSource();
+      source.buffer = audio;
+      source.connect(this.#analyser);
+      this.#playing = source;
+      this.#ended = resolve;
+      source.addEventListener('ended', () => {
+        if (this.#playing === source) this.#playing = null;
+        this.#ended = null;
+        resolve();
+      });
+      source.start();
+    });
+  }
+}
+
+/** The audio started, or an error once it has not started in time. */
+async function resumed(context: AudioContext): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    context = new AudioContext();
-    return { context, peer: new RTCPeerConnection() };
-  } catch (error) {
-    void context?.close();
-    for (const track of microphone.getTracks()) track.stop();
-    throw error;
+    await Promise.race([
+      context.resume(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('the audio did not start')), RESUME_WAIT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-/** A reader of how loud a stream is now. It is not connected to the speakers, so nothing is played twice. */
-function meter(context: AudioContext, stream: MediaStream): () => number {
+/** A reader of how loud the microphone is now. It is not connected to the speakers. */
+function meter(context: AudioContext, input: MediaStreamAudioSourceNode): () => number {
   const analyser = context.createAnalyser();
   analyser.fftSize = 512;
-  context.createMediaStreamSource(stream).connect(analyser);
+  input.connect(analyser);
   const samples = new Uint8Array(analyser.fftSize);
   return () => {
     analyser.getByteTimeDomainData(samples);
     return loudness(samples);
   };
-}
-
-/** Waits until the offer holds this Mac's addresses, so it can be sent once without trickling the rest. */
-function gathered(peer: RTCPeerConnection): Promise<void> {
-  if (peer.iceGatheringState === 'complete') return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = () => {
-      if (peer.iceGatheringState !== 'complete') return;
-      peer.removeEventListener('icegatheringstatechange', done);
-      resolve();
-    };
-    peer.addEventListener('icegatheringstatechange', done);
-    setTimeout(resolve, GATHER_MS);
-  });
 }

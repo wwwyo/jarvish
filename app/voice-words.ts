@@ -1,0 +1,212 @@
+// What the voice does with words, kept apart from the audio (voice.ts) so it runs in tests: quiet mode
+// ("be quiet" silences Jarvis, its name brings it back), the vocabulary the wrapper keeps (GET /vocabulary) so
+// words are heard and read right, and Jarvis's streamed answer cut into sentences and cleaned for reading aloud.
+
+/** Short utterances that ask Jarvis to stop talking, matched after normalize(). */
+export const STOP_PHRASES = ['黙って', 'だまって', '静かに', 'しずかに', 'うるさい', 'ストップ', 'shutup', 'bequiet'];
+
+/** Names that count as speaking to Jarvis while it is quiet. */
+export const WAKE_NAMES = ['ジャービス', 'ジャーヴィス', 'じゃーびす', 'jarvis'];
+
+/** A stop phrase only counts in a short utterance, so one inside a longer sentence does not silence Jarvis. */
+export const MAX_STOP_LENGTH = 12;
+
+/** Width and case folded, spaces and punctuation dropped. */
+export function normalize(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/** What to do with one finished utterance: send it, or hold it back. */
+export type Gate = 'pass' | 'quiet' | 'wake' | 'ignore';
+
+/** Whether Jarvis may speak, decided one utterance at a time. */
+export class Quiet {
+  quiet = false;
+  readonly #stops = STOP_PHRASES.map(normalize);
+  readonly #names = WAKE_NAMES.map(normalize);
+
+  hear(text: string): Gate {
+    const said = normalize(text);
+    // "Jarvis, be quiet" silences it: the stop phrase wins over the name, which does not count toward the length.
+    const unnamed = this.#names.reduce((rest, name) => rest.split(name).join(''), said);
+    if (unnamed.length > 0 && unnamed.length <= MAX_STOP_LENGTH && this.#stops.some((stop) => unnamed.includes(stop))) {
+      this.quiet = true;
+      return 'quiet';
+    }
+    if (!this.quiet) return 'pass';
+    if (this.#names.some((name) => said.includes(name))) {
+      this.quiet = false;
+      return 'wake';
+    }
+    return 'ignore';
+  }
+}
+
+/** A word Jarvis should hear right, with the other ways it comes out (readings, spellings, mishearings). */
+export interface Word {
+  word: string;
+  readings: string[];
+}
+
+/** Whisper keeps about 220 tokens of prompt; Japanese words take a token or more per character. */
+export const MAX_HINT_CHARS = 200;
+
+const KANA = /^[ぁ-ゖァ-ヺー]+$/u;
+
+/** The words in the wrapper's answer to GET /vocabulary; anything else is left out. */
+export function vocabularyFrom(body: unknown): Word[] {
+  const words = (body as { words?: unknown } | null)?.words;
+  if (!Array.isArray(words)) return [];
+  return words.flatMap((item) => {
+    const { word, readings } = (item ?? {}) as { word?: unknown; readings?: unknown };
+    if (typeof word !== 'string' || word === '') return [];
+    const kept = Array.isArray(readings) ? readings.filter((r): r is string => typeof r === 'string' && r !== '') : [];
+    return [{ word, readings: kept }];
+  });
+}
+
+/** Hiragana turned into katakana; everything else as it is. */
+export function katakana(text: string): string {
+  return text.replace(/[ぁ-ゖ]/gu, (c) => String.fromCodePoint((c.codePointAt(0) ?? 0) + 0x60));
+}
+
+/** `text` with the word written wherever one of its other ways stands, longest first, in one pass. */
+export function corrected(text: string, words: Word[]): string {
+  const swaps = new Map<string, string>();
+  for (const entry of words) {
+    for (const reading of entry.readings) {
+      for (const spelling of [reading, katakana(reading)]) {
+        if (spelling && spelling !== entry.word && !swaps.has(spelling)) swaps.set(spelling, entry.word);
+      }
+    }
+  }
+  if (swaps.size === 0) return text;
+  const ordered = [...swaps.keys()].sort((a, b) => b.length - a.length);
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const found = ordered.find((spelling) => text.startsWith(spelling, i));
+    if (found) {
+      out += swaps.get(found);
+      i += found.length;
+    } else {
+      out += text[i];
+      i += 1;
+    }
+  }
+  return out;
+}
+
+/** Whisper's initial prompt: the words, in the order they were added, cut to fit. */
+export function whisperHint(words: Word[]): string {
+  let hint = '';
+  for (const entry of words) {
+    const next = hint ? `${hint}、${entry.word}` : entry.word;
+    if (next.length + 1 > MAX_HINT_CHARS) break;
+    hint = next;
+  }
+  return hint ? `${hint}。` : '';
+}
+
+/** `text` with each word that has a kana reading replaced by it, longest first, for the voice only. */
+export function readAloud(text: string, words: Word[]): string {
+  const spoken = words
+    .map((entry) => ({ word: entry.word, kana: entry.readings.find((r) => KANA.test(r)) }))
+    .filter((entry): entry is { word: string; kana: string } => entry.kana !== undefined)
+    .sort((a, b) => b.word.length - a.word.length);
+  let out = text;
+  for (const { word, kana } of spoken) out = out.split(word).join(kana);
+  return out;
+}
+
+/** One line of Markdown as it is read aloud: no marks, a link by its words, a table row by its cells. */
+export function plain(line: string): string {
+  return line
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
+    .replace(/\|/g, ' ')
+    .replace(/[*_~`]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Where a sentence ends: a full stop of Japanese, or a Latin one followed by a space (so a link or a URL holds). */
+const ENDS = /[。！？]|[.!?;:](?=\s)/u;
+
+/**
+ * Jarvis's streamed answer cut into sentences, each ready to read aloud. Code blocks and table rules are not
+ * read. `push` takes each piece as it comes and returns the sentences it finished; `flush` returns the rest.
+ */
+export class Sentences {
+  /** The line still being written. */
+  #line = '';
+  /** The start of a sentence already taken off an earlier part of the line. */
+  #pending = '';
+  #inCode = false;
+
+  push(text: string): string[] {
+    const out: string[] = [];
+    this.#line += text;
+    let newline = this.#line.indexOf('\n');
+    while (newline >= 0) {
+      this.#end(this.#line.slice(0, newline), out);
+      this.#line = this.#line.slice(newline + 1);
+      newline = this.#line.indexOf('\n');
+    }
+    // Whole sentences can be read before the line ends, but not inside a code block, and not while the line may
+    // still turn out to be a fence or a table.
+    if (!this.#inCode && !/^\s*(`|\|)/.test(this.#pending + this.#line)) {
+      let cut = firstEnd(this.#line);
+      while (cut > 0) {
+        this.#say(this.#pending + this.#line.slice(0, cut), out);
+        this.#pending = '';
+        this.#line = this.#line.slice(cut);
+        cut = firstEnd(this.#line);
+      }
+    }
+    return out;
+  }
+
+  flush(): string[] {
+    const out: string[] = [];
+    this.#end(this.#line, out);
+    this.#line = '';
+    this.#inCode = false;
+    return out;
+  }
+
+  /** A line that ended: its sentences, the last one read even without a full stop (a heading, a list item). */
+  #end(rest: string, out: string[]): void {
+    const line = this.#pending + rest;
+    this.#pending = '';
+    if (/^\s*```/.test(line)) {
+      this.#inCode = !this.#inCode;
+      return;
+    }
+    if (this.#inCode || /^\s*\|?\s*:?-{3,}/.test(line)) return;
+    let left = `${line}\n`;
+    let cut = firstEnd(left);
+    while (cut > 0) {
+      this.#say(left.slice(0, cut), out);
+      left = left.slice(cut);
+      cut = firstEnd(left);
+    }
+    this.#say(left, out);
+  }
+
+  #say(sentence: string, out: string[]): void {
+    const read = plain(sentence);
+    if (read) out.push(read);
+  }
+}
+
+/** The index just after the first sentence end, or 0. */
+function firstEnd(text: string): number {
+  const match = ENDS.exec(text);
+  return match ? match.index + match[0].length : 0;
+}
