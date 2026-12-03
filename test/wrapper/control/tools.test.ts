@@ -103,7 +103,7 @@ describe('the tools for the Mac', () => {
   it('asks in the language the owner picked, with Jarvis’s own words in it', async () => {
     const it = setup({ words: en });
     await it.call('desktop_act', { action: 'type', ref: '@s8f3k2p9:e2', text: 'hello', what: 'the search box' });
-    expect(it.asks[0]?.question).toBe('Type "hello" in the screen (the search box). Is that OK?');
+    expect(it.asks[0]?.question).toBe('Can I type "hello" in the screen (the search box)?');
     expect(it.asks[0]?.options.map((option) => option.label)).toEqual(['Allow', "Don't allow"]);
   });
 

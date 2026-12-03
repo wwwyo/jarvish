@@ -77,7 +77,7 @@ describe('what the owner adds to Jarvis', () => {
     };
     const allowed = client.callTool({ name: 'mcp_server_set', arguments: notion });
     const ask = await answer(s, 'allow');
-    expect(ask).toMatchObject({ kind: 'permission', question: 'MCP サーバー「notion」をつなぎます。いいですか？' });
+    expect(ask).toMatchObject({ kind: 'permission', question: 'MCP サーバー「notion」をつなぎますが、いいですか？' });
     expect(ask.type === 'ask' && ask.detail).toContain('https://mcp.notion.com/mcp');
     expect(ask.type === 'ask' && ask.detail).toContain('NOTION_TOKEN');
     expect((await allowed).isError).toBeFalsy();
@@ -113,7 +113,7 @@ describe('what the owner adds to Jarvis', () => {
     const ask = await answer(s, 'deny');
     expect(ask).toMatchObject({
       kind: 'permission',
-      question: 'MCP サーバー「notes」の道具「add」を、今後は確認なしで使えるようにします。いいですか？',
+      question: 'MCP サーバー「notes」の道具「add」を、今後は確認なしで使えるようにしますが、いいですか？',
     });
     expect(ask.type === 'ask' && ask.detail).toContain('確認なしで使う道具: add');
     expect((await denied).isError).toBe(true);
@@ -131,7 +131,7 @@ describe('what the owner adds to Jarvis', () => {
 
     const everything = call('mcp_tool_allow', { server: 'notes', tool: '*' });
     expect(await answer(s, 'allow', 3)).toMatchObject({
-      question: 'MCP サーバー「notes」のすべての道具を、今後は確認なしで使えるようにします。いいですか？',
+      question: 'MCP サーバー「notes」のすべての道具を、今後は確認なしで使えるようにしますが、いいですか？',
     });
     await everything;
     expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['*']);

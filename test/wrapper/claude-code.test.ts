@@ -280,10 +280,10 @@ describe('Claude Code in a hidden terminal', () => {
     const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
     expect(ask).toMatchObject({
       kind: 'permission',
-      question: 'コマンドを実行します（build フォルダを消す）。いいですか？',
+      question: 'コマンドを実行します（build フォルダを消す）が、いいですか？',
       options: permissionOptions(ja),
       detail: 'rm -rf build',
-      spoken: 'コマンドを実行します。いいですか？「許可」か「やめて」で答えてください。',
+      spoken: 'コマンドを実行しますが、いいですか？',
     });
 
     await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
@@ -1002,19 +1002,19 @@ describe('the work folder’s trust question', () => {
 describe('permission questions', () => {
   it('says what will happen, without the tool name', () => {
     expect(permissionQuestion('Edit', { file_path: '/Users/me/notes.md' }, ja)).toBe(
-      'ファイル /Users/me/notes.md を書き換えます。いいですか？',
+      'ファイル /Users/me/notes.md を書き換えますが、いいですか？',
     );
     expect(permissionQuestion('WebFetch', { url: 'https://example.com/a?b' }, ja)).toBe(
-      'example.com のページを読みます。いいですか？',
+      'example.com のページを読みますが、いいですか？',
     );
-    expect(permissionQuestion('Bash', { command: 'x'.repeat(300) }, ja)).toMatch(/…）。いいですか？$/);
+    expect(permissionQuestion('Bash', { command: 'x'.repeat(300) }, ja)).toMatch(/…）が、いいですか？$/);
   });
 
   it('asks in English when the owner picked English', () => {
     expect(permissionQuestion('Edit', { file_path: '/Users/me/notes.md' }, en)).toBe(
-      'Change the file /Users/me/notes.md. Is that OK?',
+      'Can I change the file /Users/me/notes.md?',
     );
-    expect(permissionQuestion('mcp__notion__search', {}, en)).toBe('Use search of notion. Is that OK?');
+    expect(permissionQuestion('mcp__notion__search', {}, en)).toBe('Can I use search of notion?');
     expect(blockedMessage('WebSearch', {}, en)).toBe("Auto mode's safety check stopped this: Search the web.");
   });
 
@@ -1026,14 +1026,12 @@ describe('permission questions', () => {
     );
     expect(request).toEqual({
       kind: 'permission',
-      question: 'コマンドを実行します（Check whether the agent-desktop package is installed）。いいですか？',
+      question: 'コマンドを実行します（Check whether the agent-desktop package is installed）が、いいですか？',
       options: permissionOptions(ja),
       detail: 'ls node_modules/agent-desktop',
-      say: 'コマンドを実行します。いいですか？',
+      say: 'コマンドを実行しますが、いいですか？',
     });
-    expect(spokenQuestion(request, ja)).toBe(
-      'コマンドを実行します。いいですか？「許可」か「やめて」で答えてください。',
-    );
+    expect(spokenQuestion(request, ja)).toBe('コマンドを実行しますが、いいですか？');
     expect(permissionRequest('Edit', { file_path: '/a.md' }, ja)).not.toHaveProperty('detail');
   });
 });
