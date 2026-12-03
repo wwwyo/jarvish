@@ -273,6 +273,7 @@ function FirstModel({ connection, t }: { connection: Connection; t: Messages }) 
   const client = useMemo(() => new WrapperClient(connection, CONVERSATION), [connection]);
   const [models, setModels] = useState<Models | 'failed' | null>(null);
   const [notKept, setNotKept] = useState(false);
+  const [saving, setSaving] = useState(false);
   const id = useId();
 
   useEffect(() => {
@@ -292,11 +293,15 @@ function FirstModel({ connection, t }: { connection: Connection; t: Messages }) 
       <select
         id={id}
         value={models.selected ?? DEFAULT_MODEL}
+        disabled={saving}
         onChange={async (event) => {
           const picked = event.currentTarget.value === DEFAULT_MODEL ? null : event.currentTarget.value;
+          // One pick at a time, so an earlier answer never shows over a later pick.
+          setSaving(true);
           const kept = await client.setModel(picked).catch(() => false);
           setNotKept(!kept);
           if (kept) setModels(await client.models().catch(() => models));
+          setSaving(false);
         }}
       >
         <option value={DEFAULT_MODEL}>{models.defaultLabel}</option>
@@ -356,6 +361,10 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
   useEffect(() => {
     void micState().then(setMic);
     void lookMac();
+    // Coming back from System Settings looks again, so a switch turned on there shows here.
+    const back = () => void lookMac();
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
   }, [lookMac]);
 
   const askFolders = async () => setFolders((await setup.folders().catch(() => null)) ?? 'unknown');
@@ -417,7 +426,7 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
           state={folders === null ? 'off' : folders === 'unknown' ? 'unknown' : refused.length > 0 ? 'refused' : 'on'}
           t={t}
           action={
-            folders === null ? (
+            folders === null || folders === 'unknown' ? (
               <Button type="button" data-variant="secondary" onClick={() => void askFolders()}>
                 {t.accessAllow}
               </Button>

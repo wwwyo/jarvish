@@ -383,6 +383,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
+  min-width: 0;
   opacity: 0.75;
 }
 
@@ -390,9 +391,13 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
+/* A long model name is cut short, so the foot never grows past the panel. */
 .model select {
+  max-width: 160px;
+  text-overflow: ellipsis;
   font: inherit;
   color: inherit;
   background: transparent;

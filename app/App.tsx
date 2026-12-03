@@ -292,7 +292,14 @@ export function App() {
           {t[voiceNote]}
         </p>
       ) : null}
-      <form className="composer" onSubmit={submit}>
+      <form
+        className="composer"
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          // The Enter that ends a Japanese input conversion picks the words; it must not send them.
+          if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault();
+        }}
+      >
         {/* One line: Enter sends. */}
         <Input
           aria-label={t.messageLabel}
