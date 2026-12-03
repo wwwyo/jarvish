@@ -1,6 +1,7 @@
 // Turns what Claude Code asks into plain questions for the owner: a permission request into one sentence
 // answered with allow or not, and AskUserQuestion into questions with options. The tool's name and raw input
 // stay out of the sentences.
+import { permissionOptions } from '../answers.ts';
 import type { AskRequest } from '../events.ts';
 import type { Words } from '../words/index.ts';
 
@@ -33,6 +34,29 @@ export function permissionStep(toolName: string, toolInput: unknown, w: Words): 
 export function permissionQuestion(toolName: string, toolInput: unknown, w: Words): string {
   return w.ask(permissionStep(toolName, toolInput, w));
 }
+
+/**
+ * A permission request as the owner is asked it. A command shows as itself below the sentence (`detail`), and
+ * the voice says only that a command will run: the model's own description of it, often in English, is for
+ * reading on the card, not for hearing.
+ */
+export function permissionRequest(toolName: string, toolInput: unknown, w: Words): AskRequest {
+  const request: AskRequest = {
+    kind: 'permission',
+    question: permissionQuestion(toolName, toolInput, w),
+    options: permissionOptions(w),
+  };
+  const input = (toolInput && typeof toolInput === 'object' ? toolInput : {}) as Record<string, unknown>;
+  if (toolName === 'Bash' && typeof input.command === 'string' && input.command.trim()) {
+    const command = input.command.trim();
+    request.detail = command.length > MAX_COMMAND ? `${command.slice(0, MAX_COMMAND - 1)}…` : command;
+    request.say = w.ask(w.step.runCommand(null));
+  }
+  return request;
+}
+
+/** The longest command the card shows whole; the rest is cut. */
+const MAX_COMMAND = 4000;
 
 /** What the person is told when auto mode's classifier stopped a step. */
 export function blockedMessage(toolName: string, toolInput: unknown, w: Words): string {

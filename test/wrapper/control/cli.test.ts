@@ -27,6 +27,21 @@ describe('reading the CLIs', () => {
     expect(readAnswer('', new Error('spawn failed'), 'boom').ok).toBe(false);
   });
 
+  it("gives NO_ANSWER when a CLI could not run, without agent-desktop's launcher note", () => {
+    const stderr = [
+      'agent-desktop: this command runs through the Node launcher because npm did not run the install script, which adds about 125 ms per call.',
+      'Allow it and reinstall to link the native binary: npm install -g agent-desktop --allow-scripts=agent-desktop.',
+      'Error: macOS helper not found: /x/agent-desktop-macos-helper',
+    ].join('\n');
+    expect(readAnswer('', new Error('exited with 1'), stderr)).toEqual({
+      ok: false,
+      code: 'NO_ANSWER',
+      message: 'Error: macOS helper not found: /x/agent-desktop-macos-helper',
+    });
+    // The note alone on a step that answered is no failure.
+    expect(readAnswer('{"ok":true,"data":1}', null, stderr).ok).toBe(true);
+  });
+
   it('reads the policy file on top of the defaults and refuses a broken one', () => {
     const dir = mkdtempSync(join(tmpdir(), 'jarvis-policy-'));
     const path = join(dir, 'control-policy.json');

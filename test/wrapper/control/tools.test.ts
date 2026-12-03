@@ -36,6 +36,8 @@ function setup(options: Setup = {}) {
     desktop: async (args) => {
       desktopCalls.push(args);
       if (args[0] === 'permissions' && args.length === 1) {
+        if (options.accessibility === 'broken')
+          return { ok: false, code: 'NO_ANSWER', message: 'Error: helper not found' };
         return { ok: true, data: { accessibility: { state: options.accessibility ?? 'granted' } } };
       }
       return options.desktop?.(args) ?? { ok: true, data: { done: args[0] } };
@@ -132,6 +134,36 @@ describe('the tools for the Mac', () => {
     expect(it.asks.filter((ask) => ask.kind === 'question')).toHaveLength(1);
     expect(it.desktopCalls).toContainEqual(['permissions', '--guide']);
     expect(it.desktopCalls.some((args) => args[0] === 'list-apps')).toBe(false);
+  });
+
+  it('tells the owner once when a CLI cannot run, and tells the agent not to look into it', async () => {
+    const it = setup({
+      words: en,
+      desktop: () => ({ ok: false, code: 'NO_ANSWER', message: 'Error: Native binary not found\nReinstall it' }),
+      browser: () => ({ ok: false, code: 'NO_ANSWER', message: 'spawn failed' }),
+    });
+    const first = await it.call('desktop_list', { what: 'apps' });
+    it.nextRequest();
+    const second = await it.call('desktop_list', { what: 'windows' });
+    expect(first.isError).toBe(true);
+    expect(first.content[0]?.text).toContain('not yours to look into or repair');
+    expect(first.content[0]?.text).not.toContain('Reinstall');
+    expect(second.content[0]?.text).toBe(first.content[0]?.text);
+    expect(it.notices).toEqual([
+      "Jarvis's tool for operating the Mac (agent-desktop) didn't run: Error: Native binary not found Reinstall it. Run bun install in the jarvish folder, then restart Jarvis.",
+    ]);
+    await it.call('browser_read', {});
+    expect(it.notices).toHaveLength(2);
+    expect(it.notices[1]).toContain('agent-browser');
+  });
+
+  it('does not take a CLI that cannot run for a missing Accessibility permission', async () => {
+    const it = setup({ accessibility: 'broken', words: en });
+    const result = await it.call('desktop_list', { what: 'apps' });
+    expect(result.content[0]?.text).toContain('not yours to look into or repair');
+    expect(it.asks).toEqual([]);
+    expect(it.notices).toHaveLength(1);
+    expect(it.notices[0]).toContain('helper not found');
   });
 
   it('places a window on half of the second display', async () => {

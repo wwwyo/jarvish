@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { ALLOW, permissionOptions } from '../answers.ts';
 import type { AskRequest, NoticeKind } from '../events.ts';
 import type { Words } from '../words/index.ts';
-import type { Cli, CliResult } from './cli.ts';
+import { type Cli, type CliResult, NO_ANSWER } from './cli.ts';
 import type { ActionKind, Policy } from './policy.ts';
 import { type Area, areaOf, displayRects } from './screen.ts';
 
@@ -316,6 +316,17 @@ interface RunState {
 }
 const RUNS = new WeakMap<Cli, RunState>();
 
+/** The CLIs whose failure to run the owner was told about this run. */
+const TOLD_BROKEN = new WeakSet<Cli>();
+
+const BROKEN =
+  "This tool of Jarvis's could not run: Jarvis's own installation is broken, and the user has been shown why and how to fix it. Jarvis's installation is not yours to look into or repair, so do not inspect it or try to fix it with commands or by reading files. Tell the user in one short sentence that this did not work, and go on without the tool.";
+
+function oneLine(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > 200 ? `${line.slice(0, 199)}…` : line;
+}
+
 /** agent-desktop's qualified refs: @<snapshot id>:e<n>. */
 const REF = /^@[A-Za-z0-9]{1,32}:e\d{1,6}$/;
 
@@ -362,13 +373,16 @@ class Control {
     if (refusal) return failure(refusal);
     const missing = await this.#accessibility();
     if (missing) return failure(missing);
-    return this.answer(await this.#deps.desktop(args), kind === 'look');
+    const result = await this.#deps.desktop(args);
+    if (!result.ok && result.code === NO_ANSWER) return this.#broken('mac', this.#deps.desktop, result.message);
+    return this.answer(result, kind === 'look');
   }
 
   async browser(kind: ActionKind, step: string | null, args: string[]): Promise<ToolResult> {
     const refusal = await this.gate(kind, step, commandLine('agent-browser', args));
     if (refusal) return failure(refusal);
     const result = await this.#deps.browser(args);
+    if (!result.ok && result.code === NO_ANSWER) return this.#broken('browser', this.#deps.browser, result.message);
     // Whatever a page says (a read, a tool's result, even the title an open returns) is page data.
     const answer = this.answer(result, true);
     if (result.ok) return answer;
@@ -525,10 +539,27 @@ class Control {
     return w.step.act(where, w.step.actions[action] ?? action, typed, doing);
   }
 
+  /**
+   * One of Jarvis's own CLIs could not run at all (a missing or broken install). The owner is told why and what to
+   * do, once a run; the agent is told it is not its to look into, so it does not go reading Jarvis's install with
+   * commands the owner would have to allow one by one.
+   */
+  async #broken(tool: 'mac' | 'browser', cli: Cli, why: string): Promise<ToolResult> {
+    if (!TOLD_BROKEN.has(cli)) {
+      TOLD_BROKEN.add(cli);
+      await this.#deps.notice('failed', this.#deps.words().notice.toolBroken(tool, oneLine(why)));
+    }
+    return failure(BROKEN);
+  }
+
   /** Null when agent-desktop may read the screen, else what the agent is told. Offers the guide once. */
   async #accessibility(): Promise<string | null> {
     if (this.#run.accessible) return null;
     const checked = await this.#deps.desktop(['permissions']);
+    // A tool that does not run says nothing about the permission; the owner is told what is wrong instead.
+    if (!checked.ok && checked.code === NO_ANSWER) {
+      return (await this.#broken('mac', this.#deps.desktop, checked.message)).content[0]?.text ?? null;
+    }
     const state = checked.ok ? stateOf(checked.data, 'accessibility') : null;
     if (state === 'granted') {
       this.#run.accessible = true;

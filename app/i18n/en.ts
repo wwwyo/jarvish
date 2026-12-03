@@ -74,9 +74,7 @@ export const en = {
   askQuestion: 'A question for you',
   allowOption: 'Allow',
   denyOption: 'Don’t allow',
-  askPermissionHint: 'You can also answer by voice: “allow” or “no”.',
   retried: (heard: string, message: string) => `“${heard}”: ${message}`,
-  askQuestionHint: 'You can also answer by voice: a number or an option’s words.',
 
   // Notices
   noticeSignIn: 'Sign-in needed',

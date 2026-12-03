@@ -47,6 +47,75 @@ impl Say {
     }
 }
 
+/// The voice macOS speaks each language with by default: first in its
+/// list, and the one picked when the owner has picked none.
+const USUAL: &[(&str, &str)] = &[
+    ("en", "Samantha"),
+    ("ja", "Kyoko"),
+    ("zh", "Tingting"),
+    ("ko", "Yuna"),
+    ("fr", "Thomas"),
+    ("de", "Anna"),
+    ("es", "Mónica"),
+    ("it", "Alice"),
+    ("pt", "Luciana"),
+    ("nl", "Xander"),
+    ("ru", "Milena"),
+    ("sv", "Alva"),
+];
+
+/// The character voices macOS has in many languages (Eddy, Flo, …), which
+/// sound alike in every one of them.
+const CHARACTERS: &[&str] = &[
+    "Eddy", "Flo", "Grandma", "Grandpa", "Reed", "Rocko", "Sandy", "Shelley",
+];
+
+/// The novelty voices (sound effects and singing), last of all.
+const NOVELTY: &[&str] = &[
+    "Albert",
+    "Bad News",
+    "Bahh",
+    "Bells",
+    "Boing",
+    "Bubbles",
+    "Cellos",
+    "Fred",
+    "Good News",
+    "Jester",
+    "Junior",
+    "Organ",
+    "Ralph",
+    "Superstar",
+    "Trinoids",
+    "Whisper",
+    "Wobble",
+    "Zarvox",
+];
+
+/// Puts the voices in the order people expect rather than `say`'s
+/// alphabetical one: each language's usual voice first (Kyoko for Japanese,
+/// Samantha for English), then its other voices, then the character voices
+/// and the novelty ones last. Within each, `say`'s order stays.
+pub fn common_order(voices: &mut [Voice]) {
+    voices.sort_by_key(|v| {
+        // "Eddy (Japanese (Japan))", "Kyoko (Enhanced)": the name before the brackets.
+        let base = v.name.split(" (").next().unwrap_or(&v.name).trim();
+        let usual = USUAL
+            .iter()
+            .any(|(language, name)| *language == v.language && *name == base);
+        if usual {
+            // The plain voice before its Enhanced or Premium downloads.
+            if base == v.name { 0 } else { 1 }
+        } else if NOVELTY.contains(&base) {
+            4
+        } else if CHARACTERS.contains(&base) {
+            3
+        } else {
+            2
+        }
+    });
+}
+
 /// Reads `say -v ?`: `Name   locale   # sample sentence`, where the name may
 /// hold spaces and brackets.
 pub fn parse_voices(listing: &str) -> Vec<Voice> {
@@ -78,7 +147,9 @@ impl Speak for Say {
         if !out.status.success() {
             return Err(Error::new("say could not list its voices"));
         }
-        Ok(parse_voices(&String::from_utf8_lossy(&out.stdout)))
+        let mut voices = parse_voices(&String::from_utf8_lossy(&out.stdout));
+        common_order(&mut voices);
+        Ok(voices)
     }
 
     fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, Error> {
@@ -118,6 +189,45 @@ impl Speak for Say {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_usual_voice_comes_first_and_the_novelty_ones_last() {
+        let v = |name: &str, language: &str| Voice {
+            id: name.to_string(),
+            name: name.to_string(),
+            language: language.to_string(),
+        };
+        let mut voices = vec![
+            v("Albert", "en"),
+            v("Eddy (Japanese (Japan))", "ja"),
+            v("Flo (Japanese (Japan))", "ja"),
+            v("Kyoko", "ja"),
+            v("Kyoko (Enhanced)", "ja"),
+            v("Otoya", "ja"),
+            v("Reed (English (US))", "en"),
+            v("Samantha", "en"),
+            v("Daniel", "en"),
+            v("Zarvox", "en"),
+        ];
+        common_order(&mut voices);
+        let names: Vec<&str> = voices.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Kyoko",
+                "Samantha",
+                "Kyoko (Enhanced)",
+                "Otoya",
+                "Daniel",
+                "Eddy (Japanese (Japan))",
+                "Flo (Japanese (Japan))",
+                "Reed (English (US))",
+                "Albert",
+                "Zarvox"
+            ]
+        );
+        assert_eq!(crate::voice_for(&voices, None, "ja").unwrap().id, "Kyoko");
+    }
 
     #[test]
     fn the_listing_is_read() {

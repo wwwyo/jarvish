@@ -1,9 +1,8 @@
 // A question Jarvis waits on: a permission (allow or not) or Claude's own multiple-choice question. Answered
 // by a click here, or by words (typed below, or spoken to the voice). Whichever comes first closes it. The kind
-// shows as a mark, not a sentence, and so does the voice: a microphone says it can be answered by speaking, with
-// the words to say in its tooltip.
+// shows as a mark, not a sentence. The voice needs no mark: Jarvis always listens, and says how to answer.
 import { Button } from '@ui-sdk/react/button';
-import { Check, Ear, Mic, ShieldQuestion, Sparkles, X } from 'lucide-react';
+import { Check, Ear, ShieldQuestion, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 
 import type { OpenAsk } from './conversation.ts';
@@ -22,7 +21,6 @@ export function AskCard({ ask, onAnswer }: { ask: OpenAsk; onAnswer: (choice: st
   };
   const permission = ask.kind === 'permission';
   const Kind = permission ? ShieldQuestion : Sparkles;
-  const hint = permission ? t.askPermissionHint : t.askQuestionHint;
   return (
     <section className={`ask ask-${ask.kind}`} aria-label={t.askLabel}>
       <div className="ask-head">
@@ -30,9 +28,6 @@ export function AskCard({ ask, onAnswer }: { ask: OpenAsk; onAnswer: (choice: st
           <Kind size={16} aria-hidden />
         </span>
         <p className="ask-question">{ask.question}</p>
-        <span className="ask-voice" role="img" aria-label={hint} title={hint}>
-          <Mic size={13} aria-hidden />
-        </span>
       </div>
       {/* Jarvis's sentence above is its own words; this is what will really run, to compare against it. */}
       {ask.detail ? <pre className="ask-detail">{ask.detail}</pre> : null}
