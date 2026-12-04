@@ -1,14 +1,16 @@
 // The plugins Jarvis's Claude Code starts with, picked in the first-run steps and the settings window's connectors.
-// First the ones Jarvis offers (its memory, on by default), then the ones the owner's own Claude Code already has,
-// carried over: the same row for each (its name, where it comes from and its version, and a switch). The owner's
-// are off until turned on, so nothing is loaded unasked; "Carry over all" turns them all on at once, and "Add a
-// plugin" opens where one Claude Code does not have is added. Until the owner has chosen, the offered ones checked by
-// default show on, and the first click keeps them so. Every click is kept at once, one at a time (wrapper/plugins.ts).
+// The same row for each (its name, where it comes from and its version, and a switch). In the first-run steps the ones
+// Jarvis offers (its memory, on by default) come first, then the ones the owner's own Claude Code already has, to
+// carry over: they are off until turned on, so nothing is loaded unasked, and "Carry over all" turns them all on at
+// once. The settings window shows every plugin in one flat list by name, not split by where it came from, with no
+// carrying over (`flat`); the plugin folders added there join the end of the same list. "Add a plugin" opens where one
+// Claude Code does not have is added. Until the owner has chosen, the offered ones checked by default show on, and the
+// first click keeps them so. Every click is kept at once, one at a time (wrapper/plugins.ts).
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { CopyCheck, Plus } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Messages } from './i18n/index.ts';
 import { type Connection, type PluginsChange, type PluginsView, SetupClient } from './wrapper.ts';
@@ -16,6 +18,19 @@ import { type Connection, type PluginsChange, type PluginsView, SetupClient } fr
 /** Whether an offered plugin shows on: as kept, or checked by default until the owner has chosen. */
 function shownOn(view: PluginsView, plugin: PluginsView['offered'][number]): boolean {
   return plugin.on || (!view.chosen && plugin.byDefault);
+}
+
+type Offered = PluginsView['offered'][number];
+type Owned = PluginsView['owned'][number];
+
+/** Every plugin in one list by name, Jarvis's offered ones and the owner's alike (the settings window's list). */
+export function flatList(
+  view: PluginsView,
+): ({ kind: 'offered'; plugin: Offered; name: string } | { kind: 'owned'; plugin: Owned; name: string })[] {
+  return [
+    ...view.offered.map((plugin) => ({ kind: 'offered' as const, plugin, name: plugin.plugin })),
+    ...view.owned.map((plugin) => ({ kind: 'owned' as const, plugin, name: plugin.name })),
+  ].sort((a, b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
 }
 
 /** The picks the view shows. */
@@ -49,6 +64,8 @@ export function PluginPicker({
   onAdd,
   shown = 0,
   onSaving,
+  flat = false,
+  children,
 }: {
   connection: Connection;
   t: Messages;
@@ -58,6 +75,10 @@ export function PluginPicker({
   shown?: number;
   /** Told when a save starts and ends, so the first-run steps wait for it before going on. */
   onSaving?: (saving: boolean) => void;
+  /** One list of every plugin with no carrying over, as the settings window shows them. */
+  flat?: boolean;
+  /** More rows (`li`) at the end of the flat list: the plugin folders added in the settings window. */
+  children?: ReactNode;
 }) {
   const client = useMemo(() => new SetupClient(connection), [connection]);
   const [view, setView] = useState<PluginsView | null | 'failed'>(null);
@@ -132,6 +153,74 @@ export function PluginPicker({
   const on = view.owned.filter((plugin) => plugin.on).map((plugin) => plugin.id);
   const allOn = view.owned.length > 0 && on.length === view.owned.length;
 
+  const offeredRow = (plugin: Offered) => (
+    <li key={`offered:${plugin.key}`} className="grouped-row">
+      <Field className="form-toggle">
+        <Switch
+          checked={shownOn(view, plugin)}
+          disabled={saving}
+          onCheckedChange={(next) => void switchOffered(plugin.key, next)}
+        >
+          <SwitchThumb />
+        </Switch>
+        <FieldLabel>{plugin.plugin}</FieldLabel>
+        <FieldDescription>
+          {plugin.marketplace}
+          {plugin.version ? ` · ${plugin.version}` : ''}
+          {plugin.withoutAsking ? ` · ${t.pluginWithoutAsking}` : ''}
+        </FieldDescription>
+      </Field>
+    </li>
+  );
+  const ownedRow = (plugin: Owned) => (
+    <li key={`owned:${plugin.id}`} className="grouped-row">
+      <Field className="form-toggle" title={plugin.description}>
+        <Switch
+          checked={plugin.on}
+          disabled={saving}
+          onCheckedChange={(next) => void keep(next ? [...on, plugin.id] : on.filter((each) => each !== plugin.id))}
+        >
+          <SwitchThumb />
+        </Switch>
+        <FieldLabel>{plugin.name}</FieldLabel>
+        <FieldDescription>
+          {plugin.marketplace}
+          {plugin.version ? ` · ${plugin.version}` : ''}
+        </FieldDescription>
+      </Field>
+    </li>
+  );
+  const problemLine = problem ? (
+    <p className="error" role="status">
+      {problem}
+    </p>
+  ) : null;
+  const addButton = onAdd ? (
+    <Button type="button" className="with-icon" onClick={onAdd}>
+      <Plus size={14} aria-hidden />
+      {t.addPlugin}
+    </Button>
+  ) : null;
+
+  if (flat) {
+    const rows = flatList(view);
+    const hasMore = Array.isArray(children) ? children.some(Boolean) : Boolean(children);
+    return (
+      <div className="plugin-picker">
+        {rows.length === 0 && !hasMore ? (
+          <p className="settings-empty">{t.none}</p>
+        ) : (
+          <ul className="grouped">
+            {rows.map((row) => (row.kind === 'offered' ? offeredRow(row.plugin) : ownedRow(row.plugin)))}
+            {children}
+          </ul>
+        )}
+        {problemLine}
+        {addButton ? <div className="plugin-actions">{addButton}</div> : null}
+      </div>
+    );
+  }
+
   return (
     <div className="plugin-picker">
       <div className="plugin-actions">
@@ -146,37 +235,12 @@ export function PluginPicker({
             {t.pluginsCarryAll}
           </Button>
         ) : null}
-        {onAdd ? (
-          <Button type="button" className="with-icon" onClick={onAdd}>
-            <Plus size={14} aria-hidden />
-            {t.addPlugin}
-          </Button>
-        ) : null}
+        {addButton}
       </div>
       {view.offered.length > 0 ? (
         <section className="plugin-carry" aria-labelledby="plugin-offered">
           <h3 id="plugin-offered">{t.pluginsOfferedTitle}</h3>
-          <ul className="grouped plugin-owned">
-            {view.offered.map((plugin) => (
-              <li key={plugin.key} className="grouped-row">
-                <Field className="form-toggle">
-                  <Switch
-                    checked={shownOn(view, plugin)}
-                    disabled={saving}
-                    onCheckedChange={(next) => void switchOffered(plugin.key, next)}
-                  >
-                    <SwitchThumb />
-                  </Switch>
-                  <FieldLabel>{plugin.plugin}</FieldLabel>
-                  <FieldDescription>
-                    {plugin.marketplace}
-                    {plugin.version ? ` · ${plugin.version}` : ''}
-                    {plugin.withoutAsking ? ` · ${t.pluginWithoutAsking}` : ''}
-                  </FieldDescription>
-                </Field>
-              </li>
-            ))}
-          </ul>
+          <ul className="grouped plugin-owned">{view.offered.map(offeredRow)}</ul>
         </section>
       ) : null}
       <section className="plugin-carry" aria-labelledby="plugin-carry">
@@ -184,35 +248,10 @@ export function PluginPicker({
         {view.owned.length === 0 ? (
           <p className="settings-empty">{t.pluginsCarryNone}</p>
         ) : (
-          <ul className="grouped plugin-owned">
-            {view.owned.map((plugin) => (
-              <li key={plugin.id} className="grouped-row">
-                <Field className="form-toggle" title={plugin.description}>
-                  <Switch
-                    checked={plugin.on}
-                    disabled={saving}
-                    onCheckedChange={(next) =>
-                      void keep(next ? [...on, plugin.id] : on.filter((each) => each !== plugin.id))
-                    }
-                  >
-                    <SwitchThumb />
-                  </Switch>
-                  <FieldLabel>{plugin.name}</FieldLabel>
-                  <FieldDescription>
-                    {plugin.marketplace}
-                    {plugin.version ? ` · ${plugin.version}` : ''}
-                  </FieldDescription>
-                </Field>
-              </li>
-            ))}
-          </ul>
+          <ul className="grouped plugin-owned">{view.owned.map(ownedRow)}</ul>
         )}
       </section>
-      {problem ? (
-        <p className="error" role="status">
-          {problem}
-        </p>
-      ) : null}
+      {problemLine}
     </div>
   );
 }

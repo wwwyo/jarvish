@@ -2882,6 +2882,9 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   min-height: 44px;
   padding: 9px 14px;
   border: 0;
+  /* Square, so a row's hover fills it edge to edge and the list's own rounded corners clip it (a plain button is a
+     pill by default). */
+  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -3191,16 +3194,25 @@ html[data-window="settings"] .connector-tabs [data-slot="tabs-tab"][data-selecte
 
 .sub-page-head {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 4px;
+  margin-inline-start: -6px;
 }
 
 .sub-page-back {
-  gap: 2px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
   color: var(--row-quiet);
-  font-size: 12.5px;
   text-decoration: none;
+}
+
+.sub-page-back:hover {
+  background: var(--row-hover);
+  color: inherit;
 }
 
 html[data-window="settings"] .settings .sub-page-title {

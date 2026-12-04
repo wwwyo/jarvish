@@ -7,7 +7,8 @@
 //!
 //! Besides the words of a finished turn ([`Transcribe::transcribe`]), it hears the turn while it is spoken
 //! ([`Transcribe::live`]): the words so far, with the system's volatile guess at the end, to show as the owner
-//! talks. The final words still come from the whole turn, so a guess never reaches Jarvis.
+//! talks. The final words still come from the whole turn, transcribed once when it ends (never cut at each pause,
+//! where it hears only parts of every piece), so a guess reaches Jarvis only when the whole turn hears nothing.
 //!
 //! It takes no vocabulary hint.
 
@@ -93,6 +94,12 @@ impl Transcribe for SpeechAnalyzer {
 
     fn live(&mut self) -> Option<&mut dyn Live> {
         Some(self)
+    }
+
+    /// Cut at every pause, each piece is analyzed on its own and loses its words at the edges, so most of a turn
+    /// went missing.
+    fn whole_turns(&self) -> bool {
+        true
     }
 }
 
