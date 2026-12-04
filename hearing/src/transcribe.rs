@@ -26,6 +26,13 @@ pub trait Transcribe: Send {
     fn live(&mut self) -> Option<&mut dyn Live> {
         None
     }
+
+    /// Whether a turn's words should come from the whole turn, transcribed
+    /// once when it ends, rather than from its phrases (the talk between two
+    /// pauses). True for an engine that hears only parts of short pieces.
+    fn whole_turns(&self) -> bool {
+        false
+    }
 }
 
 /// Hearing a turn while the owner speaks it, to show the words as they come.
