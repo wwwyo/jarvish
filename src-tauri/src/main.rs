@@ -24,6 +24,7 @@ use tauri::{
     WindowEvent,
 };
 
+mod app_menu;
 mod glass;
 mod listen;
 mod login;
@@ -594,7 +595,12 @@ fn start_wrapper() -> io::Result<Child> {
 }
 
 fn main() {
-    let app = tauri::Builder::default()
+    // The Mac's menu bar gets the usual app menu with Settings… in it (app_menu.rs); elsewhere a menu would show
+    // as a bar on every window, the panel too, so there is none.
+    let builder = tauri::Builder::default().on_menu_event(app_menu::on_event);
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu::build);
+    let app = builder
         .register_uri_scheme_protocol("visual", |_context, _request| {
             Response::builder()
                 .header("content-type", "text/html; charset=utf-8")
