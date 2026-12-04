@@ -177,6 +177,7 @@ export const en = {
   badHeader: 'Write one header per line, as “Name: value”.',
   soulTitle: 'SOUL.md',
   noticeWarning: 'Some things could not be read',
+  noticeRestarted: 'Restarted',
   changeFailed: (status: number) => `That did not work (HTTP ${status}).`,
 
   // The first start: signing Claude Code in
@@ -369,6 +370,22 @@ export const en = {
   commandsRemove: (phrase: string) => `Remove “${phrase}”`,
   commandsReset: 'Back to the defaults',
   commandsResetAgain: 'Press again to reset',
+  // Debug mode (settings window)
+  debugTitle: 'Debug',
+  debugAbout: 'For working on Jarvis from Jarvis. Leave it off for everyday use.',
+  debugMode: 'Debug mode',
+  debugModeAbout:
+    'Gives Jarvis tools to run the checks of its code, read its own logs, and rebuild and restart itself. It asks you each time before a restart. Takes effect from your next message.',
+  debugRepo: 'jarvish folder',
+  debugRepoAbout: 'The checkout Jarvis builds and restarts from. Write the full path.',
+  debugRepoMissing: 'Write the full path of your jarvish checkout, so Jarvis knows where to build from.',
+  debugRepoProblem: (code: string): string =>
+    code === 'not-absolute'
+      ? 'Write the full path, starting with /.'
+      : code === 'not-jarvish'
+        ? 'That folder is not a jarvish checkout.'
+        : 'Could not keep the folder.',
+  debugUnreadable: 'Could not read debug mode. Check that Jarvis is running.',
 };
 
 export type Messages = typeof en;

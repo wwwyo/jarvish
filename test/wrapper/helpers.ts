@@ -69,6 +69,8 @@ export function setup(
     /** Reads what an added MCP server offers, for the settings window's page of it. */
     inspect?: AppOptions['inspect'];
     pluginServers?: (dir: string, store: Store) => AppOptions['pluginServers'];
+    /** Debug mode (debug.ts), made with the test's store, data folder and conversations. */
+    debug?: (dir: string, store: Store, conversations: Conversations) => AppOptions['debug'];
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -98,6 +100,7 @@ export function setup(
     ...(options.inspect ? { inspect: options.inspect } : {}),
     ...(options.pluginServers ? { pluginServers: options.pluginServers(dir, store) } : {}),
     ...(options.setup ? { setup: options.setup(dir, store) } : {}),
+    ...(options.debug ? { debug: options.debug(dir, store, conversations) } : {}),
   });
   return {
     app,
