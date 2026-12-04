@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { WINDOW_NAME } from '../src/ui/blocks.ts';
 import { type Always, checkAlwaysList, unreadText } from './always.ts';
+import { type AssistantNames, assistantRoutes } from './assistant.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
@@ -24,7 +25,6 @@ import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { VisualBridge } from './visuals.ts';
 import { dropWord, keepWord, type VocabularyStore } from './vocabulary.ts';
-import { type VoiceCommands, voiceRoutes } from './voice-commands.ts';
 import { wordsFor } from './words/index.ts';
 
 export interface AppOptions {
@@ -53,8 +53,8 @@ export interface AppOptions {
   inspect?: Inspect;
   /** The MCP servers plugins bring: their tools' settings, and how to reach one to read what it offers. */
   pluginServers?: PluginServerRoutes;
-  /** The assistant's name, its calling and the voice's command dictionary (voice-commands.ts). */
-  voice?: VoiceCommands;
+  /** The assistant's name and how the owner calls it (assistant.ts). */
+  assistant?: AssistantNames;
   /** Debug mode (debug.ts): switched in the settings window, its tools on the MCP server; the data folder holds
    * the logs it reads. */
   debug?: { settings: DebugSettings; dataDir: string };
@@ -215,10 +215,10 @@ export function createApp(options: AppOptions): Hono {
   app.use('/assistant', async (c, next) => {
     const token = bearerOf(c.req.header('authorization'));
     if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
-    if (!options.voice) return c.text('not here', 404);
+    if (!options.assistant) return c.text('not here', 404);
     await next();
   });
-  if (options.voice) app.route('/assistant', voiceRoutes(options.voice));
+  if (options.assistant) app.route('/assistant', assistantRoutes(options.assistant));
 
   // Debug mode, switched in the settings window with the install token. The owner's own switch is the yes.
   app.use(
@@ -414,12 +414,6 @@ export function createApp(options: AppOptions): Hono {
   app.get('/conversations/:id/context', async (c) =>
     c.json({ detail: await conversations.contextDetail(c.req.param('id')) }),
   );
-
-  // The voice's clear command: the conversation starts over.
-  app.post('/conversations/:id/clear', async (c) => {
-    await conversations.clear(c.req.param('id'));
-    return c.body(null, 204);
-  });
 
   return app;
 }

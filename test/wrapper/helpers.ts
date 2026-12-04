@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Language } from '../../src/language.ts';
 import type { Always } from '../../wrapper/always.ts';
 import { type AppOptions, createApp } from '../../wrapper/app.ts';
+import { AssistantNames } from '../../wrapper/assistant.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
@@ -12,7 +13,6 @@ import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harn
 import type { AnswerReader } from '../../wrapper/jev.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
-import { VoiceCommands } from '../../wrapper/voice-commands.ts';
 
 export const PORT = 8790;
 export const HOST = `127.0.0.1:${PORT}`;
@@ -93,7 +93,7 @@ export function setup(
     vocabulary: store,
     language: store,
     extensions: store,
-    voice: new VoiceCommands(store),
+    assistant: new AssistantNames(store),
     allowedOrigins: [`http://${HOST}`],
     control: options.control,
     signIn: options.signIn,

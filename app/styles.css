@@ -2958,15 +2958,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   line-height: 1.4;
 }
 
-.list-row-tag {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  color: var(--row-quiet);
-  font-size: 10.5px;
-  font-weight: 500;
-}
-
 .list-row-check {
   display: grid;
   flex: none;
@@ -2991,66 +2982,194 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   color: var(--row-quiet);
 }
 
-/* The voice's command dictionary: a group for each kind of command, a row for each phrase, and a row to add one. */
-.commands {
+/* The vocabulary: a table on the glass, a row for each word and its readings side by side as chips that wrap, so
+   the list grows sideways instead of a line per reading. */
+.vocabulary {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
 }
 
-.command-group {
+.phrase-table {
+  width: 100%;
+  border: 1px solid var(--row-line);
+  border-radius: 12px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  background: var(--row-fill);
+  table-layout: fixed;
+}
+
+.phrase-table :is(th, td) {
+  padding: 8px 12px;
+  vertical-align: top;
+  text-align: start;
+}
+
+.phrase-table tr + tr > :is(th, td),
+.phrase-table tbody > tr:first-child > :is(th, td) {
+  border-top: 1px solid var(--row-line);
+}
+
+.phrase-table thead th {
+  padding-block: 7px;
+  color: var(--row-quiet);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.phrase-table thead th:first-child {
+  width: 36%;
+}
+
+.phrase-table tbody th {
+  font-weight: inherit;
+}
+
+.phrase-table tbody > tr > * + * {
+  border-left: 1px solid var(--row-line);
+}
+
+.phrase-head {
   display: flex;
   flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.phrase-head > strong {
+  display: flex;
+  align-items: center;
   gap: 6px;
-}
-
-.command-group > h3 {
-  margin: 0;
   font-size: 13px;
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 
-.command-group > .settings-note {
-  margin: 0 0 2px;
+/* A word of the vocabulary, with its remove button beside it. */
+.phrase-head-word {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 26px;
 }
 
-.command-group .grouped-row {
-  min-height: 36px;
-  padding-block: 4px;
+.chip-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
 }
 
-/* A small round button at the row's end, as macOS lists remove an item. */
-.command-group .icon-button {
+.phrase-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 24px;
+  box-sizing: border-box;
+  padding: 1px 2px 1px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.phrase-chip-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chip-remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--row-quiet);
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.chip-remove:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: inherit;
+}
+
+/* The field that adds a phrase: after the chips, as small as a chip, and wider while it is typed in. */
+.chip-add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+}
+
+.chip-add > input {
+  width: 64px;
+  height: 24px;
+  padding-inline: 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  transition: width 180ms var(--ease-out);
+}
+
+.chip-add > input:focus,
+.chip-add > input:not(:placeholder-shown) {
+  width: 150px;
+}
+
+.chip-add-wide {
+  display: flex;
+  flex: 1;
+  width: 100%;
+}
+
+.chip-add-wide > input,
+.chip-add-wide > input:focus,
+.chip-add-wide > input:not(:placeholder-shown) {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.chip-add-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
   width: 24px;
   height: 24px;
   min-width: 24px;
   padding: 0;
 }
 
-.command-add > input {
-  flex: 1;
-  min-width: 0;
+/* A row's own add button shows once something is typed; Return adds too. */
+.chip-add:not(.chip-add-wide) > input:placeholder-shown + .chip-add-button {
+  display: none;
+}
+
+.phrase-new th > input {
+  width: 100%;
+  height: 24px;
+  box-sizing: border-box;
+  padding-inline: 8px;
+  border-radius: 999px;
+  font-size: 12px;
 }
 
 /* The name and the calling, on one card. */
 .assistant-card {
   display: flex;
   flex-direction: column;
-}
-
-/* The vocabulary: a word, then the other ways it comes out, quieter. */
-.vocabulary-readings {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--row-quiet);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vocabulary-add > input:first-child {
-  flex: 0 1 34%;
 }
 
 /* SOUL.md as the owner wrote it: its own words, in a quiet box that scrolls when it is long. */

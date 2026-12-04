@@ -96,6 +96,7 @@ export const ja: Words = {
     windows: '窓の中身を見る',
     vocabulary: '聞き取る言葉を整理',
     settings: '設定の窓を開く',
+    clear: '会話をクリアする',
     extensions: '足した MCP などを見る',
     tune: '設定を整える',
     restart: 'Jarvis を作り直して再起動',

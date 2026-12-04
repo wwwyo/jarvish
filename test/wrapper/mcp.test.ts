@@ -50,7 +50,7 @@ describe('the jarvis MCP server', () => {
     });
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
-    return { s: current, context, client: await connect(current, context.mcp.token) };
+    return { s: current, harness, context, client: await connect(current, context.mcp.token) };
   }
 
   it('lists show_ui with the blocks schema, and the visual tools', async () => {
@@ -60,6 +60,7 @@ describe('the jarvis MCP server', () => {
     expect(names).toEqual([
       'close_visual',
       'close_window',
+      'conversation_clear',
       'extensions_list',
       'list_windows',
       'mcp_server_remove',
@@ -97,6 +98,97 @@ describe('the jarvis MCP server', () => {
     expect(instructions).not.toContain('browser_open');
     expect(serverInstructions({ browserMode: 'own' })).toContain("in the user's Chrome");
     expect(serverInstructions({ browserMode: 'separate' })).toContain('desktop_open');
+  });
+
+  it('clears the conversation once the reply ends, so the next message starts a fresh session', async () => {
+    const { s, harness, context, client } = await started();
+    const answers: (string | null)[] = [];
+    void context
+      .ask({ kind: 'question', question: 'どちら？', options: [{ id: 'a', label: 'A' }] })
+      .then((choice) => answers.push(choice));
+    expect(textOf(await client.callTool({ name: 'conversation_clear', arguments: {} }))).toContain('clears');
+    // The reply goes on to its end first.
+    expect(eventsOf(s.store, 'c1')).not.toContainEqual({ type: 'cleared' });
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    context.emit({ type: 'text-delta', turnId, text: '新しく始めます。' });
+    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    await waitFor(() => eventsOf(s.store, 'c1').at(-1)?.type === 'cleared');
+    expect(answers).toEqual([null]);
+    expect(s.store.harnessSessionFor('c1', 'fake')).toBeNull();
+    harness.onSend = null;
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'again', key: 'k2' }),
+    });
+    expect(harness.contexts).toHaveLength(2);
+    expect(harness.contexts[1]?.resumeId).toBeNull();
+  });
+
+  it('clears before the words that stop the reply, which start the fresh conversation', async () => {
+    const { s, harness, client } = await started();
+    await client.callTool({ name: 'conversation_clear', arguments: {} });
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'next', key: 'k2' }),
+    });
+    const types = eventsOf(s.store, 'c1').map((event) => event.type);
+    expect(types.slice(-3)).toEqual(['turn-end', 'cleared', 'turn-start']);
+    expect(harness.contexts).toHaveLength(2);
+    expect(harness.contexts[1]?.resumeId).toBeNull();
+  });
+
+  it('clears before words queued while the reply that asked was ending, so they never reach the old session', async () => {
+    const harness = new FakeHarness();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The first message's words are taken late, so what comes after them waits in the queue.
+    harness.onSend = (_context, _turnId, text) => (text === 'hi' ? held : undefined);
+    const s = setup(harness);
+    current = s;
+    const first = s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'hi', key: 'k1' }),
+    });
+    const context = await waitFor(() => harness.contexts[0]);
+    const client = await connect(s, context.mcp.token);
+    await client.callTool({ name: 'conversation_clear', arguments: {} });
+    // The words are queued once the store has taken their key.
+    const keys: string[] = [];
+    const take = s.store.takeMessage.bind(s.store);
+    s.store.takeMessage = (conversationId, key) => {
+      keys.push(key);
+      return take(conversationId, key);
+    };
+    const second = s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'next', key: 'k2' }),
+    });
+    await waitFor(() => keys.includes('k2'));
+    const turnId = await waitFor(() => (eventsOf(s.store, 'c1')[0] as { turnId?: string }).turnId);
+    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    release();
+    await Promise.all([first, second]);
+    await waitFor(() => harness.sent.includes('next'));
+    const types = eventsOf(s.store, 'c1').map((event) => event.type);
+    expect(types.slice(-3)).toEqual(['turn-end', 'cleared', 'turn-start']);
+    expect(types.filter((type) => type === 'cleared')).toHaveLength(1);
+    expect(harness.contexts).toHaveLength(2);
+    expect(harness.contexts[1]?.resumeId).toBeNull();
+  });
+
+  it('clears when the reply that asked is cut off, and at once when no reply runs', async () => {
+    const { s, client } = await started();
+    await client.callTool({ name: 'conversation_clear', arguments: {} });
+    await s.app.request('/conversations/c1/abort', { method: 'POST', headers: clientHeaders(), body: '{}' });
+    await waitFor(() => eventsOf(s.store, 'c1').at(-1)?.type === 'cleared');
+    await s.conversations.clearAfterTurn('c1');
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'cleared')).toHaveLength(2);
   });
 
   it('turns show_ui into a ui event of the turn in progress', async () => {
