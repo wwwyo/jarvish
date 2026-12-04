@@ -7,6 +7,7 @@ import {
   fold,
   lastExchange,
   orbState,
+  recentExchanges,
   shownParts,
   windowParts,
   windowTitle,
@@ -203,6 +204,29 @@ describe('what the panel shows', () => {
       } as JarvisEvent),
     );
     expect(orbState(state, true)).toBe('waiting');
+  });
+
+  it('keeps a few exchanges before the last one above it, marking where the last one starts', () => {
+    const turn = (id: string, text: string, answer: string) => [
+      at({ type: 'turn-start', turnId: id, text }),
+      at({ type: 'text-delta', turnId: id, text: answer }),
+      at({ type: 'turn-end', turnId: id, reason: 'completed' }),
+    ];
+    const state = play([
+      ...turn('r1', 'ひとつ', '1'),
+      ...turn('r2', 'ふたつ', '2'),
+      ...turn('r3', 'みっつ', '3'),
+      ...turn('r4', 'よっつ', '4'),
+    ]);
+    const recent = recentExchanges(state, 2);
+    expect(
+      recent.items.filter((item) => item.kind === 'user').map((item) => item.kind === 'user' && item.text),
+    ).toEqual(['ふたつ', 'みっつ', 'よっつ']);
+    expect(recent.items[recent.from]).toMatchObject({ kind: 'user', text: 'よっつ' });
+    expect(recent.items.slice(recent.from)).toEqual(lastExchange(state));
+    // With fewer exchanges than asked for, all of them; with none, the notices so far.
+    expect(recentExchanges(play(turn('s1', 'だけ', 'x')), 2)).toMatchObject({ from: 0 });
+    expect(recentExchanges(EMPTY)).toEqual({ items: [], from: 0 });
   });
 
   it('keeps only the last exchange for the panel, and the UI pieces and visuals for their own window', () => {

@@ -229,6 +229,25 @@ export function lastExchange(state: ConversationState): Item[] {
   return state.items.filter((item) => item.kind === 'notice');
 }
 
+/** How many exchanges the panel keeps above the last one, fading out as they rise (App.tsx). */
+export const EARLIER_EXCHANGES = 2;
+
+/**
+ * What the panel shows of the conversation: the last exchange (lastExchange), and above it up to `earlier` of the
+ * exchanges before, so the conversation reads on as the newest words come in. `from` is where the last exchange
+ * starts in `items`: what comes before it is earlier.
+ */
+export function recentExchanges(
+  state: ConversationState,
+  earlier: number = EARLIER_EXCHANGES,
+): { items: Item[]; from: number } {
+  const owners = state.items.flatMap((item, index) => (item.kind === 'user' ? [index] : []));
+  const last = owners.at(-1);
+  if (last === undefined) return { items: lastExchange(state), from: 0 };
+  const first = owners[Math.max(0, owners.length - 1 - Math.max(0, earlier))] ?? last;
+  return { items: state.items.slice(first), from: last - first };
+}
+
 /** A UI piece or a visual, which show in their subject's own window, in the order they came. */
 export interface Shown {
   key: string;

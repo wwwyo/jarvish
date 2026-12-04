@@ -26,6 +26,23 @@
         "visibleOnAllWorkspaces": true
       },
       {
+        "label": "ask",
+        "title": "Jarvis asks",
+        "url": "ask.html",
+        "width": 360,
+        "height": 160,
+        "visible": false,
+        "focus": false,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "visibleOnAllWorkspaces": true,
+        "skipTaskbar": true,
+        "acceptFirstMouse": true
+      },
+      {
         "label": "settings",
         "title": "Jarvis settings",
         "url": "settings.html",

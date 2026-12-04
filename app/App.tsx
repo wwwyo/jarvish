@@ -1,20 +1,23 @@
 // The Jarvis panel, shaped like a notch at the top centre of the screen, under the menu bar. The voice is always
 // on, with no button to press (use-voice.ts), so the notch is all that shows while nothing is going on: a signal
 // that moves with the voices and a line that says what Jarvis is doing. When Jarvis has something for the owner
-// (they talk, it answers, it asks, a notice) the notch grows down into a dark card with the last exchange, the
-// question, and at its foot the owner's words as they are heard; it closes by itself once the answer has had time
-// to be read (notch.ts). A click on the notch opens or closes it. Its top row keeps the microphone's mute and the
-// speaking speed always in reach, and how full the context is at the right while the card is open. There is no
-// box to type in: talking is the way in. UI pieces and visuals show in windows of their own, one per subject (Canvas.tsx), not here: the panel, which
-// is always there, opens them as Jarvis shows things (use-views.ts).
+// (they talk, it answers, it asks, a notice) the notch grows down into a dark card of a fixed width with the
+// conversation: the last exchange, and above it the exchanges before, rising and fading out as new words come in.
+// The owner's words sit on a round fill, their newest at the foot as they are heard, so who said what shows at a
+// glance. It closes by itself once the answer has had time to be read (notch.ts). A click anywhere on the closed
+// notch opens it; a click on its top row closes it. The top row keeps the microphone's mute in reach, and how full
+// the context is at its right end while the card is open; the speaking speed is picked in the settings window.
+// There is no box to type in: talking is the way in. UI pieces and visuals show in windows of their own, one per
+// subject (Canvas.tsx), and what Jarvis asks the owner (a permission, its own question) in a window of its own at
+// the screen's top right (AskWindow.tsx), not here: the panel, which is always there, opens the subjects' windows
+// as Jarvis shows things (use-views.ts).
 // Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
-// drawn here from ready-made parts at once; no AI is called to draw them.
+// drawn from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
 import { AlertCircle, Mic, MicOff, PanelsTopLeft, RotateCw } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { AskCard } from './AskCard.tsx';
-import { answerWindows, type Item, lastExchange, orbState } from './conversation.ts';
+import { answerWindows, type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { closesAt, glassPane, notchOpen } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
@@ -131,17 +134,10 @@ export function App() {
     document.title = t.panelTitle;
   }, [t]);
 
-  const exchange = lastExchange(state);
+  const recent = recentExchanges(state);
+  const exchange = recent.items;
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
-
-  // Follows the answer as it streams in by scrolling the exchange alone. scrollIntoView would also scroll the
-  // panel's page while the window is still smaller than the card that just grew, which cut off the card's top
-  // left until the next scroll.
-  useEffect(() => {
-    const box = exchangeBox.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [exchange.length, lastText, last]);
 
   const deliver = async (pending: { text: string; key: string }) => {
     if (!client) return;
@@ -156,6 +152,7 @@ export function App() {
   };
 
   const busy = state.turnId !== null;
+  // Answered in its own window (AskWindow.tsx) or by voice; the panel only stays open while it waits.
   const ask = state.asks.at(-1);
   const orb = orbState(state, client !== null);
   const sheet = onboarding !== null || signIn !== null;
@@ -225,6 +222,21 @@ export function App() {
   shownOpen.current = open;
   // The card stays a moment after it closes, so it can fold back into the notch instead of vanishing.
   const shown = useLinger(open, CLOSE_MS);
+  // Follows the conversation as it comes in by scrolling it alone, smoothly, so what was said rises out of the
+  // way and the conversation reads on. scrollIntoView would also scroll the panel's page while the window is still
+  // smaller than the card that just grew, which cut off the card's top left until the next scroll. The first time
+  // the card shows, it starts at its foot at once.
+  const scrolledOnce = useRef(false);
+  useEffect(() => {
+    const box = exchangeBox.current;
+    if (!box) {
+      scrolledOnce.current = false;
+      return;
+    }
+    const smooth = scrolledOnce.current && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    scrolledOnce.current = true;
+  }, [shown, exchange.length, lastText, last, hearing]);
 
   const toggleOpen = () => {
     if (open) {
@@ -235,6 +247,8 @@ export function App() {
       setPinned(true);
     }
   };
+  // Closed, the whole notch opens it, its ears and the microphone's place too.
+  const openFromAnywhere = open ? undefined : () => setPinned(true);
 
   // The window is sized to what shows, so nothing but the notch and its card is there to catch a click.
   const notch = useRef<HTMLDivElement>(null);
@@ -325,7 +339,9 @@ export function App() {
       ref={notch}
       className="notch-frame"
       data-glass={top.glass ? '' : undefined}
+      data-closed={open ? undefined : ''}
       style={{ '--bar': `${top.bar}px`, '--cutout': `${top.notch}px` } as CSSProperties}
+      onClick={openFromAnywhere}
     >
       <main
         className="notch"
@@ -342,7 +358,12 @@ export function App() {
             className="notch-toggle"
             aria-expanded={open}
             aria-label={open ? t.notchClose : t.notchOpen}
-            onClick={toggleOpen}
+            onClick={(event) => {
+              // Closed, the click goes on to the whole notch, which opens it.
+              if (!open) return;
+              event.stopPropagation();
+              toggleOpen();
+            }}
           >
             <NotchSignal state={orb} level={voice.level} />
             {cutout ? null : <ActivityLine activity={activity} idle={idleLine} />}
@@ -355,15 +376,20 @@ export function App() {
         {shown ? (
           <div className="notch-card">
             {cutout ? <ActivityLine activity={activity} idle={idleLine} /> : null}
-            {ask && client ? (
-              <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
-            ) : null}
             <section ref={exchangeBox} className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
-              {exchange.length === 0 ? (
+              {exchange.length === 0 && !hearing ? (
                 <Listening label={t.exchangeEmpty} />
               ) : (
-                exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
+                exchange.map((item, index) => (
+                  <ExchangeItem key={item.id} item={item} earlier={index < recent.from} t={t} />
+                ))
               )}
+              {/* The owner's words as they are heard, where theirs go once sent: at the foot, on their fill. */}
+              {hearing ? (
+                <p className="said said-owner said-hearing" aria-label={t.hearingLabel}>
+                  {hearing}
+                </p>
+              ) : null}
             </section>
             {unsent && !busy ? (
               <div className="error unsent">
@@ -383,9 +409,6 @@ export function App() {
               <p className="error">{retry}</p>
             ) : null}
             {voice.note ? <VoiceNoteLine note={voice.note} /> : null}
-            {/* Where a box to type in would be: the owner's words as they are heard, the newest at the end. Always
-                there, one line high, so nothing moves when they start or stop talking. */}
-            <HearingLine text={hearing} label={t.hearingLabel} />
           </div>
         ) : null}
       </main>
@@ -396,35 +419,17 @@ export function App() {
 }
 
 /**
- * The notch's line while nothing else is going on: nothing while the voice listens as it always does, and a few
- * words only when it does not (muted, no microphone, still starting).
+ * The notch's line while nothing else is going on: nothing while the voice listens as it always does, or while the
+ * owner muted it (the microphone's mark says so), and a few words only when it cannot listen (no microphone,
+ * still starting).
  */
 function voiceLine(t: Messages, voice: Voice): string {
-  if (voice.state === 'on') return '';
-  if (voice.state === 'muted') return t.notchMuted;
+  if (voice.state === 'on' || voice.state === 'muted') return '';
   if (voice.state === 'denied') return t.notchMicDenied;
   if (voice.state === 'unsupported') return t.notchVoiceUnsupported;
   if (voice.state === 'away') return t.notchVoiceAway;
   if (voice.state === 'preparing') return t.notchVoicePreparing(voice.progress);
   return t.notchVoiceJoining;
-}
-
-/**
- * The owner's words as they are heard, on one line: from its start while they fit, and once they do not, the
- * newest words at its end with the oldest fading out at its start.
- */
-function HearingLine({ text, label }: { text: string | null; label: string }) {
-  const line = useRef<HTMLParagraphElement>(null);
-  const [long, setLong] = useState(false);
-  useLayoutEffect(() => {
-    const element = line.current;
-    if (element) setLong(element.scrollWidth > element.clientWidth + 1);
-  }, [text]);
-  return (
-    <p ref={line} className="hearing-line" data-long={long ? '' : undefined} aria-live="polite" aria-label={label}>
-      <span className="hearing-text">{text ?? ''}</span>
-    </p>
-  );
 }
 
 /** How long the card takes to fold back into the notch (the notch-fold animation in styles.css). */
@@ -445,25 +450,12 @@ function useLinger(on: boolean, ms: number): boolean {
 }
 
 /**
- * The top row's right end, always there: the microphone's mute and the speaking speed (each press goes to the next
- * of 1×, 1.25× and 1.5×). Whatever the panel adds (the context ring while the card is open) comes first.
+ * The top row's right end: the microphone's mute, always there, and after it, at the very end, whatever the
+ * panel adds (the context ring while the card is open). The speaking speed is picked in the settings window.
  */
 function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t: Messages; children?: ReactNode }) {
-  const speed = `${voice.speed}×`;
   return (
     <div className="notch-controls">
-      {children}
-      <button
-        type="button"
-        className="notch-control notch-speed"
-        aria-label={t.speechSpeed(speed)}
-        title={t.speechSpeed(speed)}
-        onClick={voice.nextSpeed}
-      >
-        <span key={speed} className="notch-speed-value">
-          {speed}
-        </span>
-      </button>
       <button
         type="button"
         className="notch-control"
@@ -475,16 +467,27 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
       >
         {voice.muted ? <MicOff size={14} aria-hidden /> : <Mic size={14} aria-hidden />}
       </button>
+      {children}
     </div>
   );
 }
 
-function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
+/** One thing said or shown in the conversation; `earlier` for what came before the last exchange, which fades. */
+function ExchangeItem({ item, earlier, t }: { item: Item; earlier: boolean; t: Messages }) {
+  const was = earlier ? '' : undefined;
   switch (item.kind) {
     case 'user':
-      return <p className="said said-owner">{item.text}</p>;
+      return (
+        <p className="said said-owner" data-earlier={was}>
+          {item.text}
+        </p>
+      );
     case 'notice':
-      return <NoticeCard kind={item.notice} message={item.message} url={item.url} />;
+      return (
+        <div className="said-notice" data-earlier={was}>
+          <NoticeCard kind={item.notice} message={item.message} url={item.url} />
+        </div>
+      );
     case 'assistant': {
       const text = item.parts
         .flatMap((part) => (part.type === 'text' ? [part.text] : []))
@@ -493,7 +496,7 @@ function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
       const shown = item.parts.filter((part) => part.type !== 'text').length;
       const windows = answerWindows(item.parts);
       return (
-        <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
+        <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`} data-earlier={was}>
           {text ? <p>{text}</p> : null}
           {shown > 0 ? (
             <Button

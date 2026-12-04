@@ -28,6 +28,8 @@ pub(crate) fn lift(window: &WebviewWindow, over: bool) -> Option<Top> {
     let pointer = window.ns_window().ok()?;
     // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
     let ns_window: &NSWindow = unsafe { &*pointer.cast() };
+    // macOS draws no shadow of its own around the clear window, focused or not: only the page's shape is seen.
+    ns_window.setHasShadow(false);
     ns_window.setLevel(if over {
         NSMainMenuWindowLevel + 2
     } else {
@@ -57,6 +59,39 @@ pub(crate) fn lift(window: &WebviewWindow, over: bool) -> Option<Top> {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn lift(_window: &WebviewWindow, _over: bool) -> Option<Top> {
     None
+}
+
+/// Shows a window over the menu bar's level, on every Space, without making it the key window, so the owner's app
+/// keeps the focus (the question's window, app/ask.html). Answers false where it cannot, so the caller shows it
+/// the usual way.
+#[cfg(target_os = "macos")]
+pub(crate) fn show_quietly(window: &WebviewWindow) -> bool {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSMainMenuWindowLevel, NSWindow, NSWindowCollectionBehavior};
+
+    if MainThreadMarker::new().is_none() {
+        return false;
+    }
+    let Ok(pointer) = window.ns_window() else {
+        return false;
+    };
+    // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
+    let ns_window: &NSWindow = unsafe { &*pointer.cast() };
+    ns_window.setLevel(NSMainMenuWindowLevel + 2);
+    ns_window.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::FullScreenAuxiliary
+            | NSWindowCollectionBehavior::IgnoresCycle,
+    );
+    ns_window.setHasShadow(false);
+    ns_window.orderFrontRegardless();
+    true
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn show_quietly(_window: &WebviewWindow) -> bool {
+    false
 }
 
 /// Lets other windows come over the panel: the first-run steps cover the screen above other apps, and System

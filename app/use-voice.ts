@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../src/language.ts';
 import type { Messages } from './i18n/index.ts';
 import { retryDelay } from './notch.ts';
+import { readSpeed } from './speech-speed.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
 import { commandsFrom, vocabularyFrom, whisperHint } from './voice-words.ts';
@@ -20,10 +21,6 @@ export type VoiceNote =
   'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined' | 'voiceDownloadFailed' | 'voiceUnsupported';
 
 export type VoiceState = 'preparing' | 'joining' | 'on' | 'away' | 'denied' | 'unsupported' | 'muted';
-
-/** How fast Jarvis reads aloud, as a share of the voice's own pace: the notch steps through these. */
-export const SPEEDS = [1, 1.25, 1.5] as const;
-export type Speed = (typeof SPEEDS)[number];
 
 export interface Voice {
   link: VoiceLink | null;
@@ -38,8 +35,6 @@ export interface Voice {
   progress: number | null;
   /** The owner muted the microphone in the notch: nothing is heard until they unmute it. */
   muted: boolean;
-  /** How fast Jarvis reads aloud. */
-  speed: Speed;
   /** The owner's words so far while they talk, phrase by phrase, until their turn ends; null otherwise. */
   hearing: string | null;
   /** Jarvis is reading aloud now. */
@@ -62,8 +57,6 @@ export interface VoiceInputs {
 export interface VoiceControls {
   onEvent: (event: StoredEvent) => void;
   setMuted: (muted: boolean) => void;
-  /** Steps to the next speed, round to the first. */
-  nextSpeed: () => void;
 }
 
 export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
@@ -73,12 +66,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     note: null,
     progress: null,
     muted: readMuted(),
-    speed: readSpeed(),
     hearing: null,
     speaking: false,
   });
-  const speed = useRef(voice.speed);
-  speed.current = voice.speed;
   // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
   const turns = useRef(0);
   const wordsAt = useRef(0);
@@ -212,7 +202,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         const joined = await startVoice({
           language,
           hint,
-          speed: () => speed.current,
+          // Read again for each sentence: the owner picks it in the settings window (speech-speed.ts).
+          speed: readSpeed,
           modelName: readiness.modelName,
           follows: ORB_FOLLOWS,
           onHeard: (heard) => {
@@ -319,34 +310,17 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       keep(MUTED_KEY, muted ? 'yes' : 'no');
       setVoice((now) => ({ ...now, muted, ...(muted ? {} : { state: 'joining' as const }) }));
     },
-    nextSpeed: () =>
-      setVoice((now) => {
-        const next = SPEEDS[(SPEEDS.indexOf(now.speed) + 1) % SPEEDS.length] ?? 1;
-        keep(SPEED_KEY, String(next));
-        return { ...now, speed: next };
-      }),
   }).current;
   return { ...voice, level, onEvent, ...controls };
 }
 
 const MUTED_KEY = 'jarvis-muted';
-const SPEED_KEY = 'jarvis-speech-speed';
-
-/** The owner's last mute and speed, kept in the panel's own storage; unreadable storage keeps the defaults. */
+/** The owner's last mute, kept in the panel's own storage; unreadable storage keeps the default. */
 function readMuted(): boolean {
   try {
     return localStorage.getItem(MUTED_KEY) === 'yes';
   } catch {
     return false;
-  }
-}
-
-function readSpeed(): Speed {
-  try {
-    const kept = Number(localStorage.getItem(SPEED_KEY));
-    return SPEEDS.find((speed) => speed === kept) ?? 1;
-  } catch {
-    return 1;
   }
 }
 

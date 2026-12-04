@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LANGUAGES } from '../src/language.ts';
 import { SelectField } from './form-parts.tsx';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
+import { keepSpeed, nearestSpeed, readSpeed, speedLabel, SPEEDS } from './speech-speed.ts';
 import {
   cancelDownload,
   downloadModel,
@@ -136,9 +137,31 @@ export function SpeakingSection() {
   return (
     <>
       <p className="settings-sub">{t.speakingAbout}</p>
+      <SpeedField t={t} />
       {engine ? <Speaking settings={settings} engine={engine} language={language} t={t} onPick={pick} /> : null}
       <Failed text={failed} />
     </>
+  );
+}
+
+/** How fast Jarvis reads aloud, picked as a video player's playback speed is (speech-speed.ts). */
+function SpeedField({ t }: { t: Messages }) {
+  const [speed, setSpeed] = useState(readSpeed);
+  return (
+    <SelectField
+      label={t.speechSpeed}
+      value={String(speed)}
+      choices={SPEEDS.map((choice) => ({
+        value: String(choice),
+        label: choice === 1 ? `${speedLabel(choice)} (${t.speechSpeedNormal})` : speedLabel(choice),
+      }))}
+      onPick={(picked) => {
+        const next = nearestSpeed(Number(picked));
+        keepSpeed(next);
+        setSpeed(next);
+      }}
+      description={t.speechSpeedAbout}
+    />
   );
 }
 
