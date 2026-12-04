@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { UiBlock } from '../src/ui/blocks.ts';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
-import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
+import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
@@ -164,6 +164,36 @@ export class Conversations {
   async abort(conversationId: string): Promise<void> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (live?.turnId) await this.#stop(conversationId, live);
+  }
+
+  /**
+   * Starts the conversation over, as clearing it does: the turn in progress stops, its session closes, and the next
+   * message starts a fresh one with nothing of the talk before it. The windows open stay; the panel shows the
+   * conversation from the `cleared` event on.
+   */
+  clear(conversationId: string): Promise<void> {
+    return this.#enqueue(conversationId, async () => {
+      this.#store.ensureConversation(conversationId, this.#harness.name);
+      const live = await this.#live.get(conversationId)?.catch(() => null);
+      if (live) {
+        if (live.turnId) await this.#stop(conversationId, live);
+        for (const ask of live.asks.values()) ask.settle(null, 'abort');
+        if (this.#lives.get(conversationId) === live) this.#lives.delete(conversationId);
+        this.#live.delete(conversationId);
+        this.#byMcpToken.delete(live.mcpToken);
+        await live.session.close().catch(() => undefined);
+      }
+      this.#store.forgetHarnessSessions(conversationId);
+      this.#statuses.delete(conversationId);
+      this.#notices.delete(conversationId);
+      this.#append(conversationId, { type: 'cleared' });
+    });
+  }
+
+  /** What fills the conversation's context now, row by row; null before its session starts or when it cannot say. */
+  async contextDetail(conversationId: string): Promise<ContextDetail | null> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    return (await live?.session.contextDetail?.().catch(() => null)) ?? null;
   }
 
   /** The person picked an option (a click). False when the question is not open or has no such option. */

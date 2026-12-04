@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { audible, loudness, pick, pieceLoudness, smooth } from '../../app/voice-level.ts';
+import { audible, loudness, ownerBar, pick, pieceLoudness, smooth } from '../../app/voice-level.ts';
 
 describe('loudness', () => {
   it('is 0 for silence and for no samples', () => {
@@ -103,5 +103,27 @@ describe('audible', () => {
     );
     expect(audible({ owner: 0, jarvis: 0.6 }, false, 'owner')).toBe(0);
     expect(audible(owner(-30), true, 'jarvis')).toBe(0);
+  });
+});
+
+describe('ownerBar', () => {
+  it('stands at rest while the owner is quiet', () => {
+    for (const time of [0, 400, 1_234]) expect(ownerBar(0, 2, time)).toBe(0);
+    expect(ownerBar(Number.NaN, 2, 100)).toBe(0);
+  });
+
+  it('shakes each bar on its own with the owner voice, taller than the level itself', () => {
+    const heights = (time: number) => [0, 1, 2, 3, 4].map((index) => ownerBar(0.5, index, time));
+    const now = heights(1_000);
+    // The bars do not move as one block.
+    expect(new Set(now.map((height) => height.toFixed(2))).size).toBeGreaterThan(2);
+    // Over a second each bar jumps a long way, and a loud enough voice reaches the top.
+    const over = Array.from({ length: 60 }, (_, frame) => heights(frame * 16));
+    for (let index = 0; index < 5; index++) {
+      const one = over.map((row) => row[index] ?? 0);
+      expect(Math.max(...one) - Math.min(...one)).toBeGreaterThan(0.3);
+    }
+    expect(Math.max(...Array.from({ length: 60 }, (_, frame) => ownerBar(0.8, 2, frame * 16)))).toBe(1);
+    for (const row of over) for (const height of row) expect(height).toBeGreaterThanOrEqual(0);
   });
 });

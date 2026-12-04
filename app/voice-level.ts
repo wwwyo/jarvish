@@ -82,3 +82,19 @@ export function audible(
     follows,
   );
 }
+
+/** While the owner talks, their voice is drawn this much taller than the level, so even a soft voice fills the bars. */
+const OWNER_GAIN = 1.8;
+
+/**
+ * How tall one bar stands, from 0 to 1, for the owner's voice at `level`: each bar jumps on its own beat, so the
+ * row shakes with their voice instead of rising and falling as one block. `time` is in milliseconds.
+ */
+export function ownerBar(level: number, index: number, time: number): number {
+  if (!Number.isFinite(level) || level <= 0) return 0;
+  // Two quick waves per bar, at speeds no two bars share, give each its own uneven jump.
+  const fast = Math.sin(time / (55 + index * 13) + index * 2.1);
+  const slow = Math.sin(time / (170 + index * 41) + index * 0.7);
+  const shake = 0.55 + 0.3 * fast + 0.25 * slow;
+  return Math.min(1, Math.max(0, level * OWNER_GAIN * shake));
+}

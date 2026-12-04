@@ -23,7 +23,7 @@ import { handleMcp } from './mcp.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { VisualBridge } from './visuals.ts';
-import type { VocabularyStore } from './vocabulary.ts';
+import { dropWord, keepWord, type VocabularyStore } from './vocabulary.ts';
 import { type VoiceCommands, voiceRoutes } from './voice-commands.ts';
 import { wordsFor } from './words/index.ts';
 
@@ -238,10 +238,31 @@ export function createApp(options: AppOptions): Hono {
   });
   if (options.debug) app.route('/debug', debugRoutes(options.debug.settings));
 
-  // The voice: the words to hint to speech recognition, with the same install token.
-  app.get('/vocabulary', (c) => {
+  // The voice: the words to hint to speech recognition, with the same install token. The settings window adds,
+  // fixes and removes them too; the owner's own click there is the yes.
+  app.use(
+    '/vocabulary',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['GET', 'PUT', 'DELETE'],
+      allowHeaders: ['authorization', 'content-type'],
+      maxAge: 600,
+    }),
+  );
+  app.use('/vocabulary', async (c, next) => {
     const token = bearerOf(c.req.header('authorization'));
     if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    await next();
+  });
+  app.get('/vocabulary', (c) => c.json({ words: options.vocabulary.words() }));
+  app.put('/vocabulary', async (c) => {
+    const kept = keepWord(options.vocabulary, await c.req.json().catch(() => null));
+    if (kept === 'bad-word' || kept === 'full') return c.json({ error: kept }, 400);
+    return c.json({ words: options.vocabulary.words() });
+  });
+  app.delete('/vocabulary', async (c) => {
+    if (!dropWord(options.vocabulary, await c.req.json().catch(() => null)))
+      return c.json({ error: 'no-such-word' }, 404);
     return c.json({ words: options.vocabulary.words() });
   });
 
@@ -268,6 +289,7 @@ export function createApp(options: AppOptions): Hono {
       items,
       ...(broken ? { broken: unreadText({ why: broken }, wordsFor(options.language.language())) } : {}),
       soul: always.soulPath,
+      soulText: always.soulText(),
       servers: options.extensions.extensions().mcpServers.map((server) => server.name),
     });
   });
@@ -385,6 +407,17 @@ export function createApp(options: AppOptions): Hono {
 
   app.post('/conversations/:id/abort', async (c) => {
     await conversations.abort(c.req.param('id'));
+    return c.body(null, 204);
+  });
+
+  // The context window opened from the panel's meter: what fills the context, row by row.
+  app.get('/conversations/:id/context', async (c) =>
+    c.json({ detail: await conversations.contextDetail(c.req.param('id')) }),
+  );
+
+  // The voice's clear command: the conversation starts over.
+  app.post('/conversations/:id/clear', async (c) => {
+    await conversations.clear(c.req.param('id'));
     return c.body(null, 204);
   });
 

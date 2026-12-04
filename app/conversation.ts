@@ -47,6 +47,11 @@ export interface ConversationState {
   model: ModelInfo | null;
   /** How full the model's context is, as of its last answer. */
   context: ContextUse | null;
+  /**
+   * Where the conversation the panel shows starts in `items`: after the last time it was cleared. What came before
+   * stays in `items` only for the windows, whose pieces and visuals stay open.
+   */
+  start: number;
   lastSeq: number;
 }
 
@@ -61,6 +66,7 @@ export const EMPTY: ConversationState = {
   lastActivity: null,
   model: null,
   context: null,
+  start: 0,
   lastSeq: 0,
 };
 
@@ -157,7 +163,7 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return { ...next, asks: state.asks.filter((ask) => ask.askId !== event.askId) };
     case 'notice':
       // The same notice twice in one exchange (stored before the wrapper kept them apart) shows once.
-      if (repeatedNotice(state.items, event)) return next;
+      if (repeatedNotice(state.items, state.start, event)) return next;
       return {
         ...next,
         items: [
@@ -171,6 +177,8 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
           },
         ],
       };
+    case 'cleared':
+      return { ...next, ...IDLE, asks: [], context: null, start: state.items.length };
     case 'turn-end': {
       const items =
         event.reason === 'failed'
@@ -186,10 +194,11 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
   }
 }
 
-function repeatedNotice(items: Item[], event: Extract<StoredEvent, { type: 'notice' }>): boolean {
-  const start = items.findLastIndex((item) => item.kind === 'user');
+function repeatedNotice(items: Item[], from: number, event: Extract<StoredEvent, { type: 'notice' }>): boolean {
+  // Since the owner last spoke, within the conversation shown (a clear starts it afresh).
+  const start = Math.max(from, items.findLastIndex((item) => item.kind === 'user') + 1);
   return items
-    .slice(start + 1)
+    .slice(start)
     .some(
       (item) =>
         item.kind === 'notice' &&
@@ -224,9 +233,10 @@ export function orbState(state: ConversationState, connected: boolean): OrbState
  * after them (the answer, notices). Before the owner has said anything, the notices so far.
  */
 export function lastExchange(state: ConversationState): Item[] {
-  const start = state.items.findLastIndex((item) => item.kind === 'user');
-  if (start !== -1) return state.items.slice(start);
-  return state.items.filter((item) => item.kind === 'notice');
+  const items = state.items.slice(state.start);
+  const start = items.findLastIndex((item) => item.kind === 'user');
+  if (start !== -1) return items.slice(start);
+  return items.filter((item) => item.kind === 'notice');
 }
 
 /** How many exchanges the panel keeps above the last one, for the owner to scroll back to (App.tsx). */
@@ -241,11 +251,12 @@ export function recentExchanges(
   state: ConversationState,
   earlier: number = EARLIER_EXCHANGES,
 ): { items: Item[]; from: number } {
-  const owners = state.items.flatMap((item, index) => (item.kind === 'user' ? [index] : []));
+  const items = state.items.slice(state.start);
+  const owners = items.flatMap((item, index) => (item.kind === 'user' ? [index] : []));
   const last = owners.at(-1);
   if (last === undefined) return { items: lastExchange(state), from: 0 };
   const first = owners[Math.max(0, owners.length - 1 - Math.max(0, earlier))] ?? last;
-  return { items: state.items.slice(first), from: last - first };
+  return { items: items.slice(first), from: last - first };
 }
 
 /** A UI piece or a visual, which show in their subject's own window, in the order they came. */

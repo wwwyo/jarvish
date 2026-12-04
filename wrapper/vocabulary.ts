@@ -3,8 +3,9 @@
 // spellings and mishearings (不動機), kept in one list. They are fixed where the words come in, not later in
 // what Jarvis remembers: the voice hands the words to Whisper as a hint before it transcribes, writes the word
 // wherever a transcript has one of its other ways, and reads the word aloud by the first of them that is in kana.
-// The owner keeps the list by asking Jarvis, through the tools here; the voice reads it from the wrapper.
-// Nothing else fills or reads it.
+// The owner keeps the list by asking Jarvis, through the tools here, or in the settings window's speech recognition
+// tab (app.ts's /vocabulary routes, through keepWord here); the voice reads it from the wrapper. Nothing else fills
+// or reads it.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
@@ -43,6 +44,30 @@ const setInput = z.object({
 });
 const removeInput = z.object({ word: oneLine(MAX_WORD) });
 
+/** Why a word could not be kept. */
+export type NotKept = 'bad-word' | 'full';
+
+/**
+ * Adds a word or fixes one already there (its readings replaced), for the tool and the settings window alike.
+ * Answers whether it was added or fixed, or why it was not kept.
+ */
+export function keepWord(store: VocabularyStore, input: unknown): 'added' | 'fixed' | NotKept {
+  const parsed = setInput.safeParse(input);
+  if (!parsed.success) return 'bad-word';
+  const { word } = parsed.data;
+  const readings = [...new Set(parsed.data.readings ?? [])].filter((reading) => reading !== word);
+  const known = store.words().some((entry) => entry.word === word);
+  if (!known && store.words().length >= MAX_WORDS) return 'full';
+  store.setWord(word, readings);
+  return known ? 'fixed' : 'added';
+}
+
+/** Removes a word; false when it is not there or not one line. */
+export function dropWord(store: VocabularyStore, input: unknown): boolean {
+  const parsed = removeInput.safeParse(input);
+  return parsed.success && store.removeWord(parsed.data.word);
+}
+
 export function registerVocabularyTools(server: McpServer, store: VocabularyStore): void {
   server.registerTool(
     'vocabulary_list',
@@ -73,22 +98,19 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
       },
     },
     async (input) => {
-      const parsed = setInput.safeParse(input);
-      if (!parsed.success) {
+      const kept = keepWord(store, input);
+      if (kept === 'bad-word') {
         return failed(
           `Give the word and each reading as one line of 1 to ${MAX_WORD} characters, and at most ${MAX_READINGS} readings.`,
         );
       }
-      const { word } = parsed.data;
-      const readings = [...new Set(parsed.data.readings ?? [])].filter((reading) => reading !== word);
-      const known = store.words().some((entry) => entry.word === word);
-      if (!known && store.words().length >= MAX_WORDS) {
+      if (kept === 'full') {
         return failed(
           `The vocabulary holds up to ${MAX_WORDS} words. Remove words that are no longer needed before adding one.`,
         );
       }
-      store.setWord(word, readings);
-      return text(known ? `Fixed "${word}".` : `Added "${word}".`);
+      const word = String((input as { word: string }).word).trim();
+      return text(kept === 'fixed' ? `Fixed "${word}".` : `Added "${word}".`);
     },
   );
 

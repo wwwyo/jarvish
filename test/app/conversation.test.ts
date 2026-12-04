@@ -131,6 +131,9 @@ describe('what the panel shows', () => {
     expect(lastExchange(state).filter((item) => item.kind === 'notice')).toHaveLength(1);
     const next = [at({ type: 'turn-start', turnId: 't2', text: 'もう一回' }), at(notice)].reduce(fold, state);
     expect(lastExchange(next).filter((item) => item.kind === 'notice')).toHaveLength(1);
+    // After a clear, the same notice shows again before anything is said.
+    const cleared = [at({ type: 'cleared' }), at(notice)].reduce(fold, state);
+    expect(cleared.items.slice(cleared.start).filter((item) => item.kind === 'notice')).toHaveLength(1);
   });
 
   it('marks a failed turn', () => {
@@ -227,6 +230,18 @@ describe('what the panel shows', () => {
     // With fewer exchanges than asked for, all of them; with none, the notices so far.
     expect(recentExchanges(play(turn('s1', 'だけ', 'x')), 2)).toMatchObject({ from: 0 });
     expect(recentExchanges(EMPTY)).toEqual({ items: [], from: 0 });
+  });
+
+  it('starts the panel over once the conversation is cleared, and keeps the windows', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'c1', text: '図で' }),
+      at({ type: 'visual', turnId: 'c1', visualId: 'v-000000c1', title: '図', html: '<p>図</p>' }),
+      at({ type: 'turn-end', turnId: 'c1', reason: 'completed' }),
+      at({ type: 'cleared' }),
+    ]);
+    expect(lastExchange(state)).toEqual([]);
+    expect(recentExchanges(state)).toEqual({ items: [], from: 0 });
+    expect(windowParts(state, 'v-000000c1')).not.toHaveLength(0);
   });
 
   it('keeps only the last exchange for the panel, and the UI pieces and visuals for their own window', () => {

@@ -40,6 +40,7 @@ import { useViews } from './use-views.ts';
 import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
 import { Listening } from './VoiceMarks.tsx';
 import {
+  openContext,
   openView,
   placePanel,
   type ScreenTop,
@@ -191,16 +192,17 @@ export function App() {
   const shownOpen = useRef(false);
   // The owner's words while they talk, until their turn is sent.
   const hearing = voice.hearing;
+  // The owner talking, from the moment the listener hears them start: the card opens then, not once their words
+  // are taken down or Jarvis starts to think.
+  const talking = voice.talking || hearing !== null;
   // A new turn being heard is news, as a new answer is.
-  // oxlint-disable react-hooks/exhaustive-deps
   useEffect(() => {
-    if (hearing !== null) setDismissed(false);
-  }, [hearing === null]);
-  // oxlint-enable react-hooks/exhaustive-deps
+    if (talking) setDismissed(false);
+  }, [talking]);
   // Each phrase the owner says starts the wait again, and so does Jarvis's voice when it stops.
   useEffect(() => {
-    if (hearing !== null) setLastTalk(Date.now());
-  }, [hearing]);
+    if (talking) setLastTalk(Date.now());
+  }, [talking, hearing]);
   const spoke = useRef(false);
   useEffect(() => {
     if (spoke.current && !voice.speaking) setLastTalk(Date.now());
@@ -218,7 +220,7 @@ export function App() {
   const open = notchOpen({
     asking: ask !== undefined,
     busy,
-    hearing: hearing !== null,
+    hearing: talking,
     speaking: voice.speaking,
     lastTalk,
     dismissed,
@@ -362,7 +364,8 @@ export function App() {
     orb,
     voice: voice.state,
     muted: voice.muted,
-    hearing: hearing !== null,
+    hearing: talking,
+    heard: voice.heard,
   });
 
   // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the microphone and
@@ -405,7 +408,12 @@ export function App() {
           </button>
           {cutout ? <span className="notch-cutout" aria-hidden /> : null}
           <NotchControls voice={voice} t={t}>
-            {shown && state.context ? <ContextMeter context={state.context} /> : null}
+            {shown && state.context ? (
+              <ContextMeter
+                context={state.context}
+                onOpen={() => void openContext(t.contextTitle).catch(() => undefined)}
+              />
+            ) : null}
           </NotchControls>
         </div>
         {shown ? (
@@ -474,6 +482,8 @@ function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
       return t.orbIdle + note;
     case 'hearing':
       return t.hearingLabel;
+    case 'heard':
+      return t.signalHeard;
     case 'thinking':
       return t.orbThinking;
     case 'working':
@@ -488,9 +498,9 @@ function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
 /** How long the card takes to fold back into the notch (the notch-fold animation in styles.css). */
 const CLOSE_MS = 220;
 
-/** How near the conversation's foot counts as at it, for following what comes in (CSS pixels). */
 /** What the app says when the owner turns to another app (src-tauri/src/main.rs). */
 const ELSEWHERE = 'elsewhere';
+/** How near the conversation's foot counts as at it, for following what comes in (CSS pixels). */
 const FOOT_SLACK = 24;
 
 /**

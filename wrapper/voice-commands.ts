@@ -1,7 +1,8 @@
 // The assistant's name, how the owner calls it, and the voice's command dictionary: short phrases the voice acts on
 // itself instead of sending them as words. Each entry is a phrase and what it does. `stop` ends what the assistant
-// is saying and doing (it keeps listening); `call` is a way of calling it ("Jarvis, stop"), which never counts as
-// words of a command and is taken off the front of an answer. The owner edits the dictionary in the settings
+// is saying and doing (it keeps listening); `clear` starts the conversation over, as clearing it does (the talk so
+// far is let go, POST /conversations/:id/clear); `call` is a way of calling it ("Jarvis, stop"), which never counts
+// as words of a command and is taken off the front of an answer. The owner edits the dictionary in the settings
 // window; until they do, it is the defaults below. The name and the calling are kept in the dictionary as `call`
 // phrases, and moved with them when the owner renames the assistant (the first-run steps or the settings window).
 // The voice reads all of it (GET /assistant); the harness tells the model the name with each message.
@@ -10,7 +11,7 @@ import { z } from 'zod';
 
 import type { Language } from '../src/language.ts';
 
-export const COMMAND_ACTIONS = ['stop', 'call'] as const;
+export const COMMAND_ACTIONS = ['stop', 'clear', 'call'] as const;
 export type CommandAction = (typeof COMMAND_ACTIONS)[number];
 
 export interface VoiceCommand {
@@ -32,6 +33,9 @@ const DEFAULT_CALLING: Record<Language, string> = { en: 'Jarvis', ja: 'ジャー
 
 /** The phrases that stop the assistant, as they were before the dictionary. */
 const DEFAULT_STOPS = ['黙って', 'だまって', '静かに', 'しずかに', 'うるさい', 'ストップ', 'shut up', 'be quiet'];
+
+/** The phrases that start the conversation over. */
+const DEFAULT_CLEARS = ['会話をクリア', '新しい会話', 'clear the conversation', 'new conversation'];
 
 /** The ways the default name is called and heard. */
 const DEFAULT_CALLS = ['ジャービス', 'ジャーヴィス', 'じゃーびす', 'Jarvis'];
@@ -80,12 +84,18 @@ export interface VoiceKeeper {
 const NAME_KEY = 'assistant-name';
 const CALLING_KEY = 'assistant-calling';
 const COMMANDS_KEY = 'voice-commands';
+/** Set once a dictionary kept before `clear` existed has been given the default clear phrases. */
+const CLEARS_KEY = 'voice-commands-clear';
 
 /** The default dictionary for an assistant: the stop phrases and the ways it is called. */
 export function defaultCommands(assistant: Assistant): VoiceCommand[] {
   const calls = assistant.name === DEFAULT_NAME ? [...DEFAULT_CALLS] : [];
   const stops: VoiceCommand[] = DEFAULT_STOPS.map((each) => ({ phrase: each, action: 'stop' }));
-  return withCalls([...stops, ...calls.map((each): VoiceCommand => ({ phrase: each, action: 'call' }))], assistant);
+  const clears: VoiceCommand[] = DEFAULT_CLEARS.map((each) => ({ phrase: each, action: 'clear' }));
+  return withCalls(
+    [...stops, ...clears, ...calls.map((each): VoiceCommand => ({ phrase: each, action: 'call' }))],
+    assistant,
+  );
 }
 
 /**
@@ -120,10 +130,28 @@ export class VoiceCommands {
     const kept = this.#keep.setting(COMMANDS_KEY);
     if (kept !== null) {
       const parsed = commandsBody.safeParse(safeJson(kept));
-      if (parsed.success) return parsed.data;
+      if (parsed.success) return this.#withClears(parsed.data);
       console.error('[jarvis] the voice commands could not be read; using the defaults');
     }
     return defaultCommands(this.assistant());
+  }
+
+  /**
+   * A dictionary the owner kept before the voice could clear the conversation gets the default clear phrases, once
+   * (those it already uses for something else stay as they are). After that it is theirs to change.
+   */
+  #withClears(commands: VoiceCommand[]): VoiceCommand[] {
+    if (this.#keep.setting(CLEARS_KEY) !== null) return commands;
+    const taken = new Set(commands.map((command) => normalizePhrase(command.phrase)));
+    const added = DEFAULT_CLEARS.filter((each) => !taken.has(normalizePhrase(each))).map((each): VoiceCommand => ({
+      phrase: each,
+      action: 'clear',
+    }));
+    const out = commands.some((command) => command.action === 'clear') ? commands : [...commands, ...added];
+    if (out.length > MAX_COMMANDS) return commands;
+    if (out !== commands) this.#keep.setSetting(COMMANDS_KEY, JSON.stringify(out));
+    this.#keep.setSetting(CLEARS_KEY, '1');
+    return out;
   }
 
   /** The phrases that call the assistant, for taking off the front of an answer. */
@@ -135,6 +163,7 @@ export class VoiceCommands {
 
   setCommands(commands: VoiceCommand[]): void {
     this.#keep.setSetting(COMMANDS_KEY, JSON.stringify(commands));
+    this.#keep.setSetting(CLEARS_KEY, '1');
   }
 
   /**

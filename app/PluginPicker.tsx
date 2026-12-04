@@ -2,9 +2,8 @@
 // First the ones Jarvis offers (its memory, on by default), then the ones the owner's own Claude Code already has,
 // carried over: the same row for each (its name, where it comes from and its version, and a switch). The owner's
 // are off until turned on, so nothing is loaded unasked; "Carry over all" turns them all on at once, and "Add a
-// plugin" opens where one Claude Code does not have is added. The memory plugin's switch is the memory picked in
-// MemoryPicker.tsx (on: Jarvis's own, off: Claude Code's own), so the two never disagree. Every click is kept at
-// once, one at a time (wrapper/plugins.ts, wrapper/setup.ts).
+// plugin" opens where one Claude Code does not have is added. Until the owner has chosen, the offered ones checked by
+// default show on, and the first click keeps them so. Every click is kept at once, one at a time (wrapper/plugins.ts).
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
@@ -12,15 +11,17 @@ import { CopyCheck, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Messages } from './i18n/index.ts';
-import { type Connection, type PluginsChange, type PluginsView, SetupClient, type SetupView } from './wrapper.ts';
+import { type Connection, type PluginsChange, type PluginsView, SetupClient } from './wrapper.ts';
 
-/** The offered plugin that is Jarvis's memory (wrapper/setup.ts). */
-const MEMORY_PLUGIN = 'memory';
+/** Whether an offered plugin shows on: as kept, or checked by default until the owner has chosen. */
+function shownOn(view: PluginsView, plugin: PluginsView['offered'][number]): boolean {
+  return plugin.on || (!view.chosen && plugin.byDefault);
+}
 
-/** The picks the view shows, as kept. */
+/** The picks the view shows. */
 export function picksOf(view: PluginsView): PluginsChange {
   return {
-    offered: view.offered.filter((plugin) => plugin.on).map((plugin) => plugin.key),
+    offered: view.offered.filter((plugin) => shownOn(view, plugin)).map((plugin) => plugin.key),
     carried: view.owned.filter((plugin) => plugin.on).map((plugin) => plugin.id),
   };
 }
@@ -30,26 +31,39 @@ export function carrying(view: PluginsView, carried: readonly string[]): Plugins
   return { offered: picksOf(view).offered, carried: [...carried] };
 }
 
+/**
+ * Keeps what the picks show when the owner has not chosen yet (the first-run steps going on without a click), so
+ * the plugins checked by default are set up. False when it could not be kept.
+ */
+export async function keepDefaults(client: SetupClient): Promise<boolean> {
+  const view = await client.plugins().catch(() => null);
+  if (!view) return false;
+  if (view.chosen) return true;
+  const answer = await client.setPlugins(picksOf(view)).catch(() => ({ status: 0 }));
+  return 'offered' in answer;
+}
+
 export function PluginPicker({
   connection,
   t,
   onAdd,
-  onSetup,
   shown = 0,
+  onSaving,
 }: {
   connection: Connection;
   t: Messages;
-  /** Told the setup after the memory plugin's switch changed which memory Jarvis keeps. */
-  onSetup?: (setup: SetupView) => void;
   /** Opens where a plugin is added; without it there is no "Add a plugin" button. */
   onAdd?: () => void;
   /** Changes each time the window is shown, so the list is read again. */
   shown?: number;
+  /** Told when a save starts and ends, so the first-run steps wait for it before going on. */
+  onSaving?: (saving: boolean) => void;
 }) {
   const client = useMemo(() => new SetupClient(connection), [connection]);
   const [view, setView] = useState<PluginsView | null | 'failed'>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => onSaving?.(saving), [onSaving, saving]);
 
   useEffect(() => {
     void shown;
@@ -81,9 +95,7 @@ export function PluginPicker({
     [client, view, saving, t],
   );
 
-  /**
-   * An offered plugin on or off. The memory plugin goes with the memory choice; any other is kept with the picks.
-   */
+  /** An offered plugin on or off, kept with the picks. */
   const switchOffered = useCallback(
     async (key: string, next: boolean) => {
       if (!view || view === 'failed' || saving) return;
@@ -94,20 +106,13 @@ export function PluginPicker({
       });
       setSaving(true);
       setProblem(null);
-      let kept = false;
-      if (key === MEMORY_PLUGIN) {
-        const answer = await client.change({ memory: next ? 'jarvis' : 'claude-code' }).catch(() => ({ status: 0 }));
-        if ('memory' in answer) {
-          kept = true;
-          onSetup?.(answer);
-        }
-      } else {
-        const offered = picksOf(before).offered.filter((each) => each !== key);
-        const answer = await client
-          .setPlugins({ offered: next ? [...offered, key] : offered, carried: picksOf(before).carried })
-          .catch(() => ({ status: 0 }));
-        kept = 'offered' in answer;
-      }
+      const offered = picksOf(before).offered.filter((each) => each !== key);
+      const answer = await client
+        .setPlugins({ offered: next ? [...offered, key] : offered, carried: picksOf(before).carried })
+        .catch(() => ({ status: 0 }));
+      const kept = 'offered' in answer;
+      // What was kept shows even if the read after it fails, so a later click starts from it.
+      if (kept) setView(answer);
       const found = await client.plugins().catch(() => null);
       setSaving(false);
       if (found) setView(found);
@@ -117,7 +122,7 @@ export function PluginPicker({
         setProblem(t.pluginNotFetched);
       }
     },
-    [client, view, saving, t, onSetup],
+    [client, view, saving, t],
   );
 
   if (view === null) return <p className="settings-empty">{t.loading}</p>;
@@ -156,7 +161,7 @@ export function PluginPicker({
               <li key={plugin.key} className="grouped-row">
                 <Field className="form-toggle">
                   <Switch
-                    checked={plugin.on || (!view.chosen && plugin.byDefault)}
+                    checked={shownOn(view, plugin)}
                     disabled={saving}
                     onCheckedChange={(next) => void switchOffered(plugin.key, next)}
                   >

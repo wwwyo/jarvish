@@ -20,8 +20,8 @@ use std::{env, io, thread};
 use serde::{Deserialize, Serialize};
 use tauri::http::Response;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewWindow,
+    WindowEvent,
 };
 
 mod glass;
@@ -29,6 +29,7 @@ mod listen;
 mod login;
 mod notch;
 mod speak;
+mod views;
 mod voice;
 mod voice_kit;
 
@@ -38,13 +39,6 @@ mod voice_kit;
 const VIEW_PREFIX: &str = "view-";
 /// The page a subject's window shows; it reads its subject from its own label.
 const VIEW_PAGE: &str = "canvas.html";
-/// A subject's window's size, and the smallest it may be made, in points.
-const VIEW_SIZE: (f64, f64) = (720.0, 640.0);
-const VIEW_MIN: (f64, f64) = (360.0, 320.0);
-/// How far each new subject's window is set off from the last, in points, and how many places there are before
-/// they start over at the first.
-const VIEW_STEP: f64 = 32.0;
-const VIEW_SLOTS: usize = 8;
 /// What the panel hears when the owner closes a subject's window, with the window's name.
 const VIEW_CLOSED: &str = "view-closed";
 /// What the panel hears when the owner turns to another app (notch::watch_elsewhere): an open card closes.
@@ -168,23 +162,7 @@ async fn open_view(app: AppHandle, window: String, title: Option<String>) -> Res
         return bring_forward(&app, &label);
     }
     let title = title.unwrap_or_else(|| "Jarvis".into());
-    let made = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(VIEW_PAGE.into()))
-        .title(&title)
-        .inner_size(VIEW_SIZE.0, VIEW_SIZE.1)
-        .min_inner_size(VIEW_MIN.0, VIEW_MIN.1)
-        .visible(false)
-        .build()
-        .map_err(|error| error.to_string())?;
-    if let Some(at) = view_place(&app, &label) {
-        made.set_position(PhysicalPosition::new(
-            at.0.round() as i32,
-            at.1.round() as i32,
-        ))
-        .map_err(|error| error.to_string())?;
-    } else {
-        made.center().map_err(|error| error.to_string())?;
-    }
-    bring_forward(&app, &label)
+    views::make(&app, &label, VIEW_PAGE, &title).map(|_| ())
 }
 
 /// Takes a subject's window off the screen (close_window, or nothing left in it). The wrapper already knows, so
@@ -220,52 +198,6 @@ fn view_label(window: &str) -> Option<String> {
 fn view_name(label: &str) -> Option<&str> {
     let name = label.strip_prefix(VIEW_PREFIX)?;
     view_label(name).map(|_| name)
-}
-
-/// Where a new subject's window goes, in physical pixels: on the main display, at the first place no other
-/// subject's window has taken. None when the display cannot be read (the window is centred then).
-fn view_place(app: &AppHandle, label: &str) -> Option<(f64, f64)> {
-    let monitor = app.primary_monitor().ok().flatten()?;
-    let scale = monitor.scale_factor();
-    let work = monitor.work_area();
-    let area = Area {
-        x: f64::from(work.position.x),
-        y: f64::from(work.position.y),
-        width: f64::from(work.size.width) / scale,
-        height: f64::from(work.size.height) / scale,
-    };
-    let taken: Vec<(f64, f64)> = app
-        .webview_windows()
-        .iter()
-        .filter(|(other, _)| other.as_str() != label && view_name(other).is_some())
-        .filter_map(|(_, window)| window.outer_position().ok())
-        .map(|at| (f64::from(at.x), f64::from(at.y)))
-        .collect();
-    Some(cascade(area, scale, &taken))
-}
-
-/// The first of VIEW_SLOTS places, each VIEW_STEP down and right of the last, around the middle of the area, that
-/// no window in `taken` sits at (physical pixels). With every place taken, they are used over again in turn.
-fn cascade(area: Area, scale: f64, taken: &[(f64, f64)]) -> (f64, f64) {
-    let span = VIEW_STEP * (VIEW_SLOTS - 1) as f64;
-    let start = |room: f64, size: f64| ((room - size - span) / 2.0).max(0.0);
-    let base = (
-        area.x + start(area.width, VIEW_SIZE.0) * scale,
-        area.y + start(area.height, VIEW_SIZE.1) * scale,
-    );
-    let slot = |index: usize| {
-        let step = VIEW_STEP * index as f64 * scale;
-        (base.0 + step, base.1 + step)
-    };
-    let near = VIEW_STEP / 2.0 * scale;
-    (0..VIEW_SLOTS)
-        .map(slot)
-        .find(|at| {
-            !taken
-                .iter()
-                .any(|other| (other.0 - at.0).abs() < near && (other.1 - at.1).abs() < near)
-        })
-        .unwrap_or_else(|| slot(taken.len() % VIEW_SLOTS))
 }
 
 /// Brings the settings window to the front; it reads the list afresh when shown.
@@ -328,12 +260,15 @@ fn place_panel(
     // The desktop is blurred softly behind the window while it covers the screen; the notch is drawn by the page
     // and its own glass.
     glass::backdrop(&window, placement == Placement::Screen);
-    window
-        .set_size(LogicalSize::new(size.0, size.1))
-        .map_err(|error| error.to_string())?;
-    window
-        .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
-        .map_err(|error| error.to_string())?;
+    // The notch takes its new size and place in one step, so no frame shows it half moved (notch::hang).
+    if placement != Placement::Notch || !notch::hang(&window, size.0, size.1) {
+        window
+            .set_size(LogicalSize::new(size.0, size.1))
+            .map_err(|error| error.to_string())?;
+        window
+            .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
+            .map_err(|error| error.to_string())?;
+    }
     window
         .set_always_on_top(true)
         .map_err(|error| error.to_string())?;
@@ -655,6 +590,8 @@ fn main() {
             connection,
             open_link,
             open_view,
+            views::open_context,
+            views::fit_view,
             close_view,
             view_open,
             show_settings,
@@ -691,6 +628,10 @@ fn main() {
                 let _ = window
                     .app_handle()
                     .emit_to(PANEL, VIEW_CLOSED, name.to_string());
+                return;
+            }
+            // The context window closes for good; the meter opens it afresh.
+            if window.label() == views::CONTEXT {
                 return;
             }
             // The settings window and the question's window are hidden, so they can be shown again.
@@ -756,9 +697,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        ASK_MARGIN, ASK_MAX, Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, VIEW_SIZE,
-        VIEW_SLOTS, VIEW_STEP, ask_placed, bundled_wrapper, cascade, link_allowed, marked_path,
-        placed, view_label, view_name, wrapper_path,
+        ASK_MARGIN, ASK_MAX, Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, ask_placed,
+        bundled_wrapper, link_allowed, marked_path, placed, view_label, view_name, wrapper_path,
     };
 
     #[test]
@@ -903,53 +843,6 @@ mod tests {
         assert_eq!(view_name("settings"), None);
         assert_eq!(view_name("view-"), None);
         assert_eq!(view_name("view-Bad"), None);
-    }
-
-    #[test]
-    fn sets_each_new_window_off_from_those_open() {
-        let area = Area {
-            x: 0.0,
-            y: 50.0,
-            width: 1440.0,
-            height: 875.0,
-        };
-        let span = VIEW_STEP * (VIEW_SLOTS - 1) as f64;
-        let first = cascade(area, 2.0, &[]);
-        assert_eq!(
-            first,
-            (
-                (1440.0 - VIEW_SIZE.0 - span) / 2.0 * 2.0,
-                50.0 + (875.0 - VIEW_SIZE.1 - span) / 2.0 * 2.0
-            )
-        );
-        let second = cascade(area, 2.0, &[first]);
-        assert_eq!(
-            second,
-            (first.0 + VIEW_STEP * 2.0, first.1 + VIEW_STEP * 2.0)
-        );
-        // A place freed by a closed window is taken again first; a window moved a little still holds its place.
-        let moved = (second.0 + 3.0, second.1 - 3.0);
-        assert_eq!(cascade(area, 2.0, &[moved]), first);
-        assert_eq!(
-            cascade(area, 2.0, &[first, moved]),
-            (first.0 + VIEW_STEP * 4.0, first.1 + VIEW_STEP * 4.0)
-        );
-        // Every place taken: they are used over again, in turn.
-        let all: Vec<_> = (0..VIEW_SLOTS)
-            .map(|index| {
-                let step = VIEW_STEP * index as f64 * 2.0;
-                (first.0 + step, first.1 + step)
-            })
-            .collect();
-        assert_eq!(cascade(area, 2.0, &all), first);
-        // A small display: the windows start at its corner, not off it.
-        let small = Area {
-            x: 0.0,
-            y: 0.0,
-            width: 800.0,
-            height: 600.0,
-        };
-        assert_eq!(cascade(small, 1.0, &[]), (0.0, 0.0));
     }
 
     #[test]

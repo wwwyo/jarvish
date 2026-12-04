@@ -214,9 +214,123 @@ html[data-window="panel"] :focus-visible {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  min-height: 100dvh;
   padding: 16px;
   box-sizing: border-box;
+}
+
+/* The window's title bar lies over the page: the top is left for its buttons. */
+html[data-window="view"] .canvas {
+  padding-top: 36px;
+}
+
+/* The context window (ContextWindow.tsx). */
+.context-window {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 36px 18px 18px;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.context-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.context-head h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.context-head p,
+.context-empty,
+.context-group {
+  margin: 0;
+  color: var(--settings-quiet);
+}
+
+.context-total {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.context-total strong {
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.context-total span {
+  color: var(--settings-quiet);
+}
+
+.context-bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--settings-fill);
+}
+
+.context-bar span {
+  background: var(--settings-text);
+  border-right: 1px solid rgb(0 0 0 / 0.5);
+}
+
+.context-bar span:nth-child(2n) {
+  background: rgb(237 237 237 / 0.7);
+}
+
+.context-bar span[data-kind="buffer"] {
+  background: repeating-linear-gradient(135deg, var(--settings-fill-strong) 0 3px, transparent 3px 6px);
+}
+
+.context-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.context-rows li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--settings-hairline);
+  font-variant-numeric: tabular-nums;
+}
+
+.context-rows li:last-child {
+  border-bottom: 0;
+}
+
+.context-rows li[data-kind="free"],
+.context-rows li[data-kind="buffer"] {
+  color: var(--settings-quiet);
+}
+
+.context-largest h2 {
+  margin: 4px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--settings-quiet);
+}
+
+/* The panel's meter opens the context window. */
+button.context {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
 
 .canvas-empty {
@@ -698,14 +812,17 @@ html[data-window="panel"] :focus-visible {
 }
 
 /* The notch (App.tsx): black, hanging from the top of the screen over the menu bar, so it reads as part of the
-   camera's notch. The window is sized to .notch-frame; the ears curve its top corners into the screen's edge. */
+   camera's notch. The window is sized to .notch-frame; the ears curve its top corners into the screen's edge. It
+   is centred in the window, as the window is on the screen, so while the card grows or folds before the window has
+   taken its new size, the notch stays where it is instead of jumping to the window's left edge. */
 .notch-frame {
   --ear: 10px;
   --wing: 44px;
   --notch-bg: #000;
   position: absolute;
   top: 0;
-  left: 0;
+  left: 50%;
+  transform: translateX(-50%);
   width: max-content;
   padding: 0 var(--ear);
 }
@@ -996,6 +1113,22 @@ html[data-window="panel"] :focus-visible {
   animation-delay: calc(var(--index) * 90ms);
 }
 
+/* The owner talking: their voice shakes each bar on its own (Notch.tsx, ownerBar), quickly. */
+.notch-signal[data-state="hearing"] .notch-bar {
+  transition:
+    transform 45ms linear,
+    background-color 180ms ease;
+}
+
+/* The owner just finished: for a moment the bars stand still in their shape, so it shows what they said was taken. */
+.notch-signal[data-state="heard"] .notch-bar {
+  --rest: calc(0.2 + 0.45 * var(--weight));
+  opacity: 1;
+  transition:
+    transform 120ms var(--ease-out),
+    background-color 180ms ease;
+}
+
 /* Jarvis answering: a wave runs through the bars, under its voice when it reads aloud. */
 .notch-signal[data-state="answering"] .notch-bar {
   animation: signal-wave 1.4s ease-in-out infinite;
@@ -1209,13 +1342,15 @@ html[data-window="panel"] :focus-visible {
 }
 
 /* The conversation: the last exchange, and above it the ones before, which rise as new words come in (App.tsx
-   scrolls it smoothly) and stay for the owner to scroll back to. Only an edge with more beyond it fades. It is kept
-   short, about the last exchange, so the open panel stays out of the way; the rest is a scroll away. */
+   scrolls it smoothly) and stay for the owner to scroll back to. Only an edge with more beyond it fades. Its height
+   is set, about three lines, and does not follow what is said, so the open panel stays small and still; the rest
+   is a scroll away. */
 .notch .exchange {
   --fade-above: 0px;
   --fade-below: 0px;
   gap: 8px;
-  max-height: 176px;
+  height: 88px;
+  max-height: none;
   padding: 2px 0;
   border: 0;
   border-radius: 0;
@@ -2547,17 +2682,19 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
   background: var(--ui-popup, var(--ui-background));
 }
 
-/* The settings window on glass, in the notch's world: the window is see-through and macOS draws the desktop
-   behind it as glass (tauri.conf.json, windowEffects), dimmed so light words stay readable. Graphite and white
+/* The settings window on glass, in the notch's world, and the windows beside the panel with it (a subject's window,
+   the context window): the window is see-through and macOS draws the desktop behind it as glass
+   (tauri.conf.json and src-tauri/src/views.rs, windowEffects), dimmed so light words stay readable. Graphite and white
    only, one quiet fill for what sits on the glass, hairlines, green for what is picked, red for a failure. Its
    controls are UI SDK's: the tokens below give them this look, and the rules after lay out the window. */
-html[data-window="settings"] {
+html:is([data-window="settings"], [data-window="view"], [data-window="context"]) {
   --settings-text: #ededed;
   --settings-quiet: rgb(237 237 237 / 0.62);
   --settings-fill: rgb(255 255 255 / 0.06);
   --settings-fill-strong: rgb(255 255 255 / 0.12);
   --settings-hairline: rgb(255 255 255 / 0.09);
   --accent: #ededed;
+  --accent-ink: #141415;
   --accent-soft: var(--settings-fill-strong);
   --line: var(--settings-hairline);
   --picked: #30d158;
@@ -2580,7 +2717,7 @@ html[data-window="settings"] {
   color: var(--settings-text);
 }
 
-html[data-window="settings"] body {
+html:is([data-window="settings"], [data-window="view"], [data-window="context"]) body {
   margin: 0;
   overflow: hidden;
   /* As the notch's open card: black at the top under the window's buttons, melting into the glass below, dark
@@ -2588,9 +2725,15 @@ html[data-window="settings"] body {
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.62) 120px, rgb(12 12 14 / 0.56));
 }
 
+/* The windows beside the panel take the size of what they show (use-fit.ts), so nothing here fills the window's
+   height; what does not fit scrolls. After the rule above, so it wins over its overflow. */
+html:is([data-window="view"], [data-window="context"]) body {
+  overflow-y: auto;
+}
+
 /* Reduce Transparency: no glass behind, so the page is solid graphite. */
 @media (prefers-reduced-transparency: reduce) {
-  html[data-window="settings"] body {
+  html:is([data-window="settings"], [data-window="view"], [data-window="context"]) body {
     background: #19191b;
   }
 }
@@ -2707,7 +2850,7 @@ html[data-window="settings"] [data-slot="button"]:not([data-variant]) {
   --row-quiet: var(--setup-quiet);
 }
 
-html[data-window="settings"] {
+html:is([data-window="settings"], [data-window="view"], [data-window="context"]) {
   --row-fill: var(--settings-fill);
   --row-hover: rgb(255 255 255 / 0.1);
   --row-line: var(--settings-hairline);
@@ -2884,6 +3027,45 @@ html[data-window="settings"] {
 .command-add > input {
   flex: 1;
   min-width: 0;
+}
+
+/* The name and the calling, on one card. */
+.assistant-card {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The vocabulary: a word, then the other ways it comes out, quieter. */
+.vocabulary-readings {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--row-quiet);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vocabulary-add > input:first-child {
+  flex: 0 1 34%;
+}
+
+/* SOUL.md as the owner wrote it: its own words, in a quiet box that scrolls when it is long. */
+.soul-text {
+  max-height: 280px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--row-line);
+  border-radius: 12px;
+  background: var(--row-fill);
+  font:
+    12px/1.6 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* The voices: as many as the engine has, so the list scrolls inside its group. */

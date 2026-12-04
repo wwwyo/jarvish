@@ -14,7 +14,7 @@ function keeper(language: 'ja' | 'en' = 'ja'): VoiceKeeper & { kept: Map<string,
   };
 }
 
-const phrases = (voice: VoiceCommands, action: 'stop' | 'call') =>
+const phrases = (voice: VoiceCommands, action: 'stop' | 'clear' | 'call') =>
   voice
     .commands()
     .filter((each) => each.action === action)
@@ -34,8 +34,33 @@ describe('the voice commands', () => {
       'shut up',
       'be quiet',
     ]);
+    expect(phrases(voice, 'clear')).toEqual([
+      '会話をクリア',
+      '新しい会話',
+      'clear the conversation',
+      'new conversation',
+    ]);
     expect(phrases(voice, 'call')).toEqual(['ジャービス', 'ジャーヴィス', 'じゃーびす', 'Jarvis']);
     expect(new VoiceCommands(keeper('en')).assistant()).toEqual({ name: 'Jarvis', calling: 'Jarvis' });
+  });
+
+  it('give a dictionary kept before the clear command its clear phrases once, and leave it to the owner after', () => {
+    const keep = keeper();
+    keep.setSetting(
+      'voice-commands',
+      JSON.stringify([
+        { phrase: 'ストップ', action: 'stop' },
+        { phrase: '新しい会話', action: 'stop' },
+        { phrase: 'ジャービス', action: 'call' },
+      ]),
+    );
+    const voice = new VoiceCommands(keep);
+    // A phrase the owner already uses for something else stays as it is.
+    expect(phrases(voice, 'clear')).toEqual(['会話をクリア', 'clear the conversation', 'new conversation']);
+    expect(phrases(voice, 'stop')).toEqual(['ストップ', '新しい会話']);
+    // Once the owner takes them out, they stay out.
+    voice.setCommands(voice.commands().filter((each) => each.action !== 'clear'));
+    expect(phrases(new VoiceCommands(keep), 'clear')).toEqual([]);
   });
 
   it('move the name and the calling when the assistant is renamed, keeping the owner’s own entries', () => {
@@ -115,7 +140,7 @@ describe('the assistant route', () => {
   it('answers and changes the name, the calling and the dictionary, and refuses what is not one', async () => {
     current = setup(new FakeHarness());
     const first = (await (await call(current, 'GET')).json()) as { name: string; commands: unknown[] };
-    expect(first).toMatchObject({ name: 'Jarvis', calling: 'ジャービス', actions: ['stop', 'call'] });
+    expect(first).toMatchObject({ name: 'Jarvis', calling: 'ジャービス', actions: ['stop', 'clear', 'call'] });
 
     const renamed = await call(current, 'PUT', { name: 'Friday', calling: 'フライデー' });
     expect(await renamed.json()).toMatchObject({ name: 'Friday', calling: 'フライデー' });

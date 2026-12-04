@@ -148,6 +148,7 @@ describe('what Jarvis always loads', () => {
     expect(got).toEqual({
       items: [{ server: 'memory', uri: 'memory:///USER.md' }],
       soul: join(s.dir, 'SOUL.md'),
+      soulText: readFileSync(join(s.dir, 'SOUL.md'), 'utf8'),
       servers: [],
     });
     expect(existsSync(join(s.dir, 'always.json'))).toBe(true);

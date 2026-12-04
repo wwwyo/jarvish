@@ -64,6 +64,16 @@ export interface ModelChoice {
 }
 
 /** How full the model's context window is, as of the model's last answer. */
+/** What fills the context, for the window that shows it: the rows that take room, and the largest things in them. */
+export interface ContextDetail extends ContextUse {
+  /** Claude Code's id for the model, when it says. */
+  model: string | null;
+  /** The rows of the window, largest first: what is used, the reserve kept for compacting, and what is free. */
+  parts: { id: string; name: string; tokens: number; kind: 'used' | 'buffer' | 'free' }[];
+  /** The largest single things in the used rows: MCP servers, memory files, skills and agents. */
+  items: { group: 'mcp' | 'memory' | 'skill' | 'agent'; name: string; tokens: number }[];
+}
+
 export interface ContextUse {
   /** Tokens the conversation takes up now. */
   used: number;
@@ -118,6 +128,11 @@ export type JarvisEvent =
   /** `choice` is the picked option id, or null when nobody picked. `heard` is the words that picked it. */
   | { type: 'ask-closed'; askId: string; choice: string | null; by: AskClosedBy; heard?: string }
   | { type: 'notice'; kind: NoticeKind; message: string; url?: string }
+  /**
+   * The conversation was started over (the owner cleared it, by the voice's clear command): the talk before it is let
+   * go and the next message starts a fresh session. The windows open stay as they are.
+   */
+  | { type: 'cleared' }
   | { type: 'turn-end'; turnId: string; reason: TurnEndReason };
 
 export type StoredEvent = JarvisEvent & { seq: number; at: string };
