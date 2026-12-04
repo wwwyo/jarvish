@@ -13,10 +13,9 @@
 //! kept by the app; [`ModelStore::open`] loads the chosen model in that language.
 
 use std::fs::{self, File};
-use std::io::{self, BufReader, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
 use crate::Error;
@@ -25,19 +24,16 @@ use crate::transcribe::Transcribe;
 /// The speech-to-text engines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Engine {
-    /// whisper.cpp (feature `whisper`, Metal with `metal`).
-    Whisper,
-    /// SenseVoice Small on ONNX Runtime (feature `onnx`).
-    SenseVoice,
     /// Apple's SpeechAnalyzer, built into macOS 26 (feature `apple-speech`).
     SpeechAnalyzer,
+    /// speech.cpp's recognition models (Haas, Parakeet), run by its `speech
+    /// worker` program (feature `speech-cpp`).
+    SpeechCpp,
 }
 
 /// The languages a model knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Languages {
-    /// Every language the engine knows (Whisper: about a hundred).
-    Many,
     /// Only these codes.
     Only(&'static [&'static str]),
 }
@@ -45,7 +41,6 @@ pub enum Languages {
 impl Languages {
     pub fn supports(&self, language: &str) -> bool {
         match self {
-            Languages::Many => true,
             Languages::Only(codes) => codes.contains(&language),
         }
     }
@@ -54,19 +49,7 @@ impl Languages {
 /// A hash a download must match, as lowercase hex.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Checksum {
-    Sha1(&'static str),
     Sha256(&'static str),
-}
-
-/// A file inside a downloaded archive that the model needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Member {
-    /// Its path inside the archive.
-    pub path: &'static str,
-    /// The name it is kept under in the model's folder.
-    pub save_as: &'static str,
-    /// SHA-256 of the file, as lowercase hex.
-    pub sha256: &'static str,
 }
 
 /// What to download for a model.
@@ -74,18 +57,16 @@ pub struct Member {
 pub struct Source {
     /// An `https` address.
     pub url: &'static str,
+    /// The download is the model file itself, kept as the model's first file.
     pub checksum: Checksum,
-    /// Empty: the download is the model file itself, kept as the model's
-    /// first file. Otherwise a `.tar.bz2` holding these files.
-    pub members: &'static [Member],
 }
 
 /// One model on the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelInfo {
-    /// Stable, for settings: `whisper-large-v3-turbo`.
+    /// Stable, for settings: `haas-ja-v1.0`.
     pub id: &'static str,
-    /// For people: `Whisper Large v3 Turbo`.
+    /// For people: `Haas ja v1.0`.
     pub name: &'static str,
     pub engine: Engine,
     pub languages: Languages,
@@ -121,81 +102,103 @@ impl ModelInfo {
     pub fn unavailable(&self) -> Option<crate::speech_analyzer::Unavailable> {
         match self.engine {
             Engine::SpeechAnalyzer => crate::speech_analyzer::status().err(),
-            Engine::Whisper | Engine::SenseVoice => None,
+            Engine::SpeechCpp => None,
         }
     }
 }
 
-/// The model chosen until the owner picks another.
-pub const DEFAULT_MODEL: &str = "whisper-large-v3-turbo";
+/// The model chosen in `language` until the owner picks another: the first
+/// model on the menu to download that knows the language (Haas for Japanese,
+/// Parakeet v3 for English), else the first on the menu.
+pub fn default_model(language: &str) -> &'static str {
+    CATALOG
+        .iter()
+        .find(|m| !m.is_system() && m.languages.supports(language))
+        .unwrap_or(&CATALOG[0])
+        .id
+}
 
-/// Every model on the menu, the default first.
+/// Every model on the menu. All of them are quick enough to read a turn again
+/// and again while it is spoken, so the words show as the owner talks; a model
+/// that is not (Whisper, Qwen3-ASR) is not offered. The CERs below are
+/// speech.cpp's on asr-ja-bench, with the one that accepts other spellings of
+/// the same words in parentheses.
 pub const CATALOG: &[ModelInfo] = &[
     ModelInfo {
-        id: "whisper-large-v3-turbo",
-        name: "Whisper Large v3 Turbo",
-        engine: Engine::Whisper,
-        languages: Languages::Many,
-        accuracy: 4,
-        speed: 3,
-        disk_mb: 1600,
-        download_mb: 1600,
-        files: &["ggml-large-v3-turbo.bin"],
-        source: Some(Source {
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
-            // From whisper.cpp's models/README.md.
-            checksum: Checksum::Sha1("4af2b29d7ec73d781377bfd1758ca957a807e941"),
-            members: &[],
-        }),
-        license: "OpenAI Whisper, MIT",
-    },
-    ModelInfo {
-        id: "whisper-large-v3-turbo-q5_0",
-        name: "Whisper Large v3 Turbo (small)",
-        engine: Engine::Whisper,
-        languages: Languages::Many,
-        accuracy: 4,
-        speed: 4,
-        disk_mb: 574,
-        download_mb: 574,
-        files: &["ggml-large-v3-turbo-q5_0.bin"],
-        source: Some(Source {
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
-            checksum: Checksum::Sha1("e050f7970618a659205450ad97eb95a18d69c9ee"),
-            members: &[],
-        }),
-        license: "OpenAI Whisper, MIT",
-    },
-    ModelInfo {
-        id: "sense-voice-small",
-        name: "SenseVoice Small",
-        engine: Engine::SenseVoice,
-        languages: Languages::Only(crate::SENSE_VOICE_LANGUAGES),
-        accuracy: 3,
+        id: "haas-ja-v1.0",
+        name: "Haas ja v1.0",
+        engine: Engine::SpeechCpp,
+        languages: Languages::Only(&["ja"]),
+        accuracy: 5,
         speed: 5,
-        disk_mb: 240,
-        // The archive also holds the full-precision model, which is not kept.
-        download_mb: 1050,
-        files: &["model.int8.onnx", "tokens.txt"],
+        disk_mb: 656,
+        download_mb: 656,
+        files: &["Haas-616M-ja-v1.0-Q8_0.gguf"],
         source: Some(Source {
-            url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2",
+            // speech.cpp's GGUF conversions, at the revisions its v0.11.4 catalog names. CER 6.1 % (3.9 %).
+            url: "https://huggingface.co/sakasegawa/Haas-ja-v1.0-GGUF/resolve/8cd7a68b89e6e602a8dbad980d0e048cdd998169/Haas-616M-ja-v1.0-Q8_0.gguf",
             checksum: Checksum::Sha256(
-                "f6b2a72ebcb1ac7a764d4cfccd886e6bcb2a95c4657c2199d0ba95ed4b9ea71a",
+                "cd5f60b2f1c411404b83fca4a65e3ce30a26d9e951b6a346529e65f22758afeb",
             ),
-            members: &[
-                Member {
-                    path: "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/model.int8.onnx",
-                    save_as: "model.int8.onnx",
-                    sha256: "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
-                },
-                Member {
-                    path: "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tokens.txt",
-                    save_as: "tokens.txt",
-                    sha256: "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc",
-                },
-            ],
         }),
-        license: "FunAudioLLM SenseVoice (model license), ONNX export by sherpa-onnx",
+        license: "Third Intelligence, Apache License 2.0; GGUF by speech.cpp",
+    },
+    ModelInfo {
+        id: "parakeet-tdt-0.6b-v3",
+        name: "Parakeet TDT 0.6B v3",
+        engine: Engine::SpeechCpp,
+        languages: Languages::Only(PARAKEET_V3_LANGUAGES),
+        accuracy: 4,
+        speed: 5,
+        disk_mb: 1255,
+        download_mb: 1255,
+        files: &["parakeet-tdt-0.6B-v3-F16.gguf"],
+        source: Some(Source {
+            // WER 8.8 % on FLEURS English, in F16 as speech.cpp offers it.
+            url: "https://huggingface.co/sakasegawa/parakeet-tdt-0.6b-v3-GGUF/resolve/b7ed82dbfba6e63da0ef9cf5104f5fc67da44414/parakeet-tdt-0.6B-v3-F16.gguf",
+            checksum: Checksum::Sha256(
+                "7b74de31ac48427934104f0d074613f8d759d7d108777c114476346789d94426",
+            ),
+        }),
+        license: "NVIDIA, CC-BY-4.0; GGUF by speech.cpp",
+    },
+    ModelInfo {
+        id: "haas-ja-v1.0-dialogue",
+        name: "Haas ja v1.0 (dialogue)",
+        engine: Engine::SpeechCpp,
+        languages: Languages::Only(&["ja"]),
+        accuracy: 4,
+        speed: 5,
+        disk_mb: 656,
+        download_mb: 656,
+        files: &["Haas-616M-ja-dialogue-v1.0-Q8_0.gguf"],
+        source: Some(Source {
+            // CER 6.7 % (4.5 %); writes backchannels and numbers better, and nothing for noise alone.
+            url: "https://huggingface.co/sakasegawa/Haas-ja-v1.0-dialogue-GGUF/resolve/9bae5028027c100f1541400de0d6c5c0ed30d2e5/Haas-616M-ja-dialogue-v1.0-Q8_0.gguf",
+            checksum: Checksum::Sha256(
+                "6869ab9ecabf62709041282ddf4602531e16462f5377bb9ece1f5e01de4a0cdf",
+            ),
+        }),
+        license: "Third Intelligence's model fine-tuned for voice dialogue by DeNA, Apache License 2.0; GGUF by speech.cpp",
+    },
+    ModelInfo {
+        id: "parakeet-tdt_ctc-0.6b-ja-dialogue",
+        name: "Parakeet TDT-CTC 0.6B ja (dialogue)",
+        engine: Engine::SpeechCpp,
+        languages: Languages::Only(&["ja"]),
+        accuracy: 4,
+        speed: 5,
+        disk_mb: 661,
+        download_mb: 661,
+        files: &["parakeet-tdt_ctc-0.6B-ja-dialogue-Q8_0.gguf"],
+        source: Some(Source {
+            // CER 6.6 % (3.9 %).
+            url: "https://huggingface.co/sakasegawa/parakeet-tdt_ctc-0.6b-ja-dialogue-GGUF/resolve/e61a8410766c464040e5c03bdafa75e39f885548/parakeet-tdt_ctc-0.6B-ja-dialogue-Q8_0.gguf",
+            checksum: Checksum::Sha256(
+                "d0239343a9148010e54e55e24b703395a356a06d50980494b3f2d15ac26d3ab3",
+            ),
+        }),
+        license: "NVIDIA's model fine-tuned for voice dialogue by DeNA, CC-BY-4.0; GGUF by speech.cpp",
     },
     ModelInfo {
         id: "apple-speech-analyzer",
@@ -211,6 +214,12 @@ pub const CATALOG: &[ModelInfo] = &[
         source: None,
         license: "Apple, part of macOS",
     },
+];
+
+/// The languages Parakeet TDT 0.6B v3 knows (those of its model card).
+pub const PARAKEET_V3_LANGUAGES: &[&str] = &[
+    "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv", "mt",
+    "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
 ];
 
 /// Downloads a URL for the store. The app implements it with its own HTTP
@@ -357,11 +366,7 @@ impl ModelStore {
         progress: &mut dyn FnMut(Progress) -> bool,
     ) -> Result<(), Error> {
         let source = info.source.expect("checked in download_model");
-        let download = partial.join(if source.members.is_empty() {
-            info.files[0]
-        } else {
-            "download.tar.bz2"
-        });
+        let download = partial.join(info.files[0]);
         let file = File::create(&download).map_err(|e| io_error("create", &download, e))?;
         let mut out = Hashing::new(source.checksum, file);
         fetch.fetch(source.url, &mut out, &mut |bytes, total| {
@@ -370,9 +375,7 @@ impl ModelStore {
         let (file, hash) = out.finish();
         file.sync_all()
             .map_err(|e| io_error("write", &download, e))?;
-        let expected = match source.checksum {
-            Checksum::Sha1(h) | Checksum::Sha256(h) => h,
-        };
+        let Checksum::Sha256(expected) = source.checksum;
         if hash != expected {
             return Err(Error(format!(
                 "the download of {} does not match its checksum",
@@ -380,10 +383,6 @@ impl ModelStore {
             )));
         }
 
-        if !source.members.is_empty() {
-            unpack(&download, partial, source.members)?;
-            fs::remove_file(&download).map_err(|e| io_error("remove", &download, e))?;
-        }
         for name in info.files {
             if !partial.join(name).is_file() {
                 return Err(Error(format!("{} is missing {name}", info.name)));
@@ -408,8 +407,7 @@ impl ModelStore {
     }
 
     /// Loads an installed model to transcribe `language`. The engine must be
-    /// built in (features `whisper`, `onnx`, `apple-speech`), and for
-    /// SenseVoice ONNX Runtime must be loaded ([`crate::onnx::load_runtime`]).
+    /// built in (features `apple-speech`, `speech-cpp`).
     /// SpeechAnalyzer may first download the language's assets through macOS.
     pub fn open(
         &self,
@@ -434,23 +432,13 @@ impl ModelStore {
             .ok_or_else(|| Error(format!("{} is not downloaded", info.name)))?;
         let _ = (&file, options);
         match info.engine {
-            #[cfg(feature = "whisper")]
-            Engine::Whisper => {
-                let whisper = crate::whisper::TranscriberOptions {
-                    gpu: options.gpu,
-                    language: language.into(),
-                    ..Default::default()
-                };
-                Ok(Box::new(crate::whisper::Transcriber::new(file, whisper)?))
-            }
-            #[cfg(feature = "onnx")]
-            Engine::SenseVoice => {
-                let tokens = file.with_file_name(info.files[1]);
-                Ok(Box::new(crate::sense_voice::SenseVoice::new(
-                    file,
-                    tokens,
-                    language,
-                    options.provider,
+            #[cfg(feature = "speech-cpp")]
+            Engine::SpeechCpp => {
+                let program = options.speech_program.as_deref().ok_or_else(|| {
+                    Error(format!("{} needs speech.cpp, which is missing", info.name))
+                })?;
+                Ok(Box::new(crate::speech_cpp::SpeechCpp::new(
+                    program, &file, language,
                 )?))
             }
             #[allow(unreachable_patterns)]
@@ -462,11 +450,8 @@ impl ModelStore {
 /// How to run a model once it is opened.
 #[derive(Debug, Clone, Default)]
 pub struct OpenOptions {
-    /// Whisper on the GPU (Metal).
-    pub gpu: bool,
-    /// Where ONNX models run.
-    #[cfg(feature = "onnx")]
-    pub provider: crate::onnx::Provider,
+    /// speech.cpp's `speech` program, which runs its models.
+    pub speech_program: Option<PathBuf>,
 }
 
 /// Writes through and hashes what it writes.
@@ -476,14 +461,12 @@ struct Hashing<W> {
 }
 
 enum Hasher {
-    Sha1(Sha1),
     Sha256(Sha256),
 }
 
 impl<W: Write> Hashing<W> {
     fn new(checksum: Checksum, inner: W) -> Self {
         let hasher = match checksum {
-            Checksum::Sha1(_) => Hasher::Sha1(Sha1::new()),
             Checksum::Sha256(_) => Hasher::Sha256(Sha256::new()),
         };
         Self { inner, hasher }
@@ -491,7 +474,6 @@ impl<W: Write> Hashing<W> {
 
     fn finish(self) -> (W, String) {
         let hash = match self.hasher {
-            Hasher::Sha1(h) => hex(&h.finalize()),
             Hasher::Sha256(h) => hex(&h.finalize()),
         };
         (self.inner, hash)
@@ -502,7 +484,6 @@ impl<W: Write> Write for Hashing<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let n = self.inner.write(buf)?;
         match &mut self.hasher {
-            Hasher::Sha1(h) => h.update(&buf[..n]),
             Hasher::Sha256(h) => h.update(&buf[..n]),
         }
         Ok(n)
@@ -515,42 +496,6 @@ impl<W: Write> Write for Hashing<W> {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// Takes `members` out of a `.tar.bz2`, checking each, and nothing else.
-fn unpack(archive: &Path, into: &Path, members: &[Member]) -> Result<(), Error> {
-    let file = File::open(archive).map_err(|e| io_error("open", archive, e))?;
-    let mut tar = tar::Archive::new(bzip2::read::BzDecoder::new(BufReader::new(file)));
-    let mut found = vec![false; members.len()];
-    let entries = tar.entries().map_err(|e| io_error("read", archive, e))?;
-    for entry in entries {
-        let mut entry = entry.map_err(|e| io_error("read", archive, e))?;
-        let path = entry
-            .path()
-            .map_err(|e| io_error("read", archive, e))?
-            .to_string_lossy()
-            .into_owned();
-        let Some(i) = members.iter().position(|m| m.path == path) else {
-            continue;
-        };
-        let member = members[i];
-        let target = into.join(member.save_as);
-        let file = File::create(&target).map_err(|e| io_error("create", &target, e))?;
-        let mut out = Hashing::new(Checksum::Sha256(member.sha256), file);
-        io::copy(&mut entry, &mut out).map_err(|e| io_error("unpack", &target, e))?;
-        let (_, hash) = out.finish();
-        if hash != member.sha256 {
-            return Err(Error(format!(
-                "{} in the download does not match its checksum",
-                member.save_as
-            )));
-        }
-        found[i] = true;
-    }
-    match members.iter().zip(&found).find(|(_, f)| !**f) {
-        Some((m, _)) => Err(Error(format!("the download has no {}", m.path))),
-        None => Ok(()),
-    }
 }
 
 #[cfg(test)]
@@ -593,8 +538,6 @@ mod tests {
 
     #[test]
     fn the_catalog_is_well_formed() {
-        assert!(ModelInfo::get(DEFAULT_MODEL).is_some());
-        assert_eq!(CATALOG[0].id, DEFAULT_MODEL);
         for m in CATALOG {
             assert!((1..=5).contains(&m.accuracy) && (1..=5).contains(&m.speed));
             let Some(source) = m.source else {
@@ -604,10 +547,6 @@ mod tests {
             assert!(!m.files.is_empty(), "{}", m.id);
             assert!(source.url.starts_with("https://"), "{}", m.id);
             let hash = match source.checksum {
-                Checksum::Sha1(h) => {
-                    assert_eq!(h.len(), 40);
-                    h
-                }
                 Checksum::Sha256(h) => {
                     assert_eq!(h.len(), 64);
                     h
@@ -617,22 +556,22 @@ mod tests {
                 hash.chars()
                     .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
             );
-            for member in source.members {
-                assert!(m.files.contains(&member.save_as));
-            }
         }
-        assert!(
-            ModelInfo::get("sense-voice-small")
-                .unwrap()
-                .languages
-                .supports("ja")
-        );
-        assert!(
-            !ModelInfo::get("sense-voice-small")
-                .unwrap()
-                .languages
-                .supports("fr")
-        );
+        let ids: Vec<&str> = CATALOG.iter().map(|m| m.id).collect();
+        assert!(ids.iter().enumerate().all(|(i, id)| !ids[..i].contains(id)));
+        let ja = ModelInfo::get("haas-ja-v1.0").unwrap();
+        assert!(ja.languages.supports("ja") && !ja.languages.supports("en"));
+    }
+
+    #[test]
+    fn the_default_follows_the_language() {
+        assert_eq!(default_model("ja"), "haas-ja-v1.0");
+        assert_eq!(default_model("en"), "parakeet-tdt-0.6b-v3");
+        assert_eq!(default_model("xx"), CATALOG[0].id);
+        for language in ["ja", "en"] {
+            let info = ModelInfo::get(default_model(language)).unwrap();
+            assert!(info.languages.supports(language) && !info.is_system());
+        }
     }
 
     #[test]
@@ -643,15 +582,15 @@ mod tests {
             urls: vec![],
         };
         let err = store
-            .download("whisper-large-v3-turbo-q5_0", &mut fetch, &mut |_| true)
+            .download("haas-ja-v1.0", &mut fetch, &mut |_| true)
             .unwrap_err();
         assert!(err.0.contains("checksum"), "{err}");
-        assert!(!store.is_installed("whisper-large-v3-turbo-q5_0"));
+        assert!(!store.is_installed("haas-ja-v1.0"));
         assert_eq!(fs::read_dir(store.dir()).unwrap().count(), 0);
         assert_eq!(
             fetch.urls,
             [
-                "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
+                "https://huggingface.co/sakasegawa/Haas-ja-v1.0-GGUF/resolve/8cd7a68b89e6e602a8dbad980d0e048cdd998169/Haas-616M-ja-v1.0-Q8_0.gguf"
             ]
         );
     }
@@ -665,7 +604,7 @@ mod tests {
         };
         let mut seen = vec![];
         let err = store
-            .download("sense-voice-small", &mut fetch, &mut |p| {
+            .download("haas-ja-v1.0-dialogue", &mut fetch, &mut |p| {
                 seen.push(p.fraction().unwrap());
                 seen.len() < 3
             })
@@ -680,12 +619,12 @@ mod tests {
         let store = ModelStore::new(temp("missing"));
         assert!(store.open("nope", "en", &OpenOptions::default()).is_err());
         let err = store
-            .open("whisper-large-v3-turbo", "en", &OpenOptions::default())
+            .open("haas-ja-v1.0", "ja", &OpenOptions::default())
             .err()
             .unwrap();
         assert!(err.0.contains("not downloaded"), "{err}");
         let err = store
-            .open("sense-voice-small", "fr", &OpenOptions::default())
+            .open("haas-ja-v1.0-dialogue", "en", &OpenOptions::default())
             .err()
             .unwrap();
         assert!(err.0.contains("does not know"), "{err}");
@@ -695,7 +634,7 @@ mod tests {
                 .iter()
                 .all(|s| !s.installed || s.info.is_system())
         );
-        store.remove("sense-voice-small").unwrap();
+        store.remove("haas-ja-v1.0-dialogue").unwrap();
     }
 
     #[test]
@@ -722,77 +661,6 @@ mod tests {
             );
         }
         assert!(store.open(info.id, "fr", &OpenOptions::default()).is_err());
-    }
-
-    fn sha256(bytes: &[u8]) -> String {
-        hex(&Sha256::digest(bytes))
-    }
-
-    #[test]
-    fn an_archive_download_keeps_only_its_files() {
-        let model = b"weights".to_vec();
-        let tokens = b"<blk> 0\n".to_vec();
-        let mut tar = tar::Builder::new(Vec::new());
-        for (name, body) in [
-            ("m/model.onnx", &model),
-            ("m/big.onnx", &model),
-            ("m/tokens.txt", &tokens),
-        ] {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(body.len() as u64);
-            header.set_mode(0o644);
-            header.set_cksum();
-            tar.append_data(&mut header, name, &body[..]).unwrap();
-        }
-        let tar = tar.into_inner().unwrap();
-        let mut bz = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast());
-        bz.write_all(&tar).unwrap();
-        let archive = bz.finish().unwrap();
-
-        let archive_hash: &'static str = Box::leak(sha256(&archive).into_boxed_str());
-        let model_hash: &'static str = Box::leak(sha256(&model).into_boxed_str());
-        let tokens_hash: &'static str = Box::leak(sha256(&tokens).into_boxed_str());
-        let members: &'static [Member] = Box::leak(Box::new([
-            Member {
-                path: "m/model.onnx",
-                save_as: "model.onnx",
-                sha256: model_hash,
-            },
-            Member {
-                path: "m/tokens.txt",
-                save_as: "tokens.txt",
-                sha256: tokens_hash,
-            },
-        ]));
-        let info = ModelInfo {
-            id: "test-model",
-            files: &["model.onnx", "tokens.txt"],
-            source: Some(Source {
-                url: "https://example.invalid/m.tar.bz2",
-                checksum: Checksum::Sha256(archive_hash),
-                members,
-            }),
-            ..*ModelInfo::get("sense-voice-small").unwrap()
-        };
-        let store = ModelStore::new(temp("archive"));
-        let mut fetch = Fake {
-            body: archive,
-            urls: vec![],
-        };
-        store
-            .download_model(&info, &mut fetch, &mut |_| true)
-            .unwrap();
-
-        let folder = store.dir().join("test-model");
-        let mut names: Vec<String> = fs::read_dir(&folder)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        assert_eq!(names, [".complete", "model.onnx", "tokens.txt"]);
-        assert_eq!(fs::read(folder.join("model.onnx")).unwrap(), model);
-        // Nothing else was left in the store.
-        assert_eq!(fs::read_dir(store.dir()).unwrap().count(), 1);
     }
 
     #[test]

@@ -41,9 +41,12 @@ export type Heard =
   | { type: 'words'; text: string }
   | { type: 'missed' | 'failed'; message: string };
 
-/** How far the kit and the model have come, and starts downloading what is missing (`retry`: after a failure). */
-export function prepareVoice(retry: boolean): Promise<Readiness> {
-  return invoke<Readiness>('voice_prepare', { retry });
+/**
+ * How far the kit and the model chosen for `language` have come, and starts downloading what is missing (`retry`:
+ * after a failure).
+ */
+export function prepareVoice(retry: boolean, language: Language): Promise<Readiness> {
+  return invoke<Readiness>('voice_prepare', { retry, language });
 }
 
 /** The share of what is downloading that has arrived, from 0 to 1, or null when nothing is. */
@@ -70,7 +73,7 @@ export interface VoiceLink {
   setLanguage(language: Language): void;
   /** Opens the engine and loads the voice picked in the settings window now, so the next sentence does not wait. */
   warm(): void;
-  /** The words Whisper should hear right (voice-words.ts, whisperHint). */
+  /** The words the recognizer should hear right (voice-words.ts, recognitionHint). */
   setHint(hint: string): void;
   /** Stops listening and lets go of the microphone. */
   stop(): void;

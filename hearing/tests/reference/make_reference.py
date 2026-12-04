@@ -3,14 +3,11 @@
 The reference implementations are the Python ones Pipecat runs:
 Pipecat's Whisper features for Smart Turn (``_whisper_features.py``), the
 Silero VAD wrapper's windowing, pyloudnorm's loudness, and ONNX Runtime with the
-same two models; for SenseVoice, kaldi-native-fbank's features and sherpa-onnx's
-transcripts. Run it with those installed and the models at hand:
+same two models. Run it with those installed and the models at hand:
 
-    python make_reference.py <pipecat package dir> <dir with silero_vad.onnx and smart-turn-v3.2-cpu.onnx> [<SenseVoice dir>]
+    python make_reference.py <pipecat package dir> <dir with silero_vad.onnx and smart-turn-v3.2-cpu.onnx>
 
-The SenseVoice dir is the unpacked sherpa-onnx release (model.int8.onnx,
-tokens.txt, test_wavs/). It needs numpy, scipy, pyloudnorm, onnxruntime,
-kaldi-native-fbank and sherpa-onnx. The output is committed, so the Rust tests
+It needs numpy, scipy, pyloudnorm and onnxruntime. The output is committed, so the Rust tests
 need none of this.
 """
 
@@ -20,7 +17,6 @@ import math
 import sys
 from pathlib import Path
 
-import kaldi_native_fbank as knf
 import numpy as np
 import onnxruntime as ort
 import pyloudnorm
@@ -53,46 +49,7 @@ def fixture() -> np.ndarray:
     return np.round(np.clip(np.array(out), -1, 1) * 32767).astype(np.int16)
 
 
-def fbank(audio: np.ndarray) -> np.ndarray:
-    """kaldi-native-fbank with the options sherpa-onnx uses for SenseVoice."""
-    opts = knf.FbankOptions()
-    opts.frame_opts.dither = 0
-    opts.frame_opts.snip_edges = True
-    opts.frame_opts.window_type = "hamming"
-    opts.frame_opts.samp_freq = RATE
-    opts.mel_opts.num_bins = 80
-    opts.mel_opts.low_freq = 20
-    opts.mel_opts.high_freq = 0
-    f = knf.OnlineFbank(opts)
-    f.accept_waveform(RATE, (audio * 32768).tolist())
-    f.input_finished()
-    return np.array([f.get_frame(i) for i in range(f.num_frames_ready)], dtype=np.float32)
-
-
-def sense_voice(folder: Path) -> dict:
-    import sherpa_onnx
-    import wave
-
-    out = {}
-    for language in ("ja", "en"):
-        recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
-            model=str(folder / "model.int8.onnx"),
-            tokens=str(folder / "tokens.txt"),
-            language=language,
-            use_itn=False,
-            num_threads=1,
-        )
-        with wave.open(str(folder / "test_wavs" / f"{language}.wav")) as w:
-            assert w.getframerate() == RATE and w.getnchannels() == 1
-            samples = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
-        stream = recognizer.create_stream()
-        stream.accept_waveform(RATE, samples)
-        recognizer.decode_stream(stream)
-        out[language] = stream.result.text
-    return out
-
-
-def main(pipecat: Path, models: Path, sense_voice_dir: Path | None) -> None:
+def main(pipecat: Path, models: Path) -> None:
     spec = importlib.util.spec_from_file_location(
         "whisper_features", pipecat / "audio/turn/smart_turn/_whisper_features.py"
     )
@@ -166,7 +123,6 @@ def main(pipecat: Path, models: Path, sense_voice_dir: Path | None) -> None:
                 seen.append(float(session.run(None, {"input_features": jittered})[0][0][0]))
         return {"p": p, "low": min(seen), "high": max(seen)}
 
-    fb = fbank(audio)
     picks = list(range(0, mel.size, 997))
     expected = {
         "mel": {
@@ -180,11 +136,6 @@ def main(pipecat: Path, models: Path, sense_voice_dir: Path | None) -> None:
             "sum": float(plain.astype(np.float64).sum()),
             "values": [float(plain.flat[i]) for i in range(0, plain.size, 499)],
         },
-        "fbank": {
-            "frames": fb.shape[0],
-            "sum": float(fb.astype(np.float64).sum()),
-            "values": [float(fb.flat[i]) for i in range(0, fb.size, 499)],
-        },
         "levels": {str(k): v for k, v in levels.items()},
         "silero": vad,
         # Clips where the answer is clear: the first 0.75 s (the buzz has just
@@ -195,10 +146,8 @@ def main(pipecat: Path, models: Path, sense_voice_dir: Path | None) -> None:
             "2500ms": smart_turn(audio[: 5 * RATE // 2]),
         },
     }
-    if sense_voice_dir is not None:
-        expected["sense_voice"] = sense_voice(sense_voice_dir)
     (HERE / "expected.json").write_text(json.dumps(expected, indent=1) + "\n")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]) if len(sys.argv) > 3 else None)
+    main(Path(sys.argv[1]), Path(sys.argv[2]))

@@ -12,7 +12,7 @@ import { HEARD_HOLD_MS, retryDelay } from './notch.ts';
 import { readSpeed } from './speech-speed.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
-import { commandsFrom, vocabularyFrom, whisperHint } from './voice-words.ts';
+import { commandsFrom, recognitionHint, vocabularyFrom } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import type { Connection, StoredEvent, WrapperClient } from './wrapper.ts';
 
@@ -104,7 +104,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   // The hint the voice is given: the way the owner calls the assistant, then the vocabulary. Every start of the voice
   // (the first, after a cut, after unmuting) takes it from here.
   const hinted = useRef('');
-  const hintOf = () => hinted.current || whisperHint(talk.current?.words ?? []);
+  const hintOf = () => hinted.current || recognitionHint(talk.current?.words ?? []);
   talk.current ??= new Talk({
     send: (text) => {
       const client = latest.current.client;
@@ -150,7 +150,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         const commands = commandsFrom(named);
         if (commands) talk.current.commands = commands;
         const calling = (named as { calling?: unknown } | null)?.calling;
-        const hint = whisperHint(
+        const hint = recognitionHint(
           typeof calling === 'string' && calling !== '' ? [{ word: calling, readings: [] }, ...words] : words,
         );
         hinted.current = hint;
@@ -170,10 +170,20 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     };
   }, [connection]);
 
-  // A new pick in the settings window is heard and read in from the next sentence.
+  // A new pick in the settings window is heard and read in from the next sentence. A language whose model is another
+  // (each has its own default) starts the voice again with it.
   const language = inputs.language;
+  const languageChanged = useRef<(() => Promise<boolean>) | null>(null);
   useEffect(() => {
-    link.current?.setLanguage(language);
+    const check = languageChanged.current;
+    if (!check) {
+      link.current?.setLanguage(language);
+      return;
+    }
+    // Asked first, so the model loaded now is never told a language it does not know.
+    void check().then((restarted) => {
+      if (!restarted) link.current?.setLanguage(latest.current.language);
+    });
   }, [language]);
 
   const on = inputs.enabled && !voice.muted;
@@ -216,7 +226,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       joining = true;
       try {
         // What the voice needs, downloaded the first time.
-        let readiness = await prepareVoice(retry);
+        let readiness = await prepareVoice(retry, latest.current.language);
         retry = false;
         while (!stopped && readiness.supported && !(readiness.kit.ready && readiness.model.ready)) {
           if (readiness.kit.error || readiness.model.error) {
@@ -228,7 +238,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           const progress = downloaded(readiness);
           setVoice((now) => ({ ...now, state: 'preparing', note: null, progress }));
           await new Promise((resolve) => setTimeout(resolve, PREPARE_EVERY_MS));
-          readiness = await prepareVoice(false);
+          readiness = await prepareVoice(false, latest.current.language);
         }
         if (stopped) return;
         if (!readiness.supported) {
@@ -347,14 +357,20 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       link.current = null;
       void join();
     };
-    const changed = async () => {
+    /** Starts the voice again when another transcription model is chosen; true when it did. */
+    const changed = async (): Promise<boolean> => {
       const now = link.current;
-      if (!now) return;
-      const readiness = await prepareVoice(false).catch(() => null);
-      // Another engine or voice is loaded now, so the next sentence does not wait on it.
-      if (readiness && readiness.modelName !== now.modelName) restart();
-      else if (link.current === now) now.warm();
+      if (!now) return false;
+      const readiness = await prepareVoice(false, latest.current.language).catch(() => null);
+      // Another transcription model is chosen (by the owner, or as the new language's default): start again with it.
+      if (readiness && readiness.modelName !== now.modelName) {
+        restart();
+        return true;
+      }
+      if (link.current === now) now.warm();
+      return false;
     };
+    languageChanged.current = changed;
     const unlisten = listen(VOICE_CHANGED, () => void changed()).catch((error) => {
       console.warn('[jarvis] voice: cannot hear the settings window:', error);
       return null;
@@ -365,6 +381,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       stopped = true;
       giveUp.abort();
       clearTimeout(timer);
+      languageChanged.current = null;
       void unlisten.then((stop) => stop?.()).catch(() => undefined);
       link.current?.stop();
       link.current = null;

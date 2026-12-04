@@ -10,9 +10,9 @@ import {
   normalize,
   plain,
   readAloud,
+  recognitionHint,
   Sentences,
   vocabularyFrom,
-  whisperHint,
   type Word,
 } from '../../app/voice-words.ts';
 
@@ -129,13 +129,19 @@ describe('the vocabulary', () => {
     expect(corrected('nothing here', [])).toBe('nothing here');
   });
 
-  it('gives Whisper the words, cut to fit', () => {
-    expect(whisperHint(words)).toBe('風土記、Jarvis。');
-    expect(whisperHint([])).toBe('');
-    const many = Array.from({ length: 100 }, (_, i) => ({ word: `word${i}`, readings: [] }));
-    const hint = whisperHint(many);
+  it('gives the recognizer the words with their other ways, a line each, cut to fit', () => {
+    expect(recognitionHint(words)).toBe('風土記=ふどき,不動機\nJarvis=じゃーびす');
+    expect(recognitionHint([])).toBe('');
+    expect(
+      recognitionHint([
+        { word: 'A,B', readings: ['x'] },
+        { word: 'C', readings: ['c=d', 'しー', 'しー', 'C', ' '] },
+      ]),
+    ).toBe('C=しー');
+    const many = Array.from({ length: 200 }, (_, i) => ({ word: `word${i}`, readings: [] }));
+    const hint = recognitionHint(many);
     expect(hint.length).toBeLessThanOrEqual(MAX_HINT_CHARS);
-    expect(hint.endsWith('。')).toBe(true);
+    expect(hint.split('\n').at(-1)).toMatch(/^word\d+$/);
   });
 
   it('reads a word by its kana reading', () => {

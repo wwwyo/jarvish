@@ -45,6 +45,7 @@ jobs:
           ls -l "$bin"
           "$bin/claude" --version
           "$bin/agent-browser" --version
+          "$bin/speech" --version
           export JARVIS_DATA_DIR="$RUNNER_TEMP/jarvis" JARVIS_WORKDIR="$RUNNER_TEMP/work" JARVIS_PORT=8790
           cd "$RUNNER_TEMP"
           "$bin/jarvis-wrapper" > wrapper.log 2>&1 &
@@ -64,9 +65,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo fmt --check
-      # whisper.cpp builds on Linux too (without Metal); Core ML only compiles here.
-      - run: cargo clippy --locked --all-targets --features onnx,whisper,coreml,apple-speech -- -D warnings
-      - run: cargo test --locked
+      # Core ML only compiles here.
+      - run: cargo clippy --locked --all-targets --features onnx,coreml,apple-speech,speech-cpp -- -D warnings
+      - run: cargo test --locked --features speech-cpp
       # ONNX Runtime and the two small models, from pinned and checked wheels.
       - run: |
           bash scripts/fetch-test-assets.sh > assets.env
