@@ -43,6 +43,9 @@ const VIEW_PAGE: &str = "canvas.html";
 const VIEW_CLOSED: &str = "view-closed";
 /// What the panel hears when the owner turns to another app (notch::watch_elsewhere): an open card closes.
 const ELSEWHERE: &str = "elsewhere";
+/// What the panel and the question's window hear when the owner turns to another display
+/// (notch::follow_display): they place themselves again, on it.
+const DISPLAY_MOVED: &str = "display-moved";
 /// The settings window (app/settings.html): what the owner added to Jarvis. Made hidden; closing it hides it.
 pub(crate) const SETTINGS: &str = "settings";
 
@@ -272,7 +275,13 @@ fn place_panel(
     window
         .set_always_on_top(true)
         .map_err(|error| error.to_string())?;
-    let menu_bar = (work.y - whole.y) / scale;
+    // The notch may have gone to another display (notch::follow_display): its menu bar is that display's.
+    let monitor = window
+        .current_monitor()
+        .map_err(|error| error.to_string())?
+        .unwrap_or(monitor);
+    let scale = monitor.scale_factor();
+    let menu_bar = f64::from(monitor.work_area().position.y - monitor.position().y) / scale;
     let top = notch::lift(&window, placement == Placement::Notch);
     // The full-screen steps have macOS's blur over the whole window, so the card's glass is only for the notch.
     let glass = glass::place(&window, glass.filter(|_| placement == Placement::Notch));
@@ -294,8 +303,20 @@ fn place_ask(window: WebviewWindow, width: f64, height: f64) -> Result<(), Strin
     if window.label() != ASK {
         return Err("only the question's window is placed".into());
     }
-    // On the screen the notch is on.
+    // On the display the owner is using, or the one the notch is on.
     let panel = window.app_handle().get_webview_window(PANEL);
+    let fit = |width_room: f64, height_room: f64| {
+        let room = Area {
+            x: 0.0,
+            y: 0.0,
+            width: width_room + 2.0 * ASK_MARGIN,
+            height: height_room + 2.0 * ASK_MARGIN,
+        };
+        ask_placed(room, 1.0, (width, height)).0
+    };
+    if notch::pin_top_right(&window, panel.as_ref(), fit, ASK_MARGIN) {
+        return Ok(());
+    }
     let reference = panel.as_ref().unwrap_or(&window);
     let monitor = reference
         .current_monitor()
@@ -650,6 +671,11 @@ fn main() {
             let handle = app.handle().clone();
             notch::watch_elsewhere(move || {
                 let _ = handle.emit_to(PANEL, ELSEWHERE, ());
+            });
+            let handle = app.handle().clone();
+            notch::follow_display(app.handle().clone(), move || {
+                let _ = handle.emit_to(PANEL, DISPLAY_MOVED, ());
+                let _ = handle.emit_to(ASK, DISPLAY_MOVED, ());
             });
             if !listening(port()) {
                 match start_wrapper() {

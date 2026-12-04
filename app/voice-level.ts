@@ -58,8 +58,13 @@ export function smooth(previous: number, next: number): number {
 const JARVIS_FLOOR = 0.16;
 /** Below this (about -31 dB) the microphone hears only the room (a fan, typing), not a voice. */
 const ROOM = 0.65;
-/** While the listener hears the owner speaking, a soft voice (above about -49 dB) is enough to move the bars. */
-const SPEAKING = 0.15;
+/**
+ * While the listener hears the owner speaking, a voice above about -45 dB moves the bars; the room between their
+ * words (a fan, -50 dB and below) stays under it, so the bars do not jump in a pause.
+ */
+const SPEAKING = 0.27;
+/** The owner's voice above its floor is lifted by this curve, so an ordinary voice (-40 to -30 dB) stands tall. */
+const OWNER_CURVE = 0.6;
 
 /** The level above `floor`, from 0 at it to 1 at the top; 0 at or below it. */
 function above(level: number, floor: number): number {
@@ -70,7 +75,8 @@ function above(level: number, floor: number): number {
 /**
  * The level the bars show for the voices they follow: 0 unless a voice is heard, so they move only while someone
  * speaks. The owner's voice (pieceLoudness) counts above the room, or above a lower floor once the listener says
- * the owner is speaking; Jarvis's (loudness) counts above the pauses between its words.
+ * the owner is speaking, and is lifted by a curve so it does not sit low; Jarvis's (loudness) counts above the
+ * pauses between its words.
  */
 export function audible(
   levels: { owner: number; jarvis: number },
@@ -78,13 +84,16 @@ export function audible(
   follows: LevelSource,
 ): number {
   return pick(
-    { owner: above(levels.owner, ownerSpeaking ? SPEAKING : ROOM), jarvis: above(levels.jarvis, JARVIS_FLOOR) },
+    {
+      owner: above(levels.owner, ownerSpeaking ? SPEAKING : ROOM) ** OWNER_CURVE,
+      jarvis: above(levels.jarvis, JARVIS_FLOOR),
+    },
     follows,
   );
 }
 
 /** While the owner talks, their voice is drawn this much taller than the level, so even a soft voice fills the bars. */
-const OWNER_GAIN = 1.8;
+const OWNER_GAIN = 2;
 
 /**
  * How tall one bar stands, from 0 to 1, for the owner's voice at `level`: each bar jumps on its own beat, so the
@@ -92,9 +101,10 @@ const OWNER_GAIN = 1.8;
  */
 export function ownerBar(level: number, index: number, time: number): number {
   if (!Number.isFinite(level) || level <= 0) return 0;
-  // Two quick waves per bar, at speeds no two bars share, give each its own uneven jump.
+  // Two quick waves per bar, at speeds no two bars share, give each its own uneven jump. A bar never drops below
+  // 0.4 of its height while the owner speaks, so the row stays up through a word rather than sinking to rest.
   const fast = Math.sin(time / (55 + index * 13) + index * 2.1);
   const slow = Math.sin(time / (170 + index * 41) + index * 0.7);
-  const shake = 0.55 + 0.3 * fast + 0.25 * slow;
+  const shake = 0.75 + 0.2 * fast + 0.15 * slow;
   return Math.min(1, Math.max(0, level * OWNER_GAIN * shake));
 }

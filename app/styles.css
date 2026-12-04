@@ -521,31 +521,6 @@ button.context {
   font-size: 12px;
 }
 
-/* What Jarvis put in the other window: a button with the window's mark, and how many when more than one. */
-.shown-elsewhere {
-  position: relative;
-  align-self: flex-start;
-  width: 34px;
-  height: 30px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-}
-
-.shown-count {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 16px;
-  height: 16px;
-  border-radius: 8px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 16px;
-  color: var(--accent-ink);
-  background: var(--accent);
-}
-
 /* Nothing said yet: a slow wave and an ear, in place of "talk to me". */
 .listening {
   display: flex;
@@ -1101,12 +1076,6 @@ button.context {
   opacity: 0.4;
 }
 
-/* Listening: in a quiet room the bars sway a little, each a moment after the last. */
-.notch-signal[data-state="listening"] .notch-bar {
-  animation: signal-sway 3.6s ease-in-out infinite;
-  animation-delay: calc(var(--index) * -450ms);
-}
-
 /* The owner talking: between words a quick ripple runs through the bars while their words are taken down. */
 .notch-signal[data-state="hearing"] .notch-bar {
   animation: signal-ripple 0.9s ease-in-out infinite;
@@ -1207,17 +1176,6 @@ button.context {
   }
 }
 
-@keyframes signal-sway {
-  0%,
-  100% {
-    --rest: 0.14;
-  }
-
-  50% {
-    --rest: 0.32;
-  }
-}
-
 @keyframes signal-ripple {
   0%,
   100% {
@@ -1225,7 +1183,7 @@ button.context {
   }
 
   40% {
-    --rest: 0.55;
+    --rest: 0.4;
   }
 }
 

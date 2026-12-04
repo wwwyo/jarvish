@@ -15,7 +15,7 @@
 // drawn from ready-made parts at once; no AI is called to draw them.
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@ui-sdk/react/button';
-import { AlertCircle, Mic, MicOff, PanelsTopLeft, RotateCw } from 'lucide-react';
+import { AlertCircle, Mic, MicOff, RotateCw } from 'lucide-react';
 import {
   type CSSProperties,
   type ReactNode,
@@ -27,7 +27,7 @@ import {
   useState,
 } from 'react';
 
-import { answerWindows, type Item, orbState, recentExchanges } from './conversation.ts';
+import { type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { closesAt, glassPane, notchOpen, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
@@ -41,7 +41,6 @@ import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
 import { Listening } from './VoiceMarks.tsx';
 import {
   openContext,
-  openView,
   placePanel,
   type ScreenTop,
   SetupClient,
@@ -334,9 +333,15 @@ export function App() {
     const watch = new ResizeObserver(place);
     watch.observe(element);
     place();
+    // The owner turned to another display (src-tauri/src/notch.rs, follow_display): the notch goes there.
+    const moved = listen(DISPLAY_MOVED, () => {
+      placed = '';
+      place();
+    });
     return () => {
       cancelAnimationFrame(frame);
       watch.disconnect();
+      void moved.then((unlisten) => unlisten()).catch(() => undefined);
     };
   }, [sheet]);
 
@@ -500,6 +505,8 @@ const CLOSE_MS = 220;
 
 /** What the app says when the owner turns to another app (src-tauri/src/main.rs). */
 const ELSEWHERE = 'elsewhere';
+/** What the panel hears when the owner turns to another display (src-tauri/src/main.rs, DISPLAY_MOVED). */
+const DISPLAY_MOVED = 'display-moved';
 /** How near the conversation's foot counts as at it, for following what comes in (CSS pixels). */
 const FOOT_SLACK = 24;
 
@@ -540,7 +547,11 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
         aria-label={voice.muted ? t.unmute : t.mute}
         title={voice.muted ? t.unmute : t.mute}
         data-muted={voice.muted ? '' : undefined}
-        onClick={() => voice.setMuted(!voice.muted)}
+        onClick={(event) => {
+          // A click here only mutes or unmutes: it does not go on to the closed notch, which would open it.
+          event.stopPropagation();
+          voice.setMuted(!voice.muted);
+        }}
       >
         {voice.muted ? <MicOff size={17} aria-hidden /> : <Mic size={17} aria-hidden />}
       </button>
@@ -565,26 +576,10 @@ function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
         .flatMap((part) => (part.type === 'text' ? [part.text] : []))
         .join('\n\n')
         .trim();
-      const shown = item.parts.filter((part) => part.type !== 'text').length;
-      const windows = answerWindows(item.parts);
+      if (!text && !item.failed) return null;
       return (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
           {text ? <p>{text}</p> : null}
-          {shown > 0 ? (
-            <Button
-              type="button"
-              data-variant="secondary"
-              className="shown-elsewhere"
-              aria-label={t.shownElsewhere(shown)}
-              title={t.shownElsewhere(shown)}
-              onClick={() => {
-                for (const { window, title } of windows) void openView(window, title).catch(() => undefined);
-              }}
-            >
-              <PanelsTopLeft size={16} aria-hidden />
-              {shown > 1 ? <span className="shown-count">{shown}</span> : null}
-            </Button>
-          ) : null}
           {item.failed ? <p className="said-note">{t.failed}</p> : null}
         </div>
       );

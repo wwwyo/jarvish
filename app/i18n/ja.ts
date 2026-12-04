@@ -25,7 +25,6 @@ export const ja: Messages = {
   notchMicDenied: 'マイクが使えません',
   notchOpen: 'Jarvis を開く',
   notchClose: 'Jarvis を閉じる',
-  shownElsewhere: (count) => (count === 1 ? '別ウィンドウに出しました' : `別ウィンドウに ${count} つ出しました`),
   failed: 'うまくいきませんでした。',
   voiceCut: '声が切れました。',
   noEchoCancelling: 'エコー消しが効いていません。ヘッドホンを使ってください。',

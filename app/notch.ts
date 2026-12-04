@@ -94,7 +94,7 @@ export type SignalState =
   | 'deaf'
   /** The owner muted the microphone: a flat line, still. */
   | 'muted'
-  /** Listening as always: the bars follow what is heard and, in a quiet room, sway a little. */
+  /** Listening as always: the bars follow what is heard and stand still while nothing is. */
   | 'listening'
   /**
    * The owner is talking and their words are being taken down: the bars follow the voice, each its own way and

@@ -28,8 +28,6 @@ export const en = {
   notchMicDenied: 'Microphone not allowed',
   notchOpen: 'Open Jarvis',
   notchClose: 'Close Jarvis',
-  shownElsewhere: (count: number) =>
-    count === 1 ? 'Shown in the other window' : `Shown ${count} things in the other window`,
   failed: 'That did not work.',
   voiceCut: 'The voice was cut off.',
   noEchoCancelling: 'Echo cancelling is not working. Use headphones.',

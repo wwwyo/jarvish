@@ -1,39 +1,68 @@
-// The short tone the question's window plays as it comes in ("fon"), made here with Web Audio so no recording is
-// shipped: a soft bell, a sine and its quiet fifth above, quick to start and fading out within a second. The app's
-// page may play sound without a click (Tauri's web view allows autoplay).
+// The app's short tones, made here with Web Audio so no recording is shipped. The question's window plays the chime
+// as it comes in ("fon"): a soft bell, a sine and its quiet fifth above, fading out within a second. Muting and
+// unmuting the microphone play two quieter, quicker notes of the same sine: falling for mute, rising for unmute.
+// The app's page may play sound without a click (Tauri's web view allows autoplay).
 
-/** The bell's notes, in hertz, and how loud each is against the first. */
-export const CHIME_NOTES: readonly { hz: number; level: number }[] = [
-  { hz: 880, level: 1 },
-  { hz: 1318.5, level: 0.22 },
+/** One note of a tone: its pitch in hertz, how loud against the tone's peak, and when it starts, in seconds. */
+export type Note = { hz: number; level: number; at: number };
+
+/** The bell's notes. */
+export const CHIME_NOTES: readonly Note[] = [
+  { hz: 880, level: 1, at: 0 },
+  { hz: 1318.5, level: 0.22, at: 0 },
 ];
-/** How loud the chime is at its peak, how long it takes to get there and to fade out, in seconds. */
+/** How loud the chime is at its peak. */
 export const CHIME_PEAK = 0.12;
+const CHIME_FADE = 0.7;
+
+/** Muting: two notes stepping down a fifth. */
+export const MUTE_NOTES: readonly Note[] = [
+  { hz: 660, level: 1, at: 0 },
+  { hz: 440, level: 1, at: 0.08 },
+];
+/** Unmuting: the same two notes stepping up. */
+export const UNMUTE_NOTES: readonly Note[] = [
+  { hz: 440, level: 1, at: 0 },
+  { hz: 660, level: 1, at: 0.08 },
+];
+/** How loud the mute tones are at their peak: under the chime, as they follow a click the owner made. */
+export const MUTE_PEAK = 0.07;
+const MUTE_FADE = 0.18;
+
 const ATTACK = 0.012;
-const FADE = 0.7;
 
 let context: AudioContext | null = null;
 
 /** Plays the chime once; says nothing when the web view cannot play sound. */
 export function chime(): void {
+  play(CHIME_NOTES, CHIME_PEAK, CHIME_FADE);
+}
+
+/** Plays the tone for the microphone going off, or on again. */
+export function muteTone(muted: boolean): void {
+  play(muted ? MUTE_NOTES : UNMUTE_NOTES, MUTE_PEAK, MUTE_FADE);
+}
+
+function play(notes: readonly Note[], peak: number, fade: number): void {
   try {
     context ??= new AudioContext();
     const audio = context;
     void audio.resume().catch(() => undefined);
     const start = audio.currentTime + 0.01;
-    for (const { hz, level } of CHIME_NOTES) {
+    for (const { hz, level, at } of notes) {
+      const begin = start + at;
       const tone = audio.createOscillator();
       tone.type = 'sine';
       tone.frequency.value = hz;
       const envelope = audio.createGain();
-      envelope.gain.setValueAtTime(0, start);
-      envelope.gain.linearRampToValueAtTime(CHIME_PEAK * level, start + ATTACK);
-      envelope.gain.exponentialRampToValueAtTime(0.0001, start + ATTACK + FADE);
+      envelope.gain.setValueAtTime(0, begin);
+      envelope.gain.linearRampToValueAtTime(peak * level, begin + ATTACK);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, begin + ATTACK + fade);
       tone.connect(envelope).connect(audio.destination);
-      tone.start(start);
-      tone.stop(start + ATTACK + FADE + 0.05);
+      tone.start(begin);
+      tone.stop(begin + ATTACK + fade + 0.05);
     }
   } catch {
-    // No sound: the window still shows.
+    // No sound: what the tone marks still happens.
   }
 }

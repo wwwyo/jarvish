@@ -39,10 +39,7 @@ describe('the app’s languages', () => {
     }
   });
 
-  it('puts counts and names into the words', () => {
-    expect(en.shownElsewhere(1)).toBe('Shown in the other window');
-    expect(en.shownElsewhere(3)).toBe('Shown 3 things in the other window');
-    expect(ja.shownElsewhere(3)).toBe('別ウィンドウに 3 つ出しました');
+  it('puts the status code into the words', () => {
     expect(en.changeFailed(500)).toBe('That did not work (HTTP 500).');
   });
 
