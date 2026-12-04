@@ -59,7 +59,7 @@ describe('the app’s languages', () => {
     expect(named(en, 'Jarvis')).toBe(en);
     // The Japanese spelling of the name is the assistant too; what a message is given stays as given.
     expect(words.voiceUnreachable).toBe('Fridayにつながりませんでした。');
-    expect(named(en, 'Friday').commandsRemove('Jarvis')).toBe('Remove “Jarvis”');
+    expect(named(en, 'Friday').vocabularyRemove('Jarvis')).toBe('Remove “Jarvis”');
     expect(named(en, 'A$&B').panelTitle).toBe('A$&B');
     expect(storedName(kept('Friday'))).toBe('Friday');
     expect(storedName(kept(null))).toBe('Jarvis');

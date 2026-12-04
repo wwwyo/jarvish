@@ -4,17 +4,16 @@
 // in its own tab, so more are added as entries of SECTIONS without touching the rest. Another window can ask for a
 // section, and for a tab inside it, as `section/tab` (the first-run steps ask for `connectors/mcp`).
 import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from '@ui-sdk/react/tabs';
-import { AudioLines, BookA, Bot, Ear, type LucideIcon, Plug, SlidersHorizontal, Wrench } from 'lucide-react';
+import { AudioLines, Bot, Ear, type LucideIcon, Plug, SlidersHorizontal, SpellCheck, Wrench } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Messages, useMessages } from './i18n/index.ts';
 import { takeAskedSection } from './settings-open.ts';
 import { AgentSection } from './SettingsAgent.tsx';
-import { CommandsSection } from './SettingsAssistant.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
-import { VocabularyGroup } from './SettingsVocabulary.tsx';
+import { VocabularySection } from './SettingsVocabulary.tsx';
 import { HearingSection, SpeakingSection } from './SettingsVoice.tsx';
 import { connect, type Connection, SettingsClient } from './wrapper.ts';
 
@@ -46,12 +45,7 @@ const SECTIONS: Section[] = [
     id: 'hearing',
     icon: Ear,
     title: 'hearingTitle',
-    render: ({ connection }, shown) => (
-      <>
-        <HearingSection />
-        <VocabularyGroup connection={connection} shown={shown} />
-      </>
-    ),
+    render: () => <HearingSection />,
   },
   {
     id: 'voice',
@@ -60,10 +54,10 @@ const SECTIONS: Section[] = [
     render: () => <SpeakingSection />,
   },
   {
-    id: 'commands',
-    icon: BookA,
-    title: 'commandsTitle',
-    render: ({ connection }, shown) => <CommandsSection connection={connection} shown={shown} />,
+    id: 'vocabulary',
+    icon: SpellCheck,
+    title: 'vocabularyTitle',
+    render: ({ connection }, shown) => <VocabularySection connection={connection} shown={shown} />,
   },
   {
     id: 'connectors',

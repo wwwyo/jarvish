@@ -118,7 +118,7 @@ const MAX_ANSWER_LENGTH = 24;
 /**
  * The id of the one option the words pick, or null when they pick none or more than one. An option is picked by
  * its label (the words on its button), never by a number. `calls` are the ways the owner calls the assistant
- * (voice-commands.ts), taken off the front ("Jarvis, allow").
+ * (assistant.ts), taken off the front ("Jarvis, allow").
  */
 export function pickOption(request: AskRequest, words: string, calls: readonly string[] = []): string | null {
   const said = normalize(words);
