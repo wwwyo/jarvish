@@ -2,10 +2,13 @@
 // the wrapper keeps (GET /assistant; a stop phrase ends what Jarvis is saying and doing, and it keeps listening), the vocabulary the wrapper keeps (GET /vocabulary) so
 // words are heard and read right, and Jarvis's streamed answer cut into sentences and cleaned for reading aloud.
 
-/** A phrase of the command dictionary and what it does: `stop`, or `call` (a way of calling the assistant). */
+/**
+ * A phrase of the command dictionary and what it does: `stop`, `clear` (start the conversation over), or `call` (a
+ * way of calling the assistant).
+ */
 export interface Command {
   phrase: string;
-  action: 'stop' | 'call';
+  action: 'stop' | 'clear' | 'call';
 }
 
 /**
@@ -16,6 +19,10 @@ export const DEFAULT_COMMANDS: readonly Command[] = [
   ...['黙って', 'だまって', '静かに', 'しずかに', 'うるさい', 'ストップ', 'shut up', 'be quiet'].map(
     (phrase): Command => ({ phrase, action: 'stop' }),
   ),
+  ...['会話をクリア', '新しい会話', 'clear the conversation', 'new conversation'].map((phrase): Command => ({
+    phrase,
+    action: 'clear',
+  })),
   ...['ジャービス', 'ジャーヴィス', 'じゃーびす', 'Jarvis'].map((phrase): Command => ({ phrase, action: 'call' })),
 ];
 
@@ -33,8 +40,8 @@ export function normalize(text: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
-/** What to do with one finished utterance: send it, or stop Jarvis. */
-export type Gate = 'pass' | 'stop';
+/** What to do with one finished utterance: send it, stop Jarvis, or start the conversation over. */
+export type Gate = 'pass' | 'stop' | 'clear';
 
 /** The phrases in the wrapper's answer to GET /assistant; anything else is left out (null: no dictionary there). */
 export function commandsFrom(body: unknown): Command[] | null {
@@ -42,7 +49,7 @@ export function commandsFrom(body: unknown): Command[] | null {
   if (!Array.isArray(commands)) return null;
   return commands.flatMap((item) => {
     const { phrase, action } = (item ?? {}) as { phrase?: unknown; action?: unknown };
-    return typeof phrase === 'string' && phrase !== '' && (action === 'stop' || action === 'call')
+    return typeof phrase === 'string' && phrase !== '' && (action === 'stop' || action === 'clear' || action === 'call')
       ? [{ phrase, action }]
       : [];
   });
@@ -54,6 +61,7 @@ export function commandsFrom(body: unknown): Command[] | null {
  */
 export class CommandGate {
   #stops: string[] = [];
+  #clears: string[] = [];
   #calls: string[] = [];
 
   constructor(commands: readonly Command[] = DEFAULT_COMMANDS) {
@@ -69,20 +77,23 @@ export class CommandGate {
         .filter((phrase) => phrase.length > 0);
     // Longest first, so 「黙ってて」 is taken whole before 「黙って」 inside it.
     this.#stops = of('stop').sort((a, b) => b.length - a.length);
+    this.#clears = of('clear').sort((a, b) => b.length - a.length);
     // Longest first, so a longer call goes whole before a shorter one inside it.
     this.#calls = of('call').sort((a, b) => b.length - a.length);
   }
 
   hear(text: string): Gate {
     const said = normalize(text);
-    // The stop phrase is found first, so a call inside it ("Be" in "be quiet") leaves it whole; then "Jarvis, stop":
-    // a call does not count toward the other words.
-    const stop = this.#stops.some((phrase) => {
-      if (!said.includes(phrase)) return false;
-      const rest = this.#calls.reduce((left, call) => left.split(call).join(''), said.split(phrase).join(''));
-      return rest.length <= MAX_STOP_EXTRA;
-    });
-    return stop ? 'stop' : 'pass';
+    // The command's phrase is found first, so a call inside it ("Be" in "be quiet") leaves it whole; then "Jarvis,
+    // stop": a call does not count toward the other words.
+    const heardIn = (phrases: string[]) =>
+      phrases.some((phrase) => {
+        if (!said.includes(phrase)) return false;
+        const rest = this.#calls.reduce((left, call) => left.split(call).join(''), said.split(phrase).join(''));
+        return rest.length <= MAX_STOP_EXTRA;
+      });
+    if (heardIn(this.#clears)) return 'clear';
+    return heardIn(this.#stops) ? 'stop' : 'pass';
   }
 }
 

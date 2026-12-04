@@ -352,6 +352,8 @@ export const en = {
   commandsAbout: 'Short phrases the voice acts on at once, instead of sending them as words.',
   commandsStop: 'Stop',
   commandsStopAbout: 'Stops what Jarvis is saying and doing. It keeps listening.',
+  commandsClear: 'Clear the conversation',
+  commandsClearAbout: 'Starts the conversation over, as clearing it does. The windows stay open.',
   commandsCall: 'Calling',
   commandsCallAbout: 'Ways of calling Jarvis. They are left out when a phrase is matched (“Jarvis, stop”).',
   commandsAdd: (group: string) => `Add to ${group}`,

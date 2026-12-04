@@ -166,6 +166,30 @@ export class Conversations {
     if (live?.turnId) await this.#stop(conversationId, live);
   }
 
+  /**
+   * Starts the conversation over, as clearing it does: the turn in progress stops, its session closes, and the next
+   * message starts a fresh one with nothing of the talk before it. The windows open stay; the panel shows the
+   * conversation from the `cleared` event on.
+   */
+  clear(conversationId: string): Promise<void> {
+    return this.#enqueue(conversationId, async () => {
+      this.#store.ensureConversation(conversationId, this.#harness.name);
+      const live = await this.#live.get(conversationId)?.catch(() => null);
+      if (live) {
+        if (live.turnId) await this.#stop(conversationId, live);
+        for (const ask of live.asks.values()) ask.settle(null, 'abort');
+        if (this.#lives.get(conversationId) === live) this.#lives.delete(conversationId);
+        this.#live.delete(conversationId);
+        this.#byMcpToken.delete(live.mcpToken);
+        await live.session.close().catch(() => undefined);
+      }
+      this.#store.forgetHarnessSessions(conversationId);
+      this.#statuses.delete(conversationId);
+      this.#notices.delete(conversationId);
+      this.#append(conversationId, { type: 'cleared' });
+    });
+  }
+
   /** The person picked an option (a click). False when the question is not open or has no such option. */
   answer(conversationId: string, askId: string, choice: string): Promise<boolean> {
     const live = this.#live.get(conversationId);

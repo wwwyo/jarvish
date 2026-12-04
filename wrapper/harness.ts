@@ -11,7 +11,7 @@ export type { ModelChoice } from './events.ts';
 /** What a harness may send. Turn starts, questions and stored offsets belong to the wrapper. */
 export type HarnessEvent = Exclude<
   JarvisEvent,
-  { type: 'turn-start' } | { type: 'ask' } | { type: 'ask-retry' } | { type: 'ask-closed' }
+  { type: 'turn-start' } | { type: 'ask' } | { type: 'ask-retry' } | { type: 'ask-closed' } | { type: 'cleared' }
 >;
 
 export interface HarnessContext {

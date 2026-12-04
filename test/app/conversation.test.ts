@@ -229,6 +229,18 @@ describe('what the panel shows', () => {
     expect(recentExchanges(EMPTY)).toEqual({ items: [], from: 0 });
   });
 
+  it('starts the panel over once the conversation is cleared, and keeps the windows', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'c1', text: '図で' }),
+      at({ type: 'visual', turnId: 'c1', visualId: 'v-000000c1', title: '図', html: '<p>図</p>' }),
+      at({ type: 'turn-end', turnId: 'c1', reason: 'completed' }),
+      at({ type: 'cleared' }),
+    ]);
+    expect(lastExchange(state)).toEqual([]);
+    expect(recentExchanges(state)).toEqual({ items: [], from: 0 });
+    expect(windowParts(state, 'v-000000c1')).not.toHaveLength(0);
+  });
+
   it('keeps only the last exchange for the panel, and the UI pieces and visuals for their own window', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'x1', text: 'はじめ' }),

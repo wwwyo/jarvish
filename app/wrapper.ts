@@ -198,7 +198,7 @@ export async function saveDebug(
 /** A phrase of the voice's command dictionary and what it does (wrapper/voice-commands.ts). */
 export interface VoiceCommand {
   phrase: string;
-  action: 'stop' | 'call';
+  action: 'stop' | 'clear' | 'call';
 }
 
 /** The assistant's name, how the owner calls it, and the voice's command dictionary with its defaults. */
@@ -436,6 +436,10 @@ export class WrapperClient {
 
   async abort(): Promise<void> {
     await this.#post('abort', {});
+  }
+  /** Starts the conversation over (the voice's clear command): the talk so far is let go. */
+  async clear(): Promise<void> {
+    await this.#post('clear', {});
   }
 
   /** The frame's answer to a call from Jarvis (visual_read, visual_act). False when the call stopped waiting. */

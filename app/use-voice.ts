@@ -114,6 +114,10 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     abort: async () => {
       await latest.current.client?.abort();
     },
+    clear: async () => {
+      await latest.current.client?.clear();
+    },
+
     speak: (text) => link.current?.speak(text),
     hush: () => link.current?.hush(),
     get lines() {

@@ -388,6 +388,12 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 204);
   });
 
+  // The voice's clear command: the conversation starts over.
+  app.post('/conversations/:id/clear', async (c) => {
+    await conversations.clear(c.req.param('id'));
+    return c.body(null, 204);
+  });
+
   return app;
 }
 

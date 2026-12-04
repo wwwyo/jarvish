@@ -32,6 +32,14 @@ describe('the command dictionary', () => {
     expect(gate.hear('Jarvis, be quiet.')).toBe('stop');
   });
 
+  it('starts the conversation over on a short clear phrase', () => {
+    const gate = new CommandGate();
+    expect(gate.hear('会話をクリア')).toBe('clear');
+    expect(gate.hear('ジャービス、新しい会話')).toBe('clear');
+    expect(gate.hear('Jarvis, clear the conversation.')).toBe('clear');
+    expect(gate.hear('新しい会話の始め方について詳しく説明してくれる？')).toBe('pass');
+  });
+
   it('ignores a stop phrase inside a longer sentence', () => {
     const gate = new CommandGate();
     expect(gate.hear('黙ってたら先生にすごく怒られた話')).toBe('pass');
@@ -67,10 +75,14 @@ describe('the command dictionary', () => {
           { phrase: 'ストップ', action: 'stop' },
           { phrase: '', action: 'stop' },
           { phrase: 'x', action: 'sing' },
+          { phrase: '会話をクリア', action: 'clear' },
           null,
         ],
       }),
-    ).toEqual([{ phrase: 'ストップ', action: 'stop' }]);
+    ).toEqual([
+      { phrase: 'ストップ', action: 'stop' },
+      { phrase: '会話をクリア', action: 'clear' },
+    ]);
     expect(commandsFrom({})).toBeNull();
     expect(commandsFrom(null)).toBeNull();
   });

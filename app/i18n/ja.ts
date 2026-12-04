@@ -343,6 +343,8 @@ export const ja: Messages = {
   commandsAbout: '言葉として送らず、声ですぐに動く短いフレーズです。',
   commandsStop: '止める',
   commandsStopAbout: 'Jarvis が話していること、していることを止めます。聞くのはやめません。',
+  commandsClear: '会話をクリア',
+  commandsClearAbout: '会話をはじめからにします。開いている窓はそのままです。',
   commandsCall: '呼びかけ',
   commandsCallAbout: 'Jarvis の呼び方です。フレーズを聞き分けるときは除いて読みます（「呼び方、ストップ」）。',
   commandsAdd: (group) => `${group}に追加`,

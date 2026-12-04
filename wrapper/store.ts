@@ -113,6 +113,12 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       .run(id, harness, harnessSession);
   }
 
+  /** Lets go of every harness's id for the conversation (it was cleared), so the next message starts afresh. */
+  forgetHarnessSessions(id: string): void {
+    this.#db.prepare('UPDATE conversations SET harness_session = NULL WHERE id = ?').run(id);
+    this.#db.prepare('DELETE FROM harness_sessions WHERE conversation_id = ?').run(id);
+  }
+
   /** This harness's own id for the conversation, or null when it has not run it. */
   harnessSessionFor(id: string, harness: string): string | null {
     const row = this.#db

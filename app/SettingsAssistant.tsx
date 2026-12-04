@@ -5,7 +5,7 @@
 // doing. Each click is kept at once; the voice reads the dictionary again within moments.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
-import { AtSign, Hand, Plus, X } from 'lucide-react';
+import { AtSign, Eraser, Hand, Plus, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { LabeledField } from './form-parts.tsx';
@@ -138,6 +138,16 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
         commands={view.commands.filter((each) => each.action === 'stop')}
         disabled={saving}
         onAdd={(phrase) => add('stop', phrase)}
+        onRemove={remove}
+      />
+      <CommandGroup
+        t={t}
+        title={t.commandsClear}
+        about={t.commandsClearAbout}
+        icon={<Eraser size={14} aria-hidden />}
+        commands={view.commands.filter((each) => each.action === 'clear')}
+        disabled={saving}
+        onAdd={(phrase) => add('clear', phrase)}
         onRemove={remove}
       />
       <CommandGroup
