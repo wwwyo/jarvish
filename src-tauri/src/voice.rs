@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use hearing::models::{Engine, Languages, ModelInfo};
-use hearing::{CATALOG, DEFAULT_MODEL, Fetch, ModelStore};
+use hearing::{CATALOG, Fetch, ModelStore, default_model};
 use serde::{Deserialize, Serialize};
 use speaking::speech_cpp;
 use speaking::{DEFAULT_ENGINE, ENGINES, EngineInfo};
@@ -155,14 +155,19 @@ pub(crate) fn set_speech_places() {
     });
 }
 
-/// The transcription model the owner chose, or the default.
-pub(crate) fn chosen_model(dir: &Path) -> String {
+/// The transcription model the owner chose, or the default for `language` (Haas for Japanese, Parakeet v3 for
+/// English).
+pub(crate) fn chosen_model(dir: &Path, language: &str) -> String {
     read_choices(dir)
         .model
-        // A model built into macOS that cannot run here (picked on another Mac, or before an update went back)
-        // gives way to the default.
-        .filter(|model| ModelInfo::get(model).is_none_or(|info| info.unavailable().is_none()))
-        .unwrap_or_else(|| DEFAULT_MODEL.into())
+        // A model that is no longer on the menu, that does not know the language, or that is built into macOS and
+        // cannot run here (picked on another Mac, or before an update went back) gives way to the default.
+        .filter(|model| {
+            ModelInfo::get(model).is_some_and(|info| {
+                info.unavailable().is_none() && info.languages.supports(language)
+            })
+        })
+        .unwrap_or_else(|| default_model(language).into())
 }
 
 /// The choices kept in the data folder; the defaults when there are none or the file cannot be read.
@@ -203,10 +208,8 @@ fn check_choices(choices: &Choices) -> Result<(), String> {
 }
 
 fn languages(languages: Languages) -> Option<&'static [&'static str]> {
-    match languages {
-        Languages::Many => None,
-        Languages::Only(codes) => Some(codes),
-    }
+    let Languages::Only(codes) = languages;
+    Some(codes)
 }
 
 fn speaking_languages(languages: speaking::Languages) -> Option<&'static [&'static str]> {
@@ -216,7 +219,11 @@ fn speaking_languages(languages: speaking::Languages) -> Option<&'static [&'stat
     }
 }
 
-fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSettings {
+fn settings_view(
+    dir: &Path,
+    downloads: &HashMap<String, Download>,
+    language: &str,
+) -> VoiceSettings {
     let store = ModelStore::new(models_dir(dir));
     let choices = read_choices(dir);
     let models = store
@@ -229,8 +236,6 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
                 id: info.id,
                 name: info.name,
                 engine: match info.engine {
-                    Engine::Whisper => "whisper",
-                    Engine::SenseVoice => "sense-voice",
                     Engine::SpeechAnalyzer => "speech-analyzer",
                     Engine::SpeechCpp => "speech-cpp",
                 },
@@ -271,7 +276,7 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
     VoiceSettings {
         models,
         engines,
-        model: choices.model.unwrap_or_else(|| DEFAULT_MODEL.into()),
+        model: chosen_model(dir, language),
         engine: choices.engine.unwrap_or_else(|| DEFAULT_ENGINE.into()),
         voice: choices.voice,
     }
@@ -299,10 +304,11 @@ fn from_settings(window: &WebviewWindow) -> Result<(), String> {
 pub fn voice_settings(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
+    language: String,
 ) -> Result<VoiceSettings, String> {
     from_picker(&window)?;
     let downloads = downloads.0.lock().map_err(|error| error.to_string())?;
-    Ok(settings_view(&data_dir(), &downloads))
+    Ok(settings_view(&data_dir(), &downloads, &language))
 }
 
 /// Keeps the owner's choices. A model is chosen only once it is downloaded.
@@ -381,6 +387,7 @@ pub fn voice_download(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
     id: String,
+    language: String,
 ) -> Result<(), String> {
     from_settings(&window)?;
     start_download(&downloads.0, &id)
@@ -463,6 +470,7 @@ pub fn voice_cancel(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
     id: String,
+    language: String,
 ) -> Result<(), String> {
     from_settings(&window)?;
     let all = downloads.0.lock().map_err(|error| error.to_string())?;
@@ -472,13 +480,14 @@ pub fn voice_cancel(
     Ok(())
 }
 
-/// Removes a downloaded model. The chosen transcription model is kept, so the voice always has a model to open; a
+/// Removes a downloaded model. The chosen transcription model (in `language`) is kept, so the voice always has a model to open; a
 /// speaking engine's may go, and Jarvis reads with macOS's voice until it is downloaded again.
 #[tauri::command]
 pub fn voice_remove(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
     id: String,
+    language: String,
 ) -> Result<(), String> {
     from_settings(&window)?;
     let dir = data_dir();
@@ -492,9 +501,7 @@ pub fn voice_remove(
             .remove(model)
             .map_err(|error| error.to_string());
     }
-    let chosen = read_choices(&dir)
-        .model
-        .unwrap_or_else(|| DEFAULT_MODEL.into());
+    let chosen = chosen_model(&dir, &language);
     if chosen == id {
         return Err("the chosen model is kept".into());
     }
@@ -613,8 +620,8 @@ mod tests {
     #[test]
     fn keeps_the_choices_and_falls_back_to_the_defaults() {
         let dir = temp_dir("choices");
-        let view = settings_view(&dir, &HashMap::new());
-        assert_eq!(view.model, DEFAULT_MODEL);
+        let view = settings_view(&dir, &HashMap::new(), "ja");
+        assert_eq!(view.model, default_model("ja"));
         assert_eq!(view.engine, DEFAULT_ENGINE);
         assert_eq!(view.voice, None);
         assert!(view.models.iter().all(|m| !m.installed));
@@ -626,7 +633,7 @@ mod tests {
         };
         write_choices(&dir, &choices).unwrap();
         assert_eq!(read_choices(&dir), choices);
-        let view = settings_view(&dir, &HashMap::new());
+        let view = settings_view(&dir, &HashMap::new(), "ja");
         assert_eq!(view.engine, "irodori-tts");
         assert_eq!(view.voice.as_deref(), Some("3"));
         let _ = fs::remove_dir_all(&dir);
@@ -648,7 +655,14 @@ mod tests {
             engine: engine.map(Into::into),
             voice: voice.map(Into::into),
         };
-        assert!(check_choices(&pick(Some(DEFAULT_MODEL), Some("say"), Some("Samantha"))).is_ok());
+        assert!(
+            check_choices(&pick(
+                Some(default_model("ja")),
+                Some("say"),
+                Some("Samantha")
+            ))
+            .is_ok()
+        );
         assert!(check_choices(&pick(Some("nope"), None, None)).is_err());
         assert!(check_choices(&pick(None, Some("nope"), None)).is_err());
         assert!(check_choices(&pick(None, None, Some(""))).is_err());
@@ -661,7 +675,7 @@ mod tests {
         let dir = temp_dir("downloads");
         let mut downloads = HashMap::new();
         downloads.insert(
-            DEFAULT_MODEL.to_string(),
+            default_model("ja").to_string(),
             Download {
                 bytes: 42,
                 running: true,
@@ -675,7 +689,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        let view = settings_view(&dir, &downloads);
+        let view = settings_view(&dir, &downloads, "ja");
         assert_eq!(view.models[0].downloaded, Some(42));
         assert_eq!(view.models[1].downloaded, None);
         assert_eq!(view.models[1].error.as_deref(), Some("download failed"));
@@ -684,7 +698,7 @@ mod tests {
     #[test]
     fn shows_why_speech_analyzer_cannot_run_here() {
         let dir = temp_dir("system");
-        let view = settings_view(&dir, &HashMap::new());
+        let view = settings_view(&dir, &HashMap::new(), "ja");
         let model = view
             .models
             .iter()
@@ -702,6 +716,38 @@ mod tests {
     }
 
     #[test]
+    fn the_default_and_a_choice_that_does_not_fit_follow_the_language() {
+        let dir = temp_dir("language");
+        assert_eq!(chosen_model(&dir, "ja"), "haas-ja-v1.0");
+        assert_eq!(chosen_model(&dir, "en"), "parakeet-tdt-0.6b-v3");
+        for (model, ja, en) in [
+            (
+                "haas-ja-v1.0-dialogue",
+                "haas-ja-v1.0-dialogue",
+                "parakeet-tdt-0.6b-v3",
+            ),
+            // A model taken off the menu (Whisper's, picked before) gives way too.
+            (
+                "whisper-large-v3-turbo",
+                "haas-ja-v1.0",
+                "parakeet-tdt-0.6b-v3",
+            ),
+        ] {
+            write_choices(
+                &dir,
+                &Choices {
+                    model: Some(model.into()),
+                    ..Choices::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(chosen_model(&dir, "ja"), ja);
+            assert_eq!(chosen_model(&dir, "en"), en);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_system_model_that_cannot_run_here_gives_way_to_the_default() {
         let dir = temp_dir("system-pick");
         let id = "apple-speech-analyzer";
@@ -714,8 +760,8 @@ mod tests {
         )
         .unwrap();
         let usable = ModelInfo::get(id).unwrap().unavailable().is_none();
-        let expected = if usable { id } else { DEFAULT_MODEL };
-        assert_eq!(chosen_model(&dir), expected);
+        let expected = if usable { id } else { default_model("ja") };
+        assert_eq!(chosen_model(&dir, "ja"), expected);
     }
 
     #[test]
@@ -730,7 +776,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        let view = settings_view(&dir, &downloads);
+        let view = settings_view(&dir, &downloads, "ja");
         let engine = |id: &str| view.engines.iter().find(|e| e.id == id).unwrap();
         assert!(engine("say").model.is_none());
         let qwen = engine("qwen3-tts").model.as_ref().unwrap();

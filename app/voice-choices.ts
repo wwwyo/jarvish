@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 export interface VoiceModel {
   id: string;
   name: string;
-  engine: 'whisper' | 'sense-voice' | 'speech-analyzer' | 'speech-cpp';
+  engine: 'speech-analyzer' | 'speech-cpp';
   /** The language codes it knows; null for nearly every language. */
   languages: string[] | null;
   accuracy: number;
@@ -85,12 +85,14 @@ export function picks(settings: VoiceSettings, change: VoicePicks): VoicePicks {
   };
 }
 
-export const readVoiceSettings = () => invoke<VoiceSettings>('voice_settings');
+/** The choices, with the transcription model chosen for `language` (each language has its own default). */
+export const readVoiceSettings = (language: string) => invoke<VoiceSettings>('voice_settings', { language });
 export const pickVoice = (choices: VoicePicks) => invoke<void>('voice_pick', { choices });
 export const listVoices = (engine: string) => invoke<SpeakingVoice[]>('voice_voices', { engine });
 export const downloadModel = (id: string) => invoke<void>('voice_download', { id });
 export const cancelDownload = (id: string) => invoke<void>('voice_cancel', { id });
-export const removeModel = (id: string) => invoke<void>('voice_remove', { id });
+/** Removes a downloaded model; the one chosen for `language` is kept. */
+export const removeModel = (id: string, language: string) => invoke<void>('voice_remove', { id, language });
 
 /** A short sample read by a voice, as a WAV file. */
 export async function sampleVoice(engine: string, voice: string, text: string): Promise<Blob> {

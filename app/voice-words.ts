@@ -106,8 +106,8 @@ export interface Word {
   readings: string[];
 }
 
-/** Whisper keeps about 220 tokens of prompt; Japanese words take a token or more per character. */
-export const MAX_HINT_CHARS = 200;
+/** The vocabulary the recognizer is given goes with every phrase, so it is kept to this many characters. */
+export const MAX_HINT_CHARS = 1000;
 
 const KANA = /^[ぁ-ゖァ-ヺー]+$/u;
 
@@ -155,15 +155,23 @@ export function corrected(text: string, words: Word[]): string {
   return out;
 }
 
-/** Whisper's initial prompt: the words, in the order they were added, cut to fit. */
-export function whisperHint(words: Word[]): string {
+/**
+ * The words the recognizer should hear right, in the order they were added and cut to fit: a line each, the word,
+ * then `=` and its other ways comma-separated (`風土記=ふどき,不動機`), as Haas takes its keywords. A word or a way
+ * that would break a line (a comma or `=` in it) is left out.
+ */
+export function recognitionHint(words: Word[]): string {
+  const clean = (text: string) => text.trim() !== '' && !/[=,\r\n]/u.test(text);
   let hint = '';
   for (const entry of words) {
-    const next = hint ? `${hint}、${entry.word}` : entry.word;
-    if (next.length + 1 > MAX_HINT_CHARS) break;
+    if (!clean(entry.word)) continue;
+    const ways = [...new Set(entry.readings.map((r) => r.trim()))].filter((r) => clean(r) && r !== entry.word.trim());
+    const line = ways.length > 0 ? `${entry.word.trim()}=${ways.join(',')}` : entry.word.trim();
+    const next = hint ? `${hint}\n${line}` : line;
+    if (next.length > MAX_HINT_CHARS) break;
     hint = next;
   }
-  return hint ? `${hint}。` : '';
+  return hint;
 }
 
 /** `text` with each word that has a kana reading replaced by it, longest first, for the voice only. */

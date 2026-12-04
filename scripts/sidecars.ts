@@ -5,7 +5,7 @@
 // - claude: the Claude Code program the Agent SDK ships for the target, which the wrapper runs through the SDK
 // - agent-desktop and its macOS helper, and agent-browser: the native programs their packages' launchers run
 // - speech: speech.cpp's program (MIT), from its pinned release and checked against its SHA-256; the app runs it as
-//   `speech worker` for Qwen3-TTS, Irodori-TTS, Qwen3-ASR and Nemotron (speaking/ and hearing/). It links its library
+//   `speech worker` for Qwen3-TTS, Irodori-TTS, Haas and Parakeet (speaking/ and hearing/). It links its library
 //   in, so the program alone is enough. speech.cpp has no build for Intel Macs, so there it is a stand-in that says so
 // Only for this machine's own target, since the native programs come from the packages installed for it.
 //   bun run sidecars (bun run desktop:build runs it first)

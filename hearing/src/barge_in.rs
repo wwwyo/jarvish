@@ -81,7 +81,7 @@ impl BargeIn for ByLength {
 /// words that always stop it, even inside a backchannel (「うん、待って」).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WordRules {
-    /// The language code, as Whisper takes it (`ja`, `en`).
+    /// The language code, ISO 639-1 (`ja`, `en`).
     pub language: String,
     backchannels: Vec<String>,
     stop_words: Vec<String>,

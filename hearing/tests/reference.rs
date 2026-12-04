@@ -4,8 +4,7 @@
 //! `HEARING_ONNXRUNTIME` names the ONNX Runtime library and `HEARING_MODELS`
 //! the folder with `silero_vad.onnx` and `smart-turn-v3.2-cpu.onnx`
 //! (`scripts/fetch-test-assets.sh` gets both); without them those tests say so
-//! and pass. SenseVoice runs when `HEARING_SENSE_VOICE` names the unpacked
-//! sherpa-onnx release folder (about 1 GB to download, so CI leaves it out).
+//! and pass.
 
 use hearing::SAMPLE_RATE;
 use hearing::mel::{MelSpectrogram, N_MELS};
@@ -76,30 +75,6 @@ fn plain_features_match_python() {
             i * 499
         );
     }
-}
-
-#[test]
-fn fbank_matches_kaldi_native_fbank() {
-    let want = &expected()["fbank"];
-    let out = hearing::fbank::Fbank::new().compute(&fixture());
-    assert_eq!(
-        (out.len() / hearing::fbank::N_MELS) as u64,
-        want["frames"].as_u64().unwrap()
-    );
-    for (i, value) in floats(&want["values"]).into_iter().enumerate() {
-        let got = f64::from(out[i * 499]);
-        assert!(
-            (got - value).abs() < 1e-3,
-            "feature {}: {got} vs {value}",
-            i * 499
-        );
-    }
-    let sum: f64 = out.iter().map(|&v| f64::from(v)).sum();
-    let want_sum = want["sum"].as_f64().unwrap();
-    assert!(
-        (sum - want_sum).abs() / want_sum.abs() < 1e-5,
-        "sum {sum} vs {want_sum}"
-    );
 }
 
 #[test]
@@ -175,50 +150,6 @@ mod models {
                 at("low"),
                 at("high")
             );
-        }
-    }
-
-    /// 16-bit mono PCM from a WAV file's `data` chunk.
-    fn wav(path: &std::path::Path) -> Vec<f32> {
-        let bytes = std::fs::read(path).unwrap();
-        let mut at = 12;
-        while at + 8 <= bytes.len() {
-            let id = &bytes[at..at + 4];
-            let len = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
-            if id == b"data" {
-                return bytes[at + 8..at + 8 + len]
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|&b| f32::from(i16::from_le_bytes(b)) / 32768.0)
-                    .collect();
-            }
-            at += 8 + len + (len & 1);
-        }
-        panic!("no data in {}", path.display());
-    }
-
-    #[test]
-    fn sense_voice_matches_sherpa_onnx() {
-        use hearing::Transcribe;
-        use hearing::sense_voice::SenseVoice;
-        let (Some(_), Ok(dir)) = (models(), std::env::var("HEARING_SENSE_VOICE")) else {
-            eprintln!("skipped: set HEARING_SENSE_VOICE to run SenseVoice");
-            return;
-        };
-        let dir = PathBuf::from(dir);
-        let mut model = SenseVoice::new(
-            dir.join("model.int8.onnx"),
-            dir.join("tokens.txt"),
-            "ja",
-            Provider::Cpu,
-        )
-        .unwrap();
-        for (language, want) in expected()["sense_voice"].as_object().unwrap() {
-            model.set_language(language).unwrap();
-            let audio = wav(&dir.join("test_wavs").join(format!("{language}.wav")));
-            let got = model.transcribe(&audio, "").unwrap();
-            assert_eq!(got, want.as_str().unwrap(), "{language}");
         }
     }
 }

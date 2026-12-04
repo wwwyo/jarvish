@@ -5,12 +5,12 @@ import { knows, picks, type VoiceModel, type VoiceSettings } from '../../app/voi
 const model = (id: string, installed: boolean): VoiceModel => ({
   id,
   name: id,
-  engine: 'whisper',
+  engine: 'speech-cpp',
   languages: null,
   accuracy: 4,
   speed: 3,
-  diskMb: 1600,
-  downloadMb: 1600,
+  diskMb: 656,
+  downloadMb: 656,
   license: '',
   system: false,
   unavailable: null,
@@ -20,9 +20,9 @@ const model = (id: string, installed: boolean): VoiceModel => ({
 });
 
 const settings = (installed: boolean): VoiceSettings => ({
-  models: [model('whisper-large-v3-turbo', installed)],
+  models: [model('haas-ja-v1.0', installed)],
   engines: [{ id: 'say', name: 'macOS', languages: null, model: null }],
-  model: 'whisper-large-v3-turbo',
+  model: 'haas-ja-v1.0',
   engine: 'say',
   voice: 'Samantha',
 });
@@ -40,7 +40,7 @@ describe('voice choices', () => {
       engine: 'say',
       voice: 'Daniel',
     });
-    expect(picks(settings(true), {}).model).toBe('whisper-large-v3-turbo');
+    expect(picks(settings(true), {}).model).toBe('haas-ja-v1.0');
   });
 
   it('forgets the voice when the engine changes', () => {

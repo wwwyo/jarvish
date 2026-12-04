@@ -52,11 +52,11 @@ function useVoiceSettings() {
 
   const load = useCallback(async () => {
     try {
-      setSettings(await readVoiceSettings());
+      setSettings(await readVoiceSettings(language));
     } catch {
       setFailed(t.voiceLoadFailed);
     }
-  }, [t]);
+  }, [t, language]);
 
   useEffect(() => {
     void load();
@@ -118,7 +118,7 @@ export function HearingSection() {
             t={t}
             onDownload={() => change(() => downloadModel(model.id))}
             onCancel={() => change(() => cancelDownload(model.id))}
-            onRemove={() => change(() => removeModel(model.id))}
+            onRemove={() => change(() => removeModel(model.id, language))}
           />
         ))}
       </RadioGroup>
@@ -149,7 +149,11 @@ export function SpeakingSection() {
           onPick={pick}
           onModel={(act, id) =>
             change(() =>
-              act === 'download' ? downloadModel(id) : act === 'cancel' ? cancelDownload(id) : removeModel(id),
+              act === 'download'
+                ? downloadModel(id)
+                : act === 'cancel'
+                  ? cancelDownload(id)
+                  : removeModel(id, language),
             )
           }
         />

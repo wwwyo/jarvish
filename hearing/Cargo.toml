@@ -9,30 +9,22 @@ publish = false
 
 [features]
 default = []
-# Silero VAD, Smart Turn and SenseVoice on ONNX Runtime, loaded at run time from a library the app ships.
+# Silero VAD and Smart Turn on ONNX Runtime, loaded at run time from a library the app ships.
 onnx = ["dep:ort"]
 # Core ML as an execution provider for the ONNX models (macOS).
 coreml = ["onnx", "ort/coreml"]
-# Transcription with whisper.cpp.
-whisper = ["dep:whisper-rs"]
-# whisper.cpp on the GPU through Metal (macOS).
-metal = ["whisper", "whisper-rs/metal"]
 # Apple's SpeechAnalyzer (macOS 26), built from swift/ by build.rs on a Mac with the macOS 26 SDK; elsewhere the
 # engine is on the menu and says it cannot run here.
 apple-speech = []
-# speech.cpp's recognition models (Qwen3-ASR, Nemotron 3.5 ASR Streaming), run by its `speech worker` program, which
-# the app ships beside itself; a process of its own, so its ggml never meets whisper.cpp's.
+# speech.cpp's recognition models (Haas, Parakeet), run by its `speech worker` program, which
+# the app ships beside itself; a process of its own.
 speech-cpp = ["dep:serde_json"]
 
 [dependencies]
 realfft = "=3.5.1"
-# Checking and unpacking downloaded models.
-sha1 = "=0.11.0"
+# Checking downloaded models.
 sha2 = "=0.11.1"
-tar = { version = "=0.4.46", default-features = false }
-bzip2 = "=0.6.1"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"], optional = true }
-whisper-rs = { version = "=0.16.0", optional = true }
 serde_json = { version = "=1.0.154", optional = true }
 
 [dev-dependencies]

@@ -1,8 +1,8 @@
 //! A `speech worker` process of speech.cpp, spoken to in JSON Lines on its
 //! stdin and stdout (protocol 4).
 //!
-//! The worker runs apart from the app, so speech.cpp's ggml never shares a
-//! process with another copy of ggml (whisper.cpp's). One worker serves one
+//! The worker runs apart from the app, so speech.cpp's ggml and its work on
+//! the GPU stay out of the app's process. One worker serves one
 //! model; requests run one at a time, so this side sends one and reads its
 //! answers until the terminal message. A worker that falls silent for
 //! [`IDLE`] is stopped.
