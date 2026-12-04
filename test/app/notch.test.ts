@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { closesAt, glassPane, type NotchInputs, notchOpen, QUIET_CLOSE_MS, retryDelay } from '../../app/notch.ts';
+import {
+  closesAt,
+  glassPane,
+  type NotchInputs,
+  notchOpen,
+  QUIET_CLOSE_MS,
+  retryDelay,
+  signalOf,
+} from '../../app/notch.ts';
 
 const quiet: NotchInputs = {
   asking: false,
@@ -73,5 +81,27 @@ describe('the glass under the card', () => {
     expect(glassPane({ ...card, height: 37 }, 37, 24)).toBeNull();
     expect(glassPane({ ...card, width: 0 }, 37, 24)).toBeNull();
     expect(glassPane(card, 37, Number.NaN)).toBeNull();
+  });
+});
+
+describe('the signal, which says every state by its motion alone', () => {
+  const base = { connected: true, orb: 'idle', voice: 'on', muted: false, hearing: false } as const;
+
+  it('puts what Jarvis is doing before what the voice is doing', () => {
+    expect(signalOf({ ...base, connected: false })).toBe('offline');
+    expect(signalOf({ ...base, orb: 'waiting', hearing: true })).toBe('waiting');
+    expect(signalOf({ ...base, orb: 'thinking', voice: 'away' })).toBe('thinking');
+    expect(signalOf({ ...base, orb: 'working' })).toBe('working');
+    expect(signalOf({ ...base, orb: 'answering', muted: true })).toBe('answering');
+  });
+
+  it('shows the voice while Jarvis does nothing', () => {
+    expect(signalOf(base)).toBe('listening');
+    expect(signalOf({ ...base, hearing: true })).toBe('hearing');
+    expect(signalOf({ ...base, muted: true })).toBe('muted');
+    expect(signalOf({ ...base, voice: 'muted' })).toBe('muted');
+    expect(signalOf({ ...base, voice: 'joining' })).toBe('starting');
+    expect(signalOf({ ...base, voice: 'preparing' })).toBe('starting');
+    for (const voice of ['away', 'denied', 'unsupported'] as const) expect(signalOf({ ...base, voice })).toBe('deaf');
   });
 });

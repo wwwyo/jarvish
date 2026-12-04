@@ -19,6 +19,7 @@ export const en = {
     progress === null ? 'Getting the voice ready…' : `Getting the voice ready… ${Math.round(progress * 100)}%`,
   notchVoiceUnsupported: 'No voice on this computer',
   mute: 'Mute the microphone',
+  signalMuted: 'The microphone is muted',
   unmute: 'Unmute the microphone',
   speechSpeed: 'Speaking speed',
   speechSpeedNormal: 'Normal',
@@ -36,12 +37,6 @@ export const en = {
   voiceNotJoined: 'Could not start the voice. Trying again.',
   voiceDownloadFailed: 'Could not download what the voice needs. Trying again.',
   voiceUnsupported: 'The voice does not run on this computer.',
-  voiceCutShort: 'Voice cut off',
-  noEchoCancellingShort: 'Use headphones',
-  micNotAllowedShort: 'Microphone not allowed',
-  voiceNotJoinedShort: 'Voice not started',
-  voiceDownloadFailedShort: 'Download failed',
-  voiceUnsupportedShort: 'No voice here',
   // Said aloud by the voice itself
   voiceUnreachable: 'Could not reach Jarvis.',
   voiceAnswerFailed: 'Jarvis’s answer stopped partway.',
@@ -55,7 +50,6 @@ export const en = {
   orbAnswering: 'Answering',
   orbWaiting: 'Waiting for your answer',
 
-  connecting: 'Connecting…',
   model: 'Model',
   fromNextMessage: 'From your next message',
   tokens: 'tokens',

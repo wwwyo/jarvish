@@ -1,22 +1,7 @@
-// The few words the notch says when something is not as it should be (still connecting, the voice not listening)
-// and how full the conversation's context is (a ring at the notch's top right). What Jarvis is doing shows in the
-// notch's signal alone, with no words and no clock.
+// How full the conversation's context is: a ring at the notch's top right. What Jarvis and the voice are doing
+// shows in the notch's signal alone (Notch.tsx), with no words and no clock.
 import type { ContextUse } from '../wrapper/events.ts';
 import { useMessages } from './i18n/index.ts';
-
-/** Still connecting, or what the voice says when it is not listening (`voice`); nothing when all is well. */
-export function ActivityLine({ connected, voice }: { connected: boolean; voice: string }) {
-  const t = useMessages();
-  const text = connected ? voice : t.connecting;
-  if (!text) return null;
-  return (
-    <p className="activity" role="status">
-      <span key={text} className="activity-text">
-        {text}
-      </span>
-    </p>
-  );
-}
 
 /** How full the context is: a ring that fills, with the share and the tokens only in its label. */
 export function ContextMeter({ context }: { context: ContextUse }) {

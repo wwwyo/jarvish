@@ -224,23 +224,6 @@ html[data-window="panel"] :focus-visible {
   opacity: 0.6;
 }
 
-/* The few words the notch says when something is not as it should be (StatusBar.tsx). */
-.activity {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.activity-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  animation: rise-in 220ms var(--ease-out);
-}
-
 .context {
   display: inline-flex;
   align-items: center;
@@ -416,25 +399,12 @@ html[data-window="panel"] :focus-visible {
   color: #c62828;
 }
 
-.voice-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 4px;
-  font-size: 12px;
-  opacity: 0.75;
-}
-
-/* A send that may not have arrived: a mark, a few words and the retry. */
+/* A send that may not have arrived: a mark and the retry, no words. */
 .unsent {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
-}
-
-.unsent span {
-  flex: 1;
 }
 
 /* What Jarvis put in the other window: a button with the window's mark, and how many when more than one. */
@@ -956,27 +926,21 @@ html[data-window="panel"] :focus-visible {
   width: var(--cutout);
 }
 
-.notch .activity {
-  color: var(--notch-quiet);
-  font-size: 12px;
+/* The signal: five bars, and the only way the notch says what is going on (Notch.tsx, SignalState in notch.ts).
+   Each state moves them its own way. Where a voice is heard (listening, hearing, answering) they follow it, and
+   between words the state's own motion shows through: --rest is the least a bar stands, and each state's
+   keyframes move it. While Jarvis thinks or works a step they draw together into a ring of dots that turns. */
+@property --rest {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0.18;
 }
 
-.notch[data-open] .activity,
-.notch:not([data-state="idle"]) .activity {
-  color: var(--notch-text);
-}
-
-/* The signal: five bars that follow the voice heard (Notch.tsx), still when nobody speaks. While Jarvis thinks
-   or works a step they draw together into a ring of dots that turns slowly. */
 .notch-signal {
   position: relative;
   flex: none;
   width: 23px;
   height: 16px;
-}
-
-.notch-signal[data-ring] {
-  animation: notch-turn 2.4s linear infinite;
 }
 
 .notch-bar {
@@ -995,26 +959,76 @@ html[data-window="panel"] :focus-visible {
     background-color 180ms ease;
 }
 
-/* Each bar becomes a dot on a ring around the middle bar. */
+/* Not connected yet: grey bars breathing together. */
+.notch-signal[data-state="offline"] .notch-bar {
+  --signal: #8e8e93;
+  animation: signal-breathe 2.4s ease-in-out infinite;
+}
+
+/* The voice starting: one bar rises after another, left to right, over and over. */
+.notch-signal[data-state="starting"] .notch-bar {
+  animation: signal-rise 1.2s ease-in-out infinite;
+  animation-delay: calc(var(--index) * 120ms);
+}
+
+/* The voice cannot listen: a flat dim line that blinks out now and then. */
+.notch-signal[data-state="deaf"] .notch-bar {
+  --rest: 0.1;
+  --signal: #8e8e93;
+  animation: signal-dropout 3s steps(1, end) infinite;
+}
+
+/* Muted: a flat line, still. */
+.notch-signal[data-state="muted"] .notch-bar {
+  --rest: 0.1;
+  opacity: 0.4;
+}
+
+/* Listening: in a quiet room the bars sway a little, each a moment after the last. */
+.notch-signal[data-state="listening"] .notch-bar {
+  animation: signal-sway 3.6s ease-in-out infinite;
+  animation-delay: calc(var(--index) * -450ms);
+}
+
+/* The owner talking: between words a quick ripple runs through the bars while their words are taken down. */
+.notch-signal[data-state="hearing"] .notch-bar {
+  animation: signal-ripple 0.9s ease-in-out infinite;
+  animation-delay: calc(var(--index) * 90ms);
+}
+
+/* Jarvis answering: a wave runs through the bars, under its voice when it reads aloud. */
+.notch-signal[data-state="answering"] .notch-bar {
+  animation: signal-wave 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--index) * -280ms);
+}
+
+/* Waiting on the owner: amber bars that beat together, twice and a rest. */
+.notch-signal[data-state="waiting"] .notch-bar {
+  --signal: #ffb340;
+  animation: signal-beat 1.6s ease-out infinite;
+}
+
+/* Thinking: each bar becomes a dot on a ring around the middle bar, and the ring turns slowly. Working a step:
+   it turns fast and its dots pulse. */
+.notch-signal[data-ring] {
+  animation: notch-turn 2.4s linear infinite;
+}
+
+.notch-signal[data-state="working"] {
+  animation-duration: 0.9s;
+}
+
 .notch-signal[data-ring] .notch-bar {
+  --signal: rgb(245 245 247 / 0.7);
   transform: translateX(calc((2 - var(--index)) * 5px)) rotate(calc(var(--index) * 72deg)) translateY(-5px) scaleY(0.19);
   transition:
     transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 180ms ease;
 }
 
-.notch-signal[data-state="offline"] .notch-bar {
-  --signal: #8e8e93;
-  opacity: 0.5;
-}
-
-.notch-signal[data-state="thinking"] .notch-bar,
 .notch-signal[data-state="working"] .notch-bar {
-  --signal: rgb(245 245 247 / 0.7);
-}
-
-.notch-signal[data-state="waiting"] .notch-bar {
-  --signal: #ffb340;
+  animation: signal-pulse 0.9s ease-in-out infinite;
+  animation-delay: calc(var(--index) * 180ms);
 }
 
 @keyframes notch-turn {
@@ -1023,9 +1037,109 @@ html[data-window="panel"] :focus-visible {
   }
 }
 
+@keyframes signal-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes signal-rise {
+  0%,
+  60%,
+  100% {
+    --rest: 0.18;
+  }
+
+  30% {
+    --rest: 0.85;
+  }
+}
+
+@keyframes signal-dropout {
+  0% {
+    opacity: 0.35;
+  }
+
+  88% {
+    opacity: 0.06;
+  }
+
+  94% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes signal-sway {
+  0%,
+  100% {
+    --rest: 0.14;
+  }
+
+  50% {
+    --rest: 0.32;
+  }
+}
+
+@keyframes signal-ripple {
+  0%,
+  100% {
+    --rest: 0.18;
+  }
+
+  40% {
+    --rest: 0.55;
+  }
+}
+
+@keyframes signal-wave {
+  0%,
+  100% {
+    --rest: 0.2;
+  }
+
+  50% {
+    --rest: 0.7;
+  }
+}
+
+@keyframes signal-beat {
+  0%,
+  45%,
+  100% {
+    --rest: 0.25;
+  }
+
+  12%,
+  30% {
+    --rest: 0.8;
+  }
+
+  20% {
+    --rest: 0.4;
+  }
+}
+
+@keyframes signal-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* With Reduce Motion, each state keeps its colour and shape (a ring, a flat line, standing bars) and stays still. */
 @media (prefers-reduced-motion: reduce) {
-  .notch-signal[data-ring] {
-    animation: none;
+  .notch-signal,
+  .notch-signal .notch-bar {
+    animation: none !important;
   }
 
   .notch-bar,
@@ -1269,12 +1383,6 @@ html[data-window="ask"] :focus-visible {
 
 .notch .error {
   color: #ff6b6b;
-}
-
-.notch .voice-note {
-  margin: 0;
-  color: var(--notch-quiet);
-  opacity: 1;
 }
 
 /* The first-run steps and the sign-in (Onboarding.tsx, SignIn.tsx): over the whole screen, the desktop blurred

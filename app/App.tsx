@@ -29,16 +29,16 @@ import {
 
 import { answerWindows, type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
-import { closesAt, glassPane, notchOpen } from './notch.ts';
+import { closesAt, glassPane, notchOpen, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
-import { ActivityLine, ContextMeter } from './StatusBar.tsx';
+import { ContextMeter } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
 import { useViews } from './use-views.ts';
 import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
-import { Listening, VoiceNoteLine } from './VoiceMarks.tsx';
+import { Listening } from './VoiceMarks.tsx';
 import {
   openView,
   placePanel,
@@ -78,7 +78,6 @@ export function App() {
   views.follow(client, state);
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
-  const [retry, setRetry] = useState<string | null>(null);
   const exchangeBox = useRef<HTMLElement>(null);
   // Whether Claude Code still needs signing in (the first start); null once there is nothing to do.
   const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
@@ -152,9 +151,8 @@ export function App() {
     if (!client) return;
     setUnsent(pending);
     try {
-      const result = await client.send(pending.text, pending.key);
+      await client.send(pending.text, pending.key);
       setUnsent(null);
-      setRetry('retry' in result ? result.message : null);
     } catch {
       // It may or may not have arrived: keep the words and the key to send again.
     }
@@ -359,11 +357,17 @@ export function App() {
     return <SignIn client={signIn.client} state={signIn.state} onState={onSignInState} />;
   }
 
-  const idleLine = voiceLine(t, voice);
+  const signal = signalOf({
+    connected: client !== null,
+    orb,
+    voice: voice.state,
+    muted: voice.muted,
+    hearing: hearing !== null,
+  });
 
-  // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the state on its
-  // right, and a word when something is not as it should be on the card's first line. Without one, the row says it itself. The settings
-  // window is opened by asking Jarvis for it, so the notch has no button for it.
+  // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the microphone and
+  // the context on its right. No state is said in words: the signal's motion says it. The settings window is
+  // opened by asking Jarvis for it, so the notch has no button for it.
   const cutout = top.notch > 0;
 
   return (
@@ -397,8 +401,7 @@ export function App() {
               toggleOpen();
             }}
           >
-            <NotchSignal state={orb} level={voice.level} />
-            {cutout ? null : <ActivityLine connected={client !== null} voice={idleLine} />}
+            <NotchSignal state={signal} level={voice.level} label={signalLabel(t, signal, voice)} />
           </button>
           {cutout ? <span className="notch-cutout" aria-hidden /> : null}
           <NotchControls voice={voice} t={t}>
@@ -407,7 +410,6 @@ export function App() {
         </div>
         {shown ? (
           <div className="notch-card">
-            {cutout ? <ActivityLine connected={client !== null} voice={idleLine} /> : null}
             <section
               ref={exchangeBox}
               className="exchange"
@@ -429,8 +431,7 @@ export function App() {
             </section>
             {unsent && !busy ? (
               <div className="error unsent">
-                <AlertCircle size={14} aria-hidden />
-                <span>{t.unsentNote}</span>
+                <AlertCircle size={14} aria-label={t.unsentNote} />
                 <Button
                   type="button"
                   className="icon-button"
@@ -441,10 +442,7 @@ export function App() {
                   <RotateCw size={14} aria-hidden />
                 </Button>
               </div>
-            ) : retry && ask ? (
-              <p className="error">{retry}</p>
             ) : null}
-            {voice.note ? <VoiceNoteLine note={voice.note} /> : null}
           </div>
         ) : null}
       </main>
@@ -454,18 +452,37 @@ export function App() {
   );
 }
 
-/**
- * The notch's line while nothing else is going on: nothing while the voice listens as it always does, or while the
- * owner muted it (the microphone's mark says so), and a few words only when it cannot listen (no microphone,
- * still starting).
- */
-function voiceLine(t: Messages, voice: Voice): string {
-  if (voice.state === 'on' || voice.state === 'muted') return '';
-  if (voice.state === 'denied') return t.notchMicDenied;
-  if (voice.state === 'unsupported') return t.notchVoiceUnsupported;
-  if (voice.state === 'away') return t.notchVoiceAway;
-  if (voice.state === 'preparing') return t.notchVoicePreparing(voice.progress);
-  return t.notchVoiceJoining;
+/** The signal's state in words, for screen readers only: the notch shows none (Notch.tsx). */
+function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
+  const note = voice.note ? ` ${t[voice.note] as string}` : '';
+  switch (signal) {
+    case 'offline':
+      return t.orbOffline;
+    case 'starting':
+      return voice.state === 'preparing' ? t.notchVoicePreparing(voice.progress) : t.notchVoiceJoining;
+    case 'deaf':
+      return (
+        (voice.state === 'denied'
+          ? t.notchMicDenied
+          : voice.state === 'unsupported'
+            ? t.notchVoiceUnsupported
+            : t.notchVoiceAway) + note
+      );
+    case 'muted':
+      return t.signalMuted;
+    case 'listening':
+      return t.orbIdle + note;
+    case 'hearing':
+      return t.hearingLabel;
+    case 'thinking':
+      return t.orbThinking;
+    case 'working':
+      return t.orbWorking;
+    case 'answering':
+      return t.orbAnswering;
+    case 'waiting':
+      return t.orbWaiting;
+  }
 }
 
 /** How long the card takes to fold back into the notch (the notch-fold animation in styles.css). */
