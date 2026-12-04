@@ -7,6 +7,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Language } from '../src/language.ts';
+import { muteTone } from './chime.ts';
 import type { Messages } from './i18n/index.ts';
 import { HEARD_HOLD_MS, retryDelay } from './notch.ts';
 import { readSpeed } from './speech-speed.ts';
@@ -393,6 +394,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const level = useMemo(() => (linked ? () => linked.level() : null), [linked]);
   const controls = useRef({
     setMuted: (muted: boolean) => {
+      muteTone(muted);
       keep(MUTED_KEY, muted ? 'yes' : 'no');
       setVoice((now) => ({ ...now, muted, ...(muted ? {} : { state: 'joining' as const }) }));
     },
