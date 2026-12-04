@@ -4,6 +4,7 @@
 // (chime.ts) and goes once the question is answered, by a click here or by the owner's words, which the panel
 // hears. It reads the same conversation as the panel and answers through it; it never takes the focus from the
 // owner's app.
+import { listen } from '@tauri-apps/api/event';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { AskCard } from './AskCard.tsx';
@@ -65,7 +66,15 @@ export function AskWindow() {
     const watch = new ResizeObserver(place);
     watch.observe(element);
     place();
-    return () => watch.disconnect();
+    // The owner turned to another display (src-tauri/src/notch.rs, follow_display): the window goes there.
+    const moved = listen('display-moved', () => {
+      placed = '';
+      place();
+    });
+    return () => {
+      watch.disconnect();
+      void moved.then((unlisten) => unlisten()).catch(() => undefined);
+    };
   }, [shown]);
 
   return (

@@ -333,9 +333,15 @@ export function App() {
     const watch = new ResizeObserver(place);
     watch.observe(element);
     place();
+    // The owner turned to another display (src-tauri/src/notch.rs, follow_display): the notch goes there.
+    const moved = listen(DISPLAY_MOVED, () => {
+      placed = '';
+      place();
+    });
     return () => {
       cancelAnimationFrame(frame);
       watch.disconnect();
+      void moved.then((unlisten) => unlisten()).catch(() => undefined);
     };
   }, [sheet]);
 
@@ -499,6 +505,8 @@ const CLOSE_MS = 220;
 
 /** What the app says when the owner turns to another app (src-tauri/src/main.rs). */
 const ELSEWHERE = 'elsewhere';
+/** What the panel hears when the owner turns to another display (src-tauri/src/main.rs, DISPLAY_MOVED). */
+const DISPLAY_MOVED = 'display-moved';
 /** How near the conversation's foot counts as at it, for following what comes in (CSS pixels). */
 const FOOT_SLACK = 24;
 
