@@ -387,7 +387,6 @@ pub fn voice_download(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
     id: String,
-    language: String,
 ) -> Result<(), String> {
     from_settings(&window)?;
     start_download(&downloads.0, &id)
@@ -470,7 +469,6 @@ pub fn voice_cancel(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
     id: String,
-    language: String,
 ) -> Result<(), String> {
     from_settings(&window)?;
     let all = downloads.0.lock().map_err(|error| error.to_string())?;

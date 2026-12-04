@@ -411,7 +411,6 @@ fn open(
     let options = hearing::models::OpenOptions {
         // speech.cpp's models run in its own program, built into the app.
         speech_program: crate::voice::speech_program(),
-        ..Default::default()
     };
     let transcriber = store
         .open(model, language, &options)
