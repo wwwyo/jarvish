@@ -158,11 +158,14 @@ async function waitUntilGone(pattern: string[], seconds: number): Promise<boolea
   return !running(pattern);
 }
 
-// Quits Jarvis and answers whether it and its wrapper are gone (so a new app never picks up the old wrapper).
-async function quit(): Promise<boolean> {
-  if (!running(['-x', PROGRAM]) && !running(['-f', WRAPPER])) return true;
+// Quits Jarvis and answers whether it was running when asked to quit, and whether it and its wrapper are gone
+// (so a new app never picks up the old wrapper).
+async function quit(): Promise<{ wasRunning: boolean; gone: boolean }> {
+  const wasRunning = running(['-x', PROGRAM]);
+  if (!wasRunning && !running(['-f', WRAPPER])) return { wasRunning, gone: true };
   spawnSync('osascript', ['-e', `quit app id "${BUNDLE_ID}"`], { stdio: 'inherit' });
-  return (await waitUntilGone(['-x', PROGRAM], 30)) && (await waitUntilGone(['-f', WRAPPER], 10));
+  const gone = (await waitUntilGone(['-x', PROGRAM], 30)) && (await waitUntilGone(['-f', WRAPPER], 10));
+  return { wasRunning, gone };
 }
 
 async function healthy(): Promise<boolean> {
@@ -227,22 +230,22 @@ async function restart(options: Options): Promise<{ status: Status; message: str
     if (hadPrevious) putPreviousBack();
     throw error instanceof Outcome ? new Outcome(error.status, `${error.message}: Jarvis was left as it was`) : error;
   }
-  // Jarvis may have been opened while it was building: then it is reopened too.
-  const runningNow = running(['-x', PROGRAM]);
-  if (!(await quit())) {
+  // Jarvis may have been opened while it was building: quit() says whether it was running, and then it is reopened too.
+  const quitting = await quit();
+  if (!quitting.gone) {
     throw new Outcome(
       'quit-failed',
       `${commit} is built, but Jarvis did not quit within 30 s (a dialog may be open, or bun run desktop is running): it was left running and nothing was opened`,
     );
   }
-  if (options.ifChanged && !wasRunning && !runningNow) {
+  if (options.ifChanged && !wasRunning && !quitting.wasRunning) {
     return { status: 'built', message: `${commit} is built; Jarvis was not running, so it was not opened` };
   }
   if (await openAndCheck()) return { status: 'restarted', message: `Jarvis ${commit} is up` };
   if (!hadPrevious)
     throw new Outcome('down', `Jarvis ${commit} did not come up, and there was no previous app to put back`);
   console.log('\nthe new Jarvis did not come up: putting the previous one back');
-  if (!(await quit()))
+  if (!(await quit()).gone)
     throw new Outcome('down', `Jarvis ${commit} did not come up, and it would not quit to be replaced`);
   putPreviousBack();
   if (await openAndCheck()) {
