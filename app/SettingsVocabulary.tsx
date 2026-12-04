@@ -64,6 +64,8 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
     if (kept) {
       changes.current += 1;
       setWords(kept);
+      // Any change kept clears the note about a row's readings being too many or too long.
+      setRowTooMuch(null);
     } else reread(); // the list may have changed elsewhere (a word already gone)
     return kept !== null;
   };
