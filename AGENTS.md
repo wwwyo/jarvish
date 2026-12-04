@@ -23,6 +23,7 @@ jarvish/
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
 ├── .agents/skills/      Skills for agents working here; the built-in ones are also Jarvis's own (wrapper/built-in-skills.ts)
 ├── scripts/sidecars.ts  What Jarvis.app ships beside its program (src-tauri/binaries/): the wrapper as one executable (bun build --compile), agent-desktop and agent-browser
+├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Jarvis, open the new one or put the previous one back (Mac)
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/
@@ -46,6 +47,7 @@ bun run typecheck
 bun run test
 bun run build
 bun run desktop:build            # Jarvis.app (Mac): bun run sidecars, then tauri build with the wrapper built in
+bun run desktop:restart          # on the Mac: pull main, install, build, quit Jarvis and open the new one
 ```
 
 - Bun is the package manager and runs the scripts; the wrapper and the tests run on Node. Always `bun run test` and `bun run build`: `bun test` and `bun build` are Bun's own runner and bundler.
