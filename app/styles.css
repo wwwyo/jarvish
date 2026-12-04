@@ -1198,6 +1198,18 @@ html[data-window="ask"] body {
   background: transparent;
 }
 
+/* A card taller than the window may grow (ASK_MAX in main.rs) scrolls as a whole, so every choice stays in reach;
+   the card itself keeps its own height, which the window is sized from. */
+html[data-window="ask"] body {
+  height: 100vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+html[data-window="ask"] body::-webkit-scrollbar {
+  display: none;
+}
+
 html[data-window="ask"] :focus,
 html[data-window="ask"] :focus-visible {
   outline: none;

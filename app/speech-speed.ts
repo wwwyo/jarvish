@@ -26,12 +26,13 @@ export function readSpeed(): Speed {
   }
 }
 
-/** Keeps the owner's pick; kept for this run only when the storage cannot be written. */
-export function keepSpeed(speed: Speed): void {
+/** Keeps the owner's pick where the panel reads it; false when the storage cannot be written. */
+export function keepSpeed(speed: Speed): boolean {
   try {
     localStorage.setItem(SPEED_KEY, String(speed));
+    return true;
   } catch {
-    // Kept for this run only.
+    return false;
   }
 }
 
