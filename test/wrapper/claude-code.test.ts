@@ -875,14 +875,12 @@ describe('the setup the owner chose', () => {
       auth: 'subscription' | 'api-key';
       codeMode: 'on' | 'off';
       permissionMode: PermissionMode;
-      memory: 'jarvis' | 'claude-code';
     }>,
   ) {
     const now = {
       auth: 'subscription' as 'subscription' | 'api-key',
       codeMode: 'off' as 'on' | 'off',
       permissionMode: 'auto' as PermissionMode,
-      memory: 'jarvis' as 'jarvis' | 'claude-code',
       ...change,
     };
     return {
@@ -891,7 +889,6 @@ describe('the setup the owner chose', () => {
         auth: () => now.auth,
         codeMode: () => now.codeMode,
         permissionMode: () => now.permissionMode,
-        memory: () => now.memory,
       } as ClaudeSetup,
     };
   }
@@ -938,16 +935,10 @@ describe('the setup the owner chose', () => {
     expect(second.settings().skipAutoPermissionPrompt).toBe(true);
   });
 
-  it('turns Claude Code’s own memory on only when the owner picked it over Jarvis’s, again on the same session', async () => {
-    const { now, setup: picked } = chosen({});
-    const s = start({ setup: picked });
-    const { claude: first } = await turn(s, 'hi', 'k1');
-    expect(first.env().CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
-    now.memory = 'claude-code';
-    const { claude: second } = await turn(s, 'next', 'k2', 1);
-    expect(first.closed).toBe(true);
-    expect(second.env().CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('0');
-    expect(second.options.resume).toBe(first.sessionId);
+  it('keeps Claude Code’s own memory off: Jarvis’s memory is its plugin', async () => {
+    const s = start({ setup: chosen({}).setup });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.env().CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
   });
 
   it('turns Code Mode on in the settings’ env, never asking, and keeps it off when the owner turned it off', async () => {

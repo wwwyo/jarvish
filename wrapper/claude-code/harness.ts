@@ -136,17 +136,11 @@ export interface ClaudeSetup {
   codeMode(): CodeModeChoice;
   /** The permission mode the owner picked in the settings window, or the wrapper's default. */
   permissionMode?(): PermissionMode;
-  /**
-   * Which memory Jarvis keeps: `jarvis`, the memory plugin Jarvis offers (plugins.ts), with Claude Code's own auto
-   * memory off; or `claude-code`, Claude Code's own auto memory, with Jarvis's plugin off. Jarvis's unless picked.
-   */
-  memory?(): MemoryChoice;
   /** Called before each message: lets the setup notice what changed outside it (a key removed from the Keychain). */
   check?(): Promise<void>;
 }
 
 export type ClaudeAuth = 'subscription' | 'api-key';
-export type MemoryChoice = 'jarvis' | 'claude-code';
 export type { PermissionMode };
 export type CodeModeChoice = 'on' | 'off';
 
@@ -312,7 +306,7 @@ class ClaudeCodeSession implements HarnessSession {
     const sdkOptions: Options = {
       pathToClaudeCodeExecutable: options.claudeBin,
       cwd: options.workDir,
-      env: claudeEnv(variables, codeMode, this.#memoryNow()),
+      env: claudeEnv(variables, codeMode),
       // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
       // commands, hooks or plugins.
       settingSources: ['project'],
@@ -406,12 +400,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   /** The setup that changes how Claude Code starts, as one string to compare. */
   #setupNow(): string {
-    return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#codeModeNow()} ${this.#permissionModeNow()} ${this.#memoryNow()}`;
-  }
-
-  /** The memory for this start: the owner's pick, else Jarvis's. */
-  #memoryNow(): MemoryChoice {
-    return this.#options.setup?.memory?.() ?? 'jarvis';
+    return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#codeModeNow()} ${this.#permissionModeNow()}`;
   }
 
   /** The permission mode for this start: the owner's pick, else the wrapper's default, else auto. */
@@ -943,11 +932,7 @@ function leftOut(key: string): boolean {
  * variable an added MCP server names (its key, say NOTION_API_KEY) is let through for it, but never one that
  * would change Claude Code's sign-in.
  */
-export function claudeEnv(
-  named: ReadonlySet<string>,
-  codeMode: boolean,
-  memory: MemoryChoice = 'jarvis',
-): Record<string, string> {
+export function claudeEnv(named: ReadonlySet<string>, codeMode: boolean): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
@@ -956,8 +941,9 @@ export function claudeEnv(
   }
   return {
     ...env,
-    // Claude Code's own memory only when the owner picked it over Jarvis's (setup.ts).
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: memory === 'claude-code' ? '0' : '1',
+    // Not Claude Code's own memory: Jarvis's memory is its plugin (plugins.ts). With CLAUDE.md kept out below,
+    // Claude Code would not read its own memory back anyway.
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     // No CLAUDE.md, not even the owner's own ~/.claude/CLAUDE.md, which no setting source keeps out.
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
     // Not the MCP servers of the owner's claude.ai account either.

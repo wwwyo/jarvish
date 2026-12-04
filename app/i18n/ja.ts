@@ -287,17 +287,6 @@ export const ja: Messages = {
   onboardingMcpExample2: '資料',
   onboardingMcpExample3: 'ツール',
   onboardingMcpMore: 'ほか',
-  // 記憶: Jarvis がどれを使うか（はじめの設定とエージェントの節）
-  onboardingMemoryTitle: '記憶を選ぶ',
-  onboardingMemoryLead: 'あなたが話したことを Jarvis がどこに覚えておくか。次に話すときも覚えています。',
-  memoryTitle: '記憶',
-  memoryJarvis: 'Jarvis のメモリ',
-  memoryJarvisAbout:
-    '会話をまたいで話したことを覚え、必要なときに思い出します。この Mac に Markdown のファイルで残ります。ツールは、変えない限り確認なしで動きます。',
-  memoryClaude: 'Claude Code のメモリ',
-  memoryClaudeAbout:
-    'Claude Code が作業しながら自分用のメモを残し、次に読み返します。Jarvis の作業フォルダの分だけです。',
-  memoryDefault: '既定',
   soulAbout: 'Jarvis の人柄とふるまい。あなたの言葉で書き、いつも読み込まれます。',
   // コネクタ: プラグイン・MCP サーバー・スキルをひとまとめに
   connectorsTitle: 'コネクタ',

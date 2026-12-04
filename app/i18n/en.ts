@@ -296,17 +296,6 @@ export const en = {
   onboardingMcpExample2: 'Docs',
   onboardingMcpExample3: 'Tools',
   onboardingMcpMore: 'More',
-  // Memory: which one Jarvis keeps (first-run steps and the Agent section)
-  onboardingMemoryTitle: 'Choose a memory',
-  onboardingMemoryLead: 'Where Jarvis keeps what you tell it, so it still knows next time.',
-  memoryTitle: 'Memory',
-  memoryJarvis: 'Jarvis memory',
-  memoryJarvisAbout:
-    'Remembers what you say across conversations and recalls it when it matters. Kept as Markdown files on this Mac. Its tools run without asking unless you change that.',
-  memoryClaude: "Claude Code's memory",
-  memoryClaudeAbout:
-    'Claude Code keeps notes for itself while it works and reads them next time, for Jarvis’s work folder only.',
-  memoryDefault: 'Default',
   soulAbout: 'Who Jarvis is and how it acts, in your words. Jarvis always reads it.',
   // Connectors: plugins, MCP servers and skills in one place
   connectorsTitle: 'Connectors',

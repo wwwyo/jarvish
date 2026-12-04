@@ -1,14 +1,13 @@
 // The settings window's Agent section: how Jarvis's Claude Code signs in (the owner's own login, or an Anthropic
 // API key kept in the macOS Keychain), the model it thinks with (ModelField.tsx), how it asks before a step
-// (AgentPermissions.tsx), the memory it keeps (MemoryPicker.tsx) and where its SOUL.md is. The same choices as the
+// (AgentPermissions.tsx) and where its SOUL.md is. The same choices as the
 // first-run steps' (Onboarding.tsx), kept by the wrapper (wrapper/setup.ts) and used from the next message on.
-import { Bot, Brain, ScrollText, ShieldCheck } from 'lucide-react';
+import { Bot, ScrollText, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AgentAuth } from './AgentAuth.tsx';
 import { AgentPermissions } from './AgentPermissions.tsx';
 import { useMessages } from './i18n/index.ts';
-import { MemoryPicker } from './MemoryPicker.tsx';
 import { ModelField } from './ModelField.tsx';
 import { type Connection, readAlways, SetupClient, type SetupView } from './wrapper.ts';
 
@@ -65,13 +64,6 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
           {t.permissionTitle}
         </h3>
         <AgentPermissions connection={connection} setup={setup} onSetup={changed} t={t} />
-      </div>
-      <div className="settings-group">
-        <h3 className="with-icon">
-          <Brain size={15} aria-hidden />
-          {t.memoryTitle}
-        </h3>
-        <MemoryPicker connection={connection} setup={setup} onSetup={changed} t={t} />
       </div>
       {soul ? (
         <div className="settings-group">

@@ -579,16 +579,10 @@ export interface SetupView {
   auth: 'subscription' | 'api-key';
   /** How Claude Code asks before a step: `auto` (the default), `default` or `acceptEdits`. */
   permissionMode: PermissionMode;
-  /** Which memory Jarvis keeps: its own, or Claude Code's own (only offered with Claude Code). */
-  memory: Memory;
-  /** The memories the owner can pick with this harness. */
-  memories: Memory[];
   apiKey: { available: boolean; stored: boolean };
 }
 
-export type Memory = 'jarvis' | 'claude-code';
-
-export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode' | 'memory'>>;
+export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode'>>;
 
 /** The plugins Jarvis's Claude Code starts with, as wrapper/plugins.ts answers them. */
 export interface PluginsView {
