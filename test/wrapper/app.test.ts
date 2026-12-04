@@ -279,7 +279,7 @@ describe('a conversation', () => {
     });
   });
 
-  it('asks again, and never allows, when the words do not clearly pick an option', async () => {
+  it('asks again once, and never allows, when the words do not clearly pick an option', async () => {
     const harness = new FakeHarness();
     harness.onSend = (context) => {
       void context.ask(DELETE);
@@ -288,21 +288,38 @@ describe('a conversation', () => {
     await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
     const askId = await askOf(current);
 
-    for (const [key, words] of [
-      ['k2', 'いいです'],
-      ['k3', 'いや、いいよ'],
-      ['k4', '今日の天気はどうなっているか教えてくれる？'],
-    ]) {
-      const res = await post(current, '/conversations/c1/messages', { text: words, key });
-      expect(await res.json()).toEqual({
-        retry: askId,
-        message: 'すみません、聞き取れませんでした。進めてもいいですか？',
-      });
-    }
-    const events = eventsOf(current.store, 'c1');
-    expect(events.filter((e) => e.type === 'ask-retry')).toHaveLength(3);
-    expect(events.some((e) => e.type === 'ask-closed')).toBe(false);
+    const unclear = await post(current, '/conversations/c1/messages', { text: 'いいです', key: 'k2' });
+    expect(await unclear.json()).toEqual({
+      retry: askId,
+      message: 'すみません、聞き取れませんでした。進めてもいいですか？',
+    });
     expect(harness.sent).toEqual(['go']);
+  });
+
+  it('closes the question as no and takes the words as a new turn when they pick no option a second time', async () => {
+    const harness = new FakeHarness();
+    const answers: (string | null)[] = [];
+    harness.onSend = (context, _turnId, text) => {
+      if (text === 'go') void context.ask(DELETE).then((choice) => answers.push(choice));
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const askId = await askOf(current);
+
+    await post(current, '/conversations/c1/messages', { text: 'いいです', key: 'k2' });
+    const words = '今日の天気はどうなっているか教えてくれる？';
+    const res = await post(current, '/conversations/c1/messages', { text: words, key: 'k3' });
+    expect(await res.json()).toMatchObject({ turnId: expect.any(String) });
+    await waitFor(() => answers.length > 0);
+    expect(answers).toEqual([null]);
+    expect(harness.sent).toEqual(['go', words]);
+    expect(eventsOf(current.store, 'c1')).toContainEqual({
+      type: 'ask-closed',
+      askId,
+      choice: null,
+      by: 'person',
+      heard: words,
+    });
   });
 
   it('lets Jev read words the word lists cannot, and asks again when Jev is unsure', async () => {

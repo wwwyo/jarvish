@@ -77,3 +77,47 @@ const RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000];
 export function retryDelay(attempt: number): number {
   return RETRY_MS[Math.min(Math.max(0, Math.floor(attempt)), RETRY_MS.length - 1)] as number;
 }
+
+/**
+ * What the notch's signal shows, by how it moves: the panel says no state in words (Notch.tsx, styles.css). What
+ * Jarvis is doing comes first; while it does nothing, what the voice is doing.
+ */
+export type SignalState =
+  /** Not connected to Jarvis yet: grey bars breathing together. */
+  | 'offline'
+  /** The voice is starting or downloading what it needs: one bar rises after another, left to right. */
+  | 'starting'
+  /** The voice cannot listen (no microphone, not allowed, gone): a flat dim line that blinks out now and then. */
+  | 'deaf'
+  /** The owner muted the microphone: a flat line, still. */
+  | 'muted'
+  /** Listening as always: the bars follow what is heard and, in a quiet room, sway a little. */
+  | 'listening'
+  /** The owner is talking and their words are being taken down: the bars follow the voice, a ripple runs through them between words. */
+  | 'hearing'
+  /** Jarvis thinks: the bars draw into a ring of dots that turns slowly. */
+  | 'thinking'
+  /** Jarvis works a step: the ring turns fast, its dots pulsing. */
+  | 'working'
+  /** Jarvis answers: the bars follow its voice, or a wave runs through them while the words come in unread. */
+  | 'answering'
+  /** Jarvis waits on the owner's answer: amber bars that beat together. */
+  | 'waiting';
+
+export interface SignalInputs {
+  connected: boolean;
+  /** What Jarvis is doing (conversation.ts orbState). */
+  orb: 'offline' | 'idle' | 'thinking' | 'working' | 'answering' | 'waiting';
+  voice: 'preparing' | 'joining' | 'on' | 'away' | 'denied' | 'unsupported' | 'muted';
+  muted: boolean;
+  hearing: boolean;
+}
+
+export function signalOf(inputs: SignalInputs): SignalState {
+  if (!inputs.connected || inputs.orb === 'offline') return 'offline';
+  if (inputs.orb !== 'idle') return inputs.orb;
+  if (inputs.muted || inputs.voice === 'muted') return 'muted';
+  if (inputs.voice === 'preparing' || inputs.voice === 'joining') return 'starting';
+  if (inputs.voice !== 'on') return 'deaf';
+  return inputs.hearing ? 'hearing' : 'listening';
+}

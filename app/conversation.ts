@@ -229,13 +229,13 @@ export function lastExchange(state: ConversationState): Item[] {
   return state.items.filter((item) => item.kind === 'notice');
 }
 
-/** How many exchanges the panel keeps above the last one, fading out as they rise (App.tsx). */
-export const EARLIER_EXCHANGES = 2;
+/** How many exchanges the panel keeps above the last one, for the owner to scroll back to (App.tsx). */
+export const EARLIER_EXCHANGES = 50;
 
 /**
  * What the panel shows of the conversation: the last exchange (lastExchange), and above it up to `earlier` of the
- * exchanges before, so the conversation reads on as the newest words come in. `from` is where the last exchange
- * starts in `items`: what comes before it is earlier.
+ * exchanges before, so the conversation reads on as the newest words come in and the owner can scroll back. `from`
+ * is where the last exchange starts in `items`: what comes before it is earlier.
  */
 export function recentExchanges(
   state: ConversationState,

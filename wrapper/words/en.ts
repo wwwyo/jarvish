@@ -21,8 +21,8 @@ export const en = {
   retryOptions: (labels: readonly string[]) => `Sorry, I didn't catch that. Which one: ${spokenList(labels)}?`,
   /** A permission is read as the question alone; the card and plain words answer it. */
   spokenPermission: (question: string) => question,
-  /** The options by their labels, which are what the owner says to pick one (no numbers). */
-  spokenOptions: (question: string, labels: readonly string[]) => `${question} Say ${spokenList(labels)}.`,
+  /** The question and its options by their labels, asked as a person would, without telling the owner what to say. */
+  spokenOptions: (question: string, labels: readonly string[]) => `${question} ${spokenList(labels)}?`,
 
   step: {
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),
@@ -157,11 +157,8 @@ export const en = {
     modelError: "Something went wrong on the model's side. Please talk to Jarvis again.",
     accessibility:
       'To use the Mac, Jarvis needs the Accessibility permission. Turn Jarvis on in System Settings > Privacy & Security > Accessibility.',
-    openAccessibility: 'Open the Accessibility settings?',
     toolBroken: (why: string) =>
       `Jarvis's tool for operating the Mac (agent-desktop) didn't run: ${why}. Run bun install in the jarvish folder, then restart Jarvis.`,
-    openSettings: 'Open settings',
-    later: 'Later',
     /** How a restart from debug mode ended (debug.ts). */
     restarted: 'Jarvis was rebuilt and restarted.',
     restartRolledBack: "The new build didn't come up, so the previous Jarvis is back.",

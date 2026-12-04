@@ -13,22 +13,32 @@
 // as Jarvis shows things (use-views.ts).
 // Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
 // drawn from ready-made parts at once; no AI is called to draw them.
+import { listen } from '@tauri-apps/api/event';
 import { Button } from '@ui-sdk/react/button';
 import { AlertCircle, Mic, MicOff, PanelsTopLeft, RotateCw } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type UIEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { answerWindows, type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
-import { closesAt, glassPane, notchOpen } from './notch.ts';
+import { closesAt, glassPane, notchOpen, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
-import { ActivityLine, ContextMeter } from './StatusBar.tsx';
+import { ContextMeter } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';
 import { useViews } from './use-views.ts';
 import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
-import { Listening, VoiceNoteLine } from './VoiceMarks.tsx';
+import { Listening } from './VoiceMarks.tsx';
 import {
   openView,
   placePanel,
@@ -68,7 +78,6 @@ export function App() {
   views.follow(client, state);
   // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
-  const [retry, setRetry] = useState<string | null>(null);
   const exchangeBox = useRef<HTMLElement>(null);
   // Whether Claude Code still needs signing in (the first start); null once there is nothing to do.
   const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
@@ -134,8 +143,7 @@ export function App() {
     document.title = t.panelTitle;
   }, [t]);
 
-  const recent = recentExchanges(state);
-  const exchange = recent.items;
+  const exchange = recentExchanges(state).items;
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
 
@@ -143,9 +151,8 @@ export function App() {
     if (!client) return;
     setUnsent(pending);
     try {
-      const result = await client.send(pending.text, pending.key);
+      await client.send(pending.text, pending.key);
       setUnsent(null);
-      setRetry('retry' in result ? result.message : null);
     } catch {
       // It may or may not have arrived: keep the words and the key to send again.
     }
@@ -225,18 +232,37 @@ export function App() {
   // Follows the conversation as it comes in by scrolling it alone, smoothly, so what was said rises out of the
   // way and the conversation reads on. scrollIntoView would also scroll the panel's page while the window is still
   // smaller than the card that just grew, which cut off the card's top left until the next scroll. The first time
-  // the card shows, it starts at its foot at once.
+  // the card shows, it starts at its foot at once. Once the owner scrolls back to read what came before, it stays
+  // where they are until they scroll down to the foot again or say something new.
   const scrolledOnce = useRef(false);
+  const atFoot = useRef(true);
+  // Only a scroll up lets go of the foot: the smooth scroll down to new words passes above the foot on its way,
+  // and letting go there would stop the card following the rest of a reply as it streams in.
+  const lastTop = useRef(0);
   useEffect(() => {
     const box = exchangeBox.current;
     if (!box) {
       scrolledOnce.current = false;
+      atFoot.current = true;
+      lastTop.current = 0;
       return;
     }
-    const smooth = scrolledOnce.current && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    if (atFoot.current || !scrolledOnce.current || last?.kind === 'user' || hearing) {
+      const smooth = scrolledOnce.current && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+      atFoot.current = true;
+    }
     scrolledOnce.current = true;
+    markEdges(box);
   }, [shown, exchange.length, lastText, last, hearing]);
+  const onExchangeScroll = (event: UIEvent<HTMLElement>) => {
+    const box = event.currentTarget;
+    const top = box.scrollTop;
+    if (box.scrollHeight - box.clientHeight - top < FOOT_SLACK) atFoot.current = true;
+    else if (top < lastTop.current - 1) atFoot.current = false;
+    lastTop.current = top;
+    markEdges(box);
+  };
 
   const toggleOpen = () => {
     if (open) {
@@ -247,6 +273,19 @@ export function App() {
       setPinned(true);
     }
   };
+  // Turning to another app (a click in it, or bringing it to the front: src-tauri/src/notch.rs) closes the open card
+  // as a click on the notch would. A question's own window is apart and stays until it is answered.
+  const closeElsewhere = useRef<() => void>(() => undefined);
+  closeElsewhere.current = () => {
+    if (!open || sheet) return;
+    setPinned(false);
+    setDismissed(true);
+    setResting(false);
+  };
+  useEffect(() => {
+    const stop = listen(ELSEWHERE, () => closeElsewhere.current());
+    return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
+  }, []);
   // Closed, the whole notch opens it, its ears and the microphone's place too.
   const openFromAnywhere = open ? undefined : () => setPinned(true);
 
@@ -318,20 +357,17 @@ export function App() {
     return <SignIn client={signIn.client} state={signIn.state} onState={onSignInState} />;
   }
 
-  const idleLine = voiceLine(t, voice);
-
-  const activity = {
+  const signal = signalOf({
     connected: client !== null,
-    busy,
-    waiting: ask !== undefined,
-    startedAt: state.turnStartedAt,
-    tools: state.tools,
-    lastStep: state.lastStep,
-    steps: state.steps,
-  };
-  // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the state on its
-  // right, and what Jarvis is doing on the card's first line. Without one, the row says it itself. The settings
-  // window is opened by asking Jarvis for it, so the notch has no button for it.
+    orb,
+    voice: voice.state,
+    muted: voice.muted,
+    hearing: hearing !== null,
+  });
+
+  // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the microphone and
+  // the context on its right. No state is said in words: the signal's motion says it. The settings window is
+  // opened by asking Jarvis for it, so the notch has no button for it.
   const cutout = top.notch > 0;
 
   return (
@@ -365,8 +401,7 @@ export function App() {
               toggleOpen();
             }}
           >
-            <NotchSignal state={orb} level={voice.level} />
-            {cutout ? null : <ActivityLine activity={activity} idle={idleLine} />}
+            <NotchSignal state={signal} level={voice.level} label={signalLabel(t, signal, voice)} />
           </button>
           {cutout ? <span className="notch-cutout" aria-hidden /> : null}
           <NotchControls voice={voice} t={t}>
@@ -375,14 +410,17 @@ export function App() {
         </div>
         {shown ? (
           <div className="notch-card">
-            {cutout ? <ActivityLine activity={activity} idle={idleLine} /> : null}
-            <section ref={exchangeBox} className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
+            <section
+              ref={exchangeBox}
+              className="exchange"
+              aria-live="polite"
+              aria-label={t.exchangeLabel}
+              onScroll={onExchangeScroll}
+            >
               {exchange.length === 0 && !hearing ? (
                 <Listening label={t.exchangeEmpty} />
               ) : (
-                exchange.map((item, index) => (
-                  <ExchangeItem key={item.id} item={item} earlier={index < recent.from} t={t} />
-                ))
+                exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
               )}
               {/* The owner's words as they are heard, where theirs go once sent: at the foot, on their fill. */}
               {hearing ? (
@@ -393,8 +431,7 @@ export function App() {
             </section>
             {unsent && !busy ? (
               <div className="error unsent">
-                <AlertCircle size={14} aria-hidden />
-                <span>{t.unsentNote}</span>
+                <AlertCircle size={14} aria-label={t.unsentNote} />
                 <Button
                   type="button"
                   className="icon-button"
@@ -405,10 +442,7 @@ export function App() {
                   <RotateCw size={14} aria-hidden />
                 </Button>
               </div>
-            ) : retry && ask ? (
-              <p className="error">{retry}</p>
             ) : null}
-            {voice.note ? <VoiceNoteLine note={voice.note} /> : null}
           </div>
         ) : null}
       </main>
@@ -418,22 +452,55 @@ export function App() {
   );
 }
 
-/**
- * The notch's line while nothing else is going on: nothing while the voice listens as it always does, or while the
- * owner muted it (the microphone's mark says so), and a few words only when it cannot listen (no microphone,
- * still starting).
- */
-function voiceLine(t: Messages, voice: Voice): string {
-  if (voice.state === 'on' || voice.state === 'muted') return '';
-  if (voice.state === 'denied') return t.notchMicDenied;
-  if (voice.state === 'unsupported') return t.notchVoiceUnsupported;
-  if (voice.state === 'away') return t.notchVoiceAway;
-  if (voice.state === 'preparing') return t.notchVoicePreparing(voice.progress);
-  return t.notchVoiceJoining;
+/** The signal's state in words, for screen readers only: the notch shows none (Notch.tsx). */
+function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
+  const note = voice.note ? ` ${t[voice.note] as string}` : '';
+  switch (signal) {
+    case 'offline':
+      return t.orbOffline;
+    case 'starting':
+      return voice.state === 'preparing' ? t.notchVoicePreparing(voice.progress) : t.notchVoiceJoining;
+    case 'deaf':
+      return (
+        (voice.state === 'denied'
+          ? t.notchMicDenied
+          : voice.state === 'unsupported'
+            ? t.notchVoiceUnsupported
+            : t.notchVoiceAway) + note
+      );
+    case 'muted':
+      return t.signalMuted;
+    case 'listening':
+      return t.orbIdle + note;
+    case 'hearing':
+      return t.hearingLabel;
+    case 'thinking':
+      return t.orbThinking;
+    case 'working':
+      return t.orbWorking;
+    case 'answering':
+      return t.orbAnswering;
+    case 'waiting':
+      return t.orbWaiting;
+  }
 }
 
 /** How long the card takes to fold back into the notch (the notch-fold animation in styles.css). */
 const CLOSE_MS = 220;
+
+/** How near the conversation's foot counts as at it, for following what comes in (CSS pixels). */
+/** What the app says when the owner turns to another app (src-tauri/src/main.rs). */
+const ELSEWHERE = 'elsewhere';
+const FOOT_SLACK = 24;
+
+/**
+ * Marks which edges of the conversation have more beyond them, so only those fade (styles.css): the top once
+ * there is something above to scroll back to, the foot once the owner has scrolled up from it.
+ */
+function markEdges(box: HTMLElement) {
+  box.toggleAttribute('data-more-above', box.scrollTop > 1);
+  box.toggleAttribute('data-more-below', box.scrollHeight - box.clientHeight - box.scrollTop > 1);
+}
 
 /** True while `on`, and for `ms` after it turns off, so what closes can animate away first. */
 function useLinger(on: boolean, ms: number): boolean {
@@ -465,26 +532,21 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
         data-muted={voice.muted ? '' : undefined}
         onClick={() => voice.setMuted(!voice.muted)}
       >
-        {voice.muted ? <MicOff size={14} aria-hidden /> : <Mic size={14} aria-hidden />}
+        {voice.muted ? <MicOff size={17} aria-hidden /> : <Mic size={17} aria-hidden />}
       </button>
       {children}
     </div>
   );
 }
 
-/** One thing said or shown in the conversation; `earlier` for what came before the last exchange, which fades. */
-function ExchangeItem({ item, earlier, t }: { item: Item; earlier: boolean; t: Messages }) {
-  const was = earlier ? '' : undefined;
+/** One thing said or shown in the conversation. */
+function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
   switch (item.kind) {
     case 'user':
-      return (
-        <p className="said said-owner" data-earlier={was}>
-          {item.text}
-        </p>
-      );
+      return <p className="said said-owner">{item.text}</p>;
     case 'notice':
       return (
-        <div className="said-notice" data-earlier={was}>
+        <div className="said-notice">
           <NoticeCard kind={item.notice} message={item.message} url={item.url} />
         </div>
       );
@@ -496,7 +558,7 @@ function ExchangeItem({ item, earlier, t }: { item: Item; earlier: boolean; t: M
       const shown = item.parts.filter((part) => part.type !== 'text').length;
       const windows = answerWindows(item.parts);
       return (
-        <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`} data-earlier={was}>
+        <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
           {text ? <p>{text}</p> : null}
           {shown > 0 ? (
             <Button

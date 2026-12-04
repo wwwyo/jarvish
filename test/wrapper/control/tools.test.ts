@@ -38,6 +38,7 @@ function setup(options: Setup = {}) {
       if (args[0] === 'permissions' && args.length === 1) {
         if (options.accessibility === 'broken')
           return { ok: false, code: 'NO_ANSWER', message: 'Error: helper not found' };
+        if (options.accessibility === 'timeout') return { ok: false, code: 'TIMEOUT', message: 'timed out' };
         return { ok: true, data: { accessibility: { state: options.accessibility ?? 'granted' } } };
       }
       return options.desktop?.(args) ?? { ok: true, data: { done: args[0] } };
@@ -122,8 +123,8 @@ describe('the tools for the Mac', () => {
     expect(it.desktopCalls).toContainEqual(['press', '--app', 'TextEdit', '--', 'cmd+s']);
   });
 
-  it('says plainly when Accessibility is missing and offers the settings once', async () => {
-    const it = setup({ accessibility: 'denied', answer: 'open' });
+  it('says plainly when Accessibility is missing, without a question that holds the turn', async () => {
+    const it = setup({ accessibility: 'denied' });
     const first = await it.call('desktop_list', { what: 'apps' });
     it.nextRequest();
     const second = await it.call('desktop_list', { what: 'apps' });
@@ -131,9 +132,34 @@ describe('the tools for the Mac', () => {
     expect(first.content[0]?.text).toContain('accessibility permission');
     expect(second.isError).toBe(true);
     expect(it.notices).toHaveLength(2);
-    expect(it.asks.filter((ask) => ask.kind === 'question')).toHaveLength(1);
-    expect(it.desktopCalls).toContainEqual(['permissions', '--guide']);
+    expect(it.asks).toEqual([]);
     expect(it.desktopCalls.some((args) => args[0] === 'list-apps')).toBe(false);
+  });
+
+  it('does not take a check that does not answer for a missing permission', async () => {
+    const it = setup({ accessibility: 'timeout' });
+    const result = await it.call('desktop_list', { what: 'apps' });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('did not answer');
+    expect(it.notices).toEqual([]);
+    expect(it.asks).toEqual([]);
+  });
+
+  it('never reads or operates Jarvis itself, and reads only a named app', async () => {
+    const it = setup({ policy: { operate: 'allow' } });
+    for (const app of ['Jarvis', 'dev.wwwyo.jarvis']) {
+      const read = await it.call('desktop_read', { app });
+      expect(read.isError).toBe(true);
+      expect(read.content[0]?.text).toContain("Jarvis's own windows");
+    }
+    const pressed = await it.call('desktop_act', { action: 'press', keys: 'cmd+q', app: 'jarvis', what: '終了' });
+    expect(pressed.isError).toBe(true);
+    const unnamed = await it.call('desktop_read', {});
+    expect(unnamed.isError).toBe(true);
+    expect(unnamed.content[0]?.text).toContain('desktop_list');
+    expect(it.desktopCalls).toEqual([]);
+    await it.call('desktop_read', { app: 'Safari' });
+    expect(it.desktopCalls).toContainEqual(['snapshot', '--compact', '-i', '--app', 'Safari']);
   });
 
   it('tells the owner once when a CLI cannot run, and tells the agent not to look into it', async () => {

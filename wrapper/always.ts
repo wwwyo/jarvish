@@ -2,7 +2,8 @@
 // (instructions.ts):
 //
 // - SOUL.md: who Jarvis is and how it behaves, in the owner's words. The owner's copy lives in the data folder,
-//   made from wrapper/SOUL.md on the first start, and goes into the system prompt.
+//   made from wrapper/SOUL.md on the first start (and brought up to a new starter while the owner has not edited
+//   it), and goes into the system prompt.
 // - The owner's list of what to always load: resources of the MCP servers the owner added (extensions.ts), each
 //   named by the server and the resource's URI, switched on in the settings window on that server's page. No entry
 //   is treated specially, and nothing is cut to a length here: a source that wants a limit keeps it itself. (Files
@@ -13,6 +14,7 @@
 // and a compaction; Pi's agent being built). A change to the list or to SOUL.md starts the harness again on the
 // same talk before the next message. An entry that cannot be read is left out with a warning that names it, and
 // the talk goes on with the rest.
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -161,15 +163,34 @@ export class AlwaysFile {
   }
 }
 
-/** The owner's SOUL.md in the data folder, made from the starter the first time. */
+/**
+ * The starters Jarvis shipped before, by their SHA-256. A copy in the data folder that is still exactly one of them
+ * was never edited by the owner, so it takes the new starter; any edit keeps the owner's copy as it is.
+ */
+const FORMER_SOULS = new Set(['68c94eba35e916dbcd2ee568d14f36fa95010d8762f32800f1f33a528bb938df']);
+
+/** The owner's SOUL.md in the data folder, made from the starter the first time and kept up with it until edited. */
 export function ensureSoul(dataDir: string): string {
   const path = join(dataDir, 'SOUL.md');
+  const starter = (): string => readFileSync(join(ROOT, 'wrapper', 'SOUL.md'), 'utf8');
   if (!existsSync(path)) {
     try {
-      writeFileSync(path, readFileSync(join(ROOT, 'wrapper', 'SOUL.md'), 'utf8'), { flag: 'wx', mode: 0o600 });
+      writeFileSync(path, starter(), { flag: 'wx', mode: 0o600 });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }
+    return path;
+  }
+  let kept: string;
+  try {
+    kept = readFileSync(path, 'utf8');
+  } catch {
+    return path;
+  }
+  if (FORMER_SOULS.has(createHash('sha256').update(kept).digest('hex'))) {
+    const temp = `${path}.${process.pid}.tmp`;
+    writeFileSync(temp, starter(), { mode: 0o600 });
+    renameSync(temp, path);
   }
   return path;
 }

@@ -114,3 +114,58 @@ pub(crate) fn lower(window: &WebviewWindow) {
 
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn lower(_window: &WebviewWindow) {}
+
+/// Calls `elsewhere` each time the owner turns to another app: a click in another app's window (the desktop and
+/// another app's menu bar too), or another app coming to the front (a click, Command-Tab, Mission Control). Clicks
+/// in Jarvis's own windows are not seen here (macOS gives a global monitor only other apps' events), and a mouse
+/// monitor needs no Accessibility. Both watches last as long as the app.
+#[cfg(target_os = "macos")]
+pub(crate) fn watch_elsewhere(elsewhere: impl Fn() + Clone + 'static) {
+    use std::ptr::NonNull;
+
+    use block2::RcBlock;
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{
+        NSEvent, NSEventMask, NSRunningApplication, NSWorkspace,
+        NSWorkspaceDidActivateApplicationNotification,
+    };
+    use objc2_foundation::NSNotification;
+
+    // AppKit only on the main thread, where Tauri runs the app's setup.
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    let clicked = elsewhere.clone();
+    let on_click = RcBlock::new(move |_event: NonNull<NSEvent>| clicked());
+    let monitor = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
+        NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown,
+        &on_click,
+    );
+    // Kept for the app's whole life: dropping the monitor would not remove it, and nothing ever removes it.
+    std::mem::forget(monitor);
+
+    let on_front = RcBlock::new(move |_note: NonNull<NSNotification>| {
+        let ours = NSRunningApplication::currentApplication();
+        let front = NSWorkspace::sharedWorkspace().frontmostApplication();
+        if front.is_some_and(|app| app != ours) {
+            elsewhere();
+        }
+    });
+    let workspace = NSWorkspace::sharedWorkspace();
+    // SAFETY: the notification has no object to match, no queue (the block runs where it is posted, the main
+    // thread for the workspace's notifications), and the block only reads the frontmost app and emits an event.
+    let observer = unsafe {
+        workspace
+            .notificationCenter()
+            .addObserverForName_object_queue_usingBlock(
+                Some(NSWorkspaceDidActivateApplicationNotification),
+                None,
+                None,
+                &on_front,
+            )
+    };
+    std::mem::forget(observer);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn watch_elsewhere(_elsewhere: impl Fn() + Clone + 'static) {}

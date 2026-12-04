@@ -47,6 +47,8 @@ const VIEW_STEP: f64 = 32.0;
 const VIEW_SLOTS: usize = 8;
 /// What the panel hears when the owner closes a subject's window, with the window's name.
 const VIEW_CLOSED: &str = "view-closed";
+/// What the panel hears when the owner turns to another app (notch::watch_elsewhere): an open card closes.
+const ELSEWHERE: &str = "elsewhere";
 /// The settings window (app/settings.html): what the owner added to Jarvis. Made hidden; closing it hides it.
 pub(crate) const SETTINGS: &str = "settings";
 
@@ -703,6 +705,10 @@ fn main() {
             window.app_handle().exit(0);
         })
         .setup(|app| {
+            let handle = app.handle().clone();
+            notch::watch_elsewhere(move || {
+                let _ = handle.emit_to(PANEL, ELSEWHERE, ());
+            });
             if !listening(port()) {
                 match start_wrapper() {
                     Ok(child) => {

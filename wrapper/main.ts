@@ -172,9 +172,9 @@ const browser: Cli = (args) => {
   return step;
 };
 const control: ControlSetup = {
-  desktop: programCli(desktopProgram(), {
-    AGENT_DESKTOP_HOME: join(controlDir, 'desktop'),
-  }),
+  // A read that hangs (an app that does not answer the accessibility API) gives up after 30 s, so a turn never
+  // waits long on it.
+  desktop: programCli(desktopProgram(), { AGENT_DESKTOP_HOME: join(controlDir, 'desktop') }, { timeoutMs: 30_000 }),
   browser,
   browserMode: config.browser,
   openUrl: macOpen,

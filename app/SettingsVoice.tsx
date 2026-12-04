@@ -156,9 +156,9 @@ function SpeedField({ t }: { t: Messages }) {
         label: choice === 1 ? `${speedLabel(choice)} (${t.speechSpeedNormal})` : speedLabel(choice),
       }))}
       onPick={(picked) => {
+        // The field shows only a speed the panel will read: a pick that cannot be kept leaves it as it was.
         const next = nearestSpeed(Number(picked));
-        keepSpeed(next);
-        setSpeed(next);
+        if (keepSpeed(next)) setSpeed(next);
       }}
       description={t.speechSpeedAbout}
     />

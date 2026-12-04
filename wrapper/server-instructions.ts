@@ -14,7 +14,7 @@ const SHOWING = `## Showing things: ${SHOW_UI_TOOL}, ${SHOW_VISUAL_TOOL} and the
 - For a visual drawn with UI SDK components, visual_read reads its current values (including ones the user changed), visual_query finds its components and visual_act operates them. When the user talks about a visual, read it with visual_read first.`;
 
 const MAC = `## The user's Mac: the desktop_ tools
-- The user's apps, windows and displays: desktop_list sees them, desktop_open opens an app or a URL and brings it to the front, desktop_window arranges windows, desktop_read reads an app's window, desktop_act operates it and desktop_quit quits an app.
+- The user's apps, windows and displays: desktop_list sees them, desktop_open opens an app or a URL and brings it to the front, desktop_window arranges windows, desktop_read reads an app's window (name the app; Jarvis's own windows cannot be read), desktop_act operates it and desktop_quit quits an app.
 - For "show me localhost:3000", open it in a browser with desktop_open, and arrange the windows with desktop_window if needed.`;
 
 const OWN_BROWSER =
