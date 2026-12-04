@@ -28,20 +28,25 @@ sha2 = "=0.11.1"
 # whisper.cpp on the GPU, and Apple's SpeechAnalyzer (macOS 26; built from Swift with the macOS 26 SDK).
 hearing = { path = "../hearing", features = ["metal", "apple-speech"] }
 objc2 = "=0.6.5"
+block2 = "=0.6.2"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
   "std",
+  "block2",
   "objc2-core-foundation",
   "objc2-quartz-core",
   "NSAppearance",
   "NSColor",
+  "NSEvent",
   "NSGlassEffectView",
   "NSGraphics",
   "NSResponder",
+  "NSRunningApplication",
   "NSScreen",
   "NSUserInterfaceItemIdentification",
   "NSView",
   "NSVisualEffectView",
   "NSWindow",
+  "NSWorkspace",
 ] }
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSGeometry", "NSNotification", "NSOperation", "NSString"] }
 objc2-quartz-core = { version = "=0.3.2", default-features = false, features = ["std", "CALayer", "objc2-core-foundation"] }

@@ -13,6 +13,7 @@
 // as Jarvis shows things (use-views.ts).
 // Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
 // drawn from ready-made parts at once; no AI is called to draw them.
+import { listen } from '@tauri-apps/api/event';
 import { Button } from '@ui-sdk/react/button';
 import { AlertCircle, Mic, MicOff, PanelsTopLeft, RotateCw } from 'lucide-react';
 import {
@@ -274,6 +275,19 @@ export function App() {
       setPinned(true);
     }
   };
+  // Turning to another app (a click in it, or bringing it to the front: src-tauri/src/notch.rs) closes the open card
+  // as a click on the notch would. A question's own window is apart and stays until it is answered.
+  const closeElsewhere = useRef<() => void>(() => undefined);
+  closeElsewhere.current = () => {
+    if (!open || sheet) return;
+    setPinned(false);
+    setDismissed(true);
+    setResting(false);
+  };
+  useEffect(() => {
+    const stop = listen(ELSEWHERE, () => closeElsewhere.current());
+    return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
+  }, []);
   // Closed, the whole notch opens it, its ears and the microphone's place too.
   const openFromAnywhere = open ? undefined : () => setPinned(true);
 
@@ -458,6 +472,8 @@ function voiceLine(t: Messages, voice: Voice): string {
 const CLOSE_MS = 220;
 
 /** How near the conversation's foot counts as at it, for following what comes in (CSS pixels). */
+/** What the app says when the owner turns to another app (src-tauri/src/main.rs). */
+const ELSEWHERE = 'elsewhere';
 const FOOT_SLACK = 24;
 
 /**

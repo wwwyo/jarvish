@@ -1095,17 +1095,18 @@ html[data-window="panel"] :focus-visible {
 }
 
 /* The conversation: the last exchange, and above it the ones before, which rise as new words come in (App.tsx
-   scrolls it smoothly) and stay for the owner to scroll back to. Only an edge with more beyond it fades. */
+   scrolls it smoothly) and stay for the owner to scroll back to. Only an edge with more beyond it fades. It is kept
+   short, about the last exchange, so the open panel stays out of the way; the rest is a scroll away. */
 .notch .exchange {
   --fade-above: 0px;
   --fade-below: 0px;
-  gap: 10px;
-  max-height: 380px;
+  gap: 8px;
+  max-height: 176px;
   padding: 2px 0;
   border: 0;
   border-radius: 0;
   font-size: 16px;
-  line-height: 1.6;
+  line-height: 1.5;
   scrollbar-width: none;
   -webkit-mask: linear-gradient(
     to bottom,
@@ -1124,11 +1125,11 @@ html[data-window="panel"] :focus-visible {
 }
 
 .notch .exchange[data-more-above] {
-  --fade-above: 32px;
+  --fade-above: 24px;
 }
 
 .notch .exchange[data-more-below] {
-  --fade-below: 32px;
+  --fade-below: 24px;
 }
 
 .notch .exchange::-webkit-scrollbar {
