@@ -31,7 +31,7 @@ jobs:
       - run: cargo test --locked
         working-directory: src-tauri
   # Jarvis.app as `bun run desktop:build` makes it (unsigned): the wrapper built into one executable with Bun,
-  # beside agent-desktop and agent-browser. The executable in the bundle is run as the hook and started once.
+  # beside the Agent SDK's Claude Code, agent-desktop and agent-browser. The executable in the bundle is started once.
   desktop-mac:
     runs-on: macos-26
     steps:
@@ -43,7 +43,7 @@ jobs:
         run: |
           bin="$PWD/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS"
           ls -l "$bin"
-          echo '{"hook_event_name":"PermissionRequest"}' | "$bin/jarvis-wrapper" hook | grep '"deny"'
+          "$bin/claude" --version
           "$bin/agent-browser" --version
           export JARVIS_DATA_DIR="$RUNNER_TEMP/jarvis" JARVIS_WORKDIR="$RUNNER_TEMP/work" JARVIS_PORT=8790
           cd "$RUNNER_TEMP"

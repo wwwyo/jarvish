@@ -69,7 +69,6 @@ const claudeCode =
         claudeBin: config.claudeBin,
         dataDir: config.dataDir,
         workDir: config.workDir,
-        hookUrl: `${base}/hooks`,
         instructions: BASE_INSTRUCTIONS,
         always,
         model: config.claudeModel,
@@ -197,7 +196,6 @@ const app = createApp({
   skillsFolder: claudeCode ? skillsFolder(config.workDir) : undefined,
   signIn,
   allowedOrigins: config.allowedOrigins,
-  hooks: claudeCode?.handleHook,
   control,
   always,
   pluginServers: claudeCode

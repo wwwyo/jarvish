@@ -7,10 +7,12 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { isPermissionMode, type PermissionMode } from '../src/permission-mode.ts';
+import { claudeProgram } from './claude-code/program.ts';
 
 export interface WrapperConfig {
   port: number;
   dataDir: string;
+  /** The Claude Code program (JARVIS_CLAUDE_BIN, else the one the Agent SDK ships for this machine). */
   claudeBin: string;
   claudeModel: string | undefined;
   /** The Claude models the owner can switch to on the panel (JARVIS_CLAUDE_MODELS), by full name. */
@@ -83,7 +85,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
   return {
     port,
     dataDir,
-    claudeBin: env.JARVIS_CLAUDE_BIN ?? 'claude',
+    claudeBin: env.JARVIS_CLAUDE_BIN || claudeProgram(),
     claudeModel: env.JARVIS_CLAUDE_MODEL || undefined,
     claudeModels: env.JARVIS_CLAUDE_MODELS === undefined ? DEFAULT_CLAUDE_MODELS : list(env.JARVIS_CLAUDE_MODELS),
     pluginDirs: (env.JARVIS_PLUGIN_DIRS ?? '').split(':').filter(Boolean),

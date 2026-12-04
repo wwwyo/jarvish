@@ -2,6 +2,7 @@
 // into src-tauri/binaries/ with the target's name at the end, as Tauri wants them:
 // - jarvis-wrapper: the wrapper as one executable (Bun's --compile of wrapper/bin.ts), with SOUL.md and the built-in
 //   skills built in, so the app needs neither this repository nor Node
+// - claude: the Claude Code program the Agent SDK ships for the target, which the wrapper runs through the SDK
 // - agent-desktop and its macOS helper, and agent-browser: the native programs their packages' launchers run
 // Only for this machine's own target, since the native programs come from the packages installed for it.
 //   bun run sidecars (bun run desktop:build runs it first)
@@ -17,15 +18,17 @@ const out = join(root, 'src-tauri', 'binaries');
 const require = createRequire(import.meta.url);
 
 const host = /^host: (\S+)$/m.exec(execFileSync('rustc', ['-vV'], { encoding: 'utf8' }))?.[1];
-const TARGETS: Record<string, { bun: string; desktop: string; helper?: string; browser: string }> = {
+const TARGETS: Record<string, { bun: string; claude: string; desktop: string; helper?: string; browser: string }> = {
   'aarch64-apple-darwin': {
     bun: 'bun-darwin-arm64',
+    claude: '@anthropic-ai/claude-agent-sdk-darwin-arm64',
     desktop: 'agent-desktop-darwin-arm64',
     helper: 'agent-desktop-macos-helper-darwin-arm64',
     browser: '@agent-browser/cli-darwin-arm64',
   },
   'x86_64-apple-darwin': {
     bun: 'bun-darwin-x64',
+    claude: '@anthropic-ai/claude-agent-sdk-darwin-x64',
     desktop: 'agent-desktop-darwin-x64',
     helper: 'agent-desktop-macos-helper-darwin-x64',
     browser: '@agent-browser/cli-darwin-x64',
@@ -33,6 +36,7 @@ const TARGETS: Record<string, { bun: string; desktop: string; helper?: string; b
   // Not an app target; only so the executable can be built and tried on Linux.
   'x86_64-unknown-linux-gnu': {
     bun: 'bun-linux-x64',
+    claude: '@anthropic-ai/claude-agent-sdk-linux-x64',
     desktop: 'agent-desktop-linux-x64',
     browser: '@agent-browser/cli-linux-x64-gnu',
   },
@@ -64,6 +68,7 @@ execFileSync(
 const desktopBin = join(dirname(require.resolve('agent-desktop/package.json')), 'bin');
 const browserBin = join(dirname(require.resolve(`${target.browser}/package.json`)), 'bin');
 const copies: [string, string][] = [
+  [join(dirname(require.resolve(`${target.claude}/package.json`)), 'claude'), 'claude'],
   [join(desktopBin, target.desktop), 'agent-desktop'],
   [join(browserBin, 'agent-browser'), 'agent-browser'],
 ];
