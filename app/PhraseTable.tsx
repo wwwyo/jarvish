@@ -1,6 +1,6 @@
-// A table of the settings window where each row is one thing (a voice command, a word of the vocabulary) and its
-// phrases sit side by side in the same row as chips, each with its own remove button, followed by a field that adds
-// more. The row grows sideways and wraps, instead of the list growing a line per phrase.
+// A table of the settings window where each row is one thing (a word of the vocabulary) and its phrases sit side by
+// side in the same row as chips, each with its own remove button, followed by a field that adds more. The row grows
+// sideways and wraps, instead of the list growing a line per phrase.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Plus, X } from 'lucide-react';
@@ -45,23 +45,12 @@ export function PhraseRow({ head, children }: { head: ReactNode; children: React
   );
 }
 
-/** The left cell's words: a name, and under it what it does, quieter. */
-export function RowHead({ name, about }: { name: ReactNode; about?: ReactNode }) {
-  return (
-    <span className="phrase-head">
-      <strong>{name}</strong>
-      {about ? <small>{about}</small> : null}
-    </span>
-  );
-}
-
 /**
  * The phrases as chips, then a field that adds one. `split` turns what was typed into the phrases to add (the
  * vocabulary takes several at once, split at commas); without it the typed text is one phrase.
  */
 export function ChipCell({
   chips,
-  max,
   placeholder,
   addLabel,
   removeLabel,
@@ -71,8 +60,6 @@ export function ChipCell({
   onRemove,
 }: {
   chips: Chip[];
-  /** The longest text the field takes (left out when it takes several phrases at once). */
-  max?: number;
   placeholder: string;
   addLabel: string;
   removeLabel: (text: string) => string;
@@ -111,7 +98,6 @@ export function ChipCell({
       <span className="chip-add">
         <Input
           value={text}
-          maxLength={max}
           placeholder={placeholder}
           aria-label={addLabel}
           onChange={(event) => setText(event.currentTarget.value)}

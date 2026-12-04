@@ -1,8 +1,7 @@
 // The speech vocabulary, in the settings window's own tab (the speech recognition tab only picks the model): the
 // names and words speech recognition should get right, each with the other ways it comes out (readings, other
-// spellings, mishearings), as Jarvis keeps them when asked (wrapper/vocabulary.ts). It is a table like the voice
-// commands: a row for each word, its readings side by side as chips added and removed one by one, and a last row for
-// a new word. Each click is kept at once; the voice reads the list again within moments.
+// spellings, mishearings), as Jarvis keeps them when asked (wrapper/vocabulary.ts). It is a table: a row for each
+// word, its readings side by side as chips added and removed one by one, and a last row for a new word. Each click is kept at once; the voice reads the list again within moments.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Plus, X } from 'lucide-react';
@@ -92,7 +91,7 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
   };
 
   return (
-    <div className="commands vocabulary">
+    <div className="vocabulary">
       <PhraseTable label={t.vocabularyTitle} head={t.vocabularyWord} phrases={t.vocabularyReadingsColumn}>
         {words.map((each) => (
           <PhraseRow
@@ -103,8 +102,8 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
                 <Button
                   type="button"
                   className="chip-remove"
-                  aria-label={t.commandsRemove(each.word)}
-                  title={t.commandsRemove(each.word)}
+                  aria-label={t.vocabularyRemove(each.word)}
+                  title={t.vocabularyRemove(each.word)}
                   disabled={saving}
                   onClick={() => void change({ remove: each.word })}
                 >
@@ -117,7 +116,7 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
               chips={each.readings.map((reading) => ({ text: reading }))}
               placeholder={t.vocabularyAddReading}
               addLabel={t.vocabularyAddReadingTo(each.word)}
-              removeLabel={t.commandsRemove}
+              removeLabel={t.vocabularyRemove}
               disabled={saving}
               split={readingsOf}
               onAdd={(typed) => addReadings(each, typed)}

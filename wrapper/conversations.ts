@@ -4,11 +4,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { UiBlock } from '../src/ui/blocks.ts';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
+import { AssistantNames } from './assistant.ts';
 import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
-import { VoiceCommands } from './voice-commands.ts';
 import { type Words, wordsFor } from './words/index.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -58,6 +58,8 @@ interface Live {
   mcpToken: string;
   turnId: string | null;
   asks: Map<string, OpenAsk>;
+  /** The turn whose end clears the conversation (clearAfterTurn), or null. */
+  clearAfter: string | null;
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
@@ -73,8 +75,8 @@ export interface ModelChoices {
 
 export class Conversations {
   readonly #store: Store;
-  /** The assistant's name and the ways it is called (voice-commands.ts). */
-  readonly #voice: VoiceCommands;
+  /** The assistant's name and the ways it is called (assistant.ts). */
+  readonly #names: AssistantNames;
   readonly #harness: Harness;
   readonly #mcpUrl: string;
   readonly #askTimeoutMs: number;
@@ -105,7 +107,7 @@ export class Conversations {
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
-    this.#voice = new VoiceCommands(options.store);
+    this.#names = new AssistantNames(options.store);
     this.#harness = options.harness;
     this.#mcpUrl = options.mcpUrl;
     this.#askTimeoutMs = options.askTimeoutMs ?? 120_000;
@@ -136,6 +138,11 @@ export class Conversations {
           }
         }
         if (live.turnId) await this.#stop(conversationId, live);
+        // A clear the stopped turn asked for comes first, so these words start the fresh conversation.
+        if (live.clearAfter !== null) {
+          await this.#clearNow(conversationId);
+          live = await this.#ensureLive(conversationId);
+        }
         if (live.tools !== this.#tools) live = await this.#restart(conversationId, live);
         const turnId = randomUUID();
         live.turnId = turnId;
@@ -164,6 +171,10 @@ export class Conversations {
   async abort(conversationId: string): Promise<void> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (live?.turnId) await this.#stop(conversationId, live);
+    if (live && live.clearAfter !== null) {
+      live.clearAfter = null;
+      await this.clear(conversationId);
+    }
   }
 
   /**
@@ -172,22 +183,36 @@ export class Conversations {
    * conversation from the `cleared` event on.
    */
   clear(conversationId: string): Promise<void> {
-    return this.#enqueue(conversationId, async () => {
-      this.#store.ensureConversation(conversationId, this.#harness.name);
-      const live = await this.#live.get(conversationId)?.catch(() => null);
-      if (live) {
-        if (live.turnId) await this.#stop(conversationId, live);
-        for (const ask of live.asks.values()) ask.settle(null, 'abort');
-        if (this.#lives.get(conversationId) === live) this.#lives.delete(conversationId);
-        this.#live.delete(conversationId);
-        this.#byMcpToken.delete(live.mcpToken);
-        await live.session.close().catch(() => undefined);
-      }
-      this.#store.forgetHarnessSessions(conversationId);
-      this.#statuses.delete(conversationId);
-      this.#notices.delete(conversationId);
-      this.#append(conversationId, { type: 'cleared' });
-    });
+    return this.#enqueue(conversationId, () => this.#clearNow(conversationId));
+  }
+
+  /**
+   * Clears the conversation once the turn in progress ends (conversation_clear: the user asked Jarvis to start over),
+   * so the reply that says so is not cut off with its session. With no turn running, it clears now. A message that
+   * stops the turn first clears it, then starts the fresh conversation.
+   */
+  async clearAfterTurn(conversationId: string): Promise<void> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    if (live?.turnId) live.clearAfter = live.turnId;
+    else await this.clear(conversationId);
+  }
+
+  async #clearNow(conversationId: string): Promise<void> {
+    this.#store.ensureConversation(conversationId, this.#harness.name);
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    if (live) {
+      live.clearAfter = null;
+      if (live.turnId) await this.#stop(conversationId, live);
+      for (const ask of live.asks.values()) ask.settle(null, 'abort');
+      if (this.#lives.get(conversationId) === live) this.#lives.delete(conversationId);
+      this.#live.delete(conversationId);
+      this.#byMcpToken.delete(live.mcpToken);
+      await live.session.close().catch(() => undefined);
+    }
+    this.#store.forgetHarnessSessions(conversationId);
+    this.#statuses.delete(conversationId);
+    this.#notices.delete(conversationId);
+    this.#append(conversationId, { type: 'cleared' });
   }
 
   /** What fills the conversation's context now, row by row; null before its session starts or when it cannot say. */
@@ -421,6 +446,7 @@ export class Conversations {
       mcpToken,
       turnId: null,
       asks: new Map(),
+      clearAfter: null,
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
@@ -430,7 +456,7 @@ export class Conversations {
         resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
         model: this.#pickedModel(conversationId),
         language: () => this.#store.language(),
-        assistant: () => this.#voice.assistant(),
+        assistant: () => this.#names.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
         emit: (event) => this.#fromHarness(conversationId, live, event),
         ask: (request) => this.#ask(conversationId, live, request),
@@ -456,6 +482,12 @@ export class Conversations {
       this.#closeAsks(live, 'abort');
       // The harness may have started a new session of its own during the turn (a resume that failed).
       this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
+    }
+    if (event.type === 'turn-end' && live.clearAfter === event.turnId) {
+      this.#append(conversationId, event);
+      live.clearAfter = null;
+      void this.clear(conversationId).catch((error) => console.error('[jarvis] could not clear:', error));
+      return;
     }
     if (event.type === 'status') {
       // A harness may say the same thing after every answer; only a change is news.
@@ -521,7 +553,7 @@ export class Conversations {
     ask: OpenAsk,
     words: string,
   ): Promise<SendResult | null> {
-    let choice = pickOption(ask.request, words, this.#voice.calls());
+    let choice = pickOption(ask.request, words, this.#names.calls());
     if (choice === null && this.#readAnswer) choice = await this.#readAnswer(ask.request, words);
     if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
     if (choice === null) {
@@ -540,10 +572,15 @@ export class Conversations {
 
   async #stop(conversationId: string, live: Live): Promise<void> {
     const turnId = live.turnId;
+    // A clear the turn asked for is left to whoever stops it, not to the turn's end: a message that stops it must
+    // clear before its own turn starts, not after.
+    const clearAfter = live.clearAfter;
+    live.clearAfter = null;
     this.#closeAsks(live, 'abort');
     try {
       await live.session.abort();
     } finally {
+      live.clearAfter = clearAfter;
       // The harness should have ended the turn; make sure the clients hear it either way.
       if (turnId && live.turnId === turnId) {
         live.turnId = null;

@@ -376,26 +376,6 @@ describe('a conversation', () => {
     expect(answers).toEqual([null]);
   });
 
-  it('starts the conversation over when it is cleared: the next message starts a fresh session', async () => {
-    const harness = new FakeHarness();
-    const answers: (string | null)[] = [];
-    harness.onSend = (context, _turnId, text) => {
-      if (text === 'ask') void context.ask(DELETE).then((choice) => answers.push(choice));
-    };
-    current = setup(harness);
-    await post(current, '/conversations/c1/messages', { text: 'ask', key: 'k1' });
-    expect(harness.contexts[0]?.resumeId).toBeNull();
-    const res = await post(current, '/conversations/c1/clear', {});
-    expect(res.status).toBe(204);
-    await waitFor(() => answers.length > 0);
-    expect(answers).toEqual([null]);
-    expect(eventsOf(current.store, 'c1').at(-1)).toEqual({ type: 'cleared' });
-    expect(current.store.harnessSessionFor('c1', 'fake')).toBeNull();
-    await post(current, '/conversations/c1/messages', { text: 'again', key: 'k2' });
-    expect(harness.contexts).toHaveLength(2);
-    expect(harness.contexts[1]?.resumeId).toBeNull();
-  });
-
   it('remembers the harness session so a restart can resume it', async () => {
     current = setup(new FakeHarness());
     await post(current, '/conversations/c1/messages', { text: 'a', key: 'k1' });

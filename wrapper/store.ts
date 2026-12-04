@@ -157,6 +157,10 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       .run(key, value);
   }
 
+  removeSetting(key: string): void {
+    this.#db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+  }
+
   /** The model the owner picked for this conversation with this harness, or null for the harness's default. */
   modelFor(id: string, harness: string): string | null {
     const row = this.#db

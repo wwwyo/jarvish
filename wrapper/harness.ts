@@ -2,8 +2,8 @@
 // words into events; the wrapper keeps the conversation, the questions and the UI tools.
 
 import type { Language } from '../src/language.ts';
+import type { Assistant } from './assistant.ts';
 import type { AskRequest, ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
-import type { Assistant } from './voice-commands.ts';
 import type { Words } from './words/index.ts';
 
 export type { ModelChoice } from './events.ts';

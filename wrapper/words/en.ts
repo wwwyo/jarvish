@@ -116,6 +116,7 @@ export const en = {
     windows: 'Look over the windows',
     vocabulary: 'Sort the words to listen for',
     settings: 'Open the settings window',
+    clear: 'Start the conversation over',
     extensions: 'Look at what was added',
     tune: 'Adjust the settings',
     restart: 'Rebuild and restart Jarvis',

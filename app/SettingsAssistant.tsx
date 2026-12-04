@@ -1,20 +1,15 @@
-// The assistant's name and how the owner calls it, and the voice's command dictionary (wrapper/voice-commands.ts).
-// The name is what the windows call the assistant and what it calls itself; the calling is how the owner says it
-// aloud, which the voice is told to hear right. The dictionary holds the short phrases the voice acts on itself: a
-// clear phrase starts the conversation over. It is shown as a table, a row for each command with its phrases side by
-// side. Each click is kept at once; the voice reads the dictionary again within moments.
+// The assistant's name and how the owner calls it (wrapper/assistant.ts). The name is what the windows call the
+// assistant and what it calls itself; the calling is how the owner says it aloud, which the voice is told to hear
+// right.
 import { Input } from '@ui-sdk/react/input';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { LabeledField } from './form-parts.tsx';
 import { changeAssistant, useMessages } from './i18n/index.ts';
-import { ChipCell, PhraseRow, PhraseTable, RowHead } from './PhraseTable.tsx';
-import { Twice } from './SettingsConnectors.tsx';
-import { type AssistantView, type Connection, readAssistant, type VoiceCommand } from './wrapper.ts';
+import { type AssistantView, type Connection, readAssistant } from './wrapper.ts';
 
-/** The longest name or phrase the wrapper keeps. */
+/** The longest name the wrapper keeps. */
 const MAX_NAME = 30;
-const MAX_PHRASE = 40;
 
 /** Reads the assistant from the wrapper, again each time `shown` changes. */
 export function useAssistant(connection: Connection, shown = 0) {
@@ -95,77 +90,4 @@ export function AssistantFields({ connection, shown }: { connection: Connection;
       />
     </div>
   );
-}
-
-/** The settings window's section for the voice's command dictionary: a row for each command, its phrases side by side. */
-export function CommandsSection({ connection, shown }: { connection: Connection; shown: number }) {
-  const t = useMessages();
-  const [view, setView] = useAssistant(connection, shown);
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  if (view === null) return <p className="settings-empty">{t.loading}</p>;
-  if (view === 'failed') return <p className="error">{t.assistantUnreadable}</p>;
-
-  const keep = async (commands: VoiceCommand[]): Promise<boolean> => {
-    setSaving(true);
-    const kept = await changeAssistant(connection, { commands });
-    setSaving(false);
-    setFailed(kept === null);
-    if (kept) setView(kept);
-    return kept !== null;
-  };
-  const same = (a: string, b: string) => fold(a) === fold(b);
-  const rows: { action: VoiceCommand['action']; name: string; about: string }[] = [
-    { action: 'clear', name: t.commandsClear, about: t.commandsClearAbout },
-  ];
-
-  return (
-    <div className="commands">
-      <PhraseTable label={t.commandsTitle} head={t.commandsColumnCommand} phrases={t.commandsColumnPhrases}>
-        {rows.map((row) => (
-          <PhraseRow key={row.action} head={<RowHead name={row.name} about={row.about} />}>
-            <ChipCell
-              chips={view.commands.filter((each) => each.action === row.action).map((each) => ({ text: each.phrase }))}
-              max={MAX_PHRASE}
-              placeholder={t.commandsAddPlaceholder}
-              addLabel={t.commandsAdd(row.name)}
-              removeLabel={t.commandsRemove}
-              disabled={saving}
-              onAdd={([phrase = '']) =>
-                fold(phrase) === ''
-                  ? Promise.resolve(false)
-                  : // A phrase already there moves to this command; each phrase does one thing.
-                    keep([
-                      ...view.commands.filter((each) => !same(each.phrase, phrase)),
-                      { phrase, action: row.action },
-                    ])
-              }
-              onRemove={(phrase) => void keep(view.commands.filter((each) => each.phrase !== phrase))}
-            />
-          </PhraseRow>
-        ))}
-      </PhraseTable>
-      <div className="sub-page-foot">
-        <Twice
-          label={t.commandsReset}
-          again={t.commandsResetAgain}
-          disabled={saving}
-          onPress={() => void keep(view.defaults)}
-        />
-      </div>
-      {failed ? (
-        <p className="error" role="status">
-          {t.setupNotKept}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/** How the wrapper compares phrases: width and case folded, spaces and punctuation dropped. */
-function fold(text: string): string {
-  return text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, '');
 }

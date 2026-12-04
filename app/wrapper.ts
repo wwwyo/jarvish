@@ -216,18 +216,10 @@ export async function saveDebug(
   }
 }
 
-/** A phrase of the voice's command dictionary and what it does (wrapper/voice-commands.ts). */
-export interface VoiceCommand {
-  phrase: string;
-  action: 'clear';
-}
-
-/** The assistant's name, how the owner calls it, and the voice's command dictionary with its defaults. */
+/** The assistant's name and how the owner calls it (wrapper/assistant.ts). */
 export interface AssistantView {
   name: string;
   calling: string;
-  commands: VoiceCommand[];
-  defaults: VoiceCommand[];
 }
 
 export async function readAssistant(connection: Connection): Promise<AssistantView | null> {
@@ -239,10 +231,10 @@ export async function readAssistant(connection: Connection): Promise<AssistantVi
   }
 }
 
-/** Keeps a new name, calling or dictionary: the view as kept, or null when it was not kept. */
+/** Keeps a new name or calling: the view as kept, or null when it was not kept. */
 export async function saveAssistant(
   connection: Connection,
-  change: Partial<Pick<AssistantView, 'name' | 'calling' | 'commands'>>,
+  change: Partial<AssistantView>,
 ): Promise<AssistantView | null> {
   try {
     const response = await fetch(`${connection.baseUrl}/assistant`, {
@@ -495,10 +487,6 @@ export class WrapperClient {
 
   async abort(): Promise<void> {
     await this.#post('abort', {});
-  }
-  /** Starts the conversation over (the voice's clear command): the talk so far is let go. */
-  async clear(): Promise<void> {
-    await this.#post('clear', {});
   }
 
   /** The frame's answer to a call from Jarvis (visual_read, visual_act). False when the call stopped waiting. */

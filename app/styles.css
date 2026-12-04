@@ -2982,9 +2982,9 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   color: var(--row-quiet);
 }
 
-/* The voice commands and the vocabulary: a table on the glass, a row for each command or word and its phrases side
-   by side as chips that wrap, so the list grows sideways instead of a line per phrase. */
-.commands {
+/* The vocabulary: a table on the glass, a row for each word and its readings side by side as chips that wrap, so
+   the list grows sideways instead of a line per reading. */
+.vocabulary {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -3045,12 +3045,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   font-size: 13px;
   font-weight: 600;
   overflow-wrap: break-word;
-}
-
-.phrase-head > small {
-  color: var(--row-quiet);
-  font-size: 11.5px;
-  line-height: 1.45;
 }
 
 /* A word of the vocabulary, with its remove button beside it. */
@@ -3135,7 +3129,9 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
 }
 
 .chip-add-wide {
+  display: flex;
   flex: 1;
+  width: 100%;
 }
 
 .chip-add-wide > input,

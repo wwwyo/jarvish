@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  CommandGate,
-  commandsFrom,
   corrected,
   firstPieces,
   katakana,
   MAX_HINT_CHARS,
-  normalize,
   plain,
   readAloud,
   recognitionHint,
@@ -15,65 +12,6 @@ import {
   vocabularyFrom,
   type Word,
 } from '../../app/voice-words.ts';
-
-describe('the command dictionary', () => {
-  it('folds width, case, spaces and punctuation', () => {
-    expect(normalize('Ｓｈｕｔ up!')).toBe('shutup');
-    expect(normalize('新しい会話。')).toBe('新しい会話');
-    expect(normalize('ジャービス、')).toBe('ジャービス');
-  });
-
-  it('starts the conversation over on a short clear phrase, with or without the name, and passes the rest', () => {
-    const gate = new CommandGate();
-    expect(gate.hear('今日の天気は？')).toBe('pass');
-    expect(gate.hear('会話をクリア')).toBe('clear');
-    expect(gate.hear('ジャービス、新しい会話')).toBe('clear');
-    expect(gate.hear('Jarvis, clear the conversation.')).toBe('clear');
-    expect(gate.hear('明日の予定は？')).toBe('pass');
-  });
-
-  it('has no stop or call phrase: stopping is cutting in', () => {
-    const gate = new CommandGate();
-    expect(gate.hear('ストップ')).toBe('pass');
-    expect(gate.hear('ジャービス、黙って')).toBe('pass');
-  });
-
-  it('ignores a clear phrase inside a longer sentence', () => {
-    const gate = new CommandGate();
-    expect(gate.hear('新しい会話の始め方について詳しく説明してくれる？')).toBe('pass');
-    expect(gate.hear('')).toBe('pass');
-  });
-
-  it('follows the dictionary the owner keeps, with a few words around a phrase', () => {
-    const gate = new CommandGate();
-    gate.use([{ phrase: 'やり直し', action: 'clear' }]);
-    expect(gate.hear('フライデー、やり直し')).toBe('clear');
-    expect(gate.hear('会話をクリア')).toBe('pass');
-  });
-
-  it('clears on a long phrase, but not inside a longer sentence', () => {
-    const gate = new CommandGate([{ phrase: 'please start a new talk now', action: 'clear' }]);
-    expect(gate.hear('Please start a new talk now.')).toBe('clear');
-    expect(gate.hear('please start a new talk now because I want to tell you about my day')).toBe('pass');
-  });
-
-  it('reads the wrapper’s dictionary and leaves out what is not a command', () => {
-    expect(
-      commandsFrom({
-        commands: [
-          { phrase: 'ストップ', action: 'stop' },
-          { phrase: 'ジャービス', action: 'call' },
-          { phrase: '', action: 'clear' },
-          { phrase: 'x', action: 'sing' },
-          { phrase: '会話をクリア', action: 'clear' },
-          null,
-        ],
-      }),
-    ).toEqual([{ phrase: '会話をクリア', action: 'clear' }]);
-    expect(commandsFrom({})).toBeNull();
-    expect(commandsFrom(null)).toBeNull();
-  });
-});
 
 const words: Word[] = [
   { word: '風土記', readings: ['ふどき', '不動機'] },
