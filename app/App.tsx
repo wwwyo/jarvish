@@ -40,6 +40,7 @@ import { useViews } from './use-views.ts';
 import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
 import { Listening } from './VoiceMarks.tsx';
 import {
+  openContext,
   openView,
   placePanel,
   type ScreenTop,
@@ -407,7 +408,12 @@ export function App() {
           </button>
           {cutout ? <span className="notch-cutout" aria-hidden /> : null}
           <NotchControls voice={voice} t={t}>
-            {shown && state.context ? <ContextMeter context={state.context} /> : null}
+            {shown && state.context ? (
+              <ContextMeter
+                context={state.context}
+                onOpen={() => void openContext(t.contextTitle).catch(() => undefined)}
+              />
+            ) : null}
           </NotchControls>
         </div>
         {shown ? (

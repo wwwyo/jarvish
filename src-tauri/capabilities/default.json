@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The panel, the question's window, the subjects' windows for UI pieces and visuals (view-<name>, as many as are open) and the settings window: Jarvis's own commands only, dragging the first-run steps, which have no title bar, and a subject's window naming itself.",
-  "windows": ["main", "ask", "settings", "view-*"],
+  "description": "The panel, the question's window, the subjects' windows for UI pieces and visuals (view-<name>, as many as are open), the settings window and the context window: Jarvis's own commands only, dragging the first-run steps, which have no title bar, and a subject's window naming itself.",
+  "windows": ["main", "ask", "settings", "view-*", "context"],
   "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-set-title"]
 }

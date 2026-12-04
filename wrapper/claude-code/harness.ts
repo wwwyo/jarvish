@@ -31,7 +31,7 @@ import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.
 import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
 import { claudeModelLabel } from '../config.ts';
-import type { ContextUse, ModelInfo, NoticeKind } from '../events.ts';
+import type { ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
   type Extensions,
   fingerprint,
@@ -455,6 +455,14 @@ class ClaudeCodeSession implements HarnessSession {
     q?.close();
   }
 
+  /** What fills the context, counted row by row (the context window opened from the panel). */
+  async contextDetail(): Promise<ContextDetail | null> {
+    const q = this.#query;
+    if (!q) return null;
+    const usage = await q.getContextUsage({ detail: 'full' }).catch(() => null);
+    return usage ? contextDetailOf(usage) : null;
+  }
+
   async abort(): Promise<void> {
     const turn = this.#turn;
     if (!turn) return;
@@ -831,6 +839,55 @@ export function contextOf(usage: {
   const percent = typeof usage.percentage === 'number' ? Math.round(usage.percentage) : Math.round((used / size) * 100);
   return { used, size, percent: Math.min(100, Math.max(0, percent)) };
 }
+
+/** The rows and largest items of Claude Code's context usage, for the context window. Deferred rows are left out. */
+export function contextDetailOf(usage: {
+  totalTokens?: unknown;
+  maxTokens?: unknown;
+  percentage?: unknown;
+  model?: unknown;
+  categories?: { id?: string; name: string; tokens: number; kind: string }[];
+  mcpTools?: { serverName: string; tokens: number; isLoaded?: boolean }[];
+  memoryFiles?: { path: string; tokens: number }[];
+  skills?: { skillFrontmatter: { name: string; tokens: number }[] };
+  agents?: { agentType: string; tokens: number }[];
+}): ContextDetail | null {
+  const use = contextOf(usage);
+  if (!use) return null;
+  const parts = (usage.categories ?? [])
+    .filter((row): row is typeof row & { kind: 'used' | 'buffer' | 'free' } =>
+      ['used', 'buffer', 'free'].includes(row.kind),
+    )
+    .filter((row) => row.tokens > 0)
+    .map((row) => ({ id: row.id ?? row.name, name: row.name, tokens: row.tokens, kind: row.kind }))
+    .sort((a, b) => b.tokens - a.tokens);
+  const servers = new Map<string, number>();
+  for (const tool of usage.mcpTools ?? []) {
+    if (tool.isLoaded === false) continue;
+    servers.set(tool.serverName, (servers.get(tool.serverName) ?? 0) + tool.tokens);
+  }
+  const items: ContextDetail['items'] = [
+    ...[...servers].map(([name, tokens]) => ({ group: 'mcp' as const, name, tokens })),
+    ...(usage.memoryFiles ?? []).map((file) => ({
+      group: 'memory' as const,
+      name: file.path.split(/[\\/]/).at(-1) ?? file.path,
+      tokens: file.tokens,
+    })),
+    ...(usage.skills?.skillFrontmatter ?? []).map((skill) => ({
+      group: 'skill' as const,
+      name: skill.name,
+      tokens: skill.tokens,
+    })),
+    ...(usage.agents ?? []).map((agent) => ({ group: 'agent' as const, name: agent.agentType, tokens: agent.tokens })),
+  ]
+    .filter((item) => item.tokens > 0)
+    .sort((a, b) => b.tokens - a.tokens)
+    .slice(0, CONTEXT_ITEMS);
+  return { ...use, model: typeof usage.model === 'string' ? usage.model : null, parts, items };
+}
+
+/** How many of the largest things the context window lists. */
+const CONTEXT_ITEMS = 12;
 
 /** What the person is told when a turn ends on an API error (an assistant message's `error`). */
 export function stopFailureNotice(error: unknown, w: Words): [NoticeKind, string] {

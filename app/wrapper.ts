@@ -5,7 +5,14 @@ import { invoke } from '@tauri-apps/api/core';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
-import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView, SignInState } from '../wrapper/events.ts';
+import type {
+  ContextDetail,
+  JarvisEvent,
+  LiveEvent,
+  ModelChoice,
+  SettingsView,
+  SignInState,
+} from '../wrapper/events.ts';
 import type { ServerInside } from '../wrapper/mcp-inspect.ts';
 
 export type { ServerInside, SignInState };
@@ -48,6 +55,20 @@ export function openLink(url: string): Promise<void> {
  */
 export function openView(window: string, title: string | null = null): Promise<void> {
   return invoke('open_view', { window, title });
+}
+
+/**
+ * Sizes a window beside the panel (a subject's window or the context window) to what its page shows, in points,
+ * measured `at` the page's own width: the first time it is placed beside the notch and shown, then only its height
+ * changes (src-tauri/src/views.rs).
+ */
+export function fitView(width: number, height: number, at: number): Promise<void> {
+  return invoke('fit_view', { width, height, at });
+}
+
+/** Opens the context window (what fills the conversation's context), or brings it to the front. */
+export function openContext(title: string): Promise<void> {
+  return invoke('open_context', { title });
 }
 
 /** Takes a subject's window off the screen, without saying so to the wrapper (it already knows). */
@@ -454,6 +475,13 @@ export class WrapperClient {
   }
 
   /** The windows something shows in, as the wrapper reads them from the record (app/views.ts, toReopen). */
+  /** What fills the conversation's context now, row by row; null before Jarvis has started or when it cannot say. */
+  async context(): Promise<ContextDetail | null> {
+    const response = await fetch(this.#url('context'), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`context: HTTP ${response.status}`);
+    return ((await response.json()) as { detail: ContextDetail | null }).detail;
+  }
+
   async windows(): Promise<unknown> {
     const response = await fetch(this.#url('windows'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`windows: HTTP ${response.status}`);

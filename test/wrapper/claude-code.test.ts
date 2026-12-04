@@ -703,6 +703,59 @@ describe('what the panel shows', () => {
     ]);
   });
 
+  it('says what fills the context, row by row, for the context window', async () => {
+    const s = start();
+    const before = await s.app.request('/conversations/c1/context', { headers: clientHeaders() });
+    expect(await before.json()).toEqual({ detail: null });
+    const { claude } = await sent(s, 'hi', 'k1');
+    claude.usage = {
+      totalTokens: 30_000,
+      maxTokens: 200_000,
+      percentage: 15,
+      model: 'claude-opus-5-5',
+      categories: [
+        { id: 'system_prompt', name: 'System prompt', tokens: 3_000, kind: 'used', color: 'x' },
+        { id: 'messages', name: 'Messages', tokens: 20_000, kind: 'used', color: 'x' },
+        { id: 'mcp_tools_deferred', name: 'MCP tools (deferred)', tokens: 9_000, kind: 'deferred', color: 'x' },
+        { id: 'free_space', name: 'Free space', tokens: 170_000, kind: 'free', color: 'x' },
+        { id: 'skills', name: 'Skills', tokens: 0, kind: 'used', color: 'x' },
+      ],
+      mcpTools: [
+        { name: 'show_ui', serverName: 'jarvis', tokens: 800 },
+        { name: 'show_visual', serverName: 'jarvis', tokens: 1_200 },
+        { name: 'later', serverName: 'other', tokens: 500, isLoaded: false },
+      ],
+      memoryFiles: [{ path: '/work/MEMORY.md', type: 'Project', tokens: 400 }],
+      skills: {
+        totalSkills: 1,
+        includedSkills: 1,
+        tokens: 90,
+        skillFrontmatter: [{ name: 'ui-sdk', source: 'project', tokens: 90 }],
+      },
+      agents: [],
+    };
+    const res = await s.app.request('/conversations/c1/context', { headers: clientHeaders() });
+    expect(await res.json()).toEqual({
+      detail: {
+        used: 30_000,
+        size: 200_000,
+        percent: 15,
+        model: 'claude-opus-5-5',
+        parts: [
+          { id: 'free_space', name: 'Free space', tokens: 170_000, kind: 'free' },
+          { id: 'messages', name: 'Messages', tokens: 20_000, kind: 'used' },
+          { id: 'system_prompt', name: 'System prompt', tokens: 3_000, kind: 'used' },
+        ],
+        items: [
+          { group: 'mcp', name: 'jarvis', tokens: 2_000 },
+          { group: 'memory', name: 'MEMORY.md', tokens: 400 },
+          { group: 'skill', name: 'ui-sdk', tokens: 90 },
+        ],
+      },
+    });
+    claude.done();
+  });
+
   it('starts with the model the owner picked, and switches the running Claude Code to a new pick', async () => {
     const models = [
       { id: 'claude-opus-5-5', label: 'Opus 5.5' },

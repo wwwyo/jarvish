@@ -56,6 +56,26 @@ export const en = {
   tokens: 'tokens',
   contextUsed: 'Context used',
   contextFill: (percent: number, used: string, size: string) => `${percent}% (${used} / ${size})`,
+  contextOpen: 'Show what fills the context',
+  contextTitle: 'Context',
+  contextEmpty: 'Nothing is in it yet. It fills once Jarvis answers.',
+  contextLargest: 'Largest',
+  contextPart: (id: string): string | null =>
+    ({
+      system_prompt: 'System prompt',
+      system_tools: 'Built-in tools',
+      mcp_tools: 'MCP tools',
+      mcp_instructions: 'MCP instructions',
+      custom_agents: 'Agents',
+      memory_files: 'Memory files',
+      skills: 'Skills',
+      messages: 'Conversation',
+      autocompact_buffer: 'Kept for compacting',
+      compact_buffer: 'Kept for compacting',
+      free_space: 'Free',
+    })[id] ?? null,
+  contextGroup: (group: 'mcp' | 'memory' | 'skill' | 'agent') =>
+    ({ mcp: 'MCP', memory: 'Memory', skill: 'Skill', agent: 'Agent' })[group],
 
   // A question Jarvis waits on
   askLabel: 'Question from Jarvis',

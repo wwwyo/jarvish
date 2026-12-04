@@ -1,6 +1,6 @@
 // The desktop app's pages (app/), built for Tauri (src-tauri/): the panel (index.html), a subject's window for UI
-// pieces and visuals (canvas.html, one per subject), the window for what Jarvis asks (ask.html) and the settings
-// window (settings.html). The visual runtime is built first into dist/visual-runtime and served from the same
+// pieces and visuals (canvas.html, one per subject), the window for what Jarvis asks (ask.html), the settings
+// window (settings.html) and the context window (context.html). The visual runtime is built first into dist/visual-runtime and served from the same
 // origin as the page (bun run app:build).
 
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,7 @@ export default defineConfig({
         canvas: fileURLToPath(new URL('app/canvas.html', import.meta.url)),
         settings: fileURLToPath(new URL('app/settings.html', import.meta.url)),
         ask: fileURLToPath(new URL('app/ask.html', import.meta.url)),
+        context: fileURLToPath(new URL('app/context.html', import.meta.url)),
       },
     },
   },

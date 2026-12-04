@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { UiBlock } from '../src/ui/blocks.ts';
 import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
-import type { AskClosedBy, AskRequest, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
+import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
@@ -188,6 +188,12 @@ export class Conversations {
       this.#notices.delete(conversationId);
       this.#append(conversationId, { type: 'cleared' });
     });
+  }
+
+  /** What fills the conversation's context now, row by row; null before its session starts or when it cannot say. */
+  async contextDetail(conversationId: string): Promise<ContextDetail | null> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    return (await live?.session.contextDetail?.().catch(() => null)) ?? null;
   }
 
   /** The person picked an option (a click). False when the question is not open or has no such option. */

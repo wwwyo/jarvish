@@ -388,6 +388,11 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 204);
   });
 
+  // The context window opened from the panel's meter: what fills the context, row by row.
+  app.get('/conversations/:id/context', async (c) =>
+    c.json({ detail: await conversations.contextDetail(c.req.param('id')) }),
+  );
+
   // The voice's clear command: the conversation starts over.
   app.post('/conversations/:id/clear', async (c) => {
     await conversations.clear(c.req.param('id'));

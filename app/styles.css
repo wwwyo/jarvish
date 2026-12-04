@@ -214,9 +214,128 @@ html[data-window="panel"] :focus-visible {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  min-height: 100dvh;
   padding: 16px;
   box-sizing: border-box;
+}
+
+/* The windows beside the panel take the size of what they show (use-fit.ts), so nothing here fills the window's
+   height; what does not fit scrolls. The window's title bar lies over the page: the top is left for its buttons. */
+html:is([data-window="view"], [data-window="context"]) body {
+  overflow-y: auto;
+}
+
+html[data-window="view"] .canvas {
+  padding-top: 36px;
+}
+
+/* The context window (ContextWindow.tsx). */
+.context-window {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 36px 18px 18px;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.context-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.context-head h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.context-head p,
+.context-empty,
+.context-group {
+  margin: 0;
+  color: var(--settings-quiet);
+}
+
+.context-total {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.context-total strong {
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.context-total span {
+  color: var(--settings-quiet);
+}
+
+.context-bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--settings-fill);
+}
+
+.context-bar span {
+  background: var(--settings-text);
+  border-right: 1px solid rgb(0 0 0 / 0.5);
+}
+
+.context-bar span:nth-child(2n) {
+  background: rgb(237 237 237 / 0.7);
+}
+
+.context-bar span[data-kind="buffer"] {
+  background: repeating-linear-gradient(135deg, var(--settings-fill-strong) 0 3px, transparent 3px 6px);
+}
+
+.context-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.context-rows li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--settings-hairline);
+  font-variant-numeric: tabular-nums;
+}
+
+.context-rows li:last-child {
+  border-bottom: 0;
+}
+
+.context-rows li[data-kind="free"],
+.context-rows li[data-kind="buffer"] {
+  color: var(--settings-quiet);
+}
+
+.context-largest h2 {
+  margin: 4px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--settings-quiet);
+}
+
+/* The panel's meter opens the context window. */
+button.context {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
 
 .canvas-empty {
@@ -2568,17 +2687,19 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
   background: var(--ui-popup, var(--ui-background));
 }
 
-/* The settings window on glass, in the notch's world: the window is see-through and macOS draws the desktop
-   behind it as glass (tauri.conf.json, windowEffects), dimmed so light words stay readable. Graphite and white
+/* The settings window on glass, in the notch's world, and the windows beside the panel with it (a subject's window,
+   the context window): the window is see-through and macOS draws the desktop behind it as glass
+   (tauri.conf.json and src-tauri/src/views.rs, windowEffects), dimmed so light words stay readable. Graphite and white
    only, one quiet fill for what sits on the glass, hairlines, green for what is picked, red for a failure. Its
    controls are UI SDK's: the tokens below give them this look, and the rules after lay out the window. */
-html[data-window="settings"] {
+html:is([data-window="settings"], [data-window="view"], [data-window="context"]) {
   --settings-text: #ededed;
   --settings-quiet: rgb(237 237 237 / 0.62);
   --settings-fill: rgb(255 255 255 / 0.06);
   --settings-fill-strong: rgb(255 255 255 / 0.12);
   --settings-hairline: rgb(255 255 255 / 0.09);
   --accent: #ededed;
+  --accent-ink: #141415;
   --accent-soft: var(--settings-fill-strong);
   --line: var(--settings-hairline);
   --picked: #30d158;
@@ -2601,7 +2722,7 @@ html[data-window="settings"] {
   color: var(--settings-text);
 }
 
-html[data-window="settings"] body {
+html:is([data-window="settings"], [data-window="view"], [data-window="context"]) body {
   margin: 0;
   overflow: hidden;
   /* As the notch's open card: black at the top under the window's buttons, melting into the glass below, dark
@@ -2611,7 +2732,7 @@ html[data-window="settings"] body {
 
 /* Reduce Transparency: no glass behind, so the page is solid graphite. */
 @media (prefers-reduced-transparency: reduce) {
-  html[data-window="settings"] body {
+  html:is([data-window="settings"], [data-window="view"], [data-window="context"]) body {
     background: #19191b;
   }
 }
@@ -2728,7 +2849,7 @@ html[data-window="settings"] [data-slot="button"]:not([data-variant]) {
   --row-quiet: var(--setup-quiet);
 }
 
-html[data-window="settings"] {
+html:is([data-window="settings"], [data-window="view"], [data-window="context"]) {
   --row-fill: var(--settings-fill);
   --row-hover: rgb(255 255 255 / 0.1);
   --row-line: var(--settings-hairline);
