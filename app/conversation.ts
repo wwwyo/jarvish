@@ -156,6 +156,8 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
     case 'ask-closed':
       return { ...next, asks: state.asks.filter((ask) => ask.askId !== event.askId) };
     case 'notice':
+      // The same notice twice in one exchange (stored before the wrapper kept them apart) shows once.
+      if (repeatedNotice(state.items, event)) return next;
       return {
         ...next,
         items: [
@@ -182,6 +184,19 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
     default:
       return next;
   }
+}
+
+function repeatedNotice(items: Item[], event: Extract<StoredEvent, { type: 'notice' }>): boolean {
+  const start = items.findLastIndex((item) => item.kind === 'user');
+  return items
+    .slice(start + 1)
+    .some(
+      (item) =>
+        item.kind === 'notice' &&
+        item.notice === event.kind &&
+        item.message === event.message &&
+        item.url === event.url,
+    );
 }
 
 /**

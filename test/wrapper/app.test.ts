@@ -202,6 +202,59 @@ describe('a conversation', () => {
     expect(late.status).toBe(404);
   });
 
+  it('shows the same question asked twice while it is open as one card, and answers both', async () => {
+    const harness = new FakeHarness();
+    const answers: (string | null)[] = [];
+    harness.onSend = (context) => {
+      void context.ask(DELETE).then((choice) => answers.push(choice));
+      void context.ask(DELETE).then((choice) => answers.push(choice));
+      void context.ask(CITIES).then((choice) => answers.push(choice));
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    await waitFor(() => eventsOf(current?.store as Setup['store'], 'c1').filter((e) => e.type === 'ask').length >= 2);
+    const asks = eventsOf(current.store, 'c1').filter((e) => e.type === 'ask');
+    expect(asks.map((e) => (e as { question: string }).question)).toEqual([DELETE.question, CITIES.question]);
+
+    const askId = (asks[0] as { askId: string }).askId;
+    await post(current, `/conversations/c1/answers/${askId}`, { choice: ALLOW });
+    await waitFor(() => answers.length >= 2);
+    expect(answers).toEqual([ALLOW, ALLOW]);
+  });
+
+  it('asks the same question again once the first is answered', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context) => {
+      void context.ask(DELETE).then(() => context.ask(DELETE));
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const first = await askOf(current);
+    await post(current, `/conversations/c1/answers/${first}`, { choice: ALLOW });
+    await waitFor(() => eventsOf(current?.store as Setup['store'], 'c1').filter((e) => e.type === 'ask').length === 2);
+  });
+
+  it('shows the same notice once a turn, and again in the next turn', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context, turnId) => {
+      context.emit({ type: 'notice', kind: 'permission', message: 'Turn on Accessibility.' });
+      context.emit({ type: 'notice', kind: 'permission', message: 'Turn on Accessibility.' });
+      context.emit({ type: 'notice', kind: 'warning', message: 'Something else.' });
+      context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    };
+    current = setup(harness);
+    const notices = () => eventsOf(current?.store as Setup['store'], 'c1').filter((e) => e.type === 'notice');
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    await waitFor(() => notices().length >= 2);
+    expect(notices().map((e) => (e as { message: string }).message)).toEqual([
+      'Turn on Accessibility.',
+      'Something else.',
+    ]);
+    await post(current, '/conversations/c1/messages', { text: 'again', key: 'k2' });
+    await waitFor(() => notices().length >= 4);
+    expect(notices()).toHaveLength(4);
+  });
+
   it('takes words sent while a question is open as its answer, not as a new turn', async () => {
     const harness = new FakeHarness();
     const answers: (string | null)[] = [];

@@ -879,6 +879,17 @@ html[data-window="panel"] body {
   user-select: none;
 }
 
+/* Closed, the row sits a little lower than the middle of the menu bar, where the eye expects the notch's marks. */
+.notch-toggle,
+.notch-controls {
+  transition: transform 220ms var(--ease-out);
+}
+
+.notch:not([data-open]) .notch-toggle,
+.notch:not([data-open]) .notch-controls {
+  transform: translateY(4px);
+}
+
 /* Under a camera notch the row is three columns, the camera's in the middle and the two sides equal, so the
    camera stays over the camera whatever sits on either side. */
 .notch[data-cutout] .notch-bar-row {

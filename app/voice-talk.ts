@@ -1,3 +1,4 @@
+import type { NoticeKind } from '../wrapper/events.ts';
 // The conversation by voice, kept apart from the audio (voice.ts) so it runs in tests. A finished turn the
 // listener heard passes the command dictionary, gets the vocabulary's spellings, and goes to the wrapper like typed words.
 // What Jarvis writes in the turns started by voice is read aloud a sentence at a time, and so is a question it
@@ -17,6 +18,12 @@ export interface TalkParts {
   /** The lines the voice says itself, in the owner's language. */
   lines: { unreachable: string; answerFailed: string; closedAlready: string };
 }
+
+/**
+ * The notices Jarvis is told too, whose answer says them in its own words: shown on their card, not read aloud,
+ * so nothing is said twice. (A stopped step is still read: Jarvis is not always told why.)
+ */
+const TOLD_IN_THE_ANSWER: ReadonlySet<NoticeKind> = new Set(['permission']);
 
 /** How many events of unknown turns are kept for a reply that comes late. */
 const EARLY_KEPT = 200;
@@ -114,7 +121,7 @@ export class Talk {
         this.#retried.delete(event.askId);
         return;
       case 'notice':
-        if (this.#turns.size > 0) this.#say(event.message);
+        if (this.#turns.size > 0 && !TOLD_IN_THE_ANSWER.has(event.kind)) this.#say(event.message);
         return;
       case 'turn-end': {
         const sentences = this.#turns.get(event.turnId);
