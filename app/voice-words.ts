@@ -92,8 +92,11 @@ export class CommandGate {
         const rest = this.#calls.reduce((left, call) => left.split(call).join(''), said.split(phrase).join(''));
         return rest.length <= MAX_STOP_EXTRA;
       });
-    if (heardIn(this.#clears)) return 'clear';
-    return heardIn(this.#stops) ? 'stop' : 'pass';
+    // The longest phrase heard decides, so a stop phrase with a clear phrase inside it stays a stop.
+    const clear = this.#clears.find((phrase) => heardIn([phrase]));
+    const stop = this.#stops.find((phrase) => heardIn([phrase]));
+    if (clear === undefined) return stop === undefined ? 'pass' : 'stop';
+    return stop !== undefined && stop.length > clear.length ? 'stop' : 'clear';
   }
 }
 

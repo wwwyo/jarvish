@@ -234,9 +234,9 @@ export class Always implements AlwaysContext {
     this.soulPath = ensureSoul(options.dataDir);
   }
 
-  /** SOUL.md as the owner wrote it, for the settings window to show. */
-  soulText(): string {
-    return readText(this.soulPath) ?? '';
+  /** SOUL.md as the owner wrote it, for the settings window to show; null when it could not be read. */
+  soulText(): string | null {
+    return readText(this.soulPath);
   }
 
   soul(): string {

@@ -5,13 +5,15 @@
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Plus, SpellCheck, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useMessages } from './i18n/index.ts';
 import { changeVocabulary, type Connection, readVocabulary, type VocabularyWord } from './wrapper.ts';
 
 /** The longest word or reading the wrapper keeps. */
 const MAX_WORD = 40;
+/** The most readings the wrapper keeps for a word. */
+const MAX_READINGS = 20;
 
 /** The readings as typed: split at commas (、 too), each kept once. */
 export function readingsOf(text: string): string[] {
@@ -33,9 +35,18 @@ export function VocabularyGroup({ connection, shown }: { connection: Connection;
   const [word, setWord] = useState('');
   const [readings, setReadings] = useState('');
 
+  // Counts the changes kept, so a read that started before one does not bring back what it changed.
+  const changes = useRef(0);
+  const reread = () => {
+    const at = changes.current;
+    void readVocabulary(connection).then((found) => {
+      if (changes.current === at) setWords(found ?? 'failed');
+    });
+  };
   useEffect(() => {
     void shown;
-    readVocabulary(connection).then((found) => setWords(found ?? 'failed'));
+    reread();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- reread reads the connection of this render
   }, [connection, shown]);
 
   if (words === null) return null;
@@ -46,12 +57,17 @@ export function VocabularyGroup({ connection, shown }: { connection: Connection;
     const kept = await changeVocabulary(connection, what);
     setSaving(false);
     setFailed(kept === null);
-    if (kept) setWords(kept);
+    if (kept) {
+      changes.current += 1;
+      setWords(kept);
+    } else reread(); // the list may have changed elsewhere (a word already gone)
     return kept !== null;
   };
+  const typedReadings = readingsOf(readings);
+  const tooMuch = typedReadings.length > MAX_READINGS || typedReadings.some((each) => each.length > MAX_WORD);
   const add = async () => {
     const typed = word.trim();
-    if (saving || !typed) return;
+    if (saving || !typed || tooMuch) return;
     if (await change({ put: { word: typed, readings: readingsOf(readings) } })) {
       setWord('');
       setReadings('');
@@ -90,6 +106,7 @@ export function VocabularyGroup({ connection, shown }: { connection: Connection;
             maxLength={MAX_WORD}
             placeholder={t.vocabularyWord}
             aria-label={t.vocabularyWord}
+            disabled={saving}
             onChange={(event) => setWord(event.currentTarget.value)}
             onKeyDown={onEnter}
           />
@@ -97,6 +114,7 @@ export function VocabularyGroup({ connection, shown }: { connection: Connection;
             value={readings}
             placeholder={t.vocabularyReadings}
             aria-label={t.vocabularyReadings}
+            disabled={saving}
             onChange={(event) => setReadings(event.currentTarget.value)}
             onKeyDown={onEnter}
           />
@@ -105,13 +123,18 @@ export function VocabularyGroup({ connection, shown }: { connection: Connection;
             className="icon-button"
             aria-label={t.vocabularyAdd}
             title={t.vocabularyAdd}
-            disabled={saving || word.trim() === ''}
+            disabled={saving || word.trim() === '' || tooMuch}
             onClick={() => void add()}
           >
             <Plus size={14} aria-hidden />
           </Button>
         </li>
       </ul>
+      {tooMuch ? (
+        <p className="error" role="status">
+          {t.vocabularyTooMuch(MAX_READINGS, MAX_WORD)}
+        </p>
+      ) : null}
       {failed ? (
         <p className="error" role="status">
           {t.setupNotKept}

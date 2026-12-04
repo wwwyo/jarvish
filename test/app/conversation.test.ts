@@ -131,6 +131,9 @@ describe('what the panel shows', () => {
     expect(lastExchange(state).filter((item) => item.kind === 'notice')).toHaveLength(1);
     const next = [at({ type: 'turn-start', turnId: 't2', text: 'もう一回' }), at(notice)].reduce(fold, state);
     expect(lastExchange(next).filter((item) => item.kind === 'notice')).toHaveLength(1);
+    // After a clear, the same notice shows again before anything is said.
+    const cleared = [at({ type: 'cleared' }), at(notice)].reduce(fold, state);
+    expect(cleared.items.slice(cleared.start).filter((item) => item.kind === 'notice')).toHaveLength(1);
   });
 
   it('marks a failed turn', () => {

@@ -101,6 +101,8 @@ export function Onboarding({
   const step = STEPS[at] as Step;
   // While a step is being kept on leaving it, the steps cannot be left.
   const [keeping, setKeeping] = useState(false);
+  // A plugin switch being saved: going on waits for it, so the defaults never overwrite the owner's click.
+  const [pluginSaving, setPluginSaving] = useState(false);
   // The assistant's name and calling as kept, and as typed in their steps.
   const [assistant, setAssistant] = useState<AssistantView | null>(null);
   const [draft, setDraft] = useState({ name: '', calling: '' });
@@ -136,7 +138,7 @@ export function Onboarding({
    * cannot be kept, the step stays, with the setup's error.
    */
   const go = async (next: number) => {
-    if (keeping) return;
+    if (keeping || pluginSaving) return;
     setFailed(false);
     if (!(await keepAssistant())) {
       setFailed(true);
@@ -250,6 +252,7 @@ export function Onboarding({
                 connection={connection}
                 t={t}
                 onAdd={() => void openSettingsFromSetup('connectors/plugins')}
+                onSaving={setPluginSaving}
               />
             </>
           ) : null}
@@ -264,7 +267,12 @@ export function Onboarding({
         ) : null}
         <footer className="setup-foot">
           {at > 0 ? (
-            <Button type="button" className="with-icon" disabled={keeping} onClick={() => void go(at - 1)}>
+            <Button
+              type="button"
+              className="with-icon"
+              disabled={keeping || pluginSaving}
+              onClick={() => void go(at - 1)}
+            >
               <ChevronLeft size={14} aria-hidden />
               {t.onboardingBack}
             </Button>
@@ -277,7 +285,7 @@ export function Onboarding({
             type="button"
             data-variant="solid"
             className="setup-continue"
-            disabled={keeping}
+            disabled={keeping || pluginSaving}
             onClick={() => (last ? void finish() : void go(at + 1))}
           >
             {last ? t.onboardingStart : t.onboardingContinue}

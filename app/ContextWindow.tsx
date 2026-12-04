@@ -33,7 +33,8 @@ export function ContextWindow() {
     client
       .context()
       .then((it) => live && setDetail(it))
-      .catch(() => undefined);
+      // An old count is not shown in place of the meter's newer one.
+      .catch(() => live && setDetail(null));
     return () => {
       live = false;
     };

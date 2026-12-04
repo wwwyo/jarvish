@@ -630,6 +630,10 @@ fn main() {
                     .emit_to(PANEL, VIEW_CLOSED, name.to_string());
                 return;
             }
+            // The context window closes for good; the meter opens it afresh.
+            if window.label() == views::CONTEXT {
+                return;
+            }
             // The settings window and the question's window are hidden, so they can be shown again.
             if window.label() == SETTINGS || window.label() == ASK {
                 api.prevent_close();

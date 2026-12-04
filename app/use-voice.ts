@@ -252,6 +252,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             if (heard.type === 'started') {
               clearTimeout(talkTimer.current);
               setTalking(true);
+              // New speech ends the stillness at once: the bars follow the voice again.
+              clearTimeout(heardTimer.current);
+              setVoice((now) => (now.heard ? { ...now, heard: false } : now));
             } else if (heard.type === 'stopped') {
               clearTimeout(talkTimer.current);
               talkTimer.current = setTimeout(() => setTalking(false), TALK_HOLD_MS);

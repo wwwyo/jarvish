@@ -218,12 +218,7 @@ html[data-window="panel"] :focus-visible {
   box-sizing: border-box;
 }
 
-/* The windows beside the panel take the size of what they show (use-fit.ts), so nothing here fills the window's
-   height; what does not fit scrolls. The window's title bar lies over the page: the top is left for its buttons. */
-html:is([data-window="view"], [data-window="context"]) body {
-  overflow-y: auto;
-}
-
+/* The window's title bar lies over the page: the top is left for its buttons. */
 html[data-window="view"] .canvas {
   padding-top: 36px;
 }
@@ -2728,6 +2723,12 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   /* As the notch's open card: black at the top under the window's buttons, melting into the glass below, dark
      enough that what is behind the window stays a blur and never reads as words. */
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.62) 120px, rgb(12 12 14 / 0.56));
+}
+
+/* The windows beside the panel take the size of what they show (use-fit.ts), so nothing here fills the window's
+   height; what does not fit scrolls. After the rule above, so it wins over its overflow. */
+html:is([data-window="view"], [data-window="context"]) body {
+  overflow-y: auto;
 }
 
 /* Reduce Transparency: no glass behind, so the page is solid graphite. */

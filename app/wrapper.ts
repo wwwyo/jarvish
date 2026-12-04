@@ -298,8 +298,8 @@ export interface AlwaysView {
   items: AlwaysItem[];
   broken?: string;
   soul: string;
-  /** SOUL.md as the owner wrote it. */
-  soulText: string;
+  /** SOUL.md as the owner wrote it; null when it could not be read. */
+  soulText: string | null;
   servers: string[];
 }
 

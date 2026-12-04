@@ -15,7 +15,7 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
   const t = useMessages();
   const [setup, setSetup] = useState<SetupView | null>(null);
   const [failed, setFailed] = useState(false);
-  const [soul, setSoul] = useState<{ path: string; text: string } | null>(null);
+  const [soul, setSoul] = useState<{ path: string; text: string | null } | null>(null);
   // Counts the changes made here, so a read that started before one never puts the older setup back.
   const changes = useRef(0);
   const changed = useCallback((next: SetupView) => {
@@ -72,7 +72,7 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
             {t.soulTitle}
           </h3>
           <pre className="soul-text" title={soul.path}>
-            {soul.text.trim() || t.soulEmpty}
+            {soul.text === null ? t.soulUnreadable : soul.text.trim() || t.soulEmpty}
           </pre>
         </div>
       ) : null}

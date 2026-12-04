@@ -40,6 +40,15 @@ describe('the command dictionary', () => {
     expect(gate.hear('新しい会話の始め方について詳しく説明してくれる？')).toBe('pass');
   });
 
+  it('takes the longest phrase heard, so a stop phrase with a clear phrase inside stays a stop', () => {
+    const gate = new CommandGate([
+      { phrase: 'クリア', action: 'clear' },
+      { phrase: 'クリアはやめて', action: 'stop' },
+    ]);
+    expect(gate.hear('クリアはやめて')).toBe('stop');
+    expect(gate.hear('クリア')).toBe('clear');
+  });
+
   it('ignores a stop phrase inside a longer sentence', () => {
     const gate = new CommandGate();
     expect(gate.hear('黙ってたら先生にすごく怒られた話')).toBe('pass');

@@ -88,7 +88,7 @@ pub(crate) fn make(
         if let Some(window) = handle.get_webview_window(&label)
             && !window.is_visible().unwrap_or(true)
         {
-            let _ = fit(&window, VIEW_SIZE.0, VIEW_SIZE.1, VIEW_SIZE.0);
+            let _ = fit(&window, VIEW_SIZE.0, VIEW_SIZE.1, None);
         }
     });
     Ok(made)
@@ -105,8 +105,8 @@ pub(crate) async fn open_context(app: AppHandle, title: String) -> Result<(), St
 
 /// Sizes a window beside the panel to what its page shows, in points. The page measured its content `at` its own
 /// width: a new window that is not that wide yet takes the width and waits for the page to measure again; once it
-/// is, it is placed beside the notch and shown. A window already shown keeps its place and width, and takes only
-/// the height.
+/// is, it is placed beside the notch and shown. A window already shown keeps its place and takes the height, and
+/// the width only when it needs to be wider (a visual came in after it was shown narrow).
 #[tauri::command]
 pub(crate) fn fit_view(
     window: WebviewWindow,
@@ -117,10 +117,15 @@ pub(crate) fn fit_view(
     if window.label() != CONTEXT && view_name(window.label()).is_none() {
         return Err("only a window beside the panel is fitted".into());
     }
-    fit(&window, width, height, at)
+    fit(&window, width, height, Some(at))
 }
 
-fn fit(window: &WebviewWindow, width: f64, height: f64, at: f64) -> Result<(), String> {
+/// `at` is where the page measured; `None` (the page never did) places and shows the window as it is.
+fn fit(window: &WebviewWindow, width: f64, height: f64, at: Option<f64>) -> Result<(), String> {
+    let shown = window.is_visible().map_err(|error| error.to_string())?;
+    if shown {
+        return refit(window, width, height);
+    }
     let monitor = monitor(window)?;
     let scale = monitor.scale_factor();
     let work = monitor.work_area();
@@ -129,21 +134,8 @@ fn fit(window: &WebviewWindow, width: f64, height: f64, at: f64) -> Result<(), S
         f64::from(work.size.height) / scale,
     );
     let origin = (f64::from(work.position.x), f64::from(work.position.y));
-    let shown = window.is_visible().map_err(|error| error.to_string())?;
-    if shown {
-        let now = window.inner_size().map_err(|error| error.to_string())?;
-        let top = window.outer_position().map_err(|error| error.to_string())?;
-        let room = area.1 - (f64::from(top.y) - origin.1) / scale - GAP;
-        let (_, height) = sized(area, width, height);
-        return window
-            .set_size(LogicalSize::new(
-                f64::from(now.width) / scale,
-                height.min(room).max(VIEW_MIN.1),
-            ))
-            .map_err(|error| error.to_string());
-    }
     let size = sized(area, width, height);
-    if (at - size.0).abs() > 1.0 {
+    if at.is_some_and(|at| (at - size.0).abs() > 1.0) {
         // The page measured at another width: it measures again once the window is this wide.
         return window
             .set_size(LogicalSize::new(size.0, size.1))
@@ -161,6 +153,32 @@ fn fit(window: &WebviewWindow, width: f64, height: f64, at: f64) -> Result<(), S
         ))
         .map_err(|error| error.to_string())?;
     bring_forward(window.app_handle(), window.label())
+}
+
+/// A window already shown, on whichever display it is now: its place stays, its height follows the page, and its
+/// width grows when the page needs more.
+fn refit(window: &WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    let monitor = window
+        .current_monitor()
+        .map_err(|error| error.to_string())?
+        .map_or_else(|| self::monitor(window), Ok)?;
+    let scale = window.scale_factor().map_err(|error| error.to_string())?;
+    let work = monitor.work_area();
+    let work_scale = monitor.scale_factor();
+    let area = (
+        f64::from(work.size.width) / work_scale,
+        f64::from(work.size.height) / work_scale,
+    );
+    let now = window.inner_size().map_err(|error| error.to_string())?;
+    let top = window.outer_position().map_err(|error| error.to_string())?;
+    let room = area.1 - (f64::from(top.y) - f64::from(work.position.y)) / work_scale - GAP;
+    let (wanted, height) = sized(area, width, height);
+    window
+        .set_size(LogicalSize::new(
+            (f64::from(now.width) / scale).max(wanted),
+            height.min(room).max(VIEW_MIN.1),
+        ))
+        .map_err(|error| error.to_string())
 }
 
 /// The display the notch is on, else the window's own, else the main one.

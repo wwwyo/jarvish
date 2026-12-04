@@ -48,6 +48,7 @@ export function PluginPicker({
   t,
   onAdd,
   shown = 0,
+  onSaving,
 }: {
   connection: Connection;
   t: Messages;
@@ -55,11 +56,14 @@ export function PluginPicker({
   onAdd?: () => void;
   /** Changes each time the window is shown, so the list is read again. */
   shown?: number;
+  /** Told when a save starts and ends, so the first-run steps wait for it before going on. */
+  onSaving?: (saving: boolean) => void;
 }) {
   const client = useMemo(() => new SetupClient(connection), [connection]);
   const [view, setView] = useState<PluginsView | null | 'failed'>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => onSaving?.(saving), [onSaving, saving]);
 
   useEffect(() => {
     void shown;
@@ -107,6 +111,8 @@ export function PluginPicker({
         .setPlugins({ offered: next ? [...offered, key] : offered, carried: picksOf(before).carried })
         .catch(() => ({ status: 0 }));
       const kept = 'offered' in answer;
+      // What was kept shows even if the read after it fails, so a later click starts from it.
+      if (kept) setView(answer);
       const found = await client.plugins().catch(() => null);
       setSaving(false);
       if (found) setView(found);

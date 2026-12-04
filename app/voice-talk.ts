@@ -55,6 +55,8 @@ export class Talk {
    * names it. Played again when a turn started by voice turns out to be one of them.
    */
   #early: StoredEvent[] = [];
+  /** Counts the clears, so words sent before one are not read out after it. */
+  #cleared = 0;
   words: Word[] = [];
 
   /** The command dictionary, as the wrapper keeps it now. */
@@ -77,20 +79,26 @@ export class Talk {
     // "Clear the conversation" starts it over, as clearing it does: Jarvis stops, and says nothing back.
     if (command === 'clear') {
       this.#parts.hush();
+      this.#cleared += 1;
+      this.#early = [];
       this.#turns.clear();
       this.#open.clear();
       this.#untold.length = 0;
       this.#parts.clear().catch((error) => console.warn('[jarvis] voice: clear:', error));
       return;
     }
+    // A clear while the words are on their way: what they started is not read out.
+    const cleared = this.#cleared;
     let result: SendResult;
     try {
       result = await this.#parts.send(corrected(text, this.words));
     } catch (error) {
+      if (cleared !== this.#cleared) return;
       console.warn('[jarvis] voice: could not send the words:', error);
       this.#say(this.#parts.lines.unreachable);
       return;
     }
+    if (cleared !== this.#cleared) return;
     if ('turnId' in result) {
       this.#turns.set(result.turnId, new Sentences());
       const early = this.#early.filter((event) => 'turnId' in event && event.turnId === result.turnId);
