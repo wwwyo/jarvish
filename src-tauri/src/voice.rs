@@ -422,7 +422,7 @@ pub(crate) fn start_download(
     let downloads = downloads.clone();
     thread::spawn(move || {
         let dir = models_dir(&data_dir());
-        let mut progress = |bytes: u64| {
+        let progress = |bytes: u64| {
             if let Ok(mut all) = downloads.lock()
                 && let Some(download) = all.get_mut(&id)
             {
