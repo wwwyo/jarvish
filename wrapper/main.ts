@@ -41,7 +41,6 @@ const always = new Always({ dataDir: config.dataDir, servers: () => store.extens
 // they keep one, is only in the macOS Keychain.
 const keychain = new Keychain();
 const setup = new Setup(store, {
-  codeMode: config.claudeCodeMode,
   permissionMode: config.claudePermissionMode,
   keyKept: () => keychain.presence(),
 });
@@ -78,7 +77,6 @@ const claudeCode =
         plugins,
         askTimeoutMs: config.askTimeoutMs,
         permissionMode: config.claudePermissionMode,
-        codeMode: config.claudeCodeMode,
         setup,
         extensions: store,
         permissions,

@@ -185,7 +185,6 @@ afterEach(async () => {
 function start(
   options: {
     askTimeoutMs?: number;
-    codeMode?: boolean;
     extensions?: Extensions;
     models?: ModelChoice[];
     always?: AlwaysContext;
@@ -213,7 +212,6 @@ function start(
     workDir: join(base.dir, 'work'),
     instructions: 'あなたは Jarvis。',
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
-    codeMode: options.codeMode,
     ...(options.setup ? { setup: options.setup } : {}),
     ...(options.models ? { models: options.models } : {}),
     always: options.always,
@@ -274,7 +272,7 @@ describe('Claude Code through the Agent SDK', () => {
 
   it('starts Claude Code apart from the owner’s own setup, with the hooks and only the jarvis MCP server', async () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
-    vi.stubEnv('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', '1');
+    vi.stubEnv('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', '0');
     const s = start();
     const { claude } = await turn(s, 'hi', 'k1');
     const options = claude.options;
@@ -310,15 +308,15 @@ describe('Claude Code through the Agent SDK', () => {
     expect(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
     expect(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe('1');
     expect(env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe('false');
-    // Off here whatever the owner's own shell says.
-    expect(env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
+    // The owner's own shell never turns Code Mode off: only the settings' env speaks of it.
+    expect(env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBeUndefined();
     // The PATH the app gave the wrapper (the login shell's), so the servers' commands are found.
     expect(env.PATH).toBe(process.env.PATH);
 
     expect(claude.settings()).toEqual({
       permissions: { allow: ['mcp__jarvis'] },
-      // Agent Teams stays off even when the owner's own settings turn it on.
-      env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' },
+      // Agent Teams stays off even when the owner's own settings turn it on; Code Mode is always on.
+      env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0', CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' },
       skipAutoPermissionPrompt: true,
     });
 
@@ -519,7 +517,6 @@ describe('Claude Code through the Agent SDK', () => {
     let checked = () => {};
     const setup = {
       auth: () => 'subscription',
-      codeMode: () => 'off',
       permissionMode: () => 'auto',
       check: () => new Promise<void>((resolve) => (checked = resolve)),
     } as ClaudeSetup;
@@ -873,13 +870,11 @@ describe('the setup the owner chose', () => {
   function chosen(
     change: Partial<{
       auth: 'subscription' | 'api-key';
-      codeMode: 'on' | 'off';
       permissionMode: PermissionMode;
     }>,
   ) {
     const now = {
       auth: 'subscription' as 'subscription' | 'api-key',
-      codeMode: 'off' as 'on' | 'off',
       permissionMode: 'auto' as PermissionMode,
       ...change,
     };
@@ -887,7 +882,6 @@ describe('the setup the owner chose', () => {
       now,
       setup: {
         auth: () => now.auth,
-        codeMode: () => now.codeMode,
         permissionMode: () => now.permissionMode,
       } as ClaudeSetup,
     };
@@ -941,22 +935,18 @@ describe('the setup the owner chose', () => {
     expect(claude.env().CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
   });
 
-  it('turns Code Mode on in the settings’ env, never asking, and keeps it off when the owner turned it off', async () => {
-    const { now, setup: picked } = chosen({ codeMode: 'on' });
-    const s = start({ codeMode: true, setup: picked });
-    const { claude: on } = await turn(s, 'hi', 'k1');
-    expect(on.settings().env).toEqual({
+  it('always turns Code Mode on in the settings’ env, never asking, whatever the owner’s shell says', async () => {
+    vi.stubEnv('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', '0');
+    vi.stubEnv('JARVIS_CLAUDE_CODE_MODE', '0');
+    const s = start({ setup: chosen({}).setup });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.settings().env).toEqual({
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
       CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1',
     });
     // Its own environment says nothing, so the settings decide.
-    expect(on.env().CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBeUndefined();
+    expect(claude.env().CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBeUndefined();
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
-
-    now.codeMode = 'off';
-    const { claude: off } = await turn(s, 'next', 'k2', 1);
-    expect(off.settings().env).toEqual({ CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' });
-    expect(off.env().CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBe('0');
   });
 });
 
