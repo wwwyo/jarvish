@@ -1,11 +1,12 @@
 // The settings window's Connectors section: what the owner adds to Jarvis, in one place with a tab for each kind,
-// as macOS's own settings list them. Plugins come first: the plugins the owner's own Claude Code has, carried over
-// (PluginPicker.tsx), and plugin folders added here. Then MCP servers: the ones the owner added and the ones plugins
-// bring, each row opening the server's own page with its tools (each set to ask every time or always allow, or the
-// whole server to 「全部OK」) and, for an added one, its resources (each switched to be loaded at every start,
-// wrapper/always.ts). Then skills. These are Jarvis's own, not Claude Code's MCP servers or
-// claude.ai's connectors. The owner's own clicks here are the yes, so nothing is asked on the card; removing a server,
-// a plugin folder or a skill takes a second press.
+// as macOS's own settings list them. Plugins come first: every plugin in one flat list, not split by where it came
+// from (Jarvis's own, the owner's Claude Code's, or a plugin folder added here; PluginPicker.tsx). Carrying over the
+// owner's Claude Code plugins is offered only in the first-run steps. Then MCP servers: the ones the owner added and
+// the ones plugins bring, each row opening the server's own page with its tools (each set to ask every time or always
+// allow) and, for an added one, its resources (each switched to be loaded at every start, wrapper/always.ts). Then
+// skills. These are Jarvis's own, not Claude Code's MCP servers or claude.ai's connectors. The owner's own clicks
+// here are the yes, so nothing is asked on the card; removing a server, a plugin folder or a skill takes a second
+// press. Few words: no notes on when a change holds or how it works, and only a change that failed says so.
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
@@ -40,7 +41,7 @@ import {
   type SettingsClient,
 } from './wrapper.ts';
 
-/** How a key is written, shown as an example. */
+/** How a key is written (an environment variable's name, never the value), shown in the headers field. */
 // The ${NAME} form is meant literally.
 const KEY_EXAMPLE = 'Bearer ${NOTION_TOKEN}';
 
@@ -54,10 +55,20 @@ type Page =
   | { kind: 'add-server' }
   | { kind: 'add-plugin' };
 
-/** What a change came to, in the owner's language when the wrapper gave no words. */
-function answerText(answer: SettingsChange, t: Messages): { text: string; failed: boolean } {
-  if ('message' in answer) return { text: answer.message, failed: false };
-  return { text: 'error' in answer ? answer.error : t.changeFailed(answer.status), failed: true };
+/** A plugin folder's own name, the last part of its path. */
+export function folderName(path: string): string {
+  return (
+    path
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() || path
+  );
+}
+
+/** Why a change failed, in the owner's language when the wrapper gave no words; null when it was made. */
+function failureOf(answer: SettingsChange, t: Messages): string | null {
+  if ('message' in answer) return null;
+  return 'error' in answer ? answer.error : t.changeFailed(answer.status);
 }
 
 export function ConnectorsSection({
@@ -76,7 +87,8 @@ export function ConnectorsSection({
   const [tab, setTab] = useState<Tab>('plugins');
   const [page, setPage] = useState<Page>({ kind: 'list' });
   const [settings, setSettings] = useState<SettingsView | null>(null);
-  const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
+  /** Why the last change failed or the settings could not be read; a change that was made says nothing. */
+  const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     const wanted = asked?.split('#')[0];
@@ -91,7 +103,7 @@ export function ConnectorsSection({
       setSettings(await client.read());
     } catch (error) {
       console.warn('[jarvis] settings:', error);
-      setNote({ text: t.settingsUnreadable, failed: true });
+      setNote(t.settingsUnreadable);
     }
   }, [client, t]);
 
@@ -104,14 +116,13 @@ export function ConnectorsSection({
   const change = useCallback(
     async (made: Promise<SettingsChange>) => {
       try {
-        const answer = await made;
-        const shownAnswer = answerText(answer, t);
-        setNote(shownAnswer);
-        if (!shownAnswer.failed) await load();
-        return !shownAnswer.failed;
+        const failure = failureOf(await made, t);
+        setNote(failure);
+        if (failure === null) await load();
+        return failure === null;
       } catch (error) {
         console.warn('[jarvis] settings:', error);
-        setNote({ text: t.failed, failed: true });
+        setNote(t.failed);
         return false;
       }
     },
@@ -148,10 +159,9 @@ export function ConnectorsSection({
           <TabsTab value="mcp">{t.tabMcp}</TabsTab>
           <TabsTab value="skills">{t.tabSkills}</TabsTab>
         </TabsList>
-        <p className="settings-sub">{t.appliesNext}</p>
         {note ? (
-          <p className={note.failed ? 'settings-note settings-note-failed' : 'settings-note'} role="status">
-            {note.text}
+          <p className="settings-note settings-note-failed" role="status">
+            {note}
           </p>
         ) : null}
         <TabsPanel value="plugins" className="connector-panel">
@@ -171,28 +181,22 @@ export function ConnectorsSection({
                 connection={connection}
                 t={t}
                 shown={shown}
+                flat
                 onAdd={() => {
                   setNote(null);
                   setPage({ kind: 'add-plugin' });
                 }}
-              />
-              {settings && settings.plugins.length > 0 ? (
-                <section className="settings-group" aria-labelledby="plugins-added">
-                  <h3 id="plugins-added">{t.pluginsAdded}</h3>
-                  <ul className="grouped">
-                    {settings.plugins.map((path) => (
-                      <li key={path} className="grouped-row">
-                        <code className="settings-where">{path}</code>
-                        <Twice
-                          label={t.remove}
-                          again={t.removeAgain}
-                          onPress={() => change(client.removePlugin(path))}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
+              >
+                {(settings?.plugins ?? []).map((path) => (
+                  <li key={`folder:${path}`} className="grouped-row">
+                    <Field className="form-toggle" title={path}>
+                      <FieldLabel>{folderName(path)}</FieldLabel>
+                      <FieldDescription>{path}</FieldDescription>
+                    </Field>
+                    <Twice label={t.remove} again={t.removeAgain} onPress={() => change(client.removePlugin(path))} />
+                  </li>
+                ))}
+              </PluginPicker>
             </>
           )}
         </TabsPanel>
@@ -253,7 +257,7 @@ export function ConnectorsSection({
                         </span>
                         <span className="grouped-text">
                           <strong>{each.plugin}</strong>
-                          <small>{t.fromPlugin(askingOf(each, t))}</small>
+                          <small>{askingOf(each, t)}</small>
                         </span>
                         <ChevronRight size={15} className="grouped-chevron" aria-hidden />
                       </button>
@@ -321,14 +325,13 @@ export function ConnectorsSection({
               ))}
             </ul>
           )}
-          <p className="settings-sub">{t.skillsByAsking}</p>
         </TabsPanel>
       </Tabs>
     </>
   );
 }
 
-/** A page inside a tab, with the way back to the tab's list at its top, as in macOS's settings. */
+/** A page inside a tab, its title beside the way back to the tab's list, as in macOS's settings. */
 function SubPage({
   back,
   onBack,
@@ -343,9 +346,8 @@ function SubPage({
   return (
     <div className="sub-page">
       <div className="sub-page-head">
-        <button type="button" className="link with-icon sub-page-back" onClick={onBack}>
-          <ChevronLeft size={15} aria-hidden />
-          {back}
+        <button type="button" className="link sub-page-back" aria-label={back} title={back} onClick={onBack}>
+          <ChevronLeft size={17} aria-hidden />
         </button>
         <h3 className="sub-page-title">{title}</h3>
       </div>
@@ -416,11 +418,25 @@ function ServerPage({
     };
   }, [client, connection, name, source]);
 
-  /** One change at a time, so each starts from what the wrapper last answered. */
+  /**
+   * One change at a time, so each starts from what the wrapper last answered. A server kept as "every tool" (set
+   * before the settings window lost that switch, by Jarvis on the owner's word, or a plugin that runs quietly) has
+   * every tool shown as always allowed; setting one to ask turns that into the tools listed now, one by one, minus
+   * that one. It drops `*` first, so for a moment more asks, never less.
+   */
   const switchTool = async (tool: string, on: boolean) => {
     if (busy) return;
     setBusy(true);
-    await change(on ? client.allowTool(name, tool, source) : client.askAgain(name, tool, source));
+    if (all && !on && tool !== ALL_TOOLS) {
+      const others = listed.filter((each) => each !== tool);
+      if (await change(client.askAgain(name, ALL_TOOLS, source))) {
+        for (const each of others) {
+          if (!(await change(client.allowTool(name, each, source)))) break;
+        }
+      }
+    } else {
+      await change(on ? client.allowTool(name, tool, source) : client.askAgain(name, tool, source));
+    }
     setBusy(false);
   };
 
@@ -443,6 +459,7 @@ function ServerPage({
       : allowed
           .filter((name) => name !== ALL_TOOLS)
           .map((name) => ({ name, title: undefined, description: undefined }));
+  const listed = tools.map((tool) => tool.name);
 
   return (
     <>
@@ -460,32 +477,34 @@ function ServerPage({
             </div>
           </div>
         </section>
-      ) : (
-        <p className="settings-sub">{t.pluginServerAbout(plugin?.plugin ?? name)}</p>
-      )}
+      ) : null}
       <section className="settings-group" aria-labelledby="server-tools" aria-busy={inside === 'reading'}>
         <h3 id="server-tools">{t.serverTools}</h3>
         <ul className="grouped">
-          <li className="grouped-row">
-            <ToggleRow
-              label={t.serverAllTools}
-              checked={all}
-              disabled={busy}
-              onChange={(on) => void switchTool(ALL_TOOLS, on)}
-            />
-          </li>
           {tools.map((tool) => (
-            <li key={tool.name} className="grouped-row" data-off={all ? '' : undefined}>
+            <li key={tool.name} className="grouped-row">
               <ToolLevelRow
                 label={tool.title ?? tool.name}
                 description={tool.description}
                 aria={t.serverToolLevel(tool.name)}
                 always={all || allowed.includes(tool.name)}
-                disabled={busy || all}
+                disabled={busy}
                 onChange={(always) => void switchTool(tool.name, always)}
               />
             </li>
           ))}
+          {/* Every tool runs without asking but none can be listed: one row to have them ask again. */}
+          {all && tools.length === 0 && inside !== 'reading' ? (
+            <li className="grouped-row">
+              <ToolLevelRow
+                label={t.allTools}
+                aria={t.serverToolLevel(t.allTools)}
+                always
+                disabled={busy}
+                onChange={(always) => void switchTool(ALL_TOOLS, always)}
+              />
+            </li>
+          ) : null}
         </ul>
         {inside === 'reading' ? <p className="settings-empty">{t.serverReading}</p> : null}
         {inside !== 'reading' && 'unreachable' in inside ? (
@@ -501,23 +520,20 @@ function ServerPage({
           {inside.resources.length === 0 ? (
             <p className="settings-empty">{t.serverNoResources}</p>
           ) : (
-            <>
-              <ul className="grouped">
-                {inside.resources.map((resource) => (
-                  <li key={resource.uri} className="grouped-row">
-                    <ToggleRow
-                      label={resource.name}
-                      description={resource.description ?? resource.uri}
-                      aria={t.serverAlwaysLoad(resource.name)}
-                      checked={always?.some((item) => item.server === name && item.uri === resource.uri) ?? false}
-                      disabled={busy || always === null}
-                      onChange={(on) => void switchResource(resource.uri, on)}
-                    />
-                  </li>
-                ))}
-              </ul>
-              <p className="settings-sub">{t.serverAlwaysAbout}</p>
-            </>
+            <ul className="grouped">
+              {inside.resources.map((resource) => (
+                <li key={resource.uri} className="grouped-row">
+                  <ToggleRow
+                    label={resource.name}
+                    description={resource.description ?? resource.uri}
+                    aria={t.serverAlwaysLoad(resource.name)}
+                    checked={always?.some((item) => item.server === name && item.uri === resource.uri) ?? false}
+                    disabled={busy || always === null}
+                    onChange={(on) => void switchResource(resource.uri, on)}
+                  />
+                </li>
+              ))}
+            </ul>
           )}
           {alwaysFailed ? <p className="settings-note settings-note-failed">{alwaysFailed}</p> : null}
         </section>
@@ -652,11 +668,15 @@ function AddServer({ onAdd }: { onAdd: (server: AddedServer) => Promise<boolean>
             <Input value={form.url} onValueChange={set('url')} placeholder="https://mcp.example.com/mcp" />
           </LabeledField>
           <LabeledField label={t.headersField}>
-            <Textarea value={form.headers} onValueChange={set('headers')} rows={2} />
+            <Textarea
+              value={form.headers}
+              onValueChange={set('headers')}
+              rows={2}
+              placeholder={`Authorization: ${KEY_EXAMPLE}`}
+            />
           </LabeledField>
         </>
       )}
-      <p className="settings-sub">{t.keyHint(KEY_EXAMPLE)}</p>
       {problem ? <p className="settings-note settings-note-failed">{t[problem]}</p> : null}
       <div className="sub-page-foot">
         <Button type="submit" data-variant="solid">
