@@ -8,6 +8,7 @@ import { serve } from '@hono/node-server';
 
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
+import { AssistantNames } from './assistant.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
@@ -26,7 +27,6 @@ import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
 import { Store } from './store.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
-import { VoiceCommands } from './voice-commands.ts';
 
 const config = readConfig();
 ensureDir(config.dataDir);
@@ -202,7 +202,7 @@ const app = createApp({
   vocabulary: store,
   language: store,
   extensions: store,
-  voice: new VoiceCommands(store),
+  assistant: new AssistantNames(store),
   debug: { settings: debug, dataDir: config.dataDir },
   // Pi reads skills from the store, so only Claude Code's folder can hold the owner's own.
   skillsFolder: claudeCode ? skillsFolder(config.workDir) : undefined,

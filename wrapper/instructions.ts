@@ -3,7 +3,7 @@
 // they pick one), told with each message (languageInstruction), never guessed from what the user says. How to use Jarvis's own tools is in the
 // jarvis MCP server's instructions (server-instructions.ts), not here.
 import type { Language } from '../src/language.ts';
-import { type Assistant, DEFAULT_NAME } from './voice-commands.ts';
+import { type Assistant, DEFAULT_NAME } from './assistant.ts';
 
 export const BASE_INSTRUCTIONS = `You are Jarvis, the user's personal AI, running on the user's Mac.
 Reply briefly, in the user's language (it is told to you with each message). Your

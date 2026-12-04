@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  CommandGate,
-  commandsFrom,
   corrected,
   firstPieces,
   katakana,
   MAX_HINT_CHARS,
-  normalize,
   plain,
   readAloud,
   recognitionHint,
@@ -15,87 +12,6 @@ import {
   vocabularyFrom,
   type Word,
 } from '../../app/voice-words.ts';
-
-describe('the command dictionary', () => {
-  it('folds width, case, spaces and punctuation', () => {
-    expect(normalize('Ｓｈｕｔ up!')).toBe('shutup');
-    expect(normalize('黙って。')).toBe('黙って');
-    expect(normalize('ジャービス、')).toBe('ジャービス');
-  });
-
-  it('stops on a short stop phrase, with or without the name, and keeps passing the rest', () => {
-    const gate = new CommandGate();
-    expect(gate.hear('今日の天気は？')).toBe('pass');
-    expect(gate.hear('ストップ')).toBe('stop');
-    expect(gate.hear('明日の予定は？')).toBe('pass');
-    expect(gate.hear('ジャービス、黙って')).toBe('stop');
-    expect(gate.hear('Jarvis, be quiet.')).toBe('stop');
-  });
-
-  it('starts the conversation over on a short clear phrase', () => {
-    const gate = new CommandGate();
-    expect(gate.hear('会話をクリア')).toBe('clear');
-    expect(gate.hear('ジャービス、新しい会話')).toBe('clear');
-    expect(gate.hear('Jarvis, clear the conversation.')).toBe('clear');
-    expect(gate.hear('新しい会話の始め方について詳しく説明してくれる？')).toBe('pass');
-  });
-
-  it('takes the longest phrase heard, so a stop phrase with a clear phrase inside stays a stop', () => {
-    const gate = new CommandGate([
-      { phrase: 'クリア', action: 'clear' },
-      { phrase: 'クリアはやめて', action: 'stop' },
-    ]);
-    expect(gate.hear('クリアはやめて')).toBe('stop');
-    expect(gate.hear('クリア')).toBe('clear');
-  });
-
-  it('ignores a stop phrase inside a longer sentence', () => {
-    const gate = new CommandGate();
-    expect(gate.hear('黙ってたら先生にすごく怒られた話')).toBe('pass');
-    expect(gate.hear('')).toBe('pass');
-  });
-
-  it('follows the dictionary the owner keeps, with the assistant called by its new name', () => {
-    const gate = new CommandGate();
-    gate.use([
-      { phrase: 'ちょっと待って', action: 'stop' },
-      { phrase: 'フライデー', action: 'call' },
-    ]);
-    expect(gate.hear('フライデー、ちょっと待って')).toBe('stop');
-    expect(gate.hear('ストップ')).toBe('pass');
-  });
-
-  it('keeps a stop phrase whole when a calling phrase is inside it, and stops on a long one', () => {
-    const gate = new CommandGate([
-      { phrase: 'be quiet', action: 'stop' },
-      { phrase: 'please stop talking now', action: 'stop' },
-      { phrase: 'Be', action: 'call' },
-    ]);
-    expect(gate.hear('be quiet')).toBe('stop');
-    expect(gate.hear('Be, be quiet')).toBe('stop');
-    expect(gate.hear('Please stop talking now.')).toBe('stop');
-    expect(gate.hear('please stop talking now because I want to tell you about my day')).toBe('pass');
-  });
-
-  it('reads the wrapper’s dictionary and leaves out what is not a command', () => {
-    expect(
-      commandsFrom({
-        commands: [
-          { phrase: 'ストップ', action: 'stop' },
-          { phrase: '', action: 'stop' },
-          { phrase: 'x', action: 'sing' },
-          { phrase: '会話をクリア', action: 'clear' },
-          null,
-        ],
-      }),
-    ).toEqual([
-      { phrase: 'ストップ', action: 'stop' },
-      { phrase: '会話をクリア', action: 'clear' },
-    ]);
-    expect(commandsFrom({})).toBeNull();
-    expect(commandsFrom(null)).toBeNull();
-  });
-});
 
 const words: Word[] = [
   { word: '風土記', readings: ['ふどき', '不動機'] },

@@ -22,10 +22,13 @@ export function AgentAuth({
   connection,
   setup,
   onSetup,
+  quiet = false,
 }: {
   connection: Connection;
   setup: SetupView;
   onSetup: (setup: SetupView) => void;
+  /** Without the lines that explain each choice, as the settings window shows it (the first-run steps keep them). */
+  quiet?: boolean;
 }) {
   const t = useMessages();
   const [signIn, setSignIn] = useState<SignInState | null>(null);
@@ -101,7 +104,7 @@ export function AgentAuth({
             </Radio>
             <span>
               <strong>{t.agentMethodLogin}</strong>
-              <span className="settings-sub">{t.agentMethodLoginAbout}</span>
+              {quiet ? null : <span className="settings-sub">{t.agentMethodLoginAbout}</span>}
             </span>
           </label>
           <label className="agent-method">
@@ -111,13 +114,15 @@ export function AgentAuth({
             <span>
               <strong>{t.agentMethodApiKey}</strong>
               {/* Said before the owner picks it: a key is billed for what it uses, apart from the subscription. */}
-              <span className="settings-sub">
-                {setup.apiKey.available ? t.agentApiKeyBilling : t.agentApiKeyNoKeychain}
-              </span>
+              {quiet && setup.apiKey.available ? null : (
+                <span className="settings-sub">
+                  {setup.apiKey.available ? t.agentApiKeyBilling : t.agentApiKeyNoKeychain}
+                </span>
+              )}
             </span>
           </label>
           {method === 'api-key' && setup.apiKey.available ? (
-            <ApiKeyField t={t} client={client} setup={setup} onSetup={onSetup} onBusy={setChanging} />
+            <ApiKeyField t={t} client={client} setup={setup} onSetup={onSetup} onBusy={setChanging} quiet={quiet} />
           ) : null}
         </RadioGroup>
       </Field>
@@ -256,7 +261,9 @@ function ApiKeyField({
   setup,
   onSetup,
   onBusy,
+  quiet,
 }: {
+  quiet: boolean;
   t: Messages;
   client: SetupClient;
   setup: SetupView;
@@ -335,7 +342,7 @@ function ApiKeyField({
         </Button>
       </div>
       <p className="settings-sub">
-        {t.agentApiKeyWhere}{' '}
+        {quiet ? null : `${t.agentApiKeyWhere} `}
         <button type="button" className="link" onClick={() => void openLink(API_KEYS_PAGE)}>
           {t.agentApiKeyGet}
         </button>

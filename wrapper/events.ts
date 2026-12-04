@@ -129,8 +129,8 @@ export type JarvisEvent =
   | { type: 'ask-closed'; askId: string; choice: string | null; by: AskClosedBy; heard?: string }
   | { type: 'notice'; kind: NoticeKind; message: string; url?: string }
   /**
-   * The conversation was started over (the owner cleared it, by the voice's clear command): the talk before it is let
-   * go and the next message starts a fresh session. The windows open stay as they are.
+   * The conversation was started over (the owner asked Jarvis to, which clears it once its reply ends): the talk
+   * before it is let go and the next message starts a fresh session. The windows open stay as they are.
    */
   | { type: 'cleared' }
   | { type: 'turn-end'; turnId: string; reason: TurnEndReason };

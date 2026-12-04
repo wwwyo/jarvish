@@ -1,5 +1,5 @@
 // Which MCP tools run without a card, beyond Jarvis's own: one tool at a time (「常に許可」) or every tool of a
-// server (「全部OK」), the rest asking before each call (「毎回聞く」). For a server the owner added, this is kept on
+// server (`*`, the memory plugin's default; the settings window no longer offers it), the rest asking before each call (「毎回聞く」). For a server the owner added, this is kept on
 // its entry (extensions.ts); for a server a plugin brings, here, by the server's name. The memory plugin Jarvis offers
 // only reads and keeps, so its tools run without a card until the owner says otherwise (plugins.ts, withoutAsking).
 // Read at every tool call, so a change holds from the next call on, without starting Claude Code again.

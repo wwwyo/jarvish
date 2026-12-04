@@ -1,6 +1,7 @@
 // The wrapper's own MCP server, given to every harness: tools that tell the clients what to draw (show_ui),
 // the visuals on the panel (visual-tools.ts), the words speech recognition should hear right (vocabulary.ts),
-// the MCP servers, plugins and skills the owner adds (extensions.ts) and the window that shows them, and, when the wrapper runs them, the tools for the owner's Mac
+// the MCP servers, plugins and skills the owner adds (extensions.ts) and the window that shows them, starting the
+// conversation over (conversation_clear), and, when the wrapper runs them, the tools for the owner's Mac
 // (control/tools.ts). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { randomBytes } from 'node:crypto';
@@ -21,6 +22,9 @@ import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 
 /** Opens the settings window (app/Settings.tsx) on the owner's Mac. */
 export const SETTINGS_TOOL = 'settings_open';
+
+/** Starts the conversation over once the reply ends (Conversations.clearAfterTurn). */
+export const CLEAR_TOOL = 'conversation_clear';
 
 /** Stateless Streamable HTTP, one server per POST, like the settings server it replaces. */
 export interface McpDeps {
@@ -109,6 +113,20 @@ function buildServer(
           },
         ],
       };
+    },
+  );
+
+  server.registerTool(
+    CLEAR_TOOL,
+    {
+      title: 'Start the conversation over',
+      description:
+        'Clears this conversation once your reply ends: the talk so far is let go, and the next message starts a fresh session with none of it. The windows open stay. Use it only when the user asks to start over, clear the conversation or begin a new one. Say in a few words that it will start afresh, and do nothing else after calling it.',
+      inputSchema: {},
+    },
+    async () => {
+      await conversations.clearAfterTurn(conversationId);
+      return { content: [{ type: 'text' as const, text: 'The conversation clears when this reply ends.' }] };
     },
   );
 

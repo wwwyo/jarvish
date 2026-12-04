@@ -3,7 +3,9 @@
 // chose in the settings window, and what it heard goes back to the panel: when the owner starts and stops talking,
 // when they cut Jarvis off, the words heard so far while they talk, and the words of each finished turn. As in
 // Pipecat's segmented speech-to-text, each pause of 0.2 s is transcribed at once, so the words show phrase by phrase, and a
-// turn's words are its phrases' words, ready the moment it ends. The panel sends those words to Jarvis and reads the
+// turn's words are its phrases' words, ready the moment it ends. SpeechAnalyzer instead shows its own words while
+// the owner talks and transcribes the whole turn once when it ends, never the pieces: cut at each pause it heard
+// only parts of what was said. The panel sends those words to Jarvis and reads the
 // answer aloud (speak.rs). Only the panel calls these commands.
 //
 // Before the first listen the voice needs its kit (voice_kit.rs) and the chosen model on disk; voice_prepare starts
@@ -630,6 +632,9 @@ impl Session {
             match event {
                 Event::Started => heard.push(Heard::Started),
                 Event::Stopped => heard.push(Heard::Stopped),
+                // An engine that has its words from the whole turn (SpeechAnalyzer) is not given the pieces: it
+                // hears only parts of each, and the time spent on each holds up the audio behind it.
+                Event::Phrase { .. } if self.transcriber.whole_turns() => {}
                 Event::Phrase { audio } => {
                     if self.phrase(&audio) {
                         heard.push(Heard::Words {
@@ -654,12 +659,15 @@ impl Session {
                 }
                 Event::TurnEnded(end) => {
                     self.live.over = true;
-                    if !end.rest.is_empty() && self.phrase(&end.rest) {
+                    let whole = self.transcriber.whole_turns();
+                    if !whole && !end.rest.is_empty() && self.phrase(&end.rest) {
                         heard.push(Heard::Words {
                             text: self.words_so_far(),
                         });
                     }
-                    let words = if self.missed {
+                    let words = if whole {
+                        self.whole_turn(&end.audio)
+                    } else if self.missed {
                         // A phrase was lost: the whole turn at once, which also catches the words around it. When
                         // that hears nothing, the words already shown still go, so they never stay on the notch.
                         self.transcriber
@@ -685,6 +693,23 @@ impl Session {
             }
         }
         heard
+    }
+
+    /// The words of a whole turn, for an engine that has its words that way. When the whole turn hears nothing or
+    /// fails, the words shown while the owner talked go instead, so what they saw is what Jarvis gets.
+    fn whole_turn(&mut self, audio: &[f32]) -> Result<String, String> {
+        let shown = self.live.shown.clone();
+        match self.transcriber.transcribe(audio, &self.vocabulary) {
+            Ok(text) if text.trim().is_empty() => Ok(shown),
+            Ok(text) => Ok(text),
+            Err(error) if !shown.trim().is_empty() => {
+                eprintln!(
+                    "[jarvis] voice: the turn was not transcribed, sending the words shown: {error}"
+                );
+                Ok(shown)
+            }
+            Err(error) => Err(error.to_string()),
+        }
     }
 
     /// Transcribes one phrase of the turn under way. True when it added words.
@@ -924,6 +949,114 @@ mod tests {
         assert_eq!(*ends.lock().unwrap(), 1);
         // Quiet after the turn shows nothing.
         assert!(session.take(audio(silence(20))).unwrap().is_empty());
+    }
+
+    /// Hears while the owner talks, as `Hears`, takes its words from whole turns, and answers a transcription with
+    /// `whole` (failing on `None`),
+    /// keeping the length of each audio it was asked to transcribe.
+    struct HearsWhole {
+        heard: usize,
+        whole: Option<&'static str>,
+        asked: Arc<Mutex<Vec<usize>>>,
+    }
+    impl Transcribe for HearsWhole {
+        fn transcribe(&mut self, audio: &[f32], _: &str) -> Result<String, hearing::Error> {
+            self.asked.lock().unwrap().push(audio.len());
+            self.whole
+                .map(String::from)
+                .ok_or_else(|| hearing::Error::new("lost"))
+        }
+        fn set_language(&mut self, _: &str) -> Result<(), hearing::Error> {
+            Ok(())
+        }
+        fn language(&self) -> &str {
+            "ja"
+        }
+        fn live(&mut self) -> Option<&mut dyn hearing::Live> {
+            Some(self)
+        }
+        fn whole_turns(&self) -> bool {
+            true
+        }
+    }
+    impl hearing::Live for HearsWhole {
+        fn hear(&mut self, audio: &[f32]) -> Result<String, hearing::Error> {
+            self.heard += audio.len();
+            Ok(format!("{}", self.heard))
+        }
+        fn end(&mut self) {
+            self.heard = 0;
+        }
+    }
+
+    /// Says a turn with a pause in the middle to an engine that takes whole turns; returns what was heard after the pause and at the
+    /// end, and the lengths of the audio it was asked to transcribe.
+    fn turn_with_a_pause(whole: Option<&'static str>) -> (Vec<Heard>, Vec<Heard>, Vec<usize>) {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let listener = Listener::new(
+            Vad::new(Box::new(Sign), VadParams::default()),
+            TurnDetector::new(Box::new(LongEnough), TurnParams::default()),
+            judge("ja"),
+        );
+        let mut session = Session::new(
+            listener,
+            Box::new(HearsWhole {
+                heard: 0,
+                whole,
+                asked: asked.clone(),
+            }),
+            String::new(),
+        );
+        let mut warm = speech(30);
+        for s in warm.iter_mut().step_by(WINDOW) {
+            *s = -0.5;
+        }
+        assert!(session.take(audio(warm)).unwrap().is_empty());
+        let paused = session
+            .take(audio([speech(20), silence(8)].concat()))
+            .unwrap();
+        let ended = session
+            .take(audio([speech(30), silence(8)].concat()))
+            .unwrap();
+        let asked = asked.lock().unwrap().clone();
+        (paused, ended, asked)
+    }
+
+    #[test]
+    fn a_whole_turn_engine_transcribes_the_turn_once() {
+        let (paused, ended, asked) = turn_with_a_pause(Some("全部の言葉"));
+        // The pause is not transcribed on its own: the words shown are the engine's.
+        assert!(paused.contains(&Heard::Stopped), "{paused:?}");
+        assert!(!paused.iter().any(|h| matches!(h, Heard::Turn { .. })));
+        // One transcription, of the whole turn (both pieces and the pause between them).
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert!(asked[0] >= 50 * WINDOW, "{asked:?}");
+        assert_eq!(
+            ended.last(),
+            Some(&Heard::Turn {
+                text: "全部の言葉".into()
+            })
+        );
+    }
+
+    #[test]
+    fn a_whole_turn_engine_sends_the_words_shown_when_the_turn_hears_nothing() {
+        for whole in [Some("  "), None] {
+            let (_, ended, _) = turn_with_a_pause(whole);
+            let shown = ended
+                .iter()
+                .rev()
+                .find_map(|h| match h {
+                    Heard::Words { text } if !text.is_empty() => Some(text.clone()),
+                    _ => None,
+                })
+                .expect("words shown");
+            assert_eq!(
+                ended.last(),
+                Some(&Heard::Turn { text: shown }),
+                "{whole:?}"
+            );
+        }
     }
 
     #[test]

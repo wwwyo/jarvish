@@ -63,7 +63,6 @@ export function AgentPermissions({
           ))}
         </RadioGroup>
       </Field>
-      <p className="settings-sub">{t.permissionAddedAsk}</p>
       {note ? (
         <p className="settings-note settings-note-failed" role="status">
           {note}

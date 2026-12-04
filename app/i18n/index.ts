@@ -138,10 +138,10 @@ function showName(name: string): void {
   window.dispatchEvent(new CustomEvent(NAME_CHANGED, { detail: name }));
 }
 
-/** A new name, calling or dictionary, kept by the wrapper first, then shown. Null when not kept. */
+/** A new name or calling, kept by the wrapper first, then shown. Null when not kept. */
 export async function changeAssistant(
   connection: Connection,
-  change: Partial<Pick<AssistantView, 'name' | 'calling' | 'commands'>>,
+  change: Partial<AssistantView>,
 ): Promise<AssistantView | null> {
   const kept = await saveAssistant(connection, change);
   if (kept) showName(kept.name);

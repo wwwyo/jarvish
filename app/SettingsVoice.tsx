@@ -218,9 +218,9 @@ function ModelCard({
       </span>
       {fits ? null : <span className="settings-sub">{t.modelNotForLanguage(languageName(language))}</span>}
       {model.system ? (
-        <span className={model.unavailable ? 'settings-note settings-note-failed' : 'settings-sub'}>
-          {model.unavailable ? t.modelUnavailable(model.unavailable) : t.modelBuiltInNote}
-        </span>
+        model.unavailable ? (
+          <span className="settings-note settings-note-failed">{t.modelUnavailable(model.unavailable)}</span>
+        ) : null
       ) : model.downloaded !== null ? (
         <div className="settings-row">
           <Progress
@@ -338,12 +338,7 @@ function Speaking({
         onPick={(picked) => onPick({ engine: picked, voice: undefined })}
       />
       {engine.model ? (
-        <EngineModelRow
-          engine={engine.name}
-          model={engine.model}
-          t={t}
-          onAct={(act) => onModel(act, engine.model!.id)}
-        />
+        <EngineModelRow model={engine.model} t={t} onAct={(act) => onModel(act, engine.model!.id)} />
       ) : null}
       {waiting ? null : unreachable ? (
         <div className="settings-row">
@@ -392,22 +387,9 @@ function Speaking({
 }
 
 /** A speech.cpp engine's model: download it, follow the download, or remove it. */
-function EngineModelRow({
-  engine,
-  model,
-  t,
-  onAct,
-}: {
-  engine: string;
-  model: EngineModel;
-  t: Messages;
-  onAct: (act: ModelAct) => void;
-}) {
+function EngineModelRow({ model, t, onAct }: { model: EngineModel; t: Messages; onAct: (act: ModelAct) => void }) {
   return (
     <div className="settings-card model-card">
-      <span className="settings-sub">
-        {model.installed ? t.speakingModelReady(engine) : t.speakingModel(engine, t.modelSize(model.downloadMb))}
-      </span>
       <span className="settings-sub">{t.speakingModelLicense(model.license)}</span>
       {model.downloaded !== null ? (
         <div className="settings-row">
