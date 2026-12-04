@@ -161,7 +161,19 @@ bun run desktop:restart # pull main, install, build, quit the running Jarvis and
 
 `desktop:build` first runs `bun run sidecars` ([scripts/sidecars.ts](scripts/sidecars.ts)), which puts in `src-tauri/binaries/` what the app ships beside its own program (Tauri's `externalBin`, in [src-tauri/tauri.bundle.conf.json](src-tauri/tauri.bundle.conf.json)): the wrapper as one executable, `jarvis-wrapper`, made by Bun's `bun build --compile` from [wrapper/bin.ts](wrapper/bin.ts) with `SOUL.md` and the built-in skills built into it, and the native `agent-desktop` (with its macOS helper) and `agent-browser` from their installed packages. So Jarvis.app needs neither this repository nor Node. The executable is the same wrapper: the Bun runtime in it runs `node:sqlite` as it is, Claude Code's hidden terminal is Bun's own (`Bun.spawn` with a terminal; node-pty is a native Node add-on that cannot be built in), the hook and status line Claude Code runs are the executable's own `hook` command, and the control CLIs are the native programs beside it ([wrapper/bundled.ts](wrapper/bundled.ts)). Only this Mac's own target is built (Apple silicon or Intel).
 
-`desktop:restart` ([scripts/desktop-restart.ts](scripts/desktop-restart.ts)) is the update in one go. On `main` with no changes to tracked files, it fetches `origin main` and fast-forwards to it, runs `bun install --frozen-lockfile` and `bun run desktop:build`, then quits the running Jarvis by its bundle id (`osascript`), waits until it and its wrapper are gone and `open`s the new Jarvis.app from `target/`. It stops with the reason and touches nothing when the checkout is on another branch, has changes or cannot fast-forward (nothing is discarded or merged for you), and a failed install or build leaves the running Jarvis running. `--no-pull` builds and restarts what is checked out, on any branch; `--if-changed` does nothing when the pull brought nothing new (and the app is built), and reopens only a Jarvis that was running.
+`desktop:restart` ([scripts/desktop-restart.ts](scripts/desktop-restart.ts)) is the update in one go, with no questions asked. On `main` with no changes to tracked files, it fetches `origin main` and fast-forwards to it, runs `bun install --frozen-lockfile`, keeps a copy of the current Jarvis.app in `target/release/bundle/macos-previous/`, runs `bun run desktop:build`, quits the running Jarvis by its bundle id (`osascript`), waits until it and its wrapper are gone, and `open`s the new Jarvis.app from `target/`. The new app counts as up once it runs, its wrapper answers on `/health` and it is still running 5 seconds later; if it is not up within a minute, the copy is put back and opened instead. It stops with the reason and touches nothing when the checkout is on another branch, has changes or cannot fast-forward (nothing is discarded or merged for you), and a failed install or build leaves the running Jarvis running, its Jarvis.app as it was. `--no-pull` builds and restarts what is checked out, on any branch; `--if-changed` does nothing when the commit it is at was already built (`src-tauri/target/desktop-restart.built`, so a failed build is tried again on the next run, and a commit that did not come up is not), and reopens only a Jarvis that was running; `--detach` starts the same in the background and returns at once, for a caller that quits with Jarvis (Jarvis's own tools), with its output in `src-tauri/target/desktop-restart.log`.
+
+Its last line is `desktop:restart: <status>: <what happened>`, `src-tauri/target/desktop-restart.json` holds the same (`status`, `code`, `message`, `at`; removed when a run starts), and the exit code says it too:
+
+| Code | Status | |
+| --- | --- | --- |
+| 0 | `restarted`, `up-to-date`, `built`, `started` | the new app is up; this commit was already built (`--if-changed`); built and not opened (`--if-changed`, Jarvis was not running); running in the background (`--detach`) |
+| 1 | `error` | something unexpected |
+| 2 | `refused` | nothing was touched: an unknown option, not a Mac, another branch, changes, or `main` and `origin/main` apart |
+| 3 | `failed` | the pull, install or build failed: Jarvis was left running, its Jarvis.app as it was |
+| 4 | `quit-failed` | built, but Jarvis would not quit within 30 seconds: it was left running and nothing was opened |
+| 5 | `rolled-back` | the new app did not come up: the previous Jarvis.app was put back and is up |
+| 6 | `down` | the new app did not come up, and neither did the previous one (or there was none) |
 
 To have main put in by itself, a LaunchAgent of your own can run `--if-changed` on a timer. Nothing in this repository installs it. A restart cuts off whatever Jarvis was doing, so pick a timer you can live with. Save this as `~/Library/LaunchAgents/dev.wwwyo.jarvis.update.plist`, with this repository's path in place of `REPO`:
 
@@ -176,7 +188,7 @@ To have main put in by itself, a LaunchAgent of your own can run `--if-changed` 
   <array>
     <string>/bin/zsh</string>
     <string>-ilc</string>
-    <string>cd REPO &amp;&amp; bun run desktop:restart --if-changed</string>
+    <string>cd "REPO" &amp;&amp; bun run desktop:restart --if-changed</string>
   </array>
   <key>StartInterval</key>
   <integer>1800</integer>

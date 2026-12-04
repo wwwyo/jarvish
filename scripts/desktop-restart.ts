@@ -1,38 +1,82 @@
-// Updates the Jarvis.app built from this repository in one go, on the owner's Mac:
+// Updates the Jarvis.app built from this repository in one go, on the owner's Mac, with no questions asked:
 //   1. git: on main with no changes to tracked files, fetch origin main and fast-forward to it
 //   2. bun install --frozen-lockfile
-//   3. bun run desktop:build (Jarvis.app in src-tauri/target/release/bundle/macos/)
+//   3. keep a copy of the current Jarvis.app, then bun run desktop:build
 //   4. quit the running Jarvis (by its bundle id) and wait until it and its wrapper are gone
-//   5. open the new Jarvis.app
-// It stops with the reason, and leaves the checkout and the running app as they are, when the checkout is on another
-// branch, has changes, or cannot fast-forward; a failed install or build leaves the running app running.
+//   5. open the new Jarvis.app and wait until it answers on /health; if it does not, put the copy back and open that
+// Nothing is discarded or merged for the owner: another branch, changes or a main that cannot fast-forward stop it
+// before anything is touched, and a failed install or build leaves the running Jarvis running.
 //   bun run desktop:restart               pull, build, restart
 //   bun run desktop:restart --no-pull     build and restart what is checked out, on any branch (nothing is pulled)
-//   bun run desktop:restart --if-changed  only when the pull brought something new, and reopen only an app that was
-//                                         running (for a timer such as launchd; see README.md)
-import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+//   bun run desktop:restart --if-changed  only when main is at a commit not yet built (BUILT), and reopen only an app
+//                                         that was running (for a timer such as launchd; see README.md)
+//   bun run desktop:restart --detach      start the same in the background and return at once, for a caller that
+//                                         quits with Jarvis (Jarvis's own tools): its output goes to LOG
+// The last line it prints is `desktop:restart: <status>: <what happened>`, the exit code says the same (OUTCOMES),
+// and RESULT holds it as JSON, so a caller that was restarted with Jarvis can read it afterwards.
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
-// The bundle id (identifier in src-tauri/tauri.conf.json), the program's name (src-tauri/Cargo.toml) and where
-// `tauri build` puts the app.
+const target = join(root, 'src-tauri', 'target');
+// The bundle id (identifier in src-tauri/tauri.conf.json), the program's name (src-tauri/Cargo.toml), where
+// `tauri build` puts the app and where the copy of the one before is kept.
 export const BUNDLE_ID = 'dev.wwwyo.jarvis';
 export const PROGRAM = 'jarvis';
-export const APP = join(root, 'src-tauri', 'target', 'release', 'bundle', 'macos', 'Jarvis.app');
-// The wrapper the app starts from inside its bundle; the app kills it when it quits.
+export const APP = join(target, 'release', 'bundle', 'macos', 'Jarvis.app');
+export const PREVIOUS = join(target, 'release', 'bundle', 'macos-previous', 'Jarvis.app');
+export const RESULT = join(target, 'desktop-restart.json');
+export const LOG = join(target, 'desktop-restart.log');
+// The commit the Jarvis.app in APP was last built from, so --if-changed builds again after a failed build.
+export const BUILT = join(target, 'desktop-restart.built');
+// The wrapper the app starts from inside its bundle (the app kills it when it quits), and where it answers.
 const WRAPPER = '.app/Contents/MacOS/jarvis-wrapper';
+const PORT = Number(process.env.JARVIS_PORT ?? 8790);
 
-export type Options = { pull: boolean; ifChanged: boolean };
+export const OUTCOMES = {
+  // Done: the new app is up, nothing was new (--if-changed), or it was built and not opened (--if-changed, not running)
+  restarted: 0,
+  'up-to-date': 0,
+  built: 0,
+  // --detach: the run goes on in the background, and RESULT will say how it ended
+  started: 0,
+  // Something unexpected (the message says what)
+  error: 1,
+  // Nothing was touched: an unknown option, not a Mac, another branch, changes, or main and origin apart
+  refused: 2,
+  // The pull, install or build failed: the running Jarvis was left running, and its Jarvis.app as it was
+  failed: 3,
+  // The new app is built, but the running Jarvis would not quit: it was left running, and nothing was opened
+  'quit-failed': 4,
+  // The new app did not come up: the previous Jarvis.app was put back and is up again
+  'rolled-back': 5,
+  // The new app did not come up, and neither did the previous one (or there was none to put back)
+  down: 6,
+} as const;
+export type Status = keyof typeof OUTCOMES;
+
+export class Outcome extends Error {
+  readonly status: Status;
+  constructor(status: Status, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export type Options = { pull: boolean; ifChanged: boolean; detach: boolean };
 
 export function parseArgs(args: readonly string[]): Options {
-  const options: Options = { pull: true, ifChanged: false };
+  const options: Options = { pull: true, ifChanged: false, detach: false };
   for (const arg of args) {
     if (arg === '--no-pull') options.pull = false;
     else if (arg === '--if-changed') options.ifChanged = true;
-    else throw new Error(`unknown option: ${arg} (use --no-pull or --if-changed)`);
+    else if (arg === '--detach') options.detach = true;
+    else throw new Outcome('refused', `unknown option: ${arg} (use --no-pull, --if-changed or --detach)`);
   }
-  if (!options.pull && options.ifChanged) throw new Error('--if-changed needs the pull: leave out --no-pull');
+  if (!options.pull && options.ifChanged) {
+    throw new Outcome('refused', '--if-changed needs the pull: leave out --no-pull');
+  }
   return options;
 }
 
@@ -45,101 +89,215 @@ export function refusePull(checkout: Checkout): string | undefined {
     return `the checkout is on ${checkout.branch}, not main: switch to main yourself, or build it as it is with --no-pull`;
   }
   if (checkout.changes.trim() !== '') {
-    return `the checkout has changes that are not committed, so nothing was pulled:\n${checkout.changes.trimEnd()}`;
+    return `the checkout has changes that are not committed, so nothing was pulled: ${checkout.changes.trim().split('\n').join(', ')}`;
   }
   return undefined;
 }
 
-class Stop extends Error {}
+// The line a caller reads: the status, then what happened, on one line.
+export function summary(status: Status, message: string): string {
+  return `desktop:restart: ${status}: ${message.replaceAll('\n', ' ')}`;
+}
 
 function capture(command: string, args: readonly string[]): { ok: boolean; out: string } {
   const result = spawnSync(command, args, { cwd: root, encoding: 'utf8' });
   return { ok: result.status === 0, out: (result.stdout ?? '').trim() };
 }
 
-function run(command: string, args: readonly string[]): void {
+function run(command: string, args: readonly string[], failed: Status = 'failed'): void {
   console.log(`\n$ ${[command, ...args].join(' ')}`);
   const result = spawnSync(command, args, { cwd: root, stdio: 'inherit' });
-  if (result.status !== 0) throw new Stop(`${command} ${args.join(' ')} failed`);
+  if (result.status !== 0) throw new Outcome(failed, `${command} ${args.join(' ')} failed`);
 }
 
 function git(...args: string[]): string {
   const result = capture('git', args);
-  if (!result.ok) throw new Stop(`git ${args.join(' ')} failed`);
+  if (!result.ok) throw new Outcome('failed', `git ${args.join(' ')} failed`);
   return result.out;
 }
 
-// Fast-forwards main to origin's, and answers whether that moved it.
-function pull(): boolean {
+// Fast-forwards main to origin's.
+function pull(): void {
   const reason = refusePull({
     branch: git('rev-parse', '--abbrev-ref', 'HEAD'),
     changes: git('status', '--porcelain', '--untracked-files=no'),
   });
-  if (reason) throw new Stop(reason);
+  if (reason) throw new Outcome('refused', reason);
   run('git', ['fetch', 'origin', 'main']);
-  const before = git('rev-parse', 'HEAD');
-  const after = git('rev-parse', 'FETCH_HEAD');
-  if (before === after) return false;
+  if (git('rev-parse', 'HEAD') === git('rev-parse', 'FETCH_HEAD')) return;
   if (!capture('git', ['merge-base', '--is-ancestor', 'HEAD', 'FETCH_HEAD']).ok) {
-    // Local commits on main that origin does not have (or origin is behind): leave them to the owner.
-    if (capture('git', ['merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD']).ok) return false;
-    throw new Stop('main and origin/main have gone apart, so nothing was pulled: merge or rebase them yourself');
+    // Local commits on main that origin does not have yet: nothing to pull.
+    if (capture('git', ['merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD']).ok) return;
+    throw new Outcome(
+      'refused',
+      'main and origin/main have gone apart, so nothing was pulled: merge or rebase them yourself',
+    );
   }
   run('git', ['merge', '--ff-only', 'FETCH_HEAD']);
-  return true;
+}
+
+function builtFrom(): string | undefined {
+  try {
+    return readFileSync(BUILT, 'utf8').trim();
+  } catch {
+    return undefined;
+  }
 }
 
 function running(pattern: string[]): boolean {
   return spawnSync('pgrep', pattern).status === 0;
 }
 
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function waitUntilGone(pattern: string[], seconds: number): Promise<boolean> {
   for (let waited = 0; waited < seconds * 2; waited++) {
     if (!running(pattern)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await pause(500);
   }
   return !running(pattern);
 }
 
-async function quit(): Promise<void> {
-  run('osascript', ['-e', `quit app id "${BUNDLE_ID}"`]);
-  if (!(await waitUntilGone(['-x', PROGRAM], 30))) {
-    throw new Stop(
-      'Jarvis did not quit within 30 s (a dialog may be open, or `bun run desktop` is running): nothing was opened',
-    );
-  }
-  if (!(await waitUntilGone(['-f', WRAPPER], 10))) {
-    throw new Stop(
-      "Jarvis quit but its wrapper is still running after 10 s: nothing was opened, so the new app won't use the old wrapper",
-    );
+// Quits Jarvis and answers whether it and its wrapper are gone (so a new app never picks up the old wrapper).
+async function quit(): Promise<boolean> {
+  if (!running(['-x', PROGRAM]) && !running(['-f', WRAPPER])) return true;
+  spawnSync('osascript', ['-e', `quit app id "${BUNDLE_ID}"`], { stdio: 'inherit' });
+  return (await waitUntilGone(['-x', PROGRAM], 30)) && (await waitUntilGone(['-f', WRAPPER], 10));
+}
+
+async function healthy(): Promise<boolean> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${PORT}/health`, { signal: AbortSignal.timeout(2000) });
+    return response.ok;
+  } catch {
+    return false;
   }
 }
 
-async function main(options: Options): Promise<void> {
-  if (process.platform !== 'darwin') throw new Stop('Jarvis.app is built and opened only on a Mac');
-  const moved = options.pull ? pull() : false;
+// Opens the app and answers whether it came up: running, its wrapper answering, and still running 5 s later.
+async function openAndCheck(): Promise<boolean> {
+  console.log(`\n$ open ${APP}`);
+  if (spawnSync('open', [APP], { stdio: 'inherit' }).status !== 0) return false;
+  for (let waited = 0; waited < 60; waited++) {
+    await pause(1000);
+    if (running(['-x', PROGRAM]) && (await healthy())) {
+      await pause(5000);
+      return running(['-x', PROGRAM]);
+    }
+  }
+  return false;
+}
+
+function copyApp(from: string, to: string): void {
+  rmSync(to, { recursive: true, force: true });
+  mkdirSync(dirname(to), { recursive: true });
+  // ditto keeps a bundle's links, attributes and signature as they are.
+  if (process.platform === 'darwin') run('ditto', [from, to], 'error');
+  else cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+}
+
+function putPreviousBack(): void {
+  rmSync(APP, { recursive: true, force: true });
+  renameSync(PREVIOUS, APP);
+  // Keep a copy, so a later rollback can still find it.
+  copyApp(APP, PREVIOUS);
+}
+
+async function restart(options: Options): Promise<{ status: Status; message: string }> {
+  if (process.platform !== 'darwin') throw new Outcome('refused', 'Jarvis.app is built and opened only on a Mac');
+  rmSync(RESULT, { force: true });
+  if (options.pull) pull();
+  const head = git('rev-parse', 'HEAD');
+  const commit = git('rev-parse', '--short', 'HEAD');
   const wasRunning = running(['-x', PROGRAM]);
-  if (options.ifChanged && !moved && existsSync(APP)) {
-    console.log('main has nothing new: Jarvis was left as it is');
-    return;
+  // Only once this commit was built: a pull whose build failed is built again on the next run.
+  if (options.ifChanged && builtFrom() === head && existsSync(APP)) {
+    return { status: 'up-to-date', message: `${commit} is already built: Jarvis was left as it is` };
   }
-  run('bun', ['install', '--frozen-lockfile']);
-  run('bun', ['run', 'desktop:build']);
-  if (!existsSync(APP)) throw new Stop(`the build made no ${APP}: Jarvis was left running`);
-  if (wasRunning) await quit();
-  if (options.ifChanged && !wasRunning) {
-    console.log(`\nJarvis was not running, so it was not opened: ${APP}`);
-    return;
+  const hadPrevious = existsSync(APP);
+  if (hadPrevious) copyApp(APP, PREVIOUS);
+  try {
+    run('bun', ['install', '--frozen-lockfile']);
+    run('bun', ['run', 'desktop:build']);
+    if (!existsSync(APP)) throw new Outcome('failed', `the build made no ${APP}`);
+    // Kept even if the new app does not come up, so a timer does not try the same commit again and again.
+    writeFileSync(BUILT, `${head}\n`);
+  } catch (error) {
+    // tauri build may have left half a bundle where the running app came from: put the copy back.
+    if (hadPrevious) putPreviousBack();
+    throw error instanceof Outcome ? new Outcome(error.status, `${error.message}: Jarvis was left as it was`) : error;
   }
-  run('open', [APP]);
-  console.log(`\nJarvis is open from ${APP}`);
+  // Jarvis may have been opened while it was building: then it is reopened too.
+  const runningNow = running(['-x', PROGRAM]);
+  if (!(await quit())) {
+    throw new Outcome(
+      'quit-failed',
+      `${commit} is built, but Jarvis did not quit within 30 s (a dialog may be open, or bun run desktop is running): it was left running and nothing was opened`,
+    );
+  }
+  if (options.ifChanged && !wasRunning && !runningNow) {
+    return { status: 'built', message: `${commit} is built; Jarvis was not running, so it was not opened` };
+  }
+  if (await openAndCheck()) return { status: 'restarted', message: `Jarvis ${commit} is up` };
+  if (!hadPrevious)
+    throw new Outcome('down', `Jarvis ${commit} did not come up, and there was no previous app to put back`);
+  console.log('\nthe new Jarvis did not come up: putting the previous one back');
+  if (!(await quit()))
+    throw new Outcome('down', `Jarvis ${commit} did not come up, and it would not quit to be replaced`);
+  putPreviousBack();
+  if (await openAndCheck()) {
+    throw new Outcome(
+      'rolled-back',
+      `Jarvis ${commit} did not come up, so the previous Jarvis.app was put back and is up`,
+    );
+  }
+  throw new Outcome('down', `Jarvis ${commit} did not come up, and neither did the previous one after it was put back`);
+}
+
+function finish(status: Status, message: string): never {
+  const line = summary(status, message);
+  (OUTCOMES[status] === 0 ? console.log : console.error)(`\n${line}`);
+  try {
+    mkdirSync(target, { recursive: true });
+    writeFileSync(
+      RESULT,
+      `${JSON.stringify({ status, code: OUTCOMES[status], message, at: new Date().toISOString() }, null, 2)}\n`,
+    );
+  } catch {
+    // The line and the exit code still say it.
+  }
+  process.exit(OUTCOMES[status]);
+}
+
+// Starts this script again on its own, out of the caller's session, and returns at once.
+function detach(args: readonly string[]): never {
+  mkdirSync(target, { recursive: true });
+  rmSync(RESULT, { force: true });
+  const log = openSync(LOG, 'w');
+  const child = spawn(process.execPath, [import.meta.filename, ...args.filter((arg) => arg !== '--detach')], {
+    cwd: root,
+    detached: true,
+    stdio: ['ignore', log, log],
+  });
+  child.unref();
+  console.log(
+    summary(
+      'started',
+      `started in the background (pid ${child.pid}): its output goes to ${LOG}, its result to ${RESULT}`,
+    ),
+  );
+  process.exit(0);
 }
 
 if (import.meta.main) {
   try {
-    await main(parseArgs(process.argv.slice(2)));
+    const args = process.argv.slice(2);
+    const options = parseArgs(args);
+    if (options.detach) detach(args);
+    const { status, message } = await restart(options);
+    finish(status, message);
   } catch (error) {
-    console.error(`\ndesktop:restart stopped: ${error instanceof Error ? error.message : String(error)}`);
-    process.exit(1);
+    if (error instanceof Outcome) finish(error.status, error.message);
+    finish('error', error instanceof Error ? error.message : String(error));
   }
 }
