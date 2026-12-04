@@ -2,7 +2,8 @@
 // from the panel, which keeps only the assistant and the last exchange. There is one such window per subject, as
 // many as are open (src-tauri/src/main.rs makes them, labelled `view-<name>`); this page shows only what belongs
 // to its own. Closing the window lets what showed in it go (the app tells the wrapper); a window left with nothing
-// in it, because Jarvis took its last visual away or moved everything out, closes itself.
+// in it, because Jarvis took its last visual away or moved everything out, closes itself. The window is moved by the
+// strip along its top, as a title bar; where it is put stays while it is open (src-tauri/src/views.rs).
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useMemo, useRef } from 'react';
 
@@ -86,6 +87,8 @@ export function Canvas() {
 
   return (
     <main ref={content} className="canvas">
+      {/* The strip under the window's buttons moves the window; it stays at the top while what is below scrolls. */}
+      <div className="canvas-drag" data-tauri-drag-region aria-hidden />
       {parts.length === 0 ? (
         <p className="canvas-empty">{t.canvasEmpty}</p>
       ) : (

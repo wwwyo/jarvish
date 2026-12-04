@@ -223,6 +223,17 @@ html[data-window="view"] .canvas {
   padding-top: 36px;
 }
 
+/* The window is dragged by the strip along its top, where the title bar would be. It stays there while the page
+   scrolls and covers only that strip, so what is shown below it works as before. */
+.canvas-drag {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 10;
+  height: 36px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* The context window (ContextWindow.tsx). */
 .context-window {
   display: flex;
