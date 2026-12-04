@@ -70,8 +70,6 @@ pub struct EngineView {
     id: &'static str,
     name: &'static str,
     languages: Option<&'static [&'static str]>,
-    /// Runs on its own on this Mac (AivisSpeech, VOICEVOX), so it must be started first.
-    local_app: bool,
     /// A speech.cpp engine's model, which is downloaded before it speaks.
     model: Option<EngineModelView>,
 }
@@ -257,7 +255,6 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
             id: engine.id,
             name: engine.name,
             languages: speaking_languages(engine.languages),
-            local_app: engine.address.is_some(),
             model: speech_cpp::model(engine.id).map(|model| {
                 let download = downloads.get(model.id);
                 EngineModelView {
@@ -328,7 +325,7 @@ pub fn voice_pick(app: AppHandle, window: WebviewWindow, choices: Choices) -> Re
 /// Told to the panel when the owner changes a voice choice.
 pub const VOICE_CHANGED: &str = "voice-changed";
 
-/// The voices an engine has now. A local engine (AivisSpeech, VOICEVOX) must be running.
+/// The voices an engine has now. A speech.cpp engine must have its model downloaded.
 #[tauri::command]
 pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<VoiceView>, String> {
     from_picker(&window)?;
@@ -624,13 +621,13 @@ mod tests {
 
         let choices = Choices {
             model: None,
-            engine: Some("voicevox".into()),
+            engine: Some("irodori-tts".into()),
             voice: Some("3".into()),
         };
         write_choices(&dir, &choices).unwrap();
         assert_eq!(read_choices(&dir), choices);
         let view = settings_view(&dir, &HashMap::new());
-        assert_eq!(view.engine, "voicevox");
+        assert_eq!(view.engine, "irodori-tts");
         assert_eq!(view.voice.as_deref(), Some("3"));
         let _ = fs::remove_dir_all(&dir);
     }

@@ -21,7 +21,7 @@ const model = (id: string, installed: boolean): VoiceModel => ({
 
 const settings = (installed: boolean): VoiceSettings => ({
   models: [model('whisper-large-v3-turbo', installed)],
-  engines: [{ id: 'say', name: 'macOS', languages: null, localApp: false, model: null }],
+  engines: [{ id: 'say', name: 'macOS', languages: null, model: null }],
   model: 'whisper-large-v3-turbo',
   engine: 'say',
   voice: 'Samantha',
@@ -44,8 +44,8 @@ describe('voice choices', () => {
   });
 
   it('forgets the voice when the engine changes', () => {
-    expect(picks(settings(true), { engine: 'voicevox', voice: undefined })).toMatchObject({
-      engine: 'voicevox',
+    expect(picks(settings(true), { engine: 'irodori-tts', voice: undefined })).toMatchObject({
+      engine: 'irodori-tts',
       voice: undefined,
     });
   });

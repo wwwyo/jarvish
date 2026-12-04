@@ -332,7 +332,6 @@ function Speaking({
           disabled: !knows(e.languages, language),
         }))}
         onPick={(picked) => onPick({ engine: picked, voice: undefined })}
-        description={engine.localApp ? t.speakingLocalApp(engine.name) : undefined}
       />
       {engine.model ? (
         <EngineModelRow

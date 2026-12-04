@@ -1,7 +1,7 @@
 [package]
 name = "speaking"
 version = "0.1.0"
-description = "Turns text into speech with the voice engine the owner chose: macOS say, a local AivisSpeech or VOICEVOX, or speech.cpp's models"
+description = "Turns text into speech with the voice engine the owner chose: macOS say or speech.cpp's models"
 edition = "2024"
 rust-version = "1.92"
 license = "MIT"

@@ -32,8 +32,6 @@ export interface SpeakingEngine {
   id: string;
   name: string;
   languages: string[] | null;
-  /** AivisSpeech or VOICEVOX: an app of its own on this Mac, which must be running. */
-  localApp: boolean;
   /** A speech.cpp engine (Qwen3-TTS, Irodori-TTS): its model, downloaded before it speaks. */
   model: EngineModel | null;
 }

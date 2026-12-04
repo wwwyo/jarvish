@@ -30,7 +30,7 @@ jarvish/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
-├── speaking/            Rust library: text to speech from say, AivisSpeech or VOICEVOX on the Mac (no dependency on the rest)
+├── speaking/            Rust library: text to speech from macOS say or speech.cpp's models (Qwen3-TTS, Irodori-TTS) (no dependency on the rest)
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 

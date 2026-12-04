@@ -124,9 +124,8 @@ export const ja: Messages = {
   speakingEngine: 'エンジン',
   speakingEngineOnly: (name, languages) => `${name}（${languages}のみ）`,
   speakingVoice: '声',
-  speakingLocalApp: (name) => `${name} はこの Mac で別のアプリとして動きます。声を選ぶには起動してください。`,
   speakingNoVoices: (name, language) => `${name} には${language}の声がありません。`,
-  speakingUnreachable: (name) => `${name} につながりませんでした。別のアプリなら起動してから、もう一度試してください。`,
+  speakingUnreachable: (name) => `${name} の声を読めませんでした。もう一度試してください。`,
   speakingTryAgain: 'もう一度',
   speakingModel: (name, size) =>
     `${name} は声のモデル（${size}）をダウンロードすると Jarvis の中で読み上げます。それまでは macOS の声で読みます。`,
