@@ -160,6 +160,13 @@ html[data-window="panel"] body {
   background: transparent;
 }
 
+/* Nothing in the panel draws a ring, a line or a shadow when it takes the focus: the notch stays as it is. */
+html[data-window="panel"] :focus,
+html[data-window="panel"] :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 /* The last exchange only: the owner's words and Jarvis's answer. */
 .exchange {
   display: flex;
@@ -783,6 +790,10 @@ html[data-window="panel"] body {
 }
 
 .notch {
+  /* The notch's width, which nothing in it changes: the camera's notch and its two wings, or a set width where
+     there is no camera notch. Open, the card is wider, and set too. */
+  --notch-width: max(240px, calc(var(--cutout) + 2 * var(--wing)));
+  --card-width: max(440px, calc(var(--cutout) + 2 * var(--wing)));
   --notch-text: #f5f5f7;
   --notch-quiet: rgb(245 245 247 / 0.55);
   --notch-line: rgb(255 255 255 / 0.1);
@@ -799,7 +810,7 @@ html[data-window="panel"] body {
   box-sizing: border-box;
   --notch-radius: 14px;
   position: relative;
-  min-width: calc(var(--cutout) + 2 * var(--wing));
+  width: var(--notch-width);
   padding: 0 16px;
   border-radius: 0 0 var(--notch-radius) var(--notch-radius);
   background: var(--notch-bg);
@@ -808,14 +819,23 @@ html[data-window="panel"] body {
   transition: border-radius 220ms var(--ease-out);
 }
 
-.notch:not([data-cutout]) {
-  max-width: 400px;
+.notch[data-cutout] {
+  --notch-width: calc(var(--cutout) + 2 * var(--wing));
 }
 
 .notch[data-open] {
   --notch-radius: 26px;
-  width: max(400px, calc(var(--cutout) + 2 * var(--wing)));
-  padding-bottom: 16px;
+  width: var(--card-width);
+  padding-bottom: 12px;
+}
+
+/* Closed, a click anywhere on the notch opens it (App.tsx): its controls wait until it is open. */
+.notch-frame[data-closed] {
+  cursor: pointer;
+}
+
+.notch-frame[data-closed] .notch-controls {
+  pointer-events: none;
 }
 
 /* With macOS's glass under the open card (data-glass, src-tauri/src/glass.rs): black under the camera, melting
@@ -902,7 +922,7 @@ html[data-window="panel"] body {
   outline: none;
 }
 
-/* The microphone and the speaking speed, at the row's right end, with the context ring before them. */
+/* The microphone, and at the row's very end the context ring while the card is open. */
 .notch-controls {
   display: flex;
   flex: none;
@@ -945,11 +965,6 @@ html[data-window="panel"] body {
 
 .notch-control[data-muted] {
   color: #ff6b6b;
-}
-
-.notch-speed-value {
-  display: inline-block;
-  animation: rise-in 220ms var(--ease-out);
 }
 
 .notch-controls .context {
@@ -1047,11 +1062,11 @@ html[data-window="panel"] body {
   }
 }
 
-/* The card under the top row: what Jarvis is doing, the question, the last exchange and the words being heard. */
+/* The card under the top row: what Jarvis is doing and the conversation, the words being heard at its foot. */
 .notch-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   padding-top: 8px;
   animation: card-in 280ms var(--ease-out) both;
 }
@@ -1102,48 +1117,47 @@ html[data-window="panel"] body {
   }
 }
 
-/* The owner's words as they are heard, where a box to type in would be: one line, from its start while the words
-   fit. Laid out right to left (the words themselves stay left to right), so words that no longer fit spill off
-   its start and the newest stay in view; the oldest then fade out (data-long). */
-.hearing-line {
-  height: 20px;
-  margin: 0;
-  overflow: hidden;
-  direction: rtl;
-  color: var(--notch-text);
-  font-size: 14px;
-  line-height: 20px;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.hearing-line[data-long] {
-  -webkit-mask: linear-gradient(to right, transparent, #000 48px);
-  mask: linear-gradient(to right, transparent, #000 48px);
-}
-
-.hearing-text {
-  direction: ltr;
-  unicode-bidi: isolate;
-  transition: opacity 200ms var(--ease-out);
-}
-
-.hearing-text:empty {
-  opacity: 0;
-}
-
 /* The words on the glass stay readable over a bright desktop. */
 .notch-frame[data-glass] .notch-card {
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
 }
 
+/* The conversation: the last exchange, and above it the ones before, which rise as new words come in (App.tsx
+   scrolls it smoothly) and fade and blur out at its top edge, so it reads on from what was said. */
 .notch .exchange {
-  max-height: 360px;
+  gap: 10px;
+  max-height: 380px;
   padding: 2px 0;
   border: 0;
   border-radius: 0;
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.6;
+  scrollbar-width: none;
+  -webkit-mask: linear-gradient(to bottom, transparent, #000 28px);
+  mask: linear-gradient(to bottom, transparent, #000 28px);
+}
+
+.notch .exchange::-webkit-scrollbar {
+  display: none;
+}
+
+/* Room at the top so the first words are not under the fade until something comes in under them. */
+.notch .exchange > :first-child {
+  margin-top: 16px;
+}
+
+.notch .exchange [data-earlier] {
+  opacity: 0.5;
+  filter: blur(0.6px);
+  transition:
+    opacity 400ms var(--ease-out),
+    filter 400ms var(--ease-out);
+}
+
+/* The last paragraph's own space would only widen the gap to the card's foot. */
+.notch .said > :last-child,
+.notch .notice > :last-child {
+  margin-bottom: 0;
 }
 
 .notch .exchange-empty {
@@ -1156,37 +1170,101 @@ html[data-window="panel"] body {
   animation: rise-in 240ms var(--ease-out) both;
 }
 
+/* The owner's words on a round fill at the right, as in a chat, so whose words they are shows at a glance. */
 .notch .said-owner {
-  align-self: stretch;
-  max-width: none;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--notch-quiet);
-  font-size: 13px;
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.14);
+  color: var(--notch-text);
+  font-size: 15px;
+  line-height: 1.5;
 }
 
-.notch .ask {
-  margin-top: 0;
+/* Words still being heard: a lighter fill until they are sent. */
+.notch .said-hearing {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--notch-quiet);
+  animation: fade-in 200ms var(--ease-out) both;
+}
+
+/* What Jarvis asks the owner, in its own window at the screen's top right (AskWindow.tsx): a dark card like the
+   notch's, apart from it. The window is see-through and takes the card's size (place_ask in main.rs); it draws
+   no shadow of its own, so the card's edge is a light rim. */
+html[data-window="ask"],
+html[data-window="ask"] body {
+  overflow: hidden;
+  background: transparent;
+}
+
+html[data-window="ask"] :focus,
+html[data-window="ask"] :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ask-window {
+  --notch-text: #f5f5f7;
+  --notch-quiet: rgb(245 245 247 / 0.6);
+  --notch-line: rgb(255 255 255 / 0.14);
+  --notch-fill: rgb(255 255 255 / 0.08);
+  --accent: #f5f5f7;
+  --accent-ink: #141415;
+  --accent-soft: rgb(245 245 247 / 0.14);
+  --line: var(--notch-line);
+  color-scheme: dark;
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 360px;
+  box-sizing: border-box;
+  color: var(--notch-text);
+  font-size: 14px;
+}
+
+.ask-window:empty {
+  display: none;
+}
+
+.ask-window .ask {
+  margin: 0;
+  padding: 14px 16px;
   border: 1px solid var(--notch-line);
-  /* The card's corner less its 16px edge, so the two curves nest. */
-  border-radius: calc(var(--notch-radius) - 16px);
-  background: var(--notch-fill);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  border-radius: 18px;
+  background: #141416;
   -webkit-user-select: text;
   user-select: text;
+  animation: ask-in 260ms var(--ease-out) both;
 }
 
-.notch .ask-label {
+.ask-window .ask-label {
   color: #ffb340;
 }
 
-.notch .ask-options {
+.ask-window .ask-options {
   justify-content: flex-end;
 }
 
-.notch .ask-detail {
+.ask-window .ask-detail {
   background: rgb(0 0 0 / 0.45);
+}
+
+.ask-window .ask > :last-child {
+  margin-bottom: 0;
+}
+
+@keyframes ask-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-window .ask {
+    animation: none;
+  }
 }
 
 .notch .notice {

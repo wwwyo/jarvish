@@ -18,10 +18,11 @@ export const en = {
   notchVoicePreparing: (progress: number | null) =>
     progress === null ? 'Getting the voice ready…' : `Getting the voice ready… ${Math.round(progress * 100)}%`,
   notchVoiceUnsupported: 'No voice on this computer',
-  notchMuted: 'Microphone muted',
   mute: 'Mute the microphone',
   unmute: 'Unmute the microphone',
-  speechSpeed: (speed: string) => `Speaking speed ${speed}`,
+  speechSpeed: 'Speaking speed',
+  speechSpeedNormal: 'Normal',
+  speechSpeedAbout: 'How fast Jarvis reads its answers aloud. Counts from the next sentence.',
   notchVoiceAway: 'Waiting for the voice…',
   notchMicDenied: 'Microphone not allowed',
   notchOpen: 'Open Jarvis',

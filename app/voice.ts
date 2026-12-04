@@ -79,7 +79,7 @@ export interface VoiceLink {
 export interface VoiceOptions {
   language: Language;
   hint: string;
-  /** How fast Jarvis reads aloud now, read for each sentence (use-voice.ts, SPEEDS). */
+  /** How fast Jarvis reads aloud now, read for each sentence (speech-speed.ts). */
   speed?: () => number;
   modelName: string;
   follows: LevelSource;

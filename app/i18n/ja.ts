@@ -15,10 +15,11 @@ export const ja: Messages = {
   notchVoicePreparing: (progress) =>
     progress === null ? '声の準備をしています…' : `声の準備をしています… ${Math.round(progress * 100)}%`,
   notchVoiceUnsupported: 'このコンピュータでは声が使えません',
-  notchMuted: 'マイクはミュート中',
   mute: 'マイクをミュート',
   unmute: 'ミュートを解除',
-  speechSpeed: (speed) => `話す速さ ${speed}`,
+  speechSpeed: '話す速さ',
+  speechSpeedNormal: '標準',
+  speechSpeedAbout: 'Jarvis が答えを読み上げる速さ。次の文から変わります。',
   notchVoiceAway: '声を待っています…',
   notchMicDenied: 'マイクが使えません',
   notchOpen: 'Jarvis を開く',

@@ -109,6 +109,19 @@ export function setStartAtLogin(on: boolean): Promise<boolean> {
   return invoke<boolean>('set_start_at_login', { on });
 }
 
+/**
+ * Sizes the window for what Jarvis asks (ask.html) to its page and shows it at the screen's top right, without
+ * taking the focus from the owner's app (src-tauri/src/main.rs).
+ */
+export function placeAsk(width: number, height: number): Promise<void> {
+  return invoke('place_ask', { width, height });
+}
+
+/** Hides the window for what Jarvis asks once nothing is asked. */
+export function hideAsk(): Promise<void> {
+  return invoke('hide_ask');
+}
+
 /** Brings the settings window (what the owner added to Jarvis) to the front (src-tauri/src/main.rs). */
 export function showSettings(): Promise<void> {
   return invoke('show_settings');

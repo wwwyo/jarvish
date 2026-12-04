@@ -1,0 +1,78 @@
+// The window for what Jarvis needs the owner to answer: a permission or Claude's own question. It shows apart from
+// the notch, at the screen's top right under the menu bar, where macOS shows its own banners, so a question never
+// hides in the conversation and never moves it (src-tauri/src/main.rs, place_ask). It comes in with a short tone
+// (chime.ts) and goes once the question is answered, by a click here or by the owner's words, which the panel
+// hears. It reads the same conversation as the panel and answers through it; it never takes the focus from the
+// owner's app.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import { AskCard } from './AskCard.tsx';
+import { chime } from './chime.ts';
+import { useMessages } from './i18n/index.ts';
+import { useConversation } from './use-conversation.ts';
+import { hideAsk, placeAsk } from './wrapper.ts';
+
+/**
+ * How long a question stays open before it shows: the conversation is replayed from its start when the window
+ * connects, and questions answered long ago open and close in that time without being shown or heard.
+ */
+const SETTLE_MS = 150;
+
+export function AskWindow() {
+  const t = useMessages();
+  const { client, state } = useConversation();
+  const ask = state.asks.at(-1);
+  const askId = ask?.askId ?? null;
+  // The question that has stayed open long enough to be shown.
+  const [shownId, setShownId] = useState<string | null>(null);
+  const card = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    document.title = t.askLabel;
+  }, [t]);
+
+  useEffect(() => {
+    if (askId === null) {
+      setShownId(null);
+      return;
+    }
+    const timer = setTimeout(() => setShownId(askId), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [askId]);
+
+  // A new question comes in with the tone.
+  useEffect(() => {
+    if (shownId !== null) chime();
+  }, [shownId]);
+
+  // The window takes the card's size and shows; with no question it hides.
+  const shown = ask !== undefined && ask.askId === shownId;
+  useLayoutEffect(() => {
+    if (!shown) {
+      void hideAsk().catch(() => undefined);
+      return;
+    }
+    const element = card.current;
+    if (!element) return;
+    let placed = '';
+    const place = () => {
+      const box = element.getBoundingClientRect();
+      const key = `${Math.ceil(box.width)}x${Math.ceil(box.height)}`;
+      if (key === placed) return;
+      placed = key;
+      void placeAsk(Math.ceil(box.width), Math.ceil(box.height)).catch(() => undefined);
+    };
+    const watch = new ResizeObserver(place);
+    watch.observe(element);
+    place();
+    return () => watch.disconnect();
+  }, [shown]);
+
+  return (
+    <main ref={card} className="ask-window">
+      {ask && shown && client ? (
+        <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
+      ) : null}
+    </main>
+  );
+}

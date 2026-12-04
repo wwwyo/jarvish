@@ -53,6 +53,15 @@ pub(crate) const SETTINGS: &str = "settings";
 /// The panel (app/index.html): the notch at the top of the screen, or the first-run steps and the sign-in over
 /// the whole screen.
 pub(crate) const PANEL: &str = "main";
+/// The window for what Jarvis needs the owner to answer (app/ask.html): a permission or Claude's own question,
+/// shown apart from the notch, at the screen's top right under the menu bar, where macOS shows its own banners.
+/// Made hidden; the page shows it while a question is open and hides it after.
+pub(crate) const ASK: &str = "ask";
+/// How far the question's window stays from the screen's right edge and from the menu bar, in points.
+const ASK_MARGIN: f64 = 12.0;
+/// The smallest and largest size the question's page may ask for, in points.
+const ASK_MIN: (f64, f64) = (200.0, 48.0);
+const ASK_MAX: (f64, f64) = (480.0, 640.0);
 /// How tall the menu bar is taken to be where the screen does not say, in points.
 const MENU_BAR: f64 = 24.0;
 /// The smallest and largest size the panel's page may ask for, in points.
@@ -340,6 +349,68 @@ fn place_panel(
     Ok(notch::Top { glass, ..top })
 }
 
+/// Sizes the question's window to its page and shows it at the screen's top right, under the menu bar, without
+/// taking the focus from the app the owner is in. The page calls it whenever a question is open and its size
+/// changes.
+#[tauri::command]
+fn place_ask(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    if window.label() != ASK {
+        return Err("only the question's window is placed".into());
+    }
+    // On the screen the notch is on.
+    let panel = window.app_handle().get_webview_window(PANEL);
+    let reference = panel.as_ref().unwrap_or(&window);
+    let monitor = reference
+        .current_monitor()
+        .map_err(|error| error.to_string())?
+        .or(reference
+            .primary_monitor()
+            .map_err(|error| error.to_string())?)
+        .ok_or("no display")?;
+    let scale = monitor.scale_factor();
+    let work = monitor.work_area();
+    let area = Area {
+        x: f64::from(work.position.x),
+        y: f64::from(work.position.y),
+        width: f64::from(work.size.width) / scale,
+        height: f64::from(work.size.height) / scale,
+    };
+    let (size, (x, y)) = ask_placed(area, scale, (width, height));
+    window
+        .set_size(LogicalSize::new(size.0, size.1))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
+        .map_err(|error| error.to_string())?;
+    if !notch::show_quietly(&window) {
+        window.show().map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// Hides the question's window once nothing is asked.
+#[tauri::command]
+fn hide_ask(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != ASK {
+        return Err("only the question's window is hidden here".into());
+    }
+    window.hide().map_err(|error| error.to_string())
+}
+
+/// The question's window's size in points, kept within bounds and the area, and where its top-left corner goes in
+/// physical pixels: at the area's top right, `ASK_MARGIN` in from its edges.
+fn ask_placed(area: Area, scale: f64, (width, height): (f64, f64)) -> ((f64, f64), (f64, f64)) {
+    let fit = |value: f64, min: f64, max: f64, room: f64| {
+        let value = if value.is_finite() { value } else { min };
+        value.clamp(min, max.min(room).max(min))
+    };
+    let width = fit(width, ASK_MIN.0, ASK_MAX.0, area.width - 2.0 * ASK_MARGIN);
+    let height = fit(height, ASK_MIN.1, ASK_MAX.1, area.height - 2.0 * ASK_MARGIN);
+    let x = area.x + (area.width - width - ASK_MARGIN).max(0.0) * scale;
+    let y = area.y + ASK_MARGIN * scale;
+    ((width, height), (x, y))
+}
+
 /// Lets other windows, such as System Settings, come over the panel until it is placed again.
 #[tauri::command]
 fn lower_panel(window: WebviewWindow) -> Result<(), String> {
@@ -587,6 +658,8 @@ fn main() {
             show_settings,
             place_panel,
             lower_panel,
+            place_ask,
+            hide_ask,
             login::start_at_login,
             login::set_start_at_login,
             voice::voice_settings,
@@ -618,8 +691,8 @@ fn main() {
                     .emit_to(PANEL, VIEW_CLOSED, name.to_string());
                 return;
             }
-            // The settings window is hidden, so it can be shown again.
-            if window.label() == SETTINGS {
+            // The settings window and the question's window are hidden, so they can be shown again.
+            if window.label() == SETTINGS || window.label() == ASK {
                 api.prevent_close();
                 let _ = window.hide();
                 return;
@@ -676,9 +749,9 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, VIEW_SIZE, VIEW_SLOTS, VIEW_STEP,
-        bundled_wrapper, cascade, link_allowed, marked_path, placed, view_label, view_name,
-        wrapper_path,
+        ASK_MARGIN, ASK_MAX, Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, VIEW_SIZE,
+        VIEW_SLOTS, VIEW_STEP, ask_placed, bundled_wrapper, cascade, link_allowed, marked_path,
+        placed, view_label, view_name, wrapper_path,
     };
 
     #[test]
@@ -762,6 +835,31 @@ mod tests {
         let (size, at) = placed(Placement::Screen, area, 2.0, (420.0, 575.0));
         assert_eq!(size, (1440.0, 875.0));
         assert_eq!(at, (0.0, 50.0));
+    }
+
+    #[test]
+    fn puts_the_question_at_the_top_right_under_the_menu_bar() {
+        let area = Area {
+            x: 0.0,
+            y: 50.0,
+            width: 1512.0,
+            height: 900.0,
+        };
+        let ((width, height), (x, y)) = ask_placed(area, 2.0, (360.0, 180.0));
+        assert_eq!((width, height), (360.0, 180.0));
+        assert_eq!(x, (1512.0 - 360.0 - ASK_MARGIN) * 2.0);
+        assert_eq!(y, 50.0 + ASK_MARGIN * 2.0);
+        // Kept within bounds and the area, whatever the page asks for.
+        let ((width, height), _) = ask_placed(area, 1.0, (9_000.0, f64::NAN));
+        assert_eq!(width, ASK_MAX.0);
+        assert!(height >= 48.0);
+        let small = Area {
+            width: 300.0,
+            ..area
+        };
+        let ((width, _), (x, _)) = ask_placed(small, 1.0, (360.0, 100.0));
+        assert_eq!(width, 300.0 - 2.0 * ASK_MARGIN);
+        assert_eq!(x, ASK_MARGIN);
     }
 
     #[test]
