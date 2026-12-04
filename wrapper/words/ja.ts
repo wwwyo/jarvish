@@ -132,11 +132,8 @@ export const ja: Words = {
     modelError: 'モデルの側でエラーが起きました。もう一度話しかけてください。',
     accessibility:
       'Mac を操作するにはアクセシビリティの許可が要ります。システム設定 > プライバシーとセキュリティ > アクセシビリティで Jarvis をオンにしてください。',
-    openAccessibility: 'アクセシビリティの設定画面を開きますか？',
     toolBroken: (why) =>
       `Jarvis の Mac を操作する道具（agent-desktop）が動きませんでした: ${why}。jarvish のフォルダで bun install をして、Jarvis を起動し直してください。`,
-    openSettings: '設定を開く',
-    later: 'あとで',
     restarted: 'Jarvis を作り直して起動し直しました。',
     restartRolledBack: '新しい版が立ち上がらなかったので、前の Jarvis に戻しました。',
     restartRefused:

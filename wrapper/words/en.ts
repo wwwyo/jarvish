@@ -157,11 +157,8 @@ export const en = {
     modelError: "Something went wrong on the model's side. Please talk to Jarvis again.",
     accessibility:
       'To use the Mac, Jarvis needs the Accessibility permission. Turn Jarvis on in System Settings > Privacy & Security > Accessibility.',
-    openAccessibility: 'Open the Accessibility settings?',
     toolBroken: (why: string) =>
       `Jarvis's tool for operating the Mac (agent-desktop) didn't run: ${why}. Run bun install in the jarvish folder, then restart Jarvis.`,
-    openSettings: 'Open settings',
-    later: 'Later',
     /** How a restart from debug mode ended (debug.ts). */
     restarted: 'Jarvis was rebuilt and restarted.',
     restartRolledBack: "The new build didn't come up, so the previous Jarvis is back.",

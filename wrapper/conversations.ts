@@ -34,6 +34,8 @@ interface OpenAsk {
   /** What picks its answer, kept so the same question asked again while it is open waits on this one. */
   same: string;
   answer: Promise<string | null>;
+  /** True once words that picked no option made it ask again: words that pick none a second time move on. */
+  retried: boolean;
   /** False when the question was already closed (by a click, the timeout or a stop). */
   settle(choice: string | null, by: AskClosedBy, heard?: string): boolean;
 }
@@ -112,7 +114,9 @@ export class Conversations {
 
   /**
    * Takes the person's words. While a question is open they answer it (`answered`), or, when they do not
-   * clearly pick an option, the question is asked again (`retry`) and nothing else happens. Otherwise they
+   * clearly pick an option, the question is asked again (`retry`) and nothing else happens. Words that pick no
+   * option a second time are not an answer: the question closes as no and the words start a turn, so an open
+   * question never holds the conversation. Otherwise they
    * start a turn, stopping the one in progress. A repeated idempotency key is ignored (`duplicate`), unless the
    * harness never took the words the first time. Resolves once the harness has taken the words; the answer
    * arrives as events.
@@ -125,8 +129,11 @@ export class Conversations {
         let live = await this.#ensureLive(conversationId);
         const open = this.#newestAsk(live);
         if (open) {
-          taken = true;
-          return await this.#answerWithWords(conversationId, live, open[0], open[1], text);
+          const answer = await this.#answerWithWords(conversationId, live, open[0], open[1], text);
+          if (answer) {
+            taken = true;
+            return answer;
+          }
         }
         if (live.turnId) await this.#stop(conversationId, live);
         if (live.tools !== this.#tools) live = await this.#restart(conversationId, live);
@@ -457,7 +464,7 @@ export class Conversations {
       answered(choice);
       return true;
     };
-    live.asks.set(askId, { turnId, request, same, answer, settle });
+    live.asks.set(askId, { turnId, request, same, answer, retried: false, settle });
     this.#append(conversationId, {
       type: 'ask',
       turnId,
@@ -473,19 +480,27 @@ export class Conversations {
     return [...live.asks.entries()].at(-1) ?? null;
   }
 
-  /** The plain word lists first; only when they cannot tell, Jev. Neither guessing means asking again. */
+  /**
+   * The plain word lists first; only when they cannot tell, Jev. Neither guessing means asking again, once; the
+   * second time the question closes as no and null says the words are not an answer.
+   */
   async #answerWithWords(
     conversationId: string,
     live: Live,
     askId: string,
     ask: OpenAsk,
     words: string,
-  ): Promise<SendResult> {
+  ): Promise<SendResult | null> {
     let choice = pickOption(ask.request, words, this.#voice.calls());
     if (choice === null && this.#readAnswer) choice = await this.#readAnswer(ask.request, words);
     if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
     if (choice === null) {
       if (!live.asks.has(askId)) return { closed: askId };
+      if (ask.retried) {
+        ask.settle(null, 'person', words);
+        return null;
+      }
+      ask.retried = true;
       const message = retryMessage(ask.request, this.words());
       this.#append(conversationId, { type: 'ask-retry', askId, heard: words, message });
       return { retry: askId, message };
