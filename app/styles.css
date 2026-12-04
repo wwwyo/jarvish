@@ -521,31 +521,6 @@ button.context {
   font-size: 12px;
 }
 
-/* What Jarvis put in the other window: a button with the window's mark, and how many when more than one. */
-.shown-elsewhere {
-  position: relative;
-  align-self: flex-start;
-  width: 34px;
-  height: 30px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-}
-
-.shown-count {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 16px;
-  height: 16px;
-  border-radius: 8px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 16px;
-  color: var(--accent-ink);
-  background: var(--accent);
-}
-
 /* Nothing said yet: a slow wave and an ear, in place of "talk to me". */
 .listening {
   display: flex;

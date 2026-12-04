@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  answerWindows,
   type ConversationState,
   EMPTY,
   fold,
@@ -300,12 +299,6 @@ describe('what the panel shows', () => {
     expect(windowParts(state, 'budget').map(({ part }) => part.type)).toEqual(['visual']);
     expect(windowParts(state, own).map(({ part }) => part.type)).toEqual(['ui']);
     expect(windowTitle(windowParts(state, own))).toBeNull();
-    const answer = state.items.find((item) => item.kind === 'assistant');
-    expect(answer?.kind === 'assistant' && answerWindows(answer.parts)).toEqual([
-      { window: 'weather', title: '東京の天気' },
-      { window: 'budget', title: '3月の予算' },
-      { window: own, title: null },
-    ]);
 
     // Moving one piece takes it to the other window, in the order things were shown; moving all puts them together.
     const moved = [at({ type: 'moved', from: 'weather', to: 'budget', piece: 1 })].reduce(fold, state);

@@ -276,17 +276,6 @@ export function windowTitle(shown: Shown[]): string | null {
   return last?.type === 'visual' ? last.title : null;
 }
 
-/** The windows an answer's pieces and visuals show in, each once, with the title each should carry. */
-export function answerWindows(parts: Part[]): { window: string; title: string | null }[] {
-  const windows = new Map<string, string | null>();
-  for (const part of parts) {
-    if (part.type === 'text') continue;
-    const title = part.type === 'visual' ? part.title : (windows.get(part.window) ?? null);
-    windows.set(part.window, title);
-  }
-  return [...windows].map(([window, title]) => ({ window, title }));
-}
-
 export function shownParts(state: ConversationState): Shown[] {
   return state.items.flatMap((item) =>
     item.kind === 'assistant'
