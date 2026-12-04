@@ -698,14 +698,17 @@ html[data-window="panel"] :focus-visible {
 }
 
 /* The notch (App.tsx): black, hanging from the top of the screen over the menu bar, so it reads as part of the
-   camera's notch. The window is sized to .notch-frame; the ears curve its top corners into the screen's edge. */
+   camera's notch. The window is sized to .notch-frame; the ears curve its top corners into the screen's edge. It
+   is centred in the window, as the window is on the screen, so while the card grows or folds before the window has
+   taken its new size, the notch stays where it is instead of jumping to the window's left edge. */
 .notch-frame {
   --ear: 10px;
   --wing: 44px;
   --notch-bg: #000;
   position: absolute;
   top: 0;
-  left: 0;
+  left: 50%;
+  transform: translateX(-50%);
   width: max-content;
   padding: 0 var(--ear);
 }
@@ -996,6 +999,22 @@ html[data-window="panel"] :focus-visible {
   animation-delay: calc(var(--index) * 90ms);
 }
 
+/* The owner talking: their voice shakes each bar on its own (Notch.tsx, ownerBar), quickly. */
+.notch-signal[data-state="hearing"] .notch-bar {
+  transition:
+    transform 45ms linear,
+    background-color 180ms ease;
+}
+
+/* The owner just finished: for a moment the bars stand still in their shape, so it shows what they said was taken. */
+.notch-signal[data-state="heard"] .notch-bar {
+  --rest: calc(0.2 + 0.45 * var(--weight));
+  opacity: 1;
+  transition:
+    transform 120ms var(--ease-out),
+    background-color 180ms ease;
+}
+
 /* Jarvis answering: a wave runs through the bars, under its voice when it reads aloud. */
 .notch-signal[data-state="answering"] .notch-bar {
   animation: signal-wave 1.4s ease-in-out infinite;
@@ -1209,13 +1228,15 @@ html[data-window="panel"] :focus-visible {
 }
 
 /* The conversation: the last exchange, and above it the ones before, which rise as new words come in (App.tsx
-   scrolls it smoothly) and stay for the owner to scroll back to. Only an edge with more beyond it fades. It is kept
-   short, about the last exchange, so the open panel stays out of the way; the rest is a scroll away. */
+   scrolls it smoothly) and stay for the owner to scroll back to. Only an edge with more beyond it fades. Its height
+   is set, about three lines, and does not follow what is said, so the open panel stays small and still; the rest
+   is a scroll away. */
 .notch .exchange {
   --fade-above: 0px;
   --fade-below: 0px;
   gap: 8px;
-  max-height: 176px;
+  height: 88px;
+  max-height: none;
   padding: 2px 0;
   border: 0;
   border-radius: 0;

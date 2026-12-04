@@ -17,6 +17,7 @@ export const ja: Messages = {
   notchVoiceUnsupported: 'このコンピュータでは声が使えません',
   mute: 'マイクをミュート',
   signalMuted: 'マイクはミュート中',
+  signalHeard: '聞き取りました',
   unmute: 'ミュートを解除',
   speechSpeed: '話す速さ',
   speechSpeedNormal: '標準',

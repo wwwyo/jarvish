@@ -104,4 +104,14 @@ describe('the signal, which says every state by its motion alone', () => {
     expect(signalOf({ ...base, voice: 'preparing' })).toBe('starting');
     for (const voice of ['away', 'denied', 'unsupported'] as const) expect(signalOf({ ...base, voice })).toBe('deaf');
   });
+
+  it('stands still for a moment once the owner has finished, before Jarvis thinks', () => {
+    expect(signalOf({ ...base, heard: true })).toBe('heard');
+    expect(signalOf({ ...base, heard: true, orb: 'thinking' })).toBe('heard');
+    expect(signalOf({ ...base, heard: true, orb: 'working' })).toBe('heard');
+    // Jarvis already speaking, or waiting on the owner, shows at once.
+    expect(signalOf({ ...base, heard: true, orb: 'answering' })).toBe('answering');
+    expect(signalOf({ ...base, heard: true, orb: 'waiting' })).toBe('waiting');
+    expect(signalOf({ ...base, heard: true, connected: false })).toBe('offline');
+  });
 });

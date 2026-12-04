@@ -328,12 +328,15 @@ fn place_panel(
     // The desktop is blurred softly behind the window while it covers the screen; the notch is drawn by the page
     // and its own glass.
     glass::backdrop(&window, placement == Placement::Screen);
-    window
-        .set_size(LogicalSize::new(size.0, size.1))
-        .map_err(|error| error.to_string())?;
-    window
-        .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
-        .map_err(|error| error.to_string())?;
+    // The notch takes its new size and place in one step, so no frame shows it half moved (notch::hang).
+    if placement != Placement::Notch || !notch::hang(&window, size.0, size.1) {
+        window
+            .set_size(LogicalSize::new(size.0, size.1))
+            .map_err(|error| error.to_string())?;
+        window
+            .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
+            .map_err(|error| error.to_string())?;
+    }
     window
         .set_always_on_top(true)
         .map_err(|error| error.to_string())?;
