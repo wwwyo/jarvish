@@ -14,6 +14,7 @@ import { type Always, checkAlwaysList, unreadText } from './always.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
+import { debugRoutes, type DebugSettings } from './debug.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
 import { languageRoutes, type LanguageStore } from './language.ts';
@@ -54,6 +55,9 @@ export interface AppOptions {
   pluginServers?: PluginServerRoutes;
   /** The assistant's name, its calling and the voice's command dictionary (voice-commands.ts). */
   voice?: VoiceCommands;
+  /** Debug mode (debug.ts): switched in the settings window, its tools on the MCP server; the data folder holds
+   * the logs it reads. */
+  debug?: { settings: DebugSettings; dataDir: string };
 }
 
 const messageBody = z.object({
@@ -97,6 +101,7 @@ export function createApp(options: AppOptions): Hono {
       extensions: options.extensions,
       skillsFolder: options.skillsFolder,
       control: options.control,
+      debug: options.debug,
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
@@ -214,6 +219,24 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
   if (options.voice) app.route('/assistant', voiceRoutes(options.voice));
+
+  // Debug mode, switched in the settings window with the install token. The owner's own switch is the yes.
+  app.use(
+    '/debug',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['GET', 'PUT'],
+      allowHeaders: ['authorization', 'content-type'],
+      maxAge: 600,
+    }),
+  );
+  app.use('/debug', async (c, next) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    if (!options.debug) return c.text('not here', 404);
+    await next();
+  });
+  if (options.debug) app.route('/debug', debugRoutes(options.debug.settings));
 
   // The voice: the words to hint to speech recognition, with the same install token.
   app.get('/vocabulary', (c) => {

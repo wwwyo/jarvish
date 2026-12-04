@@ -16,7 +16,9 @@ export type NoticeKind =
   /** A macOS permission Jarvis needs and only the owner can give (Accessibility). */
   | 'permission'
   /** Something went wrong, but the talk goes on (an entry of what Jarvis always loads could not be read). */
-  | 'warning';
+  | 'warning'
+  /** Jarvis was rebuilt and restarted from debug mode (debug.ts), and the new one is running. */
+  | 'restarted';
 
 /** Whether Claude Code is signed in, as the app's first-start screen sees it (GET /claude/sign-in). */
 export type SignInState =

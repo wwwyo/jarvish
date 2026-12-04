@@ -12,6 +12,7 @@ import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
+import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import { serverInstructions } from './server-instructions.ts';
 import { registerVisualTools, windowFor } from './visual-tools.ts';
@@ -29,6 +30,8 @@ export interface McpDeps {
   extensions: ExtensionsStore;
   skillsFolder?: string;
   control?: ControlSetup;
+  /** Debug mode (debug.ts): its tools are offered only while it is on. */
+  debug?: { settings: DebugSettings; dataDir: string };
 }
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
@@ -50,10 +53,14 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
 }
 
 function buildServer(
-  { conversations, visuals, vocabulary, extensions, skillsFolder, control }: McpDeps,
+  { conversations, visuals, vocabulary, extensions, skillsFolder, control, debug }: McpDeps,
   conversationId: string,
 ): McpServer {
-  const server = new McpServer({ name: 'jarvis', version: '0.2.0' }, { instructions: serverInstructions(control) });
+  const debugOn = debug?.settings.on() === true;
+  const server = new McpServer(
+    { name: 'jarvis', version: '0.2.0' },
+    { instructions: serverInstructions(control, debugOn ? { repo: debug.settings.repo() } : undefined) },
+  );
 
   server.registerTool(
     SHOW_UI_TOOL,
@@ -118,6 +125,16 @@ function buildServer(
       ...control,
       ask: (request) => conversations.askFromTool(conversationId, request),
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
+      words: () => conversations.words(),
+    });
+  }
+
+  if (debug && debugOn) {
+    registerDebugTools(server, {
+      settings: debug.settings,
+      dataDir: debug.dataDir,
+      conversationId,
+      ask: (request) => conversations.askFromTool(conversationId, request),
       words: () => conversations.words(),
     });
   }

@@ -28,6 +28,8 @@ export const ja: Words = {
     ownTab: '持ち主の Chrome の Jarvis のタブ',
     ownBrowser: 'Jarvis 専用のブラウザ',
     quitApp: (app) => `${app} を終了します`,
+    restartPulled: 'main を取り込んで Jarvis を作り直し、起動し直します',
+    restartAsIs: '今のチェックアウトのまま Jarvis を作り直し、起動し直します',
     usePageTool: (tool, doing) => `ページのツール「${tool}」を使います（${doing}）`,
     window: 'ウィンドウ',
     focusWindow: (name) => `${name} を前に出します`,
@@ -96,6 +98,9 @@ export const ja: Words = {
     settings: '設定の窓を開く',
     extensions: '足した MCP などを見る',
     tune: '設定を整える',
+    restart: 'Jarvis を作り直して再起動',
+    logs: 'Jarvis のログを読む',
+    check: (script) => `${script} のチェックを実行`,
   },
 
   elicit: {
@@ -132,6 +137,11 @@ export const ja: Words = {
       `Jarvis の Mac を操作する道具（agent-desktop）が動きませんでした: ${why}。jarvish のフォルダで bun install をして、Jarvis を起動し直してください。`,
     openSettings: '設定を開く',
     later: 'あとで',
+    restarted: 'Jarvis を作り直して起動し直しました。',
+    restartRolledBack: '新しい版が立ち上がらなかったので、前の Jarvis に戻しました。',
+    restartBuildFailed:
+      'ビルドに失敗したので、Jarvis は今の版のまま動いています。再起動のログを読むよう Jarvis に頼んでください。',
+    restartFailed: '再起動が途中で止まりました。再起動のログを読むよう Jarvis に頼んでください。',
   },
 
   model: {

@@ -16,6 +16,7 @@ import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
+import { DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import type { Harness } from './harness.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
@@ -132,6 +133,16 @@ const conversations = new Conversations({
   askTimeoutMs: config.askTimeoutMs,
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
 });
+// Debug mode: off until the owner switches it on in the settings window; a switch reaches each conversation's
+// tools from its next message. How a restart it started ended is told once, here or in the app that comes up.
+const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: () => conversations.refreshTools() });
+const restartWatch = new RestartWatch({
+  dataDir: config.dataDir,
+  notice: (conversationId, kind, message) =>
+    conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
+  words: () => conversations.words(),
+});
+restartWatch.start();
 // The desktop and browser CLIs keep their state (snapshot refs, the browser's socket) here, emptied at start
 // and stop. No traces or logs are written: agent-desktop writes one only when asked.
 const controlDir = join(config.dataDir, 'control');
@@ -192,6 +203,7 @@ const app = createApp({
   language: store,
   extensions: store,
   voice: new VoiceCommands(store),
+  debug: { settings: debug, dataDir: config.dataDir },
   // Pi reads skills from the store, so only Claude Code's folder can hold the owner's own.
   skillsFolder: claudeCode ? skillsFolder(config.workDir) : undefined,
   signIn,
@@ -244,6 +256,7 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
+  restartWatch.stop();
   server.close();
   await Promise.race([Promise.allSettled(browserSteps), new Promise((done) => setTimeout(done, 5_000))]);
   stopBrowserSteps.abort();

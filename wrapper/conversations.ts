@@ -51,6 +51,8 @@ export type SendResult =
 
 interface Live {
   session: HarnessSession;
+  /** The tools' version (refreshTools) when the session started: an older one starts again before a new turn. */
+  tools: number;
   mcpToken: string;
   turnId: string | null;
   asks: Map<string, OpenAsk>;
@@ -96,6 +98,8 @@ export class Conversations {
    * that time (two steps that both found the same permission missing) is not shown or spoken twice.
    */
   readonly #notices = new Map<string, Map<string, StoredEvent>>();
+  /** Goes up when the wrapper's own tools change (debug mode switched), so sessions take the new list. */
+  #tools = 0;
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -118,13 +122,14 @@ export class Conversations {
     return this.#enqueue(conversationId, async (): Promise<SendResult> => {
       let taken = false;
       try {
-        const live = await this.#ensureLive(conversationId);
+        let live = await this.#ensureLive(conversationId);
         const open = this.#newestAsk(live);
         if (open) {
           taken = true;
           return await this.#answerWithWords(conversationId, live, open[0], open[1], text);
         }
         if (live.turnId) await this.#stop(conversationId, live);
+        if (live.tools !== this.#tools) live = await this.#restart(conversationId, live);
         const turnId = randomUUID();
         live.turnId = turnId;
         const { seq } = this.#append(conversationId, { type: 'turn-start', turnId, text });
@@ -321,6 +326,15 @@ export class Conversations {
     return live ? this.#ask(conversationId, live, request) : null;
   }
 
+  /**
+   * The wrapper's own tools changed (debug mode switched on or off). A harness reads the tools of the jarvis server
+   * when its session starts, so each conversation starts its session again, resuming the same talk, before its
+   * next turn.
+   */
+  refreshTools(): void {
+    this.#tools += 1;
+  }
+
   async close(): Promise<void> {
     const lives = await Promise.allSettled(this.#live.values());
     this.#live.clear();
@@ -350,10 +364,27 @@ export class Conversations {
     return starting;
   }
 
+  /** Closes a session and starts it again on the same talk (its harness session is resumed). */
+  async #restart(conversationId: string, live: Live): Promise<Live> {
+    if (this.#lives.get(conversationId) === live) {
+      this.#live.delete(conversationId);
+      this.#lives.delete(conversationId);
+    }
+    this.#byMcpToken.delete(live.mcpToken);
+    await live.session.close().catch(() => undefined);
+    return this.#ensureLive(conversationId);
+  }
+
   async #start(conversationId: string): Promise<Live> {
     this.#store.ensureConversation(conversationId, this.#harness.name);
     const mcpToken = randomBytes(32).toString('base64url');
-    const live: Live = { session: undefined as unknown as HarnessSession, mcpToken, turnId: null, asks: new Map() };
+    const live: Live = {
+      session: undefined as unknown as HarnessSession,
+      tools: this.#tools,
+      mcpToken,
+      turnId: null,
+      asks: new Map(),
+    };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
     try {

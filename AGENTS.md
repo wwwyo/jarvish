@@ -17,13 +17,13 @@ Core actions:
 jarvish/
 ├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a window per subject for UI pieces and visuals, and the settings window; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's voice (hearing/ and speaking/)
-├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, visuals and their UI SDK agent bridge)
+├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, visuals and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in
 │   ├── pi/              The Pi harness (JARVIS_HARNESS=pi): pi-agent-core in process, the wrapper's MCP tools
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
 ├── .agents/skills/      Skills for agents working here; the built-in ones are also Jarvis's own (wrapper/built-in-skills.ts)
 ├── scripts/sidecars.ts  What Jarvis.app ships beside its program (src-tauri/binaries/): the wrapper as one executable (bun build --compile), agent-desktop and agent-browser
-├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Jarvis and open the new one (Mac)
+├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Jarvis and open the new one (Mac); debug_restart runs it with --keep-previous and --report
 ├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/

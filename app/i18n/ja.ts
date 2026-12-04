@@ -167,6 +167,7 @@ export const ja: Messages = {
   badHeader: 'ヘッダーは 1 行に「名前: 値」で書いてください。',
   soulTitle: 'SOUL.md',
   noticeWarning: '読み込めないものがありました',
+  noticeRestarted: '起動し直しました',
   changeFailed: (status) => `うまくいきませんでした（HTTP ${status}）。`,
 
   signInTitle: 'はじめに Claude にサインイン',
@@ -359,4 +360,19 @@ export const ja: Messages = {
   commandsRemove: (phrase) => `「${phrase}」を消す`,
   commandsReset: '最初の状態に戻す',
   commandsResetAgain: 'もう一度押すと戻します',
+  debugTitle: 'デバッグ',
+  debugAbout: 'Jarvis から Jarvis 自身を開発するためのものです。普段使いではオフのままにしてください。',
+  debugMode: 'デバッグモード',
+  debugModeAbout:
+    'Jarvis に、自分のコードのチェックを走らせる、自分のログを読む、作り直して再起動する道具を渡します。再起動の前には毎回確認します。次のメッセージから効きます。',
+  debugRepo: 'jarvish のフォルダ',
+  debugRepoAbout: 'Jarvis が作り直して再起動するときのチェックアウトです。フルパスで書いてください。',
+  debugRepoMissing: 'jarvish のチェックアウトをフルパスで書いてください。Jarvis がどこから作るかわかるようにします。',
+  debugRepoProblem: (code: string) =>
+    code === 'not-absolute'
+      ? '/ から始まるフルパスで書いてください。'
+      : code === 'not-jarvish'
+        ? 'そのフォルダは jarvish のチェックアウトではありません。'
+        : 'フォルダを保存できませんでした。',
+  debugUnreadable: 'デバッグモードを読めませんでした。Jarvis が動いているか確かめてください。',
 };

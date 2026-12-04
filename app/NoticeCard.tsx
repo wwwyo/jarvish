@@ -9,6 +9,7 @@ import {
   type LucideIcon,
   OctagonX,
   PackageX,
+  RefreshCw,
   ShieldAlert,
   ShieldX,
   SquareArrowOutUpRight,
@@ -28,6 +29,7 @@ const TITLES: Record<NoticeKind, keyof Messages> = {
   blocked: 'noticeBlocked',
   permission: 'noticePermission',
   warning: 'noticeWarning',
+  restarted: 'noticeRestarted',
 };
 
 const ICONS: Record<NoticeKind, LucideIcon> = {
@@ -40,6 +42,7 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   blocked: ShieldX,
   permission: ShieldAlert,
   warning: AlertTriangle,
+  restarted: RefreshCw,
 };
 
 export function NoticeCard({ kind, message, url }: { kind: NoticeKind; message: string; url?: string }) {

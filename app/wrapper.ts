@@ -145,6 +145,43 @@ export async function saveLanguage(connection: Connection, language: Language): 
   }
 }
 
+/**
+ * Debug mode as the wrapper keeps it (wrapper/debug.ts): whether it is on, the jarvish checkout its tools work in,
+ * and what is wrong with that folder (none: no folder set yet).
+ */
+export interface DebugView {
+  on: boolean;
+  repo: string | null;
+  repoProblem: 'none' | 'not-absolute' | 'not-jarvish' | null;
+}
+
+export async function readDebug(connection: Connection): Promise<DebugView | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/debug`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as DebugView) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Switches debug mode or names the checkout: the view as kept, or why the folder was refused. */
+export async function saveDebug(
+  connection: Connection,
+  change: { on: boolean } | { repo: string },
+): Promise<DebugView | { error: string } | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/debug`, {
+      method: 'PUT',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify(change),
+    });
+    const body = (await response.json()) as DebugView | { error: string };
+    return response.ok || 'error' in body ? body : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A phrase of the voice's command dictionary and what it does (wrapper/voice-commands.ts). */
 export interface VoiceCommand {
   phrase: string;

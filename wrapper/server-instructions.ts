@@ -4,6 +4,7 @@
 // model reads.
 import { SHOW_UI_TOOL, SHOW_VISUAL_TOOL } from '../src/ui/blocks.ts';
 import type { ControlSetup } from './control/tools.ts';
+import { debugInstructions } from './debug.ts';
 
 const SHOWING = `## Showing things: ${SHOW_UI_TOOL}, ${SHOW_VISUAL_TOOL} and the visual_ tools
 - Show rather than tell. When a piece of UI would get the answer across faster (picking from options, showing an amount or a change, listing items, a schedule, steps), add it with ${SHOW_UI_TOOL}, and don't repeat its contents in your text: your text says the point in a sentence, the piece holds the details.
@@ -38,13 +39,20 @@ const EXTENSIONS = `## What the user adds to Jarvis: settings_open, extensions_l
 - When the user asks to see their MCP servers or the settings, open the settings window with settings_open; extensions_list shows the same as text (the MCP servers, Claude Code plugins and skills the user added).
 - Only when the user asks, add, change or remove them, or let an added server's tools run without asking (mcp_tool_allow, and mcp_tool_ask to undo it). Each change is confirmed on the screen. Servers, plugins and skills take effect from the next message; which tools run without asking holds from the next tool call.`;
 
-/** The jarvis server's instructions; the Mac's groups only when the wrapper runs those tools. */
-export function serverInstructions(control?: Pick<ControlSetup, 'browserMode'>): string {
+/**
+ * The jarvis server's instructions; the Mac's groups only when the wrapper runs those tools, and debug mode's only
+ * while it is on.
+ */
+export function serverInstructions(
+  control?: Pick<ControlSetup, 'browserMode'>,
+  debug?: { repo: string | null },
+): string {
   const groups = [
     SHOWING,
     ...(control ? [MAC, PAGES(control.browserMode === 'own'), STEPS] : []),
     VOCABULARY,
     EXTENSIONS,
+    ...(debug ? [debugInstructions(debug.repo)] : []),
   ];
   return `Jarvis's own tools: what the user sees on the screen, the user's Mac, and Jarvis's settings.\n\n${groups.join('\n\n')}`;
 }

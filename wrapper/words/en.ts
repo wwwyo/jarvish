@@ -77,6 +77,10 @@ export const en = {
     addPlugin: 'Add a Claude Code plugin',
     addSkill: (name: string) => `Add the skill "${name}"`,
     rewriteSkill: (name: string) => `Rewrite the skill "${name}"`,
+    /** Debug mode's restart (debug.ts): pull main, build Jarvis.app, quit this one and open the new one. */
+    restartPulled: 'Pull main, rebuild Jarvis and restart it',
+    /** The same, building the checkout as it is. */
+    restartAsIs: 'Rebuild Jarvis from the checkout as it is and restart it',
   },
 
   label: {
@@ -114,6 +118,9 @@ export const en = {
     settings: 'Open the settings window',
     extensions: 'Look at what was added',
     tune: 'Adjust the settings',
+    restart: 'Rebuild and restart Jarvis',
+    logs: "Read Jarvis's logs",
+    check: (script: string) => `Run the ${script} check`,
   },
 
   /** An MCP server's request for input (an elicitation), asked on the card field by field. */
@@ -155,6 +162,11 @@ export const en = {
       `Jarvis's tool for operating the Mac (agent-desktop) didn't run: ${why}. Run bun install in the jarvish folder, then restart Jarvis.`,
     openSettings: 'Open settings',
     later: 'Later',
+    /** How a restart from debug mode ended (debug.ts). */
+    restarted: 'Jarvis was rebuilt and restarted.',
+    restartRolledBack: "The new build didn't come up, so the previous Jarvis is back.",
+    restartBuildFailed: "The build failed, so Jarvis kept running as it was. Ask Jarvis to read the restart's log.",
+    restartFailed: "The restart stopped partway. Ask Jarvis to read the restart's log.",
   },
 
   model: {
