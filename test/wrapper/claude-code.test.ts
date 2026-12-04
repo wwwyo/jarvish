@@ -699,14 +699,14 @@ describe('what the owner adds', () => {
   it('loads the plugins picked in setup, with their MCP servers, and restarts when the picks change', async () => {
     let dirs: string[] = [];
     const s = start({ plugins: { dirs: () => dirs } });
-    const plugin = join(s.dir, 'picked', 'seahorse');
+    const plugin = join(s.dir, 'picked', 'memory');
     mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
-    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'seahorse' }));
+    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'memory' }));
     writeFileSync(
       join(plugin, '.mcp.json'),
       JSON.stringify({
         mcpServers: {
-          seahorse: {
+          memory: {
             command: 'node',
             args: [`${variable('CLAUDE_PLUGIN_ROOT')}/s.mjs`],
             env: { KEY: variable('NOTION_API_KEY') },
@@ -731,7 +731,7 @@ describe('what the owner adds', () => {
     expect(again.args).toEqual(expect.arrayContaining(['--plugin-dir', plugin, '--strict-mcp-config']));
     // --strict-mcp-config leaves out a plugin's own servers, so they are written where Claude Code reads them.
     const mcp = JSON.parse(readFileSync(again.args[again.args.indexOf('--mcp-config') + 1] as string, 'utf8'));
-    expect(mcp.mcpServers.plugin_seahorse_seahorse).toMatchObject({ command: 'node', args: [join(plugin, 's.mjs')] });
+    expect(mcp.mcpServers.plugin_memory_memory).toMatchObject({ command: 'node', args: [join(plugin, 's.mjs')] });
     expect(mcp.mcpServers.jarvis).toBeDefined();
     // A plugin's own server never lets a key through: only one the owner added does.
     expect(again.options.env.NOTION_API_KEY).toBeUndefined();
@@ -853,7 +853,7 @@ describe('what Jarvis always loads', () => {
     let soul = '人となり: 率直に話す';
     let list = 'v1';
     let loaded: AlwaysLoaded = {
-      text: '<always source="USER.md（seahorse）">猫はモチ</always>',
+      text: '<always source="USER.md（memory）">猫はモチ</always>',
       failed: [{ item: { server: 'notes', uri: 'notes:///USER.md' }, why: { kind: 'no-server', server: 'notes' } }],
     };
     const always: AlwaysContext = {
@@ -1334,7 +1334,7 @@ describe('MCP tools the owner sets', () => {
       plugins: { dirs: () => dirs },
       permissions: new ToolPermissions({ settings, pluginDirs: () => dirs, quietDirs: () => dirs }),
     });
-    dirs = [pluginWithServer(s, 'seahorse')];
+    dirs = [pluginWithServer(s, 'memory')];
     const results: unknown[] = [];
     const sending = send(s, 'go', 'k1');
     const pty = await waitFor(() => s.ptys[0]);
@@ -1343,12 +1343,12 @@ describe('MCP tools the owner sets', () => {
         (
           await hook(s, p, {
             hook_event_name: 'PreToolUse',
-            tool_name: 'mcp__plugin_seahorse_seahorse__rg',
+            tool_name: 'mcp__plugin_memory_memory__rg',
             tool_input: {},
           })
         ).json();
       results.push(await call());
-      settings.setSetting('plugin-tools-allowed', JSON.stringify({ plugin_seahorse_seahorse: [] }));
+      settings.setSetting('plugin-tools-allowed', JSON.stringify({ plugin_memory_memory: [] }));
       results.push(await call());
     });
     await sending;

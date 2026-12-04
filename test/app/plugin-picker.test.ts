@@ -9,8 +9,8 @@ const view: PluginsView = {
   offered: [
     {
       key: 'memory',
-      plugin: 'seahorse',
-      marketplace: 'wwwyo/seahorse',
+      plugin: 'memory',
+      marketplace: 'wwwyo/memory',
       withoutAsking: true,
       on: true,
       byDefault: true,

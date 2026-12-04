@@ -192,8 +192,8 @@ describe('the language', () => {
     const plugin = mkdtempSync(join(tmpdir(), 'plugin-'));
     folders.push(plugin);
     mkdirSync(join(plugin, '.claude-plugin'));
-    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'seahorse' }));
-    writeFileSync(join(plugin, '.mcp.json'), JSON.stringify({ mcpServers: { seahorse: { command: 'node' } } }));
+    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'memory' }));
+    writeFileSync(join(plugin, '.mcp.json'), JSON.stringify({ mcpServers: { memory: { command: 'node' } } }));
     const inspected: string[] = [];
     const s = started({
       inspect: async (entry) => {
@@ -210,25 +210,25 @@ describe('the language', () => {
         return {
           permissions,
           entry: (name) =>
-            name === 'plugin_seahorse_seahorse' ? { name, type: 'stdio', command: 'node', args: [] } : null,
+            name === 'plugin_memory_memory' ? { name, type: 'stdio', command: 'node', args: [] } : null,
         };
       },
     });
     const listed = async () =>
       ((await (await call(s, 'GET', '/extensions')).json()) as { pluginServers: unknown }).pluginServers;
     // Offered without asking: every tool runs without a card until the owner sets them.
-    expect(await listed()).toEqual([{ name: 'plugin_seahorse_seahorse', plugin: 'seahorse', allowed: ['*'] }]);
+    expect(await listed()).toEqual([{ name: 'plugin_memory_memory', plugin: 'memory', allowed: ['*'] }]);
 
-    expect((await call(s, 'GET', '/extensions/plugin-servers/plugin_seahorse_seahorse/inside')).status).toBe(200);
-    expect(inspected).toEqual(['plugin_seahorse_seahorse:node']);
+    expect((await call(s, 'GET', '/extensions/plugin-servers/plugin_memory_memory/inside')).status).toBe(200);
+    expect(inspected).toEqual(['plugin_memory_memory:node']);
     expect((await call(s, 'GET', '/extensions/plugin-servers/plugin_other_x/inside')).status).toBe(404);
 
-    expect((await call(s, 'DELETE', '/extensions/plugin-servers/plugin_seahorse_seahorse/allowed/*')).status).toBe(200);
-    expect(await listed()).toEqual([{ name: 'plugin_seahorse_seahorse', plugin: 'seahorse', allowed: [] }]);
+    expect((await call(s, 'DELETE', '/extensions/plugin-servers/plugin_memory_memory/allowed/*')).status).toBe(200);
+    expect(await listed()).toEqual([{ name: 'plugin_memory_memory', plugin: 'memory', allowed: [] }]);
     expect(
-      (await call(s, 'POST', '/extensions/plugin-servers/plugin_seahorse_seahorse/allowed', { tool: 'rg' })).status,
+      (await call(s, 'POST', '/extensions/plugin-servers/plugin_memory_memory/allowed', { tool: 'rg' })).status,
     ).toBe(200);
-    expect(await listed()).toEqual([{ name: 'plugin_seahorse_seahorse', plugin: 'seahorse', allowed: ['rg'] }]);
+    expect(await listed()).toEqual([{ name: 'plugin_memory_memory', plugin: 'memory', allowed: ['rg'] }]);
     expect(s.store.extensions().mcpServers).toEqual([]);
     expect((await call(s, 'POST', '/extensions/plugin-servers/notes/allowed', { tool: 'rg' })).status).toBe(400);
   });

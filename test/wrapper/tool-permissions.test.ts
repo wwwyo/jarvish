@@ -79,13 +79,13 @@ describe('which MCP tools run without a card', () => {
   });
 
   it('runs a quiet plugin’s tools without a card until the owner sets them, and keeps nothing without a store', () => {
-    const dir = plugin('seahorse', ['seahorse']);
+    const dir = plugin('memory', ['memory']);
     const quiet = new ToolPermissions({ settings: settings(), pluginDirs: () => [dir], quietDirs: () => [dir] });
-    expect(quiet.allows('mcp__plugin_seahorse_seahorse__rg')).toBe(true);
-    expect(quiet.askAgain('plugin_seahorse_seahorse')).toBe(true);
-    expect(quiet.allows('mcp__plugin_seahorse_seahorse__rg')).toBe(false);
+    expect(quiet.allows('mcp__plugin_memory_memory__rg')).toBe(true);
+    expect(quiet.askAgain('plugin_memory_memory')).toBe(true);
+    expect(quiet.allows('mcp__plugin_memory_memory__rg')).toBe(false);
     const nowhere = new ToolPermissions({ pluginDirs: () => [dir] });
-    expect(nowhere.allow('plugin_seahorse_seahorse', 'rg')).toBe(false);
+    expect(nowhere.allow('plugin_memory_memory', 'rg')).toBe(false);
   });
 
   it('reaches a plugin’s server with no key from the wrapper’s environment', () => {

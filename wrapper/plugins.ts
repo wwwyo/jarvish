@@ -35,7 +35,7 @@ export interface OfferedPlugin {
 
 /** What Jarvis offers. Only where each is installed from is kept here, nothing of what it does. */
 export const OFFERED_PLUGINS: readonly OfferedPlugin[] = [
-  { key: 'memory', plugin: 'seahorse', marketplace: 'wwwyo/seahorse', byDefault: true, withoutAsking: true },
+  { key: 'memory', plugin: 'memory', marketplace: 'wwwyo/memory', byDefault: true, withoutAsking: true },
 ];
 
 /** A plugin the owner's own Claude Code has installed, which they can carry over. */

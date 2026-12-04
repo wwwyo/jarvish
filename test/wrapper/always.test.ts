@@ -112,12 +112,12 @@ describe('what Jarvis always loads', () => {
   });
 
   it('checks a list from the settings window', () => {
-    expect(checkAlwaysList([{ server: 'seahorse', uri: 'seahorse:///USER.md' }], ja)).toEqual([
-      { server: 'seahorse', uri: 'seahorse:///USER.md' },
+    expect(checkAlwaysList([{ server: 'memory', uri: 'memory:///USER.md' }], ja)).toEqual([
+      { server: 'memory', uri: 'memory:///USER.md' },
     ]);
-    const twice = { server: 'seahorse', uri: 'seahorse:///USER.md' };
+    const twice = { server: 'memory', uri: 'memory:///USER.md' };
     expect(checkAlwaysList([twice, twice], ja)).toBe('同じものが二度入っています。');
-    expect(checkAlwaysList([{ server: 'seahorse', uri: 'USER.md' }], ja)).toMatch(/URI/);
+    expect(checkAlwaysList([{ server: 'memory', uri: 'USER.md' }], ja)).toMatch(/URI/);
     expect(checkAlwaysList([{ file: 'a.md' }], ja)).toMatch(/並べて/);
     expect(checkAlwaysList([twice, twice], en)).toBe('The same entry is in the list twice.');
   });

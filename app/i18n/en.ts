@@ -292,7 +292,7 @@ export const en = {
   memoryTitle: 'Memory',
   memoryJarvis: 'Jarvis memory',
   memoryJarvisAbout:
-    'Remembers what you say across conversations and recalls it when it matters. Kept as Markdown files on this Mac.',
+    'Remembers what you say across conversations and recalls it when it matters. Kept as Markdown files on this Mac. Its tools run without asking unless you change that.',
   memoryClaude: "Claude Code's memory",
   memoryClaudeAbout:
     'Claude Code keeps notes for itself while it works and reads them next time, for Jarvis’s work folder only.',

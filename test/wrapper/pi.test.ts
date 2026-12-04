@@ -155,7 +155,7 @@ describe('Pi as a harness', () => {
       soul: () => '人となり: 率直に話す',
       fingerprint: () => 'v1',
       load: async () => ({
-        text: '<always source="USER.md（seahorse）">猫はモチ</always>',
+        text: '<always source="USER.md（memory）">猫はモチ</always>',
         failed: [{ item: { server: 'notes', uri: 'notes:///USER.md' }, why: { kind: 'no-server', server: 'notes' } }],
       }),
     };
@@ -176,7 +176,7 @@ describe('Pi as a harness', () => {
       prompt.startsWith(
         'あなたは Jarvis。\n\n' +
           languageInstruction('ja') +
-          '\n\n人となり: 率直に話す\n\n<always source="USER.md（seahorse）">猫はモチ</always>',
+          '\n\n人となり: 率直に話す\n\n<always source="USER.md（memory）">猫はモチ</always>',
       ),
     ).toBe(true);
     // The jarvis server's own instructions come next, then what the added servers say about themselves.

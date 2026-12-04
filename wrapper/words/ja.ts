@@ -207,7 +207,7 @@ export const ja: Words = {
     listBroken: '形が正しくありません',
     listUnreadable: '読めません',
     duplicate: '同じものが二度入っています。',
-    badUri: 'resource の URI が正しくありません（例: seahorse:///USER.md）。',
+    badUri: 'resource の URI が正しくありません（例: memory:///USER.md）。',
     badServer: 'サーバーの名前は、足した MCP サーバーの名前で書いてください。',
     badList: (max) => `ファイルか、MCP サーバーの名前と resource の URI で、${max} 個まで並べてください。`,
   },

@@ -367,8 +367,8 @@ describe('the plugin picks', () => {
       offered: [
         {
           key: 'memory',
-          plugin: 'seahorse',
-          marketplace: 'wwwyo/seahorse',
+          plugin: 'memory',
+          marketplace: 'wwwyo/memory',
           withoutAsking: true,
           on: false,
           byDefault: true,
