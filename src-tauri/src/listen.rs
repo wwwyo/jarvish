@@ -418,22 +418,18 @@ fn open(
     Ok((listener, transcriber))
 }
 
-/// Loads ONNX Runtime from the kit, once per process; the listener and the Style-Bert-VITS2 voices run on it.
-pub(crate) fn load_onnx(kit: &Kit) -> Result<(), String> {
-    let mut runtime = RUNTIME.lock().map_err(|error| error.to_string())?;
-    runtime
-        .get_or_insert_with(|| {
-            hearing::onnx::load_runtime(kit.file(voice_kit::RUNTIME))
-                .map_err(|error| error.to_string())
-        })
-        .clone()
-}
-
 fn open_listener(kit: &Kit, language: &str) -> Result<Listener, String> {
-    use hearing::onnx::{Provider, SileroVad, SmartTurn};
+    use hearing::onnx::{Provider, SileroVad, SmartTurn, load_runtime};
     use hearing::{TurnDetector, TurnParams, Vad, VadParams};
 
-    load_onnx(kit)?;
+    {
+        let mut runtime = RUNTIME.lock().map_err(|error| error.to_string())?;
+        runtime
+            .get_or_insert_with(|| {
+                load_runtime(kit.file(voice_kit::RUNTIME)).map_err(|error| error.to_string())
+            })
+            .clone()?;
+    }
     let vad = SileroVad::new(kit.file(voice_kit::SILERO), Provider::Cpu)
         .map_err(|error| error.to_string())?;
     let turn = SmartTurn::new(kit.file(voice_kit::SMART_TURN), Provider::Cpu)

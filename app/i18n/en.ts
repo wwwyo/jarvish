@@ -140,7 +140,6 @@ export const en = {
   speakingTryAgain: 'Try again',
   speakingSample: 'Hello, I am Jarvis. This is how I sound.',
   speakingSampleFailed: 'Could not play the sample.',
-  speakingVoiceDownloadFirst: 'macOS reads until a voice is downloaded.',
   appliesNext: 'Changes take effect from your next message to Jarvis.',
   settingsUnreadable: 'Could not read the settings. Check that Jarvis is running.',
   loading: 'Loading…',

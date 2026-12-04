@@ -1,6 +1,6 @@
 // The settings window's voice section: which speech recognition model Jarvis hears with (from the hearing
 // crate's menu, downloaded into the data folder) and which engine and voice it speaks with (from the speaking
-// crate, with the Style-Bert-VITS2 voices downloaded into the data folder too). The owner's choices are kept in voice.json in the data folder, for the voice engine to read. Only the
+// crate). The owner's choices are kept in voice.json in the data folder, for the voice engine to read. Only the
 // settings window calls these commands. The language is not chosen here: it is the owner's pick in the settings
 // window, which the page passes in.
 use std::collections::HashMap;
@@ -9,19 +9,16 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use hearing::models::{Engine, Languages, ModelInfo};
 use hearing::{CATALOG, DEFAULT_MODEL, Fetch, ModelStore};
 use serde::{Deserialize, Serialize};
-use speaking::sbv2::{self, Sbv2, VoiceInfo, VoiceStore};
-use speaking::{DEFAULT_ENGINE, ENGINES, EngineInfo, SBV2_ENGINE, Speak, Voice};
+use speaking::{DEFAULT_ENGINE, ENGINES, EngineInfo};
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
-use crate::speak::Mouth;
-use crate::voice_kit::Kit;
 use crate::{PANEL, SETTINGS, data_dir};
 
 /// The longest voice id kept (an engine's ids are short; this only keeps the file small).
@@ -74,24 +71,6 @@ pub struct EngineView {
     languages: Option<&'static [&'static str]>,
     /// Runs on its own on this Mac (AivisSpeech, VOICEVOX), so it must be started first.
     local_app: bool,
-    /// Its voices are downloaded here (Style-Bert-VITS2): the page lists them from `downloadVoices`.
-    downloads_voices: bool,
-}
-
-/// One Style-Bert-VITS2 voice the owner can download, for the page.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadVoiceView {
-    id: &'static str,
-    name: &'static str,
-    license: &'static str,
-    /// What downloading it fetches now: the voice, and BERT and the dictionary with the first one.
-    download_mb: u32,
-    installed: bool,
-    /// While it downloads: the bytes so far, and of how many.
-    downloaded: Option<u64>,
-    total: Option<u64>,
-    error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -99,7 +78,6 @@ pub struct DownloadVoiceView {
 pub struct VoiceSettings {
     models: Vec<ModelView>,
     engines: Vec<EngineView>,
-    download_voices: Vec<DownloadVoiceView>,
     model: String,
     engine: String,
     voice: Option<String>,
@@ -117,13 +95,12 @@ pub struct VoiceView {
 #[derive(Debug, Default)]
 pub(crate) struct Download {
     pub(crate) bytes: u64,
-    total: Option<u64>,
     pub(crate) running: bool,
     cancel: Arc<AtomicBool>,
     pub(crate) error: Option<String>,
 }
 
-/// The downloads, by model or Style-Bert-VITS2 voice id. The settings window starts them, and so does the panel for the chosen model.
+/// The downloads, by model id. The settings window starts them, and so does the panel for the chosen model.
 #[derive(Default)]
 pub struct Downloads(pub(crate) Arc<Mutex<HashMap<String, Download>>>);
 
@@ -133,10 +110,6 @@ fn voice_file(dir: &Path) -> PathBuf {
 
 pub(crate) fn models_dir(dir: &Path) -> PathBuf {
     dir.join("models")
-}
-
-fn voices_dir(dir: &Path) -> PathBuf {
-    dir.join("voices")
 }
 
 /// The transcription model the owner chose, or the default.
@@ -238,33 +211,11 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
             name: engine.name,
             languages: speaking_languages(engine.languages),
             local_app: engine.address.is_some(),
-            downloads_voices: engine.downloads_voices,
-        })
-        .collect();
-    let voices = VoiceStore::new(voices_dir(dir));
-    let download_voices = voices
-        .list()
-        .into_iter()
-        .map(|status| {
-            let info = status.info;
-            let download = downloads.get(info.id);
-            let running = download.filter(|d| d.running);
-            DownloadVoiceView {
-                id: info.id,
-                name: info.name,
-                license: info.license,
-                download_mb: voices.download_bytes(info.id).div_ceil(1_000_000) as u32,
-                installed: status.installed,
-                downloaded: running.map(|d| d.bytes),
-                total: running.and_then(|d| d.total),
-                error: download.and_then(|d| d.error.clone()),
-            }
         })
         .collect();
     VoiceSettings {
         models,
         engines,
-        download_voices,
         model: choices.model.unwrap_or_else(|| DEFAULT_MODEL.into()),
         engine: choices.engine.unwrap_or_else(|| DEFAULT_ENGINE.into()),
         voice: choices.voice,
@@ -325,11 +276,7 @@ pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<V
     from_picker(&window)?;
     let info = EngineInfo::get(&engine).ok_or_else(|| format!("no engine {engine:?}"))?;
     tauri::async_runtime::spawn_blocking(move || {
-        let voices = if info.downloads_voices {
-            sbv2::voices(&VoiceStore::new(voices_dir(&data_dir())))
-        } else {
-            info.open()?.voices()?
-        };
+        let voices = info.open()?.voices()?;
         Ok::<_, speaking::Error>(
             voices
                 .into_iter()
@@ -361,15 +308,10 @@ pub async fn voice_sample(
         .filter(|c| !c.is_control())
         .take(SAMPLE_MAX)
         .collect();
-    let wav = tauri::async_runtime::spawn_blocking(move || {
-        let mut speak = open_engine(info)?;
-        // Samples are read at the voice's own pace.
-        speak.set_speed(1.0);
-        speak.synthesize(&text, &voice)
-    })
-    .await
-    .map_err(|error| error.to_string())?
-    .map_err(|error| error.to_string())?;
+    let wav = tauri::async_runtime::spawn_blocking(move || info.open()?.synthesize(&text, &voice))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
     Ok(Response::new(wav))
 }
 
@@ -390,8 +332,7 @@ pub(crate) fn start_download(
     id: &str,
 ) -> Result<(), String> {
     let id = id.to_string();
-    let voice = VoiceInfo::get(&id).is_some();
-    if !voice && !CATALOG.iter().any(|m| m.id == id) {
+    if !CATALOG.iter().any(|m| m.id == id) {
         return Err(format!("no model {id:?}"));
     }
     let cancel = Arc::new(AtomicBool::new(false));
@@ -417,27 +358,16 @@ pub(crate) fn start_download(
     }
     let downloads = downloads.clone();
     thread::spawn(move || {
-        let progress = |bytes: u64, total: Option<u64>| {
+        let store = ModelStore::new(models_dir(&data_dir()));
+        let mut progress = |progress: hearing::Progress| {
             if let Ok(mut all) = downloads.lock()
                 && let Some(download) = all.get_mut(&id)
             {
-                download.bytes = bytes;
-                download.total = total;
+                download.bytes = progress.bytes;
             }
             !cancel.load(Ordering::Relaxed)
         };
-        let dir = data_dir();
-        let result = if voice {
-            // Voices download one at a time: the first two would both fetch the kit into the same files.
-            let _one = VOICE_DOWNLOAD.lock();
-            VoiceStore::new(voices_dir(&dir))
-                .download(&id, &mut Curl, &mut |p| progress(p.bytes, Some(p.total)))
-                .map_err(|error| error.to_string())
-        } else {
-            ModelStore::new(models_dir(&dir))
-                .download(&id, &mut Curl, &mut |p| progress(p.bytes, None))
-                .map_err(|error| error.to_string())
-        };
+        let result = store.download(&id, &mut Curl, &mut progress);
         if let Ok(mut all) = downloads.lock() {
             match result {
                 Ok(()) => {
@@ -458,9 +388,6 @@ pub(crate) fn start_download(
     Ok(())
 }
 
-/// Held while a Style-Bert-VITS2 voice downloads.
-static VOICE_DOWNLOAD: Mutex<()> = Mutex::new(());
-
 /// Stops a download; nothing of it is kept.
 #[tauri::command]
 pub fn voice_cancel(
@@ -476,8 +403,7 @@ pub fn voice_cancel(
     Ok(())
 }
 
-/// Removes a downloaded model or Style-Bert-VITS2 voice. The chosen one is kept, so the voice always has a model
-/// to open and a voice to read with.
+/// Removes a downloaded model. The chosen one is kept, so the voice always has a model to open.
 #[tauri::command]
 pub fn voice_remove(
     window: WebviewWindow,
@@ -486,102 +412,20 @@ pub fn voice_remove(
 ) -> Result<(), String> {
     from_settings(&window)?;
     let dir = data_dir();
-    let choices = read_choices(&dir);
-    let voice = VoiceInfo::get(&id).is_some();
-    let chosen = if voice {
-        choices.engine.as_deref() == Some(SBV2_ENGINE) && choices.voice.as_deref() == Some(&id)
-    } else {
-        choices.model.as_deref().unwrap_or(DEFAULT_MODEL) == id
-    };
-    if chosen {
-        return Err("the chosen one is kept".into());
+    let chosen = read_choices(&dir)
+        .model
+        .unwrap_or_else(|| DEFAULT_MODEL.into());
+    if chosen == id {
+        return Err("the chosen model is kept".into());
     }
     let mut all = downloads.0.lock().map_err(|error| error.to_string())?;
     if all.get(&id).is_some_and(|d| d.running) {
-        return Err("it is downloading".into());
+        return Err("the model is downloading".into());
     }
     all.remove(&id);
-    if !voice {
-        return ModelStore::new(models_dir(&dir))
-            .remove(&id)
-            .map_err(|error| error.to_string());
-    }
-    VoiceStore::new(voices_dir(&dir))
+    ModelStore::new(models_dir(&dir))
         .remove(&id)
-        .map_err(|error| error.to_string())?;
-    // The models it had loaded are let go: the last voice takes BERT with it.
-    forget_sbv2();
-    window.app_handle().state::<Mouth>().forget(SBV2_ENGINE);
-    Ok(())
-}
-
-/// The Style-Bert-VITS2 engine, one for the app: BERT alone is 650 MB, so the panel and the samples share it.
-static SBV2: Mutex<Option<Arc<Mutex<Sbv2>>>> = Mutex::new(None);
-
-fn sbv2_engine() -> Result<MutexGuard<'static, Option<Arc<Mutex<Sbv2>>>>, speaking::Error> {
-    SBV2.lock()
-        .map_err(|error| speaking::Error(error.to_string()))
-}
-
-fn forget_sbv2() {
-    if let Ok(mut engine) = sbv2_engine() {
-        *engine = None;
-    }
-}
-
-/// Opens an engine: its own way, or for Style-Bert-VITS2, on the ONNX Runtime the listener loads (from the
-/// voice kit) with the voices in the data folder.
-pub(crate) fn open_engine(info: &'static EngineInfo) -> Result<Box<dyn Speak>, speaking::Error> {
-    if info.id != SBV2_ENGINE {
-        return info.open();
-    }
-    let mut engine = sbv2_engine()?;
-    if engine.is_none() {
-        let dir = data_dir();
-        let kit = Kit::new(&dir);
-        if !kit.is_installed() {
-            return Err(speaking::Error::new("the voice kit is not downloaded yet"));
-        }
-        crate::listen::load_onnx(&kit).map_err(speaking::Error)?;
-        let environment = hearing::onnx::environment()
-            .ok_or_else(|| speaking::Error::new("ONNX Runtime did not load"))?;
-        *engine = Some(Arc::new(Mutex::new(Sbv2::new(
-            VoiceStore::new(voices_dir(&dir)),
-            environment,
-        ))));
-    }
-    Ok(Box::new(Shared(engine.clone().expect("opened above"))))
-}
-
-/// The one Style-Bert-VITS2 engine, as each caller holds it.
-struct Shared(Arc<Mutex<Sbv2>>);
-
-impl Shared {
-    fn lock(&self) -> Result<MutexGuard<'_, Sbv2>, speaking::Error> {
-        self.0
-            .lock()
-            .map_err(|error| speaking::Error(error.to_string()))
-    }
-}
-
-impl Speak for Shared {
-    fn voices(&mut self) -> Result<Vec<Voice>, speaking::Error> {
-        self.lock()?.voices()
-    }
-
-    fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, speaking::Error> {
-        self.lock()?.synthesize(text, voice)
-    }
-
-    fn prepare(&mut self, voice: &str) -> Result<(), speaking::Error> {
-        self.lock()?.prepare(voice)
-    }
-
-    fn set_speed(&mut self, speed: f32) {
-        if let Ok(mut engine) = self.lock() {
-            engine.set_speed(speed);
-        }
-    }
+        .map_err(|error| error.to_string())
 }
 
 /// Downloads with the Mac's own curl, https only (redirects too). The hearing crate checks every file against
@@ -595,67 +439,53 @@ impl Fetch for Curl {
         out: &mut dyn Write,
         progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
     ) -> Result<(), hearing::Error> {
-        curl(url, out, progress).map_err(hearing::Error)
-    }
-}
-
-impl sbv2::Fetch for Curl {
-    fn fetch(
-        &mut self,
-        url: &str,
-        out: &mut dyn Write,
-        progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
-    ) -> Result<(), speaking::Error> {
-        curl(url, out, progress).map_err(speaking::Error)
-    }
-}
-
-fn curl(
-    url: &str,
-    out: &mut dyn Write,
-    progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
-) -> Result<(), String> {
-    let mut child = Command::new("curl")
-        .args(curl_args(url))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("cannot run curl: {error}"))?;
-    let mut body = child.stdout.take().expect("piped stdout");
-    let mut buffer = vec![0; 64 * 1024];
-    let mut bytes = 0u64;
-    loop {
-        let read = match body.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(read) => read,
-            Err(error) => {
+        let mut child = Command::new("curl")
+            .args(curl_args(url))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| hearing::Error(format!("cannot run curl: {error}")))?;
+        let mut body = child.stdout.take().expect("piped stdout");
+        let mut buffer = vec![0; 64 * 1024];
+        let mut bytes = 0u64;
+        loop {
+            let read = match body.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(hearing::Error(format!("download stopped: {error}")));
+                }
+            };
+            if let Err(error) = out.write_all(&buffer[..read]) {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("download stopped: {error}"));
+                return Err(hearing::Error(format!("cannot save the download: {error}")));
             }
-        };
-        if let Err(error) = out.write_all(&buffer[..read]) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!("cannot save the download: {error}"));
+            bytes += read as u64;
+            if !progress(bytes, None) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(hearing::Error::new("cancelled"));
+            }
         }
-        bytes += read as u64;
-        if !progress(bytes, None) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("cancelled".into());
+        let mut errors = String::new();
+        if let Some(mut stderr) = child.stderr.take() {
+            let _ = stderr.read_to_string(&mut errors);
         }
-    }
-    let mut errors = String::new();
-    if let Some(mut stderr) = child.stderr.take() {
-        let _ = stderr.read_to_string(&mut errors);
-    }
-    let status = child.wait().map_err(|error| error.to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("download failed: {}", errors.trim()))
+        let status = child
+            .wait()
+            .map_err(|error| hearing::Error(error.to_string()))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(hearing::Error(format!(
+                "download failed: {}",
+                errors.trim()
+            )))
+        }
     }
 }
 
@@ -792,31 +622,6 @@ mod tests {
         let usable = ModelInfo::get(id).unwrap().unavailable().is_none();
         let expected = if usable { id } else { DEFAULT_MODEL };
         assert_eq!(chosen_model(&dir), expected);
-    }
-
-    #[test]
-    fn lists_the_style_bert_vits2_voices_with_their_licence_and_download() {
-        let dir = temp_dir("sbv2");
-        let mut downloads = HashMap::new();
-        downloads.insert(
-            sbv2::VOICES[0].id.to_string(),
-            Download {
-                bytes: 7,
-                total: Some(9),
-                running: true,
-                ..Default::default()
-            },
-        );
-        let view = settings_view(&dir, &downloads);
-        let engine = view.engines.iter().find(|e| e.id == SBV2_ENGINE).unwrap();
-        assert!(engine.downloads_voices && !engine.local_app);
-        assert_eq!(view.download_voices.len(), sbv2::VOICES.len());
-        let first = &view.download_voices[0];
-        assert!(!first.installed && !first.license.is_empty());
-        assert_eq!((first.downloaded, first.total), (Some(7), Some(9)));
-        // The first voice brings BERT and the dictionary with it.
-        assert!(first.download_mb > 700);
-        assert_eq!(view.download_voices[1].downloaded, None);
     }
 
     #[test]
