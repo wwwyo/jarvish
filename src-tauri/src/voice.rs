@@ -428,6 +428,8 @@ pub(crate) fn start_download(
         };
         let dir = data_dir();
         let result = if voice {
+            // Voices download one at a time: the first two would both fetch the kit into the same files.
+            let _one = VOICE_DOWNLOAD.lock();
             VoiceStore::new(voices_dir(&dir))
                 .download(&id, &mut Curl, &mut |p| progress(p.bytes, Some(p.total)))
                 .map_err(|error| error.to_string())
@@ -455,6 +457,9 @@ pub(crate) fn start_download(
     });
     Ok(())
 }
+
+/// Held while a Style-Bert-VITS2 voice downloads.
+static VOICE_DOWNLOAD: Mutex<()> = Mutex::new(());
 
 /// Stops a download; nothing of it is kept.
 #[tauri::command]
