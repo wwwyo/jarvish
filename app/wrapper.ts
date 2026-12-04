@@ -219,7 +219,7 @@ export async function saveDebug(
 /** A phrase of the voice's command dictionary and what it does (wrapper/voice-commands.ts). */
 export interface VoiceCommand {
   phrase: string;
-  action: 'clear' | 'call';
+  action: 'clear';
 }
 
 /** The assistant's name, how the owner calls it, and the voice's command dictionary with its defaults. */

@@ -334,17 +334,13 @@ export const ja: Messages = {
   onboardingNameTitle: 'アシスタントの名前',
   onboardingNameLead: 'Jarvis のままでも、好きな名前をつけても大丈夫です。あとで設定から変えられます。',
   onboardingCallingTitle: '呼び方',
-  onboardingCallingLead:
-    '声で呼ぶときの言い方を、言うとおりに書いてください。音声コマンドの辞書に入り、名前を変えると入れ替わります。',
-  onboardingCallingExample: (calling) => `たとえば「${calling}、新しい会話」で会話を最初からやり直します。`,
+  onboardingCallingLead: '声で呼ぶときの言い方を、言うとおりに書いてください。',
   // 音声コマンドの辞書（設定画面）
   commandsTitle: '音声コマンド',
   commandsColumnCommand: 'コマンド',
   commandsColumnPhrases: 'フレーズ',
   commandsClear: '会話をクリア',
   commandsClearAbout: 'ここまでの話を消して新しく始める',
-  commandsCall: '呼びかけ',
-  commandsCallAbout: '「ジャービス、新しい会話」のように前に付けられる',
   commandsAdd: (group) => `${group}に追加`,
   commandsAddPlaceholder: '追加',
   commandsRemove: (phrase) => `「${phrase}」を消す`,

@@ -2958,15 +2958,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   line-height: 1.4;
 }
 
-.list-row-tag {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  color: var(--row-quiet);
-  font-size: 10.5px;
-  font-weight: 500;
-}
-
 .list-row-check {
   display: grid;
   flex: none;

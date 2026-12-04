@@ -8,8 +8,6 @@ import { type ReactNode, useState } from 'react';
 
 export interface Chip {
   text: string;
-  /** A quiet mark after the text (the assistant's name, its calling). */
-  tag?: string | null;
 }
 
 /** The table and its two column heads; the rows are its children. */
@@ -98,7 +96,6 @@ export function ChipCell({
       {chips.map((chip) => (
         <span key={chip.text} className="phrase-chip">
           <span className="phrase-chip-text">{chip.text}</span>
-          {chip.tag ? <span className="list-row-tag">{chip.tag}</span> : null}
           <Button
             type="button"
             className="chip-remove"

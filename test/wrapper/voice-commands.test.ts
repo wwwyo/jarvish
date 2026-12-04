@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { languageInstruction } from '../../wrapper/instructions.ts';
-import { defaultCommands, VoiceCommands, type VoiceKeeper } from '../../wrapper/voice-commands.ts';
+import { VoiceCommands, type VoiceKeeper } from '../../wrapper/voice-commands.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 function keeper(language: 'ja' | 'en' = 'ja'): VoiceKeeper & { kept: Map<string, string> } {
@@ -14,46 +14,29 @@ function keeper(language: 'ja' | 'en' = 'ja'): VoiceKeeper & { kept: Map<string,
   };
 }
 
-const phrases = (voice: VoiceCommands, action: 'clear' | 'call') =>
-  voice
-    .commands()
-    .filter((each) => each.action === action)
-    .map((each) => each.phrase);
+const phrases = (voice: VoiceCommands) => voice.commands().map((each) => each.phrase);
 
 describe('the voice commands', () => {
-  it('start as the clear phrases and the ways Jarvis is called, with no stop phrase', () => {
+  it('start as the clear phrases only, with the name and calling kept apart', () => {
     const voice = new VoiceCommands(keeper());
     expect(voice.assistant()).toEqual({ name: 'Jarvis', calling: 'ジャービス' });
-    expect(voice.commands().map((each) => each.action)).not.toContain('stop');
-    expect(phrases(voice, 'clear')).toEqual([
-      '会話をクリア',
-      '新しい会話',
-      'clear the conversation',
-      'new conversation',
-    ]);
-    expect(phrases(voice, 'call')).toEqual(['ジャービス', 'ジャーヴィス', 'じゃーびす', 'Jarvis']);
+    expect(voice.commands().every((each) => each.action === 'clear')).toBe(true);
+    expect(phrases(voice)).toEqual(['会話をクリア', '新しい会話', 'clear the conversation', 'new conversation']);
+    expect(voice.calls()).toEqual(['ジャービス', 'Jarvis', 'ジャーヴィス', 'じゃーびす']);
     expect(new VoiceCommands(keeper('en')).assistant()).toEqual({ name: 'Jarvis', calling: 'Jarvis' });
   });
 
   it('give a dictionary kept before the clear command its clear phrases once, and leave it to the owner after', () => {
     const keep = keeper();
-    keep.setSetting(
-      'voice-commands',
-      JSON.stringify([
-        { phrase: '新しい会話', action: 'call' },
-        { phrase: 'ジャービス', action: 'call' },
-      ]),
-    );
+    keep.setSetting('voice-commands', JSON.stringify([{ phrase: 'ストップ', action: 'stop' }]));
     const voice = new VoiceCommands(keep);
-    // A phrase the owner already uses for something else stays as it is.
-    expect(phrases(voice, 'clear')).toEqual(['会話をクリア', 'clear the conversation', 'new conversation']);
-    expect(phrases(voice, 'call')).toEqual(['新しい会話', 'ジャービス']);
+    expect(phrases(voice)).toEqual(['会話をクリア', '新しい会話', 'clear the conversation', 'new conversation']);
     // Once the owner takes them out, they stay out.
-    voice.setCommands(voice.commands().filter((each) => each.action !== 'clear'));
-    expect(phrases(new VoiceCommands(keep), 'clear')).toEqual([]);
+    voice.setCommands([]);
+    expect(phrases(new VoiceCommands(keep))).toEqual([]);
   });
 
-  it('drop the stop phrases of a dictionary kept when the voice had a stop command, and keep it without them', () => {
+  it('drop the stop and call phrases of a dictionary kept when the voice had those commands, and keep it so', () => {
     const keep = keeper();
     keep.setSetting(
       'voice-commands',
@@ -65,63 +48,32 @@ describe('the voice commands', () => {
     );
     keep.setSetting('voice-commands-clear', '1');
     const voice = new VoiceCommands(keep);
-    expect(voice.commands()).toEqual([
-      { phrase: '会話をクリア', action: 'clear' },
-      { phrase: 'ジャービス', action: 'call' },
-    ]);
+    expect(voice.commands()).toEqual([{ phrase: '会話をクリア', action: 'clear' }]);
     expect(JSON.parse(keep.kept.get('voice-commands') ?? '')).toEqual(voice.commands());
   });
 
-  it('move the name and the calling when the assistant is renamed, keeping the owner’s own entries', () => {
+  it('call the assistant by its new name and calling, keeping the owner’s own phrases', () => {
     const voice = new VoiceCommands(keeper());
     voice.setCommands([...voice.commands(), { phrase: 'やり直し', action: 'clear' }]);
     voice.rename({ name: 'Friday', calling: 'フライデー' });
     expect(voice.assistant()).toEqual({ name: 'Friday', calling: 'フライデー' });
-    expect(phrases(voice, 'call')).toEqual(['フライデー', 'Friday']);
-    expect(phrases(voice, 'clear')).toContain('やり直し');
+    expect(voice.calls()).toEqual(['フライデー', 'Friday']);
+    expect(phrases(voice)).toContain('やり直し');
 
     voice.rename({ calling: 'フライディ' });
-    expect(phrases(voice, 'call')).toEqual(['フライディ', 'Friday']);
+    expect(voice.calls()).toEqual(['フライディ', 'Friday']);
     voice.rename({ name: 'Edith' });
     // The calling was set apart from the name, so it stays.
     expect(voice.assistant()).toEqual({ name: 'Edith', calling: 'フライディ' });
-    expect(phrases(voice, 'call')).toEqual(['フライディ', 'Edith']);
+    expect(voice.calls()).toEqual(['フライディ', 'Edith']);
   });
 
-  it('call a new name by the name itself when no calling was set apart, and take a phrase off its old command', () => {
-    const voice = new VoiceCommands(keeper('en'));
-    voice.setCommands([...voice.commands(), { phrase: 'Max', action: 'clear' }]);
-    voice.rename({ name: 'Max' });
-    expect(voice.assistant()).toEqual({ name: 'Max', calling: 'Max' });
-    expect(voice.commands().filter((each) => each.phrase === 'Max')).toEqual([{ phrase: 'Max', action: 'call' }]);
-    expect(defaultCommands(voice.assistant()).filter((each) => each.action === 'call')).toEqual([
-      { phrase: 'Max', action: 'call' },
-    ]);
-  });
-
-  it('call the assistant by a name that was a clear phrase, in the defaults too', () => {
+  it('call a new name by the name itself when no calling was set apart, and take that phrase out of the clears', () => {
     const voice = new VoiceCommands(keeper('en'));
     voice.rename({ name: 'new conversation' });
-    const defaults = defaultCommands(voice.assistant());
-    expect(defaults.filter((each) => each.phrase === 'new conversation')).toEqual([
-      { phrase: 'new conversation', action: 'call' },
-    ]);
-    expect(defaults.filter((each) => each.action === 'clear').map((each) => each.phrase)).toContain('会話をクリア');
-    voice.setCommands(defaults);
-    expect(voice.calls()).toContain('new conversation');
-  });
-
-  it('keep nothing of a rename the dictionary has no room for', () => {
-    const k = keeper();
-    const voice = new VoiceCommands(k);
-    const full = Array.from({ length: 100 }, (_, i) => ({ phrase: `clear ${i}`, action: 'clear' as const }));
-    voice.setCommands(full);
-    expect(voice.rename({ name: 'Friday', calling: 'フライデー' })).toBe(false);
-    expect(voice.assistant()).toEqual({ name: 'Jarvis', calling: 'ジャービス' });
-    expect(voice.commands()).toEqual(full);
-    voice.setCommands(full.slice(0, 98));
-    expect(voice.rename({ name: 'Friday', calling: 'フライデー' })).toBe(true);
-    expect(voice.calls()).toEqual(['フライデー', 'Friday']);
+    expect(voice.assistant()).toEqual({ name: 'new conversation', calling: 'new conversation' });
+    expect(phrases(voice)).not.toContain('new conversation');
+    expect(voice.calls()).toEqual(['new conversation']);
   });
 
   it('tell the model the name only when the owner gave one', () => {
@@ -151,7 +103,7 @@ describe('the assistant route', () => {
   it('answers and changes the name, the calling and the dictionary, and refuses what is not one', async () => {
     current = setup(new FakeHarness());
     const first = (await (await call(current, 'GET')).json()) as { name: string; commands: unknown[] };
-    expect(first).toMatchObject({ name: 'Jarvis', calling: 'ジャービス', actions: ['clear', 'call'] });
+    expect(first).toMatchObject({ name: 'Jarvis', calling: 'ジャービス', actions: ['clear'] });
 
     const renamed = await call(current, 'PUT', { name: 'Friday', calling: 'フライデー' });
     expect(await renamed.json()).toMatchObject({ name: 'Friday', calling: 'フライデー' });
@@ -159,7 +111,7 @@ describe('the assistant route', () => {
     const edited = await call(current, 'PUT', {
       commands: [
         { phrase: 'やり直し', action: 'clear' },
-        { phrase: 'フライデー', action: 'call' },
+        { phrase: '最初から', action: 'clear' },
       ],
     });
     expect(((await edited.json()) as { commands: unknown[] }).commands).toHaveLength(2);
@@ -168,13 +120,14 @@ describe('the assistant route', () => {
     expect((await call(current, 'PUT', { name: '   ' })).status).toBe(400);
     const twice = [
       { phrase: 'クリア', action: 'clear' },
-      { phrase: 'くりあ ', action: 'call' },
+      { phrase: 'くりあ ', action: 'clear' },
       { phrase: 'ｸﾘｱ', action: 'clear' },
     ];
     expect((await call(current, 'PUT', { commands: twice })).status).toBe(400);
     expect((await call(current, 'PUT', { commands: [{ phrase: 'x', action: 'sing' }] })).status).toBe(400);
     expect((await call(current, 'PUT', { commands: [{ phrase: 'ストップ', action: 'stop' }] })).status).toBe(400);
-    const full = Array.from({ length: 100 }, (_, i) => ({ phrase: `clear ${i}`, action: 'clear' }));
+    expect((await call(current, 'PUT', { commands: [{ phrase: 'フライデー', action: 'call' }] })).status).toBe(400);
+    const full = Array.from({ length: 101 }, (_, i) => ({ phrase: `clear ${i}`, action: 'clear' }));
     expect((await call(current, 'PUT', { name: 'Edith', commands: full })).status).toBe(400);
     expect(await (await call(current, 'GET')).json()).toMatchObject({ name: 'Friday' });
   });

@@ -344,17 +344,13 @@ export const en = {
   onboardingNameTitle: 'Name your assistant',
   onboardingNameLead: 'Keep Jarvis, or give it a name of your own. You can change it later in settings.',
   onboardingCallingTitle: 'How do you call it?',
-  onboardingCallingLead:
-    'Write it the way you say it, so the voice hears it right. It goes in the voice commands and changes with the name.',
-  onboardingCallingExample: (calling: string) => `For example: “${calling}, new conversation” starts the talk over.`,
+  onboardingCallingLead: 'Write it the way you say it, so the voice hears it right.',
   // The voice's command dictionary (settings window)
   commandsTitle: 'Voice commands',
   commandsColumnCommand: 'Command',
   commandsColumnPhrases: 'Phrases',
   commandsClear: 'Clear the conversation',
   commandsClearAbout: 'Forgets the talk so far and starts anew',
-  commandsCall: 'Calling',
-  commandsCallAbout: 'Can go before a command: “Jarvis, new conversation”',
   commandsAdd: (group: string) => `Add to ${group}`,
   commandsAddPlaceholder: 'Add',
   commandsRemove: (phrase: string) => `Remove “${phrase}”`,

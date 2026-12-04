@@ -239,7 +239,6 @@ export function Onboarding({
                 onChange={(calling) => setDraft((now) => ({ ...now, calling }))}
                 onDone={() => void go(at + 1)}
               />
-              <p className="setup-hint">{t.onboardingCallingExample(draft.calling.trim() || draft.name)}</p>
             </>
           ) : null}
           {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}

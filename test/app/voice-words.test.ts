@@ -32,7 +32,7 @@ describe('the command dictionary', () => {
     expect(gate.hear('明日の予定は？')).toBe('pass');
   });
 
-  it('has no stop phrase: stopping is cutting in', () => {
+  it('has no stop or call phrase: stopping is cutting in', () => {
     const gate = new CommandGate();
     expect(gate.hear('ストップ')).toBe('pass');
     expect(gate.hear('ジャービス、黙って')).toBe('pass');
@@ -44,24 +44,15 @@ describe('the command dictionary', () => {
     expect(gate.hear('')).toBe('pass');
   });
 
-  it('follows the dictionary the owner keeps, with the assistant called by its new name', () => {
+  it('follows the dictionary the owner keeps, with a few words around a phrase', () => {
     const gate = new CommandGate();
-    gate.use([
-      { phrase: 'やり直し', action: 'clear' },
-      { phrase: 'フライデー', action: 'call' },
-    ]);
+    gate.use([{ phrase: 'やり直し', action: 'clear' }]);
     expect(gate.hear('フライデー、やり直し')).toBe('clear');
     expect(gate.hear('会話をクリア')).toBe('pass');
   });
 
-  it('keeps a clear phrase whole when a calling phrase is inside it, and clears on a long one', () => {
-    const gate = new CommandGate([
-      { phrase: 'new conversation', action: 'clear' },
-      { phrase: 'please start a new talk now', action: 'clear' },
-      { phrase: 'New', action: 'call' },
-    ]);
-    expect(gate.hear('new conversation')).toBe('clear');
-    expect(gate.hear('New, new conversation')).toBe('clear');
+  it('clears on a long phrase, but not inside a longer sentence', () => {
+    const gate = new CommandGate([{ phrase: 'please start a new talk now', action: 'clear' }]);
     expect(gate.hear('Please start a new talk now.')).toBe('clear');
     expect(gate.hear('please start a new talk now because I want to tell you about my day')).toBe('pass');
   });
@@ -71,6 +62,7 @@ describe('the command dictionary', () => {
       commandsFrom({
         commands: [
           { phrase: 'ストップ', action: 'stop' },
+          { phrase: 'ジャービス', action: 'call' },
           { phrase: '', action: 'clear' },
           { phrase: 'x', action: 'sing' },
           { phrase: '会話をクリア', action: 'clear' },

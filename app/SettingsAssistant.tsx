@@ -1,8 +1,8 @@
-// The assistant's name and how the owner calls it, and the voice's command dictionary. The name is what the windows
-// call the assistant and what it calls itself; the calling is how the owner says it aloud. Both are kept in the
-// dictionary as ways of calling it (wrapper/voice-commands.ts), and a new one takes the old one's place there. The
-// dictionary holds the short phrases the voice acts on itself: a clear phrase starts the conversation over, and a
-// call can go before it. It is shown as a table, a row for each command with its phrases side by side. Each click is kept at once; the voice reads the dictionary again within moments.
+// The assistant's name and how the owner calls it, and the voice's command dictionary (wrapper/voice-commands.ts).
+// The name is what the windows call the assistant and what it calls itself; the calling is how the owner says it
+// aloud, which the voice is told to hear right. The dictionary holds the short phrases the voice acts on itself: a
+// clear phrase starts the conversation over. It is shown as a table, a row for each command with its phrases side by
+// side. Each click is kept at once; the voice reads the dictionary again within moments.
 import { Input } from '@ui-sdk/react/input';
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -115,11 +115,8 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
     return kept !== null;
   };
   const same = (a: string, b: string) => fold(a) === fold(b);
-  const tagOf = (phrase: string) =>
-    same(phrase, view.name) ? t.assistantName : same(phrase, view.calling) ? t.assistantCalling : null;
   const rows: { action: VoiceCommand['action']; name: string; about: string }[] = [
     { action: 'clear', name: t.commandsClear, about: t.commandsClearAbout },
-    { action: 'call', name: t.commandsCall, about: t.commandsCallAbout },
   ];
 
   return (
@@ -128,9 +125,7 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
         {rows.map((row) => (
           <PhraseRow key={row.action} head={<RowHead name={row.name} about={row.about} />}>
             <ChipCell
-              chips={view.commands
-                .filter((each) => each.action === row.action)
-                .map((each) => ({ text: each.phrase, tag: row.action === 'call' ? tagOf(each.phrase) : null }))}
+              chips={view.commands.filter((each) => each.action === row.action).map((each) => ({ text: each.phrase }))}
               max={MAX_PHRASE}
               placeholder={t.commandsAddPlaceholder}
               addLabel={t.commandsAdd(row.name)}
