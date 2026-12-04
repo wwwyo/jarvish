@@ -10,6 +10,8 @@
 //!
 //! - `say` (default): macOS's own voices, in many languages. More can be
 //!   added in System Settings.
+//! - `sbv2`: Style-Bert-VITS2 voices read in the app itself (Japanese), from
+//!   voices the owner downloads in the settings window ([`sbv2`]).
 //! - `aivisspeech`: AivisSpeech Engine running on this Mac (Japanese). The
 //!   owner can install voice models they downloaded (`.aivmx`) with
 //!   [`aivis::AivisModels`].
@@ -21,6 +23,7 @@
 pub mod aivis;
 mod http;
 pub mod say;
+pub mod sbv2;
 pub mod voicevox;
 
 use std::net::SocketAddr;
@@ -106,6 +109,9 @@ pub struct EngineInfo {
     pub address: Option<&'static str>,
     /// Whether the owner can add voice models they downloaded.
     pub installs_models: bool,
+    /// Whether its voices are downloaded in the app ([`sbv2::VoiceStore`]); such an engine is opened with what the
+    /// app holds ([`sbv2::Sbv2::new`]), not with [`EngineInfo::open`].
+    pub downloads_voices: bool,
 }
 
 impl EngineInfo {
@@ -122,6 +128,12 @@ impl EngineInfo {
 
     /// Opens the engine. A local engine is not contacted until it is used.
     pub fn open(&self) -> Result<Box<dyn Speak>, Error> {
+        if self.downloads_voices {
+            return Err(Error(format!(
+                "{} is opened with its voices and ONNX Runtime",
+                self.name
+            )));
+        }
         match self.address {
             None => Ok(Box::new(say::Say::default())),
             Some(address) => {
@@ -137,6 +149,9 @@ impl EngineInfo {
 /// The engine used until the owner picks another.
 pub const DEFAULT_ENGINE: &str = "say";
 
+/// The Style-Bert-VITS2 engine, read in the app.
+pub const SBV2_ENGINE: &str = "sbv2";
+
 /// Every engine on the menu, the default first.
 pub const ENGINES: &[EngineInfo] = &[
     EngineInfo {
@@ -145,6 +160,15 @@ pub const ENGINES: &[EngineInfo] = &[
         languages: Languages::Many,
         address: None,
         installs_models: false,
+        downloads_voices: false,
+    },
+    EngineInfo {
+        id: SBV2_ENGINE,
+        name: "Style-Bert-VITS2",
+        languages: Languages::Only(&[sbv2::LANGUAGE]),
+        address: None,
+        installs_models: false,
+        downloads_voices: true,
     },
     EngineInfo {
         id: "aivisspeech",
@@ -152,6 +176,7 @@ pub const ENGINES: &[EngineInfo] = &[
         languages: Languages::Only(&["ja"]),
         address: Some(aivis::ADDRESS),
         installs_models: true,
+        downloads_voices: false,
     },
     EngineInfo {
         id: "voicevox",
@@ -159,6 +184,7 @@ pub const ENGINES: &[EngineInfo] = &[
         languages: Languages::Only(&["ja"]),
         address: Some(voicevox::ADDRESS),
         installs_models: false,
+        downloads_voices: false,
     },
 ];
 
