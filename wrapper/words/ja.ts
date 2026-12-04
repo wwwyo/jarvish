@@ -139,8 +139,12 @@ export const ja: Words = {
     later: 'あとで',
     restarted: 'Jarvis を作り直して起動し直しました。',
     restartRolledBack: '新しい版が立ち上がらなかったので、前の Jarvis に戻しました。',
+    restartRefused:
+      'Jarvis は起動し直しませんでした。jarvish のフォルダが main 以外か、コミットしていない変更があるか、origin とずれています。何も変えていません。',
     restartBuildFailed:
-      'ビルドに失敗したので、Jarvis は今の版のまま動いています。再起動のログを読むよう Jarvis に頼んでください。',
+      '取り込み・インストール・ビルドのどれかに失敗したので、Jarvis は今の版のまま動いています。再起動のログを読むよう Jarvis に頼んでください。',
+    restartQuitFailed:
+      '新しい Jarvis はできましたが、今の Jarvis が終了しなかった（ダイアログが開いているかもしれません）ので、今の版のまま動いています。もう一度再起動を頼んでください。',
     restartFailed: '再起動が途中で止まりました。再起動のログを読むよう Jarvis に頼んでください。',
   },
 

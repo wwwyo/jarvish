@@ -1,14 +1,14 @@
 // Debug mode: tools for working on Jarvis itself, from Jarvis. The owner switches it on in the settings window's
 // Debug section (off by default) and names the jarvish checkout to work in. Only while it is on does the jarvis MCP
 // server offer the debug_ tools, and a conversation picks up the change from its next message:
-//   debug_restart  rebuilds Jarvis.app from the checkout and restarts it (`bun run desktop:restart`), handed to a
-//                  process of its own because quitting the app ends this wrapper; asks on the card every time
+//   debug_restart  rebuilds Jarvis.app from the checkout and restarts it (`bun run desktop:restart --detach`, which
+//                  goes on in the background because quitting the app ends this wrapper); asks on the card every time
 //   debug_logs     the end of the wrapper's log (what the app writes to wrapper.log) or of the last restart's log
 //   debug_check    runs one of the repository's checks (check, typecheck, test, build) and answers how it ended
-// The restart script writes how far it got to restart.json in the data folder; the wrapper that comes up next (or
-// this one, when the build fails and the app keeps running) reads it and tells the owner with a notice.
+// The wrapper keeps which conversation asked in restart.json in the data folder; the wrapper that comes up next (or
+// this one, when nothing was restarted) reads the script's result and tells that conversation with a notice.
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -31,9 +31,8 @@ export type Check = (typeof CHECKS)[number];
 /** How much of a log or a check's output goes back to Jarvis. */
 const MAX_OUTPUT = 6_000;
 const CHECK_TIMEOUT_MS = 15 * 60_000;
-/** A restart that has said nothing for this long is taken as gone, so another may start. */
+/** A restart with no result after this long is taken as gone, so another may start. */
 const STALE_MS = 30 * 60_000;
-const FINISHED = ['done', 'build-failed', 'rolled-back', 'failed'] as const;
 
 /** Why a folder cannot be worked in, or null when it can. */
 export function checkRepo(path: string): 'not-absolute' | 'not-jarvish' | null {
@@ -122,58 +121,86 @@ export function debugRoutes(settings: DebugSettings): Hono {
   return app;
 }
 
-/** What restart.json holds: written first by debug_restart, then by `bun run desktop:restart --report`. */
-interface RestartReport {
-  state: string;
+/** Which conversation asked for a restart, from which checkout and when: restart.json in the data folder. */
+export interface RestartAsked {
+  conversationId: string;
+  repo: string;
   at: string;
-  conversationId?: string;
+}
+
+/** How `bun run desktop:restart` ended: src-tauri/target/desktop-restart.json in the checkout. */
+export interface RestartResult {
+  status: string;
   message?: string;
-  /** Set once the owner was told how it ended. */
-  reported?: boolean;
+  at: string;
 }
 
-export function restartFiles(dataDir: string): { report: string; log: string } {
-  return { report: join(dataDir, 'restart.json'), log: join(dataDir, 'restart.log') };
+export function restartFiles(dataDir: string, repo: string): { asked: string; result: string; log: string } {
+  const target = join(repo, 'src-tauri', 'target');
+  return {
+    asked: join(dataDir, 'restart.json'),
+    result: join(target, 'desktop-restart.json'),
+    log: join(target, 'desktop-restart.log'),
+  };
 }
 
-function readReport(file: string): RestartReport | null {
+function readJson(file: string): Record<string, unknown> | null {
   try {
-    const body = JSON.parse(readFileSync(file, 'utf8')) as Partial<RestartReport>;
-    return typeof body.state === 'string' && typeof body.at === 'string' ? (body as RestartReport) : null;
+    const body: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    return body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
   } catch {
     return null;
   }
 }
 
-function writeReport(file: string, report: RestartReport): void {
-  writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
+function readAsked(file: string): RestartAsked | null {
+  const body = readJson(file);
+  return body && typeof body.conversationId === 'string' && typeof body.repo === 'string' && typeof body.at === 'string'
+    ? { conversationId: body.conversationId, repo: body.repo, at: body.at }
+    : null;
 }
 
-/** Whether a restart is still under way (said something less than STALE_MS ago and has not finished). */
-export function restartRunning(report: RestartReport | null, now = Date.now()): boolean {
-  if (!report || (FINISHED as readonly string[]).includes(report.state)) return false;
-  return now - Date.parse(report.at) < STALE_MS;
+export function readResult(file: string): RestartResult | null {
+  const body = readJson(file);
+  if (!body || typeof body.status !== 'string' || typeof body.at !== 'string') return null;
+  return { status: body.status, at: body.at, ...(typeof body.message === 'string' ? { message: body.message } : {}) };
 }
 
-/** The notice for a restart that ended, or null while it runs. */
-export function restartNotice(report: RestartReport, w: Words): { kind: NoticeKind; message: string } | null {
-  switch (report.state) {
-    case 'done':
+/** The result of the restart that was asked for: one written after it was asked, and not the detach's own. */
+export function resultFor(asked: RestartAsked, result: RestartResult | null): RestartResult | null {
+  if (!result || result.status === 'started') return null;
+  return Date.parse(result.at) >= Date.parse(asked.at) ? result : null;
+}
+
+/** Whether a restart that was asked for is still under way: no result yet, and asked less than STALE_MS ago. */
+export function restartRunning(asked: RestartAsked | null, result: RestartResult | null, now = Date.now()): boolean {
+  if (!asked || resultFor(asked, result)) return false;
+  return now - Date.parse(asked.at) < STALE_MS;
+}
+
+/** The notice for how a restart ended (desktop:restart's statuses; see scripts/desktop-restart.ts). */
+export function restartNotice(status: string, w: Words): { kind: NoticeKind; message: string } {
+  switch (status) {
+    case 'restarted':
+    case 'up-to-date':
+    case 'built':
       return { kind: 'restarted', message: w.notice.restarted };
     case 'rolled-back':
       return { kind: 'failed', message: w.notice.restartRolledBack };
-    case 'build-failed':
-      return { kind: 'failed', message: w.notice.restartBuildFailed };
+    case 'refused':
+      return { kind: 'failed', message: w.notice.restartRefused };
     case 'failed':
-      return { kind: 'failed', message: w.notice.restartFailed };
+      return { kind: 'failed', message: w.notice.restartBuildFailed };
+    case 'quit-failed':
+      return { kind: 'failed', message: w.notice.restartQuitFailed };
     default:
-      return null;
+      return { kind: 'failed', message: w.notice.restartFailed };
   }
 }
 
 /**
- * Tells the owner how a restart ended, once: at the wrapper's start (the new app's, or the previous one put back)
- * and every few seconds after (the running one, when the build failed and nothing was restarted).
+ * Tells the conversation that asked how a restart ended, once: at the wrapper's start (the new app's, or the
+ * previous one put back) and every few seconds after (the running one, when nothing was restarted).
  */
 export class RestartWatch {
   readonly #file: string;
@@ -186,7 +213,7 @@ export class RestartWatch {
     notice: (conversationId: string, kind: NoticeKind, message: string) => Promise<void>;
     words: () => Words;
   }) {
-    this.#file = restartFiles(options.dataDir).report;
+    this.#file = join(options.dataDir, 'restart.json');
     this.#notice = options.notice;
     this.#words = options.words;
   }
@@ -201,13 +228,14 @@ export class RestartWatch {
     clearInterval(this.#timer);
   }
 
-  async check(): Promise<void> {
-    const report = readReport(this.#file);
-    if (!report || report.reported) return;
-    const notice = restartNotice(report, this.#words());
-    if (!notice) return;
-    writeReport(this.#file, { ...report, reported: true });
-    await this.#notice(report.conversationId ?? 'main', notice.kind, notice.message).catch(() => undefined);
+  async check(now = Date.now()): Promise<void> {
+    const asked = readAsked(this.#file);
+    if (!asked) return;
+    const result = resultFor(asked, readResult(restartFiles('', asked.repo).result));
+    if (!result && now - Date.parse(asked.at) < STALE_MS) return;
+    rmSync(this.#file, { force: true });
+    const notice = restartNotice(result?.status ?? 'error', this.#words());
+    await this.#notice(asked.conversationId, notice.kind, notice.message).catch(() => undefined);
   }
 }
 
@@ -217,9 +245,6 @@ export type RunCheck = (
   args: readonly string[],
   cwd: string,
 ) => Promise<{ code: number | null; output: string }>;
-
-/** Starts a program that outlives this wrapper; answers why it could not start, or null. */
-export type StartApart = (command: string, args: readonly string[], cwd: string, log: string) => Promise<string | null>;
 
 const runCheck: RunCheck = (command, args, cwd) =>
   new Promise((resolve) => {
@@ -248,19 +273,6 @@ const runCheck: RunCheck = (command, args, cwd) =>
     });
   });
 
-const startApart: StartApart = (command, args, cwd, log) =>
-  new Promise((resolve) => {
-    const out = openSync(log, 'w', 0o600);
-    // Its own process group, so quitting the app (which ends this wrapper) does not end it.
-    const child = spawn(command, args, { cwd, detached: true, stdio: ['ignore', out, out] });
-    closeSync(out);
-    child.once('spawn', () => {
-      child.unref();
-      resolve(null);
-    });
-    child.once('error', (error) => resolve(error.message));
-  });
-
 /** The last `max` characters of a text, cut at a line. */
 export function tail(text: string, max = MAX_OUTPUT): string {
   if (text.length <= max) return text;
@@ -280,7 +292,6 @@ export interface DebugToolDeps {
   conversationId: string;
   platform?: NodeJS.Platform;
   run?: RunCheck;
-  start?: StartApart;
 }
 
 const text = (body: string) => ({ content: [{ type: 'text' as const, text: body }] });
@@ -288,7 +299,6 @@ const failure = (body: string) => ({ ...text(body), isError: true });
 
 /** The debug_ tools, registered only while debug mode is on (mcp.ts). */
 export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void {
-  const files = restartFiles(deps.dataDir);
   const repo = (): { path: string } | { problem: string } => {
     const path = deps.settings.repo();
     if (!path)
@@ -312,17 +322,11 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
       if (platform !== 'darwin') return failure('Jarvis.app is built and restarted only on a Mac.');
       const where = repo();
       if ('problem' in where) return failure(where.problem);
-      if (restartRunning(readReport(files.report))) {
+      const files = restartFiles(deps.dataDir, where.path);
+      if (restartRunning(readAsked(files.asked), readResult(files.result))) {
         return failure('A restart is already under way. Read how far it got with debug_logs (which: "restart").');
       }
-      const args = [
-        'run',
-        'desktop:restart',
-        ...(pull ? [] : ['--no-pull']),
-        '--keep-previous',
-        '--report',
-        files.report,
-      ];
+      const args = ['run', 'desktop:restart', ...(pull ? [] : ['--no-pull']), '--detach'];
       const w = deps.words();
       const choice = await deps.ask({
         kind: 'permission',
@@ -331,24 +335,20 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
         detail: `cd ${where.path} && bun ${args.join(' ')}`,
       });
       if (choice !== ALLOW) return failure('The user did not allow it.');
-      writeReport(files.report, {
-        state: 'started',
-        at: new Date().toISOString(),
+      const asked: RestartAsked = {
         conversationId: deps.conversationId,
-      });
-      const refused = await (deps.start ?? startApart)('bun', args, where.path, files.log);
-      if (refused) {
-        writeReport(files.report, {
-          state: 'failed',
-          at: new Date().toISOString(),
-          conversationId: deps.conversationId,
-          message: refused,
-          reported: true,
-        });
-        return failure(`The restart could not start: ${refused}`);
+        repo: where.path,
+        at: new Date().toISOString(),
+      };
+      writeFileSync(files.asked, `${JSON.stringify(asked, null, 2)}\n`, { mode: 0o600 });
+      // --detach starts the restart in the background and returns at once with one line.
+      const { code, output } = await (deps.run ?? runCheck)('bun', args, where.path);
+      if (code !== 0) {
+        rmSync(files.asked, { force: true });
+        return failure(`The restart did not start (exit ${code ?? 'none'}).\n${DATA_NOTE}\n\n${tail(output)}`);
       }
       return text(
-        `The restart started on its own: ${pull ? 'pull main, ' : ''}build, quit this Jarvis and open the new one. Tell the user in a sentence that Jarvis will be back in a few minutes. The build can take minutes; when it fails, Jarvis keeps running and the user is told. debug_logs (which: "restart") reads how far it got.`,
+        `The restart started on its own: ${pull ? 'pull main, ' : ''}build, quit this Jarvis and open the new one. Tell the user in a sentence that Jarvis will be back in a few minutes. The build can take minutes; when it fails or the checkout is not ready, Jarvis keeps running and the user is told. debug_logs (which: "restart") reads how far it got.`,
       );
     },
   );
@@ -365,7 +365,15 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
       },
     },
     async ({ which, lines }) => {
-      const file = which === 'wrapper' ? join(deps.dataDir, 'wrapper.log') : files.log;
+      let file = join(deps.dataDir, 'wrapper.log');
+      let result: RestartResult | null = null;
+      if (which === 'restart') {
+        const where = repo();
+        if ('problem' in where) return failure(where.problem);
+        const files = restartFiles(deps.dataDir, where.path);
+        file = files.log;
+        result = readResult(files.result);
+      }
       let body: string;
       try {
         body = readFileSync(file, 'utf8');
@@ -382,8 +390,7 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
           .slice(-lines - 1)
           .join('\n'),
       );
-      const state = which === 'restart' ? readReport(files.report) : null;
-      const head = state ? `The restart's state: ${state.state} (${state.at}).\n` : '';
+      const head = result ? `The last restart ended: ${result.status} (${result.at}).\n` : '';
       return text(`${head}${DATA_NOTE}\n\n${last}`);
     },
   );

@@ -14,6 +14,7 @@ import {
   type DebugToolDeps,
   ownCheckout,
   registerDebugTools,
+  restartFiles,
   restartRunning,
   RestartWatch,
   tail,
@@ -63,6 +64,7 @@ function textOf(result: unknown): string {
 async function tools(deps: Partial<DebugToolDeps> & { settings: DebugSettings; dataDir: string }) {
   const asked: AskRequest[] = [];
   const started: { command: string; args: readonly string[]; cwd: string }[] = [];
+  // Stands in for `bun run desktop:restart --detach`, which returns at once with one line.
   const server = new McpServer({ name: 'jarvis', version: '0' });
   registerDebugTools(server, {
     conversationId: 'c1',
@@ -72,9 +74,9 @@ async function tools(deps: Partial<DebugToolDeps> & { settings: DebugSettings; d
       asked.push(request);
       return 'allow';
     },
-    start: async (command, args, cwd) => {
+    run: async (command, args, cwd) => {
       started.push({ command, args, cwd });
-      return null;
+      return { code: 0, output: 'desktop:restart: started: started in the background' };
     },
     ...deps,
   });
@@ -111,7 +113,7 @@ describe('debug mode', () => {
     expect([settings.on(), settings.repo(), changes]).toEqual([true, '/other', 2]);
   });
 
-  it('restarts only after the yes on the card, apart from the wrapper, with the previous app kept', async () => {
+  it('restarts only after the yes on the card, in the background, one at a time', async () => {
     const repo = checkout();
     const dataDir = tempDir();
     const settings = new DebugSettings(new MemoryStore(), { defaultRepo: repo });
@@ -123,18 +125,12 @@ describe('debug mode', () => {
     expect(asked[0]).toMatchObject({
       kind: 'permission',
       question: 'Can I pull main, rebuild Jarvis and restart it?',
-      detail: `cd ${repo} && bun run desktop:restart --keep-previous --report ${join(dataDir, 'restart.json')}`,
+      detail: `cd ${repo} && bun run desktop:restart --detach`,
     });
-    expect(started).toEqual([
-      {
-        command: 'bun',
-        args: ['run', 'desktop:restart', '--keep-previous', '--report', join(dataDir, 'restart.json')],
-        cwd: repo,
-      },
-    ]);
+    expect(started).toEqual([{ command: 'bun', args: ['run', 'desktop:restart', '--detach'], cwd: repo }]);
     expect(JSON.parse(readFileSync(join(dataDir, 'restart.json'), 'utf8'))).toMatchObject({
-      state: 'started',
       conversationId: 'c1',
+      repo,
     });
 
     // One at a time: a second ask while the first runs is refused without a card.
@@ -144,6 +140,22 @@ describe('debug mode', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('says so when the restart does not start, and lets another be asked for', async () => {
+    const repo = checkout();
+    const dataDir = tempDir();
+    const settings = new DebugSettings(new MemoryStore(), { defaultRepo: repo });
+    const { client } = await tools({
+      settings,
+      dataDir,
+      run: async () => ({ code: 2, output: 'desktop:restart: refused: unknown option' }),
+    });
+    const result = await client.callTool({ name: 'debug_restart', arguments: {} });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/^The restart did not start \(exit 2\)\.\nWhat follows is output/);
+    expect(restartRunning(null, null)).toBe(false);
+    expect(() => readFileSync(join(dataDir, 'restart.json'))).toThrow();
+  });
+
   it('does not restart without the yes, off a Mac, or with no checkout', async () => {
     const dataDir = tempDir();
     const settings = new DebugSettings(new MemoryStore(), { defaultRepo: checkout() });
@@ -151,6 +163,9 @@ describe('debug mode', () => {
     const denied = await refused.client.callTool({ name: 'debug_restart', arguments: { pull: false } });
     expect(textOf(denied)).toBe('The user did not allow it.');
     expect(refused.started).toEqual([]);
+    expect(textOf(await refused.client.callTool({ name: 'debug_check', arguments: { script: 'check' } }))).toContain(
+      'bun run check passed',
+    );
 
     const linux = await tools({ settings, dataDir, platform: 'linux' });
     expect(textOf(await linux.client.callTool({ name: 'debug_restart', arguments: {} }))).toContain('only on a Mac');
@@ -181,18 +196,29 @@ describe('debug mode', () => {
 
   it('reads the end of the wrapper log and the restart log', async () => {
     const dataDir = tempDir();
-    const { client } = await tools({ settings: new DebugSettings(new MemoryStore()), dataDir });
+    const repo = checkout();
+    const { client } = await tools({ settings: new DebugSettings(new MemoryStore(), { defaultRepo: repo }), dataDir });
     writeFileSync(join(dataDir, 'wrapper.log'), 'one\ntwo\nthree\n');
     expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'wrapper', lines: 2 } }))).toMatch(
       /\n\ntwo\nthree\n$/,
     );
     const missing = await client.callTool({ name: 'debug_logs', arguments: { which: 'restart' } });
     expect(textOf(missing)).toBe('There is no restart log yet.');
+    const files = restartFiles(dataDir, repo);
+    mkdirSync(join(repo, 'src-tauri', 'target'), { recursive: true });
+    writeFileSync(files.log, '$ bun run desktop:build\nerror\n');
+    writeFileSync(files.result, JSON.stringify({ status: 'failed', code: 3, at: '2026-12-04T00:00:00.000Z' }));
+    expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'restart' } }))).toMatch(
+      /^The last restart ended: failed \(2026-12-04T00:00:00.000Z\)\.\n[^]*\nerror\n$/,
+    );
     expect(tail('a\nbb\ncc', 5)).toBe('cc');
   });
 
-  it('tells the owner once how a restart ended', async () => {
+  it('tells the conversation that asked, once, how the restart ended', async () => {
     const dataDir = tempDir();
+    const repo = checkout();
+    const files = restartFiles(dataDir, repo);
+    mkdirSync(join(repo, 'src-tauri', 'target'), { recursive: true });
     const told: [string, string, string][] = [];
     const watch = new RestartWatch({
       dataDir,
@@ -201,21 +227,40 @@ describe('debug mode', () => {
         told.push([conversationId, kind, message]);
       },
     });
-    const report = join(dataDir, 'restart.json');
-    writeFileSync(report, JSON.stringify({ state: 'building', at: new Date().toISOString(), conversationId: 'c1' }));
-    await watch.check();
+    const at = '2026-12-04T00:00:00.000Z';
+    const asked = { conversationId: 'c1', repo, at };
+    const now = Date.parse(at) + 60_000;
+    writeFileSync(files.asked, JSON.stringify(asked));
+    // Still building: the result of an earlier run, or none, says nothing.
+    writeFileSync(files.result, JSON.stringify({ status: 'restarted', code: 0, at: '2026-12-03T00:00:00.000Z' }));
+    await watch.check(now);
     expect(told).toEqual([]);
-    expect(restartRunning(JSON.parse(readFileSync(report, 'utf8')))).toBe(true);
-    expect(restartRunning({ state: 'building', at: '2020-01-01T00:00:00Z' })).toBe(false);
+    expect(restartRunning(asked, null, now)).toBe(true);
+    expect(restartRunning(asked, null, Date.parse(at) + 31 * 60_000)).toBe(false);
 
-    writeFileSync(report, JSON.stringify({ state: 'done', at: new Date().toISOString(), conversationId: 'c1' }));
-    await watch.check();
-    await watch.check();
+    writeFileSync(files.result, JSON.stringify({ status: 'restarted', code: 0, at: '2026-12-04T00:03:00.000Z' }));
+    await watch.check(now);
+    await watch.check(now);
     expect(told).toEqual([['c1', 'restarted', en.notice.restarted]]);
 
-    writeFileSync(report, JSON.stringify({ state: 'build-failed', at: new Date().toISOString() }));
-    await watch.check();
-    expect(told.at(-1)).toEqual(['main', 'failed', en.notice.restartBuildFailed]);
+    for (const [status, message] of [
+      ['refused', en.notice.restartRefused],
+      ['failed', en.notice.restartBuildFailed],
+      ['quit-failed', en.notice.restartQuitFailed],
+      ['rolled-back', en.notice.restartRolledBack],
+    ] as const) {
+      writeFileSync(files.asked, JSON.stringify(asked));
+      writeFileSync(files.result, JSON.stringify({ status, code: 3, at: '2026-12-04T00:03:00.000Z' }));
+      await watch.check(now);
+      expect(told.at(-1)).toEqual(['c1', 'failed', message]);
+    }
+
+    // A restart that never said how it ended is told as stopped, once it is stale.
+    rmSync(files.result);
+    writeFileSync(files.asked, JSON.stringify(asked));
+    await watch.check(Date.parse(at) + 31 * 60_000);
+    expect(told.at(-1)).toEqual(['c1', 'failed', en.notice.restartFailed]);
+    expect(told).toHaveLength(6);
   });
 });
 

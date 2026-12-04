@@ -165,7 +165,12 @@ export const en = {
     /** How a restart from debug mode ended (debug.ts). */
     restarted: 'Jarvis was rebuilt and restarted.',
     restartRolledBack: "The new build didn't come up, so the previous Jarvis is back.",
-    restartBuildFailed: "The build failed, so Jarvis kept running as it was. Ask Jarvis to read the restart's log.",
+    restartRefused:
+      "Jarvis didn't restart: the jarvish folder wasn't ready (another branch than main, uncommitted changes, or main apart from origin). Nothing was changed.",
+    restartBuildFailed:
+      "The pull, install or build failed, so Jarvis kept running as it was. Ask Jarvis to read the restart's log.",
+    restartQuitFailed:
+      "The new Jarvis was built, but this one didn't quit (a dialog may be open), so it kept running. Ask Jarvis to restart again.",
     restartFailed: "The restart stopped partway. Ask Jarvis to read the restart's log.",
   },
 
