@@ -1076,12 +1076,6 @@ button.context {
   opacity: 0.4;
 }
 
-/* Listening: in a quiet room the bars sway a little, each a moment after the last. */
-.notch-signal[data-state="listening"] .notch-bar {
-  animation: signal-sway 3.6s ease-in-out infinite;
-  animation-delay: calc(var(--index) * -450ms);
-}
-
 /* The owner talking: between words a quick ripple runs through the bars while their words are taken down. */
 .notch-signal[data-state="hearing"] .notch-bar {
   animation: signal-ripple 0.9s ease-in-out infinite;
@@ -1179,17 +1173,6 @@ button.context {
 
   94% {
     opacity: 0.35;
-  }
-}
-
-@keyframes signal-sway {
-  0%,
-  100% {
-    --rest: 0.14;
-  }
-
-  50% {
-    --rest: 0.32;
   }
 }
 
