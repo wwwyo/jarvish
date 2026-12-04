@@ -408,6 +408,7 @@ function EngineModelRow({
       <span className="settings-sub">
         {model.installed ? t.speakingModelReady(engine) : t.speakingModel(engine, t.modelSize(model.downloadMb))}
       </span>
+      <span className="settings-sub">{t.speakingModelLicense(model.license)}</span>
       {model.downloaded !== null ? (
         <div className="settings-row">
           <Progress

@@ -178,11 +178,10 @@ impl Worker {
                         .as_str()
                         .and_then(base64_decode)
                         .ok_or_else(|| "speech.cpp sent audio that is not base64".to_string())?;
-                    answer.pcm.extend(
-                        bytes
-                            .chunks_exact(2)
-                            .map(|b| i16::from_le_bytes([b[0], b[1]])),
-                    );
+                    let (pairs, _) = bytes.as_chunks::<2>();
+                    answer
+                        .pcm
+                        .extend(pairs.iter().map(|&pair| i16::from_le_bytes(pair)));
                 }
                 Some("progress") => {}
                 Some("end") => {

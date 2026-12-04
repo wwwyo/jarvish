@@ -130,7 +130,8 @@ pub(crate) fn models_dir(dir: &Path) -> PathBuf {
 }
 
 /// speech.cpp's `speech` program: JARVIS_SPEECH while developing, else the one built into the app (`bun run
-/// sidecars`, beside the app's own program in Contents/MacOS), else a `speech` on the PATH.
+/// sidecars`, beside the app's own program in Contents/MacOS), else, in a development build only, a `speech`
+/// on the PATH.
 pub(crate) fn speech_program() -> Option<PathBuf> {
     if let Some(program) = std::env::var_os("JARVIS_SPEECH") {
         return Some(program.into());
@@ -138,11 +139,14 @@ pub(crate) fn speech_program() -> Option<PathBuf> {
     let beside = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join("speech")));
-    beside.filter(|p| p.is_file()).or_else(|| {
-        std::env::split_paths(&std::env::var_os("PATH")?)
-            .map(|dir| dir.join("speech"))
-            .find(|p| p.is_file())
-    })
+    let beside = beside.filter(|p| p.is_file());
+    // Only a development build looks on PATH; the app runs the program it ships.
+    if beside.is_some() || !cfg!(debug_assertions) {
+        return beside;
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join("speech"))
+        .find(|p| p.is_file())
 }
 
 /// Tells the speaking crate where speech.cpp and the models are, once at start.

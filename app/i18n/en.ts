@@ -123,6 +123,7 @@ export const en = {
   speakingModel: (name: string, size: string) =>
     `${name} speaks inside Jarvis once its voice model is downloaded (${size}). Until then, macOS reads aloud.`,
   speakingModelReady: (name: string) => `${name} speaks inside Jarvis with its downloaded model.`,
+  speakingModelLicense: (license: string) => `License: ${license}`,
   speakingSample: 'Hello, I am Jarvis. This is how I sound.',
   speakingSampleFailed: 'Could not play the sample.',
   appliesNext: 'Changes take effect from your next message to Jarvis.',

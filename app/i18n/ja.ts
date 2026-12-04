@@ -114,6 +114,7 @@ export const ja: Messages = {
   speakingModel: (name, size) =>
     `${name} は声のモデル（${size}）をダウンロードすると Jarvis の中で読み上げます。それまでは macOS の声で読みます。`,
   speakingModelReady: (name) => `${name} はダウンロードしたモデルで、Jarvis の中で読み上げます。`,
+  speakingModelLicense: (license) => `ライセンス: ${license}`,
   speakingSample: 'こんにちは、Jarvis です。こんな声で話します。',
   speakingSampleFailed: 'お試しの声を再生できませんでした。',
   appliesNext: '変更は、次に Jarvis に話しかけたときから効きます。',
