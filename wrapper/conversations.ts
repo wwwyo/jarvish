@@ -31,6 +31,9 @@ export interface ConversationsOptions {
 interface OpenAsk {
   turnId: string | null;
   request: AskRequest;
+  /** What picks its answer, kept so the same question asked again while it is open waits on this one. */
+  same: string;
+  answer: Promise<string | null>;
   /** False when the question was already closed (by a click, the timeout or a stop). */
   settle(choice: string | null, by: AskClosedBy, heard?: string): boolean;
 }
@@ -88,6 +91,11 @@ export class Conversations {
   readonly #turnWindows = new Map<string, { turnId: string; window: string }>();
   /** Per conversation, the last status a harness sent, so an unchanged one is not stored again. */
   readonly #statuses = new Map<string, string>();
+  /**
+   * Per conversation, the notices shown since the last turn started, by what they say. The same notice again in
+   * that time (two steps that both found the same permission missing) is not shown or spoken twice.
+   */
+  readonly #notices = new Map<string, Map<string, StoredEvent>>();
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -389,33 +397,42 @@ export class Conversations {
   }
 
   #ask(conversationId: string, live: Live, request: AskRequest): Promise<string | null> {
-    const askId = randomUUID();
     const turnId = live.turnId;
-    return new Promise<string | null>((resolve) => {
-      const timer = setTimeout(() => settle(null, 'timeout'), this.#askTimeoutMs);
-      // Whichever comes first (a click, words, the timeout, a stop) closes it; the rest find it gone.
-      const settle = (choice: string | null, by: AskClosedBy, heard?: string): boolean => {
-        if (!live.asks.delete(askId)) return false;
-        clearTimeout(timer);
-        this.#append(conversationId, {
-          type: 'ask-closed',
-          askId,
-          choice,
-          by,
-          ...(heard === undefined ? {} : { heard }),
-        });
-        resolve(choice);
-        return true;
-      };
-      live.asks.set(askId, { turnId, request, settle });
-      this.#append(conversationId, {
-        type: 'ask',
-        turnId,
-        askId,
-        spoken: spokenQuestion(request, this.words()),
-        ...request,
-      });
+    // The same question while it is still open (two steps that each need the same yes) is one card: both wait
+    // on its answer.
+    const same = sameAsk(request);
+    for (const open of live.asks.values()) {
+      if (open.turnId === turnId && open.same === same) return open.answer;
+    }
+    const askId = randomUUID();
+    let answered: (choice: string | null) => void = () => undefined;
+    const answer = new Promise<string | null>((resolve) => {
+      answered = resolve;
     });
+    const timer = setTimeout(() => settle(null, 'timeout'), this.#askTimeoutMs);
+    // Whichever comes first (a click, words, the timeout, a stop) closes it; the rest find it gone.
+    const settle = (choice: string | null, by: AskClosedBy, heard?: string): boolean => {
+      if (!live.asks.delete(askId)) return false;
+      clearTimeout(timer);
+      this.#append(conversationId, {
+        type: 'ask-closed',
+        askId,
+        choice,
+        by,
+        ...(heard === undefined ? {} : { heard }),
+      });
+      answered(choice);
+      return true;
+    };
+    live.asks.set(askId, { turnId, request, same, answer, settle });
+    this.#append(conversationId, {
+      type: 'ask',
+      turnId,
+      askId,
+      spoken: spokenQuestion(request, this.words()),
+      ...request,
+    });
+    return answer;
   }
 
   /** The question asked last, which is the one the voice read out. */
@@ -471,7 +488,18 @@ export class Conversations {
   }
 
   #append(conversationId: string, event: JarvisEvent): StoredEvent {
+    if (event.type === 'turn-start') this.#notices.delete(conversationId);
+    const noticeKey = event.type === 'notice' ? JSON.stringify([event.kind, event.message, event.url ?? null]) : null;
+    if (noticeKey !== null) {
+      const shown = this.#notices.get(conversationId)?.get(noticeKey);
+      if (shown) return shown;
+    }
     const stored = this.#store.append(conversationId, event);
+    if (noticeKey !== null) {
+      const notices = this.#notices.get(conversationId) ?? new Map<string, StoredEvent>();
+      notices.set(noticeKey, stored);
+      this.#notices.set(conversationId, notices);
+    }
     const shown = this.#shown.get(conversationId);
     if (shown) track(shown, stored);
     if ((event.type === 'ui' || event.type === 'visual') && event.turnId !== null && event.window) {
@@ -558,4 +586,10 @@ function placedIn(shown: Shown, window: string): Placed[] {
 function windowTitle(pieces: WindowPiece[]): string | null {
   const last = pieces.findLast((piece) => piece.kind === 'visual');
   return last?.kind === 'visual' ? last.title : null;
+}
+
+/** Two questions are the same when the card would show the same thing and offer the same answers. */
+function sameAsk(request: AskRequest): string {
+  const options = request.options.map((option) => [option.id, option.label]);
+  return JSON.stringify([request.kind, request.question, options, request.detail ?? null]);
 }

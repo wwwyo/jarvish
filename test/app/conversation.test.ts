@@ -118,6 +118,20 @@ describe('what the panel shows', () => {
     expect(fold(state, first)).toBe(state);
   });
 
+  it('shows the same notice once in an exchange, and again after the next words', () => {
+    const notice = { type: 'notice', kind: 'permission', message: 'アクセシビリティをオンに' } as const;
+    const state = play([
+      at({ type: 'turn-start', turnId: 't1', text: 'オンにしたよ' }),
+      at(notice),
+      at(notice),
+      at({ type: 'text-delta', turnId: 't1', text: 'まだ許可がありません。' }),
+      at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
+    ]);
+    expect(lastExchange(state).filter((item) => item.kind === 'notice')).toHaveLength(1);
+    const next = [at({ type: 'turn-start', turnId: 't2', text: 'もう一回' }), at(notice)].reduce(fold, state);
+    expect(lastExchange(next).filter((item) => item.kind === 'notice')).toHaveLength(1);
+  });
+
   it('marks a failed turn', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 't2', text: 'やって' }),
