@@ -1,7 +1,7 @@
 // The settings window's debug section: debug mode, for working on Jarvis from Jarvis (wrapper/debug.ts). Off by
 // default. While it is on, Jarvis has tools to run the jarvish checkout's checks, read its own logs, and rebuild and
 // restart itself (asked on the card every time); each conversation takes the change from its next message.
-import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
+import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { FolderGit2, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -35,7 +35,6 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
 
   return (
     <>
-      <p className="settings-note">{t.debugAbout}</p>
       <Field className="form-field form-toggle">
         <Switch checked={view.on} onCheckedChange={(on) => void change({ on })}>
           <SwitchThumb />
@@ -44,7 +43,6 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
           <Wrench size={14} aria-hidden />
           {t.debugMode}
         </FieldLabel>
-        <FieldDescription>{t.debugModeAbout}</FieldDescription>
       </Field>
       <KeptText
         label={
@@ -54,13 +52,7 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
           </>
         }
         description={
-          refused || problem ? (
-            <span className="settings-note-failed">{refused ?? problem}</span>
-          ) : view.repo ? (
-            t.debugRepoAbout
-          ) : (
-            t.debugRepoMissing
-          )
+          refused || problem ? <span className="settings-note-failed">{refused ?? problem}</span> : undefined
         }
         value={view.repo ?? ''}
         max={1000}

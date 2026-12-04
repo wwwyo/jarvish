@@ -55,7 +55,7 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
           <Bot size={15} aria-hidden />
           Claude Code
         </h3>
-        <AgentAuth connection={connection} setup={setup} onSetup={changed} />
+        <AgentAuth connection={connection} setup={setup} onSetup={changed} quiet />
         <ModelField connection={connection} t={t} label={t.model} shown={shown} />
       </div>
       <div className="settings-group">
@@ -76,7 +76,6 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
           </pre>
         </div>
       ) : null}
-      <p className="settings-sub">{t.agentFromNextMessage}</p>
     </>
   );
 }

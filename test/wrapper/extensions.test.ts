@@ -113,9 +113,9 @@ describe('what the owner adds to Jarvis', () => {
     const ask = await answer(s, 'deny');
     expect(ask).toMatchObject({
       kind: 'permission',
-      question: 'MCP サーバー「notes」の道具「add」を、今後は確認なしで使えるようにしますが、いいですか？',
+      question: 'MCP サーバー「notes」のツール「add」を、今後は確認なしで使えるようにしますが、いいですか？',
     });
-    expect(ask.type === 'ask' && ask.detail).toContain('確認なしで使う道具: add');
+    expect(ask.type === 'ask' && ask.detail).toContain('確認なしで使うツール: add');
     expect((await denied).isError).toBe(true);
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
 
@@ -131,7 +131,7 @@ describe('what the owner adds to Jarvis', () => {
 
     const everything = call('mcp_tool_allow', { server: 'notes', tool: '*' });
     expect(await answer(s, 'allow', 3)).toMatchObject({
-      question: 'MCP サーバー「notes」のすべての道具を、今後は確認なしで使えるようにしますが、いいですか？',
+      question: 'MCP サーバー「notes」のすべてのツールを、今後は確認なしで使えるようにしますが、いいですか？',
     });
     await everything;
     expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['*']);

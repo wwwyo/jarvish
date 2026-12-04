@@ -10,14 +10,10 @@ describe('the settings window’s words', () => {
   it('says where a server is and how its tools are asked about', () => {
     expect(whereOf({ name: 'n', type: 'http', url: 'https://n.example/mcp' })).toBe('https://n.example/mcp');
     expect(whereOf({ name: 'f', type: 'stdio', command: 'npx', args: ['-y', 'files'] })).toBe('npx -y files');
-    expect(askingOf({ name: 'n', type: 'http' }, ja)).toBe('どの道具も毎回確認する');
-    expect(askingOf({ name: 'n', type: 'http', allowed: ['*'] }, ja)).toBe('すべての道具を確認なしで使う');
-    expect(askingOf({ name: 'n', type: 'http', allowed: ['add', 'search'] }, ja)).toBe(
-      'add, search は確認なし、ほかは毎回確認する',
-    );
-    expect(askingOf({ name: 'n', type: 'http', allowed: ['add'] }, en)).toBe(
-      'add without confirmation, the rest ask every time',
-    );
+    expect(askingOf({ name: 'n', type: 'http' }, ja)).toBe('毎回聞く');
+    expect(askingOf({ name: 'n', type: 'http', allowed: ['*'] }, ja)).toBe('すべて常に許可');
+    expect(askingOf({ name: 'n', type: 'http', allowed: ['add', 'search'] }, ja)).toBe('常に許可: add, search');
+    expect(askingOf({ name: 'n', type: 'http', allowed: ['add'] }, en)).toBe('Always allowed: add');
   });
 });
 
