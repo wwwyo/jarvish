@@ -60,6 +60,11 @@ interface Live {
   asks: Map<string, OpenAsk>;
   /** The turn whose end clears the conversation (clearAfterTurn), or null. */
   clearAfter: string | null;
+  /**
+   * That turn has ended and its clear waits in the queue: a message queued before it clears first too, so its words
+   * never reach this session.
+   */
+  clearOwed: boolean;
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
@@ -139,7 +144,7 @@ export class Conversations {
         }
         if (live.turnId) await this.#stop(conversationId, live);
         // A clear the stopped turn asked for comes first, so these words start the fresh conversation.
-        if (live.clearAfter !== null) {
+        if (live.clearAfter !== null || live.clearOwed) {
           await this.#clearNow(conversationId);
           live = await this.#ensureLive(conversationId);
         }
@@ -171,10 +176,7 @@ export class Conversations {
   async abort(conversationId: string): Promise<void> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (live?.turnId) await this.#stop(conversationId, live);
-    if (live && live.clearAfter !== null) {
-      live.clearAfter = null;
-      await this.clear(conversationId);
-    }
+    if (live && live.clearAfter !== null) await this.#owe(conversationId, live);
   }
 
   /**
@@ -197,11 +199,24 @@ export class Conversations {
     else await this.clear(conversationId);
   }
 
+  /**
+   * Queues the clear a turn asked for, once that turn is over. It clears only the session it was asked in: a message
+   * queued before it may already have cleared that one and started a fresh conversation.
+   */
+  #owe(conversationId: string, live: Live): Promise<void> {
+    live.clearAfter = null;
+    live.clearOwed = true;
+    return this.#enqueue(conversationId, async () => {
+      if (live.clearOwed) await this.#clearNow(conversationId);
+    });
+  }
+
   async #clearNow(conversationId: string): Promise<void> {
     this.#store.ensureConversation(conversationId, this.#harness.name);
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (live) {
       live.clearAfter = null;
+      live.clearOwed = false;
       if (live.turnId) await this.#stop(conversationId, live);
       for (const ask of live.asks.values()) ask.settle(null, 'abort');
       if (this.#lives.get(conversationId) === live) this.#lives.delete(conversationId);
@@ -447,6 +462,7 @@ export class Conversations {
       turnId: null,
       asks: new Map(),
       clearAfter: null,
+      clearOwed: false,
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
@@ -485,8 +501,7 @@ export class Conversations {
     }
     if (event.type === 'turn-end' && live.clearAfter === event.turnId) {
       this.#append(conversationId, event);
-      live.clearAfter = null;
-      void this.clear(conversationId).catch((error) => console.error('[jarvis] could not clear:', error));
+      void this.#owe(conversationId, live).catch((error) => console.error('[jarvis] could not clear:', error));
       return;
     }
     if (event.type === 'status') {
