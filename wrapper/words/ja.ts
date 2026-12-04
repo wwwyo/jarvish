@@ -10,7 +10,7 @@ export const ja: Words = {
   retryPermission: 'すみません、聞き取れませんでした。進めてもいいですか？',
   retryOptions: (labels) => `すみません、聞き取れませんでした。${labels.join('、')}、どれにしますか？`,
   spokenPermission: (question) => question,
-  spokenOptions: (question, labels) => `${question}${labels.join('、')}から選んでください。`,
+  spokenOptions: (question, labels) => `${question}${labels.join('、')}、どれにしますか？`,
 
   step: {
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),
