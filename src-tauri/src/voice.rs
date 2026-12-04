@@ -1,8 +1,8 @@
 // The settings window's voice section: which speech recognition model Jarvis hears with (from the hearing
 // crate's menu, downloaded into the data folder) and which engine and voice it speaks with (from the speaking
-// crate). The owner's choices are kept in voice.json in the data folder, for the voice engine to read. Only the
-// settings window calls these commands. The language is not chosen here: it is the owner's pick in the settings
-// window, which the page passes in.
+// crate; a speech.cpp engine's model is downloaded into the same folder). The owner's choices are kept in
+// voice.json in the data folder, for the voice engine to read. Only the settings window calls these commands.
+// The language is not chosen here: it is the owner's pick in the settings window, which the page passes in.
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -13,8 +13,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use hearing::models::{Engine, Languages, ModelInfo};
-use hearing::{CATALOG, DEFAULT_MODEL, Fetch, ModelStore};
+use hearing::{CATALOG, Fetch, ModelStore, default_model};
 use serde::{Deserialize, Serialize};
+use speaking::speech_cpp;
 use speaking::{DEFAULT_ENGINE, ENGINES, EngineInfo};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
@@ -69,8 +70,22 @@ pub struct EngineView {
     id: &'static str,
     name: &'static str,
     languages: Option<&'static [&'static str]>,
-    /// Runs on its own on this Mac (AivisSpeech, VOICEVOX), so it must be started first.
-    local_app: bool,
+    /// A speech.cpp engine's model, which is downloaded before it speaks.
+    model: Option<EngineModelView>,
+}
+
+/// A speech.cpp engine's model, for the page.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineModelView {
+    id: &'static str,
+    download_mb: u32,
+    license: &'static str,
+    installed: bool,
+    /// While it downloads: the bytes so far.
+    downloaded: Option<u64>,
+    /// Why the last download failed.
+    error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -112,14 +127,47 @@ pub(crate) fn models_dir(dir: &Path) -> PathBuf {
     dir.join("models")
 }
 
-/// The transcription model the owner chose, or the default.
-pub(crate) fn chosen_model(dir: &Path) -> String {
+/// speech.cpp's `speech` program: JARVIS_SPEECH while developing, else the one built into the app (`bun run
+/// sidecars`, beside the app's own program in Contents/MacOS), else, in a development build only, a `speech`
+/// on the PATH.
+pub(crate) fn speech_program() -> Option<PathBuf> {
+    if let Some(program) = std::env::var_os("JARVIS_SPEECH") {
+        return Some(program.into());
+    }
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("speech")));
+    let beside = beside.filter(|p| p.is_file());
+    // Only a development build looks on PATH; the app runs the program it ships.
+    if beside.is_some() || !cfg!(debug_assertions) {
+        return beside;
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join("speech"))
+        .find(|p| p.is_file())
+}
+
+/// Tells the speaking crate where speech.cpp and the models are, once at start.
+pub(crate) fn set_speech_places() {
+    speech_cpp::set_places(speech_cpp::Places {
+        program: speech_program().unwrap_or_else(|| "speech".into()),
+        models: models_dir(&data_dir()),
+    });
+}
+
+/// The transcription model the owner chose, or the default for `language` (Haas for Japanese, Parakeet v3 for
+/// English).
+pub(crate) fn chosen_model(dir: &Path, language: &str) -> String {
     read_choices(dir)
         .model
-        // A model built into macOS that cannot run here (picked on another Mac, or before an update went back)
-        // gives way to the default.
-        .filter(|model| ModelInfo::get(model).is_none_or(|info| info.unavailable().is_none()))
-        .unwrap_or_else(|| DEFAULT_MODEL.into())
+        // A model that is no longer on the menu, that does not know the language, or that is built into macOS and
+        // cannot run here (picked on another Mac, or before an update went back) gives way to the default.
+        .filter(|model| {
+            ModelInfo::get(model).is_some_and(|info| {
+                info.unavailable().is_none() && info.languages.supports(language)
+            })
+        })
+        .unwrap_or_else(|| default_model(language).into())
 }
 
 /// The choices kept in the data folder; the defaults when there are none or the file cannot be read.
@@ -160,10 +208,8 @@ fn check_choices(choices: &Choices) -> Result<(), String> {
 }
 
 fn languages(languages: Languages) -> Option<&'static [&'static str]> {
-    match languages {
-        Languages::Many => None,
-        Languages::Only(codes) => Some(codes),
-    }
+    let Languages::Only(codes) = languages;
+    Some(codes)
 }
 
 fn speaking_languages(languages: speaking::Languages) -> Option<&'static [&'static str]> {
@@ -173,7 +219,11 @@ fn speaking_languages(languages: speaking::Languages) -> Option<&'static [&'stat
     }
 }
 
-fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSettings {
+fn settings_view(
+    dir: &Path,
+    downloads: &HashMap<String, Download>,
+    language: &str,
+) -> VoiceSettings {
     let store = ModelStore::new(models_dir(dir));
     let choices = read_choices(dir);
     let models = store
@@ -186,9 +236,8 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
                 id: info.id,
                 name: info.name,
                 engine: match info.engine {
-                    Engine::Whisper => "whisper",
-                    Engine::SenseVoice => "sense-voice",
                     Engine::SpeechAnalyzer => "speech-analyzer",
+                    Engine::SpeechCpp => "speech-cpp",
                 },
                 languages: languages(info.languages),
                 accuracy: info.accuracy,
@@ -204,19 +253,30 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
             }
         })
         .collect();
+    let speech_store = speech_cpp::Store::new(models_dir(dir));
     let engines = ENGINES
         .iter()
         .map(|engine| EngineView {
             id: engine.id,
             name: engine.name,
             languages: speaking_languages(engine.languages),
-            local_app: engine.address.is_some(),
+            model: speech_cpp::model(engine.id).map(|model| {
+                let download = downloads.get(model.id);
+                EngineModelView {
+                    id: model.id,
+                    download_mb: model.download_mb,
+                    license: model.license,
+                    installed: speech_store.is_installed(model),
+                    downloaded: download.filter(|d| d.running).map(|d| d.bytes),
+                    error: download.and_then(|d| d.error.clone()),
+                }
+            }),
         })
         .collect();
     VoiceSettings {
         models,
         engines,
-        model: choices.model.unwrap_or_else(|| DEFAULT_MODEL.into()),
+        model: chosen_model(dir, language),
         engine: choices.engine.unwrap_or_else(|| DEFAULT_ENGINE.into()),
         voice: choices.voice,
     }
@@ -244,10 +304,11 @@ fn from_settings(window: &WebviewWindow) -> Result<(), String> {
 pub fn voice_settings(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
+    language: String,
 ) -> Result<VoiceSettings, String> {
     from_picker(&window)?;
     let downloads = downloads.0.lock().map_err(|error| error.to_string())?;
-    Ok(settings_view(&data_dir(), &downloads))
+    Ok(settings_view(&data_dir(), &downloads, &language))
 }
 
 /// Keeps the owner's choices. A model is chosen only once it is downloaded.
@@ -270,7 +331,7 @@ pub fn voice_pick(app: AppHandle, window: WebviewWindow, choices: Choices) -> Re
 /// Told to the panel when the owner changes a voice choice.
 pub const VOICE_CHANGED: &str = "voice-changed";
 
-/// The voices an engine has now. A local engine (AivisSpeech, VOICEVOX) must be running.
+/// The voices an engine has now. A speech.cpp engine must have its model downloaded.
 #[tauri::command]
 pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<VoiceView>, String> {
     from_picker(&window)?;
@@ -315,6 +376,11 @@ pub async fn voice_sample(
     Ok(Response::new(wav))
 }
 
+/// A speaking engine's model, by its id.
+fn speech_model(id: &str) -> Option<&'static speech_cpp::Model> {
+    speech_cpp::MODELS.iter().find(|m| m.id == id)
+}
+
 /// Starts downloading a model; the page follows it through voice_settings.
 #[tauri::command]
 pub fn voice_download(
@@ -332,7 +398,7 @@ pub(crate) fn start_download(
     id: &str,
 ) -> Result<(), String> {
     let id = id.to_string();
-    if !CATALOG.iter().any(|m| m.id == id) {
+    if !CATALOG.iter().any(|m| m.id == id) && speech_model(&id).is_none() {
         return Err(format!("no model {id:?}"));
     }
     let cancel = Arc::new(AtomicBool::new(false));
@@ -358,16 +424,25 @@ pub(crate) fn start_download(
     }
     let downloads = downloads.clone();
     thread::spawn(move || {
-        let store = ModelStore::new(models_dir(&data_dir()));
-        let mut progress = |progress: hearing::Progress| {
+        let dir = models_dir(&data_dir());
+        let progress = |bytes: u64| {
             if let Ok(mut all) = downloads.lock()
                 && let Some(download) = all.get_mut(&id)
             {
-                download.bytes = progress.bytes;
+                download.bytes = bytes;
             }
             !cancel.load(Ordering::Relaxed)
         };
-        let result = store.download(&id, &mut Curl, &mut progress);
+        let result = match speech_model(&id) {
+            Some(model) => speech_cpp::Store::new(dir)
+                .download(model, &mut Curl, &mut |bytes, _| progress(bytes))
+                .map_err(|error| error.to_string()),
+            None => ModelStore::new(dir)
+                .download(&id, &mut Curl, &mut |p: hearing::Progress| {
+                    progress(p.bytes)
+                })
+                .map_err(|error| error.to_string()),
+        };
         if let Ok(mut all) = downloads.lock() {
             match result {
                 Ok(()) => {
@@ -379,7 +454,7 @@ pub(crate) fn start_download(
                 Err(error) => {
                     if let Some(download) = all.get_mut(&id) {
                         download.running = false;
-                        download.error = Some(error.to_string());
+                        download.error = Some(error);
                     }
                 }
             }
@@ -403,18 +478,28 @@ pub fn voice_cancel(
     Ok(())
 }
 
-/// Removes a downloaded model. The chosen one is kept, so the voice always has a model to open.
+/// Removes a downloaded model. The chosen transcription model (in `language`) is kept, so the voice always has a model to open; a
+/// speaking engine's may go, and Jarvis reads with macOS's voice until it is downloaded again.
 #[tauri::command]
 pub fn voice_remove(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
     id: String,
+    language: String,
 ) -> Result<(), String> {
     from_settings(&window)?;
     let dir = data_dir();
-    let chosen = read_choices(&dir)
-        .model
-        .unwrap_or_else(|| DEFAULT_MODEL.into());
+    if let Some(model) = speech_model(&id) {
+        let mut all = downloads.0.lock().map_err(|error| error.to_string())?;
+        if all.get(&id).is_some_and(|d| d.running) {
+            return Err("the model is downloading".into());
+        }
+        all.remove(&id);
+        return speech_cpp::Store::new(models_dir(&dir))
+            .remove(model)
+            .map_err(|error| error.to_string());
+    }
+    let chosen = chosen_model(&dir, &language);
     if chosen == id {
         return Err("the chosen model is kept".into());
     }
@@ -428,8 +513,8 @@ pub fn voice_remove(
         .map_err(|error| error.to_string())
 }
 
-/// Downloads with the Mac's own curl, https only (redirects too). The hearing crate checks every file against
-/// its checksum before the model counts as installed.
+/// Downloads with the Mac's own curl, https only (redirects too). The hearing and speaking crates check every
+/// file against its checksum before the model counts as installed.
 pub(crate) struct Curl;
 
 impl Fetch for Curl {
@@ -439,53 +524,67 @@ impl Fetch for Curl {
         out: &mut dyn Write,
         progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
     ) -> Result<(), hearing::Error> {
-        let mut child = Command::new("curl")
-            .args(curl_args(url))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| hearing::Error(format!("cannot run curl: {error}")))?;
-        let mut body = child.stdout.take().expect("piped stdout");
-        let mut buffer = vec![0; 64 * 1024];
-        let mut bytes = 0u64;
-        loop {
-            let read = match body.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(read) => read,
-                Err(error) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(hearing::Error(format!("download stopped: {error}")));
-                }
-            };
-            if let Err(error) = out.write_all(&buffer[..read]) {
+        curl(url, out, progress).map_err(hearing::Error)
+    }
+}
+
+impl speech_cpp::Fetch for Curl {
+    fn fetch(
+        &mut self,
+        url: &str,
+        out: &mut dyn Write,
+        progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+    ) -> Result<(), speaking::Error> {
+        curl(url, out, progress).map_err(speaking::Error)
+    }
+}
+
+fn curl(
+    url: &str,
+    out: &mut dyn Write,
+    progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+) -> Result<(), String> {
+    let mut child = Command::new("curl")
+        .args(curl_args(url))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("cannot run curl: {error}"))?;
+    let mut body = child.stdout.take().expect("piped stdout");
+    let mut buffer = vec![0; 64 * 1024];
+    let mut bytes = 0u64;
+    loop {
+        let read = match body.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(hearing::Error(format!("cannot save the download: {error}")));
+                return Err(format!("download stopped: {error}"));
             }
-            bytes += read as u64;
-            if !progress(bytes, None) {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(hearing::Error::new("cancelled"));
-            }
+        };
+        if let Err(error) = out.write_all(&buffer[..read]) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("cannot save the download: {error}"));
         }
-        let mut errors = String::new();
-        if let Some(mut stderr) = child.stderr.take() {
-            let _ = stderr.read_to_string(&mut errors);
+        bytes += read as u64;
+        if !progress(bytes, None) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("cancelled".into());
         }
-        let status = child
-            .wait()
-            .map_err(|error| hearing::Error(error.to_string()))?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(hearing::Error(format!(
-                "download failed: {}",
-                errors.trim()
-            )))
-        }
+    }
+    let mut errors = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = stderr.read_to_string(&mut errors);
+    }
+    let status = child.wait().map_err(|error| error.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("download failed: {}", errors.trim()))
     }
 }
 
@@ -519,21 +618,21 @@ mod tests {
     #[test]
     fn keeps_the_choices_and_falls_back_to_the_defaults() {
         let dir = temp_dir("choices");
-        let view = settings_view(&dir, &HashMap::new());
-        assert_eq!(view.model, DEFAULT_MODEL);
+        let view = settings_view(&dir, &HashMap::new(), "ja");
+        assert_eq!(view.model, default_model("ja"));
         assert_eq!(view.engine, DEFAULT_ENGINE);
         assert_eq!(view.voice, None);
         assert!(view.models.iter().all(|m| !m.installed));
 
         let choices = Choices {
             model: None,
-            engine: Some("voicevox".into()),
+            engine: Some("irodori-tts".into()),
             voice: Some("3".into()),
         };
         write_choices(&dir, &choices).unwrap();
         assert_eq!(read_choices(&dir), choices);
-        let view = settings_view(&dir, &HashMap::new());
-        assert_eq!(view.engine, "voicevox");
+        let view = settings_view(&dir, &HashMap::new(), "ja");
+        assert_eq!(view.engine, "irodori-tts");
         assert_eq!(view.voice.as_deref(), Some("3"));
         let _ = fs::remove_dir_all(&dir);
     }
@@ -554,7 +653,14 @@ mod tests {
             engine: engine.map(Into::into),
             voice: voice.map(Into::into),
         };
-        assert!(check_choices(&pick(Some(DEFAULT_MODEL), Some("say"), Some("Samantha"))).is_ok());
+        assert!(
+            check_choices(&pick(
+                Some(default_model("ja")),
+                Some("say"),
+                Some("Samantha")
+            ))
+            .is_ok()
+        );
         assert!(check_choices(&pick(Some("nope"), None, None)).is_err());
         assert!(check_choices(&pick(None, Some("nope"), None)).is_err());
         assert!(check_choices(&pick(None, None, Some(""))).is_err());
@@ -567,7 +673,7 @@ mod tests {
         let dir = temp_dir("downloads");
         let mut downloads = HashMap::new();
         downloads.insert(
-            DEFAULT_MODEL.to_string(),
+            default_model("ja").to_string(),
             Download {
                 bytes: 42,
                 running: true,
@@ -581,7 +687,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        let view = settings_view(&dir, &downloads);
+        let view = settings_view(&dir, &downloads, "ja");
         assert_eq!(view.models[0].downloaded, Some(42));
         assert_eq!(view.models[1].downloaded, None);
         assert_eq!(view.models[1].error.as_deref(), Some("download failed"));
@@ -590,7 +696,7 @@ mod tests {
     #[test]
     fn shows_why_speech_analyzer_cannot_run_here() {
         let dir = temp_dir("system");
-        let view = settings_view(&dir, &HashMap::new());
+        let view = settings_view(&dir, &HashMap::new(), "ja");
         let model = view
             .models
             .iter()
@@ -608,6 +714,38 @@ mod tests {
     }
 
     #[test]
+    fn the_default_and_a_choice_that_does_not_fit_follow_the_language() {
+        let dir = temp_dir("language");
+        assert_eq!(chosen_model(&dir, "ja"), "haas-ja-v1.0");
+        assert_eq!(chosen_model(&dir, "en"), "parakeet-tdt-0.6b-v3");
+        for (model, ja, en) in [
+            (
+                "haas-ja-v1.0-dialogue",
+                "haas-ja-v1.0-dialogue",
+                "parakeet-tdt-0.6b-v3",
+            ),
+            // A model taken off the menu (Whisper's, picked before) gives way too.
+            (
+                "whisper-large-v3-turbo",
+                "haas-ja-v1.0",
+                "parakeet-tdt-0.6b-v3",
+            ),
+        ] {
+            write_choices(
+                &dir,
+                &Choices {
+                    model: Some(model.into()),
+                    ..Choices::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(chosen_model(&dir, "ja"), ja);
+            assert_eq!(chosen_model(&dir, "en"), en);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_system_model_that_cannot_run_here_gives_way_to_the_default() {
         let dir = temp_dir("system-pick");
         let id = "apple-speech-analyzer";
@@ -620,8 +758,49 @@ mod tests {
         )
         .unwrap();
         let usable = ModelInfo::get(id).unwrap().unavailable().is_none();
-        let expected = if usable { id } else { DEFAULT_MODEL };
-        assert_eq!(chosen_model(&dir), expected);
+        let expected = if usable { id } else { default_model("ja") };
+        assert_eq!(chosen_model(&dir, "ja"), expected);
+    }
+
+    #[test]
+    fn speech_cpp_engines_show_their_model() {
+        let dir = temp_dir("speech-cpp");
+        let mut downloads = HashMap::new();
+        downloads.insert(
+            "qwen3-tts-0.6b".to_string(),
+            Download {
+                bytes: 7,
+                running: true,
+                ..Default::default()
+            },
+        );
+        let view = settings_view(&dir, &downloads, "ja");
+        let engine = |id: &str| view.engines.iter().find(|e| e.id == id).unwrap();
+        assert!(engine("say").model.is_none());
+        let qwen = engine("qwen3-tts").model.as_ref().unwrap();
+        assert!(!qwen.installed);
+        assert_eq!(qwen.downloaded, Some(7));
+        let irodori = engine("irodori-tts").model.as_ref().unwrap();
+        assert_eq!(irodori.id, "irodori-tts-mf");
+        assert_eq!(irodori.downloaded, None);
+        assert!(
+            view.models
+                .iter()
+                .filter(|m| m.engine == "speech-cpp")
+                .count()
+                >= 3
+        );
+        assert!(speech_model("irodori-tts-mf").is_some());
+        assert!(speech_model("irodori-tts").is_none());
+    }
+
+    #[test]
+    fn the_two_copies_of_the_speech_worker_are_the_same() {
+        assert_eq!(
+            include_str!("../../hearing/src/speech_worker.rs"),
+            include_str!("../../speaking/src/speech_worker.rs"),
+            "hearing/src/speech_worker.rs and speaking/src/speech_worker.rs are kept the same"
+        );
     }
 
     #[test]

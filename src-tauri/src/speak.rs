@@ -1,12 +1,12 @@
 // The panel's voice: Jarvis's words read aloud by the engine and voice the owner chose in the settings window
 // (voice.rs keeps the choices), in the owner's language. Each call reads one sentence into a WAV file the panel
 // plays, so the web view's echo cancelling knows what is playing and stopping Jarvis is stopping that playback.
-// A local engine that is not running (AivisSpeech, VOICEVOX) gives way to macOS's own voice, so Jarvis is never
-// silent. Only the panel calls this.
+// A speech.cpp engine whose model is not downloaded, or whose worker cannot start, gives way to macOS's own voice,
+// so Jarvis is never silent. Only the panel calls this.
 //
 // Nothing but the reading itself stands between Jarvis's words and its voice: each engine is opened once and
 // kept, its voices are listed again only when the chosen one is not among them, the voice is loaded ahead
-// (voice_speak_ready, when the voice starts), and a local engine that is not running is not tried again for a
+// (voice_speak_ready, when the voice starts), and an engine that could not be opened is not tried again for a
 // while, so each sentence does not wait on it.
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -25,10 +25,10 @@ const TEXT_MAX: usize = 2_000;
 /// The least time between two listings of an engine's voices when the chosen one is missing (voices can be added
 /// while the app runs).
 const VOICES_FOR: Duration = Duration::from_secs(60);
-/// How long a local engine that could not be reached is left alone before it is tried again.
+/// How long an engine that could not be opened is left alone before it is tried again.
 const DOWN_FOR: Duration = Duration::from_secs(20);
 
-/// The engines opened so far, and the local ones that could not be reached.
+/// The engines opened so far, and the ones that could not be opened.
 #[derive(Default)]
 pub struct Mouth(Mutex<Engines>);
 
@@ -111,7 +111,7 @@ async fn with_mouth<T: Send + 'static>(
 }
 
 impl Engines {
-    /// Does `act` with `engine`'s voice, or with macOS's when a local engine is not running.
+    /// Does `act` with `engine`'s voice, or with macOS's when it cannot be opened.
     fn speak<T>(
         &mut self,
         open: Open,
@@ -121,7 +121,7 @@ impl Engines {
         act: Act<T>,
         now: Instant,
     ) -> Result<T, String> {
-        if engine.address.is_some() {
+        if engine.may_be_unready() {
             let down = self
                 .down
                 .get(engine.id)
@@ -132,8 +132,8 @@ impl Engines {
                         self.down.remove(engine.id);
                         return Ok(done);
                     }
-                    // AivisSpeech or VOICEVOX not running: macOS reads it instead, and the engine is left alone
-                    // for a while. One sentence it could not read is read by macOS, and the next goes back to it.
+                    // A speech.cpp model not downloaded, or its worker not starting: macOS reads it
+                    // instead, and the engine is left alone for a while. One sentence it could not read is read by macOS, and the next goes back to it.
                     Err(failed) => {
                         if !failed.reached {
                             self.down.insert(engine.id, now);
@@ -296,10 +296,10 @@ mod tests {
         }
     }
 
-    /// Opens fakes that record into `calls`; AivisSpeech runs only when `aivis_runs`.
+    /// Opens fakes that record into `calls`; Irodori-TTS opens only when `model_ready`.
     fn opener(
         calls: &Calls,
-        aivis_runs: bool,
+        model_ready: bool,
     ) -> impl Fn(&'static EngineInfo) -> Result<Box<dyn Speak>, Error> {
         let calls = calls.clone();
         move |engine| {
@@ -310,9 +310,9 @@ mod tests {
                 voices: if engine.id == "say" {
                     vec![voice("Kyoko", "ja"), voice("Samantha", "en")]
                 } else {
-                    vec![voice("888753760", "ja")]
+                    vec![voice("calm-female", "ja")]
                 },
-                works: engine.id == "say" || aivis_runs,
+                works: engine.id == "say" || model_ready,
             }))
         }
     }
@@ -343,31 +343,31 @@ mod tests {
         let start = Instant::now();
         for (i, text) in ["一", "二"].iter().enumerate() {
             let later = start + Duration::from_secs(120 * i as u64);
-            read(&mut engines, &open, "aivisspeech", text, later).unwrap();
+            read(&mut engines, &open, "irodori-tts", text, later).unwrap();
         }
         assert_eq!(
             *calls.lock().unwrap(),
             [
-                "open aivisspeech",
-                "aivisspeech voices",
-                "aivisspeech loads 888753760",
-                "aivisspeech reads 一 as 888753760",
-                "aivisspeech reads 二 as 888753760",
+                "open irodori-tts",
+                "irodori-tts voices",
+                "irodori-tts loads calm-female",
+                "irodori-tts reads 一 as calm-female",
+                "irodori-tts reads 二 as calm-female",
             ]
         );
     }
 
     #[test]
-    fn an_engine_that_is_not_running_is_left_alone_for_a_while() {
+    fn an_engine_that_cannot_open_is_left_alone_for_a_while() {
         let calls = Calls::default();
         let open = opener(&calls, false);
         let mut engines = Engines::default();
         let start = Instant::now();
-        read(&mut engines, &open, "aivisspeech", "一", start).unwrap();
+        read(&mut engines, &open, "irodori-tts", "一", start).unwrap();
         read(
             &mut engines,
             &open,
-            "aivisspeech",
+            "irodori-tts",
             "二",
             start + Duration::from_secs(1),
         )
@@ -375,8 +375,8 @@ mod tests {
         assert_eq!(
             *calls.lock().unwrap(),
             [
-                "open aivisspeech",
-                "aivisspeech voices",
+                "open irodori-tts",
+                "irodori-tts voices",
                 "open say",
                 "say voices",
                 "say loads Kyoko",
@@ -385,12 +385,12 @@ mod tests {
             ]
         );
         calls.lock().unwrap().clear();
-        read(&mut engines, &open, "aivisspeech", "三", start + DOWN_FOR).unwrap();
+        read(&mut engines, &open, "irodori-tts", "三", start + DOWN_FOR).unwrap();
         assert_eq!(
             *calls.lock().unwrap(),
             [
-                "open aivisspeech",
-                "aivisspeech voices",
+                "open irodori-tts",
+                "irodori-tts voices",
                 "say reads 三 as Kyoko"
             ]
         );
@@ -402,8 +402,8 @@ mod tests {
         let open = opener(&calls, true);
         let mut engines = Engines::default();
         let start = Instant::now();
-        read(&mut engines, &open, "aivisspeech", "×", start).unwrap();
-        read(&mut engines, &open, "aivisspeech", "二", start).unwrap();
+        read(&mut engines, &open, "irodori-tts", "×", start).unwrap();
+        read(&mut engines, &open, "irodori-tts", "二", start).unwrap();
         let read_by: Vec<String> = calls
             .lock()
             .unwrap()
@@ -413,7 +413,10 @@ mod tests {
             .collect();
         assert_eq!(
             read_by,
-            ["say reads × as Kyoko", "aivisspeech reads 二 as 888753760"]
+            [
+                "say reads × as Kyoko",
+                "irodori-tts reads 二 as calm-female"
+            ]
         );
     }
 

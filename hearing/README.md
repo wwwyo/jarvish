@@ -5,7 +5,7 @@ Hearing for Jarvis's voice, in Rust: when the owner starts talking, when they ha
 ```
 microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─▶ TurnEnded (the phrases' words, sent)
                             │
-                            ├─ each pause: Phrase ─▶ Transcribe (Whisper, SenseVoice or SpeechAnalyzer), shown at once
+                            ├─ each pause: Phrase ─▶ Transcribe (Haas, Parakeet or SpeechAnalyzer), shown at once
                             └─ while Jarvis talks: barge-in judge ─▶ Interrupt / Backchannel
 ```
 
@@ -17,7 +17,7 @@ It does what Pipecat does, with the same models and settings, and checks itself 
 - `turn`: collects the turn, cuts it into phrases at each pause, asks Smart Turn whether it is finished once the owner pauses, and ends it anyway after 3 s of silence. Smart Turn sees the last 8 s as Whisper features (`mel`).
 - `barge_in`: while Jarvis reads aloud. `ByWords` (default) transcribes a short utterance and lets it pass only when it is backchannel words of the owner's language (「うん」「なるほど」, "yeah", "uh-huh"); stop words (「待って」「ストップ」, "wait", "hold on") or anything else stop Jarvis, and so does talking for more than 1.5 s. `ByLength` decides by length alone, with no words. Japanese and English rules are built in; `WordRules::new` adds a language.
 - `listener`: puts them together and emits `Started`, `Stopped`, `Phrase`, `Interrupt`, `Backchannel`, `NeedWords` and `TurnEnded`. Like Pipecat's segmented speech-to-text, each pause (0.2 s) gives a `Phrase`, the talk since the last one, to transcribe at once, so the words show while the owner goes on; the turn's words are its phrases' words, and `TurnEnd::rest` holds any talk not yet given as one.
-- `transcribe`, `whisper`, `sense_voice`, `speech_analyzer`: the speech-to-text engines behind one trait. An engine that can also hear while the owner talks gives a `Live` (`Transcribe::live`): the words so far, shown as they talk in place of the phrases' words; the turn's words still come from its phrases.
+- `transcribe`, `speech_cpp`, `speech_analyzer`: the speech-to-text engines behind one trait. Each also hears while the owner talks and gives a `Live` (`Transcribe::live`): the words so far, shown as they talk in place of the phrases' words; the turn's words still come from its phrases.
 - `models`: the menu of transcription models, their downloads and opening the chosen one.
 
 ## Language
@@ -26,16 +26,23 @@ The language is given from outside (the owner's choice, or the Mac's language un
 
 ## Transcription models
 
-The settings offer a fixed menu (`models::CATALOG`), like Hex's model picker: each model has a name, the languages it knows, accuracy and speed out of five, and its size.
+The settings offer a fixed menu (`models::CATALOG`), like Hex's model picker: each model has a name, the languages it knows, accuracy and speed out of five, and its size. Only models that can hear in real time are on it: a model that must wait for the whole utterance before it says anything (Whisper, SenseVoice, Qwen3-ASR) is not offered.
 
 | id | engine | languages | disk |
 | --- | --- | --- | --- |
-| `whisper-large-v3-turbo` (default) | whisper.cpp | about 100 | 1.6 GB |
-| `whisper-large-v3-turbo-q5_0` | whisper.cpp | about 100 | 574 MB |
-| `sense-voice-small` | SenseVoice on ONNX Runtime | zh, en, ja, ko, yue | 240 MB (1 GB download) |
+| `haas-ja-v1.0` (default for ja) | Haas ja v1.0 616M (Q8_0) on speech.cpp | ja | 656 MB |
+| `parakeet-tdt-0.6b-v3` (default for en and the rest) | NVIDIA Parakeet TDT 0.6B v3 (F16) on speech.cpp | 25 European languages, en among them | 1,255 MB |
+| `haas-ja-v1.0-dialogue` | Haas, DeNA's voice dialogue tune | ja | 656 MB |
+| `parakeet-tdt_ctc-0.6b-ja-dialogue` | Parakeet TDT-CTC 0.6B, DeNA's Japanese dialogue tune | ja | 661 MB |
 | `apple-speech-analyzer` | Apple's SpeechAnalyzer (macOS 26) | en, ja | none: built into macOS |
 
-SpeechAnalyzer has nothing to download here: macOS fetches its language files itself the first time a language is opened, which can take a while. It is on the menu everywhere, but `ModelInfo::unavailable` says why it cannot run (`needs-macos-26`, `not-on-this-mac`, `not-in-this-build`), and then it does not count as installed. It hears while the owner talks (`Live`, with the system's volatile guess at the end) and takes no vocabulary hint.
+Until the owner picks one, the model is the first on the menu that knows the chosen language (`models::default_model`): Haas for Japanese, Parakeet v3 for English. A pick that does not know the language, or cannot run, gives way to that default too.
+
+The speech.cpp models run in a `speech worker` process of [speech.cpp](https://github.com/nyosegawa/speech.cpp), the program the app ships beside itself (`OpenOptions::speech_program`): the crate speaks its JSON Lines protocol on the worker's stdin and stdout (`speech_worker`), so speech.cpp's ggml stays out of the app's process. The worker keeps the model loaded and is started again if it stops. It reads a request's audio whole, so while the owner talks the crate sends it the turn so far again each time 0.56 s more has come (`speech_cpp::LIVE_STEP`), as speech.cpp's own realtime server does; these models read an utterance in a few hundredths of a second, so the words keep up with the voice. The published numbers for Japanese (speech.cpp's asr-ja-bench on an M5, character error rate, with the rate that accepts other spellings of the same words in parentheses): Haas 6.1 % (3.9 %), its dialogue tune 6.7 % (4.5 %), the Parakeet dialogue tune 6.6 % (3.9 %); Nemotron 3.5 ASR Streaming, at 12.0 %, is not offered. Parakeet v3 has a WER of 8.8 % on FLEURS English.
+
+Haas takes the owner's vocabulary (the `vocabulary` given to `Transcribe::transcribe` and `Live`, the app's word list as lines of `word=reading,reading`) as speech.cpp's `keywords`: the words are favoured while it decodes and the listed readings are written as the word. Lines that are not well formed are left out and the list is cut at 1,000 characters at a line end. A model whose worker takes a `prompt` instead would get the words as one; Parakeet takes neither, so for it the vocabulary works only where the app corrects the transcript.
+
+SpeechAnalyzer has nothing to download here: macOS fetches its language files itself the first time a language is opened, which can take a while. It is on the menu everywhere, but `ModelInfo::unavailable` says why it cannot run (`needs-macos-26`, `not-on-this-mac`, `not-in-this-build`), and then it does not count as installed. It hears while the owner talks (`Live`, with the system's volatile guess at the end) and takes no vocabulary.
 
 What the app calls:
 
@@ -44,17 +51,16 @@ What the app calls:
 - `ModelStore::remove(id)`.
 - `ModelStore::open(id, language, &options)`: the chosen model as a `Box<dyn Transcribe>`.
 
-Which model is chosen is the owner's setting, kept by the app (`DEFAULT_MODEL` until they pick one). A model that does not know the chosen language is refused, so the settings can grey it out with `ModelInfo.languages.supports(language)`.
+Which model is chosen is the owner's setting, kept by the app (`default_model(language)` until they pick one). A model that does not know the chosen language is refused, so the settings can grey it out with `ModelInfo.languages.supports(language)`.
 
 ## Features
 
 | feature | adds |
 | --- | --- |
 | (none) | the logic, features, catalog and downloads; no models run |
-| `onnx` | Silero VAD, Smart Turn and SenseVoice on ONNX Runtime, loaded at run time from a library the app ships (`onnx::load_runtime`) |
+| `onnx` | Silero VAD and Smart Turn on ONNX Runtime, loaded at run time from a library the app ships (`onnx::load_runtime`) |
 | `coreml` | Core ML for the ONNX models on a Mac (`Provider::CoreMl`) |
-| `whisper` | whisper.cpp |
-| `metal` | whisper.cpp on the GPU (Metal) |
+| `speech-cpp` | the speech.cpp models, run by a `speech worker` process (adds `serde_json`) |
 | `apple-speech` | SpeechAnalyzer on a Mac: `build.rs` compiles `swift/SpeechAnalyzer.swift` with Xcode's `swiftc` and links it; needs the macOS 26 SDK (Xcode 26), else it is left out with a warning. A binary built for a macOS older than 12 names the system's Swift libraries by `@rpath`, so an app that links this crate adds `-Wl,-rpath,/usr/lib/swift` in its build script |
 
 ## Tests
@@ -63,12 +69,13 @@ Which model is chosen is the owner's setting, kept by the app (`DEFAULT_MODEL` u
 cargo test                                   # logic and features, against tests/reference/expected.json
 eval "$(bash scripts/fetch-test-assets.sh)"  # ONNX Runtime + Silero + Smart Turn, from pinned wheels
 cargo test --features onnx                   # the models against ONNX Runtime in Python
-HEARING_SENSE_VOICE=<unpacked SenseVoice release> cargo test --features onnx   # SenseVoice too (1 GB, not in CI)
 cargo test --features apple-speech -- --ignored speech_analyzer   # on a Mac with macOS 26: SpeechAnalyzer on a sentence `say` reads
 ```
 
-`tests/reference/make_reference.py` writes the reference numbers from the Python side (Pipecat's features, pyloudnorm, kaldi-native-fbank, ONNX Runtime, sherpa-onnx). CI runs `fmt`, `clippy` with every feature, and both test runs on Linux, and builds the Swift part with `clippy` and `cargo test --features apple-speech` on a macOS 26 runner.
+`tests/reference/make_reference.py` writes the reference numbers from the Python side (Pipecat's features, pyloudnorm, ONNX Runtime). CI runs `fmt`, `clippy` with every feature, and both test runs on Linux, and builds the Swift part with `clippy` and `cargo test --features apple-speech` on a macOS 26 runner.
 
-Only a Mac can check: SpeechAnalyzer's words (it downloads the system's language files), Whisper on Metal, Core ML, the macOS ONNX Runtime library inside the app, and the microphone with echo cancellation in the web view.
+The speech.cpp engine is tested against a fake worker (a shell script); the real models are not run in CI.
+
+Only a Mac can check: the speech.cpp models' words and speed on Metal, SpeechAnalyzer's words (it downloads the system's language files), Core ML, the macOS ONNX Runtime library inside the app, and the microphone with echo cancellation in the web view.
 
 Third-party models and where the methods come from: [NOTICE.md](NOTICE.md).

@@ -9,7 +9,9 @@ use crate::Error;
 /// A speech-to-text engine with one model loaded.
 pub trait Transcribe: Send {
     /// The words in `audio` (16 kHz mono). `vocabulary` is words the owner
-    /// wants heard right (names, terms); engines that cannot use it ignore it.
+    /// wants heard right (names, terms), a line each: the word, then `=` and
+    /// the other ways it comes out, comma-separated (`風土記=ふどき,不動機`);
+    /// engines that cannot use it ignore it.
     fn transcribe(&mut self, audio: &[f32], vocabulary: &str) -> Result<String, Error>;
 
     /// Uses `language` (a code such as `en` or `ja`) from now on. Refused when

@@ -30,7 +30,7 @@ jarvish/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
-├── speaking/            Rust library: text to speech from say, AivisSpeech or VOICEVOX on the Mac (no dependency on the rest)
+├── speaking/            Rust library: text to speech from macOS say or speech.cpp's models (Qwen3-TTS, Irodori-TTS) (no dependency on the rest)
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 
@@ -55,7 +55,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - Bun is the package manager and runs the scripts; the wrapper and the tests run on Node. Always `bun run test` and `bun run build`: `bun test` and `bun build` are Bun's own runner and bundler.
 - `wrapper/` runs on plain Node with type stripping (`bun run wrapper`, no build) and has its own `tsconfig.wrapper.json` (erasable syntax only). The app ships it as one executable built with Bun (`bun run sidecars`, [scripts/sidecars.ts](scripts/sidecars.ts)), so the wrapper's code runs on both: anything Node-only (a native add-on such as node-pty) gets a Bun path too (`wrapper/claude-code/pty.ts`), files it reads from the repository go through `ROOT` in `wrapper/bundled.ts` and are listed in the build, and a program it runs beside it ships as a sidecar (Claude Code from the Agent SDK's package, `wrapper/claude-code/program.ts`). Check a change there with `bun run sidecars` and the executable in `src-tauri/binaries/` (it builds on Linux too). Its tests fake the Agent SDK's `query` and the terminal; they never start a real `claude`. `@lydell/node-pty` ships prebuilt binaries, so it needs no install script.
 - `app/` builds with `bun run app:build` (the visual runtime first, then the page into `dist/app`) and has its own `tsconfig.app.json`. `src-tauri/` needs Rust (`cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` in `src-tauri/`); its crates are exact-pinned with the same 7-day cooldown. On Linux it also needs WebKitGTK (see the `desktop` job in `.github/workflows/ci.yml`).
-- `hearing/` and `speaking/` are standalone Rust crates: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in each (`hearing/` also with `--features onnx,whisper,coreml` for clippy and, after `scripts/fetch-test-assets.sh`, `cargo test --features onnx`). Same exact pins and 7-day cooldown.
+- `hearing/` and `speaking/` are standalone Rust crates: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in each (`hearing/` also with `--features onnx,coreml,speech-cpp` for clippy and, after `scripts/fetch-test-assets.sh`, `cargo test --features onnx`). Same exact pins and 7-day cooldown.
 - Dependencies are exact-pinned with a 7-day cooldown (`exact`, `minimumReleaseAge` in `bunfig.toml`).
 - Only esbuild (`trustedDependencies` in `package.json`) may run install scripts.
 - Lint is oxlint (`.oxlintrc.json`); formatting is `bun fmt` (`[fmt]` in `bunfig.toml`), which leaves Markdown, YAML and TOML as written.
@@ -78,7 +78,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - Wrapper: Node 26 (`node:sqlite`, type stripping), in the app Bun's `--compile` (Bun's own terminal for signing Claude Code in), Hono with `@hono/node-server`, `@lydell/node-pty`, the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, its own Claude Code program, hook callbacks, `canUseTool`), Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
 - Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, htm in visuals
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the UI pieces' shape too)
-- Voice in Rust: ONNX Runtime through `ort` (loaded at run time), whisper.cpp through `whisper-rs`, realfft
+- Voice in Rust: ONNX Runtime through `ort` (loaded at run time), speech.cpp's `speech worker` as a separate process (Haas, Parakeet, Qwen3-TTS, Irodori-TTS), realfft
 - oxlint (lint), `bun fmt` (format), Vitest (unit)
 
 ## Skills

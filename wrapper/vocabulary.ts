@@ -1,7 +1,7 @@
 // The words Jarvis should hear right: names and terms speech recognition gets wrong ("風土記" heard as "不動機").
 // Each has its one right spelling and any number of other ways it comes out: readings (ふどき, フドキ), other
 // spellings and mishearings (不動機), kept in one list. They are fixed where the words come in, not later in
-// what Jarvis remembers: the voice hands the words to Whisper as a hint before it transcribes, writes the word
+// what Jarvis remembers: the voice hands the words to the recognizer as a hint before it transcribes, writes the word
 // wherever a transcript has one of its other ways, and reads the word aloud by the first of them that is in kana.
 // The owner keeps the list by asking Jarvis, through the tools here, or in the settings window's speech recognition
 // tab (app.ts's /vocabulary routes, through keepWord here); the voice reads it from the wrapper. Nothing else fills
@@ -26,7 +26,7 @@ export interface VocabularyStore {
   removeWord(word: string): boolean;
 }
 
-/** Whisper's hint holds about 220 tokens; more words than this would be cut anyway. */
+/** The recognizer's hint is kept short; more words than this would be cut anyway. */
 export const MAX_WORDS = 200;
 const MAX_WORD = 40;
 const MAX_READINGS = 20;

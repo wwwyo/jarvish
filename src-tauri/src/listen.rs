@@ -25,7 +25,7 @@ use crate::{PANEL, data_dir};
 
 /// The most audio one call may carry: two seconds of 16 kHz samples, as 32-bit floats.
 const CHUNK_MAX: usize = 2 * hearing::SAMPLE_RATE * 4;
-/// The longest vocabulary hint kept; Whisper reads only about 220 tokens of it anyway.
+/// The longest vocabulary kept: lines of `word=reading,reading`, as Haas's keywords (speech.cpp sends at most this much).
 const HINT_MAX: usize = 1_000;
 
 /// What the panel hears from the listener.
@@ -128,6 +128,7 @@ pub fn voice_prepare(
     kit_download: State<'_, KitDownload>,
     downloads: State<'_, Downloads>,
     retry: bool,
+    language: String,
 ) -> Result<Readiness, String> {
     from_panel(&window)?;
     let dir = data_dir();
@@ -182,7 +183,7 @@ pub fn voice_prepare(
         }
     };
 
-    let model = chosen_model(&dir);
+    let model = chosen_model(&dir, &language);
     let info = ModelInfo::get(&model).ok_or_else(|| format!("no model {model:?}"))?;
     let installed = ModelStore::new(models_dir(&dir)).is_installed(&model);
     let model_part = if info.is_system() {
@@ -220,7 +221,7 @@ pub fn voice_prepare(
     })
 }
 
-/// Starts listening in `language` (a code such as `en` or `ja`), with `vocabulary` as the words Whisper should
+/// Starts listening in `language` (a code such as `en` or `ja`), with `vocabulary` as the words the model should
 /// hear right. A listener already running is stopped. What it hears goes to `on_heard`, starting with `ready` once
 /// the models are loaded, or `failed`. Returns the listener's session, for `voice_unlisten`.
 #[tauri::command]
@@ -237,7 +238,7 @@ pub fn voice_listen(
     if !kit.is_installed() {
         return Err("the voice kit is not downloaded".into());
     }
-    let model = chosen_model(&dir);
+    let model = chosen_model(&dir, &language);
     let store = ModelStore::new(models_dir(&dir));
     if !store.is_installed(&model) {
         return Err(format!("{model} is not downloaded"));
@@ -333,7 +334,7 @@ pub fn voice_language(
     tell(&ear, Message::Language(language))
 }
 
-/// The words Whisper should hear right changed.
+/// The words the model should hear right changed.
 #[tauri::command]
 pub fn voice_vocabulary(
     window: WebviewWindow,
@@ -391,7 +392,7 @@ fn samples(bytes: &[u8]) -> Result<Vec<f32>, String> {
 fn hint(vocabulary: &str) -> String {
     vocabulary
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| *c == '\n' || !c.is_control())
         .take(HINT_MAX)
         .collect()
 }
@@ -408,9 +409,8 @@ fn open(
 ) -> Result<(Listener, Box<dyn Transcribe>), String> {
     let listener = open_listener(kit, language)?;
     let options = hearing::models::OpenOptions {
-        // whisper.cpp on Metal where the app is built with it.
-        gpu: cfg!(target_os = "macos"),
-        ..Default::default()
+        // speech.cpp's models run in its own program, built into the app.
+        speech_program: crate::voice::speech_program(),
     };
     let transcriber = store
         .open(model, language, &options)
@@ -564,7 +564,7 @@ impl Session {
         }
     }
 
-    /// Feeds an engine that hears while the owner talks (SpeechAnalyzer) from the start of a turn to its end,
+    /// Feeds an engine that hears while the owner talks (SpeechAnalyzer, a streaming speech.cpp model) from the start of a turn to its end,
     /// and says the words so far when they changed. Other engines say nothing here.
     fn hear_live(&mut self, samples: &[f32], events: &[Event]) -> Option<Heard> {
         let live = self.transcriber.live()?;
@@ -1169,7 +1169,7 @@ mod tests {
         assert_eq!(samples(&bytes).unwrap(), [0.5, -1.0, 0.0]);
         assert!(samples(&bytes[..5]).is_err());
         assert!(samples(&vec![0; CHUNK_MAX + 4]).is_err());
-        assert_eq!(hint("a\nb"), "ab");
+        assert_eq!(hint("a=b\nc\td\r"), "a=b\ncd");
     }
 
     /// Downloads the real kit (about 40 MB) and runs Silero VAD and Smart Turn on ONNX Runtime:

@@ -6,7 +6,8 @@
       "binaries/claude",
       "binaries/agent-desktop",
       "binaries/agent-desktop-macos-helper",
-      "binaries/agent-browser"
+      "binaries/agent-browser",
+      "binaries/speech"
     ]
   }
 }

@@ -646,6 +646,7 @@ fn main() {
             window.app_handle().exit(0);
         })
         .setup(|app| {
+            voice::set_speech_places();
             let handle = app.handle().clone();
             notch::watch_elsewhere(move || {
                 let _ = handle.emit_to(PANEL, ELSEWHERE, ());
