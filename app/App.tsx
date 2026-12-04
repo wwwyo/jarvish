@@ -340,17 +340,8 @@ export function App() {
 
   const idleLine = voiceLine(t, voice);
 
-  const activity = {
-    connected: client !== null,
-    busy,
-    waiting: ask !== undefined,
-    startedAt: state.turnStartedAt,
-    tools: state.tools,
-    lastStep: state.lastStep,
-    steps: state.steps,
-  };
   // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the state on its
-  // right, and what Jarvis is doing on the card's first line. Without one, the row says it itself. The settings
+  // right, and a word when something is not as it should be on the card's first line. Without one, the row says it itself. The settings
   // window is opened by asking Jarvis for it, so the notch has no button for it.
   const cutout = top.notch > 0;
 
@@ -386,7 +377,7 @@ export function App() {
             }}
           >
             <NotchSignal state={orb} level={voice.level} />
-            {cutout ? null : <ActivityLine activity={activity} idle={idleLine} />}
+            {cutout ? null : <ActivityLine connected={client !== null} voice={idleLine} />}
           </button>
           {cutout ? <span className="notch-cutout" aria-hidden /> : null}
           <NotchControls voice={voice} t={t}>
@@ -395,7 +386,7 @@ export function App() {
         </div>
         {shown ? (
           <div className="notch-card">
-            {cutout ? <ActivityLine activity={activity} idle={idleLine} /> : null}
+            {cutout ? <ActivityLine connected={client !== null} voice={idleLine} /> : null}
             <section
               ref={exchangeBox}
               className="exchange"

@@ -51,12 +51,6 @@ export const ja: Messages = {
   orbWaiting: 'あなたの返事を待っています',
 
   connecting: 'つないでいます…',
-  waitingForYou: '返事待ち',
-  thinking: '考えています…',
-  thinkingAfter: (step) => `考えています…（直前: ${step}）`,
-  idle: '待機中',
-  steps: (count) => `${count} 手`,
-  seconds: (count) => `${count} 秒`,
   model: 'モデル',
   fromNextMessage: '次の発言から',
   tokens: 'トークン',

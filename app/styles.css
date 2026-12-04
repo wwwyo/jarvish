@@ -224,7 +224,7 @@ html[data-window="panel"] :focus-visible {
   opacity: 0.6;
 }
 
-/* What Jarvis is doing: the step, and how long it has run. */
+/* The few words the notch says when something is not as it should be (StatusBar.tsx). */
 .activity {
   display: flex;
   align-items: center;
@@ -238,39 +238,7 @@ html[data-window="panel"] :focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  /* Each new state (listening, thinking, a step, answering) comes in instead of switching at once. */
   animation: rise-in 220ms var(--ease-out);
-}
-
-.activity-time {
-  flex: none;
-  opacity: 0.6;
-  font-variant-numeric: tabular-nums;
-}
-
-.activity-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: color-mix(in srgb, currentColor 30%, transparent);
-}
-
-.activity[data-working] .activity-dot {
-  background: #10b981;
-  animation: pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.3;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .activity[data-working] .activity-dot {
-    animation: none;
-  }
 }
 
 .context {
@@ -996,10 +964,6 @@ html[data-window="panel"] :focus-visible {
 .notch[data-open] .activity,
 .notch:not([data-state="idle"]) .activity {
   color: var(--notch-text);
-}
-
-.notch .activity .activity-dot {
-  display: none;
 }
 
 /* The signal: five bars that follow the voice heard (Notch.tsx), still when nobody speaks. While Jarvis thinks

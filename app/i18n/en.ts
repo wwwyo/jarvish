@@ -55,14 +55,7 @@ export const en = {
   orbAnswering: 'Answering',
   orbWaiting: 'Waiting for your answer',
 
-  // The bottom-left corner
   connecting: 'Connecting…',
-  waitingForYou: 'Waiting for you',
-  thinking: 'Thinking…',
-  thinkingAfter: (step: string) => `Thinking… (last: ${step})`,
-  idle: 'Idle',
-  steps: (count: number) => `${count} ${count === 1 ? 'step' : 'steps'}`,
-  seconds: (count: number) => `${count}s`,
   model: 'Model',
   fromNextMessage: 'From your next message',
   tokens: 'tokens',
