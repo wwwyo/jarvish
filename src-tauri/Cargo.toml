@@ -3,7 +3,7 @@ name = "jarvis"
 version = "0.1.0"
 description = "Jarvis's panel on the owner's Mac"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.92"
 publish = false
 
 [build-dependencies]
@@ -17,7 +17,7 @@ serde_json = "=1.0.154"
 # The voice: hearing (Silero VAD and Smart Turn on ONNX Runtime, loaded at run time; transcription with whisper.cpp or
 # SenseVoice) and the models' menu and downloads, and the speaking engines and their voices.
 hearing = { path = "../hearing", features = ["onnx", "whisper"] }
-speaking = { path = "../speaking" }
+speaking = { path = "../speaking", features = ["sbv2"] }
 # Checking the voice kit's downloads (the version the hearing crate uses).
 sha2 = "=0.11.1"
 

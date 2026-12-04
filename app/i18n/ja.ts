@@ -130,6 +130,7 @@ export const ja: Messages = {
   speakingTryAgain: 'もう一度',
   speakingSample: 'こんにちは、Jarvis です。こんな声で話します。',
   speakingSampleFailed: 'お試しの声を再生できませんでした。',
+  speakingVoiceDownloadFirst: '声をダウンロードするまでは macOS の声で読みます。',
   appliesNext: '変更は、次に Jarvis に話しかけたときから効きます。',
   settingsUnreadable: '設定を読めませんでした。Jarvis が動いているか確かめてください。',
   loading: '読み込んでいます…',

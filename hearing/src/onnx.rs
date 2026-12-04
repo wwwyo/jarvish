@@ -47,6 +47,12 @@ pub fn load_runtime(library: impl AsRef<Path>) -> Result<(), Error> {
         .map_err(|e| Error(format!("cannot load ONNX Runtime: {e}")))
 }
 
+/// The environment [`load_runtime`] made, for other models in the process to run on (ONNX Runtime has one per
+/// process). `None` until it has loaded.
+pub fn environment() -> Option<Environment> {
+    RUNTIME.get()?.as_ref().ok().cloned()
+}
+
 /// Where a model runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Provider {

@@ -33,11 +33,28 @@ export interface SpeakingEngine {
   languages: string[] | null;
   /** AivisSpeech or VOICEVOX: an app of its own on this Mac, which must be running. */
   localApp: boolean;
+  /** Style-Bert-VITS2: its voices are downloaded here (VoiceSettings.downloadVoices). */
+  downloadsVoices: boolean;
+}
+
+/** A Style-Bert-VITS2 voice the owner can download. */
+export interface DownloadVoice {
+  id: string;
+  name: string;
+  license: string;
+  /** What downloading it fetches now (BERT and the dictionary come with the first voice). */
+  downloadMb: number;
+  installed: boolean;
+  /** While it downloads: the bytes so far, and of how many. */
+  downloaded: number | null;
+  total: number | null;
+  error: string | null;
 }
 
 export interface VoiceSettings {
   models: VoiceModel[];
   engines: SpeakingEngine[];
+  downloadVoices: DownloadVoice[];
   model: string;
   engine: string;
   voice: string | null;
@@ -72,9 +89,21 @@ export function picks(settings: VoiceSettings, change: VoicePicks): VoicePicks {
   };
 }
 
+/** Something is downloading, so the settings are read again until it ends. */
+export function downloading(settings: VoiceSettings): boolean {
+  return [...settings.models, ...settings.downloadVoices].some((d) => d.downloaded !== null);
+}
+
+/** The downloaded voice that reads: the chosen one, else the first downloaded (as the voice engine picks it). */
+export function readingVoice(settings: VoiceSettings): DownloadVoice | undefined {
+  const installed = settings.downloadVoices.filter((v) => v.installed);
+  return installed.find((v) => v.id === settings.voice) ?? installed[0];
+}
+
 export const readVoiceSettings = () => invoke<VoiceSettings>('voice_settings');
 export const pickVoice = (choices: VoicePicks) => invoke<void>('voice_pick', { choices });
 export const listVoices = (engine: string) => invoke<SpeakingVoice[]>('voice_voices', { engine });
+/** A model or a Style-Bert-VITS2 voice, by id. */
 export const downloadModel = (id: string) => invoke<void>('voice_download', { id });
 export const cancelDownload = (id: string) => invoke<void>('voice_cancel', { id });
 export const removeModel = (id: string) => invoke<void>('voice_remove', { id });

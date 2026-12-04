@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { knows, picks, type VoiceModel, type VoiceSettings } from '../../app/voice-choices.ts';
+import {
+  downloading,
+  type DownloadVoice,
+  knows,
+  picks,
+  readingVoice,
+  type VoiceModel,
+  type VoiceSettings,
+} from '../../app/voice-choices.ts';
 
 const model = (id: string, installed: boolean): VoiceModel => ({
   id,
@@ -21,13 +29,38 @@ const model = (id: string, installed: boolean): VoiceModel => ({
 
 const settings = (installed: boolean): VoiceSettings => ({
   models: [model('whisper-large-v3-turbo', installed)],
-  engines: [{ id: 'say', name: 'macOS', languages: null, localApp: false }],
+  engines: [{ id: 'say', name: 'macOS', languages: null, localApp: false, downloadsVoices: false }],
+  downloadVoices: [],
   model: 'whisper-large-v3-turbo',
   engine: 'say',
   voice: 'Samantha',
 });
 
+const voice = (id: string, installed: boolean, downloaded: number | null = null): DownloadVoice => ({
+  id,
+  name: id,
+  license: 'CC BY-SA 4.0',
+  downloadMb: 76,
+  installed,
+  downloaded,
+  total: downloaded === null ? null : 76_000_000,
+  error: null,
+});
+
 describe('voice choices', () => {
+  it('reads with the chosen downloaded voice, else the first downloaded', () => {
+    const base = { ...settings(true), engine: 'sbv2' };
+    const voices = [voice('jvnv-f2', false), voice('jvnv-f1', true), voice('jvnv-m2', true)];
+    expect(readingVoice({ ...base, downloadVoices: voices, voice: 'jvnv-m2' })?.id).toBe('jvnv-m2');
+    expect(readingVoice({ ...base, downloadVoices: voices, voice: 'jvnv-f2' })?.id).toBe('jvnv-f1');
+    expect(readingVoice({ ...base, downloadVoices: [voice('jvnv-f2', false)] })).toBeUndefined();
+  });
+
+  it('follows a voice download as it follows a model download', () => {
+    expect(downloading(settings(true))).toBe(false);
+    expect(downloading({ ...settings(true), downloadVoices: [voice('jvnv-f2', false, 5)] })).toBe(true);
+  });
+
   it('knows a language when the menu lists it or lists none', () => {
     expect(knows(null, 'ja')).toBe(true);
     expect(knows(['ja'], 'ja')).toBe(true);

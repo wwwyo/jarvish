@@ -1,8 +1,8 @@
 // The panel's voice: Jarvis's words read aloud by the engine and voice the owner chose in the settings window
 // (voice.rs keeps the choices), in the owner's language. Each call reads one sentence into a WAV file the panel
 // plays, so the web view's echo cancelling knows what is playing and stopping Jarvis is stopping that playback.
-// A local engine that is not running (AivisSpeech, VOICEVOX) gives way to macOS's own voice, so Jarvis is never
-// silent. Only the panel calls this.
+// An engine that cannot read (AivisSpeech or VOICEVOX not running, a Style-Bert-VITS2 voice not downloaded) gives
+// way to macOS's own voice, so Jarvis is never silent. Only the panel calls this.
 //
 // Nothing but the reading itself stands between Jarvis's words and its voice: each engine is opened once and
 // kept, its voices are listed again only when the chosen one is not among them, the voice is loaded ahead
@@ -17,7 +17,7 @@ use speaking::{DEFAULT_ENGINE, EngineInfo, Error, Speak, Voice, engine_for, voic
 use tauri::ipc::Response;
 use tauri::{Manager, WebviewWindow};
 
-use crate::voice::read_choices;
+use crate::voice::{open_engine, read_choices};
 use crate::{PANEL, data_dir};
 
 /// The longest text read in one call; the panel sends a sentence at a time.
@@ -31,6 +31,16 @@ const DOWN_FOR: Duration = Duration::from_secs(20);
 /// The engines opened so far, and the local ones that could not be reached.
 #[derive(Default)]
 pub struct Mouth(Mutex<Engines>);
+
+impl Mouth {
+    /// Opens `engine` again next time (its voices changed).
+    pub fn forget(&self, engine: &str) {
+        if let Ok(mut engines) = self.0.lock() {
+            engines.open.remove(engine);
+            engines.down.remove(engine);
+        }
+    }
+}
 
 #[derive(Default)]
 struct Engines {
@@ -98,7 +108,7 @@ async fn with_mouth<T: Send + 'static>(
         let chosen = choices.engine.as_deref().unwrap_or(DEFAULT_ENGINE);
         let engine = engine_for(chosen, &language);
         engines.speak(
-            &|engine: &'static EngineInfo| engine.open(),
+            &open_engine,
             engine,
             choices.voice.as_deref(),
             &language,
@@ -111,7 +121,7 @@ async fn with_mouth<T: Send + 'static>(
 }
 
 impl Engines {
-    /// Does `act` with `engine`'s voice, or with macOS's when a local engine is not running.
+    /// Does `act` with `engine`'s voice, or with macOS's when another engine cannot read.
     fn speak<T>(
         &mut self,
         open: Open,
@@ -121,7 +131,7 @@ impl Engines {
         act: Act<T>,
         now: Instant,
     ) -> Result<T, String> {
-        if engine.address.is_some() {
+        if engine.id != DEFAULT_ENGINE {
             let down = self
                 .down
                 .get(engine.id)
@@ -132,8 +142,8 @@ impl Engines {
                         self.down.remove(engine.id);
                         return Ok(done);
                     }
-                    // AivisSpeech or VOICEVOX not running: macOS reads it instead, and the engine is left alone
-                    // for a while. One sentence it could not read is read by macOS, and the next goes back to it.
+                    // AivisSpeech or VOICEVOX not running, or no Style-Bert-VITS2 voice yet: macOS reads it
+                    // instead, and the engine is left alone for a while. One sentence it could not read is read by macOS, and the next goes back to it.
                     Err(failed) => {
                         if !failed.reached {
                             self.down.insert(engine.id, now);
