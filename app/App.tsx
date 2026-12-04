@@ -237,11 +237,15 @@ export function App() {
   // where they are until they scroll down to the foot again or say something new.
   const scrolledOnce = useRef(false);
   const atFoot = useRef(true);
+  // Only a scroll up lets go of the foot: the smooth scroll down to new words passes above the foot on its way,
+  // and letting go there would stop the card following the rest of a reply as it streams in.
+  const lastTop = useRef(0);
   useEffect(() => {
     const box = exchangeBox.current;
     if (!box) {
       scrolledOnce.current = false;
       atFoot.current = true;
+      lastTop.current = 0;
       return;
     }
     if (atFoot.current || !scrolledOnce.current || last?.kind === 'user' || hearing) {
@@ -254,7 +258,10 @@ export function App() {
   }, [shown, exchange.length, lastText, last, hearing]);
   const onExchangeScroll = (event: UIEvent<HTMLElement>) => {
     const box = event.currentTarget;
-    atFoot.current = box.scrollHeight - box.clientHeight - box.scrollTop < FOOT_SLACK;
+    const top = box.scrollTop;
+    if (box.scrollHeight - box.clientHeight - top < FOOT_SLACK) atFoot.current = true;
+    else if (top < lastTop.current - 1) atFoot.current = false;
+    lastTop.current = top;
     markEdges(box);
   };
 
