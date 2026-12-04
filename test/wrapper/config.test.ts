@@ -26,12 +26,6 @@ describe('the wrapper config', () => {
     expect(() => readConfig({ ...dir, JARVIS_PI_THINKING: 'huge' })).toThrow(/JARVIS_PI_THINKING/);
   });
 
-  it('runs Claude Code in Code Mode unless it is turned off', () => {
-    const dir = { JARVIS_DATA_DIR: '/tmp/jarvis-test' };
-    expect(readConfig(dir).claudeCodeMode).toBe(true);
-    expect(readConfig({ ...dir, JARVIS_CLAUDE_CODE_MODE: '0' }).claudeCodeMode).toBe(false);
-  });
-
   it('offers the latest Claude models on the panel unless others are named', () => {
     const dir = { JARVIS_DATA_DIR: '/tmp/jarvis-test' };
     expect(readConfig(dir).claudeModels).toEqual(DEFAULT_CLAUDE_MODELS);

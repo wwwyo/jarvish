@@ -111,14 +111,8 @@ export interface ClaudeCodeOptions {
    */
   permissionMode?: PermissionMode;
   /**
-   * Claude Code's Code Mode (experimental): Claude writes JavaScript that calls its tools instead of calling them
-   * one at a time. Each tool call inside still passes the same hooks and permission questions. An SDK app turns it
-   * on in the env of its settings; Claude Code asks no question then.
-   */
-  codeMode?: boolean;
-  /**
-   * What the owner set up (setup.ts), read at each start: the way Claude Code signs in, its permission mode and
-   * Code Mode. A change restarts Claude Code at the next message.
+   * What the owner set up (setup.ts), read at each start: the way Claude Code signs in and its permission mode. A
+   * change restarts Claude Code at the next message.
    */
   setup?: ClaudeSetup;
   /** The SDK's `query`; the tests give their own. */
@@ -132,8 +126,6 @@ export interface ClaudeSetup {
    * Keychain, which Claude Code reads itself through its `apiKeyHelper`; never put in its environment or files.
    */
   auth(): ClaudeAuth;
-  /** `on`: Code Mode; `off`: Code Mode stays off. */
-  codeMode(): CodeModeChoice;
   /** The permission mode the owner picked in the settings window, or the wrapper's default. */
   permissionMode?(): PermissionMode;
   /** Called before each message: lets the setup notice what changed outside it (a key removed from the Keychain). */
@@ -142,7 +134,6 @@ export interface ClaudeSetup {
 
 export type ClaudeAuth = 'subscription' | 'api-key';
 export type { PermissionMode };
-export type CodeModeChoice = 'on' | 'off';
 
 export class ClaudeCodeHarness {
   readonly name = 'claude-code';
@@ -278,7 +269,6 @@ class ClaudeCodeSession implements HarnessSession {
     syncSkills(skillsFolder(options.workDir), withBuiltInSkills(extensions.skills, options.builtInSkills));
 
     const auth = options.setup?.auth() ?? 'subscription';
-    const codeMode = this.#codeModeNow() !== 'off';
     const permissionMode = this.#permissionModeNow();
     this.#setupStarted = this.#setupNow();
     const pluginDirs = [
@@ -306,11 +296,11 @@ class ClaudeCodeSession implements HarnessSession {
     const sdkOptions: Options = {
       pathToClaudeCodeExecutable: options.claudeBin,
       cwd: options.workDir,
-      env: claudeEnv(variables, codeMode),
+      env: claudeEnv(variables),
       // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
       // commands, hooks or plugins.
       settingSources: ['project'],
-      settings: claudeSettings(auth, permissionMode, codeMode) as Options['settings'],
+      settings: claudeSettings(auth, permissionMode) as Options['settings'],
       strictMcpConfig: true,
       extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
@@ -393,14 +383,9 @@ class ClaudeCodeSession implements HarnessSession {
     return this.#model !== this.#modelStarted;
   }
 
-  /** Code Mode for this start: the setup's, else on when the wrapper turns it on. */
-  #codeModeNow(): CodeModeChoice {
-    return this.#options.setup?.codeMode() ?? (this.#options.codeMode ? 'on' : 'off');
-  }
-
   /** The setup that changes how Claude Code starts, as one string to compare. */
   #setupNow(): string {
-    return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#codeModeNow()} ${this.#permissionModeNow()}`;
+    return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#permissionModeNow()}`;
   }
 
   /** The permission mode for this start: the owner's pick, else the wrapper's default, else auto. */
@@ -754,7 +739,6 @@ class ClaudeCodeSession implements HarnessSession {
 export function claudeSettings(
   auth: ClaudeAuth = 'subscription',
   permissionMode: PermissionMode = 'auto',
-  codeMode = false,
 ): Record<string, unknown> {
   return {
     // The wrapper's own tools only draw UI, so they never need a question. Which other MCP tools run without one
@@ -763,8 +747,8 @@ export function claudeSettings(
     env: {
       // The owner's own settings may turn Agent Teams on; Jarvis's Claude Code never uses it.
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
-      // An SDK app gets Code Mode only from the env of these settings, never from its own environment.
-      ...(codeMode ? { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' } : {}),
+      // Code Mode, always on: an SDK app gets it only from the env of these settings, never from its own environment.
+      CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1',
     },
     // Only while the owner picked the API key: Claude Code reads it from the macOS Keychain itself. The settings
     // hold the command, never the key, and without it Claude Code uses the owner's own login (the subscription).
@@ -921,7 +905,7 @@ function mcpConfig(
 /**
  * Variables Claude Code is not given: those that would make it use something other than the subscription signed
  * in here, the wrapper's own, any other provider's key (`*_API_KEY`, set for Pi or Jev), and the owner's own
- * Code Mode switch (Jarvis sets its own).
+ * Code Mode switch, so it can never turn off the Code Mode Jarvis's settings always turn on.
  */
 function leftOut(key: string): boolean {
   return !passesToServer(key) || key.endsWith('_API_KEY') || key === 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE';
@@ -932,7 +916,7 @@ function leftOut(key: string): boolean {
  * variable an added MCP server names (its key, say NOTION_API_KEY) is let through for it, but never one that
  * would change Claude Code's sign-in.
  */
-export function claudeEnv(named: ReadonlySet<string>, codeMode: boolean): Record<string, string> {
+export function claudeEnv(named: ReadonlySet<string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
@@ -948,8 +932,6 @@ export function claudeEnv(named: ReadonlySet<string>, codeMode: boolean): Record
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
     // Not the MCP servers of the owner's claude.ai account either.
     ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
-    // Off here, whatever the owner's own shell says; on comes from the settings' env alone.
-    ...(codeMode ? {} : { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '0' }),
   };
 }
 

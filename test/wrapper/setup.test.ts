@@ -83,7 +83,7 @@ describe('the setup routes', () => {
     const s = setup(new FakeHarness(), {
       setup: (_dir, store) => {
         const keychain = new Keychain({ available: options.available ?? true, run: security.run });
-        made = new Setup(store, { codeMode: true, keyKept: () => keychain.presence() });
+        made = new Setup(store, { keyKept: () => keychain.presence() });
         return { setup: made, keychain, harness: 'claude-code' };
       },
     });
@@ -100,8 +100,8 @@ describe('the setup routes', () => {
     expect(response.status).toBe(401);
   });
 
-  it('starts on the owner’s own login, with Code Mode on and nothing done yet', async () => {
-    const { s, setup: made } = start();
+  it('starts on the owner’s own login, with nothing done yet', async () => {
+    const { s } = start();
     const answer = await (await request(s, '/setup')).json();
     expect(answer).toEqual({
       onboarded: false,
@@ -110,7 +110,6 @@ describe('the setup routes', () => {
       permissionMode: 'auto',
       apiKey: { available: true, stored: false },
     });
-    expect(made().codeMode()).toBe('on');
   });
 
   it('takes no memory pick: Jarvis’s memory is its plugin, picked with the plugins', async () => {
@@ -137,20 +136,11 @@ describe('the setup routes', () => {
     const store = new Map<string, string>();
     const made = new Setup(
       { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
-      { codeMode: true, permissionMode: 'acceptEdits' },
+      { permissionMode: 'acceptEdits' },
     );
     expect(made.permissionMode()).toBe('acceptEdits');
     made.setPermissionMode('auto');
     expect(made.permissionMode()).toBe('auto');
-  });
-
-  it('keeps Code Mode off only when the wrapper turns it off', () => {
-    const store = new Map<string, string>();
-    const made = new Setup(
-      { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
-      { codeMode: false },
-    );
-    expect(made.codeMode()).toBe('off');
   });
 
   it('keeps a key without ever answering it, and only then lets the owner pick it', async () => {
@@ -191,7 +181,7 @@ describe('the setup routes', () => {
     const store = new Map<string, string>();
     const made = new Setup(
       { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
-      { codeMode: true, keyKept: async () => 'unknown' },
+      { keyKept: async () => 'unknown' },
     );
     made.setAuth('api-key');
     await made.check();
@@ -203,7 +193,7 @@ describe('the setup routes', () => {
     let answer!: (presence: 'absent') => void;
     const made = new Setup(
       { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
-      { codeMode: true, keyKept: () => new Promise((resolve) => (answer = resolve)) },
+      { keyKept: () => new Promise((resolve) => (answer = resolve)) },
     );
     made.setAuth('api-key');
     const checking = made.check();
@@ -263,7 +253,7 @@ describe('the folders macOS guards', () => {
   it('is only there on a Mac', async () => {
     const s = setup(new FakeHarness(), {
       setup: (_dir, store) => ({
-        setup: new Setup(store, { codeMode: true }),
+        setup: new Setup(store),
         keychain: new Keychain({ available: false, run: async () => 1 }),
         harness: 'claude-code',
         mac: { accessibility: async () => 'unknown', guide: async () => false },
@@ -277,7 +267,7 @@ describe('the folders macOS guards', () => {
   it('answers what the Mac said', async () => {
     const s = setup(new FakeHarness(), {
       setup: (_dir, store) => ({
-        setup: new Setup(store, { codeMode: true }),
+        setup: new Setup(store),
         keychain: new Keychain({ available: false, run: async () => 1 }),
         harness: 'claude-code',
         mac: {
@@ -299,7 +289,7 @@ describe('the plugin picks', () => {
   it('sit behind the install token, under the setup routes', async () => {
     const s = setup(new FakeHarness(), {
       setup: (dir, store) => ({
-        setup: new Setup(store, { codeMode: true }),
+        setup: new Setup(store),
         keychain: new Keychain({ available: false, run: async () => 1 }),
         harness: 'claude-code',
         plugins: new Plugins({

@@ -1,8 +1,7 @@
 // The owner's setup: what the first-run steps (app/Onboarding.tsx) and the settings window's Agent section
 // choose. How Jarvis's Claude Code signs in (the owner's own Claude Code login, the default, or an Anthropic API key
 // kept in the macOS Keychain), its permission mode (auto unless the owner picks another), and whether the first-run
-// steps were done. Code Mode is always on (unless
-// JARVIS_CLAUDE_CODE_MODE=0) and the work folder is always trusted, so neither is a choice here. The owner's click
+// steps were done. Code Mode is always on and the work folder is always trusted, so neither is a choice here. The owner's click
 // in those windows is the yes, so these never ask on the card. Jarvis's memory is the memory plugin it offers
 // (plugins.ts), picked with the plugins. The key itself only passes through here on its way into the Keychain: it is never kept, answered, logged or written to a file.
 import { readdir } from 'node:fs/promises';
@@ -12,7 +11,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
-import type { ClaudeAuth, ClaudeSetup, CodeModeChoice } from './claude-code/harness.ts';
+import type { ClaudeAuth, ClaudeSetup } from './claude-code/harness.ts';
 import type { Keychain } from './keychain.ts';
 import { pluginRoutes, type Plugins } from './plugins.ts';
 
@@ -29,8 +28,6 @@ const PERMISSION_MODE = 'claude-permission-mode';
 /** The setup choices, read where they are kept each time, so a change holds from the next message on. */
 export class Setup implements ClaudeSetup {
   readonly #store: SettingStore;
-  /** Code Mode: on unless the wrapper turns it off (JARVIS_CLAUDE_CODE_MODE=0). */
-  readonly #codeMode: CodeModeChoice;
   /** The permission mode until the owner picks one (JARVIS_CLAUDE_PERMISSION_MODE, else auto). */
   readonly #permissionMode: PermissionMode;
   /** Whether an API key is still kept (the Keychain); the owner can remove it outside Jarvis. */
@@ -41,13 +38,11 @@ export class Setup implements ClaudeSetup {
   constructor(
     store: SettingStore,
     options: {
-      codeMode: boolean;
       permissionMode?: PermissionMode;
       keyKept?: () => Promise<'kept' | 'absent' | 'unknown'>;
-    },
+    } = {},
   ) {
     this.#store = store;
-    this.#codeMode = options.codeMode ? 'on' : 'off';
     this.#permissionMode = options.permissionMode ?? 'auto';
     this.#keyKept = options.keyKept;
   }
@@ -71,11 +66,6 @@ export class Setup implements ClaudeSetup {
   setAuth(auth: ClaudeAuth): void {
     this.#authChanges += 1;
     this.#store.setSetting(AUTH, auth);
-  }
-
-  /** On: Claude Code's own first-run question is answered yes by the wrapper. */
-  codeMode(): CodeModeChoice {
-    return this.#codeMode;
   }
 
   /** The owner's pick in the settings window, else the wrapper's default. */
