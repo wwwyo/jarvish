@@ -72,7 +72,7 @@ export function KeptText({
   );
 }
 
-/** The name and the calling, for the settings window's general section. */
+/** The name and the calling, on one card in the settings window's general section. */
 export function AssistantFields({ connection, shown }: { connection: Connection; shown?: number }) {
   const t = useMessages();
   const [view, setView] = useAssistant(connection, shown);
@@ -85,22 +85,16 @@ export function AssistantFields({ connection, shown }: { connection: Connection;
     if (kept) setView(kept);
   };
   return (
-    <>
-      <KeptText
-        label={t.assistantName}
-        description={t.assistantNameAbout}
-        value={view.name}
-        max={MAX_NAME}
-        onKeep={(name) => void keep({ name })}
-      />
+    <div className="grouped-form assistant-card">
+      <KeptText label={t.assistantName} value={view.name} max={MAX_NAME} onKeep={(name) => void keep({ name })} />
       <KeptText
         label={t.assistantCalling}
-        description={failed ? <span className="settings-note-failed">{t.setupNotKept}</span> : t.assistantCallingAbout}
+        description={failed ? <span className="settings-note-failed">{t.setupNotKept}</span> : undefined}
         value={view.calling}
         max={MAX_NAME}
         onKeep={(calling) => void keep({ calling })}
       />
-    </>
+    </div>
   );
 }
 
@@ -129,11 +123,9 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
 
   return (
     <div className="commands">
-      <p className="settings-note">{t.commandsAbout}</p>
       <CommandGroup
         t={t}
         title={t.commandsStop}
-        about={t.commandsStopAbout}
         icon={<Hand size={14} aria-hidden />}
         commands={view.commands.filter((each) => each.action === 'stop')}
         disabled={saving}
@@ -143,7 +135,6 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
       <CommandGroup
         t={t}
         title={t.commandsClear}
-        about={t.commandsClearAbout}
         icon={<Eraser size={14} aria-hidden />}
         commands={view.commands.filter((each) => each.action === 'clear')}
         disabled={saving}
@@ -153,7 +144,6 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
       <CommandGroup
         t={t}
         title={t.commandsCall}
-        about={t.commandsCallAbout}
         icon={<AtSign size={14} aria-hidden />}
         commands={view.commands.filter((each) => each.action === 'call')}
         tagOf={(phrase) =>
@@ -183,7 +173,6 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
 function CommandGroup({
   t,
   title,
-  about,
   icon,
   commands,
   tagOf,
@@ -193,7 +182,6 @@ function CommandGroup({
 }: {
   t: Messages;
   title: string;
-  about: string;
   icon: ReactNode;
   commands: VoiceCommand[];
   tagOf?: (phrase: string) => string | null;
@@ -216,7 +204,6 @@ function CommandGroup({
         {icon}
         {title}
       </h3>
-      <p className="settings-note">{about}</p>
       <ul className="grouped">
         {commands.map((command) => {
           const tag = tagOf?.(command.phrase) ?? null;

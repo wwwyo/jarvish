@@ -256,12 +256,50 @@ export async function saveAssistant(
   }
 }
 
+/** A word speech recognition should get right, with the other ways it comes out (wrapper/vocabulary.ts). */
+export interface VocabularyWord {
+  word: string;
+  readings: string[];
+}
+
+/** The speech vocabulary as kept, or null when it could not be read. */
+export async function readVocabulary(connection: Connection): Promise<VocabularyWord[] | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/vocabulary`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as { words: VocabularyWord[] }).words : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Adds or fixes a word (PUT, with its readings) or removes one (DELETE): the vocabulary as kept, or null when the
+ * change was not kept.
+ */
+export async function changeVocabulary(
+  connection: Connection,
+  change: { put: VocabularyWord } | { remove: string },
+): Promise<VocabularyWord[] | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/vocabulary`, {
+      method: 'put' in change ? 'PUT' : 'DELETE',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify('put' in change ? change.put : { word: change.remove }),
+    });
+    return response.ok ? ((await response.json()) as { words: VocabularyWord[] }).words : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What Jarvis always loads (wrapper/always.ts): the list, why always.json could not be read, SOUL.md's path,
  * and the names of the MCP servers the owner added, to pick a resource's server from. */
 export interface AlwaysView {
   items: AlwaysItem[];
   broken?: string;
   soul: string;
+  /** SOUL.md as the owner wrote it. */
+  soulText: string;
   servers: string[];
 }
 

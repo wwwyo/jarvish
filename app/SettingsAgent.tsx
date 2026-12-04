@@ -1,6 +1,6 @@
 // The settings window's Agent section: how Jarvis's Claude Code signs in (the owner's own login, or an Anthropic
 // API key kept in the macOS Keychain), the model it thinks with (ModelField.tsx), how it asks before a step
-// (AgentPermissions.tsx) and where its SOUL.md is. The same choices as the
+// (AgentPermissions.tsx) and its SOUL.md, as the owner wrote it. The same choices as the
 // first-run steps' (Onboarding.tsx), kept by the wrapper (wrapper/setup.ts) and used from the next message on.
 import { Bot, ScrollText, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -15,7 +15,7 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
   const t = useMessages();
   const [setup, setSetup] = useState<SetupView | null>(null);
   const [failed, setFailed] = useState(false);
-  const [soul, setSoul] = useState<string | null>(null);
+  const [soul, setSoul] = useState<{ path: string; text: string } | null>(null);
   // Counts the changes made here, so a read that started before one never puts the older setup back.
   const changes = useRef(0);
   const changed = useCallback((next: SetupView) => {
@@ -37,7 +37,7 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
       },
     );
     readAlways(connection).then(
-      (always) => setSoul(always.soul),
+      (always) => setSoul({ path: always.soul, text: always.soulText }),
       () => setSoul(null),
     );
   }, [connection, shown]);
@@ -71,12 +71,9 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
             <ScrollText size={15} aria-hidden />
             {t.soulTitle}
           </h3>
-          <div className="grouped">
-            <div className="grouped-row grouped-stack">
-              <span>{t.soulAbout}</span>
-              <code className="settings-where">{soul}</code>
-            </div>
-          </div>
+          <pre className="soul-text" title={soul.path}>
+            {soul.text.trim() || t.soulEmpty}
+          </pre>
         </div>
       ) : null}
       <p className="settings-sub">{t.agentFromNextMessage}</p>

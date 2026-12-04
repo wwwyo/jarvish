@@ -3028,6 +3028,45 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   min-width: 0;
 }
 
+/* The name and the calling, on one card. */
+.assistant-card {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The vocabulary: a word, then the other ways it comes out, quieter. */
+.vocabulary-readings {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--row-quiet);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vocabulary-add > input:first-child {
+  flex: 0 1 34%;
+}
+
+/* SOUL.md as the owner wrote it: its own words, in a quiet box that scrolls when it is long. */
+.soul-text {
+  max-height: 280px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--row-line);
+  border-radius: 12px;
+  background: var(--row-fill);
+  font:
+    12px/1.6 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* The voices: as many as the engine has, so the list scrolls inside its group. */
 .voice-list {
   max-height: 264px;

@@ -14,6 +14,7 @@ import { CommandsSection } from './SettingsAssistant.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
+import { VocabularyGroup } from './SettingsVocabulary.tsx';
 import { HearingSection, SpeakingSection } from './SettingsVoice.tsx';
 import { connect, type Connection, SettingsClient } from './wrapper.ts';
 
@@ -45,7 +46,12 @@ const SECTIONS: Section[] = [
     id: 'hearing',
     icon: Ear,
     title: 'hearingTitle',
-    render: () => <HearingSection />,
+    render: ({ connection }, shown) => (
+      <>
+        <HearingSection />
+        <VocabularyGroup connection={connection} shown={shown} />
+      </>
+    ),
   },
   {
     id: 'voice',
