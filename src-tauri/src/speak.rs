@@ -1,8 +1,8 @@
 // The panel's voice: Jarvis's words read aloud by the engine and voice the owner chose in the settings window
 // (voice.rs keeps the choices), in the owner's language. Each call reads one sentence into a WAV file the panel
 // plays, so the web view's echo cancelling knows what is playing and stopping Jarvis is stopping that playback.
-// A local engine that is not running (AivisSpeech, VOICEVOX) gives way to macOS's own voice, so Jarvis is never
-// silent. Only the panel calls this.
+// A local engine that is not running (AivisSpeech, VOICEVOX), or a speech.cpp engine whose model is not
+// downloaded, gives way to macOS's own voice, so Jarvis is never silent. Only the panel calls this.
 //
 // Nothing but the reading itself stands between Jarvis's words and its voice: each engine is opened once and
 // kept, its voices are listed again only when the chosen one is not among them, the voice is loaded ahead
@@ -121,7 +121,7 @@ impl Engines {
         act: Act<T>,
         now: Instant,
     ) -> Result<T, String> {
-        if engine.address.is_some() {
+        if engine.may_be_unready() {
             let down = self
                 .down
                 .get(engine.id)
@@ -132,8 +132,8 @@ impl Engines {
                         self.down.remove(engine.id);
                         return Ok(done);
                     }
-                    // AivisSpeech or VOICEVOX not running: macOS reads it instead, and the engine is left alone
-                    // for a while. One sentence it could not read is read by macOS, and the next goes back to it.
+                    // AivisSpeech or VOICEVOX not running, or a speech.cpp model not downloaded: macOS reads it
+                    // instead, and the engine is left alone for a while. One sentence it could not read is read by macOS, and the next goes back to it.
                     Err(failed) => {
                         if !failed.reached {
                             self.down.insert(engine.id, now);

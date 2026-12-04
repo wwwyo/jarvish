@@ -1,8 +1,8 @@
 // The settings window's voice section: which speech recognition model Jarvis hears with (from the hearing
 // crate's menu, downloaded into the data folder) and which engine and voice it speaks with (from the speaking
-// crate). The owner's choices are kept in voice.json in the data folder, for the voice engine to read. Only the
-// settings window calls these commands. The language is not chosen here: it is the owner's pick in the settings
-// window, which the page passes in.
+// crate; a speech.cpp engine's model is downloaded into the same folder). The owner's choices are kept in
+// voice.json in the data folder, for the voice engine to read. Only the settings window calls these commands.
+// The language is not chosen here: it is the owner's pick in the settings window, which the page passes in.
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -15,6 +15,7 @@ use std::thread;
 use hearing::models::{Engine, Languages, ModelInfo};
 use hearing::{CATALOG, DEFAULT_MODEL, Fetch, ModelStore};
 use serde::{Deserialize, Serialize};
+use speaking::speech_cpp;
 use speaking::{DEFAULT_ENGINE, ENGINES, EngineInfo};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
@@ -71,6 +72,22 @@ pub struct EngineView {
     languages: Option<&'static [&'static str]>,
     /// Runs on its own on this Mac (AivisSpeech, VOICEVOX), so it must be started first.
     local_app: bool,
+    /// A speech.cpp engine's model, which is downloaded before it speaks.
+    model: Option<EngineModelView>,
+}
+
+/// A speech.cpp engine's model, for the page.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineModelView {
+    id: &'static str,
+    download_mb: u32,
+    license: &'static str,
+    installed: bool,
+    /// While it downloads: the bytes so far.
+    downloaded: Option<u64>,
+    /// Why the last download failed.
+    error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -110,6 +127,30 @@ fn voice_file(dir: &Path) -> PathBuf {
 
 pub(crate) fn models_dir(dir: &Path) -> PathBuf {
     dir.join("models")
+}
+
+/// speech.cpp's `speech` program: JARVIS_SPEECH while developing, else the one built into the app (`bun run
+/// sidecars`, beside the app's own program in Contents/MacOS), else a `speech` on the PATH.
+pub(crate) fn speech_program() -> Option<PathBuf> {
+    if let Some(program) = std::env::var_os("JARVIS_SPEECH") {
+        return Some(program.into());
+    }
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("speech")));
+    beside.filter(|p| p.is_file()).or_else(|| {
+        std::env::split_paths(&std::env::var_os("PATH")?)
+            .map(|dir| dir.join("speech"))
+            .find(|p| p.is_file())
+    })
+}
+
+/// Tells the speaking crate where speech.cpp and the models are, once at start.
+pub(crate) fn set_speech_places() {
+    speech_cpp::set_places(speech_cpp::Places {
+        program: speech_program().unwrap_or_else(|| "speech".into()),
+        models: models_dir(&data_dir()),
+    });
 }
 
 /// The transcription model the owner chose, or the default.
@@ -189,6 +230,7 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
                     Engine::Whisper => "whisper",
                     Engine::SenseVoice => "sense-voice",
                     Engine::SpeechAnalyzer => "speech-analyzer",
+                    Engine::SpeechCpp => "speech-cpp",
                 },
                 languages: languages(info.languages),
                 accuracy: info.accuracy,
@@ -204,6 +246,7 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
             }
         })
         .collect();
+    let speech_store = speech_cpp::Store::new(models_dir(dir));
     let engines = ENGINES
         .iter()
         .map(|engine| EngineView {
@@ -211,6 +254,17 @@ fn settings_view(dir: &Path, downloads: &HashMap<String, Download>) -> VoiceSett
             name: engine.name,
             languages: speaking_languages(engine.languages),
             local_app: engine.address.is_some(),
+            model: speech_cpp::model(engine.id).map(|model| {
+                let download = downloads.get(model.id);
+                EngineModelView {
+                    id: model.id,
+                    download_mb: model.download_mb,
+                    license: model.license,
+                    installed: speech_store.is_installed(model),
+                    downloaded: download.filter(|d| d.running).map(|d| d.bytes),
+                    error: download.and_then(|d| d.error.clone()),
+                }
+            }),
         })
         .collect();
     VoiceSettings {
@@ -315,6 +369,11 @@ pub async fn voice_sample(
     Ok(Response::new(wav))
 }
 
+/// A speaking engine's model, by its id.
+fn speech_model(id: &str) -> Option<&'static speech_cpp::Model> {
+    speech_cpp::MODELS.iter().find(|m| m.id == id)
+}
+
 /// Starts downloading a model; the page follows it through voice_settings.
 #[tauri::command]
 pub fn voice_download(
@@ -332,7 +391,7 @@ pub(crate) fn start_download(
     id: &str,
 ) -> Result<(), String> {
     let id = id.to_string();
-    if !CATALOG.iter().any(|m| m.id == id) {
+    if !CATALOG.iter().any(|m| m.id == id) && speech_model(&id).is_none() {
         return Err(format!("no model {id:?}"));
     }
     let cancel = Arc::new(AtomicBool::new(false));
@@ -358,16 +417,25 @@ pub(crate) fn start_download(
     }
     let downloads = downloads.clone();
     thread::spawn(move || {
-        let store = ModelStore::new(models_dir(&data_dir()));
-        let mut progress = |progress: hearing::Progress| {
+        let dir = models_dir(&data_dir());
+        let mut progress = |bytes: u64| {
             if let Ok(mut all) = downloads.lock()
                 && let Some(download) = all.get_mut(&id)
             {
-                download.bytes = progress.bytes;
+                download.bytes = bytes;
             }
             !cancel.load(Ordering::Relaxed)
         };
-        let result = store.download(&id, &mut Curl, &mut progress);
+        let result = match speech_model(&id) {
+            Some(model) => speech_cpp::Store::new(dir)
+                .download(model, &mut Curl, &mut |bytes, _| progress(bytes))
+                .map_err(|error| error.to_string()),
+            None => ModelStore::new(dir)
+                .download(&id, &mut Curl, &mut |p: hearing::Progress| {
+                    progress(p.bytes)
+                })
+                .map_err(|error| error.to_string()),
+        };
         if let Ok(mut all) = downloads.lock() {
             match result {
                 Ok(()) => {
@@ -379,7 +447,7 @@ pub(crate) fn start_download(
                 Err(error) => {
                     if let Some(download) = all.get_mut(&id) {
                         download.running = false;
-                        download.error = Some(error.to_string());
+                        download.error = Some(error);
                     }
                 }
             }
@@ -403,7 +471,8 @@ pub fn voice_cancel(
     Ok(())
 }
 
-/// Removes a downloaded model. The chosen one is kept, so the voice always has a model to open.
+/// Removes a downloaded model. The chosen transcription model is kept, so the voice always has a model to open; a
+/// speaking engine's may go, and Jarvis reads with macOS's voice until it is downloaded again.
 #[tauri::command]
 pub fn voice_remove(
     window: WebviewWindow,
@@ -412,6 +481,16 @@ pub fn voice_remove(
 ) -> Result<(), String> {
     from_settings(&window)?;
     let dir = data_dir();
+    if let Some(model) = speech_model(&id) {
+        let mut all = downloads.0.lock().map_err(|error| error.to_string())?;
+        if all.get(&id).is_some_and(|d| d.running) {
+            return Err("the model is downloading".into());
+        }
+        all.remove(&id);
+        return speech_cpp::Store::new(models_dir(&dir))
+            .remove(model)
+            .map_err(|error| error.to_string());
+    }
     let chosen = read_choices(&dir)
         .model
         .unwrap_or_else(|| DEFAULT_MODEL.into());
@@ -428,8 +507,8 @@ pub fn voice_remove(
         .map_err(|error| error.to_string())
 }
 
-/// Downloads with the Mac's own curl, https only (redirects too). The hearing crate checks every file against
-/// its checksum before the model counts as installed.
+/// Downloads with the Mac's own curl, https only (redirects too). The hearing and speaking crates check every
+/// file against its checksum before the model counts as installed.
 pub(crate) struct Curl;
 
 impl Fetch for Curl {
@@ -439,53 +518,67 @@ impl Fetch for Curl {
         out: &mut dyn Write,
         progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
     ) -> Result<(), hearing::Error> {
-        let mut child = Command::new("curl")
-            .args(curl_args(url))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| hearing::Error(format!("cannot run curl: {error}")))?;
-        let mut body = child.stdout.take().expect("piped stdout");
-        let mut buffer = vec![0; 64 * 1024];
-        let mut bytes = 0u64;
-        loop {
-            let read = match body.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(read) => read,
-                Err(error) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(hearing::Error(format!("download stopped: {error}")));
-                }
-            };
-            if let Err(error) = out.write_all(&buffer[..read]) {
+        curl(url, out, progress).map_err(hearing::Error)
+    }
+}
+
+impl speech_cpp::Fetch for Curl {
+    fn fetch(
+        &mut self,
+        url: &str,
+        out: &mut dyn Write,
+        progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+    ) -> Result<(), speaking::Error> {
+        curl(url, out, progress).map_err(speaking::Error)
+    }
+}
+
+fn curl(
+    url: &str,
+    out: &mut dyn Write,
+    progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+) -> Result<(), String> {
+    let mut child = Command::new("curl")
+        .args(curl_args(url))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("cannot run curl: {error}"))?;
+    let mut body = child.stdout.take().expect("piped stdout");
+    let mut buffer = vec![0; 64 * 1024];
+    let mut bytes = 0u64;
+    loop {
+        let read = match body.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(hearing::Error(format!("cannot save the download: {error}")));
+                return Err(format!("download stopped: {error}"));
             }
-            bytes += read as u64;
-            if !progress(bytes, None) {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(hearing::Error::new("cancelled"));
-            }
+        };
+        if let Err(error) = out.write_all(&buffer[..read]) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("cannot save the download: {error}"));
         }
-        let mut errors = String::new();
-        if let Some(mut stderr) = child.stderr.take() {
-            let _ = stderr.read_to_string(&mut errors);
+        bytes += read as u64;
+        if !progress(bytes, None) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("cancelled".into());
         }
-        let status = child
-            .wait()
-            .map_err(|error| hearing::Error(error.to_string()))?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(hearing::Error(format!(
-                "download failed: {}",
-                errors.trim()
-            )))
-        }
+    }
+    let mut errors = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = stderr.read_to_string(&mut errors);
+    }
+    let status = child.wait().map_err(|error| error.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("download failed: {}", errors.trim()))
     }
 }
 
@@ -622,6 +715,47 @@ mod tests {
         let usable = ModelInfo::get(id).unwrap().unavailable().is_none();
         let expected = if usable { id } else { DEFAULT_MODEL };
         assert_eq!(chosen_model(&dir), expected);
+    }
+
+    #[test]
+    fn speech_cpp_engines_show_their_model() {
+        let dir = temp_dir("speech-cpp");
+        let mut downloads = HashMap::new();
+        downloads.insert(
+            "qwen3-tts-0.6b".to_string(),
+            Download {
+                bytes: 7,
+                running: true,
+                ..Default::default()
+            },
+        );
+        let view = settings_view(&dir, &downloads);
+        let engine = |id: &str| view.engines.iter().find(|e| e.id == id).unwrap();
+        assert!(engine("say").model.is_none());
+        let qwen = engine("qwen3-tts").model.as_ref().unwrap();
+        assert!(!qwen.installed);
+        assert_eq!(qwen.downloaded, Some(7));
+        let irodori = engine("irodori-tts").model.as_ref().unwrap();
+        assert_eq!(irodori.id, "irodori-tts-mf");
+        assert_eq!(irodori.downloaded, None);
+        assert!(
+            view.models
+                .iter()
+                .filter(|m| m.engine == "speech-cpp")
+                .count()
+                >= 3
+        );
+        assert!(speech_model("irodori-tts-mf").is_some());
+        assert!(speech_model("irodori-tts").is_none());
+    }
+
+    #[test]
+    fn the_two_copies_of_the_speech_worker_are_the_same() {
+        assert_eq!(
+            include_str!("../../hearing/src/speech_worker.rs"),
+            include_str!("../../speaking/src/speech_worker.rs"),
+            "hearing/src/speech_worker.rs and speaking/src/speech_worker.rs are kept the same"
+        );
     }
 
     #[test]

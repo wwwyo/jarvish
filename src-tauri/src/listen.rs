@@ -410,6 +410,8 @@ fn open(
     let options = hearing::models::OpenOptions {
         // whisper.cpp on Metal where the app is built with it.
         gpu: cfg!(target_os = "macos"),
+        // speech.cpp's models run in its own program, built into the app.
+        speech_program: crate::voice::speech_program(),
         ..Default::default()
     };
     let transcriber = store

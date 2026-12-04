@@ -31,6 +31,9 @@ pub enum Engine {
     SenseVoice,
     /// Apple's SpeechAnalyzer, built into macOS 26 (feature `apple-speech`).
     SpeechAnalyzer,
+    /// speech.cpp's recognition models, run by its `speech worker` program
+    /// (feature `speech-cpp`).
+    SpeechCpp,
 }
 
 /// The languages a model knows.
@@ -121,7 +124,7 @@ impl ModelInfo {
     pub fn unavailable(&self) -> Option<crate::speech_analyzer::Unavailable> {
         match self.engine {
             Engine::SpeechAnalyzer => crate::speech_analyzer::status().err(),
-            Engine::Whisper | Engine::SenseVoice => None,
+            Engine::Whisper | Engine::SenseVoice | Engine::SpeechCpp => None,
         }
     }
 }
@@ -198,6 +201,64 @@ pub const CATALOG: &[ModelInfo] = &[
         license: "FunAudioLLM SenseVoice (model license), ONNX export by sherpa-onnx",
     },
     ModelInfo {
+        id: "qwen3-asr-0.6b",
+        name: "Qwen3-ASR 0.6B",
+        engine: Engine::SpeechCpp,
+        languages: Languages::Only(QWEN3_ASR_LANGUAGES),
+        accuracy: 4,
+        speed: 5,
+        disk_mb: 842,
+        download_mb: 842,
+        files: &["Qwen3-ASR-0.6B-Q8_0.gguf"],
+        source: Some(Source {
+            // speech.cpp's GGUF conversion, at the revision its v0.11.4 catalog names.
+            url: "https://huggingface.co/sakasegawa/Qwen3-ASR-0.6B-GGUF/resolve/e6744a19008a6296a361d58868077101e85d210b/Qwen3-ASR-0.6B-Q8_0.gguf",
+            checksum: Checksum::Sha256(
+                "416e10c15b4a3d9002bd337d18fc450233fdf68502b6e10d1379d2789838afd0",
+            ),
+            members: &[],
+        }),
+        license: "Qwen3-ASR by Qwen, Apache-2.0; GGUF by speech.cpp",
+    },
+    ModelInfo {
+        id: "qwen3-asr-1.7b",
+        name: "Qwen3-ASR 1.7B",
+        engine: Engine::SpeechCpp,
+        languages: Languages::Only(QWEN3_ASR_LANGUAGES),
+        accuracy: 5,
+        speed: 4,
+        disk_mb: 2176,
+        download_mb: 2176,
+        files: &["Qwen3-ASR-1.7B-Q8_0.gguf"],
+        source: Some(Source {
+            url: "https://huggingface.co/sakasegawa/Qwen3-ASR-1.7B-GGUF/resolve/0403ffb5f8dd48f1e8b8dfc21544a9f4ae98dee5/Qwen3-ASR-1.7B-Q8_0.gguf",
+            checksum: Checksum::Sha256(
+                "5f219b78a1d9c3b9e97da27708b36f8a0bc1bfc1650b541c0a6dbaf87c9a62d0",
+            ),
+            members: &[],
+        }),
+        license: "Qwen3-ASR by Qwen, Apache-2.0; GGUF by speech.cpp",
+    },
+    ModelInfo {
+        id: "nemotron-3.5-asr-streaming-0.6b-ja-dialogue",
+        name: "Nemotron 3.5 ASR Streaming (Japanese dialogue)",
+        engine: Engine::SpeechCpp,
+        languages: Languages::Only(&["ja"]),
+        accuracy: 3,
+        speed: 5,
+        disk_mb: 681,
+        download_mb: 681,
+        files: &["nemotron-3.5-asr-streaming-0.6B-ja-dialogue-Q8_0.gguf"],
+        source: Some(Source {
+            url: "https://huggingface.co/sakasegawa/nemotron-3.5-asr-streaming-0.6b-ja-dialogue-GGUF/resolve/d6290581d8269e623e10b8a7273016c4bc9e0dd7/nemotron-3.5-asr-streaming-0.6B-ja-dialogue-Q8_0.gguf",
+            checksum: Checksum::Sha256(
+                "af6c77031f1ae5d8e46a931bf5b5df1c6cf933a514316d55e40e10d3ec10c587",
+            ),
+            members: &[],
+        }),
+        license: "NVIDIA Nemotron 3.5 ASR Streaming, Japanese dialogue fine-tune by DeNA, OpenMDW License Agreement 1.1; GGUF by speech.cpp",
+    },
+    ModelInfo {
         id: "apple-speech-analyzer",
         name: "Apple SpeechAnalyzer",
         engine: Engine::SpeechAnalyzer,
@@ -211,6 +272,13 @@ pub const CATALOG: &[ModelInfo] = &[
         source: None,
         license: "Apple, part of macOS",
     },
+];
+
+/// The languages Qwen3-ASR knows (it also knows 22 Chinese dialects, which
+/// are not offered).
+pub const QWEN3_ASR_LANGUAGES: &[&str] = &[
+    "ar", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fil", "fr", "hi", "hu", "id", "it",
+    "ja", "ko", "mk", "ms", "nl", "pl", "pt", "ro", "ru", "sv", "th", "tr", "vi", "yue", "zh",
 ];
 
 /// Downloads a URL for the store. The app implements it with its own HTTP
@@ -408,7 +476,7 @@ impl ModelStore {
     }
 
     /// Loads an installed model to transcribe `language`. The engine must be
-    /// built in (features `whisper`, `onnx`, `apple-speech`), and for
+    /// built in (features `whisper`, `onnx`, `apple-speech`, `speech-cpp`), and for
     /// SenseVoice ONNX Runtime must be loaded ([`crate::onnx::load_runtime`]).
     /// SpeechAnalyzer may first download the language's assets through macOS.
     pub fn open(
@@ -453,6 +521,15 @@ impl ModelStore {
                     options.provider,
                 )?))
             }
+            #[cfg(feature = "speech-cpp")]
+            Engine::SpeechCpp => {
+                let program = options.speech_program.as_deref().ok_or_else(|| {
+                    Error(format!("{} needs speech.cpp, which is missing", info.name))
+                })?;
+                Ok(Box::new(crate::speech_cpp::SpeechCpp::new(
+                    program, &file, language,
+                )?))
+            }
             #[allow(unreachable_patterns)]
             engine => Err(Error(format!("{engine:?} is not built into this app"))),
         }
@@ -467,6 +544,8 @@ pub struct OpenOptions {
     /// Where ONNX models run.
     #[cfg(feature = "onnx")]
     pub provider: crate::onnx::Provider,
+    /// speech.cpp's `speech` program, which runs its models.
+    pub speech_program: Option<PathBuf>,
 }
 
 /// Writes through and hashes what it writes.

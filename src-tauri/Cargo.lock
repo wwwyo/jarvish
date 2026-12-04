@@ -1323,6 +1323,7 @@ dependencies = [
  "bzip2",
  "ort",
  "realfft",
+ "serde_json",
  "sha1",
  "sha2 0.11.1",
  "tar",
@@ -3260,6 +3261,7 @@ name = "speaking"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "sha2 0.11.1",
 ]
 
 [[package]]

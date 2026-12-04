@@ -21,7 +21,7 @@ const model = (id: string, installed: boolean): VoiceModel => ({
 
 const settings = (installed: boolean): VoiceSettings => ({
   models: [model('whisper-large-v3-turbo', installed)],
-  engines: [{ id: 'say', name: 'macOS', languages: null, localApp: false }],
+  engines: [{ id: 'say', name: 'macOS', languages: null, localApp: false, model: null }],
   model: 'whisper-large-v3-turbo',
   engine: 'say',
   voice: 'Samantha',

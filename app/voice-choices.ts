@@ -1,13 +1,14 @@
 // The voice choices the settings window shows and changes: the speech recognition models (from the hearing
 // crate's menu, with their downloads) and the speaking engines and voices (from the speaking crate). The app's
 // native side keeps them in the data folder (src-tauri/src/voice.rs). The settings window calls these, and so do the
-// first-run steps for the speaking voice (downloads stay in the settings window).
+// first-run steps for the speaking voice (downloads stay in the settings window). A speech.cpp engine's model is
+// downloaded the same way as a transcription model.
 import { invoke } from '@tauri-apps/api/core';
 
 export interface VoiceModel {
   id: string;
   name: string;
-  engine: 'whisper' | 'sense-voice' | 'speech-analyzer';
+  engine: 'whisper' | 'sense-voice' | 'speech-analyzer' | 'speech-cpp';
   /** The language codes it knows; null for nearly every language. */
   languages: string[] | null;
   accuracy: number;
@@ -33,6 +34,20 @@ export interface SpeakingEngine {
   languages: string[] | null;
   /** AivisSpeech or VOICEVOX: an app of its own on this Mac, which must be running. */
   localApp: boolean;
+  /** A speech.cpp engine (Qwen3-TTS, Irodori-TTS): its model, downloaded before it speaks. */
+  model: EngineModel | null;
+}
+
+/** The model a speech.cpp engine speaks with. Downloaded, removed and cancelled by its id, as a transcription model is. */
+export interface EngineModel {
+  id: string;
+  downloadMb: number;
+  license: string;
+  installed: boolean;
+  /** While it downloads: the bytes so far. */
+  downloaded: number | null;
+  /** Why the last download failed. */
+  error: string | null;
 }
 
 export interface VoiceSettings {

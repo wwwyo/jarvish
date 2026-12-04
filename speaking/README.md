@@ -7,6 +7,10 @@ Jarvis's voice, in Rust: text in, a WAV file out, from the engine the owner chos
 | `say` (default) | macOS `say` | whichever voices are installed | System Settings > Accessibility > Spoken Content > System voice > Manage Voices |
 | `aivisspeech` | AivisSpeech Engine on this Mac (`127.0.0.1:10101`) | ja | models the owner downloads (`.aivmx`), installed with `aivis::AivisModels` |
 | `voicevox` | VOICEVOX Engine on this Mac (`127.0.0.1:50021`) | ja | VOICEVOX's own |
+| `qwen3-tts` | Qwen3-TTS 0.6B CustomVoice (Q8_0, 1.2 GB) on speech.cpp | en, ja, ko, zh, de, fr, ru, pt, es, it | its nine speakers, in any of its languages (`ja/ono_anna`) |
+| `irodori-tts` | Irodori-TTS 866M MF (F16, 1.9 GB) on speech.cpp | ja | four voices described in words (two female, two male) |
+
+The speech.cpp engines run in a `speech worker` process of [speech.cpp](https://github.com/nyosegawa/speech.cpp), which the app ships beside itself; the crate speaks its JSON Lines protocol (`speech_worker`) and starts the worker when the voice is prepared. Each engine has one model, downloaded in the settings window over the app's HTTP client and checked by SHA-256 (`speech_cpp::Store`); until it is, the engine cannot open, and the app speaks with `say`. Qwen3-TTS takes no speed, so its speed is the app's playback; Irodori-TTS does. The published numbers (speech.cpp's tts-ja-bench on an M5): Qwen3-TTS 0.6B 3.7 times real time, first audio after 0.03 s; Irodori-TTS 9.0 times, after 0.16 s. Licenses: speech.cpp MIT; Qwen3-TTS Apache-2.0; Irodori-TTS MF MIT with ethical restrictions (no cloning a voice without consent, no deepfakes). Irodori's large model is under Gemma's terms and is not offered.
 
 The owner installs and starts AivisSpeech or VOICEVOX themselves; this crate only talks to an engine on `127.0.0.1` and refuses any other address.
 
@@ -21,7 +25,7 @@ The app plays the WAV in its web view, where the microphone is open: the browser
 The language is the owner's setting, the same one transcription uses (the Mac's language until they pick one).
 
 ```bash
-cargo test   # the engines' calls against a fake local server; say's arguments and voice list
+cargo test   # the engines' calls against a fake local server and a fake speech worker; say's arguments and voice list
 ```
 
-Only a Mac can check `say` itself, and a running AivisSpeech or VOICEVOX.
+Only a Mac can check `say` itself, a running AivisSpeech or VOICEVOX, and the speech.cpp voices on Metal.

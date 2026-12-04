@@ -15,7 +15,9 @@
 //! `sense_voice` transcribes with SenseVoice; with `whisper`, `whisper`
 //! transcribes with whisper.cpp; with `apple-speech` on a Mac,
 //! [`speech_analyzer`] transcribes with Apple's SpeechAnalyzer (macOS 26), and
-//! shows the words while the owner talks. [`models`] lists the transcription models,
+//! shows the words while the owner talks; with `speech-cpp`, `speech_cpp`
+//! transcribes with speech.cpp's models (Qwen3-ASR, Nemotron 3.5 ASR
+//! Streaming) in a `speech worker` process. [`models`] lists the transcription models,
 //! downloads them and opens the chosen one. The language is always
 //! given from outside, never detected from speech ([`DEFAULT_LANGUAGE`] when
 //! none is given). The crate depends
@@ -36,6 +38,10 @@ pub mod volume;
 pub mod onnx;
 #[cfg(feature = "onnx")]
 pub mod sense_voice;
+#[cfg(feature = "speech-cpp")]
+pub mod speech_cpp;
+#[cfg(feature = "speech-cpp")]
+mod speech_worker;
 #[cfg(feature = "whisper")]
 pub mod whisper;
 

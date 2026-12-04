@@ -1,5 +1,5 @@
 // The settings window's transcription and voice tabs: the speech recognition model (with its download), and the
-// engine and voice Jarvis speaks with. The menus come from the hearing and speaking crates through the app's native side
+// engine and voice Jarvis speaks with (a speech.cpp engine with the download of its model). The menus come from the hearing and speaking crates through the app's native side
 // (app/voice-choices.ts), which keeps the choices in the data folder. Both follow the language the owner picked
 // in the general section: a model or engine that does not know it cannot be chosen, and only its voices show.
 import { Button } from '@ui-sdk/react/button';
@@ -15,6 +15,7 @@ import { keepSpeed, nearestSpeed, readSpeed, speedLabel, SPEEDS } from './speech
 import {
   cancelDownload,
   downloadModel,
+  type EngineModel,
   knows,
   listVoices,
   picks,
@@ -62,7 +63,10 @@ function useVoiceSettings() {
   }, [load]);
 
   // A download is followed by reading the settings again until it ends.
-  const downloading = settings?.models.some((m) => m.downloaded !== null) ?? false;
+  const downloading =
+    (settings?.models.some((m) => m.downloaded !== null) ||
+      settings?.engines.some((e) => e.model?.downloaded != null)) ??
+    false;
   useEffect(() => {
     if (!downloading) return;
     const timer = setInterval(() => void load(), DOWNLOAD_POLL_MS);
@@ -129,7 +133,7 @@ export function HearingSection() {
 
 /** The voice tab: the engine and voice Jarvis speaks with. */
 export function SpeakingSection() {
-  const { t, language, settings, failed, pick } = useVoiceSettings();
+  const { t, language, settings, failed, change, pick } = useVoiceSettings();
   if (!settings) return <Failed text={failed} />;
   // The chosen engine when it speaks the language, else the default (as the voice engine picks it).
   const engine =
@@ -138,7 +142,20 @@ export function SpeakingSection() {
     <>
       <p className="settings-sub">{t.speakingAbout}</p>
       <SpeedField t={t} />
-      {engine ? <Speaking settings={settings} engine={engine} language={language} t={t} onPick={pick} /> : null}
+      {engine ? (
+        <Speaking
+          settings={settings}
+          engine={engine}
+          language={language}
+          t={t}
+          onPick={pick}
+          onModel={(act, id) =>
+            change(() =>
+              act === 'download' ? downloadModel(id) : act === 'cancel' ? cancelDownload(id) : removeModel(id),
+            )
+          }
+        />
+      ) : null}
       <Failed text={failed} />
     </>
   );
@@ -244,19 +261,25 @@ function ModelCard({
   );
 }
 
+type ModelAct = 'download' | 'cancel' | 'remove';
+
 function Speaking({
   settings,
   engine,
   language,
   t,
   onPick,
+  onModel,
 }: {
   settings: VoiceSettings;
   engine: SpeakingEngine;
   language: string;
   t: Messages;
   onPick: (choice: VoicePicks) => void;
+  onModel: (act: ModelAct, id: string) => void;
 }) {
+  // A speech.cpp engine has no voices to list or play until its model is downloaded.
+  const waiting = engine.model !== null && !engine.model.installed;
   const [voices, setVoices] = useState<SpeakingVoice[] | null>(null);
   const [unreachable, setUnreachable] = useState(false);
   const [sampleFailed, setSampleFailed] = useState(false);
@@ -265,12 +288,13 @@ function Speaking({
   const loadVoices = useCallback(async () => {
     setVoices(null);
     setUnreachable(false);
+    if (waiting) return;
     try {
       setVoices(await listVoices(engine.id));
     } catch {
       setUnreachable(true);
     }
-  }, [engine.id]);
+  }, [engine.id, waiting]);
 
   useEffect(() => {
     void loadVoices();
@@ -313,7 +337,15 @@ function Speaking({
         onPick={(picked) => onPick({ engine: picked, voice: undefined })}
         description={engine.localApp ? t.speakingLocalApp(engine.name) : undefined}
       />
-      {unreachable ? (
+      {engine.model ? (
+        <EngineModelRow
+          engine={engine.name}
+          model={engine.model}
+          t={t}
+          onAct={(act) => onModel(act, engine.model!.id)}
+        />
+      ) : null}
+      {waiting ? null : unreachable ? (
         <div className="settings-row">
           <span className="settings-note settings-note-failed">{t.speakingUnreachable(engine.name)}</span>
           <Button type="button" onClick={() => void loadVoices()}>
@@ -356,6 +388,62 @@ function Speaking({
         </div>
       ) : null}
     </>
+  );
+}
+
+/** A speech.cpp engine's model: download it, follow the download, or remove it. */
+function EngineModelRow({
+  engine,
+  model,
+  t,
+  onAct,
+}: {
+  engine: string;
+  model: EngineModel;
+  t: Messages;
+  onAct: (act: ModelAct) => void;
+}) {
+  return (
+    <div className="settings-card model-card">
+      <span className="settings-sub">
+        {model.installed ? t.speakingModelReady(engine) : t.speakingModel(engine, t.modelSize(model.downloadMb))}
+      </span>
+      {model.downloaded !== null ? (
+        <div className="settings-row">
+          <Progress
+            className="model-download"
+            max={model.downloadMb}
+            value={Math.round(model.downloaded / MB)}
+            format={(mb) => `${mb} / ${model.downloadMb} MB`}
+            aria-label={t.modelDownloading(Math.round(model.downloaded / MB), model.downloadMb)}
+          >
+            <ProgressValue />
+            <ProgressTrack>
+              <ProgressIndicator />
+            </ProgressTrack>
+          </Progress>
+          <Button type="button" onClick={() => onAct('cancel')}>
+            {t.modelCancel}
+          </Button>
+        </div>
+      ) : model.installed ? (
+        <div className="settings-row">
+          <span />
+          <Button type="button" onClick={() => onAct('remove')}>
+            {t.modelRemove}
+          </Button>
+        </div>
+      ) : (
+        <div className="settings-row">
+          <span className="settings-sub">{t.modelSize(model.downloadMb)}</span>
+          <Button type="button" className="with-icon" onClick={() => onAct('download')}>
+            <Download size={14} aria-hidden />
+            {t.modelDownload}
+          </Button>
+        </div>
+      )}
+      {model.error ? <span className="settings-note settings-note-failed">{t.modelFailed(model.error)}</span> : null}
+    </div>
   );
 }
 

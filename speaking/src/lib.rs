@@ -14,6 +14,9 @@
 //!   owner can install voice models they downloaded (`.aivmx`) with
 //!   [`aivis::AivisModels`].
 //! - `voicevox`: VOICEVOX Engine running on this Mac (Japanese).
+//! - `qwen3-tts`, `irodori-tts`: speech.cpp's models (Qwen3-TTS in ten
+//!   languages, Irodori-TTS in Japanese), run in this app by speech.cpp's
+//!   `speech` program once their model is downloaded ([`speech_cpp`]).
 //!
 //! The language is the owner's choice, the same one transcription uses; an
 //! engine that does not speak it is not offered for it ([`EngineInfo::supports`]).
@@ -21,6 +24,8 @@
 pub mod aivis;
 mod http;
 pub mod say;
+pub mod speech_cpp;
+mod speech_worker;
 pub mod voicevox;
 
 use std::net::SocketAddr;
@@ -120,8 +125,21 @@ impl EngineInfo {
         }
     }
 
-    /// Opens the engine. A local engine is not contacted until it is used.
+    /// Whether it may not be ready to speak: a local engine that is not
+    /// running, or a speech.cpp model not downloaded yet. The app reads with
+    /// `say` meanwhile.
+    pub fn may_be_unready(&self) -> bool {
+        self.address.is_some() || speech_cpp::model(self.id).is_some()
+    }
+
+    /// Opens the engine. A local engine is not contacted until it is used; a
+    /// speech.cpp engine must have its model downloaded, and loads it on the
+    /// first sentence.
     pub fn open(&self) -> Result<Box<dyn Speak>, Error> {
+        if let Some(model) = speech_cpp::model(self.id) {
+            let places = speech_cpp::places()?;
+            return Ok(Box::new(speech_cpp::SpeechCpp::open(model, &places)?));
+        }
         match self.address {
             None => Ok(Box::new(say::Say::default())),
             Some(address) => {
@@ -158,6 +176,20 @@ pub const ENGINES: &[EngineInfo] = &[
         name: "VOICEVOX",
         languages: Languages::Only(&["ja"]),
         address: Some(voicevox::ADDRESS),
+        installs_models: false,
+    },
+    EngineInfo {
+        id: "qwen3-tts",
+        name: "Qwen3-TTS",
+        languages: Languages::Only(speech_cpp::QWEN3_TTS_LANGUAGES),
+        address: None,
+        installs_models: false,
+    },
+    EngineInfo {
+        id: "irodori-tts",
+        name: "Irodori-TTS",
+        languages: Languages::Only(&["ja"]),
+        address: None,
         installs_models: false,
     },
 ];
@@ -206,6 +238,22 @@ mod tests {
         assert_eq!(engine_for("aivisspeech", "ja").id, "aivisspeech");
         assert_eq!(engine_for("aivisspeech", "en").id, "say");
         assert_eq!(engine_for("nope", "ja").id, "say");
+    }
+
+    #[test]
+    fn speech_cpp_engines_have_a_model_and_wait_for_it() {
+        for engine in ENGINES {
+            assert_eq!(
+                engine.may_be_unready(),
+                engine.id != "say",
+                "{} may not be ready",
+                engine.id
+            );
+        }
+        assert_eq!(speech_cpp::model("qwen3-tts").unwrap().id, "qwen3-tts-0.6b");
+        assert!(speech_cpp::model("say").is_none());
+        assert_eq!(engine_for("irodori-tts", "en").id, "say");
+        assert_eq!(engine_for("qwen3-tts", "en").id, "qwen3-tts");
     }
 
     #[test]
