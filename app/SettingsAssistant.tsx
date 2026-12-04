@@ -2,14 +2,14 @@
 // call the assistant and what it calls itself; the calling is how the owner says it aloud. Both are kept in the
 // dictionary as ways of calling it (wrapper/voice-commands.ts), and a new one takes the old one's place there. The
 // dictionary holds the short phrases the voice acts on itself: a stop phrase ends what the assistant is saying and
-// doing. Each click is kept at once; the voice reads the dictionary again within moments.
-import { Button } from '@ui-sdk/react/button';
+// doing, a clear phrase starts the conversation over. It is shown as a table, a row for each command with its phrases
+// side by side. Each click is kept at once; the voice reads the dictionary again within moments.
 import { Input } from '@ui-sdk/react/input';
-import { AtSign, Eraser, Hand, Plus, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { LabeledField } from './form-parts.tsx';
-import { changeAssistant, type Messages, useMessages } from './i18n/index.ts';
+import { changeAssistant, useMessages } from './i18n/index.ts';
+import { ChipCell, PhraseRow, PhraseTable, RowHead } from './PhraseTable.tsx';
 import { Twice } from './SettingsConnectors.tsx';
 import { type AssistantView, type Connection, readAssistant, type VoiceCommand } from './wrapper.ts';
 
@@ -98,7 +98,7 @@ export function AssistantFields({ connection, shown }: { connection: Connection;
   );
 }
 
-/** The settings window's section for the voice's command dictionary. */
+/** The settings window's section for the voice's command dictionary: a row for each command, its phrases side by side. */
 export function CommandsSection({ connection, shown }: { connection: Connection; shown: number }) {
   const t = useMessages();
   const [view, setView] = useAssistant(connection, shown);
@@ -116,43 +116,42 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
     return kept !== null;
   };
   const same = (a: string, b: string) => fold(a) === fold(b);
-  const add = (action: VoiceCommand['action'], phrase: string) =>
-    // A phrase already there moves to this kind; each phrase does one thing.
-    keep([...view.commands.filter((each) => !same(each.phrase, phrase)), { phrase, action }]);
-  const remove = (gone: VoiceCommand) => void keep(view.commands.filter((each) => each !== gone));
+  const tagOf = (phrase: string) =>
+    same(phrase, view.name) ? t.assistantName : same(phrase, view.calling) ? t.assistantCalling : null;
+  const rows: { action: VoiceCommand['action']; name: string; about: string }[] = [
+    { action: 'stop', name: t.commandsStop, about: t.commandsStopAbout },
+    { action: 'clear', name: t.commandsClear, about: t.commandsClearAbout },
+    { action: 'call', name: t.commandsCall, about: t.commandsCallAbout },
+  ];
 
   return (
     <div className="commands">
-      <CommandGroup
-        t={t}
-        title={t.commandsStop}
-        icon={<Hand size={14} aria-hidden />}
-        commands={view.commands.filter((each) => each.action === 'stop')}
-        disabled={saving}
-        onAdd={(phrase) => add('stop', phrase)}
-        onRemove={remove}
-      />
-      <CommandGroup
-        t={t}
-        title={t.commandsClear}
-        icon={<Eraser size={14} aria-hidden />}
-        commands={view.commands.filter((each) => each.action === 'clear')}
-        disabled={saving}
-        onAdd={(phrase) => add('clear', phrase)}
-        onRemove={remove}
-      />
-      <CommandGroup
-        t={t}
-        title={t.commandsCall}
-        icon={<AtSign size={14} aria-hidden />}
-        commands={view.commands.filter((each) => each.action === 'call')}
-        tagOf={(phrase) =>
-          same(phrase, view.name) ? t.assistantName : same(phrase, view.calling) ? t.assistantCalling : null
-        }
-        disabled={saving}
-        onAdd={(phrase) => add('call', phrase)}
-        onRemove={remove}
-      />
+      <PhraseTable label={t.commandsTitle} head={t.commandsColumnCommand} phrases={t.commandsColumnPhrases}>
+        {rows.map((row) => (
+          <PhraseRow key={row.action} head={<RowHead name={row.name} about={row.about} />}>
+            <ChipCell
+              chips={view.commands
+                .filter((each) => each.action === row.action)
+                .map((each) => ({ text: each.phrase, tag: row.action === 'call' ? tagOf(each.phrase) : null }))}
+              max={MAX_PHRASE}
+              placeholder={t.commandsAddPlaceholder}
+              addLabel={t.commandsAdd(row.name)}
+              removeLabel={t.commandsRemove}
+              disabled={saving}
+              onAdd={([phrase = '']) =>
+                fold(phrase) === ''
+                  ? Promise.resolve(false)
+                  : // A phrase already there moves to this command; each phrase does one thing.
+                    keep([
+                      ...view.commands.filter((each) => !same(each.phrase, phrase)),
+                      { phrase, action: row.action },
+                    ])
+              }
+              onRemove={(phrase) => void keep(view.commands.filter((each) => each.phrase !== phrase))}
+            />
+          </PhraseRow>
+        ))}
+      </PhraseTable>
       <div className="sub-page-foot">
         <Twice
           label={t.commandsReset}
@@ -167,87 +166,6 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
         </p>
       ) : null}
     </div>
-  );
-}
-
-function CommandGroup({
-  t,
-  title,
-  icon,
-  commands,
-  tagOf,
-  disabled,
-  onAdd,
-  onRemove,
-}: {
-  t: Messages;
-  title: string;
-  icon: ReactNode;
-  commands: VoiceCommand[];
-  tagOf?: (phrase: string) => string | null;
-  disabled: boolean;
-  /** Keeps the phrase; true once it is kept. */
-  onAdd: (phrase: string) => Promise<boolean>;
-  onRemove: (command: VoiceCommand) => void;
-}) {
-  const [text, setText] = useState('');
-  const add = async () => {
-    const phrase = text.trim();
-    // One save at a time: each sends the whole dictionary, so a second one would drop the first's phrase.
-    if (disabled || !phrase || fold(phrase) === '') return;
-    // The draft stays when it was not kept, and so does anything typed while it was being kept.
-    if (await onAdd(phrase)) setText((now) => (now.trim() === phrase ? '' : now));
-  };
-  return (
-    <section className="command-group" aria-label={title}>
-      <h3 className="with-icon">
-        {icon}
-        {title}
-      </h3>
-      <ul className="grouped">
-        {commands.map((command) => {
-          const tag = tagOf?.(command.phrase) ?? null;
-          return (
-            <li key={command.phrase} className="grouped-row">
-              <span className="list-row-text">{command.phrase}</span>
-              {tag ? <span className="list-row-tag">{tag}</span> : null}
-              <Button
-                type="button"
-                className="icon-button"
-                aria-label={t.commandsRemove(command.phrase)}
-                title={t.commandsRemove(command.phrase)}
-                disabled={disabled}
-                onClick={() => onRemove(command)}
-              >
-                <X size={14} aria-hidden />
-              </Button>
-            </li>
-          );
-        })}
-        <li className="grouped-row command-add">
-          <Input
-            value={text}
-            maxLength={MAX_PHRASE}
-            placeholder={t.commandsAddPlaceholder}
-            aria-label={t.commandsAdd(title)}
-            onChange={(event) => setText(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void add();
-            }}
-          />
-          <Button
-            type="button"
-            className="icon-button"
-            aria-label={t.commandsAdd(title)}
-            title={t.commandsAdd(title)}
-            disabled={disabled || text.trim() === ''}
-            onClick={() => void add()}
-          >
-            <Plus size={14} aria-hidden />
-          </Button>
-        </li>
-      </ul>
-    </section>
   );
 }
 

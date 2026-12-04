@@ -1,13 +1,15 @@
-// The speech vocabulary in the settings window's speech recognition tab: the names and words speech recognition
-// should get right, each with the other ways it comes out (readings, other spellings, mishearings), as Jarvis keeps
-// them when asked (wrapper/vocabulary.ts). A word typed again with new readings replaces the old ones. Each click is
-// kept at once; the voice reads the list again within moments.
+// The speech vocabulary, in the settings window's own tab (the speech recognition tab only picks the model): the
+// names and words speech recognition should get right, each with the other ways it comes out (readings, other
+// spellings, mishearings), as Jarvis keeps them when asked (wrapper/vocabulary.ts). It is a table like the voice
+// commands: a row for each word, its readings side by side as chips added and removed one by one, and a last row for
+// a new word. Each click is kept at once; the voice reads the list again within moments.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
-import { Plus, SpellCheck, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { useMessages } from './i18n/index.ts';
+import { ChipCell, PhraseRow, PhraseTable } from './PhraseTable.tsx';
 import { changeVocabulary, type Connection, readVocabulary, type VocabularyWord } from './wrapper.ts';
 
 /** The longest word or reading the wrapper keeps. */
@@ -27,13 +29,15 @@ export function readingsOf(text: string): string[] {
   ];
 }
 
-export function VocabularyGroup({ connection, shown }: { connection: Connection; shown: number }) {
+export function VocabularySection({ connection, shown }: { connection: Connection; shown: number }) {
   const t = useMessages();
   const [words, setWords] = useState<VocabularyWord[] | null | 'failed'>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [word, setWord] = useState('');
   const [readings, setReadings] = useState('');
+  /** The word whose readings were too many or too long when added to its row. */
+  const [rowTooMuch, setRowTooMuch] = useState<string | null>(null);
 
   // Counts the changes kept, so a read that started before one does not bring back what it changed.
   const changes = useRef(0);
@@ -73,64 +77,94 @@ export function VocabularyGroup({ connection, shown }: { connection: Connection;
       setReadings('');
     }
   };
-  const onEnter = (event: { key: string }) => {
-    if (event.key === 'Enter') void add();
+  const onEnter = (event: { key: string; nativeEvent: { isComposing: boolean } }) => {
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) void add();
+  };
+
+  const keepReadings = (entry: VocabularyWord, readings: string[]) => change({ put: { word: entry.word, readings } });
+  const addReadings = async (entry: VocabularyWord, typed: string[]): Promise<boolean> => {
+    const next = [...new Set([...entry.readings, ...typed])];
+    const over = next.length > MAX_READINGS || typed.some((each) => each.length > MAX_WORD);
+    setRowTooMuch(over ? entry.word : null);
+    return over ? false : keepReadings(entry, next);
   };
 
   return (
-    <section className="command-group vocabulary" aria-label={t.vocabularyTitle}>
-      <h3 className="with-icon">
-        <SpellCheck size={14} aria-hidden />
-        {t.vocabularyTitle}
-      </h3>
-      <ul className="grouped">
+    <div className="commands vocabulary">
+      <PhraseTable label={t.vocabularyTitle} head={t.vocabularyWord} phrases={t.vocabularyReadingsColumn}>
         {words.map((each) => (
-          <li key={each.word} className="grouped-row">
-            <span className="list-row-text">{each.word}</span>
-            <span className="vocabulary-readings">{each.readings.join('・')}</span>
-            <Button
-              type="button"
-              className="icon-button"
-              aria-label={t.commandsRemove(each.word)}
-              title={t.commandsRemove(each.word)}
-              disabled={saving}
-              onClick={() => void change({ remove: each.word })}
-            >
-              <X size={14} aria-hidden />
-            </Button>
-          </li>
-        ))}
-        <li className="grouped-row command-add vocabulary-add">
-          <Input
-            value={word}
-            maxLength={MAX_WORD}
-            placeholder={t.vocabularyWord}
-            aria-label={t.vocabularyWord}
-            disabled={saving}
-            onChange={(event) => setWord(event.currentTarget.value)}
-            onKeyDown={onEnter}
-          />
-          <Input
-            value={readings}
-            placeholder={t.vocabularyReadings}
-            aria-label={t.vocabularyReadings}
-            disabled={saving}
-            onChange={(event) => setReadings(event.currentTarget.value)}
-            onKeyDown={onEnter}
-          />
-          <Button
-            type="button"
-            className="icon-button"
-            aria-label={t.vocabularyAdd}
-            title={t.vocabularyAdd}
-            disabled={saving || word.trim() === '' || tooMuch}
-            onClick={() => void add()}
+          <PhraseRow
+            key={each.word}
+            head={
+              <span className="phrase-head phrase-head-word">
+                <strong>{each.word}</strong>
+                <Button
+                  type="button"
+                  className="chip-remove"
+                  aria-label={t.commandsRemove(each.word)}
+                  title={t.commandsRemove(each.word)}
+                  disabled={saving}
+                  onClick={() => void change({ remove: each.word })}
+                >
+                  <X size={11} aria-hidden />
+                </Button>
+              </span>
+            }
           >
-            <Plus size={14} aria-hidden />
-          </Button>
-        </li>
-      </ul>
-      {tooMuch ? (
+            <ChipCell
+              chips={each.readings.map((reading) => ({ text: reading }))}
+              placeholder={t.vocabularyAddReading}
+              addLabel={t.vocabularyAddReadingTo(each.word)}
+              removeLabel={t.commandsRemove}
+              disabled={saving}
+              split={readingsOf}
+              onAdd={(typed) => addReadings(each, typed)}
+              onRemove={(reading) =>
+                void keepReadings(
+                  each,
+                  each.readings.filter((other) => other !== reading),
+                )
+              }
+            />
+          </PhraseRow>
+        ))}
+        <tr className="phrase-new">
+          <th scope="row">
+            <Input
+              value={word}
+              maxLength={MAX_WORD}
+              placeholder={t.vocabularyNewWord}
+              aria-label={t.vocabularyWord}
+              disabled={saving}
+              onChange={(event) => setWord(event.currentTarget.value)}
+              onKeyDown={onEnter}
+            />
+          </th>
+          <td>
+            <span className="chip-add chip-add-wide">
+              <Input
+                value={readings}
+                placeholder={t.vocabularyReadings}
+                aria-label={t.vocabularyReadings}
+                disabled={saving}
+                onChange={(event) => setReadings(event.currentTarget.value)}
+                onKeyDown={onEnter}
+              />
+              <Button
+                type="button"
+                className="chip-add-button"
+                aria-label={t.vocabularyAdd}
+                title={t.vocabularyAdd}
+                disabled={saving || word.trim() === '' || tooMuch}
+                onClick={() => void add()}
+              >
+                <Plus size={13} aria-hidden />
+              </Button>
+            </span>
+          </td>
+        </tr>
+      </PhraseTable>
+      {tooMuch || rowTooMuch !== null ? (
         <p className="error" role="status">
           {t.vocabularyTooMuch(MAX_READINGS, MAX_WORD)}
         </p>
@@ -140,6 +174,6 @@ export function VocabularyGroup({ connection, shown }: { connection: Connection;
           {t.setupNotKept}
         </p>
       ) : null}
-    </section>
+    </div>
   );
 }
