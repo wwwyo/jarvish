@@ -1,24 +1,21 @@
 // What the voice does with words, kept apart from the audio (voice.ts) so it runs in tests: the command dictionary
-// the wrapper keeps (GET /assistant; a stop phrase ends what Jarvis is saying and doing, and it keeps listening), the vocabulary the wrapper keeps (GET /vocabulary) so
-// words are heard and read right, and Jarvis's streamed answer cut into sentences and cleaned for reading aloud.
+// the wrapper keeps (GET /assistant; a clear phrase starts the conversation over), the vocabulary the wrapper keeps
+// (GET /vocabulary) so words are heard and read right, and Jarvis's streamed answer cut into sentences and cleaned for reading aloud.
 
 /**
- * A phrase of the command dictionary and what it does: `stop`, `clear` (start the conversation over), or `call` (a
- * way of calling the assistant).
+ * A phrase of the command dictionary and what it does: `clear` (start the conversation over) or `call` (a way of
+ * calling the assistant).
  */
 export interface Command {
   phrase: string;
-  action: 'stop' | 'clear' | 'call';
+  action: 'clear' | 'call';
 }
 
 /**
- * The dictionary until the wrapper answers, the same as its defaults (wrapper/voice-commands.ts), so a stop works
+ * The dictionary until the wrapper answers, the same as its defaults (wrapper/voice-commands.ts), so a clear works
  * from the first word.
  */
 export const DEFAULT_COMMANDS: readonly Command[] = [
-  ...['黙って', 'だまって', '静かに', 'しずかに', 'うるさい', 'ストップ', 'shut up', 'be quiet'].map(
-    (phrase): Command => ({ phrase, action: 'stop' }),
-  ),
   ...['会話をクリア', '新しい会話', 'clear the conversation', 'new conversation'].map((phrase): Command => ({
     phrase,
     action: 'clear',
@@ -27,10 +24,10 @@ export const DEFAULT_COMMANDS: readonly Command[] = [
 ];
 
 /**
- * A stop phrase only counts with few other words around it, so one inside a longer sentence is sent as words. The
- * phrase itself may be as long as the dictionary allows.
+ * A command's phrase only counts with few other words around it, so one inside a longer sentence is sent as words.
+ * The phrase itself may be as long as the dictionary allows.
  */
-export const MAX_STOP_EXTRA = 8;
+export const MAX_COMMAND_EXTRA = 8;
 
 /** Width and case folded, spaces and punctuation dropped. */
 export function normalize(text: string): string {
@@ -40,8 +37,8 @@ export function normalize(text: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
-/** What to do with one finished utterance: send it, stop Jarvis, or start the conversation over. */
-export type Gate = 'pass' | 'stop' | 'clear';
+/** What to do with one finished utterance: send it, or start the conversation over. */
+export type Gate = 'pass' | 'clear';
 
 /** The phrases in the wrapper's answer to GET /assistant; anything else is left out (null: no dictionary there). */
 export function commandsFrom(body: unknown): Command[] | null {
@@ -49,18 +46,14 @@ export function commandsFrom(body: unknown): Command[] | null {
   if (!Array.isArray(commands)) return null;
   return commands.flatMap((item) => {
     const { phrase, action } = (item ?? {}) as { phrase?: unknown; action?: unknown };
-    return typeof phrase === 'string' && phrase !== '' && (action === 'stop' || action === 'clear' || action === 'call')
+    return typeof phrase === 'string' && phrase !== '' && (action === 'clear' || action === 'call')
       ? [{ phrase, action }]
       : [];
   });
 }
 
-/**
- * Whether an utterance is a command of the dictionary. Stopping ends Jarvis's voice and its answer and nothing else:
- * it keeps listening, and the next words go to it as always.
- */
+/** Whether an utterance is a command of the dictionary. */
 export class CommandGate {
-  #stops: string[] = [];
   #clears: string[] = [];
   #calls: string[] = [];
 
@@ -75,8 +68,7 @@ export class CommandGate {
         .filter((command) => command.action === action)
         .map((command) => normalize(command.phrase))
         .filter((phrase) => phrase.length > 0);
-    // Longest first, so 「黙ってて」 is taken whole before 「黙って」 inside it.
-    this.#stops = of('stop').sort((a, b) => b.length - a.length);
+    // Longest first, so a longer phrase is taken whole before a shorter one inside it.
     this.#clears = of('clear').sort((a, b) => b.length - a.length);
     // Longest first, so a longer call goes whole before a shorter one inside it.
     this.#calls = of('call').sort((a, b) => b.length - a.length);
@@ -84,19 +76,14 @@ export class CommandGate {
 
   hear(text: string): Gate {
     const said = normalize(text);
-    // The command's phrase is found first, so a call inside it ("Be" in "be quiet") leaves it whole; then "Jarvis,
-    // stop": a call does not count toward the other words.
-    const heardIn = (phrases: string[]) =>
-      phrases.some((phrase) => {
-        if (!said.includes(phrase)) return false;
-        const rest = this.#calls.reduce((left, call) => left.split(call).join(''), said.split(phrase).join(''));
-        return rest.length <= MAX_STOP_EXTRA;
-      });
-    // The longest phrase heard decides, so a stop phrase with a clear phrase inside it stays a stop.
-    const clear = this.#clears.find((phrase) => heardIn([phrase]));
-    const stop = this.#stops.find((phrase) => heardIn([phrase]));
-    if (clear === undefined) return stop === undefined ? 'pass' : 'stop';
-    return stop !== undefined && stop.length > clear.length ? 'stop' : 'clear';
+    // The command's phrase is found first, so a call inside it ("New" in "new conversation") leaves it whole; then
+    // "Jarvis, new conversation": a call does not count toward the other words.
+    const heard = this.#clears.some((phrase) => {
+      if (!said.includes(phrase)) return false;
+      const rest = this.#calls.reduce((left, call) => left.split(call).join(''), said.split(phrase).join(''));
+      return rest.length <= MAX_COMMAND_EXTRA;
+    });
+    return heard ? 'clear' : 'pass';
   }
 }
 

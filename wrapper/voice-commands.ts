@@ -1,9 +1,9 @@
 // The assistant's name, how the owner calls it, and the voice's command dictionary: short phrases the voice acts on
-// itself instead of sending them as words. Each entry is a phrase and what it does. `stop` ends what the assistant
-// is saying and doing (it keeps listening); `clear` starts the conversation over, as clearing it does (the talk so
-// far is let go, POST /conversations/:id/clear); `call` is a way of calling it ("Jarvis, stop"), which never counts
-// as words of a command and is taken off the front of an answer. The owner edits the dictionary in the settings
-// window; until they do, it is the defaults below. The name and the calling are kept in the dictionary as `call`
+// itself instead of sending them as words. Each entry is a phrase and what it does. `clear` starts the conversation
+// over, as clearing it does (the talk so far is let go, POST /conversations/:id/clear); `call` is a way of calling it
+// ("Jarvis, new conversation"), which never counts as words of a command and is taken off the front of an answer.
+// No phrase stops the assistant: talking while it speaks cuts it off. The owner edits the dictionary in the
+// settings window; until they do, it is the defaults below. The name and the calling are kept in the dictionary as `call`
 // phrases, and moved with them when the owner renames the assistant (the first-run steps or the settings window).
 // The voice reads all of it (GET /assistant); the harness tells the model the name with each message.
 import { Hono } from 'hono';
@@ -11,7 +11,7 @@ import { z } from 'zod';
 
 import type { Language } from '../src/language.ts';
 
-export const COMMAND_ACTIONS = ['stop', 'clear', 'call'] as const;
+export const COMMAND_ACTIONS = ['clear', 'call'] as const;
 export type CommandAction = (typeof COMMAND_ACTIONS)[number];
 
 export interface VoiceCommand {
@@ -30,9 +30,6 @@ export const DEFAULT_NAME = 'Jarvis';
 
 /** The calling of the default name in each language. */
 const DEFAULT_CALLING: Record<Language, string> = { en: 'Jarvis', ja: 'ジャービス' };
-
-/** The phrases that stop the assistant, as they were before the dictionary. */
-const DEFAULT_STOPS = ['黙って', 'だまって', '静かに', 'しずかに', 'うるさい', 'ストップ', 'shut up', 'be quiet'];
 
 /** The phrases that start the conversation over. */
 const DEFAULT_CLEARS = ['会話をクリア', '新しい会話', 'clear the conversation', 'new conversation'];
@@ -65,10 +62,19 @@ const name = z
   .max(MAX_NAME)
   .refine((text) => normalizePhrase(text).length > 0);
 
+const unique = (commands: { phrase: string }[]) =>
+  new Set(commands.map((each) => normalizePhrase(each.phrase))).size === commands.length;
+
 const commandsBody = z
   .array(z.object({ phrase, action: z.enum(COMMAND_ACTIONS) }))
   .max(MAX_COMMANDS)
-  .refine((commands) => new Set(commands.map((each) => normalizePhrase(each.phrase))).size === commands.length);
+  .refine(unique);
+
+/** A kept dictionary, which may still hold `stop` phrases from when the voice had a stop command. */
+const keptBody = z
+  .array(z.object({ phrase, action: z.enum([...COMMAND_ACTIONS, 'stop']) }))
+  .max(MAX_COMMANDS)
+  .refine(unique);
 
 const assistantBody = z
   .object({ name: name.optional(), calling: name.optional(), commands: commandsBody.optional() })
@@ -87,20 +93,16 @@ const COMMANDS_KEY = 'voice-commands';
 /** Set once a dictionary kept before `clear` existed has been given the default clear phrases. */
 const CLEARS_KEY = 'voice-commands-clear';
 
-/** The default dictionary for an assistant: the stop phrases and the ways it is called. */
+/** The default dictionary for an assistant: the clear phrases and the ways it is called. */
 export function defaultCommands(assistant: Assistant): VoiceCommand[] {
   const calls = assistant.name === DEFAULT_NAME ? [...DEFAULT_CALLS] : [];
-  const stops: VoiceCommand[] = DEFAULT_STOPS.map((each) => ({ phrase: each, action: 'stop' }));
   const clears: VoiceCommand[] = DEFAULT_CLEARS.map((each) => ({ phrase: each, action: 'clear' }));
-  return withCalls(
-    [...stops, ...clears, ...calls.map((each): VoiceCommand => ({ phrase: each, action: 'call' }))],
-    assistant,
-  );
+  return withCalls([...clears, ...calls.map((each): VoiceCommand => ({ phrase: each, action: 'call' }))], assistant);
 }
 
 /**
  * The commands with the assistant's name and calling as `call` phrases, each once. A phrase that did something else
- * (a stop phrase the owner named the assistant) is a call now.
+ * (a clear phrase the owner named the assistant) is a call now.
  */
 function withCalls(commands: VoiceCommand[], assistant: Assistant): VoiceCommand[] {
   const identity = new Set([assistant.calling, assistant.name].map(normalizePhrase));
@@ -129,11 +131,18 @@ export class VoiceCommands {
   commands(): VoiceCommand[] {
     const kept = this.#keep.setting(COMMANDS_KEY);
     if (kept !== null) {
-      const parsed = commandsBody.safeParse(safeJson(kept));
-      if (parsed.success) return this.#withClears(parsed.data);
+      const parsed = keptBody.safeParse(safeJson(kept));
+      if (parsed.success) return this.#withClears(this.#withoutStops(parsed.data));
       console.error('[jarvis] the voice commands could not be read; using the defaults');
     }
     return defaultCommands(this.assistant());
+  }
+
+  /** The stop phrases of a dictionary kept when the voice had a stop command, dropped and kept that way. */
+  #withoutStops(kept: z.infer<typeof keptBody>): VoiceCommand[] {
+    const commands = kept.filter((command): command is VoiceCommand => command.action !== 'stop');
+    if (commands.length !== kept.length) this.#keep.setSetting(COMMANDS_KEY, JSON.stringify(commands));
+    return commands;
   }
 
   /**

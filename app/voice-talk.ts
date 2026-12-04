@@ -70,14 +70,8 @@ export class Talk {
 
   /** The words of a finished turn. */
   async heard(text: string): Promise<void> {
-    // "Stop" ends what Jarvis is saying and doing, and nothing more: it keeps listening, and says nothing back.
-    const command = this.#commands.hear(text);
-    if (command === 'stop') {
-      this.cutIn();
-      return;
-    }
     // "Clear the conversation" starts it over, as clearing it does: Jarvis stops, and says nothing back.
-    if (command === 'clear') {
+    if (this.#commands.hear(text) === 'clear') {
       this.#parts.hush();
       this.#cleared += 1;
       this.#early = [];

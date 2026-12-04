@@ -1,9 +1,8 @@
 // The assistant's name and how the owner calls it, and the voice's command dictionary. The name is what the windows
 // call the assistant and what it calls itself; the calling is how the owner says it aloud. Both are kept in the
 // dictionary as ways of calling it (wrapper/voice-commands.ts), and a new one takes the old one's place there. The
-// dictionary holds the short phrases the voice acts on itself: a stop phrase ends what the assistant is saying and
-// doing, a clear phrase starts the conversation over. It is shown as a table, a row for each command with its phrases
-// side by side. Each click is kept at once; the voice reads the dictionary again within moments.
+// dictionary holds the short phrases the voice acts on itself: a clear phrase starts the conversation over, and a
+// call can go before it. It is shown as a table, a row for each command with its phrases side by side. Each click is kept at once; the voice reads the dictionary again within moments.
 import { Input } from '@ui-sdk/react/input';
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -119,7 +118,6 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
   const tagOf = (phrase: string) =>
     same(phrase, view.name) ? t.assistantName : same(phrase, view.calling) ? t.assistantCalling : null;
   const rows: { action: VoiceCommand['action']; name: string; about: string }[] = [
-    { action: 'stop', name: t.commandsStop, about: t.commandsStopAbout },
     { action: 'clear', name: t.commandsClear, about: t.commandsClearAbout },
     { action: 'call', name: t.commandsCall, about: t.commandsCallAbout },
   ];

@@ -189,16 +189,14 @@ describe('talking by voice', () => {
     expect(said).toEqual(['Sorry, should I go ahead?', 'Sorry, should I go ahead?']);
   });
 
-  it('stops what Jarvis says and does on "stop", and keeps sending what comes next', async () => {
+  it('sends "stop" as words: what stops Jarvis is cutting in', async () => {
     const { talk, sent, done } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 2 },
     ]);
     await talk.heard('tell me');
     await talk.heard('ストップ');
-    expect(done.aborts).toBe(1);
-    expect(done.hushes).toBeGreaterThan(0);
-    await talk.heard('what time is it');
-    expect(sent).toEqual(['tell me', 'what time is it']);
+    expect(done.aborts).toBe(0);
+    expect(sent).toEqual(['tell me', 'ストップ']);
   });
 });
