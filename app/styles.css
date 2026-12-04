@@ -837,17 +837,17 @@ html[data-window="panel"] :focus-visible {
   user-select: none;
 }
 
-/* The row sits lower than the middle of the menu bar, open or closed, so the screen's top edge and the camera's
-   housing never hide its marks; closed, a little lower still, where the eye expects the notch's marks. */
+/* Closed, the row sits in the middle of the menu bar (its height is the bar's), level with the menu's words and
+   the icons beside the notch. Open, it sits a little lower, so the screen's top edge and the camera's housing
+   never hide its marks above the card. */
 .notch-toggle,
 .notch-controls {
-  transform: translateY(5px);
   transition: transform 220ms var(--ease-out);
 }
 
-.notch:not([data-open]) .notch-toggle,
-.notch:not([data-open]) .notch-controls {
-  transform: translateY(7px);
+.notch[data-open] .notch-toggle,
+.notch[data-open] .notch-controls {
+  transform: translateY(5px);
 }
 
 /* Under a camera notch the row is three columns, the camera's in the middle and the two sides equal, so the
