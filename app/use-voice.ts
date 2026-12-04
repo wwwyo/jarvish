@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Language } from '../src/language.ts';
 import type { Messages } from './i18n/index.ts';
-import { retryDelay } from './notch.ts';
+import { HEARD_HOLD_MS, retryDelay } from './notch.ts';
 import { readSpeed } from './speech-speed.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
@@ -37,12 +37,24 @@ export interface Voice {
   muted: boolean;
   /** The owner's words so far while they talk, phrase by phrase, until their turn ends; null otherwise. */
   hearing: string | null;
+  /**
+   * The owner is talking: true from the moment the listener hears them start, before any word is taken down,
+   * until their turn ends (or, when what was heard turns out to be no words, a moment after they stop).
+   */
+  talking: boolean;
+  /** The owner's turn just ended: true for HEARD_HOLD_MS, so the notch shows it was taken. */
+  heard: boolean;
   /** Jarvis is reading aloud now. */
   speaking: boolean;
 }
 
 /** How often the vocabulary is read again, so a word Jarvis just added counts from the next few sentences. */
 const VOCABULARY_EVERY_MS = 30_000;
+/**
+ * How long after the owner stops the notch still counts them as talking when no words came yet: a phrase is taken
+ * down after a short pause, so the card does not close between the pause and the words.
+ */
+const TALK_HOLD_MS = 2_500;
 /** How often the downloads are asked about while they run. */
 const PREPARE_EVERY_MS = 1_000;
 
@@ -67,6 +79,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     progress: null,
     muted: readMuted(),
     hearing: null,
+    talking: false,
+    heard: false,
     speaking: false,
   });
   // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
@@ -76,6 +90,17 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   latest.current = inputs;
   const link = useRef<VoiceLink | null>(null);
   const talk = useRef<Talk | null>(null);
+  // When the owner stopped with no words yet, and when the turn just heard stops showing as heard.
+  const talkTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const heardTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const setTalking = (talking: boolean) => setVoice((now) => (now.talking === talking ? now : { ...now, talking }));
+  useEffect(
+    () => () => {
+      clearTimeout(talkTimer.current);
+      clearTimeout(heardTimer.current);
+    },
+    [],
+  );
   // The hint the voice is given: the way the owner calls the assistant, then the vocabulary. Every start of the voice
   // (the first, after a cut, after unmuting) takes it from here.
   const hinted = useRef('');
@@ -89,6 +114,10 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     abort: async () => {
       await latest.current.client?.abort();
     },
+    clear: async () => {
+      await latest.current.client?.clear();
+    },
+
     speak: (text) => link.current?.speak(text),
     hush: () => link.current?.hush(),
     get lines() {
@@ -150,7 +179,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const on = inputs.enabled && !voice.muted;
   useEffect(() => {
     if (!on) {
-      if (voice.muted) setVoice((now) => ({ ...now, state: 'muted', note: null, progress: null, hearing: null }));
+      if (voice.muted) {
+        setVoice((now) => ({ ...now, state: 'muted', note: null, progress: null, hearing: null, talking: false }));
+      }
       return;
     }
     let stopped = false;
@@ -165,7 +196,16 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     // One way back for every failure: one timer, never a second join while one is under way or on.
     const again = (note: VoiceNote) => {
       if (stopped) return;
-      setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null, hearing: null, speaking: false }));
+      setVoice((now) => ({
+        ...now,
+        link: null,
+        state: 'away',
+        note,
+        progress: null,
+        hearing: null,
+        talking: false,
+        speaking: false,
+      }));
       clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
       failures += 1;
@@ -208,6 +248,35 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           follows: ORB_FOLLOWS,
           onHeard: (heard) => {
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
+            // The owner talking opens the notch at once, before their words are taken down.
+            if (heard.type === 'started') {
+              clearTimeout(talkTimer.current);
+              setTalking(true);
+              // New speech ends the stillness at once: the bars follow the voice again.
+              clearTimeout(heardTimer.current);
+              setVoice((now) => (now.heard ? { ...now, heard: false } : now));
+            } else if (heard.type === 'stopped') {
+              clearTimeout(talkTimer.current);
+              talkTimer.current = setTimeout(() => setTalking(false), TALK_HOLD_MS);
+            } else if (
+              heard.type === 'turn' ||
+              heard.type === 'backchannel' ||
+              heard.type === 'missed' ||
+              (heard.type === 'words' && heard.text === '')
+            ) {
+              clearTimeout(talkTimer.current);
+              setTalking(false);
+            }
+            if (heard.type === 'words' && heard.text !== '') clearTimeout(talkTimer.current);
+            if (heard.type === 'turn') {
+              // For a moment the bars stand still: what the owner said was taken.
+              clearTimeout(heardTimer.current);
+              setVoice((now) => ({ ...now, heard: true }));
+              heardTimer.current = setTimeout(
+                () => setVoice((now) => (now.heard ? { ...now, heard: false } : now)),
+                HEARD_HOLD_MS,
+              );
+            }
             if (heard.type === 'words') {
               wordsAt.current = turns.current;
               setVoice((now) => ({ ...now, hearing: heard.text || null }));

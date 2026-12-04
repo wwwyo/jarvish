@@ -33,7 +33,12 @@ describe('the plugin picks', () => {
       offered: ['memory'],
       carried: ['formatter@tools', 'notes@tools'],
     });
-    const off: PluginsView = { ...view, offered: [{ ...view.offered[0], on: false }] } as PluginsView;
+    const off: PluginsView = { ...view, chosen: true, offered: [{ ...view.offered[0], on: false }] } as PluginsView;
     expect(carrying(off, [])).toEqual({ offered: [], carried: [] });
+  });
+
+  it('keep the ones checked by default until the owner has chosen', () => {
+    const fresh: PluginsView = { ...view, offered: [{ ...view.offered[0], on: false }] } as PluginsView;
+    expect(picksOf(fresh).offered).toEqual(['memory']);
   });
 });

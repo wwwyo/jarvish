@@ -1,12 +1,12 @@
-// The first start, before the panel: seven short steps that set Jarvis up, each kept as the owner clicks. They
+// The first start, before the panel: short steps that set Jarvis up, each kept as the owner clicks. They
 // cover the whole screen, the desktop blurred and dimmed behind them, with each step on a card in the middle and
 // quiet music under them (setup-music.ts), muted from the corner.
 // 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with (ModelField.tsx); 3 the
-// memory Jarvis keeps (MemoryPicker.tsx: Jarvis's own by default, Claude Code's own as the other choice); 4 the
-// plugins the owner's own Claude Code has, to carry over, or one to add (PluginPicker.tsx); 5 the macOS permissions
+// plugins Jarvis's Claude Code starts with: Jarvis's memory, on by default, and the ones the owner's own Claude Code
+// has, to carry over, or one to add (PluginPicker.tsx); 4 the macOS permissions
 // Jarvis uses (the microphone, the folders macOS guards, Accessibility) and opening at login, asked for here together
-// so none comes up later in the middle of a task; 6 the voice Jarvis speaks with, which reads a line as it is picked;
-// 7 what connecting an MCP server adds. Each step says in its heading what it sets and in one line under it what that
+// so none comes up later in the middle of a task; 5 the voice Jarvis speaks with, which reads a line as it is picked;
+// 6 what connecting an MCP server adds. Each step says in its heading what it sets and in one line under it what that
 // is; the bar at the top has a piece per step. A step whose things are not done is simply passed with Continue, and
 // the whole setup can be left for later; nothing here acts beyond what the owner clicks.
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from '@ui-sdk/react/accordion';
@@ -20,7 +20,6 @@ import {
   AudioLines,
   Blocks,
   Bot,
-  Brain,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -60,9 +59,8 @@ import {
   useLanguage,
   useMessages,
 } from './i18n/index.ts';
-import { MemoryPicker } from './MemoryPicker.tsx';
 import { ModelField } from './ModelField.tsx';
-import { PluginPicker } from './PluginPicker.tsx';
+import { keepDefaults, PluginPicker } from './PluginPicker.tsx';
 import { openSettingsAt } from './settings-open.ts';
 import { SpeakingSection } from './SettingsVoice.tsx';
 import { setupMusic } from './setup-music.ts';
@@ -81,7 +79,7 @@ import {
   startAtLogin,
 } from './wrapper.ts';
 
-const STEPS = ['language', 'name', 'calling', 'agent', 'memory', 'plugins', 'access', 'voice', 'mcp'] as const;
+const STEPS = ['language', 'name', 'calling', 'agent', 'plugins', 'access', 'voice', 'mcp'] as const;
 type Step = (typeof STEPS)[number];
 /** The steps that use the microphone, or play a voice: the music goes quiet for them. */
 const QUIET: ReadonlySet<Step> = new Set(['access', 'voice']);
@@ -101,9 +99,10 @@ export function Onboarding({
   const [at, setAt] = useState(0);
   const [failed, setFailed] = useState(false);
   const step = STEPS[at] as Step;
-  // While the memory is being kept on leaving its step, the steps cannot be left.
+  // While a step is being kept on leaving it, the steps cannot be left.
   const [keeping, setKeeping] = useState(false);
-  const [memoryKept, setMemoryKept] = useState(false);
+  // A plugin switch being saved: going on waits for it, so the defaults never overwrite the owner's click.
+  const [pluginSaving, setPluginSaving] = useState(false);
   // The assistant's name and calling as kept, and as typed in their steps.
   const [assistant, setAssistant] = useState<AssistantView | null>(null);
   const [draft, setDraft] = useState({ name: '', calling: '' });
@@ -134,28 +133,25 @@ export function Onboarding({
     return true;
   };
   /**
-   * Moves to a step. Leaving the memory step keeps the memory it shows (Jarvis's own until the owner picks), so
-   * going on without a click still sets it up; leaving the name or calling step keeps what was typed. If that
+   * Moves to a step. Leaving the plugins step keeps what it shows (Jarvis's memory on until the owner unticks it),
+   * so going on without a click still sets it up; leaving the name or calling step keeps what was typed. If that
    * cannot be kept, the step stays, with the setup's error.
    */
   const go = async (next: number) => {
-    if (keeping) return;
+    if (keeping || pluginSaving) return;
     setFailed(false);
     if (!(await keepAssistant())) {
       setFailed(true);
       return;
     }
-    if (step === 'memory' && !memoryKept) {
-      setFailed(false);
+    if (step === 'plugins') {
       setKeeping(true);
-      const answer = await new SetupClient(connection).change({ memory: setup.memory }).catch(() => ({ status: 0 }));
+      const kept = await keepDefaults(new SetupClient(connection));
       setKeeping(false);
-      if (!('memory' in answer)) {
+      if (!kept) {
         setFailed(true);
         return;
       }
-      setSetup(answer);
-      setMemoryKept(true);
     }
     setAt(next);
   };
@@ -247,22 +243,6 @@ export function Onboarding({
             </>
           ) : null}
           {step === 'agent' ? <AgentStep connection={connection} setup={setup} onSetup={setSetup} t={t} /> : null}
-          {step === 'memory' ? (
-            <>
-              <StepTitle icon={Brain} lead={t.onboardingMemoryLead}>
-                {t.onboardingMemoryTitle}
-              </StepTitle>
-              <MemoryPicker
-                connection={connection}
-                setup={setup}
-                onSetup={(next) => {
-                  setSetup(next);
-                  setMemoryKept(true);
-                }}
-                t={t}
-              />
-            </>
-          ) : null}
           {step === 'plugins' ? (
             <>
               <StepTitle icon={Blocks} lead={t.onboardingPluginsLead}>
@@ -271,8 +251,8 @@ export function Onboarding({
               <PluginPicker
                 connection={connection}
                 t={t}
-                onSetup={setSetup}
                 onAdd={() => void openSettingsFromSetup('connectors/plugins')}
+                onSaving={setPluginSaving}
               />
             </>
           ) : null}
@@ -287,7 +267,12 @@ export function Onboarding({
         ) : null}
         <footer className="setup-foot">
           {at > 0 ? (
-            <Button type="button" className="with-icon" disabled={keeping} onClick={() => void go(at - 1)}>
+            <Button
+              type="button"
+              className="with-icon"
+              disabled={keeping || pluginSaving}
+              onClick={() => void go(at - 1)}
+            >
               <ChevronLeft size={14} aria-hidden />
               {t.onboardingBack}
             </Button>
@@ -300,7 +285,7 @@ export function Onboarding({
             type="button"
             data-variant="solid"
             className="setup-continue"
-            disabled={keeping}
+            disabled={keeping || pluginSaving}
             onClick={() => (last ? void finish() : void go(at + 1))}
           >
             {last ? t.onboardingStart : t.onboardingContinue}

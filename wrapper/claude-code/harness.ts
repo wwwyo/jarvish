@@ -31,7 +31,7 @@ import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.
 import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
 import { claudeModelLabel } from '../config.ts';
-import type { ContextUse, ModelInfo, NoticeKind } from '../events.ts';
+import type { ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
   type Extensions,
   fingerprint,
@@ -136,17 +136,11 @@ export interface ClaudeSetup {
   codeMode(): CodeModeChoice;
   /** The permission mode the owner picked in the settings window, or the wrapper's default. */
   permissionMode?(): PermissionMode;
-  /**
-   * Which memory Jarvis keeps: `jarvis`, the memory plugin Jarvis offers (plugins.ts), with Claude Code's own auto
-   * memory off; or `claude-code`, Claude Code's own auto memory, with Jarvis's plugin off. Jarvis's unless picked.
-   */
-  memory?(): MemoryChoice;
   /** Called before each message: lets the setup notice what changed outside it (a key removed from the Keychain). */
   check?(): Promise<void>;
 }
 
 export type ClaudeAuth = 'subscription' | 'api-key';
-export type MemoryChoice = 'jarvis' | 'claude-code';
 export type { PermissionMode };
 export type CodeModeChoice = 'on' | 'off';
 
@@ -312,7 +306,7 @@ class ClaudeCodeSession implements HarnessSession {
     const sdkOptions: Options = {
       pathToClaudeCodeExecutable: options.claudeBin,
       cwd: options.workDir,
-      env: claudeEnv(variables, codeMode, this.#memoryNow()),
+      env: claudeEnv(variables, codeMode),
       // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
       // commands, hooks or plugins.
       settingSources: ['project'],
@@ -406,12 +400,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   /** The setup that changes how Claude Code starts, as one string to compare. */
   #setupNow(): string {
-    return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#codeModeNow()} ${this.#permissionModeNow()} ${this.#memoryNow()}`;
-  }
-
-  /** The memory for this start: the owner's pick, else Jarvis's. */
-  #memoryNow(): MemoryChoice {
-    return this.#options.setup?.memory?.() ?? 'jarvis';
+    return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#codeModeNow()} ${this.#permissionModeNow()}`;
   }
 
   /** The permission mode for this start: the owner's pick, else the wrapper's default, else auto. */
@@ -453,6 +442,14 @@ class ClaudeCodeSession implements HarnessSession {
     this.#inbox = null;
     inbox?.close();
     q?.close();
+  }
+
+  /** What fills the context, counted row by row (the context window opened from the panel). */
+  async contextDetail(): Promise<ContextDetail | null> {
+    const q = this.#query;
+    if (!q) return null;
+    const usage = await q.getContextUsage({ detail: 'full' }).catch(() => null);
+    return usage ? contextDetailOf(usage) : null;
   }
 
   async abort(): Promise<void> {
@@ -832,6 +829,55 @@ export function contextOf(usage: {
   return { used, size, percent: Math.min(100, Math.max(0, percent)) };
 }
 
+/** The rows and largest items of Claude Code's context usage, for the context window. Deferred rows are left out. */
+export function contextDetailOf(usage: {
+  totalTokens?: unknown;
+  maxTokens?: unknown;
+  percentage?: unknown;
+  model?: unknown;
+  categories?: { id?: string; name: string; tokens: number; kind: string }[];
+  mcpTools?: { serverName: string; tokens: number; isLoaded?: boolean }[];
+  memoryFiles?: { path: string; tokens: number }[];
+  skills?: { skillFrontmatter: { name: string; tokens: number }[] };
+  agents?: { agentType: string; tokens: number }[];
+}): ContextDetail | null {
+  const use = contextOf(usage);
+  if (!use) return null;
+  const parts = (usage.categories ?? [])
+    .filter((row): row is typeof row & { kind: 'used' | 'buffer' | 'free' } =>
+      ['used', 'buffer', 'free'].includes(row.kind),
+    )
+    .filter((row) => row.tokens > 0)
+    .map((row) => ({ id: row.id ?? row.name, name: row.name, tokens: row.tokens, kind: row.kind }))
+    .sort((a, b) => b.tokens - a.tokens);
+  const servers = new Map<string, number>();
+  for (const tool of usage.mcpTools ?? []) {
+    if (tool.isLoaded === false) continue;
+    servers.set(tool.serverName, (servers.get(tool.serverName) ?? 0) + tool.tokens);
+  }
+  const items: ContextDetail['items'] = [
+    ...[...servers].map(([name, tokens]) => ({ group: 'mcp' as const, name, tokens })),
+    ...(usage.memoryFiles ?? []).map((file) => ({
+      group: 'memory' as const,
+      name: file.path.split(/[\\/]/).at(-1) ?? file.path,
+      tokens: file.tokens,
+    })),
+    ...(usage.skills?.skillFrontmatter ?? []).map((skill) => ({
+      group: 'skill' as const,
+      name: skill.name,
+      tokens: skill.tokens,
+    })),
+    ...(usage.agents ?? []).map((agent) => ({ group: 'agent' as const, name: agent.agentType, tokens: agent.tokens })),
+  ]
+    .filter((item) => item.tokens > 0)
+    .sort((a, b) => b.tokens - a.tokens)
+    .slice(0, CONTEXT_ITEMS);
+  return { ...use, model: typeof usage.model === 'string' ? usage.model : null, parts, items };
+}
+
+/** How many of the largest things the context window lists. */
+const CONTEXT_ITEMS = 12;
+
 /** What the person is told when a turn ends on an API error (an assistant message's `error`). */
 export function stopFailureNotice(error: unknown, w: Words): [NoticeKind, string] {
   switch (error) {
@@ -886,11 +932,7 @@ function leftOut(key: string): boolean {
  * variable an added MCP server names (its key, say NOTION_API_KEY) is let through for it, but never one that
  * would change Claude Code's sign-in.
  */
-export function claudeEnv(
-  named: ReadonlySet<string>,
-  codeMode: boolean,
-  memory: MemoryChoice = 'jarvis',
-): Record<string, string> {
+export function claudeEnv(named: ReadonlySet<string>, codeMode: boolean): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
@@ -899,8 +941,9 @@ export function claudeEnv(
   }
   return {
     ...env,
-    // Claude Code's own memory only when the owner picked it over Jarvis's (setup.ts).
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: memory === 'claude-code' ? '0' : '1',
+    // Not Claude Code's own memory: Jarvis's memory is its plugin (plugins.ts). With CLAUDE.md kept out below,
+    // Claude Code would not read its own memory back anyway.
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     // No CLAUDE.md, not even the owner's own ~/.claude/CLAUDE.md, which no setting source keeps out.
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
     // Not the MCP servers of the owner's claude.ai account either.

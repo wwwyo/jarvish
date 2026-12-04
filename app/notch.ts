@@ -9,7 +9,10 @@ export interface NotchInputs {
   asking: boolean;
   /** A turn is under way: the owner's words were taken and Jarvis is thinking, working or answering. */
   busy: boolean;
-  /** The owner is talking and their words so far show, before the turn ends. */
+  /**
+   * The owner is talking: from the moment the listener hears them start, before any of their words are taken
+   * down, until their turn ends.
+   */
   hearing: boolean;
   /** Jarvis is reading its answer aloud. */
   speaking: boolean;
@@ -93,8 +96,13 @@ export type SignalState =
   | 'muted'
   /** Listening as always: the bars follow what is heard and, in a quiet room, sway a little. */
   | 'listening'
-  /** The owner is talking and their words are being taken down: the bars follow the voice, a ripple runs through them between words. */
+  /**
+   * The owner is talking and their words are being taken down: the bars follow the voice, each its own way and
+   * well past their rest, a ripple runs through them between words.
+   */
   | 'hearing'
+  /** The owner just finished: for a moment the bars stand still, so it shows that what they said was taken. */
+  | 'heard'
   /** Jarvis thinks: the bars draw into a ring of dots that turns slowly. */
   | 'thinking'
   /** Jarvis works a step: the ring turns fast, its dots pulsing. */
@@ -111,10 +119,16 @@ export interface SignalInputs {
   voice: 'preparing' | 'joining' | 'on' | 'away' | 'denied' | 'unsupported' | 'muted';
   muted: boolean;
   hearing: boolean;
+  /** The owner's turn just ended (HEARD_HOLD_MS): it shows before Jarvis starts thinking. */
+  heard?: boolean;
 }
+
+/** How long the bars stand still once the owner's turn ends, before Jarvis's own motion takes over. */
+export const HEARD_HOLD_MS = 700;
 
 export function signalOf(inputs: SignalInputs): SignalState {
   if (!inputs.connected || inputs.orb === 'offline') return 'offline';
+  if (inputs.heard && inputs.orb !== 'waiting' && inputs.orb !== 'answering') return 'heard';
   if (inputs.orb !== 'idle') return inputs.orb;
   if (inputs.muted || inputs.voice === 'muted') return 'muted';
   if (inputs.voice === 'preparing' || inputs.voice === 'joining') return 'starting';

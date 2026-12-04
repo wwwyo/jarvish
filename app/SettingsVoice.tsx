@@ -97,7 +97,6 @@ export function HearingSection() {
   if (!settings) return <Failed text={failed} />;
   return (
     <>
-      <p className="settings-sub">{t.transcriptionAbout}</p>
       <RadioGroup
         className="settings-list"
         aria-label={t.transcription}
@@ -136,7 +135,6 @@ export function SpeakingSection() {
     settings.engines.find((e) => e.id === settings.engine && knows(e.languages, language)) ?? settings.engines[0];
   return (
     <>
-      <p className="settings-sub">{t.speakingAbout}</p>
       <SpeedField t={t} />
       {engine ? <Speaking settings={settings} engine={engine} language={language} t={t} onPick={pick} /> : null}
       <Failed text={failed} />
@@ -160,7 +158,6 @@ function SpeedField({ t }: { t: Messages }) {
         const next = nearestSpeed(Number(picked));
         if (keepSpeed(next)) setSpeed(next);
       }}
-      description={t.speechSpeedAbout}
     />
   );
 }

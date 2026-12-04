@@ -108,60 +108,15 @@ describe('the setup routes', () => {
       harness: 'claude-code',
       auth: 'subscription',
       permissionMode: 'auto',
-      memory: 'jarvis',
-      memories: ['jarvis', 'claude-code'],
       apiKey: { available: true, stored: false },
     });
     expect(made().codeMode()).toBe('on');
   });
 
-  it('keeps the memory the owner picks and turns Jarvis’s memory plugin on or off with it', async () => {
-    const offered: [string, boolean][] = [];
-    const plugins = {
-      setOffered: async (key: string, on: boolean) => {
-        offered.push([key, on]);
-        return { failed: [] };
-      },
-    } as unknown as Plugins;
-    const store = new Map<string, string>();
-    const made = new Setup(
-      { setting: (key) => store.get(key) ?? null, setSetting: (key, value) => void store.set(key, value) },
-      { codeMode: true },
-    );
-    const s = setup(new FakeHarness(), {
-      setup: () => ({
-        setup: made,
-        keychain: new Keychain({ available: false, run: fakeSecurity().run }),
-        harness: 'claude-code',
-        plugins,
-      }),
-    });
-    cleanups.push(s.cleanup);
-    const picked = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ memory: 'claude-code' }) });
-    expect(await picked.json()).toMatchObject({ memory: 'claude-code' });
-    expect(made.memory()).toBe('claude-code');
-    await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ memory: 'jarvis' }) });
-    expect(offered).toEqual([
-      ['memory', false],
-      ['memory', true],
-    ]);
-  });
-
-  it('offers only Jarvis’s memory where Claude Code does not run', async () => {
-    const made = new Setup({ setting: () => null, setSetting: () => {} }, { codeMode: true });
-    const s = setup(new FakeHarness(), {
-      setup: () => ({
-        setup: made,
-        keychain: new Keychain({ available: false, run: fakeSecurity().run }),
-        harness: 'pi',
-      }),
-    });
-    cleanups.push(s.cleanup);
-    expect(await (await request(s, '/setup')).json()).toMatchObject({ memory: 'jarvis', memories: ['jarvis'] });
+  it('takes no memory pick: Jarvis’s memory is its plugin, picked with the plugins', async () => {
+    const { s } = start();
     const refused = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ memory: 'claude-code' }) });
     expect(refused.status).toBe(400);
-    expect(await refused.json()).toEqual({ error: 'no-such-memory' });
-    expect(made.memory()).toBe('jarvis');
   });
 
   it('keeps the permission mode the owner picks, auto until then', async () => {

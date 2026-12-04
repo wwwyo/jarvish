@@ -22,10 +22,10 @@ export function AgentPermissions({
 }) {
   const [changing, setChanging] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const words: Record<PermissionMode, [string, string]> = {
-    auto: [t.permissionAuto, t.permissionAutoAbout],
-    default: [t.permissionDefault, t.permissionDefaultAbout],
-    acceptEdits: [t.permissionAcceptEdits, t.permissionAcceptEditsAbout],
+  const words: Record<PermissionMode, string> = {
+    auto: t.permissionAuto,
+    default: t.permissionDefault,
+    acceptEdits: t.permissionAcceptEdits,
   };
 
   const pick = async (next: PermissionMode) => {
@@ -58,10 +58,7 @@ export function AgentPermissions({
               <Radio value={mode}>
                 <RadioIndicator />
               </Radio>
-              <span>
-                <strong>{words[mode][0]}</strong>
-                <span className="settings-sub">{words[mode][1]}</span>
-              </span>
+              <strong>{words[mode]}</strong>
             </label>
           ))}
         </RadioGroup>

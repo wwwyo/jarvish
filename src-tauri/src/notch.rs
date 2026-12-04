@@ -61,6 +61,41 @@ pub(crate) fn lift(_window: &WebviewWindow, _over: bool) -> Option<Top> {
     None
 }
 
+/// Gives the panel its size and place in one step: `width` by `height` points, centred at the top of its screen.
+/// Setting the size and then the place in two steps let macOS draw a frame between them, with the window grown
+/// from its old corner, so the open or closing card jumped sideways for a moment. Answers false where it cannot
+/// (no screen yet: the panel has not been shown), so the caller places it the usual way.
+#[cfg(target_os = "macos")]
+pub(crate) fn hang(window: &WebviewWindow, width: f64, height: f64) -> bool {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+    if MainThreadMarker::new().is_none() {
+        return false;
+    }
+    let Ok(pointer) = window.ns_window() else {
+        return false;
+    };
+    // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
+    let ns_window: &NSWindow = unsafe { &*pointer.cast() };
+    let Some(screen) = ns_window.screen() else {
+        return false;
+    };
+    // AppKit counts up from the bottom of the screen.
+    let screen = screen.frame();
+    let x = screen.origin.x + ((screen.size.width - width) / 2.0).round();
+    let y = screen.origin.y + screen.size.height - height;
+    let content = NSRect::new(NSPoint::new(x, y), NSSize::new(width, height));
+    ns_window.setFrame_display(ns_window.frameRectForContentRect(content), true);
+    true
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn hang(_window: &WebviewWindow, _width: f64, _height: f64) -> bool {
+    false
+}
+
 /// Shows a window over the menu bar's level, on every Space, without making it the key window, so the owner's app
 /// keeps the focus (the question's window, app/ask.html). Answers false where it cannot, so the caller shows it
 /// the usual way.

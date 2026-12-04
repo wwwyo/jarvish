@@ -5,7 +5,14 @@ import { invoke } from '@tauri-apps/api/core';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
-import type { JarvisEvent, LiveEvent, ModelChoice, SettingsView, SignInState } from '../wrapper/events.ts';
+import type {
+  ContextDetail,
+  JarvisEvent,
+  LiveEvent,
+  ModelChoice,
+  SettingsView,
+  SignInState,
+} from '../wrapper/events.ts';
 import type { ServerInside } from '../wrapper/mcp-inspect.ts';
 
 export type { ServerInside, SignInState };
@@ -48,6 +55,20 @@ export function openLink(url: string): Promise<void> {
  */
 export function openView(window: string, title: string | null = null): Promise<void> {
   return invoke('open_view', { window, title });
+}
+
+/**
+ * Sizes a window beside the panel (a subject's window or the context window) to what its page shows, in points,
+ * measured `at` the page's own width: the first time it is placed beside the notch and shown, then only its height
+ * changes (src-tauri/src/views.rs).
+ */
+export function fitView(width: number, height: number, at: number): Promise<void> {
+  return invoke('fit_view', { width, height, at });
+}
+
+/** Opens the context window (what fills the conversation's context), or brings it to the front. */
+export function openContext(title: string): Promise<void> {
+  return invoke('open_context', { title });
 }
 
 /** Takes a subject's window off the screen, without saying so to the wrapper (it already knows). */
@@ -198,7 +219,7 @@ export async function saveDebug(
 /** A phrase of the voice's command dictionary and what it does (wrapper/voice-commands.ts). */
 export interface VoiceCommand {
   phrase: string;
-  action: 'stop' | 'call';
+  action: 'stop' | 'clear' | 'call';
 }
 
 /** The assistant's name, how the owner calls it, and the voice's command dictionary with its defaults. */
@@ -235,12 +256,50 @@ export async function saveAssistant(
   }
 }
 
+/** A word speech recognition should get right, with the other ways it comes out (wrapper/vocabulary.ts). */
+export interface VocabularyWord {
+  word: string;
+  readings: string[];
+}
+
+/** The speech vocabulary as kept, or null when it could not be read. */
+export async function readVocabulary(connection: Connection): Promise<VocabularyWord[] | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/vocabulary`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as { words: VocabularyWord[] }).words : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Adds or fixes a word (PUT, with its readings) or removes one (DELETE): the vocabulary as kept, or null when the
+ * change was not kept.
+ */
+export async function changeVocabulary(
+  connection: Connection,
+  change: { put: VocabularyWord } | { remove: string },
+): Promise<VocabularyWord[] | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/vocabulary`, {
+      method: 'put' in change ? 'PUT' : 'DELETE',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify('put' in change ? change.put : { word: change.remove }),
+    });
+    return response.ok ? ((await response.json()) as { words: VocabularyWord[] }).words : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What Jarvis always loads (wrapper/always.ts): the list, why always.json could not be read, SOUL.md's path,
  * and the names of the MCP servers the owner added, to pick a resource's server from. */
 export interface AlwaysView {
   items: AlwaysItem[];
   broken?: string;
   soul: string;
+  /** SOUL.md as the owner wrote it; null when it could not be read. */
+  soulText: string | null;
   servers: string[];
 }
 
@@ -437,6 +496,10 @@ export class WrapperClient {
   async abort(): Promise<void> {
     await this.#post('abort', {});
   }
+  /** Starts the conversation over (the voice's clear command): the talk so far is let go. */
+  async clear(): Promise<void> {
+    await this.#post('clear', {});
+  }
 
   /** The frame's answer to a call from Jarvis (visual_read, visual_act). False when the call stopped waiting. */
   async answerVisualCall(callId: string, answer: { result: unknown } | { error: string }): Promise<boolean> {
@@ -450,6 +513,13 @@ export class WrapperClient {
   }
 
   /** The windows something shows in, as the wrapper reads them from the record (app/views.ts, toReopen). */
+  /** What fills the conversation's context now, row by row; null before Jarvis has started or when it cannot say. */
+  async context(): Promise<ContextDetail | null> {
+    const response = await fetch(this.#url('context'), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`context: HTTP ${response.status}`);
+    return ((await response.json()) as { detail: ContextDetail | null }).detail;
+  }
+
   async windows(): Promise<unknown> {
     const response = await fetch(this.#url('windows'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`windows: HTTP ${response.status}`);
@@ -547,16 +617,10 @@ export interface SetupView {
   auth: 'subscription' | 'api-key';
   /** How Claude Code asks before a step: `auto` (the default), `default` or `acceptEdits`. */
   permissionMode: PermissionMode;
-  /** Which memory Jarvis keeps: its own, or Claude Code's own (only offered with Claude Code). */
-  memory: Memory;
-  /** The memories the owner can pick with this harness. */
-  memories: Memory[];
   apiKey: { available: boolean; stored: boolean };
 }
 
-export type Memory = 'jarvis' | 'claude-code';
-
-export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode' | 'memory'>>;
+export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode'>>;
 
 /** The plugins Jarvis's Claude Code starts with, as wrapper/plugins.ts answers them. */
 export interface PluginsView {

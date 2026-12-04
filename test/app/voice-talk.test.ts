@@ -6,7 +6,7 @@ import type { SendResult, StoredEvent } from '../../app/wrapper.ts';
 function talking(answers: (SendResult | Error)[] = []) {
   const said: string[] = [];
   const sent: string[] = [];
-  const done = { aborts: 0, hushes: 0 };
+  const done = { aborts: 0, hushes: 0, clears: 0 };
   const talk = new Talk({
     send: async (text) => {
       sent.push(text);
@@ -16,6 +16,9 @@ function talking(answers: (SendResult | Error)[] = []) {
     },
     abort: async () => {
       done.aborts += 1;
+    },
+    clear: async () => {
+      done.clears += 1;
     },
     speak: (text) => said.push(text),
     hush: () => {
@@ -32,6 +35,22 @@ function talking(answers: (SendResult | Error)[] = []) {
 }
 
 describe('talking by voice', () => {
+  it('starts the conversation over on the clear command, sending nothing and saying nothing', async () => {
+    const { talk, said, sent, done, event } = talking();
+    await talk.heard('ジャービス、会話をクリアして');
+    expect(done.clears).toBe(1);
+    expect(done.hushes).toBe(1);
+    expect(sent).toEqual([]);
+    expect(said).toEqual([]);
+    // The rest of an answer under way is not read after it.
+    await talk.heard('天気は');
+    event({ type: 'text-delta', turnId: 't0', text: '晴れです。' });
+    expect(said).toEqual([]);
+    // In a longer sentence it is words like any other.
+    await talk.heard('さっきの会話をクリアにまとめて表にしてから送って');
+    expect(done.clears).toBe(1);
+  });
+
   it('sends the words and reads the answer a sentence at a time', async () => {
     const { talk, said, sent, event } = talking();
     talk.words = [{ word: '風土記', readings: ['ふどき'] }];

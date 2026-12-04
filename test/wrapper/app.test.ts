@@ -376,9 +376,62 @@ describe('a conversation', () => {
     expect(answers).toEqual([null]);
   });
 
+  it('starts the conversation over when it is cleared: the next message starts a fresh session', async () => {
+    const harness = new FakeHarness();
+    const answers: (string | null)[] = [];
+    harness.onSend = (context, _turnId, text) => {
+      if (text === 'ask') void context.ask(DELETE).then((choice) => answers.push(choice));
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'ask', key: 'k1' });
+    expect(harness.contexts[0]?.resumeId).toBeNull();
+    const res = await post(current, '/conversations/c1/clear', {});
+    expect(res.status).toBe(204);
+    await waitFor(() => answers.length > 0);
+    expect(answers).toEqual([null]);
+    expect(eventsOf(current.store, 'c1').at(-1)).toEqual({ type: 'cleared' });
+    expect(current.store.harnessSessionFor('c1', 'fake')).toBeNull();
+    await post(current, '/conversations/c1/messages', { text: 'again', key: 'k2' });
+    expect(harness.contexts).toHaveLength(2);
+    expect(harness.contexts[1]?.resumeId).toBeNull();
+  });
+
   it('remembers the harness session so a restart can resume it', async () => {
     current = setup(new FakeHarness());
     await post(current, '/conversations/c1/messages', { text: 'a', key: 'k1' });
     expect(current.store.conversation('c1')).toMatchObject({ harness: 'fake', harnessSession: 'fake-c1' });
+  });
+});
+
+describe('the speech vocabulary from the settings window', () => {
+  const send = (s: Setup, method: string, body: unknown, headers = clientHeaders()) =>
+    s.app.request('/vocabulary', { method, headers, body: JSON.stringify(body) });
+
+  it('adds, fixes and removes a word, with the client token only', async () => {
+    current = setup(new FakeHarness());
+    expect((await send(current, 'PUT', { word: '風土記' }, { host: HOST })).status).toBe(401);
+    const added = await send(current, 'PUT', { word: '風土記', readings: ['ふどき', '不動機'] });
+    expect(await added.json()).toEqual({ words: [{ word: '風土記', readings: ['ふどき', '不動機'] }] });
+    await send(current, 'PUT', { word: '風土記', readings: ['フドキ'] });
+    const got = await current.app.request('/vocabulary', { headers: clientHeaders() });
+    expect(await got.json()).toEqual({ words: [{ word: '風土記', readings: ['フドキ'] }] });
+    expect((await send(current, 'PUT', { word: 'two\nlines' })).status).toBe(400);
+    expect(await (await send(current, 'DELETE', { word: '風土記' })).json()).toEqual({ words: [] });
+    expect((await send(current, 'DELETE', { word: '風土記' })).status).toBe(404);
+  });
+
+  it("answers the settings window's preflight", async () => {
+    current = setup(new FakeHarness());
+    const ok = await current.app.request('/vocabulary', {
+      method: 'OPTIONS',
+      headers: {
+        host: HOST,
+        origin: `http://${HOST}`,
+        'access-control-request-method': 'PUT',
+        'access-control-request-headers': 'authorization,content-type',
+      },
+    });
+    expect(ok.status).toBe(204);
+    expect(ok.headers.get('access-control-allow-methods')).toContain('DELETE');
   });
 });

@@ -10,6 +10,7 @@ import { Blocks } from './Blocks.tsx';
 import { windowParts, windowTitle } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';
 import { useConversation } from './use-conversation.ts';
+import { useFit, viewWidth } from './use-fit.ts';
 import { isLive, windowOfLabel } from './views.ts';
 import { VisualBridge } from './visual-bridge.ts';
 import { Visual } from './Visual.tsx';
@@ -48,6 +49,9 @@ export function Canvas() {
   shown.current = new Set(parts.flatMap(({ part }) => (part.type === 'visual' ? [part.visualId] : [])));
   const title = windowTitle(parts) ?? t.canvasTitle;
   const bottom = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLElement>(null);
+  // The window takes the size of what it shows: wide enough for a visual, narrow for UI pieces alone.
+  useFit(content, viewWidth(parts.some(({ part }) => part.type === 'visual')));
   const hadParts = useRef(false);
 
   // The title bar names the subject: its newest visual's title.
@@ -81,7 +85,7 @@ export function Canvas() {
   };
 
   return (
-    <main className="canvas">
+    <main ref={content} className="canvas">
       {parts.length === 0 ? (
         <p className="canvas-empty">{t.canvasEmpty}</p>
       ) : (
