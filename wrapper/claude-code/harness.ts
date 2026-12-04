@@ -1,21 +1,36 @@
-// Claude Code as a harness: the ordinary interactive `claude`, run on the owner's own subscription in a
-// terminal nobody sees. The person's words are pasted in; what happens comes back through Claude Code's hooks
-// (hook.mjs posts each one to the wrapper), not by reading the screen.
+// Claude Code as a harness, run through the Claude Agent SDK: the Claude Code program the SDK ships (program.ts),
+// on the owner's own subscription, driven over its SDK protocol. The person's words go in as SDK user messages;
+// what happens comes back as SDK messages, hook callbacks, permission requests (`canUseTool`) and MCP servers'
+// requests for input (`onElicitation`), never by reading a screen.
 //
 // Jarvis's Claude Code signs in as the owner's own Claude Code does (the same login, by default the same
 // CLAUDE_CONFIG_DIR), but takes nothing else of the owner's setup: only the settings of Jarvis's work folder
-// (--setting-sources project) and the wrapper's, no CLAUDE.md, only the wrapper's MCP servers, only the plugins
-// named here, and skills from the work folder.
-import { randomBytes, randomUUID } from 'node:crypto';
+// (`settingSources: ['project']`) and the wrapper's, no CLAUDE.md, only the wrapper's MCP servers, only the
+// plugins named here, and skills from the work folder.
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+
+import {
+  type CanUseTool,
+  type ElicitationResult,
+  type HookCallbackMatcher,
+  type HookEvent,
+  type HookInput,
+  type HookJSONOutput,
+  type Options,
+  type PermissionResult,
+  type Query,
+  query as sdkQuery,
+  type SDKMessage,
+  type SDKUserMessage,
+} from '@anthropic-ai/claude-agent-sdk';
 
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
 import { withBuiltInSkills } from '../built-in-skills.ts';
-import { BUNDLED } from '../bundled.ts';
+import { claudeModelLabel } from '../config.ts';
 import type { ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
   type Extensions,
@@ -33,59 +48,30 @@ import { pluginMcpServers } from '../plugins.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { type Words, wordsFor } from '../words/index.ts';
-import { type Elicitation, elicitationOf, elicitationSteps, MAX_FIELDS } from './elicitation.ts';
-import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
+import { type Elicitation, elicitationOf, elicitationSteps } from './elicitation.ts';
 import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
-import { Screen } from './screen.ts';
-
-export const HOOK_SCRIPT = fileURLToPath(new URL('./hook.mjs', import.meta.url));
 
 /** Where the skills the owner adds through Jarvis are written: the work folder's own, which only Jarvis reads. */
 export function skillsFolder(workDir: string): string {
   return join(workDir, '.claude', 'skills');
 }
 
-// The same events Orca listens to for "working / waiting / done", less the ones a hidden, single-session
-// Claude Code never needs (see README: what each hook is for).
-const HOOK_EVENTS = [
-  'SessionStart',
-  'UserPromptSubmit',
-  'PreToolUse',
-  'PostToolUse',
-  'PostToolUseFailure',
-  'PermissionRequest',
-  'PermissionDenied',
-  'Notification',
-  'Stop',
-  'StopFailure',
-  'Elicitation',
-] as const;
-
 /** AskUserQuestion holds one to four questions. */
 const MAX_QUESTIONS = 4;
-/** Hooks that take a tool matcher. */
-const TOOL_HOOKS = new Set<string>([
-  // Elicitation's matcher is the MCP server's name.
-  'Elicitation',
-  'PreToolUse',
-  'PostToolUse',
-  'PostToolUseFailure',
-  'PermissionRequest',
-  'PermissionDenied',
-]);
 
-/** Claude Code's own multiple-choice question; its terminal dialog is answered here instead. */
+/** Claude Code's own multiple-choice question, asked on the card and by voice instead. */
 const ASK_USER_QUESTION = 'AskUserQuestion';
 
+/** The SDK's `query`, or a stand-in in the tests. */
+export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
+
 export interface ClaudeCodeOptions {
-  /** The `claude` command. */
+  /** The Claude Code program (program.ts). */
   claudeBin: string;
-  /** Where the per-conversation settings and MCP files are written. */
+  /** Where the per-conversation MCP file is written. */
   dataDir: string;
   /** The folder Claude Code works in. */
   workDir: string;
-  /** Where hook.mjs posts, for example http://127.0.0.1:8790/hooks. */
-  hookUrl: string;
   instructions: string;
   /**
    * SOUL.md and what the owner always loads (always.ts). SOUL.md joins the system prompt; the list is read at
@@ -125,9 +111,9 @@ export interface ClaudeCodeOptions {
    */
   permissionMode?: PermissionMode;
   /**
-   * Claude Code's Code Mode (experimental): Claude writes JavaScript that calls its tools, run in the session's
-   * REPL tool, instead of calling them one at a time. Each tool call inside still passes the same hooks and
-   * permission questions. Its first session asks once whether to turn it on; the wrapper answers yes itself.
+   * Claude Code's Code Mode (experimental): Claude writes JavaScript that calls its tools instead of calling them
+   * one at a time. Each tool call inside still passes the same hooks and permission questions. An SDK app turns it
+   * on in the env of its settings; Claude Code asks no question then.
    */
   codeMode?: boolean;
   /**
@@ -135,23 +121,8 @@ export interface ClaudeCodeOptions {
    * Code Mode. A change restarts Claude Code at the next message.
    */
   setup?: ClaudeSetup;
-  spawn?: SpawnPty;
-  /** The Node that runs hook.mjs (in the app's executable, the executable itself runs it). */
-  nodeBin?: string;
-  readyTimeoutMs?: number;
-  acceptTimeoutMs?: number;
-  /**
-   * How long a turn may go with Claude Code's screen standing still and no hook waiting on the owner before it
-   * counts as stuck. While it works, its spinner and timer redraw several times a second; a still screen means it
-   * waits on something drawn there (a dialog nobody sees) or stopped without its Stop hook.
-   */
-  stallTimeoutMs?: number;
-  /**
-   * How long the screen stays still before a question drawn on it (folder trust, Code Mode) is answered. Claude
-   * Code ignores keys pressed the moment a question appears, and a cursor move it ignored would make Enter pick
-   * the wrong option (for folder trust, "No, exit").
-   */
-  dialogSettleMs?: number;
+  /** The SDK's `query`; the tests give their own. */
+  query?: QueryFn;
 }
 
 /** The owner's setup choices the harness reads (setup.ts keeps them). */
@@ -161,7 +132,7 @@ export interface ClaudeSetup {
    * Keychain, which Claude Code reads itself through its `apiKeyHelper`; never put in its environment or files.
    */
   auth(): ClaudeAuth;
-  /** `on`: Code Mode, its first-run question answered yes by the wrapper; `off`: Code Mode stays off. */
+  /** `on`: Code Mode; `off`: Code Mode stays off. */
   codeMode(): CodeModeChoice;
   /** The permission mode the owner picked in the settings window, or the wrapper's default. */
   permissionMode?(): PermissionMode;
@@ -184,7 +155,6 @@ export class ClaudeCodeHarness {
   readonly models: readonly ModelChoice[];
   readonly #model: string | undefined;
   readonly #options: ClaudeCodeOptions;
-  readonly #byHookToken = new Map<string, ClaudeCodeSession>();
 
   constructor(options: ClaudeCodeOptions) {
     this.#options = {
@@ -209,85 +179,89 @@ export class ClaudeCodeHarness {
   }
 
   async start(context: HarnessContext): Promise<HarnessSession> {
-    const session = new ClaudeCodeSession(this.#options, context, {
-      register: (token, it) => this.#byHookToken.set(token, it),
-      unregister: (token) => this.#byHookToken.delete(token),
-    });
-    session.spawn();
-    return session;
+    return new ClaudeCodeSession(this.#options, context);
+  }
+}
+
+/** The person's words on their way to Claude Code: an async iterable the SDK reads, fed one message at a time. */
+class Inbox implements AsyncIterable<SDKUserMessage> {
+  #queue: SDKUserMessage[] = [];
+  #waiting: ((result: IteratorResult<SDKUserMessage>) => void) | null = null;
+  #closed = false;
+
+  push(message: SDKUserMessage): void {
+    if (this.#closed) return;
+    const waiting = this.#waiting;
+    if (waiting) {
+      this.#waiting = null;
+      waiting({ value: message, done: false });
+    } else {
+      this.#queue.push(message);
+    }
   }
 
-  /** Answers a hook posted by hook.mjs. Null for a token no running session owns. */
-  handleHook = async (token: string, payload: unknown): Promise<{ output: unknown } | null> => {
-    const session = this.#byHookToken.get(token);
-    if (!session) return null;
-    return { output: await session.onHook(payload) };
-  };
+  close(): void {
+    this.#closed = true;
+    this.#waiting?.({ value: undefined, done: true });
+    this.#waiting = null;
+  }
+
+  [Symbol.asyncIterator](): AsyncIterator<SDKUserMessage> {
+    return {
+      next: () => {
+        const next = this.#queue.shift();
+        if (next) return Promise.resolve({ value: next, done: false });
+        if (this.#closed) return Promise.resolve({ value: undefined, done: true });
+        return new Promise((resolve) => {
+          this.#waiting = resolve;
+        });
+      },
+      return: () => {
+        this.close();
+        return Promise.resolve({ value: undefined, done: true });
+      },
+    };
+  }
 }
 
-interface Registry {
-  register(token: string, session: ClaudeCodeSession): void;
-  unregister(token: string): void;
-}
-
-interface Deferred {
-  promise: Promise<void>;
-  resolve(): void;
-}
-
-function deferred(): Deferred {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
+/** One message of the person's on its way through Claude Code. */
+interface Turn {
+  id: string;
+  /** The SDK message's uuid, which the turn's result names, so a stopped turn's late result ends nothing. */
+  uuid: string;
+  text: string;
+  sent: boolean;
+  /** Text has been shown for this turn: a later answer of the same turn starts on a new paragraph. */
+  spoke: boolean;
+  /** A new answer began since the last text: its first text starts on a new paragraph. */
+  newAnswer: boolean;
+  /** A notice already says why the turn failed. */
+  noticed: boolean;
 }
 
 class ClaudeCodeSession implements HarnessSession {
   readonly #options: ClaudeCodeOptions;
   readonly #context: HarnessContext;
-  readonly #registry: Registry;
   readonly #dir: string;
   #sessionId: string;
   #resuming: boolean;
-  #pty: Pty | null = null;
-  #hookToken = '';
-  #screen = new Screen();
-  #ready = deferred();
+  #query: Query | null = null;
+  #inbox: Inbox | null = null;
+  /** Claude Code said it started (its init message): a resume that ends before this failed, not the talk. */
   #started = false;
-  #accepted: Deferred | null = null;
-  /**
-   * The words being handed over: from the message until Claude Code takes them (UserPromptSubmit). A stop in this
-   * time resolves `stopped`, so the message stops waiting on a start or a screen that may never move.
-   */
-  #handing: { turnId: string; stopped: Deferred } | null = null;
-  #turnId: string | null = null;
-  /** Hooks being answered now (some wait on the owner): while one is open, a still screen is no stall. */
-  #hooksOpen = 0;
-  /** When Claude Code last drew anything. */
-  #drawnAt = Date.now();
-  #stallWatch: ReturnType<typeof setInterval> | null = null;
-  #signInShown: string | null = null;
-  /** Code Mode's one-time question is answered at most once for each start of Claude Code. */
-  #codeModeAnswered = false;
-  /** The look at the screen for a question to answer, once its drawing has settled. */
-  #dialogLook: ReturnType<typeof setTimeout> | null = null;
-  /** The folder-trust question is answered at most once for each start of Claude Code. */
-  #trustAnswered = false;
+  #turn: Turn | null = null;
   /** What the owner had added when Claude Code last started. */
   #extensionsSeen = '';
-  /** The model the owner picked (null: the default), and the one Claude Code last started with. */
+  /** The model the owner picked (null: the default), and the one Claude Code now thinks with. */
   #model: string | null;
   #modelStarted: string | null = null;
   /** The setup Claude Code last started with (setup.ts), so a change restarts it. */
   #setupStarted = '';
-  #codeModeChoice: CodeModeChoice = 'off';
   #closed = false;
 
-  constructor(options: ClaudeCodeOptions, context: HarnessContext, registry: Registry) {
+  constructor(options: ClaudeCodeOptions, context: HarnessContext) {
     this.#options = options;
     this.#context = context;
-    this.#registry = registry;
     this.#dir = join(options.dataDir, 'claude-code', context.conversationId);
     this.#sessionId = context.resumeId ?? randomUUID();
     this.#resuming = context.resumeId !== null;
@@ -298,7 +272,7 @@ class ClaudeCodeSession implements HarnessSession {
     return this.#sessionId;
   }
 
-  spawn(): void {
+  #start(): void {
     const options = this.#options;
     mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
     mkdirSync(options.workDir, { recursive: true });
@@ -309,25 +283,21 @@ class ClaudeCodeSession implements HarnessSession {
     // built-in ones, written afresh at every start, and those the owner added.
     syncSkills(skillsFolder(options.workDir), withBuiltInSkills(extensions.skills, options.builtInSkills));
 
-    this.#hookToken = randomBytes(32).toString('base64url');
-    this.#registry.register(this.#hookToken, this);
     const auth = options.setup?.auth() ?? 'subscription';
-    this.#codeModeChoice = this.#codeModeNow();
+    const codeMode = this.#codeModeNow() !== 'off';
     const permissionMode = this.#permissionModeNow();
     this.#setupStarted = this.#setupNow();
-    const settingsPath = join(this.#dir, 'settings.json');
-    const mcpPath = join(this.#dir, 'mcp.json');
-    writeFileSync(settingsPath, JSON.stringify(claudeSettings(options, auth, permissionMode), null, 2), {
-      mode: 0o600,
-    });
     const pluginDirs = [
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
     ];
-    // --strict-mcp-config leaves out the MCP servers plugins bring too, so they are written in here.
+    // Strict MCP config leaves out the MCP servers plugins bring too, so they are written in here.
     const pluginServers = Object.assign(
       {},
       ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
     ) as Record<string, unknown>;
+    // A file only the owner can read, so the jarvis server's token is never on a command line, and Claude Code
+    // fills each ${NAME} of an added server from its environment.
+    const mcpPath = join(this.#dir, 'mcp.json');
     writeFileSync(
       mcpPath,
       JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers, pluginServers), null, 2),
@@ -337,104 +307,94 @@ class ClaudeCodeSession implements HarnessSession {
     const variables = new Set(extensions.mcpServers.flatMap(variablesOf));
     this.#modelStarted = this.#model;
     const model = this.#model ?? options.model;
+    const inbox = new Inbox();
 
-    const args = [
+    const sdkOptions: Options = {
+      pathToClaudeCodeExecutable: options.claudeBin,
+      cwd: options.workDir,
+      env: claudeEnv(variables, codeMode, this.#memoryNow()),
       // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
       // commands, hooks or plugins.
-      '--setting-sources',
-      'project',
-      '--settings',
-      settingsPath,
-      '--strict-mcp-config',
-      '--mcp-config',
-      mcpPath,
-      '--permission-mode',
+      settingSources: ['project'],
+      settings: claudeSettings(auth, permissionMode, codeMode) as Options['settings'],
+      strictMcpConfig: true,
+      extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
-      '--append-system-prompt',
-      [options.instructions, options.always?.soul() ?? ''].filter(Boolean).join('\n\n'),
-      ...(this.#resuming ? ['--resume', this.#sessionId] : ['--session-id', this.#sessionId]),
-      ...(model ? ['--model', model] : []),
-      ...pluginDirs.flatMap((dir) => ['--plugin-dir', dir]),
-    ];
+      systemPrompt: {
+        type: 'preset',
+        preset: 'claude_code',
+        append: [options.instructions, options.always?.soul() ?? ''].filter(Boolean).join('\n\n'),
+        // Rendered at every start, so a SOUL.md the owner changed holds from the next start of the same talk.
+        snapshot: false,
+      },
+      ...(this.#resuming ? { resume: this.#sessionId } : { sessionId: this.#sessionId }),
+      ...(model ? { model } : {}),
+      plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })),
+      includePartialMessages: true,
+      hooks: this.#hooks(),
+      canUseTool: this.#canUseTool,
+      onElicitation: (request) => this.#answerElicitation(elicitationOf(request)),
+      stderr: (data) => {
+        // Claude Code's own warnings, for the wrapper's log; never shown to the owner.
+        if (data.trim()) console.error(`[claude] ${data.trimEnd()}`);
+      },
+    };
 
-    this.#screen = new Screen();
-    this.#codeModeAnswered = false;
-    this.#trustAnswered = false;
-    this.#answers = 0;
-    // A message may already be waiting for the start (a resume that failed and is tried again fresh);
-    // keep its promise and only make a new one once the last start has happened.
-    if (this.#started) this.#ready = deferred();
     this.#started = false;
-    const pty = (options.spawn ?? spawnPty)(options.claudeBin, args, {
-      cwd: options.workDir,
-      env: claudeEnv(options, this.#hookToken, variables, this.#codeModeChoice !== 'off', this.#memoryNow()),
-      // Wide, so a sign-in link is printed on one line.
-      cols: 400,
-      rows: 50,
-    });
-    this.#pty = pty;
-    pty.onData((data) => this.#onScreen(data));
-    pty.onExit(({ exitCode }) => this.#onExit(pty, exitCode));
+    const q = (options.query ?? (sdkQuery as QueryFn))({ prompt: inbox, options: sdkOptions });
+    this.#query = q;
+    this.#inbox = inbox;
+    void this.#read(q);
   }
 
   async send(turnId: string, text: string): Promise<void> {
-    const handing = { turnId, stopped: deferred() };
-    this.#handing = handing;
-    try {
-      await this.#hand(turnId, text, handing.stopped.promise);
-    } finally {
-      if (this.#handing === handing) this.#handing = null;
-    }
-  }
-
-  async #hand(turnId: string, text: string, stopped: Promise<void>): Promise<void> {
+    const turn: Turn = {
+      id: turnId,
+      uuid: randomUUID(),
+      text,
+      sent: false,
+      spoke: false,
+      newAnswer: false,
+      noticed: false,
+    };
+    this.#turn = turn;
     await this.#options.setup?.check?.();
     // Stopped while the setup was read: start nothing.
-    if (this.#handing?.turnId !== turnId) throw new Error(STOPPED);
+    if (this.#turn !== turn) throw new Error(STOPPED);
     if (
-      this.#pty &&
-      this.#started &&
+      this.#query &&
       (this.#extensionsChanged() || this.#model !== this.#modelStarted || this.#setupNow() !== this.#setupStarted)
     ) {
       this.#restart();
     }
-    if (!this.#pty) this.spawn();
-    await this.#waitReady(stopped);
-    // The owner changed how Claude Code starts while it was still starting: this message goes to the new choice.
-    if (this.#setupNow() !== this.#setupStarted) {
-      this.#restart();
-      await this.#waitReady(stopped);
-    }
-    this.#turnId = turnId;
-    const accepted = deferred();
-    this.#accepted = accepted;
-    // Bracketed paste, so line breaks in the words do not send early; escapes are removed so the words
-    // cannot drive the terminal. Enter goes separately, after the paste has landed.
-    // oxlint-disable-next-line no-control-regex -- Removing control characters on purpose.
-    const words = text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
-    this.#pty?.write(`\u001b[200~${words}\u001b[201~`);
-    await sleep(50);
-    this.#pty?.write('\r');
-    const took = await within(
-      Promise.race([accepted.promise, stopped.then(() => Promise.reject(new Error(STOPPED)))]),
-      this.#options.acceptTimeoutMs ?? 20_000,
-    );
-    this.#accepted = null;
-    if (!took) {
-      // Something on its screen holds the words (a dialog nobody sees): say what, and start it afresh next time.
-      this.#notice('failed', this.#withScreen(this.#words().notice.notReceived));
-      this.#turnId = null;
-      this.#stopClaude();
-      throw new Error('Claude Code did not take the message (no UserPromptSubmit)');
-    }
-    this.#watchForStall();
+    if (!this.#query) this.#start();
+    this.#hand(turn);
+  }
+
+  /** Gives the turn's words to Claude Code. */
+  #hand(turn: Turn): void {
+    turn.sent = true;
+    this.#inbox?.push({
+      type: 'user',
+      message: { role: 'user', content: turn.text },
+      parent_tool_use_id: null,
+      uuid: turn.uuid as SDKUserMessage['uuid'],
+    });
   }
 
   setModel(model: string | null): void {
     this.#model = model;
+    // Switched at once on the running Claude Code, keeping the talk; if that fails, the next message restarts it.
+    const q = this.#query;
+    if (!q || !this.#started) return;
+    q.setModel(model ?? this.#options.model)
+      .then(() => {
+        if (this.#query === q && this.#model === model) this.#modelStarted = model;
+      })
+      .catch(() => {});
   }
 
-  /** True until the next message starts Claude Code with the model picked since it was last started. */
+  /** True until Claude Code thinks with the model picked since it last started. */
   get modelPending(): boolean {
     return this.#model !== this.#modelStarted;
   }
@@ -479,11 +439,177 @@ class ClaudeCodeSession implements HarnessSession {
     );
   }
 
+  /** Starts Claude Code again on the same session, so what the owner added is picked up and the talk goes on. */
+  #restart(): void {
+    if (this.#started) this.#resuming = true;
+    this.#stopClaude();
+  }
+
+  /** Ends the running Claude Code without ending the conversation: the next message starts it again. */
+  #stopClaude(): void {
+    const q = this.#query;
+    const inbox = this.#inbox;
+    this.#query = null;
+    this.#inbox = null;
+    inbox?.close();
+    q?.close();
+  }
+
+  async abort(): Promise<void> {
+    const turn = this.#turn;
+    if (!turn) return;
+    this.#turn = null;
+    this.#context.emit({ type: 'turn-end', turnId: turn.id, reason: 'aborted' });
+    if (!turn.sent) return;
+    const q = this.#query;
+    // Claude Code stops what it is doing and keeps the talk so far; its late result names this turn and ends nothing.
+    await q?.interrupt().catch(() => {
+      // It did not stop: the next message starts it afresh on the same session.
+      if (this.#query === q) this.#restart();
+    });
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    this.#stopClaude();
+  }
+
+  /** Everything Claude Code sends, until it ends. */
+  async #read(q: Query): Promise<void> {
+    let failure: unknown = null;
+    try {
+      for await (const message of q) {
+        if (this.#query !== q) break;
+        this.#onMessage(q, message);
+      }
+    } catch (error) {
+      failure = error;
+    }
+    this.#onEnd(q, failure);
+  }
+
+  #onMessage(q: Query, message: SDKMessage): void {
+    switch (message.type) {
+      case 'system':
+        if (message.subtype === 'init') {
+          this.#started = true;
+          this.#sessionId = message.session_id || this.#sessionId;
+          this.#emit({ type: 'status', model: modelOf(message.model), context: null });
+        }
+        return;
+      case 'stream_event': {
+        // Only the answer itself: a subagent's words are its own work, not the reply.
+        const turn = this.#turn;
+        if (!turn || message.parent_tool_use_id !== null) return;
+        const event = message.event;
+        if (event.type === 'message_start') {
+          turn.newAnswer = true;
+          return;
+        }
+        if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta' || !event.delta.text) return;
+        // Answers on both sides of a tool call are separate paragraphs, not one run-on line.
+        const text = turn.spoke && turn.newAnswer ? `\n\n${event.delta.text}` : event.delta.text;
+        turn.spoke = true;
+        turn.newAnswer = false;
+        this.#emit({ type: 'text-delta', turnId: turn.id, text });
+        return;
+      }
+      case 'assistant': {
+        // A turn that ended on an API error says why; without it, the person only sees it stop.
+        if (!message.error || message.parent_tool_use_id !== null) return;
+        const [kind, text] = stopFailureNotice(message.error, this.#words());
+        this.#notice(kind, text);
+        if (this.#turn) this.#turn.noticed = true;
+        return;
+      }
+      case 'result': {
+        const turn = this.#turn;
+        if (!turn?.sent) return;
+        const names = [message.user_message_uuid, ...(message.user_message_uuids ?? [])].filter(Boolean);
+        // The result of a turn the owner stopped names that turn, not this one.
+        if (names.length > 0 && !names.includes(turn.uuid)) return;
+        this.#turn = null;
+        const failed = message.is_error || message.subtype !== 'success';
+        if (failed && !turn.noticed) this.#notice('failed', this.#words().notice.claudeError);
+        this.#emit({ type: 'turn-end', turnId: turn.id, reason: failed ? 'failed' : 'completed' });
+        void this.#readContext(q);
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /** How full the context is now, for the panel. */
+  async #readContext(q: Query): Promise<void> {
+    const usage = await q.getContextUsage({ detail: 'summary' }).catch(() => null);
+    if (!usage || this.#query !== q) return;
+    this.#emit({ type: 'status', model: modelOf(usage.model), context: contextOf(usage) });
+  }
+
+  #onEnd(q: Query, failure: unknown): void {
+    if (failure && !this.#closed) {
+      console.error(`[jarvis] Claude Code ended in ${this.#context.conversationId}:`, failure);
+    }
+    // Ended on purpose (a restart, a stop or the end of the conversation).
+    if (this.#query !== q) return;
+    this.#inbox?.close();
+    this.#query = null;
+    this.#inbox = null;
+    if (this.#closed) return;
+    const turn = this.#turn;
+    // A resume that fails before the session starts (the history is gone) starts a fresh session instead.
+    if (!this.#started && this.#resuming) {
+      this.#resuming = false;
+      this.#sessionId = randomUUID();
+      if (turn?.sent) {
+        this.#start();
+        this.#hand(turn);
+      }
+      return;
+    }
+    if (turn) {
+      this.#turn = null;
+      if (!turn.noticed) this.#notice('stopped', this.#words().notice.stopped);
+      this.#emit({ type: 'turn-end', turnId: turn.id, reason: 'failed' });
+    }
+    // The next message starts it again, resuming the same session.
+    if (this.#started) this.#resuming = true;
+  }
+
+  #hooks(): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
+    const askSeconds = Math.ceil(this.#options.askTimeoutMs / 1000);
+    const hook = (callback: (input: HookInput) => Promise<HookJSONOutput>, timeout = 15): HookCallbackMatcher[] => [
+      { hooks: [(input) => callback(input)], timeout },
+    ];
+    return {
+      SessionStart: hook(() => this.#sessionStart()),
+      // The language is told with each message, so a new pick in the settings window holds from the next one.
+      UserPromptSubmit: hook(async () => ({
+        hookSpecificOutput: {
+          hookEventName: 'UserPromptSubmit',
+          additionalContext: languageInstruction(this.#context.language(), this.#context.assistant?.()),
+        },
+      })),
+      // AskUserQuestion holds up to four questions, asked one after another.
+      PreToolUse: hook((input) => this.#preToolUse(input), askSeconds * MAX_QUESTIONS + 30),
+      PostToolUse: hook(async (input) => this.#toolEnd(input)),
+      PostToolUseFailure: hook(async (input) => this.#toolEnd(input)),
+      PermissionDenied: hook(async (input) => {
+        // Auto mode's classifier stopped a step. It cannot be undone from here, so the person is only told.
+        if (input.hook_event_name === 'PermissionDenied') {
+          this.#notice('blocked', blockedMessage(input.tool_name, input.tool_input, this.#words()));
+        }
+        return {};
+      }),
+    };
+  }
+
   /** The entries last warned about, so the same warning is not shown again. */
   #unread = '';
 
   /** What the owner always loads, as SessionStart's context; a warning names whatever could not be read. */
-  async #sessionStart(): Promise<unknown> {
+  async #sessionStart(): Promise<HookJSONOutput> {
     const always = this.#options.always;
     if (!always) return {};
     const loaded = await always.load().catch((error: unknown): AlwaysLoaded => ({
@@ -498,212 +624,60 @@ class ClaudeCodeSession implements HarnessSession {
     return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: loaded.text } };
   }
 
-  /** Starts Claude Code again on the same session, so what the owner added is picked up and the talk goes on. */
-  #restart(): void {
-    this.#resuming = true;
-    this.#respawn();
+  async #preToolUse(input: HookInput): Promise<HookJSONOutput> {
+    if (input.hook_event_name !== 'PreToolUse') return {};
+    const toolName = input.tool_name;
+    if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
+    this.#toolPhase('start', toolName, input.tool_input);
+    // A tool of an added server (or a plugin's) asks before each call unless the owner let it run without
+    // asking, whatever the mode: auto mode's classifier would otherwise decide for it. Read now, so a change
+    // in the settings window or a 「常に許可」 holds from the next call.
+    if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
+    return this.#permissions().allows(toolName) ? allowNow() : askFirst();
   }
 
-  #respawn(): void {
-    const pty = this.#pty;
-    this.#pty = null;
-    this.#registry.unregister(this.#hookToken);
-    pty?.kill();
-    this.spawn();
+  async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
+    if (input.hook_event_name !== 'PostToolUse' && input.hook_event_name !== 'PostToolUseFailure') return {};
+    if (input.tool_name !== ASK_USER_QUESTION) this.#toolPhase('end', input.tool_name, input.tool_input);
+    return {};
   }
 
-  async abort(): Promise<void> {
-    const handing = this.#handing;
-    if (handing) {
-      // Claude Code has not taken the words yet: it is still starting, or something on its screen holds them.
-      // Either way it may never move, so it is stopped and the next message starts it afresh on the same session.
-      this.#handing = null;
-      this.#turnId = null;
-      this.#accepted = null;
-      this.#stopClaude();
-      handing.stopped.resolve();
-      this.#context.emit({ type: 'turn-end', turnId: handing.turnId, reason: 'aborted' });
-      return;
+  /** A step Claude Code wants to take that no rule allows: asked on the card and by voice. */
+  readonly #canUseTool: CanUseTool = async (toolName, input): Promise<PermissionResult> => {
+    if (toolName === ASK_USER_QUESTION) {
+      // Answered in PreToolUse already; should it come here, it is asked the same way.
+      const output = (await this.#answerQuestions(input)) as {
+        hookSpecificOutput?: { permissionDecision?: string; updatedInput?: Record<string, unknown> };
+      };
+      const answered = output.hookSpecificOutput;
+      return answered?.permissionDecision === 'allow' && answered.updatedInput
+        ? { behavior: 'allow', updatedInput: answered.updatedInput }
+        : { behavior: 'deny', message: 'The owner did not answer.' };
     }
-    const turnId = this.#turnId;
-    if (!turnId) return;
-    this.#turnId = null;
-    this.#pty?.write('\u001b');
-    this.#context.emit({ type: 'turn-end', turnId, reason: 'aborted' });
-  }
-
-  /**
-   * Stops the Claude Code process without ending the conversation: the next message starts it again, resuming the
-   * session once it has started.
-   */
-  #stopClaude(): void {
-    const pty = this.#pty;
-    this.#pty = null;
-    this.#registry.unregister(this.#hookToken);
-    if (this.#started) this.#resuming = true;
-    pty?.kill();
-  }
-
-  /** Checks while a turn runs that Claude Code still moves; see `stallTimeoutMs`. */
-  #watchForStall(): void {
-    if (this.#stallWatch) return;
-    const limit = this.#options.stallTimeoutMs ?? 60_000;
-    this.#drawnAt = Date.now();
-    this.#stallWatch = setInterval(
-      () => {
-        const turnId = this.#turnId;
-        if (!turnId) {
-          this.#stopWatching();
-          return;
-        }
-        if (this.#hooksOpen > 0 || Date.now() - this.#drawnAt < limit) return;
-        this.#stopWatching();
-        this.#turnId = null;
-        this.#notice('stopped', this.#withScreen(this.#words().notice.stalled));
-        this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
-        this.#stopClaude();
-      },
-      Math.min(5_000, Math.max(10, Math.floor(limit / 4))),
-    );
-    this.#stallWatch.unref?.();
-  }
-
-  #stopWatching(): void {
-    if (this.#stallWatch) clearInterval(this.#stallWatch);
-    this.#stallWatch = null;
-  }
-
-  /** A notice with what Claude Code's screen last showed, when it shows any words. */
-  #withScreen(message: string): string {
-    const shown = this.#screen.lastWords();
-    return shown ? `${message} ${this.#words().notice.screenShows(shown)}` : message;
-  }
-
-  async close(): Promise<void> {
-    this.#closed = true;
-    this.#stopWatching();
-    if (this.#dialogLook) clearTimeout(this.#dialogLook);
-    this.#registry.unregister(this.#hookToken);
-    this.#pty?.kill();
-    this.#pty = null;
-  }
-
-  /** One hook from hook.mjs. The return value is printed as the hook's output. */
-  async onHook(payload: unknown): Promise<unknown> {
-    this.#hooksOpen += 1;
-    try {
-      return await this.#answerHook(payload);
-    } finally {
-      this.#hooksOpen -= 1;
-      // Answering a hook may take long (a question to the owner); the still time counts from its answer.
-      this.#drawnAt = Date.now();
-    }
-  }
-
-  async #answerHook(payload: unknown): Promise<unknown> {
-    const hook = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
-    const event = hook.hook_event_name;
-    const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : '';
-
-    switch (event) {
-      case 'SessionStart': {
-        const output = await this.#sessionStart();
-        this.#started = true;
-        this.#ready.resolve();
-        return output;
-      }
-      case 'UserPromptSubmit':
-        this.#accepted?.resolve();
-        // The language is told with each message, so a new pick in the settings window holds from the next one.
-        return {
-          hookSpecificOutput: {
-            hookEventName: 'UserPromptSubmit',
-            additionalContext: languageInstruction(this.#context.language(), this.#context.assistant?.()),
-          },
-        };
-      case 'PreToolUse':
-        if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(hook.tool_input);
-        this.#toolPhase('start', toolName, hook.tool_input);
-        // A tool of an added server (or a plugin's) asks before each call unless the owner let it run without
-        // asking, whatever the mode: auto mode's classifier would otherwise decide for it. Read now, so a change
-        // in the settings window or a 「常に許可」 holds from the next call.
-        if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
-        return this.#permissions().allows(toolName) ? allowNow() : askFirst();
-      case 'PostToolUse':
-      case 'PostToolUseFailure':
-        if (toolName !== ASK_USER_QUESTION) this.#toolPhase('end', toolName, hook.tool_input);
-        return {};
-      case 'PermissionRequest': {
-        const request = permissionRequest(toolName, hook.tool_input, this.#words());
-        // A tool the owner can set in the settings window can also be let run from now on, from the card.
-        const settable = this.#permissions().find(toolName) !== null;
-        if (settable) request.options = alwaysOptions(this.#words());
-        const choice = await this.#context.ask(request);
-        if (settable && choice === ALWAYS) this.#permissions().allowAlways(toolName);
-        // Anything but a clear allow (no, no answer, a stopped turn) is a no.
-        const allowed = choice === ALLOW || (settable && choice === ALWAYS);
-        return {
-          hookSpecificOutput: {
-            hookEventName: 'PermissionRequest',
-            decision: allowed ? { behavior: 'allow' } : { behavior: 'deny', message: 'The owner did not allow this.' },
-          },
-        };
-      }
-      case 'Elicitation':
-        return this.#answerElicitation(elicitationOf(hook));
-      case 'PermissionDenied':
-        // Auto mode's classifier stopped a step. It cannot be undone from here, so the person is only told.
-        this.#notice('blocked', blockedMessage(toolName, hook.tool_input, this.#words()));
-        return {};
-      case STATUS_EVENT:
-        // Claude Code's status line: the model and how full the context is, after each change.
-        this.#emit({ type: 'status', model: modelOf(hook.model), context: contextOf(hook.context_window) });
-        return {};
-      case 'Notification':
-        if (hook.notification_type === 'auth_success') {
-          this.#signInShown = null;
-          this.#notice('signed-in', this.#words().notice.signedIn);
-        }
-        return {};
-      case 'Stop': {
-        const turnId = this.#turnId;
-        if (!turnId) return {};
-        this.#turnId = null;
-        const answer = typeof hook.last_assistant_message === 'string' ? hook.last_assistant_message.trim() : '';
-        if (answer) this.#emit({ type: 'text-delta', turnId, text: answer });
-        this.#emit({ type: 'turn-end', turnId, reason: 'completed' });
-        return {};
-      }
-      case 'StopFailure': {
-        // The turn ended on an API error instead of an answer; without this it would look like it never ends.
-        const [kind, message] = stopFailureNotice(hook.error, this.#words());
-        this.#notice(kind, message);
-        const turnId = this.#turnId;
-        if (turnId) {
-          this.#turnId = null;
-          this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
-        }
-        return {};
-      }
-      default:
-        return {};
-    }
-  }
+    const request = permissionRequest(toolName, input, this.#words());
+    // A tool the owner can set in the settings window can also be let run from now on, from the card.
+    const settable = this.#permissions().find(toolName) !== null;
+    if (settable) request.options = alwaysOptions(this.#words());
+    const choice = await this.#context.ask(request);
+    if (settable && choice === ALWAYS) this.#permissions().allowAlways(toolName);
+    // Anything but a clear allow (no, no answer, a stopped turn) is a no.
+    const allowed = choice === ALLOW || (settable && choice === ALWAYS);
+    return allowed
+      ? { behavior: 'allow', updatedInput: input }
+      : { behavior: 'deny', message: 'The owner did not allow this.' };
+  };
 
   #permissions(): ToolPermissions {
     return this.#options.permissions ?? new ToolPermissions({ extensions: this.#options.extensions });
   }
 
   /**
-   * An MCP server's request for input, asked on the card and by voice instead of Claude Code's own dialog, which
-   * nobody sees. A page to open (a sign-in) is opened only on the owner's yes; a form is asked field by field,
-   * and one that wants something typed is turned down. No answer in time cancels it.
+   * An MCP server's request for input, asked on the card and by voice. A page to open (a sign-in) is opened only
+   * on the owner's yes; a form is asked field by field, and one that wants something typed is turned down. No
+   * answer in time cancels it.
    */
-  async #answerElicitation(elicitation: Elicitation | null): Promise<unknown> {
-    const answer = (action: 'accept' | 'decline' | 'cancel', content?: Record<string, unknown>) => ({
-      hookSpecificOutput: { hookEventName: 'Elicitation', action, ...(content ? { content } : {}) },
-    });
-    if (!elicitation) return answer('decline');
+  async #answerElicitation(elicitation: Elicitation | null): Promise<ElicitationResult> {
+    if (!elicitation) return { action: 'decline' };
     const w = this.#words();
     const server = this.#permissions()
       .servers()
@@ -711,47 +685,42 @@ class ClaudeCodeSession implements HarnessSession {
     const steps = elicitationSteps(elicitation, server?.label ?? elicitation.server, w);
     if (steps.kind === 'refuse') {
       this.#notice('blocked', steps.message);
-      return answer('decline');
+      return { action: 'decline' };
     }
     if (steps.kind === 'page') {
       const choice = await this.#context.ask(steps.request);
-      if (choice === null) return answer('cancel');
-      if (choice !== ALLOW) return answer('decline');
+      if (choice === null) return { action: 'cancel' };
+      if (choice !== ALLOW) return { action: 'decline' };
       const opened = (await this.#options.openUrl?.(steps.url).catch(() => false)) ?? false;
       if (!opened) {
         this.#notice('failed', w.elicit.notOpened(server?.label ?? elicitation.server));
-        return answer('cancel');
+        return { action: 'cancel' };
       }
-      return answer('accept');
+      return { action: 'accept' };
     }
     const content: Record<string, unknown> = {};
     for (const field of steps.fields) {
       const choice = await this.#context.ask(field.request);
-      if (choice === null) return answer('cancel');
+      if (choice === null) return { action: 'cancel' };
       const picked = field.values.get(choice);
-      if (picked === undefined) return answer('decline');
+      if (picked === undefined) return { action: 'decline' };
       if (field.key !== null) content[field.key] = picked;
     }
-    return answer('accept', content);
+    return { action: 'accept', content: content as ElicitationResult['content'] };
   }
 
   /** A step the panel shows as "working…", with what it does in a few words. Drawing on the panel is no step. */
   #toolPhase(phase: 'start' | 'end', toolName: string, input: unknown): void {
-    if (!this.#turnId || !toolName || drawsOnPanel(toolName)) return;
-    this.#emit({
-      type: 'tool',
-      turnId: this.#turnId,
-      phase,
-      name: toolName,
-      label: toolLabel(toolName, input, this.#words()),
-    });
+    const turnId = this.#turn?.id;
+    if (!turnId || !toolName || drawsOnPanel(toolName)) return;
+    this.#emit({ type: 'tool', turnId, phase, name: toolName, label: toolLabel(toolName, input, this.#words()) });
   }
 
   /**
-   * Claude Code's AskUserQuestion, asked one question at a time on screen and by voice. The answers go back
-   * as the tool's input, which skips its terminal dialog. A question nobody answered stops the tool.
+   * Claude Code's AskUserQuestion, asked one question at a time on screen and by voice. The answers go back as
+   * the tool's input. A question nobody answered stops the tool.
    */
-  async #answerQuestions(toolInput: unknown): Promise<unknown> {
+  async #answerQuestions(toolInput: unknown): Promise<HookJSONOutput> {
     const questions = toolQuestions(toolInput);
     if (!questions) return deny('Jarvis could not read the question.');
     const answers: Record<string, string> = {};
@@ -770,117 +739,6 @@ class ClaudeCodeSession implements HarnessSession {
     };
   }
 
-  async #waitReady(stopped: Promise<void>): Promise<void> {
-    const readyMs = this.#options.readyTimeoutMs ?? 60_000;
-    let wasStopped = false;
-    const ready = await within(
-      Promise.race([
-        this.#ready.promise,
-        stopped.then(() => {
-          wasStopped = true;
-        }),
-      ]),
-      readyMs,
-    );
-    if (wasStopped) throw new Error(STOPPED);
-    if (ready) return;
-    if (this.#signInShown) {
-      // The sign-in link is already on the card, and Claude Code waits for it.
-      throw new Error('Claude Code did not start (no SessionStart)');
-    }
-    if (this.#codeModeChoice !== 'off' && this.#screen.mentionsCodeMode()) {
-      // Code Mode's question is up, but in words the harness does not know.
-      this.#notice('stopped', this.#words().notice.codeModeUnreadable);
-    } else {
-      this.#notice('stopped', this.#withScreen(this.#words().notice.wontStart));
-    }
-    // Whatever holds it may never move: the next message starts it afresh instead of waiting on the same screen.
-    this.#stopClaude();
-    throw new Error('Claude Code did not start (no SessionStart)');
-  }
-
-  #onScreen(data: string): void {
-    this.#drawnAt = Date.now();
-    this.#screen.append(data);
-    // Before the session starts, a question may be on screen: it is answered once the drawing has settled.
-    if (!this.#started) {
-      if (this.#dialogLook) clearTimeout(this.#dialogLook);
-      const pty = this.#pty;
-      this.#dialogLook = setTimeout(() => {
-        this.#dialogLook = null;
-        if (this.#pty === pty) this.#answerDialogs();
-      }, this.#options.dialogSettleMs ?? 500);
-    }
-    const url = this.#screen.signInUrl();
-    if (url && url !== this.#signInShown) {
-      this.#signInShown = url;
-      this.#notice('sign-in', this.#words().notice.signIn, url);
-    }
-  }
-
-  /**
-   * Questions Claude Code asks before its session starts, answered without asking the owner. What is on screen is
-   * forgotten once a question is answered, so the same drawing is never answered twice; a question drawn again
-   * (its keys came too early after all) is answered again.
-   */
-  #answerDialogs(): void {
-    if (this.#started) return;
-    // Asked the first time Claude Code starts in the work folder, before anything else. The work folder is
-    // Jarvis's own, so the wrapper picks "Yes, I trust this folder" without asking the owner.
-    if (!this.#trustAnswered) {
-      const trust = this.#screen.trustPrompt();
-      if (trust) {
-        this.#answer(trust.yes);
-        return;
-      }
-    }
-    // Code Mode's one-time question comes before the session starts; anything drawn later is the session's own
-    // output. Code Mode is always on, so the wrapper picks yes without asking the owner.
-    if (this.#codeModeChoice !== 'off' && !this.#codeModeAnswered) {
-      const optIn = this.#screen.codeModeOptIn();
-      if (optIn) {
-        this.#answer(optIn.yes);
-      }
-    }
-  }
-
-  #answers = 0;
-
-  #answer(keys: string): void {
-    // A few tries at most for each start: a question that comes back every time is not being answered.
-    this.#answers += 1;
-    if (this.#answers > 3) {
-      this.#trustAnswered = true;
-      this.#codeModeAnswered = true;
-      return;
-    }
-    this.#screen.clear();
-    this.#pty?.write(keys);
-  }
-
-  #onExit(pty: Pty, exitCode: number): void {
-    if (this.#pty !== pty) return;
-    this.#pty = null;
-    this.#registry.unregister(this.#hookToken);
-    if (this.#closed) return;
-    console.error(`[jarvis] claude exited with ${exitCode} in ${this.#context.conversationId}`);
-    // A resume that fails before the session starts (the history is gone) starts a fresh session instead.
-    if (!this.#started && this.#resuming) {
-      this.#resuming = false;
-      this.#sessionId = randomUUID();
-      this.spawn();
-      return;
-    }
-    const turnId = this.#turnId;
-    if (turnId) {
-      this.#turnId = null;
-      this.#notice('stopped', this.#words().notice.stopped);
-      this.#emit({ type: 'turn-end', turnId, reason: 'failed' });
-    }
-    // The next message starts it again, resuming the same session.
-    this.#resuming = true;
-  }
-
   #emit(event: HarnessEvent): void {
     this.#context.emit(event);
   }
@@ -890,49 +748,32 @@ class ClaudeCodeSession implements HarnessSession {
     return wordsFor(this.#context.language());
   }
 
-  #notice(kind: NoticeKind, message: string, url?: string): void {
-    this.#emit(url ? { type: 'notice', kind, message, url } : { type: 'notice', kind, message });
+  #notice(kind: NoticeKind, message: string): void {
+    this.#emit({ type: 'notice', kind, message });
   }
 }
 
-function claudeSettings(
-  options: ClaudeCodeOptions,
+/** The settings Jarvis gives its Claude Code, above the work folder's own. */
+export function claudeSettings(
   auth: ClaudeAuth = 'subscription',
   permissionMode: PermissionMode = 'auto',
-): unknown {
-  const command = hookCommand(options.nodeBin);
-  const askSeconds = Math.ceil(options.askTimeoutMs / 1000);
-  const hooks: Record<string, unknown> = {};
-  for (const event of HOOK_EVENTS) {
-    // AskUserQuestion holds up to four questions, asked one after another.
-    // An MCP server's form is asked field by field, after its first card.
-    const timeout =
-      event === 'PermissionRequest'
-        ? askSeconds + 30
-        : event === 'PreToolUse'
-          ? askSeconds * MAX_QUESTIONS + 30
-          : event === 'Elicitation'
-            ? askSeconds * (MAX_FIELDS + 1) + 30
-            : 15;
-    const entry: Record<string, unknown> = { hooks: [{ type: 'command', command, timeout }] };
-    if (TOOL_HOOKS.has(event)) entry.matcher = '*';
-    hooks[event] = [entry];
-  }
+  codeMode = false,
+): Record<string, unknown> {
   return {
-    hooks,
-    // The status line is not drawn (nobody sees the terminal); it is how the model and the context reach the panel.
-    statusLine: { type: 'command', command: `${command} status`, padding: 0 },
     // The wrapper's own tools only draw UI, so they never need a question. Which other MCP tools run without one
     // is decided at each call (PreToolUse, tool-permissions.ts), so a change holds without a restart.
     permissions: { allow: [`mcp__${JARVIS_MCP}`] },
-    // A settings file's env wins over the process's, and the owner's own settings may turn Agent Teams on, which
-    // Code Mode does not work with. Jarvis's Claude Code never uses it.
-    env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0' },
-    // Only while the owner picked the API key: Claude Code reads it from the macOS Keychain itself. The file holds
-    // the command, never the key, and without it Claude Code uses the owner's own login (the subscription).
+    env: {
+      // The owner's own settings may turn Agent Teams on; Jarvis's Claude Code never uses it.
+      CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
+      // An SDK app gets Code Mode only from the env of these settings, never from its own environment.
+      ...(codeMode ? { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' } : {}),
+    },
+    // Only while the owner picked the API key: Claude Code reads it from the macOS Keychain itself. The settings
+    // hold the command, never the key, and without it Claude Code uses the owner's own login (the subscription).
     ...(auth === 'api-key' ? { apiKeyHelper: API_KEY_HELPER } : {}),
-    // The owner picked auto mode in Jarvis, so Claude Code's own opt-in about it (a question or a notice on a
-    // screen nobody sees) is answered here. Only this settings file (--settings) says so, not the owner's own.
+    // The owner picked auto mode in Jarvis, so Claude Code's own opt-in about it is answered here. Only these
+    // settings say so, not the owner's own.
     ...(permissionMode === 'auto' ? { skipAutoPermissionPrompt: true } : {}),
   };
 }
@@ -946,7 +787,7 @@ function isJarvisTool(toolName: string): boolean {
 }
 
 /** A tool the owner let run without a card: allowed here, so auto mode's classifier never decides for it. */
-function allowNow(): unknown {
+function allowNow(): HookJSONOutput {
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
@@ -956,7 +797,7 @@ function allowNow(): unknown {
   };
 }
 
-function askFirst(): unknown {
+function askFirst(): HookJSONOutput {
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
@@ -966,41 +807,32 @@ function askFirst(): unknown {
   };
 }
 
-/** How Claude Code runs hook.mjs: with Node from the repository, or as the app's executable's `hook` command. */
-export function hookCommand(nodeBin: string = process.execPath, bundled: boolean = BUNDLED): string {
-  return bundled ? `${shellQuote(process.execPath)} hook` : `${shellQuote(nodeBin)} ${shellQuote(HOOK_SCRIPT)}`;
-}
-
-/** What hook.mjs names a status line run, which is no hook of Claude Code's own. */
-export const STATUS_EVENT = 'StatusLine';
-
-/** The status line's `model` ({ id, display_name }). */
-export function modelOf(value: unknown): ModelInfo | null {
-  if (!value || typeof value !== 'object') return null;
-  const { id, display_name: name } = value as Record<string, unknown>;
-  if (typeof id !== 'string' || !id) return null;
-  return { id, name: typeof name === 'string' && name ? name : id };
-}
-
-/** The status line's `context_window` (its size, the tokens taken now and their share). */
-export function contextOf(value: unknown): ContextUse | null {
-  if (!value || typeof value !== 'object') return null;
-  const window = value as Record<string, unknown>;
-  const size = window.context_window_size;
-  if (typeof size !== 'number' || !(size > 0)) return null;
-  const used =
-    typeof window.total_input_tokens === 'number' && window.total_input_tokens > 0 ? window.total_input_tokens : 0;
-  const percent = typeof window.used_percentage === 'number' ? window.used_percentage : Math.round((used / size) * 100);
-  return { used, size, percent: Math.min(100, Math.max(0, percent)) };
-}
-
-function deny(reason: string): unknown {
+function deny(reason: string): HookJSONOutput {
   return {
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
   };
 }
 
-/** What the person is told when a turn ends on an API error (StopFailure's `error`). */
+/** The model Claude Code names, with the name the panel shows. */
+export function modelOf(id: unknown): ModelInfo | null {
+  if (typeof id !== 'string' || !id) return null;
+  return { id, name: claudeModelLabel(id) };
+}
+
+/** How full the context is, from Claude Code's own count. */
+export function contextOf(usage: {
+  totalTokens?: unknown;
+  maxTokens?: unknown;
+  percentage?: unknown;
+}): ContextUse | null {
+  const size = usage.maxTokens;
+  if (typeof size !== 'number' || !(size > 0)) return null;
+  const used = typeof usage.totalTokens === 'number' && usage.totalTokens > 0 ? usage.totalTokens : 0;
+  const percent = typeof usage.percentage === 'number' ? Math.round(usage.percentage) : Math.round((used / size) * 100);
+  return { used, size, percent: Math.min(100, Math.max(0, percent)) };
+}
+
+/** What the person is told when a turn ends on an API error (an assistant message's `error`). */
 export function stopFailureNotice(error: unknown, w: Words): [NoticeKind, string] {
   switch (error) {
     case 'rate_limit':
@@ -1042,19 +874,19 @@ function mcpConfig(
 
 /**
  * Variables Claude Code is not given: those that would make it use something other than the subscription signed
- * in here, the wrapper's own, and any other provider's key (`*_API_KEY`, set for Pi or Jev).
+ * in here, the wrapper's own, any other provider's key (`*_API_KEY`, set for Pi or Jev), and the owner's own
+ * Code Mode switch (Jarvis sets its own).
  */
 function leftOut(key: string): boolean {
-  return !passesToServer(key) || key.endsWith('_API_KEY');
+  return !passesToServer(key) || key.endsWith('_API_KEY') || key === 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE';
 }
 
 /**
- * Claude Code's environment: the wrapper's own, less the variables above. A variable an added MCP server names
- * (its key, say NOTION_API_KEY) is let through for it, but never one that would change Claude Code's sign-in.
+ * Claude Code's environment, which replaces the wrapper's: the wrapper's own, less the variables above. A
+ * variable an added MCP server names (its key, say NOTION_API_KEY) is let through for it, but never one that
+ * would change Claude Code's sign-in.
  */
-function claudeEnv(
-  options: ClaudeCodeOptions,
-  hookToken: string,
+export function claudeEnv(
   named: ReadonlySet<string>,
   codeMode: boolean,
   memory: MemoryChoice = 'jarvis',
@@ -1067,41 +899,16 @@ function claudeEnv(
   }
   return {
     ...env,
-    TERM: 'xterm-256color',
     // Claude Code's own memory only when the owner picked it over Jarvis's (setup.ts).
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: memory === 'claude-code' ? '0' : '1',
     // No CLAUDE.md, not even the owner's own ~/.claude/CLAUDE.md, which no setting source keeps out.
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
     // Not the MCP servers of the owner's claude.ai account either.
     ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
-    // On or off here, whatever the owner's own shell says.
-    CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: codeMode ? '1' : '0',
-    JARVIS_HOOK_URL: options.hookUrl,
-    JARVIS_HOOK_TOKEN: hookToken,
-    JARVIS_ASK_WAIT_MS: String(options.askTimeoutMs * MAX_QUESTIONS + 20_000),
+    // Off here, whatever the owner's own shell says; on comes from the settings' env alone.
+    ...(codeMode ? {} : { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '0' }),
   };
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** Why a message stopped waiting: the owner stopped the turn before Claude Code took the words. */
 const STOPPED = 'Stopped before Claude Code took the message';
-
-/** True when the promise settles within the time, false otherwise. */
-async function within(promise: Promise<void>, ms: number): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), ms);
-  });
-  try {
-    return await Promise.race([promise.then(() => true as const), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import type { Language } from '../../src/language.ts';
 import type { Always } from '../../wrapper/always.ts';
-import { type AppOptions, createApp, type HookHandler } from '../../wrapper/app.ts';
+import { type AppOptions, createApp } from '../../wrapper/app.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
@@ -56,7 +56,6 @@ export interface Setup {
 export function setup(
   harness: Harness,
   options: {
-    hooks?: HookHandler;
     askTimeoutMs?: number;
     readAnswer?: AnswerReader;
     control?: ControlSetup;
@@ -94,7 +93,6 @@ export function setup(
     extensions: store,
     voice: new VoiceCommands(store),
     allowedOrigins: [`http://${HOST}`],
-    hooks: options.hooks,
     control: options.control,
     signIn: options.signIn,
     ...(options.inspect ? { inspect: options.inspect } : {}),

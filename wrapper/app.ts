@@ -26,16 +26,12 @@ import type { VocabularyStore } from './vocabulary.ts';
 import { type VoiceCommands, voiceRoutes } from './voice-commands.ts';
 import { wordsFor } from './words/index.ts';
 
-/** Answers a harness hook. Null when the token belongs to no running session. */
-export type HookHandler = (token: string, payload: unknown) => Promise<{ output: unknown } | null>;
-
 export interface AppOptions {
   conversations: Conversations;
   clientToken: string;
   port: number;
   /** Origins allowed to call from a page (the desktop app). Requests without an Origin header are not pages. */
   allowedOrigins: readonly string[];
-  hooks?: HookHandler;
   /** The words speech recognition should hear right: kept through MCP, read by the voice. */
   vocabulary: VocabularyStore;
   /** The language the owner picked: changed in the settings window, read by the app and the voice. */
@@ -104,15 +100,6 @@ export function createApp(options: AppOptions): Hono {
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
-  app.post('/hooks', async (c) => {
-    const token = bearerOf(c.req.header('authorization'));
-    if (!token || !options.hooks) return c.text('unauthorized', 401);
-    const payload = await c.req.json().catch(() => undefined);
-    if (payload === undefined) return c.text('bad json', 400);
-    const handled = await options.hooks(token, payload);
-    if (!handled) return c.text('unauthorized', 401);
-    return c.json(handled.output ?? {});
-  });
 
   // The desktop app's page runs at its own origin (tauri://localhost) and calls here across origins.
   const pageCors = cors({

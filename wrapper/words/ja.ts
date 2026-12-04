@@ -110,14 +110,6 @@ export const ja: Words = {
 
   notice: {
     couldNotStart: 'Jarvis を起動できませんでした。もう一度試してください。',
-    notReceived: 'Claude Code が話を受け取りませんでした。もう一度話しかけてください。',
-    signedIn: 'サインインしました。',
-    codeModeUnreadable:
-      'Claude Code のコードモードの確認画面を読めませんでした。JARVIS_CLAUDE_CODE_MODE=0 にすると、コードモードなしで起動します。',
-    wontStart: 'Claude Code が起動しません。インストールとサインインを確かめてください。',
-    stalled: 'Claude Code が途中で動かなくなったので、この返事を止めました。次に話しかけると起動し直します。',
-    screenShows: (shown) => `画面の表示:「${shown}」`,
-    signIn: 'Jarvis があなたの Claude のアカウントに一度サインインする必要があります。',
     signInFailed: 'サインインできませんでした。もう一度試してください。',
     signInTimedOut: 'サインインが終わらないまま時間が過ぎました。もう一度試してください。',
     signInUnknown: 'Claude Code にサインインしているか確かめられませんでした。',

@@ -134,16 +134,6 @@ export const en = {
 
   notice: {
     couldNotStart: "Jarvis couldn't start. Please try again.",
-    notReceived: "Claude Code didn't take what you said. Please say it again.",
-    signedIn: 'Signed in.',
-    codeModeUnreadable:
-      "Couldn't read Claude Code's code mode screen. With JARVIS_CLAUDE_CODE_MODE=0, it starts without code mode.",
-    wontStart: "Claude Code won't start. Check that it is installed and signed in.",
-    /** Claude Code stopped moving in the middle of an answer. */
-    stalled: 'Claude Code stopped moving partway, so this answer was stopped. Your next message starts it again.',
-    /** What its hidden screen last showed, added to a notice about it stopping. */
-    screenShows: (shown: string) => `Its screen showed: "${shown}"`,
-    signIn: 'Jarvis needs to sign in to your Claude account once.',
     signInFailed: "Couldn't sign in. Please try again.",
     signInTimedOut: 'The sign-in took too long and was stopped. Please try again.',
     signInUnknown: "Couldn't tell whether Claude Code is signed in.",

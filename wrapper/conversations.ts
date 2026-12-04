@@ -386,6 +386,8 @@ export class Conversations {
       if (event.turnId !== live.turnId) return; // a late end of a turn already stopped
       live.turnId = null;
       this.#closeAsks(live, 'abort');
+      // The harness may have started a new session of its own during the turn (a resume that failed).
+      this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
     }
     if (event.type === 'status') {
       // A harness may say the same thing after every answer; only a change is news.

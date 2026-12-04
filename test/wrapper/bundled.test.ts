@@ -1,10 +1,10 @@
-// The wrapper as the one executable the app ships: how it runs its hook and the control CLIs, and its terminal.
+// The wrapper as the one executable the app ships: where it finds Claude Code and the control CLIs, and its terminal.
 import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { BUNDLED, ROOT } from '../../wrapper/bundled.ts';
-import { HOOK_SCRIPT, hookCommand } from '../../wrapper/claude-code/harness.ts';
+import { claudeProgram } from '../../wrapper/claude-code/program.ts';
 import { bunPty } from '../../wrapper/claude-code/pty.ts';
 import { browserProgram, desktopProgram } from '../../wrapper/control/cli.ts';
 
@@ -14,8 +14,8 @@ describe('the wrapper in the repository', () => {
     expect(join(ROOT, 'wrapper', 'SOUL.md')).toBe(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'));
   });
 
-  it('runs hook.mjs and the control CLIs with Node', () => {
-    expect(hookCommand('/usr/bin/node', false)).toBe(`'/usr/bin/node' '${HOOK_SCRIPT}'`);
+  it('runs the Claude Code the Agent SDK ships, and the control CLIs with Node', () => {
+    expect(claudeProgram(false)).toMatch(/@anthropic-ai[\\/]claude-agent-sdk-[a-z0-9-]+[\\/]claude$/);
     expect(desktopProgram(false).command).toEqual([process.execPath, expect.stringMatching(/agent-desktop$/)]);
     expect(browserProgram(false).command).toEqual([process.execPath, expect.stringMatching(/agent-browser\.js$/)]);
   });
@@ -24,8 +24,8 @@ describe('the wrapper in the repository', () => {
 describe('the wrapper as the executable', () => {
   const dir = dirname(process.execPath);
 
-  it('runs itself as the hook', () => {
-    expect(hookCommand('/usr/bin/node', true)).toBe(`'${process.execPath}' hook`);
+  it('runs the Claude Code shipped beside it', () => {
+    expect(claudeProgram(true)).toBe(join(dir, 'claude'));
   });
 
   it('runs the native control CLIs beside it, with the macOS helper', () => {

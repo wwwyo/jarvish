@@ -1,4 +1,4 @@
-// An MCP server's request for input mid-task (an MCP elicitation, Claude Code's Elicitation hook), turned into
+// An MCP server's request for input mid-task (an MCP elicitation, the SDK's onElicitation), turned into
 // questions on the card that a click or plain words answer. A page to open (mode url, usually a sign-in) is one
 // permission question. A form is asked field by field: a yes-or-no field with はい／いいえ, a field with set choices
 // with those choices, and a form with no field is one permission question. Whatever must be typed (free text, a
@@ -25,18 +25,27 @@ export interface Elicitation {
   schema?: unknown;
 }
 
-/** The hook's input as an elicitation, or null when it is not one. */
-export function elicitationOf(hook: Record<string, unknown>): Elicitation | null {
-  const server = typeof hook.mcp_server_name === 'string' ? hook.mcp_server_name : '';
+/** An MCP server's request as the SDK gives it (`onElicitation`). */
+export interface ElicitationInput {
+  serverName?: unknown;
+  message?: unknown;
+  mode?: unknown;
+  url?: unknown;
+  requestedSchema?: unknown;
+}
+
+/** The SDK's request as an elicitation, or null when it names no server. */
+export function elicitationOf(request: ElicitationInput): Elicitation | null {
+  const server = typeof request.serverName === 'string' ? request.serverName : '';
   if (!server) return null;
-  const message = typeof hook.message === 'string' ? hook.message : '';
-  const mode = hook.mode === 'url' ? 'url' : 'form';
+  const message = typeof request.message === 'string' ? request.message : '';
+  const mode = request.mode === 'url' ? 'url' : 'form';
   return {
     server,
     message: message.length > MAX_MESSAGE ? `${message.slice(0, MAX_MESSAGE - 1)}…` : message,
     mode,
-    ...(typeof hook.url === 'string' ? { url: hook.url } : {}),
-    ...(hook.requested_schema !== undefined ? { schema: hook.requested_schema } : {}),
+    ...(typeof request.url === 'string' ? { url: request.url } : {}),
+    ...(request.requestedSchema !== undefined ? { schema: request.requestedSchema } : {}),
   };
 }
 

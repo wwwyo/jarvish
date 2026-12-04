@@ -94,16 +94,10 @@ describe('who may call', () => {
     expect(res.status).toBe(400);
   });
 
-  it('refuses the MCP server and the hooks without a session token', async () => {
-    current = setup(new FakeHarness(), { hooks: async () => null });
+  it('refuses the MCP server without a session token', async () => {
+    current = setup(new FakeHarness());
     const mcp = await current.app.request('/mcp', { method: 'POST', headers: { host: HOST }, body: '{}' });
     expect(mcp.status).toBe(401);
-    const hooks = await current.app.request('/hooks', {
-      method: 'POST',
-      headers: { host: HOST, authorization: 'Bearer unknown' },
-      body: '{}',
-    });
-    expect(hooks.status).toBe(401);
   });
 });
 
