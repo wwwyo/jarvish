@@ -15,7 +15,16 @@
 // drawn from ready-made parts at once; no AI is called to draw them.
 import { Button } from '@ui-sdk/react/button';
 import { AlertCircle, Mic, MicOff, PanelsTopLeft, RotateCw } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type UIEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { answerWindows, type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
@@ -134,8 +143,7 @@ export function App() {
     document.title = t.panelTitle;
   }, [t]);
 
-  const recent = recentExchanges(state);
-  const exchange = recent.items;
+  const exchange = recentExchanges(state).items;
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
 
@@ -225,18 +233,30 @@ export function App() {
   // Follows the conversation as it comes in by scrolling it alone, smoothly, so what was said rises out of the
   // way and the conversation reads on. scrollIntoView would also scroll the panel's page while the window is still
   // smaller than the card that just grew, which cut off the card's top left until the next scroll. The first time
-  // the card shows, it starts at its foot at once.
+  // the card shows, it starts at its foot at once. Once the owner scrolls back to read what came before, it stays
+  // where they are until they scroll down to the foot again or say something new.
   const scrolledOnce = useRef(false);
+  const atFoot = useRef(true);
   useEffect(() => {
     const box = exchangeBox.current;
     if (!box) {
       scrolledOnce.current = false;
+      atFoot.current = true;
       return;
     }
-    const smooth = scrolledOnce.current && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    if (atFoot.current || !scrolledOnce.current || last?.kind === 'user' || hearing) {
+      const smooth = scrolledOnce.current && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+      atFoot.current = true;
+    }
     scrolledOnce.current = true;
+    markEdges(box);
   }, [shown, exchange.length, lastText, last, hearing]);
+  const onExchangeScroll = (event: UIEvent<HTMLElement>) => {
+    const box = event.currentTarget;
+    atFoot.current = box.scrollHeight - box.clientHeight - box.scrollTop < FOOT_SLACK;
+    markEdges(box);
+  };
 
   const toggleOpen = () => {
     if (open) {
@@ -376,13 +396,17 @@ export function App() {
         {shown ? (
           <div className="notch-card">
             {cutout ? <ActivityLine activity={activity} idle={idleLine} /> : null}
-            <section ref={exchangeBox} className="exchange" aria-live="polite" aria-label={t.exchangeLabel}>
+            <section
+              ref={exchangeBox}
+              className="exchange"
+              aria-live="polite"
+              aria-label={t.exchangeLabel}
+              onScroll={onExchangeScroll}
+            >
               {exchange.length === 0 && !hearing ? (
                 <Listening label={t.exchangeEmpty} />
               ) : (
-                exchange.map((item, index) => (
-                  <ExchangeItem key={item.id} item={item} earlier={index < recent.from} t={t} />
-                ))
+                exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
               )}
               {/* The owner's words as they are heard, where theirs go once sent: at the foot, on their fill. */}
               {hearing ? (
@@ -435,6 +459,18 @@ function voiceLine(t: Messages, voice: Voice): string {
 /** How long the card takes to fold back into the notch (the notch-fold animation in styles.css). */
 const CLOSE_MS = 220;
 
+/** How near the conversation's foot counts as at it, for following what comes in (CSS pixels). */
+const FOOT_SLACK = 24;
+
+/**
+ * Marks which edges of the conversation have more beyond them, so only those fade (styles.css): the top once
+ * there is something above to scroll back to, the foot once the owner has scrolled up from it.
+ */
+function markEdges(box: HTMLElement) {
+  box.toggleAttribute('data-more-above', box.scrollTop > 1);
+  box.toggleAttribute('data-more-below', box.scrollHeight - box.clientHeight - box.scrollTop > 1);
+}
+
 /** True while `on`, and for `ms` after it turns off, so what closes can animate away first. */
 function useLinger(on: boolean, ms: number): boolean {
   const [lingering, setLingering] = useState(on);
@@ -472,19 +508,14 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
   );
 }
 
-/** One thing said or shown in the conversation; `earlier` for what came before the last exchange, which fades. */
-function ExchangeItem({ item, earlier, t }: { item: Item; earlier: boolean; t: Messages }) {
-  const was = earlier ? '' : undefined;
+/** One thing said or shown in the conversation. */
+function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
   switch (item.kind) {
     case 'user':
-      return (
-        <p className="said said-owner" data-earlier={was}>
-          {item.text}
-        </p>
-      );
+      return <p className="said said-owner">{item.text}</p>;
     case 'notice':
       return (
-        <div className="said-notice" data-earlier={was}>
+        <div className="said-notice">
           <NoticeCard kind={item.notice} message={item.message} url={item.url} />
         </div>
       );
@@ -496,7 +527,7 @@ function ExchangeItem({ item, earlier, t }: { item: Item; earlier: boolean; t: M
       const shown = item.parts.filter((part) => part.type !== 'text').length;
       const windows = answerWindows(item.parts);
       return (
-        <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`} data-earlier={was}>
+        <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
           {text ? <p>{text}</p> : null}
           {shown > 0 ? (
             <Button

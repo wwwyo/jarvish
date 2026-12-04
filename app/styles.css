@@ -1123,8 +1123,10 @@ html[data-window="panel"] :focus-visible {
 }
 
 /* The conversation: the last exchange, and above it the ones before, which rise as new words come in (App.tsx
-   scrolls it smoothly) and fade and blur out at its top edge, so it reads on from what was said. */
+   scrolls it smoothly) and stay for the owner to scroll back to. Only an edge with more beyond it fades. */
 .notch .exchange {
+  --fade-above: 0px;
+  --fade-below: 0px;
   gap: 10px;
   max-height: 380px;
   padding: 2px 0;
@@ -1133,25 +1135,32 @@ html[data-window="panel"] :focus-visible {
   font-size: 16px;
   line-height: 1.6;
   scrollbar-width: none;
-  -webkit-mask: linear-gradient(to bottom, transparent, #000 28px);
-  mask: linear-gradient(to bottom, transparent, #000 28px);
+  -webkit-mask: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-above),
+    #000 calc(100% - var(--fade-below)),
+    transparent
+  );
+  mask: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-above),
+    #000 calc(100% - var(--fade-below)),
+    transparent
+  );
+}
+
+.notch .exchange[data-more-above] {
+  --fade-above: 32px;
+}
+
+.notch .exchange[data-more-below] {
+  --fade-below: 32px;
 }
 
 .notch .exchange::-webkit-scrollbar {
   display: none;
-}
-
-/* Room at the top so the first words are not under the fade until something comes in under them. */
-.notch .exchange > :first-child {
-  margin-top: 16px;
-}
-
-.notch .exchange [data-earlier] {
-  opacity: 0.5;
-  filter: blur(0.6px);
-  transition:
-    opacity 400ms var(--ease-out),
-    filter 400ms var(--ease-out);
 }
 
 /* The last paragraph's own space would only widen the gap to the card's foot. */
