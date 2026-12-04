@@ -501,7 +501,7 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
         data-muted={voice.muted ? '' : undefined}
         onClick={() => voice.setMuted(!voice.muted)}
       >
-        {voice.muted ? <MicOff size={14} aria-hidden /> : <Mic size={14} aria-hidden />}
+        {voice.muted ? <MicOff size={17} aria-hidden /> : <Mic size={17} aria-hidden />}
       </button>
       {children}
     </div>
