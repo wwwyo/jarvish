@@ -220,6 +220,8 @@ describe('a conversation', () => {
     await post(current, `/conversations/c1/answers/${askId}`, { choice: ALLOW });
     await waitFor(() => answers.length >= 2);
     expect(answers).toEqual([ALLOW, ALLOW]);
+    await post(current, `/conversations/c1/answers/${(asks[1] as { askId: string }).askId}`, { choice: 'tokyo' });
+    await waitFor(() => answers.length >= 3);
   });
 
   it('asks the same question again once the first is answered', async () => {
@@ -231,7 +233,10 @@ describe('a conversation', () => {
     await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
     const first = await askOf(current);
     await post(current, `/conversations/c1/answers/${first}`, { choice: ALLOW });
-    await waitFor(() => eventsOf(current?.store as Setup['store'], 'c1').filter((e) => e.type === 'ask').length === 2);
+    const again = await waitFor(
+      () => eventsOf(current?.store as Setup['store'], 'c1').filter((e) => e.type === 'ask')[1],
+    );
+    await post(current, `/conversations/c1/answers/${(again as { askId: string }).askId}`, { choice: ALLOW });
   });
 
   it('shows the same notice once a turn, and again in the next turn', async () => {

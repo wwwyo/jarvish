@@ -62,6 +62,15 @@ describe('talking by voice', () => {
     expect(said).toEqual(['まだ許可がないと返ってきます。']);
   });
 
+  it('reads a missing permission after a failed turn, which no answer said', async () => {
+    const { talk, said, event } = talking();
+    await talk.heard('画面を読んで');
+    event({ type: 'notice', kind: 'permission', message: 'アクセシビリティの許可が要ります。' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'failed' });
+    expect(said.at(-1)).toBe('アクセシビリティの許可が要ります。');
+    expect(said).toHaveLength(2);
+  });
+
   it('reads a question asked in its turn, and keeps the turn when the words answer it', async () => {
     const { talk, said, done, event } = talking([
       { turnId: 't1', seq: 1 },

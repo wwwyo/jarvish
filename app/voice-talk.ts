@@ -21,7 +21,8 @@ export interface TalkParts {
 
 /**
  * The notices Jarvis is told too, whose answer says them in its own words: shown on their card, not read aloud,
- * so nothing is said twice. (A stopped step is still read: Jarvis is not always told why.)
+ * so nothing is said twice. (A stopped step is still read: Jarvis is not always told why.) When the turn fails, no
+ * answer says them, so they are read after the failure.
  */
 const TOLD_IN_THE_ANSWER: ReadonlySet<NoticeKind> = new Set(['permission']);
 
@@ -45,6 +46,8 @@ export class Talk {
   readonly #askTurns = new Map<string, string | null>();
   /** Turns aborted by cutting in: their end is not read as a failure. */
   readonly #cut = new Set<string>();
+  /** The notices left to the answer while turns run: read if a turn fails, forgotten once none runs. */
+  readonly #untold: string[] = [];
   /**
    * The last events of turns not known yet: a turn's first words, or its failure, can arrive before the reply that
    * names it. Played again when a turn started by voice turns out to be one of them.
@@ -121,16 +124,21 @@ export class Talk {
         this.#retried.delete(event.askId);
         return;
       case 'notice':
-        if (this.#turns.size > 0 && !TOLD_IN_THE_ANSWER.has(event.kind)) this.#say(event.message);
+        if (this.#turns.size === 0) return;
+        if (!TOLD_IN_THE_ANSWER.has(event.kind)) this.#say(event.message);
+        else if (!this.#untold.includes(event.message)) this.#untold.push(event.message);
         return;
       case 'turn-end': {
         const sentences = this.#turns.get(event.turnId);
         if (!sentences) return;
         this.#turns.delete(event.turnId);
+        const untold = this.#turns.size === 0 ? this.#untold.splice(0) : [...this.#untold];
         const cut = this.#cut.delete(event.turnId);
         if (cut) return;
         for (const sentence of sentences.flush()) this.#say(sentence);
-        if (event.reason === 'failed') this.#say(this.#parts.lines.answerFailed);
+        if (event.reason !== 'failed') return;
+        this.#say(this.#parts.lines.answerFailed);
+        for (const message of untold) this.#say(message);
         return;
       }
       default:
