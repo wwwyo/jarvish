@@ -539,7 +539,11 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
         aria-label={voice.muted ? t.unmute : t.mute}
         title={voice.muted ? t.unmute : t.mute}
         data-muted={voice.muted ? '' : undefined}
-        onClick={() => voice.setMuted(!voice.muted)}
+        onClick={(event) => {
+          // A click here only mutes or unmutes: it does not go on to the closed notch, which would open it.
+          event.stopPropagation();
+          voice.setMuted(!voice.muted);
+        }}
       >
         {voice.muted ? <MicOff size={17} aria-hidden /> : <Mic size={17} aria-hidden />}
       </button>
