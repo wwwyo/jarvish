@@ -14,8 +14,8 @@ import {
 } from '../../app/voice-words.ts';
 
 const words: Word[] = [
-  { word: '風土記', readings: ['ふどき', '不動機'] },
-  { word: 'Jarvis', readings: ['じゃーびす'] },
+  { word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] },
+  { word: 'Jarvis', readings: ['ジャービス'], mistakes: ['じゃーびす'] },
 ];
 
 describe('the vocabulary', () => {
@@ -23,46 +23,52 @@ describe('the vocabulary', () => {
     expect(
       vocabularyFrom({
         words: [
-          { word: '風土記', readings: ['ふどき', 3, ''] },
+          { word: '風土記', readings: ['ふどき', 3, ''], mistakes: ['不動機', null] },
           { word: '' },
           null,
           { readings: ['x'] },
-          { word: 'A' },
+          { word: 'A', mistakes: 'no' },
         ],
       }),
     ).toEqual([
-      { word: '風土記', readings: ['ふどき'] },
-      { word: 'A', readings: [] },
+      { word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] },
+      { word: 'A', readings: [], mistakes: [] },
     ]);
     expect(vocabularyFrom(null)).toEqual([]);
     expect(vocabularyFrom({ words: 'no' })).toEqual([]);
   });
 
-  it('writes the word wherever another way of it stands, katakana too', () => {
+  it('writes the word wherever a reading or a mistake of it stands, katakana too', () => {
     expect(katakana('ふどき')).toBe('フドキ');
     expect(corrected('ふどきとフドキと不動機', words)).toBe('風土記と風土記と風土記');
-    expect(corrected('ジャービスに聞いて', [{ word: 'Jarvis', readings: ['じゃーびす'] }])).toBe('Jarvisに聞いて');
+    expect(corrected('ジャービスに聞いて', [{ word: 'Jarvis', readings: [], mistakes: ['じゃーびす'] }])).toBe(
+      'Jarvisに聞いて',
+    );
     expect(corrected('nothing here', [])).toBe('nothing here');
   });
 
-  it('gives the recognizer the words with their other ways, a line each, cut to fit', () => {
-    expect(recognitionHint(words)).toBe('風土記=ふどき,不動機\nJarvis=じゃーびす');
+  it('gives the recognizer the words with their readings and mistakes, a line each, cut to fit', () => {
+    expect(recognitionHint(words)).toBe('風土記=ふどき,不動機\nJarvis=ジャービス,じゃーびす');
     expect(recognitionHint([])).toBe('');
     expect(
       recognitionHint([
-        { word: 'A,B', readings: ['x'] },
-        { word: 'C', readings: ['c=d', 'しー', 'しー', 'C', ' '] },
+        { word: 'A,B', readings: ['x'], mistakes: [] },
+        { word: 'C', readings: ['c=d', 'しー'], mistakes: ['しー', 'C', ' ', 'シー'] },
       ]),
-    ).toBe('C=しー');
-    const many = Array.from({ length: 200 }, (_, i) => ({ word: `word${i}`, readings: [] }));
+    ).toBe('C=しー,シー');
+    const many = Array.from({ length: 200 }, (_, i) => ({ word: `word${i}`, readings: [], mistakes: [] }));
     const hint = recognitionHint(many);
     expect(hint.length).toBeLessThanOrEqual(MAX_HINT_CHARS);
     expect(hint.split('\n').at(-1)).toMatch(/^word\d+$/);
   });
 
-  it('reads a word by its kana reading', () => {
+  it('reads a word by its first reading, never by a mistake', () => {
     expect(readAloud('風土記を読む', words)).toBe('ふどきを読む');
-    expect(readAloud('Jarvis here', words)).toBe('じゃーびす here');
+    expect(readAloud('Jarvis here', words)).toBe('ジャービス here');
+    expect(readAloud('SQL を書く', [{ word: 'SQL', readings: ['シークェル', 'エスキューエル'], mistakes: [] }])).toBe(
+      'シークェル を書く',
+    );
+    expect(readAloud('不動機', [{ word: '風土記', readings: [], mistakes: ['不動機'] }])).toBe('不動機');
   });
 });
 

@@ -51,7 +51,7 @@ describe('talking by voice', () => {
 
   it('sends the words and reads the answer a sentence at a time', async () => {
     const { talk, said, sent, event } = talking();
-    talk.words = [{ word: '風土記', readings: ['ふどき'] }];
+    talk.words = [{ word: '風土記', readings: ['ふどき'], mistakes: [] }];
     await talk.heard('ふどきについて教えて');
     expect(sent).toEqual(['風土記について教えて']);
     event({ type: 'text-delta', turnId: 't1', text: '風土記は' });

@@ -157,7 +157,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         // The way the owner calls the assistant is heard first.
         const calling = (named as { calling?: unknown } | null)?.calling;
         const hint = recognitionHint(
-          typeof calling === 'string' && calling !== '' ? [{ word: calling, readings: [] }, ...words] : words,
+          typeof calling === 'string' && calling !== ''
+            ? [{ word: calling, readings: [], mistakes: [] }, ...words]
+            : words,
         );
         hinted.current = hint;
         if (hint !== last) {
