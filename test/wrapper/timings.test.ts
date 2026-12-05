@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
+import { spanIdOf, traceIdOf } from '../../wrapper/telemetry.ts';
 import { panelTimingBody, TurnTimings } from '../../wrapper/timings.ts';
+import { collector } from './helpers.ts';
+
+const T0 = 1_800_000_000_000;
 
 function timings(on = true) {
-  const lines: string[] = [];
-  let clock = 0;
-  const t = new TurnTimings({ on: () => on, log: (line) => lines.push(line), now: () => clock });
+  const sink = collector();
+  let clock = T0;
+  const t = new TurnTimings({ traces: on ? sink.traces : null, harness: 'claude-code', now: () => clock });
   return {
     t,
-    lines,
+    ...sink,
     tick: (ms: number) => {
       clock += ms;
     },
@@ -16,36 +20,52 @@ function timings(on = true) {
 }
 
 describe('turn timings', () => {
-  it('logs one line per turn, part by part, with only numbers', () => {
-    const { t, lines, tick } = timings();
-    t.start('turn-12345678', 0, true);
+  it('sends each turn as one trace, part by part, with only numbers and names', async () => {
+    const { t, spans, tick } = timings();
+    t.start('turn-1', 'c1', T0, true);
     tick(1_200);
-    t.handed('turn-12345678');
+    t.handed('turn-1', 'session-1');
     tick(300);
-    t.step('turn-12345678');
+    t.step('turn-1');
     tick(500);
-    t.words('turn-12345678');
-    t.words('turn-12345678');
+    t.words('turn-1');
+    t.words('turn-1');
     tick(2_000);
-    t.end('turn-12345678', 'completed');
-    expect(lines).toEqual([
-      '[jarvis] timing turn-123: waited 0ms in line, handed over at 1.20s (Claude Code was not running and started for it), first step at 1.50s, first words at 2.00s, completed at 4.00s',
-    ]);
+    t.end('turn-1', 'completed');
+    await Promise.resolve();
+    const root = spans().find((span) => span.name === 'jarvis.turn');
+    expect(root).toMatchObject({
+      traceId: traceIdOf('turn-1'),
+      spanId: spanIdOf('turn-1', 'jarvis.turn'),
+      start: T0,
+      end: T0 + 4_000,
+      attributes: {
+        'session.id': 'session-1',
+        'jarvis.conversation.id': 'c1',
+        'jarvis.harness': 'claude-code',
+        'jarvis.turn.end': 'completed',
+        'jarvis.turn.cold': true,
+        'jarvis.turn.handed_ms': 1_200,
+        'jarvis.turn.first_step_ms': 1_500,
+        'jarvis.turn.first_words_ms': 2_000,
+      },
+      events: [
+        { name: 'first step', at: T0 + 1_500 },
+        { name: 'first words', at: T0 + 2_000 },
+      ],
+    });
+    expect(spans().find((span) => span.name === 'jarvis.hand over')).toMatchObject({
+      parentSpanId: root?.spanId,
+      start: T0,
+      end: T0 + 1_200,
+    });
   });
 
-  it('logs what the panel measured', () => {
-    const { t, lines } = timings();
-    t.panel({ turnId: 'turn-abc', closed: 700, sent: 40, firstWords: 1_500, firstSound: 2_100, reading: 400 });
-    expect(lines).toEqual([
-      "[jarvis] timing turn-abc (voice, from the turn closing): the turn closed 700ms after the owner's last sound, its words reached Jarvis at 40ms, first words back at 1.50s, first sound at 2.10s, reading that piece took 400ms",
-    ]);
-  });
-
-  it('adds what Claude Code took inside it to the turn line', () => {
-    const { t, lines, tick } = timings();
-    t.start('turn-12345678', 0, false);
-    t.handed('turn-12345678');
-    t.harness('turn-12345678', {
+  it('places what Claude Code took inside it after the hand over', async () => {
+    const { t, spans } = timings();
+    t.start('turn-1', 'c1', T0, false);
+    t.handed('turn-1');
+    t.harness('turn-1', {
       request: 450,
       requestParts: [
         { name: 'input_hooks', ms: 210 },
@@ -60,29 +80,76 @@ describe('turn timings', () => {
       model: 'claude-opus-5-5',
       effort: 'high',
     });
-    tick(3_000);
-    t.end('turn-12345678', 'completed');
-    expect(lines).toEqual([
-      '[jarvis] timing turn-123: waited 0ms in line, handed over at 0ms, no step, no words, completed at 3.00s; inside Claude Code (from taking the words): request sent at 450ms (input_hooks 210ms, system_prompt 90ms), first token at 1.90s, thought 1.20s before the words, 2 model requests to the words, steps before the words: mcp__jarvis__show_ui, slowest step mcp__jarvis__show_ui 640ms, cache 31.2k read, 400 written, 12 uncached, model claude-opus-5-5 (effort high)',
-    ]);
-  });
-
-  it('says what closed a voice turn', () => {
-    const { t, lines } = timings();
-    t.panel({ turnId: 'turn-a', closed: 3_100, complete: false });
-    t.panel({ turnId: 'turn-b', closed: 900, complete: true });
-    expect(lines).toEqual([
-      "[jarvis] timing turn-a (voice, from the turn closing): the turn closed 3.10s after the owner's last sound (silence ended it: Smart Turn was not sure)",
-      "[jarvis] timing turn-b (voice, from the turn closing): the turn closed 900ms after the owner's last sound (Smart Turn was sure)",
-    ]);
-  });
-
-  it('logs nothing outside debug mode', () => {
-    const { t, lines } = timings(false);
-    t.start('turn-1', 0, false);
     t.end('turn-1', 'completed');
-    t.panel({ turnId: 'turn-1', sent: 10 });
-    expect(lines).toEqual([]);
+    await Promise.resolve();
+    expect(spans().find((span) => span.name === 'claude_code.prepare')).toMatchObject({
+      start: T0,
+      end: T0 + 450,
+      attributes: { 'claude_code.prepare.input_hooks_ms': 210, 'claude_code.prepare.system_prompt_ms': 90 },
+    });
+    expect(spans().find((span) => span.name === 'model.first token')).toMatchObject({
+      start: T0 + 450,
+      end: T0 + 1_900,
+    });
+    expect(spans().find((span) => span.name === 'jarvis.turn')?.attributes).toMatchObject({
+      'jarvis.model.first_token_ms': 1_900,
+      'jarvis.model.thought_ms': 1_200,
+      'jarvis.model.requests_before_words': 2,
+      'jarvis.steps_before_words': ['mcp__jarvis__show_ui'],
+      'jarvis.slowest_step.ms': 640,
+      'gen_ai.usage.cache_read_input_tokens': 31_200,
+      'gen_ai.request.model': 'claude-opus-5-5',
+      'jarvis.model.effort': 'high',
+    });
+  });
+
+  it("puts the panel's part of a voice turn in the turn's trace, placed by when its words arrived", async () => {
+    const { t, spans } = timings();
+    t.start('turn-1', 'c1', T0, false);
+    t.end('turn-1', 'completed');
+    // Sent after the turn ended: still placed beside it.
+    t.panel({
+      turnId: 'turn-1',
+      closed: 700,
+      sent: 40,
+      firstWords: 1_500,
+      firstSentence: 1_600,
+      firstSound: 2_100,
+      reading: 400,
+      complete: false,
+    });
+    await Promise.resolve();
+    const closed = T0 - 40;
+    const voice = spans().find((span) => span.name === 'jarvis.voice');
+    expect(voice).toMatchObject({
+      traceId: traceIdOf('turn-1'),
+      parentSpanId: spanIdOf('turn-1', 'jarvis.turn'),
+      start: closed - 700,
+      end: closed + 2_100,
+      attributes: { 'jarvis.voice.complete': false, 'jarvis.voice.closed_ms': 700 },
+    });
+    expect(spans().find((span) => span.name === 'jarvis.voice.end of turn')).toMatchObject({
+      parentSpanId: voice?.spanId,
+      start: closed - 700,
+      end: closed,
+    });
+    expect(spans().find((span) => span.name === 'jarvis.voice.reading')).toMatchObject({
+      start: closed + 1_700,
+      end: closed + 2_100,
+    });
+  });
+
+  it('measures and sends nothing while no collector is set, nor for a turn it does not know', async () => {
+    const off = timings(false);
+    off.t.start('turn-1', 'c1', T0, false);
+    off.t.end('turn-1', 'completed');
+    off.t.panel({ turnId: 'turn-1', sent: 10 });
+    expect(off.t.on).toBe(false);
+    const on = timings();
+    on.t.panel({ turnId: 'unknown', sent: 10 });
+    await Promise.resolve();
+    expect(off.sent).toEqual([]);
+    expect(on.sent).toEqual([]);
   });
 
   it('takes only numbers from the panel', () => {

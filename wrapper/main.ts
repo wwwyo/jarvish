@@ -9,6 +9,7 @@ import { serve } from '@hono/node-server';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
+import { BUILD } from './build.ts';
 import { scriptRuntime } from './bundled.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -30,6 +31,7 @@ import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
 import { Store } from './store.ts';
+import { traceConfig, Traces } from './telemetry.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
 import { claudeHistoryFile } from './transcription-eval.ts';
 import { moveKeptHeaders, variableSecrets } from './variables.ts';
@@ -135,14 +137,17 @@ async function startPi(): Promise<Harness> {
     extensions: store,
   });
 }
+// Each turn's trace goes to the OpenTelemetry collector the owner set with the OTEL_* variables (telemetry.ts).
+const traceTo = traceConfig(process.env, BUILD ?? undefined);
+const traces = traceTo ? new Traces(traceTo) : null;
+if (traces) console.error(`[jarvis] sending each turn's trace to ${traces.origin}`);
 const conversations = new Conversations({
   store,
   harness,
   mcpUrl: `${base}/mcp`,
   askTimeoutMs: config.askTimeoutMs,
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
-  // Each turn's timings go to the log while debug mode is on (timings.ts).
-  timings: () => debug.on(),
+  traces,
   // What the owner says and what Jarvis answers, in the memory's raw log while the memory plugin is on.
   memoryLog: new MemoryLog({ program: () => plugins.memoryLogProgram() }),
 });

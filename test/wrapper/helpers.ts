@@ -14,6 +14,7 @@ import type { AnswerReader } from '../../wrapper/jev.ts';
 import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
+import { Traces } from '../../wrapper/telemetry.ts';
 import { VariableSecrets } from '../../wrapper/variables.ts';
 
 export const PORT = 8790;
@@ -89,8 +90,8 @@ export function setup(
     mcpSecrets?: McpSecrets;
     /** Where the variables' values are kept (a fake Keychain from fakeVariables); none off a Mac otherwise. */
     variables?: VariableSecrets;
-    /** Debug mode's turn timings (timings.ts), on while this says so. */
-    timings?: () => boolean;
+    /** Where each turn's trace goes (timings.ts); none by default. */
+    traces?: Traces | null;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -103,7 +104,7 @@ export function setup(
     mcpUrl: `http://${HOST}/mcp`,
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
     readAnswer: options.readAnswer,
-    timings: options.timings,
+    traces: options.traces,
   });
   const always = options.always?.(dir, store);
   const app = createApp({
@@ -191,4 +192,85 @@ export function fakeSecrets(options: { failSave?: boolean } = {}) {
 export function fakeVariables(options: { failSave?: boolean } = {}) {
   const { kept, commands, run, read } = fakeKeychain(options);
   return { variables: new VariableSecrets({ available: true, run, read }), kept, commands };
+}
+
+/** A span as the collector got it, its attributes read back into plain values. */
+export interface CollectedSpan {
+  name: string;
+  traceId: string;
+  spanId: string;
+  parentSpanId?: string;
+  /** Milliseconds since the epoch. */
+  start: number;
+  end: number;
+  attributes: Record<string, unknown>;
+  events: { name: string; at: number }[];
+}
+
+interface OtlpValue {
+  stringValue?: string;
+  intValue?: string;
+  doubleValue?: number;
+  boolValue?: boolean;
+  arrayValue?: { values: OtlpValue[] };
+}
+
+function plain(value: OtlpValue): unknown {
+  if (value.arrayValue) return value.arrayValue.values.map(plain);
+  if (value.intValue !== undefined) return Number(value.intValue);
+  return value.stringValue ?? value.doubleValue ?? value.boolValue;
+}
+
+function attributesOf(list: { key: string; value: OtlpValue }[]): Record<string, unknown> {
+  return Object.fromEntries(list.map(({ key, value }) => [key, plain(value)]));
+}
+
+interface OtlpSpan {
+  name: string;
+  traceId: string;
+  spanId: string;
+  parentSpanId?: string;
+  startTimeUnixNano: string;
+  endTimeUnixNano: string;
+  attributes: { key: string; value: OtlpValue }[];
+  events: { name: string; timeUnixNano: string }[];
+}
+
+function millis(nanos: string): number {
+  return Number(BigInt(nanos) / 1_000_000n);
+}
+
+/** Traces sent to a fake collector: what each export carried, its spans read back. */
+export function collector() {
+  const sent: { url: string; headers: Record<string, string>; body: string }[] = [];
+  const traces = new Traces(
+    {
+      url: 'http://collector.test/v1/traces',
+      headers: { Authorization: 'Basic x' },
+      resource: { 'service.name': 'jarvish' },
+    },
+    {
+      post: async (url, init) => {
+        sent.push({ url, headers: init.headers, body: init.body });
+        return { ok: true, status: 200 };
+      },
+    },
+  );
+  const spans = (): CollectedSpan[] =>
+    sent.flatMap(({ body }) => {
+      const request = JSON.parse(body) as { resourceSpans: { scopeSpans: { spans: OtlpSpan[] }[] }[] };
+      return request.resourceSpans
+        .flatMap((r) => r.scopeSpans.flatMap((scope) => scope.spans))
+        .map((span) => ({
+          name: span.name,
+          traceId: span.traceId,
+          spanId: span.spanId,
+          ...(span.parentSpanId ? { parentSpanId: span.parentSpanId } : {}),
+          start: millis(span.startTimeUnixNano),
+          end: millis(span.endTimeUnixNano),
+          attributes: attributesOf(span.attributes),
+          events: span.events.map((event) => ({ name: event.name, at: millis(event.timeUnixNano) })),
+        }));
+    });
+  return { traces, sent, spans };
 }

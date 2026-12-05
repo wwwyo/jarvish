@@ -1,4 +1,4 @@
-// What one turn took inside Claude Code, for the timing line debug mode writes (timings.ts): from the moment the
+// What one turn took inside Claude Code, for the turn's trace (timings.ts): from the moment the
 // harness gave it the words, when the model's first token came, how long it thought, how many requests and which
 // steps came before the first words, the slowest step, the first request's prompt cache, the model and its effort.
 // Claude Code's own measure of its preparation before the first request (time_to_request_ms and, when

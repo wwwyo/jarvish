@@ -207,6 +207,23 @@ launchctl bootout gui/$(id -u)/dev.wwwyo.jarvis.update                          
 
 `zsh -ilc` gives it your shell's `PATH`, so `bun` and `git` are found as in your terminal. It runs every 30 minutes (`StartInterval`, in seconds) and writes to `/tmp/jarvis-update.log`.
 
+### Traces of each turn (OpenTelemetry)
+
+Each turn can go to an OpenTelemetry collector of yours as one trace, so the wait between your last word and Jarvis's voice can be read part by part ([wrapper/telemetry.ts](wrapper/telemetry.ts), [wrapper/timings.ts](wrapper/timings.ts)). Nothing is measured or sent until you name a collector with the standard variables in your shell's startup files (the app reads them from your login shell, as it reads `PATH`) or in the wrapper's environment:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example   # traces go to …/v1/traces (or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT as it is)
+export OTEL_EXPORTER_OTLP_HEADERS='Authorization=Basic%20…'      # if the collector needs a key: its value stays in your shell
+```
+
+`OTEL_SERVICE_NAME` (`jarvish` by default), `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, `OTEL_SDK_DISABLED=true` and `OTEL_TRACES_EXPORTER=none` work as usual. The wrapper sends OTLP over HTTP as JSON; with `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` it sends nothing. A failed export is written to `wrapper.log` once, with the collector's origin and never the headers.
+
+- `jarvis.turn`: from the message reaching the wrapper to the turn's end, with the time in line, the hand over to the harness (`jarvis.hand over`, and whether it had to start), the first step and the first words, and from Claude Code: its preparation before the first request and where that time went (`claude_code.prepare`), the model's first token, how long it thought, the requests and steps before the first words, the slowest step, the first request's prompt cache, the model and its effort.
+- `jarvis.voice`, for a turn you spoke: from your last sound to the turn closing (`jarvis.voice.end of turn`, and whether Smart Turn was sure or silence ended it), the words' way to the wrapper, the first words on the panel, the first piece handed to the voice, its reading and the first sound.
+- Claude Code's own traces (each interaction, model request, tool and hook) go to the same collector: while one is named, Jarvis's Claude Code runs with `CLAUDE_CODE_ENABLE_TELEMETRY`, `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA` and `OTEL_TRACES_EXPORTER=otlp`, and `jarvis.conversation.id` among its resource attributes. They are separate traces: find them by `session.id`, which the turn's trace carries too.
+
+Spans carry only numbers and names (durations, token counts, tool names, the model), never what was said. Claude Code is never given the variables that would put content in its telemetry (`OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_CONTENT`, `OTEL_LOG_TOOL_DETAILS`, `OTEL_LOG_RAW_API_BODIES`), even when your shell sets them.
+
 ### Debug mode: working on Jarvis from Jarvis
 
 The settings window's Debug section has a switch for debug mode (off by default) and the jarvish checkout to work in: the one this Jarvis runs from or was built in (found by walking up from the app to a `package.json` named `jarvish`), or a full path you write ([wrapper/debug.ts](wrapper/debug.ts), [app/SettingsDebug.tsx](app/SettingsDebug.tsx); `GET` and `PUT /debug`, `{ on, repo, build }`, with the install token; the section's first row shows the build that runs). Only while it is on does the jarvis MCP server offer the `debug_` tools and tell Jarvis about them, and a switch reaches a conversation from its next message: the conversation starts its harness session again on the same talk, since a harness reads the tools when its session starts. Switched off, the tools are gone the same way.

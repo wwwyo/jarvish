@@ -45,8 +45,9 @@ export interface HarnessContext {
   /** Like `ask`, on a form card: with what the person filled in (`values`), for the one who asked alone. */
   askForm?(request: AskRequest): Promise<AskAnswer>;
   /**
-   * True while debug mode times the turns (timings.ts), read at each start: the harness then measures inside it
-   * and gives each turn's report to `timing` before the turn's `turn-end`.
+   * True while each turn is traced (an OpenTelemetry collector is set, timings.ts), read at each start: the harness
+   * then measures inside it, gives each turn's report to `timing` before the turn's `turn-end`, and sends its own
+   * traces, if it has any, to the same collector.
    */
   measuring?(): boolean;
   timing?(turnId: string, timing: HarnessTiming): void;

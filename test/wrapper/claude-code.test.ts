@@ -17,14 +17,21 @@ import type { PermissionMode } from '../../src/permission-mode.ts';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, ALWAYS, alwaysOptions, DENY, permissionOptions, spokenQuestion } from '../../wrapper/answers.ts';
 import { SEND } from '../../wrapper/claude-code/elicitation.ts';
-import { ClaudeCodeHarness, type ClaudeSetup, skillsFolder } from '../../wrapper/claude-code/harness.ts';
+import {
+  ClaudeCodeHarness,
+  claudeEnv,
+  type ClaudeSetup,
+  skillsFolder,
+  tracingEnv,
+} from '../../wrapper/claude-code/harness.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
+import { traceIdOf, type Traces } from '../../wrapper/telemetry.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
-import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, collector, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 /** A ${NAME} reference, written out. */
 const variable = (name: string) => `\${${name}}`;
@@ -196,7 +203,7 @@ function start(
     plugins?: { dirs(): string[]; ownDirs?(): string[]; keepsMemoryLog?(): boolean };
     permissions?: ToolPermissions;
     openUrl?: (url: string) => Promise<boolean>;
-    timings?: () => boolean;
+    traces?: Traces;
     now?: () => number;
   } = {},
 ) {
@@ -210,7 +217,7 @@ function start(
       },
       start: (context) => harness.start(context),
     },
-    { askTimeoutMs: options.askTimeoutMs, ...(options.timings ? { timings: options.timings } : {}) },
+    { askTimeoutMs: options.askTimeoutMs, ...(options.traces ? { traces: options.traces } : {}) },
   );
   harness = new ClaudeCodeHarness({
     claudeBin: '/app/claude',
@@ -405,15 +412,17 @@ describe('Claude Code through the Agent SDK', () => {
     ]);
   });
 
-  it('times the turn inside Claude Code while debug mode is on, with numbers and names only', async () => {
-    const lines: string[] = [];
-    const spy = vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
-      lines.push(String(line));
-    });
+  it('traces the turn inside Claude Code while a collector is set, with numbers and names only', async () => {
+    const { traces, spans } = collector();
     let clock = 0;
-    const s = start({ timings: () => true, now: () => clock });
+    const s = start({ traces, now: () => clock });
     const { claude, turnId } = await sent(s, '天気は', 'k1');
-    expect(claude.env().CLAUDE_CODE_EMIT_STARTUP_TIMING).toBe('1');
+    const env = claude.env();
+    expect(env.CLAUDE_CODE_EMIT_STARTUP_TIMING).toBe('1');
+    expect(env.CLAUDE_CODE_ENABLE_TELEMETRY).toBe('1');
+    expect(env.CLAUDE_CODE_ENHANCED_TELEMETRY_BETA).toBe('1');
+    expect(env.OTEL_TRACES_EXPORTER).toBe('otlp');
+    expect(env.OTEL_RESOURCE_ATTRIBUTES).toBe('jarvis.conversation.id=c1');
     claude.init();
     // Each event is read before the clock moves on.
     const event = async (e: Record<string, unknown>) => {
@@ -443,19 +452,61 @@ describe('Claude Code through the Agent SDK', () => {
     clock = 3_000;
     await event({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '晴れです。' } });
     claude.done({ ttft_ms: 780, time_to_request_ms: 120, time_to_request_phases_ms: { input_hooks: 90, other: 5 } });
-    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
-    spy.mockRestore();
-    const line = lines.find((l) => l.startsWith(`[jarvis] timing ${turnId.slice(0, 8)}`));
-    expect(line).toContain(
-      'inside Claude Code (from taking the words): request sent at 120ms (input_hooks 90ms), first token at 780ms, thought 1.20s before the words, 2 model requests to the words, steps before the words: Read, slowest step Read 600ms, cache 30.0k read, 500 written, 20 uncached, model claude-opus-5-5 (effort high)',
-    );
-    expect(line).not.toContain('晴れ');
+    const root = await waitFor(() => spans().find((span) => span.name === 'jarvis.turn'));
+    expect(root.traceId).toBe(traceIdOf(turnId));
+    expect(root.attributes).toMatchObject({
+      'jarvis.conversation.id': 'c1',
+      'jarvis.harness': 'claude-code',
+      'jarvis.turn.end': 'completed',
+      'jarvis.model.first_token_ms': 780,
+      'jarvis.model.thought_ms': 1200,
+      'jarvis.model.requests_before_words': 2,
+      'jarvis.steps_before_words': ['Read'],
+      'jarvis.slowest_step.name': 'Read',
+      'jarvis.slowest_step.ms': 600,
+      'gen_ai.usage.cache_read_input_tokens': 30_000,
+      'gen_ai.usage.cache_creation_input_tokens': 500,
+      'gen_ai.usage.input_tokens': 20,
+      'gen_ai.request.model': 'claude-opus-5-5',
+      'jarvis.model.effort': 'high',
+    });
+    expect(root.attributes['session.id']).toBe(claude.sessionId);
+    expect(spans().find((span) => span.name === 'claude_code.prepare')?.attributes).toEqual({
+      'claude_code.prepare.input_hooks_ms': 90,
+    });
+    expect(JSON.stringify(spans())).not.toContain('晴れ');
+    expect(JSON.stringify(spans())).not.toContain('天気');
   });
 
-  it('measures nothing outside debug mode', async () => {
+  it('measures nothing and asks Claude Code for no telemetry while no collector is set', async () => {
     const s = start();
     const { claude } = await turn(s, 'hi', 'k1');
     expect(claude.env().CLAUDE_CODE_EMIT_STARTUP_TIMING).toBeUndefined();
+    expect(claude.env().CLAUDE_CODE_ENHANCED_TELEMETRY_BETA).toBeUndefined();
+  });
+
+  it('never lets the switches that put what was said in telemetry through to Claude Code', () => {
+    const before = { ...process.env };
+    process.env.OTEL_LOG_USER_PROMPTS = '1';
+    process.env.OTEL_LOG_TOOL_DETAILS = '1';
+    process.env.OTEL_LOG_LEVEL = 'info';
+    try {
+      const env = claudeEnv(new Set(['OTEL_LOG_USER_PROMPTS']));
+      expect(env.OTEL_LOG_USER_PROMPTS).toBeUndefined();
+      expect(env.OTEL_LOG_TOOL_DETAILS).toBeUndefined();
+      expect(env.OTEL_LOG_LEVEL).toBe('info');
+    } finally {
+      process.env = before;
+    }
+    expect(
+      tracingEnv('c 1', { OTEL_RESOURCE_ATTRIBUTES: 'team=me', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf' }),
+    ).toEqual({
+      CLAUDE_CODE_EMIT_STARTUP_TIMING: '1',
+      CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+      CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
+      OTEL_TRACES_EXPORTER: 'otlp',
+      OTEL_RESOURCE_ATTRIBUTES: 'team=me,jarvis.conversation.id=c%201',
+    });
   });
 
   it('starts Claude Code ahead of the words when the panel asks, and the next message goes to it', async () => {

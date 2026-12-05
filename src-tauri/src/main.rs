@@ -75,6 +75,22 @@ const DEFAULT_PORT: u16 = 8790;
 const SHELL_WAIT: Duration = Duration::from_secs(5);
 /// Around the PATH the login shell prints, so whatever its startup files print is left out.
 const PATH_MARK: &str = "__JARVIS_PATH__";
+/// Printed after the OpenTelemetry variables, the end of what the login shell is asked to say.
+const END_MARK: &str = "__JARVIS_END__";
+/// The standard OpenTelemetry variables that name the owner's collector, passed to the wrapper from the login
+/// shell like its PATH, so the turns' traces (and Claude Code's own) reach it from a Jarvis opened in the Finder.
+const OTEL_VARS: [&str; 10] = [
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_HEADERS",
+    "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+    "OTEL_EXPORTER_OTLP_PROTOCOL",
+    "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
+    "OTEL_SERVICE_NAME",
+    "OTEL_RESOURCE_ATTRIBUTES",
+    "OTEL_SDK_DISABLED",
+    "OTEL_TRACES_EXPORTER",
+];
 /// Links the panel may open in the browser: Claude's sign-in pages.
 const LINK_HOSTS: &[&str] = &["claude.ai", "claude.com", "console.anthropic.com"];
 
@@ -495,11 +511,19 @@ fn listening(port: u16) -> bool {
     .is_ok()
 }
 
-/// The PATH the owner's login shell sets, as their terminal has it. A panel opened from the Finder or the Dock
-/// gets almost no PATH of its own, so without this `node`, `claude` and the commands of the MCP servers the owner
-/// adds would not be found (as fix-path-env does for Tauri). None when the shell cannot say within SHELL_WAIT.
+/// What the owner's login shell sets: its PATH and the OpenTelemetry variables (OTEL_VARS) it has a value for.
+#[derive(Debug, Default, PartialEq)]
+struct LoginShell {
+    path: Option<OsString>,
+    otel: Vec<(String, String)>,
+}
+
+/// Asks the owner's login shell for its PATH, as their terminal has it, and its OpenTelemetry variables. A panel
+/// opened from the Finder or the Dock gets almost no PATH of its own, so without this `node`, `claude` and the
+/// commands of the MCP servers the owner adds would not be found (as fix-path-env does for Tauri). Empty when the
+/// shell cannot say within SHELL_WAIT.
 #[cfg(unix)]
-fn login_shell_path() -> Option<OsString> {
+fn login_shell() -> LoginShell {
     let shell = env::var_os("SHELL")
         .filter(|shell| !shell.is_empty())
         .unwrap_or_else(|| {
@@ -509,21 +533,27 @@ fn login_shell_path() -> Option<OsString> {
                 "/bin/sh".into()
             }
         });
-    let mut child = Command::new(shell)
+    let Ok(mut child) = Command::new(shell)
         // Interactive and login, so both kinds of startup file (.zprofile, .zshrc and the like) are read.
         .arg("-ilc")
-        .arg(format!("printf '%s' {PATH_MARK}\"$PATH\"{PATH_MARK}"))
+        .arg(shell_script())
         // Frameworks such as oh-my-zsh would otherwise ask about updates.
         .env("DISABLE_AUTO_UPDATE", "true")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .ok()?;
-    let mut stdout = child.stdout.take()?;
+    else {
+        return LoginShell::default();
+    };
+    let Some(mut stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return LoginShell::default();
+    };
     let (sender, answer) = mpsc::channel();
-    // Read until the PATH has been printed, not until the output ends: a program the startup files leave
-    // running in the background can keep it open long after the shell has finished.
+    // Read until the end mark, not until the output ends: a program the startup files leave running in the
+    // background can keep it open long after the shell has finished.
     thread::spawn(move || {
         let mut output = Vec::new();
         let mut chunk = [0; 4096];
@@ -532,7 +562,7 @@ fn login_shell_path() -> Option<OsString> {
                 break;
             }
             output.extend_from_slice(&chunk[..read]);
-            if marked_path(&String::from_utf8_lossy(&output)).is_some() {
+            if String::from_utf8_lossy(&output).contains(END_MARK) {
                 break;
             }
         }
@@ -542,12 +572,44 @@ fn login_shell_path() -> Option<OsString> {
     // Done with the shell either way; one still asking something after SHELL_WAIT is given up.
     let _ = child.kill();
     let _ = child.wait();
-    marked_path(&output?).map(OsString::from)
+    output.map(|output| said(&output)).unwrap_or_default()
 }
 
 #[cfg(not(unix))]
-fn login_shell_path() -> Option<OsString> {
-    None
+fn login_shell() -> LoginShell {
+    LoginShell::default()
+}
+
+/// What the login shell runs: its PATH between the marks, then each OpenTelemetry variable as NAME=value and a
+/// NUL, then the end mark.
+fn shell_script() -> String {
+    let mut script = format!("printf '%s' {PATH_MARK}\"$PATH\"{PATH_MARK}");
+    for name in OTEL_VARS {
+        script.push_str(&format!("; printf '{name}=%s\\000' \"${name}\""));
+    }
+    script.push_str(&format!("; printf '%s' {END_MARK}"));
+    script
+}
+
+/// The PATH and the OpenTelemetry variables in what the shell printed.
+fn said(output: &str) -> LoginShell {
+    let path = marked_path(output).map(OsString::from);
+    let otel = output
+        .find(PATH_MARK)
+        .and_then(|start| {
+            let rest = &output[start + PATH_MARK.len()..];
+            let after = &rest[rest.find(PATH_MARK)? + PATH_MARK.len()..];
+            Some(&after[..after.find(END_MARK)?])
+        })
+        .map(|vars| {
+            vars.split('\0')
+                .filter_map(|pair| pair.split_once('='))
+                .filter(|(name, value)| OTEL_VARS.contains(name) && !value.is_empty())
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .collect()
+        })
+        .unwrap_or_default();
+    LoginShell { path, otel }
 }
 
 /// The PATH between the marks the shell printed, if it printed one.
@@ -611,11 +673,8 @@ fn start_wrapper() -> io::Result<Child> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let log = options.open(dir.join("wrapper.log"))?;
 
-    let path = wrapper_path(
-        login_shell_path().as_ref(),
-        &home,
-        env::var_os("PATH").as_ref(),
-    );
+    let login = login_shell();
+    let path = wrapper_path(login.path.as_ref(), &home, env::var_os("PATH").as_ref());
     let exe = env::current_exe().ok();
     let mut command = match bundled_wrapper(
         exe.as_deref().and_then(Path::parent),
@@ -635,6 +694,12 @@ fn start_wrapper() -> io::Result<Child> {
             command
         }
     };
+    // The login shell's OpenTelemetry variables, where the app was not given its own.
+    for (name, value) in &login.otel {
+        if env::var_os(name).is_none() {
+            command.env(name, value);
+        }
+    }
     command
         .env("PATH", env::join_paths(&path).map_err(io::Error::other)?)
         .stdin(Stdio::null())
@@ -800,8 +865,9 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        ASK_MARGIN, ASK_MAX, Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, ask_placed,
-        bundled_wrapper, link_allowed, marked_path, placed, view_label, view_name, wrapper_path,
+        ASK_MARGIN, ASK_MAX, Area, END_MARK, LoginShell, PANEL_MAX, PANEL_MIN, PATH_MARK,
+        Placement, ask_placed, bundled_wrapper, link_allowed, marked_path, placed, said,
+        view_label, view_name, wrapper_path,
     };
 
     #[test]
@@ -860,12 +926,45 @@ mod tests {
         assert!(path.ends_with(&[PathBuf::from("/usr/bin"), PathBuf::from("/bin")]));
     }
 
+    #[test]
+    fn reads_the_opentelemetry_variables_after_the_path() {
+        let printed = format!(
+            "Welcome!\n{PATH_MARK}/usr/bin{PATH_MARK}OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.test\0OTEL_SERVICE_NAME=\0OTEL_EXPORTER_OTLP_HEADERS=a=b,c=d\0HOME=/x\0{END_MARK}"
+        );
+        assert_eq!(
+            said(&printed),
+            LoginShell {
+                path: Some(OsString::from("/usr/bin")),
+                otel: vec![
+                    (
+                        "OTEL_EXPORTER_OTLP_ENDPOINT".to_owned(),
+                        "https://collector.test".to_owned()
+                    ),
+                    (
+                        "OTEL_EXPORTER_OTLP_HEADERS".to_owned(),
+                        "a=b,c=d".to_owned()
+                    ),
+                ],
+            }
+        );
+        assert_eq!(said("nothing"), LoginShell::default());
+    }
+
     #[cfg(unix)]
     #[test]
-    fn asks_the_login_shell_for_its_path() {
-        // Whatever shell runs the tests: it should answer, and with absolute folders.
-        let path = super::login_shell_path().expect("the login shell said its PATH");
+    fn asks_the_login_shell_for_its_path_and_opentelemetry_variables() {
+        // Whatever shell runs the tests: it should answer, with absolute folders and a variable set for it.
+        // SAFETY: this test alone touches the variable, and nothing reads the environment meanwhile.
+        unsafe { std::env::set_var("OTEL_SERVICE_NAME", "jarvis-test") };
+        let login = super::login_shell();
+        unsafe { std::env::remove_var("OTEL_SERVICE_NAME") };
+        let path = login.path.expect("the login shell said its PATH");
         assert!(std::env::split_paths(&path).any(|dir| dir.is_absolute()));
+        assert!(
+            login
+                .otel
+                .contains(&("OTEL_SERVICE_NAME".to_owned(), "jarvis-test".to_owned()))
+        );
     }
 
     #[test]

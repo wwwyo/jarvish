@@ -472,7 +472,7 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 202);
   });
 
-  // What the panel measured for a turn started by voice, for the log in debug mode (timings.ts).
+  // What the panel measured for a turn started by voice, for the turn's trace (timings.ts).
   app.post('/conversations/:id/timings', async (c) => {
     const parsed = panelTimingBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad timing', 400);

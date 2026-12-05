@@ -233,7 +233,7 @@ interface Turn {
   textBlocks: Set<number>;
   /** A notice already says why the turn failed. */
   noticed: boolean;
-  /** What the turn took inside Claude Code, while debug mode times the turns. */
+  /** What the turn took inside Claude Code, while the turns are traced. */
   clock?: TurnClock;
   /**
    * Words the person said while the turn worked (add), which no result has named yet: Claude Code takes them in at
@@ -334,8 +334,9 @@ class ClaudeCodeSession implements HarnessSession {
         ...claudeEnv(variables),
         // The wrapper writes the talk to the memory's raw log (memory-log.ts), so the memory plugin's hooks do not.
         ...(options.plugins?.keepsMemoryLog?.() ? { MEMORY_LOG: 'off' } : {}),
-        // While debug mode times the turns, Claude Code says where its time before the first request went.
-        ...(this.#context.measuring?.() ? { CLAUDE_CODE_EMIT_STARTUP_TIMING: '1' } : {}),
+        // While the turns are traced, Claude Code says where its time before the first request went and sends its
+        // own traces to the same collector.
+        ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId) : {}),
       },
       // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
       // commands, hooks or plugins.
@@ -705,7 +706,7 @@ class ClaudeCodeSession implements HarnessSession {
         }
         return {};
       }),
-      // Only while debug mode times the turns: the effort a turn ran at, also when it took no step.
+      // Only while the turns are traced: the effort a turn ran at, also when it took no step.
       ...(this.#context.measuring?.()
         ? {
             Stop: hook(async (input) => {
@@ -1065,6 +1066,39 @@ function leftOut(key: string): boolean {
 }
 
 /**
+ * The switches that would put what was said, the tools' input and output or the API's bodies in Claude Code's
+ * telemetry: never given to it, not even for an MCP server that names one.
+ */
+const CONTENT_IN_TELEMETRY = new Set([
+  'OTEL_LOG_USER_PROMPTS',
+  'OTEL_LOG_ASSISTANT_RESPONSES',
+  'OTEL_LOG_TOOL_CONTENT',
+  'OTEL_LOG_TOOL_DETAILS',
+  'OTEL_LOG_RAW_API_BODIES',
+]);
+
+/**
+ * What Claude Code is given while the turns are traced: its own traces (each interaction, request, tool and hook)
+ * go to the collector the owner set with the OTEL_* variables, which it reads itself, with the conversation's id on
+ * them, so they can be found beside the wrapper's trace of the turn. Never what was said (CONTENT_IN_TELEMETRY).
+ */
+export function tracingEnv(conversationId: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const own = env.OTEL_RESOURCE_ATTRIBUTES?.trim();
+  const conversation = `jarvis.conversation.id=${encodeURIComponent(conversationId)}`;
+  return {
+    CLAUDE_CODE_EMIT_STARTUP_TIMING: '1',
+    CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+    CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
+    OTEL_TRACES_EXPORTER: 'otlp',
+    // The wrapper sends JSON; Claude Code does the same unless the owner picked another protocol.
+    ...(env.OTEL_EXPORTER_OTLP_TRACES_PROTOCOL || env.OTEL_EXPORTER_OTLP_PROTOCOL
+      ? {}
+      : { OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json' }),
+    OTEL_RESOURCE_ATTRIBUTES: own ? `${own},${conversation}` : conversation,
+  };
+}
+
+/**
  * Claude Code's environment, which replaces the wrapper's: the wrapper's own, less the variables above. A
  * variable an added MCP server names (its key, say NOTION_API_KEY) is let through for it, but never one that
  * would change Claude Code's sign-in.
@@ -1072,7 +1106,7 @@ function leftOut(key: string): boolean {
 export function claudeEnv(named: ReadonlySet<string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value === undefined) continue;
+    if (value === undefined || CONTENT_IN_TELEMETRY.has(key)) continue;
     const forAServer = named.has(key) && passesToServer(key);
     if (forAServer || !leftOut(key)) env[key] = value;
   }
