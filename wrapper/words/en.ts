@@ -112,6 +112,7 @@ export const en = {
     vocabulary: 'Sort the words to listen for',
     settings: 'Open the settings window',
     clear: 'Start the conversation over',
+    mute: 'Mute the microphone',
     extensions: 'Look at what was added',
     tune: 'Adjust the settings',
     restart: 'Rebuild and restart Jarvis',

@@ -3,6 +3,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Conversations } from '../../wrapper/conversations.ts';
+import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
+import { MUTE_TOOL } from '../../wrapper/mcp.ts';
 import { serverInstructions } from '../../wrapper/server-instructions.ts';
 import { MAX_WORDS } from '../../wrapper/vocabulary.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
@@ -68,6 +70,7 @@ describe('the jarvis MCP server', () => {
       'mcp_server_set',
       'mcp_tool_allow',
       'mcp_tool_ask',
+      'microphone_mute',
       'move_to_window',
       'plugin_add',
       'plugin_remove',
@@ -134,6 +137,28 @@ describe('the jarvis MCP server', () => {
     const late = await client.callTool({ name: 'conversation_react', arguments: { emoji: '👍' } });
     expect((late as { isError?: boolean }).isError).toBe(true);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'reaction')).toHaveLength(1);
+  });
+
+  it('asks the panel listening to mute once this reply has been read, never stored, and says so when none listens', async () => {
+    const { s, client } = await started();
+    const none = await client.callTool({ name: 'microphone_mute', arguments: {} });
+    expect(textOf(none)).toContain('Could not mute');
+    expect((none as { isError?: boolean }).isError).toBe(true);
+
+    const heard: unknown[] = [];
+    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => heard.push(event));
+    try {
+      const muted = await client.callTool({ name: 'microphone_mute', arguments: {} });
+      expect(textOf(muted)).toContain('mutes once this reply has been read aloud');
+      const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+      expect(heard).toEqual([{ type: 'mute', turnId }]);
+    } finally {
+      stop();
+    }
+    // Never stored, so reading the talk back never mutes again.
+    expect(s.store.events('c1', 0).some((event) => (event.type as string) === 'mute')).toBe(false);
+    // Jarvis is told it can mute, so it never says it can't.
+    expect(BASE_INSTRUCTIONS).toContain(MUTE_TOOL);
   });
 
   it('clears the conversation once the reply ends, so the next message starts a fresh session', async () => {
