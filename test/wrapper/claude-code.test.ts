@@ -1087,7 +1087,7 @@ describe('what Jarvis always loads', () => {
       expect.objectContaining({
         type: 'notice',
         kind: 'warning',
-        message: expect.stringContaining('notes:///USER.md（notes）（MCP サーバー notes は足されていません）'),
+        message: expect.stringContaining('notes:///USER.md（notes）（MCP サーバー notes は追加されていません）'),
       }),
     );
     claude.init();
@@ -1174,6 +1174,29 @@ describe('the setup the owner chose', () => {
     expect(second.options.permissionMode).toBe('auto');
     expect(second.options.resume).toBe(first.sessionId);
     expect(second.settings().skipAutoPermissionPrompt).toBe(true);
+  });
+
+  it('asks on the card itself before an MCP tool that asks first, when the owner picked never ask', async () => {
+    let dirs: string[] = [];
+    const settings = settingsMap();
+    const s = start({
+      setup: chosen({ permissionMode: 'bypassPermissions' }).setup,
+      plugins: { dirs: () => dirs },
+      permissions: new ToolPermissions({ settings, pluginDirs: () => dirs }),
+    });
+    dirs = [pluginWithServer(s, 'notes')];
+    const { claude } = await sent(s, 'go', 'k1');
+    expect(claude.options.permissionMode).toBe('bypassPermissions');
+    expect(claude.options.allowDangerouslySkipPermissions).toBe(true);
+    expect(claude.options.canUseTool).toBeUndefined();
+    const call = () => claude.hook('PreToolUse', { tool_name: 'mcp__plugin_notes_notes__write', tool_input: {} });
+    const first = call();
+    await answer(s, 1, ALLOW);
+    expect(await first).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+    const second = call();
+    await answer(s, 2, DENY);
+    expect(await second).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+    expect(await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: {} })).toEqual({});
   });
 
   it('keeps Claude Code’s own memory off: Jarvis’s memory is its plugin', async () => {

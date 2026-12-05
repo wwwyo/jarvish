@@ -21,7 +21,7 @@ export function askingOf(server: AddedServer | PluginServerView, t: Messages): s
 }
 
 /** What to fix in the form first, by its key in the words (i18n/). */
-export type FormProblem = 'needName' | 'needCommand' | 'needUrl' | 'badHeader';
+export type FormProblem = 'needName' | 'needCommand' | 'needUrl' | 'badHeader' | 'badVariable';
 
 /** One header row of the form: its name and its value, kept as they are written (a key as ${NAME}). */
 export interface HeaderRow {
@@ -44,7 +44,17 @@ export interface ServerForm {
    * server is saved. One left empty stays as it is, or is read from the environment when Jarvis keeps none.
    */
   values: Record<string, string>;
+  /** Variables added on the form by name and value, a row each, whether or not the server names them yet. */
+  added: VariableRow[];
 }
+
+/** A variable typed on the form: its name and its value. */
+export interface VariableRow {
+  name: string;
+  value: string;
+}
+
+const NO_ROW: VariableRow = { name: '', value: '' };
 
 export const EMPTY_FORM: ServerForm = {
   name: '',
@@ -55,6 +65,7 @@ export const EMPTY_FORM: ServerForm = {
   args: '',
   env: '',
   values: {},
+  added: [NO_ROW],
 };
 
 /**
@@ -72,6 +83,7 @@ export function formOf(server: AddedServer): ServerForm {
     args: (server.args ?? []).join('\n'),
     env: (server.env ?? []).join(' '),
     values: {},
+    added: [NO_ROW],
   };
 }
 
@@ -86,6 +98,12 @@ export function namedVariables(form: ServerForm): string[] {
       : form.headers.map((row) => row.value);
   const names = texts.flatMap((text) => [...text.matchAll(VARIABLE)].map((match) => match[1] ?? ''));
   return [...new Set(names.filter((name) => VARIABLE_NAME.test(name)))];
+}
+
+/** The variables the server names that were not added by name on the form: their rows take only a value. */
+export function namedOnly(form: ServerForm): string[] {
+  const added = new Set(form.added.map((row) => row.name.trim()));
+  return namedVariables(form).filter((name) => !added.has(name));
 }
 
 function envNames(env: string): string[] {
@@ -106,8 +124,14 @@ export interface ServerInput {
 export function serverInput(form: ServerForm): ServerInput | { problem: FormProblem } {
   const name = form.name.trim();
   if (!name) return { problem: 'needName' };
-  const named = new Set(namedVariables(form));
+  const named = new Set(namedOnly(form));
   const typed = Object.entries(form.values).filter(([key, value]) => named.has(key) && value !== '');
+  for (const row of form.added) {
+    const variable = row.name.trim();
+    if (!variable && !row.value) continue;
+    if (!VARIABLE_NAME.test(variable) || !row.value) return { problem: 'badVariable' };
+    typed.push([variable, row.value]);
+  }
   const variables = typed.length > 0 ? { variables: Object.fromEntries(typed) } : {};
   if (form.type === 'stdio') {
     const command = form.command.trim();

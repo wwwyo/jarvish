@@ -255,6 +255,8 @@ class ClaudeCodeSession implements HarnessSession {
   #modelStarted: string | null = null;
   /** The setup Claude Code last started with (setup.ts), so a change restarts it. */
   #setupStarted = '';
+  /** The permission mode this Claude Code was started with. */
+  #permissionModeStarted: PermissionMode = 'auto';
   #closed = false;
 
   constructor(options: ClaudeCodeOptions, context: HarnessContext) {
@@ -283,6 +285,7 @@ class ClaudeCodeSession implements HarnessSession {
 
     const auth = options.setup?.auth() ?? 'subscription';
     const permissionMode = this.#permissionModeNow();
+    this.#permissionModeStarted = permissionMode;
     this.#setupStarted = this.#setupNow();
     const pluginDirs = [
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
@@ -337,6 +340,8 @@ class ClaudeCodeSession implements HarnessSession {
       strictMcpConfig: true,
       extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
+      // The owner picked "never ask" (yolo) in the settings window, which the SDK takes only with this switch on.
+      ...(permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
       systemPrompt: {
         type: 'preset',
         preset: 'claude_code',
@@ -349,7 +354,8 @@ class ClaudeCodeSession implements HarnessSession {
       plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })),
       includePartialMessages: true,
       hooks: this.#hooks(),
-      canUseTool: this.#canUseTool,
+      // In bypassPermissions Claude Code would not call it (the hook asks there), so it is left out.
+      ...(permissionMode === 'bypassPermissions' ? {} : { canUseTool: this.#canUseTool }),
       onElicitation: (request) => this.#answerElicitation(elicitationOf(request)),
       stderr: (data) => {
         // Claude Code's own warnings, for the wrapper's log; never shown to the owner.
@@ -723,7 +729,13 @@ class ClaudeCodeSession implements HarnessSession {
     // asking, whatever the mode: auto mode's classifier would otherwise decide for it. Read now, so a change
     // in the settings window or a 「常に許可」 holds from the next call.
     if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
-    return this.#permissions().allows(toolName) ? allowNow() : askFirst();
+    if (this.#permissions().allows(toolName)) return allowNow();
+    // In bypassPermissions ("never ask") the card is asked here, so the answer never rests on Claude Code passing a
+    // hook's "ask" on to canUseTool in that mode (the SDK says it does not consult canUseTool there).
+    if (this.#permissionModeStarted === 'bypassPermissions') {
+      return (await this.#askToRun(toolName, input.tool_input)) ? allowNow() : deny('The owner did not allow this.');
+    }
+    return askFirst();
   }
 
   async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
@@ -748,18 +760,22 @@ class ClaudeCodeSession implements HarnessSession {
         ? { behavior: 'allow', updatedInput: answered.updatedInput }
         : { behavior: 'deny', message: reasonOf(output) ?? 'The owner did not answer.' };
     }
+    return (await this.#askToRun(toolName, input))
+      ? { behavior: 'allow', updatedInput: input }
+      : { behavior: 'deny', message: 'The owner did not allow this.' };
+  };
+
+  /** Asks the owner on the card whether the step may run; anything but a clear allow is a no. */
+  async #askToRun(toolName: string, input: unknown): Promise<boolean> {
     const request = permissionRequest(toolName, input, this.#words());
     // A tool the owner can set in the settings window can also be let run from now on, from the card.
     const settable = this.#permissions().find(toolName) !== null;
     if (settable) request.options = alwaysOptions(this.#words());
     const choice = await this.#context.ask(request);
     if (settable && choice === ALWAYS) this.#permissions().allowAlways(toolName);
-    // Anything but a clear allow (no, no answer in time, a stopped turn) is a no.
-    const allowed = choice === ALLOW || (settable && choice === ALWAYS);
-    return allowed
-      ? { behavior: 'allow', updatedInput: input }
-      : { behavior: 'deny', message: 'The owner did not allow this.' };
-  };
+    // No, no answer in time or a stopped turn is a no.
+    return choice === ALLOW || (settable && choice === ALWAYS);
+  }
 
   #permissions(): ToolPermissions {
     return this.#options.permissions ?? new ToolPermissions({ extensions: this.#options.extensions });
