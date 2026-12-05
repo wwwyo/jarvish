@@ -174,7 +174,7 @@ export const en = {
       `Jarvis restarted, but the build running is ${running}, not ${built}. Ask Jarvis to read the restart's log.`,
     restartRolledBack: "The new build didn't come up, so the previous Jarvis is back.",
     restartRefused:
-      "Jarvis didn't restart: the jarvish folder wasn't ready (another branch than main, uncommitted changes, or main apart from origin). Nothing was changed.",
+      "Jarvis didn't restart: the restart script refused to start, and nothing was changed. Ask Jarvis to read the restart's log.",
     restartBuildFailed:
       "The pull, install or build failed, so Jarvis kept running as it was. Ask Jarvis to read the restart's log.",
     restartQuitFailed:

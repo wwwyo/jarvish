@@ -148,7 +148,7 @@ export const ja: Words = {
       `起動し直しましたが、動いているのは ${built} ではなく ${running} です。再起動のログを Jarvis に読ませてください。`,
     restartRolledBack: '新しい版が立ち上がらなかったので、前の Jarvis に戻しました。',
     restartRefused:
-      'Jarvis は起動し直しませんでした。jarvish のフォルダが main 以外か、コミットしていない変更があるか、origin とずれています。何も変えていません。',
+      'Jarvis は起動し直しませんでした。再起動のスクリプトが始めなかったので、何も変えていません。再起動のログを読むよう Jarvis に頼んでください。',
     restartBuildFailed:
       '取り込み・インストール・ビルドのどれかに失敗したので、Jarvis は今の版のまま動いています。再起動のログを読むよう Jarvis に頼んでください。',
     restartQuitFailed:
