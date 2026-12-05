@@ -622,7 +622,13 @@ mod tests {
         assert_eq!(view.model, default_model("ja"));
         assert_eq!(view.engine, DEFAULT_ENGINE);
         assert_eq!(view.voice, None);
-        assert!(view.models.iter().all(|m| !m.installed));
+        // A model built into macOS counts as installed wherever the system can run it.
+        assert!(
+            view.models
+                .iter()
+                .filter(|m| !m.system)
+                .all(|m| !m.installed)
+        );
 
         let choices = Choices {
             model: None,
