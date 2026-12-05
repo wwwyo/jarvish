@@ -7,12 +7,14 @@ import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, St
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import { PlainReplies } from './plain-text.ts';
+import { shortWords } from './short-words.ts';
 import type { Store } from './store.ts';
 import type { Traces } from './telemetry.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
 import { type Words, wordsFor } from './words/index.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const REPLY_TO_ANSWER_MS = 120_000;
 
 export function isConversationId(id: string): boolean {
   return CONVERSATION_ID.test(id);
@@ -26,6 +28,8 @@ export interface ConversationsOptions {
   readAnswer?: AnswerReader;
   traces?: Traces | null;
   memoryLog?: { observe(conversationId: string, event: JarvisEvent): void };
+  idleMinutes?: () => number;
+  now?: () => number;
 }
 
 interface OpenAsk {
@@ -45,7 +49,8 @@ export type SendResult =
   | { turnId: string; seq: number; added?: true }
   | { answered: string; choice: string }
   | { closed: string }
-  | { duplicate: true };
+  | { duplicate: true }
+  | { ignored: true };
 
 interface Live {
   session: HarnessSession;
@@ -88,6 +93,8 @@ export class Conversations {
   #tools = 0;
   readonly #timings: TurnTimings;
   readonly #memoryLog: ConversationsOptions['memoryLog'];
+  readonly #idleMinutes: () => number;
+  readonly #now: () => number;
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -98,14 +105,21 @@ export class Conversations {
     this.#readAnswer = options.readAnswer;
     this.#timings = new TurnTimings({ traces: options.traces ?? null, harness: options.harness.name });
     this.#memoryLog = options.memoryLog;
+    this.#idleMinutes = options.idleMinutes ?? (() => 0);
+    this.#now = options.now ?? Date.now;
   }
 
-  send(conversationId: string, text: string, key: string): Promise<SendResult> {
+  send(conversationId: string, text: string, key: string, from: { voice?: boolean } = {}): Promise<SendResult> {
     if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
     const received = this.#timings.now();
     return this.#enqueue(conversationId, async (): Promise<SendResult> => {
       let taken = false;
       try {
+        if (from.voice && this.#ignored(conversationId, text)) {
+          taken = true;
+          return { ignored: true };
+        }
+        await this.#clearIfIdle(conversationId);
         let live = await this.#ensureLive(conversationId);
         const open = this.#newestAsk(live);
         if (open) {
@@ -156,6 +170,7 @@ export class Conversations {
 
   warm(conversationId: string): void {
     void this.#enqueue(conversationId, async () => {
+      await this.#clearIfIdle(conversationId);
       let live = await this.#ensureLive(conversationId, true);
       if (live.turnId || live.clearAfter !== null || live.clearOwed) return;
       if (live.tools !== this.#tools) live = await this.#restart(conversationId, live, true);
@@ -183,6 +198,26 @@ export class Conversations {
     return this.#enqueue(conversationId, async () => {
       if (live.clearOwed) await this.#clearNow(conversationId);
     });
+  }
+
+  #ignored(conversationId: string, text: string): boolean {
+    const kind = shortWords(text);
+    if (kind === null) return false;
+    if ((this.#lives.get(conversationId)?.asks.size ?? 0) > 0) return false;
+    if (kind === 'noise') return true;
+    const last = this.#store.lastEvent(conversationId, ['turn-start', 'turn-add', 'turn-end', 'cleared']);
+    return last?.type !== 'turn-end' || this.#now() - Date.parse(last.at) > REPLY_TO_ANSWER_MS;
+  }
+
+  async #clearIfIdle(conversationId: string): Promise<void> {
+    const minutes = this.#idleMinutes();
+    if (minutes <= 0) return;
+    const live = this.#lives.get(conversationId);
+    if (live && (live.turnId || live.asks.size > 0 || live.clearAfter !== null || live.clearOwed)) return;
+    if (this.#store.harnessSessionFor(conversationId, this.#harness.name) === null) return;
+    const last = this.#store.lastEvent(conversationId);
+    if (last === null || this.#now() - Date.parse(last.at) < minutes * 60_000) return;
+    await this.#clearNow(conversationId);
   }
 
   async #clearNow(conversationId: string): Promise<void> {

@@ -303,7 +303,7 @@ describe('Claude Code through the Agent SDK', () => {
       type: 'preset',
       preset: 'claude_code',
       append: 'あなたは Jarvis。',
-      snapshot: false,
+      snapshot: true,
     });
     expect(options.includePartialMessages).toBe(true);
     expect(options.plugins).toEqual([]);
@@ -329,6 +329,7 @@ describe('Claude Code through the Agent SDK', () => {
 
     expect(claude.settings()).toEqual({
       permissions: { allow: ['mcp__jarvis'] },
+      autoCompactWindow: 233_000,
       // Agent Teams stays off even when the owner's own settings turn it on; Code Mode is always on.
       env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0', CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' },
       skipAutoPermissionPrompt: true,
@@ -1253,7 +1254,14 @@ describe('what Jarvis always loads', () => {
     expect(await again.hook('SessionStart', { source: 'resume' })).toEqual({});
     expect(claude.closed).toBe(true);
     expect(again.options.resume).toBe(claude.sessionId);
-    expect(again.options.systemPrompt).toMatchObject({ append: expect.stringContaining('静かに話す') });
+    expect(again.options.systemPrompt).toMatchObject({ append: 'あなたは Jarvis。\n\n人となり: 率直に話す' });
+    again.init();
+    again.done();
+    await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end').length === 3);
+    await s.conversations.clear('c1');
+    const { claude: fresh } = await sent(s, 'new', 'k4', 2);
+    expect(fresh.options.resume).toBeUndefined();
+    expect(fresh.options.systemPrompt).toMatchObject({ append: 'あなたは Jarvis。\n\n人となり: 静かに話す' });
   });
 });
 

@@ -90,6 +90,8 @@ export function setup(
     mcpSecrets?: McpSecrets;
     /** Where the variables' values are kept (a fake Keychain from fakeVariables); none off a Mac otherwise. */
     variables?: VariableSecrets;
+    idleMinutes?: () => number;
+    now?: () => number;
     /** Where each turn's trace goes (timings.ts); none by default. */
     traces?: Traces | null;
   } = {},
@@ -104,6 +106,8 @@ export function setup(
     mcpUrl: `http://${HOST}/mcp`,
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
     readAnswer: options.readAnswer,
+    idleMinutes: options.idleMinutes,
+    now: options.now,
     traces: options.traces,
   });
   const always = options.always?.(dir, store);

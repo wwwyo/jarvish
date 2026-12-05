@@ -132,6 +132,7 @@ const conversations = new Conversations({
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
   traces,
   memoryLog: new MemoryLog({ program: () => plugins.memoryLogProgram() }),
+  idleMinutes: () => setup.idleMinutes(),
 });
 const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: () => conversations.refreshTools() });
 const restartWatch = new RestartWatch({

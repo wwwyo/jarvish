@@ -268,6 +268,8 @@ export const en = {
   accessLoginOff: 'Turn off',
   accessLoginFailed: 'Could not change it. It works only from the installed Jarvis.app.',
   loginTitle: 'Open at login',
+  idleTitle: 'New conversation after silence',
+  idleChoice: (minutes: number) => (minutes === 0 ? 'Never' : minutes < 60 ? `${minutes} min` : `${minutes / 60} h`),
   guideSettings: 'Accessibility',
   guideSettingsAbout: 'Allow the apps below to control your computer.',
   guideSearch: 'Search',
