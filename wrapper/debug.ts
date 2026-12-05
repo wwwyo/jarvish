@@ -140,12 +140,13 @@ export function debugRoutes(settings: DebugSettings, place?: RestartPlace): Hono
   });
   if (!place) return app;
   app.get('/restart', (c) => {
-    const repo = settings.repo();
+    // A restart under way is read from the checkout it was asked in, even if the folder was changed since.
+    const asked = readAsked(join(place.dataDir, 'restart.json'));
+    const repo = asked?.repo ?? settings.repo();
     if (!repo || checkRepo(repo)) return c.json({ running: false, last: null });
-    const files = restartFiles(place.dataDir, repo);
-    const result = readResult(files.result);
+    const result = readResult(restartFiles(place.dataDir, repo).result);
     return c.json({
-      running: restartRunning(readAsked(files.asked), result),
+      running: restartRunning(asked, result),
       last: result && result.status !== 'started' ? result : null,
     });
   });

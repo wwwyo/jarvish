@@ -174,10 +174,15 @@ export function named(messages: Messages, name: string): Messages {
               ? arg.map((each: unknown) => (typeof each === 'string' ? mark(each) : each))
               : arg,
         );
-        const said: unknown = (value as (...a: unknown[]) => unknown)(...marked);
-        return typeof said === 'string'
-          ? rename(said).replace(/\uE000(\d+)\uE001/g, (_, at: string) => given[Number(at)] ?? '')
-          : said;
+        const say = value as (...a: unknown[]) => unknown;
+        const said: unknown = say(...marked);
+        if (typeof said !== 'string') return said;
+        // No given text in the words: what was given chose which words (a code), so it is chosen again as given.
+        if (!/\uE000\d+\uE001/.test(said)) {
+          const chosen: unknown = say(...args);
+          return typeof chosen === 'string' ? rename(chosen) : chosen;
+        }
+        return rename(said).replace(/\uE000(\d+)\uE001/g, (_, at: string) => given[Number(at)] ?? '');
       };
     } else out[key] = value;
   }

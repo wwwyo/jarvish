@@ -368,7 +368,7 @@ export const en = {
     code === 'refused'
       ? 'The folder is not on main, has changes, or is apart from origin.'
       : code === 'failed'
-        ? 'The build failed. Jarvis kept running.'
+        ? 'Pulling, installing or building failed. Jarvis kept running.'
         : code === 'quit-failed'
           ? 'Jarvis did not quit.'
           : code === 'rolled-back'
@@ -377,7 +377,9 @@ export const en = {
               ? 'A restart is under way.'
               : code === 'not-mac'
                 ? 'Only on a Mac.'
-                : 'Could not restart.',
+                : code === 'no-end'
+                  ? 'The restart ended without saying how.'
+                  : 'Could not restart.',
   evalTitle: 'Transcription test',
   evalSource: 'Sentences from',
   evalFromJarvis: 'Jarvis',

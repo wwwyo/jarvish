@@ -358,7 +358,7 @@ export const ja: Messages = {
     code === 'refused'
       ? 'main 以外のブランチか、変更があるか、origin とずれています。'
       : code === 'failed'
-        ? 'ビルドに失敗しました。Jarvis はそのまま動いています。'
+        ? 'pull・インストール・ビルドのどれかに失敗しました。Jarvis はそのまま動いています。'
         : code === 'quit-failed'
           ? 'Jarvis が終了しませんでした。'
           : code === 'rolled-back'
@@ -367,7 +367,9 @@ export const ja: Messages = {
               ? '再起動の途中です。'
               : code === 'not-mac'
                 ? 'Mac でだけ使えます。'
-                : '再起動できませんでした。',
+                : code === 'no-end'
+                  ? '再起動がどう終わったか分かりませんでした。'
+                  : '再起動できませんでした。',
   evalTitle: '文字起こしテスト',
   evalSource: '文の出どころ',
   evalFromJarvis: 'Jarvis',

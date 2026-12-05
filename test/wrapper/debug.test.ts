@@ -343,6 +343,17 @@ describe("the Debug section's restart button", () => {
     expect(() => readFileSync(join(failing.dataDir, 'restart.json'))).toThrow();
   });
 
+  it('reads a restart under way from the checkout it was asked in, after the folder changes', async () => {
+    const { repo, settings, press, read } = button();
+    await press();
+    const other = checkout();
+    settings.setRepo(other);
+    expect(await read()).toEqual({ running: true, last: null });
+    const end = { status: 'failed', at: new Date(Date.now() + 1_000).toISOString() };
+    writeFileSync(restartFiles('', repo).result, JSON.stringify(end));
+    expect(await read()).toEqual({ running: false, last: end });
+  });
+
   it('tells no conversation how it ended', async () => {
     const { dataDir, repo, press } = button();
     await press();

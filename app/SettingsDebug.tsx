@@ -8,7 +8,7 @@ import { Button } from '@ui-sdk/react/button';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { AudioLines, FolderGit2, RotateCw, Wrench } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { type Messages, useMessages } from './i18n/index.ts';
 import { KeptText } from './SettingsAssistant.tsx';
@@ -36,10 +36,32 @@ export function restartProblem(t: Messages, code: string): string {
     : t.debugRestartProblem(code);
 }
 
-/** The last restart's end, when it ended after `asked` and not with the new Jarvis up; else null. */
-export function failedSince(last: RestartEnd | null, asked: string): string | null {
-  if (!last || DONE.has(last.status)) return null;
-  return Date.parse(last.at) >= Date.parse(asked) ? last.status : null;
+/** Where the window keeps when its own restart was asked: Jarvis quits on the way, and the Jarvis that opens next
+ * (the new one, or the previous one put back) reads how that restart ended. */
+const ASKED_KEY = 'jarvis.restart-asked';
+
+function keepAsked(at: string | null): void {
+  try {
+    if (at === null) localStorage.removeItem(ASKED_KEY);
+    else localStorage.setItem(ASKED_KEY, at);
+  } catch {
+    // Kept for this window only.
+  }
+}
+
+function keptAsked(): string | null {
+  try {
+    return localStorage.getItem(ASKED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** How the restart asked at `asked` ended, once it is no longer running: null when the new Jarvis came up, the
+ * script's status when it ended otherwise, and 'no-end' when it ended without saying how (`last` is older). */
+export function restartEnd(last: RestartEnd | null, asked: string): string | null {
+  if (!last || Date.parse(last.at) < Date.parse(asked)) return 'no-end';
+  return DONE.has(last.status) ? null : last.status;
 }
 
 export function DebugSection({ connection, shown }: { connection: Connection; shown?: number }) {
@@ -98,35 +120,44 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
 function DebugActions({ connection, shown }: { connection: Connection; shown?: number }) {
   const t = useMessages();
   const [running, setRunning] = useState(false);
-  // When this window asked for the restart, so only its own end is shown.
-  const [asked, setAsked] = useState<string | null>(null);
+  // When this window's restart was asked, so only its own end is shown.
+  const asked = useRef<string | null>(keptAsked());
+  // Answers to reads begun before a press are dropped: they predate the restart.
+  const reads = useRef(0);
   const [problem, setProblem] = useState<string | null>(null);
+
+  const read = useCallback(async () => {
+    const begun = reads.current;
+    const now = await readRestart(connection);
+    if (!now || begun !== reads.current) return;
+    setRunning(now.running);
+    if (now.running || asked.current === null) return;
+    const ended = restartEnd(now.last, asked.current);
+    asked.current = null;
+    keepAsked(null);
+    if (ended) setProblem(restartProblem(t, ended));
+  }, [connection, t]);
 
   // A restart asked for from Jarvis, or before the window was last shown, shows as under way too.
   useEffect(() => {
-    void readRestart(connection).then((now) => setRunning(now?.running === true));
-  }, [connection, shown]);
+    void read();
+  }, [read, shown]);
 
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => {
-      void readRestart(connection).then((now) => {
-        if (!now || now.running) return;
-        setRunning(false);
-        const failed = asked ? failedSince(now.last, asked) : null;
-        if (failed) setProblem(restartProblem(t, failed));
-      });
-    }, POLL_MS);
+    const timer = setInterval(() => void read(), POLL_MS);
     return () => clearInterval(timer);
-  }, [connection, running, asked, t]);
+  }, [read, running]);
 
   const restart = async () => {
     setProblem(null);
+    reads.current += 1;
     const started = await startRestart(connection);
     if (started === null) setProblem(t.debugRestartProblem('error'));
     else if ('error' in started) setProblem(restartProblem(t, started.error));
     else {
-      setAsked(started.at);
+      asked.current = started.at;
+      keepAsked(started.at);
       setRunning(true);
     }
   };

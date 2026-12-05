@@ -77,6 +77,9 @@ function sourceName(t: Messages, source: EvalSource): string {
 }
 
 /** The window: the wave until the wrapper answers, then the test. */
+/** How many times, a second apart, the first read is tried while the wrapper starts. */
+const FIRST_READ_TRIES = 15;
+
 export function EvalWindow() {
   const t = useMessages();
   const [connection, setConnection] = useState<Connection | null>(null);
@@ -138,8 +141,19 @@ function EvalTest({ connection }: { connection: Connection }) {
     [connection, chosen],
   );
 
+  // The token file can be there while the wrapper is still starting, so the first read is tried again for a while.
   useEffect(() => {
-    void reload();
+    let stopped = false;
+    (async () => {
+      for (let tries = 1; !stopped; tries += 1) {
+        if ((await readEvalSets(connection)) !== null || tries >= FIRST_READ_TRIES) break;
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      }
+      if (!stopped) await reload();
+    })();
+    return () => {
+      stopped = true;
+    };
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- read once the window has its line, not on each pick
   }, [connection]);
 
