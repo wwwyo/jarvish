@@ -23,6 +23,7 @@ import type { Inspect } from './mcp-inspect.ts';
 import { handleMcp } from './mcp.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
+import { panelTimingBody } from './timings.ts';
 import { VisualBridge } from './visuals.ts';
 import { dropWord, keepWord, type VocabularyStore } from './vocabulary.ts';
 import { wordsFor } from './words/index.ts';
@@ -403,6 +404,20 @@ export function createApp(options: AppOptions): Hono {
     if (!parsed.success) return c.text('bad model', 400);
     const taken = await conversations.setModel(c.req.param('id'), parsed.data.model);
     return taken ? c.body(null, 204) : c.text('no such model', 404);
+  });
+
+  // Gets the conversation ready for a message on its way (the owner started talking): see Conversations.warm.
+  app.post('/conversations/:id/warm', (c) => {
+    conversations.warm(c.req.param('id'));
+    return c.body(null, 202);
+  });
+
+  // What the panel measured for a turn started by voice, for the log in debug mode (timings.ts).
+  app.post('/conversations/:id/timings', async (c) => {
+    const parsed = panelTimingBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.text('bad timing', 400);
+    conversations.panelTiming(parsed.data);
+    return c.body(null, 204);
   });
 
   app.post('/conversations/:id/abort', async (c) => {

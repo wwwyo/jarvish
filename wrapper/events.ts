@@ -91,6 +91,11 @@ export type JarvisEvent =
   /** Part of the answer. A harness that only knows the whole answer at the end sends it as one delta. */
   | { type: 'text-delta'; turnId: string; text: string }
   /**
+   * The answer's text stops here for now: a step, a drawing or the end comes next. The voice reads what it holds
+   * at once instead of waiting for a full stop that may only come after the step.
+   */
+  | { type: 'text-end'; turnId: string }
+  /**
    * UI pieces, shown in the window named `window` (one window per subject, src/ui/blocks.ts). Events stored before
    * windows had names have none, and each shows in a window of its own.
    */

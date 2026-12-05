@@ -5,6 +5,7 @@ import type { NoticeKind } from '../wrapper/events.ts';
 // What Jarvis writes in the turns started by voice is read aloud a sentence at a time, and so is a question it
 // asks in them. When the owner cuts in, Jarvis's voice stops and its answer is aborted, unless it is waiting on a
 // question: an abort would answer it no, and the owner's words answer it instead.
+import type { PanelTiming } from '../wrapper/timings.ts';
 import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
@@ -12,12 +13,34 @@ import type { SendResult, StoredEvent } from './wrapper.ts';
 export interface TalkParts {
   send(text: string): Promise<SendResult>;
   abort(): Promise<void>;
-  /** Reads one sentence aloud, after those already waiting. */
-  speak(text: string): void;
+  /**
+   * Reads one sentence aloud, after those already waiting. `started`, when given, is called as its first sound
+   * plays, with how long it took to read it into sound.
+   */
+  speak(text: string, started?: (readingMs: number) => void): void;
   /** Stops Jarvis's voice now and drops what was waiting. */
   hush(): void;
   /** The lines the voice says itself, in the owner's language. */
   lines: { unreachable: string; answerFailed: string; closedAlready: string };
+  /** Gets Jarvis ready for words on their way, so its start does not hold up the answer. */
+  warm?(): void;
+  /** What was measured for a turn started by voice (the wrapper logs it in debug mode). */
+  timing?(timing: PanelTiming): void;
+  /** The clock the timings are read from, in milliseconds. */
+  now?(): number;
+}
+
+/** A warm-up is asked for at most this often: the owner starts and stops talking many times in a turn. */
+const WARM_EVERY_MS = 5_000;
+
+/** What is measured of a turn started by voice, from the moment its words came (the turn closed). */
+interface Clock {
+  at: number;
+  timing: PanelTiming;
+  /** The first sentence has gone to the voice: later ones are not timed. */
+  spoke: boolean;
+  /** Sent to the wrapper already. */
+  told: boolean;
 }
 
 /**
@@ -53,14 +76,32 @@ export class Talk {
    * names it. Played again when a turn started by voice turns out to be one of them.
    */
   #early: StoredEvent[] = [];
+  /** The voice turns being timed, by turn. */
+  readonly #clocks = new Map<string, Clock>();
+  #warmedAt = Number.NEGATIVE_INFINITY;
   words: Word[] = [];
 
   constructor(parts: TalkParts) {
     this.#parts = parts;
   }
 
-  /** The words of a finished turn. */
-  async heard(text: string): Promise<void> {
+  /**
+   * Gets Jarvis ready now (the owner started talking): its start then runs while they talk, not after. Asked for
+   * at most once every few seconds.
+   */
+  warm(): void {
+    const now = this.#now();
+    if (now - this.#warmedAt < WARM_EVERY_MS) return;
+    this.#warmedAt = now;
+    this.#parts.warm?.();
+  }
+
+  /**
+   * The words of a finished turn. `closedMs`, when known, is how long the turn took to close after the owner's
+   * last sound (the end of the turn, then the transcription), for the timings.
+   */
+  async heard(text: string, closedMs?: number): Promise<void> {
+    const at = this.#now();
     let result: SendResult;
     try {
       result = await this.#parts.send(corrected(text, this.words));
@@ -71,6 +112,11 @@ export class Talk {
     }
     if ('turnId' in result) {
       this.#turns.set(result.turnId, new Sentences());
+      if (this.#parts.timing) {
+        const timing: PanelTiming = { turnId: result.turnId, sent: this.#now() - at };
+        if (closedMs !== undefined) timing.closed = closedMs;
+        this.#clocks.set(result.turnId, { at, timing, spoke: false, told: false });
+      }
       const early = this.#early.filter((event) => 'turnId' in event && event.turnId === result.turnId);
       this.#early = this.#early.filter((event) => !early.includes(event));
       for (const event of early) this.event(event);
@@ -89,14 +135,26 @@ export class Talk {
 
   /** Each stored event of the conversation, in order (replayed ones too). */
   event(event: StoredEvent): void {
-    if ((event.type === 'text-delta' || event.type === 'turn-end') && !this.#turns.has(event.turnId)) {
+    if (
+      (event.type === 'text-delta' || event.type === 'text-end' || event.type === 'turn-end') &&
+      !this.#turns.has(event.turnId)
+    ) {
       this.#early.push(event);
       if (this.#early.length > EARLY_KEPT) this.#early.shift();
     }
     switch (event.type) {
       case 'text-delta': {
         const sentences = this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
-        if (sentences) for (const sentence of sentences.push(event.text)) this.#say(sentence);
+        if (!sentences) return;
+        const clock = this.#clocks.get(event.turnId);
+        if (clock) clock.timing.firstWords ??= this.#now() - clock.at;
+        for (const sentence of sentences.push(event.text)) this.#say(sentence, event.turnId);
+        return;
+      }
+      case 'text-end': {
+        // A step or a drawing comes next: what is written so far is read now, not after it.
+        const sentences = this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
+        if (sentences) for (const sentence of sentences.flush()) this.#say(sentence, event.turnId);
         return;
       }
       case 'ask': {
@@ -105,8 +163,8 @@ export class Talk {
         const sentences =
           event.turnId === null || this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
         if (!sentences) return;
-        for (const sentence of sentences.flush()) this.#say(sentence);
-        this.#say(event.spoken);
+        for (const sentence of sentences.flush()) this.#say(sentence, event.turnId ?? undefined);
+        this.#say(event.spoken, event.turnId ?? undefined);
         return;
       }
       case 'ask-closed':
@@ -124,17 +182,23 @@ export class Talk {
         this.#turns.delete(event.turnId);
         const untold = this.#turns.size === 0 ? this.#untold.splice(0) : [...this.#untold];
         const cut = this.#cut.delete(event.turnId);
+        const clock = this.#clocks.get(event.turnId);
+        // A turn that never spoke is timed as far as it went.
+        if (clock && (cut || !clock.spoke)) this.#tell(event.turnId, clock);
         if (cut) return;
-        for (const sentence of sentences.flush()) this.#say(sentence);
+        for (const sentence of sentences.flush()) this.#say(sentence, event.turnId);
         if (event.reason !== 'failed') return;
         this.#say(this.#parts.lines.answerFailed);
         for (const message of untold) this.#say(message);
         return;
       }
       case 'cleared':
-        // The talk before it is let go; the reply that said so is still read to its end.
+        // The talk before it is let go; the reply that said so is still read to its end. The fresh conversation is
+        // made ready for the next words.
         this.#early = [];
         this.#untold.length = 0;
+        this.#warmedAt = this.#now();
+        this.#parts.warm?.();
         return;
       default:
         return;
@@ -151,8 +215,32 @@ export class Talk {
     this.#parts.abort().catch((error) => console.warn('[jarvis] voice: abort:', error));
   }
 
-  #say(text: string): void {
+  #say(text: string, turnId?: string): void {
     const line = readAloud(text, this.words).trim();
-    if (line) this.#parts.speak(line);
+    if (!line) return;
+    const clock = turnId === undefined ? undefined : this.#clocks.get(turnId);
+    if (!clock || clock.spoke) {
+      this.#parts.speak(line);
+      return;
+    }
+    clock.spoke = true;
+    clock.timing.firstSentence = this.#now() - clock.at;
+    this.#parts.speak(line, (reading) => {
+      clock.timing.firstSound = this.#now() - clock.at;
+      clock.timing.reading = reading;
+      if (turnId !== undefined) this.#tell(turnId, clock);
+    });
+  }
+
+  /** Sends a voice turn's timings once. */
+  #tell(turnId: string, clock: Clock): void {
+    this.#clocks.delete(turnId);
+    if (clock.told) return;
+    clock.told = true;
+    this.#parts.timing?.(clock.timing);
+  }
+
+  #now(): number {
+    return this.#parts.now?.() ?? performance.now();
   }
 }
