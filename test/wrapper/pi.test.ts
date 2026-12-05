@@ -407,6 +407,22 @@ describe('Pi as a harness', () => {
     expect(turnEnds(s)).toHaveLength(2);
   });
 
+  it('takes words said while it answers into the same turn, as steering, and ends it once', async () => {
+    const { s, faux, transcripts } = start({ tokensPerSecond: 50 });
+    faux.setResponses([fauxAssistantMessage('調べています。'.repeat(10)), fauxAssistantMessage('README もやります。')]);
+    await send(s, 'テストを直して', 'k1');
+    await waitFor(() => eventsOf(s.store, 'c1').some((event) => event.type === 'text-delta'));
+    const res = await send(s, 'README も', 'k2');
+    expect(await res.json()).toMatchObject({ added: true });
+    await waitFor(() => turnEnds(s).length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(turnEnds(s)).toHaveLength(1);
+    expect(turnEnds(s)[0]).toMatchObject({ reason: 'completed' });
+    expect(answerText(s)).toBe(`${'調べています。'.repeat(10)}\n\nREADME もやります。`);
+    const kept = transcripts.loadTranscript(s.store.conversation('c1')?.harnessSession as string) as Message[];
+    expect(kept.map((message) => message.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+  });
+
   it('tells the person in plain words when the model fails', async () => {
     const { s, faux } = start();
     faux.setResponses([fauxAssistantMessage('', { stopReason: 'error', errorMessage: '401 invalid x-api-key' })]);

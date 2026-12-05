@@ -194,18 +194,65 @@ describe('talking by voice', () => {
     expect(joinedTurn.reading).toEqual(['t1 on', 't1 off', 't2 on']);
   });
 
-  it('stops the voice and the answer when the owner cuts in', async () => {
-    const { talk, said, done, event } = talking();
+  it('stops only the voice when the owner cuts in, and reads what the work says after their words', async () => {
+    const { talk, said, sent, done, event } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't1', seq: 4, added: true },
+    ]);
     await talk.heard('tell me a story');
+    event({ type: 'turn-start', turnId: 't1', text: 'tell me a story' });
     event({ type: 'text-delta', turnId: 't1', text: 'Once upon a time. ' });
     talk.cutIn();
-    expect(done).toMatchObject({ aborts: 1, hushes: 1 });
+    expect(done).toMatchObject({ aborts: 0, hushes: 1 });
+    // The rest of what it was saying is not read, and the turn goes on.
     event({ type: 'text-delta', turnId: 't1', text: 'There was a king. ' });
-    event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
-    expect(said).toEqual(['Once upon a time.']);
-    // Nothing left running: cutting in again only hushes.
+    await talk.heard('make it short');
+    expect(sent).toEqual(['tell me a story', 'make it short']);
+    event({ type: 'turn-add', turnId: 't1', text: 'make it short' });
+    event({ type: 'text-delta', turnId: 't1', text: 'The king lived happily. ' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    expect(said).toEqual(['Once upon a time.', 'The king lived happily.']);
+    expect(done.aborts).toBe(0);
+  });
+
+  it('after a cut-in that gave no words, reads again what the work says after its next step', async () => {
+    const { talk, said, done, event } = talking([{ turnId: 't1', seq: 1 }]);
+    await talk.heard('tidy the folder');
+    event({ type: 'turn-start', turnId: 't1', text: 'tidy the folder' });
+    event({ type: 'text-delta', turnId: 't1', text: 'Looking at it. ' });
     talk.cutIn();
-    expect(done).toMatchObject({ aborts: 1, hushes: 2 });
+    event({ type: 'text-delta', turnId: 't1', text: 'There are many files. ' });
+    event({ type: 'text-end', turnId: 't1' });
+    event({ type: 'tool', turnId: 't1', phase: 'start', name: 'Bash' });
+    event({ type: 'text-delta', turnId: 't1', text: 'Done, three moved. ' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    expect(said).toEqual(['Looking at it.', 'Done, three moved.']);
+    expect(done.aborts).toBe(0);
+  });
+
+  it('reads the answer to words given to a typed turn at work, from those words on', async () => {
+    const { talk, said, event } = talking([{ turnId: 'typed', seq: 3, added: true }]);
+    event({ type: 'turn-start', turnId: 'typed', text: 'fix the tests' });
+    event({ type: 'text-delta', turnId: 'typed', text: 'Running them now. ' });
+    event({ type: 'turn-add', turnId: 'typed', text: 'how is it going?' });
+    event({ type: 'text-delta', turnId: 'typed', text: 'Two are left. ' });
+    expect(said).toEqual([]);
+    await talk.heard('how is it going?');
+    event({ type: 'text-delta', turnId: 'typed', text: 'Fixing them. ' });
+    expect(said).toEqual(['Two are left.', 'Fixing them.']);
+  });
+
+  it('never joins words to words given to a turn at work, so that work is not stopped', async () => {
+    const { talk, sent, done, clock } = talking([
+      { turnId: 'typed', seq: 3, added: true },
+      { turnId: 'typed', seq: 4, added: true },
+    ]);
+    await talk.heard('also check', { complete: false });
+    clock.now += 500;
+    talk.talking();
+    await talk.heard('the README');
+    expect(sent).toEqual(['also check', 'the README']);
+    expect(done.aborts).toBe(0);
   });
 
   it('says so when the answer fails or Jarvis cannot be reached', async () => {
@@ -244,10 +291,10 @@ describe('talking by voice', () => {
     expect(said).toEqual(['It is three.']);
   });
 
-  it('sends "stop" as words: what stops Jarvis is cutting in', async () => {
+  it('sends "stop" as words to the turn at work: Jarvis stops it itself', async () => {
     const { talk, sent, done } = talking([
       { turnId: 't1', seq: 1 },
-      { turnId: 't2', seq: 2 },
+      { turnId: 't1', seq: 2, added: true },
     ]);
     await talk.heard('tell me');
     await talk.heard('ストップ');
@@ -267,8 +314,8 @@ describe('talking by voice', () => {
     clock.now += 1_000;
     await talk.heard('何がある？');
     expect(sent).toEqual(['今日の予定は', '今日の予定は何がある？']);
-    expect(done.hushes).toBe(1);
-    // The wrapper stops the first turn: nothing of it is read.
+    expect(done).toMatchObject({ hushes: 1, aborts: 1 });
+    // The first turn is stopped before the joined words go: nothing of it is read.
     event({ type: 'text-delta', turnId: 't1', text: 'どの日の' });
     event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
     event({ type: 'text-delta', turnId: 't2', text: '会議が二つあります。' });

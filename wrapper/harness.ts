@@ -12,6 +12,7 @@ export type { ModelChoice } from './events.ts';
 export type HarnessEvent = Exclude<
   JarvisEvent,
   | { type: 'turn-start' }
+  | { type: 'turn-add' }
   | { type: 'ask' }
   | { type: 'ask-retry' }
   | { type: 'ask-closed' }
@@ -59,6 +60,12 @@ export interface HarnessSession {
   readonly resumeId: string;
   /** Starts a turn. Resolves once the harness has taken the words; the turn ends with a `turn-end` event. */
   send(turnId: string, text: string): Promise<void>;
+  /**
+   * Gives the person's words to the turn in progress, said while it works: the model takes them in at its next
+   * pause between steps and goes on in the same turn, which still ends with one `turn-end`. False when no turn of
+   * the harness's is running to take them (it just ended), so the wrapper starts a turn with them instead.
+   */
+  add?(turnId: string, text: string): Promise<boolean>;
   /**
    * Thinks with another model from the next message on (null: the default), keeping the talk so far. Only
    * called with one of the harness's `models`.

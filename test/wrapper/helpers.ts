@@ -24,9 +24,15 @@ export class FakeHarness implements Harness {
   readonly name = 'fake';
   contexts: HarnessContext[] = [];
   sent: string[] = [];
+  /** Words given to a turn at work (add). */
+  added: string[] = [];
   aborted = 0;
+  /** False: the harness says no turn is running to take words (add answers false). */
+  canAdd = true;
   /** When set, called instead of echoing. */
   onSend: ((context: HarnessContext, turnId: string, text: string) => void) | null = null;
+  /** When set, called with words given to a turn at work. */
+  onAdd: ((context: HarnessContext, turnId: string, text: string) => void) | null = null;
 
   async start(context: HarnessContext): Promise<HarnessSession> {
     this.contexts.push(context);
@@ -37,6 +43,12 @@ export class FakeHarness implements Harness {
         if (this.onSend) return this.onSend(context, turnId, text);
         context.emit({ type: 'text-delta', turnId, text: `echo: ${text}` });
         context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+      },
+      add: async (turnId, text) => {
+        if (!this.canAdd) return false;
+        this.added.push(text);
+        this.onAdd?.(context, turnId, text);
+        return true;
       },
       abort: async () => {
         this.aborted++;

@@ -200,6 +200,8 @@ describe('the jarvis MCP server', () => {
     });
     const types = eventsOf(s.store, 'c1').map((event) => event.type);
     expect(types.slice(-3)).toEqual(['turn-end', 'cleared', 'turn-start']);
+    // A reply that clears once it ends is done: the words start the fresh conversation, not go to it.
+    expect(harness.added).toEqual([]);
     expect(harness.contexts).toHaveLength(2);
     expect(harness.contexts[1]?.resumeId).toBeNull();
   });

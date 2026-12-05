@@ -35,6 +35,8 @@ class FakeClaude {
   readonly taken: SDKUserMessage[] = [];
   closed = false;
   interrupted = 0;
+  /** What interrupt answers: the SDK's receipt, with the messages that will still run. */
+  receipt: { still_queued: string[] } | undefined = undefined;
   models: (string | undefined)[] = [];
   /** setModel fails, as it would on a Claude Code that cannot switch now. */
   failSetModel = false;
@@ -82,6 +84,7 @@ class FakeClaude {
       [Symbol.asyncIterator]: () => q,
       interrupt: async () => {
         this.interrupted += 1;
+        return this.receipt;
       },
       setModel: async (model?: string) => {
         if (this.failSetModel) throw new Error('cannot switch now');
@@ -595,6 +598,82 @@ describe('Claude Code through the Agent SDK', () => {
     const texts = eventsOf(s.store, 'c1').filter((e) => e.type === 'text-delta');
     expect(texts.every((e) => e.type === 'text-delta' && e.turnId === next)).toBe(true);
     expect(s.claudes).toHaveLength(1);
+  });
+
+  it('gives words said while it works to Claude Code at priority next, and ends the turn once', async () => {
+    const s = start();
+    const { claude, turnId } = await sent(s, 'fix the tests', 'k1');
+    claude.init();
+    claude.say('Running them.');
+    const res = await send(s, 'also the README', 'k2');
+    expect(await res.json()).toMatchObject({ turnId, added: true });
+    await waitFor(() => claude.taken.length === 2);
+    expect(claude.taken[1]).toMatchObject({
+      type: 'user',
+      message: { role: 'user', content: 'also the README' },
+      priority: 'next',
+    });
+    expect(claude.interrupted).toBe(0);
+    // Taken in at the next pause: one result names both.
+    claude.say('And the README.');
+    claude.done({ user_message_uuid: claude.taken[0]?.uuid, user_message_uuids: claude.taken.map((m) => m.uuid) });
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    const events = eventsOf(s.store, 'c1');
+    expect(events.filter((e) => e.type === 'turn-end')).toEqual([{ type: 'turn-end', turnId, reason: 'completed' }]);
+    expect(events.filter((e) => e.type === 'turn-add')).toEqual([
+      { type: 'turn-add', turnId, text: 'also the README' },
+    ]);
+    expect(events.filter((e) => e.type === 'text-delta').every((e) => e.turnId === turnId)).toBe(true);
+  });
+
+  it('answers words the turn ended before taking in still in that turn, then ends it', async () => {
+    const s = start();
+    const { claude, turnId } = await sent(s, 'long', 'k1');
+    claude.init();
+    await send(s, 'and then?', 'k2');
+    await waitFor(() => claude.taken.length === 2);
+    const [first, added] = claude.taken;
+    claude.say('Done.');
+    claude.done({}, first?.uuid);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end')).toBe(false);
+    claude.say('Then nothing.');
+    claude.done({}, added?.uuid);
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    const texts = eventsOf(s.store, 'c1').filter((e) => e.type === 'text-delta');
+    expect(texts.map((e) => e.type === 'text-delta' && [e.turnId, e.text])).toEqual([
+      [turnId, 'Done.'],
+      [turnId, '\n\nThen nothing.'],
+    ]);
+  });
+
+  it('ends the turn on a result that names no words, with words given to it', async () => {
+    const s = start();
+    const { claude, turnId } = await sent(s, 'long', 'k1');
+    claude.init();
+    await send(s, 'and then?', 'k2');
+    await waitFor(() => claude.taken.length === 2);
+    claude.say('Done.');
+    claude.emit({ type: 'result', subtype: 'success', is_error: false });
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end')).toEqual([
+      { type: 'turn-end', turnId, reason: 'completed' },
+    ]);
+  });
+
+  it('drops words said during a stopped turn that Claude Code had not taken in yet', async () => {
+    const s = start();
+    const { claude, turnId } = await sent(s, 'long', 'k1');
+    claude.init();
+    await send(s, 'and this', 'k2');
+    await waitFor(() => claude.taken.length === 2);
+    claude.receipt = { still_queued: [claude.taken[1]?.uuid as string] };
+    await s.app.request('/conversations/c1/abort', { method: 'POST', headers: clientHeaders() });
+    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'turn-end', turnId, reason: 'aborted' });
+    // Started again on the same session: the words left waiting never run.
+    expect(claude.closed).toBe(true);
+    const { claude: again } = await turn(s, 'next', 'k3', 1);
+    expect(again.options.resume).toBe(claude.sessionId);
   });
 
   it('starts no Claude Code when stopped while the setup is still read', async () => {

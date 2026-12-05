@@ -158,14 +158,63 @@ describe('a conversation', () => {
     expect(text).toContain('"text":"echo: a"');
   });
 
-  it('stops the turn in progress when a new message arrives', async () => {
+  it('gives a message that comes while a turn works to that turn, without stopping it', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = () => {}; // works on
+    harness.onAdd = (context, turnId, text) => {
+      // Taken in at the next pause between steps, later than the words were given.
+      setTimeout(() => {
+        context.emit({ type: 'text-delta', turnId, text: `noted: ${text}` });
+        context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+      }, 10);
+    };
+    const app = setup(harness);
+    current = app;
+    const first = (await (await post(app, '/conversations/c1/messages', { text: 'long', key: 'k1' })).json()) as {
+      turnId: string;
+    };
+    const res = await post(app, '/conversations/c1/messages', { text: 'next', key: 'k2' });
+    expect(res.status).toBe(202);
+    const added = (await res.json()) as { turnId: string; seq: number; added: boolean };
+    expect(added).toMatchObject({ turnId: first.turnId, added: true });
+    expect(harness.aborted).toBe(0);
+    expect(harness.sent).toEqual(['long']);
+    expect(harness.added).toEqual(['next']);
+    await waitFor(() => eventsOf(app.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(app.store, 'c1')).toEqual([
+      { type: 'turn-start', turnId: first.turnId, text: 'long' },
+      { type: 'turn-add', turnId: first.turnId, text: 'next' },
+      { type: 'text-delta', turnId: first.turnId, text: 'noted: next' },
+      { type: 'turn-end', turnId: first.turnId, reason: 'completed' },
+    ]);
+    // The next message after the turn ended starts a turn of its own.
+    await post(app, '/conversations/c1/messages', { text: 'then', key: 'k3' });
+    expect(harness.sent).toEqual(['long', 'then']);
+  });
+
+  it('stops the turn in progress for a new message only when the harness cannot take the words in it', async () => {
     const harness = new FakeHarness();
     harness.onSend = () => {}; // never answers
+    harness.canAdd = false;
     current = setup(harness);
     const first = (await (await post(current, '/conversations/c1/messages', { text: 'long', key: 'k1' })).json()) as {
       turnId: string;
     };
     await post(current, '/conversations/c1/messages', { text: 'next', key: 'k2' });
+    expect(harness.aborted).toBe(1);
+    expect(harness.sent).toEqual(['long', 'next']);
+    expect(eventsOf(current.store, 'c1')).toContainEqual({ type: 'turn-end', turnId: first.turnId, reason: 'aborted' });
+  });
+
+  it('still stops on purpose: the stop asked for (barge-in on the API) ends the turn at work', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = () => {};
+    current = setup(harness);
+    const first = (await (await post(current, '/conversations/c1/messages', { text: 'long', key: 'k1' })).json()) as {
+      turnId: string;
+    };
+    const res = await post(current, '/conversations/c1/abort', {});
+    expect(res.status).toBeLessThan(300);
     expect(harness.aborted).toBe(1);
     expect(eventsOf(current.store, 'c1')).toContainEqual({ type: 'turn-end', turnId: first.turnId, reason: 'aborted' });
   });
@@ -279,7 +328,7 @@ describe('a conversation', () => {
     });
   });
 
-  it('never allows on words that do not clearly pick an option: the question closes as no and they start a turn', async () => {
+  it('never allows on words that do not clearly pick an option: the question closes as no and they go to the turn', async () => {
     const harness = new FakeHarness();
     const answers: (string | null)[] = [];
     harness.onSend = (context, _turnId, text) => {
@@ -291,10 +340,13 @@ describe('a conversation', () => {
 
     const words = '今日の天気はどうなっているか教えてくれる？';
     const res = await post(current, '/conversations/c1/messages', { text: words, key: 'k2' });
-    expect(await res.json()).toMatchObject({ turnId: expect.any(String) });
+    expect(await res.json()).toMatchObject({ turnId: expect.any(String), added: true });
     await waitFor(() => answers.length > 0);
     expect(answers).toEqual([null]);
-    expect(harness.sent).toEqual(['go', words]);
+    // The turn that asked goes on with them: it is not stopped.
+    expect(harness.sent).toEqual(['go']);
+    expect(harness.added).toEqual([words]);
+    expect(harness.aborted).toBe(0);
     const events = eventsOf(current.store, 'c1');
     expect(events).toContainEqual({ type: 'ask-closed', askId, choice: null, by: 'person', heard: words });
     expect(events.some((e) => e.type === 'ask-retry')).toBe(false);

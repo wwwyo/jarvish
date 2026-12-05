@@ -350,7 +350,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
   ownerWords(limit: number): string[] {
     const rows = this.#db
       .prepare(
-        "SELECT json_extract(data, '$.text') AS text FROM events WHERE json_extract(data, '$.type') = 'turn-start' ORDER BY at DESC LIMIT ?",
+        "SELECT json_extract(data, '$.text') AS text FROM events WHERE json_extract(data, '$.type') IN ('turn-start', 'turn-add') ORDER BY at DESC LIMIT ?",
       )
       .all(limit) as { text: unknown }[];
     return rows.flatMap((row) => (typeof row.text === 'string' ? [row.text] : []));

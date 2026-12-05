@@ -64,6 +64,18 @@ export class MemoryLog {
         this.#replies.set(event.turnId, { conversation: conversationId, text: '', broken: false });
         this.#add('owner', event.text, conversationId);
         break;
+      case 'turn-add': {
+        // Said while Jarvis worked, and answered in the same turn: the reply so far is kept first, so the log keeps
+        // the order things were said in.
+        const reply = this.#replies.get(event.turnId);
+        if (reply) {
+          this.#add('assistant', reply.text, reply.conversation);
+          reply.text = '';
+          reply.broken = false;
+        }
+        this.#add('owner', event.text, conversationId);
+        break;
+      }
       case 'ask-closed':
         // Words that answered the question, or that Jarvis goes on with in the turn that asked. Words that picked
         // nothing and start a turn of their own come again with that turn, so they are kept there.

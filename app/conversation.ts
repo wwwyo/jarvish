@@ -92,6 +92,12 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         turnId: event.turnId,
         turnStartedAt: startedAt(event.at),
       };
+    case 'turn-add':
+      // Said while the turn worked: they show as the owner's, and the rest of the turn's answer comes under them.
+      return {
+        ...next,
+        items: [...state.items, { kind: 'user', id: `u-add-${event.seq}`, text: event.text }],
+      };
     case 'text-delta':
       return {
         ...next,

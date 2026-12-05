@@ -157,12 +157,25 @@ class PiSession implements HarnessSession {
     );
   }
 
+  /**
+   * Gives words said while the turn works to the agent as steering: it takes them in after its current step and
+   * goes on with them in this turn. False when no turn is running.
+   */
+  async add(turnId: string, text: string): Promise<boolean> {
+    const agent = this.#agent;
+    if (this.#closed || !agent || this.#turnId !== turnId) return false;
+    agent.steer({ role: 'user', content: text, timestamp: Date.now() });
+    return true;
+  }
+
   async abort(): Promise<void> {
     const turnId = this.#turnId;
     if (!turnId) return;
     this.#turnId = null;
     const agent = this.#agent;
     if (agent) {
+      // Words said during the turn that it had not taken in yet go with it.
+      agent.clearAllQueues();
       agent.abort();
       await within(agent.waitForIdle(), this.#options.stopTimeoutMs ?? 10_000);
       this.#save();
@@ -375,9 +388,19 @@ class PiSession implements HarnessSession {
   #finish(turnId: string): void {
     this.#save();
     if (this.#turnId !== turnId) return; // stopped meanwhile; abort() already ended it
-    this.#turnId = null;
-    const last = this.#agent?.state.messages.at(-1);
+    const agent = this.#agent;
+    const last = agent?.state.messages.at(-1);
     const stopReason = last && last.role === 'assistant' ? last.stopReason : undefined;
+    // Words said during the turn came as it stopped: it goes on with them, still in this turn.
+    if (agent?.hasQueuedMessages() && stopReason !== 'error' && stopReason !== 'aborted') {
+      this.#breakBeforeNext = this.#saidSomething;
+      void agent.continue().then(
+        () => this.#finish(turnId),
+        (error: unknown) => this.#fail(turnId, error),
+      );
+      return;
+    }
+    this.#turnId = null;
     if (stopReason === 'error') {
       const errorMessage = last && last.role === 'assistant' ? (last.errorMessage ?? '') : '';
       console.error(`[jarvis] pi turn ${turnId} in ${this.#context.conversationId} failed: ${errorMessage}`);
