@@ -166,7 +166,10 @@ export class AlwaysFile {
  * The starters Jarvis shipped before, by their SHA-256. A copy in the data folder that is still exactly one of them
  * was never edited by the owner, so it takes the new starter; any edit keeps the owner's copy as it is.
  */
-const FORMER_SOULS = new Set(['68c94eba35e916dbcd2ee568d14f36fa95010d8762f32800f1f33a528bb938df']);
+const FORMER_SOULS = new Set([
+  '68c94eba35e916dbcd2ee568d14f36fa95010d8762f32800f1f33a528bb938df',
+  'f3a28dc221dfe90aee5c4ce95cd070193ec9a5d3dc7e75c964e066f22d4f565b',
+]);
 
 /** The owner's SOUL.md in the data folder, made from the starter the first time and kept up with it until edited. */
 export function ensureSoul(dataDir: string): string {
