@@ -1,14 +1,3 @@
-// The first start, before the panel: short steps that set Jarvis up, each kept as the owner clicks. They
-// cover the whole screen, the desktop blurred and dimmed behind them, with each step on a card in the middle and
-// quiet music under them (setup-music.ts), muted from the corner.
-// 1 the language; 2 the agent (Claude Code, how it signs in) and the model it starts with (ModelField.tsx); 3 the
-// plugins Jarvis's Claude Code starts with: Jarvis's memory, on by default, and the ones the owner's own Claude Code
-// has, to carry over, or one to add (PluginPicker.tsx); 4 the macOS permissions
-// Jarvis uses (the microphone, the folders macOS guards, Accessibility) and opening at login, asked for here together
-// so none comes up later in the middle of a task; 5 the voice Jarvis speaks with, which reads a line as it is picked;
-// 6 what connecting an MCP server adds. Each step says in its heading what it sets and in one line under it what that
-// is; the bar at the top has a piece per step. A step whose things are not done is simply passed with Continue, and
-// the whole setup can be left for later; nothing here acts beyond what the owner clicks.
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from '@ui-sdk/react/accordion';
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
@@ -81,7 +70,6 @@ import {
 
 const STEPS = ['language', 'name', 'calling', 'agent', 'plugins', 'access', 'voice', 'mcp'] as const;
 type Step = (typeof STEPS)[number];
-/** The steps that use the microphone, or play a voice: the music goes quiet for them. */
 const QUIET: ReadonlySet<Step> = new Set(['access', 'voice']);
 
 export function Onboarding({
@@ -91,7 +79,6 @@ export function Onboarding({
 }: {
   connection: Connection;
   setup: SetupView;
-  /** Called once the setup is kept as done. */
   onDone: () => void;
 }) {
   const t = useMessages();
@@ -99,26 +86,20 @@ export function Onboarding({
   const [at, setAt] = useState(0);
   const [failed, setFailed] = useState(false);
   const step = STEPS[at] as Step;
-  // While a step is being kept on leaving it, the steps cannot be left.
   const [keeping, setKeeping] = useState(false);
-  // A plugin switch being saved: going on waits for it, so the defaults never overwrite the owner's click.
   const [pluginSaving, setPluginSaving] = useState(false);
-  // The assistant's name and calling as kept, and as typed in their steps.
   const [assistant, setAssistant] = useState<AssistantView | null>(null);
   const [draft, setDraft] = useState({ name: '', calling: '' });
   useEffect(() => {
     readAssistant(connection).then((found) => {
       if (!found) return;
-      // A name already typed or kept here is not overwritten by an answer that came late.
       setAssistant((now) => now ?? found);
       setDraft((now) => ({ name: now.name || found.name, calling: now.calling || found.calling }));
     });
   }, [connection]);
-  /** Keeps what the name or calling step shows, when it changed. False when it could not be kept. */
   const keepAssistant = async (): Promise<boolean> => {
     if (step !== 'name' && step !== 'calling') return true;
     const typed = draft[step].trim();
-    // Nothing typed is nothing changed, whether or not the kept name has been read yet; anything typed is kept.
     if (!typed || typed === assistant?.[step]) {
       if (assistant) setDraft({ name: assistant.name, calling: assistant.calling });
       return true;
@@ -127,16 +108,10 @@ export function Onboarding({
     const kept = await changeAssistant(connection, step === 'name' ? { name: typed } : { calling: typed });
     setKeeping(false);
     if (!kept) return false;
-    // A new name brings its calling along, unless the calling was set apart from it.
     setAssistant(kept);
     setDraft({ name: kept.name, calling: kept.calling });
     return true;
   };
-  /**
-   * Moves to a step. Leaving the plugins step keeps what it shows (Jarvis's memory on until the owner unticks it),
-   * so going on without a click still sets it up; leaving the name or calling step keeps what was typed. If that
-   * cannot be kept, the step stays, with the setup's error.
-   */
   const go = async (next: number) => {
     if (keeping || pluginSaving) return;
     setFailed(false);
@@ -173,8 +148,6 @@ export function Onboarding({
 
   const last = at === STEPS.length - 1;
 
-  // The music starts with the screen. It used to wait for the first click, so it only began once the owner pressed
-  // something; the web view lets the page play sound without one. A click still resumes it, should it be held back.
   const music = useMemo(() => setupMusic(), []);
   const [muted, setMuted] = useState(false);
   useEffect(() => {
@@ -187,8 +160,6 @@ export function Onboarding({
     };
   }, [music]);
   useEffect(() => music.duck(QUIET.has(step)), [music, step]);
-  // A step may let another window come over the steps (System Settings, the settings window); coming back to
-  // them covers the screen again.
   useEffect(() => {
     const back = () => void placePanel('screen', 0, 0).catch(() => undefined);
     window.addEventListener('focus', back);
@@ -307,7 +278,6 @@ export function Onboarding({
   );
 }
 
-/** One line of text a step asks for, large; Return goes on to the next step. */
 function SetupText({
   label,
   value,
@@ -334,7 +304,6 @@ function SetupText({
   );
 }
 
-/** A step's heading, with its mark, and the one line under it that says what the step is for. */
 function StepTitle({ icon: Icon, lead, children }: { icon: LucideIcon; lead?: string; children: ReactNode }) {
   return (
     <header className="step-head">
@@ -349,16 +318,11 @@ function StepTitle({ icon: Icon, lead, children }: { icon: LucideIcon; lead?: st
   );
 }
 
-/**
- * Opens the settings window at a section from a step. The steps cover the screen above other windows, so they
- * step back first and let the settings window come in front; coming back to the steps covers the screen again.
- */
 async function openSettingsFromSetup(section: string): Promise<void> {
   await lowerPanel().catch(() => undefined);
   await openSettingsAt(section);
 }
 
-/** How each language looks at a glance, on its tile. */
 const GLYPHS: Record<Language, string> = { en: 'Aa', ja: 'あ' };
 
 function LanguageStep({ connection, t }: { connection: Connection; t: Messages }) {
@@ -505,7 +469,6 @@ function AgentStep({
 
 type MicState = 'granted' | 'denied' | 'prompt' | 'unknown';
 
-/** Whether the panel may use the microphone, read without asking. */
 async function micState(): Promise<MicState> {
   try {
     const status = await navigator.permissions.query({ name: 'microphone' as PermissionName });
@@ -515,7 +478,6 @@ async function micState(): Promise<MicState> {
   }
 }
 
-/** Asks for the microphone the way the voice does (app/voice.ts), then lets it go at once. */
 async function askMic(): Promise<MicState> {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -526,17 +488,9 @@ async function askMic(): Promise<MicState> {
   }
 }
 
-/** One thing to turn on in the access step. */
 type AccessKind = 'mic' | 'folders' | 'mac' | 'login';
 const ACCESS_ORDER: readonly AccessKind[] = ['mic', 'folders', 'mac', 'login'];
 
-/**
- * The macOS permissions Jarvis uses, asked for here, together, so none comes up in the middle of a task later:
- * the microphone (the voice, always on), the folders macOS guards (Claude Code's work in them), and Accessibility
- * (operating apps); then opening Jarvis at login. They show as cards, one open at a time, with what it takes shown
- * moving on the right. macOS lets no app switch Accessibility on for itself, so that one is the owner's switch in
- * System Settings, which this step opens and watches.
- */
 function AccessStep({ connection, t }: { connection: Connection; t: Messages }) {
   const setup = useMemo(() => new SetupClient(connection), [connection]);
   const [mic, setMic] = useState<MicState | null>(null);
@@ -555,8 +509,6 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
     void micState().then(setMic);
     void lookMac();
     startAtLogin().then(setLogin, () => setLogin(false));
-    // Coming back from System Settings looks again, so a switch turned on there shows here (the steps cover the
-    // screen again on their own, in Onboarding).
     const back = () => void lookMac();
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
@@ -576,21 +528,17 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
   };
   const current = picked ?? ACCESS_ORDER.find((kind) => !done[kind]) ?? null;
 
-  // While the owner is in System Settings, look now and then, so the card turns done without a click.
   useEffect(() => {
     if (current !== 'mac' || done.mac) return;
     const timer = setInterval(() => void lookMac(), 3000);
     return () => clearInterval(timer);
   }, [current, done.mac, lookMac]);
 
-  // Accessibility turned on while its card was picked: go on to the next card not done.
   useEffect(() => {
     if (picked === 'mac' && done.mac) setPicked(null);
   }, [picked, done.mac]);
 
   const act = async (kind: AccessKind) => {
-    // macOS answers the microphone and folders at once, so the next card not done opens after them; the
-    // Accessibility card stays open while the owner is in System Settings.
     if (kind === 'mic') {
       setMic(await askMic());
       setPicked(null);
@@ -601,7 +549,6 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
     }
     if (kind === 'mac') {
       setGuideFailed(false);
-      // The steps cover the screen above other apps: let System Settings come over them until the owner is back.
       await lowerPanel().catch(() => undefined);
       setGuideFailed(!(await setup.guideAccessibility().catch(() => false)));
     }
@@ -613,7 +560,6 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
     }
   };
 
-  // Each card is a mark and a word; what it takes shows moving on the right, so only a problem needs a sentence.
   const cards: Record<AccessKind, { icon: LucideIcon; label: string; problem: string | null; button: string }> = {
     mic: {
       icon: Mic,
@@ -678,7 +624,6 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
                 </AccordionHeader>
                 <AccordionPanel>
                   {card.problem ? <p className="error">{card.problem}</p> : null}
-                  {/* The guide on the right is hidden from screen readers; its instruction is read here. */}
                   {open && kind === 'mac' && !done.mac ? <p className="visually-hidden">{t.guideMacHint}</p> : null}
                   {!done[kind] || kind === 'login' ? (
                     <div className="settings-inline">
@@ -716,11 +661,6 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
   );
 }
 
-/**
- * What the open card takes, shown moving: the macOS question with the pointer pressing Allow, System Settings'
- * Accessibility list with Jarvis's switch turning on, or the note macOS shows when a login item is added. Drawn
- * here in HTML and CSS; nothing in it can be pressed.
- */
 function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
   if (kind === 'mac') {
     return (
@@ -737,7 +677,6 @@ function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
               {t.guideSearch}
             </span>
             {Array.from({ length: 9 }, (_, index) => (
-              // A fixed row of blurred lines.
               <span key={index} className="guide-blur-row" data-picked={index === 6 ? '' : undefined}>
                 {index === 6 ? t.guidePrivacy : null}
               </span>
@@ -807,10 +746,6 @@ function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
   );
 }
 
-/**
- * The voice Jarvis speaks with, as the settings window shows it (SettingsVoice.tsx): one voice a row, the picked one
- * ticked, and a line read with each voice as it is picked. How Jarvis hears is set in the settings window.
- */
 function VoiceStep({ t }: { t: Messages }) {
   return (
     <>
@@ -828,8 +763,6 @@ function VoiceStep({ t }: { t: Messages }) {
   );
 }
 
-/** What connecting an MCP server adds, drawn: Jarvis in the middle, joined to what it can reach. Servers are
- * added in the settings window, not here. */
 function McpStep({ t }: { t: Messages }) {
   const reach: { icon: LucideIcon; label: string }[] = [
     { icon: CalendarDays, label: t.onboardingMcpExample1 },
@@ -845,15 +778,7 @@ function McpStep({ t }: { t: Messages }) {
       <div className="mcp-hub" role="img" aria-label={t.onboardingMcpBody}>
         <svg className="mcp-lines" viewBox="0 0 320 180" aria-hidden>
           {HUB.map(([x, y], index) => (
-            <line
-              // Four fixed spokes.
-              key={index}
-              x1="160"
-              y1="90"
-              x2={x}
-              y2={y}
-              style={{ '--index': index } as CSSProperties}
-            />
+            <line key={index} x1="160" y1="90" x2={x} y2={y} style={{ '--index': index } as CSSProperties} />
           ))}
         </svg>
         <span className="mcp-center" aria-hidden>
@@ -887,7 +812,6 @@ function McpStep({ t }: { t: Messages }) {
   );
 }
 
-/** Where the hub's four nodes sit, in the 320 by 180 drawing. */
 const HUB: readonly (readonly [number, number])[] = [
   [48, 36],
   [272, 36],

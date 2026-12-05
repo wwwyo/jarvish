@@ -70,7 +70,6 @@ describe('the line of talk in the closed notch', () => {
     const line = { who: 'owner', text: 'ok', active: false, reaction: '👍' };
     expect(notchLine({ ...base, orb: 'thinking', items: [jarvis('進めますか？'), reacted] })).toEqual(line);
     expect(notchLine({ ...base, reacted: true, items: [jarvis('進めますか？'), reacted] })).toEqual(line);
-    // Its moment over, the line goes like any other.
     expect(notchLine({ ...base, items: [jarvis('進めますか？'), reacted] })).toBeNull();
     expect(notchLine({ ...base, orb: 'offline', reacted: true, items: [reacted] })).toBeNull();
   });
@@ -152,7 +151,6 @@ describe('a long line read aloud, like captions', () => {
   });
 
   it('puts the words being read at the centre, its ends never in the fade', () => {
-    // 600 wide in a 200 box: the start stays clear of the fade until the reading reaches the middle of the box.
     expect(captionShift(200, 600, 0, 24)).toBe(24);
     expect(captionShift(200, 600, 0.1, 24)).toBe(24);
     expect(captionShift(200, 600, 0.5, 24)).toBe(-200);
@@ -189,7 +187,6 @@ describe('an answer shown as far as it has been read aloud', () => {
         ['a2', 0],
       ]),
     );
-    // The answer of another turn shows whole.
     expect(shown.has('a0')).toBe(false);
   });
 
@@ -225,7 +222,6 @@ describe('an answer shown as far as it has been read aloud', () => {
     expect(unfolded('三件あります。', pace, 0)).toBe(0);
     expect(unfolded('三件あります。', pace, 500)).toBe(4);
     expect(unfolded('三件あります。', pace, 2_000)).toBe(7);
-    // Without a pace the sentence shows whole.
     expect(unfolded('三件あります。', null, 0)).toBe(7);
   });
 

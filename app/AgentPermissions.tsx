@@ -1,7 +1,3 @@
-// The settings window's choice of how Jarvis's Claude Code asks before a step (its permission mode): auto, the
-// default, lets Claude Code's classifier run what it judges safe and stop the rest; default and acceptEdits ask
-// more, and bypassPermissions asks for nothing, which the window says while it is picked. Kept by
-// the wrapper (wrapper/setup.ts) and used from the next message on.
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { useState } from 'react';

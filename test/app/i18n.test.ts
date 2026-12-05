@@ -54,7 +54,6 @@ describe('the app’s languages', () => {
       'Friday runs on Pi here, which is set up outside the app.',
     );
     expect(named(en, 'Jarvis')).toBe(en);
-    // The Japanese spelling of the name is the assistant too; what a message is given stays as given.
     expect(words.voiceUnreachable).toBe('Fridayにつながりませんでした。');
     expect(named(en, 'Friday').vocabularyRemove('Jarvis')).toBe('Remove “Jarvis”');
     expect(named(en, 'A$&B').panelTitle).toBe('A$&B');

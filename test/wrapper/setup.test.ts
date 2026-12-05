@@ -7,10 +7,8 @@ import { Plugins } from '../../wrapper/plugins.ts';
 import { askFolders, Setup } from '../../wrapper/setup.ts';
 import { clientHeaders, FakeHarness, HOST, setup } from './helpers.ts';
 
-/** Never a real key: made up here, in the shape the wrapper checks for. */
 const FAKE_KEY = ['sk', 'ant', 'test', 'x'.repeat(40)].join('-');
 
-/** Stands in for `security`: keeps whether an item is there, and what each call was given. */
 function fakeSecurity() {
   const calls: { args: readonly string[]; input?: string }[] = [];
   let kept = false;
@@ -52,7 +50,6 @@ describe('the API key in the Keychain', () => {
     expect(add?.args).toEqual(['-i']);
     expect(add?.input).toBe(`add-generic-password -U -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -w ${FAKE_KEY}\n`);
     for (const call of security.calls) expect(call.args.join(' ')).not.toContain(FAKE_KEY);
-    // Whether one is kept is asked without its secret.
     expect(security.calls.some((call) => call.args.includes('-w'))).toBe(false);
     expect(await keychain.stored()).toBe(true);
   });
@@ -174,7 +171,6 @@ describe('the setup routes', () => {
     expect(await picked.json()).toMatchObject({ auth: 'api-key' });
     expect(made().auth()).toBe('api-key');
 
-    // Letting the key go goes back to the owner's own login.
     const removed = await request(s, '/setup/api-key', { method: 'DELETE' });
     expect(await removed.json()).toMatchObject({ auth: 'subscription', apiKey: { stored: false } });
   });
@@ -183,7 +179,6 @@ describe('the setup routes', () => {
     const { s, security, setup: made } = start();
     await request(s, '/setup/api-key', { method: 'PUT', body: JSON.stringify({ key: FAKE_KEY }) });
     await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ auth: 'api-key' }) });
-    // Removed in Keychain Access, not through Jarvis.
     await security.run(['delete-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]);
     await made().check();
     expect(made().auth()).toBe('subscription');

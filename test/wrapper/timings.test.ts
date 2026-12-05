@@ -107,7 +107,6 @@ describe('turn timings', () => {
     const { t, spans } = timings();
     t.start('turn-1', 'c1', T0, false);
     t.end('turn-1', 'completed');
-    // Sent after the turn ended: still placed beside it.
     t.panel({
       turnId: 'turn-1',
       closed: 700,

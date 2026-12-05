@@ -1,7 +1,3 @@
-// How Jarvis's Claude Code signs in, shown in the first-run steps (「アカウントを接続」) and in the settings window's
-// Agent section. The default is the owner's own Claude Code login (their subscription), signed in here with the
-// browser when it is not yet. The owner can instead keep an Anthropic API key, which the wrapper puts in the
-// macOS Keychain: the page sends it once and never sees it again (the field empties, and only "kept" comes back).
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
@@ -11,9 +7,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { type Connection, openLink, SetupClient, type SetupView, SignInClient, type SignInState } from './wrapper.ts';
 
-/** Where the owner makes an API key (the app opens only Claude's and Anthropic's own hosts). */
 const API_KEYS_PAGE = 'https://console.anthropic.com/settings/keys';
-/** How often the sign-in is looked at again while the browser sign-in waits. */
 const POLL_MS = 2_000;
 
 type Method = SetupView['auth'];
@@ -27,16 +21,13 @@ export function AgentAuth({
   connection: Connection;
   setup: SetupView;
   onSetup: (setup: SetupView) => void;
-  /** Without the lines that explain each choice, as the settings window shows it (the first-run steps keep them). */
   quiet?: boolean;
 }) {
   const t = useMessages();
   const [signIn, setSignIn] = useState<SignInState | null>(null);
   const [checking, setChecking] = useState(false);
-  // The radio the owner is on: the API key can be chosen before one is kept, to show its field.
   const [method, setMethod] = useState<Method>(setup.auth);
   const [note, setNote] = useState<string | null>(null);
-  // While one change is on its way, no other pick is taken, so the method kept is always the last one picked.
   const [changing, setChanging] = useState(false);
   const client = new SetupClient(connection);
 
@@ -60,7 +51,6 @@ export function AgentAuth({
   const pick = async (next: Method) => {
     setMethod(next);
     setNote(null);
-    // The API key is kept only once there is one; until then the radio only shows its field.
     if (next === 'api-key' && !setup.apiKey.stored) return;
     if (next === setup.auth) return;
     setChanging(true);
@@ -113,7 +103,6 @@ export function AgentAuth({
             </Radio>
             <span>
               <strong>{t.agentMethodApiKey}</strong>
-              {/* Said before the owner picks it: a key is billed for what it uses, apart from the subscription. */}
               {quiet && setup.apiKey.available ? null : (
                 <span className="settings-sub">
                   {setup.apiKey.available ? t.agentApiKeyBilling : t.agentApiKeyNoKeychain}
@@ -160,7 +149,6 @@ function StatusPill({ t, setup, signIn }: { t: Messages; setup: SetupView; signI
   );
 }
 
-/** Signs Claude Code in with the browser, as the first-start screen does (SignIn.tsx). */
 function SignInFlow({
   t,
   connection,
@@ -251,10 +239,6 @@ function SignInFlow({
   );
 }
 
-/**
- * The key's field. What is typed goes to the wrapper once, on Save, and the field is emptied whatever comes back;
- * the page keeps no copy, and what it shows afterwards is only whether a key is kept.
- */
 function ApiKeyField({
   t,
   client,
@@ -268,7 +252,6 @@ function ApiKeyField({
   client: SetupClient;
   setup: SetupView;
   onSetup: (setup: SetupView) => void;
-  /** Holds the method picks while a key is saved and picked, or removed, so no pick in between is undone. */
   onBusy: (busy: boolean) => void;
 }) {
   const [key, setKey] = useState('');
@@ -291,7 +274,6 @@ function ApiKeyField({
         setNote({ text: t.agentApiKeyNotKept, failed: true });
         return;
       }
-      // Keeping a key is picking it: the owner chose the API key and saved one.
       const picked = await client.change({ auth: 'api-key' }).catch(() => ({ status: 0 }));
       if ('auth' in picked) {
         onSetup(picked);

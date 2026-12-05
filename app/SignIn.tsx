@@ -1,6 +1,3 @@
-// The first start: Jarvis thinks with Claude Code on the owner's own Claude subscription. When Claude Code is not
-// signed in yet, this screen signs it in (the browser opens Claude's sign-in page) before the panel is shown, so
-// the owner never needs a terminal. An owner already signed in to their own Claude Code never sees it.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -8,7 +5,6 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useMessages } from './i18n/index.ts';
 import { openLink, type SignInClient, type SignInState } from './wrapper.ts';
 
-/** How often the screen looks again while the sign-in waits for the browser. */
 const POLL_MS = 2_000;
 
 export function SignIn({
@@ -25,10 +21,8 @@ export function SignIn({
   const [codeError, setCodeError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // While the browser sign-in runs, look again until it ends.
   useEffect(() => {
     if (state.state !== 'waiting') return;
-    // An answer that comes back after this wait ended (a new sign-in started) is old news.
     let current = true;
     const timer = setInterval(() => {
       client.status().then(
@@ -44,7 +38,6 @@ export function SignIn({
     };
   }, [client, state.state, onState]);
 
-  // Claude Code opens the sign-in page in the browser itself; the button is for when it did not.
   const url = state.state === 'waiting' ? state.url : null;
 
   const start = async () => {

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { closesOnKey, refocusesOnClick, startsTyping, typedText } from '../../app/type-box.ts';
 
-/** An element stand-in: matches a selector when it names one of `parts`. */
 function element(...parts: string[]) {
   return { closest: (selector: string) => (selector.split(', ').some((part) => parts.includes(part)) ? {} : null) };
 }

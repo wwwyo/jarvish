@@ -1,21 +1,3 @@
-// The Jarvis panel, shaped like a notch at the top centre of the screen, under the menu bar. The voice is always
-// on, with no button to press (use-voice.ts), so the notch is all that shows while nothing is going on: a signal
-// that moves with the voices. Talking, answering, asking or a notice never opens it: only the owner's click on the
-// closed notch grows it down into a dark card of a fixed width with the conversation: the last exchange, and above
-// it the exchanges before, rising and fading out as new words come in. The owner's words sit on a round fill, their
-// newest at the foot as they are heard, so who said what shows at a glance. While Jarvis reads aloud, the sentence
-// it is reading stands out, bolder and brighter, and the rest of the conversation steps back, in the card and on
-// the closed notch's line alike, so where it is in its answer shows at a glance. A click on its top row, or turning to
-// another app, closes it. The top row keeps the microphone's mute in reach, and how full
-// the context is at its right end while the card is open; the speaking speed is picked in the settings window.
-// Talking is the way in; beside it, a box at the card's foot takes what is easier typed or pasted, a link above
-// all: the card takes the keys as it opens, so the owner types or pastes at once, Enter sends, Escape closes the
-// card and hands the keys back to the app they were in (type-box.ts). UI pieces and visuals show in windows of their own, one per
-// subject (Canvas.tsx), and what Jarvis asks the owner (a permission, its own question) in a window of its own at
-// the screen's top right (AskWindow.tsx), not here: the panel, which is always there, opens the subjects' windows
-// as Jarvis shows things (use-views.ts).
-// Everything Claude Code's hooks raise (a permission, its own question, a block, an error, a sign-in) is
-// drawn from ready-made parts at once; no AI is called to draw them.
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@ui-sdk/react/button';
 import { createInputController, Textarea } from '@ui-sdk/react/textarea';
@@ -76,21 +58,16 @@ import {
   type StoredEvent,
 } from './wrapper.ts';
 
-/** How many times the app asks whether Claude Code is signed in before it goes on without knowing. */
 const SIGN_IN_CHECKS = 5;
 
-/** Before the screen says otherwise: a menu bar this tall, and no camera notch. */
 const FIRST_TOP: ScreenTop = { bar: 24, notch: 0 };
 
 export function App() {
   const t = useMessages();
   const language = useLanguage();
   const views = useViews();
-  // The voice reads what Jarvis writes in the turns it started (use-voice.ts), from the same events.
   const voiceEvent = useRef<((event: StoredEvent) => void) | null>(null);
   const voiceLive = useRef<((event: LiveEvent) => void) | null>(null);
-  // Jarvis asked for the settings window in the talk (settings_open). Only the panel opens it, once. The
-  // subjects' windows are opened and closed here too (use-views.ts).
   const { client, connection, state } = useConversation({
     onEvent: (event) => {
       views.onEvent(event);
@@ -98,16 +75,13 @@ export function App() {
     },
     onLive: (event, it) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
-      // Jarvis asked to mute: the microphone mutes once its reply has been read aloud (use-voice.ts).
       voiceLive.current?.(event);
       views.onLive(event, it);
     },
   });
   views.follow(client, state);
-  // A send whose answer never came back. Sent again with the same key, so it never makes a second turn.
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
   const exchangeBox = useRef<HTMLElement>(null);
-  // Whether Claude Code still needs signing in (the first start); null once there is nothing to do.
   const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
   const onSignInState = useCallback(
     (next: SignInState) =>
@@ -115,8 +89,6 @@ export function App() {
     [],
   );
 
-  // The first-run steps, until the owner has gone through them (or left them for later). Known once the wrapper
-  // answers; an older wrapper without them, or one that never answers, goes straight on to the panel.
   const [onboarding, setOnboarding] = useState<SetupView | null>(null);
   const [setupRead, setSetupRead] = useState<{ auth: SetupView['auth'] } | null>(null);
 
@@ -143,15 +115,12 @@ export function App() {
     };
   }, [connection]);
 
-  // Not knowing (an error) shows the panel: a sign-in Claude Code still needs is said there too. Asked only once
-  // the first-run steps are behind, and only for the owner's own login: an API key needs no sign-in.
   const signInNeeded = setupRead !== null && onboarding === null && setupRead.auth === 'subscription';
   useEffect(() => {
     if (!connection || !signInNeeded) return;
     let stopped = false;
     const signing = new SignInClient(connection);
     void (async () => {
-      // The wrapper may still be starting: look again a few times before giving up on knowing.
       for (let attempt = 0; attempt < SIGN_IN_CHECKS && !stopped; attempt++) {
         try {
           const found = await signing.status();
@@ -189,19 +158,13 @@ export function App() {
   const busy = state.turnId !== null;
   const orb = orbState(state, client !== null);
   const sheet = onboarding !== null || signIn !== null;
-  // The voice joins once the conversation shows, not during the first-run steps, where macOS is first asked for
-  // the microphone.
   const voice = useVoice({ enabled: setupRead !== null && !sheet, client, connection, language, words: t });
   voiceEvent.current = voice.onEvent;
   voiceLive.current = voice.onLive;
 
-  // The card opens only when the owner clicks the closed notch, and stays until they close it or turn to another
-  // app: nothing Jarvis or the voice does opens it.
   const [open, setOpen] = useState(false);
-  // What the owner types in the card's box; kept while the card is closed, so nothing typed is lost.
   const [draft, setDraft] = useState('');
   const [typeBox] = useState(createInputController);
-  // Opening the card gives it the keys, so typing or pasting goes straight into the box.
   useEffect(() => {
     if (!open) return;
     typeBox.focus();
@@ -209,7 +172,6 @@ export function App() {
       .then(() => typeBox.focus())
       .catch(() => undefined);
   }, [open, typeBox]);
-  // The owner closed the card here (its top row, Escape): the app they were in comes back to the front.
   const closeCard = () => {
     setOpen(false);
     void releasePanel().catch(() => undefined);
@@ -220,47 +182,32 @@ export function App() {
     setDraft('');
     void deliver({ text, key: crypto.randomUUID() });
   };
-  // The owner's words while they talk, until their turn is sent.
   const hearing = voice.hearing;
-  // The owner talking, from the moment the listener hears them start, before their words are taken down.
   const talking = voice.talking || hearing !== null;
-  // The card stays a moment after it closes, so it can fold back into the notch instead of vanishing.
   const shown = useLinger(open, CLOSE_MS);
-  // What is being said now, on one line in the closed notch; it stays a little after the talk goes quiet.
   const line = useHeld(
     notchLine({ hearing, saying: voice.saying, pace: voice.pace, orb, items: exchange, reacted: voice.reacted }),
     LINE_HOLD_MS,
   );
-  // Where the sentence being read aloud is in the card, looked for on from where the last one was found; only when
-  // the sentence or the conversation changes, not on every render.
   const lastSpoken = useRef<Spoken | null>(null);
   const spoken = useMemo(() => spokenIn(exchange, voice.saying, lastSpoken.current), [exchange, voice.saying]);
   useEffect(() => {
     if (spoken) lastSpoken.current = spoken;
   }, [spoken]);
-  // How far the voice has come in each answer, so between sentences the card still shows what was read. An answer
-  // being read shows only that far (readSoFar): opened while Jarvis reads, the card shows the words being said, not
-  // the whole answer written ahead of them.
   const reached = useRef(new Map<string, number>());
   useEffect(() => {
     if (!spoken) return;
     reached.current.set(spoken.id, Math.max(reached.current.get(spoken.id) ?? 0, spoken.end));
     for (const id of reached.current.keys()) if (!exchange.some((item) => item.id === id)) reached.current.delete(id);
   }, [spoken, exchange]);
-  // `reached` is read as it stood after the last sentence.
   const readSoFarNow = useMemo(
     () => readSoFar(exchange, voice.reading, reached.current, spoken),
     [exchange, voice.reading, spoken],
   );
-  // Follows the conversation as it comes in by scrolling it alone, smoothly, so what was said rises out of the
-  // way and the conversation reads on. scrollIntoView would also scroll the panel's page while the window is still
-  // smaller than the card that just grew, which cut off the card's top left until the next scroll. The first time
-  // the card shows, it starts at its foot at once. Once the owner scrolls back to read what came before, it stays
-  // where they are until they scroll down to the foot again or say something new.
+  // scrollIntoView would also scroll the panel's page while the window is still smaller than the card that just
+  // grew, which cut off the card's top left until the next scroll.
   const scrolledOnce = useRef(false);
   const atFoot = useRef(true);
-  // Only a scroll up lets go of the foot: the smooth scroll down to new words passes above the foot on its way,
-  // and letting go there would stop the card following the rest of a reply as it streams in.
   const lastTop = useRef(0);
   useEffect(() => {
     const box = exchangeBox.current;
@@ -278,7 +225,6 @@ export function App() {
     scrolledOnce.current = true;
     markEdges(box);
   }, [shown, exchange.length, lastText, last, hearing, voice.reading]);
-  // The answer being read grows word by word as it is said: the card follows it, as it follows new words.
   const follow = useCallback(() => {
     const box = exchangeBox.current;
     if (!box || !scrolledOnce.current || !atFoot.current) return;
@@ -296,8 +242,6 @@ export function App() {
     markEdges(box);
   };
 
-  // Turning to another app (a click in it, or bringing it to the front: src-tauri/src/notch.rs) closes the open card
-  // as a click on the notch would. A question's own window is apart and stays until it is answered.
   const closeElsewhere = useRef<() => void>(() => undefined);
   closeElsewhere.current = () => {
     if (!open || sheet) return;
@@ -307,14 +251,12 @@ export function App() {
     const stop = listen(ELSEWHERE, () => closeElsewhere.current());
     return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
   }, []);
-  // Closed, the whole notch opens it, its ears too, but not the microphone, which only mutes (opensOnClick).
   const openFromAnywhere = open
     ? undefined
     : (event: MouseEvent<HTMLDivElement>) => {
         if (opensOnClick(open, event.target instanceof Element ? event.target : null)) setOpen(true);
       };
 
-  // The window is sized to what shows, so nothing but the notch and its card is there to catch a click.
   const notch = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState<ScreenTop>(FIRST_TOP);
   useLayoutEffect(() => {
@@ -330,7 +272,6 @@ export function App() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const box = element.getBoundingClientRect();
-        // The open card is glass under its black top row; the closed notch is only the black row.
         const card = element.querySelector<HTMLElement>('.notch[data-open]');
         const shape = card?.getBoundingClientRect();
         const glass =
@@ -338,7 +279,6 @@ export function App() {
             ? glassPane(
                 { x: shape.left - box.left, y: shape.top - box.top, width: shape.width, height: shape.height },
                 card.querySelector('.notch-bar-row')?.getBoundingClientRect().height ?? 0,
-                // The corners' end size, not one caught midway through their change.
                 Number.parseFloat(getComputedStyle(card).getPropertyValue('--notch-radius')),
               )
             : null;
@@ -357,7 +297,6 @@ export function App() {
     const watch = new ResizeObserver(place);
     watch.observe(element);
     place();
-    // The owner turned to another display (src-tauri/src/notch.rs, follow_display): the notch goes there.
     const moved = listen(DISPLAY_MOVED, () => {
       placed = '';
       place();
@@ -375,7 +314,6 @@ export function App() {
         connection={connection}
         setup={onboarding}
         onDone={async () => {
-          // What the owner chose may have changed the way in: read it again before asking about a sign-in.
           const now = await new SetupClient(connection).read().catch(() => null);
           setSetupRead({ auth: now?.auth ?? 'subscription' });
           setOnboarding(null);
@@ -399,9 +337,6 @@ export function App() {
     reacted: voice.reacted,
   });
 
-  // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the microphone and
-  // the context on its right. No state is said in words: the signal's motion says it. The settings window is
-  // opened by asking Jarvis for it, so the notch has no button for it.
   const cutout = top.notch > 0;
   const controls = (
     <NotchControls voice={voice} t={t}>
@@ -435,20 +370,16 @@ export function App() {
             aria-expanded={open}
             aria-label={open ? t.notchClose : t.notchOpen}
             onClick={(event) => {
-              // Closed, the click goes on to the whole notch, which opens it.
               if (!open) return;
               event.stopPropagation();
               closeCard();
             }}
           >
             <NotchSignal state={signal} level={voice.level} label={signalLabel(t, signal, voice)} />
-            {/* Beside the signal, between it and the microphone, where no camera sits in the way. */}
             {!cutout && !shown && line ? <LineOfTalk line={line} /> : null}
           </button>
           {cutout ? <span className="notch-cutout" aria-hidden /> : null}
           {cutout ? (
-            // Under a camera notch the camera fills the row's middle, so the line sits on its right, between the
-            // camera and the microphone, in the same one row: the notch widens while something is being said.
             <div className="notch-side">
               {!shown && line ? <LineOfTalk line={line} /> : null}
               {controls}
@@ -461,7 +392,6 @@ export function App() {
           <div
             className="notch-card"
             onClick={(event) => {
-              // A click on the conversation keeps the keys in the box, unless it chose words to copy.
               const target = event.target instanceof Element ? event.target : null;
               if (refocusesOnClick(target, window.getSelection()?.toString() ?? '')) typeBox.focus();
             }}
@@ -489,7 +419,6 @@ export function App() {
                   />
                 ))
               )}
-              {/* The owner's words as they are heard, where theirs go once sent: at the foot, on their fill. */}
               {hearing ? (
                 <p className="said said-owner said-hearing" aria-label={t.hearingLabel}>
                   {hearing}
@@ -543,7 +472,6 @@ export function App() {
   );
 }
 
-/** The signal's state in words, for screen readers only: the notch shows none (Notch.tsx). */
 function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
   const note = voice.note ? ` ${t[voice.note] as string}` : '';
   switch (signal) {
@@ -580,29 +508,17 @@ function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
   }
 }
 
-/** How long the card takes to fold back into the notch (the notch-fold animation in styles.css). */
 const CLOSE_MS = 220;
 
-/** What the app says when the owner turns to another app (src-tauri/src/main.rs). */
 const ELSEWHERE = 'elsewhere';
-/** What the panel hears when the owner turns to another display (src-tauri/src/main.rs, DISPLAY_MOVED). */
 const DISPLAY_MOVED = 'display-moved';
-/** How near the conversation's foot counts as at it, for following what comes in (CSS pixels). */
 const FOOT_SLACK = 24;
 
-/**
- * Marks which edges of the conversation have more beyond them, so only those fade (styles.css): the top once
- * there is something above to scroll back to, the foot once the owner has scrolled up from it.
- */
 function markEdges(box: HTMLElement) {
   box.toggleAttribute('data-more-above', box.scrollTop > 1);
   box.toggleAttribute('data-more-below', box.scrollHeight - box.clientHeight - box.scrollTop > 1);
 }
 
-/**
- * The line of talk now, and for `ms` after it goes, the last one, so the notch does not flicker between words or
- * drop the answer the moment Jarvis stops reading.
- */
 function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
   const [held, setHeld] = useState<NotchLine | null>(line);
   const who = line?.who;
@@ -610,8 +526,6 @@ function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
   const reaction = line?.reaction;
   useEffect(() => {
     if (who !== undefined && text !== undefined) {
-      // Kept as quiet: once the talk stops, the line stays only to be read, not as what is said now. A reaction
-      // stays with the words it answered.
       setHeld((was) =>
         was?.who === who && was.text === text && was.reaction === reaction
           ? was
@@ -625,13 +539,6 @@ function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
   return line ?? held;
 }
 
-/**
- * One line of what is being said, with no round fill under the owner's words (the open card has it). What is
- * being said now is bolder and brighter than a line kept from before or shown while Jarvis only writes. A line
- * that fits sits in the middle. One too long to fit shows, like a video's captions, the words being read at the
- * centre, sliding along as Jarvis reads them; otherwise its end, where the newest words are, fading out at its
- * start.
- */
 export function LineOfTalk({ line }: { line: NotchLine }) {
   const box = useRef<HTMLSpanElement>(null);
   const pace = line.pace;
@@ -650,7 +557,6 @@ export function LineOfTalk({ line }: { line: NotchLine }) {
     if (!caption) return;
     const shifts = captionFrames(width, length, pace.from, pace.to);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // No sliding: the middle of the part being read, held still.
       words.style.transform = `translateX(${captionShift(width, length, (pace.from + pace.to) / 2)}px)`;
       return () => {
         words.style.transform = '';
@@ -665,7 +571,6 @@ export function LineOfTalk({ line }: { line: NotchLine }) {
   }, [line.text, line.active, pace]);
   return (
     <span ref={box} className="notch-line" data-who={line.who} data-active={line.active ? '' : undefined} aria-hidden>
-      {/* A new speaker, or each of Jarvis's sentences, comes in fresh; the owner's words grow in place. */}
       <span key={line.who === 'jarvis' ? `jarvis ${line.text}` : 'owner'} className="notch-line-words">
         {line.text}
         {line.reaction ? <span className="notch-line-reaction">{line.reaction}</span> : null}
@@ -674,10 +579,8 @@ export function LineOfTalk({ line }: { line: NotchLine }) {
   );
 }
 
-/** The animation that slides a long line of talk along as it is read. */
 const CAPTION = 'caption';
 
-/** True while `on`, and for `ms` after it turns off, so what closes can animate away first. */
 function useLinger(on: boolean, ms: number): boolean {
   const [lingering, setLingering] = useState(on);
   useEffect(() => {
@@ -691,10 +594,6 @@ function useLinger(on: boolean, ms: number): boolean {
   return on || lingering;
 }
 
-/**
- * The top row's right end: the microphone's mute, always there, and after it, at the very end, whatever the
- * panel adds (the context ring while the card is open). The speaking speed is picked in the settings window.
- */
 function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t: Messages; children?: ReactNode }) {
   return (
     <div className="notch-controls">
@@ -706,7 +605,6 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
         title={voice.muted ? t.unmute : t.mute}
         data-muted={voice.muted ? '' : undefined}
         onClick={(event) => {
-          // A click here only mutes or unmutes: it does not go on to the closed notch, which would open it.
           event.stopPropagation();
           voice.setMuted(!voice.muted);
         }}
@@ -718,11 +616,6 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
   );
 }
 
-/**
- * One thing said or shown in the conversation. In the answer Jarvis is reading aloud, `spoken` marks the sentence
- * it reads now. `readTo`, for an answer being read aloud, is how much of it shows before that sentence: the rest
- * waits for the voice, and the sentence itself comes word by word as it is said (`pace`), `onGrow` each time.
- */
 export function ExchangeItem({
   item,
   t,
@@ -756,7 +649,6 @@ export function ExchangeItem({
       );
     case 'assistant': {
       const text = answerText(item);
-      // Its links show as links (LinkedText); the places below are in the text as written.
       const pieces = textPieces(text);
       if (readTo !== undefined) {
         const now = spoken && spoken.end > spoken.start ? spoken : null;
@@ -803,10 +695,6 @@ export function ExchangeItem({
   }
 }
 
-/**
- * The sentence Jarvis reads aloud now, shown as far as the voice has said it and growing as it goes, like captions
- * written as they are spoken.
- */
 function Unfolding({
   pieces,
   start,
@@ -820,7 +708,6 @@ function Unfolding({
   pace: Pace | null;
   onGrow?: (() => void) | undefined;
 }) {
-  // Counted in the characters shown: a link by its words.
   const sentence = useMemo(() => shownText(piecesIn(pieces, start, end)), [pieces, start, end]);
   const [count, setCount] = useState(() => unfolded(sentence, pace, performance.now()));
   useEffect(() => {

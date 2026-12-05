@@ -1,10 +1,3 @@
-// A free-form visual Jarvis wrote (show_visual), drawn in a sandboxed frame. The frame comes from the app's
-// own visual: scheme (src-tauri/src/main.rs) with an opaque origin and its own policy (no fetch, connections,
-// frames or forms; WebRTC turned off in the document), so it cannot reach this page, its token, the wrapper
-// or the Mac, and the page's frame-src keeps it from navigating anywhere else. The page sends the visual in as
-// one document, with React, htm, UI SDK and UI SDK's agent in front. Jarvis's calls to that agent and the
-// owner's changes pass through here (visual-bridge.ts); what the frame says is the visual's own code, so it is
-// checked for shape and passed on as data.
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 
@@ -96,8 +89,8 @@ export function Visual({ visualId, title, html, bridge }: Props) {
   return (
     <figure className="visual">
       <figcaption>{title}</figcaption>
-      {/* A new document needs a new frame: the frame's loader takes one document only. The web view grants the
-          microphone and camera to any page that asks, so the frame is told plainly it has neither. */}
+      {/* The web view grants the microphone and camera to any page that asks, so the frame is told plainly it has
+          neither. */}
       {doc ? (
         <iframe
           key={doc}

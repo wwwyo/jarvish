@@ -81,7 +81,6 @@ describe('shipped skills', () => {
     placeShippedSkills(s);
     expect(s.extensions().skills.map((skill) => skill.name)).toEqual(['weekly-report', ...SHIPPED_SKILL_NAMES]);
 
-    // Claude Code reads it from the work folder like any other skill.
     const folder = tempDir('jarvis-skills-');
     syncSkills(folder, s.extensions().skills);
     expect(readFileSync(join(folder, 'ui-sdk', 'SKILL.md'), 'utf8')).toContain('@ui-sdk/react');

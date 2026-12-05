@@ -1,7 +1,3 @@
-// The context window, opened from the panel's meter: how full the conversation's context is, what fills it row by
-// row (the system prompt, tools, memory, the talk so far, the reserve kept for compacting, what is free) and the
-// largest single things in it. It asks the wrapper again after each answer, when the meter changes. The window is
-// shown at once; the wave fills it until the wrapper's first count comes.
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
 
@@ -18,7 +14,6 @@ export function ContextWindow() {
   const t = useMessages();
   const { client, state } = useConversation();
   const [detail, setDetail] = useState<ContextDetail | null>(null);
-  // Until the first count is back (or failed), the wave shows.
   const [counted, setCounted] = useState(false);
   const content = useRef<HTMLElement>(null);
   useFit(content, WIDTH);
@@ -30,14 +25,12 @@ export function ContextWindow() {
       .catch(() => undefined);
   }, [t]);
 
-  // Counted afresh when the window opens and after each answer (the meter's numbers change then).
   useEffect(() => {
     if (!client) return;
     let live = true;
     client
       .context()
       .then((it) => live && setDetail(it))
-      // An old count is not shown in place of the meter's newer one.
       .catch(() => live && setDetail(null))
       .finally(() => live && setCounted(true));
     return () => {
@@ -73,7 +66,6 @@ export function ContextWindow() {
 
 function ContextRows({ detail, t }: { detail: ContextDetail; t: Messages }) {
   const share = (count: number) => `${Math.max(0, Math.min(100, (count / detail.size) * 100))}%`;
-  // What is used first, then the reserve kept for compacting, then what is free (left blank on the bar).
   const rows = [
     ...detail.parts.filter((part) => part.kind === 'used'),
     ...detail.parts.filter((part) => part.kind === 'buffer'),

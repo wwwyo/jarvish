@@ -1,30 +1,18 @@
-// The quiet music under the first-run steps, made here with Web Audio, so no recording is shipped: a slow pad of
-// soft chords, low-passed and breathing. It starts as soon as the steps show: the app's page may play sound
-// without a click (Tauri's web view allows autoplay), and a click still resumes it should the web view ever hold
-// it back. It can be muted from the corner, and is turned down while a step uses the microphone.
-
-/** The chords the pad moves through, as frequencies in hertz: Cmaj9, Am9, Fmaj9, Gsus2. */
 const CHORDS = [
   [130.81, 196.0, 246.94, 293.66, 329.63],
   [110.0, 164.81, 196.0, 246.94, 261.63],
   [87.31, 130.81, 164.81, 196.0, 220.0],
   [98.0, 146.83, 196.0, 220.0, 293.66],
 ];
-/** How long each chord lasts, in seconds. */
 const CHORD_TIME = 8;
-/** How long a chord takes to swell, in seconds; the first one is quick, so the music is there with the screen. */
 const SWELL = 3;
 const FIRST_SWELL = 0.6;
-/** The loudest the music gets, and how far down it goes while a step uses the microphone. */
 const FULL = 0.16;
 const LOW = 0.035;
 
 export interface SetupMusic {
-  /** Starts it, or resumes it if the web view held it back; called when the steps show, and again on a click. */
   start(): void;
-  /** Mutes it or lets it play. */
   mute(muted: boolean): void;
-  /** Turns it down while a step uses the microphone, and back up after. */
   duck(low: boolean): void;
   stop(): void;
 }
@@ -83,7 +71,6 @@ export function setupMusic(): SetupMusic {
       const filter = context.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = 1400;
-      // A soft echo, so the pad sounds like it fills a room.
       const echo = context.createDelay(1);
       echo.delayTime.value = 0.42;
       const feedback = context.createGain();

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { HarnessEvent } from '../../wrapper/harness.ts';
 import { PlainReplies, PlainStream, plainText } from '../../wrapper/plain-text.ts';
 
-/** The text pushed in pieces of `size` characters. */
 function streamed(text: string, size: number): string {
   const stream = new PlainStream();
   let out = '';

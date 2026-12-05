@@ -1,10 +1,5 @@
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
-// The settings window's general section: the assistant's name and how the owner calls it, the language, and
-// whether Jarvis opens at login. The owner picks the
-// language here; until they do it is the Mac's (English when the Mac's is none Jarvis has), and it is never
-// guessed from what they say. The wrapper keeps it, so Jarvis answers in it and the voice reads it, and every
-// window's words follow it at once.
 import { Languages, MessageSquarePlus, Power } from 'lucide-react';
 import { useEffect, useState } from 'react';
 

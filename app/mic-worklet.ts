@@ -1,5 +1,3 @@
-// The microphone's samples, taken off the audio thread (voice.ts adds this module to its AudioContext) and sent to
-// the page in pieces of 2048, so the page is woken about 20 times a second rather than for every 128 samples.
 export {};
 
 declare abstract class AudioWorkletProcessor {
@@ -23,7 +21,6 @@ class Microphone extends AudioWorkletProcessor {
       this.#filled += take;
       from += take;
       if (this.#filled === SIZE) {
-        // The piece is handed over, not copied.
         this.port.postMessage(this.#piece, [this.#piece.buffer]);
         this.#piece = new Float32Array(SIZE);
         this.#filled = 0;

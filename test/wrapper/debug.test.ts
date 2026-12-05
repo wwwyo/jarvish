@@ -42,7 +42,6 @@ function tempDir(): string {
   return dir;
 }
 
-/** A folder that looks like a jarvish checkout. */
 function checkout(): string {
   const dir = tempDir();
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'jarvish' }));
@@ -69,7 +68,6 @@ function textOf(result: unknown): string {
 async function tools(deps: Partial<DebugToolDeps> & { settings: DebugSettings; dataDir: string }) {
   const asked: AskRequest[] = [];
   const started: { command: string; args: readonly string[]; cwd: string }[] = [];
-  // Stands in for `bun run desktop:restart --detach`, which returns at once with one line.
   const server = new McpServer({ name: 'jarvis', version: '0' });
   registerDebugTools(server, {
     conversationId: 'c1',
@@ -138,7 +136,6 @@ describe('debug mode', () => {
       repo,
     });
 
-    // One at a time: a second ask while the first runs is refused without a card.
     const again = await client.callTool({ name: 'debug_restart', arguments: {} });
     expect(again.isError).toBe(true);
     expect(textOf(again)).toContain('already under way');
@@ -260,7 +257,6 @@ describe('debug mode', () => {
     const asked = { conversationId: 'c1', repo, at };
     const now = Date.parse(at) + 60_000;
     writeFileSync(files.asked, JSON.stringify(asked));
-    // Still building: the result of an earlier run, or none, says nothing.
     writeFileSync(files.result, JSON.stringify({ status: 'restarted', code: 0, at: '2026-12-03T00:00:00.000Z' }));
     await watch.check(now);
     expect(told).toEqual([]);
@@ -284,7 +280,6 @@ describe('debug mode', () => {
       expect(told.at(-1)).toEqual(['c1', 'failed', message]);
     }
 
-    // A restart that never said how it ended is told as stopped, once it is stale.
     rmSync(files.result);
     writeFileSync(files.asked, JSON.stringify(asked));
     await watch.check(Date.parse(at) + 31 * 60_000);
@@ -299,12 +294,10 @@ describe('debug mode', () => {
       message: en.notice.restarted('3aaf391'),
     });
     expect(restartNotice(built, en, '3aaf391abc12-dirty').kind).toBe('restarted');
-    // The app that came up is still an older build: the restart did not take.
     expect(restartNotice(built, en, 'fdbd8dfe08f1')).toEqual({
       kind: 'failed',
       message: en.notice.restartStale('fdbd8df', '3aaf391'),
     });
-    // A result from before builds were stamped, or a Jarvis run from a checkout, cannot be compared.
     expect(restartNotice({ status: 'restarted' }, en, 'fdbd8dfe08f1').kind).toBe('restarted');
     expect(restartNotice(built, en, null)).toEqual({ kind: 'restarted', message: en.notice.restarted(null) });
     expect(restartNotice(null, en).message).toBe(en.notice.restartFailed);
@@ -312,7 +305,6 @@ describe('debug mode', () => {
     expect(isBuildOf('3aaf391abc12', '3aaf391abc12ffff')).toBe(true);
     expect(isBuildOf('3aaf391', 'fdbd8df')).toBe(false);
     expect(debugInstructions('/r', 'abc1234def56')).toContain('built from commit abc1234def56');
-    // Built as checked out because main could not be pulled: said, with why.
     expect(restartNotice({ ...built, notPulled: 'changes' }, en, '3aaf391abc12')).toEqual({
       kind: 'restarted',
       message: en.notice.restartedNotPulled('3aaf391', 'changes'),
@@ -357,7 +349,6 @@ describe("the Debug section's restart button", () => {
     expect(await press()).toEqual({ status: 409, body: { error: 'running' } });
     expect(started).toHaveLength(1);
 
-    // The script's end shows on the button's next read.
     const end = { status: 'failed', at: new Date(Date.now() + 1_000).toISOString() };
     writeFileSync(restartFiles(dataDir, repo).result, JSON.stringify(end));
     expect(await read()).toEqual({ running: false, last: end });
@@ -444,7 +435,6 @@ describe('debug mode in the wrapper', () => {
       on: false,
       repo,
       repoProblem: null,
-      // Run from the checkout, not a build.
       build: null,
     });
     await say(s, 'k1');
@@ -454,7 +444,6 @@ describe('debug mode in the wrapper', () => {
     const on = await s.app.request('/debug', { method: 'PUT', headers: clientHeaders(), body: '{"on":true}' });
     expect(await on.json()).toMatchObject({ on: true });
     await say(s, 'k2');
-    // The session started again for the new tools, on the same talk.
     expect(harness.contexts).toHaveLength(2);
     expect(harness.contexts[1]?.resumeId).toBe('fake-c1');
     const second = harness.contexts[1]?.mcp.token ?? '';
@@ -464,7 +453,6 @@ describe('debug mode in the wrapper', () => {
       'debug_restart',
       'debug_transcription',
     ]);
-    // The old session's token no longer reaches the tools.
     const stale = await s.app.request('/mcp', {
       method: 'POST',
       headers: { host: HOST, authorization: `Bearer ${first}`, 'content-type': 'application/json' },

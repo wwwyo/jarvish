@@ -107,7 +107,6 @@ describe('a conversation', () => {
     const res = await post(current, '/conversations/c1/messages', { text: 'こんにちは', key: 'k1' });
     expect(res.status).toBe(202);
     const { turnId, seq } = (await res.json()) as { turnId: string; seq: number };
-    // seq is the turn-start event's, so a client follows the turn from there.
     expect(seq).toBe(1);
     expect(eventsOf(current.store, 'c1')).toEqual([
       { type: 'turn-start', turnId, text: 'こんにちは' },
@@ -182,9 +181,8 @@ describe('a conversation', () => {
 
   it('gives a message that comes while a turn works to that turn, without stopping it', async () => {
     const harness = new FakeHarness();
-    harness.onSend = () => {}; // works on
+    harness.onSend = () => {};
     harness.onAdd = (context, turnId, text) => {
-      // Taken in at the next pause between steps, later than the words were given.
       setTimeout(() => {
         context.emit({ type: 'text-delta', turnId, text: `noted: ${text}` });
         context.emit({ type: 'turn-end', turnId, reason: 'completed' });
@@ -209,14 +207,13 @@ describe('a conversation', () => {
       { type: 'text-delta', turnId: first.turnId, text: 'noted: next' },
       { type: 'turn-end', turnId: first.turnId, reason: 'completed' },
     ]);
-    // The next message after the turn ended starts a turn of its own.
     await post(app, '/conversations/c1/messages', { text: 'then', key: 'k3' });
     expect(harness.sent).toEqual(['long', 'then']);
   });
 
   it('stops the turn in progress for a new message only when the harness cannot take the words in it', async () => {
     const harness = new FakeHarness();
-    harness.onSend = () => {}; // never answers
+    harness.onSend = () => {};
     harness.canAdd = false;
     current = setup(harness);
     const first = (await (await post(current, '/conversations/c1/messages', { text: 'long', key: 'k1' })).json()) as {
@@ -362,7 +359,6 @@ describe('a conversation', () => {
     await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
     const askId = await askOf(current);
 
-    // Words that would allow it are not an answer: the card stays open and they go to the turn.
     await post(current, '/conversations/c1/messages', { text: 'はい、許可します', key: 'k2' });
     await waitFor(() => harness.added.length > 0);
     expect(answers).toEqual([]);
@@ -391,14 +387,12 @@ describe('a conversation', () => {
     const words = '今日の天気はどうなっているか教えてくれる？';
     const res = await post(current, '/conversations/c1/messages', { text: words, key: 'k2' });
     expect(await res.json()).toMatchObject({ turnId: expect.any(String), added: true });
-    // The turn that asked goes on with them: it is not stopped, and the card is not taken down.
     expect(harness.sent).toEqual(['go']);
     expect(harness.added).toEqual([words]);
     expect(harness.aborted).toBe(0);
     expect(eventsOf(current.store, 'c1').some((e) => e.type === 'ask-closed')).toBe(false);
     expect(answers).toEqual([]);
 
-    // A clear answer after the talk still closes it.
     const later = await post(current, '/conversations/c1/messages', { text: '許可', key: 'k3' });
     expect(await later.json()).toEqual({ answered: askId, choice: ALLOW });
     await waitFor(() => answers.length > 0);
@@ -491,7 +485,6 @@ describe('a conversation', () => {
   it('closes a question and a turn an earlier run left open, so words start a turn and nothing waits for good', async () => {
     const harness = new FakeHarness();
     current = setup(harness);
-    // The run before quit (a restart) while its turn waited on a question: nothing closed them in the store.
     current.store.append('c1', { type: 'turn-start', turnId: 'old-turn', text: 'リスタートして' });
     current.store.append('c1', {
       type: 'ask',
@@ -506,7 +499,6 @@ describe('a conversation', () => {
       { type: 'ask-closed', askId: 'old-ask', choice: null, by: 'abort' },
       { type: 'turn-end', turnId: 'old-turn', reason: 'aborted' },
     ]);
-    // The words were not read as an answer to the old question: they started a turn of their own.
     expect(events.some((e) => e.type === 'ask-retry')).toBe(false);
     expect(harness.sent).toEqual(['聞こえてる？']);
     expect(events.at(-1)).toMatchObject({ type: 'turn-end', reason: 'completed' });
@@ -515,7 +507,6 @@ describe('a conversation', () => {
   it('closes what an earlier run left open before a client reads the conversation, and only once', async () => {
     current = setup(new FakeHarness());
     current.store.append('c1', { type: 'ask', turnId: null, askId: 'old-ask', spoken: '再起動しますか？', ...DELETE });
-    // A question answered and one from before a clear stay as they were.
     current.store.append('c1', { type: 'ask', turnId: null, askId: 'answered', spoken: '?', ...DELETE });
     current.store.append('c1', { type: 'ask-closed', askId: 'answered', choice: ALLOW, by: 'person' });
     const follow = async () => {

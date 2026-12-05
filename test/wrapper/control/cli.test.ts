@@ -38,7 +38,6 @@ describe('reading the CLIs', () => {
       code: 'NO_ANSWER',
       message: 'Error: macOS helper not found: /x/agent-desktop-macos-helper',
     });
-    // The note alone on a step that answered is no failure.
     expect(readAnswer('{"ok":true,"data":1}', null, stderr).ok).toBe(true);
   });
 
@@ -92,7 +91,6 @@ describe('nodeCli', () => {
     const dir = mkdtempSync(join(tmpdir(), 'jarvis-cli-'));
     const script = join(dir, 'hang.mjs');
     const pidFile = join(dir, 'child.pid');
-    // Like the pinned launchers: a child that is not told when the launcher is stopped.
     writeFileSync(
       script,
       `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
@@ -134,7 +132,6 @@ setTimeout(() => {}, 60000);`,
       const pid = Number(readFileSync(pidFile, 'utf8'));
       await new Promise((done) => setTimeout(done, 100));
       expect(stopped(pid)).toBe(true);
-      // Once told to stop, a later step does not run at all.
       expect(await run([])).toMatchObject({ ok: false, message: 'stopped' });
     } finally {
       rmSync(dir, { recursive: true, force: true });

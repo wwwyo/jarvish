@@ -54,7 +54,6 @@ describe('the signal, which says every state by its motion alone', () => {
     expect(signalOf({ ...base, heard: true })).toBe('heard');
     expect(signalOf({ ...base, heard: true, orb: 'thinking' })).toBe('heard');
     expect(signalOf({ ...base, heard: true, orb: 'working' })).toBe('heard');
-    // Jarvis already speaking, or waiting on the owner, shows at once.
     expect(signalOf({ ...base, heard: true, orb: 'answering' })).toBe('answering');
     expect(signalOf({ ...base, heard: true, orb: 'waiting' })).toBe('waiting');
     expect(signalOf({ ...base, heard: true, connected: false })).toBe('offline');
@@ -63,7 +62,6 @@ describe('the signal, which says every state by its motion alone', () => {
   it('nods once when Jarvis answers with a reaction instead of words', () => {
     expect(signalOf({ ...base, reacted: true })).toBe('reacted');
     expect(signalOf({ ...base, reacted: true, orb: 'thinking', heard: true })).toBe('reacted');
-    // The owner talking again, Jarvis reading aloud or waiting on them comes first.
     expect(signalOf({ ...base, reacted: true, hearing: true })).toBe('hearing');
     expect(signalOf({ ...base, reacted: true, speaking: true })).toBe('answering');
     expect(signalOf({ ...base, reacted: true, orb: 'waiting' })).toBe('waiting');
@@ -74,14 +72,12 @@ describe('the signal, which says every state by its motion alone', () => {
     expect(signalOf({ ...base, speaking: true })).toBe('answering');
     expect(signalOf({ ...base, orb: 'working', speaking: true })).toBe('answering');
     expect(signalOf({ ...base, orb: 'thinking', speaking: true })).toBe('answering');
-    // Waiting on the owner, or not connected, still shows as such.
     expect(signalOf({ ...base, orb: 'waiting', speaking: true })).toBe('waiting');
     expect(signalOf({ ...base, connected: false, speaking: true })).toBe('offline');
   });
 });
 
 describe('a click on the closed notch', () => {
-  // A stand-in for the clicked element: inside the controls or not.
   const at = (inControls: boolean) => ({
     closest: (selector: string) => (inControls && selector === NOTCH_CONTROLS ? {} : null),
   });
@@ -100,8 +96,6 @@ describe('a click on the closed notch', () => {
   });
 
   it('keeps the controls clickable while closed, so the click reaches the microphone and not the notch', () => {
-    // pointer-events: none on the closed notch's controls sent a click on the microphone through to the notch,
-    // which opened it, and the microphone never heard it.
     const css = readFileSync(new URL('../../app/styles.css', import.meta.url), 'utf8');
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
     const blocking = rules.filter(

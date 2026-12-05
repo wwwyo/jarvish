@@ -1,8 +1,3 @@
-// The settings window's transcription and voice tabs: the speech recognition model (with its download), and the
-// engine and voice Jarvis speaks with (a speech.cpp engine with the download of its model). The menus come from the hearing and speaking crates through the app's native side
-// (app/voice-choices.ts), which keeps the choices in the data folder. Both follow the language the owner picked
-// in the general section: only the models, engines and voices that know it show. Models and engines are picked
-// from the same cards, each with its download.
 import { Button } from '@ui-sdk/react/button';
 import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
@@ -33,11 +28,9 @@ import {
 } from './voice-choices.ts';
 import { WaveLoading } from './WaveLoading.tsx';
 
-/** How often the section reads the settings again while a model downloads. */
 const DOWNLOAD_POLL_MS = 1_000;
 const MB = 1_000_000;
 
-/** A language code as the owner reads it: its own name when Jarvis offers it, else the code. */
 function languageName(code: string): string {
   return (LANGUAGES as Record<string, string>)[code] ?? code;
 }
@@ -46,7 +39,6 @@ function why(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** The voice settings, read now, again while a model downloads, and after each change. */
 function useVoiceSettings() {
   const t = useMessages();
   const language = useLanguage();
@@ -65,7 +57,6 @@ function useVoiceSettings() {
     void load();
   }, [load]);
 
-  // A download is followed by reading the settings again until it ends.
   const downloading =
     (settings?.models.some((m) => m.downloaded !== null) ||
       settings?.engines.some((e) => e.model?.downloaded != null)) ??
@@ -98,7 +89,6 @@ function Failed({ text }: { text: string | null }) {
   ) : null;
 }
 
-/** The transcription tab: the speech recognition model, with its download. */
 export function HearingSection() {
   const { t, language, settings, failed, change, pick } = useVoiceSettings();
   if (!settings) return <Failed text={failed} />;
@@ -132,7 +122,6 @@ export function HearingSection() {
   );
 }
 
-/** The voice tab: the engine and voice Jarvis speaks with. */
 export function SpeakingSection() {
   const { t, language, settings, failed, change, pick } = useVoiceSettings();
   if (!settings) return <Failed text={failed} />;
@@ -163,7 +152,6 @@ export function SpeakingSection() {
   );
 }
 
-/** How fast Jarvis reads aloud, picked as a video player's playback speed is (speech-speed.ts). */
 function SpeedField({ t }: { t: Messages }) {
   const [speed, setSpeed] = useState(readSpeed);
   return (
@@ -175,7 +163,6 @@ function SpeedField({ t }: { t: Messages }) {
         label: choice === 1 ? `${speedLabel(choice)} (${t.speechSpeedNormal})` : speedLabel(choice),
       }))}
       onPick={(picked) => {
-        // The field shows only a speed the panel will read: a pick that cannot be kept leaves it as it was.
         const next = nearestSpeed(Number(picked));
         if (keepSpeed(next)) setSpeed(next);
       }}
@@ -185,7 +172,6 @@ function SpeedField({ t }: { t: Messages }) {
 
 type ModelAct = 'download' | 'cancel' | 'remove';
 
-/** A transcription model to pick: its scores and its download. */
 function ModelCard({
   model,
   chosen,
@@ -230,7 +216,6 @@ function ModelCard({
   );
 }
 
-/** A speaking engine to pick: macOS's own, or a speech.cpp engine with the download of its model. */
 function EngineCard({
   engine,
   chosen,
@@ -262,7 +247,6 @@ function EngineCard({
   );
 }
 
-/** One card of a radio group: the radio, the name and a short line on the right, then what the card adds. */
 function ChoiceCard({
   id,
   name,
@@ -276,7 +260,6 @@ function ChoiceCard({
   name: string;
   sub: string;
   chosen: boolean;
-  /** Can be picked: downloaded, or nothing to download. */
   ready: boolean;
   t: Messages;
   children?: ReactNode;
@@ -297,7 +280,6 @@ function ChoiceCard({
   );
 }
 
-/** A model's download: start it, follow it, or remove what was downloaded (never the chosen one's). */
 function ModelDownload({
   model,
   chosen,
@@ -367,17 +349,13 @@ function Speaking({
   onPick: (choice: VoicePicks) => void;
   onModel: (act: ModelAct, id: string) => void;
 }) {
-  // A speech.cpp engine has no voices to list or play until its model is downloaded.
   const waiting = engine.model !== null && !engine.model.installed;
   const [voices, setVoices] = useState<SpeakingVoice[] | null>(null);
   const [unreachable, setUnreachable] = useState(false);
   const [sampleFailed, setSampleFailed] = useState(false);
-  // The voice whose sample is being made, shown by the wave in its row until it plays.
   const [sampling, setSampling] = useState<string | null>(null);
   const playing = useRef<HTMLAudioElement | null>(null);
-  // Each sample asked for gets the next number; only the newest one plays.
   const asked = useRef(0);
-  // Another engine was picked: its voice reads a sample once its voices are listed.
   const sampleNext = useRef(false);
 
   const loadVoices = useCallback(async () => {
@@ -395,16 +373,11 @@ function Speaking({
     void loadVoices();
   }, [loadVoices]);
 
-  // Stops a sample still playing when the section goes away.
   useEffect(() => () => playing.current?.pause(), []);
 
   const ofLanguage = voices?.filter((v) => v.language === language) ?? [];
-  // The chosen voice when it speaks the language, else the first that does (as the voice engine picks it). The
-  // engine lists the language's usual voice first (Kyoko in Japanese for macOS), so that is the one shown.
   const voice = ofLanguage.find((v) => v.id === settings.voice) ?? ofLanguage[0];
 
-  // Picking a voice (or another engine) reads a sample with it at once, so the owner hears what they picked. A
-  // speech.cpp engine loads its model first, which can take a while: the row shows the wave until it plays.
   const listen = async (id: string) => {
     const mine = ++asked.current;
     setSampleFailed(false);
@@ -419,7 +392,6 @@ function Speaking({
       playing.current = audio;
       await audio.play();
     } catch {
-      // A sample dropped for a newer one is not a failure.
       if (asked.current === mine) setSampleFailed(true);
     } finally {
       if (asked.current === mine) setSampling(null);
@@ -470,7 +442,6 @@ function Speaking({
       ) : voices && voice ? (
         <div className="voice-field">
           <span className="voice-field-label">{t.speakingVoice}</span>
-          {/* One voice a row, the chosen one ticked; picking a row reads a sample with that voice. */}
           <div className="row-list voice-list" role="radiogroup" aria-label={t.speakingVoice}>
             {ofLanguage.map((v) => {
               const chosen = v.id === voice.id;
@@ -508,7 +479,6 @@ function Speaking({
   );
 }
 
-/** A score out of five as five dots, with its mark (accuracy, speed). */
 function Score({ icon: Icon, value }: { icon: LucideIcon; value: number }) {
   return (
     <span className="score" aria-hidden>

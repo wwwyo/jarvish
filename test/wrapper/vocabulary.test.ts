@@ -57,7 +57,6 @@ describe('the speech vocabulary', () => {
       { word: '壊れ', readings: [], mistakes: [] },
     ]);
     store.close();
-    // Split once: opening it again leaves the words as they are.
     const again = new Store(file);
     again.setWord('風土記', ['ふどき'], ['ふどき帳']);
     again.close();

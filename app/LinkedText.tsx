@@ -1,5 +1,3 @@
-// Words of Jarvis's answer with its links (src/links.ts): a link shows its words and opens its address in the owner's
-// browser when pressed, never in the panel.
 import { Fragment } from 'react';
 
 import type { TextPiece } from '../src/links.ts';

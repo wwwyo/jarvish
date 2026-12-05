@@ -1,7 +1,3 @@
-// Loaded into every visual's sandboxed frame, before the visual's own scripts: React, htm (JSX without a
-// compiler) and UI SDK's components, all optional, and UI SDK's agent, through which Jarvis reads and works
-// the visual's components (the app passes its calls in and the answers out, wrapper/visuals.ts). Built as one
-// classic script (bun run app:build).
 import '@ui-sdk/core/web.css';
 import { createAgent } from '@ui-sdk/core/agent';
 import * as accordion from '@ui-sdk/react/accordion';
@@ -57,7 +53,6 @@ const UI = {
 
 let root: ReactDOM.Root | null = null;
 
-/** Draws a React element into #root (made if the visual has none). */
 function render(element: React.ReactNode): void {
   let host = document.getElementById('root');
   if (!host) {
@@ -71,12 +66,9 @@ function render(element: React.ReactNode): void {
 
 Object.assign(globalThis, { React, ReactDOM, UI, html: htm.bind(React.createElement), render });
 
-// Made before the visual renders, so it hears its components as they are made. A component the visual marks
-// as the owner's to change (data-agent-confirm) is never changed by Jarvis: there is nobody here to ask.
 const agent = createAgent({ allow: (step) => !step.confirm, timeout: 10_000 });
 const MAX_CHANGES = 50;
 
-/** What crosses to the app is plain data: no functions, elements or cycles. */
 function plain(value: unknown): unknown {
   try {
     return JSON.parse(JSON.stringify(value ?? null)) as unknown;
@@ -107,8 +99,6 @@ addEventListener('message', async (event) => {
   parent.postMessage({ jarvisAgentResult: reply }, '*');
 });
 
-// What changes other than by Jarvis's own steps goes to the app in small batches: the owner's drags, picks and
-// keys, with their source, and changes the visual's own code makes ("programmatic").
 let changes: unknown[] = [];
 agent.subscribe((change) => {
   if (change.source === 'agent') return;

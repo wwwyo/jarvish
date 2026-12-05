@@ -1,5 +1,4 @@
 name: dependabot-lockfile
-# Dependabot が package.json だけを更新して bun.lock を追従させない PR を自動修復する。
 # Dependabot 起動の pull_request workflow は token が read-only になるため、pull_request_target で動かす。
 on:
   pull_request_target:
@@ -15,7 +14,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.ref }}
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-      # PR の manifest 由来の lifecycle script は実行しない
       - run: bun install --lockfile-only --ignore-scripts
       - name: bun.lock が変わったときだけ push する
         run: |

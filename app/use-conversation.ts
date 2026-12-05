@@ -1,5 +1,3 @@
-// The line both windows keep to the wrapper: connect once the wrapper is up (its token file appears), then
-// follow the conversation's events from the start, folded into what the window shows.
 import { useEffect, useReducer, useRef, useState } from 'react';
 
 import type { LiveEvent } from '../wrapper/events.ts';
@@ -7,7 +5,6 @@ import { type ConversationState, EMPTY, fold } from './conversation.ts';
 import { followWrapper } from './i18n/index.ts';
 import { connect, type Connection, type StoredEvent, WrapperClient } from './wrapper.ts';
 
-// One conversation, shared with the voice. ?c=<id> opens another.
 export const CONVERSATION = new URLSearchParams(location.search).get('c') || 'main';
 
 type Action = { type: 'event'; event: StoredEvent } | { type: 'reset' };
@@ -18,9 +15,7 @@ function reducer(state: ConversationState, action: Action): ConversationState {
 }
 
 export interface Listeners {
-  /** Each stored event as it arrives, after it is folded in (replayed ones too). */
   onEvent?: (event: StoredEvent, client: WrapperClient) => void;
-  /** Live events, which are never stored (calls to a visual). */
   onLive?: (event: LiveEvent, client: WrapperClient) => void;
 }
 
@@ -35,12 +30,10 @@ export function useConversation(listeners: Listeners = {}) {
     let stopped = false;
     const controller = new AbortController();
     (async () => {
-      // The app starts the wrapper; its token file appears once it is up.
       while (!stopped) {
         const connection = await connect();
         if (stopped) return;
         if (connection) {
-          // The language may have been picked while this window was closed.
           void followWrapper(connection);
           const it = new WrapperClient(connection, CONVERSATION);
           setConnection(connection);

@@ -33,7 +33,6 @@ function write(path: string, content: unknown): void {
   writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content));
 }
 
-/** A marketplace with one plugin in `./integrations/claude-code`, as a GitHub repository holds it. */
 function marketplace(into: string, plugin = 'memory'): void {
   write(join(into, '.claude-plugin', 'marketplace.json'), {
     name: plugin,
@@ -55,7 +54,6 @@ function memoryStore() {
   };
 }
 
-/** The owner's own Claude Code's plugins folder, with what it has installed. */
 function ownersClaudeCode(): { dir: string; installs: string } {
   const dir = folder();
   const installs = join(dir, 'cache');
@@ -130,7 +128,6 @@ describe('the plugins Jarvis offers', () => {
     const path = join(data, 'plugins', 'memory', 'integrations', 'claude-code');
     expect(made.dirs()).toEqual([path]);
     expect(made.view()).toMatchObject({ chosen: true, offered: [{ key: 'memory', on: true, installed: true }] });
-    // Already there: not fetched again.
     await made.set({ offered: ['memory'], carried: [] });
     expect(calls).toHaveLength(1);
   });

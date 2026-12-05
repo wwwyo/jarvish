@@ -21,7 +21,6 @@ import {
   waitFor,
 } from './helpers.ts';
 
-/** A ${NAME} reference, written out. */
 const variable = (name: string) => `\${${name}}`;
 
 let current: Setup | null = null;
@@ -32,7 +31,7 @@ afterEach(async () => {
 
 async function started(options: Parameters<typeof setup>[1] = {}) {
   const harness = new FakeHarness();
-  harness.onSend = () => {}; // keep the turn open while the tools are called
+  harness.onSend = () => {};
   current = setup(harness, options);
   await current.app.request('/conversations/c1/messages', {
     method: 'POST',
@@ -60,7 +59,6 @@ function textOf(result: unknown): string {
   return content.map((part) => part.text ?? '').join('');
 }
 
-/** Answers the newest open question on the card. */
 async function answer(s: Setup, choice: string, nth = 1, values?: Record<string, string>) {
   const asks = await waitFor(() => {
     const found = s.store.events('c1', 0).filter((event) => event.type === 'ask');
@@ -137,7 +135,6 @@ describe('what the owner adds to Jarvis', () => {
     expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain(secret);
     expect(JSON.stringify(result)).not.toContain(secret);
 
-    // A kept variable is not asked for again.
     const again = client.callTool({
       name: 'mcp_server_set',
       arguments: { ...notion, url: 'https://mcp.notion.com/v2' },
@@ -190,14 +187,12 @@ describe('what the owner adds to Jarvis', () => {
     expect((await denied).isError).toBe(true);
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
 
-    // The name Claude Code calls it by (mcp__notes__add) is the same tool.
     const allowed = call('mcp_tool_allow', { server: 'notes', tool: 'mcp__notes__add' });
     await answer(s, 'allow', 2);
     expect((await allowed).isError).toBeFalsy();
     expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['add']);
     expect(textOf(await call('extensions_list', {}))).toContain('Tools used without asking: add');
 
-    // Back to asking needs no card.
     expect(textOf(await call('mcp_tool_ask', { server: 'notes', tool: 'add' }))).toContain('asks each time again');
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
 
@@ -208,7 +203,6 @@ describe('what the owner adds to Jarvis', () => {
     await everything;
     expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['*']);
 
-    // A changed server is trusted afresh: the card says so, and nothing runs without asking.
     const changed = call('mcp_server_set', { ...notes, url: 'https://other.example/mcp' });
     const changeAsk = await answer(s, 'allow', 4);
     expect(changeAsk.type === 'ask' && changeAsk.detail).toContain('また毎回確認するようになります');
@@ -228,14 +222,12 @@ describe('what the owner adds to Jarvis', () => {
     expect(listed).toContain('Headers in the Keychain: Authorization');
     expect(listed).not.toContain('not-a-real-token');
 
-    // Another path at the same origin keeps them.
     const moved = call('mcp_server_set', { ...notes, url: 'https://notes.example/v2/mcp' });
     await answer(s, 'allow');
     await moved;
     expect(s.store.extensions().mcpServers[0]).toMatchObject({ secretHeaders: ['Authorization'], secretsAt: 1 });
     expect(kept.has('notes')).toBe(true);
 
-    // Another origin lets them go, and the card says so.
     const away = call('mcp_server_set', { ...notes, url: 'https://elsewhere.example/mcp' });
     const ask = await answer(s, 'allow', 2);
     expect(ask.type === 'ask' && ask.detail).toContain('キーチェーンに入れたヘッダーの値（Authorization）は消えます');
@@ -243,7 +235,6 @@ describe('what the owner adds to Jarvis', () => {
     expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
     expect(kept.has('notes')).toBe(false);
 
-    // A header of the same name set by Jarvis lets them go too, and removing the server takes its item.
     await secrets.save('notes', { Authorization: 'Bearer not-a-real-token' });
     s.store.setMcpServer({ ...notes, headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
     expect(keptThrough(s.store.extensions().mcpServers[0], { ...notes, headers: { authorization: 'x' } })).toEqual([]);
@@ -327,7 +318,6 @@ describe('what the owner adds to Jarvis', () => {
       name: 'skill_set',
       arguments: { name: 'long', description: '長い', body: long },
     });
-    // The card shows the whole body, so nothing past what the owner saw is kept.
     const longAsk = await answer(s, 'deny');
     expect(longAsk.type === 'ask' && longAsk.detail).toContain('最後の行');
     expect((await longSkill).isError).toBe(true);
@@ -369,7 +359,6 @@ describe('what the owner adds to Jarvis', () => {
   it('writes the skills into Claude Code’s folder and removes only its own', () => {
     const folder = mkdtempSync(join(tmpdir(), 'jarvis-skills-'));
     try {
-      // The owner's own skill of the same name is left as it is.
       mkdirSync(join(folder, 'mine'));
       writeFileSync(join(folder, 'mine', 'SKILL.md'), 'own');
       syncSkills(folder, [
@@ -407,7 +396,6 @@ describe('the settings window, from the talk', () => {
     } finally {
       stop();
     }
-    // Never stored, so reading the talk back never opens it again.
     expect(s.store.events('c1', 0).some((event) => (event.type as string) === 'open-settings')).toBe(false);
   });
 

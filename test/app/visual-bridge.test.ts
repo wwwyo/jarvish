@@ -23,9 +23,7 @@ describe("a window's line to its visuals", () => {
     const bridge = new VisualBridge(client, (visualId) => visualId === 'v-0000000a' || visualId === 'v-0000000b');
     bridge.register('v-0000000a', async () => ({ result: { components: [] } }));
     await bridge.handle(call('c1', 'v-0000000a'));
-    // Its own, but not drawn yet: said so at once.
     await bridge.handle(call('c2', 'v-0000000b'));
-    // Another window's: not answered here.
     await bridge.handle(call('c3', 'v-0000000c'));
     expect(answers.map(({ callId }) => callId)).toEqual(['c1', 'c2']);
     expect(answers[0]?.answer).toEqual({ result: { components: [] } });

@@ -142,7 +142,6 @@ describe('talking by voice', () => {
     event({ type: 'text-delta', turnId: 't1', text: 'Checking' });
     event({ type: 'ask', turnId: 't1', askId: 'a1', spoken: 'May I delete it?' });
     expect(said).toEqual(['Checking', 'May I delete it?']);
-    // Cutting in while it waits does not answer no.
     talk.cutIn();
     expect(done).toMatchObject({ aborts: 0, hushes: 1 });
     await talk.heard('allow');
@@ -155,7 +154,6 @@ describe('talking by voice', () => {
     const { talk, said, event } = talking([{ answered: 'a1', choice: '1' }]);
     event({ type: 'ask', turnId: 'typed', askId: 'a1', spoken: 'Which one?' });
     expect(said).toEqual([]);
-    // The question's closing can arrive before the answer's reply.
     event({ type: 'ask-closed', askId: 'a1', choice: '1', by: 'message' });
     await talk.heard('the first');
     event({ type: 'text-delta', turnId: 'typed', text: 'Picked the first. ' });
@@ -168,10 +166,8 @@ describe('talking by voice', () => {
     expect(reading).toEqual(['t1 on']);
     event({ type: 'text-delta', turnId: 't1', text: '三件あります' });
     event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
-    // Its last words go to the voice before the turn counts as ended.
     expect(said).toEqual(['三件あります']);
     expect(reading).toEqual(['t1 on', 't1 ended']);
-    // A typed turn is not read aloud, so the card shows it whole.
     event({ type: 'text-delta', turnId: 'typed', text: 'Done. ' });
     event({ type: 'turn-end', turnId: 'typed', reason: 'completed' });
     expect(reading).toEqual(['t1 on', 't1 ended']);
@@ -204,7 +200,6 @@ describe('talking by voice', () => {
     event({ type: 'text-delta', turnId: 't1', text: 'Once upon a time. ' });
     talk.cutIn();
     expect(done).toMatchObject({ aborts: 0, hushes: 1 });
-    // The rest of what it was saying is not read, and the turn goes on.
     event({ type: 'text-delta', turnId: 't1', text: 'There was a king. ' });
     await talk.heard('make it short');
     expect(sent).toEqual(['tell me a story', 'make it short']);
@@ -314,7 +309,6 @@ describe('talking by voice', () => {
     await talk.heard('何がある？');
     expect(sent).toEqual(['今日の予定は', '今日の予定は何がある？']);
     expect(done).toMatchObject({ hushes: 1, aborts: 1 });
-    // The first turn is stopped before the joined words go: nothing of it is read.
     event({ type: 'text-delta', turnId: 't1', text: 'どの日の' });
     event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
     event({ type: 'text-delta', turnId: 't2', text: '会議が二つあります。' });
@@ -322,7 +316,6 @@ describe('talking by voice', () => {
   });
 
   it('sends words said again after a turn Smart Turn was sure of alone, not joined to it', async () => {
-    // 「設定開いて」 was taken down as 「ペット開いて」, and the owner said 「設定」 again at once.
     const { talk, sent, done, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
@@ -344,7 +337,6 @@ describe('talking by voice', () => {
     await talk.heard('ペット開いて', { complete: false });
     clock.now += 800;
     talk.talking();
-    // The answer comes in while the owner is still talking.
     event({ type: 'text-delta', turnId: 't1', text: '「ペット開いて」と届きました。' });
     clock.now += 1_200;
     await talk.heard('設定');
@@ -359,7 +351,6 @@ describe('talking by voice', () => {
       { turnId: 't2', seq: 3 },
     ]);
     await talk.heard('ペット開いて', { complete: false });
-    // Written, but not a whole sentence yet: nothing has been read aloud.
     event({ type: 'text-delta', turnId: 't1', text: 'ペットという' });
     clock.now += 800;
     talk.talking();
@@ -369,7 +360,6 @@ describe('talking by voice', () => {
   });
 
   it('sends new words alone once the answer has begun, even before the send was answered', async () => {
-    // The wrapper answers the send only once Claude Code has taken the words; their turn-start comes first.
     let taken: (result: SendResult) => void = () => {};
     const pending = new Promise<SendResult>((resolve) => {
       taken = resolve;

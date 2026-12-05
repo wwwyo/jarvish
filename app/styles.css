@@ -8,32 +8,21 @@
   font-size: 14px;
   --gap: 10px;
   --line: color-mix(in srgb, currentColor 15%, transparent);
-  /* One ink for everything Jarvis draws: the text's own colour, no brand blue. What needs attention keeps its
-     meaning colour (amber for a question, red for an error, green for what is picked), nothing else is tinted. */
   --accent: #1d1d1f;
   --accent-ink: #fff;
   --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  /* Motion: things come in and go out on these curves (Apple's spring-like ease), never at once. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  /* Focus draws no ring and no shadow anywhere: UI SDK's parts read these. A field only lightens its edge. */
   --ui-ring: transparent;
-  /* Glass, after Apple's Liquid Glass: only for what floats over content (the notch's card, the first-run card,
-     the settings' section bar, a lone control), never on content and never glass on glass; what sits on glass
-     is a plain fill. A thin fill, the content behind blurred and made more vivid, a light rim brightest at the
-     top, and a soft shadow. The notch's glass is macOS's own (src-tauri/src/glass.rs); the rest is drawn here. */
   --glass-fill: rgb(255 255 255 / 0.58);
   --glass-rim: rgb(255 255 255 / 0.75);
   --glass-rim-low: rgb(255 255 255 / 0.12);
   --glass-shine: inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -1px 1px rgb(255 255 255 / 0.15);
   --glass-shadow: 0 24px 60px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.1);
   --glass-blur: blur(24px) saturate(1.9);
-  /* On glass: fills, not more glass. */
   --on-glass: rgb(255 255 255 / 0.4);
-  /* Corners nest: a piece inside glass is as round as the glass less the gap between them. */
   --round-glass: 28px;
   --round-inner: 16px;
-  /* What is picked: a green round mark with a white tick, and a green edge on the picked tile, everywhere. */
   --picked: #34c759;
 }
 
@@ -50,7 +39,6 @@
   }
 }
 
-/* Reduce Transparency: the glass turns solid, as macOS's own does. Increase Contrast: a clear edge. */
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --glass-fill: rgb(246 246 248);
@@ -71,7 +59,6 @@
   }
 }
 
-/* A glass surface: the fill inside, the rim as a border that catches the light at the top. */
 .glass {
   border: 1px solid transparent;
   background:
@@ -83,9 +70,6 @@
   backdrop-filter: var(--glass-blur);
 }
 
-/* Buttons in the panel: quiet by default (data-variant="secondary"), the accent for the one to press next. UI SDK's
-   other parts keep web.css's look, and so do its buttons in the first-run steps and the settings window.
-   :where keeps these at no weight, so any class below wins over them. */
 :where(
   button:not(.link, [data-slot]),
   [data-slot="button"]:not(.setup-screen *, html[data-window="settings"] *, html[data-window="eval"] *)
@@ -131,14 +115,12 @@
   cursor: default;
 }
 
-/* A word with its icon in front (or behind), kept on one line. */
 .with-icon {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-/* A round button that holds only an icon; its name is its aria-label. */
 .icon-button {
   display: inline-grid;
   place-items: center;
@@ -164,21 +146,18 @@ body {
   background: Canvas;
 }
 
-/* The panel's window is see-through: only the notch and its card, or a sheet, are drawn on it. */
 html[data-window="panel"],
 html[data-window="panel"] body {
   overflow: hidden;
   background: transparent;
 }
 
-/* Nothing in the panel draws a ring, a line or a shadow when it takes the focus: the notch stays as it is. */
 html[data-window="panel"] :focus,
 html[data-window="panel"] :focus-visible {
   outline: none;
   box-shadow: none;
 }
 
-/* The last exchange only: the owner's words and Jarvis's answer. */
 .exchange {
   display: flex;
   flex-direction: column;
@@ -212,7 +191,6 @@ html[data-window="panel"] :focus-visible {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
-/* A link in Jarvis's answer (LinkedText.tsx): its words, underlined, opened in the owner's browser. */
 .said-link {
   color: inherit;
   text-decoration: underline;
@@ -234,7 +212,6 @@ html[data-window="panel"] :focus-visible {
   font-size: 12px;
 }
 
-/* The window for UI pieces and visuals (Canvas.tsx). */
 .canvas {
   display: flex;
   flex-direction: column;
@@ -243,13 +220,10 @@ html[data-window="panel"] :focus-visible {
   box-sizing: border-box;
 }
 
-/* The window's title bar lies over the page: the top is left for its buttons. */
 html[data-window="view"] .canvas {
   padding-top: 36px;
 }
 
-/* The window is dragged by the strip along its top, where the title bar would be. It stays there while the page
-   scrolls and covers only that strip, so what is shown below it works as before. */
 .canvas-drag {
   position: fixed;
   inset: 0 0 auto;
@@ -259,9 +233,6 @@ html[data-window="view"] .canvas {
   user-select: none;
 }
 
-/* What a window shows while what it holds is made (WaveLoading.tsx): the notch's five bars rising one after another.
-   The pages beside the panel start with it in their HTML (.window-wait, under the title bar's buttons), so a window
-   that has just opened is never blank. */
 .window-wait {
   padding: 36px 18px 18px;
 }
@@ -285,7 +256,6 @@ html[data-window="view"] .canvas {
   animation-delay: calc(var(--index) * 0.12s);
 }
 
-/* The same wave in a row's mark, where the tick goes: a voice's sample while it is made. */
 .wave-loading-small {
   gap: 2px;
   height: 16px;
@@ -319,7 +289,6 @@ html[data-window="view"] .canvas {
   }
 }
 
-/* The context window (ContextWindow.tsx). */
 .context-window {
   display: flex;
   flex-direction: column;
@@ -420,7 +389,6 @@ html[data-window="view"] .canvas {
   color: var(--settings-quiet);
 }
 
-/* The panel's meter opens the context window. */
 button.context {
   padding: 0;
   border: 0;
@@ -441,7 +409,6 @@ button.context {
   font-variant-numeric: tabular-nums;
 }
 
-/* A ring that fills with the context used: green, then amber, then red. */
 .context svg {
   transform: rotate(-90deg);
 }
@@ -548,7 +515,6 @@ button.context {
   font-size: 15px;
 }
 
-/* The kind as a mark, the question, and a microphone: it can be answered by speaking. */
 .ask-head {
   display: flex;
   align-items: flex-start;
@@ -609,7 +575,6 @@ button.context {
   color: #c62828;
 }
 
-/* A send that may not have arrived: a mark and the retry, no words. */
 .unsent {
   display: flex;
   align-items: center;
@@ -617,7 +582,6 @@ button.context {
   font-size: 12px;
 }
 
-/* Nothing said yet: a slow wave and an ear, in place of "talk to me". */
 .listening {
   display: flex;
   align-items: center;
@@ -662,7 +626,6 @@ button.context {
   }
 }
 
-/* The settings window (Settings.tsx): what the owner added to Jarvis. */
 .settings {
   display: flex;
   flex-direction: column;
@@ -762,7 +725,6 @@ button.context {
   color: #c62828;
 }
 
-/* What a choice puts at risk, under its name. */
 .settings-warning {
   color: #b26a00;
 }
@@ -795,7 +757,6 @@ button.context {
   opacity: 0.7;
 }
 
-/* A step's heading, with its mark in a tinted square, and the line under it that says what the step is for. */
 .step-head {
   display: flex;
   flex-direction: column;
@@ -824,7 +785,6 @@ button.context {
   color: var(--accent);
 }
 
-/* A state in a few words: what is connected, what is on. */
 .pill {
   padding: 2px 8px;
   border: 1px solid var(--line);
@@ -842,7 +802,6 @@ button.context {
   color: #2e7d32;
 }
 
-/* A text-like button (a link inside a sentence, or a quiet action). */
 .link {
   padding: 0;
   border: 0;
@@ -887,12 +846,6 @@ button.context {
   color: var(--accent);
 }
 
-/* The notch (App.tsx): black, hanging from the top of the screen over the menu bar, so it reads as part of the
-   camera's notch. The window is sized to .notch-frame; the ears curve its top corners into the screen's edge. It
-   is centred in the window, as the window is on the screen, so while the card grows or folds before the window has
-   taken its new size, the notch stays where it is instead of jumping to the window's left edge. */
-/* The ears curve as round as the notch's own bottom corners, closed and open, so its four corners match. Open,
-   they stop at the black top row's height, where the glass begins. */
 @property --ear {
   syntax: "<length>";
   inherits: true;
@@ -934,14 +887,11 @@ button.context {
 }
 
 .notch {
-  /* The notch's width, which nothing in it changes: the camera's notch and its two wings, or a set width where
-     there is no camera notch. Open, the card is wider, and set too. */
   --notch-width: max(300px, calc(var(--cutout) + 2 * var(--wing)));
   --card-width: max(440px, calc(var(--cutout) + 2 * var(--wing)));
   --notch-text: #f5f5f7;
   --notch-quiet: rgb(245 245 247 / 0.55);
   --notch-line: rgb(255 255 255 / 0.1);
-  /* What sits on the glass: a thin light fill, never more glass. */
   --notch-fill: rgb(255 255 255 / 0.08);
   --signal: #f5f5f7;
   --accent: #f5f5f7;
@@ -963,8 +913,6 @@ button.context {
   transition: border-radius 220ms var(--ease-out);
 }
 
-/* The wings of the closed notch under a camera. They widen while something is being said, so its one line fits
-   on the camera's right; how long the words are never changes it. */
 @property --closed-wing {
   syntax: "<length>";
   inherits: true;
@@ -989,15 +937,10 @@ button.context {
   padding-bottom: 12px;
 }
 
-/* Closed, a click anywhere on the notch opens it (App.tsx), but for the microphone, which only mutes and so keeps
-   its own clicks even while closed (opensOnClick in notch.ts). */
 .notch-frame[data-closed] {
   cursor: pointer;
 }
 
-/* With macOS's glass under the open card (data-glass, src-tauri/src/glass.rs): black under the camera, melting
-   into the glass below the top row, and a rim of light along the glass's sides and bottom. The glass stays dark
-   enough for the light words over a white page behind it. Without it the card stays black. */
 .notch-frame[data-glass] .notch[data-open] {
   --notch-quiet: rgb(245 245 247 / 0.72);
   background: linear-gradient(
@@ -1035,7 +978,6 @@ button.context {
   min-height: 24px;
 }
 
-/* The whole top row opens or closes the card. */
 .notch-toggle {
   display: flex;
   flex: 1;
@@ -1055,9 +997,6 @@ button.context {
   user-select: none;
 }
 
-/* Closed, the row sits in the middle of the menu bar (its height is the bar's), level with the menu's words and
-   the icons beside the notch. Open, it sits a little lower, so the screen's top edge and the camera's housing
-   never hide its marks above the card. */
 .notch-toggle,
 .notch-controls {
   transition: transform 220ms var(--ease-out);
@@ -1068,8 +1007,6 @@ button.context {
   transform: translateY(5px);
 }
 
-/* Under a camera notch the row is three columns, the camera's in the middle and the two sides equal, so the
-   camera stays over the camera whatever sits on either side. */
 .notch[data-cutout] .notch-bar-row {
   display: grid;
   grid-template-columns: 1fr var(--cutout) 1fr;
@@ -1080,7 +1017,6 @@ button.context {
   outline: none;
 }
 
-/* The microphone, and at the row's very end the context ring while the card is open. */
 .notch-controls {
   display: flex;
   flex: none;
@@ -1138,9 +1074,6 @@ button.context {
   animation: fade-in 220ms var(--ease-out);
 }
 
-/* The line of talk (App.tsx, notch-line.ts): what is being said now, between the signal and the microphone while
-   the notch is closed. One line: a line too long shows its end, the newest words, fading out at its start. No
-   round fill under the owner's words here, which would look cramped in the closed notch; the open card keeps it. */
 .notch-line {
   display: flex;
   flex: 1;
@@ -1158,8 +1091,6 @@ button.context {
   mask: linear-gradient(to right, transparent, #000 24px);
 }
 
-/* A long sentence Jarvis reads aloud, like a video's captions: the words being read stay at the centre and the
-   line slides along under them (App.tsx, LineOfTalk), fading out at both ends. */
 .notch-line[data-caption] {
   justify-content: flex-start;
   -webkit-mask: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
@@ -1173,7 +1104,6 @@ button.context {
   animation: fade-in 180ms var(--ease-out);
 }
 
-/* The reaction Jarvis answered the owner's words with, after them: it pops in. */
 .notch-line-reaction {
   display: inline-block;
   margin-left: 6px;
@@ -1192,8 +1122,6 @@ button.context {
   }
 }
 
-/* What is being said now is brighter, and what Jarvis reads aloud a little bolder too; a line kept from before or
-   shown while Jarvis only writes stays quiet. */
 .notch-line[data-active] .notch-line-words {
   color: var(--notch-text);
 }
@@ -1202,7 +1130,6 @@ button.context {
   font-weight: 600;
 }
 
-/* Under a camera notch, the camera's right: the line, then the microphone at the row's end. */
 .notch-side {
   display: flex;
   align-items: center;
@@ -1222,16 +1149,11 @@ button.context {
   }
 }
 
-/* Under a camera notch: nothing is drawn where the camera is. */
 .notch-cutout {
   flex: none;
   width: var(--cutout);
 }
 
-/* The signal: five bars, and the only way the notch says what is going on (Notch.tsx, SignalState in notch.ts).
-   Each state moves them its own way. Where a voice is heard (listening, hearing, answering) they follow it, and
-   between words the state's own motion shows through: --rest is the least a bar stands, and each state's
-   keyframes move it. While Jarvis thinks or works a step they draw together into a ring of dots that turns. */
 @property --rest {
   syntax: "<number>";
   inherits: false;
@@ -1261,52 +1183,44 @@ button.context {
     background-color 180ms ease;
 }
 
-/* Not connected yet: grey bars breathing together. */
 .notch-signal[data-state="offline"] .notch-bar {
   --signal: #8e8e93;
   animation: signal-breathe 2.4s ease-in-out infinite;
 }
 
-/* The voice starting: one bar rises after another, left to right, over and over. */
 .notch-signal[data-state="starting"] .notch-bar {
   animation: signal-rise 1.2s ease-in-out infinite;
   animation-delay: calc(var(--index) * 120ms);
 }
 
-/* The voice cannot listen: a flat dim line that blinks out now and then. */
 .notch-signal[data-state="deaf"] .notch-bar {
   --rest: 0.1;
   --signal: #8e8e93;
   animation: signal-dropout 3s steps(1, end) infinite;
 }
 
-/* Muted: a flat line, still. */
 .notch-signal[data-state="muted"] .notch-bar {
   --rest: 0.1;
   opacity: 0.4;
 }
 
-/* The owner talking: between words a quick ripple runs through the bars while their words are taken down. */
 .notch-signal[data-state="hearing"] .notch-bar {
   animation: signal-ripple 0.9s ease-in-out infinite;
   animation-delay: calc(var(--index) * 90ms);
 }
 
-/* The owner talking: their voice shakes each bar on its own (Notch.tsx, ownerBar), quickly. */
 .notch-signal[data-state="hearing"] .notch-bar {
   transition:
     transform 45ms linear,
     background-color 180ms ease;
 }
 
-/* Jarvis reading aloud: its voice runs through the bars as a wave (Notch.tsx, jarvisBar), quickly. */
 .notch-signal[data-state="answering"] .notch-bar {
   transition:
     transform 60ms linear,
     background-color 180ms ease;
 }
 
-/* The owner just finished: for a moment the bars stand still in their shape, so it shows what they said was taken. */
 .notch-signal[data-state="heard"] .notch-bar {
   --rest: calc(0.2 + 0.45 * var(--weight));
   opacity: 1;
@@ -1315,7 +1229,6 @@ button.context {
     background-color 180ms ease;
 }
 
-/* Jarvis answered with a reaction instead of words: the bars hop once together, a nod, and settle. */
 .notch-signal[data-state="reacted"] .notch-bar {
   animation: signal-nod 900ms var(--ease-out) both;
   animation-delay: calc((2 - var(--index)) * (2 - var(--index)) * 18ms);
@@ -1336,20 +1249,16 @@ button.context {
   }
 }
 
-/* Jarvis answering: a wave runs through the bars, under its voice when it reads aloud. */
 .notch-signal[data-state="answering"] .notch-bar {
   animation: signal-wave 1.4s ease-in-out infinite;
   animation-delay: calc(var(--index) * -280ms);
 }
 
-/* Waiting on the owner: amber bars that beat together, twice and a rest. */
 .notch-signal[data-state="waiting"] .notch-bar {
   --signal: #ffb340;
   animation: signal-beat 1.6s ease-out infinite;
 }
 
-/* Thinking: each bar becomes a dot on a ring around the middle bar, and the ring turns slowly. Working a step:
-   it turns fast and its dots pulse. */
 .notch-signal[data-ring] {
   animation: notch-turn 2.4s linear infinite;
 }
@@ -1464,7 +1373,6 @@ button.context {
   }
 }
 
-/* With Reduce Motion, each state keeps its colour and shape (a ring, a flat line, standing bars) and stays still. */
 @media (prefers-reduced-motion: reduce) {
   .notch-signal,
   .notch-signal .notch-bar,
@@ -1479,7 +1387,6 @@ button.context {
   }
 }
 
-/* The card under the top row: what Jarvis is doing and the conversation, the words being heard at its foot. */
 .notch-card {
   display: flex;
   flex-direction: column;
@@ -1488,8 +1395,6 @@ button.context {
   animation: card-in 280ms var(--ease-out) both;
 }
 
-/* The card unfolds out of the notch and folds back into it: the window takes the card's size at once (so nothing
-   around it moves while it grows), and only what is drawn changes, from the notch's own size to the card's. */
 .notch[data-open] {
   animation: notch-unfold 320ms var(--ease-out) both;
 }
@@ -1538,10 +1443,6 @@ button.context {
   }
 }
 
-/* The conversation: the last exchange, and above it the ones before, which rise as new words come in (App.tsx
-   scrolls it smoothly) and stay for the owner to scroll back to. Only an edge with more beyond it fades. Its height
-   is set, about three lines, and does not follow what is said, so the open panel stays small and still; the rest
-   is a scroll away. */
 .notch .exchange {
   --fade-above: 0px;
   --fade-below: 0px;
@@ -1582,7 +1483,6 @@ button.context {
   display: none;
 }
 
-/* The last paragraph's own space would only widen the gap to the card's foot. */
 .notch .said > :last-child,
 .notch .notice > :last-child {
   margin-bottom: 0;
@@ -1599,8 +1499,6 @@ button.context {
   animation: rise-in 240ms var(--ease-out) both;
 }
 
-/* While Jarvis reads aloud, the sentence it reads stands out, bolder and brighter, and the rest of the
-   conversation steps back (App.tsx, spokenIn). */
 .notch .exchange[data-reading] .said {
   color: var(--notch-quiet);
 }
@@ -1610,7 +1508,6 @@ button.context {
   font-weight: 600;
 }
 
-/* The owner's words on a round fill at the right, as in a chat, so whose words they are shows at a glance. */
 .notch .said-owner {
   align-self: flex-end;
   max-width: 85%;
@@ -1622,8 +1519,6 @@ button.context {
   line-height: 1.5;
 }
 
-/* The box at the card's foot for what is easier typed or pasted (type-box.ts): a thin fill, no rim, ring or
-   shadow, one line high, growing to four lines as the text does, then scrolling. */
 .notch .type-box {
   box-sizing: border-box;
   width: 100%;
@@ -1650,7 +1545,6 @@ button.context {
   display: none;
 }
 
-/* The reaction Jarvis answered these words with, on the bubble's lower left corner, as in a chat. */
 .notch .said-owner[data-reacted] {
   position: relative;
   margin-bottom: 12px;
@@ -1671,24 +1565,18 @@ button.context {
   animation: reaction-pop 360ms var(--ease-out) both;
 }
 
-/* Words still being heard: a lighter fill until they are sent. */
 .notch .said-hearing {
   background: rgb(255 255 255 / 0.08);
   color: var(--notch-quiet);
   animation: fade-in 200ms var(--ease-out) both;
 }
 
-/* What Jarvis asks the owner, in its own window at the screen's top right (AskWindow.tsx): a dark card like the
-   notch's, apart from it. The window is see-through and takes the card's size (place_ask in main.rs); it draws
-   no shadow of its own, so the card's edge is a light rim. */
 html[data-window="ask"],
 html[data-window="ask"] body {
   overflow: hidden;
   background: transparent;
 }
 
-/* A stack of cards taller than the window may grow (ASK_MAX in main.rs) scrolls as a whole, so every choice stays in reach;
-   the stack itself keeps its own height, which the window is sized from. */
 html[data-window="ask"] body {
   height: 100vh;
   overflow-y: auto;
@@ -1705,7 +1593,6 @@ html[data-window="ask"] :focus-visible {
   box-shadow: none;
 }
 
-/* A form on the card: each field under its label, a secret hidden as it is typed. */
 .ask-fields {
   display: flex;
   flex-direction: column;
@@ -1760,7 +1647,6 @@ html[data-window="ask"] :focus-visible {
   box-sizing: border-box;
   color: var(--notch-text);
   font-size: 14px;
-  /* Every open question, one card each, the newest on top (ask-stack.ts). */
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1820,8 +1706,6 @@ html[data-window="ask"] :focus-visible {
   color: #ff6b6b;
 }
 
-/* The first-run steps and the sign-in (Onboarding.tsx, SignIn.tsx): over the whole screen, the desktop blurred
-   by macOS behind the window and dimmed here, with a slow glow moving under a card in the middle. */
 .setup-screen {
   --setup-text: #f5f5f7;
   --setup-quiet: rgb(245 245 247 / 0.6);
@@ -1846,8 +1730,6 @@ html[data-window="ask"] :focus-visible {
   color: var(--setup-text);
 }
 
-/* The setup is dark whatever the Mac's appearance, so UI SDK's parts (and their menus, drawn outside the screen)
-   take its dark tokens. */
 html:has(.setup-screen) {
   --ui-background: rgb(255 255 255 / 0.07);
   --ui-foreground: #f5f5f7;
@@ -1892,7 +1774,6 @@ html:has(.setup-screen) {
   }
 }
 
-/* A piece per step, with a gap between them: the done ones and this one lit, this one brightest; the count after. */
 .setup-progress {
   position: absolute;
   top: 14px;
@@ -1939,7 +1820,6 @@ html:has(.setup-screen) {
   width: min(460px, calc(100vw - 48px));
   max-height: calc(100vh - 96px);
   padding: 26px 24px 20px;
-  /* Glass (with .glass), over the moving glow so the light bends through it. */
   border-radius: var(--round-glass);
   animation: setup-rise 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -1996,7 +1876,6 @@ html:has(.setup-screen) {
   background: var(--on-glass);
 }
 
-/* The one line a step asks for (the assistant's name, its calling): large, on the glass, with a hint under it. */
 .setup-card .setup-text {
   height: 52px;
   padding: 0 16px;
@@ -2014,8 +1893,6 @@ html:has(.setup-screen) {
   font-size: 13px;
 }
 
-/* A card to pick from (language, agent, plugin): a label around a UI SDK radio or check box, which sits in the
-   card's corner; the card's edge turns green with it. */
 .choice-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -2087,7 +1964,6 @@ html:has(.setup-screen) {
   background: linear-gradient(135deg, #8e8e93, #636366);
 }
 
-/* The language's own letters in place of a mark. */
 .choice-glyph {
   width: auto;
   background: none;
@@ -2104,7 +1980,6 @@ html:has(.setup-screen) {
   color: var(--setup-quiet);
 }
 
-/* The agent's connection: its state in a few words, and the button that opens the sign-in. */
 .agent-connect {
   display: flex;
   align-items: center;
@@ -2134,7 +2009,6 @@ html:has(.setup-screen) {
   color: #fff;
 }
 
-/* The foot: back on the left; "later" and the next step on the right. */
 .setup-foot {
   display: flex;
   align-items: center;
@@ -2182,8 +2056,6 @@ html:has(.setup-screen) {
   color: rgb(255 255 255 / 0.9);
 }
 
-/* The basics: cards on the left, one open at a time (a UI SDK accordion); what the open one takes, moving, on the
-   right. */
 .access-step {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
@@ -2228,7 +2100,6 @@ html:has(.setup-screen) {
   font-weight: 600;
 }
 
-/* The ring on the right says whether it is done, so the trigger draws no arrow. */
 .access-card [data-slot="accordion-trigger"]::after {
   display: none;
 }
@@ -2240,7 +2111,6 @@ html:has(.setup-screen) {
   padding-bottom: 14px;
 }
 
-/* The moving pictures: drawn, never pressed. */
 .access-guide {
   position: relative;
   display: grid;
@@ -2277,7 +2147,6 @@ html:has(.setup-screen) {
   filter: drop-shadow(0 1px 0 #fff) drop-shadow(0 0 1px #fff);
 }
 
-/* The macOS question, its Allow pressed. */
 .guide-prompt .guide-dialog {
   position: relative;
   display: flex;
@@ -2362,7 +2231,6 @@ html:has(.setup-screen) {
   }
 }
 
-/* System Settings' Accessibility list, Jarvis's switch turning on. */
 .guide-window {
   position: relative;
   display: grid;
@@ -2611,7 +2479,6 @@ html:has(.setup-screen) {
   color: var(--accent-ink);
 }
 
-/* The note macOS shows when Jarvis is added to the login items, and the notch opening after. */
 .guide-desktop {
   position: relative;
   height: 330px;
@@ -2709,17 +2576,14 @@ html:has(.setup-screen) {
   .guide,
   .guide *,
   .guide *::after {
-    /* Stills every moving picture, whatever its own selector. */
     animation: none !important;
   }
 }
 
-/* The sign-in, on the same card. */
 .setup-card.sign-in-body {
   gap: 12px;
 }
 
-/* The first-run steps drawn rather than told (Onboarding.tsx): tiles and a hub of connections. */
 .step-action {
   align-self: center;
 }
@@ -2734,7 +2598,6 @@ html:has(.setup-screen) {
   }
 }
 
-/* Permissions: a mark, a word, and a ring that fills green with a check once done. */
 .access-mark {
   display: grid;
   place-items: center;
@@ -2779,7 +2642,6 @@ html:has(.setup-screen) {
   }
 }
 
-/* MCP: Jarvis in the middle, a line out to each thing it can reach, a dot running along each. */
 .mcp-hub {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -2851,7 +2713,6 @@ html:has(.setup-screen) {
   color: var(--setup-quiet);
 }
 
-/* The settings window: model scores as dots, a download as a bar. */
 .model-scores {
   display: flex;
   gap: 14px;
@@ -2864,12 +2725,10 @@ html:has(.setup-screen) {
   opacity: 0.8;
 }
 
-/* Only ever inside its own component, no rule above reaches it. */
 .score svg {
   margin-right: 3px;
 }
 
-/* Only ever inside its own component, no rule above reaches it. */
 .score i {
   width: 6px;
   height: 6px;
@@ -2895,7 +2754,6 @@ html:has(.setup-screen) {
   }
 }
 
-/* The plugins: what to do (carry all over, add one) on top, then the owner's own Claude Code's, a switch each. */
 .plugin-picker {
   display: flex;
   flex-direction: column;
@@ -2920,8 +2778,6 @@ html:has(.setup-screen) {
   overflow-y: auto;
 }
 
-/* UI SDK's parts in the first-run steps and the settings window: its own look (web.css), with a few tokens set here
-   and in each window's block. What is picked is green with a white tick, everywhere. */
 :is(.setup-screen, html[data-window="settings"], html[data-window="eval"])
   :is([data-slot="checkbox"], [data-slot="radio"], [data-slot="switch"]) {
   --ui-primary: var(--picked);
@@ -2939,7 +2795,6 @@ html:has(.setup-screen) {
   background: var(--picked);
 }
 
-/* The radio's dot drawn as a tick, so a picked radio and a picked check box look the same. */
 :is(.setup-screen, html[data-window="settings"], html[data-window="eval"]) [data-slot="radio-indicator"] {
   width: 12px;
   height: 12px;
@@ -2954,14 +2809,12 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
   height: 22px;
 }
 
-/* A label with its icon in front. */
 :is(.setup-screen, html[data-window="settings"], html[data-window="eval"]) [data-slot="field-label"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-/* A field that is a switch: the words on the left, the switch on the right. */
 .form-toggle {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -2978,7 +2831,6 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
   grid-column: 1;
 }
 
-/* The commit this Jarvis was built from (SettingsDebug.tsx): read, and copied when asked for. */
 .debug-build > code {
   grid-column: 2;
   font:
@@ -2990,16 +2842,10 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
   user-select: text;
 }
 
-/* Menus open over the page, so they are solid, not see-through like the fields. */
 :is([data-slot="select-content"], [data-slot="menu-content"]) {
   background: var(--ui-popup, var(--ui-background));
 }
 
-/* The settings window on glass, in the notch's world, and the windows beside the panel with it (a subject's window,
-   the context window): the window is see-through and macOS draws the desktop behind it as glass
-   (tauri.conf.json and src-tauri/src/views.rs, windowEffects), dimmed so light words stay readable. Graphite and white
-   only, one quiet fill for what sits on the glass, hairlines, green for what is picked, red for a failure. Its
-   controls are UI SDK's: the tokens below give them this look, and the rules after lay out the window. */
 html:is([data-window="settings"], [data-window="view"], [data-window="context"], [data-window="eval"]) {
   --settings-text: #ededed;
   --settings-quiet: rgb(237 237 237 / 0.62);
@@ -3033,20 +2879,14 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
 html:is([data-window="settings"], [data-window="view"], [data-window="context"], [data-window="eval"]) body {
   margin: 0;
   overflow: hidden;
-  /* As the notch's open card: black at the top under the window's buttons, melting into the glass below, dark
-     enough that what is behind the window stays a blur and never reads as words. */
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.62) 120px, rgb(12 12 14 / 0.56));
 }
 
-/* The windows beside the panel take the size of what they show (use-fit.ts), so nothing here fills the window's
-   height; what does not fit scrolls. After the rule above, so it wins over its overflow. */
 html:is([data-window="view"], [data-window="context"]) body {
   overflow-y: auto;
-  /* Shown before its page has measured: the background fills the window until it takes the page's height. */
   min-height: 100vh;
 }
 
-/* Reduce Transparency: no glass behind, so the page is solid graphite. */
 @media (prefers-reduced-transparency: reduce) {
   html:is([data-window="settings"], [data-window="view"], [data-window="context"], [data-window="eval"]) body {
     background: #19191b;
@@ -3062,8 +2902,6 @@ html[data-window="settings"] .settings {
   padding: 0;
 }
 
-/* The window's own title bar is see-through over the page (Overlay): the heading sits under the window's buttons,
-   on the same glass, and the strip above it is where the window is dragged. */
 html[data-window="settings"] .settings-head {
   padding: 40px 20px 0;
   -webkit-user-select: none;
@@ -3089,7 +2927,6 @@ html[data-window="settings"] .settings h3 {
   font-weight: 500;
 }
 
-/* The sections: UI SDK tabs, the list down the left, the chosen section scrolling on the right. */
 html[data-window="settings"] .settings-tabs {
   min-width: 0;
   min-height: 0;
@@ -3136,7 +2973,6 @@ html[data-window="settings"] :is(.settings-sub, .settings-empty, .settings-head 
   opacity: 1;
 }
 
-/* What sits on the glass: a quiet fill and a hairline, never more glass. */
 html[data-window="settings"] :is(.settings-card, .settings-section > .form-field, .grouped-form, .agent-methods) {
   padding: 12px 14px;
   border: 1px solid var(--settings-hairline);
@@ -3156,13 +2992,10 @@ html[data-window="settings"] .settings-sub.settings-warning {
   color: #ffb74d;
 }
 
-/* Buttons are plain fills; the one to press next (solid) is white with dark words, as in the notch. */
 html:is([data-window="settings"], [data-window="eval"]) [data-slot="button"]:not([data-variant]) {
   border-color: var(--settings-hairline);
 }
 
-/* Lists, as macOS's own settings draw them: rows in one rounded group with hairlines between, a mark, the words
-   and what is picked ticked in green on the right. The same in the first-run steps and the settings window. */
 .setup-screen {
   --row-fill: var(--setup-field);
   --row-hover: var(--setup-field-hover);
@@ -3202,8 +3035,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
   min-height: 44px;
   padding: 9px 14px;
   border: 0;
-  /* Square, so a row's hover fills it edge to edge and the list's own rounded corners clip it (a plain button is a
-     pill by default). */
   border-radius: 0;
   background: transparent;
   color: inherit;
@@ -3278,7 +3109,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
   line-height: 1.4;
 }
 
-/* A skill's description is the line Claude reads, often a paragraph: one line here, the rest on hover. */
 :is(.list-row-text, .grouped-text) > small.one-line {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3309,8 +3139,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
   color: var(--row-quiet);
 }
 
-/* The vocabulary: a table on the glass, a row for each word, then its readings and its mistakes, each side by side as
-   chips that wrap, so the list grows sideways instead of a line per reading. */
 .vocabulary {
   display: flex;
   flex-direction: column;
@@ -3374,7 +3202,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
   overflow-wrap: break-word;
 }
 
-/* A word of the vocabulary, with its remove button beside it. */
 .phrase-head-word {
   flex-direction: row;
   align-items: center;
@@ -3432,7 +3259,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
   color: inherit;
 }
 
-/* The field that adds a phrase: after the chips, as small as a chip, and wider while it is typed in. */
 .chip-add {
   display: inline-flex;
   flex: none;
@@ -3479,7 +3305,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
   padding: 0;
 }
 
-/* A row's own add button shows once something is typed; Return adds too. */
 .chip-add:not(.chip-add-wide) > input:placeholder-shown + .chip-add-button {
   display: none;
 }
@@ -3493,13 +3318,11 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
   font-size: 12px;
 }
 
-/* The name and the calling, on one card. */
 .assistant-card {
   display: flex;
   flex-direction: column;
 }
 
-/* SOUL.md as the owner wrote it: its own words, in a quiet box that scrolls when it is long. */
 .soul-text {
   max-height: 280px;
   margin: 0;
@@ -3517,7 +3340,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
   overflow-wrap: anywhere;
 }
 
-/* The voices: as many as the engine has, so the list scrolls inside its group. */
 .voice-list {
   max-height: 264px;
   overflow-y: auto;
@@ -3553,8 +3375,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
   gap: 8px;
 }
 
-/* An MCP tool's level: its name on the left, 「毎回聞く／常に許可」 on the right, as macOS's own segmented
-   control, on glass with no colour and no shadow. */
 .tool-level {
   display: grid;
   flex: 1;
@@ -3585,8 +3405,6 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"],
     width 200ms var(--ease-out);
 }
 
-/* Connectors: the kinds as a segmented control, as macOS's own, and a page inside a tab that slides in from the
-   side with the way back on its top. */
 html[data-window="settings"] .connector-tabs {
   gap: 12px;
 }
@@ -3679,7 +3497,6 @@ html[data-window="settings"] .settings .sub-page-title {
   padding-top: 12px;
 }
 
-/* An MCP server's headers in the add form: a row each, the name beside the hidden value, and a button to add one. */
 .header-rows,
 .variable-rows {
   display: flex;
@@ -3691,7 +3508,6 @@ html[data-window="settings"] .settings .sub-page-title {
   border: 0;
 }
 
-/* The legend reads like the other fields' labels. */
 .header-rows > [data-slot="field-legend"],
 .variable-rows > [data-slot="field-legend"] {
   margin-bottom: 0;
@@ -3735,17 +3551,14 @@ html[data-window="settings"] .settings .sub-page-title {
   gap: 4px;
 }
 
-/* A section of the settings window comes in as it is picked, never at once. */
 html[data-window="settings"] .settings-section:not([hidden]) > * {
   animation: rise-in 260ms var(--ease-out) both;
 }
 
-/* The owner's words while they talk, before the turn is sent: the same line, a little fainter. */
 .said-hearing {
   opacity: 0.75;
 }
 
-/* Shared motion: what comes in rises a little and fades in; what only changes fades. */
 @keyframes rise-in {
   from {
     opacity: 0;
@@ -3759,7 +3572,6 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   }
 }
 
-/* Focus never draws a ring, a glow or a shadow: Jarvis is talked to, and a lit edge only gets in the way. */
 :focus,
 :focus-visible {
   outline: none;
@@ -3775,21 +3587,16 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   }
 }
 
-/* Debug mode's buttons in the settings window (SettingsDebug.tsx): restart, and the transcription test's window. */
 .debug-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-/* The wave on the button while Jarvis restarts takes the button's words' color. */
 .debug-actions .wave-loading-small {
   color: currentColor;
 }
 
-/* Debug mode's transcription test, in its own window (EvalWindow.tsx): the sentence being read large, then the
-   models' scores. The window's title bar is see-through over the page (Overlay); the heading sits under its buttons
-   and the strip above moves the window. The page scrolls under the heading. */
 .eval-window {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -3963,7 +3770,6 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   color: #c62828;
 }
 
-/* A word's spelling in the vocabulary, changed where it stands: plain bold text until it is focused. */
 .phrase-head-word .phrase-word {
   flex: 1;
   min-width: 0;
@@ -3985,7 +3791,6 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   background: var(--row-fill);
 }
 
-/* A skill's instructions and SOUL.md as they are edited: their own words, in monospace. */
 .skill-body,
 .soul-form .soul-text {
   min-height: 180px;

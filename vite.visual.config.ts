@@ -1,4 +1,3 @@
-// The runtime put into every visual's frame (app/visual-runtime.ts): one classic script and its CSS.
 import { defineConfig } from 'vite';
 
 export default defineConfig({

@@ -33,22 +33,16 @@ import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, collector, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
-/** A ${NAME} reference, written out. */
 const variable = (name: string) => `\${${name}}`;
 
-/** Stands in for Claude Code as the Agent SDK runs it: what it was started with, what it read, what it says. */
 class FakeClaude {
   readonly options: Options;
-  /** The SDK user messages Claude Code took, in order. */
   readonly taken: SDKUserMessage[] = [];
   closed = false;
   interrupted = 0;
-  /** What interrupt answers: the SDK's receipt, with the messages that will still run. */
   receipt: { still_queued: string[] } | undefined = undefined;
   models: (string | undefined)[] = [];
-  /** setModel fails, as it would on a Claude Code that cannot switch now. */
   failSetModel = false;
-  /** What getContextUsage answers. */
   usage: unknown = null;
   #out: (SDKMessage | Error | null)[] = [];
   #waiting: (() => void) | null = null;
@@ -60,7 +54,6 @@ class FakeClaude {
     })();
   }
 
-  /** The SDK's Query over this stand-in. */
   query(): Query {
     const next = async (): Promise<IteratorResult<SDKMessage, void>> => {
       for (;;) {
@@ -118,23 +111,19 @@ class FakeClaude {
     this.#wake();
   }
 
-  /** Claude Code ends: on its own (null) or with an error. */
   end(error: Error | null = null) {
     this.#out.push(error);
     this.#wake();
   }
 
-  /** The init message, once Claude Code has started. */
   init(sessionId = this.sessionId, model = 'claude-opus-5-5') {
     this.emit({ type: 'system', subtype: 'init', session_id: sessionId, model });
   }
 
-  /** The session the harness started or resumed. */
   get sessionId(): string {
     return (this.options.resume ?? this.options.sessionId) as string;
   }
 
-  /** One answer, streamed. */
   say(text: string, parent: string | null = null) {
     this.emit({ type: 'stream_event', event: { type: 'message_start' }, parent_tool_use_id: parent });
     this.emit({
@@ -144,12 +133,10 @@ class FakeClaude {
     });
   }
 
-  /** The end of the turn for the last message taken (or the one named). */
   done(extra: Record<string, unknown> = {}, uuid = this.taken.at(-1)?.uuid) {
     this.emit({ type: 'result', subtype: 'success', is_error: false, user_message_uuid: uuid, ...extra });
   }
 
-  /** Calls a hook as Claude Code would. */
   async hook(event: HookEvent, input: Record<string, unknown>): Promise<HookJSONOutput> {
     const matchers = (this.options.hooks?.[event] ?? []) as HookCallbackMatcher[];
     let output: HookJSONOutput = {};
@@ -165,14 +152,12 @@ class FakeClaude {
     return output;
   }
 
-  /** Asks to use a tool no rule allows, as Claude Code would. */
   async canUseTool(toolName: string, input: Record<string, unknown>): Promise<PermissionResult | null> {
     const canUseTool = this.options.canUseTool;
     if (!canUseTool) throw new Error('no canUseTool');
     return await canUseTool(toolName, input, { signal: new AbortController().signal, toolUseID: 't1' } as never);
   }
 
-  /** The MCP file it was given. */
   mcp(): { mcpServers: Record<string, Record<string, unknown>> } {
     return JSON.parse(readFileSync(this.options.extraArgs?.['mcp-config'] as string, 'utf8'));
   }
@@ -253,7 +238,6 @@ function send(s: Setup, text: string, key: string) {
   });
 }
 
-/** Sends a message and waits until the nth Claude Code (counting from 0) has taken it. */
 async function sent(s: ReturnType<typeof start>, text: string, key: string, index = 0) {
   const response = await send(s, text, key);
   const claude = await waitFor(() => s.claudes[index]);
@@ -261,7 +245,6 @@ async function sent(s: ReturnType<typeof start>, text: string, key: string, inde
   return { claude, turnId: ((await response.json()) as { turnId: string }).turnId };
 }
 
-/** One whole turn: the message goes in, Claude Code starts, says something and ends the turn. */
 async function turn(s: ReturnType<typeof start>, text: string, key: string, index = 0) {
   const ends = eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end').length;
   const { claude, turnId } = await sent(s, text, key, index);
@@ -295,7 +278,6 @@ describe('Claude Code through the Agent SDK', () => {
     expect(options.cwd).toBe(join(s.dir, 'work'));
     expect(options.settingSources).toEqual(['project']);
     expect(options.strictMcpConfig).toBe(true);
-    // Auto mode unless the owner picks another, with Claude Code's own opt-in about it answered by the settings.
     expect(options.permissionMode).toBe('auto');
     expect(options.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(options.resume).toBeUndefined();
@@ -316,26 +298,21 @@ describe('Claude Code through the Agent SDK', () => {
       'UserPromptSubmit',
     ]);
 
-    // The owner's own Claude Code folder and login, but none of its CLAUDE.md or claude.ai MCP servers.
     const env = claude.env();
     expect(env.CLAUDE_CONFIG_DIR).toBeUndefined();
     expect(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
     expect(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe('1');
     expect(env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe('false');
-    // The owner's own shell never turns Code Mode off: only the settings' env speaks of it.
     expect(env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBeUndefined();
-    // The PATH the app gave the wrapper (the login shell's), so the servers' commands are found.
     expect(env.PATH).toBe(process.env.PATH);
 
     expect(claude.settings()).toEqual({
       permissions: { allow: ['mcp__jarvis'] },
       autoCompactWindow: 233_000,
-      // Agent Teams stays off even when the owner's own settings turn it on; Code Mode is always on.
       env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0', CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' },
       skipAutoPermissionPrompt: true,
     });
 
-    // The MCP file only the owner can read, so the jarvis server's token is never on a command line.
     const path = options.extraArgs?.['mcp-config'] as string;
     expect(statSync(path).mode & 0o777).toBe(0o600);
     const mcp = claude.mcp();
@@ -360,7 +337,6 @@ describe('Claude Code through the Agent SDK', () => {
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'text-delta'));
     await claude.hook('PreToolUse', { tool_name: 'Read', tool_input: {} });
     await claude.hook('PreToolUse', { tool_name: 'mcp__jarvis__show_ui', tool_input: {} });
-    // A subagent's words are its own work, not the reply.
     claude.say('subagent', 'tool-1');
     await claude.hook('PostToolUse', { tool_name: 'Read', tool_input: {} });
     claude.say('続きです。');
@@ -375,7 +351,6 @@ describe('Claude Code through the Agent SDK', () => {
       { type: 'turn-end', turnId, reason: 'completed' },
     ]);
 
-    // The next message goes to the same Claude Code.
     await turn(s, 'next', 'k2');
     expect(s.claudes).toHaveLength(1);
   });
@@ -396,7 +371,6 @@ describe('Claude Code through the Agent SDK', () => {
       parent_tool_use_id: null,
     });
     claude.emit({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 }, parent_tool_use_id: null });
-    // A step's own block ends with no text-end.
     claude.emit({
       type: 'stream_event',
       event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'x', name: 'Read' } },
@@ -425,7 +399,6 @@ describe('Claude Code through the Agent SDK', () => {
     expect(env.OTEL_TRACES_EXPORTER).toBe('otlp');
     expect(env.OTEL_RESOURCE_ATTRIBUTES).toBe('jarvis.conversation.id=c1');
     claude.init();
-    // Each event is read before the clock moves on.
     const event = async (e: Record<string, unknown>) => {
       claude.emit({ type: 'stream_event', event: e, parent_tool_use_id: null });
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -557,12 +530,10 @@ describe('Claude Code through the Agent SDK', () => {
     expect(warmed.status).toBe(202);
     const claude = await waitFor(() => s.claudes[0]);
     expect(claude.taken).toEqual([]);
-    // Asked again while it runs, nothing new starts.
     await s.app.request('/conversations/c1/warm', { method: 'POST', headers: clientHeaders(), body: '{}' });
     await turn(s, 'hi', 'k1');
     expect(s.claudes).toHaveLength(1);
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'notice')).toBe(false);
-    // The panel's timings are numbers only.
     const timing = (body: unknown) =>
       s.app.request('/conversations/c1/timings', {
         method: 'POST',
@@ -744,7 +715,6 @@ describe('Claude Code through the Agent SDK', () => {
     expect(claude.interrupted).toBe(1);
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'turn-end', turnId, reason: 'aborted' });
 
-    // The stopped turn's late words and result change nothing.
     const { turnId: next } = await sent(s, 'again', 'k2');
     claude.say('late');
     claude.done({}, stopped);
@@ -772,7 +742,6 @@ describe('Claude Code through the Agent SDK', () => {
       priority: 'next',
     });
     expect(claude.interrupted).toBe(0);
-    // Taken in at the next pause: one result names both.
     claude.say('And the README.');
     claude.done({ user_message_uuid: claude.taken[0]?.uuid, user_message_uuids: claude.taken.map((m) => m.uuid) });
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
@@ -828,7 +797,6 @@ describe('Claude Code through the Agent SDK', () => {
     claude.receipt = { still_queued: [claude.taken[1]?.uuid as string] };
     await s.app.request('/conversations/c1/abort', { method: 'POST', headers: clientHeaders() });
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'turn-end', turnId, reason: 'aborted' });
-    // Started again on the same session: the words left waiting never run.
     expect(claude.closed).toBe(true);
     const { claude: again } = await turn(s, 'next', 'k3', 1);
     expect(again.options.resume).toBe(claude.sessionId);
@@ -873,7 +841,6 @@ describe('Claude Code through the Agent SDK', () => {
     s.store.setHarnessSession('c1', 'claude-code', 'gone-session');
     const { claude: old } = await sent(s, 'hi', 'k1');
     expect(old.options.resume).toBe('gone-session');
-    // It ends before it started: the history could not be read.
     old.end(new Error('No conversation found with session ID: gone-session'));
     const fresh = await waitFor(() => s.claudes[1]);
     expect(fresh.options.resume).toBeUndefined();
@@ -886,7 +853,6 @@ describe('Claude Code through the Agent SDK', () => {
     expect(events).toContainEqual(expect.objectContaining({ type: 'text-delta', text: 'ok' }));
     expect(events.filter((e) => e.type !== 'status').at(-1)).toMatchObject({ type: 'turn-end', reason: 'completed' });
     expect(events.some((e) => e.type === 'notice')).toBe(false);
-    // The fresh session is the one a restart resumes.
     expect(s.store.conversation('c1')?.harnessSession).toBe(fresh.options.sessionId);
   });
 });
@@ -940,8 +906,6 @@ describe('what the owner adds', () => {
     expect(again.options.strictMcpConfig).toBe(true);
     const mcp = again.mcp();
     expect(Object.keys(mcp.mcpServers).sort()).toEqual(['files', 'jarvis', 'kept', 'local', 'notion', 'team']);
-    // A variable kept in Jarvis reaches its server through a script that reads the Keychain, never through Claude
-    // Code's environment or its config.
     const kept = mcp.mcpServers.kept as { headers: unknown; headersHelper: string };
     expect(kept.headers).toEqual({ 'X-Team': 'team-42' });
     expect(readFileSync(kept.headersHelper, 'utf8')).toContain('-s jarvish.env -a KEPT_API_KEY -w');
@@ -952,7 +916,6 @@ describe('what the owner adds', () => {
       `exec 'npx' 'local-mcp' '--key='"${variable('KEPT_API_KEY')}"`,
     );
     expect(again.env().KEPT_API_KEY).toBeUndefined();
-    // The values the owner typed stay in the Keychain: Claude Code reads them itself, and the config names only the command.
     expect(mcp.mcpServers.team).toEqual({
       type: 'http',
       url: 'https://team.example/mcp',
@@ -962,9 +925,7 @@ describe('what the owner adds', () => {
     expect(mcp.mcpServers.notion?.headersHelper).toBeUndefined();
     expect(mcp.mcpServers.notion?.allowed).toBeUndefined();
     expect(mcp.mcpServers.notion?.headers).toEqual({ Authorization: `Bearer ${variable('NOTION_API_KEY')}` });
-    // Which tools run without a card is decided at each call (tool-permissions.ts), so nothing else is written.
     expect((again.settings().permissions as { allow: string[] }).allow).toEqual(['mcp__jarvis']);
-    // Whatever the mode, the rest of an added server's tools ask before each call (auto mode would decide).
     const call = (tool: string) => again.hook('PreToolUse', { tool_name: tool, tool_input: {} });
     expect(await call('mcp__notion__create_page')).toMatchObject({
       hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask' },
@@ -977,14 +938,11 @@ describe('what the owner adds', () => {
     expect(await call('mcp__files__read')).toMatchObject(allowed);
     expect(await call('mcp__jarvis__show_ui')).toEqual({});
     expect(await call('Bash')).toEqual({});
-    // Only the key the server names reaches Claude Code.
     expect(again.env().NOTION_API_KEY).toBe('not-a-real-key');
     expect(again.env().OTHER_API_KEY).toBeUndefined();
-    // Skills go into the work folder, the only skills this Claude Code reads.
     expect(readFileSync(join(skillsFolder(join(s.dir, 'work')), 'weekly-report', 'SKILL.md'), 'utf8')).toContain(
       '本文',
     );
-    // Nothing changed: the next message goes to the same Claude Code.
     await turn(s, 'more', 'k3', 1);
     expect(s.claudes).toHaveLength(2);
   });
@@ -1020,7 +978,6 @@ describe('what the owner adds', () => {
     const mcp = again.mcp();
     expect(mcp.mcpServers.plugin_memory_memory).toMatchObject({ command: 'node', args: [join(plugin, 's.mjs')] });
     expect(mcp.mcpServers.jarvis).toBeDefined();
-    // A plugin's own server never lets a key through: only one the owner added does.
     expect(again.env().NOTION_API_KEY).toBeUndefined();
   });
 
@@ -1039,14 +996,12 @@ describe('what the owner adds', () => {
       }),
     );
     const { claude } = await turn(own, 'hi', 'k1');
-    // From the repository, the Node the wrapper runs on; in the app, the app's own executable as Bun (bundled.ts).
     expect(claude.mcp().mcpServers.plugin_memory_memory).toMatchObject({
       command: process.execPath,
       args: [join(plugin, 's.mjs')],
     });
     expect(claude.env().MEMORY_LOG).toBe('off');
 
-    // Carried over from the owner's own Claude Code: left as the plugin says, and its hooks keep the talk.
     const carried = start({ plugins: { dirs: () => [plugin] } });
     const { claude: theirs } = await turn(carried, 'hi', 'k1');
     expect(theirs.mcp().mcpServers.plugin_memory_memory).toMatchObject({ command: 'node' });
@@ -1161,7 +1116,6 @@ describe('what the panel shows', () => {
     expect((await pick('claude-opus-5-5')).status).toBe(204);
     const listNow = async () =>
       (await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json()) as object;
-    // Nothing has started yet, so nothing answers on a model older than the pick.
     expect(await listNow()).toEqual({
       choices: models,
       defaultLabel: '既定',
@@ -1173,13 +1127,11 @@ describe('what the panel shows', () => {
     expect(claude.options.model).toBe('claude-opus-5-5');
     expect(await listNow()).toMatchObject({ selected: 'claude-opus-5-5', pending: false });
 
-    // Switched at once on the same Claude Code, keeping the talk.
     expect((await pick('claude-haiku-5-5')).status).toBe(204);
     await waitFor(() => claude.models.length === 1);
     expect(claude.models).toEqual(['claude-haiku-5-5']);
     expect(await listNow()).toMatchObject({ selected: 'claude-haiku-5-5', pending: false });
 
-    // Back to the default: Claude Code's own (or JARVIS_CLAUDE_MODEL).
     expect((await pick(null)).status).toBe(204);
     await waitFor(() => claude.models.length === 2);
     expect(claude.models[1]).toBeUndefined();
@@ -1227,7 +1179,6 @@ describe('what Jarvis always loads', () => {
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: loaded.text },
     });
     expect(claude.options.systemPrompt).toMatchObject({ append: 'あなたは Jarvis。\n\n人となり: 率直に話す' });
-    // The talk goes on; the owner is warned, by name, about what was left out.
     expect(eventsOf(s.store, 'c1')).toContainEqual(
       expect.objectContaining({
         type: 'notice',
@@ -1238,15 +1189,12 @@ describe('what Jarvis always loads', () => {
     claude.init();
     claude.done();
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
-    // A compaction that finds the same entry unreadable says nothing new.
     await claude.hook('SessionStart', { source: 'compact' });
     expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'notice' && e.kind === 'warning')).toHaveLength(1);
 
-    // Nothing changed: the same Claude Code.
     await turn(s, 'more', 'k2');
     expect(s.claudes).toHaveLength(1);
 
-    // The list changed: Claude Code starts again on the same session and loads it afresh.
     list = 'v2';
     soul = '人となり: 静かに話す';
     loaded = { text: '', failed: [] };
@@ -1366,7 +1314,6 @@ describe('the setup the owner chose', () => {
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
       CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1',
     });
-    // Its own environment says nothing, so the settings decide.
     expect(claude.env().CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBeUndefined();
     expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
   });
@@ -1409,7 +1356,6 @@ describe('permission questions', () => {
   });
 });
 
-/** A plugin with one MCP server, as the memory plugin is. */
 function pluginWithServer(s: Setup, name: string): string {
   const plugin = join(s.dir, 'picked', name);
   mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
@@ -1429,7 +1375,6 @@ function settingsMap() {
   };
 }
 
-/** Answers the nth question asked in c1 (counting from 1) with a choice. */
 async function answer(
   s: Setup,
   nth: number,

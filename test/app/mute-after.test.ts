@@ -27,7 +27,6 @@ describe('muting because Jarvis was asked to', () => {
     expect(mutes()).toBe(0);
     after.speaking(false);
     expect(mutes()).toBe(1);
-    // Once only.
     after.speaking(true);
     after.speaking(false);
     expect(mutes()).toBe(1);
@@ -36,7 +35,6 @@ describe('muting because Jarvis was asked to', () => {
   it('mutes when the turn ends with nothing left to read, as for typed words', () => {
     const { after, end, mutes } = muting();
     after.owe('t1');
-    // A pause between sentences is not the end.
     after.speaking(false);
     expect(mutes()).toBe(0);
     end('t2');

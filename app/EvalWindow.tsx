@@ -1,12 +1,3 @@
-// Debug mode's transcription test, in a window of its own (app/eval.html) that the settings window's Debug section
-// opens with a button; there is one such window, shown the moment it is asked for, the wave filling it until the
-// wrapper answers. Sentences the
-// owner said lately (Jarvis's own conversations or the prompts typed to Claude Code, collected by the wrapper,
-// wrapper/transcription-eval.ts), read aloud one after another with the panel listening as always, no click between
-// them: each turn the owner ends is kept as that sentence's recording (src-tauri/src/eval.rs) and the next sentence
-// shows. Then the models the owner ticks transcribe every recording, without the vocabulary and with it, and the
-// table shows each one's error rate (characters for Japanese, words otherwise) and how long a sentence took; a row
-// opens to what it heard of each sentence. Everything stays on the Mac.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -25,7 +16,6 @@ import { recognitionHint } from './voice-words.ts';
 import { WaveLoading } from './WaveLoading.tsx';
 import { connect, type Connection, makeEvalSet, readEvalSet, readEvalSets, readVocabulary } from './wrapper.ts';
 
-/** How a run under way is going (eval.rs's Progress). */
 interface RunProgress {
   running: boolean;
   set: string | null;
@@ -42,19 +32,16 @@ interface Recorded {
   error: string | null;
 }
 
-/** The first sentence not yet read at or after `from`, else null. */
 export function nextToRead(count: number, recorded: readonly number[], from: number): number | null {
   const done = new Set(recorded);
   for (let index = from; index < count; index++) if (!done.has(index)) return index;
   return null;
 }
 
-/** An error rate as the table shows it. */
 export function percent(rate: number | null): string {
   return rate === null ? '–' : `${(rate * 100).toFixed(1)}%`;
 }
 
-/** A run's results as rows: one per model, its rate without the vocabulary and with it. */
 export function byModel(results: readonly ScoredResult[]) {
   const rows = new Map<string, { model: string; name: string; without?: ScoredResult; with?: ScoredResult }>();
   for (const result of results) {
@@ -66,7 +53,6 @@ export function byModel(results: readonly ScoredResult[]) {
   return [...rows.values()];
 }
 
-/** A pass's rate, with how many sentences it could not transcribe. */
 function rateCell(t: Messages, result: ScoredResult | undefined): string {
   if (!result) return '–';
   return result.failed > 0 ? `${percent(result.rate)} · ${t.evalFailed(result.failed)}` : percent(result.rate);
@@ -76,8 +62,6 @@ function sourceName(t: Messages, source: EvalSource): string {
   return source === 'jarvis' ? t.evalFromJarvis : t.evalFromClaude;
 }
 
-/** The window: the wave until the wrapper answers, then the test. */
-/** How many times, a second apart, the first read is tried while the wrapper starts. */
 const FIRST_READ_TRIES = 15;
 
 export function EvalWindow() {
@@ -91,7 +75,6 @@ export function EvalWindow() {
       .catch(() => undefined);
   }, [t]);
 
-  // The app starts the wrapper; its token file is there once it is up.
   useEffect(() => {
     let stopped = false;
     (async () => {
@@ -141,7 +124,6 @@ function EvalTest({ connection }: { connection: Connection }) {
     [connection, chosen],
   );
 
-  // The token file can be there while the wrapper is still starting, so the first read is tried again for a while.
   useEffect(() => {
     let stopped = false;
     (async () => {
@@ -172,7 +154,6 @@ function EvalTest({ connection }: { connection: Connection }) {
       .catch(() => setModels([]));
   }, [language]);
 
-  // Reading: keep the owner's next turn as this sentence, and move on when it is kept.
   const record = useCallback(
     (set: string, index: number | null) =>
       invoke('eval_record', { set, index }).then(
@@ -187,7 +168,6 @@ function EvalTest({ connection }: { connection: Connection }) {
   );
   const readingRef = useRef(reading);
   readingRef.current = reading;
-  // The sentences done in this reading: the recorded ones when reading on, none when reading the set again.
   const doneRef = useRef<number[]>([]);
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -209,8 +189,6 @@ function EvalTest({ connection }: { connection: Connection }) {
     });
     return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
   }, [record, t]);
-  // Hiding the window (minimizing it) or closing it stops keeping turns, so the owner's talk goes to Jarvis again (the
-  // app stops it too when the window closes).
   useEffect(() => {
     const stop = () => {
       const current = viewRef.current;
@@ -240,7 +218,6 @@ function EvalTest({ connection }: { connection: Connection }) {
     await record(view.set.id, index);
   };
 
-  // A run that went on while the window was closed is picked up again.
   useEffect(() => {
     void invoke<RunProgress>('eval_progress')
       .then((now) => {
@@ -249,7 +226,6 @@ function EvalTest({ connection }: { connection: Connection }) {
       .catch(() => undefined);
   }, []);
 
-  // A run: poll how it goes until it ends, then read the set again for its scores.
   useEffect(() => {
     if (!progress?.running) return;
     const timer = setInterval(() => {

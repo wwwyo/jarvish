@@ -8,7 +8,6 @@ import type { Pty, PtyOptions } from '../../wrapper/claude-code/pty.ts';
 import { ClaudeSignIn, type Run, signInEnv } from '../../wrapper/claude-code/sign-in.ts';
 import { CLIENT_TOKEN, clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
-/** Stands in for the terminal running `claude auth login`. */
 class FakePty implements Pty {
   written: string[] = [];
   killed = false;
@@ -50,7 +49,6 @@ function signIn(
     authMethod?: string;
     missing?: boolean;
     workDir?: string;
-    /** Holds each `auth status` until the test lets it answer. */
     gate?: () => Promise<void>;
   } = {},
 ) {
@@ -93,7 +91,6 @@ describe('signing Claude Code in', () => {
     vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'not-a-real-token');
     const { it: s, runs } = signIn({ signedIn: () => true });
     expect(await s.status()).toEqual({ state: 'signed-in' });
-    // The same settings as the conversation, so a key helper in the owner's own settings does not answer.
     expect(runs[0]?.args).toEqual(['--setting-sources', 'project', 'auth', 'status', '--json']);
     expect(runs[0]?.env.CLAUDE_CONFIG_DIR).toBeUndefined();
     expect(runs[0]?.env.ANTHROPIC_API_KEY).toBeUndefined();
@@ -117,7 +114,6 @@ describe('signing Claude Code in', () => {
     await s.start();
     expect(existsSync(workDir)).toBe(true);
     expect(ptys[0]?.options.cwd).toBe(workDir);
-    // `auth status` reads the work folder's project settings too, as the conversation does.
     expect(runs[0]?.cwd).toBe(workDir);
   });
 
@@ -161,7 +157,6 @@ describe('signing Claude Code in', () => {
     expect(pty.args).toEqual(['--setting-sources', 'project', 'auth', 'login', '--claudeai']);
     pty.print(`\u001b[2GVisit:\u001b[9G${LINK}\r\n`);
     expect(await s.status()).toEqual({ state: 'waiting', url: LINK });
-    // A second press keeps the sign-in that is running.
     await s.start();
     expect(ptys).toHaveLength(1);
 
@@ -190,7 +185,6 @@ describe('signing Claude Code in', () => {
     await s.start();
     ptys[0]?.exit(1);
     expect(await s.status()).toMatchObject({ state: 'failed' });
-    // Signed in with their own `claude` in a terminal.
     signedIn = true;
     expect(await s.status()).toEqual({ state: 'signed-in' });
     signedIn = false;

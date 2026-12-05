@@ -35,7 +35,6 @@ describe('scoring a transcription', () => {
     same('two thousand three hundred', '2,300', 'en');
     same("Okay, I'm in", 'ok i am in', 'en');
     same('cannot', "can't", 'en');
-    // What was said differently still counts.
     expect(units('five twenty', 'en')).toEqual(['5', '20']);
     expect(units('two and three', 'en')).toEqual(['2', 'and', '3']);
     expect(units('九時', 'ja')).not.toEqual(units('十時', 'ja'));
@@ -82,7 +81,6 @@ describe('scoring a transcription', () => {
     };
     const [best, worst] = scoreRun(set, run);
     expect(best).toMatchObject({ vocabulary: true, rate: 0, ms: 20 });
-    // budget → budge it: one substitution and one insertion over seven words.
     expect(worst).toMatchObject({ vocabulary: false, ms: 20 });
     expect(worst?.rate).toBeCloseTo(2 / 7);
     expect(worst?.items.map((item) => item.edits)).toEqual([2, 0]);

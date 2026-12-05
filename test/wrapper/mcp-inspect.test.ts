@@ -7,7 +7,6 @@ import { inspectServer } from '../../wrapper/mcp-inspect.ts';
 
 const ENTRY = { name: 'notes', type: 'stdio' as const, command: 'notes' };
 
-/** A server reached in memory, made by `build`. */
 function inMemory(build: (server: McpServer) => void) {
   return () => {
     const server = new McpServer({ name: 'notes', version: '0.0.0' });

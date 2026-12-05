@@ -1,25 +1,12 @@
-// The microphone's samples on their way to the listener (src-tauri/src/listen.rs), kept apart from the audio graph
-// (voice.ts) so it runs in tests: brought to the listener's 16 kHz and sent in pieces of about 100 ms.
-
-/** The rate the listener hears at. */
 export const LISTEN_RATE = 16_000;
 
-/** Samples sent at once: 100 ms. */
 export const PIECE = LISTEN_RATE / 10;
 
-/**
- * Brings a stream of samples to `LISTEN_RATE`. Down: each sample out is the mean of the samples in its span, which
- * also takes out most of what lies above the new rate's limit. Up: each sample out lies on the line between its two
- * neighbours in. The rate itself passes as it is.
- */
 export class Resampler {
-  /** Samples in per sample out. */
   readonly #step: number;
-  /** Down: where the next span ends, counted in samples in, from the start of the next piece in. */
   #end: number;
   #sum = 0;
   #count = 0;
-  /** Up: where the next sample out lies, from the start of the next piece in (-1 is the last sample before it). */
   #at = 0;
   #last = 0;
 
@@ -70,7 +57,6 @@ export class Resampler {
   }
 }
 
-/** Gathers samples into pieces of `size` and hands each full piece to `send`. */
 export class Pieces {
   readonly #size: number;
   readonly #send: (piece: Float32Array) => void;

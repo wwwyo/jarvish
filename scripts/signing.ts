@@ -1,25 +1,14 @@
-// Signs Jarvis.app the same way on every build, so macOS keeps what the owner allowed it.
-//
 // macOS ties Accessibility and the microphone to the app's signature. With no identity, `tauri build` signs ad hoc,
 // and an ad hoc signature names the exact build (its cdhash): every rebuild is a new app to macOS, so the owner is
 // asked again after each `desktop:restart`. A certificate of the owner's own in their login keychain, the same on
 // every build, keeps the signature's requirement the same (the bundle id and that certificate), and what they
 // allowed stays allowed.
-//
-// The certificate is made once, on the owner's Mac and only when they run it themselves:
-//   bun run signing:setup            make the certificate SIGNING_IDENTITY in the login keychain (asks nothing of
-//                                    Jarvis; macOS asks for the owner's password to trust it for code signing)
-//   bun run signing:setup --check    change nothing: say how the built Jarvis.app is signed and whether the
-//                                    certificate is there
-// desktop:build (scripts/desktop-build.ts) signs with it when it is there, and ad hoc as before when it is not.
-// The private key never leaves the keychain; the one-time file the key travels in is made and removed here.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** The certificate's name, which is also the identity codesign is given. */
 export const SIGNING_IDENTITY = 'Jarvis Local Signing';
 
 /**
@@ -31,19 +20,16 @@ export function signingConfig(identity: string): string {
   return JSON.stringify({ bundle: { macOS: { signingIdentity: identity, hardenedRuntime: false } } });
 }
 
-/** Whether `security find-identity -p codesigning`'s output lists the identity (trusted or not yet). */
 export function hasIdentity(findIdentityOutput: string, identity = SIGNING_IDENTITY): boolean {
   return findIdentityOutput.split('\n').some((line) => line.includes(`"${identity}"`));
 }
 
-/** How codesign -dv describes a signature: ad hoc, the certificate's name, or not signed. */
 export function describeSignature(codesignOutput: string): 'adhoc' | 'unsigned' | { authority: string } {
   if (/^Signature=adhoc$/m.test(codesignOutput)) return 'adhoc';
   const authority = /^Authority=(.+)$/m.exec(codesignOutput)?.[1];
   return authority ? { authority } : 'unsigned';
 }
 
-/** The OpenSSL config for a self-signed certificate that macOS takes for code signing. */
 export function certificateConfig(identity = SIGNING_IDENTITY): string {
   return [
     '[req]',
@@ -90,7 +76,6 @@ function setup(): void {
     return;
   }
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-signing-'));
-  // The one-time file the key goes into the keychain in needs a passphrase; it is random, used once and never shown.
   const transfer = randomBytes(24).toString('hex');
   try {
     writeFileSync(join(dir, 'cert.cnf'), certificateConfig(), { mode: 0o600 });
@@ -131,9 +116,7 @@ function setup(): void {
       ],
       { JARVIS_TRANSFER: transfer },
     );
-    // Into the login keychain, the key usable by codesign without a prompt each build.
     step('security', ['import', bundle, '-k', 'login.keychain', '-P', transfer, '-T', '/usr/bin/codesign']);
-    // Trusted for code signing only, for this user; macOS asks for the owner's password here.
     step('security', ['add-trusted-cert', '-r', 'trustRoot', '-p', 'codeSign', '-k', 'login.keychain', cert]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

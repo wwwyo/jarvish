@@ -1,6 +1,3 @@
-// The model Jarvis thinks with, for the panel's conversation: a menu in the first-run steps' agent step and in the
-// settings window's Agent tab. The notch shows how full the context is, not the model; the model is picked here.
-// A pick is used from the next message on (the wrapper restarts the harness with it).
 import { Cpu } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -9,10 +6,6 @@ import type { Messages } from './i18n/index.ts';
 import { CONVERSATION } from './use-conversation.ts';
 import { type Connection, type Models, WrapperClient } from './wrapper.ts';
 
-/**
- * The menu's value for the model the harness picks itself. Not a model id: ids have no parentheses, and an empty
- * value would read as no pick to the menu.
- */
 const DEFAULT_MODEL = '(default)';
 
 export function ModelField({
@@ -24,7 +17,6 @@ export function ModelField({
   connection: Connection;
   t: Messages;
   label: string;
-  /** Changes each time the settings window is shown, so the list is read again. */
   shown?: number;
 }) {
   const client = useMemo(() => new WrapperClient(connection, CONVERSATION), [connection]);
@@ -33,12 +25,10 @@ export function ModelField({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    // `shown` only makes the list read again.
     void shown;
     client.models().then(setModels, () => setModels('failed'));
   }, [client, shown]);
 
-  // While a pick waits for the next message, read again now and then, so 「次の発言から」 goes once it is used.
   const pending = models !== null && models !== 'failed' && models.pending;
   useEffect(() => {
     if (!pending) return;
@@ -65,7 +55,6 @@ export function ModelField({
       ]}
       onPick={async (value) => {
         const picked = value === DEFAULT_MODEL ? null : value;
-        // One pick at a time, so an earlier answer never shows over a later pick.
         setSaving(true);
         const kept = await client.setModel(picked).catch(() => false);
         setNotKept(!kept);

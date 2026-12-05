@@ -30,8 +30,6 @@ jobs:
         working-directory: src-tauri
       - run: cargo test --locked
         working-directory: src-tauri
-  # Jarvis.app as `bun run desktop:build` makes it (unsigned): the wrapper built into one executable with Bun,
-  # beside the Agent SDK's Claude Code, agent-desktop and agent-browser. The executable in the bundle is started once.
   desktop-mac:
     runs-on: macos-26
     steps:
@@ -51,7 +49,6 @@ jobs:
           "$bin/jarvis-wrapper" > wrapper.log 2>&1 &
           for _ in $(seq 30); do curl -sf http://127.0.0.1:8790/health && break; sleep 1; done
           token=$(cat "$JARVIS_DATA_DIR/client-token")
-          # agent-desktop ran from beside the wrapper: it says whether Jarvis has accessibility.
           curl -sf -H "authorization: Bearer $token" http://127.0.0.1:8790/setup/mac | tee mac.json
           grep -E '"(granted|missing)"' mac.json
           test -f "$JARVIS_DATA_DIR/SOUL.md"
@@ -65,16 +62,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo fmt --check
-      # Core ML only compiles here.
       - run: cargo clippy --locked --all-targets --features onnx,coreml,apple-speech,speech-cpp -- -D warnings
       - run: cargo test --locked --features speech-cpp
-      # ONNX Runtime and the two small models, from pinned and checked wheels.
       - run: |
           bash scripts/fetch-test-assets.sh > assets.env
           source assets.env
           cargo test --locked --features onnx
-  # SpeechAnalyzer's Swift part, built and linked with Xcode 26 (its words need the system's language files, so
-  # its own test stays a manual one on a Mac).
   hearing-mac:
     runs-on: macos-26
     defaults:
