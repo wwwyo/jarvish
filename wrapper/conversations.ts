@@ -1,12 +1,13 @@
 // Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
 // store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { UiBlock } from '../src/ui/blocks.ts';
-import { pickOption, retryMessage, spokenQuestion } from './answers.ts';
+import { pickOption, spokenQuestion } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
 import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
-import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
+import type { AskAnswer, Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
@@ -25,7 +26,7 @@ export interface ConversationsOptions {
   mcpUrl: string;
   /** How long a question waits before it counts as no. */
   askTimeoutMs?: number;
-  /** Reads words the plain word lists cannot (Jev). Null from it means no answer, so the question is asked again. */
+  /** Reads words the plain word lists cannot (Jev). Null from it means the words picked no option. */
   readAnswer?: AnswerReader;
   /** Whether each turn's timings go to the log (debug mode, timings.ts). */
   timings?: () => boolean;
@@ -36,9 +37,12 @@ interface OpenAsk {
   request: AskRequest;
   /** What picks its answer, kept so the same question asked again while it is open waits on this one. */
   same: string;
-  answer: Promise<string | null>;
-  /** True once words that picked no option made it ask again: words that pick none a second time move on. */
-  retried: boolean;
+  answer: Promise<AskAnswer>;
+  /**
+   * Whether whoever asked takes the person's words with the no (the harness's askAnswer, the wrapper's tools):
+   * words that pick no option then go to Jarvis in this turn. Otherwise they stop the turn and start the next.
+   */
+  carries: boolean;
   /** False when the question was already closed (by a click, the timeout or a stop). */
   settle(choice: string | null, by: AskClosedBy, heard?: string): boolean;
 }
@@ -48,8 +52,8 @@ export type SendResult =
   /** A new turn; its events follow the turn-start event at `seq`. */
   | { turnId: string; seq: number }
   | { answered: string; choice: string }
-  /** The words picked no option; `message` says how to answer, as the ask-retry event does. */
-  | { retry: string; message: string }
+  /** The words picked no option and closed the question; Jarvis goes on with them in the turn that asked. */
+  | { carried: string }
   /** The question closed some other way (a click, the timeout) while the words were being read. */
   | { closed: string }
   | { duplicate: true };
@@ -71,6 +75,12 @@ interface Live {
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
+
+/**
+ * One call of the wrapper's own MCP tools (mcp.ts runs each in it): what the person said instead of answering the
+ * questions that call asked (askFromTool), for its result to carry, never another tool's.
+ */
+export const saidInToolCall = new AsyncLocalStorage<string[]>();
 
 /** The models the panel offers for a conversation, the one picked (null: the harness's default), and whether
  * the pick has yet to answer. */
@@ -127,11 +137,10 @@ export class Conversations {
   }
 
   /**
-   * Takes the person's words. While a question is open they answer it (`answered`), or, when they do not
-   * clearly pick an option, the question is asked again (`retry`) and nothing else happens. Words that pick no
-   * option a second time are not an answer: the question closes as no and the words start a turn, so an open
-   * question never holds the conversation. Otherwise they
-   * start a turn, stopping the one in progress. A repeated idempotency key is ignored (`duplicate`), unless the
+   * Takes the person's words. While a question is open they answer it (`answered`). Words that pick no option are
+   * not an answer, and an open question never holds the conversation: the question closes as no, and the words go
+   * to Jarvis in the turn that asked (`carried`), or, where the asker cannot take them, start a turn. Otherwise
+   * they start a turn, stopping the one in progress. A repeated idempotency key is ignored (`duplicate`), unless the
    * harness never took the words the first time. Resolves once the harness has taken the words; the answer
    * arrives as events.
    */
@@ -430,7 +439,11 @@ export class Conversations {
    */
   async askFromTool(conversationId: string, request: AskRequest): Promise<string | null> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
-    return live ? this.#ask(conversationId, live, request) : null;
+    if (!live) return null;
+    const answer = await this.#ask(conversationId, live, request, true);
+    // What the person said instead goes back with the result of the tool that asked (mcp.ts, carrySaidWords).
+    if (answer.said !== undefined) saidInToolCall.getStore()?.push(answer.said);
+    return answer.choice;
   }
 
   /**
@@ -507,7 +520,8 @@ export class Conversations {
         assistant: () => this.#names.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
         emit: (event) => this.#fromHarness(conversationId, live, event),
-        ask: (request) => this.#ask(conversationId, live, request),
+        ask: async (request) => (await this.#ask(conversationId, live, request, false)).choice,
+        askAnswer: (request) => this.#ask(conversationId, live, request, true),
       });
     } catch (error) {
       this.#lives.delete(conversationId);
@@ -548,17 +562,18 @@ export class Conversations {
     this.#append(conversationId, event);
   }
 
-  #ask(conversationId: string, live: Live, request: AskRequest): Promise<string | null> {
+  #ask(conversationId: string, live: Live, request: AskRequest, carries: boolean): Promise<AskAnswer> {
     const turnId = live.turnId;
     // The same question while it is still open (two steps that each need the same yes) is one card: both wait
     // on its answer.
     const same = sameAsk(request);
     for (const open of live.asks.values()) {
-      if (open.turnId === turnId && open.same === same) return open.answer;
+      // Words that talked past it go back once, with the first asker's no, so the model does not hear them twice.
+      if (open.turnId === turnId && open.same === same) return open.answer.then(({ choice }) => ({ choice }));
     }
     const askId = randomUUID();
-    let answered: (choice: string | null) => void = () => undefined;
-    const answer = new Promise<string | null>((resolve) => {
+    let answered: (answer: AskAnswer) => void = () => undefined;
+    const answer = new Promise<AskAnswer>((resolve) => {
       answered = resolve;
     });
     const timer = setTimeout(() => settle(null, 'timeout'), this.#askTimeoutMs);
@@ -573,10 +588,10 @@ export class Conversations {
         by,
         ...(heard === undefined ? {} : { heard }),
       });
-      answered(choice);
+      answered(by === 'words' && heard !== undefined ? { choice, said: heard } : { choice });
       return true;
     };
-    live.asks.set(askId, { turnId, request, same, answer, retried: false, settle });
+    live.asks.set(askId, { turnId, request, same, answer, carries, settle });
     this.#append(conversationId, {
       type: 'ask',
       turnId,
@@ -593,8 +608,9 @@ export class Conversations {
   }
 
   /**
-   * The plain word lists first; only when they cannot tell, Jev. Neither guessing means asking again, once; the
-   * second time the question closes as no and null says the words are not an answer.
+   * The plain word lists first; only when they cannot tell, Jev. Words that pick no option close the question with
+   * no choice: they go to the asker with the no when it takes them (`carried`), and otherwise null says they are
+   * not an answer, so they start a turn.
    */
   async #answerWithWords(
     conversationId: string,
@@ -608,14 +624,9 @@ export class Conversations {
     if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
     if (choice === null) {
       if (!live.asks.has(askId)) return { closed: askId };
-      if (ask.retried) {
-        ask.settle(null, 'person', words);
-        return null;
-      }
-      ask.retried = true;
-      const message = retryMessage(ask.request, this.words());
-      this.#append(conversationId, { type: 'ask-retry', askId, heard: words, message });
-      return { retry: askId, message };
+      if (ask.carries) return ask.settle(null, 'words', words) ? { carried: askId } : { closed: askId };
+      ask.settle(null, 'person', words);
+      return null;
     }
     return ask.settle(choice, 'person', words) ? { answered: askId, choice } : { closed: askId };
   }

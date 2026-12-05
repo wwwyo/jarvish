@@ -1,7 +1,7 @@
 // Reads the person's words with Jev (TypeSafe AI) when the plain word lists in answers.ts cannot tell which
 // option they picked: 「いや、それでいいよ」, an answer the speech-to-text got half wrong, or an option said in
 // other words. Jev picks one of the options with a calibrated confidence; a low confidence is no answer, so
-// the question is asked again. Allowing a step needs more confidence than anything else.
+// the words go on to Jarvis as something the person said. Allowing a step needs more confidence than anything else.
 //
 // The key comes from TYPESAFE_API_KEY. What is sent: the words heard and the options. A permission question's
 // own text (a command, a file path) is not sent.

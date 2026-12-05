@@ -369,6 +369,13 @@ export function App() {
   // the context on its right. No state is said in words: the signal's motion says it. The settings window is
   // opened by asking Jarvis for it, so the notch has no button for it.
   const cutout = top.notch > 0;
+  const controls = (
+    <NotchControls voice={voice} t={t}>
+      {shown && state.context ? (
+        <ContextMeter context={state.context} onOpen={() => void openContext(t.contextTitle).catch(() => undefined)} />
+      ) : null}
+    </NotchControls>
+  );
 
   return (
     <div
@@ -384,6 +391,7 @@ export function App() {
         data-open={shown ? '' : undefined}
         data-closing={shown && !open ? '' : undefined}
         data-cutout={cutout ? '' : undefined}
+        data-line={line ? '' : undefined}
         data-state={orb}
       >
         <div className="notch-bar-row">
@@ -404,21 +412,17 @@ export function App() {
             {!cutout && !shown && line ? <LineOfTalk line={line} /> : null}
           </button>
           {cutout ? <span className="notch-cutout" aria-hidden /> : null}
-          <NotchControls voice={voice} t={t}>
-            {shown && state.context ? (
-              <ContextMeter
-                context={state.context}
-                onOpen={() => void openContext(t.contextTitle).catch(() => undefined)}
-              />
-            ) : null}
-          </NotchControls>
+          {cutout ? (
+            // Under a camera notch the camera fills the row's middle, so the line sits on its right, between the
+            // camera and the microphone, in the same one row: the notch widens while something is being said.
+            <div className="notch-side">
+              {!shown && line ? <LineOfTalk line={line} /> : null}
+              {controls}
+            </div>
+          ) : (
+            controls
+          )}
         </div>
-        {/* Under a camera notch the camera fills the row's middle, so the line sits just below it, centred. */}
-        {cutout && !shown ? (
-          <div className="notch-line-row" data-shown={line ? '' : undefined}>
-            <div className="notch-line-fold">{line ? <LineOfTalk line={line} /> : null}</div>
-          </div>
-        ) : null}
         {shown ? (
           <div
             className="notch-card"
@@ -569,10 +573,11 @@ function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
 }
 
 /**
- * One line of what is being said, the owner's on a round fill. What is being said now is bolder and brighter than
- * a line kept from before or shown while Jarvis only writes. A line that fits sits in the middle. One too long to
- * fit shows, like a video's captions, the words being read at the centre, sliding along as Jarvis reads them;
- * otherwise its end, where the newest words are, fading out at its start.
+ * One line of what is being said, with no round fill under the owner's words (the open card has it). What is
+ * being said now is bolder and brighter than a line kept from before or shown while Jarvis only writes. A line
+ * that fits sits in the middle. One too long to fit shows, like a video's captions, the words being read at the
+ * centre, sliding along as Jarvis reads them; otherwise its end, where the newest words are, fading out at its
+ * start.
  */
 export function LineOfTalk({ line }: { line: NotchLine }) {
   const box = useRef<HTMLSpanElement>(null);

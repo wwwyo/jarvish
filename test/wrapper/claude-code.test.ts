@@ -472,6 +472,31 @@ describe('Claude Code through the Agent SDK', () => {
     expect(claude.taken.map((message) => message.message.content)).toEqual(['go']);
   });
 
+  it('hands words that answer no question to Claude Code with the deny, so the same turn answers them', async () => {
+    const s = start();
+    const { claude } = await sent(s, 'go', 'k1');
+    const deciding = claude.canUseTool('Write', {});
+    await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    expect(await (await send(s, 'それより明日の天気は？', 'k2')).json()).toMatchObject({ carried: expect.any(String) });
+    const decision = (await deciding) as { behavior: string; message: string };
+    expect(decision.behavior).toBe('deny');
+    expect(decision.message).toContain('Instead they said: "それより明日の天気は？"');
+    expect(claude.taken.map((message) => message.message.content)).toEqual(['go']);
+
+    const questions = [
+      { question: 'Which city?', header: 'City', options: [{ label: '東京', description: '' }], multiSelect: false },
+    ];
+    const output = claude.hook('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions } });
+    await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'ask').length > 1);
+    expect(await (await send(s, '今何時？', 'k3')).json()).toMatchObject({ carried: expect.any(String) });
+    expect(await output).toMatchObject({
+      hookSpecificOutput: {
+        permissionDecision: 'deny',
+        permissionDecisionReason: expect.stringContaining('Instead they said: "今何時？"'),
+      },
+    });
+  });
+
   it('answers Claude Code’s own AskUserQuestion with the picked label', async () => {
     const s = start();
     const questions = [

@@ -98,12 +98,6 @@ export class Talk {
   readonly #turns = new Map<string, Sentences>();
   /** The questions open now. */
   readonly #open = new Set<string>();
-  /**
-   * The questions already asked again aloud. Each is asked again once: the mic is always on, so whatever else it
-   * hears while a question waits (the owner talking to someone, a noise, Jarvis's own voice) would otherwise have
-   * Jarvis talking the whole time. The card keeps showing what was heard.
-   */
-  readonly #retried = new Set<string>();
   /** The turn each question belongs to, kept after it closes: its closing may arrive before the answer's reply. */
   readonly #askTurns = new Map<string, string | null>();
   /** Turns aborted by cutting in: their end is not read as a failure. */
@@ -191,14 +185,10 @@ export class Talk {
       const early = this.#early.filter((event) => 'turnId' in event && event.turnId === result.turnId);
       this.#early = this.#early.filter((event) => !early.includes(event));
       for (const event of early) this.event(event);
-    } else if ('answered' in result) {
-      // A question asked in a typed turn and answered by voice: the rest of that turn is read too.
-      const turn = this.#askTurns.get(result.answered);
+    } else if ('answered' in result || 'carried' in result) {
+      // A question asked in a typed turn and answered, or talked past, by voice: the rest of that turn is read too.
+      const turn = this.#askTurns.get('answered' in result ? result.answered : result.carried);
       if (turn && !this.#turns.has(turn)) this.#turns.set(turn, new Sentences());
-    } else if ('retry' in result) {
-      if (this.#retried.has(result.retry)) return;
-      this.#retried.add(result.retry);
-      this.#say(result.message);
     } else if ('closed' in result) {
       this.#say(this.#parts.lines.closedAlready);
     }
@@ -250,7 +240,6 @@ export class Talk {
       }
       case 'ask-closed':
         this.#open.delete(event.askId);
-        this.#retried.delete(event.askId);
         return;
       case 'notice':
         if (this.#turns.size === 0) return;

@@ -16,9 +16,6 @@ export const en = {
   deny: "Don't allow",
   /** Allows the tool now and lets it run without asking from now on. */
   alwaysAllow: 'Always allow',
-  /** Asked again once, as a person would, without saying how to answer. */
-  retryPermission: "Sorry, I didn't catch that. Should I go ahead?",
-  retryOptions: (labels: readonly string[]) => `Sorry, I didn't catch that. Which one: ${spokenList(labels)}?`,
   /** A permission is read as the question alone; the card and plain words answer it. */
   spokenPermission: (question: string) => question,
   /** The question and its options by their labels, asked as a person would, without telling the owner what to say. */

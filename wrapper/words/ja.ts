@@ -7,8 +7,6 @@ export const ja: Words = {
   allow: '許可',
   deny: '許可しない',
   alwaysAllow: '常に許可',
-  retryPermission: 'すみません、聞き取れませんでした。進めてもいいですか？',
-  retryOptions: (labels) => `すみません、聞き取れませんでした。${labels.join('、')}、どれにしますか？`,
   spokenPermission: (question) => question,
   spokenOptions: (question, labels) => `${question}${labels.join('、')}、どれにしますか？`,
 

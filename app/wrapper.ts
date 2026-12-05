@@ -465,7 +465,8 @@ export class SettingsClient {
 export type SendResult =
   | { turnId: string; seq: number }
   | { answered: string; choice: string }
-  | { retry: string; message: string }
+  /** Words that picked no option went on to the turn that asked (the question closed). */
+  | { carried: string }
   | { closed: string }
   | { duplicate: true };
 

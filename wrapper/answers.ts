@@ -1,6 +1,7 @@
 // Reads the person's words (typed, or heard by the voice) as an answer to an open question. Careful on
-// purpose: words that do not clearly pick exactly one option are no answer, and the question is asked again.
-// A permission is never allowed by a guess.
+// purpose: words that do not clearly pick exactly one option are no answer. They close the question and go on to
+// Jarvis as something the person said (Conversations), so a question never holds the talk. A permission is never
+// allowed by a guess.
 import type { AskOption, AskRequest } from './events.ts';
 import type { Words } from './words/index.ts';
 
@@ -32,7 +33,7 @@ export function alwaysOptions(w: Words): AskOption[] {
 // A no-word still makes the words no answer for it.
 const ALWAYS_WORDS = ['常に許可', 'いつも許可', 'ずっと許可', '常に', 'いつも', 'ずっと', 'alwaysallow', 'always'];
 
-// Any no-word in the words makes them no answer for allow: a deny on a near miss costs a retry, an allow
+// Any no-word in the words makes them no answer for allow: a deny on a near miss costs saying it again, an allow
 // cannot be taken back. 「ない」「ません」 catch the negative forms (許可はしない, 許可できない, したくない).
 // 「いいです」 is left out on purpose: it means both yes and no thanks. A label (「許可しない」, "don't allow") comes
 // first, so the yes-word inside it is taken out with it.
@@ -173,12 +174,6 @@ function byLabel(options: readonly AskOption[], text: string): string | null {
   return part.length === 1 ? (part[0]?.id ?? null) : null;
 }
 
-/** What Jarvis says when the words did not pick an option. */
-export function retryMessage(request: AskRequest, w: Words): string {
-  if (request.kind === 'permission') return w.retryPermission;
-  return w.retryOptions(request.options.map((option) => option.label));
-}
-
 /** The question as the voice reads it: a permission as the question alone, a choice with its options. */
 export function spokenQuestion(request: AskRequest, w: Words): string {
   const question = request.say ?? request.question;
@@ -258,4 +253,12 @@ function normalize(words: string, calls: readonly string[] = []): string {
     .sort((a, b) => b.length - a.length)
     .find((each) => text.startsWith(each));
   return call ? text.slice(call.length) : text;
+}
+
+/**
+ * What the model reads when the person spoke instead of answering a question: the step is not taken, and their
+ * words are for this turn, so the conversation goes on with them.
+ */
+export function saidInstead(words: string): string {
+  return `The user did not answer this, so it was not done. Instead they said: "${words}". Answer what they said now, in this reply. Ask again later only if the step is still needed.`;
 }

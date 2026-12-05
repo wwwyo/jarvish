@@ -83,8 +83,12 @@ export interface ContextUse {
   percent: number;
 }
 
-/** How a question was closed: the person picked (by click or by words), it waited too long, or the turn stopped. */
-export type AskClosedBy = 'person' | 'timeout' | 'abort';
+/**
+ * How a question was closed: the person picked (by click or by words), said something that picked no option and
+ * that Jarvis goes on with in the turn that asked (`words`, `heard` holds it), it waited too long, or the turn
+ * stopped.
+ */
+export type AskClosedBy = 'person' | 'words' | 'timeout' | 'abort';
 
 export type JarvisEvent =
   | { type: 'turn-start'; turnId: string; text: string }
@@ -128,7 +132,7 @@ export type JarvisEvent =
    */
   /** `spoken` is the question as the voice reads it, with how to answer. */
   | ({ type: 'ask'; turnId: string | null; askId: string; spoken: string } & AskRequest)
-  /** The person's words did not clearly pick one option; the question stays open. */
+  /** Kept for conversations stored before: the question was asked again when words picked no option. */
   | { type: 'ask-retry'; askId: string; heard: string; message: string }
   /** `choice` is the picked option id, or null when nobody picked. `heard` is the words that picked it. */
   | { type: 'ask-closed'; askId: string; choice: string | null; by: AskClosedBy; heard?: string }

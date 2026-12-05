@@ -7,7 +7,6 @@ import {
   DENY,
   permissionOptions,
   pickOption,
-  retryMessage,
   spokenQuestion,
 } from '../../wrapper/answers.ts';
 import type { AskRequest } from '../../wrapper/events.ts';
@@ -137,14 +136,11 @@ describe('reading words as an answer', () => {
     expect(spokenQuestion(PERMISSION, ja)).toBe('ファイルを消します。いいですか？');
     expect(spokenQuestion(CITIES, ja)).toBe('どこに泊まりますか？東京、大阪、東京と大阪、どれにしますか？');
     expect(spokenQuestion(CITIES, en)).toBe('どこに泊まりますか？ 東京, 大阪 or 東京と大阪?');
-    expect(retryMessage(PERMISSION, ja)).toBe('すみません、聞き取れませんでした。進めてもいいですか？');
-    expect(retryMessage(CITIES, ja)).toBe('すみません、聞き取れませんでした。東京、大阪、東京と大阪、どれにしますか？');
   });
 
   it('says it in English when the owner picked English', () => {
     const english = { ...PERMISSION, question: en.ask('Delete a file') };
     expect(spokenQuestion(english, en)).toBe('Can I delete a file?');
-    expect(retryMessage(CITIES, en)).toBe("Sorry, I didn't catch that. Which one: 東京, 大阪 or 東京と大阪?");
     expect(permissionOptions(en).map((option) => option.label)).toEqual(['Allow', "Don't allow"]);
   });
 
