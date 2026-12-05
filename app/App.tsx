@@ -19,6 +19,7 @@ import { Button } from '@ui-sdk/react/button';
 import { AlertCircle, Mic, MicOff, RotateCw } from 'lucide-react';
 import {
   type CSSProperties,
+  type MouseEvent,
   type ReactNode,
   type UIEvent,
   useCallback,
@@ -41,7 +42,7 @@ import {
   type Spoken,
   spokenIn,
 } from './notch-line.ts';
-import { glassPane, signalOf, type SignalState } from './notch.ts';
+import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
@@ -245,8 +246,12 @@ export function App() {
     const stop = listen(ELSEWHERE, () => closeElsewhere.current());
     return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
   }, []);
-  // Closed, the whole notch opens it, its ears and the microphone's place too.
-  const openFromAnywhere = open ? undefined : () => setOpen(true);
+  // Closed, the whole notch opens it, its ears too, but not the microphone, which only mutes (opensOnClick).
+  const openFromAnywhere = open
+    ? undefined
+    : (event: MouseEvent<HTMLDivElement>) => {
+        if (opensOnClick(open, event.target instanceof Element ? event.target : null)) setOpen(true);
+      };
 
   // The window is sized to what shows, so nothing but the notch and its card is there to catch a click.
   const notch = useRef<HTMLDivElement>(null);

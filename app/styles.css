@@ -931,13 +931,10 @@ button.context {
   padding-bottom: 12px;
 }
 
-/* Closed, a click anywhere on the notch opens it (App.tsx): its controls wait until it is open. */
+/* Closed, a click anywhere on the notch opens it (App.tsx), but for the microphone, which only mutes and so keeps
+   its own clicks even while closed (opensOnClick in notch.ts). */
 .notch-frame[data-closed] {
   cursor: pointer;
-}
-
-.notch-frame[data-closed] .notch-controls {
-  pointer-events: none;
 }
 
 /* With macOS's glass under the open card (data-glass, src-tauri/src/glass.rs): black under the camera, melting
