@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { byModel, nextToRead, percent } from '../../app/SettingsEval.tsx';
+import { byModel, nextToRead, percent } from '../../app/EvalWindow.tsx';
 import {
   editDistance,
   type EvalRun,

@@ -9,8 +9,10 @@
 //                  how long each voice engine took to load and to read, and why one stopped) or of the last restart's log
 //   debug_check    runs one of the repository's checks (check, typecheck, test, build) and answers how it ended
 //   debug_transcription  the scores of the owner's transcription test (transcription-eval.ts), numbers only
-// The wrapper keeps which conversation asked in restart.json in the data folder; the wrapper that comes up next (or
-// this one, when nothing was restarted) reads the script's result and tells that conversation with a notice.
+// The settings window's Debug section has the same restart as a button (POST /debug/restart): the owner's own press
+// is the yes, so it asks nothing more. The wrapper keeps which conversation asked (none for the button) in
+// restart.json in the data folder; the wrapper that comes up next (or this one, when nothing was restarted) reads the
+// script's result and tells that conversation with a notice. The button's page reads the result itself.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -110,11 +112,22 @@ const debugBody = z
   .partial()
   .strict();
 
+/** What the restart button needs besides the settings: the data folder, and stand-ins for tests. */
+export interface RestartPlace {
+  dataDir: string;
+  platform?: NodeJS.Platform;
+  run?: RunCheck;
+}
+
+/** Why the button's restart did not start. */
+export type RestartRefusal = 'off' | 'not-mac' | 'none' | 'not-absolute' | 'not-jarvish' | 'running' | 'not-started';
+
 /**
  * GET answers whether it is on, the checkout and the commit this Jarvis was built from; PUT changes the first two.
- * app.ts checks the token first.
+ * GET /restart answers whether a restart is under way and how the last one ended; POST /restart starts one (pull
+ * main, build, restart), the owner's own press being the yes. app.ts checks the token first.
  */
-export function debugRoutes(settings: DebugSettings, build: string | null = BUILD): Hono {
+export function debugRoutes(settings: DebugSettings, place?: RestartPlace, build: string | null = BUILD): Hono {
   const app = new Hono();
   const answer = () => {
     const repo = settings.repo();
@@ -132,12 +145,38 @@ export function debugRoutes(settings: DebugSettings, build: string | null = BUIL
     if (body.data.on !== undefined) settings.setOn(body.data.on);
     return c.json(answer());
   });
+  if (!place) return app;
+  app.get('/restart', (c) => {
+    // A restart under way is read from the checkout it was asked in, even if the folder was changed since.
+    const asked = readAsked(join(place.dataDir, 'restart.json'));
+    const repo = asked?.repo ?? settings.repo();
+    if (!repo || checkRepo(repo)) return c.json({ running: false, last: null });
+    const result = readResult(restartFiles(place.dataDir, repo).result);
+    return c.json({
+      running: restartRunning(asked, result),
+      last: result && result.status !== 'started' ? result : null,
+    });
+  });
+  app.post('/restart', async (c) => {
+    const refuse = (error: RestartRefusal, status: 409 | 500 = 409) => c.json({ error }, status);
+    if (!settings.on()) return refuse('off');
+    if ((place.platform ?? process.platform) !== 'darwin') return refuse('not-mac');
+    const repo = settings.repo();
+    if (!repo) return refuse('none');
+    const problem = checkRepo(repo);
+    if (problem) return refuse(problem);
+    const started = await startRestart({ ...place, repo, conversationId: null });
+    if (started === 'running') return refuse('running');
+    if (started.code !== 0) return refuse('not-started', 500);
+    return c.json({ running: true, at: started.at }, 202);
+  });
   return app;
 }
 
 /** Which conversation asked for a restart, from which checkout and when: restart.json in the data folder. */
 export interface RestartAsked {
-  conversationId: string;
+  /** The conversation to tell how it ended; null when the settings window's button asked. */
+  conversationId: string | null;
   repo: string;
   at: string;
 }
@@ -173,8 +212,12 @@ function readJson(file: string): Record<string, unknown> | null {
 
 function readAsked(file: string): RestartAsked | null {
   const body = readJson(file);
-  return body && typeof body.conversationId === 'string' && typeof body.repo === 'string' && typeof body.at === 'string'
-    ? { conversationId: body.conversationId, repo: body.repo, at: body.at }
+  const conversationId = body?.conversationId;
+  return body &&
+    (typeof conversationId === 'string' || conversationId === null) &&
+    typeof body.repo === 'string' &&
+    typeof body.at === 'string'
+    ? { conversationId, repo: body.repo, at: body.at }
     : null;
 }
 
@@ -275,10 +318,43 @@ export class RestartWatch {
     const result = resultFor(asked, readResult(restartFiles('', asked.repo).result));
     if (!result && now - Date.parse(asked.at) < STALE_MS) return;
     rmSync(this.#file, { force: true });
+    // The button's restart has no conversation to tell: its page reads the result (GET /debug/restart).
+    if (asked.conversationId === null) return;
     const notice = restartNotice(result, this.#words());
     await this.#notice(asked.conversationId, notice.kind, notice.message).catch(() => undefined);
   }
 }
+
+/**
+ * Starts `bun run desktop:restart --detach` in the checkout, keeping who asked in restart.json first so the wrapper
+ * that comes up can tell them: 'running' when one is under way already, else how the detach ended (its exit code
+ * and output) and when it was asked. A detach that failed leaves no restart.json, so another may be asked for.
+ */
+export async function startRestart(options: {
+  dataDir: string;
+  repo: string;
+  conversationId: string | null;
+  run?: RunCheck;
+}): Promise<'running' | { code: number | null; output: string; at: string }> {
+  const files = restartFiles(options.dataDir, options.repo);
+  if (restartRunning(readAsked(files.asked), readResult(files.result))) return 'running';
+  const asked: RestartAsked = {
+    conversationId: options.conversationId,
+    repo: options.repo,
+    at: new Date().toISOString(),
+  };
+  writeFileSync(files.asked, `${JSON.stringify(asked, null, 2)}\n`, { mode: 0o600 });
+  // --detach starts the restart in the background and returns at once with one line.
+  const { code, output } = await (options.run ?? runCheck)('bun', RESTART_ARGS, options.repo);
+  if (code !== 0) rmSync(files.asked, { force: true });
+  return { code, output, at: asked.at };
+}
+
+/**
+ * desktop:restart's arguments, always with the pull: the script itself builds the checkout as it is when it cannot
+ * pull, and says why.
+ */
+const RESTART_ARGS = ['run', 'desktop:restart', '--detach'] as const;
 
 /** Runs a program and answers how it ended, with the end of what it printed. */
 export type RunCheck = (
@@ -365,27 +441,27 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
       if (restartRunning(readAsked(files.asked), readResult(files.result))) {
         return failure('A restart is already under way. Read how far it got with debug_logs (which: "restart").');
       }
-      // Always with the pull: the script itself builds the checkout as it is when it cannot pull, and says why.
-      const args = ['run', 'desktop:restart', '--detach'];
       const w = deps.words();
       const choice = await deps.ask({
         kind: 'permission',
         question: w.ask(w.step.restartPulled),
         options: permissionOptions(w),
-        detail: `cd ${where.path} && bun ${args.join(' ')}`,
+        detail: `cd ${where.path} && bun ${RESTART_ARGS.join(' ')}`,
       });
       if (choice !== ALLOW) return failure('The user did not allow it.');
-      const asked: RestartAsked = {
-        conversationId: deps.conversationId,
+      const started = await startRestart({
+        dataDir: deps.dataDir,
         repo: where.path,
-        at: new Date().toISOString(),
-      };
-      writeFileSync(files.asked, `${JSON.stringify(asked, null, 2)}\n`, { mode: 0o600 });
-      // --detach starts the restart in the background and returns at once with one line.
-      const { code, output } = await (deps.run ?? runCheck)('bun', args, where.path);
-      if (code !== 0) {
-        rmSync(files.asked, { force: true });
-        return failure(`The restart did not start (exit ${code ?? 'none'}).\n${DATA_NOTE}\n\n${tail(output)}`);
+        conversationId: deps.conversationId,
+        run: deps.run,
+      });
+      if (started === 'running') {
+        return failure('A restart is already under way. Read how far it got with debug_logs (which: "restart").');
+      }
+      if (started.code !== 0) {
+        return failure(
+          `The restart did not start (exit ${started.code ?? 'none'}).\n${DATA_NOTE}\n\n${tail(started.output)}`,
+        );
       }
       return text(
         `The restart started on its own: pull main, build, quit this Jarvis and open the new one. Tell the user in a sentence that Jarvis will be back in a few minutes. The build can take minutes; when it fails or the checkout is not ready, Jarvis keeps running and the user is told. debug_logs (which: "restart") reads how far it got.`,

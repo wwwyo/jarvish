@@ -354,6 +354,24 @@ export const ja: Messages = {
         ? 'そのフォルダは jarvish のチェックアウトではありません。'
         : 'フォルダを保存できませんでした。',
   debugUnreadable: 'デバッグモードを読めませんでした。Jarvis が動いているか確かめてください。',
+  debugRestart: '再起動',
+  debugRestarting: '再起動中',
+  debugRestartProblem: (code: string) =>
+    code === 'refused'
+      ? '再起動のスクリプトが始めませんでした。何も変えていません。'
+      : code === 'failed'
+        ? 'pull・インストール・ビルドのどれかに失敗しました。Jarvis はそのまま動いています。'
+        : code === 'quit-failed'
+          ? 'Jarvis が終了しませんでした。'
+          : code === 'rolled-back'
+            ? '新しい版が起動せず、前の Jarvis に戻しました。'
+            : code === 'running'
+              ? '再起動の途中です。'
+              : code === 'not-mac'
+                ? 'Mac でだけ使えます。'
+                : code === 'no-end'
+                  ? '再起動がどう終わったか分かりませんでした。'
+                  : '再起動できませんでした。',
   evalTitle: '文字起こしテスト',
   evalSource: '文の出どころ',
   evalFromJarvis: 'Jarvis',

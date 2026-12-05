@@ -255,7 +255,7 @@ export function createApp(options: AppOptions): Hono {
         language: () => options.language.language(),
       }),
     );
-    app.route('/debug', debugRoutes(options.debug.settings));
+    app.route('/debug', debugRoutes(options.debug.settings, { dataDir: options.debug.dataDir }));
   }
 
   // The voice: the words to hint to speech recognition, with the same install token. The settings window adds,
