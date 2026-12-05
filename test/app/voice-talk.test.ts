@@ -64,7 +64,7 @@ describe('talking by voice', () => {
 
   it('tells the notch each sentence as written, while the voice reads a word by its reading', async () => {
     const { talk, said, written, event } = talking();
-    talk.words = [{ word: '風土記', readings: ['ふどき'] }];
+    talk.words = [{ word: '風土記', readings: ['ふどき'], mistakes: [] }];
     await talk.heard('教えて');
     event({ type: 'text-delta', turnId: 't1', text: '**風土記**は古い記録です。' });
     expect(said).toEqual(['ふどきは古い記録です。']);
