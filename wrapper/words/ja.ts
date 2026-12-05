@@ -9,6 +9,7 @@ export const ja: Words = {
   alwaysAllow: '常に許可',
   spokenPermission: (question) => question,
   spokenOptions: (question, labels) => `${question}${labels.join('、')}、どれにしますか？`,
+  spokenForm: (question) => `${question}カードに入力してください。`,
 
   step: {
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),
@@ -58,6 +59,8 @@ export const ja: Words = {
     addPlugin: 'Claude Code のプラグインを足します',
     addSkill: (name) => `スキル「${name}」を足します`,
     rewriteSkill: (name) => `スキル「${name}」を書き直します`,
+    keepVariable: (name) => `変数 ${name} を入れます`,
+    changeVariable: (name) => `変数 ${name} の値を変えます`,
   },
 
   label: {
@@ -106,8 +109,9 @@ export const ja: Words = {
     yes: 'はい',
     no: 'いいえ',
     decline: '断る',
-    field: (server, label) => `${server} からの質問：${label}`,
-    typing: (server) => `${server} が文字の入力を求めましたが、ここではまだ答えられないため断りました。`,
+    send: '送る',
+    form: (server) => `${server} からの入力のお願いです。`,
+    unsupported: (server) => `${server} がカードでは入れられない項目を求めたため断りました。`,
     notHttps: (server) => `${server} が https ではないページを開こうとしたため断りました。`,
     notOpened: (server) => `${server} が求めたページを開けませんでした。`,
   },

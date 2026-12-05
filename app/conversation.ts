@@ -156,6 +156,7 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
             question: event.question,
             options: event.options,
             ...(event.detail ? { detail: event.detail } : {}),
+            ...(event.fields?.length ? { fields: event.fields } : {}),
           },
         ],
       };

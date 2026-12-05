@@ -4,11 +4,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { UiBlock } from '../src/ui/blocks.ts';
-import { pickOption, spokenQuestion } from './answers.ts';
+import { type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
 import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
+import { PlainReplies } from './plain-text.ts';
 import type { Store } from './store.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
 import { type Words, wordsFor } from './words/index.ts';
@@ -39,9 +40,15 @@ interface OpenAsk {
   request: AskRequest;
   /** What picks its answer, kept so the same question asked again while it is open waits on this one. */
   same: string;
-  answer: Promise<string | null>;
+  answer: Promise<Answered>;
   /** False when the question was already closed (by a click, the timeout or a stop). */
-  settle(choice: string | null, by: AskClosedBy, heard?: string): boolean;
+  settle(choice: string | null, by: AskClosedBy, heard?: string, values?: FormValues): boolean;
+}
+
+/** What became of a question: the option picked, or null, and on a form card what was filled in (never stored). */
+interface Answered {
+  choice: string | null;
+  values?: FormValues;
 }
 
 /** What became of a message: a new turn, words given to the turn at work, or an answer to the open question. */
@@ -284,14 +291,20 @@ export class Conversations {
     return (await live?.session.contextDetail?.().catch(() => null)) ?? null;
   }
 
-  /** The person picked an option (a click). False when the question is not open or has no such option. */
-  answer(conversationId: string, askId: string, choice: string): Promise<boolean> {
+  /**
+   * The person picked an option (a click), with what they filled in on a form card. False when the question is not
+   * open, has no such option, or the values do not fit its fields (a required one left empty). The values go only to
+   * the one who asked: never into an event, the conversation or a log.
+   */
+  answer(conversationId: string, askId: string, choice: string, values?: Record<string, unknown>): Promise<boolean> {
     const live = this.#live.get(conversationId);
     if (!live) return Promise.resolve(false);
     return live.then((it) => {
       const ask = it.asks.get(askId);
       if (!ask?.request.options.some((option) => option.id === choice)) return false;
-      return ask.settle(choice, 'person');
+      const sent = formValues(ask.request, choice, values);
+      if (sent === null) return false;
+      return ask.settle(choice, 'person', undefined, ask.request.fields?.length ? sent : undefined);
     });
   }
 
@@ -448,9 +461,21 @@ export class Conversations {
    * harness's. Null when the conversation is not running, the question times out or the turn stops.
    */
   async askFromTool(conversationId: string, request: AskRequest): Promise<string | null> {
+    return (await this.askFormFromTool(conversationId, request)).choice;
+  }
+
+  /**
+   * The same, on a form card (`request.fields`): with what the person filled in, for the tool that asked alone (a
+   * key typed for a server goes to the Keychain, never back to the model).
+   */
+  async askFormFromTool(
+    conversationId: string,
+    request: AskRequest,
+  ): Promise<{ choice: string | null; values: FormValues }> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
-    if (!live) return null;
-    return this.#ask(conversationId, live, request);
+    if (!live) return { choice: null, values: {} };
+    const { choice, values } = await this.#ask(conversationId, live, request);
+    return { choice, values: values ?? {} };
   }
 
   /**
@@ -552,6 +577,7 @@ export class Conversations {
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
+    const replies = new PlainReplies();
     try {
       live.session = await this.#harness.start({
         conversationId,
@@ -560,8 +586,12 @@ export class Conversations {
         language: () => this.#store.language(),
         assistant: () => this.#names.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
-        emit: (event) => this.#fromHarness(conversationId, live, event),
-        ask: (request) => this.#ask(conversationId, live, request),
+        // Replies reach everything (the notch, the voice, the store, the memory's log) as plain text.
+        emit: (event) => {
+          for (const plain of replies.pass(event)) this.#fromHarness(conversationId, live, plain);
+        },
+        ask: async (request) => (await this.#ask(conversationId, live, request)).choice,
+        askForm: (request) => this.#ask(conversationId, live, request),
       });
     } catch (error) {
       this.#lives.delete(conversationId);
@@ -605,7 +635,7 @@ export class Conversations {
     this.#append(conversationId, event);
   }
 
-  #ask(conversationId: string, live: Live, request: AskRequest): Promise<string | null> {
+  #ask(conversationId: string, live: Live, request: AskRequest): Promise<Answered> {
     const turnId = live.turnId;
     // The same question while it is still open (two steps that each need the same yes) is one card: both wait
     // on its answer.
@@ -614,13 +644,13 @@ export class Conversations {
       if (open.turnId === turnId && open.same === same) return open.answer;
     }
     const askId = randomUUID();
-    let answered: (choice: string | null) => void = () => undefined;
-    const answer = new Promise<string | null>((resolve) => {
+    let answered: (answer: Answered) => void = () => undefined;
+    const answer = new Promise<Answered>((resolve) => {
       answered = resolve;
     });
     const timer = setTimeout(() => settle(null, 'timeout'), this.#askTimeoutMs);
     // Whichever comes first (a click, words, the timeout, a stop) closes it; the rest find it gone.
-    const settle = (choice: string | null, by: AskClosedBy, heard?: string): boolean => {
+    const settle = (choice: string | null, by: AskClosedBy, heard?: string, values?: FormValues): boolean => {
       if (!live.asks.delete(askId)) return false;
       clearTimeout(timer);
       this.#append(conversationId, {
@@ -630,7 +660,8 @@ export class Conversations {
         by,
         ...(heard === undefined ? {} : { heard }),
       });
-      answered(choice);
+      // What was filled in goes to the one who asked, never into the event above.
+      answered(values ? { choice, values } : { choice });
       return true;
     };
     live.asks.set(askId, { turnId, request, same, answer, settle });
@@ -663,6 +694,8 @@ export class Conversations {
     let choice = pickOption(ask.request, words, this.#names.calls());
     if (choice === null && this.#readAnswer) choice = await this.#readAnswer(ask.request, words);
     if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
+    // A form is sent from the card only: what it asks is typed, never said. Words can only turn it down.
+    if (choice !== null && !pickedByWords(ask.request, choice)) choice = null;
     if (choice === null) return null;
     return ask.settle(choice, 'person', words) ? { answered: askId, choice } : { closed: askId };
   }
@@ -848,5 +881,5 @@ function windowTitle(pieces: WindowPiece[]): string | null {
 /** Two questions are the same when the card would show the same thing and offer the same answers. */
 function sameAsk(request: AskRequest): string {
   const options = request.options.map((option) => [option.id, option.label]);
-  return JSON.stringify([request.kind, request.question, options, request.detail ?? null]);
+  return JSON.stringify([request.kind, request.question, options, request.detail ?? null, request.fields ?? null]);
 }

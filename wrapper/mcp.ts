@@ -19,6 +19,7 @@ import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import { serverInstructions } from './server-instructions.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
+import type { VariableSecrets } from './variables.ts';
 import { registerVisualTools, sayFirst, windowFor } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
@@ -56,6 +57,8 @@ export interface McpDeps {
   skillsFolder?: string;
   /** Where the header values the owner typed for a server are kept (mcp-secrets.ts); tests pass their own. */
   mcpSecrets?: McpSecrets;
+  /** Where the variables' values are kept (variables.ts); tests pass their own. */
+  variables?: VariableSecrets | undefined;
   control?: ControlSetup;
   /** Debug mode (debug.ts): its tools are offered only while it is on. */
   debug?: { settings: DebugSettings; dataDir: string };
@@ -80,7 +83,7 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
 }
 
 function buildServer(
-  { conversations, visuals, vocabulary, extensions, skillsFolder, mcpSecrets, control, debug }: McpDeps,
+  { conversations, visuals, vocabulary, extensions, skillsFolder, mcpSecrets, variables, control, debug }: McpDeps,
   conversationId: string,
 ): McpServer {
   const debugOn = debug?.settings.on() === true;
@@ -211,9 +214,11 @@ function buildServer(
   registerExtensionTools(server, {
     store: extensions,
     ask: (request) => conversations.askFromTool(conversationId, request),
+    askForm: (request) => conversations.askFormFromTool(conversationId, request),
     words: () => conversations.words(),
     skillsFolder,
     ...(mcpSecrets ? { secrets: mcpSecrets } : {}),
+    ...(variables ? { variables } : {}),
   });
 
   if (control) {

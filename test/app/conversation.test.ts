@@ -159,6 +159,23 @@ describe('what the panel shows', () => {
     expect(closed.asks).toEqual([]);
   });
 
+  it('keeps the fields of a form card', () => {
+    const fields = [{ id: 'TOKEN', label: 'TOKEN', type: 'secret' as const, required: true }];
+    const asked = play([
+      at({
+        type: 'ask',
+        turnId: null,
+        askId: 'q3',
+        kind: 'permission',
+        question: 'q',
+        spoken: 'q',
+        options: [{ id: 'allow', label: '許可' }],
+        fields,
+      }),
+    ]);
+    expect(asked.asks[0]?.fields).toEqual(fields);
+  });
+
   it("shows words that answered no question as the owner's, with the rest of the turn under them", () => {
     const state = play([
       at({ type: 'turn-start', turnId: 't1', text: 'ビルド消して' }),

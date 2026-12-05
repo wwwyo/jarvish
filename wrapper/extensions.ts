@@ -3,9 +3,10 @@
 // here. Adding or changing one is asked of the owner on the card first, since a page or a mail Jarvis read could
 // otherwise talk it into connecting something. The harness picks the change up when the next message starts,
 // restarting Claude Code (or rebuilding Pi's agent) and resuming the talk. Keys are never kept here: a server
-// names the variables that hold them, as ${NAME}, and only those variables reach it. The owner keeps a variable in
-// the settings window, which puts its value in the macOS Keychain (variables.ts) and only its name here; a name no
-// such variable holds is read from the environment. Jarvis can neither see nor set such a value.
+// names the variables that hold them, as ${NAME}, and only those variables reach it. The owner types a variable's
+// value on the card that asks to add the server or the variable (a form card), or in the settings window; it goes to
+// the macOS Keychain (variables.ts) and only its name is kept here. A name no such variable holds is read from the
+// environment. Jarvis can neither see nor set such a value.
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
@@ -13,10 +14,18 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { HEADER_NAME, onlyVariables, VARIABLE } from '../src/header-value.ts';
-import { ALLOW, permissionOptions } from './answers.ts';
-import type { AskRequest } from './events.ts';
+import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
+import type { AskField, AskRequest } from './events.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
-import type { KeptVariable } from './variables.ts';
+import {
+  dropVariable,
+  keepVariable,
+  type KeptVariable,
+  MAX_VARIABLES,
+  VARIABLE_NAME,
+  type VariableSecrets,
+  variableSecrets,
+} from './variables.ts';
 import { en, type Words } from './words/index.ts';
 
 export interface McpServerEntry {
@@ -260,6 +269,24 @@ export function keptInUrl(entry: McpServerEntry, kept: readonly { name: string }
 }
 
 /**
+ * The variables a server names that hold no value yet: not kept in Jarvis, not in the wrapper's environment, and not
+ * in its url (filled only from the environment). The card asks for these, which needs the Keychain.
+ */
+export function missingVariables(
+  entry: McpServerEntry,
+  kept: readonly { name: string }[],
+  inEnvironment: (name: string) => boolean,
+  keychain = true,
+): string[] {
+  if (!keychain) return [];
+  const names = new Set(kept.map((variable) => variable.name));
+  const inUrl = new Set([...(entry.url ?? '').matchAll(VARIABLE)].map((match) => match[1] ?? ''));
+  return variablesOf(entry).filter(
+    (name) => !names.has(name) && !inUrl.has(name) && !inEnvironment(name) && VARIABLE_NAME.safeParse(name).success,
+  );
+}
+
+/**
  * Whether a server would both keep header values from before variables and name a variable kept in Jarvis. Claude Code
  * takes one headersHelper a server, so one of the two would be lost: such a change waits until the old values have
  * moved into variables, which the wrapper does when it starts.
@@ -481,6 +508,12 @@ export interface ExtensionToolsDeps {
   store: ExtensionsStore;
   /** Asks the owner on the card; the option id they picked, or null. */
   ask(request: AskRequest): Promise<string | null>;
+  /** Asks on a form card: the option id they picked, or null, and what they filled in (never handed to the model). */
+  askForm?(request: AskRequest): Promise<{ choice: string | null; values: FormValues }>;
+  /** Where the variables' values go (variables.ts). */
+  variables?: VariableSecrets;
+  /** Whether the wrapper's environment holds a variable, so a server's ${NAME} is filled without one kept here. */
+  inEnvironment?(name: string): boolean;
   /** The owner's words for the card, in the language they picked. */
   words(): Words;
   /** Jarvis's Claude Code skills folder, to refuse a name the owner's own skill already uses. */
@@ -491,12 +524,36 @@ export interface ExtensionToolsDeps {
 
 export function registerExtensionTools(
   server: McpServer,
-  { store, ask, words, skillsFolder, secrets = mcpSecrets }: ExtensionToolsDeps,
+  {
+    store,
+    ask,
+    askForm = async (request) => ({ choice: await ask(request), values: {} }),
+    words,
+    skillsFolder,
+    secrets = mcpSecrets,
+    variables: keychain = variableSecrets,
+    inEnvironment = (name) => process.env[name] !== undefined,
+  }: ExtensionToolsDeps,
 ): void {
   // The card is in the owner's language; what the tools answer is for the model, which reads English.
   const w = words();
   const confirm = async (step: string, detail: string) =>
     (await ask({ kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail })) === ALLOW;
+  // A permission with fields to fill in; what was typed comes back only when they allowed it.
+  const confirmWith = async (step: string, detail: string, fields: AskField[]): Promise<FormValues | null> => {
+    const request: AskRequest = { kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail };
+    if (fields.length === 0) return (await ask(request)) === ALLOW ? {} : null;
+    const { choice, values } = await askForm({ ...request, fields });
+    return choice === ALLOW ? values : null;
+  };
+  /** Keeps what was typed for each variable; the first refusal in words for the model, or null when all were kept. */
+  const keepTyped = async (typed: FormValues): Promise<string | null> => {
+    for (const [name, value] of Object.entries(typed)) {
+      const change = await keepVariable(store, keychain, name, value, en);
+      if (!change.ok) return change.message;
+    }
+    return null;
+  };
 
   server.registerTool(
     'extensions_list',
@@ -553,7 +610,15 @@ export function registerExtensionTools(
       const kept = keptThrough(before, checked);
       const entry: McpServerEntry =
         kept.length > 0 ? { ...checked, secretHeaders: kept, secretsAt: before?.secretsAt ?? 0 } : checked;
-      if (oldAndKept(entry, store.extensions().variables ?? [])) return failed(en.extensions.oldHeaders(entry.name));
+      const keptVariables = store.extensions().variables ?? [];
+      // The variables it names that hold no value yet are typed on the card, hidden, as it is allowed.
+      const missing = missingVariables(entry, keptVariables, inEnvironment, keychain.available);
+      if (oldAndKept(entry, [...keptVariables, ...missing.map((name) => ({ name }))])) {
+        return failed(en.extensions.oldHeaders(entry.name));
+      }
+      if (keptVariables.length + missing.length > MAX_VARIABLES) {
+        return failed(en.extensions.variablesMax(MAX_VARIABLES));
+      }
       const letGo = kept.length === 0 && (before?.secretHeaders?.length ?? 0) > 0;
       if (!known && store.extensions().mcpServers.length >= MAX_SERVERS) {
         return failed(`Up to ${MAX_SERVERS} MCP servers can be added.`);
@@ -563,12 +628,20 @@ export function registerExtensionTools(
       const dropped =
         (before?.allowed?.length ? w.extensions.asksAgain(allowedText(before.allowed, w)) : '') +
         (letGo && before?.secretHeaders ? w.extensions.secretsLetGo(before.secretHeaders) : '');
-      if (!(await confirm(step, serverDetail(entry, w) + dropped))) {
-        return failed('The user did not allow it, so nothing was saved.');
-      }
+      const fields: AskField[] = missing.map((name) => ({ id: name, label: name, type: 'secret', required: true }));
+      const typed = await confirmWith(step, serverDetail(entry, w) + dropped, fields);
+      if (typed === null) return failed('The user did not allow it, so nothing was saved.');
+      const notKept = await keepTyped(typed);
+      if (notKept) return failed(`${notKept} The server was not saved.`);
       // Another server may have been added while the card waited.
       const change = saveMcpServer(store, entry, en);
       if (change.ok && letGo) await secrets.remove(entry.name);
+      const names = Object.keys(typed);
+      if (change.ok && names.length > 0) {
+        return text(
+          `${change.message} The user typed the values of ${names.join(', ')} on the card; they are kept in the Keychain.`,
+        );
+      }
       return answered(change);
     },
   );
@@ -586,6 +659,45 @@ export function registerExtensionTools(
       const change = removeMcpServer(store, parsed.data.name, en);
       if (change.ok) await secrets.remove(parsed.data.name);
       return answered(change);
+    },
+  );
+
+  server.registerTool(
+    'variable_set',
+    {
+      title: 'Ask the user for a variable for the MCP servers',
+      description: "Asks the user to type a variable's value on the card, hidden, and keeps it in the Keychain.",
+      inputSchema: { name: z.string().describe('e.g. NOTION_TOKEN') },
+    },
+    async (input) => {
+      const parsed = z.object({ name: VARIABLE_NAME }).safeParse(input);
+      if (!parsed.success) return failed(en.extensions.badVariableName);
+      const { name } = parsed.data;
+      if (!keychain.available) return failed(en.extensions.noKeychain);
+      const kept = store.extensions().variables ?? [];
+      const known = kept.some((each) => each.name === name);
+      if (!known && kept.length >= MAX_VARIABLES) return failed(en.extensions.variablesMax(MAX_VARIABLES));
+      const step = known ? w.step.changeVariable(name) : w.step.keepVariable(name);
+      const typed = await confirmWith(step, `\${${name}}`, [{ id: name, label: name, type: 'secret', required: true }]);
+      if (typed === null) return failed('The user did not allow it, so nothing was kept.');
+      if (typed[name] === undefined) return failed('Nothing was typed, so nothing was kept.');
+      const notKept = await keepTyped(typed);
+      if (notKept) return failed(notKept);
+      return text(`Kept the variable ${name}; its value is in the Keychain. Write it as \${${name}}. ${APPLIED}`);
+    },
+  );
+
+  server.registerTool(
+    'variable_remove',
+    {
+      title: 'Remove a variable for the MCP servers',
+      description: 'Removes a variable and lets its value go from the Keychain.',
+      inputSchema: { name: z.string() },
+    },
+    async (input) => {
+      const parsed = z.object({ name: VARIABLE_NAME }).safeParse(input);
+      if (!parsed.success) return failed(en.extensions.badVariableName);
+      return answered(await dropVariable(store, keychain, parsed.data.name, en));
     },
   );
 

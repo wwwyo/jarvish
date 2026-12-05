@@ -370,6 +370,27 @@ fn hide_ask(window: WebviewWindow) -> Result<(), String> {
     window.hide().map_err(|error| error.to_string())
 }
 
+/// Gives the question's window the keys while the owner fills in its form, so what they type lands there; the app
+/// they were in is noted, to go back to once it is answered (`release_ask`).
+#[tauri::command]
+fn focus_ask(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != ASK {
+        return Err("only the question's window takes the keys here".into());
+    }
+    notch::note_front();
+    window.set_focus().map_err(|error| error.to_string())
+}
+
+/// The form was answered: the app the owner was in comes back to the front, if Jarvis still is.
+#[tauri::command]
+fn release_ask(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != ASK {
+        return Err("only the question's window gives the keys back here".into());
+    }
+    notch::give_back();
+    Ok(())
+}
+
 /// The question's window's size in points, kept within bounds and the area, and where its top-left corner goes in
 /// physical pixels: at the area's top right, `ASK_MARGIN` in from its edges.
 fn ask_placed(area: Area, scale: f64, (width, height): (f64, f64)) -> ((f64, f64), (f64, f64)) {
@@ -664,6 +685,8 @@ fn main() {
             release_panel,
             place_ask,
             hide_ask,
+            focus_ask,
+            release_ask,
             login::start_at_login,
             login::set_start_at_login,
             voice::voice_settings,

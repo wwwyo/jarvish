@@ -3,7 +3,7 @@
 // hides in the conversation and never moves it (src-tauri/src/main.rs, place_ask). It comes in with a short tone
 // (chime.ts) and goes once the question is answered, by a click here or by the owner's words, which the panel
 // hears. It reads the same conversation as the panel and answers through it; it never takes the focus from the
-// owner's app.
+// owner's app, but for a form the owner starts filling in, and then gives it back once it is answered.
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -11,7 +11,7 @@ import { AskCard } from './AskCard.tsx';
 import { chime } from './chime.ts';
 import { useMessages } from './i18n/index.ts';
 import { useConversation } from './use-conversation.ts';
-import { hideAsk, placeAsk } from './wrapper.ts';
+import { focusAsk, hideAsk, placeAsk, releaseAsk } from './wrapper.ts';
 
 /**
  * How long a question stays open before it shows: the conversation is replayed from its start when the window
@@ -27,6 +27,13 @@ export function AskWindow() {
   // The question that has stayed open long enough to be shown.
   const [shownId, setShownId] = useState<string | null>(null);
   const card = useRef<HTMLElement>(null);
+  // Whether the window took the keys for a form, to give them back once it is answered.
+  const typing = useRef(false);
+  const takeKeys = () => {
+    if (typing.current) return;
+    typing.current = true;
+    void focusAsk().catch(() => undefined);
+  };
 
   useEffect(() => {
     document.title = t.askLabel;
@@ -51,6 +58,10 @@ export function AskWindow() {
   useLayoutEffect(() => {
     if (!shown) {
       void hideAsk().catch(() => undefined);
+      if (typing.current) {
+        typing.current = false;
+        void releaseAsk().catch(() => undefined);
+      }
       return;
     }
     const element = card.current;
@@ -80,7 +91,12 @@ export function AskWindow() {
   return (
     <main ref={card} className="ask-window">
       {ask && shown && client ? (
-        <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
+        <AskCard
+          key={ask.askId}
+          ask={ask}
+          onAnswer={(choice, values) => client.answer(ask.askId, choice, values)}
+          onTyping={takeKeys}
+        />
       ) : null}
     </main>
   );

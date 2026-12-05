@@ -41,6 +41,15 @@ export interface HarnessContext {
    * option's id, or null on timeout and when the turn is stopped, so a harness treats null as no answer.
    */
   ask(request: AskRequest): Promise<string | null>;
+  /** Like `ask`, on a form card: with what the person filled in (`values`), for the one who asked alone. */
+  askForm?(request: AskRequest): Promise<AskAnswer>;
+}
+
+/** What became of a form card: the option picked, or null, and what the person filled in. */
+export interface AskAnswer {
+  choice: string | null;
+  /** By field id (`FormValues`). Never put in an event or a log. */
+  values?: Record<string, string>;
 }
 
 export interface HarnessSession {
