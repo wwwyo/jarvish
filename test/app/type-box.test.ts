@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { closesOnKey, refocusesOnClick, typedText } from '../../app/type-box.ts';
+import { closesOnKey, refocusesOnClick, startsTyping, typedText } from '../../app/type-box.ts';
 
 /** An element stand-in: matches a selector when it names one of `parts`. */
 function element(...parts: string[]) {
@@ -8,6 +8,14 @@ function element(...parts: string[]) {
 }
 
 describe('the box in the open card', () => {
+  it('gets Jarvis ready once, when the owner starts typing', () => {
+    expect(startsTyping('', 'h')).toBe(true);
+    expect(startsTyping('  ', 'こ')).toBe(true);
+    expect(startsTyping('h', 'he')).toBe(false);
+    expect(startsTyping('hello', '')).toBe(false);
+    expect(startsTyping('', ' ')).toBe(false);
+  });
+
   it('sends a pasted link as it is, without the spaces and blank lines around it', () => {
     expect(typedText('  https://example.com/a?b=1#c \n')).toBe('https://example.com/a?b=1#c');
   });

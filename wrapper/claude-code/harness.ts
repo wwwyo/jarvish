@@ -37,12 +37,14 @@ import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
 import { headersHelper } from '../mcp-secrets.ts';
 import { pluginMcpServers } from '../plugins.ts';
+import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { launcherScripts, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
 import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
+import { type ResultTiming, TurnClock } from './turn-clock.ts';
 
 export function skillsFolder(workDir: string): string {
   return join(workDir, '.claude', 'skills');
@@ -75,6 +77,7 @@ export interface ClaudeCodeOptions {
   permissionMode?: PermissionMode;
   setup?: ClaudeSetup;
   query?: QueryFn;
+  now?: () => number;
 }
 
 export interface ClaudeSetup {
@@ -168,6 +171,7 @@ interface Turn {
   newAnswer: boolean;
   textBlocks: Set<number>;
   noticed: boolean;
+  clock?: TurnClock;
   added: { uuid: string; text: string }[];
 }
 
@@ -250,6 +254,7 @@ class ClaudeCodeSession implements HarnessSession {
       env: {
         ...claudeEnv(variables),
         ...(options.plugins?.keepsMemoryLog?.() ? { MEMORY_LOG: 'off' } : {}),
+        ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
       },
       settingSources: ['project'],
       settings: claudeSettings(auth, permissionMode) as Options['settings'],
@@ -338,6 +343,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   #hand(turn: Turn): void {
     turn.sent = true;
+    if (this.#context.timing) turn.clock = new TurnClock(this.#options.now ?? (() => performance.now()));
     this.#inbox?.push({
       type: 'user',
       message: { role: 'user', content: turn.text },
@@ -463,15 +469,18 @@ class ClaudeCodeSession implements HarnessSession {
         if (!turn || message.parent_tool_use_id !== null) return;
         const event = message.event;
         if (event.type === 'message_start') {
+          turn.clock?.answer(event.message?.model, event.message?.usage);
           turn.newAnswer = true;
           turn.textBlocks.clear();
           return;
         }
         if (event.type === 'content_block_start') {
+          turn.clock?.block(event.index, event.content_block.type);
           if (event.content_block.type === 'text') turn.textBlocks.add(event.index);
           return;
         }
         if (event.type === 'content_block_stop') {
+          turn.clock?.blockEnd(event.index);
           if (turn.textBlocks.delete(event.index) && turn.spoke) this.#emit({ type: 'text-end', turnId: turn.id });
           return;
         }
@@ -479,6 +488,7 @@ class ClaudeCodeSession implements HarnessSession {
         const text = turn.spoke && turn.newAnswer ? `\n\n${event.delta.text}` : event.delta.text;
         turn.spoke = true;
         turn.newAnswer = false;
+        turn.clock?.words();
         this.#emit({ type: 'text-delta', turnId: turn.id, text });
         return;
       }
@@ -501,6 +511,7 @@ class ClaudeCodeSession implements HarnessSession {
         this.#turn = null;
         const failed = message.is_error || message.subtype !== 'success';
         if (failed && !turn.noticed) this.#notice('failed', this.#words().notice.claudeError);
+        if (turn.clock) this.#context.timing?.(turn.id, turn.clock.report(message as ResultTiming));
         this.#emit({ type: 'turn-end', turnId: turn.id, reason: failed ? 'failed' : 'completed' });
         void this.#readContext(q);
         return;
@@ -566,6 +577,14 @@ class ClaudeCodeSession implements HarnessSession {
         }
         return {};
       }),
+      ...(this.#context.measuring?.()
+        ? {
+            Stop: hook(async (input) => {
+              if (input.hook_event_name === 'Stop') this.#turn?.clock?.effort(input.effort);
+              return {};
+            }),
+          }
+        : {}),
     };
   }
 
@@ -588,6 +607,10 @@ class ClaudeCodeSession implements HarnessSession {
   async #preToolUse(input: HookInput): Promise<HookJSONOutput> {
     if (input.hook_event_name !== 'PreToolUse') return {};
     const toolName = input.tool_name;
+    if (!input.agent_id) {
+      this.#turn?.clock?.effort(input.effort);
+      this.#turn?.clock?.stepStart(input.tool_use_id, toolName);
+    }
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
     if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
@@ -596,6 +619,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
     if (input.hook_event_name !== 'PostToolUse' && input.hook_event_name !== 'PostToolUseFailure') return {};
+    if (!input.agent_id) this.#turn?.clock?.stepEnd(input.tool_use_id);
     if (input.tool_name !== ASK_USER_QUESTION) this.#toolPhase('end', input.tool_name, input.tool_input);
     return {};
   }
@@ -865,10 +889,35 @@ function leftOut(key: string): boolean {
   return !passesToServer(key) || key.endsWith('_API_KEY') || key === 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE';
 }
 
+function forTelemetry(key: string): boolean {
+  return key.startsWith('OTEL_');
+}
+
+export function tracingEnv(
+  conversationId: string,
+  mcp: { url: string; token: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+  const own = env.OTEL_RESOURCE_ATTRIBUTES?.trim();
+  const conversation = `jarvis.conversation.id=${encodeURIComponent(conversationId)}`;
+  return {
+    CLAUDE_CODE_EMIT_STARTUP_TIMING: '1',
+    CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+    CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
+    OTEL_TRACES_EXPORTER: 'otlp',
+    OTEL_METRICS_EXPORTER: 'none',
+    OTEL_LOGS_EXPORTER: 'none',
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: new URL(OTEL_RELAY_PATH, mcp.url).href,
+    OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json',
+    OTEL_EXPORTER_OTLP_TRACES_HEADERS: `${OTEL_RELAY_HEADER}=${encodeURIComponent(mcp.token)}`,
+    OTEL_RESOURCE_ATTRIBUTES: own ? `${own},${conversation}` : conversation,
+  };
+}
+
 export function claudeEnv(named: ReadonlySet<string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value === undefined) continue;
+    if (value === undefined || forTelemetry(key)) continue;
     const forAServer = named.has(key) && passesToServer(key);
     if (forAServer || !leftOut(key)) env[key] = value;
   }

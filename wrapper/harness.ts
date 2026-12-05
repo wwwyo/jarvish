@@ -1,6 +1,7 @@
 import type { Language } from '../src/language.ts';
 import type { Assistant } from './assistant.ts';
 import type { AskRequest, ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
+import type { HarnessTiming } from './timings.ts';
 import type { Words } from './words/index.ts';
 
 export type { ModelChoice } from './events.ts';
@@ -26,6 +27,8 @@ export interface HarnessContext {
   emit(event: HarnessEvent): void;
   ask(request: AskRequest): Promise<string | null>;
   askForm?(request: AskRequest): Promise<AskAnswer>;
+  measuring?(): boolean;
+  timing?(turnId: string, timing: HarnessTiming): void;
 }
 
 export interface AskAnswer {

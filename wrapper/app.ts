@@ -22,6 +22,7 @@ import type { McpSecrets } from './mcp-secrets.ts';
 import { handleMcp } from './mcp.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
+import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
 import type { VariableSecrets } from './variables.ts';
@@ -46,6 +47,7 @@ export interface AppOptions {
   mcpSecrets?: McpSecrets;
   variables?: VariableSecrets;
   pluginServers?: PluginServerRoutes;
+  traces?: Traces | null;
   assistant?: AssistantNames;
   debug?: { settings: DebugSettings; dataDir: string; sentences?: SentenceSources };
 }
@@ -64,6 +66,7 @@ const visualAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ 
 const visualChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
 const VISUAL_ID = /^v-[0-9a-f]{8}$/;
 const MAX_VISUAL_BODY = 256_000;
+const MAX_TRACE_BODY = 4_000_000;
 
 export function createApp(options: AppOptions): Hono {
   const { conversations, clientToken, port } = options;
@@ -96,6 +99,18 @@ export function createApp(options: AppOptions): Hono {
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
+
+  app.post(OTEL_RELAY_PATH, async (c) => {
+    const token = c.req.header(OTEL_RELAY_HEADER);
+    if (!token || conversations.conversationForMcpToken(token) === null) return c.text('unauthorized', 401);
+    if (!options.traces) return c.text('no collector', 404);
+    const body = await boundedJson(c.req.raw, MAX_TRACE_BODY);
+    if (!body || typeof body !== 'object' || !Array.isArray((body as { resourceSpans?: unknown }).resourceSpans)) {
+      return c.text('bad traces', 400);
+    }
+    void options.traces.forward(JSON.stringify(body));
+    return c.json({});
+  });
 
   const pageCors = cors({
     origin: (origin) => (origins.has(origin) ? origin : null),

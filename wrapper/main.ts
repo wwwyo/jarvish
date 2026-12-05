@@ -7,6 +7,7 @@ import { serve } from '@hono/node-server';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
+import { BUILD } from './build.ts';
 import { scriptRuntime } from './bundled.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -28,6 +29,7 @@ import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
 import { Store } from './store.ts';
+import { traceConfig, Traces } from './telemetry.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
 import { claudeHistoryFile } from './transcription-eval.ts';
 import { moveKeptHeaders, variableSecrets } from './variables.ts';
@@ -119,13 +121,16 @@ async function startPi(): Promise<Harness> {
     extensions: store,
   });
 }
+const traceTo = traceConfig(process.env, BUILD ?? undefined);
+const traces = traceTo ? new Traces(traceTo) : null;
+if (traces) console.error(`[jarvis] sending each turn's trace to ${traces.origin}`);
 const conversations = new Conversations({
   store,
   harness,
   mcpUrl: `${base}/mcp`,
   askTimeoutMs: config.askTimeoutMs,
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
-  timings: () => debug.on(),
+  traces,
   memoryLog: new MemoryLog({ program: () => plugins.memoryLogProgram() }),
 });
 const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: () => conversations.refreshTools() });
@@ -178,6 +183,7 @@ resetStateDir(controlDir);
 
 const app = createApp({
   conversations,
+  traces,
   clientToken,
   port: config.port,
   vocabulary: store,
