@@ -494,6 +494,7 @@ fn bring_forward(app: &AppHandle, label: &str) -> Result<(), String> {
         .ok_or_else(|| format!("the {label} window is missing"))?;
     window.unminimize().map_err(|error| error.to_string())?;
     window.show().map_err(|error| error.to_string())?;
+    notch::come_forward();
     window.set_focus().map_err(|error| error.to_string())
 }
 
