@@ -8,13 +8,14 @@
 // here are the yes, so nothing is asked on the card; removing a server, a plugin folder or a skill takes a second
 // press. Few words: no notes on when a change holds or how it works, and only a change that failed says so.
 import { Button } from '@ui-sdk/react/button';
-import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
+import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
+import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/react/password-input';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { Textarea } from '@ui-sdk/react/textarea';
-import { ChevronLeft, ChevronRight, Plus, Puzzle, Server } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Plus, Puzzle, Server, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import type { AlwaysItem } from '../wrapper/always.ts';
@@ -27,7 +28,9 @@ import {
   askingOf,
   EMPTY_FORM,
   type FormProblem,
+  type HeaderRow,
   type ServerForm,
+  type ServerInput,
   serverInput,
   whereOf,
 } from './settings-form.ts';
@@ -41,10 +44,6 @@ import {
   type SettingsChange,
   type SettingsClient,
 } from './wrapper.ts';
-
-/** How a key is written (an environment variable's name, never the value), shown in the headers field. */
-// The ${NAME} form is meant literally.
-const KEY_EXAMPLE = 'Bearer ${NOTION_TOKEN}';
 
 const TABS = ['plugins', 'mcp', 'skills'] as const;
 type Tab = (typeof TABS)[number];
@@ -229,9 +228,9 @@ export function ConnectorsSection({
           ) : page.kind === 'add-server' ? (
             <SubPage back={t.serverBack} onBack={list} title={t.addServer}>
               <AddServer
-                onAdd={async (added) => {
-                  const done = await change(client.addServer(added));
-                  if (done) setPage({ kind: 'server', name: added.name, source: 'added' });
+                onAdd={async ({ server, secrets }) => {
+                  const done = await change(client.addServer(secrets ? { ...server, secrets } : server));
+                  if (done) setPage({ kind: 'server', name: server.name, source: 'added' });
                   return done;
                 }}
               />
@@ -390,7 +389,7 @@ function ServerPage({
   const source: ServerSource = server ? 'added' : 'plugin';
   const allowed = server?.allowed ?? plugin?.allowed ?? [];
   const all = allowed.includes(ALL_TOOLS);
-  const headers = Object.keys(server?.headers ?? {});
+  const headers = [...Object.keys(server?.headers ?? {}), ...(server?.secretHeaders ?? [])];
 
   useEffect(() => {
     let stopped = false;
@@ -623,11 +622,14 @@ function ToggleRow({
   );
 }
 
-function AddServer({ onAdd }: { onAdd: (server: AddedServer) => Promise<boolean> }) {
+function AddServer({ onAdd }: { onAdd: (input: ServerInput) => Promise<boolean> }) {
   const t = useMessages();
   const [form, setForm] = useState<ServerForm>(EMPTY_FORM);
   const [problem, setProblem] = useState<FormProblem | null>(null);
-  const set = (key: keyof ServerForm) => (value: string) => setForm((now) => ({ ...now, [key]: value }));
+  const set = (key: Exclude<keyof ServerForm, 'headers'>) => (value: string) =>
+    setForm((now) => ({ ...now, [key]: value }));
+  const setHeaders = (headers: (now: HeaderRow[]) => HeaderRow[]) =>
+    setForm((now) => ({ ...now, headers: headers(now.headers) }));
   const stdio = form.type === 'stdio';
 
   const submit = async (event: FormEvent) => {
@@ -635,7 +637,7 @@ function AddServer({ onAdd }: { onAdd: (server: AddedServer) => Promise<boolean>
     const read = serverInput(form);
     if ('problem' in read) return setProblem(read.problem);
     setProblem(null);
-    if (await onAdd(read.server)) setForm(EMPTY_FORM);
+    if (await onAdd(read)) setForm(EMPTY_FORM);
   };
 
   return (
@@ -670,14 +672,7 @@ function AddServer({ onAdd }: { onAdd: (server: AddedServer) => Promise<boolean>
           <LabeledField label={t.url}>
             <Input value={form.url} onValueChange={set('url')} placeholder="https://mcp.example.com/mcp" />
           </LabeledField>
-          <LabeledField label={t.headersField}>
-            <Textarea
-              value={form.headers}
-              onValueChange={set('headers')}
-              rows={2}
-              placeholder={`Authorization: ${KEY_EXAMPLE}`}
-            />
-          </LabeledField>
+          <HeaderRows rows={form.headers} onChange={setHeaders} />
         </>
       )}
       {problem ? <p className="settings-note settings-note-failed">{t[problem]}</p> : null}
@@ -687,6 +682,66 @@ function AddServer({ onAdd }: { onAdd: (server: AddedServer) => Promise<boolean>
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The headers, a row each: the name, and the value hidden as it is typed. A value typed as it is goes to the macOS
+ * Keychain and is never shown again; one written as ${NAME} is read from the environment.
+ */
+function HeaderRows({
+  rows,
+  onChange,
+}: {
+  rows: HeaderRow[];
+  onChange: (rows: (now: HeaderRow[]) => HeaderRow[]) => void;
+}) {
+  const t = useMessages();
+  const edit = (at: number, key: keyof HeaderRow) => (value: string) =>
+    onChange((now) => now.map((row, index) => (index === at ? { ...row, [key]: value } : row)));
+  return (
+    <FieldSet className="form-field header-rows">
+      <FieldLegend>{t.headersField}</FieldLegend>
+      {rows.map((row, index) => (
+        // The rows have no ids of their own; one is only ever added at the end or taken out with its own button.
+        <div className="header-row" key={index}>
+          <Input
+            value={row.name}
+            onValueChange={edit(index, 'name')}
+            placeholder="Authorization"
+            aria-label={t.headerName}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <PasswordInput value={row.value} onValueChange={edit(index, 'value')} autoComplete="off">
+            <PasswordInputControl placeholder="Bearer …" aria-label={t.headerValue} />
+            <PasswordInputToggle aria-label={t.showValue}>
+              {(state) => (state.visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />)}
+            </PasswordInputToggle>
+          </PasswordInput>
+          <Button
+            type="button"
+            data-variant="ghost"
+            className="icon-button"
+            aria-label={t.removeHeader}
+            onClick={() =>
+              onChange((now) => (now.length > 1 ? now.filter((_, at) => at !== index) : [{ name: '', value: '' }]))
+            }
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        data-variant="ghost"
+        className="header-add"
+        onClick={() => onChange((now) => [...now, { name: '', value: '' }])}
+      >
+        <Plus aria-hidden="true" />
+        {t.addHeader}
+      </Button>
+    </FieldSet>
   );
 }
 

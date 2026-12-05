@@ -18,25 +18,55 @@ describe('the settings window’s words', () => {
 });
 
 describe('the server the owner types in', () => {
-  it('reads headers a line each, keeping a key as a variable', () => {
+  it('keeps a header written as a variable and sends one typed as it is to the Keychain', () => {
     expect(
       serverInput({
         ...EMPTY_FORM,
         name: ' notion ',
         url: 'https://mcp.notion.com/mcp',
-        headers: `Authorization: Bearer ${variable('NOTION_TOKEN')}\n\nX-Team: a:b`,
+        headers: [
+          { name: 'Authorization', value: ` Bearer ${variable('NOTION_TOKEN')} ` },
+          { name: '', value: '' },
+          { name: 'X-Team', value: 'a:b' },
+        ],
       }),
     ).toEqual({
       server: {
         name: 'notion',
         type: 'http',
         url: 'https://mcp.notion.com/mcp',
-        headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}`, 'X-Team': 'a:b' },
+        headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}` },
       },
+      secrets: { 'X-Team': 'a:b' },
     });
-    expect(serverInput({ ...EMPTY_FORM, name: 'n', url: 'https://x', headers: 'no colon' })).toEqual({
-      problem: 'badHeader',
+    expect(
+      serverInput({
+        ...EMPTY_FORM,
+        name: 'n',
+        url: 'https://x',
+        headers: [{ name: 'Authorization', value: 'Bearer t' }],
+      }),
+    ).toEqual({
+      server: { name: 'n', type: 'http', url: 'https://x', headers: {} },
+      secrets: { Authorization: 'Bearer t' },
     });
+    expect(serverInput({ ...EMPTY_FORM, name: 'n', url: 'https://x' })).toEqual({
+      server: { name: 'n', type: 'http', url: 'https://x', headers: {} },
+    });
+  });
+
+  it('asks for a header with a name and a value, each name once', () => {
+    const bad = (headers: { name: string; value: string }[]) =>
+      serverInput({ ...EMPTY_FORM, name: 'n', url: 'https://x', headers });
+    expect(bad([{ name: '', value: 'x' }])).toEqual({ problem: 'badHeader' });
+    expect(bad([{ name: 'Authorization', value: ' ' }])).toEqual({ problem: 'badHeader' });
+    expect(bad([{ name: 'Bad name', value: 'x' }])).toEqual({ problem: 'badHeader' });
+    expect(
+      bad([
+        { name: 'X-Key', value: 'a' },
+        { name: 'x-key', value: 'b' },
+      ]),
+    ).toEqual({ problem: 'badHeader' });
   });
 
   it('reads a command with an argument a line and variables by spaces or commas', () => {

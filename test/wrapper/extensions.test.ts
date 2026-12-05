@@ -6,10 +6,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { checkMcpServer, ownersSkill, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
+import { checkMcpServer, keptThrough, ownersSkill, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
 import { fillVariables } from '../../wrapper/pi/added.ts';
 import { en } from '../../wrapper/words/index.ts';
-import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, eventsOf, FakeHarness, fakeSecrets, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 /** A ${NAME} reference, written out. */
 const variable = (name: string) => `\${${name}}`;
@@ -20,10 +20,10 @@ afterEach(async () => {
   current = null;
 });
 
-async function started() {
+async function started(options: Parameters<typeof setup>[1] = {}) {
   const harness = new FakeHarness();
   harness.onSend = () => {}; // keep the turn open while the tools are called
-  current = setup(harness);
+  current = setup(harness, options);
   await current.app.request('/conversations/c1/messages', {
     method: 'POST',
     headers: clientHeaders(),
@@ -142,6 +142,41 @@ describe('what the owner adds to Jarvis', () => {
     expect(changeAsk.type === 'ask' && changeAsk.detail).toContain('また毎回確認するようになります');
     await changed;
     expect(s.store.extensions().mcpServers[0]).toEqual({ ...notes, url: 'https://other.example/mcp' });
+  });
+
+  it('keeps the values the owner typed only while Jarvis’s change keeps the server where it was', async () => {
+    const { secrets, kept } = fakeSecrets();
+    const { s, client } = await started({ mcpSecrets: secrets });
+    const notes = { name: 'notes', type: 'http' as const, url: 'https://notes.example/mcp' };
+    await secrets.save('notes', { Authorization: 'Bearer not-a-real-token' });
+    s.store.setMcpServer({ ...notes, headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
+    const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+
+    const listed = textOf(await call('extensions_list', {}));
+    expect(listed).toContain('Headers in the Keychain: Authorization');
+    expect(listed).not.toContain('not-a-real-token');
+
+    // Another path at the same origin keeps them.
+    const moved = call('mcp_server_set', { ...notes, url: 'https://notes.example/v2/mcp' });
+    await answer(s, 'allow');
+    await moved;
+    expect(s.store.extensions().mcpServers[0]).toMatchObject({ secretHeaders: ['Authorization'], secretsAt: 1 });
+    expect(kept.has('notes')).toBe(true);
+
+    // Another origin lets them go, and the card says so.
+    const away = call('mcp_server_set', { ...notes, url: 'https://elsewhere.example/mcp' });
+    const ask = await answer(s, 'allow', 2);
+    expect(ask.type === 'ask' && ask.detail).toContain('キーチェーンに入れたヘッダーの値（Authorization）は消えます');
+    await away;
+    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
+    expect(kept.has('notes')).toBe(false);
+
+    // A header of the same name set by Jarvis lets them go too, and removing the server takes its item.
+    await secrets.save('notes', { Authorization: 'Bearer not-a-real-token' });
+    s.store.setMcpServer({ ...notes, headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
+    expect(keptThrough(s.store.extensions().mcpServers[0], { ...notes, headers: { authorization: 'x' } })).toEqual([]);
+    await call('mcp_server_remove', { name: 'notes' });
+    expect(kept.has('notes')).toBe(false);
   });
 
   it('keeps nothing when the server changed while the card waited', async () => {

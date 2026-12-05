@@ -173,6 +173,10 @@ export interface AddedServer {
   url?: string;
   /** Header names and values; a key is only ever written as ${NAME}. */
   headers?: Record<string, string>;
+  /** The headers whose values the owner typed in the settings window, by name; the values are only in the Keychain. */
+  secretHeaders?: string[];
+  /** When those values were last typed. */
+  secretsAt?: number;
   command?: string;
   args?: string[];
   /** The environment variables handed to the server, by name. */

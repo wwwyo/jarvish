@@ -671,6 +671,13 @@ describe('what the owner adds', () => {
       allowed: ['search'],
     });
     extensions.mcpServers.push({ name: 'files', type: 'http', url: 'https://files.example/mcp', allowed: ['*'] });
+    extensions.mcpServers.push({
+      name: 'team',
+      type: 'http',
+      url: 'https://team.example/mcp',
+      secretHeaders: ['Authorization'],
+      secretsAt: 1,
+    });
     extensions.plugins.push('/plugins/mine');
     extensions.skills.push({ name: 'weekly-report', description: '週報', body: '本文' });
     const { claude: again } = await turn(s, 'next', 'k2', 1);
@@ -680,7 +687,15 @@ describe('what the owner adds', () => {
     expect(again.options.plugins).toEqual([{ type: 'local', path: '/plugins/mine' }]);
     expect(again.options.strictMcpConfig).toBe(true);
     const mcp = again.mcp();
-    expect(Object.keys(mcp.mcpServers).sort()).toEqual(['files', 'jarvis', 'notion']);
+    expect(Object.keys(mcp.mcpServers).sort()).toEqual(['files', 'jarvis', 'notion', 'team']);
+    // The values the owner typed stay in the Keychain: Claude Code reads them itself, and the config names only the command.
+    expect(mcp.mcpServers.team).toEqual({
+      type: 'http',
+      url: 'https://team.example/mcp',
+      headers: {},
+      headersHelper: '/usr/bin/security find-generic-password -s jarvish.mcp-headers -a team -w',
+    });
+    expect(mcp.mcpServers.notion?.headersHelper).toBeUndefined();
     expect(mcp.mcpServers.notion?.allowed).toBeUndefined();
     expect(mcp.mcpServers.notion?.headers).toEqual({ Authorization: `Bearer ${variable('NOTION_API_KEY')}` });
     // Which tools run without a card is decided at each call (tool-permissions.ts), so nothing else is written.

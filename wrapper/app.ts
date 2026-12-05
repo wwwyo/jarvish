@@ -20,6 +20,7 @@ import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
 import { languageRoutes, type LanguageStore } from './language.ts';
 import type { Inspect } from './mcp-inspect.ts';
+import type { McpSecrets } from './mcp-secrets.ts';
 import { handleMcp } from './mcp.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
@@ -53,6 +54,8 @@ export interface AppOptions {
   setup?: SetupRouteOptions;
   /** Reads what an added MCP server offers, for its page in the settings window (mcp-inspect.ts). */
   inspect?: Inspect;
+  /** Keeps the header values the owner types in the settings window (mcp-secrets.ts); tests pass their own. */
+  mcpSecrets?: McpSecrets;
   /** The MCP servers plugins bring: their tools' settings, and how to reach one to read what it offers. */
   pluginServers?: PluginServerRoutes;
   /** The assistant's name and how the owner calls it (assistant.ts). */
@@ -102,6 +105,7 @@ export function createApp(options: AppOptions): Hono {
       vocabulary: options.vocabulary,
       extensions: options.extensions,
       skillsFolder: options.skillsFolder,
+      mcpSecrets: options.mcpSecrets,
       control: options.control,
       debug: options.debug,
     }),
@@ -163,7 +167,7 @@ export function createApp(options: AppOptions): Hono {
   }
   app.route(
     '/extensions',
-    settingsRoutes(options.extensions, options.language, options.inspect, options.pluginServers),
+    settingsRoutes(options.extensions, options.language, options.inspect, options.pluginServers, options.mcpSecrets),
   );
 
   // The owner's setup: the first-run steps and the settings window's Agent section, with the install token.

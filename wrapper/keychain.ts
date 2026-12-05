@@ -8,7 +8,7 @@ import { execFile, spawn } from 'node:child_process';
 /** Where the key is kept in the login keychain. */
 export const KEYCHAIN_SERVICE = 'jarvish.anthropic-api-key';
 export const KEYCHAIN_ACCOUNT = 'anthropic';
-const SECURITY = '/usr/bin/security';
+export const SECURITY = '/usr/bin/security';
 /** `security`'s exit code when the item is not there (errSecItemNotFound). */
 const NOT_FOUND = 44;
 
@@ -80,7 +80,7 @@ export class Keychain {
 export const API_KEY_HELPER = `${SECURITY} find-generic-password -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -w`;
 
 /** Nothing `security` prints is kept or logged: it could hold an item's details. */
-const runSecurity: RunSecurity = (args, input) =>
+export const runSecurity: RunSecurity = (args, input) =>
   new Promise((resolve) => {
     if (input === undefined) {
       execFile(SECURITY, [...args], { timeout: 15_000 }, (error) => {

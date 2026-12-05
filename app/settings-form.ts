@@ -1,5 +1,6 @@
 // The settings window's words and form, kept apart from the window (Settings.tsx) so they run in tests: what
 // the window says about each server, and the server the owner typed in, in the shape the wrapper checks.
+import { HEADER_NAME, VARIABLE } from '../src/header-value.ts';
 import type { AddedServer, PluginServerView } from '../wrapper/events.ts';
 import type { Messages } from './i18n/en.ts';
 
@@ -22,12 +23,17 @@ export function askingOf(server: AddedServer | PluginServerView, t: Messages): s
 /** What to fix in the form first, by its key in the words (i18n/). */
 export type FormProblem = 'needName' | 'needCommand' | 'needUrl' | 'badHeader';
 
+/** One header row of the form: its name and its value, typed as they are. */
+export interface HeaderRow {
+  name: string;
+  value: string;
+}
+
 export interface ServerForm {
   name: string;
   type: AddedServer['type'];
   url: string;
-  /** One header a line, "Name: value"; a key as ${NAME}. */
-  headers: string;
+  headers: HeaderRow[];
   command: string;
   /** One argument a line. */
   args: string;
@@ -35,10 +41,28 @@ export interface ServerForm {
   env: string;
 }
 
-export const EMPTY_FORM: ServerForm = { name: '', type: 'http', url: '', headers: '', command: '', args: '', env: '' };
+export const EMPTY_FORM: ServerForm = {
+  name: '',
+  type: 'http',
+  url: '',
+  headers: [{ name: '', value: '' }],
+  command: '',
+  args: '',
+  env: '',
+};
+
+/** The server as the wrapper takes it, with what goes to the Keychain apart. */
+export interface ServerInput {
+  server: AddedServer;
+  /**
+   * The header values typed as they are (a key, a team id), which the wrapper keeps in the macOS Keychain and never
+   * shows again. A value naming ${VARIABLE}s stays in the server's headers, read from the environment.
+   */
+  secrets?: Record<string, string>;
+}
 
 /** The server as the wrapper takes it (it checks the rest), or what to fix first. */
-export function serverInput(form: ServerForm): { server: AddedServer } | { problem: FormProblem } {
+export function serverInput(form: ServerForm): ServerInput | { problem: FormProblem } {
   const name = form.name.trim();
   if (!name) return { problem: 'needName' };
   if (form.type === 'stdio') {
@@ -57,12 +81,17 @@ export function serverInput(form: ServerForm): { server: AddedServer } | { probl
   const url = form.url.trim();
   if (!url) return { problem: 'needUrl' };
   const headers: Record<string, string> = {};
-  for (const line of form.headers.split('\n')) {
-    if (!line.trim()) continue;
-    const colon = line.indexOf(':');
-    const header = line.slice(0, colon).trim();
-    if (colon <= 0 || !header) return { problem: 'badHeader' };
-    headers[header] = line.slice(colon + 1).trim();
+  const secrets: Record<string, string> = {};
+  const seen = new Set<string>();
+  for (const row of form.headers) {
+    const header = row.name.trim();
+    const value = row.value.trim();
+    if (!header && !value) continue;
+    if (!HEADER_NAME.test(header) || !value || seen.has(header.toLowerCase())) return { problem: 'badHeader' };
+    seen.add(header.toLowerCase());
+    if (value.match(VARIABLE)) headers[header] = value;
+    else secrets[header] = value;
   }
-  return { server: { name, type: form.type, url, headers } };
+  const server: AddedServer = { name, type: form.type, url, headers };
+  return Object.keys(secrets).length > 0 ? { server, secrets } : { server };
 }
