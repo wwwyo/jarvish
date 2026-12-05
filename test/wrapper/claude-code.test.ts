@@ -182,6 +182,7 @@ function start(
   options: {
     askTimeoutMs?: number;
     extensions?: Extensions;
+    model?: string;
     models?: ModelChoice[];
     always?: AlwaysContext;
     setup?: ClaudeSetup;
@@ -201,6 +202,7 @@ function start(
         return harness.models;
       },
       start: (context) => harness.start(context),
+      defaultModelLabel: (w) => harness.defaultModelLabel(w),
     },
     { askTimeoutMs: options.askTimeoutMs, ...(options.traces ? { traces: options.traces } : {}) },
   );
@@ -211,6 +213,7 @@ function start(
     instructions: 'あなたは Jarvis。',
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
     ...(options.setup ? { setup: options.setup } : {}),
+    ...(options.model ? { model: options.model } : {}),
     ...(options.models ? { models: options.models } : {}),
     always: options.always,
     ...(options.plugins ? { plugins: options.plugins } : {}),
@@ -1119,7 +1122,7 @@ describe('what the panel shows', () => {
       (await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json()) as object;
     expect(await listNow()).toEqual({
       choices: models,
-      defaultLabel: '既定',
+      defaultLabel: 'Claude Code の既定',
       selected: 'claude-opus-5-5',
       pending: false,
     });
@@ -1138,6 +1141,34 @@ describe('what the panel shows', () => {
     expect(claude.models[1]).toBeUndefined();
     await turn(s, 'more', 'k2');
     expect(s.claudes).toHaveLength(1);
+  });
+
+  it('talks with the default model until the owner picks another, and goes back to it when the pick is cleared', async () => {
+    const models = [
+      { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+      { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+    ];
+    const s = start({ model: 'claude-sonnet-5-5', models });
+    const pick = (model: string | null) =>
+      s.app.request('/conversations/c1/model', {
+        method: 'POST',
+        headers: clientHeaders(),
+        body: JSON.stringify({ model }),
+      });
+    const listNow = async () =>
+      (await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json()) as object;
+    expect(await listNow()).toMatchObject({ defaultLabel: '既定（Sonnet 5.5）', selected: null });
+
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.options.model).toBe('claude-sonnet-5-5');
+
+    expect((await pick('claude-opus-5-5')).status).toBe(204);
+    await waitFor(() => claude.models.length === 1);
+    expect(claude.models).toEqual(['claude-opus-5-5']);
+
+    expect((await pick(null)).status).toBe(204);
+    await waitFor(() => claude.models.length === 2);
+    expect(claude.models[1]).toBe('claude-sonnet-5-5');
   });
 
   it('starts again on the same session with the new pick when the switch did not take', async () => {

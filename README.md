@@ -118,7 +118,7 @@ Jarvis opens apps and URLs, brings windows forward, moves, resizes and tiles the
 | `JARVIS_DATA_DIR` | `~/Library/Application Support/Jarvis` |
 | `JARVIS_WORKDIR` | `~/Jarvis` (the folder Claude Code works in) |
 | `JARVIS_CLAUDE_BIN` | the Claude Code program the Agent SDK ships for this machine (in the app, `claude` beside its own program) |
-| `JARVIS_CLAUDE_MODEL` | Claude Code's own default |
+| `JARVIS_CLAUDE_MODEL` | `claude-sonnet-5-5` (the model a conversation uses until the owner picks another on the panel) |
 | `JARVIS_CLAUDE_MODELS` | `claude-fable-5-2,claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5` (the models the settings window offers; empty offers none) |
 | `JARVIS_PLUGIN_DIRS` | none (`:`-separated) |
 | `JARVIS_ASK_TIMEOUT_SECONDS` | `120` (per question) |

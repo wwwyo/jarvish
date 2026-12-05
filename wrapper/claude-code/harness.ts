@@ -114,7 +114,7 @@ export class ClaudeCodeHarness {
   }
 
   defaultModelLabel(w: Words): string {
-    return this.#model ? w.model.defaultOf(this.#model) : w.model.claudeCodeDefault;
+    return this.#model ? w.model.defaultOf(claudeModelLabel(this.#model)) : w.model.claudeCodeDefault;
   }
 
   async start(context: HarnessContext): Promise<HarnessSession> {
