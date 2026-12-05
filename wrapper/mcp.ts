@@ -90,7 +90,7 @@ function buildServer(
     {
       title: 'Add UI pieces to the reply',
       description:
-        "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. They show in a window of their own (see window). The screen draws the pieces, so don't repeat their contents in your text. When the user is talking by voice only, the pieces only appear on screen, so say what matters in words too.",
+        "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. They show in a window of their own (see window). The screen draws the pieces, so don't repeat their contents in your text. Write your one sentence about them before calling this tool, not after: it is read aloud while the window fills. When the user is talking by voice only, the pieces only appear on screen, so say what matters in words too.",
       // The blocks' shape (src/ui/blocks.ts): the MCP SDK checks the call against it before it gets here.
       inputSchema: showUiInputSchema.shape,
     },

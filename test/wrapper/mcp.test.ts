@@ -87,6 +87,10 @@ describe('the jarvis MCP server', () => {
     ]);
     const showUi = tools.find((tool) => tool.name === 'show_ui');
     expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');
+    // What Jarvis says about a window comes before the call, so it is read aloud while the window fills.
+    for (const name of ['show_ui', 'show_visual']) {
+      expect(tools.find((tool) => tool.name === name)?.description).toContain('before calling this tool');
+    }
   });
 
   it('tells the model what each group of its tools is for, and leaves out the Mac when it has no Mac tools', async () => {
@@ -102,6 +106,7 @@ describe('the jarvis MCP server', () => {
     ]) {
       expect(instructions).toContain(group);
     }
+    expect(instructions).toContain('Speak first, then show.');
     expect(instructions).not.toContain('desktop_');
     expect(instructions).not.toContain('browser_open');
     expect(serverInstructions({ browserMode: 'own' })).toContain("in the user's Chrome");
