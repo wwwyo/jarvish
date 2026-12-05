@@ -6,6 +6,13 @@
 // owner set them and never written anywhere.
 import { createHash, randomBytes } from 'node:crypto';
 
+/**
+ * Where Claude Code sends its own traces: to the wrapper, with its MCP token in this header, and the wrapper sends
+ * them on with the collector's headers, so the collector's key never enters Claude Code's environment.
+ */
+export const OTEL_RELAY_PATH = '/otel/v1/traces';
+export const OTEL_RELAY_HEADER = 'x-jarvis-token';
+
 /** How long one export may take before it is given up. */
 const EXPORT_TIMEOUT_MS = 10_000;
 
@@ -137,7 +144,11 @@ export class Traces {
 
   send(spans: Span[]): Promise<void> {
     if (spans.length === 0) return Promise.resolve();
-    const body = JSON.stringify(otlp(this.#config.resource, spans));
+    return this.forward(JSON.stringify(otlp(this.#config.resource, spans)));
+  }
+
+  /** An OTLP JSON request made elsewhere (Claude Code's own traces), sent on with the collector's headers. */
+  forward(body: string): Promise<void> {
     return this.#post(this.#config.url, {
       method: 'POST',
       headers: { ...this.#config.headers, 'Content-Type': 'application/json' },

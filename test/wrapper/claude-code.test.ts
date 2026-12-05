@@ -485,27 +485,64 @@ describe('Claude Code through the Agent SDK', () => {
     expect(claude.env().CLAUDE_CODE_ENHANCED_TELEMETRY_BETA).toBeUndefined();
   });
 
-  it('never lets the switches that put what was said in telemetry through to Claude Code', () => {
+  it('never gives Claude Code the collector, its key or the switches that put what was said in telemetry', () => {
     const before = { ...process.env };
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'https://collector.example';
+    process.env.OTEL_EXPORTER_OTLP_HEADERS = 'authorization=Bearer%20test-only';
+    process.env.OTEL_EXPORTER_OTLP_TRACES_HEADERS = 'x-test=1';
     process.env.OTEL_LOG_USER_PROMPTS = '1';
     process.env.OTEL_LOG_TOOL_DETAILS = '1';
-    process.env.OTEL_LOG_LEVEL = 'info';
     try {
-      const env = claudeEnv(new Set(['OTEL_LOG_USER_PROMPTS']));
-      expect(env.OTEL_LOG_USER_PROMPTS).toBeUndefined();
-      expect(env.OTEL_LOG_TOOL_DETAILS).toBeUndefined();
-      expect(env.OTEL_LOG_LEVEL).toBe('info');
+      const env = claudeEnv(new Set(['OTEL_LOG_USER_PROMPTS', 'OTEL_EXPORTER_OTLP_HEADERS']));
+      expect(Object.keys(env).filter((key) => key.startsWith('OTEL_'))).toEqual([]);
     } finally {
       process.env = before;
     }
     expect(
-      tracingEnv('c 1', { OTEL_RESOURCE_ATTRIBUTES: 'team=me', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf' }),
+      tracingEnv(
+        'c 1',
+        { url: 'http://127.0.0.1:8790/mcp', token: 'mcp token' },
+        { OTEL_RESOURCE_ATTRIBUTES: 'team=me', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf' },
+      ),
     ).toEqual({
       CLAUDE_CODE_EMIT_STARTUP_TIMING: '1',
       CLAUDE_CODE_ENABLE_TELEMETRY: '1',
       CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
       OTEL_TRACES_EXPORTER: 'otlp',
+      OTEL_METRICS_EXPORTER: 'none',
+      OTEL_LOGS_EXPORTER: 'none',
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:8790/otel/v1/traces',
+      OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json',
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: 'x-jarvis-token=mcp%20token',
       OTEL_RESOURCE_ATTRIBUTES: 'team=me,jarvis.conversation.id=c%201',
+    });
+  });
+
+  it("sends Claude Code's own traces on to the collector only with a live session's MCP token", async () => {
+    const { traces, sent: exported } = collector();
+    const s = start({ traces });
+    const { claude } = await sent(s, '天気は', 'k1');
+    const env = claude.env();
+    const token = decodeURIComponent(env.OTEL_EXPORTER_OTLP_TRACES_HEADERS?.split('=')[1] ?? '');
+    const path = new URL(env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ?? '').pathname;
+    const body = JSON.stringify({ resourceSpans: [{ scopeSpans: [] }] });
+    const post = (headers: Record<string, string>, payload = body) =>
+      s.app.request(path, {
+        method: 'POST',
+        headers: { Host: '127.0.0.1:8790', 'Content-Type': 'application/json', ...headers },
+        body: payload,
+      });
+    expect((await post({})).status).toBe(401);
+    expect((await post({ 'x-jarvis-token': 'not-a-session' })).status).toBe(401);
+    expect((await post({ 'x-jarvis-token': token }, '{"spans":[]}')).status).toBe(400);
+    const before = exported.length;
+    expect((await post({ 'x-jarvis-token': token })).status).toBe(200);
+    await Promise.resolve();
+    expect(exported.length).toBe(before + 1);
+    expect(exported.at(-1)).toMatchObject({
+      url: 'http://collector.test/v1/traces',
+      headers: { Authorization: 'Basic x' },
+      body,
     });
   });
 

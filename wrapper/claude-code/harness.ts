@@ -46,6 +46,7 @@ import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
 import { headersHelper } from '../mcp-secrets.ts';
 import { pluginMcpServers } from '../plugins.ts';
+import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { launcherScripts, writeLaunchers } from '../variables.ts';
@@ -335,8 +336,8 @@ class ClaudeCodeSession implements HarnessSession {
         // The wrapper writes the talk to the memory's raw log (memory-log.ts), so the memory plugin's hooks do not.
         ...(options.plugins?.keepsMemoryLog?.() ? { MEMORY_LOG: 'off' } : {}),
         // While the turns are traced, Claude Code says where its time before the first request went and sends its
-        // own traces to the same collector.
-        ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId) : {}),
+        // own traces through the wrapper to the same collector.
+        ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
       },
       // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
       // commands, hooks or plugins.
@@ -1066,23 +1067,25 @@ function leftOut(key: string): boolean {
 }
 
 /**
- * The switches that would put what was said, the tools' input and output or the API's bodies in Claude Code's
- * telemetry: never given to it, not even for an MCP server that names one.
+ * The OTEL_* variables are the wrapper's: the collector they name and its headers (its key) never reach Claude Code,
+ * nor the switches that would put what was said, the tools' input and output or the API's bodies in its telemetry,
+ * not even for an MCP server that names one. While the turns are traced, Claude Code sends its own traces to the
+ * wrapper (tracingEnv), which sends them on.
  */
-const CONTENT_IN_TELEMETRY = new Set([
-  'OTEL_LOG_USER_PROMPTS',
-  'OTEL_LOG_ASSISTANT_RESPONSES',
-  'OTEL_LOG_TOOL_CONTENT',
-  'OTEL_LOG_TOOL_DETAILS',
-  'OTEL_LOG_RAW_API_BODIES',
-]);
+function forTelemetry(key: string): boolean {
+  return key.startsWith('OTEL_');
+}
 
 /**
  * What Claude Code is given while the turns are traced: its own traces (each interaction, request, tool and hook)
- * go to the collector the owner set with the OTEL_* variables, which it reads itself, with the conversation's id on
- * them, so they can be found beside the wrapper's trace of the turn. Never what was said (CONTENT_IN_TELEMETRY).
+ * go to the wrapper with its MCP token, and on to the owner's collector, with the conversation's id on them, so they
+ * can be found beside the wrapper's trace of the turn. Never what was said, and no metrics or logs.
  */
-export function tracingEnv(conversationId: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+export function tracingEnv(
+  conversationId: string,
+  mcp: { url: string; token: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
   const own = env.OTEL_RESOURCE_ATTRIBUTES?.trim();
   const conversation = `jarvis.conversation.id=${encodeURIComponent(conversationId)}`;
   return {
@@ -1090,10 +1093,11 @@ export function tracingEnv(conversationId: string, env: NodeJS.ProcessEnv = proc
     CLAUDE_CODE_ENABLE_TELEMETRY: '1',
     CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
     OTEL_TRACES_EXPORTER: 'otlp',
-    // The wrapper sends JSON; Claude Code does the same unless the owner picked another protocol.
-    ...(env.OTEL_EXPORTER_OTLP_TRACES_PROTOCOL || env.OTEL_EXPORTER_OTLP_PROTOCOL
-      ? {}
-      : { OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json' }),
+    OTEL_METRICS_EXPORTER: 'none',
+    OTEL_LOGS_EXPORTER: 'none',
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: new URL(OTEL_RELAY_PATH, mcp.url).href,
+    OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json',
+    OTEL_EXPORTER_OTLP_TRACES_HEADERS: `${OTEL_RELAY_HEADER}=${encodeURIComponent(mcp.token)}`,
     OTEL_RESOURCE_ATTRIBUTES: own ? `${own},${conversation}` : conversation,
   };
 }
@@ -1106,7 +1110,7 @@ export function tracingEnv(conversationId: string, env: NodeJS.ProcessEnv = proc
 export function claudeEnv(named: ReadonlySet<string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value === undefined || CONTENT_IN_TELEMETRY.has(key)) continue;
+    if (value === undefined || forTelemetry(key)) continue;
     const forAServer = named.has(key) && passesToServer(key);
     if (forAServer || !leftOut(key)) env[key] = value;
   }

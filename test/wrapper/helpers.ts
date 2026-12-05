@@ -109,6 +109,7 @@ export function setup(
   const always = options.always?.(dir, store);
   const app = createApp({
     conversations,
+    traces: options.traces ?? null,
     always,
     clientToken: CLIENT_TOKEN,
     port: PORT,

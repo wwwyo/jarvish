@@ -215,6 +215,7 @@ resetStateDir(controlDir);
 
 const app = createApp({
   conversations,
+  traces,
   clientToken,
   port: config.port,
   vocabulary: store,
