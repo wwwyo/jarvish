@@ -97,12 +97,24 @@ fn rank(voice: &Voice) -> (u8, u8) {
 }
 
 /// The voices in the usual order rather than by name; within each group they
-/// keep the order they came in. A name shown twice in one language is kept
-/// once, the first in that order.
+/// keep the order they came in. A voice listed twice is kept once, and voices
+/// of one language that would show the same name (`Eddy` from the US and from
+/// the UK) show their whole names, so each can still be told apart.
 pub fn usual_order(mut voices: Vec<Voice>) -> Vec<Voice> {
     voices.sort_by_key(rank);
     let mut seen = std::collections::HashSet::new();
-    voices.retain(|v| seen.insert((v.language.clone(), v.name.clone())));
+    voices.retain(|v| seen.insert(v.id.clone()));
+    let mut shown = std::collections::HashMap::new();
+    for v in &voices {
+        *shown
+            .entry((v.language.clone(), v.name.clone()))
+            .or_insert(0) += 1;
+    }
+    for v in &mut voices {
+        if shown[&(v.language.clone(), v.name.clone())] > 1 {
+            v.name = v.id.clone();
+        }
+    }
     voices
 }
 
@@ -313,10 +325,12 @@ mod tests {
     #[test]
     fn a_voice_listed_twice_shows_once() {
         // As a Mac set to Japanese lists them: the language in its own words, Kyoko twice.
+        // The two English Eddys keep their whole names, so both can be picked.
         let listing = "Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
                        Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
                        Eddy (日本語（日本）) ja_JP # こんにちは。\n\
-                       Eddy (英語（米国）) en_US # Hello.\n";
+                       Eddy (英語（米国）) en_US # Hello.\n\
+                       Eddy (英語（英国）) en_GB # Hello.\n";
         let voices = usual_order(parse_voices(listing));
         let got: Vec<(&str, &str, &str)> = voices
             .iter()
@@ -327,7 +341,8 @@ mod tests {
             [
                 ("Kyoko (日本語（日本）)", "Kyoko", "ja"),
                 ("Eddy (日本語（日本）)", "Eddy", "ja"),
-                ("Eddy (英語（米国）)", "Eddy", "en"),
+                ("Eddy (英語（米国）)", "Eddy (英語（米国）)", "en"),
+                ("Eddy (英語（英国）)", "Eddy (英語（英国）)", "en"),
             ]
         );
     }
