@@ -393,4 +393,4 @@ Loaded beforehand (you don't have to use them):
 - window.render(element): draws a React element in the body's #root
 Drawn with UI SDK components, it can later be read and operated with visual_read and visual_act, and values the user changes reach you too. Give components labels.
 With the id it returns you can later update_visual and close_visual it.
-To only offer options and get an answer, use show_ui's choices. Don't repeat what you drew in your text; say only the key points.`;
+To only offer options and get an answer, use show_ui's choices. Don't repeat what you drew in your text; say only the key points, before calling this tool rather than after: they are read aloud while the visual is drawn.`;

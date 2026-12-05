@@ -12,4 +12,8 @@ describe('the built-in instructions', () => {
     const soul = readFileSync(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'), 'utf8');
     expect(soul).not.toContain('This is a conversation');
   });
+
+  it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {
+    expect(BASE_INSTRUCTIONS).toContain('Speak first, then show.');
+  });
 });
