@@ -224,7 +224,7 @@ describe('debug mode', () => {
     writeFileSync(files.log, '$ bun run desktop:build\nerror\n');
     writeFileSync(files.result, JSON.stringify({ status: 'failed', code: 3, at: '2026-12-04T00:00:00.000Z' }));
     expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'restart' } }))).toMatch(
-      /^The last restart ended: failed \(2026-12-04T00:00:00.000Z\)\.\n[^]*\nerror\n$/,
+      /^The restart log: [^\n]*\nThe last restart ended: failed \(2026-12-04T00:00:00.000Z\)\.\n[^]*\nerror\n$/,
     );
     expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'voice' } }))).toBe(
       'There is no voice log yet: the app writes it once it hears the user.',

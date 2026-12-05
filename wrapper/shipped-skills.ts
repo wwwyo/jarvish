@@ -11,7 +11,7 @@ import { ROOT } from './bundled.ts';
 import { type Skill, skillFile } from './extensions.ts';
 
 /** The skills under .agents/skills that Jarvis ships; the others there are only for working on this repository. */
-export const SHIPPED_SKILL_NAMES: readonly string[] = ['ui-sdk'];
+export const SHIPPED_SKILL_NAMES: readonly string[] = ['ui-sdk', 'jarvis-screen', 'jarvis-mac', 'jarvis-settings'];
 
 const SKILLS_DIR = join(ROOT, '.agents', 'skills');
 
