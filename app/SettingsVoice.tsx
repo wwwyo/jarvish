@@ -1,12 +1,13 @@
 // The settings window's transcription and voice tabs: the speech recognition model (with its download), and the
 // engine and voice Jarvis speaks with (a speech.cpp engine with the download of its model). The menus come from the hearing and speaking crates through the app's native side
 // (app/voice-choices.ts), which keeps the choices in the data folder. Both follow the language the owner picked
-// in the general section: a model or engine that does not know it cannot be chosen, and only its voices show.
+// in the general section: only the models, engines and voices that know it show. Models and engines are picked
+// from the same cards, each with its download.
 import { Button } from '@ui-sdk/react/button';
 import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { Check, Download, type LucideIcon, Target, Zap } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { LANGUAGES } from '../src/language.ts';
 import { SelectField } from './form-parts.tsx';
@@ -15,8 +16,9 @@ import { keepSpeed, nearestSpeed, readSpeed, speedLabel, SPEEDS } from './speech
 import {
   cancelDownload,
   downloadModel,
+  engineFor,
   type EngineModel,
-  knows,
+  forLanguage,
   listVoices,
   picks,
   pickVoice,
@@ -109,12 +111,11 @@ export function HearingSection() {
           if (model && model !== settings.model) void pick({ model });
         }}
       >
-        {settings.models.map((model) => (
+        {forLanguage(settings.models, language).map((model) => (
           <ModelCard
             key={model.id}
             model={model}
             chosen={model.id === settings.model}
-            language={language}
             t={t}
             onDownload={() => change(() => downloadModel(model.id))}
             onCancel={() => change(() => cancelDownload(model.id))}
@@ -134,9 +135,7 @@ export function HearingSection() {
 export function SpeakingSection() {
   const { t, language, settings, failed, change, pick } = useVoiceSettings();
   if (!settings) return <Failed text={failed} />;
-  // The chosen engine when it speaks the language, else the default (as the voice engine picks it).
-  const engine =
-    settings.engines.find((e) => e.id === settings.engine && knows(e.languages, language)) ?? settings.engines[0];
+  const engine = engineFor(settings, language);
   return (
     <>
       <SpeedField t={t} />
@@ -183,10 +182,12 @@ function SpeedField({ t }: { t: Messages }) {
   );
 }
 
+type ModelAct = 'download' | 'cancel' | 'remove';
+
+/** A transcription model to pick: its scores and its download. */
 function ModelCard({
   model,
   chosen,
-  language,
   t,
   onDownload,
   onCancel,
@@ -194,34 +195,122 @@ function ModelCard({
 }: {
   model: VoiceModel;
   chosen: boolean;
-  language: string;
   t: Messages;
   onDownload: () => void;
   onCancel: () => void;
   onRemove: () => void;
 }) {
-  const fits = knows(model.languages, language);
   return (
-    <div className="settings-card model-card" data-chosen={chosen ? '' : undefined}>
-      <label className="settings-row">
-        <span className="settings-inline">
-          <Radio value={model.id} disabled={!model.installed || !fits} aria-label={t.modelChoose(model.name)}>
-            <RadioIndicator />
-          </Radio>
-          <strong>{model.name}</strong>
-        </span>
-        <span className="settings-sub">{model.system ? t.modelBuiltIn : t.modelSize(model.diskMb)}</span>
-      </label>
+    <ChoiceCard
+      id={model.id}
+      name={model.name}
+      sub={model.system ? t.modelBuiltIn : t.modelSize(model.diskMb)}
+      chosen={chosen}
+      ready={model.installed}
+      t={t}
+    >
       <span className="model-scores" role="img" aria-label={t.modelStars(model.accuracy, model.speed)}>
         <Score icon={Target} value={model.accuracy} />
         <Score icon={Zap} value={model.speed} />
       </span>
-      {fits ? null : <span className="settings-sub">{t.modelNotForLanguage(languageName(language))}</span>}
       {model.system ? (
         model.unavailable ? (
           <span className="settings-note settings-note-failed">{t.modelUnavailable(model.unavailable)}</span>
         ) : null
-      ) : model.downloaded !== null ? (
+      ) : (
+        <ModelDownload
+          model={model}
+          chosen={chosen}
+          t={t}
+          onAct={(act) => (act === 'download' ? onDownload() : act === 'cancel' ? onCancel() : onRemove())}
+        />
+      )}
+    </ChoiceCard>
+  );
+}
+
+/** A speaking engine to pick: macOS's own, or a speech.cpp engine with the download of its model. */
+function EngineCard({
+  engine,
+  chosen,
+  t,
+  onAct,
+}: {
+  engine: SpeakingEngine;
+  chosen: boolean;
+  t: Messages;
+  onAct: (act: ModelAct) => void;
+}) {
+  const model = engine.model;
+  return (
+    <ChoiceCard
+      id={engine.id}
+      name={engine.name}
+      sub={model ? t.modelSize(model.downloadMb) : t.modelBuiltIn}
+      chosen={chosen}
+      ready={model?.installed ?? true}
+      t={t}
+    >
+      {model ? (
+        <>
+          <span className="settings-sub">{model.license}</span>
+          <ModelDownload model={model} chosen={chosen} t={t} onAct={onAct} />
+        </>
+      ) : null}
+    </ChoiceCard>
+  );
+}
+
+/** One card of a radio group: the radio, the name and a short line on the right, then what the card adds. */
+function ChoiceCard({
+  id,
+  name,
+  sub,
+  chosen,
+  ready,
+  t,
+  children,
+}: {
+  id: string;
+  name: string;
+  sub: string;
+  chosen: boolean;
+  /** Can be picked: downloaded, or nothing to download. */
+  ready: boolean;
+  t: Messages;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="settings-card model-card" data-chosen={chosen ? '' : undefined}>
+      <label className="settings-row">
+        <span className="settings-inline">
+          <Radio value={id} disabled={!ready} aria-label={t.modelChoose(name)}>
+            <RadioIndicator />
+          </Radio>
+          <strong>{name}</strong>
+        </span>
+        <span className="settings-sub">{sub}</span>
+      </label>
+      {children}
+    </div>
+  );
+}
+
+/** A model's download: start it, follow it, or remove what was downloaded (never the chosen one's). */
+function ModelDownload({
+  model,
+  chosen,
+  t,
+  onAct,
+}: {
+  model: EngineModel;
+  chosen: boolean;
+  t: Messages;
+  onAct: (act: ModelAct) => void;
+}) {
+  return (
+    <>
+      {model.downloaded !== null ? (
         <div className="settings-row">
           <Progress
             className="model-download"
@@ -235,7 +324,7 @@ function ModelCard({
               <ProgressIndicator />
             </ProgressTrack>
           </Progress>
-          <Button type="button" onClick={onCancel}>
+          <Button type="button" onClick={() => onAct('cancel')}>
             {t.modelCancel}
           </Button>
         </div>
@@ -243,26 +332,24 @@ function ModelCard({
         chosen ? null : (
           <div className="settings-row">
             <span />
-            <Button type="button" onClick={onRemove}>
+            <Button type="button" onClick={() => onAct('remove')}>
               {t.modelRemove}
             </Button>
           </div>
         )
       ) : (
         <div className="settings-row">
-          <span className="settings-sub">{t.modelSize(model.downloadMb)}</span>
-          <Button type="button" className="with-icon" onClick={onDownload} disabled={!fits}>
+          <span />
+          <Button type="button" className="with-icon" onClick={() => onAct('download')}>
             <Download size={14} aria-hidden />
             {t.modelDownload}
           </Button>
         </div>
       )}
       {model.error ? <span className="settings-note settings-note-failed">{t.modelFailed(model.error)}</span> : null}
-    </div>
+    </>
   );
 }
-
-type ModelAct = 'download' | 'cancel' | 'remove';
 
 function Speaking({
   settings,
@@ -327,19 +414,27 @@ function Speaking({
 
   return (
     <>
-      <SelectField
-        label={t.speakingEngine}
-        value={engine.id}
-        choices={settings.engines.map((e) => ({
-          value: e.id,
-          label: e.languages ? t.speakingEngineOnly(e.name, e.languages.map(languageName).join(', ')) : e.name,
-          disabled: !knows(e.languages, language),
-        }))}
-        onPick={(picked) => onPick({ engine: picked, voice: undefined })}
-      />
-      {engine.model ? (
-        <EngineModelRow model={engine.model} t={t} onAct={(act) => onModel(act, engine.model!.id)} />
-      ) : null}
+      <div className="voice-field">
+        <span className="voice-field-label">{t.speakingEngine}</span>
+        <RadioGroup
+          className="settings-list"
+          aria-label={t.speakingEngine}
+          value={engine.id}
+          onValueChange={(picked) => {
+            if (picked && picked !== engine.id) onPick({ engine: picked, voice: undefined });
+          }}
+        >
+          {forLanguage(settings.engines, language).map((e) => (
+            <EngineCard
+              key={e.id}
+              engine={e}
+              chosen={e.id === engine.id}
+              t={t}
+              onAct={(act) => onModel(act, e.model!.id)}
+            />
+          ))}
+        </RadioGroup>
+      </div>
       {waiting ? null : unreachable ? (
         <div className="settings-row">
           <span className="settings-note settings-note-failed">{t.speakingUnreachable(engine.name)}</span>
@@ -383,50 +478,6 @@ function Speaking({
         </div>
       ) : null}
     </>
-  );
-}
-
-/** A speech.cpp engine's model: download it, follow the download, or remove it. */
-function EngineModelRow({ model, t, onAct }: { model: EngineModel; t: Messages; onAct: (act: ModelAct) => void }) {
-  return (
-    <div className="settings-card model-card">
-      <span className="settings-sub">{t.speakingModelLicense(model.license)}</span>
-      {model.downloaded !== null ? (
-        <div className="settings-row">
-          <Progress
-            className="model-download"
-            max={model.downloadMb}
-            value={Math.round(model.downloaded / MB)}
-            format={(mb) => `${mb} / ${model.downloadMb} MB`}
-            aria-label={t.modelDownloading(Math.round(model.downloaded / MB), model.downloadMb)}
-          >
-            <ProgressValue />
-            <ProgressTrack>
-              <ProgressIndicator />
-            </ProgressTrack>
-          </Progress>
-          <Button type="button" onClick={() => onAct('cancel')}>
-            {t.modelCancel}
-          </Button>
-        </div>
-      ) : model.installed ? (
-        <div className="settings-row">
-          <span />
-          <Button type="button" onClick={() => onAct('remove')}>
-            {t.modelRemove}
-          </Button>
-        </div>
-      ) : (
-        <div className="settings-row">
-          <span className="settings-sub">{t.modelSize(model.downloadMb)}</span>
-          <Button type="button" className="with-icon" onClick={() => onAct('download')}>
-            <Download size={14} aria-hidden />
-            {t.modelDownload}
-          </Button>
-        </div>
-      )}
-      {model.error ? <span className="settings-note settings-note-failed">{t.modelFailed(model.error)}</span> : null}
-    </div>
   );
 }
 

@@ -74,6 +74,19 @@ export function knows(languages: string[] | null, language: string): boolean {
   return languages === null || languages.includes(language);
 }
 
+/** Only the models or engines that know `language`: the settings window offers no others. */
+export function forLanguage<T extends { languages: string[] | null }>(items: T[], language: string): T[] {
+  return items.filter((item) => knows(item.languages, language));
+}
+
+/**
+ * The engine Jarvis speaks `language` with, as the voice engine picks it: the chosen one when it knows the
+ * language, else the default. The owner's pick is kept, so it comes back when they switch back to its language.
+ */
+export function engineFor(settings: VoiceSettings, language: string): SpeakingEngine | undefined {
+  return settings.engines.find((e) => e.id === settings.engine && knows(e.languages, language)) ?? settings.engines[0];
+}
+
 /** What is kept after a change: a model only once it is downloaded, so the default stays until one is. */
 export function picks(settings: VoiceSettings, change: VoicePicks): VoicePicks {
   const model = settings.models.find((m) => m.id === settings.model);

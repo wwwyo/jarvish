@@ -5,6 +5,9 @@
 //! first (Samantha for English, Kyoko for Japanese), then the other plain
 //! voices, then the character voices (Eddy, Flo, Grandma…) and the novelty
 //! ones (Bells, Bubbles, Zarvox…). With no voice chosen, the first is used.
+//! A voice is shown by its name alone, without the language macOS writes after
+//! it (`Eddy (English (US))` is shown as `Eddy`), since the owner already picked
+//! the language; a name listed twice in one language is shown once.
 //!
 //! The text goes in on standard input, so nothing in it can be read as an
 //! option, and the speech comes out as a 16-bit WAV file that is read back
@@ -74,11 +77,11 @@ const NOVELTIES: &[&str] = &[
 /// first, its best download first (`Kyoko (Premium)`, `Kyoko (Enhanced)`,
 /// `Kyoko`); then the plain voices, the characters and the novelties.
 fn rank(voice: &Voice) -> (u8, u8) {
-    let base = voice.name.split(" (").next().unwrap_or(&voice.name);
+    let base = voice.id.split(" (").next().unwrap_or(&voice.id);
     if USUAL.contains(&(voice.language.as_str(), base)) {
-        let quality = if voice.name.ends_with("(Premium)") {
+        let quality = if voice.id.ends_with("(Premium)") {
             0
-        } else if voice.name.ends_with("(Enhanced)") {
+        } else if voice.id.ends_with("(Enhanced)") {
             1
         } else {
             2
@@ -94,10 +97,30 @@ fn rank(voice: &Voice) -> (u8, u8) {
 }
 
 /// The voices in the usual order rather than by name; within each group they
-/// keep the order they came in.
+/// keep the order they came in. A name shown twice in one language is kept
+/// once, the first in that order.
 pub fn usual_order(mut voices: Vec<Voice>) -> Vec<Voice> {
     voices.sort_by_key(rank);
+    let mut seen = std::collections::HashSet::new();
+    voices.retain(|v| seen.insert((v.language.clone(), v.name.clone())));
     voices
+}
+
+/// The name without the language macOS writes after it, in any language:
+/// `Eddy (English (US))` and `Kyoko (日本語（日本）)` become `Eddy` and
+/// `Kyoko`. A bracket with no bracket inside, such as `(Enhanced)`, is kept.
+pub fn shown_name(name: &str) -> &str {
+    let Some(inner) = name.strip_suffix(')') else {
+        return name;
+    };
+    let Some((base, label)) = inner.split_once(" (") else {
+        return name;
+    };
+    if label.contains(['(', '（']) && !base.trim().is_empty() {
+        base.trim_end()
+    } else {
+        name
+    }
 }
 
 impl Say {
@@ -133,7 +156,7 @@ pub fn parse_voices(listing: &str) -> Vec<Voice> {
             let language = locale.split(['_', '-']).next()?.to_lowercase();
             Some(Voice {
                 id: name.to_string(),
-                name: name.to_string(),
+                name: shown_name(name).to_string(),
                 language,
             })
         })
@@ -276,6 +299,36 @@ mod tests {
         assert_eq!(
             crate::voice_for(&voices, None, "en").unwrap().id,
             "Samantha"
+        );
+    }
+
+    #[test]
+    fn the_language_after_a_name_is_not_shown() {
+        assert_eq!(shown_name("Eddy (English (US))"), "Eddy");
+        assert_eq!(shown_name("Kyoko (日本語（日本）)"), "Kyoko");
+        assert_eq!(shown_name("Kyoko (Enhanced)"), "Kyoko (Enhanced)");
+        assert_eq!(shown_name("Bad News"), "Bad News");
+    }
+
+    #[test]
+    fn a_voice_listed_twice_shows_once() {
+        // As a Mac set to Japanese lists them: the language in its own words, Kyoko twice.
+        let listing = "Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
+                       Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
+                       Eddy (日本語（日本）) ja_JP # こんにちは。\n\
+                       Eddy (英語（米国）) en_US # Hello.\n";
+        let voices = usual_order(parse_voices(listing));
+        let got: Vec<(&str, &str, &str)> = voices
+            .iter()
+            .map(|v| (v.id.as_str(), v.name.as_str(), v.language.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("Kyoko (日本語（日本）)", "Kyoko", "ja"),
+                ("Eddy (日本語（日本）)", "Eddy", "ja"),
+                ("Eddy (英語（米国）)", "Eddy", "en"),
+            ]
         );
     }
 
