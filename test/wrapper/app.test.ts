@@ -376,6 +376,57 @@ describe('a conversation', () => {
     expect(answers).toEqual([null]);
   });
 
+  it('closes a question and a turn an earlier run left open, so words start a turn and nothing waits for good', async () => {
+    const harness = new FakeHarness();
+    current = setup(harness);
+    // The run before quit (a restart) while its turn waited on a question: nothing closed them in the store.
+    current.store.append('c1', { type: 'turn-start', turnId: 'old-turn', text: 'リスタートして' });
+    current.store.append('c1', {
+      type: 'ask',
+      turnId: 'old-turn',
+      askId: 'old-ask',
+      spoken: '再起動しますか？',
+      ...DELETE,
+    });
+    await post(current, '/conversations/c1/messages', { text: '聞こえてる？', key: 'k1' });
+    const events = eventsOf(current.store, 'c1');
+    expect(events.slice(2, 4)).toEqual([
+      { type: 'ask-closed', askId: 'old-ask', choice: null, by: 'abort' },
+      { type: 'turn-end', turnId: 'old-turn', reason: 'aborted' },
+    ]);
+    // The words were not read as an answer to the old question: they started a turn of their own.
+    expect(events.some((e) => e.type === 'ask-retry')).toBe(false);
+    expect(harness.sent).toEqual(['聞こえてる？']);
+    expect(events.at(-1)).toMatchObject({ type: 'turn-end', reason: 'completed' });
+  });
+
+  it('closes what an earlier run left open before a client reads the conversation, and only once', async () => {
+    current = setup(new FakeHarness());
+    current.store.append('c1', { type: 'ask', turnId: null, askId: 'old-ask', spoken: '再起動しますか？', ...DELETE });
+    // A question answered and one from before a clear stay as they were.
+    current.store.append('c1', { type: 'ask', turnId: null, askId: 'answered', spoken: '?', ...DELETE });
+    current.store.append('c1', { type: 'ask-closed', askId: 'answered', choice: ALLOW, by: 'person' });
+    const follow = async () => {
+      const res = await current!.app.request('/conversations/c1/events?after=0', { headers: clientHeaders() });
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+      let text = '';
+      while (!text.includes('"askId":"old-ask","choice":null')) {
+        const { value } = await reader.read();
+        text += new TextDecoder().decode(value);
+      }
+      await reader.cancel();
+      return text;
+    };
+    const text = await follow();
+    expect(text).toContain('"by":"abort"');
+    await follow();
+    const closed = eventsOf(current.store, 'c1').filter((e) => e.type === 'ask-closed');
+    expect(closed).toEqual([
+      { type: 'ask-closed', askId: 'answered', choice: ALLOW, by: 'person' },
+      { type: 'ask-closed', askId: 'old-ask', choice: null, by: 'abort' },
+    ]);
+  });
+
   it('remembers the harness session so a restart can resume it', async () => {
     current = setup(new FakeHarness());
     await post(current, '/conversations/c1/messages', { text: 'a', key: 'k1' });
