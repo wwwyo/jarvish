@@ -62,6 +62,12 @@ export function byModel(results: readonly ScoredResult[]) {
   return [...rows.values()];
 }
 
+/** A pass's rate, with how many sentences it could not transcribe. */
+function rateCell(t: Messages, result: ScoredResult | undefined): string {
+  if (!result) return '–';
+  return result.failed > 0 ? `${percent(result.rate)} · ${t.evalFailed(result.failed)}` : percent(result.rate);
+}
+
 function sourceName(t: Messages, source: EvalSource): string {
   return source === 'jarvis' ? t.evalFromJarvis : t.evalFromClaude;
 }
@@ -126,6 +132,8 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
   );
   const readingRef = useRef(reading);
   readingRef.current = reading;
+  // The sentences done in this reading: the recorded ones when reading on, none when reading the set again.
+  const doneRef = useRef<number[]>([]);
   const viewRef = useRef(view);
   viewRef.current = view;
   useEffect(() => {
@@ -139,7 +147,8 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
       }
       const recorded = [...new Set([...current.recorded, payload.index])];
       setView({ ...current, recorded });
-      const next = nextToRead(current.set.sentences.length, recorded, payload.index + 1);
+      doneRef.current = [...doneRef.current, payload.index];
+      const next = nextToRead(current.set.sentences.length, doneRef.current, payload.index + 1);
       setReading(next);
       if (next !== null) void record(payload.set, next);
     });
@@ -175,6 +184,15 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
     setReading(index);
     await record(view.set.id, index);
   };
+
+  // A run that went on while the section was away is picked up again.
+  useEffect(() => {
+    void invoke<RunProgress>('eval_progress')
+      .then((now) => {
+        if (now.running) setProgress(now);
+      })
+      .catch(() => undefined);
+  }, []);
 
   // A run: poll how it goes until it ends, then read the set again for its scores.
   useEffect(() => {
@@ -292,7 +310,10 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
             <Button
               type="button"
               disabled={running}
-              onClick={() => void readFrom(nextToRead(count, view.recorded, 0) ?? 0)}
+              onClick={() => {
+                doneRef.current = recorded < count ? [...view.recorded] : [];
+                void readFrom(nextToRead(count, doneRef.current, 0) ?? 0);
+              }}
             >
               <Mic size={14} aria-hidden />
               {recorded < count ? t.evalRead : t.evalReadAgain}
@@ -375,8 +396,8 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
                         {row.name}
                       </button>
                     </th>
-                    <td>{percent(row.without?.rate ?? null)}</td>
-                    <td>{row.with ? percent(row.with.rate) : '–'}</td>
+                    <td>{rateCell(t, row.without)}</td>
+                    <td>{rateCell(t, row.with)}</td>
                     <td>{ms === null ? '–' : `${(ms / 1000).toFixed(2)} s`}</td>
                   </tr>
                   {open === row.model && shownResult ? (

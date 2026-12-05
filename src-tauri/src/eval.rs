@@ -163,8 +163,18 @@ fn write_owner_only(path: &Path, bytes: &[u8]) -> Result<(), String> {
     options.create(true).write(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(path).map_err(|error| error.to_string())?;
-    file.write_all(bytes).map_err(|error| error.to_string())
+    // Written beside the file and moved over it whole, so a failed write leaves no part-written file and keeps a
+    // recording already there.
+    let partial = path.with_extension("part");
+    let written = options
+        .open(&partial)
+        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
+        .and_then(|()| fs::rename(&partial, path));
+    if let Err(error) = written {
+        let _ = fs::remove_file(&partial);
+        return Err(error.to_string());
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -420,6 +430,7 @@ mod tests {
         let path = wav_path(&dir.join("set"), 7);
         assert!(path.ends_with("set/007.wav"));
         write_wav(&path, &samples).unwrap();
+        assert!(!path.with_extension("part").exists());
         let back = read_wav(&path).unwrap();
         assert_eq!(back.len(), samples.len());
         assert!(back.iter().zip(&samples).all(|(a, b)| (a - b).abs() < 1e-3));
@@ -441,6 +452,18 @@ mod tests {
         }
         fs::write(&path, b"RIFF\0\0\0\0WAVEdata").unwrap();
         assert!(read_wav(&path).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_write_leaves_nothing_part_written() {
+        let dir = temp("wav-failed");
+        let path = wav_path(&dir, 0);
+        // A folder where the file goes: the move over it fails.
+        fs::create_dir_all(path.join("inside")).unwrap();
+        assert!(write_wav(&path, &[0.1; 160]).is_err());
+        assert!(path.join("inside").is_dir());
+        assert!(!path.with_extension("part").exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 

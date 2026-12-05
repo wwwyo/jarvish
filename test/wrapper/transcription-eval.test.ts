@@ -76,6 +76,7 @@ const run: EvalRun = {
 describe('picking sentences', () => {
   it('keeps plain talk in the language, not code, paths, links or pastes', () => {
     expect(sentencesOf('今日は寒いね。明日はどう？\nOK')).toEqual(['今日は寒いね。', '明日はどう？', 'OK']);
+    expect(sentencesOf('Open the notes. It costs 3.5 dollars.')).toEqual(['Open the notes.', 'It costs 3.5 dollars.']);
     expect(speakable('風土記の予算を見せてほしい', 'ja')).toBe(true);
     expect(speakable('src/app.ts を直して', 'ja')).toBe(false);
     expect(speakable('https://example.com を開いて', 'ja')).toBe(false);
@@ -132,8 +133,18 @@ describe('the eval folder', () => {
     // The vocabulary turns ふどき into 風土記: no edits left.
     expect(best).toMatchObject({ vocabulary: true, rate: 0, failed: 0 });
     expect(worst).toMatchObject({ vocabulary: false, failed: 1 });
-    expect(worst?.rate).toBeCloseTo(3 / 10);
+    // The sentence it could not transcribe counts as all ten characters deleted.
+    expect(worst?.rate).toBeCloseTo((3 + 10) / (10 + 10));
     expect(folder.view('../x')).toBeNull();
+  });
+
+  it('never puts a new set over one with the same id', () => {
+    const folder = new EvalFolder(tempDir());
+    expect(folder.make(set).id).toBe(set.id);
+    const second = folder.make({ ...set, sentences: ['別の文です'] });
+    expect(second.id).toBe(`${set.id}-1`);
+    expect(folder.set(set.id)?.sentences).toEqual(set.sentences);
+    expect(folder.set(second.id)?.sentences).toEqual(['別の文です']);
   });
 
   it('serves the settings window only while debug mode is on', async () => {

@@ -145,7 +145,8 @@ export interface ScoredResult {
   model: string;
   name: string;
   vocabulary: boolean;
-  /** The set's error rate: every sentence's edits over every sentence's length (null with nothing heard). */
+  /** The set's error rate: every sentence's edits over every sentence's length, a sentence not transcribed counting
+   * as all deleted (null with nothing to score). */
   rate: number | null;
   /** The mean time one sentence took. */
   ms: number | null;
@@ -160,11 +161,14 @@ export function scoreRun(set: EvalSet, run: EvalRun): ScoredResult[] {
   const scored = run.results.map((result) => {
     const items: ScoredItem[] = [];
     let failed = 0;
+    // A sentence the model could not transcribe counts as heard as nothing: every unit deleted.
+    let missed = 0;
     for (const item of result.items) {
       const sentence = set.sentences[item.index];
       if (sentence === undefined) continue;
       if ('error' in item) {
         failed += 1;
+        missed += units(sentence, set.language).length;
         continue;
       }
       const heard = result.vocabulary ? corrected(item.text, words) : item.text;
@@ -178,8 +182,8 @@ export function scoreRun(set: EvalSet, run: EvalRun): ScoredResult[] {
         ms: item.ms,
       });
     }
-    const length = items.reduce((sum, item) => sum + item.length, 0);
-    const edits = items.reduce((sum, item) => sum + item.edits, 0);
+    const length = items.reduce((sum, item) => sum + item.length, 0) + missed;
+    const edits = items.reduce((sum, item) => sum + item.edits, 0) + missed;
     return {
       model: result.model,
       name: result.name,

@@ -78,9 +78,11 @@ const HAN = /\p{Script=Han}/u;
 /** What marks a line as code, a command, a path, a link or a paste rather than something said. */
 const NOT_SAID = /https?:\/\/|www\.|[`{}<>[\]|\\$#@=_~^*]|\w\/\w|^\s*[/!:]|\.(ts|tsx|rs|md|json|js|py|sh)\b/iu;
 
-/** One message cut into sentences: at 。！？!? and line breaks, each keeping its mark. */
+/** One message cut into sentences: at 。！？!?, a full stop before a space, and line breaks, each keeping its mark. */
 export function sentencesOf(text: string): string[] {
-  return (text.match(/[^。！？!?\n]+[。！？!?]*/gu) ?? []).map((s) => s.trim()).filter(Boolean);
+  return (text.replace(/\.\s+/gu, '.\n').match(/[^。！？!?\n]+[。！？!?]*/gu) ?? [])
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 /** Whether a sentence is plain talk in `language`, of a length worth reading aloud. */
@@ -223,10 +225,21 @@ export class EvalFolder {
   }
 
   /** Keeps a new set. */
-  make(set: EvalSet): void {
-    const dir = join(this.dir, set.id);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(join(dir, 'set.json'), `${JSON.stringify(set, null, 2)}\n`, { mode: 0o600 });
+  /** Keeps a new set, under another id if a set already has its id, and answers it as kept. */
+  make(set: EvalSet): EvalSet {
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    for (let attempt = 0; ; attempt++) {
+      const id = attempt === 0 ? set.id : `${set.id}-${attempt}`;
+      try {
+        mkdirSync(join(this.dir, id), { mode: 0o700 });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue;
+        throw error;
+      }
+      const kept = { ...set, id };
+      writeFileSync(join(this.dir, id, 'set.json'), `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600 });
+      return kept;
+    }
   }
 }
 
@@ -270,8 +283,8 @@ export function evalRoutes(options: {
     if (!body.success) return c.json({ error: 'bad set' }, 400);
     const set = collectSet(options.sources, body.data.source, options.language(), body.data.count ?? DEFAULT_COUNT);
     if (!set) return c.json({ error: 'no sentences' }, 404);
-    options.folder.make(set);
-    return c.json(options.folder.view(set.id), 201);
+    const kept = options.folder.make(set);
+    return c.json(options.folder.view(kept.id), 201);
   });
   app.get('/sets/:id', (c) => {
     const view = options.folder.view(c.req.param('id'));

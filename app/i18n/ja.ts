@@ -367,5 +367,6 @@ export const ja: Messages = {
   evalNoSentences: '読む文が見つかりませんでした。',
   evalNoModels: 'この言語のモデルがダウンロードされていません。',
   evalRunFailed: '文字起こしできませんでした。',
+  evalFailed: (count: number) => `${count} 件失敗`,
   evalUnreadable: '文字起こしテストを読めませんでした。',
 };

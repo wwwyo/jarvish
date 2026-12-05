@@ -377,6 +377,7 @@ export const en = {
   evalNoSentences: 'No sentences to read.',
   evalNoModels: 'No model downloaded for this language.',
   evalRunFailed: 'Could not transcribe.',
+  evalFailed: (count: number): string => `${count} failed`,
   evalUnreadable: 'Could not read the transcription test.',
 };
 
