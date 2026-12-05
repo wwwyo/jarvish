@@ -670,6 +670,11 @@ fn main() {
             // The settings window and the question's window are hidden, so they can be shown again.
             if window.label() == SETTINGS || window.label() == ASK {
                 api.prevent_close();
+                // A transcription test being read aloud stops with the settings window, so the owner's next turn
+                // goes to Jarvis again.
+                if window.label() == SETTINGS {
+                    window.app_handle().state::<listen::Ear>().record(None);
+                }
                 let _ = window.hide();
                 return;
             }

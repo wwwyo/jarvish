@@ -145,14 +145,24 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
     });
     return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
   }, [record, t]);
-  // Leaving the section stops keeping turns, so the owner's talk goes to Jarvis again.
-  useEffect(
-    () => () => {
+  // Leaving the section, or closing the window (which only hides it), stops keeping turns, so the owner's talk goes
+  // to Jarvis again.
+  useEffect(() => {
+    const stop = () => {
       const current = viewRef.current;
       if (readingRef.current !== null && current) void invoke('eval_record', { set: current.set.id, index: null });
-    },
-    [],
-  );
+    };
+    const hidden = () => {
+      if (document.visibilityState !== 'hidden') return;
+      stop();
+      setReading(null);
+    };
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      stop();
+    };
+  }, []);
 
   const readFrom = async (index: number | null) => {
     if (!view) return;
