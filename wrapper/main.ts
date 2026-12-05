@@ -41,7 +41,7 @@ const base = `http://127.0.0.1:${config.port}`;
 
 // Until the owner picks a language, Jarvis speaks the Mac's.
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'), { defaultLanguage: await macLanguage() });
-// The skills Jarvis ships (ui-sdk) go in with the owner's own, listed in the settings window and theirs to remove.
+// The skills Jarvis ships (ui-sdk and the jarvis- ones) go in with the owner's own, listed in the settings window and theirs to remove.
 placeShippedSkills(store);
 // Header values typed before variables existed become variables, once (variables.ts). No value is logged.
 await moveKeptHeaders(store, mcpSecrets, variableSecrets);

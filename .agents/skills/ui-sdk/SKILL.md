@@ -82,7 +82,7 @@ In a project with a build step, install both packages with the project's package
 
 ### 3. Jarvis's own app (when working on its repository)
 
-In that repository, `app/` imports components from their entries and uses web.css. `app/visual-runtime.ts` decides what `window.UI` holds in a visual: a component added there must also be added to "Components in a visual" below, and the show_visual tool's description lists the main ones. The type definitions are in `node_modules/@ui-sdk/react/` and `node_modules/@ui-sdk/core/`.
+In that repository, `app/` imports components from their entries and uses web.css. `app/visual-runtime.ts` decides what `window.UI` holds in a visual: a component added there must also be added to "Components in a visual" below. The type definitions are in `node_modules/@ui-sdk/react/` and `node_modules/@ui-sdk/core/`.
 
 ## Rules for every use
 

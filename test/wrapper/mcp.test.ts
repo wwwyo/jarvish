@@ -3,10 +3,15 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Conversations } from '../../wrapper/conversations.ts';
+import { DebugSettings } from '../../wrapper/debug.ts';
 import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
-import { MUTE_TOOL } from '../../wrapper/mcp.ts';
+import { MUTE_TOOL, REACTED } from '../../wrapper/mcp.ts';
 import { serverInstructions } from '../../wrapper/server-instructions.ts';
 import { MAX_WORDS } from '../../wrapper/vocabulary.ts';
+/** A tool's description says what it does in a phrase; an argument's, only what its name leaves out. */
+const DESCRIPTION_MAX = 100;
+const ARGUMENT_MAX = 60;
+
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 let current: Setup | null = null;
@@ -41,11 +46,11 @@ function idOf(result: unknown): string {
 }
 
 describe('the jarvis MCP server', () => {
-  async function started() {
+  async function started(options?: Parameters<typeof setup>[1]) {
     const harness = new FakeHarness();
     // Says a few words and keeps the turn open while the tools are called (a window comes after words).
     harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Here.' });
-    current = setup(harness);
+    current = setup(harness, options);
     await current.app.request('/conversations/c1/messages', {
       method: 'POST',
       headers: clientHeaders(),
@@ -95,10 +100,10 @@ describe('the jarvis MCP server', () => {
     expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');
   });
 
-  it('tells the model what each group of its tools is for, and leaves out the Mac when it has no Mac tools', async () => {
+  it('tells the model what its tools are and which skill says how to use them, and leaves out the Mac when it has no Mac tools', async () => {
     const { client } = await started();
     const instructions = client.getInstructions() ?? '';
-    for (const group of [
+    for (const word of [
       'show_ui',
       'show_visual',
       'conversation_react',
@@ -106,19 +111,54 @@ describe('the jarvis MCP server', () => {
       'vocabulary_set',
       'extensions_list',
     ]) {
-      expect(instructions).toContain(group);
+      expect(instructions).toContain(word);
     }
-    expect(instructions).not.toContain('desktop_');
-    expect(instructions).not.toContain('browser_open');
-    expect(serverInstructions({ browserMode: 'own' })).toContain("in the user's Chrome");
-    expect(serverInstructions({ browserMode: 'separate' })).toContain('desktop_open');
+    expect(instructions).toContain('jarvis-screen');
+    expect(instructions).toContain('jarvis-settings');
+    expect(instructions).not.toContain('jarvis-mac');
+    expect(serverInstructions({ browserMode: 'own' })).toContain('jarvis-mac');
+  });
+
+  it('keeps every tool and argument description to a phrase: how to use them is in the skills', async () => {
+    const { client } = await started({
+      control: {
+        desktop: async () => ({ ok: true, data: {} }),
+        browser: async () => ({ ok: true, data: null }),
+        browserMode: 'separate',
+        openUrl: async () => ({ ok: true, data: null }),
+        policy: {
+          look: 'allow',
+          open: 'allow',
+          visit: 'ask',
+          arrange: 'allow',
+          operate: 'ask',
+          quit: 'ask',
+          panel: 'allow',
+        },
+      },
+      debug: (dir, store, conversations) => {
+        const settings = new DebugSettings(store, { defaultRepo: dir, changed: () => conversations.refreshTools() });
+        settings.setOn(true);
+        return { settings, dataDir: dir };
+      },
+    });
+    const { tools } = await client.listTools();
+    expect(tools.some((tool) => tool.name === 'desktop_act')).toBe(true);
+    expect(tools.some((tool) => tool.name === 'debug_restart')).toBe(true);
+    for (const tool of tools) {
+      expect(tool.description?.length ?? 0, tool.name).toBeLessThanOrEqual(DESCRIPTION_MAX);
+      const properties = (tool.inputSchema.properties ?? {}) as Record<string, { description?: string }>;
+      for (const [name, property] of Object.entries(properties)) {
+        expect(property.description?.length ?? 0, `${tool.name}.${name}`).toBeLessThanOrEqual(ARGUMENT_MAX);
+      }
+    }
   });
 
   it('puts a reaction on the words of the turn in progress, in place of an answer in words', async () => {
     const { s, client } = await started();
     const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
     const result = await client.callTool({ name: 'conversation_react', arguments: { emoji: '🙏' } });
-    expect(textOf(result)).toBe('Reacted.');
+    expect(textOf(result)).toBe(REACTED);
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'reaction', turnId, emoji: '🙏' });
     await client.callTool({ name: 'conversation_react', arguments: {} });
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'reaction', turnId, emoji: '👍' });
@@ -859,7 +899,7 @@ describe('the jarvis MCP server', () => {
           },
         }),
       ),
-    ).toBe('Fixed "風土記".');
+    ).toBe('Fixed "風土記": its readings and mistakes are now only the ones given.');
     expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe(
       '風土記 | readings: ふどき, フドキ | mistakes: 不動機\nJarvis',
     );

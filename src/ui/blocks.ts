@@ -28,12 +28,7 @@ export type UiBlock = z.output<typeof uiBlockSchema>;
 
 export { WINDOW_NAME } from './window-name.ts';
 
-export const windowNameSchema = z
-  .string()
-  .regex(WINDOW_NAME)
-  .describe(
-    'The subject this belongs to, as a short lowercase name (e.g. "tokyo-weather", "march-budget"). Things shown under the same name share one window, which comes to the front; a new name opens a new window beside the others. Left out, it joins the window of what this reply already showed, or opens a new one.',
-  );
+export const windowNameSchema = z.string().regex(WINDOW_NAME).describe('The subject, e.g. "tokyo-weather"');
 
 export const showUiInputSchema = z.object({
   blocks: z.array(uiBlockSchema).min(1).max(8),

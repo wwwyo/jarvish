@@ -1,7 +1,7 @@
 // Jarvis's base instructions, added to whatever the harness already says. In English, like everything the
 // model reads. The language Jarvis answers in is the user's pick in the settings window (the Mac's language until
 // they pick one), told with each message (languageInstruction), never guessed from what the user says. How to use Jarvis's own tools is in the
-// jarvis MCP server's instructions (server-instructions.ts); what is said here holds whatever tools Jarvis has and
+// jarvis MCP server's instructions (server-instructions.ts) and the shipped jarvis- skills; what is said here holds whatever tools Jarvis has and
 // whatever the owner writes in SOUL.md (such as speaking before showing a window).
 import type { Language } from '../src/language.ts';
 import { type Assistant, DEFAULT_NAME } from './assistant.ts';
