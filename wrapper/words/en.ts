@@ -76,8 +76,6 @@ export const en = {
     rewriteSkill: (name: string) => `Rewrite the skill "${name}"`,
     /** Debug mode's restart (debug.ts): pull main, build Jarvis.app, quit this one and open the new one. */
     restartPulled: 'Pull main, rebuild Jarvis and restart it',
-    /** The same, building the checkout as it is. */
-    restartAsIs: 'Rebuild Jarvis from the checkout as it is and restart it',
   },
 
   label: {
@@ -114,6 +112,7 @@ export const en = {
     vocabulary: 'Sort the words to listen for',
     settings: 'Open the settings window',
     clear: 'Start the conversation over',
+    mute: 'Mute the microphone',
     extensions: 'Look at what was added',
     tune: 'Adjust the settings',
     restart: 'Rebuild and restart Jarvis',
@@ -158,10 +157,25 @@ export const en = {
     toolBroken: (why: string) =>
       `Jarvis's tool for operating the Mac (agent-desktop) didn't run: ${why}. Run bun install in the jarvish folder, then restart Jarvis.`,
     /** How a restart from debug mode ended (debug.ts). */
-    restarted: 'Jarvis was rebuilt and restarted.',
+    restarted: (build: string | null) =>
+      build ? `Jarvis was rebuilt and restarted (${build}).` : 'Jarvis was restarted.',
+    /** `why` is desktop:restart's notPulled: branch, changes, apart or fetch. */
+    restartedNotPulled: (build: string | null, why: string) =>
+      `Jarvis was rebuilt${build ? ` (${build})` : ''} and restarted without pulling main: ${
+        (
+          {
+            branch: 'the jarvish folder is on another branch',
+            changes: 'the jarvish folder has uncommitted changes',
+            apart: 'main and origin/main have gone apart',
+            fetch: "origin couldn't be reached",
+          } as Record<string, string>
+        )[why] ?? "it couldn't be pulled"
+      }.`,
+    restartStale: (running: string, built: string) =>
+      `Jarvis restarted, but the build running is ${running}, not ${built}. Ask Jarvis to read the restart's log.`,
     restartRolledBack: "The new build didn't come up, so the previous Jarvis is back.",
     restartRefused:
-      "Jarvis didn't restart: the jarvish folder wasn't ready (another branch than main, uncommitted changes, or main apart from origin). Nothing was changed.",
+      "Jarvis didn't restart: the restart script refused to start, and nothing was changed. Ask Jarvis to read the restart's log.",
     restartBuildFailed:
       "The pull, install or build failed, so Jarvis kept running as it was. Ask Jarvis to read the restart's log.",
     restartQuitFailed:

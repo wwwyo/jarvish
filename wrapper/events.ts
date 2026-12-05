@@ -169,7 +169,12 @@ export type LiveEvent =
   /** Bring the settings window (what the owner added to Jarvis) to the front. */
   | { type: 'open-settings' }
   /** Take the window off the screen (close_window); the stored window-closed event says it is gone. */
-  | { type: 'close-window'; window: string };
+  | { type: 'close-window'; window: string }
+  /**
+   * Mute the microphone once the turn `turnId` has ended and its reply has been read aloud (microphone_mute: the
+   * owner asked Jarvis to). Null when no turn runs: mute now. Only the owner unmutes, with the microphone button.
+   */
+  | { type: 'mute'; turnId: string | null };
 
 /** An MCP server the owner added, as the settings window shows it (extensions.ts keeps it). */
 export interface AddedServer {

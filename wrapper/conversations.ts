@@ -463,6 +463,15 @@ export class Conversations {
   }
 
   /**
+   * Asks the screens listening now to mute the microphone once the turn in progress has ended and been read aloud
+   * (microphone_mute). Returns how many listen: with none, nothing mutes.
+   */
+  async muteAfterTurn(conversationId: string): Promise<number> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    return this.broadcast(conversationId, { type: 'mute', turnId: live?.turnId ?? null });
+  }
+
+  /**
    * The wrapper's own tools changed (debug mode switched on or off). A harness reads the tools of the jarvis server
    * when its session starts, so each conversation starts its session again, resuming the same talk, before its
    * next turn.

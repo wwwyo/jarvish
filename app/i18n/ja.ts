@@ -345,6 +345,8 @@ export const ja: Messages = {
   debugTitle: 'デバッグ',
   debugMode: 'デバッグモード',
   debugRepo: 'jarvish のフォルダ',
+  debugBuild: 'ビルド',
+  debugBuildNone: 'チェックアウトから実行中',
   debugRepoProblem: (code: string) =>
     code === 'not-absolute'
       ? '/ から始まるフルパスで書いてください。'

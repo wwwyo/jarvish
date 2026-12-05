@@ -1,7 +1,8 @@
 // Builds the programs the desktop app ships beside its own (Tauri's externalBin, src-tauri/tauri.bundle.conf.json),
 // into src-tauri/binaries/ with the target's name at the end, as Tauri wants them:
 // - jarvis-wrapper: the wrapper as one executable (Bun's --compile of wrapper/bin.ts), with SOUL.md and the built-in
-//   skills built in, so the app needs neither this repository nor Node
+//   skills built in, so the app needs neither this repository nor Node; it knows the commit it was built from
+//   (wrapper/build.ts)
 // - claude: the Claude Code program the Agent SDK ships for the target, which the wrapper runs through the SDK
 // - agent-desktop and its macOS helper, and agent-browser: the native programs their packages' launchers run
 // - speech: speech.cpp's program (MIT), from its pinned release and checked against its SHA-256; the app runs it as
@@ -67,6 +68,17 @@ if (!host || !target) throw new Error(`no sidecars for this machine's target: ${
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
+// The commit this is built from, -dirty when tracked files have changes, so a build says which it is (wrapper/build.ts).
+const git = (...args: string[]) => {
+  try {
+    return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+};
+const commit = git('rev-parse', '--short=12', 'HEAD');
+const build = commit && git('status', '--porcelain', '--untracked-files=no') ? `${commit}-dirty` : commit;
+
 // The files the wrapper reads from the repository go in at the same paths (bundled.ts, ROOT).
 const files = ['wrapper/SOUL.md', ...SHIPPED_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`)];
 execFileSync(
@@ -78,6 +90,7 @@ execFileSync(
     '--root=.',
     '--loader=.md:file',
     '--asset-naming=[dir]/[name].[ext]',
+    `--define=JARVIS_BUILD=${JSON.stringify(build)}`,
     `--outfile=${join(out, `jarvis-wrapper-${host}`)}`,
     'wrapper/bin.ts',
     ...files,

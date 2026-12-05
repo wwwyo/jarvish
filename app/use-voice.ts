@@ -7,8 +7,10 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Language } from '../src/language.ts';
+import type { LiveEvent } from '../wrapper/events.ts';
 import { muteTone, reactTone } from './chime.ts';
 import type { Messages } from './i18n/index.ts';
+import { MuteAfterReply } from './mute-after.ts';
 import type { Pace } from './notch-line.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
 import { readSpeed } from './speech-speed.ts';
@@ -79,6 +81,8 @@ export interface VoiceInputs {
 
 export interface VoiceControls {
   onEvent: (event: StoredEvent) => void;
+  /** The conversation's live events: Jarvis asking to mute (microphone_mute). */
+  onLive: (event: LiveEvent) => void;
   setMuted: (muted: boolean) => void;
 }
 
@@ -104,6 +108,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const stoppedAt = useRef<number | null>(null);
   const latest = useRef(inputs);
   latest.current = inputs;
+  /** The mute as last set, read where the state is not current yet. */
+  const mutedNow = useRef(voice.muted);
   const link = useRef<VoiceLink | null>(null);
   const talk = useRef<Talk | null>(null);
   // When the owner stopped with no words yet, and when the turn just heard stops showing as heard.
@@ -150,7 +156,16 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       return { unreachable: t.voiceUnreachable, answerFailed: t.voiceAnswerFailed, closedAlready: t.voiceAskClosed };
     },
   });
-  const onEvent = useRef((event: StoredEvent) => talk.current?.event(event)).current;
+  // Jarvis was asked to mute (microphone_mute): the button's own mute, once its reply has been read aloud.
+  const muteAfter = useRef<MuteAfterReply | null>(null);
+  muteAfter.current ??= new MuteAfterReply({ mute: () => controls.setMuted(true) });
+  const onEvent = useRef((event: StoredEvent) => {
+    talk.current?.event(event);
+    muteAfter.current?.event(event);
+  }).current;
+  const onLive = useRef((event: LiveEvent) => {
+    if (event.type === 'mute') muteAfter.current?.owe(event.turnId);
+  }).current;
 
   // The vocabulary and the way the owner calls the assistant, read again now and then while the wrapper is there.
   const connection = inputs.connection;
@@ -334,10 +349,16 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               ).finally(() => {
                 if (wordsAt.current < turn) heardAll();
               });
-            } else if (heard.type === 'interrupt') talk.current?.cutIn();
-            else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
+            } else if (heard.type === 'interrupt') {
+              // Dropped first: the cut stops the voice, which would let a mute that waited on it through.
+              muteAfter.current?.cutIn();
+              talk.current?.cutIn();
+            } else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
           },
-          onSpeaking: (speaking) => setVoice((now) => (now.speaking === speaking ? now : { ...now, speaking })),
+          onSpeaking: (speaking) => {
+            muteAfter.current?.speaking(speaking);
+            setVoice((now) => (now.speaking === speaking ? now : { ...now, speaking }));
+          },
           onSaying: (saying, pace) =>
             setVoice((now) =>
               now.saying === saying && now.pace === (pace ?? null) ? now : { ...now, saying, pace: pace ?? null },
@@ -433,12 +454,15 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const level = useMemo(() => (linked ? () => linked.level() : null), [linked]);
   const controls = useRef({
     setMuted: (muted: boolean) => {
+      // Asked again for what already holds (Jarvis muting a muted microphone): no tone, no change.
+      if (mutedNow.current === muted) return;
+      mutedNow.current = muted;
       muteTone(muted);
       keep(MUTED_KEY, muted ? 'yes' : 'no');
       setVoice((now) => ({ ...now, muted, ...(muted ? {} : { state: 'joining' as const }) }));
     },
   }).current;
-  return { ...voice, level, onEvent, ...controls };
+  return { ...voice, level, onEvent, onLive, ...controls };
 }
 
 const MUTED_KEY = 'jarvis-muted';

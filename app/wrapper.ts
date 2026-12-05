@@ -195,12 +195,14 @@ export async function saveLanguage(connection: Connection, language: Language): 
 
 /**
  * Debug mode as the wrapper keeps it (wrapper/debug.ts): whether it is on, the jarvish checkout its tools work in,
- * and what is wrong with that folder (none: no folder set yet).
+ * what is wrong with that folder (none: no folder set yet), and the commit this Jarvis was built from (null when it
+ * runs from a checkout; wrapper/build.ts).
  */
 export interface DebugView {
   on: boolean;
   repo: string | null;
   repoProblem: 'none' | 'not-absolute' | 'not-jarvish' | null;
+  build?: string | null;
 }
 
 export async function readDebug(connection: Connection): Promise<DebugView | null> {

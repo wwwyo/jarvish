@@ -29,6 +29,7 @@ describe('what a step is doing, in a few words', () => {
     expect(toolLabel('Read', { file_path: '/Users/me/Jarvis/README.md' }, en)).toBe('Read README.md');
     expect(toolLabel('mcp__notion__search', {}, en)).toBe('search of notion');
     expect(toolLabel('mcp__jarvis__desktop_open', {}, en)).toBe('Open an app');
+    expect(toolLabel('mcp__jarvis__microphone_mute', {}, ja)).toBe('マイクをミュートする');
     expect(toolLabel('TodoWrite', {}, en)).toBe('Sort out what to do');
   });
 
