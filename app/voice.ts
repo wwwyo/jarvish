@@ -7,6 +7,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 
 import type { Language } from '../src/language.ts';
 import workletUrl from './mic-worklet.ts?worker&url';
+import type { Pace } from './notch-line.ts';
 import { Pieces, Resampler } from './voice-audio.ts';
 import { audible, type LevelSource, loudness, pieceLoudness, smooth } from './voice-level.ts';
 import { firstPieces } from './voice-words.ts';
@@ -67,9 +68,10 @@ export interface VoiceLink {
   level(): number;
   /**
    * Reads one sentence aloud, after those already waiting. `started`, when given, is called as its first sound
-   * plays, with how long it took to read it into sound.
+   * plays, with how long it took to read it into sound. `shown` is the sentence as written, which the panel is
+   * told it is saying (the words read may spell a word by its reading instead).
    */
-  speak(text: string, started?: (readingMs: number) => void): void;
+  speak(text: string, started?: (readingMs: number) => void, shown?: string): void;
   /** Stops Jarvis's voice now and drops what was waiting. */
   hush(): void;
   /** Listens and speaks in another language from now on. */
@@ -92,8 +94,11 @@ export interface VoiceOptions {
   onHeard: (heard: Heard) => void;
   /** Jarvis's voice started or stopped reading aloud. */
   onSpeaking?: (speaking: boolean) => void;
-  /** The words Jarvis's voice is reading now, as each piece's sound starts; null once it has stopped. */
-  onSaying?: (text: string | null) => void;
+  /**
+   * The sentence Jarvis's voice is reading now, as written, as each piece's sound starts, with which part of it the
+   * piece reads and how long it plays; null once it has stopped.
+   */
+  onSaying?: (text: string | null, pace?: Pace) => void;
   /** The microphone or the listener stopped by itself (not by `stop`). */
   onEnd: () => void;
   /** Gives up while it starts: the microphone and the listener are let go of. */
@@ -231,7 +236,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
         shown = smooth(shown, audible({ owner: owner(), jarvis: speaker.level() }, ownerSpeaking, options.follows));
         return shown;
       },
-      speak: (text, started) => speaker.speak(text, started),
+      speak: (text, started, shown) => speaker.speak(text, started, shown),
       hush: () => speaker.hush(),
       setLanguage: (next) => {
         language = next;
@@ -255,12 +260,20 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
 /** A sentence waiting to be read, with what to tell as its first sound plays. */
 interface Line {
   text: string;
+  /** The sentence as written, for the panel. */
+  shown: string;
+  /** Which part of the sentence this piece reads, as fractions of its length. */
+  from: number;
+  to: number;
   started: ((readingMs: number) => void) | undefined;
 }
 
 /** A sentence read into sound: how long that took, and what to tell as it plays. */
 interface Read {
   text: string;
+  shown: string;
+  from: number;
+  to: number;
   audio: AudioBuffer;
   started: ((readingMs: number) => void) | undefined;
   reading: number;
@@ -277,7 +290,7 @@ class Speaker {
   readonly #analyser: AnalyserNode;
   readonly #samples: Uint8Array<ArrayBuffer>;
   readonly #onSpeaking: ((speaking: boolean) => void) | undefined;
-  readonly #onSaying: ((text: string | null) => void) | undefined;
+  readonly #onSaying: ((text: string | null, pace?: Pace) => void) | undefined;
   /** What the panel was last told, so it hears only of a change. */
   #told = false;
   #waiting: Line[] = [];
@@ -292,7 +305,7 @@ class Speaker {
     language: () => Language,
     speed: () => number,
     onSpeaking?: (speaking: boolean) => void,
-    onSaying?: (text: string | null) => void,
+    onSaying?: (text: string | null, pace?: Pace) => void,
   ) {
     this.#context = context;
     this.#language = language;
@@ -311,15 +324,22 @@ class Speaker {
     return loudness(this.#samples);
   }
 
-  speak(text: string, started?: (readingMs: number) => void): void {
+  speak(text: string, started?: (readingMs: number) => void, shown: string = text): void {
     if (this.#running) {
-      this.#waiting.push({ text, started });
+      this.#waiting.push({ text, shown, from: 0, to: 1, started });
       return;
     }
     // Nothing is playing: the first words are read on their own, so Jarvis starts speaking sooner. The first piece
-    // is the one whose sound is timed.
+    // is the one whose sound is timed. Each piece shows as the whole sentence, with the part of it that it reads.
+    const pieces = firstPieces(text);
+    const total = pieces.reduce((sum, piece) => sum + piece.length, 0) || 1;
+    let done = 0;
     this.#waiting.push(
-      ...firstPieces(text).map((piece, index) => ({ text: piece, started: index === 0 ? started : undefined })),
+      ...pieces.map((piece, index) => {
+        const from = done / total;
+        done += piece.length;
+        return { text: piece, shown, from, to: done / total, started: index === 0 ? started : undefined };
+      }),
     );
     void this.#run();
   }
@@ -373,7 +393,15 @@ class Speaker {
     const asked = performance.now();
     return invoke<ArrayBuffer>('voice_speak', { text: line.text, language: this.#language(), speed: this.#speed() })
       .then((wav) => this.#context.decodeAudioData(wav))
-      .then((audio) => ({ text: line.text, audio, started: line.started, reading: performance.now() - asked }))
+      .then((audio) => ({
+        text: line.text,
+        shown: line.shown,
+        from: line.from,
+        to: line.to,
+        audio,
+        started: line.started,
+        reading: performance.now() - asked,
+      }))
       .catch((error) => {
         console.warn('[jarvis] voice: could not read a sentence aloud:', error);
         return null;
@@ -394,7 +422,12 @@ class Speaker {
         resolve();
       });
       source.start();
-      this.#onSaying?.(read.text);
+      this.#onSaying?.(read.shown, {
+        from: read.from,
+        to: read.to,
+        ms: audio.duration * 1000,
+        at: performance.now(),
+      });
       read.started?.(read.reading);
     });
   }

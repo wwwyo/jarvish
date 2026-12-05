@@ -5,6 +5,7 @@ import type { SendResult, StoredEvent } from '../../app/wrapper.ts';
 
 function talking(answers: (SendResult | Error)[] = []) {
   const said: string[] = [];
+  const written: string[] = [];
   const sent: string[] = [];
   const done = { aborts: 0, hushes: 0 };
   const clock = { now: 1_000 };
@@ -19,7 +20,10 @@ function talking(answers: (SendResult | Error)[] = []) {
     abort: async () => {
       done.aborts += 1;
     },
-    speak: (text) => said.push(text),
+    speak: (text, _started, shown) => {
+      said.push(text);
+      written.push(shown ?? text);
+    },
     hush: () => {
       done.hushes += 1;
     },
@@ -30,7 +34,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     seq += 1;
     talk.event({ ...e, seq } as StoredEvent);
   };
-  return { talk, said, sent, done, event, clock };
+  return { talk, said, written, sent, done, event, clock };
 }
 
 describe('talking by voice', () => {
@@ -56,6 +60,15 @@ describe('talking by voice', () => {
     expect(said).toEqual(['ふどきは古い記録です。']);
     event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
     expect(said).toEqual(['ふどきは古い記録です。', '続きは']);
+  });
+
+  it('tells the notch each sentence as written, while the voice reads a word by its reading', async () => {
+    const { talk, said, written, event } = talking();
+    talk.words = [{ word: '風土記', readings: ['ふどき'], mistakes: [] }];
+    await talk.heard('教えて');
+    event({ type: 'text-delta', turnId: 't1', text: '**風土記**は古い記録です。' });
+    expect(said).toEqual(['ふどきは古い記録です。']);
+    expect(written).toEqual(['風土記は古い記録です。']);
   });
 
   it('reads only the turns it started', async () => {

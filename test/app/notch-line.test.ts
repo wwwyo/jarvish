@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Item } from '../../app/conversation.ts';
-import { lastSentence, notchLine, type NotchLineInputs, oneLine } from '../../app/notch-line.ts';
+import {
+  captionFrames,
+  captionShift,
+  lastSentence,
+  notchLine,
+  type NotchLineInputs,
+  oneLine,
+  spokenIn,
+  spokenRange,
+} from '../../app/notch-line.ts';
 
 const owner = (text: string): Item => ({ kind: 'user', id: `u ${text}`, text });
 const jarvis = (text: string): Item => ({
@@ -18,6 +27,17 @@ describe('the line of talk in the closed notch', () => {
     expect(notchLine({ ...base, hearing: '今日の予定は', saying: 'はい。', orb: 'answering' })).toEqual({
       who: 'owner',
       text: '今日の予定は',
+      active: true,
+    });
+  });
+
+  it('carries how far through its sentence the voice is', () => {
+    const pace = { from: 0, to: 0.4, ms: 1200, at: 10 };
+    expect(notchLine({ ...base, saying: '午後は空いています。', pace })).toEqual({
+      who: 'jarvis',
+      text: '午後は空いています。',
+      active: true,
+      pace,
     });
   });
 
@@ -25,6 +45,7 @@ describe('the line of talk in the closed notch', () => {
     expect(notchLine({ ...base, saying: '午後は空いています。', items: [owner('予定は'), jarvis('全文')] })).toEqual({
       who: 'jarvis',
       text: '午後は空いています。',
+      active: true,
     });
   });
 
@@ -32,10 +53,12 @@ describe('the line of talk in the closed notch', () => {
     expect(notchLine({ ...base, orb: 'answering', items: [owner('予定は'), jarvis('はい。午後は空いて')] })).toEqual({
       who: 'jarvis',
       text: '午後は空いて',
+      active: false,
     });
     expect(notchLine({ ...base, orb: 'thinking', items: [jarvis('前の返事。'), owner('明日の天気は？')] })).toEqual({
       who: 'owner',
       text: '明日の天気は？',
+      active: false,
     });
   });
 
@@ -56,5 +79,61 @@ describe('text on one line', () => {
     expect(lastSentence('Sure. The build passed!')).toBe('The build passed!');
     expect(lastSentence('Version 1.2 is out')).toBe('Version 1.2 is out');
     expect(lastSentence('')).toBe('');
+  });
+});
+
+describe('the sentence being read aloud, found in the card', () => {
+  const mark = (text: string, range: { start: number; end: number } | null) =>
+    range ? `${text.slice(0, range.start)}[${text.slice(range.start, range.end)}]${text.slice(range.end)}` : text;
+
+  it("finds the sentence as written, Markdown's marks and line breaks and all, with its stop", () => {
+    const text = 'はい。**風土記**は\n古い記録です。続きです。';
+    expect(mark(text, spokenRange(text, '風土記は古い記録です。'))).toBe(
+      'はい。**[風土記**は\n古い記録です。]続きです。',
+    );
+    const english = 'Sure. The [build](https://example.com/run/1) passed! Next.';
+    expect(mark(english, spokenRange(english, 'The build passed!'))).toBe(
+      'Sure. [The [build](https://example.com/run/1) passed!] Next.',
+    );
+  });
+
+  it('finds a sentence said twice in the place after the last one', () => {
+    const text = 'はい。分かりました。はい。';
+    expect(spokenRange(text, 'はい。')).toEqual({ start: 0, end: 3 });
+    expect(spokenRange(text, 'はい。', 3)).toEqual({ start: 10, end: 13 });
+    expect(spokenRange(text, 'はい。', 10)).toEqual({ start: 10, end: 13 });
+  });
+
+  it('finds nothing for words the answer does not hold, or none', () => {
+    expect(spokenRange('はい。', '権限が必要です。')).toBeNull();
+    expect(spokenRange('はい。', '。')).toBeNull();
+  });
+
+  it("looks in the newest answer first, and not in the owner's words", () => {
+    const items = [jarvis('前の返事です。'), owner('予定は'), jarvis('午後は空いています。')];
+    expect(spokenIn(items, '午後は空いています。', null)).toEqual({ id: 'a 午後は空いています。', start: 0, end: 10 });
+    expect(spokenIn(items, '前の返事です。', null)?.id).toBe('a 前の返事です。');
+    expect(spokenIn(items, '予定は', null)).toBeNull();
+    expect(spokenIn(items, null, null)).toBeNull();
+  });
+});
+
+describe('a long line read aloud, like captions', () => {
+  it('keeps a line that fits where it is', () => {
+    expect(captionShift(200, 150, 0.5)).toBe(0);
+  });
+
+  it('puts the words being read at the centre, its ends never in the fade', () => {
+    // 600 wide in a 200 box: the start stays clear of the fade until the reading reaches the middle of the box.
+    expect(captionShift(200, 600, 0, 24)).toBe(24);
+    expect(captionShift(200, 600, 0.1, 24)).toBe(24);
+    expect(captionShift(200, 600, 0.5, 24)).toBe(-200);
+    expect(captionShift(200, 600, 1, 24)).toBe(-424);
+    expect(captionShift(200, 600, 0.95, 24)).toBe(-424);
+  });
+
+  it('slides from where a piece starts to where it ends', () => {
+    const frames = captionFrames(200, 600, 0.5, 1, 4);
+    expect(frames).toEqual([-200, -275, -350, -424, -424]);
   });
 });

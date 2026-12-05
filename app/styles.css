@@ -1055,14 +1055,29 @@ button.context {
   mask: linear-gradient(to right, transparent, #000 24px);
 }
 
+/* A long sentence Jarvis reads aloud, like a video's captions: the words being read stay at the centre and the
+   line slides along under them (App.tsx, LineOfTalk), fading out at both ends. */
+.notch-line[data-caption] {
+  justify-content: flex-start;
+  -webkit-mask: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
 .notch-line-words {
   flex: none;
-  color: var(--notch-text);
+  color: var(--notch-quiet);
+  transition: color 200ms var(--ease-out);
   animation: fade-in 180ms var(--ease-out);
 }
 
-.notch-line[data-who="jarvis"] .notch-line-words {
-  color: rgb(245 245 247 / 0.8);
+/* What is being said now is brighter, and what Jarvis reads aloud a little bolder too; a line kept from before or
+   shown while Jarvis only writes stays quiet. */
+.notch-line[data-active] .notch-line-words {
+  color: var(--notch-text);
+}
+
+.notch-line[data-active][data-who="jarvis"] .notch-line-words {
+  font-weight: 600;
 }
 
 .notch-line[data-who="owner"] .notch-line-words {
@@ -1449,7 +1464,19 @@ button.context {
 }
 
 .notch .said {
+  transition: color 240ms var(--ease-out);
   animation: rise-in 240ms var(--ease-out) both;
+}
+
+/* While Jarvis reads aloud, the sentence it reads stands out, bolder and brighter, and the rest of the
+   conversation steps back (App.tsx, spokenIn). */
+.notch .exchange[data-reading] .said {
+  color: var(--notch-quiet);
+}
+
+.notch .said-now {
+  color: var(--notch-text);
+  font-weight: 600;
 }
 
 /* The owner's words on a round fill at the right, as in a chat, so whose words they are shows at a glance. */
