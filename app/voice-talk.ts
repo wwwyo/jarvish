@@ -213,8 +213,13 @@ export class Talk {
       this.#early.push(event);
       if (this.#early.length > EARLY_KEPT) this.#early.shift();
     }
-    // Jarvis began answering the turn sent last: talk after it is new.
     const last = this.#sent;
+    // The wrapper answers the send only once Claude Code has taken the words, and their turn starts before that:
+    // its start names the turn sent, so an answer that comes first is still seen as one.
+    if (event.type === 'turn-start' && last && last.turnId === null && event.text === last.text) {
+      last.turnId = event.turnId;
+    }
+    // Jarvis began answering the turn sent last: talk after it is new.
     if ((event.type === 'text-delta' || event.type === 'ask') && last?.turnId && event.turnId === last.turnId) {
       last.answered = true;
     }

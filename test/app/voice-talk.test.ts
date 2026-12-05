@@ -274,6 +274,25 @@ describe('talking by voice', () => {
     expect(sent).toEqual(['ペット開いて', '設定']);
   });
 
+  it('sends new words alone once the answer has begun, even before the send was answered', async () => {
+    // The wrapper answers the send only once Claude Code has taken the words; their turn-start comes first.
+    let taken: (result: SendResult) => void = () => {};
+    const pending = new Promise<SendResult>((resolve) => {
+      taken = resolve;
+    });
+    const { talk, sent, event, clock } = talking([pending as unknown as SendResult, { turnId: 't2', seq: 3 }]);
+    const first = talk.heard('ペット開いて', { complete: false });
+    event({ type: 'turn-start', turnId: 't1', text: 'ペット開いて' });
+    event({ type: 'text-delta', turnId: 't1', text: 'ペットという' });
+    clock.now += 800;
+    talk.talking();
+    clock.now += 1_200;
+    const second = talk.heard('設定');
+    taken({ turnId: 't1', seq: 1 });
+    await Promise.all([first, second]);
+    expect(sent).toEqual(['ペット開いて', '設定']);
+  });
+
   it('joins even when the owner goes on before the first words were taken', async () => {
     const { talk, said, sent, event, clock } = talking([
       { turnId: 't1', seq: 1 },
