@@ -86,7 +86,10 @@
 /* Buttons in the panel: quiet by default (data-variant="secondary"), the accent for the one to press next. UI SDK's
    other parts keep web.css's look, and so do its buttons in the first-run steps and the settings window.
    :where keeps these at no weight, so any class below wins over them. */
-:where(button:not(.link, [data-slot]), [data-slot="button"]:not(.setup-screen *, html[data-window="settings"] *)) {
+:where(
+  button:not(.link, [data-slot]),
+  [data-slot="button"]:not(.setup-screen *, html[data-window="settings"] *, html[data-window="eval"] *)
+) {
   padding: 5px 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -100,7 +103,11 @@
 
 :where(
   button:not(.link, [data-slot]):not([data-variant]),
-  [data-slot="button"]:not([data-variant]):not(.setup-screen *, html[data-window="settings"] *)
+  [data-slot="button"]:not([data-variant]):not(
+      .setup-screen *,
+      html[data-window="settings"] *,
+      html[data-window="eval"] *
+    )
 ) {
   border-color: transparent;
   background: var(--accent);
@@ -109,7 +116,11 @@
 
 :where(
   button:not(.link, [data-slot]):hover:not(:disabled),
-  [data-slot="button"]:hover:not(:disabled):not(.setup-screen *, html[data-window="settings"] *)
+  [data-slot="button"]:hover:not(:disabled):not(
+      .setup-screen *,
+      html[data-window="settings"] *,
+      html[data-window="eval"] *
+    )
 ) {
   filter: brightness(1.05);
   border-color: color-mix(in srgb, currentColor 30%, transparent);
@@ -2850,24 +2861,25 @@ html:has(.setup-screen) {
 
 /* UI SDK's parts in the first-run steps and the settings window: its own look (web.css), with a few tokens set here
    and in each window's block. What is picked is green with a white tick, everywhere. */
-:is(.setup-screen, html[data-window="settings"])
+:is(.setup-screen, html[data-window="settings"], html[data-window="eval"])
   :is([data-slot="checkbox"], [data-slot="radio"], [data-slot="switch"]) {
   --ui-primary: var(--picked);
   --ui-primary-foreground: #fff;
 }
 
-:is(.setup-screen, html[data-window="settings"]) :is([data-slot="checkbox"], [data-slot="radio"]) {
+:is(.setup-screen, html[data-window="settings"], html[data-window="eval"])
+  :is([data-slot="checkbox"], [data-slot="radio"]) {
   width: 18px;
   height: 18px;
   border-radius: 50%;
 }
 
-:is(.setup-screen, html[data-window="settings"]) [data-slot="radio"][data-checked] {
+:is(.setup-screen, html[data-window="settings"], html[data-window="eval"]) [data-slot="radio"][data-checked] {
   background: var(--picked);
 }
 
 /* The radio's dot drawn as a tick, so a picked radio and a picked check box look the same. */
-:is(.setup-screen, html[data-window="settings"]) [data-slot="radio-indicator"] {
+:is(.setup-screen, html[data-window="settings"], html[data-window="eval"]) [data-slot="radio-indicator"] {
   width: 12px;
   height: 12px;
   border-radius: 0;
@@ -2882,7 +2894,7 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
 }
 
 /* A label with its icon in front. */
-:is(.setup-screen, html[data-window="settings"]) [data-slot="field-label"] {
+:is(.setup-screen, html[data-window="settings"], html[data-window="eval"]) [data-slot="field-label"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2915,7 +2927,7 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
    (tauri.conf.json and src-tauri/src/views.rs, windowEffects), dimmed so light words stay readable. Graphite and white
    only, one quiet fill for what sits on the glass, hairlines, green for what is picked, red for a failure. Its
    controls are UI SDK's: the tokens below give them this look, and the rules after lay out the window. */
-html:is([data-window="settings"], [data-window="view"], [data-window="context"]) {
+html:is([data-window="settings"], [data-window="view"], [data-window="context"], [data-window="eval"]) {
   --settings-text: #ededed;
   --settings-quiet: rgb(237 237 237 / 0.62);
   --settings-fill: rgb(255 255 255 / 0.06);
@@ -2945,7 +2957,7 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   color: var(--settings-text);
 }
 
-html:is([data-window="settings"], [data-window="view"], [data-window="context"]) body {
+html:is([data-window="settings"], [data-window="view"], [data-window="context"], [data-window="eval"]) body {
   margin: 0;
   overflow: hidden;
   /* As the notch's open card: black at the top under the window's buttons, melting into the glass below, dark
@@ -2963,7 +2975,7 @@ html:is([data-window="view"], [data-window="context"]) body {
 
 /* Reduce Transparency: no glass behind, so the page is solid graphite. */
 @media (prefers-reduced-transparency: reduce) {
-  html:is([data-window="settings"], [data-window="view"], [data-window="context"]) body {
+  html:is([data-window="settings"], [data-window="view"], [data-window="context"], [data-window="eval"]) body {
     background: #19191b;
   }
 }
@@ -3063,12 +3075,12 @@ html[data-window="settings"] .model-card[data-chosen] {
   border-color: var(--picked);
 }
 
-html[data-window="settings"] .settings-note-failed {
+html:is([data-window="settings"], [data-window="eval"]) .settings-note-failed {
   color: #ff8a80;
 }
 
 /* Buttons are plain fills; the one to press next (solid) is white with dark words, as in the notch. */
-html[data-window="settings"] [data-slot="button"]:not([data-variant]) {
+html:is([data-window="settings"], [data-window="eval"]) [data-slot="button"]:not([data-variant]) {
   border-color: var(--settings-hairline);
 }
 
@@ -3081,7 +3093,7 @@ html[data-window="settings"] [data-slot="button"]:not([data-variant]) {
   --row-quiet: var(--setup-quiet);
 }
 
-html:is([data-window="settings"], [data-window="view"], [data-window="context"]) {
+html:is([data-window="settings"], [data-window="view"], [data-window="context"], [data-window="eval"]) {
   --row-fill: var(--settings-fill);
   --row-hover: rgb(255 255 255 / 0.1);
   --row-line: var(--settings-hairline);
@@ -3669,23 +3681,55 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   }
 }
 
-/* Debug mode's transcription test (SettingsEval.tsx): the sentence being read large, then the models' scores. */
+/* Debug mode's buttons in the settings window (SettingsDebug.tsx): restart, and the transcription test's window. */
+.debug-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The wave on the button while Jarvis restarts takes the button's words' color. */
+.debug-actions .wave-loading-small {
+  color: currentColor;
+}
+
+/* Debug mode's transcription test, in its own window (EvalWindow.tsx): the sentence being read large, then the
+   models' scores. The window's title bar is see-through over the page (Overlay); the heading sits under its buttons
+   and the strip above moves the window. The page scrolls under the heading. */
+.eval-window {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  height: 100dvh;
+  box-sizing: border-box;
+}
+
+.eval-head {
+  padding: 40px 20px 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.eval-head h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
 .eval {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--row-line);
+  min-height: 0;
+  padding: 0 20px 24px;
+  overflow-y: auto;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
 }
 
-.eval-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
+.eval-window > :is(.wave-loading, .error) {
+  align-self: start;
+  margin: 0 20px;
 }
 
 .eval-row {

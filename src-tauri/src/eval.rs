@@ -3,7 +3,10 @@
 // the owner's next turn as that sentence's recording (eval/<set>/NNN.wav, 16 kHz mono) instead of sending it to
 // Jarvis, and says when it is kept. eval_run then transcribes every recording with each model the owner ticked,
 // without the vocabulary and with it, as the voice would (one whole turn at a time), and writes what each heard and
-// how long it took to eval/<set>/runs/<run>.json. Nothing leaves the Mac. Only the settings window calls these.
+// how long it took to eval/<set>/runs/<run>.json. Nothing leaves the Mac. The test has a window of its own
+// (app/eval.html), which the settings window's Debug section opens (open_eval): one at most, shown the moment it is
+// asked for, its page drawing the wave until the wrapper answers, and gone when closed. Only that window calls the
+// other commands here.
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,25 +17,64 @@ use std::time::Instant;
 use hearing::{ModelInfo, ModelStore};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::utils::config::WindowEffectsConfig;
+use tauri::window::{Effect, EffectState};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::listen::{Ear, Recording};
 use crate::voice::{models_dir, speech_program};
-use crate::{SETTINGS, data_dir};
+use crate::{SETTINGS, bring_forward, data_dir};
 
-/// Told to the settings window when a sentence's recording is kept (or could not be).
+/// The transcription test's window (app/eval.html).
+pub const EVAL: &str = "eval";
+const EVAL_PAGE: &str = "eval.html";
+/// The test's window's size when it opens, and the smallest it may be made, in points.
+const EVAL_SIZE: (f64, f64) = (560.0, 640.0);
+const EVAL_MIN: (f64, f64) = (420.0, 360.0);
+
+/// Told to the test's window when a sentence's recording is kept (or could not be).
 pub const EVAL_RECORDED: &str = "eval-recorded";
 /// The longest vocabulary a run is given (as the listener's hint).
 const HINT_MAX: usize = 1_000;
 /// The most models one run takes.
 const MODELS_MAX: usize = 10;
 
-fn from_settings(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == SETTINGS {
+fn from_eval(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == EVAL {
         Ok(())
     } else {
-        Err("only the settings window runs the transcription test".into())
+        Err("only the transcription test's window runs the test".into())
     }
+}
+
+/// Opens the test's window, or brings it to the front when it is open. Shown at once, centred, on the same glass as
+/// the settings window; its page fills it. Only the settings window opens it.
+#[tauri::command]
+pub async fn open_eval(app: AppHandle, window: WebviewWindow, title: String) -> Result<(), String> {
+    if window.label() != SETTINGS {
+        return Err("only the settings window opens the transcription test".into());
+    }
+    if app.get_webview_window(EVAL).is_some() {
+        return bring_forward(&app, EVAL);
+    }
+    let builder = WebviewWindowBuilder::new(&app, EVAL, WebviewUrl::App(EVAL_PAGE.into()))
+        .title(title)
+        .inner_size(EVAL_SIZE.0, EVAL_SIZE.1)
+        .min_inner_size(EVAL_MIN.0, EVAL_MIN.1)
+        .center()
+        .transparent(true)
+        .theme(Some(tauri::Theme::Dark))
+        .effects(WindowEffectsConfig {
+            effects: vec![Effect::LiquidGlassRegular, Effect::HudWindow],
+            state: Some(EffectState::Active),
+            ..Default::default()
+        });
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
+    builder.build().map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 /// A set's or a run's id, safe as a folder name (the wrapper makes them from the time).
@@ -196,7 +238,7 @@ pub fn eval_record(
     set: String,
     index: Option<usize>,
 ) -> Result<(), String> {
-    from_settings(&window)?;
+    from_eval(&window)?;
     let Some(index) = index else {
         ear.record(None);
         return Ok(());
@@ -212,7 +254,7 @@ pub fn eval_record(
     let path = wav_path(&dir, index);
     ear.record(Some(Recording::new(path, move |result| {
         let _ = app.emit_to(
-            SETTINGS,
+            EVAL,
             EVAL_RECORDED,
             Recorded {
                 set,
@@ -253,7 +295,7 @@ pub fn eval_run(
     models: Vec<String>,
     hint: String,
 ) -> Result<(), String> {
-    from_settings(&window)?;
+    from_eval(&window)?;
     let dir = set_dir(&set)?;
     let info = read_set(&dir)?;
     if models.is_empty() || models.len() > MODELS_MAX {
@@ -315,7 +357,7 @@ pub fn eval_run(
 
 #[tauri::command]
 pub fn eval_progress(window: WebviewWindow, runs: State<'_, EvalRuns>) -> Result<Progress, String> {
-    from_settings(&window)?;
+    from_eval(&window)?;
     Ok(runs.0.lock().map_err(|error| error.to_string())?.clone())
 }
 

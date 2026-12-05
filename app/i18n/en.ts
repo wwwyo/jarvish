@@ -362,6 +362,22 @@ export const en = {
         ? 'That folder is not a jarvish checkout.'
         : 'Could not keep the folder.',
   debugUnreadable: 'Could not read debug mode. Check that Jarvis is running.',
+  debugRestart: 'Restart',
+  debugRestarting: 'Restarting',
+  debugRestartProblem: (code: string): string =>
+    code === 'refused'
+      ? 'The folder is not on main, has changes, or is apart from origin.'
+      : code === 'failed'
+        ? 'The build failed. Jarvis kept running.'
+        : code === 'quit-failed'
+          ? 'Jarvis did not quit.'
+          : code === 'rolled-back'
+            ? 'The new build did not start. The previous Jarvis is back.'
+            : code === 'running'
+              ? 'A restart is under way.'
+              : code === 'not-mac'
+                ? 'Only on a Mac.'
+                : 'Could not restart.',
   evalTitle: 'Transcription test',
   evalSource: 'Sentences from',
   evalFromJarvis: 'Jarvis',

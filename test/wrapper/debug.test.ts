@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   checkRepo,
+  debugRoutes,
   DebugSettings,
   type DebugToolDeps,
   ownCheckout,
@@ -285,6 +286,75 @@ describe('debug mode', () => {
     await watch.check(Date.parse(at) + 31 * 60_000);
     expect(told.at(-1)).toEqual(['c1', 'failed', en.notice.restartFailed]);
     expect(told).toHaveLength(6);
+  });
+});
+
+describe("the Debug section's restart button", () => {
+  function button(options: { on?: boolean; platform?: NodeJS.Platform; code?: number } = {}) {
+    const dataDir = tempDir();
+    const repo = checkout();
+    mkdirSync(join(repo, 'src-tauri', 'target'), { recursive: true });
+    const settings = new DebugSettings(new MemoryStore(), { defaultRepo: repo });
+    if (options.on ?? true) settings.setOn(true);
+    const started: { command: string; args: readonly string[]; cwd: string }[] = [];
+    const app = debugRoutes(settings, {
+      dataDir,
+      platform: options.platform ?? 'darwin',
+      run: async (command, args, cwd) => {
+        started.push({ command, args, cwd });
+        return { code: options.code ?? 0, output: 'desktop:restart: started: started in the background' };
+      },
+    });
+    const press = async () => {
+      const response = await app.request('/restart', { method: 'POST' });
+      return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    };
+    const read = async () => (await (await app.request('/restart')).json()) as Record<string, unknown>;
+    return { dataDir, repo, settings, started, press, read };
+  }
+
+  it('pulls main, builds and restarts on the press, asking nothing more, one at a time', async () => {
+    const { dataDir, repo, started, press, read } = button();
+    expect(await read()).toEqual({ running: false, last: null });
+    const first = await press();
+    expect(first.status).toBe(202);
+    expect(started).toEqual([{ command: 'bun', args: ['run', 'desktop:restart', '--detach'], cwd: repo }]);
+    const asked = JSON.parse(readFileSync(join(dataDir, 'restart.json'), 'utf8'));
+    expect(asked).toEqual({ conversationId: null, repo, at: first.body.at });
+    expect(await read()).toEqual({ running: true, last: null });
+    expect(await press()).toEqual({ status: 409, body: { error: 'running' } });
+    expect(started).toHaveLength(1);
+
+    // The script's end shows on the button's next read.
+    const end = { status: 'failed', at: new Date(Date.now() + 1_000).toISOString() };
+    writeFileSync(restartFiles(dataDir, repo).result, JSON.stringify(end));
+    expect(await read()).toEqual({ running: false, last: end });
+  });
+
+  it('refuses while debug mode is off, off a Mac, with no checkout, and when the detach fails', async () => {
+    expect((await button({ on: false }).press()).body).toEqual({ error: 'off' });
+    expect((await button({ platform: 'linux' }).press()).body).toEqual({ error: 'not-mac' });
+    const elsewhere = button();
+    elsewhere.settings.setRepo(tempDir());
+    expect(await elsewhere.press()).toEqual({ status: 409, body: { error: 'not-jarvish' } });
+    expect(elsewhere.started).toEqual([]);
+    const failing = button({ code: 2 });
+    expect(await failing.press()).toEqual({ status: 500, body: { error: 'not-started' } });
+    expect(() => readFileSync(join(failing.dataDir, 'restart.json'))).toThrow();
+  });
+
+  it('tells no conversation how it ended', async () => {
+    const { dataDir, repo, press } = button();
+    await press();
+    const told: unknown[] = [];
+    const watch = new RestartWatch({ dataDir, words: () => en, notice: async (...args) => void told.push(args) });
+    writeFileSync(
+      restartFiles(dataDir, repo).result,
+      JSON.stringify({ status: 'failed', at: new Date(Date.now() + 1_000).toISOString() }),
+    );
+    await watch.check();
+    expect(told).toEqual([]);
+    expect(() => readFileSync(join(dataDir, 'restart.json'))).toThrow();
   });
 });
 
