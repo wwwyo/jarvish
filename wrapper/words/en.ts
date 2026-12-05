@@ -64,6 +64,22 @@ export const en = {
     keepVariable: (name: string) => `Keep the variable ${name}`,
     changeVariable: (name: string) => `Change the value of the variable ${name}`,
     restartPulled: 'Pull main, rebuild Jarvis and restart it',
+    signIn: (method: string) => `Sign Claude Code in with ${method}`,
+    removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
+    permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
+  },
+
+  setup: {
+    subscription: 'Claude subscription (Pro / Max)',
+    apiKey: 'Anthropic API key',
+    apiKeyBilling: 'Anthropic bills the API key for what is used, apart from the subscription.',
+    modes: {
+      auto: 'Auto',
+      default: 'Ask each time',
+      acceptEdits: 'Allow file edits',
+      bypassPermissions: 'Never ask',
+    } as Record<string, string>,
+    neverAskWarning: 'Runs anything without asking, deleting files and running commands included.',
   },
 
   label: {

@@ -3,8 +3,10 @@ import { useEffect, useRef } from 'react';
 
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type ConversationState, EMPTY, shownParts, windowOf, windowParts } from './conversation.ts';
+import { showLanguage } from './i18n/index.ts';
 import { viewWidth } from './use-fit.ts';
 import { isLive, toReopen } from './views.ts';
+import { answerVoice } from './voice-call.ts';
 import { closeView, openView, type StoredEvent, viewOpen, type WrapperClient } from './wrapper.ts';
 
 const VIEW_CLOSED = 'view-closed';
@@ -35,6 +37,9 @@ export function useViews() {
     onLive(event: LiveEvent, client: WrapperClient) {
       if (event.type === 'close-window') void closeView(event.window).catch(() => undefined);
       else if (event.type === 'visual-call') void answerUnheld(event, client, latest.current.state);
+      else if (event.type === 'language') showLanguage(event.language);
+      else if (event.type === 'voice-call')
+        void answerVoice(event).then((answer) => client.answerVoiceCall(event.callId, answer).catch(() => false));
     },
     follow(client: WrapperClient | null, state: ConversationState) {
       latest.current = { client, state };

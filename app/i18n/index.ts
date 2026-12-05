@@ -41,7 +41,7 @@ export function storedLanguage(
   return firstLanguage(languages);
 }
 
-function showLanguage(language: Language): void {
+export function showLanguage(language: Language): void {
   try {
     localStorage.setItem(KEY, language);
   } catch {
