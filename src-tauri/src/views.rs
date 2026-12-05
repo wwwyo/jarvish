@@ -100,6 +100,8 @@ pub(crate) fn make(
     width: f64,
 ) -> Result<WebviewWindow, String> {
     if let Ok(mut asked) = ASKED.lock() {
+        // Only the last few seconds are logged, so older entries go (one per window asked for since).
+        asked.retain(|_, at| at.elapsed() < LOGGED);
         asked.insert(label.to_string(), Instant::now());
     }
     log(label, "asked for");
