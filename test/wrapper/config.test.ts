@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { claudeModelLabel, DEFAULT_CLAUDE_MODELS, readConfig } from '../../wrapper/config.ts';
+import { claudeModelLabel, DEFAULT_CLAUDE_MODEL, DEFAULT_CLAUDE_MODELS, readConfig } from '../../wrapper/config.ts';
 
 describe('the wrapper config', () => {
   it("works pages in a Chrome of Jarvis's own unless the owner's is chosen", () => {
@@ -24,6 +24,15 @@ describe('the wrapper config', () => {
     expect(() => readConfig({ ...dir, JARVIS_HARNESS: 'pi', JARVIS_PI_MODEL: 'sonnet' })).toThrow(/provider\/model-id/);
     expect(() => readConfig({ ...dir, JARVIS_HARNESS: 'codex' })).toThrow(/JARVIS_HARNESS/);
     expect(() => readConfig({ ...dir, JARVIS_PI_THINKING: 'huge' })).toThrow(/JARVIS_PI_THINKING/);
+  });
+
+  it('talks with Sonnet unless another model is named', () => {
+    const dir = { JARVIS_DATA_DIR: '/tmp/jarvis-test' };
+    expect(DEFAULT_CLAUDE_MODEL).toBe('claude-sonnet-5-5');
+    expect(readConfig(dir).claudeModel).toBe('claude-sonnet-5-5');
+    expect(readConfig({ ...dir, JARVIS_CLAUDE_MODEL: '' }).claudeModel).toBe('claude-sonnet-5-5');
+    expect(readConfig({ ...dir, JARVIS_CLAUDE_MODEL: 'claude-opus-5-5' }).claudeModel).toBe('claude-opus-5-5');
+    expect(readConfig(dir).claudeModels).toContain('claude-opus-5-5');
   });
 
   it('offers the latest Claude models on the panel unless others are named', () => {
