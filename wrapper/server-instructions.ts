@@ -27,7 +27,7 @@ export function serverInstructions(
     ? "the screen, the user's Mac and web pages, and Jarvis's settings"
     : "the screen and Jarvis's settings";
   return [
-    `Jarvis's own tools: ${what}. Steps that change something are confirmed on a card, so don't ask again in your text. How to use them: the skills ${skills.join(', ')}.`,
+    `Jarvis's own tools: ${what}. How to use them: the skills ${skills.join(', ')}.`,
     RULES,
     ...(debug ? [debugInstructions(debug.repo)] : []),
   ].join('\n\n');

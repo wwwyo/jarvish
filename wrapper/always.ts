@@ -173,6 +173,7 @@ const FORMER_SOULS = new Set([
   'f3a28dc221dfe90aee5c4ce95cd070193ec9a5d3dc7e75c964e066f22d4f565b',
   '6961d8649c12ae0273e3d813ef1600a109f474244b20c21f40c0ff8991bf0e60',
   '5aa7ea501fa2de412d30d07bba266a81b5da204414bfd323d9a319838781f443',
+  'f27385e9120ab7a1a538e5b67a7767fd94f3085e4aaee2a5d7dbe21ee5f03fe2',
 ]);
 
 /** The owner's SOUL.md in the data folder, made from the starter the first time and kept up with it until edited. */
