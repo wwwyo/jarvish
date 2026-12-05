@@ -12,9 +12,33 @@ import {
 
 describe('scoring a transcription', () => {
   it('compares Japanese by characters and other languages by words, written the same way', () => {
-    expect(units('ＡＩに、「予定」を聞く。', 'ja')).toEqual(['a', 'i', 'に', '予', '定', 'を', '聞', 'く']);
-    expect(units('Don’t   stop, Jarvis!', 'en')).toEqual(["don't", 'stop', 'jarvis']);
+    expect(units('ＡＩに、「予定」を聞く。', 'ja')).toEqual(['a', 'i', 'ニ', '予', '定', 'ヲ', '聞', 'ク']);
+    expect(units('Don’t   stop, Jarvis!', 'en')).toEqual(['do', 'not', 'stop', 'jarvis']);
+    expect(units("Jarvis's notes", 'en')).toEqual(["jarvis's", 'notes']);
     expect(units("'quoted' words", 'en')).toEqual(['quoted', 'words']);
+  });
+
+  it('does not count writing the same thing another way as an error', () => {
+    const same = (a: string, b: string, language: string) => expect(units(a, language)).toEqual(units(b, language));
+    same('九時に起こして', '9時に起こして', 'ja');
+    same('三十五人', '35人', 'ja');
+    same('二〇二六年', '2026年', 'ja');
+    same('一万二千円', '12,000円', 'ja');
+    same('1万2千円', '12000円', 'ja');
+    same('ふどきの予算', 'フドキの予算', 'ja');
+    same('見せて下さい', '見せてください', 'ja');
+    same('3ヶ月', '三か月', 'ja');
+    same('50%', '五十パーセント', 'ja');
+    same("I don't have nine", 'I do not have 9', 'en');
+    same('twenty-five percent', '25%', 'en');
+    same('a hundred and five', '105', 'en');
+    same('two thousand three hundred', '2,300', 'en');
+    same("Okay, I'm in", 'ok i am in', 'en');
+    same('cannot', "can't", 'en');
+    // What was said differently still counts.
+    expect(units('five twenty', 'en')).toEqual(['5', '20']);
+    expect(units('two and three', 'en')).toEqual(['2', 'and', '3']);
+    expect(units('九時', 'ja')).not.toEqual(units('十時', 'ja'));
   });
 
   it('counts the fewest edits', () => {
@@ -62,6 +86,17 @@ describe('scoring a transcription', () => {
     expect(worst).toMatchObject({ vocabulary: false, ms: 20 });
     expect(worst?.rate).toBeCloseTo(2 / 7);
     expect(worst?.items.map((item) => item.edits)).toEqual([2, 0]);
+  });
+
+  it('scores a sentence heard in other characters as heard right', () => {
+    const set: EvalSet = { id: 's', language: 'ja', source: 'jarvis', createdAt: 'x', sentences: ['九時に起こして'] };
+    const run: EvalRun = {
+      id: 'r',
+      at: 'x',
+      hint: '',
+      results: [{ model: 'm', name: 'M', vocabulary: false, items: [{ index: 0, text: '9時に起こして。', ms: 1 }] }],
+    };
+    expect(scoreRun(set, run)[0]).toMatchObject({ rate: 0 });
   });
 });
 
