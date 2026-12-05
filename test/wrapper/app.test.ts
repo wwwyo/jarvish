@@ -350,6 +350,34 @@ describe('a conversation', () => {
     });
   });
 
+  it('takes a form only from the card: words never send it, and its values stay out of the events', async () => {
+    const harness = new FakeHarness();
+    const answers: unknown[] = [];
+    const FORM: AskRequest = { ...DELETE, fields: [{ id: 'KEY', label: 'KEY', type: 'secret', required: true }] };
+    harness.onSend = (context, _turnId, text) => {
+      if (text !== 'go') return;
+      void context.askForm?.(FORM).then((answer) => answers.push(answer));
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const askId = await askOf(current);
+
+    // Words that would allow it are not an answer: the card stays open and they go to the turn.
+    await post(current, '/conversations/c1/messages', { text: 'はい、許可します', key: 'k2' });
+    await waitFor(() => harness.added.length > 0);
+    expect(answers).toEqual([]);
+    const empty = await post(current, `/conversations/c1/answers/${askId}`, { choice: ALLOW });
+    expect(empty.status).toBe(404);
+    const sent = await post(current, `/conversations/c1/answers/${askId}`, {
+      choice: ALLOW,
+      values: { KEY: 'sk-typed' },
+    });
+    expect(sent.status).toBe(204);
+    await waitFor(() => answers.length > 0);
+    expect(answers[0]).toEqual({ choice: ALLOW, values: { KEY: 'sk-typed' } });
+    expect(JSON.stringify(eventsOf(current.store, 'c1'))).not.toContain('sk-typed');
+  });
+
   it('never allows on words that do not clearly pick an option: the question stays open and they go to the turn', async () => {
     const harness = new FakeHarness();
     const answers: (string | null)[] = [];

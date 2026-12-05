@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { WINDOW_NAME } from '../src/ui/blocks.ts';
 import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
+import { MAX_FIELD_VALUE } from './answers.ts';
 import { type AssistantNames, assistantRoutes } from './assistant.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -75,7 +76,11 @@ const messageBody = z.object({
 });
 /** A model the harness offers, or null for its default. */
 const modelBody = z.object({ model: z.string().min(1).max(200).nullable() });
-const answerBody = z.object({ choice: z.string().min(1).max(200) });
+// `values`: what was filled in on a form card, handed to whoever asked and nowhere else (Conversations.answer).
+const answerBody = z.object({
+  choice: z.string().min(1).max(200),
+  values: z.record(z.string().min(1).max(100), z.string().max(MAX_FIELD_VALUE)).optional(),
+});
 const codeBody = z.object({ code: z.string().min(1).max(512) });
 /** What the frame's agent answered, passed on by the app; the frame is the visual's own code, so it is data. */
 const visualAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ error: z.string().max(2_000) })]);
@@ -111,6 +116,7 @@ export function createApp(options: AppOptions): Hono {
       extensions: options.extensions,
       skillsFolder: options.skillsFolder,
       mcpSecrets: options.mcpSecrets,
+      variables: options.variables,
       control: options.control,
       debug: options.debug,
     }),
@@ -408,7 +414,8 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/answers/:askId', async (c) => {
     const parsed = answerBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad answer', 400);
-    const taken = await conversations.answer(c.req.param('id'), c.req.param('askId'), parsed.data.choice);
+    const { choice, values } = parsed.data;
+    const taken = await conversations.answer(c.req.param('id'), c.req.param('askId'), choice, values);
     return taken ? c.body(null, 204) : c.text('no such open question', 404);
   });
 

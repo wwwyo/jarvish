@@ -153,6 +153,19 @@ export function placeAsk(width: number, height: number): Promise<void> {
   return invoke('place_ask', { width, height });
 }
 
+/**
+ * Gives the question's window the keys while the owner fills in its form; the app they were in is noted, to go back
+ * to once it is answered (`releaseAsk`).
+ */
+export function focusAsk(): Promise<void> {
+  return invoke('focus_ask');
+}
+
+/** The form was answered: the app the owner was in comes back to the front, if Jarvis still is. */
+export function releaseAsk(): Promise<void> {
+  return invoke('release_ask');
+}
+
 /** Hides the window for what Jarvis asks once nothing is asked. */
 export function hideAsk(): Promise<void> {
   return invoke('hide_ask');
@@ -619,8 +632,10 @@ export class WrapperClient {
   }
 
   /** False when the question had already closed. */
-  async answer(askId: string, choice: string): Promise<boolean> {
-    const response = await this.#post(`answers/${encodeURIComponent(askId)}`, { choice }, [404]);
+  /** Answers a question; a form's `values` go only to the wrapper, never into the conversation's events. */
+  async answer(askId: string, choice: string, values?: Record<string, string>): Promise<boolean> {
+    const body = values ? { choice, values } : { choice };
+    const response = await this.#post(`answers/${encodeURIComponent(askId)}`, body, [404]);
     return response.status === 204;
   }
 
