@@ -29,6 +29,12 @@ export interface TalkParts {
   hush(): void;
   /** Jarvis answered a voice turn with a reaction instead of words: the notch shows it with a short tone. */
   react?(emoji: string): void;
+  /**
+   * Whether the answer of a turn the voice sent is read aloud: 'on' once the turn is known, 'ended' when its turn
+   * ends (what was written is still read to its end), 'off' when it will not be read after all (cut off, or joined
+   * into later words). The open card shows such an answer only as far as it has been read.
+   */
+  reading?(turnId: string, now: 'on' | 'ended' | 'off'): void;
   /** The lines the voice says itself, in the owner's language. */
   lines: { unreachable: string; answerFailed: string; closedAlready: string };
   /** Gets Jarvis ready for words on their way, so its start does not hold up the answer. */
@@ -171,6 +177,7 @@ export class Talk {
       full = joined(from.text, words);
       this.#parts.hush();
       if (from.turnId && this.#turns.has(from.turnId)) this.#cut.add(from.turnId);
+      if (from.turnId) this.#parts.reading?.(from.turnId, 'off');
       // Words that come while a turn works go to it, so the turn sent is stopped first: Jarvis hears them once.
       await this.#parts.abort().catch((error) => console.warn('[jarvis] voice: abort:', error));
     }
@@ -191,6 +198,7 @@ export class Talk {
       sent.turnId = result.turnId;
       sent.added = true;
       if (sent.dropped) return;
+      // Read from here on, but the card shows the turn's answer whole: part of it was written before the words.
       this.#turns.set(result.turnId, new Sentences());
       this.#cut.delete(result.turnId);
       const early = this.#early.filter(
@@ -201,8 +209,12 @@ export class Talk {
     } else if ('turnId' in result) {
       sent.turnId = result.turnId;
       // Joined into later words before the wrapper named it: it was stopped, and nothing of it is read.
-      if (sent.dropped) return;
+      if (sent.dropped) {
+        this.#parts.reading?.(result.turnId, 'off');
+        return;
+      }
       this.#turns.set(result.turnId, new Sentences());
+      this.#parts.reading?.(result.turnId, 'on');
       if (this.#parts.timing) {
         const timing: PanelTiming = { turnId: result.turnId, sent: this.#now() - at };
         if (closedMs !== undefined) timing.closed = closedMs;
@@ -237,6 +249,7 @@ export class Talk {
     // its start names the turn sent, so an answer that comes first is still seen as one.
     if (event.type === 'turn-start' && last && last.turnId === null && event.text === last.text) {
       last.turnId = event.turnId;
+      if (!last.dropped) this.#parts.reading?.(event.turnId, 'on');
     }
     if (event.type === 'turn-add' && last && last.turnId === null && event.text === last.text) {
       last.turnId = event.turnId;
@@ -304,8 +317,13 @@ export class Talk {
         const clock = this.#clocks.get(event.turnId);
         // A turn that never spoke is timed as far as it went.
         if (clock && (cut || !clock.spoke)) this.#tell(event.turnId, clock);
-        if (cut) return;
+        if (cut) {
+          this.#parts.reading?.(event.turnId, 'off');
+          return;
+        }
         for (const sentence of sentences.flush()) this.#say(sentence, event.turnId);
+        // Told once its last words are on their way, so the voice counts as still reading them.
+        this.#parts.reading?.(event.turnId, 'ended');
         if (event.reason !== 'failed') return;
         this.#say(this.#parts.lines.answerFailed);
         for (const message of untold) this.#say(message);
@@ -333,7 +351,12 @@ export class Talk {
   cutIn(): void {
     this.#parts.hush();
     if (this.#open.size > 0) return;
-    for (const turn of this.#turns.keys()) this.#cut.add(turn);
+    for (const turn of this.#turns.keys()) {
+      if (this.#cut.has(turn)) continue;
+      this.#cut.add(turn);
+      // What it says later is read again (heard, the next step), but the card shows its answer whole from here.
+      this.#parts.reading?.(turn, 'off');
+    }
   }
 
   /**

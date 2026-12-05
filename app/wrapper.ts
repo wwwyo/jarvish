@@ -162,6 +162,11 @@ export function showSettings(): Promise<void> {
   return invoke('show_settings');
 }
 
+/** Opens debug mode's transcription test in its own window, or brings it to the front if it is open. */
+export function openEval(title: string): Promise<void> {
+  return invoke('open_eval', { title });
+}
+
 /**
  * What a change in the settings window came to: the wrapper's words for the owner, or, when it gave none, the
  * HTTP status, which the window puts in the owner's language.
@@ -226,6 +231,41 @@ export async function saveDebug(
       body: JSON.stringify(change),
     });
     const body = (await response.json()) as DebugView | { error: string };
+    return response.ok || 'error' in body ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How the last restart from the checkout ended (desktop:restart's status) and when, if it has. */
+export interface RestartEnd {
+  status: string;
+  at: string;
+}
+
+/** Whether a restart is under way, and how the last one ended; null when it could not be read. */
+export async function readRestart(
+  connection: Connection,
+): Promise<{ running: boolean; last: RestartEnd | null } | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/debug/restart`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as { running: boolean; last: RestartEnd | null }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Starts pulling main, building and restarting Jarvis (wrapper/debug.ts, POST /debug/restart): when it was asked,
+ * or why it did not start (RestartRefusal there; null when the wrapper could not be reached).
+ */
+export async function startRestart(connection: Connection): Promise<{ at: string } | { error: string } | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/debug/restart`, {
+      method: 'POST',
+      headers: clientHeaders(connection),
+    });
+    const body = (await response.json()) as { at: string } | { error: string };
     return response.ok || 'error' in body ? body : null;
   } catch {
     return null;

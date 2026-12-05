@@ -11,7 +11,7 @@ import type { LiveEvent } from '../wrapper/events.ts';
 import { muteTone, reactTone } from './chime.ts';
 import type { Messages } from './i18n/index.ts';
 import { MuteAfterReply } from './mute-after.ts';
-import type { Pace } from './notch-line.ts';
+import { type Pace, turnsReading } from './notch-line.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
 import { readSpeed } from './speech-speed.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
@@ -59,6 +59,11 @@ export interface Voice {
   saying: string | null;
   /** How far through `saying` the voice is: the part the piece playing reads, and since when, for how long. */
   pace: Pace | null;
+  /**
+   * The turns whose answers the voice reads aloud now or is about to: the open card shows them only as far as they
+   * have been read (notch-line.ts, readSoFar).
+   */
+  reading: readonly string[];
 }
 
 /** How often the vocabulary is read again, so a word Jarvis just added counts from the next few sentences. */
@@ -100,6 +105,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     speaking: false,
     saying: null,
     pace: null,
+    reading: [],
   });
   // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
   const turns = useRef(0);
@@ -116,6 +122,12 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const talkTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const heardTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reactedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The turns whose answers are read aloud, each with whether its turn has ended (Talk, reading).
+  const readTurns = useRef(new Map<string, boolean>());
+  const withReading = <T extends Pick<Voice, 'speaking' | 'reading'>>(now: T): T => {
+    const reading = turnsReading(readTurns.current, now.speaking);
+    return sameList(reading, now.reading) ? now : { ...now, reading };
+  };
   const setTalking = (talking: boolean) => setVoice((now) => (now.talking === talking ? now : { ...now, talking }));
   useEffect(
     () => () => {
@@ -140,6 +152,14 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     },
     speak: (text, started, shown) => link.current?.speak(text, started, shown),
     hush: () => link.current?.hush(),
+    reading: (turnId, now) => {
+      const turns = readTurns.current;
+      if (now === 'off') turns.delete(turnId);
+      else if (now === 'ended') {
+        if (turns.has(turnId)) turns.set(turnId, true);
+      } else if (!turns.has(turnId)) turns.set(turnId, false);
+      setVoice(withReading);
+    },
     react: () => {
       reactTone();
       clearTimeout(reactedTimer.current);
@@ -242,10 +262,13 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     let failures = 0;
     /** Ends a start under way when the panel goes. */
     const giveUp = new AbortController();
+    const turnsRead = readTurns.current;
 
     // One way back for every failure: one timer, never a second join while one is under way or on.
     const again = (note: VoiceNote) => {
       if (stopped) return;
+      // Nothing is read aloud without the voice: the card shows every answer whole.
+      readTurns.current.clear();
       setVoice((now) => ({
         ...now,
         link: null,
@@ -257,6 +280,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         speaking: false,
         saying: null,
         pace: null,
+        reading: [],
       }));
       clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
@@ -357,7 +381,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           },
           onSpeaking: (speaking) => {
             muteAfter.current?.speaking(speaking);
-            setVoice((now) => (now.speaking === speaking ? now : { ...now, speaking }));
+            setVoice((now) => withReading(now.speaking === speaking ? now : { ...now, speaking }));
           },
           onSaying: (saying, pace) =>
             setVoice((now) =>
@@ -446,6 +470,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       void unlisten.then((stop) => stop?.()).catch(() => undefined);
       link.current?.stop();
       link.current = null;
+      // Nothing more is read aloud (muted, or the panel goes): the card shows every answer whole.
+      turnsRead.clear();
+      setVoice((now) => (now.reading.length === 0 ? now : { ...now, reading: [] }));
     };
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Muting is read from the state it changes.
   }, [on]);
@@ -481,4 +508,9 @@ function keep(key: string, value: string): void {
   } catch {
     // Kept for this run only.
   }
+}
+
+/** The same turns in the same order. */
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
 }

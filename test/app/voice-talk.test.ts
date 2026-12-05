@@ -9,6 +9,7 @@ function talking(answers: (SendResult | Error)[] = []) {
   const sent: string[] = [];
   const done = { aborts: 0, hushes: 0 };
   const reactions: string[] = [];
+  const reading: string[] = [];
   const clock = { now: 1_000 };
   const talk = new Talk({
     now: () => clock.now,
@@ -31,6 +32,9 @@ function talking(answers: (SendResult | Error)[] = []) {
     react: (emoji) => {
       reactions.push(emoji);
     },
+    reading: (turnId, now) => {
+      reading.push(`${turnId} ${now}`);
+    },
     lines: { unreachable: 'unreachable', answerFailed: 'failed', closedAlready: 'closed' },
   });
   let seq = 0;
@@ -38,7 +42,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     seq += 1;
     talk.event({ ...e, seq } as StoredEvent);
   };
-  return { talk, said, written, sent, done, event, clock, reactions };
+  return { talk, said, written, sent, done, event, clock, reactions, reading };
 }
 
 describe('talking by voice', () => {
@@ -156,6 +160,38 @@ describe('talking by voice', () => {
     await talk.heard('the first');
     event({ type: 'text-delta', turnId: 'typed', text: 'Picked the first. ' });
     expect(said).toEqual(['Picked the first.']);
+  });
+
+  it('tells the card which answers it reads aloud, until their last words are on their way', async () => {
+    const { talk, said, event, reading } = talking();
+    await talk.heard('今日の予定は');
+    expect(reading).toEqual(['t1 on']);
+    event({ type: 'text-delta', turnId: 't1', text: '三件あります' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    // Its last words go to the voice before the turn counts as ended.
+    expect(said).toEqual(['三件あります']);
+    expect(reading).toEqual(['t1 on', 't1 ended']);
+    // A typed turn is not read aloud, so the card shows it whole.
+    event({ type: 'text-delta', turnId: 'typed', text: 'Done. ' });
+    event({ type: 'turn-end', turnId: 'typed', reason: 'completed' });
+    expect(reading).toEqual(['t1 on', 't1 ended']);
+  });
+
+  it('tells the card an answer cut off or joined into later words is not read', async () => {
+    const cut = talking();
+    await cut.talk.heard('tell me a story');
+    cut.talk.cutIn();
+    cut.event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
+    expect(cut.reading).toEqual(['t1 on', 't1 off', 't1 off']);
+
+    const joinedTurn = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 2 },
+    ]);
+    await joinedTurn.talk.heard('明日の');
+    joinedTurn.talk.talking();
+    await joinedTurn.talk.heard('天気は');
+    expect(joinedTurn.reading).toEqual(['t1 on', 't1 off', 't2 on']);
   });
 
   it('stops only the voice when the owner cuts in, and reads what the work says after their words', async () => {
