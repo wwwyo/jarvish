@@ -9,6 +9,7 @@ import { AssistantNames } from './assistant.ts';
 import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
+import { PlainReplies } from './plain-text.ts';
 import type { Store } from './store.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
 import { type Words, wordsFor } from './words/index.ts';
@@ -552,6 +553,7 @@ export class Conversations {
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
+    const replies = new PlainReplies();
     try {
       live.session = await this.#harness.start({
         conversationId,
@@ -560,7 +562,10 @@ export class Conversations {
         language: () => this.#store.language(),
         assistant: () => this.#names.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
-        emit: (event) => this.#fromHarness(conversationId, live, event),
+        // Replies reach everything (the notch, the voice, the store, the memory's log) as plain text.
+        emit: (event) => {
+          for (const plain of replies.pass(event)) this.#fromHarness(conversationId, live, plain);
+        },
         ask: (request) => this.#ask(conversationId, live, request),
       });
     } catch (error) {
