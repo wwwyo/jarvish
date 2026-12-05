@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
-import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
+import { clientHeaders, FakeHarness, fakeSecrets, HOST, type Setup, setup } from './helpers.ts';
 
 let current: Setup | null = null;
 const folders: string[] = [];
@@ -23,6 +23,9 @@ function started(options: Parameters<typeof setup>[1] = {}): Setup {
 function call(s: Setup, method: string, path: string, body?: unknown, headers = clientHeaders()) {
   return s.app.request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
+
+/** A ${NAME} reference, written out. */
+const variable = (name: string) => `\${${name}}`;
 
 const notes = { name: 'notes', type: 'http', url: 'https://notes.example/mcp' };
 
@@ -82,6 +85,69 @@ describe('the settings window', () => {
     expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes')).status).toBe(200);
     expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes')).status).toBe(404);
     expect(s.store.extensions().mcpServers).toEqual([]);
+  });
+
+  it('keeps the header values the owner types in the Keychain, never in the settings or an answer', async () => {
+    const { secrets, kept } = fakeSecrets();
+    const s = started({ mcpSecrets: secrets });
+    const token = 'not-a-real-token';
+    const added = await call(s, 'POST', '/extensions/mcp-servers', {
+      ...notes,
+      secrets: { Authorization: `Bearer ${token}` },
+    });
+    expect(added.status).toBe(200);
+    expect(JSON.parse(kept.get('notes') ?? '')).toEqual({ Authorization: `Bearer ${token}` });
+    const entry = s.store.extensions().mcpServers[0];
+    expect(entry?.secretHeaders).toEqual(['Authorization']);
+    expect(typeof entry?.secretsAt).toBe('number');
+    expect(JSON.stringify(s.store.extensions())).not.toContain(token);
+    const shown = await (await call(s, 'GET', '/extensions')).text();
+    expect(shown).toContain('Authorization');
+    expect(shown).not.toContain(token);
+
+    // Typed again without values, the server keeps none.
+    expect((await call(s, 'POST', '/extensions/mcp-servers', notes)).status).toBe(200);
+    expect(kept.has('notes')).toBe(false);
+    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
+
+    await call(s, 'POST', '/extensions/mcp-servers', { ...notes, secrets: { 'X-Key': 'k' } });
+    expect(kept.has('notes')).toBe(true);
+    expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes')).status).toBe(200);
+    expect(kept.has('notes')).toBe(false);
+  });
+
+  it('keeps no values it cannot put in the Keychain, and none for a header set twice or a command', async () => {
+    const off = started();
+    const noKeychain = await call(off, 'POST', '/extensions/mcp-servers', { ...notes, secrets: { 'X-Key': 'k' } });
+    expect(noKeychain.status).toBe(501);
+    expect(off.store.extensions().mcpServers).toEqual([]);
+    await off.cleanup();
+
+    const failing = fakeSecrets({ failSave: true });
+    const s = started({ mcpSecrets: failing.secrets });
+    expect((await call(s, 'POST', '/extensions/mcp-servers', { ...notes, secrets: { 'X-Key': 'k' } })).status).toBe(
+      500,
+    );
+    expect(s.store.extensions().mcpServers).toEqual([]);
+    await s.cleanup();
+
+    const { secrets, kept } = fakeSecrets();
+    const t = started({ mcpSecrets: secrets });
+    const twice = await call(t, 'POST', '/extensions/mcp-servers', {
+      ...notes,
+      headers: { 'X-Key': variable('KEY') },
+      secrets: { 'x-key': 'k' },
+    });
+    expect(twice.status).toBe(400);
+    expect(((await twice.json()) as { error: string }).error).toContain('2 つ');
+    const stdio = await call(t, 'POST', '/extensions/mcp-servers', {
+      name: 'files',
+      type: 'stdio',
+      command: 'npx',
+      secrets: { 'X-Key': 'k' },
+    });
+    expect(stdio.status).toBe(400);
+    expect(kept.size).toBe(0);
   });
 
   it('lets a tool run without asking, and asks again, per tool', async () => {

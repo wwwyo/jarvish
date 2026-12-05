@@ -2,10 +2,9 @@
 // with the switch that lets it run without asking) and its resources (each with the switch that has Jarvis load it at
 // every start, always.ts). The wrapper connects for this one read and lets go; nothing it reads is kept.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 import type { McpServerEntry } from './extensions.ts';
-import { transportFor } from './mcp-client.ts';
+import { type MakeTransport, transportFor } from './mcp-client.ts';
 
 /** How long the whole read may take before the page shows that the server could not be reached. */
 const INSPECT_TIMEOUT_MS = 10_000;
@@ -21,7 +20,7 @@ export type Inspect = (entry: McpServerEntry) => Promise<ServerInside>;
 
 export interface InspectOptions {
   /** Makes the transport (tests reach a server in memory). */
-  transport?: (entry: McpServerEntry, env: NodeJS.ProcessEnv) => Transport;
+  transport?: MakeTransport;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
 }
@@ -31,7 +30,7 @@ export async function inspectServer(entry: McpServerEntry, options: InspectOptio
   const timeout = options.timeoutMs ?? INSPECT_TIMEOUT_MS;
   const client = new Client({ name: 'jarvis-settings', version: '0.1.0' });
   const read = async (): Promise<ServerInside> => {
-    await client.connect((options.transport ?? transportFor)(entry, options.env ?? process.env), { timeout });
+    await client.connect(await (options.transport ?? transportFor)(entry, options.env ?? process.env), { timeout });
     const listed = await client.listTools(undefined, { timeout });
     const capabilities = client.getServerCapabilities();
     const resources = capabilities?.resources ? (await client.listResources(undefined, { timeout })).resources : [];

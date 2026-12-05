@@ -42,6 +42,7 @@ import {
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
+import { headersHelper } from '../mcp-secrets.ts';
 import { pluginMcpServers } from '../plugins.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
@@ -926,7 +927,13 @@ function mcpConfig(
             args: entry.args ?? [],
             env: Object.fromEntries((entry.env ?? []).map((name) => [name, `\${${name}}`])),
           }
-        : { type: entry.type, url: entry.url, headers: entry.headers ?? {} };
+        : {
+            type: entry.type,
+            url: entry.url,
+            headers: entry.headers ?? {},
+            // The values the owner typed in the settings window: Claude Code reads them from the Keychain itself.
+            ...(entry.secretHeaders?.length ? { headersHelper: headersHelper(entry.name) } : {}),
+          };
   }
   servers[JARVIS_MCP] = { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } };
   return { mcpServers: servers };

@@ -19,12 +19,11 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { z } from 'zod';
 
 import { ROOT } from './bundled.ts';
 import type { McpServerEntry } from './extensions.ts';
-import { transportFor } from './mcp-client.ts';
+import { type MakeTransport, transportFor } from './mcp-client.ts';
 import type { Words } from './words/index.ts';
 
 export interface AlwaysItem {
@@ -218,7 +217,7 @@ export interface AlwaysOptions {
   /** Reads one resource's text (tests read without a network or a process). */
   readResource?: (entry: McpServerEntry, uri: string) => Promise<string>;
   /** Makes the transport for the default reader. */
-  transport?: (entry: McpServerEntry, env: NodeJS.ProcessEnv) => Transport;
+  transport?: MakeTransport;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
 }
@@ -301,7 +300,7 @@ async function readResource(
 ): Promise<string> {
   const client = new Client({ name: 'jarvis-always', version: '0.1.0' });
   try {
-    await client.connect((options.transport ?? transportFor)(entry, options.env ?? process.env), { timeout });
+    await client.connect(await (options.transport ?? transportFor)(entry, options.env ?? process.env), { timeout });
     const result = await client.readResource({ uri }, { timeout });
     const texts = result.contents.flatMap((content) => ('text' in content ? [content.text] : []));
     if (texts.length === 0) throw new UnreadError({ kind: 'no-text' });

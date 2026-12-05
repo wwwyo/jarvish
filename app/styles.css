@@ -3485,6 +3485,38 @@ html[data-window="settings"] .settings .sub-page-title {
   padding-top: 12px;
 }
 
+/* An MCP server's headers in the add form: a row each, the name beside the hidden value, and a button to add one. */
+.header-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.header-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.header-row .icon-button svg,
+.header-row [data-slot="password-input-toggle"] svg,
+.header-add svg {
+  width: 14px;
+  height: 14px;
+}
+
+.header-add {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 /* A section of the settings window comes in as it is picked, never at once. */
 html[data-window="settings"] .settings-section:not([hidden]) > * {
   animation: rise-in 260ms var(--ease-out) both;

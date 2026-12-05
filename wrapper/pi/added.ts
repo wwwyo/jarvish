@@ -4,13 +4,12 @@
 // A server's own instructions (how to use it) go into Pi's instructions, as Claude Code shows them to Claude.
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 import { ALLOW, permissionOptions } from '../answers.ts';
 import { permissionQuestion } from '../claude-code/questions.ts';
 import type { AskRequest } from '../events.ts';
 import { type McpServerEntry, runsWithoutAsking, type Skill } from '../extensions.ts';
-import { transportFor } from '../mcp-client.ts';
+import { type MakeTransport, transportFor } from '../mcp-client.ts';
 import type { Words } from '../words/index.ts';
 import { toToolResult } from './tools.ts';
 
@@ -38,7 +37,7 @@ export interface AddedServersOptions {
   /** Where ${NAME}s are read from (the wrapper's environment). */
   env?: NodeJS.ProcessEnv;
   /** Makes the transport (tests connect without a network or a process). */
-  transport?: (entry: McpServerEntry, env: NodeJS.ProcessEnv) => Transport;
+  transport?: MakeTransport;
 }
 
 export async function connectAddedServers(
@@ -61,7 +60,7 @@ export async function connectAddedServers(
       try {
         return await Promise.race([
           (async () => {
-            await client.connect((options.transport ?? transportFor)(entry, env), connectOptions);
+            await client.connect(await (options.transport ?? transportFor)(entry, env), connectOptions);
             const listed = await client.listTools(undefined, connectOptions);
             return {
               client,

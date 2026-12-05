@@ -186,6 +186,13 @@ export const en = {
     applied: (done: string) =>
       `${done} It works from your next message (Jarvis restarts, and the conversation carries on).`,
     headers: (names: readonly string[]) => `Headers: ${names.join(', ')}`,
+    secretHeaders: (names: readonly string[]) => `Headers in the Keychain: ${names.join(', ')}`,
+    secretsLetGo: (names: readonly string[]) =>
+      `\nThe header values kept in the Keychain (${names.join(', ')}) will be let go.`,
+    badSecret: 'Give each header a name (letters, digits and -) and a value on one line.',
+    headerTwice: (name: string) => `The header ${name} is given twice.`,
+    noKeychain: 'Keeping a header value needs the macOS Keychain, so it only works on a Mac.',
+    secretNotKept: "The Keychain didn't keep the header values, so nothing was saved.",
     variables: (names: readonly string[]) => `Environment variables passed: ${names.join(', ')}`,
     allowed: (what: string) => `Tools used without asking: ${what}`,
     asksAgain: (what: string) => `\nThe tools that ran without asking (${what}) will ask each time again.`,

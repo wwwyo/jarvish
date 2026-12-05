@@ -11,6 +11,7 @@
     "app/**/*.tsx",
     "src/ui/**/*.ts",
     "src/language.ts",
+    "src/header-value.ts",
     "src/transcription-eval.ts",
     "wrapper/events.ts",
     "vite.app.config.ts",
