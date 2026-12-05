@@ -525,9 +525,10 @@ export class WrapperClient {
     return this.#post('messages', { text, key }).then((response) => response.json() as Promise<SendResult>);
   }
 
-  /** False when the question had already closed. */
-  async answer(askId: string, choice: string): Promise<boolean> {
-    const response = await this.#post(`answers/${encodeURIComponent(askId)}`, { choice }, [404]);
+  /** False when the question had already closed. `secrets`: the values typed in its fields, sent only here. */
+  async answer(askId: string, choice: string, secrets?: Record<string, string>): Promise<boolean> {
+    const body = secrets ? { choice, secrets } : { choice };
+    const response = await this.#post(`answers/${encodeURIComponent(askId)}`, body, [404]);
     return response.status === 204;
   }
 

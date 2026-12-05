@@ -170,6 +170,8 @@ export const ja: Words = {
     applied: (done) => `${done}次に話しかけたときから使えます（Jarvis が起動し直し、会話はそのまま続きます）。`,
     headers: (names) => `ヘッダー: ${names.join(', ')}`,
     secretHeaders: (names) => `キーチェーンのヘッダー: ${names.join(', ')}`,
+    secretField: (name) => `${name} の値`,
+    typedOnCard: (names) => `下で入れる値（キーチェーンにだけ保存）: ${names.join(', ')}`,
     secretsLetGo: (names) => `\nキーチェーンに入れたヘッダーの値（${names.join(', ')}）は消えます。`,
     badSecret: 'ヘッダーは名前（英数字と -）と 1 行の値で入れてください。',
     headerTwice: (name) => `ヘッダー ${name} が 2 つあります。`,

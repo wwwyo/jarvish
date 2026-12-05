@@ -85,6 +85,9 @@ export const en = {
   pluginsOfferedTitle: "Jarvis's plugins",
   pluginWithoutAsking: 'runs without asking',
   denyOption: 'Don’t allow',
+  askSecretsKept:
+    'Kept only in this Mac’s Keychain. Jarvis never sees it. Leave it empty to type it later in Settings.',
+  askSecretBad: (label: string) => `${label}: use one line of letters, digits and symbols.`,
   retried: (heard: string, message: string) => `“${heard}”: ${message}`,
 
   // Notices

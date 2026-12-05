@@ -217,6 +217,7 @@ function buildServer(
   registerExtensionTools(server, {
     store: extensions,
     ask: (request) => conversations.askFromTool(conversationId, request),
+    askWithSecrets: (request) => conversations.askWithSecretsFromTool(conversationId, request),
     words: () => conversations.words(),
     skillsFolder,
     ...(mcpSecrets ? { secrets: mcpSecrets } : {}),

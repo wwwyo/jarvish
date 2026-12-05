@@ -6,7 +6,16 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { checkMcpServer, keptThrough, ownersSkill, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
+import {
+  checkCardHeaders,
+  checkMcpServer,
+  keptThrough,
+  ownersSkill,
+  syncSkills,
+  typedHeaders,
+  variablesOf,
+} from '../../wrapper/extensions.ts';
+import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
 import { fillVariables } from '../../wrapper/pi/added.ts';
 import { en } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, FakeHarness, fakeSecrets, HOST, type Setup, setup, waitFor } from './helpers.ts';
@@ -317,6 +326,118 @@ describe('what the owner adds to Jarvis', () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+});
+
+describe('header values typed on mcp_server_set’s card', () => {
+  // A stand-in typed by the test, never a real token.
+  const TYPED = 'fake-card-value-123';
+  const notes = { name: 'notes', type: 'http' as const, url: 'https://notes.example/mcp' };
+  const asking = { ...notes, secretHeaders: [{ name: 'Authorization', prefix: 'Bearer ', hint: 'Notes token' }] };
+
+  async function openAsk(s: Setup) {
+    const ask = await waitFor(() => s.store.events('c1', 0).find((event) => event.type === 'ask'));
+    if (ask.type !== 'ask') throw new Error('no ask');
+    return ask;
+  }
+
+  async function post(s: Setup, askId: string, body: unknown) {
+    return await s.app.request(`/conversations/c1/answers/${askId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify(body),
+    });
+  }
+
+  it('keeps the typed value only in the Keychain, never in the result, events or files', async () => {
+    const { secrets, kept } = fakeSecrets();
+    const { s, client } = await started({ mcpSecrets: secrets });
+    const result = client.callTool({ name: 'mcp_server_set', arguments: asking });
+    const ask = await openAsk(s);
+    expect(ask.secrets).toEqual([
+      { name: 'Authorization', label: 'Authorization の値', prefix: 'Bearer ', hint: 'Notes token' },
+    ]);
+    expect(ask.detail).toContain('キーチェーンにだけ保存');
+    // A field the card does not have is no answer.
+    expect((await post(s, ask.askId, { choice: 'allow', secrets: { Cookie: TYPED } })).status).toBe(404);
+    expect((await post(s, ask.askId, { choice: 'allow', secrets: { Authorization: TYPED } })).status).toBe(204);
+    const done = await result;
+    expect(done.isError).toBeFalsy();
+    const said = textOf(done);
+    expect(said).toContain('Authorization');
+    expect(said).not.toContain(TYPED);
+    expect(JSON.parse(kept.get('notes') ?? '{}')).toEqual({ Authorization: `Bearer ${TYPED}` });
+    const entry = s.store.extensions().mcpServers[0];
+    expect(entry).toMatchObject({ ...notes, secretHeaders: ['Authorization'] });
+    expect(entry?.secretsAt).toBeGreaterThan(0);
+    expect(JSON.stringify(s.store.extensions())).not.toContain(TYPED);
+    expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain(TYPED);
+    expect(readFileSync(join(s.dir, 'jarvis.sqlite')).includes(TYPED)).toBe(false);
+    expect(textOf(await client.callTool({ name: 'extensions_list', arguments: {} }))).not.toContain(TYPED);
+  });
+
+  it('keeps nothing when the owner does not allow it, even with a value typed', async () => {
+    const { secrets, kept } = fakeSecrets();
+    const { s, client } = await started({ mcpSecrets: secrets });
+    const result = client.callTool({ name: 'mcp_server_set', arguments: asking });
+    const ask = await openAsk(s);
+    expect((await post(s, ask.askId, { choice: 'deny', secrets: { Authorization: TYPED } })).status).toBe(204);
+    const done = await result;
+    expect(done.isError).toBe(true);
+    expect(textOf(done)).not.toContain(TYPED);
+    expect(kept.size).toBe(0);
+    expect(s.store.extensions().mcpServers).toEqual([]);
+  });
+
+  it('saves the server on a spoken yes and names the header still without a value', async () => {
+    const { secrets, kept } = fakeSecrets();
+    const { s, client } = await started({ mcpSecrets: secrets });
+    const result = client.callTool({ name: 'mcp_server_set', arguments: asking });
+    await openAsk(s);
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: '許可', key: 'k2' }),
+    });
+    const done = await result;
+    expect(done.isError).toBeFalsy();
+    expect(textOf(done)).toContain('Still without a value: Authorization');
+    expect(kept.size).toBe(0);
+    expect(s.store.extensions().mcpServers).toEqual([{ ...notes, headers: {} }]);
+    // Picked by the words (no click, so no values): the question closes as the person's allow.
+    expect(eventsOf(s.store, 'c1')).toContainEqual(
+      expect.objectContaining({ type: 'ask-closed', choice: 'allow', by: 'person' }),
+    );
+  });
+
+  it('refuses card headers off macOS, for stdio, and when also set as a plain header', async () => {
+    const off = new McpSecrets({ available: false, run: async () => 0, read: async () => null });
+    const { s, client } = await started({ mcpSecrets: off });
+    const call = (args: Record<string, unknown>) => client.callTool({ name: 'mcp_server_set', arguments: args });
+    expect(textOf(await call(asking))).toContain('macOS Keychain');
+    expect(
+      textOf(await call({ name: 'files', type: 'stdio', command: 'npx', secretHeaders: [{ name: 'Authorization' }] })),
+    ).toContain('stdio');
+    expect(s.store.events('c1', 0).some((event) => event.type === 'ask')).toBe(false);
+    expect(s.store.extensions().mcpServers).toEqual([]);
+  });
+
+  it('checks the headers asked for and adds the prefix only once', () => {
+    const entry = { ...notes, headers: { 'X-Team': 'a' } };
+    expect(checkCardHeaders(entry, undefined)).toEqual([]);
+    expect(checkCardHeaders(entry, [{ name: 'x-team' }])).toMatch(/given twice/);
+    expect(checkCardHeaders(entry, [{ name: 'Authorization', prefix: 'Bearer abc' }])).toMatch(/prefix/);
+    expect(checkCardHeaders(entry, [{ name: 'Authorization', prefix: 'Bearer ' }])).toEqual([
+      { name: 'Authorization', prefix: 'Bearer ' },
+    ]);
+    const asked = [{ name: 'Authorization', prefix: 'Bearer ' }, { name: 'X-Key' }];
+    expect(typedHeaders(asked, { Authorization: ' Bearer a1 ', 'X-Key': '', Other: 'b' })).toEqual({
+      Authorization: 'Bearer a1',
+    });
+    expect(typedHeaders(asked, { Authorization: 'a1', 'X-Key': 'k' })).toEqual({
+      Authorization: 'Bearer a1',
+      'X-Key': 'k',
+    });
   });
 });
 

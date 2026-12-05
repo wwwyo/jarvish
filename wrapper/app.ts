@@ -72,7 +72,11 @@ const messageBody = z.object({
 });
 /** A model the harness offers, or null for its default. */
 const modelBody = z.object({ model: z.string().min(1).max(200).nullable() });
-const answerBody = z.object({ choice: z.string().min(1).max(200) });
+// `secrets`: the values typed in the card's fields, handed to the tool that asked and nowhere else.
+const answerBody = z.object({
+  choice: z.string().min(1).max(200),
+  secrets: z.record(z.string().min(1).max(100), z.string().max(4000)).optional(),
+});
 const codeBody = z.object({ code: z.string().min(1).max(512) });
 /** What the frame's agent answered, passed on by the app; the frame is the visual's own code, so it is data. */
 const visualAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ error: z.string().max(2_000) })]);
@@ -374,7 +378,8 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/answers/:askId', async (c) => {
     const parsed = answerBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad answer', 400);
-    const taken = await conversations.answer(c.req.param('id'), c.req.param('askId'), parsed.data.choice);
+    const { choice, secrets } = parsed.data;
+    const taken = await conversations.answer(c.req.param('id'), c.req.param('askId'), choice, secrets);
     return taken ? c.body(null, 204) : c.text('no such open question', 404);
   });
 
