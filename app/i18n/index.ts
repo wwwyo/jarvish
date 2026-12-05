@@ -87,6 +87,8 @@ export function useLanguage(): Language {
     };
     window.addEventListener('storage', follow);
     window.addEventListener(CHANGED, follow);
+    // A change shown between this component's first render and now reached no listener: read it once.
+    setCurrent(storedLanguage());
     return () => {
       window.removeEventListener('storage', follow);
       window.removeEventListener(CHANGED, follow);
@@ -199,6 +201,8 @@ export function useAssistantName(): string {
     };
     window.addEventListener('storage', follow);
     window.addEventListener(NAME_CHANGED, follow);
+    // A name given between this component's first render and now reached no listener: read it once.
+    setName(storedName());
     return () => {
       window.removeEventListener('storage', follow);
       window.removeEventListener(NAME_CHANGED, follow);
