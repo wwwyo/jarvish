@@ -18,6 +18,8 @@ export interface NotchLine {
   active: boolean;
   /** How far through the line Jarvis's voice is, while it reads it. */
   pace?: Pace;
+  /** The owner's words got a reaction instead of an answer in words (conversation_react): shown after them. */
+  reaction?: string;
 }
 
 /**
@@ -42,6 +44,11 @@ export interface NotchLineInputs {
   orb: OrbState;
   /** The conversation the panel shows, oldest first (conversation.ts, recentExchanges). */
   items: Item[];
+  /**
+   * Jarvis just answered with a reaction (use-voice.ts, reacted): the owner's words show with it even once the turn
+   * is over, as its answer.
+   */
+  reacted?: boolean;
 }
 
 /** How long the line stays once nothing is being said, before the notch is only its signal again. */
@@ -50,7 +57,7 @@ export const LINE_HOLD_MS = 6_000;
 /**
  * The line to show now, or null while nothing is being said. The owner's words while they talk come first, then
  * what Jarvis reads aloud; while Jarvis works on a turn without reading, its newest sentence as it comes in, or
- * before its first words the owner's that it answers.
+ * before its first words the owner's that it answers, with the reaction Jarvis answered them with, if any.
  */
 export function notchLine(inputs: NotchLineInputs): NotchLine | null {
   const heard = oneLine(inputs.hearing ?? '');
@@ -60,12 +67,16 @@ export function notchLine(inputs: NotchLineInputs): NotchLine | null {
     return inputs.pace
       ? { who: 'jarvis', text: said, active: true, pace: inputs.pace }
       : { who: 'jarvis', text: said, active: true };
-  if (inputs.orb === 'idle' || inputs.orb === 'offline') return null;
+  if (inputs.orb === 'offline') return null;
+  if (inputs.orb === 'idle' && !inputs.reacted) return null;
   for (let index = inputs.items.length - 1; index >= 0; index--) {
     const item = inputs.items[index];
     if (item?.kind === 'user') {
       const text = oneLine(item.text);
-      if (text) return { who: 'owner', text, active: false };
+      if (text)
+        return item.reaction
+          ? { who: 'owner', text, active: false, reaction: item.reaction }
+          : { who: 'owner', text, active: false };
     } else if (item?.kind === 'assistant') {
       const text = lastSentence(item.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'));
       if (text) return { who: 'jarvis', text, active: false };

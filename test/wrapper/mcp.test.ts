@@ -61,6 +61,7 @@ describe('the jarvis MCP server', () => {
       'close_visual',
       'close_window',
       'conversation_clear',
+      'conversation_react',
       'extensions_list',
       'list_windows',
       'mcp_server_remove',
@@ -91,13 +92,48 @@ describe('the jarvis MCP server', () => {
   it('tells the model what each group of its tools is for, and leaves out the Mac when it has no Mac tools', async () => {
     const { client } = await started();
     const instructions = client.getInstructions() ?? '';
-    for (const group of ['show_ui', 'show_visual', 'visual_read', 'vocabulary_set', 'extensions_list']) {
+    for (const group of [
+      'show_ui',
+      'show_visual',
+      'conversation_react',
+      'visual_read',
+      'vocabulary_set',
+      'extensions_list',
+    ]) {
       expect(instructions).toContain(group);
     }
     expect(instructions).not.toContain('desktop_');
     expect(instructions).not.toContain('browser_open');
     expect(serverInstructions({ browserMode: 'own' })).toContain("in the user's Chrome");
     expect(serverInstructions({ browserMode: 'separate' })).toContain('desktop_open');
+  });
+
+  it('puts a reaction on the words of the turn in progress, in place of an answer in words', async () => {
+    const { s, client } = await started();
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    const result = await client.callTool({ name: 'conversation_react', arguments: { emoji: '🙏' } });
+    expect(textOf(result)).toContain('Write nothing more');
+    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'reaction', turnId, emoji: '🙏' });
+    await client.callTool({ name: 'conversation_react', arguments: {} });
+    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'reaction', turnId, emoji: '👍' });
+  });
+
+  it('takes one emoji only, and refuses a reaction with no turn to put it on', async () => {
+    const { s, harness, context, client } = await started();
+    for (const emoji of ['ok', '👍👍', '']) {
+      const result = await client.callTool({ name: 'conversation_react', arguments: { emoji } });
+      if (emoji === '') continue; // left blank, the okay
+      expect((result as { isError?: boolean }).isError).toBe(true);
+    }
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'reaction')).toEqual([
+      { type: 'reaction', turnId: (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId, emoji: '👍' },
+    ]);
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    harness.onSend = null;
+    const late = await client.callTool({ name: 'conversation_react', arguments: { emoji: '👍' } });
+    expect((late as { isError?: boolean }).isError).toBe(true);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'reaction')).toHaveLength(1);
   });
 
   it('clears the conversation once the reply ends, so the next message starts a fresh session', async () => {
