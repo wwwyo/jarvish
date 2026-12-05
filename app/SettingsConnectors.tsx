@@ -35,11 +35,12 @@ import {
   formOf,
   type FormProblem,
   type HeaderRow,
-  namedVariables,
+  namedOnly,
   type ServerForm,
   type ServerInput,
   serverInput,
   VARIABLE_NAME,
+  type VariableRow,
   whereOf,
 } from './settings-form.ts';
 import { WaveLoading } from './WaveLoading.tsx';
@@ -850,12 +851,14 @@ function ServerFormPage({
   const t = useMessages();
   const [form, setForm] = useState<ServerForm>(initial);
   const [problem, setProblem] = useState<FormProblem | null>(null);
-  const set = (key: Exclude<keyof ServerForm, 'headers' | 'values'>) => (value: string) =>
+  const set = (key: Exclude<keyof ServerForm, 'headers' | 'values' | 'added'>) => (value: string) =>
     setForm((now) => ({ ...now, [key]: value }));
   const setHeaders = (headers: (now: HeaderRow[]) => HeaderRow[]) =>
     setForm((now) => ({ ...now, headers: headers(now.headers) }));
   const stdio = form.type === 'stdio';
-  const named = namedVariables(form);
+  const named = namedOnly(form);
+  const setAdded = (added: (now: VariableRow[]) => VariableRow[]) =>
+    setForm((now) => ({ ...now, added: added(now.added) }));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -868,7 +871,7 @@ function ServerFormPage({
   return (
     <form className="settings-form grouped-form" onSubmit={submit}>
       <LabeledField label={t.name}>
-        <Input value={form.name} onValueChange={set('name')} placeholder="notion" disabled={fixedName} />
+        <Input value={form.name} onValueChange={set('name')} placeholder="example" disabled={fixedName} />
       </LabeledField>
       <SelectField
         label={t.transport}
@@ -900,22 +903,21 @@ function ServerFormPage({
           <HeaderRows rows={form.headers} onChange={setHeaders} />
         </>
       )}
-      {named.length > 0 ? (
-        <FieldSet className="form-field variable-rows">
-          <FieldLegend>{t.variables}</FieldLegend>
-          {named.map((name) => (
-            <div className="variable-row" key={name}>
-              <span className="variable-name one-line">{name}</span>
-              <ValueInput
-                value={form.values[name] ?? ''}
-                onChange={(value) => setForm((now) => ({ ...now, values: { ...now.values, [name]: value } }))}
-                placeholder={kept.includes(name) ? t.keptValue : t.variableValue}
-                label={t.variableValueOf(name)}
-              />
-            </div>
-          ))}
-        </FieldSet>
-      ) : null}
+      <FieldSet className="form-field variable-rows">
+        <FieldLegend>{t.variables}</FieldLegend>
+        {named.map((name) => (
+          <div className="variable-row" key={name}>
+            <span className="variable-name one-line">{name}</span>
+            <ValueInput
+              value={form.values[name] ?? ''}
+              onChange={(value) => setForm((now) => ({ ...now, values: { ...now.values, [name]: value } }))}
+              placeholder={kept.includes(name) ? t.keptValue : t.variableValue}
+              label={t.variableValueOf(name)}
+            />
+          </div>
+        ))}
+        <AddedVariableRows rows={form.added} kept={kept} onChange={setAdded} />
+      </FieldSet>
       {problem ? <p className="settings-note settings-note-failed">{t[problem]}</p> : null}
       <div className="sub-page-foot">
         <Button type="submit" data-variant="solid">
@@ -985,6 +987,64 @@ function HeaderRows({
   );
 }
 
+/** Variables added on the form, a row each: the name, the value (hidden) and the button that takes the row out. */
+function AddedVariableRows({
+  rows,
+  kept,
+  onChange,
+}: {
+  rows: VariableRow[];
+  kept: readonly string[];
+  onChange: (rows: (now: VariableRow[]) => VariableRow[]) => void;
+}) {
+  const t = useMessages();
+  const edit = (at: number, key: keyof VariableRow) => (value: string) =>
+    onChange((now) => now.map((row, index) => (index === at ? { ...row, [key]: value } : row)));
+  return (
+    <>
+      {rows.map((row, index) => (
+        // The rows have no ids of their own; one is only ever added at the end or taken out with its own button.
+        <div className="header-row" key={index}>
+          <Input
+            value={row.name}
+            onValueChange={edit(index, 'name')}
+            placeholder="TOKEN"
+            aria-label={t.name}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <ValueInput
+            value={row.value}
+            onChange={edit(index, 'value')}
+            placeholder={kept.includes(row.name.trim()) ? t.keptValue : t.variableValue}
+            label={t.variableValueOf(row.name.trim() || t.variables)}
+          />
+          <Button
+            type="button"
+            data-variant="ghost"
+            className="icon-button"
+            aria-label={t.removeVariableRow}
+            onClick={() =>
+              onChange((now) => (now.length > 1 ? now.filter((_, at) => at !== index) : [{ name: '', value: '' }]))
+            }
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        data-variant="ghost"
+        className="header-add"
+        onClick={() => onChange((now) => [...now, { name: '', value: '' }])}
+      >
+        <Plus aria-hidden="true" />
+        {t.addVariable}
+      </Button>
+    </>
+  );
+}
+
 /** A variable's value, hidden as it is typed. */
 function ValueInput({
   value,
@@ -1035,7 +1095,7 @@ function VariableForm({
         <Input
           value={name}
           onValueChange={setName}
-          placeholder="NOTION_TOKEN"
+          placeholder="TOKEN"
           disabled={kept !== undefined}
           autoComplete="off"
           spellCheck={false}

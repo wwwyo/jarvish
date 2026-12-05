@@ -518,7 +518,7 @@ describe('starting to speak sooner', () => {
 
   it('times a voice turn from its closing to the first sound, once', async () => {
     const { talk, starts, timings, event, tick } = timed();
-    await talk.heard('こんにちは', { closedMs: 700 });
+    await talk.heard('こんにちは', { closedMs: 700, complete: true });
     tick(1_000);
     event({ type: 'text-delta', turnId: 't1', text: 'こんにちは。' });
     tick(10);
@@ -528,7 +528,16 @@ describe('starting to speak sooner', () => {
     starts[0]?.(250);
     event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
     expect(timings).toEqual([
-      { turnId: 't1', closed: 700, sent: 50, firstWords: 1_050, firstSentence: 1_050, firstSound: 1_360, reading: 250 },
+      {
+        turnId: 't1',
+        closed: 700,
+        complete: true,
+        sent: 50,
+        firstWords: 1_050,
+        firstSentence: 1_050,
+        firstSound: 1_360,
+        reading: 250,
+      },
     ]);
   });
 

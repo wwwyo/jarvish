@@ -137,10 +137,15 @@ describe('the setup routes', () => {
     expect(made().permissionMode()).toBe('default');
     const wrong = await request(s, '/setup', {
       method: 'PUT',
-      body: JSON.stringify({ permissionMode: 'bypassPermissions' }),
+      body: JSON.stringify({ permissionMode: 'dontAsk' }),
     });
     expect(wrong.status).toBe(400);
     expect(made().permissionMode()).toBe('default');
+    const never = await request(s, '/setup', {
+      method: 'PUT',
+      body: JSON.stringify({ permissionMode: 'bypassPermissions' }),
+    });
+    expect(await never.json()).toMatchObject({ permissionMode: 'bypassPermissions' });
   });
 
   it('starts in the wrapper’s permission mode until the owner picks one', () => {

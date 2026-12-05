@@ -218,6 +218,7 @@ export class Talk {
       if (this.#parts.timing) {
         const timing: PanelTiming = { turnId: result.turnId, sent: this.#now() - at };
         if (closedMs !== undefined) timing.closed = closedMs;
+        if (turn.complete !== undefined) timing.complete = turn.complete;
         this.#clocks.set(result.turnId, { at, timing, spoke: false, told: false });
       }
       const early = this.#early.filter((event) => 'turnId' in event && event.turnId === result.turnId);

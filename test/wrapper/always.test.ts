@@ -108,7 +108,7 @@ describe('what Jarvis always loads', () => {
     expect(loaded.failed[1]?.item).toEqual({ server: 'memory', uri: 'memory:///NOPE.md' });
     const warning = alwaysWarning(loaded.failed, ja);
     expect(warning).toMatch(
-      /^常に読み込むもののうち、gone:\/\/\/USER\.md（gone）（MCP サーバー gone は足されていません）、/,
+      /^常に読み込むもののうち、gone:\/\/\/USER\.md（gone）（MCP サーバー gone は追加されていません）、/,
     );
     expect(warning).toMatch(/を読めませんでした。ほかのものだけで続けます。$/);
     expect(alwaysWarning(loaded.failed, en)).toMatch(

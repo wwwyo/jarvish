@@ -17,14 +17,21 @@ import type { PermissionMode } from '../../src/permission-mode.ts';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, ALWAYS, alwaysOptions, DENY, permissionOptions, spokenQuestion } from '../../wrapper/answers.ts';
 import { SEND } from '../../wrapper/claude-code/elicitation.ts';
-import { ClaudeCodeHarness, type ClaudeSetup, skillsFolder } from '../../wrapper/claude-code/harness.ts';
+import {
+  ClaudeCodeHarness,
+  claudeEnv,
+  type ClaudeSetup,
+  skillsFolder,
+  tracingEnv,
+} from '../../wrapper/claude-code/harness.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
+import { traceIdOf, type Traces } from '../../wrapper/telemetry.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
-import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, collector, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 /** A ${NAME} reference, written out. */
 const variable = (name: string) => `\${${name}}`;
@@ -196,6 +203,8 @@ function start(
     plugins?: { dirs(): string[]; ownDirs?(): string[]; keepsMemoryLog?(): boolean };
     permissions?: ToolPermissions;
     openUrl?: (url: string) => Promise<boolean>;
+    traces?: Traces;
+    now?: () => number;
   } = {},
 ) {
   const claudes: FakeClaude[] = [];
@@ -208,7 +217,7 @@ function start(
       },
       start: (context) => harness.start(context),
     },
-    { askTimeoutMs: options.askTimeoutMs },
+    { askTimeoutMs: options.askTimeoutMs, ...(options.traces ? { traces: options.traces } : {}) },
   );
   harness = new ClaudeCodeHarness({
     claudeBin: '/app/claude',
@@ -222,6 +231,7 @@ function start(
     ...(options.plugins ? { plugins: options.plugins } : {}),
     ...(options.permissions ? { permissions: options.permissions } : {}),
     ...(options.openUrl ? { openUrl: options.openUrl } : {}),
+    ...(options.now ? { now: options.now } : {}),
     ...(options.extensions
       ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
       : {}),
@@ -402,6 +412,140 @@ describe('Claude Code through the Agent SDK', () => {
       { type: 'text-end', turnId },
       { type: 'turn-end', turnId, reason: 'completed' },
     ]);
+  });
+
+  it('traces the turn inside Claude Code while a collector is set, with numbers and names only', async () => {
+    const { traces, spans } = collector();
+    let clock = 0;
+    const s = start({ traces, now: () => clock });
+    const { claude, turnId } = await sent(s, '天気は', 'k1');
+    const env = claude.env();
+    expect(env.CLAUDE_CODE_EMIT_STARTUP_TIMING).toBe('1');
+    expect(env.CLAUDE_CODE_ENABLE_TELEMETRY).toBe('1');
+    expect(env.CLAUDE_CODE_ENHANCED_TELEMETRY_BETA).toBe('1');
+    expect(env.OTEL_TRACES_EXPORTER).toBe('otlp');
+    expect(env.OTEL_RESOURCE_ATTRIBUTES).toBe('jarvis.conversation.id=c1');
+    claude.init();
+    // Each event is read before the clock moves on.
+    const event = async (e: Record<string, unknown>) => {
+      claude.emit({ type: 'stream_event', event: e, parent_tool_use_id: null });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    };
+    clock = 800;
+    await event({
+      type: 'message_start',
+      message: {
+        model: 'claude-opus-5-5',
+        usage: { cache_read_input_tokens: 30_000, cache_creation_input_tokens: 500, input_tokens: 20 },
+      },
+    });
+    await event({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
+    clock = 2_000;
+    await event({ type: 'content_block_stop', index: 0 });
+    await claude.hook('PreToolUse', {
+      tool_name: 'Read',
+      tool_input: {},
+      tool_use_id: 'u1',
+      effort: { level: 'high' },
+    });
+    clock = 2_600;
+    await claude.hook('PostToolUse', { tool_name: 'Read', tool_input: {}, tool_use_id: 'u1', tool_response: {} });
+    await event({ type: 'message_start', message: { model: 'claude-opus-5-5', usage: {} } });
+    clock = 3_000;
+    await event({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '晴れです。' } });
+    claude.done({ ttft_ms: 780, time_to_request_ms: 120, time_to_request_phases_ms: { input_hooks: 90, other: 5 } });
+    const root = await waitFor(() => spans().find((span) => span.name === 'jarvis.turn'));
+    expect(root.traceId).toBe(traceIdOf(turnId));
+    expect(root.attributes).toMatchObject({
+      'jarvis.conversation.id': 'c1',
+      'jarvis.harness': 'claude-code',
+      'jarvis.turn.end': 'completed',
+      'jarvis.model.first_token_ms': 780,
+      'jarvis.model.thought_ms': 1200,
+      'jarvis.model.requests_before_words': 2,
+      'jarvis.steps_before_words': ['Read'],
+      'jarvis.slowest_step.name': 'Read',
+      'jarvis.slowest_step.ms': 600,
+      'gen_ai.usage.cache_read_input_tokens': 30_000,
+      'gen_ai.usage.cache_creation_input_tokens': 500,
+      'gen_ai.usage.input_tokens': 20,
+      'gen_ai.request.model': 'claude-opus-5-5',
+      'jarvis.model.effort': 'high',
+    });
+    expect(root.attributes['session.id']).toBe(claude.sessionId);
+    expect(spans().find((span) => span.name === 'claude_code.prepare')?.attributes).toEqual({
+      'claude_code.prepare.input_hooks_ms': 90,
+    });
+    expect(JSON.stringify(spans())).not.toContain('晴れ');
+    expect(JSON.stringify(spans())).not.toContain('天気');
+  });
+
+  it('measures nothing and asks Claude Code for no telemetry while no collector is set', async () => {
+    const s = start();
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.env().CLAUDE_CODE_EMIT_STARTUP_TIMING).toBeUndefined();
+    expect(claude.env().CLAUDE_CODE_ENHANCED_TELEMETRY_BETA).toBeUndefined();
+  });
+
+  it('never gives Claude Code the collector, its key or the switches that put what was said in telemetry', () => {
+    const before = { ...process.env };
+    process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'https://collector.example';
+    process.env.OTEL_EXPORTER_OTLP_HEADERS = 'authorization=Bearer%20test-only';
+    process.env.OTEL_EXPORTER_OTLP_TRACES_HEADERS = 'x-test=1';
+    process.env.OTEL_LOG_USER_PROMPTS = '1';
+    process.env.OTEL_LOG_TOOL_DETAILS = '1';
+    try {
+      const env = claudeEnv(new Set(['OTEL_LOG_USER_PROMPTS', 'OTEL_EXPORTER_OTLP_HEADERS']));
+      expect(Object.keys(env).filter((key) => key.startsWith('OTEL_'))).toEqual([]);
+    } finally {
+      process.env = before;
+    }
+    expect(
+      tracingEnv(
+        'c 1',
+        { url: 'http://127.0.0.1:8790/mcp', token: 'mcp token' },
+        { OTEL_RESOURCE_ATTRIBUTES: 'team=me', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf' },
+      ),
+    ).toEqual({
+      CLAUDE_CODE_EMIT_STARTUP_TIMING: '1',
+      CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+      CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
+      OTEL_TRACES_EXPORTER: 'otlp',
+      OTEL_METRICS_EXPORTER: 'none',
+      OTEL_LOGS_EXPORTER: 'none',
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:8790/otel/v1/traces',
+      OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json',
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: 'x-jarvis-token=mcp%20token',
+      OTEL_RESOURCE_ATTRIBUTES: 'team=me,jarvis.conversation.id=c%201',
+    });
+  });
+
+  it("sends Claude Code's own traces on to the collector only with a live session's MCP token", async () => {
+    const { traces, sent: exported } = collector();
+    const s = start({ traces });
+    const { claude } = await sent(s, '天気は', 'k1');
+    const env = claude.env();
+    const token = decodeURIComponent(env.OTEL_EXPORTER_OTLP_TRACES_HEADERS?.split('=')[1] ?? '');
+    const path = new URL(env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ?? '').pathname;
+    const body = JSON.stringify({ resourceSpans: [{ scopeSpans: [] }] });
+    const post = (headers: Record<string, string>, payload = body) =>
+      s.app.request(path, {
+        method: 'POST',
+        headers: { Host: '127.0.0.1:8790', 'Content-Type': 'application/json', ...headers },
+        body: payload,
+      });
+    expect((await post({})).status).toBe(401);
+    expect((await post({ 'x-jarvis-token': 'not-a-session' })).status).toBe(401);
+    expect((await post({ 'x-jarvis-token': token }, '{"spans":[]}')).status).toBe(400);
+    const before = exported.length;
+    expect((await post({ 'x-jarvis-token': token })).status).toBe(200);
+    await Promise.resolve();
+    expect(exported.length).toBe(before + 1);
+    expect(exported.at(-1)).toMatchObject({
+      url: 'http://collector.test/v1/traces',
+      headers: { Authorization: 'Basic x' },
+      body,
+    });
   });
 
   it('starts Claude Code ahead of the words when the panel asks, and the next message goes to it', async () => {
@@ -1089,7 +1233,7 @@ describe('what Jarvis always loads', () => {
       expect.objectContaining({
         type: 'notice',
         kind: 'warning',
-        message: expect.stringContaining('notes:///USER.md（notes）（MCP サーバー notes は足されていません）'),
+        message: expect.stringContaining('notes:///USER.md（notes）（MCP サーバー notes は追加されていません）'),
       }),
     );
     claude.init();
@@ -1184,6 +1328,29 @@ describe('the setup the owner chose', () => {
     expect(second.options.permissionMode).toBe('auto');
     expect(second.options.resume).toBe(first.sessionId);
     expect(second.settings().skipAutoPermissionPrompt).toBe(true);
+  });
+
+  it('asks on the card itself before an MCP tool that asks first, when the owner picked never ask', async () => {
+    let dirs: string[] = [];
+    const settings = settingsMap();
+    const s = start({
+      setup: chosen({ permissionMode: 'bypassPermissions' }).setup,
+      plugins: { dirs: () => dirs },
+      permissions: new ToolPermissions({ settings, pluginDirs: () => dirs }),
+    });
+    dirs = [pluginWithServer(s, 'notes')];
+    const { claude } = await sent(s, 'go', 'k1');
+    expect(claude.options.permissionMode).toBe('bypassPermissions');
+    expect(claude.options.allowDangerouslySkipPermissions).toBe(true);
+    expect(claude.options.canUseTool).toBeUndefined();
+    const call = () => claude.hook('PreToolUse', { tool_name: 'mcp__plugin_notes_notes__write', tool_input: {} });
+    const first = call();
+    await answer(s, 1, ALLOW);
+    expect(await first).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+    const second = call();
+    await answer(s, 2, DENY);
+    expect(await second).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+    expect(await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: {} })).toEqual({});
   });
 
   it('keeps Claude Code’s own memory off: Jarvis’s memory is its plugin', async () => {
