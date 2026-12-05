@@ -660,7 +660,7 @@ export class WrapperClient {
     await this.#post('warm', {});
   }
 
-  /** What the panel measured for a turn started by voice, for the wrapper's log in debug mode. */
+  /** What the panel measured for a turn started by voice, for the turn's trace. */
   async timing(timing: PanelTiming): Promise<void> {
     await this.#post('timings', timing);
   }

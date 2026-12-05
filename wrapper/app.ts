@@ -26,6 +26,7 @@ import type { McpSecrets } from './mcp-secrets.ts';
 import { handleMcp } from './mcp.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
+import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
 import type { VariableSecrets } from './variables.ts';
@@ -63,6 +64,8 @@ export interface AppOptions {
   variables?: VariableSecrets;
   /** The MCP servers plugins bring: their tools' settings, and how to reach one to read what it offers. */
   pluginServers?: PluginServerRoutes;
+  /** Where the traces go (telemetry.ts), for Claude Code's own sent through here; none while no collector is set. */
+  traces?: Traces | null;
   /** The assistant's name and how the owner calls it (assistant.ts). */
   assistant?: AssistantNames;
   /** Debug mode (debug.ts): switched in the settings window, its tools on the MCP server; the data folder holds
@@ -88,6 +91,8 @@ const visualChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
 const VISUAL_ID = /^v-[0-9a-f]{8}$/;
 /** A frame's answer is cut to this size before it reaches Jarvis anyway. */
 const MAX_VISUAL_BODY = 256_000;
+/** The largest batch of Claude Code's own traces taken. */
+const MAX_TRACE_BODY = 4_000_000;
 
 export function createApp(options: AppOptions): Hono {
   const { conversations, clientToken, port } = options;
@@ -122,6 +127,20 @@ export function createApp(options: AppOptions): Hono {
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
+
+  // Claude Code's own traces, sent here with its session's MCP token and on to the owner's collector with its
+  // headers, so the collector's key never enters Claude Code's environment (telemetry.ts). Only while one is set.
+  app.post(OTEL_RELAY_PATH, async (c) => {
+    const token = c.req.header(OTEL_RELAY_HEADER);
+    if (!token || conversations.conversationForMcpToken(token) === null) return c.text('unauthorized', 401);
+    if (!options.traces) return c.text('no collector', 404);
+    const body = await boundedJson(c.req.raw, MAX_TRACE_BODY);
+    if (!body || typeof body !== 'object' || !Array.isArray((body as { resourceSpans?: unknown }).resourceSpans)) {
+      return c.text('bad traces', 400);
+    }
+    void options.traces.forward(JSON.stringify(body));
+    return c.json({});
+  });
 
   // The desktop app's page runs at its own origin (tauri://localhost) and calls here across origins.
   const pageCors = cors({
@@ -472,7 +491,7 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 202);
   });
 
-  // What the panel measured for a turn started by voice, for the log in debug mode (timings.ts).
+  // What the panel measured for a turn started by voice, for the turn's trace (timings.ts).
   app.post('/conversations/:id/timings', async (c) => {
     const parsed = panelTimingBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad timing', 400);

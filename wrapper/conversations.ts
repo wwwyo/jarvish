@@ -11,6 +11,7 @@ import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harne
 import type { AnswerReader } from './jev.ts';
 import { PlainReplies } from './plain-text.ts';
 import type { Store } from './store.ts';
+import type { Traces } from './telemetry.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
 import { type Words, wordsFor } from './words/index.ts';
 
@@ -29,8 +30,8 @@ export interface ConversationsOptions {
   askTimeoutMs?: number;
   /** Reads words the plain word lists cannot (Jev). Null from it means the words picked no option. */
   readAnswer?: AnswerReader;
-  /** Whether each turn's timings go to the log (debug mode, timings.ts). */
-  timings?: () => boolean;
+  /** Where each turn's trace goes (timings.ts); none while no collector is set. */
+  traces?: Traces | null;
   /** Keeps what the owner says and what Jarvis answers in the memory's raw log (memory-log.ts). */
   memoryLog?: { observe(conversationId: string, event: JarvisEvent): void };
 }
@@ -137,7 +138,7 @@ export class Conversations {
     this.#mcpUrl = options.mcpUrl;
     this.#askTimeoutMs = options.askTimeoutMs ?? 120_000;
     this.#readAnswer = options.readAnswer;
-    this.#timings = new TurnTimings({ on: options.timings ?? (() => false) });
+    this.#timings = new TurnTimings({ traces: options.traces ?? null, harness: options.harness.name });
     this.#memoryLog = options.memoryLog;
   }
 
@@ -186,11 +187,11 @@ export class Conversations {
         const turnId = randomUUID();
         live.turnId = turnId;
         const { seq } = this.#append(conversationId, { type: 'turn-start', turnId, text });
-        this.#timings.start(turnId, received, live.session.running === false);
+        this.#timings.start(turnId, conversationId, received, live.session.running === false);
         try {
           await live.session.send(turnId, text);
           taken = true;
-          this.#timings.handed(turnId);
+          this.#timings.handed(turnId, live.session.resumeId);
           // The harness may have had to start a new session of its own (a resume that failed).
           this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
         } catch (error) {
@@ -229,7 +230,7 @@ export class Conversations {
     }).catch(() => undefined);
   }
 
-  /** What the panel measured for a turn started by voice, written to the log in debug mode (timings.ts). */
+  /** What the panel measured for a turn started by voice, sent with the turn's trace (timings.ts). */
   panelTiming(timing: PanelTiming): void {
     this.#timings.panel(timing);
   }
@@ -592,6 +593,8 @@ export class Conversations {
         },
         ask: async (request) => (await this.#ask(conversationId, live, request)).choice,
         askForm: (request) => this.#ask(conversationId, live, request),
+        measuring: () => this.#timings.on,
+        timing: (turnId, timing) => this.#timings.harness(turnId, timing),
       });
     } catch (error) {
       this.#lives.delete(conversationId);
