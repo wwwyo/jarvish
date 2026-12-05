@@ -108,8 +108,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
     'vocabulary_list',
     {
       title: 'List the speech vocabulary',
-      description:
-        'Lists the speech vocabulary (names and words that speech-to-text should get right), each as its right spelling, its readings and its mistakes (what speech-to-text writes for it).',
+      description: 'Lists the words speech-to-text should get right.',
       inputSchema: {},
     },
     async () => {
@@ -123,11 +122,11 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
     'vocabulary_set',
     {
       title: 'Add or fix a word in the speech vocabulary',
-      description: `Adds a word to the speech vocabulary or fixes one already there (when fixing, pass every reading and mistake again: the ones not passed are dropped). word is the right spelling (e.g. 風土記, Jarvis). readings is how it is said, in the user's language (e.g. ふどき, ジャービス): when spoken, the word is read as the first one. mistakes is what speech-to-text writes for it instead (e.g. 不動機, Jervis). Any reading or mistake in what was heard is replaced by word.`,
+      description: 'Adds a word speech-to-text should get right, or replaces the entry for it.',
       inputSchema: {
         word: z.string().describe('The right spelling'),
-        readings: z.array(z.string()).optional().describe('How it is said; the first is what the voice reads'),
-        mistakes: z.array(z.string()).optional().describe('What speech-to-text writes for it instead'),
+        readings: z.array(z.string()).optional().describe('How it is said; the voice reads the first'),
+        mistakes: z.array(z.string()).optional().describe('What speech-to-text writes instead'),
       },
     },
     async (input) => {
@@ -143,7 +142,11 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
         );
       }
       const word = String((input as { word: string }).word).trim();
-      return text(kept === 'fixed' ? `Fixed "${word}".` : `Added "${word}".`);
+      return text(
+        kept === 'fixed'
+          ? `Fixed "${word}": its readings and mistakes are now only the ones given.`
+          : `Added "${word}".`,
+      );
     },
   );
 
@@ -152,7 +155,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
     {
       title: 'Remove a word from the speech vocabulary',
       description: 'Removes a word from the speech vocabulary.',
-      inputSchema: { word: z.string().describe('The word to remove, spelled as in the vocabulary') },
+      inputSchema: { word: z.string() },
     },
     async (input) => {
       const parsed = removeInput.safeParse(input);

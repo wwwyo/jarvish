@@ -74,13 +74,7 @@ const BROWSER_ACTS = ['click', 'fill', 'type', 'press', 'select', 'check', 'unch
 /** An app's name or bundle ID; never something a CLI could read as a flag. */
 const appName = z.string().regex(/^[^\s-][^\n]{0,99}$/);
 
-const what = z
-  .string()
-  .min(1)
-  .max(120)
-  .describe(
-    'A short phrase in the language of the user, shown to the user on the confirmation card, saying what this step does (e.g. "press the send button on the mail")',
-  );
+const what = z.string().min(1).max(120).describe("What this step does, for the card, in the user's language");
 
 export function registerControlTools(server: McpServer, deps: ControlDeps): void {
   const control = new Control(deps);
@@ -90,8 +84,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'desktop_list',
     {
       title: "See the Mac's apps, windows and displays",
-      description:
-        'Lists the running apps (apps), the open windows (windows, narrowed with app) and the connected displays (displays, the main display first).',
+      description: 'Lists the running apps, the open windows or the displays (the main one first).',
       inputSchema: { what: z.enum(['apps', 'windows', 'displays']), app: z.string().min(1).optional() },
     },
     ({ what: kind, app }) =>
@@ -102,11 +95,10 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'desktop_open',
     {
       title: 'Open an app or a URL',
-      description:
-        'Starts an app and brings it to the front (app only). With url, opens it in that app (the default browser when app is left out) and brings it to the front. To operate a page, use browser_open.',
+      description: 'Opens an app, or a URL in an app (the default browser when app is left out).',
       inputSchema: {
-        app: appName.optional().describe('An app name or bundle ID (e.g. Safari, Google Chrome)'),
-        url: z.string().url().max(2000).optional().describe('An http or https URL'),
+        app: appName.optional().describe('Name or bundle ID'),
+        url: z.string().url().max(2000).optional(),
       },
     },
     async ({ app, url }) => {
@@ -129,14 +121,13 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'desktop_window',
     {
       title: 'Bring forward, move or arrange a window',
-      description:
-        "focus (bring to the front), minimize, maximize, restore, place (put it in area of display number display; 0 is the main display, and left/right are the left and right halves), move (x, y), resize (width, height). The window is chosen by app, windowId (from desktop_list's windows) or title.",
+      description: 'Focuses, places, moves, resizes, minimizes, maximizes or restores a window.',
       inputSchema: {
         action: z.enum(['focus', 'minimize', 'maximize', 'restore', 'place', 'move', 'resize']),
         app: appName.optional(),
         windowId: z.string().min(1).max(100).optional(),
         title: z.string().min(1).max(200).optional(),
-        display: z.number().int().min(0).max(16).optional(),
+        display: z.number().int().min(0).max(16).optional().describe('For place; 0 is the main one'),
         area: z.enum(['full', 'left', 'right', 'top', 'bottom', 'center']).optional(),
         x: z.number().int().optional(),
         y: z.number().int().optional(),
@@ -151,13 +142,12 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'desktop_read',
     {
       title: "Read an app's screen",
-      description:
-        "Reads an app's window as an accessibility tree. Pass the @refs it returns (e.g. @s8f3k2p9:e5) to desktop_act. Read again when the screen changes. Name the app or the window (desktop_list shows them).",
+      description: "Reads an app's window as an accessibility tree with @refs.",
       inputSchema: {
         app: appName.optional(),
         windowId: z.string().min(1).max(100).optional(),
-        root: z.string().regex(REF).optional().describe('Read only inside this @ref'),
-        all: z.boolean().optional().describe('true to include elements that cannot be pressed'),
+        root: z.string().regex(REF).optional().describe('Only inside this @ref'),
+        all: z.boolean().optional().describe('Also what cannot be pressed'),
       },
     },
     ({ app, windowId, root, all }) =>
@@ -177,16 +167,15 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'desktop_act',
     {
       title: 'Operate an app',
-      description:
-        'Presses, types into or selects a desktop_read @ref, and so on. press sends keys (cmd+s and the like) to app. Afterwards, check the result with desktop_read.',
+      description: 'Works a desktop_read @ref, or sends keys to an app.',
       inputSchema: {
         action: z.enum(DESKTOP_ACTS),
         what,
         ref: z.string().regex(REF).optional(),
-        text: z.string().max(10_000).optional().describe('The text for type, the option for select'),
-        keys: z.string().min(1).max(40).optional().describe('The keys for press (return, cmd+c and the like)'),
+        text: z.string().max(10_000).optional().describe('For type, or the option for select'),
+        keys: z.string().min(1).max(40).optional().describe('For press, e.g. cmd+s'),
         direction: z.enum(['up', 'down', 'left', 'right']).optional(),
-        app: appName.optional().describe('Where press sends the keys'),
+        app: appName.optional().describe('For press'),
       },
     },
     (input) => control.desktopAct(input),
@@ -196,7 +185,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'desktop_quit',
     {
       title: 'Quit an app',
-      description: 'Quits an app normally (the app itself asks about saving).',
+      description: 'Quits an app.',
       inputSchema: { app: appName },
     },
     ({ app }) => control.desktop('quit', w.step.quitApp(app), ['close-app', app]),
@@ -209,8 +198,8 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     {
       title: own ? "Open a page in Jarvis's tab in the user's Chrome" : "Open a page in Jarvis's own browser",
       description: own
-        ? "Opens one tab for Jarvis in the user's usual Chrome and shows the page there (sites the user is signed in to work as they are; the user's other tabs are never touched). If the page offers WebMCP tools, see them with browser_tools and use them before clicking."
-        : "Opens the page in Jarvis's own browser (a window apart from the user's usual Chrome) and brings it to the front. Sign-ins are remembered, so sites the user signed in to once work as they are. For a page that needs a sign-in, ask the user to sign in once in that window (never ask for or type a password). If the page offers WebMCP tools, see them with browser_tools and use them before clicking.",
+        ? "Opens a page in Jarvis's tab in the user's Chrome, where they are signed in."
+        : "Opens a page in Jarvis's own browser, where sign-ins are remembered.",
       inputSchema: { url: z.string().url().max(2000) },
     },
     async ({ url }) => {
@@ -228,9 +217,9 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'browser_tools',
     {
       title: "See the page's WebMCP tools",
-      description: "Lists the WebMCP tools the open page offers. With tool, returns that tool's input shape.",
+      description: "Lists the open page's WebMCP tools.",
       inputSchema: {
-        tool: z.string().min(1).max(200).optional(),
+        tool: z.string().min(1).max(200).optional().describe('Its input shape'),
         frame: z.string().min(1).max(200).optional(),
       },
     },
@@ -247,8 +236,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'browser_call_tool',
     {
       title: "Use a page's WebMCP tool",
-      description:
-        'Calls a tool seen with browser_tools. Use a tool from another origin (cross-origin) only when that origin fits what the user asked for.',
+      description: "Calls one of the page's WebMCP tools.",
       inputSchema: {
         tool: z.string().min(1).max(200),
         what,
@@ -272,8 +260,8 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'browser_read',
     {
       title: 'Read the page',
-      description: 'Reads the open page as an accessibility tree. Pass the @refs it returns to browser_act.',
-      inputSchema: { all: z.boolean().optional().describe('true to include elements that cannot be pressed') },
+      description: 'Reads the open page as an accessibility tree with @refs.',
+      inputSchema: { all: z.boolean().optional().describe('Also what cannot be pressed') },
     },
     ({ all }) => control.browser('look', null, ['snapshot', '-c', ...(all ? [] : ['-i'])]),
   );
@@ -282,8 +270,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'browser_act',
     {
       title: 'Operate the page',
-      description:
-        'When the WebMCP tools are not enough, presses, types into or selects a browser_read @ref. Afterwards, check with browser_read.',
+      description: 'Works a browser_read @ref.',
       inputSchema: {
         action: z.enum(BROWSER_ACTS),
         what,
@@ -291,11 +278,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
           .string()
           .regex(/^@?e\d{1,6}$/)
           .optional(),
-        text: z
-          .string()
-          .max(10_000)
-          .optional()
-          .describe('The text for fill and type, the value for select, the keys for press'),
+        text: z.string().max(10_000).optional().describe('For fill and type, the value for select, the keys for press'),
         direction: z.enum(['up', 'down', 'left', 'right']).optional(),
       },
     },
@@ -306,9 +289,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'browser_close',
     {
       title: own ? "Close Jarvis's tab" : "Close Jarvis's Chrome",
-      description: own
-        ? "Closes only Jarvis's tab in the user's Chrome. Never closes the user's Chrome or other tabs."
-        : "Closes Jarvis's Chrome.",
+      description: own ? "Closes Jarvis's tab." : "Closes Jarvis's browser.",
       inputSchema: {},
     },
     () => control.browser('open', null, own ? ['tab', 'close'] : ['close']),

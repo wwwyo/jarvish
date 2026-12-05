@@ -314,9 +314,8 @@ export function registerTranscriptionTool(server: McpServer, folder: EvalFolder)
     'debug_transcription',
     {
       title: 'Read how well speech recognition hears the user',
-      description:
-        "Reads the scores of the user's transcription test: in the settings window's Debug section the user reads aloud sentences they said to Claude lately, and each speech recognition model transcribes the recordings, with their vocabulary and without. Answers the error rate of each (CER for Japanese, WER otherwise; lower is better), the sentences counted and the mean time per sentence, for the latest run of the latest set or of the set named. Numbers only: the sentences stay on the Mac. Use it when the user asks how accurate transcription is or which model hears them best.",
-      inputSchema: { set: z.string().regex(ID).optional().describe('A set id; the latest set when left out.') },
+      description: "Reads the scores of the user's transcription test.",
+      inputSchema: { set: z.string().regex(ID).optional().describe('The latest when left out') },
     },
     ({ set: id }) => {
       const sets = folder.sets();
