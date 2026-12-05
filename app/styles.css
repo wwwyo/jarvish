@@ -3524,6 +3524,13 @@ html[data-window="settings"] .settings .sub-page-title {
   border: 0;
 }
 
+/* The legend reads like the other fields' labels. */
+.header-rows > [data-slot="field-legend"] {
+  margin-bottom: 0;
+  font-size: calc(var(--ui-font-size) - 0.0625rem);
+  font-weight: 500;
+}
+
 .header-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
