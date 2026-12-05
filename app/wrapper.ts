@@ -15,6 +15,7 @@ import type {
 } from '../wrapper/events.ts';
 import type { ServerInside } from '../wrapper/mcp-inspect.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
+import type { SetSummary, SetView } from '../wrapper/transcription-eval.ts';
 
 export type { ServerInside, SignInState };
 
@@ -212,6 +213,46 @@ export async function saveDebug(
     });
     const body = (await response.json()) as DebugView | { error: string };
     return response.ok || 'error' in body ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The transcription test's sets (wrapper/transcription-eval.ts), newest first; null when they could not be read. */
+export async function readEvalSets(connection: Connection): Promise<SetSummary[] | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/debug/eval/sets`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as { sets: SetSummary[] }).sets : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A set with its recordings and its scored runs. */
+export async function readEvalSet(connection: Connection, id: string): Promise<SetView | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/debug/eval/sets/${encodeURIComponent(id)}`, {
+      headers: clientHeaders(connection),
+    });
+    return response.ok ? ((await response.json()) as SetView) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Collects a new set from what the owner said lately: the set, 'none' when no sentence fit, or null. */
+export async function makeEvalSet(
+  connection: Connection,
+  source: SetSummary['source'],
+): Promise<SetView | 'none' | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/debug/eval/sets`, {
+      method: 'POST',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify({ source }),
+    });
+    if (response.status === 404) return 'none';
+    return response.ok ? ((await response.json()) as SetView) : null;
   } catch {
     return null;
   }

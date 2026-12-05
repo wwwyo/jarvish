@@ -43,7 +43,7 @@ impl VoiceLog {
 }
 
 /// Now in UTC, to the millisecond: 2026-12-05T03:25:44.123Z.
-fn utc_now() -> String {
+pub(crate) fn utc_now() -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();

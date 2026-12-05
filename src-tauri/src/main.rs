@@ -25,6 +25,7 @@ use tauri::{
 };
 
 mod app_menu;
+mod eval;
 mod glass;
 mod listen;
 mod login;
@@ -612,6 +613,7 @@ fn main() {
         .manage(Wrapper(Mutex::new(None)))
         .manage(voice::Downloads::default())
         .manage(listen::Ear::default())
+        .manage(eval::EvalRuns::default())
         .manage(listen::KitDownload::default())
         .manage(speak::Mouth::default())
         .invoke_handler(tauri::generate_handler![
@@ -644,7 +646,10 @@ fn main() {
             listen::voice_vocabulary,
             listen::voice_unlisten,
             speak::voice_speak,
-            speak::voice_speak_ready
+            speak::voice_speak_ready,
+            eval::eval_record,
+            eval::eval_run,
+            eval::eval_progress
         ])
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {

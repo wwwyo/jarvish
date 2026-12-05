@@ -8,6 +8,8 @@
 // only parts of what was said. The panel sends those words to Jarvis and reads the
 // answer aloud (speak.rs). Only the panel calls these commands. What the listener decided about each pause (Smart
 // Turn's probability, the silence, whether the turn ended) goes to voice.log (voice_log.rs), for debug_logs.
+// While debug mode's transcription test asks for it (eval.rs), the next turn is kept as a recording instead of
+// going to the panel's conversation.
 //
 // Before the first listen the voice needs its kit (voice_kit.rs) and the chosen model on disk; voice_prepare starts
 // whatever is missing and says how far it has come.
@@ -76,6 +78,42 @@ struct Line {
     to: Option<Sender<Message>>,
     /// Pieces of audio sent and not yet heard.
     queued: Arc<AtomicUsize>,
+    /// Where the owner's next turn is kept instead of going to Jarvis (debug mode's transcription test, eval.rs).
+    recording: Arc<Mutex<Option<Recording>>>,
+}
+
+/// The owner's next turn, to keep as a recording: its audio is written to `path` and `done` is told how that went.
+pub struct Recording {
+    path: std::path::PathBuf,
+    done: Box<dyn FnOnce(Result<(), String>) + Send>,
+}
+
+impl Recording {
+    pub fn new(
+        path: std::path::PathBuf,
+        done: impl FnOnce(Result<(), String>) + Send + 'static,
+    ) -> Self {
+        Self {
+            path,
+            done: Box::new(done),
+        }
+    }
+}
+
+impl Ear {
+    /// Keeps the owner's next turn as `recording` rather than sending it to Jarvis; None sends turns again.
+    pub fn record(&self, recording: Option<Recording>) {
+        if let Ok(line) = self.0.lock() {
+            if let Ok(mut slot) = line.recording.lock() {
+                *slot = recording;
+            }
+        }
+    }
+
+    /// A listener is running.
+    pub fn listening(&self) -> bool {
+        self.0.lock().is_ok_and(|line| line.to.is_some())
+    }
 }
 
 /// Pieces of audio (100 ms each) that may wait for the listener; past this a listener that fell behind loses audio
@@ -255,12 +293,10 @@ pub fn voice_listen(
         line.queued = Arc::new(AtomicUsize::new(0));
         line.session
     };
-    let queued = ear
-        .0
-        .lock()
-        .map_err(|error| error.to_string())?
-        .queued
-        .clone();
+    let (queued, recording) = {
+        let line = ear.0.lock().map_err(|error| error.to_string())?;
+        (line.queued.clone(), line.recording.clone())
+    };
     let vocabulary = hint(&vocabulary);
     let line = ear.0.clone();
     let log = VoiceLog::at(&dir);
@@ -281,6 +317,7 @@ pub fn voice_listen(
                 send(Heard::Ready);
                 let mut hearing = Session::new(listener, transcriber, vocabulary);
                 hearing.log = log;
+                hearing.recording = recording;
                 hearing.run(from, &queued, send);
             }
             Err(message) => send(Heard::Failed { message }),
@@ -479,6 +516,8 @@ struct Session {
     live: LiveTurn,
     /// Where what was decided about each pause is noted (voice.log).
     log: VoiceLog,
+    /// Where the next turn is kept instead, when one is asked for.
+    recording: Arc<Mutex<Option<Recording>>>,
 }
 
 #[derive(Default)]
@@ -510,6 +549,7 @@ impl Session {
             judged: None,
             live: LiveTurn::default(),
             log: VoiceLog::default(),
+            recording: Arc::default(),
         }
     }
 
@@ -675,6 +715,14 @@ impl Session {
                 }
                 Event::TurnEnded(end) => {
                     self.live.over = true;
+                    let kept = self.recording.lock().ok().and_then(|mut slot| slot.take());
+                    if let Some(recording) = kept {
+                        // A recording for the transcription test: kept as heard, never sent to Jarvis.
+                        self.forget();
+                        let written = crate::eval::write_wav(&recording.path, &end.audio);
+                        (recording.done)(written);
+                        continue;
+                    }
                     let whole = self.transcriber.whole_turns();
                     if !whole && !end.rest.is_empty() && self.phrase(&end.rest) {
                         heard.push(Heard::Words {
@@ -945,6 +993,32 @@ mod tests {
         );
         // Transcribed once, as its phrase: the turn's words were ready when it ended.
         assert_eq!(*hints.lock().unwrap(), ["風土記。"]);
+    }
+
+    #[test]
+    fn keeps_a_turn_asked_for_as_a_recording_instead_of_sending_it() {
+        let (mut session, _) = session("ふどきの予算");
+        let path = std::env::temp_dir()
+            .join(format!("jarvis-listen-record-{}", std::process::id()))
+            .join("000.wav");
+        let told = Arc::new(Mutex::new(None));
+        let to = told.clone();
+        *session.recording.lock().unwrap() = Some(Recording::new(path.clone(), move |result| {
+            *to.lock().unwrap() = Some(result);
+        }));
+        let heard = session
+            .take(audio([speech(40), silence(26)].concat()))
+            .unwrap();
+        assert!(!heard.iter().any(|h| matches!(h, Heard::Turn { .. })));
+        assert_eq!(*told.lock().unwrap(), Some(Ok(())));
+        assert!(!crate::eval::read_wav(&path).unwrap().is_empty());
+        assert!(session.recording.lock().unwrap().is_none());
+        // The next turn goes to Jarvis again.
+        let heard = session
+            .take(audio([speech(40), silence(26)].concat()))
+            .unwrap();
+        assert!(heard.iter().any(|h| matches!(h, Heard::Turn { .. })));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
     #[test]

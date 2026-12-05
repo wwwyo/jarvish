@@ -3368,3 +3368,159 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
     transition-duration: 1ms !important;
   }
 }
+
+/* Debug mode's transcription test (SettingsEval.tsx): the sentence being read large, then the models' scores. */
+.eval {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--row-line);
+}
+
+.eval-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.eval-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eval-row > .form-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.eval-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--row-quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.eval-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--row-line);
+  border-radius: 12px;
+  background: var(--row-fill);
+}
+
+.eval-sentence {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.5;
+}
+
+.eval-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.eval-models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.eval-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.eval-progress {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+
+.eval-table {
+  width: 100%;
+  border: 1px solid var(--row-line);
+  border-radius: 12px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  background: var(--row-fill);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.eval-table :is(th, td) {
+  padding: 7px 12px;
+  text-align: end;
+  vertical-align: top;
+}
+
+.eval-table :is(th, td):first-child {
+  text-align: start;
+}
+
+.eval-table thead th {
+  color: var(--row-quiet);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.eval-table tbody tr > * {
+  border-top: 1px solid var(--row-line);
+}
+
+.eval-table tbody th {
+  font-weight: inherit;
+}
+
+.eval-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.eval-open[aria-expanded="true"] {
+  font-weight: 600;
+}
+
+.eval-detail td {
+  text-align: start;
+}
+
+.eval-detail ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.eval-detail li span {
+  display: block;
+}
+
+.eval-heard,
+.eval-heard-off {
+  color: var(--row-quiet);
+}
+
+.eval-heard-off {
+  color: #c62828;
+}

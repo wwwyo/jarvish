@@ -330,6 +330,7 @@ describe('debug mode in the wrapper', () => {
       'debug_check',
       'debug_logs',
       'debug_restart',
+      'debug_transcription',
     ]);
     // The old session's token no longer reaches the tools.
     const stale = await s.app.request('/mcp', {
@@ -360,5 +361,14 @@ describe('debug mode in the wrapper', () => {
     expect(await good.json()).toMatchObject({ repo: other, repoProblem: null });
     const anonymous = await s.app.request('/debug', { headers: { host: HOST } });
     expect(anonymous.status).toBe(401);
+  });
+
+  it("serves the transcription test's sets only while it is on, with the install token", async () => {
+    const { s } = started();
+    expect((await s.app.request('/debug/eval/sets', { headers: clientHeaders() })).status).toBe(409);
+    await s.app.request('/debug', { method: 'PUT', headers: clientHeaders(), body: '{"on":true}' });
+    const sets = await s.app.request('/debug/eval/sets', { headers: clientHeaders() });
+    expect(await sets.json()).toEqual({ sets: [] });
+    expect((await s.app.request('/debug/eval/sets', { headers: { host: HOST } })).status).toBe(401);
   });
 });

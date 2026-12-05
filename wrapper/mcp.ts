@@ -16,6 +16,7 @@ import type { Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import { serverInstructions } from './server-instructions.ts';
+import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
 import { registerVisualTools, windowFor } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
@@ -155,6 +156,7 @@ function buildServer(
       ask: (request) => conversations.askFromTool(conversationId, request),
       words: () => conversations.words(),
     });
+    registerTranscriptionTool(server, new EvalFolder(debug.dataDir));
   }
 
   return server;

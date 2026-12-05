@@ -313,6 +313,16 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return rows.map((row) => ({ ...(JSON.parse(row.data) as JarvisEvent), seq: Number(row.seq), at: row.at }));
   }
 
+  /** The words the owner sent Jarvis lately, by voice or typed, newest first, across conversations. */
+  ownerWords(limit: number): string[] {
+    const rows = this.#db
+      .prepare(
+        "SELECT json_extract(data, '$.text') AS text FROM events WHERE json_extract(data, '$.type') = 'turn-start' ORDER BY at DESC LIMIT ?",
+      )
+      .all(limit) as { text: unknown }[];
+    return rows.flatMap((row) => (typeof row.text === 'string' ? [row.text] : []));
+  }
+
   close(): void {
     this.#db.close();
   }
