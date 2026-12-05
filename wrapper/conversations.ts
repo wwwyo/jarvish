@@ -451,6 +451,18 @@ export class Conversations {
   }
 
   /**
+   * Puts a reaction on the words of the turn in progress (conversation_react), in place of an answer in words.
+   * False when no turn runs, so there are no words to react to.
+   */
+  async react(conversationId: string, emoji: string): Promise<boolean> {
+    const live = await this.#live.get(conversationId);
+    const turnId = live?.turnId ?? null;
+    if (turnId === null) return false;
+    this.#append(conversationId, { type: 'reaction', turnId, emoji });
+    return true;
+  }
+
+  /**
    * The wrapper's own tools changed (debug mode switched on or off). A harness reads the tools of the jarvis server
    * when its session starts, so each conversation starts its session again, resuming the same talk, before its
    * next turn.

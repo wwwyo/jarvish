@@ -218,7 +218,7 @@ export function App() {
   const shown = useLinger(open, CLOSE_MS);
   // What is being said now, on one line in the closed notch; it stays a little after the talk goes quiet.
   const line = useHeld(
-    notchLine({ hearing, saying: voice.saying, pace: voice.pace, orb, items: exchange }),
+    notchLine({ hearing, saying: voice.saying, pace: voice.pace, orb, items: exchange, reacted: voice.reacted }),
     LINE_HOLD_MS,
   );
   // Where the sentence being read aloud is in the card, looked for on from where the last one was found; only when
@@ -363,6 +363,7 @@ export function App() {
     hearing: talking,
     heard: voice.heard,
     speaking: voice.speaking,
+    reacted: voice.reacted,
   });
 
   // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the microphone and
@@ -522,6 +523,8 @@ function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
       return t.hearingLabel;
     case 'heard':
       return t.signalHeard;
+    case 'reacted':
+      return t.signalReacted;
     case 'thinking':
       return t.orbThinking;
     case 'working':
@@ -560,15 +563,21 @@ function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
   const [held, setHeld] = useState<NotchLine | null>(line);
   const who = line?.who;
   const text = line?.text;
+  const reaction = line?.reaction;
   useEffect(() => {
     if (who !== undefined && text !== undefined) {
-      // Kept as quiet: once the talk stops, the line stays only to be read, not as what is said now.
-      setHeld((was) => (was?.who === who && was.text === text ? was : { who, text, active: false }));
+      // Kept as quiet: once the talk stops, the line stays only to be read, not as what is said now. A reaction
+      // stays with the words it answered.
+      setHeld((was) =>
+        was?.who === who && was.text === text && was.reaction === reaction
+          ? was
+          : { who, text, active: false, ...(reaction ? { reaction } : {}) },
+      );
       return;
     }
     const timer = setTimeout(() => setHeld(null), ms);
     return () => clearTimeout(timer);
-  }, [who, text, ms]);
+  }, [who, text, reaction, ms]);
   return line ?? held;
 }
 
@@ -615,6 +624,7 @@ export function LineOfTalk({ line }: { line: NotchLine }) {
       {/* A new speaker, or each of Jarvis's sentences, comes in fresh; the owner's words grow in place. */}
       <span key={line.who === 'jarvis' ? `jarvis ${line.text}` : 'owner'} className="notch-line-words">
         {line.text}
+        {line.reaction ? <span className="notch-line-reaction">{line.reaction}</span> : null}
       </span>
     </span>
   );
@@ -671,7 +681,14 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
 export function ExchangeItem({ item, t, spoken }: { item: Item; t: Messages; spoken: Spoken | null }) {
   switch (item.kind) {
     case 'user':
-      return <p className="said said-owner">{item.text}</p>;
+      return item.reaction ? (
+        <p className="said said-owner" data-reacted="">
+          {item.text}
+          <span className="said-reaction">{item.reaction}</span>
+        </p>
+      ) : (
+        <p className="said said-owner">{item.text}</p>
+      );
     case 'notice':
       return (
         <div className="said-notice">

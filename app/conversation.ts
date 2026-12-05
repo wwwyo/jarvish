@@ -11,7 +11,8 @@ export type Part =
   | { type: 'visual'; visualId: string; title: string; html: string; window: string };
 
 export type Item =
-  | { kind: 'user'; id: string; text: string }
+  /** `reaction` is the emoji Jarvis answered these words with instead of words (conversation_react). */
+  | { kind: 'user'; id: string; text: string; reaction?: string }
   | { kind: 'assistant'; id: string; turnId: string | null; parts: Part[]; failed: boolean }
   | { kind: 'notice'; id: string; notice: NoticeKind; message: string; url?: string };
 
@@ -186,6 +187,24 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
           },
         ],
       };
+    case 'reaction': {
+      // The owner's newest words in the turn: its own, or words that went on to it past a question (u-ask-…).
+      const start = state.items.findIndex((item) => item.kind === 'user' && item.id === `u-${event.turnId}`);
+      if (start < 0) return next;
+      let at = start;
+      for (let index = state.items.length - 1; index > start; index--) {
+        if (state.items[index]?.kind === 'user') {
+          at = index;
+          break;
+        }
+      }
+      return {
+        ...next,
+        items: state.items.map((item, index) =>
+          index === at && item.kind === 'user' ? { ...item, reaction: event.emoji } : item,
+        ),
+      };
+    }
     case 'cleared':
       return { ...next, ...IDLE, asks: [], context: null, start: state.items.length };
     case 'turn-end': {

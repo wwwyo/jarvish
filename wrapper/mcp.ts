@@ -1,13 +1,14 @@
 // The wrapper's own MCP server, given to every harness: tools that tell the clients what to draw (show_ui),
 // the visuals on the panel (visual-tools.ts), the words speech recognition should hear right (vocabulary.ts),
 // the MCP servers, plugins and skills the owner adds (extensions.ts) and the window that shows them, starting the
-// conversation over (conversation_clear), and, when the wrapper runs them, the tools for the owner's Mac
+// conversation over (conversation_clear), answering with a reaction instead of words (conversation_react), and, when the wrapper runs them, the tools for the owner's Mac
 // (control/tools.ts). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { randomBytes } from 'node:crypto';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { z } from 'zod';
 
 import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
 import { saidInstead } from './answers.ts';
@@ -28,6 +29,18 @@ export const SETTINGS_TOOL = 'settings_open';
 
 /** Starts the conversation over once the reply ends (Conversations.clearAfterTurn). */
 export const CLEAR_TOOL = 'conversation_clear';
+
+/** Answers the user's words with a reaction on them instead of words, so nothing is read aloud. */
+export const REACT_TOOL = 'conversation_react';
+
+/** The reaction when the model names none. */
+export const DEFAULT_REACTION = '👍';
+
+/** One emoji: a single grapheme drawn as a picture. */
+export function isEmoji(text: string): boolean {
+  const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)];
+  return graphemes.length === 1 && /\p{Extended_Pictographic}/u.test(text);
+}
 
 /** Stateless Streamable HTTP, one server per POST, like the settings server it replaces. */
 export interface McpDeps {
@@ -133,6 +146,42 @@ function buildServer(
     async () => {
       await conversations.clearAfterTurn(conversationId);
       return { content: [{ type: 'text' as const, text: 'The conversation clears when this reply ends.' }] };
+    },
+  );
+
+  server.registerTool(
+    REACT_TOOL,
+    {
+      title: "React to the user's words without speaking",
+      description:
+        'Puts a reaction (one emoji) on the user\'s last words instead of answering in words: the screen shows it on their words with a short sound, and nothing is read aloud. Use it when their words need no answer: an acknowledgement, a thanks, an okay that closes the exchange ("ok", "got it", "thanks"). After calling it, write no text at all, so Jarvis stays quiet. When their words approve a step, answer your question or let work go on ("ok, go ahead"), do that work instead; a reaction never replaces it. Don\'t use it for a question or a request.',
+      inputSchema: {
+        emoji: z
+          .string()
+          .optional()
+          .describe(`One emoji, such as 👍 for an okay or 🙏 for a thanks. ${DEFAULT_REACTION} when left out.`),
+      },
+    },
+    async ({ emoji }) => {
+      const reaction = emoji?.trim() || DEFAULT_REACTION;
+      if (!isEmoji(reaction)) {
+        return {
+          content: [{ type: 'text' as const, text: 'Give one emoji, such as 👍.' }],
+          isError: true,
+        };
+      }
+      const reacted = await conversations.react(conversationId, reaction);
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: reacted
+              ? 'Reacted. Write nothing more, so nothing is read aloud.'
+              : 'There are no words of the user to react to now.',
+          },
+        ],
+        ...(reacted ? {} : { isError: true }),
+      };
     },
   );
 

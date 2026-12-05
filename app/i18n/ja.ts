@@ -19,6 +19,7 @@ export const ja: Messages = {
   mute: 'マイクをミュート',
   signalMuted: 'マイクはミュート中',
   signalHeard: '聞き取りました',
+  signalReacted: '受け取りました',
   unmute: 'ミュートを解除',
   speechSpeed: '話す速さ',
   speechSpeedNormal: '標準',

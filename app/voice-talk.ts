@@ -3,7 +3,8 @@ import type { NoticeKind } from '../wrapper/events.ts';
 // listener heard gets the vocabulary's spellings and goes to the wrapper like typed words (asking to start over
 // too: Jarvis clears the conversation once its reply ends).
 // What Jarvis writes in the turns started by voice is read aloud a sentence at a time, and so is a question it
-// asks in them. When the owner cuts in, Jarvis's voice stops and its answer is aborted, unless it is waiting on a
+// asks in them. Words that need no answer (an okay, a thanks) may get only a reaction (conversation_react): nothing
+// is read, and the notch shows it with a short tone instead. When the owner cuts in, Jarvis's voice stops and its answer is aborted, unless it is waiting on a
 // question: an abort would answer it no, and the owner's words answer it instead.
 // A turn that silence alone ended (Smart Turn was not sure the owner had finished) may only have been a pause: when
 // they talk again soon after its words were sent, before Jarvis has answered it in any way, the turn sent is dropped
@@ -25,6 +26,8 @@ export interface TalkParts {
   speak(text: string, started?: (readingMs: number) => void, shown?: string): void;
   /** Stops Jarvis's voice now and drops what was waiting. */
   hush(): void;
+  /** Jarvis answered a voice turn with a reaction instead of words: the notch shows it with a short tone. */
+  react?(emoji: string): void;
   /** The lines the voice says itself, in the owner's language. */
   lines: { unreachable: string; answerFailed: string; closedAlready: string };
   /** Gets Jarvis ready for words on their way, so its start does not hold up the answer. */
@@ -197,7 +200,10 @@ export class Talk {
   /** Each stored event of the conversation, in order (replayed ones too). */
   event(event: StoredEvent): void {
     if (
-      (event.type === 'text-delta' || event.type === 'text-end' || event.type === 'turn-end') &&
+      (event.type === 'text-delta' ||
+        event.type === 'text-end' ||
+        event.type === 'reaction' ||
+        event.type === 'turn-end') &&
       !this.#turns.has(event.turnId)
     ) {
       this.#early.push(event);
@@ -210,7 +216,11 @@ export class Talk {
       last.turnId = event.turnId;
     }
     // Jarvis began answering the turn sent last: talk after it is new.
-    if ((event.type === 'text-delta' || event.type === 'ask') && last?.turnId && event.turnId === last.turnId) {
+    if (
+      (event.type === 'text-delta' || event.type === 'ask' || event.type === 'reaction') &&
+      last?.turnId &&
+      event.turnId === last.turnId
+    ) {
       last.answered = true;
     }
     switch (event.type) {
@@ -226,6 +236,12 @@ export class Talk {
         // A step or a drawing comes next: what is written so far is read now, not after it.
         const sentences = this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
         if (sentences) for (const sentence of sentences.flush()) this.#say(sentence, event.turnId);
+        return;
+      }
+      case 'reaction': {
+        // Its answer is the reaction: nothing to read, only the notch's nod and tone.
+        if (this.#cut.has(event.turnId) || !this.#turns.has(event.turnId)) return;
+        this.#parts.react?.(event.emoji);
         return;
       }
       case 'ask': {

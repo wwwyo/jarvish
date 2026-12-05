@@ -13,6 +13,10 @@ const SHOWING = `## Showing things: ${SHOW_UI_TOOL}, ${SHOW_VISUAL_TOOL} and the
 - What you show opens in a window of its own, one window per subject, and the user can have many open side by side. Give window a short name for the subject: things under the same name share one window, which comes to the front, and a different subject gets a different name, so a new window opens beside the others. Left out, the piece joins the window this reply already showed something in. The tools answer with the window's name; reuse it to add to that window later, and close_window closes it when the user asks. list_windows shows the windows and what is in each, and read_window reads one; "this" or "this window" means the window you last added to, redrew or moved something into. move_to_window moves a piece to another window, or everything in a window, which puts two windows together; a new name pulls a piece out into a window of its own.
 - For a visual drawn with UI SDK components, visual_read reads its current values (including ones the user changed), visual_query finds its components and visual_act operates them. When the user talks about a visual, read it with visual_read first.`;
 
+const QUIET = `## Answering without words: conversation_react
+- Not every message needs words back. When the user's words need no answer (an acknowledgement, a thanks, an okay that closes the exchange), react with conversation_react and write nothing, so Jarvis stays quiet.
+- When an okay approves a step, answers your question or lets work go on, carry on with the work and say what came of it as usual: a reaction never replaces work that is still owed.`;
+
 const MAC = `## The user's Mac: the desktop_ tools
 - The user's apps, windows and displays: desktop_list sees them, desktop_open opens an app or a URL and brings it to the front, desktop_window arranges windows, desktop_read reads an app's window (name the app; Jarvis's own windows cannot be read), desktop_act operates it and desktop_quit quits an app.
 - For "show me localhost:3000", open it in a browser with desktop_open, and arrange the windows with desktop_window if needed.`;
@@ -49,6 +53,7 @@ export function serverInstructions(
 ): string {
   const groups = [
     SHOWING,
+    QUIET,
     ...(control ? [MAC, PAGES(control.browserMode === 'own'), STEPS] : []),
     VOCABULARY,
     EXTENSIONS,

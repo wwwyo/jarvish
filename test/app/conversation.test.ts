@@ -54,6 +54,31 @@ describe('what the panel shows', () => {
     expect(state.tools).toEqual([]);
   });
 
+  it("puts a reaction Jarvis answered with on the owner's words, with no answer under them", () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'r1', text: 'ok' }),
+      at({ type: 'reaction', turnId: 'r1', emoji: '👍' }),
+      at({ type: 'turn-end', turnId: 'r1', reason: 'completed' }),
+    ]);
+    expect(state.items).toEqual([{ kind: 'user', id: 'u-r1', text: 'ok', reaction: '👍' }]);
+    expect(lastExchange(state)).toEqual([{ kind: 'user', id: 'u-r1', text: 'ok', reaction: '👍' }]);
+    expect(state.turnId).toBeNull();
+  });
+
+  it('puts the reaction on words that went on to the turn past a question, not on the words that started it', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'r2', text: 'ビルドして' }),
+      at({ type: 'text-delta', turnId: 'r2', text: '始めます。' }),
+      at({ type: 'ask', turnId: 'r2', askId: 'q9', kind: 'permission', question: 'q', spoken: 'q', options: [] }),
+      at({ type: 'ask-closed', askId: 'q9', choice: null, by: 'words', heard: 'ありがとう' }),
+      at({ type: 'reaction', turnId: 'r2', emoji: '🙏' }),
+    ]);
+    expect(state.items.flatMap((item) => (item.kind === 'user' ? [[item.text, item.reaction]] : []))).toEqual([
+      ['ビルドして', undefined],
+      ['ありがとう', '🙏'],
+    ]);
+  });
+
   it('redraws a visual where it was first shown, and takes it away when closed', () => {
     const shown = play([
       at({ type: 'turn-start', turnId: 't2', text: '図で' }),
