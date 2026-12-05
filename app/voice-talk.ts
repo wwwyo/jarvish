@@ -5,9 +5,11 @@ import type { NoticeKind } from '../wrapper/events.ts';
 // What Jarvis writes in the turns started by voice is read aloud a sentence at a time, and so is a question it
 // asks in them. When the owner cuts in, Jarvis's voice stops and its answer is aborted, unless it is waiting on a
 // question: an abort would answer it no, and the owner's words answer it instead.
-// A turn ends at a pause, and the owner may only have been pausing: when they talk again soon after their words
-// were sent, before Jarvis has said anything, the turn sent is dropped (its answer stops and is not read) and its
-// words go again joined with the new ones, so Jarvis answers what they meant as one.
+// A turn that silence alone ended (Smart Turn was not sure the owner had finished) may only have been a pause: when
+// they talk again soon after its words were sent, before Jarvis has answered it in any way, the turn sent is dropped
+// (its answer stops and is not read) and its words go again joined with the new ones, so Jarvis answers what they
+// meant as one. A turn Smart Turn was sure of is never joined: what follows it is new (often the same words said
+// again because the first were taken down wrong), and goes alone.
 import type { PanelTiming } from '../wrapper/timings.ts';
 import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
@@ -33,7 +35,7 @@ export interface TalkParts {
   now?(): number;
 }
 
-/** How soon after a turn is sent the owner talking again carries it on, when Jarvis has said nothing since. */
+/** How soon after a turn is sent the owner talking again may carry it on, when Jarvis has not answered it yet. */
 export const CONTINUE_MS = 3000;
 
 /** The words of a turn the voice sent, and when, until the owner's next talk shows whether it went on. */
@@ -44,6 +46,18 @@ interface Sent {
   turnId: string | null;
   /** Joined into a later turn: its answer is not read. */
   dropped: boolean;
+  /** Smart Turn was sure the owner had finished: nothing said after it carries it on. */
+  complete: boolean;
+  /** Jarvis has begun answering it (words, a question): nothing said after it carries it on. */
+  answered: boolean;
+}
+
+/** How a finished turn came, beside its words. */
+export interface HeardTurn {
+  /** How long the turn took to close after the owner's last sound (the end of the turn, then the transcription). */
+  closedMs?: number;
+  /** Smart Turn was sure the owner had finished. Unknown counts as not sure. */
+  complete?: boolean;
 }
 
 /** Two pieces of talk as one: Japanese and Chinese run on, other languages take a space. */
@@ -127,31 +141,32 @@ export class Talk {
     this.#parts.warm?.();
   }
 
-  /** The owner started talking: it carries on the turn just sent if it is soon and Jarvis has said nothing yet. */
+  /** The owner started talking: it may carry on the turn just sent, if that one may go on. */
   talking(): void {
     const sent = this.#sent;
-    this.#continuing =
-      sent && this.#now() - sent.at <= CONTINUE_MS && this.#spokeAt < sent.at && this.#open.size === 0 ? sent : null;
+    this.#continuing = sent && this.#carriesOn(sent) && this.#now() - sent.at <= CONTINUE_MS ? sent : null;
   }
 
   /**
-   * The words of a finished turn. `closedMs`, when known, is how long the turn took to close after the owner's
-   * last sound (the end of the turn, then the transcription), for the timings.
+   * The words of a finished turn. `closedMs`, when known, is for the timings; `complete` says whether Smart Turn
+   * was sure the turn was over.
    */
-  async heard(text: string, closedMs?: number): Promise<void> {
+  async heard(text: string, turn: HeardTurn = {}): Promise<void> {
+    const { closedMs, complete = false } = turn;
     const at = this.#now();
     const words = corrected(text, this.words);
     const from = this.#continuing;
     this.#continuing = null;
     let full = words;
-    if (from && from === this.#sent && this.#open.size === 0) {
+    // Checked again now: Jarvis may have begun answering while the owner talked.
+    if (from && from === this.#sent && this.#carriesOn(from)) {
       // The turn sent was only a pause: it stops unread, and its words go again with these.
       from.dropped = true;
       full = joined(from.text, words);
       this.#parts.hush();
       if (from.turnId && this.#turns.has(from.turnId)) this.#cut.add(from.turnId);
     }
-    const sent: Sent = { text: full, at, turnId: null, dropped: false };
+    const sent: Sent = { text: full, at, turnId: null, dropped: false, complete, answered: false };
     this.#sent = sent;
     let result: SendResult;
     try {
@@ -197,6 +212,11 @@ export class Talk {
     ) {
       this.#early.push(event);
       if (this.#early.length > EARLY_KEPT) this.#early.shift();
+    }
+    // Jarvis began answering the turn sent last: talk after it is new.
+    const last = this.#sent;
+    if ((event.type === 'text-delta' || event.type === 'ask') && last?.turnId && event.turnId === last.turnId) {
+      last.answered = true;
     }
     switch (event.type) {
       case 'text-delta': {
@@ -269,6 +289,14 @@ export class Talk {
     if (running.length === 0) return;
     for (const turn of running) this.#cut.add(turn);
     this.#parts.abort().catch((error) => console.warn('[jarvis] voice: abort:', error));
+  }
+
+  /**
+   * Whether talk after this sent turn may carry it on: silence alone ended it, Jarvis has neither answered it nor
+   * said anything since, and no question waits.
+   */
+  #carriesOn(sent: Sent): boolean {
+    return !sent.complete && !sent.answered && this.#spokeAt < sent.at && this.#open.size === 0;
   }
 
   #say(text: string, turnId?: string): void {
