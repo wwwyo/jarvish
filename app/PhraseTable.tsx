@@ -1,6 +1,6 @@
 // A table of the settings window where each row is one thing (a word of the vocabulary) and its phrases sit side by
-// side in the same row as chips, each with its own remove button, followed by a field that adds more. The row grows
-// sideways and wraps, instead of the list growing a line per phrase.
+// side in the same row as chips, a column for each kind (readings, mistakes), each chip with its own remove button,
+// followed by a field that adds more. The row grows sideways and wraps, instead of the list growing a line per phrase.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Plus, X } from 'lucide-react';
@@ -10,7 +10,7 @@ export interface Chip {
   text: string;
 }
 
-/** The table and its two column heads; the rows are its children. */
+/** The table and its column heads: the thing's, then one for each kind of phrase; the rows are its children. */
 export function PhraseTable({
   label,
   head,
@@ -19,7 +19,7 @@ export function PhraseTable({
 }: {
   label: string;
   head: string;
-  phrases: string;
+  phrases: string[];
   children: ReactNode;
 }) {
   return (
@@ -27,7 +27,11 @@ export function PhraseTable({
       <thead>
         <tr>
           <th scope="col">{head}</th>
-          <th scope="col">{phrases}</th>
+          {phrases.map((each) => (
+            <th key={each} scope="col">
+              {each}
+            </th>
+          ))}
         </tr>
       </thead>
       <tbody>{children}</tbody>
@@ -35,12 +39,15 @@ export function PhraseTable({
   );
 }
 
-/** One row: what it is on the left, its phrases on the right. */
-export function PhraseRow({ head, children }: { head: ReactNode; children: ReactNode }) {
+/** One row: what it is on the left, then a cell for each kind of phrase, in the table's order. */
+export function PhraseRow({ head, cells }: { head: ReactNode; cells: ReactNode[] }) {
   return (
     <tr>
       <th scope="row">{head}</th>
-      <td>{children}</td>
+      {cells.map((cell, index) => (
+        // The columns are fixed, so a cell's place is its key.
+        <td key={index}>{cell}</td>
+      ))}
     </tr>
   );
 }

@@ -289,10 +289,11 @@ export async function saveAssistant(
   }
 }
 
-/** A word speech recognition should get right, with the other ways it comes out (wrapper/vocabulary.ts). */
+/** A word speech recognition should get right: its spelling, readings and mistakes (wrapper/vocabulary.ts). */
 export interface VocabularyWord {
   word: string;
   readings: string[];
+  mistakes: string[];
 }
 
 /** The speech vocabulary as kept, or null when it could not be read. */

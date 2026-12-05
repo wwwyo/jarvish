@@ -1,7 +1,8 @@
 // The speech vocabulary, in the settings window's own tab (the speech recognition tab only picks the model): the
-// names and words speech recognition should get right, each with the other ways it comes out (readings, other
-// spellings, mishearings), as Jarvis keeps them when asked (wrapper/vocabulary.ts). It is a table: a row for each
-// word, its readings side by side as chips added and removed one by one, and a last row for a new word. Each click is kept at once; the voice reads the list again within moments.
+// names and words speech recognition should get right, as Jarvis keeps them when asked (wrapper/vocabulary.ts). It is
+// a table: a row for each word, then its readings (how it is said; the voice reads it by the first) and its mistakes
+// (what speech recognition writes for it), each side by side as chips added and removed one by one, and a last row for
+// a new word. Each click is kept at once; the voice reads the list again within moments.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Plus, X } from 'lucide-react';
@@ -13,10 +14,13 @@ import { changeVocabulary, type Connection, readVocabulary, type VocabularyWord 
 
 /** The longest word or reading the wrapper keeps. */
 const MAX_WORD = 40;
-/** The most readings the wrapper keeps for a word. */
-const MAX_READINGS = 20;
+/** The most readings, and the most mistakes, the wrapper keeps for a word. */
+const MAX_WAYS = 20;
 
-/** The readings as typed: split at commas (、 too), each kept once. */
+type Kind = 'readings' | 'mistakes';
+const KINDS: Kind[] = ['readings', 'mistakes'];
+
+/** The readings or mistakes as typed: split at commas (、 too), each kept once. */
 export function readingsOf(text: string): string[] {
   return [
     ...new Set(
@@ -35,7 +39,8 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
   const [failed, setFailed] = useState(false);
   const [word, setWord] = useState('');
   const [readings, setReadings] = useState('');
-  /** The word whose readings were too many or too long when added to its row. */
+  const [mistakes, setMistakes] = useState('');
+  /** The word whose readings or mistakes were too many or too long when added to its row. */
   const [rowTooMuch, setRowTooMuch] = useState<string | null>(null);
 
   // Counts the changes kept, so a read that started before one does not bring back what it changed.
@@ -63,36 +68,41 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
     if (kept) {
       changes.current += 1;
       setWords(kept);
-      // Any change kept clears the note about a row's readings being too many or too long.
+      // Any change kept clears the note about a row's readings or mistakes being too many or too long.
       setRowTooMuch(null);
     } else reread(); // the list may have changed elsewhere (a word already gone)
     return kept !== null;
   };
+  const overLimit = (list: string[]) => list.length > MAX_WAYS || list.some((each) => each.length > MAX_WORD);
   const typedReadings = readingsOf(readings);
-  const tooMuch = typedReadings.length > MAX_READINGS || typedReadings.some((each) => each.length > MAX_WORD);
+  const typedMistakes = readingsOf(mistakes);
+  const tooMuch = overLimit(typedReadings) || overLimit(typedMistakes);
   const add = async () => {
     const typed = word.trim();
     if (saving || !typed || tooMuch) return;
-    if (await change({ put: { word: typed, readings: readingsOf(readings) } })) {
+    if (await change({ put: { word: typed, readings: typedReadings, mistakes: typedMistakes } })) {
       setWord('');
       setReadings('');
+      setMistakes('');
     }
   };
   const onEnter = (event: { key: string; nativeEvent: { isComposing: boolean } }) => {
     if (event.key === 'Enter' && !event.nativeEvent.isComposing) void add();
   };
 
-  const keepReadings = (entry: VocabularyWord, readings: string[]) => change({ put: { word: entry.word, readings } });
-  const addReadings = async (entry: VocabularyWord, typed: string[]): Promise<boolean> => {
-    const next = [...new Set([...entry.readings, ...typed])];
-    const over = next.length > MAX_READINGS || typed.some((each) => each.length > MAX_WORD);
+  const keep = (entry: VocabularyWord, kind: Kind, list: string[]) => change({ put: { ...entry, [kind]: list } });
+  const addTo = async (entry: VocabularyWord, kind: Kind, typed: string[]): Promise<boolean> => {
+    const next = [...new Set([...entry[kind], ...typed])];
+    const over = overLimit(next);
     setRowTooMuch(over ? entry.word : null);
-    return over ? false : keepReadings(entry, next);
+    return over ? false : keep(entry, kind, next);
   };
+  const headOf = { readings: t.vocabularyReadings, mistakes: t.vocabularyMistakes };
+  const addToLabel = { readings: t.vocabularyAddReadingTo, mistakes: t.vocabularyAddMistakeTo };
 
   return (
     <div className="vocabulary">
-      <PhraseTable label={t.vocabularyTitle} head={t.vocabularyWord} phrases={t.vocabularyReadingsColumn}>
+      <PhraseTable label={t.vocabularyTitle} head={t.vocabularyWord} phrases={KINDS.map((kind) => headOf[kind])}>
         {words.map((each) => (
           <PhraseRow
             key={each.word}
@@ -111,23 +121,26 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
                 </Button>
               </span>
             }
-          >
-            <ChipCell
-              chips={each.readings.map((reading) => ({ text: reading }))}
-              placeholder={t.vocabularyAddReading}
-              addLabel={t.vocabularyAddReadingTo(each.word)}
-              removeLabel={t.vocabularyRemove}
-              disabled={saving}
-              split={readingsOf}
-              onAdd={(typed) => addReadings(each, typed)}
-              onRemove={(reading) =>
-                void keepReadings(
-                  each,
-                  each.readings.filter((other) => other !== reading),
-                )
-              }
-            />
-          </PhraseRow>
+            cells={KINDS.map((kind) => (
+              <ChipCell
+                key={kind}
+                chips={each[kind].map((text) => ({ text }))}
+                placeholder={t.vocabularyAddReading}
+                addLabel={addToLabel[kind](each.word)}
+                removeLabel={t.vocabularyRemove}
+                disabled={saving}
+                split={readingsOf}
+                onAdd={(typed) => addTo(each, kind, typed)}
+                onRemove={(text) =>
+                  void keep(
+                    each,
+                    kind,
+                    each[kind].filter((other) => other !== text),
+                  )
+                }
+              />
+            ))}
+          />
         ))}
         <tr className="phrase-new">
           <th scope="row">
@@ -151,6 +164,18 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
                 onChange={(event) => setReadings(event.currentTarget.value)}
                 onKeyDown={onEnter}
               />
+            </span>
+          </td>
+          <td>
+            <span className="chip-add chip-add-wide">
+              <Input
+                value={mistakes}
+                placeholder={t.vocabularyMistakes}
+                aria-label={t.vocabularyMistakes}
+                disabled={saving}
+                onChange={(event) => setMistakes(event.currentTarget.value)}
+                onKeyDown={onEnter}
+              />
               <Button
                 type="button"
                 className="chip-add-button"
@@ -167,7 +192,7 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
       </PhraseTable>
       {tooMuch || rowTooMuch !== null ? (
         <p className="error" role="status">
-          {t.vocabularyTooMuch(MAX_READINGS, MAX_WORD)}
+          {t.vocabularyTooMuch(MAX_WAYS, MAX_WORD)}
         </p>
       ) : null}
       {failed ? (
