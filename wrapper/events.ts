@@ -84,9 +84,9 @@ export interface ContextUse {
 }
 
 /**
- * How a question was closed: the person picked (by click or by words), said something that picked no option and
- * that Jarvis goes on with in the turn that asked (`words`, `heard` holds it), it waited too long, or the turn
- * stopped.
+ * How a question was closed: the person picked (by click or by words), it waited too long, or the turn stopped.
+ * `words` is kept for conversations stored before: words that picked no option used to close the question
+ * (`heard` holds them). Now they leave it open and go to the turn at work (turn-add).
  */
 export type AskClosedBy = 'person' | 'words' | 'timeout' | 'abort';
 
