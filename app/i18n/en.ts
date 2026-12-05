@@ -355,6 +355,8 @@ export const en = {
   debugTitle: 'Debug',
   debugMode: 'Debug mode',
   debugRepo: 'jarvish folder',
+  debugBuild: 'Build',
+  debugBuildNone: 'Run from the checkout',
   debugRepoProblem: (code: string): string =>
     code === 'not-absolute'
       ? 'Write the full path, starting with /.'
@@ -366,7 +368,7 @@ export const en = {
   debugRestarting: 'Restarting',
   debugRestartProblem: (code: string): string =>
     code === 'refused'
-      ? 'The folder is not on main, has changes, or is apart from origin.'
+      ? 'The restart script refused to start. Nothing was changed.'
       : code === 'failed'
         ? 'Pulling, installing or building failed. Jarvis kept running.'
         : code === 'quit-failed'

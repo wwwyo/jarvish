@@ -8,16 +8,20 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { isBuildOf } from '../../wrapper/build.ts';
 import {
   checkRepo,
+  debugInstructions,
   debugRoutes,
   DebugSettings,
   type DebugToolDeps,
   ownCheckout,
   registerDebugTools,
   restartFiles,
+  restartNotice,
   restartRunning,
   RestartWatch,
+  shortBuild,
   tail,
 } from '../../wrapper/debug.ts';
 import type { AskRequest } from '../../wrapper/events.ts';
@@ -135,7 +139,7 @@ describe('debug mode', () => {
     });
 
     // One at a time: a second ask while the first runs is refused without a card.
-    const again = await client.callTool({ name: 'debug_restart', arguments: { pull: false } });
+    const again = await client.callTool({ name: 'debug_restart', arguments: {} });
     expect(again.isError).toBe(true);
     expect(textOf(again)).toContain('already under way');
     expect(asked).toHaveLength(1);
@@ -161,7 +165,7 @@ describe('debug mode', () => {
     const dataDir = tempDir();
     const settings = new DebugSettings(new MemoryStore(), { defaultRepo: checkout() });
     const refused = await tools({ settings, dataDir, ask: async () => 'deny' });
-    const denied = await refused.client.callTool({ name: 'debug_restart', arguments: { pull: false } });
+    const denied = await refused.client.callTool({ name: 'debug_restart', arguments: {} });
     expect(textOf(denied)).toBe('The user did not allow it.');
     expect(refused.started).toEqual([]);
     expect(textOf(await refused.client.callTool({ name: 'debug_check', arguments: { script: 'check' } }))).toContain(
@@ -266,7 +270,7 @@ describe('debug mode', () => {
     writeFileSync(files.result, JSON.stringify({ status: 'restarted', code: 0, at: '2026-12-04T00:03:00.000Z' }));
     await watch.check(now);
     await watch.check(now);
-    expect(told).toEqual([['c1', 'restarted', en.notice.restarted]]);
+    expect(told).toEqual([['c1', 'restarted', en.notice.restarted(null)]]);
 
     for (const [status, message] of [
       ['refused', en.notice.restartRefused],
@@ -286,6 +290,34 @@ describe('debug mode', () => {
     await watch.check(Date.parse(at) + 31 * 60_000);
     expect(told.at(-1)).toEqual(['c1', 'failed', en.notice.restartFailed]);
     expect(told).toHaveLength(6);
+  });
+
+  it('says which build runs after a restart, and when it is not the one that was built', () => {
+    const built = { status: 'restarted', commit: '3aaf391abc12' };
+    expect(restartNotice(built, en, '3aaf391abc12')).toEqual({
+      kind: 'restarted',
+      message: en.notice.restarted('3aaf391'),
+    });
+    expect(restartNotice(built, en, '3aaf391abc12-dirty').kind).toBe('restarted');
+    // The app that came up is still an older build: the restart did not take.
+    expect(restartNotice(built, en, 'fdbd8dfe08f1')).toEqual({
+      kind: 'failed',
+      message: en.notice.restartStale('fdbd8df', '3aaf391'),
+    });
+    // A result from before builds were stamped, or a Jarvis run from a checkout, cannot be compared.
+    expect(restartNotice({ status: 'restarted' }, en, 'fdbd8dfe08f1').kind).toBe('restarted');
+    expect(restartNotice(built, en, null)).toEqual({ kind: 'restarted', message: en.notice.restarted(null) });
+    expect(restartNotice(null, en).message).toBe(en.notice.restartFailed);
+    expect(shortBuild('3aaf391abc12-dirty')).toBe('3aaf391-dirty');
+    expect(isBuildOf('3aaf391abc12', '3aaf391abc12ffff')).toBe(true);
+    expect(isBuildOf('3aaf391', 'fdbd8df')).toBe(false);
+    expect(debugInstructions('/r', 'abc1234def56')).toContain('built from commit abc1234def56');
+    // Built as checked out because main could not be pulled: said, with why.
+    expect(restartNotice({ ...built, notPulled: 'changes' }, en, '3aaf391abc12')).toEqual({
+      kind: 'restarted',
+      message: en.notice.restartedNotPulled('3aaf391', 'changes'),
+    });
+    expect(en.notice.restartedNotPulled('3aaf391', 'changes')).toContain('uncommitted changes');
   });
 });
 
@@ -412,6 +444,8 @@ describe('debug mode in the wrapper', () => {
       on: false,
       repo,
       repoProblem: null,
+      // Run from the checkout, not a build.
+      build: null,
     });
     await say(s, 'k1');
     const first = harness.contexts[0]?.mcp.token ?? '';

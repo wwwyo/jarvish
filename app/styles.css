@@ -2917,6 +2917,18 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
   grid-column: 1;
 }
 
+/* The commit this Jarvis was built from (SettingsDebug.tsx): read, and copied when asked for. */
+.debug-build > code {
+  grid-column: 2;
+  font:
+    12px / 1.4 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  opacity: 0.72;
+  user-select: text;
+}
+
 /* Menus open over the page, so they are solid, not see-through like the fields. */
 :is([data-slot="select-content"], [data-slot="menu-content"]) {
   background: var(--ui-popup, var(--ui-background));

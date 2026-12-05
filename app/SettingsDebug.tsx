@@ -3,11 +3,12 @@
 // restart itself (asked on the card every time); each conversation takes the change from its next message. While it
 // is on, the section also has two buttons: Restart, the same rebuild and restart (pull main, build, quit, open the
 // new one), the owner's own press being the yes; and the transcription test, which opens in its own window
-// (EvalWindow.tsx).
+// (EvalWindow.tsx). Its first row is the commit this Jarvis was built from, so the owner can tell whether a change
+// that was merged is in the app that runs.
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
-import { AudioLines, FolderGit2, RotateCw, Wrench } from 'lucide-react';
+import { AudioLines, FolderGit2, GitCommitHorizontal, RotateCw, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { type Messages, useMessages } from './i18n/index.ts';
@@ -89,6 +90,13 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
 
   return (
     <>
+      <Field className="form-field form-toggle debug-build">
+        <FieldLabel>
+          <GitCommitHorizontal size={14} aria-hidden />
+          {t.debugBuild}
+        </FieldLabel>
+        <code>{view.build ?? t.debugBuildNone}</code>
+      </Field>
       <Field className="form-field form-toggle">
         <Switch checked={view.on} onCheckedChange={(on) => void change({ on })}>
           <SwitchThumb />

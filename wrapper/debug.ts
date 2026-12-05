@@ -22,6 +22,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { ALLOW, permissionOptions } from './answers.ts';
+import { BUILD, isBuildOf } from './build.ts';
 import { BIN_DIR, BUNDLED, ROOT } from './bundled.ts';
 import type { AskRequest, NoticeKind } from './events.ts';
 import type { SettingStore } from './setup.ts';
@@ -39,6 +40,12 @@ const MAX_OUTPUT = 6_000;
 const CHECK_TIMEOUT_MS = 15 * 60_000;
 /** A restart with no result after this long is taken as gone, so another may start. */
 const STALE_MS = 30 * 60_000;
+
+/** A commit as people read it: its first 7 characters, and -dirty when it had changes. */
+export function shortBuild(build: string): string {
+  const dirty = build.endsWith('-dirty');
+  return `${build.replace(/-dirty$/, '').slice(0, 7)}${dirty ? '-dirty' : ''}`;
+}
 
 /** Why a folder cannot be worked in, or null when it can. */
 export function checkRepo(path: string): 'not-absolute' | 'not-jarvish' | null {
@@ -116,15 +123,15 @@ export interface RestartPlace {
 export type RestartRefusal = 'off' | 'not-mac' | 'none' | 'not-absolute' | 'not-jarvish' | 'running' | 'not-started';
 
 /**
- * GET answers whether it is on and the checkout; PUT changes them. GET /restart answers whether a restart is under
- * way and how the last one ended; POST /restart starts one (pull main, build, restart), the owner's own press being
- * the yes. app.ts checks the token first.
+ * GET answers whether it is on, the checkout and the commit this Jarvis was built from; PUT changes the first two.
+ * GET /restart answers whether a restart is under way and how the last one ended; POST /restart starts one (pull
+ * main, build, restart), the owner's own press being the yes. app.ts checks the token first.
  */
-export function debugRoutes(settings: DebugSettings, place?: RestartPlace): Hono {
+export function debugRoutes(settings: DebugSettings, place?: RestartPlace, build: string | null = BUILD): Hono {
   const app = new Hono();
   const answer = () => {
     const repo = settings.repo();
-    return { on: settings.on(), repo, repoProblem: repo === null ? 'none' : checkRepo(repo) };
+    return { on: settings.on(), repo, repoProblem: repo === null ? 'none' : checkRepo(repo), build };
   };
   app.get('/', (c) => c.json(answer()));
   app.put('/', async (c) => {
@@ -158,7 +165,7 @@ export function debugRoutes(settings: DebugSettings, place?: RestartPlace): Hono
     if (!repo) return refuse('none');
     const problem = checkRepo(repo);
     if (problem) return refuse(problem);
-    const started = await startRestart({ ...place, repo, pull: true, conversationId: null });
+    const started = await startRestart({ ...place, repo, conversationId: null });
     if (started === 'running') return refuse('running');
     if (started.code !== 0) return refuse('not-started', 500);
     return c.json({ running: true, at: started.at }, 202);
@@ -178,6 +185,10 @@ export interface RestartAsked {
 export interface RestartResult {
   status: string;
   message?: string;
+  /** The commit it built (scripts/desktop-restart.ts), when it got that far. */
+  commit?: string;
+  /** Why main was not pulled before the build: branch, changes, apart or fetch. */
+  notPulled?: string;
   at: string;
 }
 
@@ -213,7 +224,13 @@ function readAsked(file: string): RestartAsked | null {
 export function readResult(file: string): RestartResult | null {
   const body = readJson(file);
   if (!body || typeof body.status !== 'string' || typeof body.at !== 'string') return null;
-  return { status: body.status, at: body.at, ...(typeof body.message === 'string' ? { message: body.message } : {}) };
+  return {
+    status: body.status,
+    at: body.at,
+    ...(typeof body.message === 'string' ? { message: body.message } : {}),
+    ...(typeof body.commit === 'string' ? { commit: body.commit } : {}),
+    ...(typeof body.notPulled === 'string' ? { notPulled: body.notPulled } : {}),
+  };
 }
 
 /** The result of the restart that was asked for: one written after it was asked, and not the detach's own. */
@@ -228,13 +245,30 @@ export function restartRunning(asked: RestartAsked | null, result: RestartResult
   return now - Date.parse(asked.at) < STALE_MS;
 }
 
-/** The notice for how a restart ended (desktop:restart's statuses; see scripts/desktop-restart.ts). */
-export function restartNotice(status: string, w: Words): { kind: NoticeKind; message: string } {
+/**
+ * The notice for how a restart ended (desktop:restart's statuses; see scripts/desktop-restart.ts), read by the
+ * wrapper that runs now: `build` is its own commit, so a restart that left an older build running says so.
+ */
+export function restartNotice(
+  result: Pick<RestartResult, 'status' | 'commit' | 'notPulled'> | null,
+  w: Words,
+  build: string | null = BUILD,
+): { kind: NoticeKind; message: string } {
+  const status = result?.status ?? 'error';
   switch (status) {
     case 'restarted':
     case 'up-to-date':
     case 'built':
-      return { kind: 'restarted', message: w.notice.restarted };
+      if (result?.commit && build && !isBuildOf(build, result.commit)) {
+        return { kind: 'failed', message: w.notice.restartStale(shortBuild(build), shortBuild(result.commit)) };
+      }
+      if (result?.notPulled) {
+        return {
+          kind: 'restarted',
+          message: w.notice.restartedNotPulled(build ? shortBuild(build) : null, result.notPulled),
+        };
+      }
+      return { kind: 'restarted', message: w.notice.restarted(build ? shortBuild(build) : null) };
     case 'rolled-back':
       return { kind: 'failed', message: w.notice.restartRolledBack };
     case 'refused':
@@ -286,7 +320,7 @@ export class RestartWatch {
     rmSync(this.#file, { force: true });
     // The button's restart has no conversation to tell: its page reads the result (GET /debug/restart).
     if (asked.conversationId === null) return;
-    const notice = restartNotice(result?.status ?? 'error', this.#words());
+    const notice = restartNotice(result, this.#words());
     await this.#notice(asked.conversationId, notice.kind, notice.message).catch(() => undefined);
   }
 }
@@ -299,7 +333,6 @@ export class RestartWatch {
 export async function startRestart(options: {
   dataDir: string;
   repo: string;
-  pull: boolean;
   conversationId: string | null;
   run?: RunCheck;
 }): Promise<'running' | { code: number | null; output: string; at: string }> {
@@ -312,15 +345,16 @@ export async function startRestart(options: {
   };
   writeFileSync(files.asked, `${JSON.stringify(asked, null, 2)}\n`, { mode: 0o600 });
   // --detach starts the restart in the background and returns at once with one line.
-  const { code, output } = await (options.run ?? runCheck)('bun', restartArgs(options.pull), options.repo);
+  const { code, output } = await (options.run ?? runCheck)('bun', RESTART_ARGS, options.repo);
   if (code !== 0) rmSync(files.asked, { force: true });
   return { code, output, at: asked.at };
 }
 
-/** desktop:restart's arguments: pull main first, or build what is checked out. */
-function restartArgs(pull: boolean): string[] {
-  return ['run', 'desktop:restart', ...(pull ? [] : ['--no-pull']), '--detach'];
-}
+/**
+ * desktop:restart's arguments, always with the pull: the script itself builds the checkout as it is when it cannot
+ * pull, and says why.
+ */
+const RESTART_ARGS = ['run', 'desktop:restart', '--detach'] as const;
 
 /** Runs a program and answers how it ended, with the end of what it printed. */
 export type RunCheck = (
@@ -395,12 +429,10 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
     {
       title: 'Rebuild and restart Jarvis',
       description:
-        "Rebuilds Jarvis.app from the user's jarvish checkout and restarts it: by default it pulls main first (the checkout must be on main with nothing uncommitted); with pull false it builds what is checked out, on any branch. The user confirms on the screen every time. The rebuild and restart run on their own, so this conversation ends when the app quits and carries on in the new one; the user is told how it ended. If the build fails, Jarvis keeps running as it is; if the new app does not come up, the previous one is put back. Use it when the user asks to restart Jarvis, or to try a change to Jarvis that is built.",
-      inputSchema: {
-        pull: z.boolean().default(true).describe('Pull main first (true), or build the checkout as it is (false).'),
-      },
+        "Rebuilds Jarvis.app from the user's jarvish checkout and restarts it. It pulls main first; when the checkout cannot be pulled (on another branch, uncommitted changes, main apart from origin, no network), it builds what is checked out, and the user is told why main was not pulled. The user confirms on the screen every time. The rebuild and restart run on their own, so this conversation ends when the app quits and carries on in the new one; the user is told how it ended. If the build fails, Jarvis keeps running as it is; if the new app does not come up, the previous one is put back. Use it when the user asks to restart Jarvis, or to try a change to Jarvis that is built.",
+      inputSchema: {},
     },
-    async ({ pull }) => {
+    async () => {
       const platform = deps.platform ?? process.platform;
       if (platform !== 'darwin') return failure('Jarvis.app is built and restarted only on a Mac.');
       const where = repo();
@@ -412,15 +444,14 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
       const w = deps.words();
       const choice = await deps.ask({
         kind: 'permission',
-        question: w.ask(pull ? w.step.restartPulled : w.step.restartAsIs),
+        question: w.ask(w.step.restartPulled),
         options: permissionOptions(w),
-        detail: `cd ${where.path} && bun ${restartArgs(pull).join(' ')}`,
+        detail: `cd ${where.path} && bun ${RESTART_ARGS.join(' ')}`,
       });
       if (choice !== ALLOW) return failure('The user did not allow it.');
       const started = await startRestart({
         dataDir: deps.dataDir,
         repo: where.path,
-        pull,
         conversationId: deps.conversationId,
         run: deps.run,
       });
@@ -433,7 +464,7 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
         );
       }
       return text(
-        `The restart started on its own: ${pull ? 'pull main, ' : ''}build, quit this Jarvis and open the new one. Tell the user in a sentence that Jarvis will be back in a few minutes. The build can take minutes; when it fails or the checkout is not ready, Jarvis keeps running and the user is told. debug_logs (which: "restart") reads how far it got.`,
+        `The restart started on its own: pull main, build, quit this Jarvis and open the new one. Tell the user in a sentence that Jarvis will be back in a few minutes. The build can take minutes; when it fails or the checkout is not ready, Jarvis keeps running and the user is told. debug_logs (which: "restart") reads how far it got.`,
       );
     },
   );
@@ -505,9 +536,10 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
 }
 
 /** What the jarvis server tells the model about the debug_ tools, while debug mode is on. */
-export function debugInstructions(repo: string | null): string {
+export function debugInstructions(repo: string | null, build: string | null = BUILD): string {
   return `## Working on Jarvis itself: the debug_ tools (debug mode is on)
 - The user switched debug mode on to work on Jarvis from Jarvis. The jarvish checkout is ${repo ?? 'not set yet (the user sets it in the settings window)'}.
+- This Jarvis was built from commit ${build ?? 'none (it runs straight from a checkout)'}. When the user asks which build runs, or a change seems missing, compare it with the checkout's commit (git log in the checkout) before anything else.
 - After changing Jarvis's code there, run its checks with debug_check. debug_restart rebuilds and restarts Jarvis so a change takes effect; it ends this app, and the talk carries on in the new one.
 - debug_transcription reads the scores of the user's transcription test (which model hears them best, with their vocabulary and without), when they ask how well Jarvis hears them.
 - When something in Jarvis goes wrong, read debug_logs before guessing. While debug mode is on, Jarvis's own installation is what the user is working on, so looking into why one of its tools failed is part of the work.`;

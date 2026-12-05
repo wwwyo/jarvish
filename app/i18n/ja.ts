@@ -345,6 +345,8 @@ export const ja: Messages = {
   debugTitle: 'デバッグ',
   debugMode: 'デバッグモード',
   debugRepo: 'jarvish のフォルダ',
+  debugBuild: 'ビルド',
+  debugBuildNone: 'チェックアウトから実行中',
   debugRepoProblem: (code: string) =>
     code === 'not-absolute'
       ? '/ から始まるフルパスで書いてください。'
@@ -356,7 +358,7 @@ export const ja: Messages = {
   debugRestarting: '再起動中',
   debugRestartProblem: (code: string) =>
     code === 'refused'
-      ? 'main 以外のブランチか、変更があるか、origin とずれています。'
+      ? '再起動のスクリプトが始めませんでした。何も変えていません。'
       : code === 'failed'
         ? 'pull・インストール・ビルドのどれかに失敗しました。Jarvis はそのまま動いています。'
         : code === 'quit-failed'
