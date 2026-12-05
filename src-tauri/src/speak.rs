@@ -281,10 +281,16 @@ impl Engines {
             Ok(done) => return Ok(done),
             Err(error) => error,
         };
-        let stopped = self
+        // A speech.cpp worker that is still up keeps its model loaded (a wrong voice, say); anything else is opened
+        // anew next time.
+        let alive = self
             .open
-            .remove(engine.id)
-            .is_some_and(|mut opened| !opened.speak.alive());
+            .get_mut(engine.id)
+            .map(|opened| opened.speak.alive());
+        let stopped = alive == Some(false);
+        if !(alive == Some(true) && engine.may_be_unready()) {
+            self.open.remove(engine.id);
+        }
         self.log.line(&format!(
             "{} failed{}: {}",
             engine.id,
@@ -727,6 +733,19 @@ mod tests {
         let mut kept: Vec<&str> = engines.open.keys().copied().collect();
         kept.sort_unstable();
         assert_eq!(kept, ["irodori-tts", "say"]);
+    }
+
+    #[test]
+    fn a_worker_that_is_still_up_keeps_its_model_after_a_failed_sample() {
+        let calls = Calls::default();
+        let open = opener(&calls, true);
+        let mut engines = Engines::default();
+        read(&mut engines, &open, "irodori-tts", "一", Instant::now()).unwrap();
+        assert!(sample(&mut engines, &open, "irodori-tts", "calm-female", "×").is_err());
+        read(&mut engines, &open, "irodori-tts", "二", Instant::now()).unwrap();
+        let calls = calls.lock().unwrap();
+        assert_eq!(calls.iter().filter(|c| c.starts_with("open ")).count(), 1);
+        assert!(calls.contains(&"irodori-tts reads 二 as calm-female".to_string()));
     }
 
     #[test]
