@@ -20,7 +20,7 @@ import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import { serverInstructions } from './server-instructions.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
-import { registerVisualTools, windowFor } from './visual-tools.ts';
+import { registerVisualTools, sayFirst, windowFor } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 
@@ -93,11 +93,12 @@ function buildServer(
     {
       title: 'Add UI pieces to the reply',
       description:
-        "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. They show in a window of their own (see window). The screen draws the pieces, so don't repeat their contents in your text. Write your one sentence about them before calling this tool, not after: it is read aloud while the window fills. When the user is talking by voice only, the pieces only appear on screen, so say what matters in words too.",
+        "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. The screen draws them, so don't repeat their contents in your text. When the user is talking by voice only, they only appear on screen, so say what matters in words too.",
       // The blocks' shape (src/ui/blocks.ts): the MCP SDK checks the call against it before it gets here.
       inputSchema: showUiInputSchema.shape,
     },
     async ({ blocks, window: named }) => {
+      if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       let window = '';
       await conversations.emitFromTool(conversationId, (turnId) => {
         window = windowFor(conversations, conversationId, turnId, named, `u-${randomBytes(4).toString('hex')}`);
@@ -119,7 +120,7 @@ function buildServer(
     {
       title: "Open Jarvis's settings window",
       description:
-        "Opens Jarvis's settings window on the user's Mac. It lists the MCP servers, plugins and skills the user added to Jarvis and which tools ask each time, and there the user can add, remove, let tools run without asking or make them ask again. Use it when the user asks to see their MCP or to open the settings (not Claude Code's /mcp or claude.ai's connectors).",
+        "Opens Jarvis's settings window on the user's Mac, where the user sees and changes the MCP servers, plugins, skills and variables they added.",
       inputSchema: {},
     },
     async () => {
@@ -143,7 +144,7 @@ function buildServer(
     {
       title: 'Start the conversation over',
       description:
-        'Clears this conversation once your reply ends: the talk so far is let go, and the next message starts a fresh session with none of it. The windows open stay. Use it only when the user asks to start over, clear the conversation or begin a new one. Say in a few words that it will start afresh, and do nothing else after calling it.',
+        'Clears this conversation once your reply ends: the talk so far is let go, and the next message starts a fresh session with none of it. The windows open stay. Use it only when the user asks to start over, clear the conversation or begin a new one, and say in a few words that it will start afresh.',
       inputSchema: {},
     },
     async () => {
@@ -157,7 +158,7 @@ function buildServer(
     {
       title: "Mute the user's microphone",
       description:
-        "Mutes the user's microphone once your reply has been read aloud, the same as the microphone button in the notch: from then on Jarvis hears nothing until the user unmutes it with that button. Use it when the user asks you to mute, to stop listening or not to listen for a while. You cannot unmute it: while it is muted, nothing the user says reaches you. Say in a few words that you will mute and that the microphone button turns it back on, and do nothing else after calling it.",
+        "Mutes the user's microphone once your reply has been read aloud, the same as the microphone button in the notch. Use it when the user asks you to mute, to stop listening or not to listen for a while.",
       inputSchema: {},
     },
     async () => {
@@ -182,7 +183,7 @@ function buildServer(
     {
       title: "React to the user's words without speaking",
       description:
-        'Puts a reaction (one emoji) on the user\'s last words instead of answering in words: the screen shows it on their words with a short sound, and nothing is read aloud. Use it when their words need no answer: an acknowledgement, a thanks, an okay that closes the exchange ("ok", "got it", "thanks"). After calling it, write no text at all, so Jarvis stays quiet. When their words approve a step, answer your question or let work go on ("ok, go ahead"), do that work instead; a reaction never replaces it. Don\'t use it for a question or a request.',
+        'Puts a reaction (one emoji) on the user\'s last words in place of an answer: the screen shows it with a short sound, and any words you write after it are not shown or read aloud. Use it when their words need no answer: an acknowledgement, a thanks, an okay that closes the exchange ("ok", "got it", "thanks"). When their words approve a step, answer your question or let work go on ("ok, go ahead"), do that work instead; a reaction never replaces it.',
       inputSchema: {
         emoji: z
           .string()
@@ -203,9 +204,7 @@ function buildServer(
         content: [
           {
             type: 'text' as const,
-            text: reacted
-              ? 'Reacted. Write nothing more, so nothing is read aloud.'
-              : 'There are no words of the user to react to now.',
+            text: reacted ? 'Reacted.' : 'There are no words of the user to react to now.',
           },
         ],
         ...(reacted ? {} : { isError: true }),

@@ -333,7 +333,7 @@ export function fingerprint(extensions: Extensions): string {
   return JSON.stringify(extensions);
 }
 
-/** Said in Jarvis's tool descriptions, which the model reads in English. */
+/** Said where a change was saved, in the English the model reads. */
 const APPLIED = 'It takes effect from the next message (Jarvis restarts, and the conversation carries on).';
 
 /** What a change came to, in words for the owner. */
@@ -503,7 +503,7 @@ export function registerExtensionTools(
     {
       title: 'List the added MCP servers, plugins and skills',
       description:
-        "Lists the MCP servers (and which of their tools run without asking), Claude Code plugins, skills and the variables for the servers the user added to Jarvis. When the user asks to see their MCP, they mean these, not Claude Code's /mcp or claude.ai's connectors. To show them on screen, open the settings window with settings_open.",
+        'Lists the MCP servers (and which of their tools run without asking), Claude Code plugins, skills and the variables for the servers the user added to Jarvis.',
       inputSchema: {},
     },
     async () => {
@@ -578,7 +578,7 @@ export function registerExtensionTools(
     'mcp_server_remove',
     {
       title: 'Remove an MCP server',
-      description: `When the user asks, removes an added MCP server. ${APPLIED}`,
+      description: 'Removes an added MCP server.',
       inputSchema: { name: z.string() },
     },
     async (input) => {
@@ -594,14 +594,14 @@ export function registerExtensionTools(
     'mcp_tool_allow',
     {
       title: "Let an added server's tools run without asking",
-      description: `Only when the user asks, lets tools of an added MCP server run without asking each time. Confirms with the user on screen before saving. tool is the tool's name (the part after mcp__<server>__), and ${ALL_TOOLS} means every tool of that server. Changing the server drops this setting. ${APPLIED}`,
+      description: `Lets tools of an added MCP server run without asking each time. ${ALL_TOOLS} as tool means every tool of that server.`,
       inputSchema: {
         server: z.string().describe('The name of the added MCP server'),
         tool: z.string().describe(`The tool's name; ${ALL_TOOLS} for every tool`),
       },
     },
     async (input) => {
-      const parsed = toolInput.safeParse(input);
+      const parsed = toolInput.safeParse(bareTool(input));
       if (!parsed.success)
         return failed("Pass the server's name as server and the tool's name as tool (* for every tool).");
       const { server: name, tool } = parsed.data;
@@ -624,7 +624,8 @@ export function registerExtensionTools(
     'mcp_tool_ask',
     {
       title: "Make an added server's tools ask every time again",
-      description: `When the user asks, makes tools that run without asking ask every time again. Without tool, does this for every tool of that server. ${APPLIED}`,
+      description:
+        'Makes tools that run without asking ask every time again. Without tool, does this for every tool of that server.',
       inputSchema: {
         server: z.string().describe('The name of the added MCP server'),
         tool: z
@@ -634,7 +635,7 @@ export function registerExtensionTools(
       },
     },
     async (input) => {
-      const parsed = z.object({ server: serverName, tool: toolName.optional() }).safeParse(input);
+      const parsed = z.object({ server: serverName, tool: toolName.optional() }).safeParse(bareTool(input));
       if (!parsed.success) return failed("Pass the server's name as server.");
       return answered(askAgain(store, parsed.data.server, en, parsed.data.tool));
     },
@@ -644,7 +645,7 @@ export function registerExtensionTools(
     'plugin_add',
     {
       title: 'Add a Claude Code plugin',
-      description: `Only when the user asks, adds a Claude Code plugin folder on the Mac (an absolute path, holding .claude-plugin/plugin.json). Confirms with the user on screen before saving. Plugins only work with Claude Code. Up to ${MAX_PLUGINS} plugins. ${APPLIED}`,
+      description: 'Adds a Claude Code plugin folder on the Mac. Plugins only work with Claude Code.',
       inputSchema: { path: z.string().describe('The absolute path of the plugin folder') },
     },
     async (input) => {
@@ -665,7 +666,7 @@ export function registerExtensionTools(
     'plugin_remove',
     {
       title: 'Remove a Claude Code plugin',
-      description: `When the user asks, removes an added plugin. ${APPLIED}`,
+      description: 'Removes an added plugin.',
       inputSchema: { path: z.string() },
     },
     async (input) => {
@@ -679,11 +680,11 @@ export function registerExtensionTools(
     'skill_set',
     {
       title: 'Add or change a skill',
-      description: `Only when the user asks, adds a skill for Jarvis or rewrites the one with the same name. Confirms with the user on screen before saving. name is lowercase letters, digits and -, description says when to use it in one line, and body is the steps (Markdown, up to ${MAX_SKILL_BODY} characters). Up to ${MAX_SKILLS} skills. ${APPLIED}`,
+      description: 'Adds a skill for Jarvis or rewrites the one with the same name.',
       inputSchema: {
         name: z.string().describe('Lowercase letters, digits and - (e.g. weekly-report)'),
         description: z.string().describe('When to use it (one line)'),
-        body: z.string().describe("The skill's body"),
+        body: z.string().describe('The steps, in Markdown'),
       },
     },
     async (input) => {
@@ -721,7 +722,7 @@ export function registerExtensionTools(
     'skill_remove',
     {
       title: 'Remove a skill',
-      description: `When the user asks, removes an added skill. ${APPLIED}`,
+      description: 'Removes an added skill.',
       inputSchema: { name: z.string() },
     },
     async (input) => {
@@ -730,6 +731,21 @@ export function registerExtensionTools(
       return answered(removeSkill(store, parsed.data.name, en));
     },
   );
+}
+
+/**
+ * A tool named in full as Claude Code calls it (mcp__<server>__<tool>) is that server's tool: the setting takes its
+ * own name, so the model need not be told which part to pass.
+ */
+function bareTool(input: unknown): unknown {
+  if (typeof input !== 'object' || input === null) return input;
+  const { server, tool } = input as { server?: unknown; tool?: unknown };
+  if (typeof server !== 'string' || typeof tool !== 'string') return input;
+  const prefix = `mcp__${server.trim()}__`;
+  const trimmed = tool.trim();
+  return trimmed.startsWith(prefix) && trimmed.length > prefix.length
+    ? { ...input, tool: trimmed.slice(prefix.length) }
+    : input;
 }
 
 function text(message: string) {

@@ -78,6 +78,10 @@ interface Live {
    * never reach this session.
    */
   clearOwed: boolean;
+  /** The turn that has said words so far, or null: a window opens only after a sentence about it (saidInTurn). */
+  said: string | null;
+  /** The turn answered with a reaction (react): its words are let go, so nothing is shown or read aloud. */
+  reacted: string | null;
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
@@ -475,7 +479,18 @@ export class Conversations {
     const turnId = live?.turnId ?? null;
     if (turnId === null) return false;
     this.#append(conversationId, { type: 'reaction', turnId, emoji });
+    if (live) live.reacted = turnId;
     return true;
+  }
+
+  /**
+   * Whether the turn in progress has said some words yet (true when no turn runs). show_ui and show_visual open a
+   * window only after Jarvis's sentence about it, which is read aloud while the window fills.
+   */
+  async saidInTurn(conversationId: string): Promise<boolean> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    if (!live?.turnId) return true;
+    return live.said === live.turnId;
   }
 
   /**
@@ -549,6 +564,8 @@ export class Conversations {
       asks: new Map(),
       clearAfter: null,
       clearOwed: false,
+      said: null,
+      reacted: null,
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
@@ -580,6 +597,9 @@ export class Conversations {
   }
 
   #fromHarness(conversationId: string, live: Live, event: HarnessEvent): void {
+    // Words after a reaction are let go: the reaction is the whole answer (conversation_react).
+    if ((event.type === 'text-delta' || event.type === 'text-end') && event.turnId === live.reacted) return;
+    if (event.type === 'text-delta' && /\S/.test(event.text)) live.said = event.turnId;
     if (event.type === 'text-delta') this.#timings.words(event.turnId);
     else if (event.type === 'tool' && event.phase === 'start') this.#timings.step(event.turnId);
     if (event.type === 'turn-end') {
