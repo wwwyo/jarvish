@@ -3648,9 +3648,10 @@ html[data-window="settings"] .settings .sub-page-title {
   gap: 6px;
 }
 
-.variable-row code {
+.variable-row .variable-name {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: calc(var(--ui-font-size) - 0.0625rem);
 }
 
@@ -3939,4 +3940,9 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
 .soul-form .soul-text {
   max-height: 420px;
   resize: vertical;
+}
+
+.variable-name {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-weight: 500;
 }

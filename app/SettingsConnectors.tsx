@@ -432,7 +432,7 @@ export function ConnectorsSection({
                           }}
                         >
                           <span className="grouped-text">
-                            <code>{name}</code>
+                            <strong className="variable-name">{name}</strong>
                           </span>
                           <ChevronRight size={15} className="grouped-chevron" aria-hidden />
                         </button>
@@ -905,7 +905,7 @@ function ServerFormPage({
           <FieldLegend>{t.variables}</FieldLegend>
           {named.map((name) => (
             <div className="variable-row" key={name}>
-              <code>{name}</code>
+              <span className="variable-name one-line">{name}</span>
               <ValueInput
                 value={form.values[name] ?? ''}
                 onChange={(value) => setForm((now) => ({ ...now, values: { ...now.values, [name]: value } }))}
