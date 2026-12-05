@@ -1,11 +1,10 @@
 // The Jarvis panel, shaped like a notch at the top centre of the screen, under the menu bar. The voice is always
 // on, with no button to press (use-voice.ts), so the notch is all that shows while nothing is going on: a signal
-// that moves with the voices and a line that says what Jarvis is doing. When Jarvis has something for the owner
-// (they talk, it answers, it asks, a notice) the notch grows down into a dark card of a fixed width with the
-// conversation: the last exchange, and above it the exchanges before, rising and fading out as new words come in.
-// The owner's words sit on a round fill, their newest at the foot as they are heard, so who said what shows at a
-// glance. It closes by itself once the answer has had time to be read (notch.ts). A click anywhere on the closed
-// notch opens it; a click on its top row closes it. The top row keeps the microphone's mute in reach, and how full
+// that moves with the voices. Talking, answering, asking or a notice never opens it: only the owner's click on the
+// closed notch grows it down into a dark card of a fixed width with the conversation: the last exchange, and above
+// it the exchanges before, rising and fading out as new words come in. The owner's words sit on a round fill, their
+// newest at the foot as they are heard, so who said what shows at a glance. A click on its top row, or turning to
+// another app, closes it. The top row keeps the microphone's mute in reach, and how full
 // the context is at its right end while the card is open; the speaking speed is picked in the settings window.
 // There is no box to type in: talking is the way in. UI pieces and visuals show in windows of their own, one per
 // subject (Canvas.tsx), and what Jarvis asks the owner (a permission, its own question) in a window of its own at
@@ -29,7 +28,7 @@ import {
 
 import { type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
-import { closesAt, glassPane, notchOpen, signalOf, type SignalState } from './notch.ts';
+import { glassPane, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
@@ -159,8 +158,6 @@ export function App() {
   };
 
   const busy = state.turnId !== null;
-  // Answered in its own window (AskWindow.tsx) or by voice; the panel only stays open while it waits.
-  const ask = state.asks.at(-1);
   const orb = orbState(state, client !== null);
   const sheet = onboarding !== null || signIn !== null;
   // The voice joins once the conversation shows, not during the first-run steps, where macOS is first asked for
@@ -168,66 +165,13 @@ export function App() {
   const voice = useVoice({ enabled: setupRead !== null && !sheet, client, connection, language, words: t });
   voiceEvent.current = voice.onEvent;
 
-  // When the card opens: what Jarvis has for the owner, and what the owner did with it (notch.ts).
-  const [lastTalk, setLastTalk] = useState<number | null>(null);
-  const [dismissed, setDismissed] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const [resting, setResting] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  const lastId = last?.id ?? null;
-  // What was already there when the panel opened is not news: only what comes after opens the card.
-  const firstSeen = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (firstSeen.current === undefined) {
-      firstSeen.current = lastId;
-      return;
-    }
-    if (lastId === firstSeen.current && !busy) return;
-    firstSeen.current = null;
-    setDismissed(false);
-    // A turn ending, or something new coming in, counts as talk: the wait to close starts from here.
-    if (!busy) setLastTalk(Date.now());
-  }, [busy, lastId, ask?.askId]);
-  const shownOpen = useRef(false);
+  // The card opens only when the owner clicks the closed notch, and stays until they close it or turn to another
+  // app: nothing Jarvis or the voice does opens it.
+  const [open, setOpen] = useState(false);
   // The owner's words while they talk, until their turn is sent.
   const hearing = voice.hearing;
-  // The owner talking, from the moment the listener hears them start: the card opens then, not once their words
-  // are taken down or Jarvis starts to think.
+  // The owner talking, from the moment the listener hears them start, before their words are taken down.
   const talking = voice.talking || hearing !== null;
-  // A new turn being heard is news, as a new answer is.
-  useEffect(() => {
-    if (talking) setDismissed(false);
-  }, [talking]);
-  // Each phrase the owner says starts the wait again, and so does Jarvis's voice when it stops.
-  useEffect(() => {
-    if (talking) setLastTalk(Date.now());
-  }, [talking, hearing]);
-  const spoke = useRef(false);
-  useEffect(() => {
-    if (spoke.current && !voice.speaking) setLastTalk(Date.now());
-    spoke.current = voice.speaking;
-  }, [voice.speaking]);
-  // Look again when the wait runs out, so the card closes by itself.
-  useEffect(() => {
-    const closes = closesAt(lastTalk);
-    if (closes === null) return;
-    const wait = closes - Date.now();
-    if (wait <= 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), wait + 50);
-    return () => clearTimeout(timer);
-  }, [lastTalk]);
-  const open = notchOpen({
-    asking: ask !== undefined,
-    busy,
-    hearing: talking,
-    speaking: voice.speaking,
-    lastTalk,
-    dismissed,
-    pinned,
-    engaged: resting && shownOpen.current,
-    now: Math.max(now, Date.now()),
-  });
-  shownOpen.current = open;
   // The card stays a moment after it closes, so it can fold back into the notch instead of vanishing.
   const shown = useLinger(open, CLOSE_MS);
   // Follows the conversation as it comes in by scrolling it alone, smoothly, so what was said rises out of the
@@ -265,30 +209,19 @@ export function App() {
     markEdges(box);
   };
 
-  const toggleOpen = () => {
-    if (open) {
-      setPinned(false);
-      setDismissed(true);
-      setResting(false);
-    } else {
-      setPinned(true);
-    }
-  };
   // Turning to another app (a click in it, or bringing it to the front: src-tauri/src/notch.rs) closes the open card
   // as a click on the notch would. A question's own window is apart and stays until it is answered.
   const closeElsewhere = useRef<() => void>(() => undefined);
   closeElsewhere.current = () => {
     if (!open || sheet) return;
-    setPinned(false);
-    setDismissed(true);
-    setResting(false);
+    setOpen(false);
   };
   useEffect(() => {
     const stop = listen(ELSEWHERE, () => closeElsewhere.current());
     return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
   }, []);
   // Closed, the whole notch opens it, its ears and the microphone's place too.
-  const openFromAnywhere = open ? undefined : () => setPinned(true);
+  const openFromAnywhere = open ? undefined : () => setOpen(true);
 
   // The window is sized to what shows, so nothing but the notch and its card is there to catch a click.
   const notch = useRef<HTMLDivElement>(null);
@@ -393,8 +326,6 @@ export function App() {
         data-closing={shown && !open ? '' : undefined}
         data-cutout={cutout ? '' : undefined}
         data-state={orb}
-        onMouseEnter={() => setResting(true)}
-        onMouseLeave={() => setResting(false)}
       >
         <div className="notch-bar-row">
           <button
@@ -406,7 +337,7 @@ export function App() {
               // Closed, the click goes on to the whole notch, which opens it.
               if (!open) return;
               event.stopPropagation();
-              toggleOpen();
+              setOpen(false);
             }}
           >
             <NotchSignal state={signal} level={voice.level} label={signalLabel(t, signal, voice)} />
