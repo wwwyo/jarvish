@@ -33,6 +33,7 @@ import {
   useState,
 } from 'react';
 
+import type { LiveEvent } from '../wrapper/events.ts';
 import { type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import {
@@ -82,6 +83,7 @@ export function App() {
   const views = useViews();
   // The voice reads what Jarvis writes in the turns it started (use-voice.ts), from the same events.
   const voiceEvent = useRef<((event: StoredEvent) => void) | null>(null);
+  const voiceLive = useRef<((event: LiveEvent) => void) | null>(null);
   // Jarvis asked for the settings window in the talk (settings_open). Only the panel opens it, once. The
   // subjects' windows are opened and closed here too (use-views.ts).
   const { client, connection, state } = useConversation({
@@ -91,6 +93,8 @@ export function App() {
     },
     onLive: (event, it) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
+      // Jarvis asked to mute: the microphone mutes once its reply has been read aloud (use-voice.ts).
+      voiceLive.current?.(event);
       views.onLive(event, it);
     },
   });
@@ -184,6 +188,7 @@ export function App() {
   // the microphone.
   const voice = useVoice({ enabled: setupRead !== null && !sheet, client, connection, language, words: t });
   voiceEvent.current = voice.onEvent;
+  voiceLive.current = voice.onLive;
 
   // The card opens only when the owner clicks the closed notch, and stays until they close it or turn to another
   // app: nothing Jarvis or the voice does opens it.

@@ -1,7 +1,7 @@
 // The wrapper's own MCP server, given to every harness: tools that tell the clients what to draw (show_ui),
 // the visuals on the panel (visual-tools.ts), the words speech recognition should hear right (vocabulary.ts),
 // the MCP servers, plugins and skills the owner adds (extensions.ts) and the window that shows them, starting the
-// conversation over (conversation_clear), answering with a reaction instead of words (conversation_react), and, when the wrapper runs them, the tools for the owner's Mac
+// conversation over (conversation_clear), muting the microphone (microphone_mute), answering with a reaction instead of words (conversation_react), and, when the wrapper runs them, the tools for the owner's Mac
 // (control/tools.ts). The token in the request says which
 // conversation the call belongs to, so a harness never passes conversation ids around.
 import { randomBytes } from 'node:crypto';
@@ -29,6 +29,9 @@ export const SETTINGS_TOOL = 'settings_open';
 
 /** Starts the conversation over once the reply ends (Conversations.clearAfterTurn). */
 export const CLEAR_TOOL = 'conversation_clear';
+
+/** Mutes the owner's microphone once the reply has been read aloud (the panel's mute, app/mute-after.ts). */
+export const MUTE_TOOL = 'microphone_mute';
 
 /** Answers the user's words with a reaction on them instead of words, so nothing is read aloud. */
 export const REACT_TOOL = 'conversation_react';
@@ -146,6 +149,31 @@ function buildServer(
     async () => {
       await conversations.clearAfterTurn(conversationId);
       return { content: [{ type: 'text' as const, text: 'The conversation clears when this reply ends.' }] };
+    },
+  );
+
+  server.registerTool(
+    MUTE_TOOL,
+    {
+      title: "Mute the user's microphone",
+      description:
+        "Mutes the user's microphone once your reply has been read aloud, the same as the microphone button in the notch: from then on Jarvis hears nothing until the user unmutes it with that button. Use it when the user asks you to mute, to stop listening or not to listen for a while. You cannot unmute it: while it is muted, nothing the user says reaches you. Say in a few words that you will mute and that the microphone button turns it back on, and do nothing else after calling it.",
+      inputSchema: {},
+    },
+    async () => {
+      const listening = await conversations.muteAfterTurn(conversationId);
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text:
+              listening > 0
+                ? 'The microphone mutes once this reply has been read aloud. Only the user can unmute it, with the microphone button.'
+                : 'Could not mute: no screen is connected.',
+          },
+        ],
+        ...(listening > 0 ? {} : { isError: true }),
+      };
     },
   );
 
