@@ -145,6 +145,7 @@ const conversations = new Conversations({
   timings: () => debug.on(),
   // What the owner says and what Jarvis answers, in the memory's raw log while the memory plugin is on.
   memoryLog: new MemoryLog({ program: () => plugins.memoryLogProgram() }),
+  idleMinutes: () => setup.idleMinutes(),
 });
 // Debug mode: off until the owner switches it on in the settings window; a switch reaches each conversation's
 // tools from its next message. How a restart it started ended is told once, here or in the app that comes up.

@@ -2,6 +2,7 @@
 // process (it reads the token file only the owner can read); the page never stores them.
 import { invoke } from '@tauri-apps/api/core';
 
+import type { IdleMinutes } from '../src/idle.ts';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
@@ -576,7 +577,8 @@ export type SendResult =
   | { turnId: string; seq: number; added?: true }
   | { answered: string; choice: string }
   | { closed: string }
-  | { duplicate: true };
+  | { duplicate: true }
+  | { ignored: true };
 
 /** Signing Claude Code in from the app. Only the Claude Code harness has it; null means there is nothing to do. */
 export class SignInClient {
@@ -627,8 +629,8 @@ export class WrapperClient {
     this.#conversation = conversation;
   }
 
-  send(text: string, key: string): Promise<SendResult> {
-    return this.#post('messages', { text, key }).then((response) => response.json() as Promise<SendResult>);
+  send(text: string, key: string, from: { voice?: boolean } = {}): Promise<SendResult> {
+    return this.#post('messages', { text, key, ...from }).then((response) => response.json() as Promise<SendResult>);
   }
 
   /** False when the question had already closed. */
@@ -781,10 +783,11 @@ export interface SetupView {
   auth: 'subscription' | 'api-key';
   /** How Claude Code asks before a step: `auto` (the default), `default` or `acceptEdits`. */
   permissionMode: PermissionMode;
+  idleMinutes: IdleMinutes;
   apiKey: { available: boolean; stored: boolean };
 }
 
-export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode'>>;
+export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode' | 'idleMinutes'>>;
 
 /** The plugins Jarvis's Claude Code starts with, as wrapper/plugins.ts answers them. */
 export interface PluginsView {

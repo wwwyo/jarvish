@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import type { ClaudeAuth, ClaudeSetup } from './claude-code/harness.ts';
 import type { Keychain } from './keychain.ts';
@@ -24,6 +25,7 @@ export interface SettingStore {
 const AUTH = 'claude-auth';
 const ONBOARDED = 'onboarded';
 const PERMISSION_MODE = 'claude-permission-mode';
+const IDLE = 'conversation-idle-minutes';
 
 /** The setup choices, read where they are kept each time, so a change holds from the next message on. */
 export class Setup implements ClaudeSetup {
@@ -76,6 +78,15 @@ export class Setup implements ClaudeSetup {
 
   setPermissionMode(mode: PermissionMode): void {
     this.#store.setSetting(PERMISSION_MODE, mode);
+  }
+
+  idleMinutes(): IdleMinutes {
+    const kept = this.#store.setting(IDLE);
+    return IDLE_MINUTES.find((minutes) => String(minutes) === kept) ?? DEFAULT_IDLE_MINUTES;
+  }
+
+  setIdleMinutes(minutes: IdleMinutes): void {
+    this.#store.setSetting(IDLE, String(minutes));
   }
 
   onboarded(): boolean {
@@ -137,6 +148,7 @@ const setupBody = z
     onboarded: z.boolean(),
     auth: z.enum(['subscription', 'api-key']),
     permissionMode: z.enum(PERMISSION_MODES),
+    idleMinutes: z.literal(IDLE_MINUTES),
   })
   .partial()
   .strict();
@@ -157,6 +169,7 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     harness: options.harness,
     auth: setup.auth(),
     permissionMode: setup.permissionMode(),
+    idleMinutes: setup.idleMinutes(),
     apiKey: { available: keychain.available, stored: await keychain.stored() },
   });
 
@@ -170,6 +183,7 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     if (change.auth === 'api-key' && !(await keychain.stored())) return c.json({ error: 'no-api-key' }, 409);
     if (change.auth) setup.setAuth(change.auth);
     if (change.permissionMode) setup.setPermissionMode(change.permissionMode);
+    if (change.idleMinutes !== undefined) setup.setIdleMinutes(change.idleMinutes);
     if (change.onboarded !== undefined) setup.setOnboarded(change.onboarded);
     return c.json(await answer());
   });

@@ -108,8 +108,19 @@ describe('the setup routes', () => {
       harness: 'claude-code',
       auth: 'subscription',
       permissionMode: 'auto',
+      idleMinutes: 30,
       apiKey: { available: true, stored: false },
     });
+  });
+
+  it('keeps the minutes of silence before a new conversation, 30 until picked, 0 for never', async () => {
+    const { s, setup: made } = start();
+    const picked = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ idleMinutes: 0 }) });
+    expect(await picked.json()).toMatchObject({ idleMinutes: 0 });
+    expect(made().idleMinutes()).toBe(0);
+    const wrong = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ idleMinutes: 7 }) });
+    expect(wrong.status).toBe(400);
+    expect(made().idleMinutes()).toBe(0);
   });
 
   it('takes no memory pick: Jarvis’s memory is its plugin, picked with the plugins', async () => {

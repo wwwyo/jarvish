@@ -8,7 +8,7 @@
 // (`settingSources: ['project']`) and the wrapper's, no CLAUDE.md, only the wrapper's MCP servers, only the
 // plugins named here, and skills from the work folder.
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -76,8 +76,9 @@ export interface ClaudeCodeOptions {
   workDir: string;
   instructions: string;
   /**
-   * SOUL.md and what the owner always loads (always.ts). SOUL.md joins the system prompt; the list is read at
-   * each SessionStart (start, resume, compaction) and given to Claude as that hook's context.
+   * SOUL.md and what the owner always loads (always.ts). SOUL.md joins the system prompt, read when a session starts
+   * and kept for it; the list is read at each SessionStart (start, resume, compaction) and given to Claude as that
+   * hook's context.
    */
   always?: AlwaysContext;
   /** The model when the owner picked none (JARVIS_CLAUDE_MODEL); unset leaves it to Claude Code. */
@@ -340,9 +341,8 @@ class ClaudeCodeSession implements HarnessSession {
       systemPrompt: {
         type: 'preset',
         preset: 'claude_code',
-        append: [options.instructions, options.always?.soul() ?? ''].filter(Boolean).join('\n\n'),
-        // Rendered at every start, so a SOUL.md the owner changed holds from the next start of the same talk.
-        snapshot: false,
+        append: this.#append(),
+        snapshot: true,
       },
       ...(this.#resuming ? { resume: this.#sessionId } : { sessionId: this.#sessionId }),
       ...(model ? { model } : {}),
@@ -362,6 +362,17 @@ class ClaudeCodeSession implements HarnessSession {
     this.#query = q;
     this.#inbox = inbox;
     void this.#read(q);
+  }
+
+  #append(): string {
+    const path = join(this.#dir, SYSTEM_PROMPT_FILE);
+    if (this.#resuming) {
+      const kept = readAppend(path);
+      if (kept !== null) return kept;
+    }
+    const append = [this.#options.instructions, this.#options.always?.soul() ?? ''].filter(Boolean).join('\n\n');
+    writeFileSync(path, JSON.stringify({ append }), { mode: 0o600 });
+    return append;
   }
 
   async send(turnId: string, text: string): Promise<void> {
@@ -853,6 +864,7 @@ export function claudeSettings(
     // The wrapper's own tools only draw UI, so they never need a question. Which other MCP tools run without one
     // is decided at each call (PreToolUse, tool-permissions.ts), so a change holds without a restart.
     permissions: { allow: [`mcp__${JARVIS_MCP}`] },
+    autoCompactWindow: AUTO_COMPACT_WINDOW,
     env: {
       // The owner's own settings may turn Agent Teams on; Jarvis's Claude Code never uses it.
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
@@ -992,6 +1004,21 @@ export function stopFailureNotice(error: unknown, w: Words): [NoticeKind, string
 }
 
 const NO_EXTENSIONS: Extensions = { mcpServers: [], plugins: [], skills: [] };
+
+const SYSTEM_PROMPT_FILE = 'system-prompt.json';
+
+function readAppend(path: string): string | null {
+  try {
+    const kept = JSON.parse(readFileSync(path, 'utf8')) as { append?: unknown };
+    return typeof kept.append === 'string' ? kept.append : null;
+  } catch {
+    return null;
+  }
+}
+
+const COMPACT_AT_TOKENS = 200_000;
+const CLAUDE_CODE_SUMMARY_BUFFER = 33_000;
+export const AUTO_COMPACT_WINDOW = COMPACT_AT_TOKENS + CLAUDE_CODE_SUMMARY_BUFFER;
 
 export function mcpConfig(
   mcp: { url: string; token: string },

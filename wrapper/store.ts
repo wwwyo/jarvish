@@ -353,6 +353,16 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return { ...event, seq, at };
   }
 
+  lastEvent(conversationId: string, types?: readonly JarvisEvent['type'][]): { at: string; type: string } | null {
+    const only = types ? `AND json_extract(data, '$.type') IN (${types.map(() => '?').join(', ')})` : '';
+    const row = this.#db
+      .prepare(
+        `SELECT at, json_extract(data, '$.type') AS type FROM events WHERE conversation_id = ? ${only} ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(conversationId, ...(types ?? [])) as { at: string; type: string } | undefined;
+    return row ? { at: row.at, type: row.type } : null;
+  }
+
   /** Events after `afterSeq`, oldest first. */
   events(conversationId: string, afterSeq: number): StoredEvent[] {
     const rows = this.#db

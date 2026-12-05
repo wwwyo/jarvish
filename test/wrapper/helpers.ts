@@ -89,6 +89,8 @@ export function setup(
     mcpSecrets?: McpSecrets;
     /** Where the variables' values are kept (a fake Keychain from fakeVariables); none off a Mac otherwise. */
     variables?: VariableSecrets;
+    idleMinutes?: () => number;
+    now?: () => number;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -101,6 +103,8 @@ export function setup(
     mcpUrl: `http://${HOST}/mcp`,
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
     readAnswer: options.readAnswer,
+    idleMinutes: options.idleMinutes,
+    now: options.now,
   });
   const always = options.always?.(dir, store);
   const app = createApp({
