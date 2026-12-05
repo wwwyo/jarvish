@@ -120,7 +120,7 @@ describe('a conversation', () => {
     const harness = new FakeHarness();
     harness.onSend = (context, turnId) => {
       context.emit({ type: 'text-delta', turnId, text: '`SOUL.md` を**書き換え' });
-      context.emit({ type: 'text-delta', turnId, text: '**れば反映されます*' });
+      context.emit({ type: 'text-delta', turnId, text: '**れば反映されます' });
       context.emit({ type: 'text-end', turnId });
       context.emit({ type: 'turn-end', turnId, reason: 'completed' });
     };

@@ -26,11 +26,11 @@ const TABLE_ROW = /^[ \t]*\|/;
 /** A table's line under its head: only |, -, : and spaces. */
 const TABLE_RULE = /^[ \t|:-]+$/;
 /** A link or a picture: its words, its address and a title. */
-const LINK = /^!?\[([^\]\n]*)\]\([^)\s]*(?:[ \t]+"[^"\n]*")?\)/;
+const LINK = /^!?\[([^\]\n]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:[ \t]+"[^"\n]*")?\)/;
 /** What may still become a link: the words, the address so far. */
-const LINK_START = /^(?:!|!?\[[^\]\n]*\]?|!?\[[^\]\n]*\]\([^)\n]*)$/;
-/** How long a link may be in doubt before its marks are taken as they are. */
-const LINK_LIMIT = 400;
+const LINK_START = /^(?:!|!?\[[^\]\n]*\]?|!?\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\)?)*(?:[ \t]+(?:"[^"\n]*"?)?)?)$/;
+/** How long a link or an emphasis may be in doubt before its marks are taken as they are. */
+const DOUBT_LIMIT = 400;
 const PUNCTUATION = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}]/u;
 const SPACE = /\s/;
@@ -41,8 +41,10 @@ export class PlainStream {
   #held = '';
   #lineStart = true;
   #inFence = false;
-  /** Inside a code span: its words are kept as they are. */
-  #inCode = false;
+  /** Inside a code span, how many backticks opened it (0 outside): its words are kept as they are. */
+  #inCode = 0;
+  /** The emphasis marks open on this line (a run of * or _), innermost last: their closing runs go too. */
+  #open: string[] = [];
   /** The last character that came in (kept or not), for telling what a * or _ is. */
   #before = '';
 
@@ -55,8 +57,12 @@ export class PlainStream {
   /** The text ends (or stops for a step): everything held is decided as it is. */
   end(): string {
     const out = this.#run(true);
-    this.#inCode = false;
+    // What comes after (the text after a step) starts afresh, on a line of its own.
+    this.#inCode = 0;
     this.#inFence = false;
+    this.#open = [];
+    this.#lineStart = true;
+    this.#before = '';
     return out;
   }
 
@@ -130,7 +136,8 @@ export class PlainStream {
     if (c === '\n') {
       this.#take(1);
       this.#lineStart = true;
-      this.#inCode = false;
+      this.#inCode = 0;
+      this.#open = [];
       return '\n';
     }
     if (this.#inFence) {
@@ -143,10 +150,12 @@ export class PlainStream {
       const run = runOf(held, '`');
       if (run === held.length && !final) return null;
       this.#take(run);
-      this.#inCode = !this.#inCode;
+      // A span closes on as many backticks as opened it; another run inside it is its words.
+      if (this.#inCode !== 0 && run !== this.#inCode) return held.slice(0, run);
+      this.#inCode = this.#inCode === 0 ? run : 0;
       return '';
     }
-    if (this.#inCode) {
+    if (this.#inCode !== 0) {
       const stop = firstOf(held, '`\n');
       this.#take(stop);
       return held.slice(0, stop);
@@ -154,13 +163,34 @@ export class PlainStream {
     if (c === '*' || c === '_') {
       const run = runOf(held, c);
       if (run === held.length && !final) return null;
+      const marks = held.slice(0, run);
       const after = held[run] ?? '';
       const before = this.#before;
       const loose = (ch: string) => ch === '' || SPACE.test(ch);
-      // A * between spaces is a times sign, and a _ inside a word (snake_case) is part of it.
-      const keep = c === '*' ? loose(before) && loose(after) : WORD.test(before) && WORD.test(after);
+      // A _ inside a word (snake_case) is part of it.
+      if (c === '_' && WORD.test(before) && WORD.test(after)) {
+        this.#take(run);
+        return marks;
+      }
+      // After words, the same run as one open on this line closes it.
+      if (!loose(before) && this.#open.at(-1) === marks) {
+        this.#open.pop();
+        this.#take(run);
+        return '';
+      }
+      // Before words, it opens one only when the same run closes it further on the line; until then it is in
+      // doubt, and a line that ends without one keeps it as it is (2*3, *.ts, a lone * between spaces).
+      if (!loose(after)) {
+        const closes = closerAt(held, marks);
+        if (closes) {
+          this.#open.push(marks);
+          this.#take(run);
+          return '';
+        }
+        if (!final && !held.includes('\n') && held.length < DOUBT_LIMIT) return null;
+      }
       this.#take(run);
-      return keep ? held.slice(0, run) : '';
+      return marks;
     }
     if (c === '~') {
       const run = runOf(held, '~');
@@ -184,7 +214,7 @@ export class PlainStream {
         this.#take(link[0].length);
         return plainText(link[1] ?? '');
       }
-      if (!final && held.length < LINK_LIMIT && LINK_START.test(held)) return null;
+      if (!final && held.length < DOUBT_LIMIT && LINK_START.test(held)) return null;
       this.#take(1);
       return c;
     }
@@ -239,6 +269,25 @@ export class PlainReplies {
     const text = this.#stream.end();
     return turnId !== null && text !== '' ? [{ type: 'text-delta', turnId, text }] : [];
   }
+}
+
+/**
+ * Whether the run of marks at the text's start is closed later on its line: by the same run, after words, and not
+ * inside a code span.
+ */
+function closerAt(text: string, marks: string): boolean {
+  const mark = marks[0] ?? '';
+  let code = false;
+  for (let at = marks.length; at < text.length; at++) {
+    const ch = text[at] ?? '';
+    if (ch === '\n') return false;
+    if (ch === '`') code = !code;
+    if (code || ch !== mark) continue;
+    const run = runOf(text.slice(at), mark);
+    if (run === marks.length && !SPACE.test(text[at - 1] ?? ' ')) return true;
+    at += run - 1;
+  }
+  return false;
 }
 
 /** How many of `mark` the text starts with. */

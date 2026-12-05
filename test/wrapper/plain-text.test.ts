@@ -38,6 +38,13 @@ const CASES: [string, string][] = [
   ['-5 度です', '-5 度です'],
   ['2026 年です', '2026 年です'],
   ['すごい！', 'すごい！'],
+  ['2*3=6 です', '2*3=6 です'],
+  ['*.ts を探します', '*.ts を探します'],
+  ['末尾の foo*', '末尾の foo*'],
+  ['***とても*** 大事', 'とても 大事'],
+  ['*一つ* と **二つ**', '一つ と 二つ'],
+  ['[説明](https://example.com/a_(b)) です', '説明 です'],
+  ['``a`b`` です', 'a`b です'],
 ];
 
 describe('plainText', () => {
@@ -62,8 +69,8 @@ describe('plainText', () => {
     const stream = new PlainStream();
     expect(stream.push('これは')).toBe('これは');
     expect(stream.push('*')).toBe('');
-    expect(stream.push('*大事')).toBe('大事');
-    expect(stream.push('**')).toBe('');
+    expect(stream.push('*大事')).toBe('');
+    expect(stream.push('**')).toBe('大事');
     expect(stream.end()).toBe('');
   });
 });
@@ -77,6 +84,13 @@ describe('PlainReplies', () => {
     expect(replies.pass(delta('.md` は[ここ'))).toEqual([delta('.md は')]);
     const step: HarnessEvent = { type: 'text-end', turnId: 't1' };
     expect(replies.pass(step)).toEqual([delta('[ここ'), step]);
+  });
+
+  it('starts the text after a step on a line of its own', () => {
+    const replies = new PlainReplies();
+    replies.pass(delta('調べます'));
+    replies.pass({ type: 'text-end', turnId: 't1' });
+    expect(replies.pass(delta('- 一つ目'))).toEqual([delta('一つ目')]);
   });
 
   it('leaves events of other turns and without a turn as they are', () => {
