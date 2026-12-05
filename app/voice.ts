@@ -65,8 +65,11 @@ export interface VoiceLink {
   modelName: string;
   /** The level the notch's bars show now, from 0 to 1: 0 unless someone speaks (voice-level.ts, audible). */
   level(): number;
-  /** Reads one sentence aloud, after those already waiting. */
-  speak(text: string): void;
+  /**
+   * Reads one sentence aloud, after those already waiting. `started`, when given, is called as its first sound
+   * plays, with how long it took to read it into sound.
+   */
+  speak(text: string, started?: (readingMs: number) => void): void;
   /** Stops Jarvis's voice now and drops what was waiting. */
   hush(): void;
   /** Listens and speaks in another language from now on. */
@@ -220,7 +223,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
         shown = smooth(shown, audible({ owner: owner(), jarvis: speaker.level() }, ownerSpeaking, options.follows));
         return shown;
       },
-      speak: (text) => speaker.speak(text),
+      speak: (text, started) => speaker.speak(text, started),
       hush: () => speaker.hush(),
       setLanguage: (next) => {
         language = next;
@@ -241,6 +244,19 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
   }
 }
 
+/** A sentence waiting to be read, with what to tell as its first sound plays. */
+interface Line {
+  text: string;
+  started: ((readingMs: number) => void) | undefined;
+}
+
+/** A sentence read into sound: how long that took, and what to tell as it plays. */
+interface Read {
+  audio: AudioBuffer;
+  started: ((readingMs: number) => void) | undefined;
+  reading: number;
+}
+
 /**
  * Jarvis's voice: one sentence at a time, the next one read while this one plays. The listener is told while
  * Jarvis speaks, so speech over it is judged as cutting in or not.
@@ -254,7 +270,7 @@ class Speaker {
   readonly #onSpeaking: ((speaking: boolean) => void) | undefined;
   /** What the panel was last told, so it hears only of a change. */
   #told = false;
-  #waiting: string[] = [];
+  #waiting: Line[] = [];
   /** Bumped by hush, which ends whatever was under way. */
   #round = 0;
   #running = false;
@@ -283,13 +299,16 @@ class Speaker {
     return loudness(this.#samples);
   }
 
-  speak(text: string): void {
+  speak(text: string, started?: (readingMs: number) => void): void {
     if (this.#running) {
-      this.#waiting.push(text);
+      this.#waiting.push({ text, started });
       return;
     }
-    // Nothing is playing: the first words are read on their own, so Jarvis starts speaking sooner.
-    this.#waiting.push(...firstPieces(text));
+    // Nothing is playing: the first words are read on their own, so Jarvis starts speaking sooner. The first piece
+    // is the one whose sound is timed.
+    this.#waiting.push(
+      ...firstPieces(text).map((piece, index) => ({ text: piece, started: index === 0 ? started : undefined })),
+    );
     void this.#run();
   }
 
@@ -335,18 +354,21 @@ class Speaker {
   }
 
   /** The next sentence waiting, made into audio, or null when none waits. */
-  #read(): Promise<AudioBuffer | null> | null {
-    const text = this.#waiting.shift();
-    if (text === undefined) return null;
-    return invoke<ArrayBuffer>('voice_speak', { text, language: this.#language(), speed: this.#speed() })
+  #read(): Promise<Read | null> | null {
+    const line = this.#waiting.shift();
+    if (line === undefined) return null;
+    const asked = performance.now();
+    return invoke<ArrayBuffer>('voice_speak', { text: line.text, language: this.#language(), speed: this.#speed() })
       .then((wav) => this.#context.decodeAudioData(wav))
+      .then((audio) => ({ audio, started: line.started, reading: performance.now() - asked }))
       .catch((error) => {
         console.warn('[jarvis] voice: could not read a sentence aloud:', error);
         return null;
       });
   }
 
-  #play(audio: AudioBuffer): Promise<void> {
+  #play(read: Read): Promise<void> {
+    const audio = read.audio;
     return new Promise((resolve) => {
       const source = this.#context.createBufferSource();
       source.buffer = audio;
@@ -359,6 +381,7 @@ class Speaker {
         resolve();
       });
       source.start();
+      read.started?.(read.reading);
     });
   }
 }
