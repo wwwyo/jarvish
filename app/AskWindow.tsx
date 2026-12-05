@@ -1,6 +1,7 @@
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { EVENTS } from '../src/desktop.ts';
 import { askStack, stillOpen } from './ask-stack.ts';
 import { AskCard } from './AskCard.tsx';
 import { chime } from './chime.ts';
@@ -76,7 +77,7 @@ export function AskWindow() {
     const watch = new ResizeObserver(place);
     watch.observe(element);
     place();
-    const moved = listen('display-moved', () => {
+    const moved = listen(EVENTS.displayMoved, () => {
       placed = '';
       place();
     });

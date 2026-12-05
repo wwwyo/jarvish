@@ -2,13 +2,13 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const LABEL: &str = "dev.wwwyo.jarvis";
+use crate::shared::APP_ID;
 
 fn agent_file() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").ok_or("no home folder")?;
     Ok(Path::new(&home)
         .join("Library/LaunchAgents")
-        .join(format!("{LABEL}.plist")))
+        .join(format!("{APP_ID}.plist")))
 }
 
 #[tauri::command]
@@ -62,10 +62,10 @@ fn agent(program: &str) -> String {
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>{LABEL}</string>
+  <string>{APP_ID}</string>
   <key>AssociatedBundleIdentifiers</key>
   <array>
-    <string>{LABEL}</string>
+    <string>{APP_ID}</string>
   </array>
   <key>ProgramArguments</key>
   <array>
@@ -96,12 +96,12 @@ fn escaped(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{LABEL, agent, in_app_bundle};
+    use super::{APP_ID, agent, in_app_bundle};
 
     #[test]
     fn starts_the_app_once_at_login() {
         let plist = agent("/Applications/Jarvis & Co.app/Contents/MacOS/jarvis");
-        assert!(plist.contains(&format!("<string>{LABEL}</string>")));
+        assert!(plist.contains(&format!("<string>{APP_ID}</string>")));
         assert!(
             plist.contains(
                 "<string>/Applications/Jarvis &amp; Co.app/Contents/MacOS/jarvis</string>"

@@ -1,7 +1,8 @@
+import { WINDOWS } from '../src/desktop.ts';
 import { WINDOW_NAME } from '../src/ui/window-name.ts';
 import type { StoredEvent } from './wrapper.ts';
 
-export const VIEW_PREFIX = 'view-';
+export const VIEW_PREFIX = WINDOWS.viewPrefix;
 
 export function windowOfLabel(label: string): string | null {
   if (!label.startsWith(VIEW_PREFIX)) return null;

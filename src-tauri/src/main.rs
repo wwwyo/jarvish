@@ -29,15 +29,17 @@ mod views;
 mod voice;
 mod voice_kit;
 
-const VIEW_PREFIX: &str = "view-";
-const VIEW_PAGE: &str = "canvas.html";
-const VIEW_CLOSED: &str = "view-closed";
-const ELSEWHERE: &str = "elsewhere";
-const DISPLAY_MOVED: &str = "display-moved";
-pub(crate) const SETTINGS: &str = "settings";
+mod shared {
+    include!(concat!(env!("OUT_DIR"), "/shared.rs"));
+}
 
-pub(crate) const PANEL: &str = "main";
-pub(crate) const ASK: &str = "ask";
+pub(crate) use shared::{ASK, PANEL, SETTINGS};
+use shared::{
+    DATA_DIR_ENV, DATA_DIR_MACOS, DATA_DIR_OTHER, DEFAULT_PORT, DISPLAY_MOVED, ELSEWHERE,
+    VIEW_CLOSED, VIEW_NAME_MAX, VIEW_PREFIX, VISUAL_CSP, VISUAL_FRAME,
+};
+
+const VIEW_PAGE: &str = "canvas.html";
 const ASK_MARGIN: f64 = 12.0;
 const ASK_MIN: (f64, f64) = (200.0, 48.0);
 const ASK_MAX: (f64, f64) = (480.0, 640.0);
@@ -45,7 +47,6 @@ const MENU_BAR: f64 = 24.0;
 const PANEL_MIN: (f64, f64) = (120.0, 32.0);
 const PANEL_MAX: (f64, f64) = (720.0, 900.0);
 
-const DEFAULT_PORT: u16 = 8790;
 const SHELL_WAIT: Duration = Duration::from_secs(5);
 const PATH_MARK: &str = "__JARVIS_PATH__";
 const END_MARK: &str = "__JARVIS_END__";
@@ -62,14 +63,6 @@ const OTEL_VARS: [&str; 10] = [
     "OTEL_TRACES_EXPORTER",
 ];
 const LINK_HOSTS: &[&str] = &["claude.ai", "claude.com", "console.anthropic.com"];
-
-const VISUAL_FRAME: &str = "<!doctype html><meta charset=\"utf-8\"><script>\
-addEventListener('message',function f(e){if(e.source!==parent||!e.data||typeof e.data.jarvisVisual!=='string')return;\
-removeEventListener('message',f);document.open();document.write(e.data.jarvisVisual);document.close()});\
-parent.postMessage({jarvisVisualReady:true},'*')</script>";
-const VISUAL_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; \
-img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; \
-frame-src 'none'; base-uri 'none'; webrtc 'block'";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,14 +81,14 @@ fn port() -> u16 {
 }
 
 pub(crate) fn data_dir() -> PathBuf {
-    if let Ok(dir) = env::var("JARVIS_DATA_DIR") {
+    if let Ok(dir) = env::var(DATA_DIR_ENV) {
         return PathBuf::from(dir);
     }
     let home = PathBuf::from(env::var("HOME").unwrap_or_default());
     if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/Jarvis")
+        home.join(DATA_DIR_MACOS)
     } else {
-        home.join(".local/share/jarvis")
+        home.join(DATA_DIR_OTHER)
     }
 }
 
@@ -189,7 +182,7 @@ fn view_open(app: AppHandle, window: String) -> Result<bool, String> {
 }
 
 fn view_label(window: &str) -> Option<String> {
-    let fits = (1..=40).contains(&window.len())
+    let fits = (1..=VIEW_NAME_MAX).contains(&window.len())
         && !window.starts_with('-')
         && window
             .bytes()

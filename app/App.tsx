@@ -15,6 +15,7 @@ import {
   useState,
 } from 'react';
 
+import { EVENTS } from '../src/desktop.ts';
 import { piecesIn, shownText, type TextPiece, textPieces, writtenAfter } from '../src/links.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type Item, orbState, recentExchanges } from './conversation.ts';
@@ -248,7 +249,7 @@ export function App() {
     setOpen(false);
   };
   useEffect(() => {
-    const stop = listen(ELSEWHERE, () => closeElsewhere.current());
+    const stop = listen(EVENTS.elsewhere, () => closeElsewhere.current());
     return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
   }, []);
   const openFromAnywhere = open
@@ -297,7 +298,7 @@ export function App() {
     const watch = new ResizeObserver(place);
     watch.observe(element);
     place();
-    const moved = listen(DISPLAY_MOVED, () => {
+    const moved = listen(EVENTS.displayMoved, () => {
       placed = '';
       place();
     });
@@ -510,8 +511,6 @@ function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
 
 const CLOSE_MS = 220;
 
-const ELSEWHERE = 'elsewhere';
-const DISPLAY_MOVED = 'display-moved';
 const FOOT_SLACK = 24;
 
 function markEdges(box: HTMLElement) {

@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+import { DATA_DIR, DEFAULT_PORT } from '../src/desktop.ts';
 import { isPermissionMode, type PermissionMode } from '../src/permission-mode.ts';
 import { claudeProgram } from './claude-code/program.ts';
 
@@ -33,14 +34,11 @@ export const DEFAULT_CLAUDE_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'cl
 const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig {
-  const port = Number(env.JARVIS_PORT ?? 8790);
+  const port = Number(env.JARVIS_PORT ?? DEFAULT_PORT);
   if (!Number.isInteger(port) || port <= 0 || port > 65_535)
     throw new Error(`JARVIS_PORT is not a port: ${env.JARVIS_PORT}`);
   const dataDir =
-    env.JARVIS_DATA_DIR ??
-    (process.platform === 'darwin'
-      ? join(homedir(), 'Library', 'Application Support', 'Jarvis')
-      : join(homedir(), '.local', 'share', 'jarvis'));
+    env[DATA_DIR.env] ?? join(homedir(), ...(process.platform === 'darwin' ? DATA_DIR.macos : DATA_DIR.other));
   const askSeconds = Number(env.JARVIS_ASK_TIMEOUT_SECONDS ?? 120);
   const mode = env.JARVIS_CLAUDE_PERMISSION_MODE ?? 'auto';
   if (!isPermissionMode(mode)) {

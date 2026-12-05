@@ -7,6 +7,7 @@ import { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progre
 import { Mic, Play, SkipBack, SkipForward, Square } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 
+import { EVENTS } from '../src/desktop.ts';
 import { EVAL_SOURCES, type EvalSource, type ScoredResult } from '../src/transcription-eval.ts';
 import type { SetSummary, SetView } from '../wrapper/transcription-eval.ts';
 import { SelectField } from './form-parts.tsx';
@@ -172,7 +173,7 @@ function EvalTest({ connection }: { connection: Connection }) {
   const viewRef = useRef(view);
   viewRef.current = view;
   useEffect(() => {
-    const stop = listen<Recorded>('eval-recorded', ({ payload }) => {
+    const stop = listen<Recorded>(EVENTS.evalRecorded, ({ payload }) => {
       const current = viewRef.current;
       if (!current || payload.set !== current.set.id || payload.index !== readingRef.current) return;
       if (payload.error) {

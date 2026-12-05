@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import { APP_ID, APP_NAME } from '../../src/desktop.ts';
 import { ALLOW, permissionOptions } from '../answers.ts';
 import type { AskRequest, NoticeKind } from '../events.ts';
 import type { Words } from '../words/index.ts';
@@ -32,7 +33,7 @@ const OWN_CHROME_HINT =
   "Could not connect to the user's Chrome. Ask the user to open chrome://inspect/#remote-debugging in Chrome, turn remote debugging on, and press Allow on the prompt that appears when connecting (Chrome 144 or later).";
 const WEBMCP_HINT =
   "When the page's WebMCP tools don't show, ask the user to turn on chrome://flags/#enable-webmcp-testing in Chrome 149 or later and restart Chrome, or check whether the site offers WebMCP tools.";
-const OWN_APP = /^(jarvis|dev\.wwwyo\.jarvis)$/i;
+const OWN_APP = new Set([APP_NAME, APP_ID].map((name) => name.toLowerCase()));
 const OWN_WINDOWS = "Jarvis's own windows cannot be read or operated. Name another app.";
 const NAME_THE_APP = `Pass app (or windowId), the app whose window to read: desktop_list shows the running apps. ${OWN_WINDOWS}`;
 const UNTRUSTED =
@@ -528,7 +529,7 @@ class Control {
 function ownApp(args: string[]): boolean {
   const at = args.indexOf('--app');
   const app = at === -1 ? undefined : args[at + 1];
-  return app !== undefined && OWN_APP.test(app.trim());
+  return app !== undefined && OWN_APP.has(app.trim().toLowerCase());
 }
 
 function stateOf(data: unknown, key: string): string | null {

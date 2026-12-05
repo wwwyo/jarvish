@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 
+import { EVENTS } from '../src/desktop.ts';
 import type { Language } from '../src/language.ts';
 import workletUrl from './mic-worklet.ts?worker&url';
 import type { Pace } from './notch-line.ts';
@@ -7,7 +8,7 @@ import { Pieces, Resampler } from './voice-audio.ts';
 import { audible, type LevelSource, loudness, pieceLoudness, smooth } from './voice-level.ts';
 import { firstPieces } from './voice-words.ts';
 
-export const VOICE_CHANGED = 'voice-changed';
+export const VOICE_CHANGED = EVENTS.voiceChanged;
 
 export interface Part {
   ready: boolean;

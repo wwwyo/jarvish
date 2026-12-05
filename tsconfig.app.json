@@ -9,6 +9,7 @@
     "app/**/*.ts",
     "app/**/*.tsx",
     "src/ui/**/*.ts",
+    "src/desktop.ts",
     "src/language.ts",
     "src/header-value.ts",
     "src/transcription-eval.ts",

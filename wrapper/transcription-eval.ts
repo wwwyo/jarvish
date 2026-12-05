@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { EVAL_FILES } from '../src/desktop.ts';
 import {
   byCharacters,
   EVAL_SOURCES,
@@ -21,7 +22,7 @@ import type { DebugSettings } from './debug.ts';
 export const DEFAULT_COUNT = 20;
 export const MAX_COUNT = 100;
 const LOOK_BACK = 2_000;
-const ID = /^[0-9A-Za-z-]{1,64}$/;
+const ID = new RegExp(`^[0-9A-Za-z-]{1,${EVAL_FILES.idMax}}$`);
 
 export interface SentenceSources {
   jarvis: (limit: number) => string[];
@@ -144,7 +145,7 @@ export class EvalFolder {
   readonly dir: string;
 
   constructor(dataDir: string) {
-    this.dir = join(dataDir, 'eval');
+    this.dir = join(dataDir, EVAL_FILES.folder);
   }
 
   sets(): SetSummary[] {
@@ -162,7 +163,7 @@ export class EvalFolder {
 
   set(id: string): EvalSet | null {
     if (!ID.test(id)) return null;
-    const parsed = setShape.safeParse(readJson(join(this.dir, id, 'set.json')));
+    const parsed = setShape.safeParse(readJson(join(this.dir, id, EVAL_FILES.set)));
     return parsed.success && parsed.data.id === id ? parsed.data : null;
   }
 
@@ -171,7 +172,7 @@ export class EvalFolder {
   }
 
   runs(set: EvalSet): EvalRun[] {
-    const dir = join(this.dir, set.id, 'runs');
+    const dir = join(this.dir, set.id, EVAL_FILES.runs);
     if (!existsSync(dir)) return [];
     return readdirSync(dir)
       .filter((name) => name.endsWith('.json'))
@@ -203,7 +204,7 @@ export class EvalFolder {
         throw error;
       }
       const kept = { ...set, id };
-      writeFileSync(join(this.dir, id, 'set.json'), `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600 });
+      writeFileSync(join(this.dir, id, EVAL_FILES.set), `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600 });
       return kept;
     }
   }

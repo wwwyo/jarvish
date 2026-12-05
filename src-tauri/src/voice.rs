@@ -291,7 +291,7 @@ pub fn voice_pick(app: AppHandle, window: WebviewWindow, choices: Choices) -> Re
     Ok(())
 }
 
-pub const VOICE_CHANGED: &str = "voice-changed";
+pub(crate) use crate::shared::VOICE_CHANGED;
 
 #[tauri::command]
 pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<VoiceView>, String> {

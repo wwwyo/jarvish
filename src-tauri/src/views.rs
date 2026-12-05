@@ -12,10 +12,10 @@ use tauri::{
 use crate::line_log::LineLog;
 use crate::{PANEL, bring_forward, data_dir, view_name};
 
-pub(crate) const CONTEXT: &str = "context";
+use crate::shared::CONTEXT_WIDTH;
+pub(crate) use crate::shared::{CONTEXT, VIEW_WIDTH};
+
 const CONTEXT_PAGE: &str = "context.html";
-const CONTEXT_WIDTH: f64 = 400.0;
-pub(crate) const VIEW_WIDTH: f64 = 420.0;
 const FIRST_HEIGHT: f64 = 240.0;
 const VIEW_MIN: (f64, f64) = (280.0, 120.0);
 const NOTCH_ROOM: (f64, f64) = (480.0, 200.0);

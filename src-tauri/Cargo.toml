@@ -8,6 +8,7 @@ publish = false
 
 [build-dependencies]
 tauri-build = { version = "=2.7.6", features = [] }
+serde_json = "=1.0.154"
 
 [dependencies]
 # macos-private-api: the panel's window is clear, so only the notch and its card are seen.
