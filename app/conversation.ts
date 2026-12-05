@@ -187,13 +187,24 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
           },
         ],
       };
-    case 'reaction':
+    case 'reaction': {
+      // The owner's newest words in the turn: its own, or words that went on to it past a question (u-ask-…).
+      const start = state.items.findIndex((item) => item.kind === 'user' && item.id === `u-${event.turnId}`);
+      if (start < 0) return next;
+      let at = start;
+      for (let index = state.items.length - 1; index > start; index--) {
+        if (state.items[index]?.kind === 'user') {
+          at = index;
+          break;
+        }
+      }
       return {
         ...next,
-        items: state.items.map((item) =>
-          item.kind === 'user' && item.id === `u-${event.turnId}` ? { ...item, reaction: event.emoji } : item,
+        items: state.items.map((item, index) =>
+          index === at && item.kind === 'user' ? { ...item, reaction: event.emoji } : item,
         ),
       };
+    }
     case 'cleared':
       return { ...next, ...IDLE, asks: [], context: null, start: state.items.length };
     case 'turn-end': {
