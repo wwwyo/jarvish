@@ -497,6 +497,20 @@ done
         );
         fs::write(&program, script).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        // Another test starting a process while this file was open for writing can leave it busy for a moment
+        // (ETXTBSY): wait until it runs.
+        for _ in 0..100 {
+            match std::process::Command::new(&program)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .status()
+            {
+                Err(e) if e.raw_os_error() == Some(26) => {
+                    std::thread::sleep(std::time::Duration::from_millis(20))
+                }
+                _ => break,
+            }
+        }
         program
     }
 
