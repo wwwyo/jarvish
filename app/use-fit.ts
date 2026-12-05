@@ -1,6 +1,6 @@
-// A window beside the panel (a subject's window, the context window) takes the size its page needs: the page
-// measures what it shows and asks for that (src-tauri/src/views.rs), at the width it wants. The window is placed
-// and shown the first time; later, only its height follows what is shown.
+// A window beside the panel (a subject's window, the context window) takes the size its page needs: the window is
+// shown the moment it is asked for (src-tauri/src/views.rs), and the page measures what it shows and asks for that
+// height, and for the width it wants.
 import { type RefObject, useEffect } from 'react';
 
 import { fitView } from './wrapper.ts';
@@ -16,11 +16,10 @@ export function useFit(content: RefObject<HTMLElement | null>, width: number): v
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const height = Math.ceil(element.getBoundingClientRect().height);
-        const at = window.innerWidth;
-        const key = `${width}:${height}:${at}`;
+        const key = `${width}:${height}`;
         if (key === last) return;
         last = key;
-        void fitView(width, height, at).catch(() => undefined);
+        void fitView(width, height).catch(() => undefined);
       });
     };
     const observer = new ResizeObserver(ask);

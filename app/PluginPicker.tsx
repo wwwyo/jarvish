@@ -13,6 +13,7 @@ import { CopyCheck, Plus } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Messages } from './i18n/index.ts';
+import { WaveLoading } from './WaveLoading.tsx';
 import { type Connection, type PluginsChange, type PluginsView, SetupClient } from './wrapper.ts';
 
 /** Whether an offered plugin shows on: as kept, or checked by default until the owner has chosen. */
@@ -146,7 +147,7 @@ export function PluginPicker({
     [client, view, saving, t],
   );
 
-  if (view === null) return <p className="settings-empty">{t.loading}</p>;
+  if (view === null) return <WaveLoading label={t.loading} />;
   if (view === 'failed') return <p className="error">{t.pluginsUnreadable}</p>;
   if (view.harness !== 'claude-code') return <p className="settings-empty">{t.pluginsOnlyClaudeCode}</p>;
 

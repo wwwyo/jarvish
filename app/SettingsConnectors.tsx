@@ -31,6 +31,7 @@ import {
   serverInput,
   whereOf,
 } from './settings-form.ts';
+import { WaveLoading } from './WaveLoading.tsx';
 import {
   type Connection,
   readAlways,
@@ -202,7 +203,7 @@ export function ConnectorsSection({
         </TabsPanel>
         <TabsPanel value="mcp" className="connector-panel">
           {!settings ? (
-            <p className="settings-empty">{t.loading}</p>
+            <WaveLoading label={t.loading} />
           ) : page.kind === 'server' && server ? (
             <SubPage back={t.serverBack} onBack={list} title={server.name}>
               <ServerPage
@@ -305,7 +306,7 @@ export function ConnectorsSection({
         </TabsPanel>
         <TabsPanel value="skills" className="connector-panel">
           {!settings ? (
-            <p className="settings-empty">{t.loading}</p>
+            <WaveLoading label={t.loading} />
           ) : settings.skills.length === 0 ? (
             <p className="settings-empty">{t.none}</p>
           ) : (
@@ -508,7 +509,7 @@ function ServerPage({
             </li>
           ) : null}
         </ul>
-        {inside === 'reading' ? <p className="settings-empty">{t.serverReading}</p> : null}
+        {inside === 'reading' ? <WaveLoading label={t.serverReading} /> : null}
         {inside !== 'reading' && 'unreachable' in inside ? (
           <p className="settings-note settings-note-failed">{t.serverUnreachable(inside.unreachable)}</p>
         ) : null}

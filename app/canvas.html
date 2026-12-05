@@ -1,12 +1,22 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-window="view">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Jarvis: visuals and UI pieces</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="window-wait" aria-hidden="true">
+        <div class="wave-loading">
+          <span style="--index: 0"></span>
+          <span style="--index: 1"></span>
+          <span style="--index: 2"></span>
+          <span style="--index: 3"></span>
+          <span style="--index: 4"></span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="./canvas-main.tsx"></script>
   </body>
 </html>
