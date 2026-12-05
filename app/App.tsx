@@ -24,6 +24,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -154,7 +155,7 @@ export function App() {
     document.title = t.panelTitle;
   }, [t]);
 
-  const exchange = recentExchanges(state).items;
+  const exchange = useMemo(() => recentExchanges(state).items, [state]);
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
 
@@ -191,9 +192,10 @@ export function App() {
     notchLine({ hearing, saying: voice.saying, pace: voice.pace, orb, items: exchange }),
     LINE_HOLD_MS,
   );
-  // Where the sentence being read aloud is in the card, looked for on from where the last one was found.
+  // Where the sentence being read aloud is in the card, looked for on from where the last one was found; only when
+  // the sentence or the conversation changes, not on every render.
   const lastSpoken = useRef<Spoken | null>(null);
-  const spoken = spokenIn(exchange, voice.saying, lastSpoken.current);
+  const spoken = useMemo(() => spokenIn(exchange, voice.saying, lastSpoken.current), [exchange, voice.saying]);
   useEffect(() => {
     if (spoken) lastSpoken.current = spoken;
   }, [spoken]);

@@ -110,7 +110,9 @@ export function answerText(item: Item & { kind: 'assistant' }): string {
 
 /**
  * The sentence Jarvis reads aloud now, found in the answers the card shows, newest first. Within the answer read
- * last, it is looked for from where the last one was found, so a sentence said twice is found in the right place.
+ * last, it is looked for from where the last one was found, so a sentence said again later in the answer is found
+ * in its own place. The same sentence twice in a row stays on the first: the pieces of one sentence come as the
+ * same words, so they cannot be told from a repeat.
  */
 export function spokenIn(items: Item[], saying: string | null, last: Spoken | null): Spoken | null {
   if (!saying) return null;
