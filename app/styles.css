@@ -212,6 +212,20 @@ html[data-window="panel"] :focus-visible {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
+/* A link in Jarvis's answer (LinkedText.tsx): its words, underlined, opened in the owner's browser. */
+.said-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.said-link:hover {
+  text-decoration-color: currentColor;
+}
+
 .said-failed {
   opacity: 0.6;
 }
@@ -1668,8 +1682,8 @@ html[data-window="ask"] body {
   background: transparent;
 }
 
-/* A card taller than the window may grow (ASK_MAX in main.rs) scrolls as a whole, so every choice stays in reach;
-   the card itself keeps its own height, which the window is sized from. */
+/* A stack of cards taller than the window may grow (ASK_MAX in main.rs) scrolls as a whole, so every choice stays in reach;
+   the stack itself keeps its own height, which the window is sized from. */
 html[data-window="ask"] body {
   height: 100vh;
   overflow-y: auto;
@@ -1741,6 +1755,10 @@ html[data-window="ask"] :focus-visible {
   box-sizing: border-box;
   color: var(--notch-text);
   font-size: 14px;
+  /* Every open question, one card each, the newest on top (ask-stack.ts). */
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .ask-window:empty {

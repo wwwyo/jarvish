@@ -65,6 +65,22 @@ describe('what goes in the raw log', () => {
     ]);
   });
 
+  it('keeps a link Jarvis gave as its words and its address, plain', async () => {
+    const { log, lines, feed } = kept();
+    feed([
+      { type: 'turn-start', turnId: 't1', text: 'ドキュメントどこ？' },
+      { type: 'text-delta', turnId: 't1', text: '[ドキュメント](https://example.com/docs) にあります。' },
+      { type: 'turn-end', turnId: 't1', reason: 'completed' },
+    ] as JarvisEvent[]);
+    await log.flushed();
+    expect(lines.at(-1)).toEqual({
+      speaker: 'assistant',
+      text: 'ドキュメント (https://example.com/docs) にあります。',
+      client: 'jarvis',
+      conversation: 'c1',
+    });
+  });
+
   it('keeps words said to a question, and a reply the owner cut off', async () => {
     const { log, lines, feed } = kept();
     feed([

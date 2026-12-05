@@ -98,6 +98,12 @@ describe('reading an answer aloud', () => {
     expect(sentences.flush()).toEqual(['one']);
   });
 
+  it('reads a link by its words and never an address, even one with words right after it', () => {
+    expect(plain('[ドキュメント](https://example.com/d)を見て')).toBe('ドキュメントを見て');
+    expect(plain('https://example.com/dを開いて')).toBe('を開いて');
+    expect(plain('See https://example.com/a. Done')).toBe('See . Done');
+  });
+
   it('keeps a link whole', () => {
     const sentences = new Sentences();
     expect(sentences.push('Read [docs](https://example.com/help?mode=1) now. Then')).toEqual(['Read docs now.']);

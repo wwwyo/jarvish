@@ -52,7 +52,7 @@ describe('what Jarvis always loads', () => {
     expect(always.fingerprint()).toContain('落ち着いて');
   });
 
-  it.each(['former-soul.md', 'former-soul-2.md', 'former-soul-3.md', 'former-soul-4.md'])(
+  it.each(['former-soul.md', 'former-soul-2.md', 'former-soul-3.md', 'former-soul-4.md', 'former-soul-5.md'])(
     'brings a SOUL.md the owner never edited (%s) up to the new starter',
     (former) => {
       const { s } = start();

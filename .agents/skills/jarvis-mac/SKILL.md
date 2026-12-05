@@ -5,7 +5,7 @@ description: How to work on the user's Mac and in web pages with the desktop_ an
 
 # The user's Mac and web pages
 
-Every step that changes something is confirmed on a card as the user's settings say, so don't ask the same thing again in your text. `what` on a step is the phrase the card shows, in the user's language ("press the send button on the mail").
+`what` on a step is the phrase the card shows, in the user's language ("press the send button on the mail").
 
 ## Apps and windows (desktop_)
 
