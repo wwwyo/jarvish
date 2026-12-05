@@ -1,65 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  closesAt,
-  glassPane,
-  type NotchInputs,
-  notchOpen,
-  QUIET_CLOSE_MS,
-  retryDelay,
-  signalOf,
-} from '../../app/notch.ts';
-
-const quiet: NotchInputs = {
-  asking: false,
-  busy: false,
-  hearing: false,
-  speaking: false,
-  lastTalk: null,
-  dismissed: false,
-  pinned: false,
-  engaged: false,
-  now: 100_000,
-};
+import { glassPane, retryDelay, signalOf } from '../../app/notch.ts';
 
 describe('the notch', () => {
-  it('shows only the notch while Jarvis has nothing for the owner', () => {
-    expect(notchOpen(quiet)).toBe(false);
-    // Nobody has spoken for a minute.
-    expect(notchOpen({ ...quiet, lastTalk: 100_000 - QUIET_CLOSE_MS })).toBe(false);
-    expect(notchOpen({ ...quiet, lastTalk: 10_000 })).toBe(false);
-  });
-
-  it('opens for a question, the words being heard, a turn, Jarvis speaking and the talk just had', () => {
-    expect(notchOpen({ ...quiet, asking: true })).toBe(true);
-    expect(notchOpen({ ...quiet, hearing: true })).toBe(true);
-    expect(notchOpen({ ...quiet, hearing: true, dismissed: true })).toBe(false);
-    expect(notchOpen({ ...quiet, busy: true })).toBe(true);
-    expect(notchOpen({ ...quiet, speaking: true })).toBe(true);
-    expect(notchOpen({ ...quiet, speaking: true, dismissed: true })).toBe(false);
-    expect(notchOpen({ ...quiet, lastTalk: 99_000 })).toBe(true);
-  });
-
-  it('closes when the owner closes it, and stays open while they hold it', () => {
-    expect(notchOpen({ ...quiet, busy: true, dismissed: true })).toBe(false);
-    expect(notchOpen({ ...quiet, asking: true, dismissed: true })).toBe(false);
-    expect(notchOpen({ ...quiet, pinned: true })).toBe(true);
-    expect(notchOpen({ ...quiet, engaged: true, dismissed: true })).toBe(true);
-  });
-
-  it('closes about a minute after anyone last spoke, counting again from each time someone speaks', () => {
-    expect(QUIET_CLOSE_MS).toBe(60_000);
-    expect(closesAt(null)).toBeNull();
-    expect(closesAt(5_000)).toBe(65_000);
-    const talked = 40_000;
-    expect(notchOpen({ ...quiet, lastTalk: talked, now: talked + 59_000 })).toBe(true);
-    expect(notchOpen({ ...quiet, lastTalk: talked, now: talked + 60_000 })).toBe(false);
-    // Someone spoke again at 90 s: open for another minute from there.
-    expect(notchOpen({ ...quiet, lastTalk: 90_000, now: talked + 60_000 })).toBe(true);
-    // A long answer read aloud keeps it open however long it takes.
-    expect(notchOpen({ ...quiet, lastTalk: talked, speaking: true, now: talked + 300_000 })).toBe(true);
-  });
-
   it('tries the voice again, less often the longer it stays away', () => {
     expect([0, 1, 2, 3, 4, 5, 50].map(retryDelay)).toEqual([2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000]);
     expect(retryDelay(-1)).toBe(2_000);

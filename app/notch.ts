@@ -1,55 +1,8 @@
-// When the notch at the top of the screen opens into its card, how long it stays open once nobody speaks, how
-// soon the voice is tried again, and where the glass goes under the card. Kept apart from the page (App.tsx, Notch.tsx) so
-// it runs in tests.
+// Where the glass goes under the notch's open card, how soon the voice is tried again, and what the notch's signal
+// shows. Kept apart from the page (App.tsx, Notch.tsx) so it runs in tests. The card itself opens only when the
+// owner clicks the notch, never by itself (App.tsx).
 
 import type { GlassPane } from './wrapper.ts';
-
-export interface NotchInputs {
-  /** A question Jarvis waits on. */
-  asking: boolean;
-  /** A turn is under way: the owner's words were taken and Jarvis is thinking, working or answering. */
-  busy: boolean;
-  /**
-   * The owner is talking: from the moment the listener hears them start, before any of their words are taken
-   * down, until their turn ends.
-   */
-  hearing: boolean;
-  /** Jarvis is reading its answer aloud. */
-  speaking: boolean;
-  /**
-   * When someone last spoke, in ms since the epoch: the owner's words heard, Jarvis's voice ending, or a turn
-   * ending or something new coming in. Null when nothing has yet.
-   */
-  lastTalk: number | null;
-  /** The owner closed it by a click since the last thing that opened it. */
-  dismissed: boolean;
-  /** The owner opened it by a click and has not closed it. */
-  pinned: boolean;
-  /** The text box has the focus, or the pointer rests on the open card. */
-  engaged: boolean;
-  now: number;
-}
-
-/** How long the card stays open after the last time someone spoke, before only the notch shows again. */
-export const QUIET_CLOSE_MS = 60_000;
-
-/**
- * Open while Jarvis has something for the owner (a question, the words it is hearing, a turn, its voice) and
- * until nobody has spoken for QUIET_CLOSE_MS, unless the owner closed it, and while the owner holds it open.
- * Each time the owner or Jarvis speaks, the wait starts again. Otherwise only the notch shows.
- */
-export function notchOpen(inputs: NotchInputs): boolean {
-  if (inputs.pinned || inputs.engaged) return true;
-  if (inputs.dismissed) return false;
-  if (inputs.asking || inputs.busy || inputs.hearing || inputs.speaking) return true;
-  const closes = closesAt(inputs.lastTalk);
-  return closes !== null && inputs.now < closes;
-}
-
-/** When the card closes by itself after the last time someone spoke, or null when nobody has. */
-export function closesAt(lastTalk: number | null): number | null {
-  return lastTalk === null ? null : lastTalk + QUIET_CLOSE_MS;
-}
 
 /**
  * Where the glass goes under the open card (src-tauri/src/glass.rs), from the card's box in the window and the
