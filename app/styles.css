@@ -1686,6 +1686,44 @@ html[data-window="ask"] :focus-visible {
   box-shadow: none;
 }
 
+/* A form on the card: each field under its label, a secret hidden as it is typed. */
+.ask-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.ask-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ask-field [data-slot="field-label"] {
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ask-field [data-slot="field-description"] {
+  color: inherit;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.ask-field-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ask-window .ask-field :is(input, [data-slot="password-input"]) {
+  color: var(--notch-text);
+  background: rgb(0 0 0 / 0.45);
+  border-color: var(--notch-line);
+}
+
 .ask-window {
   --notch-text: #f5f5f7;
   --notch-quiet: rgb(245 245 247 / 0.6);

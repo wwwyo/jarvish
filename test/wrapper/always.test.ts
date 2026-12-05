@@ -52,7 +52,7 @@ describe('what Jarvis always loads', () => {
     expect(always.fingerprint()).toContain('落ち着いて');
   });
 
-  it.each(['former-soul.md', 'former-soul-2.md', 'former-soul-3.md'])(
+  it.each(['former-soul.md', 'former-soul-2.md', 'former-soul-3.md', 'former-soul-4.md'])(
     'brings a SOUL.md the owner never edited (%s) up to the new starter',
     (former) => {
       const { s } = start();
@@ -62,7 +62,7 @@ describe('what Jarvis always loads', () => {
       expect(readFileSync(path, 'utf8')).toBe(
         readFileSync(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'), 'utf8'),
       );
-      expect(readFileSync(path, 'utf8')).toContain('Shall I restart Jarvis?');
+      expect(readFileSync(path, 'utf8')).not.toContain('Shall I restart Jarvis?');
       expect(readFileSync(path, 'utf8')).not.toContain('Short when short will do');
     },
   );

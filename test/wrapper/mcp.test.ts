@@ -43,7 +43,8 @@ function idOf(result: unknown): string {
 describe('the jarvis MCP server', () => {
   async function started() {
     const harness = new FakeHarness();
-    harness.onSend = () => {}; // keep the turn open while the tools are called
+    // Says a few words and keeps the turn open while the tools are called (a window comes after words).
+    harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Here.' });
     current = setup(harness);
     await current.app.request('/conversations/c1/messages', {
       method: 'POST',
@@ -81,6 +82,8 @@ describe('the jarvis MCP server', () => {
       'skill_remove',
       'skill_set',
       'update_visual',
+      'variable_remove',
+      'variable_set',
       'visual_act',
       'visual_query',
       'visual_read',
@@ -90,10 +93,6 @@ describe('the jarvis MCP server', () => {
     ]);
     const showUi = tools.find((tool) => tool.name === 'show_ui');
     expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');
-    // What Jarvis says about a window comes before the call, so it is read aloud while the window fills.
-    for (const name of ['show_ui', 'show_visual']) {
-      expect(tools.find((tool) => tool.name === name)?.description).toContain('before calling this tool');
-    }
   });
 
   it('tells the model what each group of its tools is for, and leaves out the Mac when it has no Mac tools', async () => {
@@ -119,10 +118,52 @@ describe('the jarvis MCP server', () => {
     const { s, client } = await started();
     const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
     const result = await client.callTool({ name: 'conversation_react', arguments: { emoji: '🙏' } });
-    expect(textOf(result)).toContain('Write nothing more');
+    expect(textOf(result)).toBe('Reacted.');
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'reaction', turnId, emoji: '🙏' });
     await client.callTool({ name: 'conversation_react', arguments: {} });
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'reaction', turnId, emoji: '👍' });
+  });
+
+  it('lets go of the words written after a reaction, so nothing is shown or read aloud', async () => {
+    const { s, context, client } = await started();
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    await client.callTool({ name: 'conversation_react', arguments: { emoji: '🙏' } });
+    context.emit({ type: 'text-delta', turnId, text: 'どういたしまして' });
+    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'turn-end'));
+    expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain('どういたしまして');
+  });
+
+  it('opens a window only after words about it, so the sentence is read while the window fills', async () => {
+    const harness = new FakeHarness();
+    let turn = '';
+    harness.onSend = (_context, turnId) => {
+      turn = turnId;
+    };
+    current = setup(harness);
+    const s = current;
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'hi', key: 'k1' }),
+    });
+    const context = harness.contexts[0];
+    if (!context) throw new Error('no harness session');
+    const client = await connect(s, context.mcp.token);
+    const ui = { blocks: [{ type: 'choices', options: ['はい', 'いいえ'] }] };
+    for (const [name, args] of [
+      ['show_ui', ui],
+      ['show_visual', { title: '室温', html: '<p>x</p>' }],
+    ] as const) {
+      const refused = await client.callTool({ name, arguments: args });
+      expect(refused.isError).toBe(true);
+      expect(textOf(refused)).toContain('say your sentence about it first');
+    }
+    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'ui' || event.type === 'visual')).toBe(false);
+    context.emit({ type: 'text-delta', turnId: turn, text: ' ' });
+    expect((await client.callTool({ name: 'show_ui', arguments: ui })).isError).toBe(true);
+    context.emit({ type: 'text-delta', turnId: turn, text: 'どうしますか？' });
+    expect((await client.callTool({ name: 'show_ui', arguments: ui })).isError).toBeFalsy();
   });
 
   it('takes one emoji only, and refuses a reaction with no turn to put it on', async () => {
@@ -199,7 +240,7 @@ describe('the jarvis MCP server', () => {
       body: JSON.stringify({ text: 'next', key: 'k2' }),
     });
     const types = eventsOf(s.store, 'c1').map((event) => event.type);
-    expect(types.slice(-3)).toEqual(['turn-end', 'cleared', 'turn-start']);
+    expect(types.slice(-4)).toEqual(['turn-end', 'cleared', 'turn-start', 'text-delta']);
     // A reply that clears once it ends is done: the words start the fresh conversation, not go to it.
     expect(harness.added).toEqual([]);
     expect(harness.contexts).toHaveLength(2);
@@ -613,6 +654,7 @@ describe('the jarvis MCP server', () => {
       const found = [...answer.matchAll(/"n":(\d+)/g)].map((match) => Number(match[1]));
       seen.push(...found);
       if (!answer.includes('"moreChanges"')) break;
+      expect(answer).toMatch(/"moreChanges":"\d+ more not passed on yet: read again for them"/);
       expect(found.length).toBeGreaterThan(0);
     }
     stop();

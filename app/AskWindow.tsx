@@ -4,7 +4,8 @@
 // one card each, stacked with the newest on top (ask-stack.ts), so a second question never hides the first. Each
 // comes in with a short tone (chime.ts) and goes once it is answered, by a click on its card or by the owner's words
 // (which answer the top one), which the panel hears. It reads the same conversation as the panel and answers through
-// it; it never takes the focus from the owner's app.
+// it; it never takes the focus from the owner's app, but for a form the owner starts filling in, and then gives it
+// back once that form is answered.
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -13,7 +14,7 @@ import { AskCard } from './AskCard.tsx';
 import { chime } from './chime.ts';
 import { useMessages } from './i18n/index.ts';
 import { useConversation } from './use-conversation.ts';
-import { hideAsk, placeAsk } from './wrapper.ts';
+import { focusAsk, hideAsk, placeAsk, releaseAsk } from './wrapper.ts';
 
 /**
  * How long a question stays open before it shows: the conversation is replayed from its start when the window
@@ -28,6 +29,13 @@ export function AskWindow() {
   // The questions that have stayed open long enough to be shown.
   const [shownIds, setShownIds] = useState<ReadonlySet<string>>(new Set());
   const card = useRef<HTMLElement>(null);
+  // The form the window took the keys for, to give them back once it is answered.
+  const typing = useRef<string | null>(null);
+  const takeKeys = (askId: string) => {
+    if (typing.current === askId) return;
+    typing.current = askId;
+    void focusAsk().catch(() => undefined);
+  };
 
   useEffect(() => {
     document.title = t.askLabel;
@@ -36,6 +44,10 @@ export function AskWindow() {
   // A closed question leaves the stack at once; one still open joins it once it has settled.
   const openKey = asks.map((ask) => ask.askId).join(' ');
   useEffect(() => {
+    if (typing.current !== null && !asks.some((ask) => ask.askId === typing.current)) {
+      typing.current = null;
+      void releaseAsk().catch(() => undefined);
+    }
     setShownIds((shown) => {
       const kept = stillOpen(shown, asks);
       return kept.size === shown.size ? shown : kept;
@@ -96,7 +108,12 @@ export function AskWindow() {
     <main ref={card} className="ask-window">
       {client
         ? stack.map((ask) => (
-            <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
+            <AskCard
+              key={ask.askId}
+              ask={ask}
+              onAnswer={(choice, values) => client.answer(ask.askId, choice, values)}
+              onTyping={() => takeKeys(ask.askId)}
+            />
           ))
         : null}
     </main>

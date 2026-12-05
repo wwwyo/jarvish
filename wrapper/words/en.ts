@@ -20,6 +20,8 @@ export const en = {
   spokenPermission: (question: string) => question,
   /** The question and its options by their labels, asked as a person would, without telling the owner what to say. */
   spokenOptions: (question: string, labels: readonly string[]) => `${question} ${spokenList(labels)}?`,
+  /** A form card: filled in on the card, never by voice. */
+  spokenForm: (question: string) => `${question} Fill it in on the card.`,
 
   step: {
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),
@@ -74,6 +76,8 @@ export const en = {
     addPlugin: 'Add a Claude Code plugin',
     addSkill: (name: string) => `Add the skill "${name}"`,
     rewriteSkill: (name: string) => `Rewrite the skill "${name}"`,
+    keepVariable: (name: string) => `Keep the variable ${name}`,
+    changeVariable: (name: string) => `Change the value of the variable ${name}`,
     /** Debug mode's restart (debug.ts): pull main, build Jarvis.app, quit this one and open the new one. */
     restartPulled: 'Pull main, rebuild Jarvis and restart it',
   },
@@ -126,11 +130,12 @@ export const en = {
     no: 'No',
     /** Turns the whole request down. */
     decline: 'Decline',
-    field: (server: string, label: string) => `${server} asks: ${label}`,
-    /** It wanted something typed in, which the card and the voice cannot give. */
-    typing: (server: string) =>
-      `${server} asked for something to type in, which can't be answered here yet, so it was declined.`,
-    /** It asked to open a page that is not https. */
+    /** Sends what was filled in on the card. */
+    send: 'Send',
+    /** A form to fill in on the card. */
+    form: (server: string) => `${server} asks you to fill this in.`,
+    /** It wanted something the card can't take (several picks). */
+    unsupported: (server: string) => `${server} asked for something the card can't take yet, so it was declined.`,
     notHttps: (server: string) => `${server} asked to open a page that isn't https, so it was declined.`,
     /** The page could not be opened. */
     notOpened: (server: string) => `Couldn't open the page ${server} asked for.`,
