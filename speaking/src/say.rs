@@ -77,11 +77,12 @@ const NOVELTIES: &[&str] = &[
 /// first, its best download first (`Kyoko (Premium)`, `Kyoko (Enhanced)`,
 /// `Kyoko`); then the plain voices, the characters and the novelties.
 fn rank(voice: &Voice) -> (u8, u8) {
-    let base = voice.id.split(" (").next().unwrap_or(&voice.id);
+    let shown = shown_name(&voice.id);
+    let base = shown.split(" (").next().unwrap_or(shown);
     if USUAL.contains(&(voice.language.as_str(), base)) {
-        let quality = if voice.id.ends_with("(Premium)") {
+        let quality = if shown.ends_with("(Premium)") {
             0
-        } else if voice.id.ends_with("(Enhanced)") {
+        } else if shown.ends_with("(Enhanced)") {
             1
         } else {
             2
@@ -120,19 +121,39 @@ pub fn usual_order(mut voices: Vec<Voice>) -> Vec<Voice> {
 
 /// The name without the language macOS writes after it, in any language:
 /// `Eddy (English (US))` and `Kyoko (日本語（日本）)` become `Eddy` and
-/// `Kyoko`. A bracket with no bracket inside, such as `(Enhanced)`, is kept.
+/// `Kyoko`, and `Kyoko (Enhanced) (日本語（日本）)` becomes `Kyoko (Enhanced)`.
+/// Only the last bracket goes, found by matching brackets from the end, and
+/// only when it holds a bracket of its own: `(Enhanced)` alone is kept.
 pub fn shown_name(name: &str) -> &str {
-    let Some(inner) = name.strip_suffix(')') else {
+    if !name.ends_with(')') {
         return name;
-    };
-    let Some((base, label)) = inner.split_once(" (") else {
-        return name;
-    };
-    if label.contains(['(', '（']) && !base.trim().is_empty() {
-        base.trim_end()
-    } else {
-        name
     }
+    let mut depth = 0usize;
+    let mut nested = false;
+    for (at, c) in name.char_indices().rev() {
+        match c {
+            ')' | '）' => {
+                depth += 1;
+                if depth > 1 {
+                    nested = true;
+                }
+            }
+            '(' | '（' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    let base = name[..at].trim_end();
+                    let spaced = name[..at].ends_with(' ');
+                    return if nested && spaced && !base.is_empty() {
+                        base
+                    } else {
+                        name
+                    };
+                }
+            }
+            _ => {}
+        }
+    }
+    name
 }
 
 impl Say {
@@ -319,6 +340,14 @@ mod tests {
         assert_eq!(shown_name("Eddy (English (US))"), "Eddy");
         assert_eq!(shown_name("Kyoko (日本語（日本）)"), "Kyoko");
         assert_eq!(shown_name("Kyoko (Enhanced)"), "Kyoko (Enhanced)");
+        assert_eq!(
+            shown_name("Kyoko (Enhanced) (日本語（日本）)"),
+            "Kyoko (Enhanced)"
+        );
+        assert_eq!(
+            shown_name("Kyoko (Premium) (English (US))"),
+            "Kyoko (Premium)"
+        );
         assert_eq!(shown_name("Bad News"), "Bad News");
     }
 
@@ -328,6 +357,7 @@ mod tests {
         // The two English Eddys keep their whole names, so both can be picked.
         let listing = "Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
                        Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
+                       Kyoko (Enhanced) (日本語（日本）) ja_JP # こんにちは。\n\
                        Eddy (日本語（日本）) ja_JP # こんにちは。\n\
                        Eddy (英語（米国）) en_US # Hello.\n\
                        Eddy (英語（英国）) en_GB # Hello.\n";
@@ -339,6 +369,11 @@ mod tests {
         assert_eq!(
             got,
             [
+                (
+                    "Kyoko (Enhanced) (日本語（日本）)",
+                    "Kyoko (Enhanced)",
+                    "ja"
+                ),
                 ("Kyoko (日本語（日本）)", "Kyoko", "ja"),
                 ("Eddy (日本語（日本）)", "Eddy", "ja"),
                 ("Eddy (英語（米国）)", "Eddy (英語（米国）)", "en"),
