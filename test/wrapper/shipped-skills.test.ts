@@ -79,7 +79,7 @@ describe('shipped skills', () => {
     const s = store();
     s.setSkill({ name: 'weekly-report', description: '週報', body: '本文' });
     placeShippedSkills(s);
-    expect(s.extensions().skills.map((skill) => skill.name)).toEqual(['weekly-report', 'ui-sdk']);
+    expect(s.extensions().skills.map((skill) => skill.name)).toEqual(['weekly-report', ...SHIPPED_SKILL_NAMES]);
 
     // Claude Code reads it from the work folder like any other skill.
     const folder = tempDir('jarvis-skills-');

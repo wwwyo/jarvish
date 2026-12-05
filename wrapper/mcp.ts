@@ -35,6 +35,9 @@ export const MUTE_TOOL = 'microphone_mute';
 /** Answers the user's words with a reaction on them instead of words, so nothing is read aloud. */
 export const REACT_TOOL = 'conversation_react';
 
+/** What conversation_react answers: the words after it are let go (Conversations), so the turn can end. */
+export const REACTED = 'Reacted. Words written after this are not shown or read aloud.';
+
 /** The reaction when the model names none. */
 export const DEFAULT_REACTION = '👍';
 
@@ -90,8 +93,7 @@ function buildServer(
     SHOW_UI_TOOL,
     {
       title: 'Add UI pieces to the reply',
-      description:
-        "Adds UI pieces to the reply. choices are buttons that send their text as the user's reply when pressed, meter is an amount within a range, and list is a list of items. The screen draws them, so don't repeat their contents in your text. When the user is talking by voice only, they only appear on screen, so say what matters in words too.",
+      description: 'Adds UI pieces (choices, meter, list) to the reply.',
       // The blocks' shape (src/ui/blocks.ts): the MCP SDK checks the call against it before it gets here.
       inputSchema: showUiInputSchema.shape,
     },
@@ -117,8 +119,7 @@ function buildServer(
     SETTINGS_TOOL,
     {
       title: "Open Jarvis's settings window",
-      description:
-        "Opens Jarvis's settings window on the user's Mac, where the user sees and changes the MCP servers, plugins, skills and variables they added.",
+      description: "Opens Jarvis's settings window.",
       inputSchema: {},
     },
     async () => {
@@ -141,13 +142,16 @@ function buildServer(
     CLEAR_TOOL,
     {
       title: 'Start the conversation over',
-      description:
-        'Clears this conversation once your reply ends: the talk so far is let go, and the next message starts a fresh session with none of it. The windows open stay. Use it only when the user asks to start over, clear the conversation or begin a new one, and say in a few words that it will start afresh.',
+      description: 'Starts the conversation over once this reply ends.',
       inputSchema: {},
     },
     async () => {
       await conversations.clearAfterTurn(conversationId);
-      return { content: [{ type: 'text' as const, text: 'The conversation clears when this reply ends.' }] };
+      return {
+        content: [
+          { type: 'text' as const, text: 'The conversation clears when this reply ends. The open windows stay.' },
+        ],
+      };
     },
   );
 
@@ -155,8 +159,7 @@ function buildServer(
     MUTE_TOOL,
     {
       title: "Mute the user's microphone",
-      description:
-        "Mutes the user's microphone once your reply has been read aloud, the same as the microphone button in the notch. Use it when the user asks you to mute, to stop listening or not to listen for a while.",
+      description: "Mutes the user's microphone once this reply has been read aloud.",
       inputSchema: {},
     },
     async () => {
@@ -180,14 +183,8 @@ function buildServer(
     REACT_TOOL,
     {
       title: "React to the user's words without speaking",
-      description:
-        'Puts a reaction (one emoji) on the user\'s last words in place of an answer: the screen shows it with a short sound, and any words you write after it are not shown or read aloud. Use it when their words need no answer: an acknowledgement, a thanks, an okay that closes the exchange ("ok", "got it", "thanks"). When their words approve a step, answer your question or let work go on ("ok, go ahead"), do that work instead; a reaction never replaces it.',
-      inputSchema: {
-        emoji: z
-          .string()
-          .optional()
-          .describe(`One emoji, such as 👍 for an okay or 🙏 for a thanks. ${DEFAULT_REACTION} when left out.`),
-      },
+      description: "Answers the user's last words with one emoji instead of words.",
+      inputSchema: { emoji: z.string().optional() },
     },
     async ({ emoji }) => {
       const reaction = emoji?.trim() || DEFAULT_REACTION;
@@ -202,7 +199,7 @@ function buildServer(
         content: [
           {
             type: 'text' as const,
-            text: reacted ? 'Reacted.' : 'There are no words of the user to react to now.',
+            text: reacted ? REACTED : 'There are no words of the user to react to now.',
           },
         ],
         ...(reacted ? {} : { isError: true }),

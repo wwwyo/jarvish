@@ -502,8 +502,7 @@ export function registerExtensionTools(
     'extensions_list',
     {
       title: 'List the added MCP servers, plugins and skills',
-      description:
-        'Lists the MCP servers (and which of their tools run without asking), Claude Code plugins, skills and the variables for the servers the user added to Jarvis.',
+      description: 'Lists the MCP servers, plugins, skills and variables the user added to Jarvis.',
       inputSchema: {},
     },
     async () => {
@@ -531,16 +530,16 @@ export function registerExtensionTools(
     'mcp_server_set',
     {
       title: 'Add or change an MCP server',
-      description: `Only when the user asks, adds an MCP server for Jarvis to use, or changes the one with the same name (fields not passed are dropped). Confirms with the user on screen before saving. http and sse take url (and headers); stdio takes command, args and env. A header's value that is not secret (a team id, a version) is written as it is. Never write a key or token value in headers, the url or args; write \${VARIABLE_NAME} instead (e.g. headers {"Authorization": "Bearer \${NOTION_TOKEN}"}, args ["--api-key", "\${SERVICE_API_KEY}"]). A \${NAME} is filled from the variables the user keeps in Jarvis (extensions_list names them; their values are in the macOS Keychain and you never see them), or else from the environment. When the user has a key but no such variable, do not ask them for the value: open the settings window with settings_open and have them add it there as a variable, then write its name here. A variable kept in Jarvis can be named in headers, args and env, not in the url. Variables starting with JARVIS_ and Claude's sign-in variables cannot be passed. For stdio, env is the list of the names of variables to pass. The name "${RESERVED_SERVER}" cannot be used. Up to ${MAX_SERVERS} servers. ${APPLIED}`,
+      description: 'Adds an MCP server, or replaces the one with the same name.',
       inputSchema: {
-        name: z.string().describe("The server's name (letters, digits, - and _)"),
+        name: z.string(),
         type: z.enum(['http', 'sse', 'stdio']),
         url: z.string().optional(),
         // The ${NAME} form is meant literally.
-        headers: z.record(z.string(), z.string()).optional().describe('Write keys as ${VARIABLE_NAME}'),
+        headers: z.record(z.string(), z.string()).optional().describe('Keys as ${VARIABLE_NAME}'),
         command: z.string().optional(),
         args: z.array(z.string()).optional(),
-        env: z.array(z.string()).optional().describe('The names of environment variables to pass to the server'),
+        env: z.array(z.string()).optional().describe('Names of environment variables to pass'),
       },
     },
     async (input) => {
@@ -594,11 +593,8 @@ export function registerExtensionTools(
     'mcp_tool_allow',
     {
       title: "Let an added server's tools run without asking",
-      description: `Lets tools of an added MCP server run without asking each time. ${ALL_TOOLS} as tool means every tool of that server.`,
-      inputSchema: {
-        server: z.string().describe('The name of the added MCP server'),
-        tool: z.string().describe(`The tool's name; ${ALL_TOOLS} for every tool`),
-      },
+      description: "Lets an added server's tool run without asking.",
+      inputSchema: { server: z.string(), tool: z.string().describe(`${ALL_TOOLS} for every tool`) },
     },
     async (input) => {
       const parsed = toolInput.safeParse(bareTool(input));
@@ -624,15 +620,8 @@ export function registerExtensionTools(
     'mcp_tool_ask',
     {
       title: "Make an added server's tools ask every time again",
-      description:
-        'Makes tools that run without asking ask every time again. Without tool, does this for every tool of that server.',
-      inputSchema: {
-        server: z.string().describe('The name of the added MCP server'),
-        tool: z
-          .string()
-          .optional()
-          .describe(`The tool's name (${ALL_TOOLS} is the "every tool" setting); leave it out for all`),
-      },
+      description: "Makes an added server's tools ask every time again.",
+      inputSchema: { server: z.string(), tool: z.string().optional().describe('All when left out') },
     },
     async (input) => {
       const parsed = z.object({ server: serverName, tool: toolName.optional() }).safeParse(bareTool(input));
@@ -645,8 +634,8 @@ export function registerExtensionTools(
     'plugin_add',
     {
       title: 'Add a Claude Code plugin',
-      description: 'Adds a Claude Code plugin folder on the Mac. Plugins only work with Claude Code.',
-      inputSchema: { path: z.string().describe('The absolute path of the plugin folder') },
+      description: 'Adds a Claude Code plugin folder.',
+      inputSchema: { path: z.string() },
     },
     async (input) => {
       const checked = checkPlugin(input, en);
@@ -680,12 +669,8 @@ export function registerExtensionTools(
     'skill_set',
     {
       title: 'Add or change a skill',
-      description: 'Adds a skill for Jarvis or rewrites the one with the same name.',
-      inputSchema: {
-        name: z.string().describe('Lowercase letters, digits and - (e.g. weekly-report)'),
-        description: z.string().describe('When to use it (one line)'),
-        body: z.string().describe('The steps, in Markdown'),
-      },
+      description: 'Adds a skill, or replaces the one with the same name.',
+      inputSchema: { name: z.string(), description: z.string(), body: z.string() },
     },
     async (input) => {
       const parsed = skillInput.safeParse(input);
