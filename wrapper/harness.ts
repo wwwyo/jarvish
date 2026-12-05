@@ -55,6 +55,13 @@ export interface HarnessSession {
   readonly modelPending?: boolean;
   /** What fills the context now, row by row, or null when the harness cannot say (nothing started yet). */
   contextDetail?(): Promise<ContextDetail | null>;
+  /**
+   * Gets ready for the next message without sending one (the owner started talking, the panel connected, the
+   * conversation was cleared), so the words are taken at once when they come. Doing nothing is fine.
+   */
+  warm?(): void;
+  /** True while the harness is ready to take a message at once; false when the next message starts it first. */
+  readonly running?: boolean;
   /** Stops the turn in progress, if any, and sends its `turn-end` (aborted). */
   abort(): Promise<void>;
   close(): Promise<void>;

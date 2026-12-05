@@ -220,6 +220,8 @@ interface Turn {
   spoke: boolean;
   /** A new answer began since the last text: its first text starts on a new paragraph. */
   newAnswer: boolean;
+  /** The content blocks of the answer under way that are text, by index, so their end is told (text-end). */
+  textBlocks: Set<number>;
   /** A notice already says why the turn failed. */
   noticed: boolean;
 }
@@ -339,6 +341,7 @@ class ClaudeCodeSession implements HarnessSession {
       sent: false,
       spoke: false,
       newAnswer: false,
+      textBlocks: new Set(),
       noticed: false,
     };
     this.#turn = turn;
@@ -353,6 +356,27 @@ class ClaudeCodeSession implements HarnessSession {
     }
     if (!this.#query) this.#start();
     this.#hand(turn);
+  }
+
+  /**
+   * Starts Claude Code before the message comes (the owner started talking, the panel connected), so its start,
+   * its MCP servers and its plugins do not hold up the answer. What changed since it started restarts it now, as
+   * the next message would.
+   */
+  warm(): void {
+    if (this.#closed || this.#turn) return;
+    if (
+      this.#query &&
+      (this.#extensionsChanged() || this.#model !== this.#modelStarted || this.#setupNow() !== this.#setupStarted)
+    ) {
+      this.#restart();
+    }
+    if (!this.#query) this.#start();
+  }
+
+  /** Claude Code is running and takes the next message at once. */
+  get running(): boolean {
+    return this.#query !== null;
   }
 
   /** Gives the turn's words to Claude Code. */
@@ -486,6 +510,16 @@ class ClaudeCodeSession implements HarnessSession {
         const event = message.event;
         if (event.type === 'message_start') {
           turn.newAnswer = true;
+          turn.textBlocks.clear();
+          return;
+        }
+        if (event.type === 'content_block_start') {
+          if (event.content_block.type === 'text') turn.textBlocks.add(event.index);
+          return;
+        }
+        if (event.type === 'content_block_stop') {
+          // The text before a step is read aloud now, not once the step's input is written and the step done.
+          if (turn.textBlocks.delete(event.index) && turn.spoke) this.#emit({ type: 'text-end', turnId: turn.id });
           return;
         }
         if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta' || !event.delta.text) return;

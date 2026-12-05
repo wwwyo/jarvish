@@ -365,6 +365,65 @@ describe('Claude Code through the Agent SDK', () => {
     expect(s.claudes).toHaveLength(1);
   });
 
+  it('says where the text stops before a step, so the voice reads it without waiting for the step', async () => {
+    const s = start();
+    const { claude, turnId } = await sent(s, '天気は', 'k1');
+    claude.init();
+    claude.emit({ type: 'stream_event', event: { type: 'message_start' }, parent_tool_use_id: null });
+    claude.emit({
+      type: 'stream_event',
+      event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      parent_tool_use_id: null,
+    });
+    claude.emit({
+      type: 'stream_event',
+      event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Checking the weather' } },
+      parent_tool_use_id: null,
+    });
+    claude.emit({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 }, parent_tool_use_id: null });
+    // A step's own block ends with no text-end.
+    claude.emit({
+      type: 'stream_event',
+      event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'x', name: 'Read' } },
+      parent_tool_use_id: null,
+    });
+    claude.emit({ type: 'stream_event', event: { type: 'content_block_stop', index: 1 }, parent_tool_use_id: null });
+    claude.done();
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type !== 'status')).toEqual([
+      { type: 'turn-start', turnId, text: '天気は' },
+      { type: 'text-delta', turnId, text: 'Checking the weather' },
+      { type: 'text-end', turnId },
+      { type: 'turn-end', turnId, reason: 'completed' },
+    ]);
+  });
+
+  it('starts Claude Code ahead of the words when the panel asks, and the next message goes to it', async () => {
+    const s = start();
+    const warmed = await s.app.request('/conversations/c1/warm', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: '{}',
+    });
+    expect(warmed.status).toBe(202);
+    const claude = await waitFor(() => s.claudes[0]);
+    expect(claude.taken).toEqual([]);
+    // Asked again while it runs, nothing new starts.
+    await s.app.request('/conversations/c1/warm', { method: 'POST', headers: clientHeaders(), body: '{}' });
+    await turn(s, 'hi', 'k1');
+    expect(s.claudes).toHaveLength(1);
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'notice')).toBe(false);
+    // The panel's timings are numbers only.
+    const timing = (body: unknown) =>
+      s.app.request('/conversations/c1/timings', {
+        method: 'POST',
+        headers: clientHeaders(),
+        body: JSON.stringify(body),
+      });
+    expect((await timing({ turnId: 't1', sent: 10, firstSound: 900 })).status).toBe(204);
+    expect((await timing({ turnId: 't1', said: 'hello' })).status).toBe(400);
+  });
+
   it('tells Claude Code with each message the language the owner picked', async () => {
     const s = start();
     s.store.setLanguage('en');

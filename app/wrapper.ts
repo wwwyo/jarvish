@@ -14,6 +14,7 @@ import type {
   SignInState,
 } from '../wrapper/events.ts';
 import type { ServerInside } from '../wrapper/mcp-inspect.ts';
+import type { PanelTiming } from '../wrapper/timings.ts';
 
 export type { ServerInside, SignInState };
 
@@ -487,6 +488,16 @@ export class WrapperClient {
 
   async abort(): Promise<void> {
     await this.#post('abort', {});
+  }
+
+  /** Gets Jarvis ready for words on their way (the owner started talking), so its start does not hold them up. */
+  async warm(): Promise<void> {
+    await this.#post('warm', {});
+  }
+
+  /** What the panel measured for a turn started by voice, for the wrapper's log in debug mode. */
+  async timing(timing: PanelTiming): Promise<void> {
+    await this.#post('timings', timing);
   }
 
   /** The frame's answer to a call from Jarvis (visual_read, visual_act). False when the call stopped waiting. */

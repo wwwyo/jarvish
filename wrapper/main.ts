@@ -130,6 +130,8 @@ const conversations = new Conversations({
   mcpUrl: `${base}/mcp`,
   askTimeoutMs: config.askTimeoutMs,
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
+  // Each turn's timings go to the log while debug mode is on (timings.ts).
+  timings: () => debug.on(),
 });
 // Debug mode: off until the owner switches it on in the settings window; a switch reaches each conversation's
 // tools from its next message. How a restart it started ended is told once, here or in the app that comes up.

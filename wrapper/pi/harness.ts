@@ -331,6 +331,8 @@ class PiSession implements HarnessSession {
         this.#breakBeforeNext = false;
         this.#saidSomething = true;
         this.#emit({ type: 'text-delta', turnId, text });
+      } else if (event.type === 'message_update' && event.assistantMessageEvent.type === 'text_end') {
+        if (this.#saidSomething) this.#emit({ type: 'text-end', turnId });
       }
     });
     this.#agent = agent;

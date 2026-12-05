@@ -192,3 +192,101 @@ describe('talking by voice', () => {
     expect(sent).toEqual(['tell me', 'ストップ']);
   });
 });
+
+describe('starting to speak sooner', () => {
+  function timed() {
+    const said: string[] = [];
+    const starts: ((reading: number) => void)[] = [];
+    const timings: unknown[] = [];
+    let warmed = 0;
+    let clock = 0;
+    const talk = new Talk({
+      send: async () => {
+        clock += 50;
+        return { turnId: 't1', seq: 1 };
+      },
+      abort: async () => undefined,
+      speak: (text, started) => {
+        said.push(text);
+        if (started) starts.push(started);
+      },
+      hush: () => undefined,
+      lines: { unreachable: 'unreachable', answerFailed: 'failed', closedAlready: 'closed' },
+      warm: () => {
+        warmed += 1;
+      },
+      timing: (timing) => timings.push(timing),
+      now: () => clock,
+    });
+    let seq = 0;
+    const event = (e: Record<string, unknown>) => {
+      seq += 1;
+      talk.event({ ...e, seq } as StoredEvent);
+    };
+    return {
+      talk,
+      said,
+      starts,
+      timings,
+      event,
+      warmed: () => warmed,
+      tick: (ms: number) => {
+        clock += ms;
+      },
+    };
+  }
+
+  it('reads what is written so far when the text stops for a step, without waiting for a full stop', async () => {
+    const { talk, said, event } = timed();
+    await talk.heard('天気を見て');
+    event({ type: 'text-delta', turnId: 't1', text: 'Let me check the weather' });
+    expect(said).toEqual([]);
+    event({ type: 'text-end', turnId: 't1' });
+    expect(said).toEqual(['Let me check the weather']);
+    event({ type: 'text-delta', turnId: 't1', text: 'It is sunny.' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    expect(said).toEqual(['Let me check the weather', 'It is sunny.']);
+  });
+
+  it('does not read a typed turn when its text stops', () => {
+    const { said, event } = timed();
+    event({ type: 'text-delta', turnId: 'typed', text: 'Checking' });
+    event({ type: 'text-end', turnId: 'typed' });
+    expect(said).toEqual([]);
+  });
+
+  it('gets Jarvis ready when the owner starts talking, at most once every few seconds, and after a clear', () => {
+    const { talk, event, warmed, tick } = timed();
+    talk.warm();
+    talk.warm();
+    expect(warmed()).toBe(1);
+    tick(6_000);
+    talk.warm();
+    expect(warmed()).toBe(2);
+    event({ type: 'cleared' });
+    expect(warmed()).toBe(3);
+  });
+
+  it('times a voice turn from its closing to the first sound, once', async () => {
+    const { talk, starts, timings, event, tick } = timed();
+    await talk.heard('こんにちは', 700);
+    tick(1_000);
+    event({ type: 'text-delta', turnId: 't1', text: 'こんにちは。' });
+    tick(10);
+    event({ type: 'text-delta', turnId: 't1', text: '元気です。' });
+    expect(starts).toHaveLength(1);
+    tick(300);
+    starts[0]?.(250);
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    expect(timings).toEqual([
+      { turnId: 't1', closed: 700, sent: 50, firstWords: 1_050, firstSentence: 1_050, firstSound: 1_360, reading: 250 },
+    ]);
+  });
+
+  it('times a voice turn that never spoke as far as it went', async () => {
+    const { talk, timings, event } = timed();
+    await talk.heard('これをやって');
+    event({ type: 'turn-end', turnId: 't1', reason: 'failed' });
+    expect(timings).toEqual([{ turnId: 't1', sent: 50 }]);
+  });
+});
