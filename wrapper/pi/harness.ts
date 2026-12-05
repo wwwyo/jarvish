@@ -8,9 +8,8 @@ import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@e
 import type { Api, Model, Models, Usage } from '@earendil-works/pi-ai';
 
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
-import { withBuiltInSkills } from '../built-in-skills.ts';
 import type { ContextUse, NoticeKind } from '../events.ts';
-import { type Extensions, fingerprint, type Skill } from '../extensions.ts';
+import { type Extensions, fingerprint } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
@@ -55,8 +54,6 @@ export interface PiOptions {
    * the next message builds the agent again on the same kept talk.
    */
   extensions?: { extensions(): Extensions };
-  /** The skills that are part of Jarvis (built-in-skills.ts); read from their files each build when left out. */
-  builtInSkills?: readonly Skill[];
   /** Connects the added servers (tests stand in for it). */
   connectAdded?: typeof connectAddedServers;
 }
@@ -277,7 +274,7 @@ class PiSession implements HarnessSession {
     if (this.#added.failed.length > 0) {
       this.#notice('failed', this.#words().notice.serversFailed(this.#added.failed));
     }
-    const allSkills = withBuiltInSkills(extensions.skills, options.builtInSkills);
+    const allSkills = extensions.skills;
     const skills = allSkills.length > 0 ? [readSkillTool(allSkills)] : [];
     const model = this.#model();
     this.#built = this.#picked;

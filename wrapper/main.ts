@@ -25,6 +25,7 @@ import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
+import { placeShippedSkills } from './shipped-skills.ts';
 import { Store } from './store.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
 
@@ -35,6 +36,8 @@ const base = `http://127.0.0.1:${config.port}`;
 
 // Until the owner picks a language, Jarvis speaks the Mac's.
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'), { defaultLanguage: await macLanguage() });
+// The skills Jarvis ships (ui-sdk) go in with the owner's own, listed in the settings window and theirs to remove.
+placeShippedSkills(store);
 // SOUL.md (made in the data folder on the first start) and the list of what Jarvis always loads.
 const always = new Always({ dataDir: config.dataDir, servers: () => store.extensions().mcpServers });
 // What the owner chose in the first-run steps and the settings window: how Claude Code signs in. The API key, when

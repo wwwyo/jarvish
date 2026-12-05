@@ -2745,6 +2745,7 @@ html[data-window="settings"] .settings h3 {
 
 /* The sections: UI SDK tabs, the list down the left, the chosen section scrolling on the right. */
 html[data-window="settings"] .settings-tabs {
+  min-width: 0;
   min-height: 0;
 }
 
@@ -2925,6 +2926,13 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   color: var(--row-quiet);
   font-size: 12px;
   line-height: 1.4;
+}
+
+/* A skill's description is the line Claude reads, often a paragraph: one line here, the rest on hover. */
+:is(.list-row-text, .grouped-text) > small.one-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .list-row-check {

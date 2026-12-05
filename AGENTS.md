@@ -21,7 +21,7 @@ jarvish/
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in
 │   ├── pi/              The Pi harness (JARVIS_HARNESS=pi): pi-agent-core in process, the wrapper's MCP tools
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
-├── .agents/skills/      Skills for agents working here; the built-in ones are also Jarvis's own (wrapper/built-in-skills.ts)
+├── .agents/skills/      Skills for agents working here; those Jarvis ships go in with the owner's skills (wrapper/shipped-skills.ts)
 ├── scripts/sidecars.ts  What Jarvis.app ships beside its program (src-tauri/binaries/): the wrapper as one executable (bun build --compile), agent-desktop and agent-browser
 ├── scripts/signing.ts   bun run signing:setup: a certificate of the owner's own in the login keychain (run on the Mac by the owner), so scripts/desktop-build.ts signs every build the same way and macOS keeps Accessibility and the microphone
 ├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Jarvis, open the new one or put the previous one back (Mac); debug_restart runs it with --detach
@@ -83,6 +83,6 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 
 ## Skills
 
-Skills live in `.agents/skills/<name>/SKILL.md` (`.claude/skills/<name>` links to each). Those named in `BUILT_IN_SKILL_NAMES` (`wrapper/built-in-skills.ts`) are also part of Jarvis itself: the wrapper reads them at every start and gives them to its Claude Code and Pi.
+Skills live in `.agents/skills/<name>/SKILL.md` (`.claude/skills/<name>` links to each). Those named in `SHIPPED_SKILL_NAMES` (`wrapper/shipped-skills.ts`) also ship with Jarvis: the wrapper puts them with the owner's skills (listed in the settings window, theirs to remove or rewrite) and brings a new copy at start while the owner has not rewritten it.
 
-- ui-sdk: UI SDK (`@ui-sdk/react`, `@ui-sdk/core`) components, their parts and props, styling and the agent bridge, for app/, visuals and web apps Jarvis builds. Written for the installed version (beta; changes between versions): when the version changes, update the skill from the installed docs and types (`test/wrapper/built-in-skills.test.ts` checks the version and the visual's components).
+- ui-sdk: UI SDK (`@ui-sdk/react`, `@ui-sdk/core`) components, their parts and props, styling and the agent bridge, for app/, visuals and web apps Jarvis builds. Written for the installed version (beta; changes between versions): when the version changes, update the skill from the installed docs and types (`test/wrapper/shipped-skills.test.ts` checks the version and the visual's components).

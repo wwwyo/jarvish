@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { BUILT_IN_SKILL_NAMES } from '../wrapper/built-in-skills.ts';
+import { SHIPPED_SKILL_NAMES } from '../wrapper/shipped-skills.ts';
 
 const root = join(import.meta.dirname, '..');
 const out = join(root, 'src-tauri', 'binaries');
@@ -68,7 +68,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 // The files the wrapper reads from the repository go in at the same paths (bundled.ts, ROOT).
-const files = ['wrapper/SOUL.md', ...BUILT_IN_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`)];
+const files = ['wrapper/SOUL.md', ...SHIPPED_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`)];
 execFileSync(
   'bun',
   [
