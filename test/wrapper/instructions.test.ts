@@ -14,6 +14,6 @@ describe('the built-in instructions', () => {
   });
 
   it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {
-    expect(BASE_INSTRUCTIONS).toContain('Speak first, then show.');
+    expect(BASE_INSTRUCTIONS).toContain('Speak first, then show:');
   });
 });

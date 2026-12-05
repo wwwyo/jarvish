@@ -190,7 +190,8 @@ describe('what the owner adds to Jarvis', () => {
     expect((await denied).isError).toBe(true);
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
 
-    const allowed = call('mcp_tool_allow', { server: 'notes', tool: 'add' });
+    // The name Claude Code calls it by (mcp__notes__add) is the same tool.
+    const allowed = call('mcp_tool_allow', { server: 'notes', tool: 'mcp__notes__add' });
     await answer(s, 'allow', 2);
     expect((await allowed).isError).toBeFalsy();
     expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['add']);

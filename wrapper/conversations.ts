@@ -9,6 +9,7 @@ import { AssistantNames } from './assistant.ts';
 import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
+import { PlainReplies } from './plain-text.ts';
 import type { Store } from './store.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
 import { type Words, wordsFor } from './words/index.ts';
@@ -76,6 +77,10 @@ interface Live {
    * never reach this session.
    */
   clearOwed: boolean;
+  /** The turn that has said words so far, or null: a window opens only after a sentence about it (saidInTurn). */
+  said: string | null;
+  /** The turn answered with a reaction (react): its words are let go, so nothing is shown or read aloud. */
+  reacted: string | null;
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
@@ -482,7 +487,18 @@ export class Conversations {
     const turnId = live?.turnId ?? null;
     if (turnId === null) return false;
     this.#append(conversationId, { type: 'reaction', turnId, emoji });
+    if (live) live.reacted = turnId;
     return true;
+  }
+
+  /**
+   * Whether the turn in progress has said some words yet (true when no turn runs). show_ui and show_visual open a
+   * window only after Jarvis's sentence about it, which is read aloud while the window fills.
+   */
+  async saidInTurn(conversationId: string): Promise<boolean> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    if (!live?.turnId) return true;
+    return live.said === live.turnId;
   }
 
   /**
@@ -556,9 +572,12 @@ export class Conversations {
       asks: new Map(),
       clearAfter: null,
       clearOwed: false,
+      said: null,
+      reacted: null,
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
+    const replies = new PlainReplies();
     try {
       live.session = await this.#harness.start({
         conversationId,
@@ -567,7 +586,10 @@ export class Conversations {
         language: () => this.#store.language(),
         assistant: () => this.#names.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
-        emit: (event) => this.#fromHarness(conversationId, live, event),
+        // Replies reach everything (the notch, the voice, the store, the memory's log) as plain text.
+        emit: (event) => {
+          for (const plain of replies.pass(event)) this.#fromHarness(conversationId, live, plain);
+        },
         ask: async (request) => (await this.#ask(conversationId, live, request)).choice,
         askForm: (request) => this.#ask(conversationId, live, request),
       });
@@ -587,6 +609,9 @@ export class Conversations {
   }
 
   #fromHarness(conversationId: string, live: Live, event: HarnessEvent): void {
+    // Words after a reaction are let go: the reaction is the whole answer (conversation_react).
+    if ((event.type === 'text-delta' || event.type === 'text-end') && event.turnId === live.reacted) return;
+    if (event.type === 'text-delta' && /\S/.test(event.text)) live.said = event.turnId;
     if (event.type === 'text-delta') this.#timings.words(event.turnId);
     else if (event.type === 'tool' && event.phase === 'start') this.#timings.step(event.turnId);
     if (event.type === 'turn-end') {
