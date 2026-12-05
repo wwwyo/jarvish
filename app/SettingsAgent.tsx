@@ -1,7 +1,9 @@
 // The settings window's Agent section: how Jarvis's Claude Code signs in (the owner's own login, or an Anthropic
 // API key kept in the macOS Keychain), the model it thinks with (ModelField.tsx), how it asks before a step
-// (AgentPermissions.tsx) and its SOUL.md, as the owner wrote it. The same choices as the
+// (AgentPermissions.tsx) and its SOUL.md, as the owner wrote it and rewrites it here. The same choices as the
 // first-run steps' (Onboarding.tsx), kept by the wrapper (wrapper/setup.ts) and used from the next message on.
+import { Button } from '@ui-sdk/react/button';
+import { Textarea } from '@ui-sdk/react/textarea';
 import { Bot, ScrollText, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -9,7 +11,7 @@ import { AgentAuth } from './AgentAuth.tsx';
 import { AgentPermissions } from './AgentPermissions.tsx';
 import { useMessages } from './i18n/index.ts';
 import { ModelField } from './ModelField.tsx';
-import { type Connection, readAlways, SetupClient, type SetupView } from './wrapper.ts';
+import { type Connection, readAlways, saveSoul, SetupClient, type SetupView } from './wrapper.ts';
 
 export function AgentSection({ connection, shown }: { connection: Connection; shown: number }) {
   const t = useMessages();
@@ -71,11 +73,71 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
             <ScrollText size={15} aria-hidden />
             {t.soulTitle}
           </h3>
-          <pre className="soul-text" title={soul.path}>
-            {soul.text === null ? t.soulUnreadable : soul.text.trim() || t.soulEmpty}
-          </pre>
+          {soul.text === null ? (
+            <p className="settings-note settings-note-failed">{t.soulUnreadable}</p>
+          ) : (
+            <SoulEditor
+              key={soul.text}
+              connection={connection}
+              path={soul.path}
+              text={soul.text}
+              onKept={(text) => setSoul({ path: soul.path, text })}
+            />
+          )}
         </div>
       ) : null}
     </>
+  );
+}
+
+/** SOUL.md to rewrite: kept on Save, which waits for a change; only a save that failed says so. */
+function SoulEditor({
+  connection,
+  path,
+  text,
+  onKept,
+}: {
+  connection: Connection;
+  path: string;
+  text: string;
+  onKept: (text: string) => void;
+}) {
+  const t = useMessages();
+  const [draft, setDraft] = useState(text);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const save = async () => {
+    setSaving(true);
+    setFailure(null);
+    const answer = await saveSoul(connection, draft).catch(() => ({ status: 0 }));
+    setSaving(false);
+    if ('soulText' in answer) onKept(answer.soulText ?? draft);
+    else setFailure('error' in answer ? answer.error : t.changeFailed(answer.status));
+  };
+  return (
+    <form
+      className="soul-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!saving && draft !== text) void save();
+      }}
+    >
+      <Textarea
+        className="soul-text"
+        title={path}
+        aria-label={t.soulTitle}
+        placeholder={t.soulEmpty}
+        value={draft}
+        onValueChange={setDraft}
+        rows={12}
+        spellCheck={false}
+      />
+      {failure ? <p className="settings-note settings-note-failed">{failure}</p> : null}
+      <div className="sub-page-foot">
+        <Button type="submit" data-variant="solid" disabled={saving || draft === text}>
+          {t.save}
+        </Button>
+      </div>
+    </form>
   );
 }

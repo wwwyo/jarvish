@@ -105,12 +105,12 @@ describe('the settings window', () => {
     expect(shown).toContain('Authorization');
     expect(shown).not.toContain(token);
 
-    // Typed again without values, the server keeps none.
-    expect((await call(s, 'POST', '/extensions/mcp-servers', notes)).status).toBe(200);
+    // Changed without the header, the server keeps none.
+    expect((await call(s, 'PUT', '/extensions/mcp-servers/notes', notes)).status).toBe(200);
     expect(kept.has('notes')).toBe(false);
     expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
 
-    await call(s, 'POST', '/extensions/mcp-servers', { ...notes, secrets: { 'X-Key': 'k' } });
+    await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, secrets: { 'X-Key': 'k' } });
     expect(kept.has('notes')).toBe(true);
     expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes')).status).toBe(200);
     expect(kept.has('notes')).toBe(false);
@@ -169,10 +169,100 @@ describe('the settings window', () => {
     );
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
 
-    // Changing the server trusts it afresh.
+    // Moving the server somewhere else trusts it afresh; a change in the same place keeps what was allowed.
     await call(s, 'POST', '/extensions/mcp-servers/notes/allowed', { tool: 'add' });
-    await call(s, 'POST', '/extensions/mcp-servers', { ...notes, url: 'https://other.example/mcp' });
+    await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://notes.example/v2/mcp' });
+    expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['add']);
+    await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://other.example/mcp' });
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
+  });
+
+  it('adds a server under a new name only, and changes one under its own name', async () => {
+    const s = started();
+    expect((await call(s, 'POST', '/extensions/mcp-servers', notes)).status).toBe(200);
+    expect((await call(s, 'POST', '/extensions/mcp-servers', notes)).status).toBe(409);
+    expect((await call(s, 'PUT', '/extensions/mcp-servers/missing', { ...notes, name: 'missing' })).status).toBe(404);
+    expect((await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, name: 'other' })).status).toBe(400);
+    const changed = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
+      name: 'notes',
+      type: 'stdio',
+      command: 'npx',
+      args: ['notes-mcp'],
+    });
+    expect(changed.status).toBe(200);
+    expect(s.store.extensions().mcpServers).toEqual([
+      { name: 'notes', type: 'stdio', command: 'npx', args: ['notes-mcp'], env: [] },
+    ]);
+  });
+
+  it('keeps a Keychain value left empty, replaces one typed, and never shows either', async () => {
+    const { secrets, kept } = fakeSecrets();
+    const s = started({ mcpSecrets: secrets });
+    await call(s, 'POST', '/extensions/mcp-servers', {
+      ...notes,
+      secrets: { Authorization: 'Bearer first-value', 'X-Team': 'team-value' },
+    });
+    const at = s.store.extensions().mcpServers[0]?.secretsAt;
+
+    // Nothing typed and every value kept: the Keychain is not touched.
+    const same = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
+      ...notes,
+      url: 'https://notes.example/v2/mcp',
+      keep: ['Authorization', 'X-Team'],
+    });
+    expect(same.status).toBe(200);
+    expect(s.store.extensions().mcpServers[0]?.secretsAt).toBe(at);
+    expect(s.store.extensions().mcpServers[0]?.url).toBe('https://notes.example/v2/mcp');
+
+    // One kept, one typed again, one dropped.
+    const changed = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
+      ...notes,
+      keep: ['Authorization'],
+      secrets: { 'X-Other': 'other-value' },
+    });
+    expect(changed.status).toBe(200);
+    expect(JSON.parse(kept.get('notes') ?? '')).toEqual({
+      Authorization: 'Bearer first-value',
+      'X-Other': 'other-value',
+    });
+    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toEqual(['Authorization', 'X-Other']);
+    const shown = await (await call(s, 'GET', '/extensions')).text();
+    expect(shown).not.toContain('first-value');
+    expect(shown).not.toContain('other-value');
+    expect(await changed.text()).not.toContain('first-value');
+
+    // A header that is not in the Keychain cannot be kept, nor one typed again beside it.
+    expect((await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, keep: ['X-Team'] })).status).toBe(400);
+    const twice = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
+      ...notes,
+      keep: ['Authorization'],
+      secrets: { authorization: 'x' },
+    });
+    expect(twice.status).toBe(400);
+
+    // Moved to another host, the values are typed again rather than sent somewhere new.
+    const moved = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
+      ...notes,
+      url: 'https://elsewhere.example/mcp',
+      keep: ['Authorization'],
+    });
+    expect(moved.status).toBe(400);
+    expect(((await moved.json()) as { error: string }).error).toContain('Authorization');
+    expect(s.store.extensions().mcpServers[0]?.url).toBe('https://notes.example/mcp');
+  });
+
+  it('asks for a value again when the Keychain no longer has it', async () => {
+    const { secrets, kept } = fakeSecrets();
+    const s = started({ mcpSecrets: secrets });
+    await call(s, 'POST', '/extensions/mcp-servers', { ...notes, secrets: { Authorization: 'Bearer v' } });
+    kept.delete('notes');
+    const answer = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
+      ...notes,
+      keep: ['Authorization'],
+      secrets: { 'X-Team': 't' },
+    });
+    expect(answer.status).toBe(409);
+    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toEqual(['Authorization']);
   });
 
   it('adds a plugin only where one is, and removes plugins and skills', async () => {
@@ -191,6 +281,45 @@ describe('the settings window', () => {
     s.store.setSkill({ name: 'weekly-report', description: '週報', body: '本文' });
     expect((await call(s, 'DELETE', '/extensions/skills/weekly-report')).status).toBe(200);
     expect(s.store.extensions().skills).toEqual([]);
+  });
+
+  it('moves a plugin folder to another path', async () => {
+    const s = started();
+    const plugin = (name: string) => {
+      const folder = mkdtempSync(join(tmpdir(), `jarvis-${name}-`));
+      folders.push(folder);
+      mkdirSync(join(folder, '.claude-plugin'));
+      writeFileSync(join(folder, '.claude-plugin', 'plugin.json'), `{"name":"${name}"}`);
+      return folder;
+    };
+    const first = plugin('first');
+    const second = plugin('second');
+    await call(s, 'POST', '/extensions/plugins', { path: first });
+    expect((await call(s, 'PUT', '/extensions/plugins', { from: second, path: first })).status).toBe(409);
+    expect((await call(s, 'PUT', '/extensions/plugins', { from: first, path: 'relative' })).status).toBe(400);
+    expect((await call(s, 'PUT', '/extensions/plugins', { from: first, path: second })).status).toBe(200);
+    expect(s.store.extensions().plugins).toEqual([second]);
+    await call(s, 'POST', '/extensions/plugins', { path: first });
+    expect((await call(s, 'PUT', '/extensions/plugins', { from: first, path: second })).status).toBe(409);
+    expect(s.store.extensions().plugins).toEqual([second, first]);
+  });
+
+  it('adds, reads whole and changes a skill', async () => {
+    const s = started();
+    const skill = { name: 'weekly-report', description: '週報を書くとき', body: '手順' };
+    expect((await call(s, 'POST', '/extensions/skills', skill)).status).toBe(200);
+    expect((await call(s, 'POST', '/extensions/skills', skill)).status).toBe(409);
+    expect((await call(s, 'POST', '/extensions/skills', { ...skill, name: 'Bad Name' })).status).toBe(400);
+    expect(await (await call(s, 'GET', '/extensions/skills/weekly-report')).json()).toEqual(skill);
+    expect((await call(s, 'GET', '/extensions/skills/missing')).status).toBe(404);
+
+    const changed = { ...skill, body: '新しい手順' };
+    expect((await call(s, 'PUT', '/extensions/skills/weekly-report', changed)).status).toBe(200);
+    expect(s.store.extensions().skills).toEqual([changed]);
+    expect((await call(s, 'PUT', '/extensions/skills/other', { ...changed, name: 'other' })).status).toBe(404);
+    expect((await call(s, 'PUT', '/extensions/skills/weekly-report', { ...changed, name: 'renamed' })).status).toBe(
+      400,
+    );
   });
 });
 

@@ -78,6 +78,25 @@ export function keepWord(store: VocabularyStore, input: unknown): 'added' | 'fix
   return known ? 'fixed' : 'added';
 }
 
+const renameInput = setInput.extend({ was: oneLine(MAX_WORD) });
+
+/**
+ * Puts a word under another spelling (`was` is the one it had), its readings and mistakes as given, for the settings
+ * window. Answers why not when the old one is not there or the new one is another word already.
+ */
+export function renameWord(store: VocabularyStore, input: unknown): 'renamed' | NotKept | 'no-such-word' | 'taken' {
+  const parsed = renameInput.safeParse(input);
+  if (!parsed.success) return 'bad-word';
+  const { was, ...rest } = parsed.data;
+  const words = store.words();
+  if (!words.some((entry) => entry.word === was)) return 'no-such-word';
+  if (was === rest.word) return keepWord(store, rest) === 'bad-word' ? 'bad-word' : 'renamed';
+  if (words.some((entry) => entry.word === rest.word)) return 'taken';
+  store.removeWord(was);
+  const kept = keepWord(store, rest);
+  return kept === 'added' || kept === 'fixed' ? 'renamed' : kept;
+}
+
 /** Removes a word; false when it is not there or not one line. */
 export function dropWord(store: VocabularyStore, input: unknown): boolean {
   const parsed = removeInput.safeParse(input);

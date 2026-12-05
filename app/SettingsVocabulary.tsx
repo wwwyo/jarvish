@@ -2,7 +2,8 @@
 // names and words speech recognition should get right, as Jarvis keeps them when asked (wrapper/vocabulary.ts). It is
 // a table: a row for each word, then its readings (how it is said; the voice reads it by the first) and its mistakes
 // (what speech recognition writes for it), each side by side as chips added and removed one by one, and a last row for
-// a new word. Each click is kept at once; the voice reads the list again within moments.
+// a new word. A word's spelling is changed in its own cell (kept on Enter or leaving it, put back on Escape). Each
+// change is kept at once; the voice reads the list again within moments.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Plus, X } from 'lucide-react';
@@ -108,7 +109,12 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
             key={each.word}
             head={
               <span className="phrase-head phrase-head-word">
-                <strong>{each.word}</strong>
+                <WordSpelling
+                  word={each.word}
+                  label={t.vocabularyWordOf(each.word)}
+                  disabled={saving}
+                  onRename={(typed) => change({ put: { ...each, word: typed }, was: each.word })}
+                />
                 <Button
                   type="button"
                   className="chip-remove"
@@ -201,5 +207,52 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** A word's spelling, changed where it stands: kept on Enter or leaving the cell, put back on Escape or a refusal. */
+function WordSpelling({
+  word,
+  label,
+  disabled,
+  onRename,
+}: {
+  word: string;
+  label: string;
+  disabled: boolean;
+  onRename: (typed: string) => Promise<boolean>;
+}) {
+  const [text, setText] = useState(word);
+  /** Set by Escape, so leaving the cell then keeps nothing. */
+  const putBack = useRef(false);
+  useEffect(() => setText(word), [word]);
+  const done = async () => {
+    if (putBack.current) {
+      putBack.current = false;
+      return setText(word);
+    }
+    const typed = text.trim();
+    if (!typed || typed === word) return setText(word);
+    if (!(await onRename(typed))) setText(word);
+  };
+  return (
+    <Input
+      className="phrase-word"
+      value={text}
+      maxLength={MAX_WORD}
+      aria-label={label}
+      disabled={disabled}
+      spellCheck={false}
+      onChange={(event) => setText(event.currentTarget.value)}
+      onBlur={() => void done()}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Enter') event.currentTarget.blur();
+        if (event.key === 'Escape') {
+          putBack.current = true;
+          event.currentTarget.blur();
+        }
+      }}
+    />
   );
 }

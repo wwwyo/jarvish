@@ -27,6 +27,11 @@ export type FormProblem = 'needName' | 'needCommand' | 'needUrl' | 'badHeader';
 export interface HeaderRow {
   name: string;
   value: string;
+  /**
+   * The name of a header whose value is in the macOS Keychain, on the form that changes the server: left empty under
+   * that name, the value stays as it is; typed, it replaces it.
+   */
+  kept?: string;
 }
 
 export interface ServerForm {
@@ -51,6 +56,26 @@ export const EMPTY_FORM: ServerForm = {
   env: '',
 };
 
+/**
+ * The form filled with an added server, to change it. A header kept in the Keychain shows its name and an empty value,
+ * since the value is never shown again.
+ */
+export function formOf(server: AddedServer): ServerForm {
+  const headers: HeaderRow[] = [
+    ...Object.entries(server.headers ?? {}).map(([name, value]) => ({ name, value })),
+    ...(server.secretHeaders ?? []).map((name) => ({ name, value: '', kept: name })),
+  ];
+  return {
+    name: server.name,
+    type: server.type,
+    url: server.url ?? '',
+    headers: headers.length > 0 ? headers : [{ name: '', value: '' }],
+    command: server.command ?? '',
+    args: (server.args ?? []).join('\n'),
+    env: (server.env ?? []).join(' '),
+  };
+}
+
 /** The server as the wrapper takes it, with what goes to the Keychain apart. */
 export interface ServerInput {
   server: AddedServer;
@@ -59,6 +84,8 @@ export interface ServerInput {
    * shows again. A value naming ${VARIABLE}s stays in the server's headers, read from the environment.
    */
   secrets?: Record<string, string>;
+  /** The headers kept in the Keychain whose values stay as they are (left empty when the server is changed). */
+  keep?: string[];
 }
 
 /** The server as the wrapper takes it (it checks the rest), or what to fix first. */
@@ -82,16 +109,25 @@ export function serverInput(form: ServerForm): ServerInput | { problem: FormProb
   if (!url) return { problem: 'needUrl' };
   const headers: Record<string, string> = {};
   const secrets: Record<string, string> = {};
+  const keep: string[] = [];
   const seen = new Set<string>();
   for (const row of form.headers) {
     const header = row.name.trim();
     const value = row.value.trim();
+    const kept = !value && row.kept !== undefined && row.kept === header;
     if (!header && !value) continue;
-    if (!HEADER_NAME.test(header) || !value || seen.has(header.toLowerCase())) return { problem: 'badHeader' };
+    if (!HEADER_NAME.test(header) || (!value && !kept) || seen.has(header.toLowerCase())) {
+      return { problem: 'badHeader' };
+    }
     seen.add(header.toLowerCase());
-    if (value.match(VARIABLE)) headers[header] = value;
+    if (kept) keep.push(header);
+    else if (value.match(VARIABLE)) headers[header] = value;
     else secrets[header] = value;
   }
   const server: AddedServer = { name, type: form.type, url, headers };
-  return Object.keys(secrets).length > 0 ? { server, secrets } : { server };
+  return {
+    server,
+    ...(Object.keys(secrets).length > 0 ? { secrets } : {}),
+    ...(keep.length > 0 ? { keep } : {}),
+  };
 }

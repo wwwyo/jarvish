@@ -3836,3 +3836,47 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
 .eval-heard-off {
   color: #c62828;
 }
+
+/* A word's spelling in the vocabulary, changed where it stands: plain bold text until it is focused. */
+.phrase-head-word .phrase-word {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.phrase-head-word .phrase-word:hover {
+  border-color: var(--row-line);
+}
+
+.phrase-head-word .phrase-word:focus {
+  border-color: var(--row-line);
+  background: var(--row-fill);
+}
+
+/* A skill's instructions and SOUL.md as they are edited: their own words, in monospace. */
+.skill-body,
+.soul-form .soul-text {
+  min-height: 180px;
+  font:
+    12px/1.6 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+}
+
+.soul-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.soul-form .soul-text {
+  max-height: 420px;
+  resize: vertical;
+}

@@ -232,6 +232,16 @@ export function keptThrough(before: McpServerEntry | undefined, entry: McpServer
   return kept.some((name) => set.has(name.toLowerCase())) ? [] : kept;
 }
 
+/**
+ * Whether the server, changed in the settings window, still points where it did: the same kind of server at the same
+ * origin, or the same command. Only then do the tools the owner let run without asking keep running so.
+ */
+export function samePlace(before: McpServerEntry, entry: McpServerEntry): boolean {
+  if (before.type !== entry.type) return false;
+  if (entry.type === 'stdio') return before.command === entry.command;
+  return !!before.url && !!entry.url && new URL(before.url).origin === new URL(entry.url).origin;
+}
+
 /** The last checks, for every type: no key written as it is, and no variable that is never passed on. */
 function checkedVariables(w: Words, entry: McpServerEntry): McpServerEntry | string {
   const written = keyWrittenOut(entry);
@@ -399,6 +409,52 @@ export function savePlugin(store: ExtensionsStore, path: string, w: Words): Chan
 export function removePlugin(store: ExtensionsStore, path: string, w: Words): Change {
   const say = w.extensions;
   return store.removePlugin(path) ? done(say.applied(say.pluginRemoved(path))) : refused(say.pluginNotAdded(path));
+}
+
+/**
+ * Puts the plugin at another folder in place of the one added before, on the owner's click in the settings window.
+ * The new folder is checked as one being added.
+ */
+export function replacePlugin(store: ExtensionsStore, from: string, to: string, w: Words): Change {
+  const say = w.extensions;
+  const now = store.extensions().plugins;
+  if (!now.includes(from)) return refused(say.pluginNotAdded(from));
+  if (from === to) return done(say.pluginAlready(to));
+  if (now.includes(to)) return refused(say.pluginAlready(to));
+  store.removePlugin(from);
+  store.addPlugin(to);
+  return done(say.applied(say.pluginChanged(from, to)));
+}
+
+/** Checks a skill the owner wrote; the reason in plain words when it cannot be kept. */
+export function checkSkill(input: unknown, w: Words): Skill | string {
+  const parsed = skillInput.safeParse(input);
+  return parsed.success ? parsed.data : w.extensions.badSkill(MAX_SKILL_BODY);
+}
+
+/**
+ * Adds a skill the owner wrote in the settings window, or rewrites one of theirs. A new one never takes the name of a
+ * skill already kept, or of one the owner placed in the skills folder themselves (`skillsFolder`), which the wrapper
+ * never overwrites.
+ */
+export function saveSkill(
+  store: ExtensionsStore,
+  skill: Skill,
+  w: Words,
+  how: 'add' | 'change',
+  skillsFolder?: string,
+): Change {
+  const say = w.extensions;
+  const now = store.extensions().skills;
+  const known = now.some((entry) => entry.name === skill.name);
+  if (how === 'change' && !known) return refused(say.noSkill(skill.name));
+  if (how === 'add') {
+    if (known) return refused(say.skillExists(skill.name));
+    if (skillsFolder && ownersSkill(skillsFolder, skill.name)) return refused(say.skillExists(skill.name));
+    if (now.length >= MAX_SKILLS) return refused(say.skillsMax(MAX_SKILLS));
+  }
+  store.setSkill(skill);
+  return done(say.applied(how === 'add' ? say.skillAdded(skill.name) : say.skillSaved(skill.name)));
 }
 
 export function removeSkill(store: ExtensionsStore, name: string, w: Words): Change {

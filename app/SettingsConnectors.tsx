@@ -4,9 +4,12 @@
 // owner's Claude Code plugins is offered only in the first-run steps. Then MCP servers: the ones the owner added and
 // the ones plugins bring, each row opening the server's own page with its tools (each set to ask every time or always
 // allow) and, for an added one, its resources (each switched to be loaded at every start, wrapper/always.ts). Then
-// skills. These are Jarvis's own, not Claude Code's MCP servers or claude.ai's connectors. The owner's own clicks
-// here are the yes, so nothing is asked on the card; removing a server, a plugin folder or a skill takes a second
-// press. Few words: no notes on when a change holds or how it works, and only a change that failed says so.
+// skills. These are Jarvis's own, not Claude Code's MCP servers or claude.ai's connectors. Everything kept here can be
+// added, listed, changed and removed: an added server is changed on the form it was added with (a header kept in the
+// Keychain shows its name only and stays as it is unless typed again), a plugin folder by its path, a skill by its
+// description and instructions. The owner's own clicks here are the yes, so nothing is asked on the card; removing a
+// server, a plugin folder or a skill takes a second press. Few words: no notes on when a change holds or how it works,
+// and only a change that failed says so.
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
@@ -20,6 +23,7 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from
 
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { AddedServer, PluginServerView, SettingsView } from '../wrapper/events.ts';
+import type { Skill } from '../wrapper/extensions.ts';
 import { LabeledField, SelectField } from './form-parts.tsx';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { PluginPicker } from './PluginPicker.tsx';
@@ -27,6 +31,7 @@ import {
   ALL_TOOLS,
   askingOf,
   EMPTY_FORM,
+  formOf,
   type FormProblem,
   type HeaderRow,
   type ServerForm,
@@ -48,12 +53,16 @@ import {
 const TABS = ['plugins', 'mcp', 'skills'] as const;
 type Tab = (typeof TABS)[number];
 
-/** Where the section is: a tab's list, or a page inside it (a server's page, or a form to add one). */
+/** Where the section is: a tab's list, or a page inside it (a thing's own page, or a form to add or change one). */
 type Page =
   | { kind: 'list' }
   | { kind: 'server'; name: string; source: ServerSource }
   | { kind: 'add-server' }
-  | { kind: 'add-plugin' };
+  | { kind: 'edit-server'; name: string }
+  | { kind: 'add-plugin' }
+  | { kind: 'plugin'; path: string }
+  | { kind: 'add-skill' }
+  | { kind: 'skill'; name: string };
 
 /** A plugin folder's own name, the last part of its path. */
 export function folderName(path: string): string {
@@ -130,7 +139,7 @@ export function ConnectorsSection({
   );
 
   const server =
-    page.kind === 'server' && page.source === 'added'
+    (page.kind === 'server' && page.source === 'added') || page.kind === 'edit-server'
       ? settings?.mcpServers.find((each) => each.name === page.name)
       : undefined;
   const pluginServer =
@@ -167,13 +176,36 @@ export function ConnectorsSection({
         <TabsPanel value="plugins" className="connector-panel">
           {page.kind === 'add-plugin' ? (
             <SubPage back={t.tabPlugins} onBack={list} title={t.addPlugin}>
-              <AddPlugin
-                onAdd={async (path) => {
+              <PluginFolderForm
+                submit={t.add}
+                onSave={async (path) => {
                   const added = await change(client.addPlugin(path));
                   if (added) setPage({ kind: 'list' });
                   return added;
                 }}
               />
+            </SubPage>
+          ) : page.kind === 'plugin' ? (
+            <SubPage back={t.tabPlugins} onBack={list} title={folderName(page.path)}>
+              <PluginFolderForm
+                key={page.path}
+                from={page.path}
+                submit={t.save}
+                onSave={async (path) => {
+                  const moved = await change(client.movePlugin(page.path, path));
+                  if (moved) setPage({ kind: 'plugin', path });
+                  return moved;
+                }}
+              />
+              <div className="sub-page-foot">
+                <Twice
+                  label={t.remove}
+                  again={t.removeAgain}
+                  onPress={async () => {
+                    if (await change(client.removePlugin(page.path))) list();
+                  }}
+                />
+              </div>
             </SubPage>
           ) : (
             <>
@@ -188,12 +220,23 @@ export function ConnectorsSection({
                 }}
               >
                 {(settings?.plugins ?? []).map((path) => (
-                  <li key={`folder:${path}`} className="grouped-row">
-                    <Field className="form-toggle" title={path}>
-                      <FieldLabel>{folderName(path)}</FieldLabel>
-                      <FieldDescription>{path}</FieldDescription>
-                    </Field>
-                    <Twice label={t.remove} again={t.removeAgain} onPress={() => change(client.removePlugin(path))} />
+                  <li key={`folder:${path}`}>
+                    <button
+                      type="button"
+                      className="grouped-row grouped-link"
+                      title={path}
+                      aria-label={t.pluginOpen(folderName(path))}
+                      onClick={() => {
+                        setNote(null);
+                        setPage({ kind: 'plugin', path });
+                      }}
+                    >
+                      <span className="grouped-text">
+                        <strong>{folderName(path)}</strong>
+                        <small className="one-line">{path}</small>
+                      </span>
+                      <ChevronRight size={15} className="grouped-chevron" aria-hidden />
+                    </button>
                   </li>
                 ))}
               </PluginPicker>
@@ -206,12 +249,43 @@ export function ConnectorsSection({
           ) : page.kind === 'server' && server ? (
             <SubPage back={t.serverBack} onBack={list} title={server.name}>
               <ServerPage
-                key={server.name}
+                key={`${server.name} ${whereOf(server)}`}
                 server={server}
                 connection={connection}
                 client={client}
                 change={change}
                 onRemoved={list}
+                onEdit={() => {
+                  setNote(null);
+                  setPage({ kind: 'edit-server', name: server.name });
+                }}
+              />
+            </SubPage>
+          ) : page.kind === 'edit-server' && server ? (
+            <SubPage
+              back={server.name}
+              onBack={() => {
+                setNote(null);
+                setPage({ kind: 'server', name: server.name, source: 'added' });
+              }}
+              title={t.serverEdit(server.name)}
+            >
+              <ServerFormPage
+                key={server.name}
+                initial={formOf(server)}
+                fixedName
+                submit={t.save}
+                onSubmit={async ({ server: changed, secrets, keep }) => {
+                  const done = await change(
+                    client.editServer(server.name, {
+                      ...changed,
+                      ...(secrets ? { secrets } : {}),
+                      ...(keep ? { keep } : {}),
+                    }),
+                  );
+                  if (done) setPage({ kind: 'server', name: server.name, source: 'added' });
+                  return done;
+                }}
               />
             </SubPage>
           ) : page.kind === 'server' && pluginServer ? (
@@ -227,8 +301,10 @@ export function ConnectorsSection({
             </SubPage>
           ) : page.kind === 'add-server' ? (
             <SubPage back={t.serverBack} onBack={list} title={t.addServer}>
-              <AddServer
-                onAdd={async ({ server, secrets }) => {
+              <ServerFormPage
+                initial={EMPTY_FORM}
+                submit={t.add}
+                onSubmit={async ({ server, secrets }) => {
                   const done = await change(client.addServer(secrets ? { ...server, secrets } : server));
                   if (done) setPage({ kind: 'server', name: server.name, source: 'added' });
                   return done;
@@ -306,26 +382,65 @@ export function ConnectorsSection({
         <TabsPanel value="skills" className="connector-panel">
           {!settings ? (
             <WaveLoading label={t.loading} />
-          ) : settings.skills.length === 0 ? (
-            <p className="settings-empty">{t.none}</p>
+          ) : page.kind === 'add-skill' ? (
+            <SubPage back={t.tabSkills} onBack={list} title={t.addSkill}>
+              <SkillForm
+                initial={{ name: '', description: '', body: '' }}
+                submit={t.add}
+                onSave={async (skill) => {
+                  const done = await change(client.addSkill(skill));
+                  if (done) setPage({ kind: 'skill', name: skill.name });
+                  return done;
+                }}
+              />
+            </SubPage>
+          ) : page.kind === 'skill' ? (
+            <SubPage back={t.tabSkills} onBack={list} title={page.name}>
+              <SkillPage key={page.name} name={page.name} client={client} change={change} onRemoved={list} />
+            </SubPage>
           ) : (
-            <ul className="grouped">
-              {settings.skills.map((skill) => (
-                <li key={skill.name} className="grouped-row">
-                  <span className="grouped-text">
-                    <strong>{skill.name}</strong>
-                    <small className="one-line" title={skill.description}>
-                      {skill.description}
-                    </small>
-                  </span>
-                  <Twice
-                    label={t.delete}
-                    again={t.deleteAgain}
-                    onPress={() => change(client.removeSkill(skill.name))}
-                  />
-                </li>
-              ))}
-            </ul>
+            <>
+              {settings.skills.length === 0 ? (
+                <p className="settings-empty">{t.none}</p>
+              ) : (
+                <ul className="grouped">
+                  {settings.skills.map((skill) => (
+                    <li key={skill.name}>
+                      <button
+                        type="button"
+                        className="grouped-row grouped-link"
+                        aria-label={t.skillOpen(skill.name)}
+                        onClick={() => {
+                          setNote(null);
+                          setPage({ kind: 'skill', name: skill.name });
+                        }}
+                      >
+                        <span className="grouped-text">
+                          <strong>{skill.name}</strong>
+                          <small className="one-line" title={skill.description}>
+                            {skill.description}
+                          </small>
+                        </span>
+                        <ChevronRight size={15} className="grouped-chevron" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="plugin-actions">
+                <Button
+                  type="button"
+                  className="with-icon"
+                  onClick={() => {
+                    setNote(null);
+                    setPage({ kind: 'add-skill' });
+                  }}
+                >
+                  <Plus size={14} aria-hidden />
+                  {t.addSkill}
+                </Button>
+              </div>
+            </>
           )}
         </TabsPanel>
       </Tabs>
@@ -372,6 +487,7 @@ function ServerPage({
   client,
   change,
   onRemoved,
+  onEdit,
 }: {
   server?: AddedServer;
   plugin?: PluginServerView;
@@ -379,6 +495,7 @@ function ServerPage({
   client: SettingsClient;
   change: (made: Promise<SettingsChange>) => Promise<boolean>;
   onRemoved: () => void;
+  onEdit?: () => void;
 }) {
   const t = useMessages();
   const [inside, setInside] = useState<Inside>('reading');
@@ -462,6 +579,13 @@ function ServerPage({
           .filter((name) => name !== ALL_TOOLS)
           .map((name) => ({ name, title: undefined, description: undefined }));
   const listed = tools.map((tool) => tool.name);
+  // The resources to list: what the server offers, and the ones loaded at every start that it no longer lists or
+  // cannot be reached to list, so each can still be switched off.
+  const offered = inside !== 'reading' && 'resources' in inside ? inside.resources : [];
+  const loadedElse = (always ?? [])
+    .filter((item) => item.server === name && !offered.some((resource) => resource.uri === item.uri))
+    .map((item) => ({ uri: item.uri, name: item.uri, description: undefined }));
+  const resources = [...offered, ...loadedElse];
 
   return (
     <>
@@ -516,14 +640,14 @@ function ServerPage({
           <p className="settings-empty">{t.serverNoTools}</p>
         ) : null}
       </section>
-      {source === 'added' && inside !== 'reading' && 'resources' in inside ? (
+      {source === 'added' && inside !== 'reading' && ('resources' in inside || loadedElse.length > 0) ? (
         <section className="settings-group" aria-labelledby="server-resources">
           <h3 id="server-resources">{t.serverResources}</h3>
-          {inside.resources.length === 0 ? (
+          {resources.length === 0 ? (
             <p className="settings-empty">{t.serverNoResources}</p>
           ) : (
             <ul className="grouped">
-              {inside.resources.map((resource) => (
+              {resources.map((resource) => (
                 <li key={resource.uri} className="grouped-row">
                   <ToggleRow
                     label={resource.name}
@@ -542,6 +666,11 @@ function ServerPage({
       ) : null}
       {server ? (
         <div className="sub-page-foot">
+          {onEdit ? (
+            <Button type="button" data-variant="secondary" onClick={onEdit}>
+              {t.edit}
+            </Button>
+          ) : null}
           <Twice
             label={t.serverRemove}
             again={t.removeAgain}
@@ -622,9 +751,23 @@ function ToggleRow({
   );
 }
 
-function AddServer({ onAdd }: { onAdd: (input: ServerInput) => Promise<boolean> }) {
+/**
+ * The form a server is added with, and changed with: then filled with the server as it is, its name kept, and each
+ * header kept in the Keychain shown by its name with an empty value, which keeps the value as it is.
+ */
+function ServerFormPage({
+  initial,
+  fixedName = false,
+  submit: label,
+  onSubmit,
+}: {
+  initial: ServerForm;
+  fixedName?: boolean;
+  submit: string;
+  onSubmit: (input: ServerInput) => Promise<boolean>;
+}) {
   const t = useMessages();
-  const [form, setForm] = useState<ServerForm>(EMPTY_FORM);
+  const [form, setForm] = useState<ServerForm>(initial);
   const [problem, setProblem] = useState<FormProblem | null>(null);
   const set = (key: Exclude<keyof ServerForm, 'headers'>) => (value: string) =>
     setForm((now) => ({ ...now, [key]: value }));
@@ -637,13 +780,13 @@ function AddServer({ onAdd }: { onAdd: (input: ServerInput) => Promise<boolean> 
     const read = serverInput(form);
     if ('problem' in read) return setProblem(read.problem);
     setProblem(null);
-    if (await onAdd(read)) setForm(EMPTY_FORM);
+    if ((await onSubmit(read)) && !fixedName) setForm(initial);
   };
 
   return (
     <form className="settings-form grouped-form" onSubmit={submit}>
       <LabeledField label={t.name}>
-        <Input value={form.name} onValueChange={set('name')} placeholder="notion" />
+        <Input value={form.name} onValueChange={set('name')} placeholder="notion" disabled={fixedName} />
       </LabeledField>
       <SelectField
         label={t.transport}
@@ -678,7 +821,7 @@ function AddServer({ onAdd }: { onAdd: (input: ServerInput) => Promise<boolean> 
       {problem ? <p className="settings-note settings-note-failed">{t[problem]}</p> : null}
       <div className="sub-page-foot">
         <Button type="submit" data-variant="solid">
-          {t.add}
+          {label}
         </Button>
       </div>
     </form>
@@ -714,7 +857,10 @@ function HeaderRows({
             spellCheck={false}
           />
           <PasswordInput value={row.value} onValueChange={edit(index, 'value')} autoComplete="off">
-            <PasswordInputControl placeholder="Bearer …" aria-label={t.headerValue} />
+            <PasswordInputControl
+              placeholder={row.kept !== undefined && row.kept === row.name.trim() ? t.keptValue : 'Bearer …'}
+              aria-label={t.headerValue}
+            />
             <PasswordInputToggle aria-label={t.showValue}>
               {(state) => (state.visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />)}
             </PasswordInputToggle>
@@ -745,23 +891,151 @@ function HeaderRows({
   );
 }
 
-function AddPlugin({ onAdd }: { onAdd: (path: string) => Promise<boolean> }) {
+/** A plugin folder's path: typed to add one, or changed (`from` the path it has now). */
+function PluginFolderForm({
+  from = '',
+  submit,
+  onSave,
+}: {
+  from?: string;
+  submit: string;
+  onSave: (path: string) => Promise<boolean>;
+}) {
   const t = useMessages();
-  const [path, setPath] = useState('');
+  const [path, setPath] = useState(from);
+  const typed = path.trim();
   return (
     <form
       className="settings-form grouped-form"
       onSubmit={async (event) => {
         event.preventDefault();
-        if (path.trim() && (await onAdd(path.trim()))) setPath('');
+        if (typed && typed !== from && (await onSave(typed)) && !from) setPath('');
       }}
     >
       <LabeledField label={t.pluginFolder}>
         <Input value={path} onValueChange={setPath} placeholder="/Users/me/plugins/example" />
       </LabeledField>
       <div className="sub-page-foot">
-        <Button type="submit" data-variant="solid" disabled={!path.trim()}>
-          {t.add}
+        <Button type="submit" data-variant="solid" disabled={!typed || typed === from}>
+          {submit}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** A skill's own page: its description and instructions read whole, to change, and removing it. */
+function SkillPage({
+  name,
+  client,
+  change,
+  onRemoved,
+}: {
+  name: string;
+  client: SettingsClient;
+  change: (made: Promise<SettingsChange>) => Promise<boolean>;
+  onRemoved: () => void;
+}) {
+  const t = useMessages();
+  const [skill, setSkill] = useState<Skill | null | 'reading'>('reading');
+  useEffect(() => {
+    let stopped = false;
+    client.skill(name).then(
+      (found) => {
+        if (!stopped) setSkill(found);
+      },
+      () => {
+        if (!stopped) setSkill(null);
+      },
+    );
+    return () => {
+      stopped = true;
+    };
+  }, [client, name]);
+
+  const remove = (
+    <div className="sub-page-foot">
+      <Twice
+        label={t.delete}
+        again={t.deleteAgain}
+        onPress={async () => {
+          if (await change(client.removeSkill(name))) onRemoved();
+        }}
+      />
+    </div>
+  );
+  if (skill === 'reading') return <WaveLoading label={t.loading} />;
+  if (skill === null) {
+    return (
+      <>
+        <p className="settings-note settings-note-failed">{t.skillUnreadable}</p>
+        {remove}
+      </>
+    );
+  }
+  return (
+    <>
+      <SkillForm
+        initial={skill}
+        fixedName
+        submit={t.save}
+        onSave={async (next) => {
+          const done = await change(client.editSkill(next));
+          if (done) setSkill(next);
+          return done;
+        }}
+      />
+      {remove}
+    </>
+  );
+}
+
+/** A skill's name, when to use it and its instructions: typed to add one, or changed with its name kept. */
+function SkillForm({
+  initial,
+  fixedName = false,
+  submit,
+  onSave,
+}: {
+  initial: Skill;
+  fixedName?: boolean;
+  submit: string;
+  onSave: (skill: Skill) => Promise<boolean>;
+}) {
+  const t = useMessages();
+  const [skill, setSkill] = useState<Skill>(initial);
+  const set = (key: keyof Skill) => (value: string) => setSkill((now) => ({ ...now, [key]: value }));
+  const typed = { name: skill.name.trim(), description: skill.description.trim(), body: skill.body };
+  const unchanged =
+    typed.name === initial.name && typed.description === initial.description && typed.body === initial.body;
+  const ready = typed.name !== '' && typed.description !== '' && typed.body.trim() !== '' && !unchanged;
+  return (
+    <form
+      className="settings-form grouped-form"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (ready) await onSave(typed);
+      }}
+    >
+      <LabeledField label={t.skillName}>
+        <Input
+          value={skill.name}
+          onValueChange={set('name')}
+          placeholder="weekly-review"
+          disabled={fixedName}
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </LabeledField>
+      <LabeledField label={t.skillDescription}>
+        <Input value={skill.description} onValueChange={set('description')} />
+      </LabeledField>
+      <LabeledField label={t.skillBody}>
+        <Textarea className="skill-body" value={skill.body} onValueChange={set('body')} rows={12} />
+      </LabeledField>
+      <div className="sub-page-foot">
+        <Button type="submit" data-variant="solid" disabled={!ready}>
+          {submit}
         </Button>
       </div>
     </form>

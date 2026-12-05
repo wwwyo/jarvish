@@ -473,6 +473,27 @@ describe('the speech vocabulary from the settings window', () => {
     expect((await send(current, 'DELETE', { word: '風土記' })).status).toBe(404);
   });
 
+  it('changes a word’s spelling, keeping its readings and mistakes as given', async () => {
+    current = setup(new FakeHarness());
+    await send(current, 'PUT', { word: '風土期', readings: ['ふどき'], mistakes: ['不動機'] });
+    await send(current, 'PUT', { word: 'Jarvis' });
+    const renamed = await send(current, 'PUT', {
+      was: '風土期',
+      word: '風土記',
+      readings: ['ふどき'],
+      mistakes: ['不動機'],
+    });
+    expect(renamed.status).toBe(200);
+    expect(await renamed.json()).toEqual({
+      words: [
+        { word: 'Jarvis', readings: [], mistakes: [] },
+        { word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] },
+      ],
+    });
+    expect((await send(current, 'PUT', { was: 'missing', word: 'x' })).status).toBe(404);
+    expect((await send(current, 'PUT', { was: '風土記', word: 'Jarvis' })).status).toBe(409);
+  });
+
   it("answers the settings window's preflight", async () => {
     current = setup(new FakeHarness());
     const ok = await current.app.request('/vocabulary', {

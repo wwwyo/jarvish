@@ -204,6 +204,8 @@ export const en = {
     headerTwice: (name: string) => `The header ${name} is given twice.`,
     noKeychain: 'Keeping a header value needs the macOS Keychain, so it only works on a Mac.',
     secretNotKept: "The Keychain didn't keep the header values, so nothing was saved.",
+    secretsRetype: (names: readonly string[]) =>
+      `Type the value of ${names.join(', ')} again: it can't follow the server to another place.`,
     variables: (names: readonly string[]) => `Environment variables passed: ${names.join(', ')}`,
     allowed: (what: string) => `Tools used without asking: ${what}`,
     asksAgain: (what: string) => `\nThe tools that ran without asking (${what}) will ask each time again.`,
@@ -223,6 +225,7 @@ export const en = {
       `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} Jarvis's own, so ${names.length > 1 ? 'they' : 'it'} can't be passed to a server.`,
     serversMax: (max: number) => `You can add up to ${max} MCP servers.`,
     serverSaved: (name: string) => `Saved the MCP server "${name}".`,
+    serverExists: (name: string) => `There is already an MCP server "${name}".`,
     serverRemoved: (name: string) => `Removed the MCP server "${name}".`,
     noServer: (name: string) => `There is no MCP server "${name}".`,
     serverChanged: (name: string) =>
@@ -243,8 +246,15 @@ export const en = {
     pluginsMax: (max: number) => `You can add up to ${max} plugins.`,
     pluginAdded: (path: string) => `Added the plugin ${path}.`,
     pluginRemoved: (path: string) => `Removed the plugin ${path}.`,
+    pluginChanged: (from: string, to: string) => `Moved the plugin from ${from} to ${to}.`,
     pluginNotAdded: (path: string) => `The plugin ${path} isn't added.`,
     skillRemoved: (name: string) => `Deleted the skill "${name}".`,
+    skillAdded: (name: string) => `Added the skill "${name}".`,
+    skillSaved: (name: string) => `Saved the skill "${name}".`,
+    skillExists: (name: string) => `There is already a skill "${name}".`,
+    skillsMax: (max: number) => `You can add up to ${max} skills.`,
+    badSkill: (max: number) =>
+      `Give the name in lowercase letters, digits and -, when to use it on one line, and the steps up to ${max} characters.`,
     noSkill: (name: string) => `There is no skill "${name}".`,
     badServerName: "The server's name isn't right.",
     needTool: "Give the tool's name (* for all of them).",
@@ -267,6 +277,8 @@ export const en = {
     badUri: "The resource URI isn't right (for example memory:///USER.md).",
     badServer: 'Write the server as the name of an MCP server you added.',
     badList: (max: number) => `List files, or an MCP server's name and a resource URI, up to ${max}.`,
+    soulTooLong: (max: number) => `SOUL.md can be up to ${max} characters.`,
+    soulNotKept: "SOUL.md couldn't be written.",
   },
 };
 
