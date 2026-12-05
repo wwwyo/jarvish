@@ -29,6 +29,7 @@ import {
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, ALWAYS, alwaysOptions, saidInstead } from '../answers.ts';
+import { scriptRuntime } from '../bundled.ts';
 import { claudeModelLabel } from '../config.ts';
 import type { AskRequest, ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
@@ -86,7 +87,13 @@ export interface ClaudeCodeOptions {
    * The plugins picked in the setup (plugins.ts): those Jarvis offers that are on and fetched, and the owner's
    * own Claude Code's that they carry over, read at each start. A change restarts Claude Code at the next message.
    */
-  plugins?: { dirs(): string[] };
+  plugins?: {
+    dirs(): string[];
+    /** Those Jarvis offers: their servers' `node` runs on Jarvis's own runtime (bundled.ts). */
+    ownDirs?(): string[];
+    /** True while the wrapper keeps the talk in the memory's raw log itself (memory-log.ts), so the hooks do not. */
+    keepsMemoryLog?(): boolean;
+  };
   /**
    * The MCP servers, plugins and skills the owner added (extensions.ts), read at each start. When they change,
    * the next message restarts Claude Code and resumes the session.
@@ -274,9 +281,13 @@ class ClaudeCodeSession implements HarnessSession {
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
     ];
     // Strict MCP config leaves out the MCP servers plugins bring too, so they are written in here.
+    const own = new Set(options.plugins?.ownDirs?.() ?? []);
+    const runtime = scriptRuntime();
     const pluginServers = Object.assign(
       {},
-      ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
+      ...pluginDirs.map((dir) =>
+        pluginMcpServers(dir, join(options.dataDir, 'plugin-data'), own.has(dir) ? runtime : undefined),
+      ),
     ) as Record<string, unknown>;
     // A file only the owner can read, so the jarvis server's token is never on a command line, and Claude Code
     // fills each ${NAME} of an added server from its environment.
@@ -295,7 +306,11 @@ class ClaudeCodeSession implements HarnessSession {
     const sdkOptions: Options = {
       pathToClaudeCodeExecutable: options.claudeBin,
       cwd: options.workDir,
-      env: claudeEnv(variables),
+      env: {
+        ...claudeEnv(variables),
+        // The wrapper writes the talk to the memory's raw log (memory-log.ts), so the memory plugin's hooks do not.
+        ...(options.plugins?.keepsMemoryLog?.() ? { MEMORY_LOG: 'off' } : {}),
+      },
       // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
       // commands, hooks or plugins.
       settingSources: ['project'],

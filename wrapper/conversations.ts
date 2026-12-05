@@ -30,6 +30,8 @@ export interface ConversationsOptions {
   readAnswer?: AnswerReader;
   /** Whether each turn's timings go to the log (debug mode, timings.ts). */
   timings?: () => boolean;
+  /** Keeps what the owner says and what Jarvis answers in the memory's raw log (memory-log.ts). */
+  memoryLog?: { observe(conversationId: string, event: JarvisEvent): void };
 }
 
 interface OpenAsk {
@@ -125,6 +127,7 @@ export class Conversations {
   /** Goes up when the wrapper's own tools change (debug mode switched), so sessions take the new list. */
   #tools = 0;
   readonly #timings: TurnTimings;
+  readonly #memoryLog: ConversationsOptions['memoryLog'];
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -134,6 +137,7 @@ export class Conversations {
     this.#askTimeoutMs = options.askTimeoutMs ?? 120_000;
     this.#readAnswer = options.readAnswer;
     this.#timings = new TurnTimings({ on: options.timings ?? (() => false) });
+    this.#memoryLog = options.memoryLog;
   }
 
   /**
@@ -722,6 +726,11 @@ export class Conversations {
       this.#turnWindows.set(conversationId, { turnId: event.turnId, window: event.window });
     }
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
+    try {
+      this.#memoryLog?.observe(conversationId, event);
+    } catch (error) {
+      console.error('[jarvis] memory log:', (error as Error).message);
+    }
     return stored;
   }
 }

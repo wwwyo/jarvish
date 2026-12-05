@@ -14,6 +14,7 @@ import { pipeline } from 'node:stream/promises';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { type ScriptRuntime, scriptRuntime } from './bundled.ts';
 import type { SettingStore } from './setup.ts';
 
 /** A plugin Jarvis offers: where it is installed from, a GitHub repository that is a Claude Code marketplace. */
@@ -32,6 +33,9 @@ export interface OfferedPlugin {
    */
   withoutAsking?: boolean;
 }
+
+/** The key of the memory, whose raw log Jarvis also writes (memory-log.ts). */
+const MEMORY_KEY = 'memory';
 
 /** What Jarvis offers. Only where each is installed from is kept here, nothing of what it does. */
 export const OFFERED_PLUGINS: readonly OfferedPlugin[] = [
@@ -101,6 +105,11 @@ export interface PluginsOptions {
   store: SettingStore;
   /** Where the offered plugins are fetched to (inside the wrapper's data folder). */
   folder: string;
+  /**
+   * The folder for the plugins' own data (CLAUDE_PLUGIN_DATA), as the harness gives it to their servers:
+   * plugin-data beside `folder` unless given.
+   */
+  pluginData?: string;
   /** Where the owner's Claude Code keeps its installed plugins (read only). */
   claudePluginsDir: string;
   harness: string;
@@ -183,6 +192,39 @@ export class Plugins {
     return OFFERED_PLUGINS.filter((offered) => offered.withoutAsking && on.has(offered.key))
       .map((offered) => this.installedPath(offered))
       .filter((path): path is string => path !== null);
+  }
+
+  /** The folders of the plugins Jarvis offers that are on and fetched: their `node` runs on Jarvis's own runtime. */
+  ownDirs(): string[] {
+    const on = new Set(this.#offeredOn());
+    return OFFERED_PLUGINS.filter((offered) => on.has(offered.key))
+      .map((offered) => this.installedPath(offered))
+      .filter((path): path is string => path !== null);
+  }
+
+  /**
+   * How to append to the memory's raw log (`memory log`, memory-log.ts) while the memory plugin is on and fetched:
+   * the plugin's own server program, run as its MCP server is, with `log`. Null otherwise, so nothing is kept.
+   */
+  memoryLogProgram(
+    runtime: ScriptRuntime = scriptRuntime(),
+  ): { command: string; args: string[]; env: Record<string, string> } | null {
+    if (!this.#offeredOn().includes(MEMORY_KEY)) return null;
+    const memory = OFFERED_PLUGINS.find((offered) => offered.key === MEMORY_KEY);
+    const dir = memory ? this.installedPath(memory) : null;
+    if (!dir) return null;
+    const entry = serverProgram.safeParse(
+      Object.values(
+        pluginMcpServers(dir, this.#options.pluginData ?? join(this.#options.folder, '..', 'plugin-data'), runtime),
+      )[0],
+    );
+    if (!entry.success) return null;
+    return { command: entry.data.command, args: [...entry.data.args, 'log'], env: entry.data.env };
+  }
+
+  /** True while the wrapper keeps the talk in the memory's raw log itself, so the plugin's hooks are told not to. */
+  keepsMemoryLog(): boolean {
+    return this.memoryLogProgram() !== null;
   }
 
   view(): PluginsView {
@@ -419,6 +461,12 @@ export function pluginRoutes(plugins: Plugins): Hono {
 }
 
 const mcpFile = z.record(z.string(), z.unknown());
+/** A server run as a program, as the memory's is. */
+const serverProgram = z.object({
+  command: z.string().min(1),
+  args: z.array(z.string()).default([]),
+  env: z.record(z.string(), z.string()).default({}),
+});
 /** The variables Claude Code fills in for a plugin, written here to fill them in the same way. */
 const PLUGIN_ROOT = ['$', '{CLAUDE_PLUGIN_ROOT}'].join('');
 const PLUGIN_DATA = ['$', '{CLAUDE_PLUGIN_DATA}'].join('');
@@ -430,7 +478,7 @@ const PLUGIN_DATA = ['$', '{CLAUDE_PLUGIN_DATA}'].join('');
  * folder of Jarvis's own for it. Each is named `plugin_<plugin>_<server>`, as Claude Code names a plugin's server,
  * so its tools keep the names the plugin's own skills use (mcp__plugin_<plugin>_<server>__<tool>).
  */
-export function pluginMcpServers(dir: string, dataFolder: string): Record<string, unknown> {
+export function pluginMcpServers(dir: string, dataFolder: string, runtime?: ScriptRuntime): Record<string, unknown> {
   const read = readPluginServers(dir);
   if (!read) return {};
   const data = join(dataFolder, safeName(read.plugin));
@@ -445,7 +493,16 @@ export function pluginMcpServers(dir: string, dataFolder: string): Record<string
   const out: Record<string, unknown> = {};
   for (const [server, entry] of Object.entries(read.servers)) {
     if (JSON.stringify(entry).includes(PLUGIN_DATA)) mkdirSync(data, { recursive: true, mode: 0o700 });
-    out[pluginServerName(read.plugin, server)] = filled(entry);
+    const done = filled(entry) as Record<string, unknown>;
+    // A plugin of Jarvis's own runs its `node` on Jarvis's runtime (bundled.ts), so the Mac needs no Node for it.
+    out[pluginServerName(read.plugin, server)] =
+      runtime && done.command === 'node'
+        ? {
+            ...done,
+            command: runtime.command,
+            env: { ...(done.env && typeof done.env === 'object' ? done.env : {}), ...runtime.env },
+          }
+        : done;
   }
   return out;
 }

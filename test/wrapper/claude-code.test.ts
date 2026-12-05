@@ -189,7 +189,7 @@ function start(
     models?: ModelChoice[];
     always?: AlwaysContext;
     setup?: ClaudeSetup;
-    plugins?: { dirs(): string[] };
+    plugins?: { dirs(): string[]; ownDirs?(): string[]; keepsMemoryLog?(): boolean };
     permissions?: ToolPermissions;
     openUrl?: (url: string) => Promise<boolean>;
   } = {},
@@ -758,6 +758,35 @@ describe('what the owner adds', () => {
     expect(mcp.mcpServers.jarvis).toBeDefined();
     // A plugin's own server never lets a key through: only one the owner added does.
     expect(again.env().NOTION_API_KEY).toBeUndefined();
+  });
+
+  it('runs the memory Jarvis offers on its own runtime, and tells its hooks the wrapper keeps the talk', async () => {
+    let plugin = '';
+    const own = start({
+      plugins: { dirs: () => [plugin], ownDirs: () => [plugin], keepsMemoryLog: () => true },
+    });
+    plugin = join(own.dir, 'offered', 'memory');
+    mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'memory' }));
+    writeFileSync(
+      join(plugin, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { memory: { command: 'node', args: [`${variable('CLAUDE_PLUGIN_ROOT')}/s.mjs`] } },
+      }),
+    );
+    const { claude } = await turn(own, 'hi', 'k1');
+    // From the repository, the Node the wrapper runs on; in the app, the app's own executable as Bun (bundled.ts).
+    expect(claude.mcp().mcpServers.plugin_memory_memory).toMatchObject({
+      command: process.execPath,
+      args: [join(plugin, 's.mjs')],
+    });
+    expect(claude.env().MEMORY_LOG).toBe('off');
+
+    // Carried over from the owner's own Claude Code: left as the plugin says, and its hooks keep the talk.
+    const carried = start({ plugins: { dirs: () => [plugin] } });
+    const { claude: theirs } = await turn(carried, 'hi', 'k1');
+    expect(theirs.mcp().mcpServers.plugin_memory_memory).toMatchObject({ command: 'node' });
+    expect(theirs.env().MEMORY_LOG).toBeUndefined();
   });
 });
 
