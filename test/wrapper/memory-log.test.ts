@@ -91,6 +91,24 @@ describe('what goes in the raw log', () => {
     ]);
   });
 
+  it('keeps words said while Jarvis worked, in the order they came', async () => {
+    const { log, lines, feed } = kept();
+    feed([
+      { type: 'turn-start', turnId: 't1', text: 'ファイルを整理して' },
+      { type: 'text-delta', turnId: 't1', text: '整理します。' },
+      { type: 'turn-add', turnId: 't1', text: '画像は残して' },
+      { type: 'text-delta', turnId: 't1', text: '画像は残しました。' },
+      { type: 'turn-end', turnId: 't1', reason: 'completed' },
+    ]);
+    await log.flushed();
+    expect(lines.map((line) => [(line as { speaker: string }).speaker, (line as { text: string }).text])).toEqual([
+      ['owner', 'ファイルを整理して'],
+      ['assistant', '整理します。'],
+      ['owner', '画像は残して'],
+      ['assistant', '画像は残しました。'],
+    ]);
+  });
+
   it('keeps nothing while the memory is off', async () => {
     const { log, lines, feed } = kept(() => null);
     feed([

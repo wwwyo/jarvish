@@ -228,6 +228,11 @@ interface Turn {
   textBlocks: Set<number>;
   /** A notice already says why the turn failed. */
   noticed: boolean;
+  /**
+   * Words the person said while the turn worked (add), which no result has named yet: Claude Code takes them in at
+   * its next pause between steps, or, when the turn ended first, answers them next, still in this turn.
+   */
+  added: { uuid: string; text: string }[];
 }
 
 class ClaudeCodeSession implements HarnessSession {
@@ -355,6 +360,7 @@ class ClaudeCodeSession implements HarnessSession {
       newAnswer: false,
       textBlocks: new Set(),
       noticed: false,
+      added: [],
     };
     this.#turn = turn;
     await this.#options.setup?.check?.();
@@ -368,6 +374,25 @@ class ClaudeCodeSession implements HarnessSession {
     }
     if (!this.#query) this.#start();
     this.#hand(turn);
+  }
+
+  /**
+   * Gives words said while the turn works to Claude Code at priority 'next': it takes them in at its next pause
+   * between steps and goes on with them, and the turn's result names them too. False when no turn is running.
+   */
+  async add(turnId: string, text: string): Promise<boolean> {
+    const turn = this.#turn;
+    if (this.#closed || !turn || turn.id !== turnId) return false;
+    // Still reading the setup: the words go with the turn's own.
+    if (!turn.sent) {
+      turn.text = `${turn.text}\n\n${text}`;
+      return true;
+    }
+    if (!this.#inbox) return false;
+    const added = { uuid: randomUUID(), text };
+    turn.added.push(added);
+    this.#handAdded(added);
+    return true;
   }
 
   /**
@@ -399,6 +424,17 @@ class ClaudeCodeSession implements HarnessSession {
       message: { role: 'user', content: turn.text },
       parent_tool_use_id: null,
       uuid: turn.uuid as SDKUserMessage['uuid'],
+    });
+  }
+
+  /** Gives words said during the turn to Claude Code, to be taken in at its next pause between steps. */
+  #handAdded(added: { uuid: string; text: string }): void {
+    this.#inbox?.push({
+      type: 'user',
+      message: { role: 'user', content: added.text },
+      parent_tool_use_id: null,
+      uuid: added.uuid as SDKUserMessage['uuid'],
+      priority: 'next',
     });
   }
 
@@ -480,11 +516,16 @@ class ClaudeCodeSession implements HarnessSession {
     this.#context.emit({ type: 'turn-end', turnId: turn.id, reason: 'aborted' });
     if (!turn.sent) return;
     const q = this.#query;
+    const added = new Set(turn.added.map(({ uuid }) => uuid));
     // Claude Code stops what it is doing and keeps the talk so far; its late result names this turn and ends nothing.
-    await q?.interrupt().catch(() => {
+    const receipt = await q?.interrupt().catch(() => {
       // It did not stop: the next message starts it afresh on the same session.
       if (this.#query === q) this.#restart();
+      return undefined;
     });
+    // Words said during the turn that it had not taken in yet would still run after the stop, answering nobody:
+    // starting Claude Code again on the same session drops them.
+    if (receipt?.still_queued?.some((uuid) => added.has(uuid)) && this.#query === q) this.#restart();
   }
 
   async close(): Promise<void> {
@@ -555,7 +596,12 @@ class ClaudeCodeSession implements HarnessSession {
         if (!turn?.sent) return;
         const names = [message.user_message_uuid, ...(message.user_message_uuids ?? [])].filter(Boolean);
         // The result of a turn the owner stopped names that turn, not this one.
-        if (names.length > 0 && !names.includes(turn.uuid)) return;
+        if (names.length > 0 && !names.some((name) => name === turn.uuid || turn.added.some((a) => a.uuid === name))) {
+          return;
+        }
+        // Words said during the turn that this result did not take in (it ended first) are answered next, in it.
+        if (names.length > 0) turn.added = turn.added.filter(({ uuid }) => !names.includes(uuid));
+        if (turn.added.length > 0) return;
         this.#turn = null;
         const failed = message.is_error || message.subtype !== 'success';
         if (failed && !turn.noticed) this.#notice('failed', this.#words().notice.claudeError);
@@ -593,6 +639,7 @@ class ClaudeCodeSession implements HarnessSession {
       if (turn?.sent) {
         this.#start();
         this.#hand(turn);
+        for (const added of turn.added) this.#handAdded(added);
       }
       return;
     }

@@ -54,6 +54,28 @@ describe('what the panel shows', () => {
     expect(state.tools).toEqual([]);
   });
 
+  it("shows words said while Jarvis worked as the owner's, with the rest of the answer under them", () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'w1', text: 'ファイルを整理して' }),
+      at({ type: 'text-delta', turnId: 'w1', text: '整理します。' }),
+      at({ type: 'turn-add', turnId: 'w1', text: '画像は残して' }),
+      at({ type: 'text-delta', turnId: 'w1', text: '画像は残しました。' }),
+      at({ type: 'turn-end', turnId: 'w1', reason: 'completed' }),
+    ]);
+    expect(
+      state.items.map((item) => [
+        item.kind,
+        item.kind === 'user' ? item.text : item.kind === 'assistant' ? item.parts : null,
+      ]),
+    ).toEqual([
+      ['user', 'ファイルを整理して'],
+      ['assistant', [{ type: 'text', text: '整理します。' }]],
+      ['user', '画像は残して'],
+      ['assistant', [{ type: 'text', text: '画像は残しました。' }]],
+    ]);
+    expect(state.turnId).toBeNull();
+  });
+
   it("puts a reaction Jarvis answered with on the owner's words, with no answer under them", () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'r1', text: 'ok' }),

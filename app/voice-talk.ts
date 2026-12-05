@@ -4,11 +4,12 @@ import type { NoticeKind } from '../wrapper/events.ts';
 // too: Jarvis clears the conversation once its reply ends).
 // What Jarvis writes in the turns started by voice is read aloud a sentence at a time, and so is a question it
 // asks in them. Words that need no answer (an okay, a thanks) may get only a reaction (conversation_react): nothing
-// is read, and the notch shows it with a short tone instead. When the owner cuts in, Jarvis's voice stops and its answer is aborted, unless it is waiting on a
-// question: an abort would answer it no, and the owner's words answer it instead.
+// is read, and the notch shows it with a short tone instead. When the owner cuts in, only Jarvis's voice stops: the
+// rest of that answer is not read, but the work goes on, and the owner's words go to it (the wrapper adds them to the
+// turn in progress), so what it says after them, which answers them, is read again. To stop the work, they say so.
 // A turn that silence alone ended (Smart Turn was not sure the owner had finished) may only have been a pause: when
 // they talk again soon after its words were sent, before Jarvis has answered it in any way, the turn sent is dropped
-// (its answer stops and is not read) and its words go again joined with the new ones, so Jarvis answers what they
+// (it is stopped and its answer not read) and its words go again joined with the new ones, so Jarvis answers what they
 // meant as one. A turn Smart Turn was sure of is never joined: what follows it is new (often the same words said
 // again because the first were taken down wrong), and goes alone.
 import type { PanelTiming } from '../wrapper/timings.ts';
@@ -53,6 +54,11 @@ interface Sent {
   complete: boolean;
   /** Jarvis has begun answering it (words, a question): nothing said after it carries it on. */
   answered: boolean;
+  /**
+   * The words went to a turn already working instead of starting one: nothing said after them carries them on,
+   * since stopping that turn would stop its work. What follows goes to it too.
+   */
+  added: boolean;
 }
 
 /** How a finished turn came, beside its words. */
@@ -103,7 +109,7 @@ export class Talk {
   readonly #open = new Set<string>();
   /** The turn each question belongs to, kept after it closes: its closing may arrive before the answer's reply. */
   readonly #askTurns = new Map<string, string | null>();
-  /** Turns aborted by cutting in: their end is not read as a failure. */
+  /** Turns the owner cut in on: the rest of what they say is not read, until words are given to them (heard). */
   readonly #cut = new Set<string>();
   /** The notices left to the answer while turns run: read if a turn fails, forgotten once none runs. */
   readonly #untold: string[] = [];
@@ -162,8 +168,10 @@ export class Talk {
       full = joined(from.text, words);
       this.#parts.hush();
       if (from.turnId && this.#turns.has(from.turnId)) this.#cut.add(from.turnId);
+      // Words that come while a turn works go to it, so the turn sent is stopped first: Jarvis hears them once.
+      await this.#parts.abort().catch((error) => console.warn('[jarvis] voice: abort:', error));
     }
-    const sent: Sent = { text: full, at, turnId: null, dropped: false, complete, answered: false };
+    const sent: Sent = { text: full, at, turnId: null, dropped: false, complete, answered: false, added: false };
     this.#sent = sent;
     let result: SendResult;
     try {
@@ -175,9 +183,21 @@ export class Talk {
       return;
     }
     if (!('turnId' in result) && this.#sent === sent) this.#sent = null;
-    if ('turnId' in result) {
+    if ('turnId' in result && result.added) {
+      // Given to the turn at work: what it says from here on answers them, and is read, even after a cut-in.
       sent.turnId = result.turnId;
-      // Joined into later words before the wrapper named it: the wrapper stops it, and nothing of it is read.
+      sent.added = true;
+      if (sent.dropped) return;
+      this.#turns.set(result.turnId, new Sentences());
+      this.#cut.delete(result.turnId);
+      const early = this.#early.filter(
+        (event) => 'turnId' in event && event.turnId === result.turnId && event.seq > result.seq,
+      );
+      this.#early = this.#early.filter((event) => !('turnId' in event && event.turnId === result.turnId));
+      for (const event of early) this.event(event);
+    } else if ('turnId' in result) {
+      sent.turnId = result.turnId;
+      // Joined into later words before the wrapper named it: it was stopped, and nothing of it is read.
       if (sent.dropped) return;
       this.#turns.set(result.turnId, new Sentences());
       if (this.#parts.timing) {
@@ -214,6 +234,10 @@ export class Talk {
     // its start names the turn sent, so an answer that comes first is still seen as one.
     if (event.type === 'turn-start' && last && last.turnId === null && event.text === last.text) {
       last.turnId = event.turnId;
+    }
+    if (event.type === 'turn-add' && last && last.turnId === null && event.text === last.text) {
+      last.turnId = event.turnId;
+      last.added = true;
     }
     // Jarvis began answering the turn sent last: talk after it is new.
     if (
@@ -291,14 +315,15 @@ export class Talk {
     }
   }
 
-  /** The owner cut Jarvis off: its voice stops, and so does its answer unless it waits on a question. */
+  /**
+   * The owner cut Jarvis off: its voice stops and the rest of what it was saying is not read, but its work goes on.
+   * Their words go to that work, and what it says after them is read (heard). While it waits on a question, their
+   * words answer it, and the rest is read as before.
+   */
   cutIn(): void {
     this.#parts.hush();
     if (this.#open.size > 0) return;
-    const running = [...this.#turns.keys()].filter((turn) => !this.#cut.has(turn));
-    if (running.length === 0) return;
-    for (const turn of running) this.#cut.add(turn);
-    this.#parts.abort().catch((error) => console.warn('[jarvis] voice: abort:', error));
+    for (const turn of this.#turns.keys()) this.#cut.add(turn);
   }
 
   /**
@@ -306,7 +331,7 @@ export class Talk {
    * said anything since, and no question waits.
    */
   #carriesOn(sent: Sent): boolean {
-    return !sent.complete && !sent.answered && this.#spokeAt < sent.at && this.#open.size === 0;
+    return !sent.complete && !sent.answered && !sent.added && this.#spokeAt < sent.at && this.#open.size === 0;
   }
 
   #say(text: string, turnId?: string): void {

@@ -1,5 +1,6 @@
 // Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
-// store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
+// store and to the clients listening. One turn runs at a time: a message that comes while it works is given to it
+// (turn-add), never stops it.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes, randomUUID } from 'node:crypto';
 
@@ -51,8 +52,11 @@ interface OpenAsk {
 
 /** What became of a message: a new turn, an answer to the open question, or words that did not answer it. */
 export type SendResult =
-  /** A new turn; its events follow the turn-start event at `seq`. */
-  | { turnId: string; seq: number }
+  /**
+   * A new turn; its events follow the turn-start event at `seq`. With `added`, the words went to the turn in
+   * progress instead (a turn-add event at `seq`), and what answers them follows it in that turn.
+   */
+  | { turnId: string; seq: number; added?: true }
   | { answered: string; choice: string }
   /** The words picked no option and closed the question; Jarvis goes on with them in the turn that asked. */
   | { carried: string }
@@ -143,8 +147,11 @@ export class Conversations {
   /**
    * Takes the person's words. While a question is open they answer it (`answered`). Words that pick no option are
    * not an answer, and an open question never holds the conversation: the question closes as no, and the words go
-   * to Jarvis in the turn that asked (`carried`), or, where the asker cannot take them, start a turn. Otherwise
-   * they start a turn, stopping the one in progress. A repeated idempotency key is ignored (`duplicate`), unless the
+   * to Jarvis in the turn that asked (`carried`), or, where the asker cannot take them, start a turn. While a turn
+   * works, they go to it (`added`): Jarvis takes them in at its next pause between steps and goes on, so talking to
+   * it never stops its work; to stop, the person says so and Jarvis ends the turn. Only a turn whose end clears the
+   * conversation is stopped, so the words start the fresh one. Otherwise they start a turn. A repeated idempotency
+   * key is ignored (`duplicate`), unless the
    * harness never took the words the first time. Resolves once the harness has taken the words; the answer
    * arrives as events.
    */
@@ -161,6 +168,15 @@ export class Conversations {
           if (answer) {
             taken = true;
             return answer;
+          }
+        }
+        if (live.turnId && live.clearAfter !== live.turnId && live.session.add) {
+          const turnId = live.turnId;
+          // False when the turn ended as the words came: they start the next one.
+          if (await live.session.add(turnId, text).catch(() => false)) {
+            taken = true;
+            const { seq } = this.#append(conversationId, { type: 'turn-add', turnId, text });
+            return { turnId, seq, added: true };
           }
         }
         if (live.turnId) await this.#stop(conversationId, live);

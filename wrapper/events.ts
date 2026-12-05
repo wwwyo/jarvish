@@ -92,6 +92,11 @@ export type AskClosedBy = 'person' | 'words' | 'timeout' | 'abort';
 
 export type JarvisEvent =
   | { type: 'turn-start'; turnId: string; text: string }
+  /**
+   * Words the person said while the turn was working, given to it instead of stopping it: Jarvis takes them in at
+   * its next pause between steps and answers them in the same turn.
+   */
+  | { type: 'turn-add'; turnId: string; text: string }
   /** Part of the answer. A harness that only knows the whole answer at the end sends it as one delta. */
   | { type: 'text-delta'; turnId: string; text: string }
   /**
