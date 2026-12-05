@@ -10,7 +10,7 @@ export interface WrapperConfig {
   port: number;
   dataDir: string;
   claudeBin: string;
-  claudeModel: string | undefined;
+  claudeModel: string;
   claudeModels: string[];
   pluginDirs: string[];
   workDir: string;
@@ -25,6 +25,8 @@ export interface WrapperConfig {
   piModels: { provider: string; id: string }[];
   piThinking: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | undefined;
 }
+
+export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-5';
 
 export const DEFAULT_CLAUDE_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 
@@ -64,7 +66,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     port,
     dataDir,
     claudeBin: env.JARVIS_CLAUDE_BIN || claudeProgram(),
-    claudeModel: env.JARVIS_CLAUDE_MODEL || undefined,
+    claudeModel: env.JARVIS_CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
     claudeModels: env.JARVIS_CLAUDE_MODELS === undefined ? DEFAULT_CLAUDE_MODELS : list(env.JARVIS_CLAUDE_MODELS),
     pluginDirs: (env.JARVIS_PLUGIN_DIRS ?? '').split(':').filter(Boolean),
     workDir: env.JARVIS_WORKDIR ?? join(homedir(), 'Jarvis'),
