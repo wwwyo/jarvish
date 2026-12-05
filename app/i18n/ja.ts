@@ -258,6 +258,8 @@ export const ja: Messages = {
   accessLoginOff: 'オフにする',
   accessLoginFailed: '変更できませんでした。インストールした Jarvis.app からだけ設定できます。',
   loginTitle: 'ログイン時に開く',
+  idleTitle: '無言が続いたら新しい会話に',
+  idleChoice: (minutes) => (minutes === 0 ? 'しない' : minutes < 60 ? `${minutes}分` : `${minutes / 60}時間`),
   guideSettings: 'アクセシビリティ',
   guideSettingsAbout: '以下のアプリケーションにコンピュータの制御を許可します。',
   guideSearch: '検索',

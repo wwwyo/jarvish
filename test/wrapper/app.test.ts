@@ -590,3 +590,55 @@ describe('the speech vocabulary from the settings window', () => {
     expect(ok.headers.get('access-control-allow-methods')).toContain('DELETE');
   });
 });
+
+describe('a conversation left quiet', () => {
+  it('starts afresh after the minutes of silence the owner picked, and never when they picked 0', async () => {
+    const harness = new FakeHarness();
+    let now = Date.now();
+    let minutes = 30;
+    current = setup(harness, { idleMinutes: () => minutes, now: () => now });
+    await post(current, '/conversations/c1/messages', { text: 'one', key: 'k1' });
+    now += 29 * 60_000;
+    await post(current, '/conversations/c1/messages', { text: 'two', key: 'k2' });
+    expect(harness.contexts).toHaveLength(1);
+    now += 31 * 60_000;
+    await post(current, '/conversations/c1/messages', { text: 'three', key: 'k3' });
+    expect(harness.contexts).toHaveLength(2);
+    expect(harness.contexts[1]?.resumeId).toBeNull();
+    const types = eventsOf(current.store, 'c1').map((event) => event.type);
+    expect(types.indexOf('cleared')).toBe(types.lastIndexOf('turn-start') - 1);
+    minutes = 0;
+    now += 600 * 60_000;
+    await post(current, '/conversations/c1/messages', { text: 'four', key: 'k4' });
+    expect(harness.contexts).toHaveLength(2);
+  });
+});
+
+describe('short words heard by the voice', () => {
+  it('never sends a filler, and lets an okay through only right after an answer', async () => {
+    const harness = new FakeHarness();
+    let now = Date.now();
+    current = setup(harness, { now: () => now });
+    const voice = (text: string, key: string) =>
+      post(current as Setup, '/conversations/c1/messages', { text, key, voice: true });
+    expect(await (await voice('えっと、あの', 'k1')).json()).toEqual({ ignored: true });
+    expect(await (await voice('うん', 'k2')).json()).toEqual({ ignored: true });
+    await voice('天気は？', 'k3');
+    expect((await voice('うん', 'k4')).status).toBe(202);
+    now += 5 * 60_000;
+    expect(await (await voice('はい', 'k5')).json()).toEqual({ ignored: true });
+    expect(await (await voice('って', 'k6')).json()).toEqual({ ignored: true });
+    expect((await post(current, '/conversations/c1/messages', { text: 'って', key: 'k7' })).status).toBe(202);
+    expect(harness.sent).toEqual(['天気は？', 'うん', 'って']);
+  });
+
+  it('gives every word to an open question', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context) => void context.ask(CITIES);
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    await askOf(current);
+    const answer = await post(current, '/conversations/c1/messages', { text: 'えっと', key: 'k2', voice: true });
+    expect(await answer.json()).not.toEqual({ ignored: true });
+  });
+});

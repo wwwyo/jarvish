@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -267,9 +267,8 @@ class ClaudeCodeSession implements HarnessSession {
       systemPrompt: {
         type: 'preset',
         preset: 'claude_code',
-        append: [options.instructions, options.always?.soul() ?? ''].filter(Boolean).join('\n\n'),
-        // Rendered at every start, so a SOUL.md the owner changed holds from the next start of the same talk.
-        snapshot: false,
+        append: this.#append(),
+        snapshot: true,
       },
       ...(this.#resuming ? { resume: this.#sessionId } : { sessionId: this.#sessionId }),
       ...(model ? { model } : {}),
@@ -288,6 +287,17 @@ class ClaudeCodeSession implements HarnessSession {
     this.#query = q;
     this.#inbox = inbox;
     void this.#read(q);
+  }
+
+  #append(): string {
+    const path = join(this.#dir, SYSTEM_PROMPT_FILE);
+    if (this.#resuming) {
+      const kept = readAppend(path);
+      if (kept !== null) return kept;
+    }
+    const append = [this.#options.instructions, this.#options.always?.soul() ?? ''].filter(Boolean).join('\n\n');
+    writeFileSync(path, JSON.stringify({ append }), { mode: 0o600 });
+    return append;
   }
 
   async send(turnId: string, text: string): Promise<void> {
@@ -738,6 +748,7 @@ export function claudeSettings(
 ): Record<string, unknown> {
   return {
     permissions: { allow: [`mcp__${JARVIS_MCP}`] },
+    autoCompactWindow: AUTO_COMPACT_WINDOW,
     env: {
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
       CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1',
@@ -864,6 +875,21 @@ export function stopFailureNotice(error: unknown, w: Words): [NoticeKind, string
 }
 
 const NO_EXTENSIONS: Extensions = { mcpServers: [], plugins: [], skills: [] };
+
+const SYSTEM_PROMPT_FILE = 'system-prompt.json';
+
+function readAppend(path: string): string | null {
+  try {
+    const kept = JSON.parse(readFileSync(path, 'utf8')) as { append?: unknown };
+    return typeof kept.append === 'string' ? kept.append : null;
+  } catch {
+    return null;
+  }
+}
+
+const COMPACT_AT_TOKENS = 200_000;
+const CLAUDE_CODE_SUMMARY_BUFFER = 33_000;
+export const AUTO_COMPACT_WINDOW = COMPACT_AT_TOKENS + CLAUDE_CODE_SUMMARY_BUFFER;
 
 export function mcpConfig(
   mcp: { url: string; token: string },

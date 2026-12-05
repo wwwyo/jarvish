@@ -56,6 +56,7 @@ export interface AppOptions {
 const messageBody = z.object({
   text: z.string().trim().min(1).max(20_000),
   key: z.string().min(1).max(200),
+  voice: z.boolean().optional(),
 });
 const modelBody = z.object({ model: z.string().min(1).max(200).nullable() });
 const answerBody = z.object({
@@ -353,7 +354,8 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/messages', async (c) => {
     const parsed = messageBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
-    const result = await conversations.send(c.req.param('id'), parsed.data.text, parsed.data.key);
+    const { text, key, voice } = parsed.data;
+    const result = await conversations.send(c.req.param('id'), text, key, { voice });
     return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 

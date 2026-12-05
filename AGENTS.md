@@ -29,6 +29,7 @@ jarvish/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/
+├── src/idle.ts          The minutes of silence before a new conversation the owner can pick (30 by default, 0 never), shared by wrapper/ and app/
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
 ├── speaking/            Rust library: text to speech from macOS say or speech.cpp's models (Qwen3-TTS, Irodori-TTS) (no dependency on the rest)

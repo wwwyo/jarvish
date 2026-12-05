@@ -102,7 +102,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     send: (text) => {
       const client = latest.current.client;
       if (!client) return Promise.reject(new Error('Jarvis is not connected'));
-      return client.send(text, crypto.randomUUID());
+      return client.send(text, crypto.randomUUID(), { voice: true });
     },
     abort: async () => {
       await latest.current.client?.abort();

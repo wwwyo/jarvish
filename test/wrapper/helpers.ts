@@ -78,6 +78,8 @@ export function setup(
     debug?: (dir: string, store: Store, conversations: Conversations) => AppOptions['debug'];
     mcpSecrets?: McpSecrets;
     variables?: VariableSecrets;
+    idleMinutes?: () => number;
+    now?: () => number;
     traces?: Traces | null;
   } = {},
 ): Setup {
@@ -91,6 +93,8 @@ export function setup(
     mcpUrl: `http://${HOST}/mcp`,
     askTimeoutMs: options.askTimeoutMs ?? 5_000,
     readAnswer: options.readAnswer,
+    idleMinutes: options.idleMinutes,
+    now: options.now,
     traces: options.traces,
   });
   const always = options.always?.(dir, store);
