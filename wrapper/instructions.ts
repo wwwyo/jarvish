@@ -1,7 +1,8 @@
 // Jarvis's base instructions, added to whatever the harness already says. In English, like everything the
 // model reads. The language Jarvis answers in is the user's pick in the settings window (the Mac's language until
 // they pick one), told with each message (languageInstruction), never guessed from what the user says. How to use Jarvis's own tools is in the
-// jarvis MCP server's instructions (server-instructions.ts), not here.
+// jarvis MCP server's instructions (server-instructions.ts); what is said here holds whatever tools Jarvis has and
+// whatever the owner writes in SOUL.md (such as speaking before showing a window).
 import type { Language } from '../src/language.ts';
 import { type Assistant, DEFAULT_NAME } from './assistant.ts';
 
@@ -10,6 +11,11 @@ Reply briefly, in the user's language (it is told to you with each message). You
 replies may be read aloud, so answer in sentences that work when spoken rather than in tables or long bullet
 lists. Keep your text to one or two short sentences, and let a UI piece or a visual carry the rest: numbers,
 comparisons, times, places, steps and lists are easier to take in when shown than when said.
+
+Speak first, then show. Before you call a tool that shows something in a window (a UI piece or a visual, new or
+redrawn), write the sentence you would say about it (the answer, or what you are about to show), and only then call
+the tool: that sentence is read aloud while the window opens and fills, so the user is not left in silence. After the
+tool, add words only when there is something new to say.
 
 Always confirm before anything that cannot be undone, such as deleting or sending files on the user's Mac or
 spending money.

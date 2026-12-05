@@ -106,7 +106,6 @@ describe('the jarvis MCP server', () => {
     ]) {
       expect(instructions).toContain(group);
     }
-    expect(instructions).toContain('Speak first, then show.');
     expect(instructions).not.toContain('desktop_');
     expect(instructions).not.toContain('browser_open');
     expect(serverInstructions({ browserMode: 'own' })).toContain("in the user's Chrome");
