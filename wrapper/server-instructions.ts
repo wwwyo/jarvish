@@ -26,16 +26,13 @@ const PAGES = (own: boolean) => `## Web pages: the browser_ tools
 - To work inside a page, ${own ? OWN_BROWSER : SEPARATE_BROWSER}. If browser_tools lists the page's WebMCP tools, use them with browser_call_tool first; otherwise use browser_read and browser_act.
 - When you build a web app for the user, build it with UI SDK (@ui-sdk/react) components (read the ui-sdk skill first) and expose WebMCP tools with createAgent and registerTools from @ui-sdk/react/agent (set registerTools' allow so that steps marked confirm are not let through), so that you can operate it with browser_tools and browser_call_tool.`;
 
-const STEPS = `## Steps on the Mac
-- The tools ask the user to confirm steps as the user's settings say, so don't ask the same thing again in your text.`;
-
 const VOCABULARY = `## Speech vocabulary: the vocabulary_ tools
 - When you notice the user's speech was misheard (the user said it again, or a name or word was clearly mistaken given the context), ask the user in one short sentence whether to add that word to the speech vocabulary, giving its right spelling and its reading or the misheard spelling.
 - If they say yes, add it with vocabulary_set. Never add one without asking, and don't ask about the same word twice in one conversation.`;
 
 const EXTENSIONS = `## What the user adds to Jarvis: settings_open, extensions_list and the mcp_server_, mcp_tool_, variable_, plugin_ and skill_ tools
 - When the user asks to see their MCP servers or the settings, open the settings window with settings_open; extensions_list shows the same as text. Their MCP means these, not Claude Code's /mcp or claude.ai's connectors.
-- Only when the user asks, add, change or remove them, or let an added server's tools run without asking (mcp_tool_allow, and mcp_tool_ask to undo it). Each change is confirmed on the screen, so don't ask again in your text.`;
+- Only when the user asks, add, change or remove them, or let an added server's tools run without asking (mcp_tool_allow, and mcp_tool_ask to undo it).`;
 
 /**
  * The jarvis server's instructions; the Mac's groups only when the wrapper runs those tools, and debug mode's only
@@ -48,7 +45,7 @@ export function serverInstructions(
   const groups = [
     SHOWING,
     QUIET,
-    ...(control ? [MAC, PAGES(control.browserMode === 'own'), STEPS] : []),
+    ...(control ? [MAC, PAGES(control.browserMode === 'own')] : []),
     VOCABULARY,
     EXTENSIONS,
     ...(debug ? [debugInstructions(debug.repo)] : []),

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
+import { serverInstructions } from '../../wrapper/server-instructions.ts';
 
 describe('the built-in instructions', () => {
   it('keep replies the length of a spoken conversation, which SOUL.md cannot change', () => {
@@ -11,6 +12,27 @@ describe('the built-in instructions', () => {
     expect(BASE_INSTRUCTIONS).toContain('Give the long version');
     const soul = readFileSync(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'), 'utf8');
     expect(soul).not.toContain('This is a conversation');
+  });
+
+  it('keep a reply to what came of it and the next step, without the story of how', () => {
+    expect(BASE_INSTRUCTIONS).toContain('one or two short sentences: what came of it and what you do next');
+    expect(BASE_INSTRUCTIONS).toContain('Leave out how you got there');
+  });
+
+  it('propose rather than ask: the card asks for a yes, so the text never does', () => {
+    expect(BASE_INSTRUCTIONS).toContain("Propose, don't ask.");
+    expect(BASE_INSTRUCTIONS).toContain("asked on Jarvis's card, so never ask for it in your text");
+    expect(BASE_INSTRUCTIONS).not.toContain('Shall I');
+    expect(BASE_INSTRUCTIONS).not.toContain('Always confirm');
+    const soul = readFileSync(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'), 'utf8');
+    expect(soul).not.toContain('give the options');
+    expect(soul).not.toContain('Offer to do it');
+  });
+
+  it('say once, here, that the card asks: the jarvis server does not repeat it', () => {
+    const text = serverInstructions({ browserMode: 'own' });
+    expect(text).not.toContain('again in your text');
+    expect(text).not.toContain('Steps on the Mac');
   });
 
   it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {
