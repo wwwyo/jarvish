@@ -24,6 +24,7 @@ import { handleMcp } from './mcp.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { panelTimingBody } from './timings.ts';
+import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
 import { VisualBridge } from './visuals.ts';
 import { dropWord, keepWord, type VocabularyStore } from './vocabulary.ts';
 import { wordsFor } from './words/index.ts';
@@ -58,7 +59,7 @@ export interface AppOptions {
   assistant?: AssistantNames;
   /** Debug mode (debug.ts): switched in the settings window, its tools on the MCP server; the data folder holds
    * the logs it reads. */
-  debug?: { settings: DebugSettings; dataDir: string };
+  debug?: { settings: DebugSettings; dataDir: string; sentences?: SentenceSources };
 }
 
 const messageBody = z.object({
@@ -223,21 +224,33 @@ export function createApp(options: AppOptions): Hono {
 
   // Debug mode, switched in the settings window with the install token. The owner's own switch is the yes.
   app.use(
-    '/debug',
+    '/debug/*',
     cors({
       origin: (origin) => (origins.has(origin) ? origin : null),
-      allowMethods: ['GET', 'PUT'],
+      allowMethods: ['GET', 'PUT', 'POST'],
       allowHeaders: ['authorization', 'content-type'],
       maxAge: 600,
     }),
   );
-  app.use('/debug', async (c, next) => {
+  app.use('/debug/*', async (c, next) => {
     const token = bearerOf(c.req.header('authorization'));
     if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
     if (!options.debug) return c.text('not here', 404);
     await next();
   });
-  if (options.debug) app.route('/debug', debugRoutes(options.debug.settings));
+  if (options.debug) {
+    // The transcription test (transcription-eval.ts): its sets, recordings and runs in the data folder.
+    app.route(
+      '/debug/eval',
+      evalRoutes({
+        settings: options.debug.settings,
+        folder: new EvalFolder(options.debug.dataDir),
+        sources: options.debug.sentences ?? { jarvis: () => [], claudeHistory: claudeHistoryFile() },
+        language: () => options.language.language(),
+      }),
+    );
+    app.route('/debug', debugRoutes(options.debug.settings));
+  }
 
   // The voice: the words to hint to speech recognition, with the same install token. The settings window adds,
   // fixes and removes them too; the owner's own click there is the yes.

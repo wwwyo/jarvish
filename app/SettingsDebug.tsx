@@ -1,6 +1,7 @@
 // The settings window's debug section: debug mode, for working on Jarvis from Jarvis (wrapper/debug.ts). Off by
 // default. While it is on, Jarvis has tools to run the jarvish checkout's checks, read its own logs, and rebuild and
-// restart itself (asked on the card every time); each conversation takes the change from its next message.
+// restart itself (asked on the card every time); each conversation takes the change from its next message. While it
+// is on, the section also holds the transcription test (SettingsEval.tsx).
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { FolderGit2, Wrench } from 'lucide-react';
@@ -8,6 +9,7 @@ import { useEffect, useState } from 'react';
 
 import { useMessages } from './i18n/index.ts';
 import { KeptText } from './SettingsAssistant.tsx';
+import { EvalSection } from './SettingsEval.tsx';
 import { type Connection, type DebugView, readDebug, saveDebug } from './wrapper.ts';
 
 export function DebugSection({ connection, shown }: { connection: Connection; shown?: number }) {
@@ -58,6 +60,7 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
         max={1000}
         onKeep={(repo) => void change({ repo })}
       />
+      {view.on ? <EvalSection connection={connection} shown={shown} /> : null}
     </>
   );
 }

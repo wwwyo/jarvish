@@ -28,6 +28,7 @@ import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
 import { Store } from './store.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
+import { claudeHistoryFile } from './transcription-eval.ts';
 
 const config = readConfig();
 ensureDir(config.dataDir);
@@ -206,7 +207,11 @@ const app = createApp({
   language: store,
   extensions: store,
   assistant: new AssistantNames(store),
-  debug: { settings: debug, dataDir: config.dataDir },
+  debug: {
+    settings: debug,
+    dataDir: config.dataDir,
+    sentences: { jarvis: (limit) => store.ownerWords(limit), claudeHistory: claudeHistoryFile() },
+  },
   // Pi reads skills from the store, so only Claude Code's folder can hold the owner's own.
   skillsFolder: claudeCode ? skillsFolder(config.workDir) : undefined,
   signIn,

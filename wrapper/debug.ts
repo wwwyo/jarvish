@@ -6,6 +6,7 @@
 //   debug_logs     the end of the wrapper's log (what the app writes to wrapper.log), of the voice's (voice.log: when
 //                  the owner's turn ended and what Smart Turn said about each pause) or of the last restart's log
 //   debug_check    runs one of the repository's checks (check, typecheck, test, build) and answers how it ended
+//   debug_transcription  the scores of the owner's transcription test (transcription-eval.ts), numbers only
 // The wrapper keeps which conversation asked in restart.json in the data folder; the wrapper that comes up next (or
 // this one, when nothing was restarted) reads the script's result and tells that conversation with a notice.
 import { spawn } from 'node:child_process';
@@ -421,5 +422,6 @@ export function debugInstructions(repo: string | null): string {
   return `## Working on Jarvis itself: the debug_ tools (debug mode is on)
 - The user switched debug mode on to work on Jarvis from Jarvis. The jarvish checkout is ${repo ?? 'not set yet (the user sets it in the settings window)'}.
 - After changing Jarvis's code there, run its checks with debug_check. debug_restart rebuilds and restarts Jarvis so a change takes effect; it ends this app, and the talk carries on in the new one.
+- debug_transcription reads the scores of the user's transcription test (which model hears them best, with their vocabulary and without), when they ask how well Jarvis hears them.
 - When something in Jarvis goes wrong, read debug_logs before guessing. While debug mode is on, Jarvis's own installation is what the user is working on, so looking into why one of its tools failed is part of the work.`;
 }

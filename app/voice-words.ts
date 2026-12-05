@@ -2,11 +2,9 @@
 // wrapper keeps (GET /vocabulary) so words are heard and read right, and Jarvis's streamed answer cut into sentences
 // and cleaned for reading aloud.
 
-/** A word Jarvis should hear right, with the other ways it comes out (readings, spellings, mishearings). */
-export interface Word {
-  word: string;
-  readings: string[];
-}
+import type { Word } from '../src/transcription-eval.ts';
+
+export { corrected, katakana, type Word } from '../src/transcription-eval.ts';
 
 /** The vocabulary the recognizer is given goes with every phrase, so it is kept to this many characters. */
 export const MAX_HINT_CHARS = 1000;
@@ -23,38 +21,6 @@ export function vocabularyFrom(body: unknown): Word[] {
     const kept = Array.isArray(readings) ? readings.filter((r): r is string => typeof r === 'string' && r !== '') : [];
     return [{ word, readings: kept }];
   });
-}
-
-/** Hiragana turned into katakana; everything else as it is. */
-export function katakana(text: string): string {
-  return text.replace(/[ぁ-ゖ]/gu, (c) => String.fromCodePoint((c.codePointAt(0) ?? 0) + 0x60));
-}
-
-/** `text` with the word written wherever one of its other ways stands, longest first, in one pass. */
-export function corrected(text: string, words: Word[]): string {
-  const swaps = new Map<string, string>();
-  for (const entry of words) {
-    for (const reading of entry.readings) {
-      for (const spelling of [reading, katakana(reading)]) {
-        if (spelling && spelling !== entry.word && !swaps.has(spelling)) swaps.set(spelling, entry.word);
-      }
-    }
-  }
-  if (swaps.size === 0) return text;
-  const ordered = [...swaps.keys()].sort((a, b) => b.length - a.length);
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    const found = ordered.find((spelling) => text.startsWith(spelling, i));
-    if (found) {
-      out += swaps.get(found);
-      i += found.length;
-    } else {
-      out += text[i];
-      i += 1;
-    }
-  }
-  return out;
 }
 
 /**

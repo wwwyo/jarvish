@@ -352,6 +352,33 @@ export const en = {
         ? 'That folder is not a jarvish checkout.'
         : 'Could not keep the folder.',
   debugUnreadable: 'Could not read debug mode. Check that Jarvis is running.',
+  evalTitle: 'Transcription test',
+  evalSource: 'Sentences from',
+  evalFromJarvis: 'Jarvis',
+  evalFromClaude: 'Claude Code',
+  evalCollect: 'Collect',
+  evalSet: 'Set',
+  evalSetName: (at: string, source: string, recorded: number, count: number): string =>
+    `${at} · ${source} · ${recorded}/${count}`,
+  evalCount: (n: number, total: number): string => `${n} / ${total}`,
+  evalRead: 'Read aloud',
+  evalReadAgain: 'Read again',
+  evalBack: 'Previous',
+  evalSkip: 'Skip',
+  evalStop: 'Stop',
+  evalRun: 'Transcribe',
+  evalRunning: 'Transcribing',
+  evalModel: 'Model',
+  evalWithout: 'No vocabulary',
+  evalWith: 'Vocabulary',
+  evalTime: 'Time',
+  evalNotListening: 'The voice is off.',
+  evalNotKept: 'Could not keep it.',
+  evalNoSentences: 'No sentences to read.',
+  evalNoModels: 'No model downloaded for this language.',
+  evalRunFailed: 'Could not transcribe.',
+  evalFailed: (count: number): string => `${count} failed`,
+  evalUnreadable: 'Could not read the transcription test.',
 };
 
 export type Messages = typeof en;
