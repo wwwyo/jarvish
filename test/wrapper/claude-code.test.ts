@@ -647,6 +647,20 @@ describe('Claude Code through the Agent SDK', () => {
     ]);
   });
 
+  it('ends the turn on a result that names no words, with words given to it', async () => {
+    const s = start();
+    const { claude, turnId } = await sent(s, 'long', 'k1');
+    claude.init();
+    await send(s, 'and then?', 'k2');
+    await waitFor(() => claude.taken.length === 2);
+    claude.say('Done.');
+    claude.emit({ type: 'result', subtype: 'success', is_error: false });
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end')).toEqual([
+      { type: 'turn-end', turnId, reason: 'completed' },
+    ]);
+  });
+
   it('drops words said during a stopped turn that Claude Code had not taken in yet', async () => {
     const s = start();
     const { claude, turnId } = await sent(s, 'long', 'k1');

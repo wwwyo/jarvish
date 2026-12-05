@@ -600,7 +600,8 @@ class ClaudeCodeSession implements HarnessSession {
           return;
         }
         // Words said during the turn that this result did not take in (it ended first) are answered next, in it.
-        if (names.length > 0) turn.added = turn.added.filter(({ uuid }) => !names.includes(uuid));
+        // A result that names nothing (an older Claude Code) cannot say which words it took in: it ends the turn.
+        turn.added = names.length > 0 ? turn.added.filter(({ uuid }) => !names.includes(uuid)) : [];
         if (turn.added.length > 0) return;
         this.#turn = null;
         const failed = message.is_error || message.subtype !== 'success';

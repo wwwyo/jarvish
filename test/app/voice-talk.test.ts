@@ -179,6 +179,21 @@ describe('talking by voice', () => {
     expect(done.aborts).toBe(0);
   });
 
+  it('after a cut-in that gave no words, reads again what the work says after its next step', async () => {
+    const { talk, said, done, event } = talking([{ turnId: 't1', seq: 1 }]);
+    await talk.heard('tidy the folder');
+    event({ type: 'turn-start', turnId: 't1', text: 'tidy the folder' });
+    event({ type: 'text-delta', turnId: 't1', text: 'Looking at it. ' });
+    talk.cutIn();
+    event({ type: 'text-delta', turnId: 't1', text: 'There are many files. ' });
+    event({ type: 'text-end', turnId: 't1' });
+    event({ type: 'tool', turnId: 't1', phase: 'start', name: 'Bash' });
+    event({ type: 'text-delta', turnId: 't1', text: 'Done, three moved. ' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    expect(said).toEqual(['Looking at it.', 'Done, three moved.']);
+    expect(done.aborts).toBe(0);
+  });
+
   it('reads the answer to words given to a typed turn at work, from those words on', async () => {
     const { talk, said, event } = talking([{ turnId: 'typed', seq: 3, added: true }]);
     event({ type: 'turn-start', turnId: 'typed', text: 'fix the tests' });

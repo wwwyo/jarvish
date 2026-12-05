@@ -109,7 +109,10 @@ export class Talk {
   readonly #open = new Set<string>();
   /** The turn each question belongs to, kept after it closes: its closing may arrive before the answer's reply. */
   readonly #askTurns = new Map<string, string | null>();
-  /** Turns the owner cut in on: the rest of what they say is not read, until words are given to them (heard). */
+  /**
+   * Turns the owner cut in on: the rest of what they say is not read, until words are given to them (heard) or, if
+   * none are, until the next step.
+   */
   readonly #cut = new Set<string>();
   /** The notices left to the answer while turns run: read if a turn fails, forgotten once none runs. */
   readonly #untold: string[] = [];
@@ -257,8 +260,14 @@ export class Talk {
         return;
       }
       case 'text-end': {
-        // A step or a drawing comes next: what is written so far is read now, not after it.
-        const sentences = this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
+        // A step or a drawing comes next. After a cut-in that gave the work no words (a cough, a noise), what the
+        // work says after that step is new, so it is read again; only the part the owner talked over is not.
+        if (this.#cut.delete(event.turnId)) {
+          if (this.#turns.has(event.turnId)) this.#turns.set(event.turnId, new Sentences());
+          return;
+        }
+        // What is written so far is read now, not after it.
+        const sentences = this.#turns.get(event.turnId);
         if (sentences) for (const sentence of sentences.flush()) this.#say(sentence, event.turnId);
         return;
       }
@@ -317,7 +326,8 @@ export class Talk {
 
   /**
    * The owner cut Jarvis off: its voice stops and the rest of what it was saying is not read, but its work goes on.
-   * Their words go to that work, and what it says after them is read (heard). While it waits on a question, their
+   * Their words go to that work, and what it says after them is read (heard); with no words, what it says after its
+   * next step is read. While it waits on a question, their
    * words answer it, and the rest is read as before.
    */
   cutIn(): void {
