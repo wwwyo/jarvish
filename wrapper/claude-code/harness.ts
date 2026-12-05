@@ -46,12 +46,14 @@ import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
 import { headersHelper } from '../mcp-secrets.ts';
 import { pluginMcpServers } from '../plugins.ts';
+import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { launcherScripts, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
 import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
+import { type ResultTiming, TurnClock } from './turn-clock.ts';
 
 /** Where the skills the owner adds through Jarvis are written: the work folder's own, which only Jarvis reads. */
 export function skillsFolder(workDir: string): string {
@@ -123,6 +125,8 @@ export interface ClaudeCodeOptions {
   setup?: ClaudeSetup;
   /** The SDK's `query`; the tests give their own. */
   query?: QueryFn;
+  /** The clock a turn is timed by; the tests give their own. */
+  now?: () => number;
 }
 
 /** The owner's setup choices the harness reads (setup.ts keeps them). */
@@ -230,6 +234,8 @@ interface Turn {
   textBlocks: Set<number>;
   /** A notice already says why the turn failed. */
   noticed: boolean;
+  /** What the turn took inside Claude Code, while the turns are traced. */
+  clock?: TurnClock;
   /**
    * Words the person said while the turn worked (add), which no result has named yet: Claude Code takes them in at
    * its next pause between steps, or, when the turn ended first, answers them next, still in this turn.
@@ -329,6 +335,9 @@ class ClaudeCodeSession implements HarnessSession {
         ...claudeEnv(variables),
         // The wrapper writes the talk to the memory's raw log (memory-log.ts), so the memory plugin's hooks do not.
         ...(options.plugins?.keepsMemoryLog?.() ? { MEMORY_LOG: 'off' } : {}),
+        // While the turns are traced, Claude Code says where its time before the first request went and sends its
+        // own traces through the wrapper to the same collector.
+        ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
       },
       // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
       // commands, hooks or plugins.
@@ -433,6 +442,7 @@ class ClaudeCodeSession implements HarnessSession {
   /** Gives the turn's words to Claude Code. */
   #hand(turn: Turn): void {
     turn.sent = true;
+    if (this.#context.timing) turn.clock = new TurnClock(this.#options.now ?? (() => performance.now()));
     this.#inbox?.push({
       type: 'user',
       message: { role: 'user', content: turn.text },
@@ -576,15 +586,18 @@ class ClaudeCodeSession implements HarnessSession {
         if (!turn || message.parent_tool_use_id !== null) return;
         const event = message.event;
         if (event.type === 'message_start') {
+          turn.clock?.answer(event.message?.model, event.message?.usage);
           turn.newAnswer = true;
           turn.textBlocks.clear();
           return;
         }
         if (event.type === 'content_block_start') {
+          turn.clock?.block(event.index, event.content_block.type);
           if (event.content_block.type === 'text') turn.textBlocks.add(event.index);
           return;
         }
         if (event.type === 'content_block_stop') {
+          turn.clock?.blockEnd(event.index);
           // The text before a step is read aloud now, not once the step's input is written and the step done.
           if (turn.textBlocks.delete(event.index) && turn.spoke) this.#emit({ type: 'text-end', turnId: turn.id });
           return;
@@ -594,6 +607,7 @@ class ClaudeCodeSession implements HarnessSession {
         const text = turn.spoke && turn.newAnswer ? `\n\n${event.delta.text}` : event.delta.text;
         turn.spoke = true;
         turn.newAnswer = false;
+        turn.clock?.words();
         this.#emit({ type: 'text-delta', turnId: turn.id, text });
         return;
       }
@@ -620,6 +634,7 @@ class ClaudeCodeSession implements HarnessSession {
         this.#turn = null;
         const failed = message.is_error || message.subtype !== 'success';
         if (failed && !turn.noticed) this.#notice('failed', this.#words().notice.claudeError);
+        if (turn.clock) this.#context.timing?.(turn.id, turn.clock.report(message as ResultTiming));
         this.#emit({ type: 'turn-end', turnId: turn.id, reason: failed ? 'failed' : 'completed' });
         void this.#readContext(q);
         return;
@@ -692,6 +707,15 @@ class ClaudeCodeSession implements HarnessSession {
         }
         return {};
       }),
+      // Only while the turns are traced: the effort a turn ran at, also when it took no step.
+      ...(this.#context.measuring?.()
+        ? {
+            Stop: hook(async (input) => {
+              if (input.hook_event_name === 'Stop') this.#turn?.clock?.effort(input.effort);
+              return {};
+            }),
+          }
+        : {}),
     };
   }
 
@@ -717,6 +741,10 @@ class ClaudeCodeSession implements HarnessSession {
   async #preToolUse(input: HookInput): Promise<HookJSONOutput> {
     if (input.hook_event_name !== 'PreToolUse') return {};
     const toolName = input.tool_name;
+    if (!input.agent_id) {
+      this.#turn?.clock?.effort(input.effort);
+      this.#turn?.clock?.stepStart(input.tool_use_id, toolName);
+    }
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
     // A tool of an added server (or a plugin's) asks before each call unless the owner let it run without
@@ -728,6 +756,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
     if (input.hook_event_name !== 'PostToolUse' && input.hook_event_name !== 'PostToolUseFailure') return {};
+    if (!input.agent_id) this.#turn?.clock?.stepEnd(input.tool_use_id);
     if (input.tool_name !== ASK_USER_QUESTION) this.#toolPhase('end', input.tool_name, input.tool_input);
     return {};
   }
@@ -1038,6 +1067,42 @@ function leftOut(key: string): boolean {
 }
 
 /**
+ * The OTEL_* variables are the wrapper's: the collector they name and its headers (its key) never reach Claude Code,
+ * nor the switches that would put what was said, the tools' input and output or the API's bodies in its telemetry,
+ * not even for an MCP server that names one. While the turns are traced, Claude Code sends its own traces to the
+ * wrapper (tracingEnv), which sends them on.
+ */
+function forTelemetry(key: string): boolean {
+  return key.startsWith('OTEL_');
+}
+
+/**
+ * What Claude Code is given while the turns are traced: its own traces (each interaction, request, tool and hook)
+ * go to the wrapper with its MCP token, and on to the owner's collector, with the conversation's id on them, so they
+ * can be found beside the wrapper's trace of the turn. Never what was said, and no metrics or logs.
+ */
+export function tracingEnv(
+  conversationId: string,
+  mcp: { url: string; token: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+  const own = env.OTEL_RESOURCE_ATTRIBUTES?.trim();
+  const conversation = `jarvis.conversation.id=${encodeURIComponent(conversationId)}`;
+  return {
+    CLAUDE_CODE_EMIT_STARTUP_TIMING: '1',
+    CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+    CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
+    OTEL_TRACES_EXPORTER: 'otlp',
+    OTEL_METRICS_EXPORTER: 'none',
+    OTEL_LOGS_EXPORTER: 'none',
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: new URL(OTEL_RELAY_PATH, mcp.url).href,
+    OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json',
+    OTEL_EXPORTER_OTLP_TRACES_HEADERS: `${OTEL_RELAY_HEADER}=${encodeURIComponent(mcp.token)}`,
+    OTEL_RESOURCE_ATTRIBUTES: own ? `${own},${conversation}` : conversation,
+  };
+}
+
+/**
  * Claude Code's environment, which replaces the wrapper's: the wrapper's own, less the variables above. A
  * variable an added MCP server names (its key, say NOTION_API_KEY) is let through for it, but never one that
  * would change Claude Code's sign-in.
@@ -1045,7 +1110,7 @@ function leftOut(key: string): boolean {
 export function claudeEnv(named: ReadonlySet<string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value === undefined) continue;
+    if (value === undefined || forTelemetry(key)) continue;
     const forAServer = named.has(key) && passesToServer(key);
     if (forAServer || !leftOut(key)) env[key] = value;
   }

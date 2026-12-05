@@ -8,6 +8,14 @@ export function typedText(value: string): string | null {
   return text === '' ? null : text;
 }
 
+/**
+ * Whether the owner just started typing (the box held nothing and now holds words): Jarvis is got ready then, as
+ * when they start talking, so Claude Code's start does not hold up the answer to what they type.
+ */
+export function startsTyping(before: string, now: string): boolean {
+  return before.trim() === '' && now.trim() !== '';
+}
+
 /** Whether a key in the box closes the card: Escape, unless it only ends a Japanese input conversion. */
 export function closesOnKey(key: string, composing: boolean): boolean {
   return key === 'Escape' && !composing;

@@ -57,7 +57,7 @@ import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
 import { ContextMeter } from './StatusBar.tsx';
-import { closesOnKey, refocusesOnClick, typedText } from './type-box.ts';
+import { closesOnKey, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
 import { useViews } from './use-views.ts';
 import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
@@ -515,7 +515,10 @@ export function App() {
               controller={typeBox}
               aria-label={t.typeLabel}
               value={draft}
-              onValueChange={setDraft}
+              onValueChange={(value) => {
+                if (startsTyping(draft, value)) void client?.warm().catch(() => undefined);
+                setDraft(value);
+              }}
               autoResize
               rows={1}
               submitShortcut="enter"
