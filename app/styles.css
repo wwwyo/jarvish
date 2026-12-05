@@ -1131,6 +1131,25 @@ button.context {
   animation: fade-in 180ms var(--ease-out);
 }
 
+/* The reaction Jarvis answered the owner's words with, after them: it pops in. */
+.notch-line-reaction {
+  display: inline-block;
+  margin-left: 6px;
+  animation: reaction-pop 360ms var(--ease-out) both;
+}
+
+@keyframes reaction-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  60% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
 /* What is being said now is brighter, and what Jarvis reads aloud a little bolder too; a line kept from before or
    shown while Jarvis only writes stays quiet. */
 .notch-line[data-active] .notch-line-words {
@@ -1252,6 +1271,27 @@ button.context {
   transition:
     transform 120ms var(--ease-out),
     background-color 180ms ease;
+}
+
+/* Jarvis answered with a reaction instead of words: the bars hop once together, a nod, and settle. */
+.notch-signal[data-state="reacted"] .notch-bar {
+  animation: signal-nod 900ms var(--ease-out) both;
+  animation-delay: calc((2 - var(--index)) * (2 - var(--index)) * 18ms);
+}
+
+@keyframes signal-nod {
+  0%,
+  100% {
+    --rest: 0.18;
+  }
+
+  28% {
+    --rest: 0.8;
+  }
+
+  55% {
+    --rest: 0.22;
+  }
 }
 
 /* Jarvis answering: a wave runs through the bars, under its voice when it reads aloud. */
@@ -1385,7 +1425,9 @@ button.context {
 /* With Reduce Motion, each state keeps its colour and shape (a ring, a flat line, standing bars) and stays still. */
 @media (prefers-reduced-motion: reduce) {
   .notch-signal,
-  .notch-signal .notch-bar {
+  .notch-signal .notch-bar,
+  .notch-line-reaction,
+  .notch .said-reaction {
     animation: none !important;
   }
 
@@ -1564,6 +1606,27 @@ button.context {
 
 .notch .type-box::-webkit-scrollbar {
   display: none;
+}
+
+/* The reaction Jarvis answered these words with, on the bubble's lower left corner, as in a chat. */
+.notch .said-owner[data-reacted] {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.notch .said-reaction {
+  position: absolute;
+  bottom: -12px;
+  left: -6px;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 12px;
+  background: rgb(44 44 46);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  animation: reaction-pop 360ms var(--ease-out) both;
 }
 
 /* Words still being heard: a lighter fill until they are sent. */

@@ -11,7 +11,8 @@ export type Part =
   | { type: 'visual'; visualId: string; title: string; html: string; window: string };
 
 export type Item =
-  | { kind: 'user'; id: string; text: string }
+  /** `reaction` is the emoji Jarvis answered these words with instead of words (conversation_react). */
+  | { kind: 'user'; id: string; text: string; reaction?: string }
   | { kind: 'assistant'; id: string; turnId: string | null; parts: Part[]; failed: boolean }
   | { kind: 'notice'; id: string; notice: NoticeKind; message: string; url?: string };
 
@@ -185,6 +186,13 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
             ...(event.url ? { url: event.url } : {}),
           },
         ],
+      };
+    case 'reaction':
+      return {
+        ...next,
+        items: state.items.map((item) =>
+          item.kind === 'user' && item.id === `u-${event.turnId}` ? { ...item, reaction: event.emoji } : item,
+        ),
       };
     case 'cleared':
       return { ...next, ...IDLE, asks: [], context: null, start: state.items.length };

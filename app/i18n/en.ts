@@ -22,6 +22,7 @@ export const en = {
   mute: 'Mute the microphone',
   signalMuted: 'The microphone is muted',
   signalHeard: 'Heard you',
+  signalReacted: 'Got it',
   unmute: 'Unmute the microphone',
   speechSpeed: 'Speaking speed',
   speechSpeedNormal: 'Normal',

@@ -54,6 +54,17 @@ describe('what the panel shows', () => {
     expect(state.tools).toEqual([]);
   });
 
+  it("puts a reaction Jarvis answered with on the owner's words, with no answer under them", () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'r1', text: 'ok' }),
+      at({ type: 'reaction', turnId: 'r1', emoji: '👍' }),
+      at({ type: 'turn-end', turnId: 'r1', reason: 'completed' }),
+    ]);
+    expect(state.items).toEqual([{ kind: 'user', id: 'u-r1', text: 'ok', reaction: '👍' }]);
+    expect(lastExchange(state)).toEqual([{ kind: 'user', id: 'u-r1', text: 'ok', reaction: '👍' }]);
+    expect(state.turnId).toBeNull();
+  });
+
   it('redraws a visual where it was first shown, and takes it away when closed', () => {
     const shown = play([
       at({ type: 'turn-start', turnId: 't2', text: '図で' }),

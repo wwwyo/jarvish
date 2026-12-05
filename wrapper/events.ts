@@ -122,6 +122,11 @@ export type JarvisEvent =
   /** A step of the turn. `label` says in a few words what it is doing (「「東京 天気」を検索」), for the panel. */
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
   /**
+   * Jarvis answered the turn's words with a reaction instead of words (conversation_react): one emoji, shown on the
+   * owner's words with a short tone, and nothing read aloud.
+   */
+  | { type: 'reaction'; turnId: string; emoji: string }
+  /**
    * Which model the conversation thinks with and how full its context is, when either changes. Null when the
    * harness cannot tell yet.
    */

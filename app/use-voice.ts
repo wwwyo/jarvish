@@ -7,10 +7,10 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Language } from '../src/language.ts';
-import { muteTone } from './chime.ts';
+import { muteTone, reactTone } from './chime.ts';
 import type { Messages } from './i18n/index.ts';
 import type { Pace } from './notch-line.ts';
-import { HEARD_HOLD_MS, retryDelay } from './notch.ts';
+import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
 import { readSpeed } from './speech-speed.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
@@ -46,6 +46,11 @@ export interface Voice {
   talking: boolean;
   /** The owner's turn just ended: true for HEARD_HOLD_MS, so the notch shows it was taken. */
   heard: boolean;
+  /**
+   * Jarvis just answered the owner's words with a reaction instead of words: true for REACTED_HOLD_MS, so the notch
+   * nods.
+   */
+  reacted: boolean;
   /** Jarvis is reading aloud now. */
   speaking: boolean;
   /** The sentence Jarvis is reading aloud now, as written; null while it is not. */
@@ -87,6 +92,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     hearing: null,
     talking: false,
     heard: false,
+    reacted: false,
     speaking: false,
     saying: null,
     pace: null,
@@ -103,11 +109,13 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   // When the owner stopped with no words yet, and when the turn just heard stops showing as heard.
   const talkTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const heardTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const reactedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const setTalking = (talking: boolean) => setVoice((now) => (now.talking === talking ? now : { ...now, talking }));
   useEffect(
     () => () => {
       clearTimeout(talkTimer.current);
       clearTimeout(heardTimer.current);
+      clearTimeout(reactedTimer.current);
     },
     [],
   );
@@ -126,6 +134,15 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     },
     speak: (text, started, shown) => link.current?.speak(text, started, shown),
     hush: () => link.current?.hush(),
+    react: () => {
+      reactTone();
+      clearTimeout(reactedTimer.current);
+      setVoice((now) => ({ ...now, reacted: true }));
+      reactedTimer.current = setTimeout(
+        () => setVoice((now) => (now.reacted ? { ...now, reacted: false } : now)),
+        REACTED_HOLD_MS,
+      );
+    },
     warm: () => void latest.current.client?.warm().catch(() => undefined),
     timing: (timing) => void latest.current.client?.timing(timing).catch(() => undefined),
     get lines() {

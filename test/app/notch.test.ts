@@ -60,6 +60,16 @@ describe('the signal, which says every state by its motion alone', () => {
     expect(signalOf({ ...base, heard: true, connected: false })).toBe('offline');
   });
 
+  it('nods once when Jarvis answers with a reaction instead of words', () => {
+    expect(signalOf({ ...base, reacted: true })).toBe('reacted');
+    expect(signalOf({ ...base, reacted: true, orb: 'thinking', heard: true })).toBe('reacted');
+    // The owner talking again, Jarvis reading aloud or waiting on them comes first.
+    expect(signalOf({ ...base, reacted: true, hearing: true })).toBe('hearing');
+    expect(signalOf({ ...base, reacted: true, speaking: true })).toBe('answering');
+    expect(signalOf({ ...base, reacted: true, orb: 'waiting' })).toBe('waiting');
+    expect(signalOf({ ...base, reacted: true, connected: false })).toBe('offline');
+  });
+
   it("follows Jarvis's voice whenever it reads aloud, past its turn and while it works a step", () => {
     expect(signalOf({ ...base, speaking: true })).toBe('answering');
     expect(signalOf({ ...base, orb: 'working', speaking: true })).toBe('answering');

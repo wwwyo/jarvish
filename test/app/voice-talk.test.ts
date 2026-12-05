@@ -8,6 +8,7 @@ function talking(answers: (SendResult | Error)[] = []) {
   const written: string[] = [];
   const sent: string[] = [];
   const done = { aborts: 0, hushes: 0 };
+  const reactions: string[] = [];
   const clock = { now: 1_000 };
   const talk = new Talk({
     now: () => clock.now,
@@ -27,6 +28,9 @@ function talking(answers: (SendResult | Error)[] = []) {
     hush: () => {
       done.hushes += 1;
     },
+    react: (emoji) => {
+      reactions.push(emoji);
+    },
     lines: { unreachable: 'unreachable', answerFailed: 'failed', closedAlready: 'closed' },
   });
   let seq = 0;
@@ -34,7 +38,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     seq += 1;
     talk.event({ ...e, seq } as StoredEvent);
   };
-  return { talk, said, written, sent, done, event, clock };
+  return { talk, said, written, sent, done, event, clock, reactions };
 }
 
 describe('talking by voice', () => {
@@ -69,6 +73,34 @@ describe('talking by voice', () => {
     event({ type: 'text-delta', turnId: 't1', text: '**風土記**は古い記録です。' });
     expect(said).toEqual(['ふどきは古い記録です。']);
     expect(written).toEqual(['風土記は古い記録です。']);
+  });
+
+  it('reads nothing for a turn Jarvis answered with a reaction, and has the notch nod instead', async () => {
+    const { talk, said, reactions, event } = talking();
+    await talk.heard('ok');
+    event({ type: 'reaction', turnId: 't1', emoji: '👍' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    expect(said).toEqual([]);
+    expect(reactions).toEqual(['👍']);
+  });
+
+  it('nods for a reaction that comes before the turn is named, and not for a typed turn', async () => {
+    const { talk, reactions, event } = talking();
+    event({ type: 'reaction', turnId: 'typed', emoji: '🙏' });
+    event({ type: 'reaction', turnId: 't1', emoji: '👍' });
+    expect(reactions).toEqual([]);
+    await talk.heard('ok');
+    expect(reactions).toEqual(['👍']);
+  });
+
+  it('carries on reading an okay that lets the work go on, when Jarvis answers it in words', async () => {
+    const { talk, said, reactions, event } = talking();
+    await talk.heard('ok、進めて');
+    event({ type: 'tool', turnId: 't1', phase: 'start', name: 'Bash' });
+    event({ type: 'text-delta', turnId: 't1', text: '再起動しました。' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    expect(said).toEqual(['再起動しました。']);
+    expect(reactions).toEqual([]);
   });
 
   it('reads only the turns it started', async () => {

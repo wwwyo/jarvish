@@ -41,6 +41,7 @@ describe('what a step is doing, in a few words', () => {
   it('leaves the tools that draw on the panel out of the steps', () => {
     expect(drawsOnPanel('mcp__jarvis__show_ui')).toBe(true);
     expect(drawsOnPanel('mcp__jarvis__show_visual')).toBe(true);
+    expect(drawsOnPanel('mcp__jarvis__conversation_react')).toBe(true);
     expect(drawsOnPanel('mcp__jarvis__browser_open')).toBe(false);
     expect(drawsOnPanel('show_ui')).toBe(false);
   });

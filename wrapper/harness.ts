@@ -8,10 +8,15 @@ import type { Words } from './words/index.ts';
 
 export type { ModelChoice } from './events.ts';
 
-/** What a harness may send. Turn starts, questions and stored offsets belong to the wrapper. */
+/** What a harness may send. Turn starts, questions, reactions and stored offsets belong to the wrapper. */
 export type HarnessEvent = Exclude<
   JarvisEvent,
-  { type: 'turn-start' } | { type: 'ask' } | { type: 'ask-retry' } | { type: 'ask-closed' } | { type: 'cleared' }
+  | { type: 'turn-start' }
+  | { type: 'ask' }
+  | { type: 'ask-retry' }
+  | { type: 'ask-closed' }
+  | { type: 'cleared' }
+  | { type: 'reaction' }
 >;
 
 export interface HarnessContext {

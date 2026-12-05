@@ -69,6 +69,11 @@ export type SignalState =
   | 'hearing'
   /** The owner just finished: for a moment the bars stand still, so it shows that what they said was taken. */
   | 'heard'
+  /**
+   * Jarvis answered with a reaction instead of words (conversation_react): the bars hop once together, a nod, and
+   * come back to rest.
+   */
+  | 'reacted'
   /** Jarvis thinks: the bars draw into a ring of dots that turns slowly. */
   | 'thinking'
   /** Jarvis works a step: the ring turns fast, its dots pulsing. */
@@ -92,13 +97,19 @@ export interface SignalInputs {
   heard?: boolean;
   /** Jarvis is reading aloud now, which goes on after its turn has ended or while it works a step. */
   speaking?: boolean;
+  /** Jarvis just answered with a reaction (REACTED_HOLD_MS), in place of reading anything aloud. */
+  reacted?: boolean;
 }
 
 /** How long the bars stand still once the owner's turn ends, before Jarvis's own motion takes over. */
 export const HEARD_HOLD_MS = 700;
 
+/** How long the bars take for their nod once Jarvis answers with a reaction. */
+export const REACTED_HOLD_MS = 900;
+
 export function signalOf(inputs: SignalInputs): SignalState {
   if (!inputs.connected || inputs.orb === 'offline') return 'offline';
+  if (inputs.reacted && inputs.orb !== 'waiting' && !inputs.speaking && !inputs.hearing) return 'reacted';
   if (inputs.heard && inputs.orb !== 'waiting' && inputs.orb !== 'answering') return 'heard';
   if (inputs.orb === 'waiting') return 'waiting';
   // Jarvis's voice moves the bars whenever it is heard: its reading runs behind the words, past the turn's end.
