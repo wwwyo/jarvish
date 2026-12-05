@@ -384,6 +384,27 @@ fn ask_placed(area: Area, scale: f64, (width, height): (f64, f64)) -> ((f64, f64
     ((width, height), (x, y))
 }
 
+/// Gives the panel the keys when the owner opens its card, so they can type or paste in it at once; the app they
+/// were in is noted, to go back to when they close it (`release_panel`).
+#[tauri::command]
+fn focus_panel(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != PANEL {
+        return Err("only the panel takes the keys".into());
+    }
+    notch::note_front();
+    window.set_focus().map_err(|error| error.to_string())
+}
+
+/// The owner closed the card: the app they were in before it opened comes back to the front, if Jarvis still is.
+#[tauri::command]
+fn release_panel(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != PANEL {
+        return Err("only the panel gives the keys back".into());
+    }
+    notch::give_back();
+    Ok(())
+}
+
 /// Lets other windows, such as System Settings, come over the panel until it is placed again.
 #[tauri::command]
 fn lower_panel(window: WebviewWindow) -> Result<(), String> {
@@ -639,6 +660,8 @@ fn main() {
             show_settings,
             place_panel,
             lower_panel,
+            focus_panel,
+            release_panel,
             place_ask,
             hide_ask,
             login::start_at_login,

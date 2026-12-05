@@ -121,6 +121,19 @@ export function lowerPanel(): Promise<void> {
   return invoke<void>('lower_panel');
 }
 
+/**
+ * Makes the panel the key window as its card opens, so what the owner types or pastes lands in it; the app they
+ * were in is noted (src-tauri/src/main.rs).
+ */
+export function focusPanel(): Promise<void> {
+  return invoke<void>('focus_panel');
+}
+
+/** The owner closed the card: the app they were in before comes back to the front, if Jarvis still is. */
+export function releasePanel(): Promise<void> {
+  return invoke<void>('release_panel');
+}
+
 /** Whether Jarvis opens when the owner logs in to their Mac (src-tauri/src/login.rs). */
 export function startAtLogin(): Promise<boolean> {
   return invoke<boolean>('start_at_login');
