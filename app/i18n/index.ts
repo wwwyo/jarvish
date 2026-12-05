@@ -53,7 +53,7 @@ export function storedLanguage(
 }
 
 /** Shows the windows' words in this language (the wrapper's pick is changed with pickLanguage). */
-function showLanguage(language: Language): void {
+export function showLanguage(language: Language): void {
   try {
     localStorage.setItem(KEY, language);
   } catch {

@@ -17,6 +17,7 @@ import type { Skill } from '../wrapper/extensions.ts';
 import type { ServerInside } from '../wrapper/mcp-inspect.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import type { SetSummary, SetView } from '../wrapper/transcription-eval.ts';
+import type { VoiceNow } from '../wrapper/voice-calls.ts';
 
 export type { ServerInside, SignInState };
 
@@ -668,6 +669,11 @@ export class WrapperClient {
   /** The frame's answer to a call from Jarvis (visual_read, visual_act). False when the call stopped waiting. */
   async answerVisualCall(callId: string, answer: { result: unknown } | { error: string }): Promise<boolean> {
     const response = await this.#post(`visual-calls/${encodeURIComponent(callId)}`, answer, [404]);
+    return response.status === 204;
+  }
+
+  async answerVoiceCall(callId: string, answer: { result: VoiceNow } | { error: string }): Promise<boolean> {
+    const response = await this.#post(`voice-calls/${encodeURIComponent(callId)}`, answer, [404]);
     return response.status === 204;
   }
 

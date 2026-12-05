@@ -28,6 +28,9 @@ export const ja: Words = {
     ownBrowser: 'Jarvis 専用のブラウザ',
     quitApp: (app) => `${app} を終了します`,
     restartPulled: 'main を取り込んで Jarvis を作り直し、起動し直します',
+    signIn: (method) => `Claude Code の認証を「${method}」にします`,
+    removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
+    permissionMode: (mode) => `許可を「${mode}」にします`,
     usePageTool: (tool, doing) => `ページのツール「${tool}」を使います（${doing}）`,
     window: 'ウィンドウ',
     focusWindow: (name) => `${name} を前に出します`,
@@ -61,6 +64,19 @@ export const ja: Words = {
     rewriteSkill: (name) => `スキル「${name}」を書き直します`,
     keepVariable: (name) => `変数 ${name} を入れます`,
     changeVariable: (name) => `変数 ${name} の値を変えます`,
+  },
+
+  setup: {
+    subscription: 'Claude のサブスク（Pro / Max）',
+    apiKey: 'Anthropic の API キー',
+    apiKeyBilling: 'API キーは使った分だけ Anthropic から請求されます（サブスクとは別）。',
+    modes: {
+      auto: '自動',
+      default: '毎回確認',
+      acceptEdits: 'ファイル編集は許可',
+      bypassPermissions: '確認しない',
+    },
+    neverAskWarning: '確認なしで何でも実行します（ファイルの削除やコマンドも）。',
   },
 
   label: {

@@ -1,6 +1,8 @@
 // What a client (the web UI, the voice) hears from a conversation. Every harness speaks through these,
 // so a client never knows which one answered.
+import type { Language } from '../src/language.ts';
 import type { UiBlock } from '../src/ui/blocks.ts';
+import type { VoiceCall } from './voice-calls.ts';
 
 export type TurnEndReason = 'completed' | 'failed' | 'aborted';
 
@@ -199,7 +201,9 @@ export type LiveEvent =
    * Mute the microphone once the turn `turnId` has ended and its reply has been read aloud (microphone_mute: the
    * owner asked Jarvis to). Null when no turn runs: mute now. Only the owner unmutes, with the microphone button.
    */
-  | { type: 'mute'; turnId: string | null };
+  | { type: 'mute'; turnId: string | null }
+  | ({ type: 'voice-call'; callId: string } & VoiceCall)
+  | { type: 'language'; language: Language };
 
 /** An MCP server the owner added, as the settings window shows it (extensions.ts keeps it). */
 export interface AddedServer {
