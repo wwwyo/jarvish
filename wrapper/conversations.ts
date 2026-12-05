@@ -1,5 +1,6 @@
 // Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
 // store and to the clients listening. One turn runs at a time: a new message stops the one in progress.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { UiBlock } from '../src/ui/blocks.ts';
@@ -71,11 +72,15 @@ interface Live {
    * never reach this session.
    */
   clearOwed: boolean;
-  /** What the person said instead of answering a question the wrapper's tools asked, until the tool returns. */
-  saidToTools: string[];
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
+
+/**
+ * One call of the wrapper's own MCP tools (mcp.ts runs each in it): what the person said instead of answering the
+ * questions that call asked (askFromTool), for its result to carry, never another tool's.
+ */
+export const saidInToolCall = new AsyncLocalStorage<string[]>();
 
 /** The models the panel offers for a conversation, the one picked (null: the harness's default), and whether
  * the pick has yet to answer. */
@@ -436,17 +441,9 @@ export class Conversations {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (!live) return null;
     const answer = await this.#ask(conversationId, live, request, true);
-    if (answer.said !== undefined) live.saidToTools.push(answer.said);
+    // What the person said instead goes back with the result of the tool that asked (mcp.ts, carrySaidWords).
+    if (answer.said !== undefined) saidInToolCall.getStore()?.push(answer.said);
     return answer.choice;
-  }
-
-  /**
-   * What the person said instead of answering the questions the wrapper's tools asked since this was last read
-   * (askFromTool), taken once: the tool's result carries it to Jarvis (mcp.ts).
-   */
-  takeSaidToTools(conversationId: string): string[] {
-    const live = this.#lives.get(conversationId);
-    return live ? live.saidToTools.splice(0) : [];
   }
 
   /**
@@ -511,7 +508,6 @@ export class Conversations {
       asks: new Map(),
       clearAfter: null,
       clearOwed: false,
-      saidToTools: [],
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
@@ -572,7 +568,8 @@ export class Conversations {
     // on its answer.
     const same = sameAsk(request);
     for (const open of live.asks.values()) {
-      if (open.turnId === turnId && open.same === same) return open.answer;
+      // Words that talked past it go back once, with the first asker's no, so the model does not hear them twice.
+      if (open.turnId === turnId && open.same === same) return open.answer.then(({ choice }) => ({ choice }));
     }
     const askId = randomUUID();
     let answered: (answer: AskAnswer) => void = () => undefined;

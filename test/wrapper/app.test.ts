@@ -326,6 +326,21 @@ describe('a conversation', () => {
     });
   });
 
+  it('hands words that talked past one card asked twice to the first asker only', async () => {
+    const harness = new FakeHarness();
+    const answers: unknown[] = [];
+    harness.onSend = (context) => {
+      void context.askAnswer?.(DELETE).then((answer) => answers.push(answer));
+      void context.askAnswer?.(DELETE).then((answer) => answers.push(answer));
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    await askOf(current);
+    await post(current, '/conversations/c1/messages', { text: '今何時？', key: 'k2' });
+    await waitFor(() => answers.length > 1);
+    expect(answers).toEqual([{ choice: null, said: '今何時？' }, { choice: null }]);
+  });
+
   it('lets Jev read words the word lists cannot, and carries them on when Jev is unsure', async () => {
     const harness = new FakeHarness();
     const answers: unknown[] = [];
