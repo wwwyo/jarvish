@@ -741,7 +741,7 @@ describe('the jarvis MCP server', () => {
     expect(desktop).toContainEqual(['click', '@abc:e1']);
   });
 
-  it('hands words that pick no option back with the tool result, does not act, and keeps the turn', async () => {
+  it('keeps its card open through talk, and acts only once the owner allows it', async () => {
     const harness = new FakeHarness();
     harness.onSend = () => {};
     const desktop: string[][] = [];
@@ -783,9 +783,13 @@ describe('the jarvis MCP server', () => {
     });
     await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
     const res = await send('それより今何時？', 'k2');
-    expect(await res.json()).toMatchObject({ carried: expect.any(String) });
-    expect(textOf(await call)).toContain('Instead they said: "それより今何時？"');
+    expect(await res.json()).toMatchObject({ added: true });
+    expect(harness.added).toEqual(['それより今何時？']);
+    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'ask-closed')).toBe(false);
     expect(desktop.some((args) => args[0] === 'click')).toBe(false);
+    expect(await (await send('許可', 'k3')).json()).toMatchObject({ choice: 'allow' });
+    expect((await call).isError).toBeFalsy();
+    expect(desktop).toContainEqual(['click', '@abc:e1']);
     expect(harness.sent).toEqual(['hi']);
   });
 
