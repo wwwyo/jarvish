@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
-import { glassPane, retryDelay, signalOf } from '../../app/notch.ts';
+import { glassPane, NOTCH_CONTROLS, opensOnClick, retryDelay, signalOf } from '../../app/notch.ts';
 
 describe('the notch', () => {
   it('tries the voice again, less often the longer it stays away', () => {
@@ -65,5 +67,36 @@ describe('the signal, which says every state by its motion alone', () => {
     // Waiting on the owner, or not connected, still shows as such.
     expect(signalOf({ ...base, orb: 'waiting', speaking: true })).toBe('waiting');
     expect(signalOf({ ...base, connected: false, speaking: true })).toBe('offline');
+  });
+});
+
+describe('a click on the closed notch', () => {
+  // A stand-in for the clicked element: inside the controls or not.
+  const at = (inControls: boolean) => ({
+    closest: (selector: string) => (inControls && selector === NOTCH_CONTROLS ? {} : null),
+  });
+
+  it('opens the card from anywhere but the controls', () => {
+    expect(opensOnClick(false, at(false))).toBe(true);
+    expect(opensOnClick(false, null)).toBe(true);
+  });
+
+  it('leaves the notch closed for a click on the microphone, which only mutes', () => {
+    expect(opensOnClick(false, at(true))).toBe(false);
+  });
+
+  it('does nothing once the card is open', () => {
+    expect(opensOnClick(true, at(false))).toBe(false);
+  });
+
+  it('keeps the controls clickable while closed, so the click reaches the microphone and not the notch', () => {
+    // pointer-events: none on the closed notch's controls sent a click on the microphone through to the notch,
+    // which opened it, and the microphone never heard it.
+    const css = readFileSync(new URL('../../app/styles.css', import.meta.url), 'utf8');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    const blocking = rules.filter(
+      ([, selector, body]) => /notch-control/.test(selector ?? '') && /pointer-events:\s*none/.test(body ?? ''),
+    );
+    expect(blocking.map(([, selector]) => selector?.trim())).toEqual([]);
   });
 });

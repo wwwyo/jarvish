@@ -4,6 +4,19 @@
 
 import type { GlassPane } from './wrapper.ts';
 
+/** The top row's controls (App.tsx NotchControls): a click on them is theirs alone. */
+export const NOTCH_CONTROLS = '.notch-controls';
+
+/**
+ * Whether a click on the notch opens its card: only while it is closed, and never a click on its controls. The
+ * microphone only mutes or unmutes, so a click on it, or on the room around it in the controls, leaves the notch
+ * closed. `target` is the clicked element (anything with `closest`, so it runs in tests).
+ */
+export function opensOnClick(open: boolean, target: { closest(selector: string): unknown } | null): boolean {
+  if (open) return false;
+  return !target?.closest(NOTCH_CONTROLS);
+}
+
 /**
  * Where the glass goes under the open card (src-tauri/src/glass.rs), from the card's box in the window and the
  * black top row's height: from a corner's radius above the bottom of the top row, so the glass's top corners
