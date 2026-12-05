@@ -43,8 +43,11 @@ import {
   LINE_HOLD_MS,
   type NotchLine,
   notchLine,
+  type Pace,
+  readSoFar,
   type Spoken,
   spokenIn,
+  unfolded,
 } from './notch-line.ts';
 import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
@@ -233,6 +236,20 @@ export function App() {
   useEffect(() => {
     if (spoken) lastSpoken.current = spoken;
   }, [spoken]);
+  // How far the voice has come in each answer, so between sentences the card still shows what was read. An answer
+  // being read shows only that far (readSoFar): opened while Jarvis reads, the card shows the words being said, not
+  // the whole answer written ahead of them.
+  const reached = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (!spoken) return;
+    reached.current.set(spoken.id, Math.max(reached.current.get(spoken.id) ?? 0, spoken.end));
+    for (const id of reached.current.keys()) if (!exchange.some((item) => item.id === id)) reached.current.delete(id);
+  }, [spoken, exchange]);
+  // `reached` is read as it stood after the last sentence.
+  const readSoFarNow = useMemo(
+    () => readSoFar(exchange, voice.reading, reached.current, spoken),
+    [exchange, voice.reading, spoken],
+  );
   // Follows the conversation as it comes in by scrolling it alone, smoothly, so what was said rises out of the
   // way and the conversation reads on. scrollIntoView would also scroll the panel's page while the window is still
   // smaller than the card that just grew, which cut off the card's top left until the next scroll. The first time
@@ -258,7 +275,16 @@ export function App() {
     }
     scrolledOnce.current = true;
     markEdges(box);
-  }, [shown, exchange.length, lastText, last, hearing]);
+  }, [shown, exchange.length, lastText, last, hearing, voice.reading]);
+  // The answer being read grows word by word as it is said: the card follows it, as it follows new words.
+  const follow = useCallback(() => {
+    const box = exchangeBox.current;
+    if (!box || !scrolledOnce.current || !atFoot.current) return;
+    if (box.scrollHeight - box.clientHeight - box.scrollTop < 1) return;
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    markEdges(box);
+  }, []);
   const onExchangeScroll = (event: UIEvent<HTMLElement>) => {
     const box = event.currentTarget;
     const top = box.scrollTop;
@@ -450,7 +476,15 @@ export function App() {
                 <Listening label={t.exchangeEmpty} />
               ) : (
                 exchange.map((item) => (
-                  <ExchangeItem key={item.id} item={item} t={t} spoken={spoken?.id === item.id ? spoken : null} />
+                  <ExchangeItem
+                    key={item.id}
+                    item={item}
+                    t={t}
+                    spoken={spoken?.id === item.id ? spoken : null}
+                    readTo={readSoFarNow.get(item.id)}
+                    pace={voice.pace}
+                    onGrow={follow}
+                  />
                 ))
               )}
               {/* The owner's words as they are heard, where theirs go once sent: at the foot, on their fill. */}
@@ -681,9 +715,24 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
 
 /**
  * One thing said or shown in the conversation. In the answer Jarvis is reading aloud, `spoken` marks the sentence
- * it reads now.
+ * it reads now. `readTo`, for an answer being read aloud, is how much of it shows before that sentence: the rest
+ * waits for the voice, and the sentence itself comes word by word as it is said (`pace`), `onGrow` each time.
  */
-export function ExchangeItem({ item, t, spoken }: { item: Item; t: Messages; spoken: Spoken | null }) {
+export function ExchangeItem({
+  item,
+  t,
+  spoken,
+  readTo,
+  pace = null,
+  onGrow,
+}: {
+  item: Item;
+  t: Messages;
+  spoken: Spoken | null;
+  readTo?: number | undefined;
+  pace?: Pace | null;
+  onGrow?: () => void;
+}) {
   switch (item.kind) {
     case 'user':
       return item.reaction ? (
@@ -702,6 +751,19 @@ export function ExchangeItem({ item, t, spoken }: { item: Item; t: Messages; spo
       );
     case 'assistant': {
       const text = answerText(item);
+      if (readTo !== undefined) {
+        const now = spoken ? text.slice(spoken.start, spoken.end) : '';
+        const before = now ? text.slice(0, readTo) : text.slice(0, readTo).trimEnd();
+        if (!before && !now) return null;
+        return (
+          <div className="said said-jarvis" data-unfolding="">
+            <p>
+              {before}
+              {now ? <Unfolding key={`${spoken?.start ?? 0}`} sentence={now} pace={pace} onGrow={onGrow} /> : null}
+            </p>
+          </div>
+        );
+      }
       if (!text && !item.failed) return null;
       return (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
@@ -719,4 +781,32 @@ export function ExchangeItem({ item, t, spoken }: { item: Item; t: Messages; spo
       );
     }
   }
+}
+
+/**
+ * The sentence Jarvis reads aloud now, shown as far as the voice has said it and growing as it goes, like captions
+ * written as they are spoken.
+ */
+function Unfolding({
+  sentence,
+  pace,
+  onGrow,
+}: {
+  sentence: string;
+  pace: Pace | null;
+  onGrow?: (() => void) | undefined;
+}) {
+  const [count, setCount] = useState(() => unfolded(sentence, pace, performance.now()));
+  useEffect(() => {
+    let frame = 0;
+    const tick = () => {
+      const now = performance.now();
+      setCount((shown) => Math.max(shown, unfolded(sentence, pace, now)));
+      if (pace && now < pace.at + pace.ms) frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [sentence, pace]);
+  useLayoutEffect(() => onGrow?.(), [count, onGrow]);
+  return <span className="said-now">{sentence.slice(0, count)}</span>;
 }

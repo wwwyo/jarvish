@@ -8,8 +8,11 @@ import {
   notchLine,
   type NotchLineInputs,
   oneLine,
+  readSoFar,
   spokenIn,
   spokenRange,
+  turnsReading,
+  unfolded,
 } from '../../app/notch-line.ts';
 
 const owner = (text: string): Item => ({ kind: 'user', id: `u ${text}`, text });
@@ -145,5 +148,79 @@ describe('a long line read aloud, like captions', () => {
   it('slides from where a piece starts to where it ends', () => {
     const frames = captionFrames(200, 600, 0.5, 1, 4);
     expect(frames).toEqual([-200, -275, -350, -424, -424]);
+  });
+});
+
+describe('an answer shown as far as it has been read aloud', () => {
+  const answer = (id: string, turnId: string, text: string): Item => ({
+    kind: 'assistant',
+    id,
+    turnId,
+    parts: [{ type: 'text', text }],
+    failed: false,
+  });
+  const items = [
+    answer('a0', 'before', '前の返事です。'),
+    owner('予定は'),
+    answer('a1', 't', '三件あります。十時に会議です。'),
+    answer('a2', 't', '昼は空いています。'),
+  ];
+
+  it('shows nothing of an answer before its first words are read', () => {
+    const shown = readSoFar(items, ['t'], new Map(), null);
+    expect(shown).toEqual(
+      new Map([
+        ['a1', 0],
+        ['a2', 0],
+      ]),
+    );
+    // The answer of another turn shows whole.
+    expect(shown.has('a0')).toBe(false);
+  });
+
+  it('shows what was read before the sentence read now, and nothing written after it', () => {
+    const shown = readSoFar(items, ['t'], new Map([['a1', 7]]), { id: 'a1', start: 7, end: 15 });
+    expect(shown.get('a1')).toBe(7);
+    expect(shown.get('a2')).toBe(0);
+  });
+
+  it('keeps what was read between sentences, and shows an answer read past whole', () => {
+    expect(readSoFar(items, ['t'], new Map([['a1', 15]]), null).get('a1')).toBe(15);
+    const later = readSoFar(items, ['t'], new Map([['a1', 15]]), { id: 'a2', start: 0, end: 9 });
+    expect(later.has('a1')).toBe(false);
+    expect(later.get('a2')).toBe(0);
+  });
+
+  it('shows every answer whole once nothing is read', () => {
+    expect(readSoFar(items, [], new Map([['a1', 7]]), null).size).toBe(0);
+  });
+
+  it('lets an ended turn go once the voice is quiet, and keeps one still being written', () => {
+    const turns = new Map([
+      ['ended', true],
+      ['running', false],
+    ]);
+    expect(turnsReading(turns, true)).toEqual(['ended', 'running']);
+    expect(turnsReading(turns, false)).toEqual(['running']);
+    expect(turns.has('ended')).toBe(false);
+  });
+
+  it('unfolds the sentence being read as it is said', () => {
+    const pace = { from: 0, to: 1, ms: 1_000, at: 0 };
+    expect(unfolded('三件あります。', pace, 0)).toBe(0);
+    expect(unfolded('三件あります。', pace, 500)).toBe(4);
+    expect(unfolded('三件あります。', pace, 2_000)).toBe(7);
+    // Without a pace the sentence shows whole.
+    expect(unfolded('三件あります。', null, 0)).toBe(7);
+  });
+
+  it('unfolds a piece from where the one before it ended', () => {
+    expect(unfolded('あいうえおかきくけこ', { from: 0.5, to: 1, ms: 1_000, at: 0 }, 0)).toBe(5);
+  });
+
+  it('shows a word of a spaced language whole once it is begun', () => {
+    const pace = { from: 0, to: 1, ms: 1_000, at: 0 };
+    expect(unfolded('You have three meetings.', pace, 100)).toBe(3);
+    expect(unfolded('You have three meetings.', pace, 300)).toBe(8);
   });
 });

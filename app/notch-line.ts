@@ -201,3 +201,64 @@ export function captionFrames(boxWidth: number, textWidth: number, from: number,
     captionShift(boxWidth, textWidth, from + ((to - from) * step) / steps),
   );
 }
+
+// While Jarvis reads an answer aloud, the open card shows it only as far as the voice has come, like the closed
+// line: the sentences read already, then the one being read, word by word as it is said, and nothing written ahead
+// of the voice. An answer whose turn the voice does not read (a typed turn), or one it has finished or stopped
+// reading, shows whole as it comes.
+
+/**
+ * The turns whose answers are being read aloud, from what the voice says of each (whether its turn has ended):
+ * a turn that has ended counts only while the voice still speaks. With the voice quiet, the ended ones are let go.
+ */
+export function turnsReading(turns: Map<string, boolean>, speaking: boolean): string[] {
+  if (!speaking) for (const [turn, ended] of turns) if (ended) turns.delete(turn);
+  return [...turns.keys()];
+}
+
+/**
+ * How many characters of each answer the card shows, for the answers being read aloud: those before the sentence
+ * read now (`spoken`), or, between sentences, as far as the voice has come (`reached`, by answer). Within a turn,
+ * an answer before the one being read shows whole, and one after it nothing yet. Answers not listed show whole.
+ */
+export function readSoFar(
+  items: Item[],
+  reading: readonly string[],
+  reached: ReadonlyMap<string, number>,
+  spoken: Spoken | null,
+): Map<string, number> {
+  const shown = new Map<string, number>();
+  for (const turn of reading) {
+    const answers = items.filter(
+      (item): item is Item & { kind: 'assistant' } => item.kind === 'assistant' && item.turnId === turn,
+    );
+    const at = answers.findLastIndex((item) => item.id === spoken?.id || reached.has(item.id));
+    answers.forEach((item, index) => {
+      if (index < at) return;
+      if (index > at) shown.set(item.id, 0);
+      else if (spoken?.id === item.id) shown.set(item.id, spoken.start);
+      else shown.set(item.id, reached.get(item.id) ?? 0);
+    });
+  }
+  return shown;
+}
+
+/** A letter that runs on in a word: a word of a spaced language is shown whole, never cut in the middle. */
+const IN_WORD = /^[\p{L}\p{N}'’-]$/u;
+/** Scripts written without spaces, shown a character at a time. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/**
+ * How many characters of `sentence` the voice has said at `now` (performance.now()), from the part the piece
+ * playing reads and how far it has played: all of it when its pace is unknown. A word of a spaced language shows
+ * once it is begun, whole.
+ */
+export function unfolded(sentence: string, pace: Pace | null | undefined, now: number): number {
+  if (!pace) return sentence.length;
+  const played = pace.ms > 0 ? Math.min(1, Math.max(0, (now - pace.at) / pace.ms)) : 1;
+  const part = Math.min(1, Math.max(0, pace.from + (pace.to - pace.from) * played));
+  let count = Math.ceil(sentence.length * part);
+  const runsOn = (char: string | undefined) => char !== undefined && IN_WORD.test(char) && !UNSPACED.test(char);
+  if (count > 0) while (count < sentence.length && runsOn(sentence[count - 1]) && runsOn(sentence[count])) count++;
+  return count;
+}
