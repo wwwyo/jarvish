@@ -1,14 +1,3 @@
-//! Silero VAD and Smart Turn v3.2 on ONNX Runtime.
-//!
-//! ONNX Runtime is loaded at run time from a library file (`libonnxruntime.dylib`
-//! on a Mac), so an app can ship the one it was tested with next to its binary;
-//! [`load_runtime`] takes its path. With the `coreml` feature, the models can
-//! run on Core ML through `Provider::CoreMl` (the runtime library must be built
-//! with Core ML, as Microsoft's macOS builds are).
-//!
-//! The models are not part of this crate. Silero VAD is MIT-licensed (Silero
-//! Team); Smart Turn is BSD-2-Clause (Daily). See `NOTICE.md`.
-
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -30,8 +19,6 @@ impl From<ort::Error> for Error {
 
 static RUNTIME: OnceLock<Result<Environment, String>> = OnceLock::new();
 
-/// Loads ONNX Runtime from `library` once per process. Later calls return the
-/// first call's result, whatever path they give.
 pub fn load_runtime(library: impl AsRef<Path>) -> Result<(), Error> {
     let path = library.as_ref().to_path_buf();
     RUNTIME
@@ -47,14 +34,10 @@ pub fn load_runtime(library: impl AsRef<Path>) -> Result<(), Error> {
         .map_err(|e| Error(format!("cannot load ONNX Runtime: {e}")))
 }
 
-/// Where a model runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Provider {
-    /// The CPU, which is enough for both models (a few ms each).
     #[default]
     Cpu,
-    /// Core ML (macOS): the Neural Engine or the GPU where it helps. Falls back
-    /// to the CPU for parts Core ML cannot run.
     #[cfg(feature = "coreml")]
     CoreMl,
 }
@@ -107,8 +90,6 @@ fn int8_kernels_saturate() -> bool {
     }
 }
 
-/// Silero VAD (v5, 16 kHz): 512 samples at a time, with the last 64 samples of
-/// the previous window and the recurrent state carried over.
 pub struct SileroVad {
     session: Session,
     state: Vec<f32>,
@@ -160,14 +141,11 @@ impl SpeechModel for SileroVad {
     }
 }
 
-/// Smart Turn v3.2: Whisper features of the last 8 s, left-padded with
-/// silence, to the probability that the turn is finished.
 pub struct SmartTurn {
     session: Session,
     mel: MelSpectrogram,
 }
 
-/// Seconds Smart Turn looks at.
 pub const SMART_TURN_SECS: usize = 8;
 
 impl SmartTurn {
@@ -178,7 +156,6 @@ impl SmartTurn {
         })
     }
 
-    /// The features Smart Turn is given for `audio`: the last 8 s, padded at the front.
     pub fn features(&self, audio: &[f32]) -> Vec<f32> {
         self.mel
             .compute(&last_seconds(audio, SMART_TURN_SECS), true)
@@ -186,7 +163,6 @@ impl SmartTurn {
     }
 }
 
-/// The last `seconds` of `audio`, with silence before it if it is shorter.
 pub fn last_seconds(audio: &[f32], seconds: usize) -> Vec<f32> {
     let n = seconds * SAMPLE_RATE;
     if audio.len() >= n {

@@ -1,27 +1,7 @@
-//! Speech for a voice assistant, from whichever engine the owner chose.
-//!
-//! Every engine turns text into a WAV file in memory ([`Speak::synthesize`]);
-//! the app plays it. Playing it in the app's web view, the same place the
-//! microphone is opened, lets the browser's echo cancellation hear what is
-//! being played (so the assistant does not hear itself) and lets the page
-//! draw its volume. Stopping is stopping that playback.
-//!
-//! The engines ([`ENGINES`]):
-//!
-//! - `say` (default): macOS's own voices, in many languages. More can be
-//!   added in System Settings.
-//! - `qwen3-tts`, `irodori-tts`: speech.cpp's models (Qwen3-TTS in ten
-//!   languages, Irodori-TTS in Japanese), run in this app by speech.cpp's
-//!   `speech` program once their model is downloaded ([`speech_cpp`]).
-//!
-//! The language is the owner's choice, the same one transcription uses; an
-//! engine that does not speak it is not offered for it ([`EngineInfo::supports`]).
-
 pub mod say;
 pub mod speech_cpp;
 mod speech_worker;
 
-/// Something an engine or the system refused.
 #[derive(Debug)]
 pub struct Error(pub String);
 
@@ -39,49 +19,31 @@ impl Error {
     }
 }
 
-/// One voice an engine has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Voice {
-    /// What to pass to [`Speak::synthesize`]; stable, for settings.
     pub id: String,
-    /// For people.
     pub name: String,
-    /// The language it speaks, as a code (`en`, `ja`).
     pub language: String,
 }
 
-/// A text-to-speech engine.
 pub trait Speak: Send {
-    /// The voices it has now (models can be added while the app runs).
     fn voices(&mut self) -> Result<Vec<Voice>, Error>;
 
-    /// `text` read aloud by `voice`, as a WAV file.
     fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, Error>;
 
-    /// Gets `voice` ready before the first sentence, so that sentence is not
-    /// kept waiting while the engine loads it. Nothing to do by default.
     fn prepare(&mut self, _voice: &str) -> Result<(), Error> {
         Ok(())
     }
 
-    /// Reads faster or slower from the next sentence on: `speed` is a share of
-    /// the voice's own pace (1.5 is half as fast again), kept within
-    /// [`SPEED_RANGE`]. The voice's own pace by default.
     fn set_speed(&mut self, _speed: f32) {}
 
-    /// Whether what reads stays up: false once a speech.cpp worker has
-    /// stopped (crashed, or was stopped for not answering), so the app can
-    /// read with `say` for a while instead of starting it again at once.
-    /// Always up by default.
     fn alive(&mut self) -> bool {
         true
     }
 }
 
-/// The slowest and fastest an engine is asked to read.
 pub const SPEED_RANGE: (f32, f32) = (0.5, 2.0);
 
-/// `speed` within [`SPEED_RANGE`]; 1 when it is not a number.
 pub fn clamp_speed(speed: f32) -> f32 {
     if speed.is_finite() {
         speed.clamp(SPEED_RANGE.0, SPEED_RANGE.1)
@@ -90,20 +52,15 @@ pub fn clamp_speed(speed: f32) -> f32 {
     }
 }
 
-/// The languages an engine speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Languages {
-    /// Whichever its voices speak.
     Many,
     Only(&'static [&'static str]),
 }
 
-/// One engine on the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EngineInfo {
-    /// Stable, for settings: `say`.
     pub id: &'static str,
-    /// For people.
     pub name: &'static str,
     pub languages: Languages,
 }
@@ -120,14 +77,10 @@ impl EngineInfo {
         }
     }
 
-    /// Whether it may not be ready to speak: a speech.cpp engine whose model
-    /// is not downloaded yet. The app reads with `say` meanwhile.
     pub fn may_be_unready(&self) -> bool {
         speech_cpp::model(self.id).is_some()
     }
 
-    /// Opens the engine. A speech.cpp engine must have its model downloaded,
-    /// and loads it on the first sentence.
     pub fn open(&self) -> Result<Box<dyn Speak>, Error> {
         match speech_cpp::model(self.id) {
             Some(model) => {
@@ -139,10 +92,8 @@ impl EngineInfo {
     }
 }
 
-/// The engine used until the owner picks another.
 pub const DEFAULT_ENGINE: &str = "say";
 
-/// Every engine on the menu, the default first.
 pub const ENGINES: &[EngineInfo] = &[
     EngineInfo {
         id: "say",
@@ -161,16 +112,12 @@ pub const ENGINES: &[EngineInfo] = &[
     },
 ];
 
-/// The engine to use for `language`: the chosen one if it speaks it, else the default.
 pub fn engine_for(chosen: &str, language: &str) -> &'static EngineInfo {
     EngineInfo::get(chosen)
         .filter(|e| e.supports(language))
         .unwrap_or(&ENGINES[0])
 }
 
-/// The voice to use: the chosen one if it is there and speaks `language`,
-/// else the first voice that does. Engines list a language's usual voice
-/// first (for `say`, Samantha in English and Kyoko in Japanese).
 pub fn voice_for<'a>(
     voices: &'a [Voice],
     chosen: Option<&str>,

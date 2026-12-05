@@ -1,34 +1,18 @@
-//! When the owner starts and stops talking.
-//!
-//! A speech model scores each 32 ms window; a window counts as speech when the
-//! score and the loudness are both high enough, and the state only changes
-//! after enough windows in a row (0.2 s each way by default). This is the same
-//! state machine as Pipecat's `VADAnalyzer` with `SileroVADAnalyzer`, including
-//! when the model's recurrent state is reset.
-
 use crate::volume::VolumeMeter;
 use crate::{Error, SAMPLE_RATE};
 
-/// Samples the speech model scores at once at 16 kHz (32 ms).
 pub const WINDOW: usize = 512;
 
-/// A model that says how likely a window of audio is speech.
 pub trait SpeechModel: Send {
-    /// The probability that `window` (exactly [`WINDOW`] samples, 16 kHz) is speech.
     fn probability(&mut self, window: &[f32]) -> Result<f32, Error>;
-    /// Forgets what came before.
     fn reset(&mut self);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VadParams {
-    /// Lowest model probability that counts as speech.
     pub confidence: f32,
-    /// Speech that lasts this long starts talking.
     pub start_secs: f32,
-    /// Non-speech that lasts this long stops it.
     pub stop_secs: f32,
-    /// Lowest loudness (0..1, see [`crate::volume`]) that counts as speech.
     pub min_volume: f32,
 }
 
@@ -52,13 +36,11 @@ pub enum VadState {
 }
 
 impl VadState {
-    /// Whether the owner counts as talking (stopping still counts).
     pub fn talking(self) -> bool {
         matches!(self, VadState::Speaking | VadState::Stopping)
     }
 }
 
-/// What one window came to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VadWindow {
     pub state: VadState,
@@ -66,9 +48,6 @@ pub struct VadWindow {
     pub volume: f32,
 }
 
-// The model's recurrent state drifts on long non-speech (music, noise) and then
-// under-reports speech, so it is reset every couple of seconds, but only while
-// the owner is clearly quiet: 5 windows in a row scored below 0.1.
 const RESET_INTERVAL_SECS: f32 = 2.0;
 const RESET_MAX_CONFIDENCE: f32 = 0.1;
 const RESET_LOW_WINDOWS: u32 = 5;
@@ -113,13 +92,10 @@ impl Vad {
         self.state
     }
 
-    /// The last smoothed microphone level, 0..1.
     pub fn volume(&self) -> f32 {
         self.volume.level()
     }
 
-    /// Feeds audio of any length; returns each whole window it completed, with
-    /// that window's samples.
     pub fn push(&mut self, samples: &[f32]) -> Result<Vec<(VadWindow, Vec<f32>)>, Error> {
         self.pending.extend_from_slice(samples);
         let mut out = Vec::new();
@@ -131,7 +107,6 @@ impl Vad {
         Ok(out)
     }
 
-    /// Scores exactly one window.
     pub fn window(&mut self, window: &[f32]) -> Result<VadWindow, Error> {
         let probability = self.model.probability(window)?;
         let before = self.state;
@@ -198,7 +173,6 @@ impl Vad {
         }
     }
 
-    /// Back to quiet, with the model's memory cleared.
     pub fn reset(&mut self) {
         self.model.reset();
         self.pending.clear();
@@ -215,8 +189,6 @@ pub(crate) mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
 
-    /// A model that calls a window speech when its first sample is positive,
-    /// and counts resets.
     pub struct SignModel {
         pub resets: Arc<Mutex<u32>>,
     }
@@ -230,7 +202,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// Loud enough to pass the volume gate, marked as speech by [`SignModel`].
     pub fn speech(windows: usize) -> Vec<f32> {
         (0..windows * WINDOW)
             .map(|i| if i % 2 == 0 { 0.5 } else { -0.5 })
@@ -265,10 +236,9 @@ pub(crate) mod tests {
     #[test]
     fn speech_starts_after_six_windows_and_stops_after_six() {
         let (mut vad, _) = vad();
-        // The volume needs 0.4 s to read anything, so prime it with speech-level sound.
         let mut warm = speech(30);
         for s in warm.iter_mut().step_by(WINDOW) {
-            *s = -0.5; // first sample negative: not speech to the model
+            *s = -0.5;
         }
         assert!(
             states(&mut vad, &warm)
@@ -313,10 +283,8 @@ pub(crate) mod tests {
     #[test]
     fn the_model_is_reset_during_long_quiet_only() {
         let (mut vad, resets) = vad();
-        // 2 s of speech: no reset while talking.
         states(&mut vad, &speech(63));
         assert_eq!(*resets.lock().unwrap(), 0);
-        // Then quiet: a reset once due and clearly quiet, then about every 2 s.
         states(&mut vad, &silence(63 * 3));
         let n = *resets.lock().unwrap();
         assert!((2..=3).contains(&n), "{n} resets");

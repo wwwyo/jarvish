@@ -1,16 +1,3 @@
-// The panel's voice: Jarvis's words read aloud by the engine and voice the owner chose in the settings window
-// (voice.rs keeps the choices), in the owner's language. Each call reads one sentence into a WAV file the panel
-// plays, so the web view's echo cancelling knows what is playing and stopping Jarvis is stopping that playback.
-// A speech.cpp engine whose model is not downloaded, or whose worker cannot start or has stopped, gives way to
-// macOS's own voice for a while, so Jarvis is never silent. The panel reads with it; the settings window's samples
-// go through the same engines (voice_sample), so a model is loaded once whoever asks first.
-//
-// Nothing but the reading itself stands between Jarvis's words and its voice: each engine is opened once and
-// kept, its voices are listed again only when the chosen one is not among them, the voice is loaded ahead
-// (voice_speak_ready, when the voice starts), and an engine that could not be opened is not tried again for a
-// while, so each sentence does not wait on it. Only one speech.cpp engine is kept open: its worker holds a model
-// of one or two GB, so opening another closes the one before. How long each engine took to load and to read, and
-// why one failed, goes to speech.log (line_log.rs), which debug mode's debug_logs reads; no words go in it.
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -24,22 +11,15 @@ use crate::line_log::LineLog;
 use crate::voice::read_choices;
 use crate::{PANEL, data_dir};
 
-/// The longest text read in one call; the panel sends a sentence at a time.
 const TEXT_MAX: usize = 2_000;
-/// The least time between two listings of an engine's voices when the chosen one is missing (voices can be added
-/// while the app runs).
 const VOICES_FOR: Duration = Duration::from_secs(60);
-/// How long an engine that could not be opened, or whose worker stopped, is left alone before it is tried again.
 const DOWN_FOR: Duration = Duration::from_secs(20);
-/// The longest error kept in speech.log.
 const LOG_ERROR_MAX: usize = 400;
 
-/// The engines opened so far, and the ones that could not be opened.
 #[derive(Default)]
 pub struct Mouth(Mutex<Engines>);
 
 impl Mouth {
-    /// The engines, also after a reading that panicked while it held them.
     fn engines(&self) -> MutexGuard<'_, Engines> {
         self.0
             .lock()
@@ -58,16 +38,12 @@ struct Opened {
     speak: Box<dyn Speak>,
     voices: Vec<Voice>,
     read_at: Instant,
-    /// The voice already loaded ahead.
     ready: Option<String>,
 }
 
-/// What is done with the voice once it is found: read a sentence, or only get ready.
 type Act<'a, T> = &'a dyn Fn(&mut dyn Speak, &str) -> Result<T, Error>;
-/// How an engine is opened (EngineInfo::open, or a fake in tests).
 type Open<'a> = &'a dyn Fn(&'static EngineInfo) -> Result<Box<dyn Speak>, Error>;
 
-/// `text` read aloud in `language`, as a WAV file.
 #[tauri::command]
 pub async fn voice_speak(
     window: WebviewWindow,
@@ -82,7 +58,6 @@ pub async fn voice_speak(
     if text.is_empty() {
         return Err("nothing to read".into());
     }
-    // The pace the owner picked in the notch, for this sentence.
     let speed = speed.unwrap_or(1.0);
     let wav = with_mouth(window, language, Some("read"), move |speak, voice| {
         speak.set_speed(speed);
@@ -92,7 +67,6 @@ pub async fn voice_speak(
     Ok(Response::new(wav))
 }
 
-/// Opens the engine and loads the voice for `language` now, so the first sentence does not wait on them.
 #[tauri::command]
 pub async fn voice_speak_ready(window: WebviewWindow, language: String) -> Result<(), String> {
     if window.label() != PANEL {
@@ -101,12 +75,8 @@ pub async fn voice_speak_ready(window: WebviewWindow, language: String) -> Resul
     with_mouth(window, language, None, |_, _| Ok(())).await
 }
 
-/// The last sample asked for; one asked for before it is not read once its turn comes.
 static SAMPLES: AtomicU64 = AtomicU64::new(0);
 
-/// `text` read by `voice` of `engine` for the settings window, through the engines the panel reads with: a model
-/// the panel has loaded is not loaded again, and one loaded here is the one the panel then reads with. Only the
-/// newest sample is read; the ones asked for while an earlier one was being read are dropped.
 pub async fn sample(
     app: AppHandle,
     engine: &'static EngineInfo,
@@ -157,7 +127,6 @@ async fn with_mouth<T: Send + 'static>(
     .await
 }
 
-/// Runs `run` with the engines, off the main thread, one caller at a time.
 async fn with_engines<T: Send + 'static>(
     app: AppHandle,
     run: impl FnOnce(&mut Engines) -> Result<T, String> + Send + 'static,
@@ -173,7 +142,6 @@ async fn with_engines<T: Send + 'static>(
 }
 
 impl Engines {
-    /// Does `act` with `engine`'s voice, or with macOS's when it cannot be opened or has stopped.
     #[allow(clippy::too_many_arguments)]
     fn speak<T>(
         &mut self,
@@ -196,9 +164,6 @@ impl Engines {
                         self.down.remove(engine.id);
                         return Ok(done);
                     }
-                    // A speech.cpp model not downloaded, or its worker not starting or stopped: macOS reads it
-                    // instead, and the engine is left alone for a while. One sentence it could not read is read by
-                    // macOS, and the next goes back to it.
                     Err(failed) => {
                         if failed.down {
                             self.down.insert(engine.id, now);
@@ -220,8 +185,6 @@ impl Engines {
             .map_err(|failed| failed.error.to_string())
     }
 
-    /// Does `act` with `voice` of `engine`, for a sample: that engine and voice, or an error (never macOS's
-    /// voice in its place, which is not what the owner asked to hear).
     fn sample<T>(
         &mut self,
         open: Open,
@@ -270,8 +233,6 @@ impl Engines {
         self.after(engine, result)
     }
 
-    /// After `engine` was asked to read: one that failed is opened again next time (it may have stopped or lost the
-    /// voice), and is left alone for a while when its worker stopped.
     fn after<T>(
         &mut self,
         engine: &'static EngineInfo,
@@ -281,8 +242,6 @@ impl Engines {
             Ok(done) => return Ok(done),
             Err(error) => error,
         };
-        // A speech.cpp worker that is still up keeps its model loaded (a wrong voice, say); anything else is opened
-        // anew next time.
         let alive = self
             .open
             .get_mut(engine.id)
@@ -304,8 +263,6 @@ impl Engines {
     }
 }
 
-/// The opened `engine`, opened now when it is not yet. Opening a speech.cpp engine closes the other one, so only
-/// one worker with its model is kept.
 fn opened<'a>(
     open_engines: &'a mut HashMap<&'static str, Opened>,
     log: &LineLog,
@@ -345,14 +302,11 @@ fn opened<'a>(
     Ok(open_engines.get_mut(engine.id).expect("opened above"))
 }
 
-/// Why an engine did not read: it could not be opened or its worker stopped (`down`: left alone for a while), or
-/// it failed this once.
 struct Failed {
     down: bool,
     error: Error,
 }
 
-/// Does `act` with the voice of an opened engine.
 #[allow(clippy::too_many_arguments)]
 fn read_with<T>(
     opened: &mut Opened,
@@ -364,7 +318,6 @@ fn read_with<T>(
     act: Act<T>,
     now: Instant,
 ) -> Result<T, Error> {
-    // A voice the owner just added, or none for this language yet: the engine is asked again, now and then.
     let missing = voice_for(&opened.voices, chosen_voice, language).is_none()
         || chosen_voice.is_some_and(|id| !opened.voices.iter().any(|v| v.id == id));
     if missing && now.duration_since(opened.read_at) >= VOICES_FOR {
@@ -375,13 +328,10 @@ fn read_with<T>(
         .ok_or_else(|| Error(format!("{} has no voice for {language:?}", engine.name)))?
         .id
         .clone();
-    // Loading ahead only saves time; if it fails, reading still tries and says why.
     let _ = ready(opened, engine, &voice, log);
     timed(log, engine, what, || act(opened.speak.as_mut(), &voice))
 }
 
-/// Loads `voice` ahead, once, noting how long it took (for a speech.cpp engine, starting its worker and loading
-/// its model).
 fn ready(
     opened: &mut Opened,
     engine: &EngineInfo,
@@ -406,7 +356,6 @@ fn ready(
     result
 }
 
-/// Runs `act`, noting how long it took when it is a reading (`what`).
 fn timed<T>(
     log: &LineLog,
     engine: &EngineInfo,
@@ -425,12 +374,10 @@ fn timed<T>(
     result
 }
 
-/// An error cut to a bounded length, for the log.
 fn cut(text: &str) -> String {
     text.chars().take(LOG_ERROR_MAX).collect()
 }
 
-/// The text as one line, without control characters, cut to a bounded length.
 fn clean(text: &str) -> String {
     let line: String = text
         .chars()
@@ -453,7 +400,6 @@ mod tests {
         assert_eq!(clean("\n\t"), "");
     }
 
-    /// What the fake engines were asked, in order.
     type Calls = Arc<Mutex<Vec<String>>>;
 
     struct Fake {
@@ -478,7 +424,6 @@ mod tests {
         }
 
         fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, Error> {
-            // A sentence the engine refuses, and one its worker crashes on.
             if self.id != "say" && text == "×" {
                 return Err(Error::new("cannot read it"));
             }
@@ -514,7 +459,6 @@ mod tests {
         }
     }
 
-    /// Opens fakes that record into `calls`; Irodori-TTS opens only when `model_ready`.
     fn opener(
         calls: &Calls,
         model_ready: bool,
@@ -700,7 +644,6 @@ mod tests {
         sample(&mut engines, &open, "irodori-tts", "bright-female", "例").unwrap();
         sample(&mut engines, &open, "irodori-tts", "bright-female", "例").unwrap();
         let calls = calls.lock().unwrap();
-        // One worker, opened and loaded once for the panel; the sample's voice is loaded once.
         assert_eq!(calls.iter().filter(|c| c.starts_with("open ")).count(), 1);
         assert_eq!(
             calls

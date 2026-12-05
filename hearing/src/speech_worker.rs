@@ -1,16 +1,3 @@
-//! A `speech worker` process of speech.cpp, spoken to in JSON Lines on its
-//! stdin and stdout (protocol 4).
-//!
-//! The worker runs apart from the app, so speech.cpp's ggml and its work on
-//! the GPU stay out of the app's process. One worker serves one
-//! model; requests run one at a time, so this side sends one and reads its
-//! answers until the terminal message. A worker that falls silent for
-//! [`IDLE`] is stopped.
-//!
-//! The same file is in the hearing crate (recognition) and the speaking crate
-//! (synthesis), which depend on nothing else in their repository; keep the two
-//! copies the same (the app's tests compare them).
-
 #![allow(dead_code)]
 
 use std::collections::VecDeque;
@@ -24,37 +11,27 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
-/// The protocol this side speaks.
 pub const PROTOCOL: u64 = 4;
-/// The longest wait for the model to load and warm up.
 pub const LOADING: Duration = Duration::from_secs(180);
-/// The longest a running request may go without a line from the worker.
 pub const IDLE: Duration = Duration::from_secs(120);
-/// The log lines kept from stderr, for the message when the worker fails.
 const LOG_LINES: usize = 12;
 
-/// One running worker with its model loaded.
 pub struct Worker {
     child: Child,
     stdin: Option<ChildStdin>,
     lines: Receiver<Result<Value, String>>,
     log: Arc<Mutex<VecDeque<String>>>,
-    /// The model information of `ready`.
     pub model: Value,
     next: u64,
 }
 
-/// What the worker answered a request with.
 #[derive(Debug, Default)]
 pub struct Answer {
-    /// The `end` message.
     pub end: Map<String, Value>,
-    /// The audio of its `chunk` messages, joined.
     pub pcm: Vec<i16>,
 }
 
 impl Worker {
-    /// Starts `program worker model` and waits until the model is ready.
     pub fn start(program: &Path, model: &Path) -> Result<Self, String> {
         let mut child = Command::new(program)
             .arg("worker")
@@ -112,25 +89,21 @@ impl Worker {
         }
     }
 
-    /// The model's options by name.
     pub fn takes(&self, option: &str) -> bool {
         self.model["options"]
             .as_array()
             .is_some_and(|options| options.iter().any(|o| o["name"] == option))
     }
 
-    /// The model's sample rate.
     pub fn sample_rate(&self) -> u32 {
         self.model["sample_rate"].as_u64().unwrap_or(24_000) as u32
     }
 
-    /// A new request id.
     pub fn id(&mut self) -> String {
         self.next += 1;
         self.next.to_string()
     }
 
-    /// Writes one line.
     pub fn send(&mut self, message: &Value) -> Result<(), String> {
         let stdin = self
             .stdin
@@ -144,10 +117,7 @@ impl Worker {
             .map_err(|e| format!("cannot write to speech.cpp: {e}{}", self.log_tail()))
     }
 
-    /// Sends `samples` as the `chunk` lines of request `id`, at whatever rate
-    /// the request then names.
     pub fn send_audio(&mut self, id: &str, samples: &[f32]) -> Result<(), String> {
-        // Four seconds of 16 kHz audio a line keeps each line short.
         for (seq, part) in samples.chunks(64_000).enumerate() {
             let pcm: Vec<u8> = part
                 .iter()
@@ -161,7 +131,6 @@ impl Worker {
         Ok(())
     }
 
-    /// Reads the answers to request `id` until its terminal message.
     pub fn answer(&mut self, id: &str) -> Result<Answer, String> {
         let mut answer = Answer::default();
         loop {
@@ -215,7 +184,6 @@ impl Worker {
         }
     }
 
-    /// Whether the process is still there.
     pub fn alive(&mut self) -> bool {
         self.stdin.is_some() && matches!(self.child.try_wait(), Ok(None))
     }
@@ -240,7 +208,6 @@ impl Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        // Closing stdin lets it finish and exit; it is stopped in any case.
         self.stop();
     }
 }

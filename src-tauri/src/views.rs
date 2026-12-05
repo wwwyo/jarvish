@@ -1,14 +1,3 @@
-// The windows beside the panel: a subject's window for the UI pieces and visuals Jarvis shows (app/canvas.html,
-// one per subject, `view-<name>`) and the context window opened from the panel's meter (app/context.html). Each is
-// shown the moment it is asked for, on the same glass as the settings window, at the width its page will want and a
-// first height, beside the notch's open card: in the free room right of it, left of it or under it, never over
-// another of these windows. Its page draws the wave while what it shows is made, then measures it and asks for that
-// height (fit_view); the window keeps its place and takes the height, and a wider width when a visual needs it.
-//
-// It used to be made hidden until its page had measured. A hidden page draws no frames, so the measuring waited for
-// nothing and the window came only when a two-second wait ran out. How long each step takes now goes to
-// windows.log in the data folder (debug mode's debug_logs reads it): asked, made, shown, the page's first size and
-// each size after, in milliseconds from when it was asked for.
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -23,28 +12,19 @@ use tauri::{
 use crate::line_log::LineLog;
 use crate::{PANEL, bring_forward, data_dir, view_name};
 
-/// The context window (app/context.html): what fills the conversation's context.
 pub(crate) const CONTEXT: &str = "context";
 const CONTEXT_PAGE: &str = "context.html";
-/// The context window's width, as its page asks for it (app/ContextWindow.tsx, WIDTH).
 const CONTEXT_WIDTH: f64 = 400.0;
-/// The width a subject's window takes when nothing says what it will show: UI pieces (app/use-fit.ts, viewWidth).
 pub(crate) const VIEW_WIDTH: f64 = 420.0;
-/// The height a window is first shown at, before its page has measured what it shows, in points.
 const FIRST_HEIGHT: f64 = 240.0;
 const VIEW_MIN: (f64, f64) = (280.0, 120.0);
-/// The room kept free at the top centre of the screen for the notch's open card, in points.
 const NOTCH_ROOM: (f64, f64) = (480.0, 200.0);
-/// The space between a window and what it sits beside, and from the screen's edges, in points.
 const GAP: f64 = 12.0;
-/// How far each window is set off from the last when no free room is left, in points.
 const STEP: f64 = 28.0;
 
-/// When each window beside the panel was asked for, by label, for windows.log.
 static ASKED: LazyLock<Mutex<HashMap<String, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// A rectangle in points, from the top left of the screen's work area.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Rect {
     pub(crate) x: f64,
@@ -70,7 +50,6 @@ impl Rect {
     }
 }
 
-/// How long the page's sizes go to windows.log after the window was asked for.
 const LOGGED: Duration = Duration::from_secs(10);
 
 fn since_asked(label: &str) -> Option<Duration> {
@@ -80,7 +59,6 @@ fn since_asked(label: &str) -> Option<Duration> {
         .and_then(|asked| asked.get(label).map(Instant::elapsed))
 }
 
-/// Adds a line to windows.log: what happened to the window `label`, with the milliseconds since it was asked for.
 fn log(label: &str, what: &str) {
     let line = match since_asked(label) {
         Some(since) => format!("{label}: {what} at {} ms", since.as_millis()),
@@ -89,9 +67,6 @@ fn log(label: &str, what: &str) {
     LineLog::at(&data_dir(), "windows.log").line(&line);
 }
 
-/// Makes a window beside the panel and shows it at once, `width` wide and FIRST_HEIGHT high, beside the notch:
-/// see-through, with its title bar over the page and the desktop drawn behind it as glass, as the settings window
-/// is. Its page fills it and asks for its height.
 pub(crate) fn make(
     app: &AppHandle,
     label: &str,
@@ -100,7 +75,6 @@ pub(crate) fn make(
     width: f64,
 ) -> Result<WebviewWindow, String> {
     if let Ok(mut asked) = ASKED.lock() {
-        // Only the last few seconds are logged, so older entries go (one per window asked for since).
         asked.retain(|_, at| at.elapsed() < LOGGED);
         asked.insert(label.to_string(), Instant::now());
     }
@@ -133,7 +107,6 @@ pub(crate) fn make(
         .hidden_title(true);
     let made = builder.build().map_err(|error| error.to_string())?;
     log(label, "made");
-    // Placed in physical pixels on the notch's display before it is first seen, so it never shows elsewhere first.
     made.set_position(PhysicalPosition::new(
         (origin.0 + x * scale).round() as i32,
         (origin.1 + y * scale).round() as i32,
@@ -144,7 +117,6 @@ pub(crate) fn make(
     Ok(made)
 }
 
-/// Opens the context window, or brings it to the front when it is open already.
 #[tauri::command]
 pub(crate) async fn open_context(app: AppHandle, title: String) -> Result<(), String> {
     if app.get_webview_window(CONTEXT).is_some() {
@@ -153,14 +125,11 @@ pub(crate) async fn open_context(app: AppHandle, title: String) -> Result<(), St
     make(&app, CONTEXT, CONTEXT_PAGE, &title, CONTEXT_WIDTH).map(|_| ())
 }
 
-/// Sizes a window beside the panel to what its page shows, in points: it keeps its place, its height follows the
-/// page and its width grows when the page needs more (a visual came in after it was shown narrow).
 #[tauri::command]
 pub(crate) fn fit_view(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
     if window.label() != CONTEXT && view_name(window.label()).is_none() {
         return Err("only a window beside the panel is fitted".into());
     }
-    // What the page asks for while it first fills; later sizes (a visual that grows) are left out.
     if since_asked(window.label()).is_some_and(|since| since < LOGGED) {
         log(
             window.label(),
@@ -190,7 +159,6 @@ pub(crate) fn fit_view(window: WebviewWindow, width: f64, height: f64) -> Result
         .map_err(|error| error.to_string())
 }
 
-/// The display the notch is on, else the window's own, else the main one.
 fn monitor(app: &AppHandle, window: Option<&WebviewWindow>) -> Result<Monitor, String> {
     let panel = app.get_webview_window(PANEL);
     let Some(reference) = panel.as_ref().or(window) else {
@@ -208,7 +176,6 @@ fn monitor(app: &AppHandle, window: Option<&WebviewWindow>) -> Result<Monitor, S
         .ok_or_else(|| "no display".into())
 }
 
-/// Where the other windows beside the panel are now, in points from the work area's top left.
 fn taken(app: &AppHandle, label: &str, scale: f64, origin: (f64, f64)) -> Vec<Rect> {
     app.webview_windows()
         .into_iter()
@@ -228,7 +195,6 @@ fn taken(app: &AppHandle, label: &str, scale: f64, origin: (f64, f64)) -> Vec<Re
         .collect()
 }
 
-/// The size the page asked for, kept within bounds and the area (less GAP all round).
 pub(crate) fn sized(area: (f64, f64), width: f64, height: f64) -> (f64, f64) {
     let fit = |value: f64, min: f64, room: f64| {
         let value = if value.is_finite() { value } else { min };
@@ -240,10 +206,6 @@ pub(crate) fn sized(area: (f64, f64), width: f64, height: f64) -> (f64, f64) {
     )
 }
 
-/// Where a new window of `size` goes, in points from the work area's top left: right of the notch's room, then
-/// left of it, then under it; then right of, under or left of each window already there, in turn. The first place
-/// that fits on the screen and covers neither the notch's room nor another window is taken. With none free, the
-/// window goes right of the notch, set off from the last by STEP for each window there.
 pub(crate) fn beside(area: (f64, f64), taken: &[Rect], (width, height): (f64, f64)) -> (f64, f64) {
     let room = Rect {
         x: (area.0 - NOTCH_ROOM.0) / 2.0,
@@ -319,7 +281,6 @@ mod tests {
         let room_x = (AREA.0 - NOTCH_ROOM.0) / 2.0;
         let first = beside(AREA, &[], size);
         assert_eq!(first, (room_x + NOTCH_ROOM.0 + GAP, GAP));
-        // Right of the notch is taken: the next goes under that one, where it still fits.
         let one = [at(first, size)];
         let second = beside(AREA, &one, size);
         assert_eq!(second, (room_x - GAP - size.0, GAP));

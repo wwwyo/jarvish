@@ -1,17 +1,3 @@
-//! The transcription models the owner can choose from: a list, downloads,
-//! and opening the chosen one.
-//!
-//! The list is fixed in the crate ([`CATALOG`]), like a curated menu: each
-//! model says its engine, the languages it knows, how accurate and fast it is
-//! (one to five stars) and how much disk it takes. A [`ModelStore`] keeps the
-//! downloaded ones in one folder. Downloads go through [`Fetch`], which the app
-//! supplies (it owns the network); the store checks every file against the
-//! checksum written here before it counts the model as installed, so a
-//! half-finished or altered download is never used.
-//!
-//! Which model is chosen, and the language, are the owner's settings and are
-//! kept by the app; [`ModelStore::open`] loads the chosen model in that language.
-
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -21,20 +7,14 @@ use sha2::{Digest, Sha256};
 use crate::Error;
 use crate::transcribe::Transcribe;
 
-/// The speech-to-text engines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Engine {
-    /// Apple's SpeechAnalyzer, built into macOS 26 (feature `apple-speech`).
     SpeechAnalyzer,
-    /// speech.cpp's recognition models (Haas, Parakeet), run by its `speech
-    /// worker` program (feature `speech-cpp`).
     SpeechCpp,
 }
 
-/// The languages a model knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Languages {
-    /// Only these codes.
     Only(&'static [&'static str]),
 }
 
@@ -46,45 +26,29 @@ impl Languages {
     }
 }
 
-/// A hash a download must match, as lowercase hex.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Checksum {
     Sha256(&'static str),
 }
 
-/// What to download for a model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Source {
-    /// An `https` address.
     pub url: &'static str,
-    /// The download is the model file itself, kept as the model's first file.
     pub checksum: Checksum,
 }
 
-/// One model on the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelInfo {
-    /// Stable, for settings: `haas-ja-v1.0`.
     pub id: &'static str,
-    /// For people: `Haas ja v1.0`.
     pub name: &'static str,
     pub engine: Engine,
     pub languages: Languages,
-    /// One to five stars.
     pub accuracy: u8,
-    /// One to five stars.
     pub speed: u8,
-    /// About how much disk it takes once installed, in MB.
     pub disk_mb: u32,
-    /// About how much is downloaded, in MB.
     pub download_mb: u32,
-    /// The files in the model's folder; the first is the one the engine loads.
-    /// None for a model built into the system.
     pub files: &'static [&'static str],
-    /// What to download; `None` for a model built into the system, which is
-    /// ready whenever the system can run it ([`ModelInfo::is_system`]).
     pub source: Option<Source>,
-    /// Who made it and under what license.
     pub license: &'static str,
 }
 
@@ -93,12 +57,10 @@ impl ModelInfo {
         CATALOG.iter().find(|m| m.id == id)
     }
 
-    /// Built into the system: nothing to download or remove.
     pub fn is_system(&self) -> bool {
         self.source.is_none()
     }
 
-    /// For a system model: why it cannot run here, if it cannot.
     pub fn unavailable(&self) -> Option<crate::speech_analyzer::Unavailable> {
         match self.engine {
             Engine::SpeechAnalyzer => crate::speech_analyzer::status().err(),
@@ -107,9 +69,6 @@ impl ModelInfo {
     }
 }
 
-/// The model chosen in `language` until the owner picks another: the first
-/// model on the menu to download that knows the language (Haas for Japanese,
-/// Parakeet v3 for English), else the first on the menu.
 pub fn default_model(language: &str) -> &'static str {
     CATALOG
         .iter()
@@ -118,11 +77,6 @@ pub fn default_model(language: &str) -> &'static str {
         .id
 }
 
-/// Every model on the menu. All of them are quick enough to read a turn again
-/// and again while it is spoken, so the words show as the owner talks; a model
-/// that is not (Whisper, Qwen3-ASR) is not offered. The CERs below are
-/// speech.cpp's on asr-ja-bench, with the one that accepts other spellings of
-/// the same words in parentheses.
 pub const CATALOG: &[ModelInfo] = &[
     ModelInfo {
         id: "haas-ja-v1.0",
@@ -135,7 +89,6 @@ pub const CATALOG: &[ModelInfo] = &[
         download_mb: 656,
         files: &["Haas-616M-ja-v1.0-Q8_0.gguf"],
         source: Some(Source {
-            // speech.cpp's GGUF conversions, at the revisions its v0.11.4 catalog names. CER 6.1 % (3.9 %).
             url: "https://huggingface.co/sakasegawa/Haas-ja-v1.0-GGUF/resolve/8cd7a68b89e6e602a8dbad980d0e048cdd998169/Haas-616M-ja-v1.0-Q8_0.gguf",
             checksum: Checksum::Sha256(
                 "cd5f60b2f1c411404b83fca4a65e3ce30a26d9e951b6a346529e65f22758afeb",
@@ -154,7 +107,6 @@ pub const CATALOG: &[ModelInfo] = &[
         download_mb: 1255,
         files: &["parakeet-tdt-0.6B-v3-F16.gguf"],
         source: Some(Source {
-            // WER 8.8 % on FLEURS English, in F16 as speech.cpp offers it.
             url: "https://huggingface.co/sakasegawa/parakeet-tdt-0.6b-v3-GGUF/resolve/b7ed82dbfba6e63da0ef9cf5104f5fc67da44414/parakeet-tdt-0.6B-v3-F16.gguf",
             checksum: Checksum::Sha256(
                 "7b74de31ac48427934104f0d074613f8d759d7d108777c114476346789d94426",
@@ -173,7 +125,6 @@ pub const CATALOG: &[ModelInfo] = &[
         download_mb: 656,
         files: &["Haas-616M-ja-dialogue-v1.0-Q8_0.gguf"],
         source: Some(Source {
-            // CER 6.7 % (4.5 %); writes backchannels and numbers better, and nothing for noise alone.
             url: "https://huggingface.co/sakasegawa/Haas-ja-v1.0-dialogue-GGUF/resolve/9bae5028027c100f1541400de0d6c5c0ed30d2e5/Haas-616M-ja-dialogue-v1.0-Q8_0.gguf",
             checksum: Checksum::Sha256(
                 "6869ab9ecabf62709041282ddf4602531e16462f5377bb9ece1f5e01de4a0cdf",
@@ -192,7 +143,6 @@ pub const CATALOG: &[ModelInfo] = &[
         download_mb: 661,
         files: &["parakeet-tdt_ctc-0.6B-ja-dialogue-Q8_0.gguf"],
         source: Some(Source {
-            // CER 6.6 % (3.9 %).
             url: "https://huggingface.co/sakasegawa/parakeet-tdt_ctc-0.6b-ja-dialogue-GGUF/resolve/e61a8410766c464040e5c03bdafa75e39f885548/parakeet-tdt_ctc-0.6B-ja-dialogue-Q8_0.gguf",
             checksum: Checksum::Sha256(
                 "d0239343a9148010e54e55e24b703395a356a06d50980494b3f2d15ac26d3ab3",
@@ -207,7 +157,6 @@ pub const CATALOG: &[ModelInfo] = &[
         languages: Languages::Only(crate::speech_analyzer::LANGUAGES),
         accuracy: 3,
         speed: 5,
-        // macOS keeps the language assets itself.
         disk_mb: 0,
         download_mb: 0,
         files: &[],
@@ -216,18 +165,12 @@ pub const CATALOG: &[ModelInfo] = &[
     },
 ];
 
-/// The languages Parakeet TDT 0.6B v3 knows (those of its model card).
 pub const PARAKEET_V3_LANGUAGES: &[&str] = &[
     "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv", "mt",
     "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
 ];
 
-/// Downloads a URL for the store. The app implements it with its own HTTP
-/// client.
 pub trait Fetch {
-    /// Writes the body of `url` into `out`, calling `progress(bytes so far,
-    /// total if known)` as it goes. When `progress` returns `false`, stops and
-    /// returns an error.
     fn fetch(
         &mut self,
         url: &str,
@@ -236,7 +179,6 @@ pub trait Fetch {
     ) -> Result<(), Error>;
 }
 
-/// How a download is going.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Progress {
     pub bytes: u64,
@@ -244,7 +186,6 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// 0 to 1, when the total is known.
     pub fn fraction(&self) -> Option<f64> {
         self.total
             .filter(|&t| t > 0)
@@ -252,20 +193,17 @@ impl Progress {
     }
 }
 
-/// One model on the menu and whether it is on disk.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ModelStatus {
     pub info: &'static ModelInfo,
     pub installed: bool,
 }
 
-/// The folder of downloaded models: one folder per model, named by its id.
 #[derive(Debug, Clone)]
 pub struct ModelStore {
     dir: PathBuf,
 }
 
-/// Written last into a model's folder: the model is complete.
 const COMPLETE: &str = ".complete";
 
 fn io_error(what: &str, path: &Path, e: io::Error) -> Error {
@@ -281,7 +219,6 @@ impl ModelStore {
         &self.dir
     }
 
-    /// Every model on the menu, with whether it is installed.
     pub fn list(&self) -> Vec<ModelStatus> {
         CATALOG
             .iter()
@@ -292,8 +229,6 @@ impl ModelStore {
             .collect()
     }
 
-    /// Downloaded and complete; for a system model, whether the system can
-    /// run it.
     pub fn is_installed(&self, id: &str) -> bool {
         match ModelInfo::get(id) {
             Some(info) if info.is_system() => info.unavailable().is_none(),
@@ -302,20 +237,16 @@ impl ModelStore {
         }
     }
 
-    /// The model's folder, installed or not, for a known id.
     pub fn folder(&self, id: &str) -> Option<PathBuf> {
         ModelInfo::get(id).map(|m| self.dir.join(m.id))
     }
 
-    /// The file the engine loads, when the model is installed.
     pub fn model_file(&self, id: &str) -> Option<PathBuf> {
         let info = ModelInfo::get(id).filter(|m| !m.is_system())?;
         self.is_installed(id)
             .then(|| self.dir.join(info.id).join(info.files[0]))
     }
 
-    /// Downloads and checks a model. `progress` is told how it goes and can
-    /// cancel by returning `false`. Nothing is left behind when it fails.
     pub fn download(
         &self,
         id: &str,
@@ -394,7 +325,6 @@ impl ModelStore {
         fs::rename(partial, &folder).map_err(|e| io_error("move", partial, e))
     }
 
-    /// Removes a downloaded model. A system model has nothing to remove.
     pub fn remove(&self, id: &str) -> Result<(), Error> {
         let folder = self
             .folder(id)
@@ -406,9 +336,6 @@ impl ModelStore {
         }
     }
 
-    /// Loads an installed model to transcribe `language`. The engine must be
-    /// built in (features `apple-speech`, `speech-cpp`).
-    /// SpeechAnalyzer may first download the language's assets through macOS.
     pub fn open(
         &self,
         id: &str,
@@ -447,14 +374,11 @@ impl ModelStore {
     }
 }
 
-/// How to run a model once it is opened.
 #[derive(Debug, Clone, Default)]
 pub struct OpenOptions {
-    /// speech.cpp's `speech` program, which runs its models.
     pub speech_program: Option<PathBuf>,
 }
 
-/// Writes through and hashes what it writes.
 struct Hashing<W> {
     inner: W,
     hasher: Hasher,
@@ -502,7 +426,6 @@ fn hex(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    /// Serves fixed bytes for any URL, in pieces.
     struct Fake {
         body: Vec<u8>,
         urls: Vec<String>,

@@ -1,12 +1,7 @@
-// Opening Jarvis when the owner logs in to their Mac: a launch agent in ~/Library/LaunchAgents that starts the
-// panel at login, written when the owner turns it on (in the first-run steps or the settings window) and removed
-// when they turn it off. Nothing else is changed on the Mac, and nothing here runs without the owner's switch.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The launch agent's name, also its file's name. The same as the app's identifier, so macOS shows it as Jarvis.
 const LABEL: &str = "dev.wwwyo.jarvis";
 
 fn agent_file() -> Result<PathBuf, String> {
@@ -16,7 +11,6 @@ fn agent_file() -> Result<PathBuf, String> {
         .join(format!("{LABEL}.plist")))
 }
 
-/// Whether Jarvis opens at login.
 #[tauri::command]
 pub(crate) fn start_at_login() -> Result<bool, String> {
     if !cfg!(target_os = "macos") {
@@ -25,7 +19,6 @@ pub(crate) fn start_at_login() -> Result<bool, String> {
     Ok(agent_file()?.is_file())
 }
 
-/// Turns opening at login on or off, and answers how it now stands.
 #[tauri::command]
 pub(crate) fn set_start_at_login(on: bool) -> Result<bool, String> {
     if !cfg!(target_os = "macos") {
@@ -35,15 +28,12 @@ pub(crate) fn set_start_at_login(on: bool) -> Result<bool, String> {
     if on {
         let program = std::env::current_exe().map_err(|error| error.to_string())?;
         let program = program.to_str().ok_or("the app's path is not text")?;
-        // A development build lives in target/, which is rebuilt and cleaned: only the installed Jarvis.app is
-        // kept for opening at login.
         if !in_app_bundle(program) {
             return Err("opening at login works only from the installed Jarvis.app".into());
         }
         if let Some(folder) = file.parent() {
             fs::create_dir_all(folder).map_err(|error| error.to_string())?;
         }
-        // Written beside it first and moved into place, so a failed write never leaves half a launch agent.
         let draft = file.with_extension("plist.new");
         if let Err(error) =
             fs::write(&draft, agent(program)).and_then(|()| fs::rename(&draft, &file))
@@ -61,12 +51,10 @@ pub(crate) fn set_start_at_login(on: bool) -> Result<bool, String> {
     Ok(file.is_file())
 }
 
-/// Whether the program runs from inside a macOS app bundle (`….app/Contents/MacOS/…`).
 fn in_app_bundle(program: &str) -> bool {
     program.contains(".app/Contents/MacOS/")
 }
 
-/// The launch agent: start the app once at login, in the owner's own session, and leave it be after that.
 fn agent(program: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>

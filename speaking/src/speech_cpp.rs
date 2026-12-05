@@ -1,22 +1,3 @@
-//! speech.cpp's synthesis models (Qwen3-TTS, Irodori-TTS), each run by a
-//! `speech worker` process, and the store their model files are downloaded
-//! into.
-//!
-//! The app ships speech.cpp's `speech` program beside itself and says where
-//! it and the models are ([`set_places`]). An engine of this kind is on the
-//! menu like any other, but speaks only once its model is downloaded
-//! ([`Store::download`]); until then the app reads with `say`. The worker
-//! loads the model on the first sentence, or ahead ([`Speak::prepare`]), and
-//! is kept while the engine is; one that stops is started again.
-//!
-//! - `qwen3-tts`: Qwen3-TTS 0.6B with its nine speakers, in ten languages.
-//!   Each speaker speaks every one of them; the voices native to a language
-//!   are listed first for it. It has no control of its pace, so the speed is
-//!   not passed on.
-//! - `irodori-tts`: Irodori-TTS (the MF model) in Japanese, with voices
-//!   described in words; each voice keeps a seed, so it sounds the same from
-//!   one sentence to the next.
-
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -28,34 +9,24 @@ use sha2::{Digest, Sha256};
 use crate::speech_worker::Worker;
 use crate::{Error, Speak, Voice};
 
-/// Which family a model is, for the requests it takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Qwen3Tts,
     Irodori,
 }
 
-/// A speech.cpp synthesis model behind one engine on the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Model {
-    /// The engine's id on the menu.
     pub engine: &'static str,
-    /// The model's folder in the store, by speech.cpp's name for it.
     pub id: &'static str,
     pub kind: Kind,
-    /// The file in its folder.
     pub file: &'static str,
-    /// An `https` address, at a fixed revision.
     pub url: &'static str,
-    /// SHA-256 of the file, as lowercase hex.
     pub sha256: &'static str,
-    /// About how much is downloaded and kept, in MB.
     pub download_mb: u32,
-    /// Who made it and under what license.
     pub license: &'static str,
 }
 
-/// The models, by speech.cpp v0.11.4's catalog.
 pub const MODELS: &[Model] = &[
     Model {
         engine: "qwen3-tts",
@@ -79,16 +50,13 @@ pub const MODELS: &[Model] = &[
     },
 ];
 
-/// The model behind an engine, when the engine is one of speech.cpp's.
 pub fn model(engine: &str) -> Option<&'static Model> {
     MODELS.iter().find(|m| m.engine == engine)
 }
 
-/// The languages Qwen3-TTS speaks.
 pub const QWEN3_TTS_LANGUAGES: &[&str] =
     &["de", "en", "es", "fr", "it", "ja", "ko", "pt", "ru", "zh"];
 
-/// Qwen3-TTS's speakers: the name speech.cpp takes, the one people read, and the language that is theirs.
 const QWEN3_TTS_SPEAKERS: &[(&str, &str, &str)] = &[
     ("ryan", "Ryan", "en"),
     ("aiden", "Aiden", "en"),
@@ -101,7 +69,6 @@ const QWEN3_TTS_SPEAKERS: &[(&str, &str, &str)] = &[
     ("eric", "Eric", "zh"),
 ];
 
-/// Irodori-TTS's voices, each described in words with a seed of its own: the id, the name, the description.
 const IRODORI_VOICES: &[(&str, &str, &str, u64)] = &[
     (
         "calm-female",
@@ -129,10 +96,8 @@ const IRODORI_VOICES: &[(&str, &str, &str, u64)] = &[
     ),
 ];
 
-/// The seed of every Qwen3-TTS request, so a voice sounds the same each time.
 const QWEN3_TTS_SEED: u64 = 1;
 
-/// Where speech.cpp's program is, and the folder its models are downloaded into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {
     pub program: PathBuf,
@@ -141,14 +106,12 @@ pub struct Places {
 
 static PLACES: RwLock<Option<Places>> = RwLock::new(None);
 
-/// Tells the engines where speech.cpp and its models are; the app does it once at start.
 pub fn set_places(places: Places) {
     if let Ok(mut set) = PLACES.write() {
         *set = Some(places);
     }
 }
 
-/// The places told by [`set_places`].
 pub fn places() -> Result<Places, Error> {
     PLACES
         .read()
@@ -157,7 +120,6 @@ pub fn places() -> Result<Places, Error> {
         .ok_or_else(|| Error::new("speech.cpp is not set up in this app"))
 }
 
-/// The voices of a model, whether or not it is downloaded.
 pub fn voices(model: &Model) -> Vec<Voice> {
     match model.kind {
         Kind::Qwen3Tts => QWEN3_TTS_LANGUAGES
@@ -183,7 +145,6 @@ pub fn voices(model: &Model) -> Vec<Voice> {
     }
 }
 
-/// The request that reads `text` with `voice`.
 fn request(model: &Model, id: &str, text: &str, voice: &str, speed: f32) -> Result<Value, Error> {
     let unknown = || Error(format!("no voice {voice:?}"));
     match model.kind {
@@ -221,20 +182,16 @@ fn request(model: &Model, id: &str, text: &str, voice: &str, speed: f32) -> Resu
     }
 }
 
-/// A speech.cpp synthesis model as an engine.
 pub struct SpeechCpp {
     model: &'static Model,
     program: PathBuf,
     file: PathBuf,
     worker: Option<Worker>,
-    /// The last start of the worker failed (it crashed or did not load the model).
     start_failed: bool,
     speed: f32,
 }
 
 impl SpeechCpp {
-    /// The engine for `model`, with its file in `places`. Fails when the program or the model is not there, so
-    /// the app reads with `say` instead; the worker is started on the first sentence.
     pub fn open(model: &'static Model, places: &Places) -> Result<Self, Error> {
         let store = Store::new(&places.models);
         if !store.is_installed(model) {
@@ -296,14 +253,11 @@ impl Speak for SpeechCpp {
         self.speed = crate::clamp_speed(speed);
     }
 
-    /// Up until a worker that was started has stopped, or the last one could not start; not started yet counts
-    /// as up.
     fn alive(&mut self) -> bool {
         !self.start_failed && self.worker.as_mut().is_none_or(Worker::alive)
     }
 }
 
-/// 16-bit mono samples as a WAV file.
 pub fn wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     let data = (samples.len() * 2) as u32;
     let mut out = Vec::with_capacity(44 + data as usize);
@@ -311,8 +265,8 @@ pub fn wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     out.extend_from_slice(&(36 + data).to_le_bytes());
     out.extend_from_slice(b"WAVEfmt ");
     out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    out.extend_from_slice(&1u16.to_le_bytes()); // mono
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
     out.extend_from_slice(&sample_rate.to_le_bytes());
     out.extend_from_slice(&(sample_rate * 2).to_le_bytes());
     out.extend_from_slice(&2u16.to_le_bytes());
@@ -325,10 +279,7 @@ pub fn wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     out
 }
 
-/// Downloads a URL for the store. The app implements it with its own HTTP client.
 pub trait Fetch {
-    /// Writes the body of `url` into `out`, calling `progress(bytes so far, total if known)` as it goes. When
-    /// `progress` returns `false`, stops and returns an error.
     fn fetch(
         &mut self,
         url: &str,
@@ -337,14 +288,11 @@ pub trait Fetch {
     ) -> Result<(), Error>;
 }
 
-/// The folder of downloaded models: one folder per model, named by its id, the same folder the app keeps its
-/// transcription models in.
 #[derive(Debug, Clone)]
 pub struct Store {
     dir: PathBuf,
 }
 
-/// Written last into a model's folder: the model is complete.
 const COMPLETE: &str = ".complete";
 
 fn io_error(what: &str, path: &Path, e: io::Error) -> Error {
@@ -356,18 +304,14 @@ impl Store {
         Self { dir: dir.into() }
     }
 
-    /// Downloaded and complete.
     pub fn is_installed(&self, model: &Model) -> bool {
         self.dir.join(model.id).join(COMPLETE).is_file()
     }
 
-    /// The model's file, downloaded or not.
     pub fn file(&self, model: &Model) -> PathBuf {
         self.dir.join(model.id).join(model.file)
     }
 
-    /// Downloads a model and checks it against its checksum. `progress` is told the bytes so far and can cancel
-    /// by returning `false`. Nothing is left behind when it fails.
     pub fn download(
         &self,
         model: &Model,
@@ -427,7 +371,6 @@ impl Store {
         fs::rename(partial, &folder).map_err(|e| io_error("move", partial, e))
     }
 
-    /// Removes a downloaded model.
     pub fn remove(&self, model: &Model) -> Result<(), Error> {
         let folder = self.dir.join(model.id);
         match fs::remove_dir_all(&folder) {
@@ -438,7 +381,6 @@ impl Store {
     }
 }
 
-/// Writes through and hashes what it writes.
 struct Hashing {
     file: File,
     hasher: Sha256,
@@ -469,8 +411,6 @@ mod tests {
         dir
     }
 
-    /// A worker that answers like speech.cpp's: ready with `model`, then for each `synthesize` line a chunk of
-    /// two samples (1 and -2) and a chunk of one (3), and its request on stderr, which the test reads back.
     fn fake_worker(dir: &Path, model: &str) -> PathBuf {
         let program = dir.join("speech");
         let log = dir.join("requests.log");
@@ -542,7 +482,6 @@ done
         assert_eq!(sent["voice"], "ono_anna");
         assert_eq!(sent["language"], "ja");
         assert_eq!(sent["seed"], QWEN3_TTS_SEED);
-        // Qwen3-TTS refuses a speed.
         assert!(sent.get("speed").is_none());
     }
 
@@ -574,7 +513,6 @@ done
         fake_worker(&dir, r#"{"task":"synthesis","sample_rate":24000}"#);
         let places = installed(&dir, model);
         let mut engine = SpeechCpp::open(model, &places).unwrap();
-        // A voice the worker refuses; this side checks the speaker first, so it sends one it knows by another way.
         let mut worker = Worker::start(&places.program, &engine.file).unwrap();
         let id = worker.id();
         worker
@@ -599,7 +537,6 @@ done
         let error = engine.synthesize("crash", "calm-female").unwrap_err();
         assert!(error.0.contains("speech.cpp stopped"), "{error}");
         assert!(!engine.alive());
-        // The next sentence starts it again.
         engine.synthesize("二", "calm-female").unwrap();
         assert!(engine.alive());
     }
