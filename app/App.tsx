@@ -8,7 +8,9 @@
 // the closed notch's line alike, so where it is in its answer shows at a glance. A click on its top row, or turning to
 // another app, closes it. The top row keeps the microphone's mute in reach, and how full
 // the context is at its right end while the card is open; the speaking speed is picked in the settings window.
-// There is no box to type in: talking is the way in. UI pieces and visuals show in windows of their own, one per
+// Talking is the way in; beside it, a box at the card's foot takes what is easier typed or pasted, a link above
+// all: the card takes the keys as it opens, so the owner types or pastes at once, Enter sends, Escape closes the
+// card and hands the keys back to the app they were in (type-box.ts). UI pieces and visuals show in windows of their own, one per
 // subject (Canvas.tsx), and what Jarvis asks the owner (a permission, its own question) in a window of its own at
 // the screen's top right (AskWindow.tsx), not here: the panel, which is always there, opens the subjects' windows
 // as Jarvis shows things (use-views.ts).
@@ -16,6 +18,7 @@
 // drawn from ready-made parts at once; no AI is called to draw them.
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@ui-sdk/react/button';
+import { createInputController, Textarea } from '@ui-sdk/react/textarea';
 import { AlertCircle, Mic, MicOff, RotateCw } from 'lucide-react';
 import {
   type CSSProperties,
@@ -48,13 +51,16 @@ import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
 import { ContextMeter } from './StatusBar.tsx';
+import { closesOnKey, refocusesOnClick, typedText } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
 import { useViews } from './use-views.ts';
 import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
 import { Listening } from './VoiceMarks.tsx';
 import {
+  focusPanel,
   openContext,
   placePanel,
+  releasePanel,
   type ScreenTop,
   SetupClient,
   type SetupView,
@@ -182,6 +188,28 @@ export function App() {
   // The card opens only when the owner clicks the closed notch, and stays until they close it or turn to another
   // app: nothing Jarvis or the voice does opens it.
   const [open, setOpen] = useState(false);
+  // What the owner types in the card's box; kept while the card is closed, so nothing typed is lost.
+  const [draft, setDraft] = useState('');
+  const [typeBox] = useState(createInputController);
+  // Opening the card gives it the keys, so typing or pasting goes straight into the box.
+  useEffect(() => {
+    if (!open) return;
+    typeBox.focus();
+    void focusPanel()
+      .then(() => typeBox.focus())
+      .catch(() => undefined);
+  }, [open, typeBox]);
+  // The owner closed the card here (its top row, Escape): the app they were in comes back to the front.
+  const closeCard = () => {
+    setOpen(false);
+    void releasePanel().catch(() => undefined);
+  };
+  const sendTyped = (value: string) => {
+    const text = typedText(value);
+    if (!text || !client) return;
+    setDraft('');
+    void deliver({ text, key: crypto.randomUUID() });
+  };
   // The owner's words while they talk, until their turn is sent.
   const hearing = voice.hearing;
   // The owner talking, from the moment the listener hears them start, before their words are taken down.
@@ -368,7 +396,7 @@ export function App() {
               // Closed, the click goes on to the whole notch, which opens it.
               if (!open) return;
               event.stopPropagation();
-              setOpen(false);
+              closeCard();
             }}
           >
             <NotchSignal state={signal} level={voice.level} label={signalLabel(t, signal, voice)} />
@@ -392,7 +420,14 @@ export function App() {
           </div>
         ) : null}
         {shown ? (
-          <div className="notch-card">
+          <div
+            className="notch-card"
+            onClick={(event) => {
+              // A click on the conversation keeps the keys in the box, unless it chose words to copy.
+              const target = event.target instanceof Element ? event.target : null;
+              if (refocusesOnClick(target, window.getSelection()?.toString() ?? '')) typeBox.focus();
+            }}
+          >
             <section
               ref={exchangeBox}
               className="exchange"
@@ -429,6 +464,27 @@ export function App() {
                 </Button>
               </div>
             ) : null}
+            <Textarea
+              className="type-box"
+              controller={typeBox}
+              aria-label={t.typeLabel}
+              value={draft}
+              onValueChange={setDraft}
+              autoResize
+              rows={1}
+              submitShortcut="enter"
+              onSubmit={sendTyped}
+              onKeyDown={(event) => {
+                if (!closesOnKey(event.key, event.nativeEvent.isComposing || event.keyCode === 229)) return;
+                event.preventDefault();
+                closeCard();
+              }}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              enterKeyHint="send"
+            />
           </div>
         ) : null}
       </main>
