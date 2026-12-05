@@ -211,6 +211,13 @@ describe('debug mode', () => {
     expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'restart' } }))).toMatch(
       /^The last restart ended: failed \(2026-12-04T00:00:00.000Z\)\.\n[^]*\nerror\n$/,
     );
+    expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'voice' } }))).toBe(
+      'There is no voice log yet: the app writes it once it hears the user.',
+    );
+    writeFileSync(join(dataDir, 'voice.log'), 'talk started\npause 0.80 s: Smart Turn 0.41, needs > 0.70\n');
+    expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'voice', lines: 1 } }))).toMatch(
+      /\n\npause 0\.80 s: Smart Turn 0\.41, needs > 0\.70\n$/,
+    );
     expect(tail('a\nbb\ncc', 5)).toBe('cc');
   });
 

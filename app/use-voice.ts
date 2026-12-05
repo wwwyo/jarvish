@@ -255,6 +255,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
             // The owner talking opens the notch at once, before their words are taken down.
             if (heard.type === 'started') {
+              // Talking again soon after a turn was sent may carry it on (voice-talk.ts).
+              talk.current?.talking();
               clearTimeout(talkTimer.current);
               setTalking(true);
               // New speech ends the stillness at once: the bars follow the voice again.

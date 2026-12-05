@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { Talk } from '../../app/voice-talk.ts';
+import { CONTINUE_MS, joined, Talk } from '../../app/voice-talk.ts';
 import type { SendResult, StoredEvent } from '../../app/wrapper.ts';
 
 function talking(answers: (SendResult | Error)[] = []) {
   const said: string[] = [];
   const sent: string[] = [];
   const done = { aborts: 0, hushes: 0 };
+  const clock = { now: 1_000 };
   const talk = new Talk({
+    now: () => clock.now,
     send: async (text) => {
       sent.push(text);
       const answer = answers.shift() ?? { turnId: 't1', seq: 1 };
@@ -28,7 +30,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     seq += 1;
     talk.event({ ...e, seq } as StoredEvent);
   };
-  return { talk, said, sent, done, event };
+  return { talk, said, sent, done, event, clock };
 }
 
 describe('talking by voice', () => {
@@ -190,5 +192,80 @@ describe('talking by voice', () => {
     await talk.heard('ストップ');
     expect(done.aborts).toBe(0);
     expect(sent).toEqual(['tell me', 'ストップ']);
+  });
+
+  it('joins words said right after a turn was sent, before Jarvis spoke, and drops the turn sent', async () => {
+    const { talk, said, sent, done, event, clock } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    await talk.heard('今日の予定は');
+    event({ type: 'turn-start', turnId: 't1', text: '今日の予定は' });
+    clock.now += 1_500;
+    talk.talking();
+    event({ type: 'text-delta', turnId: 't1', text: '予定は何について。' });
+    clock.now += 1_000;
+    await talk.heard('何がある？');
+    expect(sent).toEqual(['今日の予定は', '今日の予定は何がある？']);
+    expect(done.hushes).toBe(1);
+    // The wrapper stops the first turn: nothing of it is read.
+    event({ type: 'text-delta', turnId: 't1', text: 'どの日の' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
+    event({ type: 'text-delta', turnId: 't2', text: '会議が二つあります。' });
+    expect(said).toEqual(['予定は何について。', '会議が二つあります。']);
+  });
+
+  it('joins even when the owner goes on before the first words were taken', async () => {
+    const { talk, said, sent, event, clock } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    const first = talk.heard("What's on");
+    clock.now += 500;
+    talk.talking();
+    await Promise.all([first, talk.heard('today?')]);
+    expect(sent).toEqual(["What's on", "What's on today?"]);
+    event({ type: 'text-delta', turnId: 't1', text: 'Which day? ' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
+    event({ type: 'text-delta', turnId: 't2', text: 'Two meetings. ' });
+    expect(said).toEqual(['Two meetings.']);
+  });
+
+  it('sends new words alone once Jarvis has spoken, after a while, or while a question waits', async () => {
+    const spoke = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    await spoke.talk.heard('今日の予定は？');
+    spoke.clock.now += 500;
+    spoke.event({ type: 'text-delta', turnId: 't1', text: '会議が二つです。' });
+    spoke.clock.now += 500;
+    spoke.talk.talking();
+    await spoke.talk.heard('ありがとう');
+    expect(spoke.sent).toEqual(['今日の予定は？', 'ありがとう']);
+
+    const late = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    await late.talk.heard('今日の予定は');
+    late.clock.now += CONTINUE_MS + 1;
+    late.talk.talking();
+    await late.talk.heard('明日は？');
+    expect(late.sent).toEqual(['今日の予定は', '明日は？']);
+
+    const asked = talking([{ turnId: 't1', seq: 1 }, { answered: 'a1', choice: 'yes' } as SendResult]);
+    await asked.talk.heard('消して');
+    asked.event({ type: 'ask', turnId: 't1', askId: 'a1', spoken: '' });
+    asked.clock.now += 500;
+    asked.talk.talking();
+    await asked.talk.heard('はい');
+    expect(asked.sent).toEqual(['消して', 'はい']);
+  });
+
+  it('joins Japanese without a space and other languages with one', () => {
+    expect(joined('今日の予定は', '何がある？')).toBe('今日の予定は何がある？');
+    expect(joined("What's on ", 'today?')).toBe("What's on today?");
+    expect(joined('Jarvis で', 'search して')).toBe('Jarvis でsearch して');
   });
 });

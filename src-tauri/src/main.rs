@@ -33,6 +33,7 @@ mod speak;
 mod views;
 mod voice;
 mod voice_kit;
+mod voice_log;
 
 /// A subject's window (app/canvas.html), where the UI pieces and visuals Jarvis shows under one window name go:
 /// labelled `view-<name>`, made when Jarvis first shows something under that name, and gone when closed. The name

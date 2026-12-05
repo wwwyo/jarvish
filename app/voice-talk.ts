@@ -5,6 +5,9 @@ import type { NoticeKind } from '../wrapper/events.ts';
 // What Jarvis writes in the turns started by voice is read aloud a sentence at a time, and so is a question it
 // asks in them. When the owner cuts in, Jarvis's voice stops and its answer is aborted, unless it is waiting on a
 // question: an abort would answer it no, and the owner's words answer it instead.
+// A turn ends at a pause, and the owner may only have been pausing: when they talk again soon after their words
+// were sent, before Jarvis has said anything, the turn sent is dropped (its answer stops and is not read) and its
+// words go again joined with the new ones, so Jarvis answers what they meant as one.
 import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
@@ -18,6 +21,30 @@ export interface TalkParts {
   hush(): void;
   /** The lines the voice says itself, in the owner's language. */
   lines: { unreachable: string; answerFailed: string; closedAlready: string };
+  /** Now, in milliseconds (Date.now unless a test sets it). */
+  now?: () => number;
+}
+
+/** How soon after a turn is sent the owner talking again carries it on, when Jarvis has said nothing since. */
+export const CONTINUE_MS = 3000;
+
+/** The words of a turn the voice sent, and when, until the owner's next talk shows whether it went on. */
+interface Sent {
+  text: string;
+  at: number;
+  /** Null until the wrapper names the turn. */
+  turnId: string | null;
+  /** Joined into a later turn: its answer is not read. */
+  dropped: boolean;
+}
+
+/** Two pieces of talk as one: Japanese and Chinese run on, other languages take a space. */
+export function joined(before: string, after: string): string {
+  const a = before.trimEnd();
+  const b = after.trimStart();
+  if (!a || !b) return a + b;
+  const close = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー、。！？]/u;
+  return close.test(a.at(-1) ?? '') || close.test(b[0] ?? '') ? a + b : `${a} ${b}`;
 }
 
 /**
@@ -53,23 +80,54 @@ export class Talk {
    * names it. Played again when a turn started by voice turns out to be one of them.
    */
   #early: StoredEvent[] = [];
+  /** The turn the voice sent last. */
+  #sent: Sent | null = null;
+  /** The turn the owner's talk now carries on, found when they started. */
+  #continuing: Sent | null = null;
+  /** When Jarvis last said something. */
+  #spokeAt = -Infinity;
   words: Word[] = [];
 
   constructor(parts: TalkParts) {
     this.#parts = parts;
   }
 
+  /** The owner started talking: it carries on the turn just sent if it is soon and Jarvis has said nothing yet. */
+  talking(): void {
+    const sent = this.#sent;
+    this.#continuing =
+      sent && this.#now() - sent.at <= CONTINUE_MS && this.#spokeAt < sent.at && this.#open.size === 0 ? sent : null;
+  }
+
   /** The words of a finished turn. */
   async heard(text: string): Promise<void> {
+    const words = corrected(text, this.words);
+    const from = this.#continuing;
+    this.#continuing = null;
+    let full = words;
+    if (from && from === this.#sent && this.#open.size === 0) {
+      // The turn sent was only a pause: it stops unread, and its words go again with these.
+      from.dropped = true;
+      full = joined(from.text, words);
+      this.#parts.hush();
+      if (from.turnId && this.#turns.has(from.turnId)) this.#cut.add(from.turnId);
+    }
+    const sent: Sent = { text: full, at: this.#now(), turnId: null, dropped: false };
+    this.#sent = sent;
     let result: SendResult;
     try {
-      result = await this.#parts.send(corrected(text, this.words));
+      result = await this.#parts.send(full);
     } catch (error) {
       console.warn('[jarvis] voice: could not send the words:', error);
+      if (this.#sent === sent) this.#sent = null;
       this.#say(this.#parts.lines.unreachable);
       return;
     }
+    if (!('turnId' in result) && this.#sent === sent) this.#sent = null;
     if ('turnId' in result) {
+      sent.turnId = result.turnId;
+      // Joined into later words before the wrapper named it: the wrapper stops it, and nothing of it is read.
+      if (sent.dropped) return;
       this.#turns.set(result.turnId, new Sentences());
       const early = this.#early.filter((event) => 'turnId' in event && event.turnId === result.turnId);
       this.#early = this.#early.filter((event) => !early.includes(event));
@@ -153,6 +211,12 @@ export class Talk {
 
   #say(text: string): void {
     const line = readAloud(text, this.words).trim();
-    if (line) this.#parts.speak(line);
+    if (!line) return;
+    this.#spokeAt = this.#now();
+    this.#parts.speak(line);
+  }
+
+  #now(): number {
+    return this.#parts.now?.() ?? Date.now();
   }
 }
