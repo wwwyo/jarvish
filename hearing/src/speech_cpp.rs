@@ -10,7 +10,15 @@
 //! speech.cpp's own realtime server does, the turn so far is recognized again
 //! each time [`LIVE_STEP`] more of it has come, and the words are shown as they
 //! are. The models read a few seconds of speech in tens of milliseconds, so this
-//! keeps up. The turn's final words still come from its phrases.
+//! keeps up.
+//!
+//! The turn's final words come from the whole turn, recognized once when it
+//! ends ([`Transcribe::whole_turns`]), not from its phrases: the models are
+//! trained and measured on whole utterances, and a phrase cut at a pause of
+//! 0.2 s is often a word or two, heard with nothing around it. A turn longer
+//! than [`PIECE_MAX`] is read in pieces cut at its quietest moments, as the
+//! models' cards advise for recordings of more than about 30 s; while the owner
+//! speaks, a piece that can no longer change is read once and kept.
 //!
 //! The vocabulary comes as lines of `word=reading,reading`
 //! ([`Transcribe::transcribe`]). A model that takes `keywords` (Haas) is given
@@ -18,6 +26,7 @@
 //! right spelling; one that takes a `prompt` is given the words; others are
 //! given nothing.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -29,6 +38,16 @@ use crate::transcribe::{Live, Transcribe};
 /// How much more of a turn must come before it is recognized again while the
 /// owner speaks: 0.56 s.
 pub const LIVE_STEP: usize = crate::SAMPLE_RATE * 56 / 100;
+
+/// The longest audio read at once: 25 s. A longer turn is cut into pieces.
+pub const PIECE_MAX: usize = crate::SAMPLE_RATE * 25;
+/// The shortest piece cut from a longer turn: 15 s. Each cut is made at the
+/// quietest [`QUIET`] between this and [`PIECE_MAX`] into the piece.
+const PIECE_MIN: usize = crate::SAMPLE_RATE * 15;
+/// The stretch whose loudness is compared when choosing where to cut: 0.2 s,
+/// stepped 10 ms at a time.
+const QUIET: usize = crate::SAMPLE_RATE / 5;
+const QUIET_HOP: usize = crate::SAMPLE_RATE / 100;
 
 /// A speech.cpp recognition model, run by a worker.
 pub struct SpeechCpp {
@@ -42,6 +61,8 @@ pub struct SpeechCpp {
     turn: Vec<f32>,
     read_up_to: usize,
     words: String,
+    /// The words of the turn's pieces that can no longer change, by where they are in it.
+    settled: Vec<(Range<usize>, String)>,
 }
 
 impl SpeechCpp {
@@ -63,6 +84,7 @@ impl SpeechCpp {
             turn: Vec::new(),
             read_up_to: 0,
             words: String::new(),
+            settled: Vec::new(),
         };
         transcriber.set_language(language)?;
         Ok(transcriber)
@@ -101,7 +123,7 @@ impl SpeechCpp {
 impl Transcribe for SpeechCpp {
     fn transcribe(&mut self, audio: &[f32], vocabulary: &str) -> Result<String, Error> {
         vocabulary.clone_into(&mut self.vocabulary);
-        self.recognize(audio, vocabulary)
+        self.read(audio, vocabulary, &mut Vec::new())
     }
 
     fn set_language(&mut self, language: &str) -> Result<(), Error> {
@@ -124,6 +146,12 @@ impl Transcribe for SpeechCpp {
     fn live(&mut self) -> Option<&mut dyn Live> {
         Some(self)
     }
+
+    /// Read whole, a turn is read as the models are measured; its phrases, a
+    /// word or two each, lose the words around them.
+    fn whole_turns(&self) -> bool {
+        true
+    }
 }
 
 impl Live for SpeechCpp {
@@ -132,9 +160,11 @@ impl Live for SpeechCpp {
         if self.turn.len() >= self.read_up_to + LIVE_STEP {
             let turn = std::mem::take(&mut self.turn);
             let vocabulary = std::mem::take(&mut self.vocabulary);
-            let heard = self.recognize(&turn, &vocabulary);
+            let mut settled = std::mem::take(&mut self.settled);
+            let heard = self.read(&turn, &vocabulary, &mut settled);
             self.vocabulary = vocabulary;
             self.turn = turn;
+            self.settled = settled;
             self.words = heard?;
             self.read_up_to = self.turn.len();
         }
@@ -145,10 +175,40 @@ impl Live for SpeechCpp {
         self.turn.clear();
         self.read_up_to = 0;
         self.words.clear();
+        self.settled.clear();
     }
 }
 
 impl SpeechCpp {
+    /// The words in `audio`, read whole when it is short and in pieces
+    /// ([`pieces`]) when it is long. Every piece but the last can no longer
+    /// change as more audio comes, so its words are kept in `settled` and read
+    /// from there the next time.
+    fn read(
+        &mut self,
+        audio: &[f32],
+        vocabulary: &str,
+        settled: &mut Vec<(Range<usize>, String)>,
+    ) -> Result<String, Error> {
+        let pieces = pieces(audio);
+        let last = pieces.len().saturating_sub(1);
+        let mut words = Vec::with_capacity(pieces.len());
+        for (i, piece) in pieces.into_iter().enumerate() {
+            if let Some((_, text)) = settled.iter().find(|(range, _)| *range == piece) {
+                words.push(text.clone());
+                continue;
+            }
+            let text = self.recognize(&audio[piece.clone()], vocabulary)?;
+            if i < last {
+                settled.push((piece, text.clone()));
+            }
+            words.push(text);
+        }
+        words.retain(|text| !text.is_empty());
+        let between = if unspaced(&self.language) { "" } else { " " };
+        Ok(words.join(between))
+    }
+
     /// The words in `audio`, read whole by the worker.
     fn recognize(&mut self, audio: &[f32], vocabulary: &str) -> Result<String, Error> {
         if audio.is_empty() {
@@ -168,6 +228,39 @@ impl SpeechCpp {
             .trim()
             .to_string())
     }
+}
+
+/// Where `audio` is read: whole up to [`PIECE_MAX`], and past that in pieces,
+/// each cut at its quietest [`QUIET`] between [`PIECE_MIN`] and [`PIECE_MAX`]
+/// into it. A cut depends only on the audio up to [`PIECE_MAX`] past the one
+/// before it, so the pieces of a turn that grows stay where they were.
+fn pieces(audio: &[f32]) -> Vec<Range<usize>> {
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    while audio.len() - start > PIECE_MAX {
+        let mut quietest = (f32::INFINITY, start + PIECE_MIN);
+        let mut at = start + PIECE_MIN;
+        while at + QUIET <= start + PIECE_MAX {
+            let energy: f32 = audio[at..at + QUIET].iter().map(|s| s * s).sum();
+            if energy < quietest.0 {
+                quietest = (energy, at);
+            }
+            at += QUIET_HOP;
+        }
+        let cut = quietest.1 + QUIET / 2;
+        pieces.push(start..cut);
+        start = cut;
+    }
+    pieces.push(start..audio.len());
+    pieces
+}
+
+/// Languages written without spaces between words, whose pieces join as they are.
+fn unspaced(language: &str) -> bool {
+    matches!(
+        language,
+        "ja" | "zh" | "yue" | "th" | "lo" | "my" | "km" | "bo"
+    )
 }
 
 /// The vocabulary's well-formed lines, `word` or `word=reading,reading`, cut
@@ -300,6 +393,92 @@ done
         assert_eq!(live.hear(&vec![0.1; 64_000]).unwrap(), "2 en");
         live.end();
         assert_eq!(live.hear(&[0.1; 100]).unwrap(), "");
+    }
+
+    /// `seconds` of talk with a pause of 0.3 s at each of `pauses` (in seconds).
+    fn talk(seconds: f32, pauses: &[f32]) -> Vec<f32> {
+        let rate = crate::SAMPLE_RATE as f32;
+        (0..(seconds * rate) as usize)
+            .map(|i| {
+                let t = i as f32 / rate;
+                if pauses.iter().any(|p| (*p..*p + 0.3).contains(&t)) {
+                    0.0
+                } else {
+                    0.3 * (t * 1_000.0).sin()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_turn_is_read_whole_not_by_its_phrases() {
+        let program = fake_worker("whole", HAAS);
+        let asr = SpeechCpp::new(&program, Path::new("model.gguf"), "ja").unwrap();
+        assert!(asr.whole_turns());
+    }
+
+    #[test]
+    fn a_long_turn_is_cut_at_its_pauses() {
+        let rate = crate::SAMPLE_RATE;
+        // Up to 25 s is read whole, pauses or not.
+        let short = pieces(&talk(25.0, &[10.0]));
+        assert_eq!((short.len(), short[0].clone()), (1, 0..PIECE_MAX));
+        // Past that, each piece ends in the middle of a pause between 15 and 25 s into it.
+        let audio = talk(60.0, &[7.0, 20.0, 41.0]);
+        let cuts: Vec<usize> = pieces(&audio).iter().map(|p| p.end).collect();
+        assert_eq!(cuts.len(), 3);
+        for (cut, pause) in cuts.iter().zip([20.0_f32, 41.0]) {
+            let middle = ((pause + 0.15) * rate as f32) as usize;
+            assert!(cut.abs_diff(middle) <= rate / 20, "{cut} vs {middle}");
+        }
+        assert_eq!(cuts[2], audio.len());
+        // With no pause at all, a piece is still no longer than 25 s.
+        let flat = vec![0.3; rate * 60];
+        assert!(pieces(&flat).iter().all(|p| p.len() <= PIECE_MAX));
+    }
+
+    #[test]
+    fn a_long_turn_is_read_in_pieces_joined_as_the_language_writes() {
+        let audio = talk(60.0, &[20.0, 41.0]);
+        // The fake worker answers each piece with how many chunk lines it was sent.
+        let chunks = |piece: &Range<usize>| piece.len().div_ceil(64_000);
+        let expected = |between: &str, language: &str| {
+            pieces(&audio)
+                .iter()
+                .map(|p| format!("{} {language}", chunks(p)))
+                .collect::<Vec<_>>()
+                .join(between)
+        };
+        let program = fake_worker("pieces-ja", HAAS);
+        let mut haas = SpeechCpp::new(&program, Path::new("model.gguf"), "ja").unwrap();
+        assert_eq!(haas.transcribe(&audio, "").unwrap(), expected("", "ja"));
+        let program = fake_worker("pieces-en", PARAKEET);
+        let mut parakeet = SpeechCpp::new(&program, Path::new("model.gguf"), "en").unwrap();
+        assert_eq!(
+            parakeet.transcribe(&audio, "").unwrap(),
+            expected(" ", "en")
+        );
+    }
+
+    #[test]
+    fn while_a_long_turn_is_spoken_its_settled_pieces_are_read_once() {
+        let audio = talk(60.0, &[20.0, 41.0]);
+        let program = fake_worker("live-pieces", HAAS);
+        let mut asr = SpeechCpp::new(&program, Path::new("model.gguf"), "ja").unwrap();
+        let whole = asr.transcribe(&audio, "").unwrap();
+        let live = asr.live().unwrap();
+        let mut words = String::new();
+        for part in audio.chunks(crate::SAMPLE_RATE / 10) {
+            words = live.hear(part).unwrap();
+        }
+        // The last reading came a little before the end of the turn.
+        assert!(
+            words.starts_with(&whole[..whole.len() - 4]),
+            "{words} / {whole}"
+        );
+        assert_eq!(asr.settled.len(), 2);
+        asr.live().unwrap().end();
+        assert!(asr.settled.is_empty());
     }
 
     #[test]
