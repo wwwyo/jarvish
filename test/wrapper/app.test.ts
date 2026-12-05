@@ -390,11 +390,11 @@ describe('the speech vocabulary from the settings window', () => {
   it('adds, fixes and removes a word, with the client token only', async () => {
     current = setup(new FakeHarness());
     expect((await send(current, 'PUT', { word: '風土記' }, { host: HOST })).status).toBe(401);
-    const added = await send(current, 'PUT', { word: '風土記', readings: ['ふどき', '不動機'] });
-    expect(await added.json()).toEqual({ words: [{ word: '風土記', readings: ['ふどき', '不動機'] }] });
+    const added = await send(current, 'PUT', { word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] });
+    expect(await added.json()).toEqual({ words: [{ word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] }] });
     await send(current, 'PUT', { word: '風土記', readings: ['フドキ'] });
     const got = await current.app.request('/vocabulary', { headers: clientHeaders() });
-    expect(await got.json()).toEqual({ words: [{ word: '風土記', readings: ['フドキ'] }] });
+    expect(await got.json()).toEqual({ words: [{ word: '風土記', readings: ['フドキ'], mistakes: [] }] });
     expect((await send(current, 'PUT', { word: 'two\nlines' })).status).toBe(400);
     expect(await (await send(current, 'DELETE', { word: '風土記' })).json()).toEqual({ words: [] });
     expect((await send(current, 'DELETE', { word: '風土記' })).status).toBe(404);

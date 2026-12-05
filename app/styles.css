@@ -2959,8 +2959,8 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
   color: var(--row-quiet);
 }
 
-/* The vocabulary: a table on the glass, a row for each word and its readings side by side as chips that wrap, so
-   the list grows sideways instead of a line per reading. */
+/* The vocabulary: a table on the glass, a row for each word, then its readings and its mistakes, each side by side as
+   chips that wrap, so the list grows sideways instead of a line per reading. */
 .vocabulary {
   display: flex;
   flex-direction: column;
@@ -2997,7 +2997,7 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
 }
 
 .phrase-table thead th:first-child {
-  width: 36%;
+  width: 26%;
 }
 
 .phrase-table tbody th {
