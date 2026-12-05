@@ -1,0 +1,16 @@
+{
+  "id": "2026-12-05T04-30-00-000Z",
+  "at": "2026-12-05T04:30:00.000Z",
+  "hint": "Jarvis",
+  "results": [
+    {
+      "model": "haas-ja",
+      "name": "Haas ja",
+      "vocabulary": false,
+      "items": [
+        { "index": 0, "text": "今日の天気を教えて", "ms": 120.5 },
+        { "index": 1, "error": "no recording" }
+      ]
+    }
+  ]
+}

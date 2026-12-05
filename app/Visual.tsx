@@ -1,6 +1,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 
+import { VISUAL } from '../src/desktop.ts';
 import type { VisualMethod } from '../wrapper/events.ts';
 import type { FrameAnswer, VisualBridge } from './visual-bridge.ts';
 import { frameDocument, loadRuntime } from './visual-document.ts';
@@ -60,8 +61,8 @@ export function Visual({ visualId, title, html, bridge }: Props) {
       if (!data || typeof data !== 'object') return;
       // oxlint-disable-next-line jarvish/no-comments
       // The frame is sandboxed with an opaque origin, so its messages can only be addressed to '*'.
-      if (data.jarvisVisualReady === true) {
-        target.postMessage({ jarvisVisual: doc }, '*');
+      if (data[VISUAL.readyKey] === true) {
+        target.postMessage({ [VISUAL.documentKey]: doc }, '*');
         unregister?.();
         unregister = bridge?.register(visualId, call) ?? null;
       }

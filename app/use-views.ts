@@ -1,6 +1,7 @@
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useRef } from 'react';
 
+import { EVENTS } from '../src/desktop.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type ConversationState, EMPTY, shownParts, windowOf, windowParts } from './conversation.ts';
 import { showLanguage } from './i18n/index.ts';
@@ -9,7 +10,7 @@ import { isLive, toReopen } from './views.ts';
 import { answerVoice } from './voice-call.ts';
 import { closeView, openView, type StoredEvent, viewOpen, type WrapperClient } from './wrapper.ts';
 
-const VIEW_CLOSED = 'view-closed';
+const VIEW_CLOSED = EVENTS.viewClosed;
 
 export function useViews() {
   const latest = useRef<{ client: WrapperClient | null; state: ConversationState }>({ client: null, state: EMPTY });

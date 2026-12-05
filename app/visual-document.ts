@@ -1,7 +1,6 @@
-const CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; " +
-  "font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'; " +
-  "webrtc 'block'";
+import { VISUAL } from '../src/desktop.ts';
+
+const CSP = VISUAL.csp;
 
 const LOCKDOWN = `(()=>{const off=(o,k,d)=>{try{Object.defineProperty(o,k,{...d,configurable:false})}catch{}};
 for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','RTCRtpSender','RTCRtpReceiver','RTCRtpTransceiver'])off(window,k,{value:undefined,writable:false});

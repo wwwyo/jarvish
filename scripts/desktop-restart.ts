@@ -2,19 +2,20 @@ import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { APP_ID, APP_NAME, DEFAULT_PORT } from '../src/desktop.ts';
 import { isBuildOf } from '../wrapper/build.ts';
 
 const root = join(import.meta.dirname, '..');
 const target = join(root, 'src-tauri', 'target');
-export const BUNDLE_ID = 'dev.wwwyo.jarvis';
+export const BUNDLE_ID = APP_ID;
 export const PROGRAM = 'jarvis';
-export const APP = join(target, 'release', 'bundle', 'macos', 'Jarvis.app');
-export const PREVIOUS = join(target, 'release', 'bundle', 'macos-previous', 'Jarvis.app');
+export const APP = join(target, 'release', 'bundle', 'macos', `${APP_NAME}.app`);
+export const PREVIOUS = join(target, 'release', 'bundle', 'macos-previous', `${APP_NAME}.app`);
 export const RESULT = join(target, 'desktop-restart.json');
 export const LOG = join(target, 'desktop-restart.log');
 export const BUILT = join(target, 'desktop-restart.built');
 const WRAPPER = '.app/Contents/MacOS/jarvis-wrapper';
-const PORT = Number(process.env.JARVIS_PORT ?? 8790);
+const PORT = Number(process.env.JARVIS_PORT ?? DEFAULT_PORT);
 
 export const OUTCOMES = {
   restarted: 0,

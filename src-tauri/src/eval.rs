@@ -16,12 +16,13 @@ use crate::listen::{Ear, Recording};
 use crate::voice::{models_dir, speech_program};
 use crate::{SETTINGS, bring_forward, data_dir};
 
-pub const EVAL: &str = "eval";
+pub(crate) use crate::shared::{EVAL, EVAL_RECORDED};
+use crate::shared::{EVAL_FOLDER, EVAL_ID_MAX, EVAL_RUNS, EVAL_SET};
+
 const EVAL_PAGE: &str = "eval.html";
 const EVAL_SIZE: (f64, f64) = (560.0, 640.0);
 const EVAL_MIN: (f64, f64) = (420.0, 360.0);
 
-pub const EVAL_RECORDED: &str = "eval-recorded";
 const HINT_MAX: usize = 1_000;
 const MODELS_MAX: usize = 10;
 
@@ -62,11 +63,13 @@ pub async fn open_eval(app: AppHandle, window: WebviewWindow, title: String) -> 
 }
 
 pub fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    !id.is_empty()
+        && id.len() <= EVAL_ID_MAX
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 pub fn eval_dir(dir: &Path) -> PathBuf {
-    dir.join("eval")
+    dir.join(EVAL_FOLDER)
 }
 
 pub fn wav_path(set_dir: &Path, index: usize) -> PathBuf {
@@ -80,8 +83,7 @@ pub struct SetInfo {
 }
 
 pub fn read_set(set_dir: &Path) -> Result<SetInfo, String> {
-    let body =
-        fs::read_to_string(set_dir.join("set.json")).map_err(|_| "no such set".to_string())?;
+    let body = fs::read_to_string(set_dir.join(EVAL_SET)).map_err(|_| "no such set".to_string())?;
     let value: Value =
         serde_json::from_str(&body).map_err(|_| "the set cannot be read".to_string())?;
     let language = value
@@ -329,6 +331,28 @@ pub fn eval_progress(window: WebviewWindow, runs: State<'_, EvalRuns>) -> Result
     Ok(runs.0.lock().map_err(|error| error.to_string())?.clone())
 }
 
+fn text_item(index: usize, text: &str, ms: f64) -> Value {
+    json!({ "index": index, "text": text.trim(), "ms": ms })
+}
+
+fn error_item(index: usize, error: &str) -> Value {
+    json!({ "index": index, "error": error })
+}
+
+fn model_result(model: &str, name: &str, vocabulary: bool, items: Vec<Value>) -> Value {
+    json!({ "model": model, "name": name, "vocabulary": vocabulary, "items": items })
+}
+
+fn run_id(at: &str) -> String {
+    at.replace([':', '.'], "-")
+}
+
+fn run_record(at: &str, hint: &str, results: Vec<Value>) -> (String, Value) {
+    let id = run_id(at);
+    let run = json!({ "id": id, "at": at, "hint": hint, "results": results });
+    (id, run)
+}
+
 struct Job {
     dir: PathBuf,
     language: String,
@@ -373,17 +397,17 @@ impl Job {
                 let mut items = Vec::new();
                 for (index, samples) in &audio {
                     let item = match (&mut transcriber, samples) {
-                        (Err(error), _) => json!({ "index": index, "error": error }),
-                        (_, Err(error)) => json!({ "index": index, "error": error }),
+                        (Err(error), _) => error_item(*index, error),
+                        (_, Err(error)) => error_item(*index, error),
                         (Ok(t), Ok(samples)) => {
                             let started = Instant::now();
                             match t.transcribe(samples, hint) {
-                                Ok(text) => json!({
-                                    "index": index,
-                                    "text": text.trim(),
-                                    "ms": started.elapsed().as_secs_f64() * 1_000.0,
-                                }),
-                                Err(error) => json!({ "index": index, "error": error.to_string() }),
+                                Ok(text) => text_item(
+                                    *index,
+                                    &text,
+                                    started.elapsed().as_secs_f64() * 1_000.0,
+                                ),
+                                Err(error) => error_item(*index, &error.to_string()),
                             }
                         }
                     };
@@ -392,19 +416,12 @@ impl Job {
                         p.done += 1;
                     }
                 }
-                results.push(json!({
-                    "model": model,
-                    "name": name,
-                    "vocabulary": !hint.is_empty(),
-                    "items": items,
-                }));
+                results.push(model_result(model, name, !hint.is_empty(), items));
             }
         }
-        let at = crate::line_log::utc_now();
-        let id = at.replace([':', '.'], "-");
-        let run = json!({ "id": id, "at": at, "hint": self.hint, "results": results });
+        let (id, run) = run_record(&crate::line_log::utc_now(), &self.hint, results);
         let body = serde_json::to_vec_pretty(&run).map_err(|error| error.to_string())?;
-        write_owner_only(&self.dir.join("runs").join(format!("{id}.json")), &body)?;
+        write_owner_only(&self.dir.join(EVAL_RUNS).join(format!("{id}.json")), &body)?;
         Ok(id)
     }
 }
@@ -418,6 +435,50 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn shared_set() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../test/fixtures/data")
+            .join(EVAL_FOLDER)
+            .join("2026-12-05T04-05-12-345Z")
+    }
+
+    #[test]
+    fn reads_the_set_and_recordings_the_wrapper_reads() {
+        let dir = shared_set();
+        let id = dir.file_name().unwrap().to_str().unwrap();
+        assert!(valid_id(id));
+        assert_eq!(
+            read_set(&dir).unwrap(),
+            SetInfo {
+                language: "ja".into(),
+                count: 2
+            }
+        );
+        assert!(wav_path(&dir, 0).is_file());
+        assert!(!wav_path(&dir, 1).exists());
+        assert_eq!(read_wav(&wav_path(&dir, 0)).unwrap().len(), 160);
+    }
+
+    #[test]
+    fn writes_runs_as_the_wrapper_reads_them() {
+        let runs = shared_set().join(EVAL_RUNS);
+        let file = fs::read_dir(&runs).unwrap().next().unwrap().unwrap().path();
+        let kept: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        let at = kept["at"].as_str().unwrap();
+        let items = vec![
+            text_item(0, " 今日の天気を教えて ", 120.5),
+            error_item(1, "no recording"),
+        ];
+        let (id, run) = run_record(
+            at,
+            "Jarvis",
+            vec![model_result("haas-ja", "Haas ja", false, items)],
+        );
+        assert_eq!(run, kept);
+        assert!(valid_id(&id));
+        assert_eq!(file.file_stem().unwrap().to_str(), Some(id.as_str()));
     }
 
     #[test]
@@ -478,7 +539,7 @@ mod tests {
     fn reads_what_it_needs_of_a_set() {
         let dir = temp("set");
         fs::write(
-            dir.join("set.json"),
+            dir.join(EVAL_SET),
             r#"{"id":"s","language":"ja","source":"jarvis","createdAt":"x","sentences":["a","b","c"]}"#,
         )
         .unwrap();
@@ -489,7 +550,7 @@ mod tests {
                 count: 3
             }
         );
-        fs::write(dir.join("set.json"), "{}").unwrap();
+        fs::write(dir.join(EVAL_SET), "{}").unwrap();
         assert!(read_set(&dir).is_err());
         assert!(read_set(&dir.join("none")).is_err());
         fs::remove_dir_all(&dir).unwrap();

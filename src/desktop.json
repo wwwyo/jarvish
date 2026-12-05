@@ -1,0 +1,37 @@
+{
+  "port": 8790,
+  "dataDir": {
+    "env": "JARVIS_DATA_DIR",
+    "macos": ["Library", "Application Support", "Jarvis"],
+    "other": [".local", "share", "jarvis"]
+  },
+  "windows": {
+    "panel": "main",
+    "ask": "ask",
+    "settings": "settings",
+    "context": "context",
+    "eval": "eval",
+    "viewPrefix": "view-",
+    "viewNameMax": 40,
+    "contextWidth": 400,
+    "viewWidth": 420
+  },
+  "events": {
+    "viewClosed": "view-closed",
+    "elsewhere": "elsewhere",
+    "displayMoved": "display-moved",
+    "voiceChanged": "voice-changed",
+    "evalRecorded": "eval-recorded"
+  },
+  "visual": {
+    "csp": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'; webrtc 'block'",
+    "documentKey": "jarvisVisual",
+    "readyKey": "jarvisVisualReady"
+  },
+  "eval": {
+    "folder": "eval",
+    "set": "set.json",
+    "runs": "runs",
+    "idMax": 64
+  }
+}

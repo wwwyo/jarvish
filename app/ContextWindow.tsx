@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
 
+import { WINDOWS } from '../src/desktop.ts';
 import type { ContextDetail } from '../wrapper/events.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { tokens } from './StatusBar.tsx';
@@ -8,7 +9,7 @@ import { useConversation } from './use-conversation.ts';
 import { useFit } from './use-fit.ts';
 import { WaveLoading } from './WaveLoading.tsx';
 
-const WIDTH = 400;
+const WIDTH = WINDOWS.contextWidth;
 
 export function ContextWindow() {
   const t = useMessages();
