@@ -2,6 +2,9 @@
 # Exact pins and a 7-day cooldown on new releases (in seconds).
 exact = true
 minimumReleaseAge = 604800
+# cross-spawn 7.0.6 (through the MCP SDK) has critical and high advisories; the fixed 7.1.2 is younger than the
+# cooldown, so it is taken now. Remove this and the override in package.json once 7.1.2 is older than 7 days.
+minimumReleaseAgeExcludes = ["cross-spawn@7.1.2"]
 
 [fmt]
 printWidth = 120
