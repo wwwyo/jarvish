@@ -125,6 +125,7 @@ export const ja: Messages = {
   speakingUnreachable: (name) => `${name} の声を読めませんでした。もう一度試してください。`,
   speakingTryAgain: 'もう一度',
   speakingSample: 'こんにちは、Jarvis です。こんな声で話します。',
+  speakingSampleLoading: 'お試しの声を用意しています',
   speakingSampleFailed: 'お試しの声を再生できませんでした。',
   settingsUnreadable: '設定を読めませんでした。Jarvis が動いているか確かめてください。',
   loading: '読み込んでいます…',

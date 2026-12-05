@@ -227,6 +227,8 @@ pub struct SpeechCpp {
     program: PathBuf,
     file: PathBuf,
     worker: Option<Worker>,
+    /// The last start of the worker failed (it crashed or did not load the model).
+    start_failed: bool,
     speed: f32,
 }
 
@@ -249,6 +251,7 @@ impl SpeechCpp {
             program: places.program.clone(),
             file: store.file(model),
             worker: None,
+            start_failed: false,
             speed: 1.0,
         })
     }
@@ -256,7 +259,11 @@ impl SpeechCpp {
     fn worker(&mut self) -> Result<&mut Worker, Error> {
         if !self.worker.as_mut().is_some_and(Worker::alive) {
             self.worker = None;
-            let worker = Worker::start(&self.program, &self.file).map_err(Error)?;
+            let worker = Worker::start(&self.program, &self.file).map_err(|error| {
+                self.start_failed = true;
+                Error(error)
+            })?;
+            self.start_failed = false;
             if worker.model["task"] != "synthesis" {
                 return Err(Error(format!("{} is not a voice model", self.model.id)));
             }
@@ -287,6 +294,12 @@ impl Speak for SpeechCpp {
 
     fn set_speed(&mut self, speed: f32) {
         self.speed = crate::clamp_speed(speed);
+    }
+
+    /// Up until a worker that was started has stopped, or the last one could not start; not started yet counts
+    /// as up.
+    fn alive(&mut self) -> bool {
+        !self.start_failed && self.worker.as_mut().is_none_or(Worker::alive)
     }
 }
 
@@ -468,6 +481,9 @@ while IFS= read -r line; do
   printf '%s\n' "$line" >> '{log}'
   id=$(printf '%s' "$line" | sed 's/.*"id":"\([^"]*\)".*/\1/')
   case "$line" in
+    *'"text":"crash"'*)
+      echo 'GGML_ASSERT failed' >&2
+      exit 134 ;;
     *'"voice":"nobody"'*)
       printf '%s\n' "{{\"type\":\"error\",\"id\":\"$id\",\"error\":{{\"code\":\"invalid_argument\",\"option\":\"voice\",\"message\":\"no voice\"}}}}" ;;
     *)
@@ -554,6 +570,24 @@ done
         assert_eq!(error, "speech.cpp: invalid_argument: no voice");
         assert!(engine.synthesize("x", "ja/nobody").is_err());
         assert!(engine.synthesize("x", "ono_anna").is_err());
+    }
+
+    #[test]
+    fn a_worker_that_crashes_says_so_and_is_no_longer_up() {
+        let dir = temp("crash");
+        let model = model("irodori-tts").unwrap();
+        fake_worker(&dir, r#"{"task":"synthesis","sample_rate":48000}"#);
+        let places = installed(&dir, model);
+        let mut engine = SpeechCpp::open(model, &places).unwrap();
+        assert!(engine.alive(), "not started yet counts as up");
+        engine.synthesize("一", "calm-female").unwrap();
+        assert!(engine.alive());
+        let error = engine.synthesize("crash", "calm-female").unwrap_err();
+        assert!(error.0.contains("speech.cpp stopped"), "{error}");
+        assert!(!engine.alive());
+        // The next sentence starts it again.
+        engine.synthesize("二", "calm-female").unwrap();
+        assert!(engine.alive());
     }
 
     #[test]

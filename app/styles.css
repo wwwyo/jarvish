@@ -260,6 +260,18 @@ html[data-window="view"] .canvas {
   animation-delay: calc(var(--index) * 0.12s);
 }
 
+/* The same wave in a row's mark, where the tick goes: a voice's sample while it is made. */
+.wave-loading-small {
+  gap: 2px;
+  height: 16px;
+  color: var(--picked, currentColor);
+}
+
+.wave-loading-small span {
+  width: 2px;
+  height: 14px;
+}
+
 @keyframes wave-loading {
   0%,
   60%,

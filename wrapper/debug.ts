@@ -5,7 +5,8 @@
 //                  goes on in the background because quitting the app ends this wrapper); asks on the card every time
 //   debug_logs     the end of the wrapper's log (what the app writes to wrapper.log), of the voice's (voice.log: when
 //                  the owner's turn ended and what Smart Turn said about each pause), of the windows' (windows.log:
-//                  how long each window beside the panel took to show and to be filled) or of the last restart's log
+//                  how long each window beside the panel took to show and to be filled), of the speech's (speech.log:
+//                  how long each voice engine took to load and to read, and why one stopped) or of the last restart's log
 //   debug_check    runs one of the repository's checks (check, typecheck, test, build) and answers how it ended
 //   debug_transcription  the scores of the owner's transcription test (transcription-eval.ts), numbers only
 // The wrapper keeps which conversation asked in restart.json in the data folder; the wrapper that comes up next (or
@@ -361,9 +362,9 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
     {
       title: "Read Jarvis's logs",
       description:
-        "Reads the end of a log: wrapper is what Jarvis's wrapper printed since the app last started it (the app keeps it in wrapper.log), voice is what the app's hearing decided about the user's talk (when they started and stopped, Smart Turn's probability for each pause it was asked about against the threshold, the silence so far, and how each turn ended; times in UTC; no audio or words), windows is how long each window beside the notch (a subject's window, the context window) took from being asked for to being made, shown and sized by its page, in milliseconds, restart is the last debug_restart's build and restart.",
+        "Reads the end of a log: wrapper is what Jarvis's wrapper printed since the app last started it (the app keeps it in wrapper.log), voice is what the app's hearing decided about the user's talk (when they started and stopped, Smart Turn's probability for each pause it was asked about against the threshold, the silence so far, and how each turn ended; times in UTC; no audio or words), windows is how long each window beside the notch (a subject's window, the context window) took from being asked for to being made, shown and sized by its page, in milliseconds, speech is how long each voice engine took to load its voice (for speech.cpp's engines, starting the worker and loading the model) and to read a sentence or a settings sample, in milliseconds, which speech.cpp engine was closed for another, and why one failed or stopped (then macOS's say reads for a while; no words), restart is the last debug_restart's build and restart.",
       inputSchema: {
-        which: z.enum(['wrapper', 'voice', 'windows', 'restart']).describe('Which log.'),
+        which: z.enum(['wrapper', 'voice', 'windows', 'speech', 'restart']).describe('Which log.'),
         lines: z.number().int().min(1).max(500).default(100).describe('How many lines from the end.'),
       },
     },
@@ -388,7 +389,9 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
               ? 'There is no voice log yet: the app writes it once it hears the user.'
               : which === 'windows'
                 ? 'There is no windows log yet: the app writes it once a window beside the notch is opened.'
-                : 'There is no restart log yet.',
+                : which === 'speech'
+                  ? 'There is no speech log yet: the app writes it once Jarvis reads aloud or a voice sample is played.'
+                  : 'There is no restart log yet.',
         );
       }
       const last = tail(

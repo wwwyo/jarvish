@@ -354,9 +354,11 @@ pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<V
     .map_err(|error| error.to_string())
 }
 
-/// A short sample read by a voice, as a WAV file the page plays.
+/// A short sample read by a voice, as a WAV file the page plays. It is read by the same engines the panel reads
+/// with (speak.rs), so a speech.cpp model is loaded once, not once for each sample.
 #[tauri::command]
 pub async fn voice_sample(
+    app: AppHandle,
     window: WebviewWindow,
     engine: String,
     voice: String,
@@ -369,10 +371,7 @@ pub async fn voice_sample(
         .filter(|c| !c.is_control())
         .take(SAMPLE_MAX)
         .collect();
-    let wav = tauri::async_runtime::spawn_blocking(move || info.open()?.synthesize(&text, &voice))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| error.to_string())?;
+    let wav = crate::speak::sample(app, info, voice, text).await?;
     Ok(Response::new(wav))
 }
 

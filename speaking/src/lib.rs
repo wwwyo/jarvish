@@ -68,6 +68,14 @@ pub trait Speak: Send {
     /// the voice's own pace (1.5 is half as fast again), kept within
     /// [`SPEED_RANGE`]. The voice's own pace by default.
     fn set_speed(&mut self, _speed: f32) {}
+
+    /// Whether what reads stays up: false once a speech.cpp worker has
+    /// stopped (crashed, or was stopped for not answering), so the app can
+    /// read with `say` for a while instead of starting it again at once.
+    /// Always up by default.
+    fn alive(&mut self) -> bool {
+        true
+    }
 }
 
 /// The slowest and fastest an engine is asked to read.
