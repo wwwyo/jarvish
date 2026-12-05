@@ -8,10 +8,16 @@ export type LevelSource = 'owner' | 'jarvis' | 'both';
 /** Which voice the assistant follows: both, the owner's and Jarvis's. One line to change it. */
 export const ORB_FOLLOWS: LevelSource = 'both';
 
-/** Speech sits far below full scale, so the root mean square is raised before it is clipped to 1. */
-const GAIN = 4;
+/** Jarvis's voice is drawn from silence at this many decibels below full scale... */
+const VOICE_QUIET_DB = -48;
+/** ...to full height at this many: its sentences sit around -20 dB, so they fill most of the height. */
+const VOICE_LOUD_DB = -14;
 
-/** The loudness of one frame of samples from an AnalyserNode's getByteTimeDomainData (128 is silence). */
+/**
+ * The loudness of one frame of samples from an AnalyserNode's getByteTimeDomainData (128 is silence), from 0 to 1
+ * on a decibel scale. A straight scale left Jarvis's ordinary voice at a third of the height, so the bars barely
+ * moved while it spoke.
+ */
 export function loudness(samples: Uint8Array): number {
   if (samples.length === 0) return 0;
   let sum = 0;
@@ -19,7 +25,10 @@ export function loudness(samples: Uint8Array): number {
     const centred = (sample - 128) / 128;
     sum += centred * centred;
   }
-  return Math.min(1, Math.sqrt(sum / samples.length) * GAIN);
+  const rms = Math.sqrt(sum / samples.length);
+  if (!Number.isFinite(rms) || rms <= 0) return 0;
+  const decibels = 20 * Math.log10(rms);
+  return Math.min(1, Math.max(0, (decibels - VOICE_QUIET_DB) / (VOICE_LOUD_DB - VOICE_QUIET_DB)));
 }
 
 /** The owner's voice is drawn from silence at this many decibels below full scale... */
@@ -54,8 +63,8 @@ export function smooth(previous: number, next: number): number {
   return next > previous ? next : previous * 0.85 + next * 0.15;
 }
 
-/** Below this Jarvis's voice is a pause between its words: the bars stay still. */
-const JARVIS_FLOOR = 0.16;
+/** Below this (about -41 dB) Jarvis's voice is a pause between its words: the bars stay still. */
+const JARVIS_FLOOR = 0.2;
 /** Below this (about -31 dB) the microphone hears only the room (a fan, typing), not a voice. */
 const ROOM = 0.65;
 /**
@@ -107,4 +116,22 @@ export function ownerBar(level: number, index: number, time: number): number {
   const slow = Math.sin(time / (170 + index * 41) + index * 0.7);
   const shake = 0.75 + 0.2 * fast + 0.15 * slow;
   return Math.min(1, Math.max(0, level * OWNER_GAIN * shake));
+}
+
+/** While Jarvis speaks, its voice is drawn this much taller than the level, so an ordinary sentence fills the bars. */
+const JARVIS_GAIN = 1.6;
+
+/**
+ * How tall one bar stands, from 0 to 1, for Jarvis's voice at `level`: a wave runs across the row with its voice,
+ * so it moves as one sweep rather than the owner's separate jumps (ownerBar), and each bar keeps a small beat of
+ * its own. `time` is in milliseconds.
+ */
+export function jarvisBar(level: number, index: number, time: number): number {
+  if (!Number.isFinite(level) || level <= 0) return 0;
+  // The wave travels left to right about twice a second; the beat keeps neighbours from moving in lockstep. A bar
+  // never drops below about 0.4 of its height while Jarvis speaks.
+  const wave = Math.sin(time / 110 - index * 0.9);
+  const beat = Math.sin(time / (75 + index * 11) + index * 1.7);
+  const shape = 0.72 + 0.22 * wave + 0.1 * beat;
+  return Math.min(1, Math.max(0, level * JARVIS_GAIN * shape));
 }

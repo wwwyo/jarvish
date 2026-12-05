@@ -212,6 +212,11 @@ fn make(mtm: objc2::MainThreadMarker) -> objc2::rc::Retained<objc2_app_kit::NSVi
         Retained::into_super(blur)
     };
     view.setIdentifier(Some(&NSString::from_str(NAME)));
+    // No shadow under the glass: the notch is flat against the screen, its edge only the light rim the page draws.
+    view.setWantsLayer(true);
+    if let Some(layer) = view.layer() {
+        layer.setShadowOpacity(0.0);
+    }
     // SAFETY: a constant AppKit defines.
     let dark = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua });
     view.setAppearance(dark.as_deref());

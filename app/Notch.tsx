@@ -1,13 +1,13 @@
 // The signal at the left of the notch: five short bars, and the only way the panel says what is going on. It has no
 // words for a state: each one moves the bars its own way (SignalState in notch.ts, the keyframes in styles.css).
-// While a voice is heard, the owner's or Jarvis's (voice-level.ts, audible), the bars follow it: the owner's
-// shakes each bar on its own (ownerBar), Jarvis's moves them as one. Once the owner's turn ends the bars stand still
-// for a moment ('heard'). While Jarvis thinks or works a step they draw together into a ring, so thinking never
+// While a voice is heard, the owner's or Jarvis's (voice-level.ts, audible), the bars follow it, well past their
+// rest: the owner's shakes each bar on its own (ownerBar), Jarvis's runs through them as a wave (jarvisBar). Once
+// the owner's turn ends the bars stand still for a moment ('heard'). While Jarvis thinks or works a step they draw together into a ring, so thinking never
 // looks like a voice. What the state is in words is kept for screen readers only.
 import { type CSSProperties, useEffect, useRef } from 'react';
 
 import type { SignalState } from './notch.ts';
-import { ownerBar } from './voice-level.ts';
+import { jarvisBar, ownerBar } from './voice-level.ts';
 
 const BARS = [0.45, 0.75, 1, 0.75, 0.45];
 
@@ -35,6 +35,8 @@ export function NotchSignal({
   const shape = useRef<HTMLSpanElement>(null);
   const follow = following(state);
   const owner = state === 'hearing';
+  // Each bar its own height: the owner's voice shakes them, Jarvis's runs through them as a wave.
+  const perBar = owner ? ownerBar : state === 'answering' ? jarvisBar : null;
 
   useEffect(() => {
     const element = shape.current;
@@ -42,7 +44,7 @@ export function NotchSignal({
     const bars = [...element.children] as HTMLElement[];
     let frame = requestAnimationFrame(function draw(time) {
       const now = level();
-      if (owner) bars.forEach((bar, index) => bar.style.setProperty('--level', ownerBar(now, index, time).toFixed(3)));
+      if (perBar) bars.forEach((bar, index) => bar.style.setProperty('--level', perBar(now, index, time).toFixed(3)));
       else element.style.setProperty('--level', now.toFixed(3));
       frame = requestAnimationFrame(draw);
     });
@@ -51,7 +53,7 @@ export function NotchSignal({
       element.style.removeProperty('--level');
       for (const bar of bars) bar.style.removeProperty('--level');
     };
-  }, [level, follow, owner]);
+  }, [level, follow, perBar]);
 
   return (
     <span
@@ -67,8 +69,8 @@ export function NotchSignal({
           // A fixed row of bars.
           key={index}
           className="notch-bar"
-          // The owner's voice sets each bar's own height (ownerBar), so its weight stays out of it.
-          style={{ '--weight': owner ? 1 / 1.4 : weight, '--index': index } as CSSProperties}
+          // A voice that sets each bar's own height (ownerBar, jarvisBar) leaves the bar's weight out of it.
+          style={{ '--weight': perBar ? 1 / 1.4 : weight, '--index': index } as CSSProperties}
           aria-hidden
         />
       ))}

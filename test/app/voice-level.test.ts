@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { audible, loudness, ownerBar, pick, pieceLoudness, smooth } from '../../app/voice-level.ts';
+import { audible, jarvisBar, loudness, ownerBar, pick, pieceLoudness, smooth } from '../../app/voice-level.ts';
 
 describe('loudness', () => {
   it('is 0 for silence and for no samples', () => {
@@ -16,7 +16,20 @@ describe('loudness', () => {
     expect(loudness(loud)).toBeGreaterThan(loudness(quiet));
     expect(loudness(full)).toBe(1);
   });
+
+  it("spreads Jarvis's ordinary voice over most of the height", () => {
+    // A sentence read aloud sits around -20 dB; the pauses between words fall far below.
+    expect(loudness(speakerAt(-20))).toBeGreaterThan(0.75);
+    expect(loudness(speakerAt(-30))).toBeGreaterThan(0.45);
+    expect(loudness(speakerAt(-60))).toBe(0);
+  });
 });
+
+/** One analyser frame of Jarvis's voice at `decibels` below full scale (root mean square), as bytes around 128. */
+function speakerAt(decibels: number): Uint8Array {
+  const amplitude = 10 ** (decibels / 20) * Math.SQRT2;
+  return Uint8Array.from({ length: 512 }, (_, i) => Math.round(128 + 128 * amplitude * Math.sin(i / 5)));
+}
 
 describe('pick', () => {
   const levels = { owner: 0.2, jarvis: 0.6 };
@@ -142,5 +155,34 @@ describe('ownerBar', () => {
     expect(mean(-35).mean).toBeGreaterThan(0.75);
     expect(mean(-30).mean).toBeGreaterThan(0.85);
     expect(mean(-40).low).toBeGreaterThan(0.25);
+  });
+});
+
+describe('jarvisBar', () => {
+  it('stands at rest while Jarvis is quiet', () => {
+    for (const time of [0, 400, 1_234]) expect(jarvisBar(0, 2, time)).toBe(0);
+    expect(jarvisBar(Number.NaN, 2, 100)).toBe(0);
+  });
+
+  it("stands the bars tall for Jarvis's ordinary voice, and moves them a long way", () => {
+    const level = audible({ owner: 0, jarvis: loudness(speakerAt(-20)) }, false, 'both');
+    const over = Array.from({ length: 120 }, (_, frame) =>
+      [0, 1, 2, 3, 4].map((index) => jarvisBar(level, index, frame * 16)),
+    );
+    for (let index = 0; index < 5; index++) {
+      const one = over.map((row) => row[index] ?? 0);
+      const mean = one.reduce((sum, height) => sum + height, 0) / one.length;
+      expect(mean).toBeGreaterThan(0.7);
+      expect(Math.min(...one)).toBeGreaterThan(0.35);
+    }
+    // A quieter sentence still moves them well: a bar swings across a good part of its height.
+    const soft = audible({ owner: 0, jarvis: loudness(speakerAt(-28)) }, false, 'both');
+    const middle = Array.from({ length: 120 }, (_, frame) => jarvisBar(soft, 2, frame * 16));
+    expect(Math.max(...middle) - Math.min(...middle)).toBeGreaterThan(0.25);
+  });
+
+  it('runs through the row as a wave, not as one block', () => {
+    const now = [0, 1, 2, 3, 4].map((index) => jarvisBar(0.4, index, 1_000));
+    expect(new Set(now.map((height) => height.toFixed(2))).size).toBeGreaterThan(2);
   });
 });

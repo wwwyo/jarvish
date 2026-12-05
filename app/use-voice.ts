@@ -47,6 +47,8 @@ export interface Voice {
   heard: boolean;
   /** Jarvis is reading aloud now. */
   speaking: boolean;
+  /** The words Jarvis is reading aloud now, piece by piece; null while it is not. */
+  saying: string | null;
 }
 
 /** How often the vocabulary is read again, so a word Jarvis just added counts from the next few sentences. */
@@ -83,6 +85,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     talking: false,
     heard: false,
     speaking: false,
+    saying: null,
   });
   // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
   const turns = useRef(0);
@@ -214,6 +217,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         hearing: null,
         talking: false,
         speaking: false,
+        saying: null,
       }));
       clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
@@ -308,6 +312,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
           },
           onSpeaking: (speaking) => setVoice((now) => (now.speaking === speaking ? now : { ...now, speaking })),
+          onSaying: (saying) => setVoice((now) => (now.saying === saying ? now : { ...now, saying })),
           onEnd: () => {
             if (mine === null || link.current !== mine) return;
             link.current = null;
