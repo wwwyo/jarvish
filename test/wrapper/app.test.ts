@@ -116,6 +116,28 @@ describe('a conversation', () => {
     ]);
   });
 
+  it('keeps the answer as plain text, without Markdown marks', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context, turnId) => {
+      context.emit({ type: 'text-delta', turnId, text: '`SOUL.md` を**書き換え' });
+      context.emit({ type: 'text-delta', turnId, text: '**れば反映されます*' });
+      context.emit({ type: 'text-end', turnId });
+      context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    };
+    current = setup(harness);
+    const { turnId } = (await (
+      await post(current, '/conversations/c1/messages', { text: 'soul', key: 'k1' })
+    ).json()) as {
+      turnId: string;
+    };
+    const said = eventsOf(current.store, 'c1')
+      .filter((event) => event.type === 'text-delta')
+      .map((event) => (event.type === 'text-delta' ? event.text : ''))
+      .join('');
+    expect(said).toBe('SOUL.md を書き換えれば反映されます');
+    expect(eventsOf(current.store, 'c1').at(-1)).toEqual({ type: 'turn-end', turnId, reason: 'completed' });
+  });
+
   it('takes a message once per idempotency key', async () => {
     const harness = new FakeHarness();
     current = setup(harness);
