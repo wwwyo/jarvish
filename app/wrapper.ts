@@ -575,8 +575,6 @@ export type SendResult =
   /** With `added`, the words went to the turn in progress (a turn-add event at `seq`) instead of starting one. */
   | { turnId: string; seq: number; added?: true }
   | { answered: string; choice: string }
-  /** Words that picked no option went on to the turn that asked (the question closed). */
-  | { carried: string }
   | { closed: string }
   | { duplicate: true };
 

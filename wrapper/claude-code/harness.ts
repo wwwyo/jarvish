@@ -29,10 +29,10 @@ import {
 import { VARIABLE } from '../../src/header-value.ts';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
-import { ALLOW, ALWAYS, alwaysOptions, saidInstead } from '../answers.ts';
+import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
 import { scriptRuntime } from '../bundled.ts';
 import { claudeModelLabel } from '../config.ts';
-import type { AskRequest, ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
+import type { ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
   type Extensions,
   fingerprint,
@@ -41,7 +41,7 @@ import {
   syncSkills,
   variablesOf,
 } from '../extensions.ts';
-import type { AskAnswer, HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
+import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
 import { headersHelper } from '../mcp-secrets.ts';
@@ -752,23 +752,14 @@ class ClaudeCodeSession implements HarnessSession {
     // A tool the owner can set in the settings window can also be let run from now on, from the card.
     const settable = this.#permissions().find(toolName) !== null;
     if (settable) request.options = alwaysOptions(this.#words());
-    const { choice, said } = await this.#askAnswer(request);
+    const choice = await this.#context.ask(request);
     if (settable && choice === ALWAYS) this.#permissions().allowAlways(toolName);
-    // Anything but a clear allow (no, no answer, words that answered none, a stopped turn) is a no.
+    // Anything but a clear allow (no, no answer in time, a stopped turn) is a no.
     const allowed = choice === ALLOW || (settable && choice === ALWAYS);
-    if (allowed) return { behavior: 'allow', updatedInput: input };
-    return { behavior: 'deny', message: said === undefined ? 'The owner did not allow this.' : saidInstead(said) };
+    return allowed
+      ? { behavior: 'allow', updatedInput: input }
+      : { behavior: 'deny', message: 'The owner did not allow this.' };
   };
-
-  /**
-   * Asks, and when the owner says something that answers none of the options, their words come back with the no,
-   * so this turn goes on with them (HarnessContext.askAnswer).
-   */
-  #askAnswer(request: AskRequest): Promise<AskAnswer> {
-    return this.#context.askAnswer
-      ? this.#context.askAnswer(request)
-      : this.#context.ask(request).then((choice) => ({ choice }));
-  }
 
   #permissions(): ToolPermissions {
     return this.#options.permissions ?? new ToolPermissions({ extensions: this.#options.extensions });
@@ -825,9 +816,9 @@ class ClaudeCodeSession implements HarnessSession {
     if (!questions) return deny('Jarvis could not read the question.');
     const answers: Record<string, string> = {};
     for (const question of questions) {
-      const { choice, said } = await this.#askAnswer(question.request);
+      const choice = await this.#context.ask(question.request);
       const picked = question.request.options.find((option) => option.id === choice);
-      if (!picked) return deny(said === undefined ? 'The owner did not answer.' : saidInstead(said));
+      if (!picked) return deny('The owner did not answer.');
       answers[question.text] = picked.label;
     }
     return {

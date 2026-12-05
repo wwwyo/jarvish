@@ -281,11 +281,10 @@ describe('talking by voice', () => {
     expect(said).toEqual(['closed']);
   });
 
-  it('reads on in the turn that asked when words talked past its question, and says nothing of the question', async () => {
-    const { talk, said, event } = talking([{ carried: 'a1' }]);
+  it('reads on in the turn that asked when words talked past its open question, and says nothing of the question', async () => {
+    const { talk, said, event } = talking([{ turnId: 'typed', seq: 5, added: true }]);
     event({ type: 'ask', turnId: 'typed', askId: 'a1', spoken: 'Run a command?' });
     expect(said).toEqual([]);
-    event({ type: 'ask-closed', askId: 'a1', choice: null, by: 'words', heard: 'what time is it?' });
     await talk.heard('what time is it?');
     event({ type: 'text-delta', turnId: 'typed', text: 'It is three. ' });
     expect(said).toEqual(['It is three.']);
