@@ -9,6 +9,7 @@ import { serve } from '@hono/node-server';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
+import { scriptRuntime } from './bundled.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
@@ -23,6 +24,7 @@ import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
+import { MemoryLog } from './memory-log.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
@@ -54,6 +56,7 @@ const setup = new Setup(store, {
 const plugins = new Plugins({
   store,
   folder: join(config.dataDir, 'plugins'),
+  pluginData: join(config.dataDir, 'plugin-data'),
   claudePluginsDir: claudePluginsDir(),
   harness: config.harness,
 });
@@ -136,6 +139,8 @@ const conversations = new Conversations({
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
   // Each turn's timings go to the log while debug mode is on (timings.ts).
   timings: () => debug.on(),
+  // What the owner says and what Jarvis answers, in the memory's raw log while the memory plugin is on.
+  memoryLog: new MemoryLog({ program: () => plugins.memoryLogProgram() }),
 });
 // Debug mode: off until the owner switches it on in the settings window; a switch reaches each conversation's
 // tools from its next message. How a restart it started ended is told once, here or in the app that comes up.
@@ -223,7 +228,8 @@ const app = createApp({
         permissions,
         entry: (name) => {
           for (const dir of pluginDirs()) {
-            const server = pluginMcpServers(dir, join(config.dataDir, 'plugin-data'))[name];
+            const runtime = plugins.ownDirs().includes(dir) ? scriptRuntime() : undefined;
+            const server = pluginMcpServers(dir, join(config.dataDir, 'plugin-data'), runtime)[name];
             if (server) return pluginServerEntry(name, server);
           }
           return null;
