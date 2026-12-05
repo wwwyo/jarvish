@@ -154,6 +154,62 @@ pub(crate) fn lower(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn lower(_window: &WebviewWindow) {}
 
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// The app that was in front when the owner opened the card (`take_keys`), so closing it hands the keys back.
+    /// Kept on the main thread, where AppKit and these commands run.
+    static BEFORE: std::cell::RefCell<Option<objc2::rc::Retained<objc2_app_kit::NSRunningApplication>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Notes which app is in front (unless it is Jarvis), so `give_back` can bring it back; the caller then makes the
+/// panel the key window, so what the owner types or pastes lands in the open card.
+#[cfg(target_os = "macos")]
+pub(crate) fn note_front() {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    let ours = NSRunningApplication::currentApplication();
+    let front = NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .filter(|app| *app != ours);
+    // Opened again while Jarvis is already in front: the app noted the first time is still the one to go back to.
+    if front.is_some() {
+        BEFORE.with(|before| *before.borrow_mut() = front);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn note_front() {}
+
+/// Brings back the app that was in front before the card opened, while Jarvis is still in front: when the owner
+/// has already turned to another app, it is left there.
+#[cfg(target_os = "macos")]
+pub(crate) fn give_back() {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
+
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    let Some(before) = BEFORE.with(|before| before.borrow_mut().take()) else {
+        return;
+    };
+    let ours = NSRunningApplication::currentApplication();
+    if NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .is_some_and(|front| front == ours)
+    {
+        let _ = before.activateWithOptions(NSApplicationActivationOptions::empty());
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn give_back() {}
+
 /// Calls `elsewhere` each time the owner turns to another app: a click in another app's window (the desktop and
 /// another app's menu bar too), or another app coming to the front (a click, Command-Tab, Mission Control). Clicks
 /// in Jarvis's own windows are not seen here (macOS gives a global monitor only other apps' events), and a mouse

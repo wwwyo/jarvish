@@ -10,6 +10,7 @@ export const ja: Messages = {
   exchangeEmpty: 'そのまま話しかけてください。いつも聞いています。',
   unsentNote: '送れたか確かめられませんでした。',
   sendAgain: '送り直す',
+  typeLabel: 'Jarvis に打つ・貼る',
   hearingLabel: '話している言葉',
   notchVoiceJoining: '声を起こしています…',
   notchVoicePreparing: (progress) =>

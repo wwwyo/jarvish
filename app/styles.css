@@ -1536,6 +1536,34 @@ button.context {
   line-height: 1.5;
 }
 
+/* The box at the card's foot for what is easier typed or pasted (type-box.ts): a thin fill, no rim, ring or
+   shadow, one line high, growing to four lines as the text does, then scrolling. */
+.notch .type-box {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  max-height: calc(4 * 15px * 1.4 + 14px);
+  margin: 0;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--notch-fill);
+  color: var(--notch-text);
+  caret-color: var(--notch-text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+  resize: none;
+  outline: none;
+  box-shadow: none;
+  scrollbar-width: none;
+  overflow-wrap: anywhere;
+}
+
+.notch .type-box::-webkit-scrollbar {
+  display: none;
+}
+
 /* Words still being heard: a lighter fill until they are sent. */
 .notch .said-hearing {
   background: rgb(255 255 255 / 0.08);
