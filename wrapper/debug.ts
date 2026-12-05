@@ -3,7 +3,8 @@
 // server offer the debug_ tools, and a conversation picks up the change from its next message:
 //   debug_restart  rebuilds Jarvis.app from the checkout and restarts it (`bun run desktop:restart --detach`, which
 //                  goes on in the background because quitting the app ends this wrapper); asks on the card every time
-//   debug_logs     the end of the wrapper's log (what the app writes to wrapper.log) or of the last restart's log
+//   debug_logs     the end of the wrapper's log (what the app writes to wrapper.log), of the voice's (voice.log: when
+//                  the owner's turn ended and what Smart Turn said about each pause) or of the last restart's log
 //   debug_check    runs one of the repository's checks (check, typecheck, test, build) and answers how it ended
 // The wrapper keeps which conversation asked in restart.json in the data folder; the wrapper that comes up next (or
 // this one, when nothing was restarted) reads the script's result and tells that conversation with a notice.
@@ -358,14 +359,14 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
     {
       title: "Read Jarvis's logs",
       description:
-        "Reads the end of a log: wrapper is what Jarvis's wrapper printed since the app last started it (the app keeps it in wrapper.log), restart is the last debug_restart's build and restart.",
+        "Reads the end of a log: wrapper is what Jarvis's wrapper printed since the app last started it (the app keeps it in wrapper.log), voice is what the app's hearing decided about the user's talk (when they started and stopped, Smart Turn's probability for each pause it was asked about against the threshold, the silence so far, and how each turn ended; times in UTC; no audio or words), restart is the last debug_restart's build and restart.",
       inputSchema: {
-        which: z.enum(['wrapper', 'restart']).describe('Which log.'),
+        which: z.enum(['wrapper', 'voice', 'restart']).describe('Which log.'),
         lines: z.number().int().min(1).max(500).default(100).describe('How many lines from the end.'),
       },
     },
     async ({ which, lines }) => {
-      let file = join(deps.dataDir, 'wrapper.log');
+      let file = join(deps.dataDir, which === 'voice' ? 'voice.log' : 'wrapper.log');
       let result: RestartResult | null = null;
       if (which === 'restart') {
         const where = repo();
@@ -381,7 +382,9 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
         return failure(
           which === 'wrapper'
             ? 'There is no wrapper log: it is written only when the app starts the wrapper.'
-            : 'There is no restart log yet.',
+            : which === 'voice'
+              ? 'There is no voice log yet: the app writes it once it hears the user.'
+              : 'There is no restart log yet.',
         );
       }
       const last = tail(

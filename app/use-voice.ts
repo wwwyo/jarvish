@@ -261,6 +261,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             if (heard.type === 'started') {
               // Jarvis gets ready while the owner talks, so its start does not hold up the answer.
               talk.current?.warm();
+              // Talking again soon after a turn was sent may carry it on (voice-talk.ts).
+              talk.current?.talking();
               clearTimeout(talkTimer.current);
               setTalking(true);
               // New speech ends the stillness at once: the bars follow the voice again.

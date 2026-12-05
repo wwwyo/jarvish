@@ -4,8 +4,8 @@
 //! Jarvis's voice starts and stops; it answers with [`Event`]s.
 
 use crate::barge_in::{BargeIn, Verdict};
-use crate::turn::{TurnDetector, TurnEnd};
-use crate::vad::{Vad, WINDOW};
+use crate::turn::{TurnDetector, TurnEnd, TurnStep};
+use crate::vad::{Vad, VadState, WINDOW};
 use crate::{Error, SAMPLE_RATE};
 
 /// What the listener heard.
@@ -29,6 +29,9 @@ pub enum Event {
     /// Transcribe this short utterance and pass its words to [`Listener::words`]
     /// with the same `id`; until then nothing about it is decided.
     NeedWords { id: u64, audio: Vec<f32> },
+    /// The turn model was asked about a pause and does not think the turn is
+    /// over: it stays open. Nothing to do but keep a note of it.
+    Unfinished { probability: f32, silence_secs: f32 },
     /// The owner finished their turn: transcribe it and send it to Jarvis.
     TurnEnded(TurnEnd),
 }
@@ -62,6 +65,7 @@ const WINDOW_MS: u32 = (WINDOW * 1000 / SAMPLE_RATE) as u32;
 impl Listener {
     pub fn new(vad: Vad, mut turn: TurnDetector, judge: Box<dyn BargeIn>) -> Self {
         turn.set_vad_start_secs(vad.params().start_secs);
+        turn.set_vad_stop_secs(vad.params().stop_secs);
         Self {
             vad,
             turn,
@@ -119,7 +123,9 @@ impl Listener {
                 }
             }
 
-            let silence_ended = self.turn.append(&audio, now);
+            // A pause long enough to ask the model about, or silence that ends the turn.
+            self.turn.set_resuming(window.state == VadState::Starting);
+            let step = self.turn.append(&audio, now)?;
 
             if was && !now {
                 events.push(Event::Stopped);
@@ -129,13 +135,10 @@ impl Listener {
                 if !matches!(self.barge, Barge::AwaitingWords { .. }) {
                     self.phrase(&mut events);
                 }
-                if let Some(end) = self.turn.analyze()? {
-                    self.turn_ended(end, &mut events);
-                }
+                let step = self.turn.stopped()?;
+                self.step(step, &mut events);
             }
-            if let Some(end) = silence_ended {
-                self.turn_ended(end, &mut events);
-            }
+            self.step(step, &mut events);
         }
         Ok(events)
     }
@@ -189,6 +192,20 @@ impl Listener {
         let audio = self.turn.take_phrase();
         if !audio.is_empty() {
             events.push(Event::Phrase { audio });
+        }
+    }
+
+    fn step(&mut self, step: Option<TurnStep>, events: &mut Vec<Event>) {
+        match step {
+            None => {}
+            Some(TurnStep::Unfinished {
+                probability,
+                silence_secs,
+            }) => events.push(Event::Unfinished {
+                probability,
+                silence_secs,
+            }),
+            Some(TurnStep::Ended(end)) => self.turn_ended(end, events),
         }
     }
 
@@ -262,13 +279,17 @@ mod tests {
     }
 
     fn listener(judge: Box<dyn BargeIn>) -> Listener {
+        listener_finished_after(judge, 24_000)
+    }
+
+    fn listener_finished_after(judge: Box<dyn BargeIn>, min: usize) -> Listener {
         let vad = Vad::new(
             Box::new(SignModel {
                 resets: Arc::new(Mutex::new(0)),
             }),
             VadParams::default(),
         );
-        let turn = TurnDetector::new(Box::new(LongEnough { min: 24_000 }), TurnParams::default());
+        let turn = TurnDetector::new(Box::new(LongEnough { min }), TurnParams::default());
         let mut l = Listener::new(vad, turn, judge);
         // Warm the volume meter with loud non-speech.
         let mut warm = speech(30);
@@ -289,6 +310,7 @@ mod tests {
                 Event::Interrupt => "interrupt",
                 Event::Backchannel => "backchannel",
                 Event::NeedWords { .. } => "words?",
+                Event::Unfinished { .. } => "unfinished",
                 Event::TurnEnded(_) => "turn",
             })
             .collect()
@@ -297,7 +319,8 @@ mod tests {
     #[test]
     fn an_ordinary_turn() {
         let mut l = listener(Box::new(ByWords::for_language("ja")));
-        let events = l.push(&[speech(40), silence(8)].concat()).unwrap();
+        // The model is asked once the silence reaches 0.8 s (26 windows of 32 ms).
+        let events = l.push(&[speech(40), silence(26)].concat()).unwrap();
         assert_eq!(kinds(&events), ["started", "stopped", "phrase", "turn"]);
         let Event::TurnEnded(end) = &events[3] else {
             unreachable!()
@@ -312,7 +335,7 @@ mod tests {
         let mut l = listener(Box::new(ByWords::for_language("ja")));
         let events = l.push(&[speech(10), silence(8)].concat()).unwrap();
         assert_eq!(kinds(&events), ["started", "stopped", "phrase"]);
-        // Three seconds of silence end it.
+        // The silence that follows ends it.
         let events = l.push(&silence(100)).unwrap();
         assert_eq!(kinds(&events), ["turn"]);
     }
@@ -356,7 +379,7 @@ mod tests {
         )));
         l.set_speaking(true);
         // Long enough for the turn model, short enough to need words.
-        let events = l.push(&[speech(40), silence(8)].concat()).unwrap();
+        let events = l.push(&[speech(40), silence(26)].concat()).unwrap();
         assert_eq!(kinds(&events), ["started", "stopped", "words?"]);
         let Event::NeedWords { id, .. } = events[2] else {
             unreachable!()
@@ -376,7 +399,7 @@ mod tests {
         l.set_speaking(true);
         let events = l.push(&speech(60)).unwrap();
         assert_eq!(kinds(&events), ["started", "interrupt"]);
-        let events = l.push(&silence(8)).unwrap();
+        let events = l.push(&silence(26)).unwrap();
         assert_eq!(kinds(&events), ["stopped", "phrase", "turn"]);
     }
 
@@ -422,12 +445,42 @@ mod tests {
     }
 
     #[test]
+    fn a_pause_under_0_8_s_does_not_ask_the_model() {
+        let mut l = listener(Box::new(ByWords::for_language("ja")));
+        // Long enough to sound finished, then 0.6 s of silence (19 windows) and more talk.
+        let events = l.push(&[speech(40), silence(19)].concat()).unwrap();
+        assert_eq!(kinds(&events), ["started", "stopped", "phrase"]);
+        let events = l.push(&[speech(20), silence(26)].concat()).unwrap();
+        assert_eq!(kinds(&events), ["started", "stopped", "phrase", "turn"]);
+    }
+
+    #[test]
+    fn an_unfinished_pause_is_told_and_the_turn_goes_on() {
+        let mut l = listener_finished_after(Box::new(ByWords::for_language("ja")), 48_000);
+        // Too short to sound finished at 0.8 s: the model says so, the turn stays open.
+        let events = l.push(&[speech(8), silence(26)].concat()).unwrap();
+        assert_eq!(
+            kinds(&events),
+            ["started", "stopped", "phrase", "unfinished"]
+        );
+        let Event::Unfinished {
+            probability,
+            silence_secs,
+        } = events[3]
+        else {
+            unreachable!()
+        };
+        assert_eq!(probability, 0.1);
+        assert!((0.8..0.85).contains(&silence_secs));
+    }
+
+    #[test]
     fn each_pause_gives_a_phrase_and_the_turn_ends_once() {
         let mut l = listener(Box::new(ByWords::for_language("ja")));
         // Too short for the turn model: a pause, not the end.
         let events = l.push(&[speech(10), silence(8)].concat()).unwrap();
         assert_eq!(kinds(&events), ["started", "stopped", "phrase"]);
-        let events = l.push(&[speech(40), silence(8)].concat()).unwrap();
+        let events = l.push(&[speech(40), silence(26)].concat()).unwrap();
         assert_eq!(kinds(&events), ["started", "stopped", "phrase", "turn"]);
         let Event::Phrase { audio } = &events[2] else {
             unreachable!()
@@ -435,9 +488,10 @@ mod tests {
         let Event::TurnEnded(end) = &events[3] else {
             unreachable!()
         };
-        // The second phrase is only the second stretch of talk, and the turn is both.
+        // The second phrase is only the second stretch of talk, and the turn is both
+        // (with the silence the model was asked after).
         assert!(audio.len() < end.audio.len());
-        assert!(end.audio.ends_with(audio));
+        assert!(end.audio.windows(audio.len()).any(|w| w == &audio[..]));
         assert!(end.rest.is_empty());
     }
 }

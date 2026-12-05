@@ -6,7 +6,8 @@
 // its phrases'. Every engine on the menu (speech.cpp's models, SpeechAnalyzer) instead shows its own words while
 // the owner talks and transcribes the whole turn once when it ends, never the pieces: cut at each pause it heard
 // only parts of what was said. The panel sends those words to Jarvis and reads the
-// answer aloud (speak.rs). Only the panel calls these commands.
+// answer aloud (speak.rs). Only the panel calls these commands. What the listener decided about each pause (Smart
+// Turn's probability, the silence, whether the turn ended) goes to voice.log (voice_log.rs), for debug_logs.
 //
 // Before the first listen the voice needs its kit (voice_kit.rs) and the chosen model on disk; voice_prepare starts
 // whatever is missing and says how far it has come.
@@ -23,6 +24,7 @@ use tauri::{State, WebviewWindow};
 
 use crate::voice::{Downloads, chosen_model, models_dir, start_download};
 use crate::voice_kit::{self, Kit, Unzip};
+use crate::voice_log::VoiceLog;
 use crate::{PANEL, data_dir};
 
 /// The most audio one call may carry: two seconds of 16 kHz samples, as 32-bit floats.
@@ -261,6 +263,7 @@ pub fn voice_listen(
         .clone();
     let vocabulary = hint(&vocabulary);
     let line = ear.0.clone();
+    let log = VoiceLog::at(&dir);
     thread::spawn(move || {
         let send = |heard: Heard| {
             let _ = on_heard.send(heard);
@@ -276,7 +279,9 @@ pub fn voice_listen(
         match opened {
             Ok((listener, transcriber)) => {
                 send(Heard::Ready);
-                Session::new(listener, transcriber, vocabulary).run(from, &queued, send);
+                let mut hearing = Session::new(listener, transcriber, vocabulary);
+                hearing.log = log;
+                hearing.run(from, &queued, send);
             }
             Err(message) => send(Heard::Failed { message }),
         }
@@ -422,7 +427,7 @@ fn open(
 
 fn open_listener(kit: &Kit, language: &str) -> Result<Listener, String> {
     use hearing::onnx::{Provider, SileroVad, SmartTurn, load_runtime};
-    use hearing::{TurnDetector, TurnParams, Vad, VadParams};
+    use hearing::{TurnDetector, Vad, VadParams};
 
     {
         let mut runtime = RUNTIME.lock().map_err(|error| error.to_string())?;
@@ -438,9 +443,15 @@ fn open_listener(kit: &Kit, language: &str) -> Result<Listener, String> {
         .map_err(|error| error.to_string())?;
     Ok(Listener::new(
         Vad::new(Box::new(vad), VadParams::default()),
-        TurnDetector::new(Box::new(turn), TurnParams::default()),
+        TurnDetector::new(Box::new(turn), turn_params()),
         judge(language),
     ))
+}
+
+/// When the owner's turn is over: hearing's defaults, which wait for 0.8 s of silence before Smart Turn is asked and
+/// end the turn only above 0.7 (hearing/src/turn.rs says why).
+fn turn_params() -> hearing::TurnParams {
+    hearing::TurnParams::default()
 }
 
 /// Talking over Jarvis is judged by its words: only backchannel words of the owner's language keep it reading.
@@ -466,6 +477,8 @@ struct Session {
     judged: Option<(Vec<f32>, String)>,
     /// The turn being spoken, for an engine that hears while the owner talks.
     live: LiveTurn,
+    /// Where what was decided about each pause is noted (voice.log).
+    log: VoiceLog,
 }
 
 #[derive(Default)]
@@ -496,6 +509,7 @@ impl Session {
             missed: false,
             judged: None,
             live: LiveTurn::default(),
+            log: VoiceLog::default(),
         }
     }
 
@@ -629,9 +643,11 @@ impl Session {
         let mut queue = VecDeque::from(events);
         let mut heard = Vec::new();
         while let Some(event) = queue.pop_front() {
+            self.note(&event);
             match event {
                 Event::Started => heard.push(Heard::Started),
                 Event::Stopped => heard.push(Heard::Stopped),
+                Event::Unfinished { .. } => {}
                 // An engine that has its words from the whole turn (SpeechAnalyzer) is not given the pieces: it
                 // hears only parts of each, and the time spent on each holds up the audio behind it.
                 Event::Phrase { .. } if self.transcriber.whole_turns() => {}
@@ -693,6 +709,38 @@ impl Session {
             }
         }
         heard
+    }
+
+    /// Notes in voice.log what the listener decided: no audio, no words.
+    fn note(&self, event: &Event) {
+        let threshold = turn_params().threshold;
+        let line = match event {
+            Event::Started => "talk started".to_string(),
+            Event::Stopped => "talk stopped".to_string(),
+            Event::Unfinished {
+                probability,
+                silence_secs,
+            } => format!(
+                "pause {silence_secs:.2} s: Smart Turn {probability:.2}, needs > {threshold:.2}: the turn goes on"
+            ),
+            Event::TurnEnded(end) => {
+                let talk = end.audio.len() as f32 / hearing::SAMPLE_RATE as f32;
+                match end.probability {
+                    Some(probability) => format!(
+                        "pause {:.2} s: Smart Turn {probability:.2} > {threshold:.2}: the turn ended ({talk:.1} s)",
+                        end.silence_secs
+                    ),
+                    None => format!(
+                        "silence {:.2} s ended the turn ({talk:.1} s)",
+                        end.silence_secs
+                    ),
+                }
+            }
+            Event::Interrupt => "cut Jarvis off".to_string(),
+            Event::Backchannel => "a backchannel: Jarvis goes on".to_string(),
+            Event::Phrase { .. } | Event::NeedWords { .. } => return,
+        };
+        self.log.line(&line);
     }
 
     /// The words of a whole turn, for an engine that has its words that way. When the whole turn hears nothing or
@@ -769,6 +817,7 @@ mod tests {
     use super::*;
     use hearing::vad::WINDOW;
     use hearing::{SpeechModel, TurnDetector, TurnModel, TurnParams, Vad, VadParams};
+    use std::fs;
 
     /// Speech when a window's first sample is positive.
     struct Sign;
@@ -779,11 +828,11 @@ mod tests {
         fn reset(&mut self) {}
     }
 
-    /// Finished once the turn is longer than 1.5 s.
+    /// Finished once the turn is longer than 2 s.
     struct LongEnough;
     impl TurnModel for LongEnough {
         fn probability(&mut self, audio: &[f32]) -> Result<f32, hearing::Error> {
-            Ok(if audio.len() > 24_000 { 0.9 } else { 0.1 })
+            Ok(if audio.len() > 32_000 { 0.9 } else { 0.1 })
         }
     }
 
@@ -879,7 +928,7 @@ mod tests {
     fn hears_a_turn_with_the_vocabulary() {
         let (mut session, hints) = session("ふどきの予算");
         let heard = session
-            .take(audio([speech(40), silence(8)].concat()))
+            .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
         assert_eq!(
             heard,
@@ -937,7 +986,7 @@ mod tests {
                 text: (LEAD_IN + 40 * WINDOW).to_string()
             }]
         );
-        let heard = session.take(audio(silence(8))).unwrap();
+        let heard = session.take(audio(silence(26))).unwrap();
         let at = |wanted: fn(&Heard) -> bool| heard.iter().position(wanted).unwrap();
         assert!(at(|h| matches!(h, Heard::Words { .. })) < at(|h| matches!(h, Heard::Turn { .. })));
         assert_eq!(
@@ -1013,10 +1062,10 @@ mod tests {
         }
         assert!(session.take(audio(warm)).unwrap().is_empty());
         let paused = session
-            .take(audio([speech(20), silence(8)].concat()))
+            .take(audio([speech(20), silence(26)].concat()))
             .unwrap();
         let ended = session
-            .take(audio([speech(30), silence(8)].concat()))
+            .take(audio([speech(30), silence(26)].concat()))
             .unwrap();
         let asked = asked.lock().unwrap().clone();
         (paused, ended, asked)
@@ -1064,7 +1113,7 @@ mod tests {
         let (mut session, _) = session("うんうん");
         session.take(Message::Speaking(true)).unwrap();
         let heard = session
-            .take(audio([speech(10), silence(8)].concat()))
+            .take(audio([speech(10), silence(26)].concat()))
             .unwrap();
         assert_eq!(heard, [Heard::Started, Heard::Stopped, Heard::Backchannel]);
     }
@@ -1074,7 +1123,7 @@ mod tests {
         let (mut session, _) = session("ちょっと待って");
         session.take(Message::Speaking(true)).unwrap();
         let heard = session
-            .take(audio([speech(12), silence(8)].concat()))
+            .take(audio([speech(12), silence(26)].concat()))
             .unwrap();
         assert_eq!(
             heard,
@@ -1101,7 +1150,7 @@ mod tests {
         let (mut session, _) = session("  ");
         assert!(session.take(audio(silence(50))).unwrap().is_empty());
         let heard = session
-            .take(audio([speech(40), silence(8)].concat()))
+            .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
         assert_eq!(heard, [Heard::Started, Heard::Stopped]);
     }
@@ -1160,19 +1209,53 @@ mod tests {
     }
 
     #[test]
+    fn the_voice_log_keeps_what_the_turn_model_said_about_each_pause() {
+        let dir = std::env::temp_dir().join(format!("jarvis-listen-log-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (mut session, _) = session_saying(&[Some("今日の予定は"), Some("何がある？")], "ja");
+        session.log = VoiceLog::at(&dir);
+        session
+            .take(audio([speech(10), silence(26)].concat()))
+            .unwrap();
+        session
+            .take(audio([speech(40), silence(26)].concat()))
+            .unwrap();
+        let log = fs::read_to_string(dir.join("voice.log")).unwrap();
+        let lines: Vec<&str> = log
+            .lines()
+            .map(|line| line.split_once(' ').unwrap().1)
+            .collect();
+        assert_eq!(lines.len(), 6, "{log}");
+        assert_eq!(lines[0], "talk started");
+        assert_eq!(lines[1], "talk stopped");
+        assert!(
+            lines[2].starts_with("pause 0.8")
+                && lines[2].ends_with("Smart Turn 0.10, needs > 0.70: the turn goes on"),
+            "{log}"
+        );
+        assert!(
+            lines[5].contains("Smart Turn 0.90 > 0.70: the turn ended"),
+            "{log}"
+        );
+        // Only decisions: no words.
+        assert!(!log.contains("予定"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn words_show_phrase_by_phrase_and_the_turn_is_all_of_them() {
         let (mut session, calls) =
             session_saying(&[Some("今日の予定は"), Some("何がある？")], "ja");
         // A pause too short to end the turn: its words show at once.
         let heard = session
-            .take(audio([speech(10), silence(8)].concat()))
+            .take(audio([speech(10), silence(26)].concat()))
             .unwrap();
         assert_eq!(
             heard,
             [Heard::Started, Heard::Stopped, words("今日の予定は")]
         );
         let heard = session
-            .take(audio([speech(40), silence(8)].concat()))
+            .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
         assert_eq!(
             heard,
@@ -1193,10 +1276,10 @@ mod tests {
     fn english_phrases_join_with_a_space() {
         let (mut session, _) = session_saying(&[Some("What's on"), Some("today?")], "en");
         session
-            .take(audio([speech(10), silence(8)].concat()))
+            .take(audio([speech(10), silence(26)].concat()))
             .unwrap();
         let heard = session
-            .take(audio([speech(40), silence(8)].concat()))
+            .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
         assert_eq!(
             heard.last(),
@@ -1211,11 +1294,11 @@ mod tests {
         let (mut session, calls) =
             session_saying(&[None, Some("予定は"), Some("今日の予定は？")], "ja");
         let heard = session
-            .take(audio([speech(10), silence(8)].concat()))
+            .take(audio([speech(10), silence(26)].concat()))
             .unwrap();
         assert_eq!(heard, [Heard::Started, Heard::Stopped]);
         let heard = session
-            .take(audio([speech(40), silence(8)].concat()))
+            .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
         assert_eq!(
             heard,
@@ -1235,10 +1318,10 @@ mod tests {
     fn words_shown_go_even_when_the_whole_turn_hears_nothing() {
         let (mut session, _) = session_saying(&[None, Some("予定は"), Some("")], "ja");
         session
-            .take(audio([speech(10), silence(8)].concat()))
+            .take(audio([speech(10), silence(26)].concat()))
             .unwrap();
         let heard = session
-            .take(audio([speech(40), silence(8)].concat()))
+            .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
         assert_eq!(
             heard.last(),
@@ -1253,7 +1336,7 @@ mod tests {
         let (mut session, calls) = session_saying(&[Some("ちょっと待って")], "ja");
         session.take(Message::Speaking(true)).unwrap();
         session
-            .take(audio([speech(12), silence(8)].concat()))
+            .take(audio([speech(12), silence(26)].concat()))
             .unwrap();
         let heard = session.take(audio(silence(100))).unwrap();
         assert_eq!(
@@ -1271,12 +1354,12 @@ mod tests {
         let (mut session, _) = session_saying(&[Some("うん"), Some("それで？")], "ja");
         session.take(Message::Speaking(true)).unwrap();
         let heard = session
-            .take(audio([speech(10), silence(8)].concat()))
+            .take(audio([speech(10), silence(26)].concat()))
             .unwrap();
         assert_eq!(heard, [Heard::Started, Heard::Stopped, Heard::Backchannel]);
         session.take(Message::Speaking(false)).unwrap();
         let heard = session
-            .take(audio([speech(50), silence(8)].concat()))
+            .take(audio([speech(50), silence(26)].concat()))
             .unwrap();
         assert_eq!(
             heard.last(),
