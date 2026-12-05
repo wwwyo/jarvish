@@ -20,7 +20,10 @@ describe('the stack of open questions', () => {
   it('keeps the older ones when the top one is answered', () => {
     const shown = new Set(['a1', 'a2', 'a3']);
     const asks = [ask('a1'), ask('a3')];
-    const kept = stillOpen(shown, asks);
+    const kept = stillOpen(
+      shown,
+      asks.map((open) => open.askId),
+    );
     expect([...kept]).toEqual(['a1', 'a3']);
     expect(askStack(asks, kept).map((open) => open.askId)).toEqual(['a3', 'a1']);
   });

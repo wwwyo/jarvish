@@ -4,6 +4,7 @@ export const KEYCHAIN_SERVICE = 'jarvish.anthropic-api-key';
 export const KEYCHAIN_ACCOUNT = 'anthropic';
 export const SECURITY = '/usr/bin/security';
 const NOT_FOUND = 44;
+const SECURITY_TIMEOUT_MS = 15_000;
 
 const API_KEY = /^sk-ant-[A-Za-z0-9_-]{20,300}$/;
 
@@ -56,33 +57,49 @@ export class Keychain {
 
 export const API_KEY_HELPER = `${SECURITY} find-generic-password -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -w`;
 
-export const runSecurity: RunSecurity = (args, input) =>
-  new Promise((resolve) => {
-    if (input === undefined) {
-      execFile(SECURITY, [...args], { timeout: 15_000 }, (error) => {
-        if (!error) return resolve(0);
-        const code = (error as NodeJS.ErrnoException).code;
-        resolve(typeof code === 'number' ? code : -1);
+export type ReadSecurity = (args: readonly string[]) => Promise<string | null>;
+
+export function runSecurityAt(program: string): RunSecurity {
+  return (args, input) =>
+    new Promise((resolve) => {
+      if (input === undefined) {
+        execFile(program, [...args], { timeout: SECURITY_TIMEOUT_MS }, (error) => {
+          if (!error) return resolve(0);
+          const code = (error as NodeJS.ErrnoException).code;
+          resolve(typeof code === 'number' ? code : -1);
+        });
+        return;
+      }
+      const child = spawn(program, [...args], { stdio: ['pipe', 'ignore', 'ignore'] });
+      let settled = false;
+      const settle = (code: number) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(code);
+      };
+      const timer = setTimeout(() => {
+        child.kill();
+        settle(-1);
+      }, SECURITY_TIMEOUT_MS);
+      child.on('error', () => settle(-1));
+      child.on('close', (code) => settle(code ?? -1));
+      child.stdin.on('error', () => {
+        child.kill();
+        settle(-1);
       });
-      return;
-    }
-    const child = spawn(SECURITY, [...args], { stdio: ['pipe', 'ignore', 'ignore'] });
-    let settled = false;
-    const settle = (code: number) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(code);
-    };
-    const timer = setTimeout(() => {
-      child.kill();
-      settle(-1);
-    }, 15_000);
-    child.on('error', () => settle(-1));
-    child.on('close', (code) => settle(code ?? -1));
-    child.stdin.on('error', () => {
-      child.kill();
-      settle(-1);
+      child.stdin.end(input);
     });
-    child.stdin.end(input);
-  });
+}
+
+export function readSecurityAt(program: string): ReadSecurity {
+  return (args) =>
+    new Promise((resolve) => {
+      execFile(program, [...args], { timeout: SECURITY_TIMEOUT_MS, maxBuffer: 64 * 1024 }, (error, stdout) => {
+        resolve(error ? null : stdout.replace(/\n$/, ''));
+      });
+    });
+}
+
+export const runSecurity = runSecurityAt(SECURITY);
+export const readSecurity = readSecurityAt(SECURITY);

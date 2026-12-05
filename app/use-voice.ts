@@ -198,9 +198,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const on = inputs.enabled && !voice.muted;
   useEffect(() => {
     if (!on) {
-      if (voice.muted) {
-        setVoice((now) => ({ ...now, state: 'muted', note: null, progress: null, hearing: null, talking: false }));
-      }
+      setVoice((now) =>
+        now.muted ? { ...now, state: 'muted', note: null, progress: null, hearing: null, talking: false } : now,
+      );
       return;
     }
     let stopped = false;
@@ -404,7 +404,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       turnsRead.clear();
       setVoice((now) => (now.reading.length === 0 ? now : { ...now, reading: [] }));
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Muting is read from the state it changes.
   }, [on]);
 
   const linked = voice.link;

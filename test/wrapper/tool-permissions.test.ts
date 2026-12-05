@@ -95,7 +95,13 @@ describe('which MCP tools run without a card', () => {
   });
 
   it('reaches a plugin’s server with no key from the wrapper’s environment', () => {
-    expect(pluginServerEntry('p', { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/s.mjs', 1] })).toEqual({
+    expect(
+      pluginServerEntry('p', {
+        command: 'node',
+        args: ['${CLAUDE_PLUGIN_ROOT}/s.mjs', 1],
+        env: { KEY: '${KEY}', TEAM: 't' },
+      }),
+    ).toEqual({
       name: 'p',
       type: 'stdio',
       command: 'node',

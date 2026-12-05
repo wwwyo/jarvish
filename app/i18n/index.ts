@@ -17,9 +17,7 @@ export { DEFAULT_LANGUAGE, LANGUAGES };
 
 const CATALOGS: Record<Language, Messages> = { en, ja };
 const KEY = 'jarvis.language';
-// oxlint-disable-next-line jarvish/no-comments
-/** Sent in this window, since the storage event only reaches the other windows. */
-const CHANGED = 'jarvis-language';
+const CHANGED_IN_THIS_WINDOW = 'jarvis-language';
 
 export function messagesFor(language: Language): Messages {
   return CATALOGS[language];
@@ -44,7 +42,7 @@ export function showLanguage(language: Language): void {
   try {
     localStorage.setItem(KEY, language);
   } catch {}
-  window.dispatchEvent(new CustomEvent(CHANGED, { detail: language }));
+  window.dispatchEvent(new CustomEvent(CHANGED_IN_THIS_WINDOW, { detail: language }));
 }
 
 export async function followWrapper(connection: Connection): Promise<void> {
@@ -68,11 +66,11 @@ export function useLanguage(): Language {
       setCurrent(isLanguage(picked) ? picked : storedLanguage());
     };
     window.addEventListener('storage', follow);
-    window.addEventListener(CHANGED, follow);
+    window.addEventListener(CHANGED_IN_THIS_WINDOW, follow);
     setCurrent(storedLanguage());
     return () => {
       window.removeEventListener('storage', follow);
-      window.removeEventListener(CHANGED, follow);
+      window.removeEventListener(CHANGED_IN_THIS_WINDOW, follow);
     };
   }, []);
   useEffect(() => {

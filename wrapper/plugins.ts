@@ -399,7 +399,7 @@ const PLUGIN_DATA = ['$', '{CLAUDE_PLUGIN_DATA}'].join('');
 export function pluginMcpServers(dir: string, dataFolder: string, runtime?: ScriptRuntime): Record<string, unknown> {
   const read = readPluginServers(dir);
   if (!read) return {};
-  const data = join(dataFolder, safeName(read.plugin));
+  const data = join(dataFolder, claudeCodeSafeName(read.plugin));
   const filled = (value: unknown): unknown =>
     typeof value === 'string'
       ? value.replaceAll(PLUGIN_ROOT, dir).replaceAll(PLUGIN_DATA, data)
@@ -441,7 +441,7 @@ export function pluginServers(dir: string): PluginServer[] {
 }
 
 function pluginServerName(plugin: string, server: string): string {
-  return `plugin_${safeName(plugin)}_${safeName(server)}`;
+  return `plugin_${claudeCodeSafeName(plugin)}_${claudeCodeSafeName(server)}`;
 }
 
 function readPluginServers(dir: string): { plugin: string; servers: Record<string, object> } | null {
@@ -469,9 +469,7 @@ function serversIn(content: unknown): Record<string, unknown> {
   return servers.success ? servers.data : {};
 }
 
-// oxlint-disable-next-line jarvish/no-comments
-/** Claude Code's way of turning a name into one an MCP server may have. */
-function safeName(name: string): string {
+function claudeCodeSafeName(name: string): string {
   return name.replace(/[^A-Za-z0-9_-]/g, '_');
 }
 

@@ -114,15 +114,17 @@ function EvalTest({ connection }: { connection: Connection }) {
   const [progress, setProgress] = useState<RunProgress | null>(null);
   const [open, setOpen] = useState<string | null>(null);
 
+  const chosenNow = useRef<string | null>(null);
   const reload = useCallback(
     async (pick?: string) => {
       const found = await readEvalSets(connection);
       setSets(found ?? 'failed');
-      const id = pick ?? chosen ?? found?.[0]?.id ?? null;
+      const id = pick ?? chosenNow.current ?? found?.[0]?.id ?? null;
+      chosenNow.current = id;
       setChosen(id);
       setView(id ? await readEvalSet(connection, id) : null);
     },
-    [connection, chosen],
+    [connection],
   );
 
   useEffect(() => {
@@ -137,8 +139,7 @@ function EvalTest({ connection }: { connection: Connection }) {
     return () => {
       stopped = true;
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- read once the window has its line, not on each pick
-  }, [connection]);
+  }, [connection, reload]);
 
   const language = view?.set.language;
   useEffect(() => {

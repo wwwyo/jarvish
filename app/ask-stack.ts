@@ -4,7 +4,7 @@ export function askStack(asks: readonly OpenAsk[], shown: ReadonlySet<string>): 
   return asks.filter((ask) => shown.has(ask.askId)).reverse();
 }
 
-export function stillOpen(shown: ReadonlySet<string>, asks: readonly OpenAsk[]): Set<string> {
-  const open = new Set(asks.map((ask) => ask.askId));
+export function stillOpen(shown: ReadonlySet<string>, openIds: readonly string[]): Set<string> {
+  const open = new Set(openIds);
   return new Set([...shown].filter((id) => open.has(id)));
 }

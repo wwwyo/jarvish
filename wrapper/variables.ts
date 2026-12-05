@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -6,7 +5,7 @@ import { z } from 'zod';
 
 import { VARIABLE } from '../src/header-value.ts';
 import { type Change, type ExtensionsStore, type McpServerEntry, passesToServer, variablesOf } from './extensions.ts';
-import { type RunSecurity, runSecurity, SECURITY } from './keychain.ts';
+import { type ReadSecurity, readSecurity, type RunSecurity, runSecurity, SECURITY } from './keychain.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import type { Words } from './words/index.ts';
 
@@ -56,8 +55,6 @@ export function isVariableValue(value: unknown): value is string {
   return true;
 }
 
-export type ReadSecurity = (args: readonly string[]) => Promise<string | null>;
-
 export interface VariableSecretsOptions {
   available?: boolean;
   run?: RunSecurity;
@@ -75,11 +72,6 @@ export class VariableSecrets {
     this.#read = options.read ?? readSecurity;
   }
 
-  // oxlint-disable-next-line jarvish/no-comments
-  /**
-   * Keeps a variable's value, replacing the one kept before. It goes to `security -i` on its standard input, as
-   * hexadecimal (`-X`), so it is never on a command line and no space or quote in it is read as a word of its own.
-   */
   async save(name: string, value: string): Promise<boolean> {
     if (!this.available || !VARIABLE_NAME.safeParse(name).success || !isVariableValue(value)) return false;
     const hex = Buffer.from(value, 'utf8').toString('hex');
@@ -138,14 +130,6 @@ export async function dropVariable(
   if (!(await secrets.remove(name))) return { ok: false, message: say.variableNotLetGo };
   store.removeVariable(name);
   return { ok: true, message: say.variableRemoved(name) };
-}
-
-function readSecurity(args: readonly string[]): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile(SECURITY, [...args], { timeout: 15_000, maxBuffer: 64 * 1024 }, (error, stdout) => {
-      resolve(error ? null : stdout.replace(/\n$/, ''));
-    });
-  });
 }
 
 function named(text: string, kept: ReadonlySet<string>): string[] {

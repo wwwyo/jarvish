@@ -1,7 +1,7 @@
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useMessages } from './i18n/index.ts';
 import { ChipCell, PhraseRow, PhraseTable } from './PhraseTable.tsx';
@@ -35,17 +35,16 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
   const [rowTooMuch, setRowTooMuch] = useState<string | null>(null);
 
   const changes = useRef(0);
-  const reread = () => {
+  const reread = useCallback(() => {
     const at = changes.current;
     void readVocabulary(connection).then((found) => {
       if (changes.current === at) setWords(found ?? 'failed');
     });
-  };
+  }, [connection]);
   useEffect(() => {
     void shown;
     reread();
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- reread reads the connection of this render
-  }, [connection, shown]);
+  }, [reread, shown]);
 
   if (words === null) return null;
   if (words === 'failed') return <p className="error">{t.vocabularyUnreadable}</p>;

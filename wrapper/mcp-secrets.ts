@@ -1,15 +1,11 @@
-import { execFile } from 'node:child_process';
-
 import { HEADER_NAME } from '../src/header-value.ts';
-import { type RunSecurity, runSecurity, SECURITY } from './keychain.ts';
+import { type ReadSecurity, readSecurity, type RunSecurity, runSecurity, SECURITY } from './keychain.ts';
 
 export const MCP_HEADERS_SERVICE = 'jarvish.mcp-headers';
 const NOT_FOUND = 44;
 const SERVER = /^[A-Za-z0-9_-]{1,40}$/;
 const VALUE = /^[\x20-\x7e]{1,2000}$/;
 export const MAX_SECRET_HEADERS = 10;
-
-export type ReadSecurity = (args: readonly string[]) => Promise<string | null>;
 
 export interface McpSecretsOptions {
   available?: boolean;
@@ -41,11 +37,6 @@ export class McpSecrets {
     this.#read = options.read ?? readSecurity;
   }
 
-  // oxlint-disable-next-line jarvish/no-comments
-  /**
-   * Keeps the server's headers, replacing what was kept for it. They go to `security -i` on its standard input, as
-   * hexadecimal (`-X`), so no value is on a command line and no space or quote in one is read as a word of its own.
-   */
   async save(server: string, headers: Record<string, string>): Promise<boolean> {
     if (!this.available || !SERVER.test(server) || !areHeaderValues(headers)) return false;
     if (Object.keys(headers).length === 0) return this.remove(server);
@@ -82,11 +73,3 @@ export function headersHelper(server: string): string {
 }
 
 export const mcpSecrets = new McpSecrets();
-
-function readSecurity(args: readonly string[]): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile(SECURITY, [...args], { timeout: 15_000, maxBuffer: 64 * 1024 }, (error, stdout) => {
-      resolve(error ? null : stdout.trim());
-    });
-  });
-}

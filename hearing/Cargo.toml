@@ -7,6 +7,9 @@ rust-version = "1.92"
 license = "MIT"
 publish = false
 
+[package.metadata.speech-cpp]
+version = "0.11.4"
+
 [features]
 default = []
 onnx = ["dep:ort"]

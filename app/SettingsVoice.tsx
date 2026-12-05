@@ -378,32 +378,35 @@ function Speaking({
   const ofLanguage = voices?.filter((v) => v.language === language) ?? [];
   const voice = ofLanguage.find((v) => v.id === settings.voice) ?? ofLanguage[0];
 
-  const listen = async (id: string) => {
-    const mine = ++asked.current;
-    setSampleFailed(false);
-    setSampling(id);
-    playing.current?.pause();
-    try {
-      const wav = await sampleVoice(engine.id, id, t.speakingSample);
-      if (asked.current !== mine) return;
-      const url = URL.createObjectURL(wav);
-      const audio = new Audio(url);
-      audio.onended = () => URL.revokeObjectURL(url);
-      playing.current = audio;
-      await audio.play();
-    } catch {
-      if (asked.current === mine) setSampleFailed(true);
-    } finally {
-      if (asked.current === mine) setSampling(null);
-    }
-  };
+  const listen = useCallback(
+    async (id: string) => {
+      const mine = ++asked.current;
+      setSampleFailed(false);
+      setSampling(id);
+      playing.current?.pause();
+      try {
+        const wav = await sampleVoice(engine.id, id, t.speakingSample);
+        if (asked.current !== mine) return;
+        const url = URL.createObjectURL(wav);
+        const audio = new Audio(url);
+        audio.onended = () => URL.revokeObjectURL(url);
+        playing.current = audio;
+        await audio.play();
+      } catch {
+        if (asked.current === mine) setSampleFailed(true);
+      } finally {
+        if (asked.current === mine) setSampling(null);
+      }
+    },
+    [engine.id, t.speakingSample],
+  );
 
+  const voiceId = voice?.id;
   useEffect(() => {
-    if (!sampleNext.current || !voices || !voice) return;
+    if (!sampleNext.current || !voices || !voiceId) return;
     sampleNext.current = false;
-    void listen(voice.id);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Read once the new engine's voices are listed.
-  }, [voices, voice?.id]);
+    void listen(voiceId);
+  }, [voices, voiceId, listen]);
 
   return (
     <>

@@ -3,6 +3,8 @@ import { type RefObject, useEffect } from 'react';
 import { WINDOWS } from '../src/desktop.ts';
 import { fitView } from './wrapper.ts';
 
+const VISUAL_VIEW_WIDTH = 680;
+
 export function useFit(content: RefObject<HTMLElement | null>, width: number): void {
   useEffect(() => {
     const element = content.current;
@@ -30,5 +32,5 @@ export function useFit(content: RefObject<HTMLElement | null>, width: number): v
 }
 
 export function viewWidth(hasVisual: boolean): number {
-  return hasVisual ? 680 : WINDOWS.viewWidth;
+  return hasVisual ? VISUAL_VIEW_WIDTH : WINDOWS.viewWidth;
 }
