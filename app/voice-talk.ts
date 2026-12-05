@@ -18,9 +18,9 @@ export interface TalkParts {
   abort(): Promise<void>;
   /**
    * Reads one sentence aloud, after those already waiting. `started`, when given, is called as its first sound
-   * plays, with how long it took to read it into sound.
+   * plays, with how long it took to read it into sound. `shown` is the sentence as written, for the notch.
    */
-  speak(text: string, started?: (readingMs: number) => void): void;
+  speak(text: string, started?: (readingMs: number) => void, shown?: string): void;
   /** Stops Jarvis's voice now and drops what was waiting. */
   hush(): void;
   /** The lines the voice says itself, in the owner's language. */
@@ -274,19 +274,24 @@ export class Talk {
   #say(text: string, turnId?: string): void {
     const line = readAloud(text, this.words).trim();
     if (!line) return;
+    const shown = text.trim();
     this.#spokeAt = this.#now();
     const clock = turnId === undefined ? undefined : this.#clocks.get(turnId);
     if (!clock || clock.spoke) {
-      this.#parts.speak(line);
+      this.#parts.speak(line, undefined, shown);
       return;
     }
     clock.spoke = true;
     clock.timing.firstSentence = this.#now() - clock.at;
-    this.#parts.speak(line, (reading) => {
-      clock.timing.firstSound = this.#now() - clock.at;
-      clock.timing.reading = reading;
-      if (turnId !== undefined) this.#tell(turnId, clock);
-    });
+    this.#parts.speak(
+      line,
+      (reading) => {
+        clock.timing.firstSound = this.#now() - clock.at;
+        clock.timing.reading = reading;
+        if (turnId !== undefined) this.#tell(turnId, clock);
+      },
+      shown,
+    );
   }
 
   /** Sends a voice turn's timings once. */

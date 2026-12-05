@@ -3,7 +3,9 @@
 // that moves with the voices. Talking, answering, asking or a notice never opens it: only the owner's click on the
 // closed notch grows it down into a dark card of a fixed width with the conversation: the last exchange, and above
 // it the exchanges before, rising and fading out as new words come in. The owner's words sit on a round fill, their
-// newest at the foot as they are heard, so who said what shows at a glance. A click on its top row, or turning to
+// newest at the foot as they are heard, so who said what shows at a glance. While Jarvis reads aloud, the sentence
+// it is reading stands out, bolder and brighter, and the rest of the conversation steps back, in the card and on
+// the closed notch's line alike, so where it is in its answer shows at a glance. A click on its top row, or turning to
 // another app, closes it. The top row keeps the microphone's mute in reach, and how full
 // the context is at its right end while the card is open; the speaking speed is picked in the settings window.
 // There is no box to type in: talking is the way in. UI pieces and visuals show in windows of their own, one per
@@ -28,7 +30,16 @@ import {
 
 import { type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
-import { LINE_HOLD_MS, type NotchLine, notchLine } from './notch-line.ts';
+import {
+  answerText,
+  captionFrames,
+  captionShift,
+  LINE_HOLD_MS,
+  type NotchLine,
+  notchLine,
+  type Spoken,
+  spokenIn,
+} from './notch-line.ts';
 import { glassPane, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
@@ -176,7 +187,16 @@ export function App() {
   // The card stays a moment after it closes, so it can fold back into the notch instead of vanishing.
   const shown = useLinger(open, CLOSE_MS);
   // What is being said now, on one line in the closed notch; it stays a little after the talk goes quiet.
-  const line = useHeld(notchLine({ hearing, saying: voice.saying, orb, items: exchange }), LINE_HOLD_MS);
+  const line = useHeld(
+    notchLine({ hearing, saying: voice.saying, pace: voice.pace, orb, items: exchange }),
+    LINE_HOLD_MS,
+  );
+  // Where the sentence being read aloud is in the card, looked for on from where the last one was found.
+  const lastSpoken = useRef<Spoken | null>(null);
+  const spoken = spokenIn(exchange, voice.saying, lastSpoken.current);
+  useEffect(() => {
+    if (spoken) lastSpoken.current = spoken;
+  }, [spoken]);
   // Follows the conversation as it comes in by scrolling it alone, smoothly, so what was said rises out of the
   // way and the conversation reads on. scrollIntoView would also scroll the panel's page while the window is still
   // smaller than the card that just grew, which cut off the card's top left until the next scroll. The first time
@@ -371,12 +391,15 @@ export function App() {
               className="exchange"
               aria-live="polite"
               aria-label={t.exchangeLabel}
+              data-reading={spoken ? '' : undefined}
               onScroll={onExchangeScroll}
             >
               {exchange.length === 0 && !hearing ? (
                 <Listening label={t.exchangeEmpty} />
               ) : (
-                exchange.map((item) => <ExchangeItem key={item.id} item={item} t={t} />)
+                exchange.map((item) => (
+                  <ExchangeItem key={item.id} item={item} t={t} spoken={spoken?.id === item.id ? spoken : null} />
+                ))
               )}
               {/* The owner's words as they are heard, where theirs go once sent: at the foot, on their fill. */}
               {hearing ? (
@@ -472,7 +495,8 @@ function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
   const text = line?.text;
   useEffect(() => {
     if (who !== undefined && text !== undefined) {
-      setHeld((was) => (was?.who === who && was.text === text ? was : { who, text }));
+      // Kept as quiet: once the talk stops, the line stays only to be read, not as what is said now.
+      setHeld((was) => (was?.who === who && was.text === text ? was : { who, text, active: false }));
       return;
     }
     const timer = setTimeout(() => setHeld(null), ms);
@@ -482,19 +506,44 @@ function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
 }
 
 /**
- * One line of what is being said, the owner's on a round fill. A line too long to fit shows its end, where the
- * newest words are, fading out at its start.
+ * One line of what is being said, the owner's on a round fill. What is being said now is bolder and brighter than
+ * a line kept from before or shown while Jarvis only writes. A line that fits sits in the middle. One too long to
+ * fit shows, like a video's captions, the words being read at the centre, sliding along as Jarvis reads them;
+ * otherwise its end, where the newest words are, fading out at its start.
  */
-function LineOfTalk({ line }: { line: NotchLine }) {
+export function LineOfTalk({ line }: { line: NotchLine }) {
   const box = useRef<HTMLSpanElement>(null);
+  const pace = line.pace;
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
     const words = element.firstElementChild as HTMLElement | null;
-    element.toggleAttribute('data-overflow', words !== null && words.scrollWidth > element.clientWidth + 1);
-  }, [line.text]);
+    if (!words) return;
+    for (const running of words.getAnimations()) if (running.id === CAPTION) running.cancel();
+    const width = element.clientWidth;
+    const length = words.scrollWidth;
+    const overflow = length > width + 1;
+    const caption = overflow && pace !== undefined;
+    element.toggleAttribute('data-overflow', overflow && !caption);
+    element.toggleAttribute('data-caption', caption);
+    if (!caption) return;
+    const shifts = captionFrames(width, length, pace.from, pace.to);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // No sliding: the middle of the part being read, held still.
+      words.style.transform = `translateX(${captionShift(width, length, (pace.from + pace.to) / 2)}px)`;
+      return () => {
+        words.style.transform = '';
+      };
+    }
+    const sliding = words.animate(
+      shifts.map((shift) => ({ transform: `translateX(${shift}px)` })),
+      { id: CAPTION, duration: Math.max(1, pace.ms), easing: 'linear', fill: 'forwards' },
+    );
+    sliding.currentTime = Math.min(Math.max(0, performance.now() - pace.at), pace.ms);
+    return () => sliding.cancel();
+  }, [line.text, line.active, pace]);
   return (
-    <span ref={box} className="notch-line" data-who={line.who} aria-hidden>
+    <span ref={box} className="notch-line" data-who={line.who} data-active={line.active ? '' : undefined} aria-hidden>
       {/* A new speaker, or each of Jarvis's sentences, comes in fresh; the owner's words grow in place. */}
       <span key={line.who === 'jarvis' ? `jarvis ${line.text}` : 'owner'} className="notch-line-words">
         {line.text}
@@ -502,6 +551,9 @@ function LineOfTalk({ line }: { line: NotchLine }) {
     </span>
   );
 }
+
+/** The animation that slides a long line of talk along as it is read. */
+const CAPTION = 'caption';
 
 /** True while `on`, and for `ms` after it turns off, so what closes can animate away first. */
 function useLinger(on: boolean, ms: number): boolean {
@@ -544,8 +596,11 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
   );
 }
 
-/** One thing said or shown in the conversation. */
-function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
+/**
+ * One thing said or shown in the conversation. In the answer Jarvis is reading aloud, `spoken` marks the sentence
+ * it reads now.
+ */
+export function ExchangeItem({ item, t, spoken }: { item: Item; t: Messages; spoken: Spoken | null }) {
   switch (item.kind) {
     case 'user':
       return <p className="said said-owner">{item.text}</p>;
@@ -556,14 +611,19 @@ function ExchangeItem({ item, t }: { item: Item; t: Messages }) {
         </div>
       );
     case 'assistant': {
-      const text = item.parts
-        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
-        .join('\n\n')
-        .trim();
+      const text = answerText(item);
       if (!text && !item.failed) return null;
       return (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
-          {text ? <p>{text}</p> : null}
+          {text && spoken ? (
+            <p>
+              {text.slice(0, spoken.start)}
+              <span className="said-now">{text.slice(spoken.start, spoken.end)}</span>
+              {text.slice(spoken.end)}
+            </p>
+          ) : text ? (
+            <p>{text}</p>
+          ) : null}
           {item.failed ? <p className="said-note">{t.failed}</p> : null}
         </div>
       );

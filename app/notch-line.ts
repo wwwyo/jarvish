@@ -1,6 +1,12 @@
 // The one line of the conversation the closed notch shows between its signal and the microphone (App.tsx): what is
 // being said now, the owner's words as they are heard or what Jarvis is reading aloud, so the owner can follow the
 // talk without opening the card. Kept apart from the page so it runs in tests.
+// What is being said now stands out from the rest: in the closed notch the line Jarvis is reading aloud (or the
+// owner's words as they talk) is the active one, and a line shown only because Jarvis is still writing, or kept a
+// moment after the talk went quiet, is the quiet one; in the open card the sentence being read is found in its
+// answer (spokenIn) so it can stand out from the rest of the conversation.
+// Like a video's captions, the part being read sits in the middle: a sentence too long for the line slides along
+// as it is read (captionShift), so the words being said stay at the centre, never its end alone.
 
 import type { Item, OrbState } from './conversation.ts';
 
@@ -8,6 +14,21 @@ import type { Item, OrbState } from './conversation.ts';
 export interface NotchLine {
   who: 'owner' | 'jarvis';
   text: string;
+  /** Being said now: the owner's words as they talk, or what Jarvis is reading aloud. */
+  active: boolean;
+  /** How far through the line Jarvis's voice is, while it reads it. */
+  pace?: Pace;
+}
+
+/**
+ * Which part of the sentence the piece playing reads, as fractions of the sentence's length, how long it plays
+ * (ms) and when it started (performance.now()).
+ */
+export interface Pace {
+  from: number;
+  to: number;
+  ms: number;
+  at: number;
 }
 
 export interface NotchLineInputs {
@@ -15,6 +36,8 @@ export interface NotchLineInputs {
   hearing: string | null;
   /** What Jarvis is reading aloud now (use-voice.ts, saying). */
   saying: string | null;
+  /** How far through it the voice is (use-voice.ts, pace). */
+  pace?: Pace | null;
   /** What Jarvis is doing (conversation.ts, orbState). */
   orb: OrbState;
   /** The conversation the panel shows, oldest first (conversation.ts, recentExchanges). */
@@ -31,18 +54,21 @@ export const LINE_HOLD_MS = 6_000;
  */
 export function notchLine(inputs: NotchLineInputs): NotchLine | null {
   const heard = oneLine(inputs.hearing ?? '');
-  if (heard) return { who: 'owner', text: heard };
+  if (heard) return { who: 'owner', text: heard, active: true };
   const said = oneLine(inputs.saying ?? '');
-  if (said) return { who: 'jarvis', text: said };
+  if (said)
+    return inputs.pace
+      ? { who: 'jarvis', text: said, active: true, pace: inputs.pace }
+      : { who: 'jarvis', text: said, active: true };
   if (inputs.orb === 'idle' || inputs.orb === 'offline') return null;
   for (let index = inputs.items.length - 1; index >= 0; index--) {
     const item = inputs.items[index];
     if (item?.kind === 'user') {
       const text = oneLine(item.text);
-      if (text) return { who: 'owner', text };
+      if (text) return { who: 'owner', text, active: false };
     } else if (item?.kind === 'assistant') {
       const text = lastSentence(item.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'));
-      if (text) return { who: 'jarvis', text };
+      if (text) return { who: 'jarvis', text, active: false };
     }
   }
   return null;
@@ -65,4 +91,100 @@ export function lastSentence(text: string): string {
     .map(oneLine)
     .filter((sentence) => sentence !== '');
   return sentences.at(-1) ?? '';
+}
+
+/** Where the sentence being read aloud sits in the card: in which answer, and from where to where in its text. */
+export interface Spoken {
+  id: string;
+  start: number;
+  end: number;
+}
+
+/** An answer's text as the card shows it (App.tsx, ExchangeItem). */
+export function answerText(item: Item & { kind: 'assistant' }): string {
+  return item.parts
+    .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+    .join('\n\n')
+    .trim();
+}
+
+/**
+ * The sentence Jarvis reads aloud now, found in the answers the card shows, newest first. Within the answer read
+ * last, it is looked for from where the last one was found, so a sentence said twice is found in the right place.
+ */
+export function spokenIn(items: Item[], saying: string | null, last: Spoken | null): Spoken | null {
+  if (!saying) return null;
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index];
+    if (item?.kind !== 'assistant') continue;
+    const range = spokenRange(answerText(item), saying, last?.id === item.id ? last.start : 0);
+    if (range) return { id: item.id, ...range };
+  }
+  return null;
+}
+
+/** A link's target and a bare address: written, never read aloud (voice-words.ts, plain). */
+const UNREAD = /\]\([^)]*\)|https?:\/\/\S+/g;
+/** What a sentence is matched by: its letters and digits, so Markdown's marks and spacing do not matter. */
+const LETTER = /[\p{L}\p{N}]/u;
+/** What the sentence's span takes in after its last letter: its stop, a closing bracket or quote, a mark. */
+const CLOSERS = /[。．！？!?.…」』）)\]”’"'*_~`]/u;
+
+/**
+ * Where `sentence` (as read aloud: Markdown's marks dropped) sits in `text` (as written), from its first letter to
+ * its stop, at or after `from` if it is there, else its first place; null when it is not in the text.
+ */
+export function spokenRange(text: string, sentence: string, from = 0): { start: number; end: number } | null {
+  const wanted = letters(sentence);
+  if (wanted.key === '') return null;
+  const written = letters(text.replace(UNREAD, (target) => ' '.repeat(target.length)));
+  const after = written.starts.findIndex((at) => at >= from);
+  let found = after >= 0 ? written.key.indexOf(wanted.key, after) : -1;
+  if (found < 0) found = written.key.indexOf(wanted.key);
+  if (found < 0) return null;
+  const start = written.starts[found] ?? 0;
+  let end = written.ends[found + wanted.key.length - 1] ?? start;
+  while (end < text.length && CLOSERS.test(text[end] ?? '')) end++;
+  return { start, end };
+}
+
+/** The letters and digits of a text, each with where it starts and ends in it. */
+function letters(text: string): { key: string; starts: number[]; ends: number[] } {
+  let key = '';
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (let index = 0; index < text.length;) {
+    const char = String.fromCodePoint(text.codePointAt(index) ?? 0);
+    if (LETTER.test(char)) {
+      key += char;
+      // One entry per code unit, so places in the key are places in these lists.
+      for (let unit = 0; unit < char.length; unit++) {
+        starts.push(index);
+        ends.push(index + char.length);
+      }
+    }
+    index += char.length;
+  }
+  return { key, starts, ends };
+}
+
+/** How wide the line fades out at an end with more beyond it (styles.css, .notch-line[data-caption]). */
+export const CAPTION_FADE = 24;
+
+/**
+ * How far a line `textWidth` wide is moved (pixels, negative to the left) in a box `boxWidth` wide so the point
+ * `at` of the way through it sits at the box's centre. Held so its first and last words never sink into the fade
+ * at either end, nor leave more than the fade's width empty.
+ */
+export function captionShift(boxWidth: number, textWidth: number, at: number, fade = CAPTION_FADE): number {
+  if (textWidth <= boxWidth) return 0;
+  const centred = boxWidth / 2 - textWidth * Math.min(1, Math.max(0, at));
+  return Math.min(fade, Math.max(boxWidth - textWidth - fade, centred));
+}
+
+/** The line's shift from `from` to `to` of the way through it, in even steps, for an animation as it is read. */
+export function captionFrames(boxWidth: number, textWidth: number, from: number, to: number, steps = 24): number[] {
+  return Array.from({ length: steps + 1 }, (_, step) =>
+    captionShift(boxWidth, textWidth, from + ((to - from) * step) / steps),
+  );
 }

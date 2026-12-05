@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../src/language.ts';
 import { muteTone } from './chime.ts';
 import type { Messages } from './i18n/index.ts';
+import type { Pace } from './notch-line.ts';
 import { HEARD_HOLD_MS, retryDelay } from './notch.ts';
 import { readSpeed } from './speech-speed.ts';
 import { ORB_FOLLOWS } from './voice-level.ts';
@@ -47,8 +48,10 @@ export interface Voice {
   heard: boolean;
   /** Jarvis is reading aloud now. */
   speaking: boolean;
-  /** The words Jarvis is reading aloud now, piece by piece; null while it is not. */
+  /** The sentence Jarvis is reading aloud now, as written; null while it is not. */
   saying: string | null;
+  /** How far through `saying` the voice is: the part the piece playing reads, and since when, for how long. */
+  pace: Pace | null;
 }
 
 /** How often the vocabulary is read again, so a word Jarvis just added counts from the next few sentences. */
@@ -86,6 +89,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     heard: false,
     speaking: false,
     saying: null,
+    pace: null,
   });
   // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
   const turns = useRef(0);
@@ -120,7 +124,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     abort: async () => {
       await latest.current.client?.abort();
     },
-    speak: (text, started) => link.current?.speak(text, started),
+    speak: (text, started, shown) => link.current?.speak(text, started, shown),
     hush: () => link.current?.hush(),
     warm: () => void latest.current.client?.warm().catch(() => undefined),
     timing: (timing) => void latest.current.client?.timing(timing).catch(() => undefined),
@@ -218,6 +222,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         talking: false,
         speaking: false,
         saying: null,
+        pace: null,
       }));
       clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
@@ -312,7 +317,10 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
           },
           onSpeaking: (speaking) => setVoice((now) => (now.speaking === speaking ? now : { ...now, speaking })),
-          onSaying: (saying) => setVoice((now) => (now.saying === saying ? now : { ...now, saying })),
+          onSaying: (saying, pace) =>
+            setVoice((now) =>
+              now.saying === saying && now.pace === (pace ?? null) ? now : { ...now, saying, pace: pace ?? null },
+            ),
           onEnd: () => {
             if (mine === null || link.current !== mine) return;
             link.current = null;
