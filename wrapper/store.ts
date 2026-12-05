@@ -9,6 +9,7 @@ import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../src/language.ts'
 import type { JarvisEvent, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
+import type { KeptVariable } from './variables.ts';
 import { splitWays, type VocabularyStore, type VocabularyWord } from './vocabulary.ts';
 
 export interface ConversationRow {
@@ -260,21 +261,26 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return this.#db.prepare('DELETE FROM vocabulary WHERE word = ?').run(word).changes > 0;
   }
 
-  /** The MCP servers, plugins and skills the owner added, each in the order it was first added. */
+  /**
+   * The MCP servers, plugins, skills and variables the owner added, each in the order it was first added; variables
+   * only when there are any.
+   */
   extensions(): Extensions {
     const rows = this.#db.prepare('SELECT kind, data FROM extensions ORDER BY rowid').all() as {
       kind: string;
       data: string;
     }[];
     const extensions: Extensions = { mcpServers: [], plugins: [], skills: [] };
+    const variables: KeptVariable[] = [];
     for (const row of rows) {
       const data = parsed(row.data);
       if (data === null) continue;
       if (row.kind === 'mcp') extensions.mcpServers.push(data as McpServerEntry);
       else if (row.kind === 'plugin' && typeof data === 'string') extensions.plugins.push(data);
       else if (row.kind === 'skill') extensions.skills.push(data as Skill);
+      else if (row.kind === 'variable') variables.push(data as KeptVariable);
     }
-    return extensions;
+    return variables.length > 0 ? { ...extensions, variables } : extensions;
   }
 
   setMcpServer(entry: McpServerEntry): void {
@@ -299,6 +305,15 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
 
   removeSkill(name: string): boolean {
     return this.#removeExtension('skill', name);
+  }
+
+  /** A variable's name and when its value was set; the value itself is only in the Keychain (variables.ts). */
+  setVariable(variable: KeptVariable): void {
+    this.#setExtension('variable', variable.name, variable);
+  }
+
+  removeVariable(name: string): boolean {
+    return this.#removeExtension('variable', name);
   }
 
   #setExtension(kind: string, name: string, data: unknown): void {

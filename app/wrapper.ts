@@ -486,6 +486,15 @@ export class SettingsClient {
     return this.#change('DELETE', `mcp-servers/${encodeURIComponent(name)}`);
   }
 
+  /** Keeps a variable's value in the Keychain, new or in place of the one kept; it is never read back. */
+  setVariable(name: string, value: string): Promise<SettingsChange> {
+    return this.#change('PUT', `variables/${encodeURIComponent(name)}`, { value });
+  }
+
+  removeVariable(name: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `variables/${encodeURIComponent(name)}`);
+  }
+
   /** The tool (`*`: all of them) runs without asking from its next call on. */
   allowTool(server: string, tool: string, source: ServerSource = 'added'): Promise<SettingsChange> {
     return this.#change('POST', `${serversPath(source)}/${encodeURIComponent(server)}/allowed`, { tool });

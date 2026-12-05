@@ -14,6 +14,7 @@ import type { AnswerReader } from '../../wrapper/jev.ts';
 import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
+import { VariableSecrets } from '../../wrapper/variables.ts';
 
 export const PORT = 8790;
 export const HOST = `127.0.0.1:${PORT}`;
@@ -74,6 +75,8 @@ export function setup(
     debug?: (dir: string, store: Store, conversations: Conversations) => AppOptions['debug'];
     /** Where header values the owner types are kept (a fake Keychain from fakeSecrets). */
     mcpSecrets?: McpSecrets;
+    /** Where the variables' values are kept (a fake Keychain from fakeVariables); none off a Mac otherwise. */
+    variables?: VariableSecrets;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -105,6 +108,7 @@ export function setup(
     ...(options.setup ? { setup: options.setup(dir, store) } : {}),
     ...(options.debug ? { debug: options.debug(dir, store, conversations) } : {}),
     ...(options.mcpSecrets ? { mcpSecrets: options.mcpSecrets } : {}),
+    variables: options.variables ?? new VariableSecrets({ available: false }),
   });
   return {
     app,
@@ -143,25 +147,33 @@ export async function waitFor<T>(check: () => T | undefined | null | false, ms =
  * add-generic-password line on its input, find-generic-password (with -w, the item's data) and
  * delete-generic-password. `kept` holds each server's item as `security` would print it.
  */
-export function fakeSecrets(options: { failSave?: boolean } = {}) {
+function fakeKeychain(options: { failSave?: boolean } = {}) {
   const kept = new Map<string, string>();
   const commands: string[][] = [];
   const accountOf = (args: readonly string[]) => args[args.indexOf('-a') + 1] ?? '';
-  const secrets = new McpSecrets({
-    available: true,
-    run: async (args, input) => {
-      commands.push([...args]);
-      if (args[0] === '-i') {
-        const words = (input ?? '').trim().split(' ');
-        if (options.failSave || words[0] !== 'add-generic-password') return 0;
-        kept.set(accountOf(words), Buffer.from(words[words.indexOf('-X') + 1] ?? '', 'hex').toString('utf8'));
-        return 0;
-      }
-      if (args[0] === 'find-generic-password') return kept.has(accountOf(args)) ? 0 : 44;
-      if (args[0] === 'delete-generic-password') return kept.delete(accountOf(args)) ? 0 : 44;
-      return 1;
-    },
-    read: async (args) => kept.get(accountOf(args)) ?? null,
-  });
-  return { secrets, kept, commands };
+  const run = async (args: readonly string[], input?: string) => {
+    commands.push([...args]);
+    if (args[0] === '-i') {
+      const words = (input ?? '').trim().split(' ');
+      if (options.failSave || words[0] !== 'add-generic-password') return 0;
+      kept.set(accountOf(words), Buffer.from(words[words.indexOf('-X') + 1] ?? '', 'hex').toString('utf8'));
+      return 0;
+    }
+    if (args[0] === 'find-generic-password') return kept.has(accountOf(args)) ? 0 : 44;
+    if (args[0] === 'delete-generic-password') return kept.delete(accountOf(args)) ? 0 : 44;
+    return 1;
+  };
+  const read = async (args: readonly string[]) => kept.get(accountOf(args)) ?? null;
+  return { kept, commands, run, read };
+}
+
+export function fakeSecrets(options: { failSave?: boolean } = {}) {
+  const { kept, commands, run, read } = fakeKeychain(options);
+  return { secrets: new McpSecrets({ available: true, run, read }), kept, commands };
+}
+
+/** The same Keychain in memory for the variables (variables.ts): `kept` holds each variable's value by its name. */
+export function fakeVariables(options: { failSave?: boolean } = {}) {
+  const { kept, commands, run, read } = fakeKeychain(options);
+  return { variables: new VariableSecrets({ available: true, run, read }), kept, commands };
 }

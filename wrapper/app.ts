@@ -27,6 +27,7 @@ import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
+import type { VariableSecrets } from './variables.ts';
 import { VisualBridge } from './visuals.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
 import { wordsFor } from './words/index.ts';
@@ -57,6 +58,8 @@ export interface AppOptions {
   inspect?: Inspect;
   /** Keeps the header values the owner types in the settings window (mcp-secrets.ts); tests pass their own. */
   mcpSecrets?: McpSecrets;
+  /** Keeps the values of the variables the owner keeps for the servers (variables.ts); tests pass their own. */
+  variables?: VariableSecrets;
   /** The MCP servers plugins bring: their tools' settings, and how to reach one to read what it offers. */
   pluginServers?: PluginServerRoutes;
   /** The assistant's name and how the owner calls it (assistant.ts). */
@@ -176,6 +179,7 @@ export function createApp(options: AppOptions): Hono {
       options.pluginServers,
       options.mcpSecrets,
       options.skillsFolder,
+      options.variables,
     ),
   );
 

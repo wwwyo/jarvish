@@ -3,9 +3,9 @@
 // here. Adding or changing one is asked of the owner on the card first, since a page or a mail Jarvis read could
 // otherwise talk it into connecting something. The harness picks the change up when the next message starts,
 // restarting Claude Code (or rebuilding Pi's agent) and resuming the talk. Keys are never kept here: a server
-// names the environment variables that hold them, as ${NAME}, and only those variables reach it; or the owner
-// types a header's value in the settings window, which keeps it in the macOS Keychain (mcp-secrets.ts) and only
-// its name here. Jarvis can neither see nor set such a value.
+// names the variables that hold them, as ${NAME}, and only those variables reach it. The owner keeps a variable in
+// the settings window, which puts its value in the macOS Keychain (variables.ts) and only its name here; a name no
+// such variable holds is read from the environment. Jarvis can neither see nor set such a value.
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
@@ -15,7 +15,8 @@ import { z } from 'zod';
 import { HEADER_NAME, onlyVariables, VARIABLE } from '../src/header-value.ts';
 import { ALLOW, permissionOptions } from './answers.ts';
 import type { AskRequest } from './events.ts';
-import { areHeaderValues, type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
+import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
+import type { KeptVariable } from './variables.ts';
 import { en, type Words } from './words/index.ts';
 
 export interface McpServerEntry {
@@ -26,8 +27,8 @@ export interface McpServerEntry {
   /** http / sse: request headers; a key is written as ${NAME}, never as its value. */
   headers?: Record<string, string>;
   /**
-   * http / sse: the headers whose values the owner typed in the settings window, by name. The values are only in the
-   * macOS Keychain (mcp-secrets.ts).
+   * http / sse: the headers whose values the owner typed in the settings window before variables, by name. The values
+   * are only in the macOS Keychain (mcp-secrets.ts), and move into variables when the wrapper starts (variables.ts).
    */
   secretHeaders?: string[];
   /** When those values were last kept, so a new value restarts the connection. */
@@ -57,6 +58,8 @@ export interface Extensions {
   /** Folders of Claude Code plugins. */
   plugins: string[];
   skills: Skill[];
+  /** The variables the owner keeps for the servers, by name (variables.ts); left out when there are none. */
+  variables?: KeptVariable[];
 }
 
 /** Where they are kept (the wrapper's Store). */
@@ -68,6 +71,9 @@ export interface ExtensionsStore {
   removePlugin(path: string): boolean;
   setSkill(skill: Skill): void;
   removeSkill(name: string): boolean;
+  /** The variables the owner keeps for the servers (variables.ts): names here, values in the Keychain. */
+  setVariable(variable: KeptVariable): void;
+  removeVariable(name: string): boolean;
 }
 
 /** The wrapper's own server takes this name; nothing the owner adds may take it. */
@@ -205,21 +211,6 @@ export function checkMcpServer(input: unknown, w: Words): McpServerEntry | strin
 }
 
 /**
- * The header values the owner typed in the settings window, to keep in the Keychain: none for stdio, and none named
- * twice (as a header kept in the settings too). The reason in plain words when they cannot be kept.
- */
-export function checkSecretHeaders(entry: McpServerEntry, input: unknown, w: Words): Record<string, string> | string {
-  if (input === undefined || input === null) return {};
-  if (!areHeaderValues(input)) return w.extensions.badSecret;
-  const names = Object.keys(input);
-  if (names.length === 0) return {};
-  if (entry.type === 'stdio') return w.extensions.stdioNoUrl;
-  const plain = new Set(Object.keys(entry.headers ?? {}).map((name) => name.toLowerCase()));
-  const twice = names.find((name) => plain.has(name.toLowerCase()));
-  return twice ? w.extensions.headerTwice(twice) : input;
-}
-
-/**
  * What a change Jarvis makes keeps of the values the owner typed for the server: all of them when it is still the
  * same kind of server at the same origin and sets none of those headers itself, so a key never follows the server
  * somewhere else; otherwise none.
@@ -257,6 +248,15 @@ export function variablesOf(entry: McpServerEntry): string[] {
   const texts = [entry.url ?? '', entry.command ?? '', ...(entry.args ?? []), ...Object.values(entry.headers ?? {})];
   for (const text of texts) for (const match of text.matchAll(VARIABLE)) if (match[1]) names.add(match[1]);
   return [...names];
+}
+
+/**
+ * The variables kept in Jarvis that a server's url names. Claude Code fills a url only from its environment, where
+ * these never are, so such a server is refused: a key goes in a header or an argument instead.
+ */
+export function keptInUrl(entry: McpServerEntry, kept: readonly { name: string }[]): string[] {
+  const names = new Set(kept.map((variable) => variable.name));
+  return [...(entry.url ?? '').matchAll(VARIABLE)].map((match) => match[1] ?? '').filter((name) => names.has(name));
 }
 
 /** What the card shows of a server: what will really be reached or run. Never spoken. */
@@ -492,11 +492,11 @@ export function registerExtensionTools(
     {
       title: 'List the added MCP servers, plugins and skills',
       description:
-        "Lists the MCP servers (and which of their tools run without asking), Claude Code plugins and skills the user added to Jarvis. When the user asks to see their MCP, they mean these, not Claude Code's /mcp or claude.ai's connectors. To show them on screen, open the settings window with settings_open.",
+        "Lists the MCP servers (and which of their tools run without asking), Claude Code plugins, skills and the variables for the servers the user added to Jarvis. When the user asks to see their MCP, they mean these, not Claude Code's /mcp or claude.ai's connectors. To show them on screen, open the settings window with settings_open.",
       inputSchema: {},
     },
     async () => {
-      const { mcpServers, plugins, skills } = store.extensions();
+      const { mcpServers, plugins, skills, variables = [] } = store.extensions();
       const lines = [
         'MCP servers:',
         ...(mcpServers.length > 0
@@ -509,6 +509,8 @@ export function registerExtensionTools(
         ...(plugins.length > 0 ? plugins.map((path) => `- ${path}`) : ['- none']),
         'Skills:',
         ...(skills.length > 0 ? skills.map((skill) => `- ${skill.name}: ${skill.description}`) : ['- none']),
+        'Variables kept in Jarvis (values in the Keychain, never shown):',
+        ...(variables.length > 0 ? variables.map((variable) => `- \${${variable.name}}`) : ['- none']),
       ];
       return text(lines.join('\n'));
     },
@@ -518,7 +520,7 @@ export function registerExtensionTools(
     'mcp_server_set',
     {
       title: 'Add or change an MCP server',
-      description: `Only when the user asks, adds an MCP server for Jarvis to use, or changes the one with the same name (fields not passed are dropped). Confirms with the user on screen before saving. http and sse take url (and headers); stdio takes command, args and env. Never write a key or token value in headers, the url's query or args; write \${VARIABLE_NAME} instead (e.g. headers {"Authorization": "Bearer \${NOTION_TOKEN}"}, args ["--api-key", "\${SERVICE_API_KEY}"]). When the user has a token or key for an http or sse server but no environment variable holding it, do not ask them for the value: open the settings window with settings_open and have them type it as a header there, which keeps it in the macOS Keychain. You never see those values; extensions_list names those headers as in the Keychain. A change here keeps them while the server stays at the same origin and you set no header of the same name; otherwise they are let go and the user types them again. Variables starting with JARVIS_ and Claude's sign-in variables cannot be passed. For stdio, env is the list of the names of environment variables to pass. The name "${RESERVED_SERVER}" cannot be used. Up to ${MAX_SERVERS} servers. ${APPLIED}`,
+      description: `Only when the user asks, adds an MCP server for Jarvis to use, or changes the one with the same name (fields not passed are dropped). Confirms with the user on screen before saving. http and sse take url (and headers); stdio takes command, args and env. A header's value that is not secret (a team id, a version) is written as it is. Never write a key or token value in headers, the url or args; write \${VARIABLE_NAME} instead (e.g. headers {"Authorization": "Bearer \${NOTION_TOKEN}"}, args ["--api-key", "\${SERVICE_API_KEY}"]). A \${NAME} is filled from the variables the user keeps in Jarvis (extensions_list names them; their values are in the macOS Keychain and you never see them), or else from the environment. When the user has a key but no such variable, do not ask them for the value: open the settings window with settings_open and have them add it there as a variable, then write its name here. A variable kept in Jarvis can be named in headers, args and env, not in the url. Variables starting with JARVIS_ and Claude's sign-in variables cannot be passed. For stdio, env is the list of the names of variables to pass. The name "${RESERVED_SERVER}" cannot be used. Up to ${MAX_SERVERS} servers. ${APPLIED}`,
       inputSchema: {
         name: z.string().describe("The server's name (letters, digits, - and _)"),
         type: z.enum(['http', 'sse', 'stdio']),
@@ -533,6 +535,8 @@ export function registerExtensionTools(
     async (input) => {
       const checked = checkMcpServer(input, en);
       if (typeof checked === 'string') return failed(checked);
+      const inUrl = keptInUrl(checked, store.extensions().variables ?? []);
+      if (inUrl.length > 0) return failed(en.extensions.keptInUrl(inUrl));
       const before = store.extensions().mcpServers.find((server) => server.name === checked.name);
       const known = before !== undefined;
       // The values the owner typed stay only while the key cannot follow the server somewhere else.

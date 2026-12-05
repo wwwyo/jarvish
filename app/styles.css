@@ -3615,7 +3615,8 @@ html[data-window="settings"] .settings .sub-page-title {
 }
 
 /* An MCP server's headers in the add form: a row each, the name beside the hidden value, and a button to add one. */
-.header-rows {
+.header-rows,
+.variable-rows {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3626,7 +3627,8 @@ html[data-window="settings"] .settings .sub-page-title {
 }
 
 /* The legend reads like the other fields' labels. */
-.header-rows > [data-slot="field-legend"] {
+.header-rows > [data-slot="field-legend"],
+.variable-rows > [data-slot="field-legend"] {
   margin-bottom: 0;
   font-size: calc(var(--ui-font-size) - 0.0625rem);
   font-weight: 500;
@@ -3639,8 +3641,22 @@ html[data-window="settings"] .settings .sub-page-title {
   gap: 6px;
 }
 
+.variable-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.variable-row code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: calc(var(--ui-font-size) - 0.0625rem);
+}
+
 .header-row .icon-button svg,
-.header-row [data-slot="password-input-toggle"] svg,
+.variable-rows [data-slot="password-input-toggle"] svg,
+.grouped-form [data-slot="password-input-toggle"] svg,
 .header-add svg {
   width: 14px;
   height: 14px;

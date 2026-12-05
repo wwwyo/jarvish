@@ -212,4 +212,6 @@ export interface SettingsView {
   pluginServers: PluginServerView[];
   plugins: string[];
   skills: { name: string; description: string }[];
+  /** The variables kept for the servers, by name and when each was set; their values are never answered. */
+  variables: { name: string; setAt: number }[];
 }

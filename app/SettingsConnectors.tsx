@@ -5,9 +5,10 @@
 // the ones plugins bring, each row opening the server's own page with its tools (each set to ask every time or always
 // allow) and, for an added one, its resources (each switched to be loaded at every start, wrapper/always.ts). Then
 // skills. These are Jarvis's own, not Claude Code's MCP servers or claude.ai's connectors. Everything kept here can be
-// added, listed, changed and removed: an added server is changed on the form it was added with (a header kept in the
-// Keychain shows its name only and stays as it is unless typed again), a plugin folder by its path, a skill by its
-// description and instructions. The owner's own clicks here are the yes, so nothing is asked on the card; removing a
+// added, listed, changed and removed: an added server on the form it was added with, a plugin folder by its path, a
+// skill by its description and instructions, and the variables for the servers (a key, kept in the macOS Keychain
+// and written into a server as ${NAME}) under the MCP tab or right from a server's form, by typing a new value, since
+// a value is never shown again. The owner's own clicks here are the yes, so nothing is asked on the card; removing a
 // server, a plugin folder or a skill takes a second press. Few words: no notes on when a change holds or how it works,
 // and only a change that failed says so.
 import { Button } from '@ui-sdk/react/button';
@@ -34,9 +35,11 @@ import {
   formOf,
   type FormProblem,
   type HeaderRow,
+  namedVariables,
   type ServerForm,
   type ServerInput,
   serverInput,
+  VARIABLE_NAME,
   whereOf,
 } from './settings-form.ts';
 import { WaveLoading } from './WaveLoading.tsx';
@@ -62,7 +65,9 @@ type Page =
   | { kind: 'add-plugin' }
   | { kind: 'plugin'; path: string }
   | { kind: 'add-skill' }
-  | { kind: 'skill'; name: string };
+  | { kind: 'skill'; name: string }
+  | { kind: 'add-variable' }
+  | { kind: 'variable'; name: string };
 
 /** A plugin folder's own name, the last part of its path. */
 export function folderName(path: string): string {
@@ -149,6 +154,14 @@ export function ConnectorsSection({
   const list = () => {
     setPage({ kind: 'list' });
     setNote(null);
+  };
+  const kept = (settings?.variables ?? []).map((variable) => variable.name);
+  /** The variables' values typed on a server's form are kept first, then the server. */
+  const saveServer = async (input: ServerInput, save: (server: AddedServer) => Promise<SettingsChange>) => {
+    for (const [name, value] of Object.entries(input.variables ?? {})) {
+      if (!(await change(client.setVariable(name, value)))) return false;
+    }
+    return change(save(input.server));
   };
 
   return (
@@ -274,15 +287,10 @@ export function ConnectorsSection({
                 key={server.name}
                 initial={formOf(server)}
                 fixedName
+                kept={kept}
                 submit={t.save}
-                onSubmit={async ({ server: changed, secrets, keep }) => {
-                  const done = await change(
-                    client.editServer(server.name, {
-                      ...changed,
-                      ...(secrets ? { secrets } : {}),
-                      ...(keep ? { keep } : {}),
-                    }),
-                  );
+                onSubmit={async (input) => {
+                  const done = await saveServer(input, (changed) => client.editServer(server.name, changed));
                   if (done) setPage({ kind: 'server', name: server.name, source: 'added' });
                   return done;
                 }}
@@ -299,14 +307,44 @@ export function ConnectorsSection({
                 onRemoved={list}
               />
             </SubPage>
+          ) : page.kind === 'add-variable' ? (
+            <SubPage back={t.serverBack} onBack={list} title={t.addVariable}>
+              <VariableForm
+                submit={t.add}
+                onSave={async (name, value) => {
+                  const done = await change(client.setVariable(name, value));
+                  if (done) list();
+                  return done;
+                }}
+              />
+            </SubPage>
+          ) : page.kind === 'variable' ? (
+            <SubPage back={t.serverBack} onBack={list} title={page.name}>
+              <VariableForm
+                key={page.name}
+                name={page.name}
+                submit={t.save}
+                onSave={(name, value) => change(client.setVariable(name, value))}
+              />
+              <div className="sub-page-foot">
+                <Twice
+                  label={t.remove}
+                  again={t.removeAgain}
+                  onPress={async () => {
+                    if (await change(client.removeVariable(page.name))) list();
+                  }}
+                />
+              </div>
+            </SubPage>
           ) : page.kind === 'add-server' ? (
             <SubPage back={t.serverBack} onBack={list} title={t.addServer}>
               <ServerFormPage
                 initial={EMPTY_FORM}
+                kept={kept}
                 submit={t.add}
-                onSubmit={async ({ server, secrets }) => {
-                  const done = await change(client.addServer(secrets ? { ...server, secrets } : server));
-                  if (done) setPage({ kind: 'server', name: server.name, source: 'added' });
+                onSubmit={async (input) => {
+                  const done = await saveServer(input, (server) => client.addServer(server));
+                  if (done) setPage({ kind: 'server', name: input.server.name, source: 'added' });
                   return done;
                 }}
               />
@@ -376,6 +414,46 @@ export function ConnectorsSection({
                   {t.addServer}
                 </Button>
               </div>
+              <section className="settings-group" aria-labelledby="mcp-variables">
+                <h3 id="mcp-variables">{t.variables}</h3>
+                {kept.length === 0 ? (
+                  <p className="settings-empty">{t.none}</p>
+                ) : (
+                  <ul className="grouped">
+                    {kept.map((name) => (
+                      <li key={name}>
+                        <button
+                          type="button"
+                          className="grouped-row grouped-link"
+                          aria-label={t.variableOpen(name)}
+                          onClick={() => {
+                            setNote(null);
+                            setPage({ kind: 'variable', name });
+                          }}
+                        >
+                          <span className="grouped-text">
+                            <code>{name}</code>
+                          </span>
+                          <ChevronRight size={15} className="grouped-chevron" aria-hidden />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="plugin-actions">
+                  <Button
+                    type="button"
+                    className="with-icon"
+                    onClick={() => {
+                      setNote(null);
+                      setPage({ kind: 'add-variable' });
+                    }}
+                  >
+                    <Plus size={14} aria-hidden />
+                    {t.addVariable}
+                  </Button>
+                </div>
+              </section>
             </>
           )}
         </TabsPanel>
@@ -758,22 +836,26 @@ function ToggleRow({
 function ServerFormPage({
   initial,
   fixedName = false,
+  kept,
   submit: label,
   onSubmit,
 }: {
   initial: ServerForm;
   fixedName?: boolean;
+  /** The variables Jarvis keeps, by name. */
+  kept: readonly string[];
   submit: string;
   onSubmit: (input: ServerInput) => Promise<boolean>;
 }) {
   const t = useMessages();
   const [form, setForm] = useState<ServerForm>(initial);
   const [problem, setProblem] = useState<FormProblem | null>(null);
-  const set = (key: Exclude<keyof ServerForm, 'headers'>) => (value: string) =>
+  const set = (key: Exclude<keyof ServerForm, 'headers' | 'values'>) => (value: string) =>
     setForm((now) => ({ ...now, [key]: value }));
   const setHeaders = (headers: (now: HeaderRow[]) => HeaderRow[]) =>
     setForm((now) => ({ ...now, headers: headers(now.headers) }));
   const stdio = form.type === 'stdio';
+  const named = namedVariables(form);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -818,6 +900,22 @@ function ServerFormPage({
           <HeaderRows rows={form.headers} onChange={setHeaders} />
         </>
       )}
+      {named.length > 0 ? (
+        <FieldSet className="form-field variable-rows">
+          <FieldLegend>{t.variables}</FieldLegend>
+          {named.map((name) => (
+            <div className="variable-row" key={name}>
+              <code>{name}</code>
+              <ValueInput
+                value={form.values[name] ?? ''}
+                onChange={(value) => setForm((now) => ({ ...now, values: { ...now.values, [name]: value } }))}
+                placeholder={kept.includes(name) ? t.keptValue : t.variableValue}
+                label={t.variableValueOf(name)}
+              />
+            </div>
+          ))}
+        </FieldSet>
+      ) : null}
       {problem ? <p className="settings-note settings-note-failed">{t[problem]}</p> : null}
       <div className="sub-page-foot">
         <Button type="submit" data-variant="solid">
@@ -828,10 +926,7 @@ function ServerFormPage({
   );
 }
 
-/**
- * The headers, a row each: the name, and the value hidden as it is typed. A value typed as it is goes to the macOS
- * Keychain and is never shown again; one written as ${NAME} is read from the environment.
- */
+/** The headers, a row each: the name and the value, kept as they are written (a key as ${NAME}). */
 function HeaderRows({
   rows,
   onChange,
@@ -856,15 +951,14 @@ function HeaderRows({
             autoComplete="off"
             spellCheck={false}
           />
-          <PasswordInput value={row.value} onValueChange={edit(index, 'value')} autoComplete="off">
-            <PasswordInputControl
-              placeholder={row.kept !== undefined && row.kept === row.name.trim() ? t.keptValue : 'Bearer …'}
-              aria-label={t.headerValue}
-            />
-            <PasswordInputToggle aria-label={t.showValue}>
-              {(state) => (state.visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />)}
-            </PasswordInputToggle>
-          </PasswordInput>
+          <Input
+            value={row.value}
+            onValueChange={edit(index, 'value')}
+            placeholder="Bearer ${TOKEN}"
+            aria-label={t.headerValue}
+            autoComplete="off"
+            spellCheck={false}
+          />
           <Button
             type="button"
             data-variant="ghost"
@@ -888,6 +982,79 @@ function HeaderRows({
         {t.addHeader}
       </Button>
     </FieldSet>
+  );
+}
+
+/** A variable's value, hidden as it is typed. */
+function ValueInput({
+  value,
+  onChange,
+  placeholder,
+  label,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  label: string;
+}) {
+  const t = useMessages();
+  return (
+    <PasswordInput value={value} onValueChange={onChange} autoComplete="off">
+      <PasswordInputControl placeholder={placeholder} aria-label={label} />
+      <PasswordInputToggle aria-label={t.showValue}>
+        {(state) => (state.visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />)}
+      </PasswordInputToggle>
+    </PasswordInput>
+  );
+}
+
+/** A variable: its name and value typed to add one, or a new value typed for one kept (`name`). */
+function VariableForm({
+  name: kept,
+  submit,
+  onSave,
+}: {
+  name?: string;
+  submit: string;
+  onSave: (name: string, value: string) => Promise<boolean>;
+}) {
+  const t = useMessages();
+  const [name, setName] = useState(kept ?? '');
+  const [value, setValue] = useState('');
+  const typed = name.trim();
+  const ready = VARIABLE_NAME.test(typed) && value !== '';
+  return (
+    <form
+      className="settings-form grouped-form"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (ready && (await onSave(typed, value))) setValue('');
+      }}
+    >
+      <LabeledField label={t.name}>
+        <Input
+          value={name}
+          onValueChange={setName}
+          placeholder="NOTION_TOKEN"
+          disabled={kept !== undefined}
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </LabeledField>
+      <LabeledField label={t.variableValue}>
+        <ValueInput
+          value={value}
+          onChange={setValue}
+          placeholder={kept ? t.keptValue : ''}
+          label={t.variableValueOf(typed || t.variables)}
+        />
+      </LabeledField>
+      <div className="sub-page-foot">
+        <Button type="submit" data-variant="solid" disabled={!ready}>
+          {submit}
+        </Button>
+      </div>
+    </form>
   );
 }
 

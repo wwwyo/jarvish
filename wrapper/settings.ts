@@ -1,5 +1,5 @@
 // What the settings window (app/Settings.tsx) reads and changes: the MCP servers, plugins and skills the owner
-// added to Jarvis (each added, read, changed and removed there), and which tools of a server (one they added, or one a plugin brings) run without asking. The same changes Jarvis's own tools make
+// added to Jarvis and the variables for those servers (each added, read, changed and removed there), and which tools of a server (one they added, or one a plugin brings) run without asking. The same changes Jarvis's own tools make
 // (extensions.ts), and what a server offers (mcp-inspect.ts), but here the owner's own click in the window is the yes, so no card is asked. Only the app
 // reaches these routes: app.ts checks the host, the origin and the install token before any of them.
 import { Hono } from 'hono';
@@ -13,9 +13,9 @@ import {
   type Change,
   checkMcpServer,
   checkPlugin,
-  checkSecretHeaders,
   checkSkill,
   type ExtensionsStore,
+  keptInUrl,
   keptThrough,
   MAX_SERVERS,
   type McpServerEntry,
@@ -30,16 +30,16 @@ import {
   SERVER_NAME,
   SKILL_NAME,
   TOOL_NAME,
+  variablesOf,
 } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import { type Inspect, inspectServer } from './mcp-inspect.ts';
-import { MAX_SECRET_HEADERS, type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
+import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import type { ToolPermissions } from './tool-permissions.ts';
+import { isVariableValue, MAX_VARIABLES, VARIABLE_NAME, type VariableSecrets, variableSecrets } from './variables.ts';
 import { wordsFor } from './words/index.ts';
 
 const toolBody = z.object({ tool: TOOL_NAME });
-/** The headers kept in the Keychain that a change keeps as they are, by name: the owner left their values empty. */
-const keepBody = z.array(z.string().min(1).max(200)).max(MAX_SECRET_HEADERS).optional();
 const pluginFrom = z.object({ from: z.string().min(1).max(1000) });
 /** A plugin server's name (`plugin_<plugin>_<server>`). */
 const PLUGIN_SERVER = z.string().regex(/^plugin_[A-Za-z0-9_-]{1,200}$/);
@@ -52,8 +52,9 @@ export interface PluginServerRoutes {
 
 /**
  * `language` is where the owner's pick is kept: what a change came to is said in it. `inspect` reads what a server
- * offers (mcp-inspect.ts). `secrets` keeps the header values the owner types here (mcp-secrets.ts). `skillsFolder`
- * is Claude Code's skills folder, to refuse a new skill the name of one the owner placed there themselves.
+ * offers (mcp-inspect.ts). `secrets` holds header values from before variables (mcp-secrets.ts), let go with their
+ * server. `skillsFolder` is Claude Code's skills folder, to refuse a new skill the name of one the owner placed there
+ * themselves. `variables` keeps the variables' values (variables.ts).
  */
 export function settingsRoutes(
   store: ExtensionsStore,
@@ -62,15 +63,17 @@ export function settingsRoutes(
   plugin?: PluginServerRoutes,
   secrets: McpSecrets = mcpSecrets,
   skillsFolder?: string,
+  variables: VariableSecrets = variableSecrets,
 ): Hono {
   const app = new Hono();
   const words = () => wordsFor(language.language());
   const answer = (change: Change) => (change.ok ? { message: change.message } : { error: change.message });
 
   app.get('/', (c) => {
-    const { mcpServers, plugins, skills } = store.extensions();
+    const { mcpServers, plugins, skills, variables = [] } = store.extensions();
     const settings: SettingsView = {
       mcpServers,
+      variables,
       pluginServers: (plugin?.permissions.servers() ?? [])
         .filter((server) => server.source === 'plugin')
         .map(({ name, label, allowed }) => ({ name, plugin: label, allowed })),
@@ -80,86 +83,78 @@ export function settingsRoutes(
     return c.json(settings);
   });
 
-  // The header values typed here (`secrets`) go to the Keychain and are never answered back, logged or kept in the
-  // settings: the entry keeps their names only. A new server never takes the name of one already added.
+  // A server's header values are kept as they are; a key is kept in a variable (below) and named as ${NAME}. A new
+  // server never takes the name of one already added.
   app.post('/mcp-servers', async (c) => {
     const w = words();
-    const body: unknown = await c.req.json().catch(() => null);
-    const checked = checkMcpServer(body, w);
+    const checked = checkMcpServer(await c.req.json().catch(() => null), w);
     if (typeof checked === 'string') return c.json({ error: checked }, 400);
-    const typed = checkSecretHeaders(checked, (body as { secrets?: unknown }).secrets, w);
-    if (typeof typed === 'string') return c.json({ error: typed }, 400);
-    if (store.extensions().mcpServers.some((server) => server.name === checked.name)) {
+    const { mcpServers, variables = [] } = store.extensions();
+    const inUrl = keptInUrl(checked, variables);
+    if (inUrl.length > 0) return c.json({ error: w.extensions.keptInUrl(inUrl) }, 400);
+    if (mcpServers.some((server) => server.name === checked.name)) {
       return c.json({ error: w.extensions.serverExists(checked.name) }, 409);
     }
-    if (store.extensions().mcpServers.length >= MAX_SERVERS) {
-      return c.json({ error: w.extensions.serversMax(MAX_SERVERS) }, 409);
-    }
-    const names = Object.keys(typed);
-    let entry: McpServerEntry = checked;
-    if (names.length > 0) {
-      if (!secrets.available) return c.json({ error: w.extensions.noKeychain }, 501);
-      if (!(await secrets.save(checked.name, typed))) return c.json({ error: w.extensions.secretNotKept }, 500);
-      entry = { ...checked, secretHeaders: names, secretsAt: Date.now() };
-    }
-    const change = saveMcpServer(store, entry, w);
-    if (!change.ok && names.length > 0) await secrets.remove(checked.name);
+    if (mcpServers.length >= MAX_SERVERS) return c.json({ error: w.extensions.serversMax(MAX_SERVERS) }, 409);
+    const change = saveMcpServer(store, checked, w);
     return c.json(answer(change), change.ok ? 200 : 409);
   });
 
-  // Changes an added server, its name kept. A header kept in the Keychain whose value the owner left empty (`keep`)
-  // keeps its value, read from the Keychain only to be kept again with the new ones, and only while the server stays
-  // the same kind at the same origin, so a key never follows it somewhere else. A header typed again replaces its
-  // value; one left out lets its value go. The tools that ran without asking keep doing so while the server stays
-  // where it was (samePlace).
+  // Changes an added server, its name kept. The tools that ran without asking keep doing so while the server stays
+  // where it was (samePlace). Header values from before variables (kept in the Keychain by the server's name, which
+  // the wrapper moves into variables when it starts) stay as Jarvis's own tool keeps them (keptThrough).
   app.put('/mcp-servers/:name', async (c) => {
     const w = words();
     const name = SERVER_NAME.safeParse(c.req.param('name'));
     if (!name.success) return c.json({ error: w.extensions.badServerName }, 400);
-    const before = store.extensions().mcpServers.find((server) => server.name === name.data);
+    const { mcpServers, variables = [] } = store.extensions();
+    const before = mcpServers.find((server) => server.name === name.data);
     if (!before) return c.json({ error: w.extensions.noServer(name.data) }, 404);
-    const body: unknown = await c.req.json().catch(() => null);
-    const checked = checkMcpServer(body, w);
+    const checked = checkMcpServer(await c.req.json().catch(() => null), w);
     if (typeof checked === 'string') return c.json({ error: checked }, 400);
     if (checked.name !== before.name) return c.json({ error: w.extensions.badServerName }, 400);
-    const typed = checkSecretHeaders(checked, (body as { secrets?: unknown }).secrets, w);
-    if (typeof typed === 'string') return c.json({ error: typed }, 400);
-    const keep = keepBody.safeParse((body as { keep?: unknown }).keep);
-    if (!keep.success) return c.json({ error: w.extensions.badSecret }, 400);
-    const kept = keep.data ?? [];
-    const keychain = before.secretHeaders ?? [];
-    if (kept.some((header) => !keychain.includes(header))) return c.json({ error: w.extensions.badSecret }, 400);
-    const taken = new Set([...Object.keys(checked.headers ?? {}), ...Object.keys(typed)].map((h) => h.toLowerCase()));
-    const twice = kept.find((header) => taken.has(header.toLowerCase()));
-    if (twice) return c.json({ error: w.extensions.headerTwice(twice) }, 400);
-    if (kept.length > 0 && keptThrough(before, checked).length === 0) {
-      return c.json({ error: w.extensions.secretsRetype(kept) }, 400);
-    }
-
-    const names = [...kept, ...Object.keys(typed)];
-    let entry: McpServerEntry = checked;
-    if (names.length > 0) {
-      const same = Object.keys(typed).length === 0 && kept.length === keychain.length;
-      if (same) entry = { ...checked, secretHeaders: names, secretsAt: before.secretsAt ?? 0 };
-      else {
-        if (!secrets.available) return c.json({ error: w.extensions.noKeychain }, 501);
-        const values: Record<string, string> = { ...typed };
-        if (kept.length > 0) {
-          const now = await secrets.read(name.data);
-          for (const header of kept) {
-            const value = now?.[header];
-            if (value === undefined) return c.json({ error: w.extensions.secretsRetype([header]) }, 409);
-            values[header] = value;
-          }
-        }
-        if (!(await secrets.save(name.data, values))) return c.json({ error: w.extensions.secretNotKept }, 500);
-        entry = { ...checked, secretHeaders: names, secretsAt: Date.now() };
-      }
-    }
+    const inUrl = keptInUrl(checked, variables);
+    if (inUrl.length > 0) return c.json({ error: w.extensions.keptInUrl(inUrl) }, 400);
+    const kept = keptThrough(before, checked);
+    let entry: McpServerEntry =
+      kept.length > 0 ? { ...checked, secretHeaders: kept, secretsAt: before.secretsAt ?? 0 } : checked;
     if (before.allowed?.length && samePlace(before, checked)) entry = { ...entry, allowed: before.allowed };
     const change = saveMcpServer(store, entry, w);
-    if (change.ok && names.length === 0 && keychain.length > 0) await secrets.remove(name.data);
+    if (change.ok && kept.length === 0 && before.secretHeaders?.length) await secrets.remove(name.data);
     return c.json(answer(change), change.ok ? 200 : 409);
+  });
+
+  // The variables the owner keeps for the servers: the value goes to the Keychain (variables.ts) and is never
+  // answered back; the settings keep the name and when it was set, so the servers start again with the new one.
+  app.put('/variables/:name', async (c) => {
+    const w = words();
+    const name = VARIABLE_NAME.safeParse(c.req.param('name'));
+    if (!name.success) return c.json({ error: w.extensions.badVariableName }, 400);
+    const body = (await c.req.json().catch(() => null)) as { value?: unknown } | null;
+    if (!isVariableValue(body?.value)) return c.json({ error: w.extensions.badVariableValue }, 400);
+    const kept = store.extensions().variables ?? [];
+    if (!kept.some((each) => each.name === name.data) && kept.length >= MAX_VARIABLES) {
+      return c.json({ error: w.extensions.variablesMax(MAX_VARIABLES) }, 409);
+    }
+    if (!variables.available) return c.json({ error: w.extensions.noKeychain }, 501);
+    if (!(await variables.save(name.data, body.value))) return c.json({ error: w.extensions.variableNotKept }, 500);
+    store.setVariable({ name: name.data, setAt: Date.now() });
+    return c.json({ message: w.extensions.variableSaved(name.data) });
+  });
+
+  // A variable a server still names stays, so no server is left with an empty key.
+  app.delete('/variables/:name', async (c) => {
+    const w = words();
+    const name = VARIABLE_NAME.safeParse(c.req.param('name'));
+    if (!name.success) return c.json({ error: w.extensions.badVariableName }, 400);
+    const { mcpServers, variables: kept = [] } = store.extensions();
+    if (!kept.some((each) => each.name === name.data))
+      return c.json({ error: w.extensions.noVariable(name.data) }, 404);
+    const users = mcpServers.filter((entry) => variablesOf(entry).includes(name.data)).map((entry) => entry.name);
+    if (users.length > 0) return c.json({ error: w.extensions.variableInUse(name.data, users) }, 409);
+    if (!(await variables.remove(name.data))) return c.json({ error: w.extensions.variableNotLetGo }, 500);
+    store.removeVariable(name.data);
+    return c.json({ message: w.extensions.variableRemoved(name.data) });
   });
 
   // What the server offers, read now for its page: its tools and resources, or why it could not be reached.
