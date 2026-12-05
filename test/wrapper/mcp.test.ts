@@ -71,6 +71,7 @@ describe('the jarvis MCP server', () => {
       'conversation_clear',
       'conversation_react',
       'extensions_list',
+      'language_set',
       'list_windows',
       'mcp_server_remove',
       'mcp_server_set',
@@ -82,6 +83,7 @@ describe('the jarvis MCP server', () => {
       'plugin_remove',
       'read_window',
       'settings_open',
+      'settings_read',
       'show_ui',
       'show_visual',
       'skill_remove',
@@ -95,6 +97,7 @@ describe('the jarvis MCP server', () => {
       'vocabulary_list',
       'vocabulary_remove',
       'vocabulary_set',
+      'voice_set',
     ]);
     const showUi = tools.find((tool) => tool.name === 'show_ui');
     expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');

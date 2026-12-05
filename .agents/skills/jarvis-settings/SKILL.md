@@ -1,6 +1,6 @@
 ---
 name: jarvis-settings
-description: How to add, change or remove what the user keeps in Jarvis (MCP servers and their keys and variables, which of their tools run without asking, Claude Code plugins, skills) and the speech vocabulary. Read it before changing any of them.
+description: How to add, change or remove what the user keeps in Jarvis (MCP servers and their keys and variables, which of their tools run without asking, Claude Code plugins, skills), the speech vocabulary, and Jarvis's own language, voice, sign-in and permission mode. Read it before changing any of them.
 ---
 
 # What the user keeps in Jarvis
@@ -19,6 +19,13 @@ The user's MCP servers are the ones in Jarvis (`extensions_list`, or the setting
 
 - `plugin_add` takes the absolute path of a Claude Code plugin folder on the Mac. Plugins work only with Claude Code.
 - `skill_set` takes a name (lowercase letters, digits and -), a one-line description of when to use it, and the steps in Markdown. It replaces a skill with the same name.
+
+## Language, voice, sign-in and permission mode
+
+- `settings_read` shows each one now and its choices. Change one only when the user asks.
+- `language_set` and `voice_set` (an engine, a voice, or both, as `settings_read` lists them for the language) change at once.
+- `sign_in_set` switches Claude Code between the subscription and an API key; the card takes the key, hidden, when none is kept. `api_key_remove` lets the key go. Never ask for the key in the conversation.
+- `permission_mode_set`: `auto`, `default` (ask each time), `acceptEdits` or `bypassPermissions` (never ask; MCP tools set to ask still ask).
 
 ## Speech vocabulary
 

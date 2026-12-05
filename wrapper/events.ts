@@ -1,4 +1,6 @@
+import type { Language } from '../src/language.ts';
 import type { UiBlock } from '../src/ui/blocks.ts';
+import type { VoiceCall } from './voice-calls.ts';
 
 export type TurnEndReason = 'completed' | 'failed' | 'aborted';
 
@@ -104,7 +106,9 @@ export type LiveEvent =
     }
   | { type: 'open-settings' }
   | { type: 'close-window'; window: string }
-  | { type: 'mute'; turnId: string | null };
+  | { type: 'mute'; turnId: string | null }
+  | ({ type: 'voice-call'; callId: string } & VoiceCall)
+  | { type: 'language'; language: Language };
 
 export interface AddedServer {
   name: string;

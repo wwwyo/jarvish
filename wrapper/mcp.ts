@@ -10,13 +10,17 @@ import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
+import type { LanguageStore } from './language.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import { serverInstructions } from './server-instructions.ts';
+import { registerSetupTools } from './setup-tools.ts';
+import type { SetupRouteOptions } from './setup.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
 import type { VariableSecrets } from './variables.ts';
 import { registerVisualTools, sayFirst, windowFor } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
+import type { VoiceBridge } from './voice-calls.ts';
 
 export const SETTINGS_TOOL = 'settings_open';
 
@@ -45,6 +49,9 @@ export interface McpDeps {
   variables?: VariableSecrets | undefined;
   control?: ControlSetup;
   debug?: { settings: DebugSettings; dataDir: string };
+  language?: LanguageStore;
+  voice?: VoiceBridge;
+  setup?: SetupRouteOptions;
 }
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
@@ -66,7 +73,20 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
 }
 
 function buildServer(
-  { conversations, visuals, vocabulary, extensions, skillsFolder, mcpSecrets, variables, control, debug }: McpDeps,
+  {
+    conversations,
+    visuals,
+    vocabulary,
+    extensions,
+    skillsFolder,
+    mcpSecrets,
+    variables,
+    control,
+    debug,
+    language,
+    voice,
+    setup,
+  }: McpDeps,
   conversationId: string,
 ): McpServer {
   const debugOn = debug?.settings.on() === true;
@@ -202,6 +222,18 @@ function buildServer(
     ...(mcpSecrets ? { secrets: mcpSecrets } : {}),
     ...(variables ? { variables } : {}),
   });
+
+  if (language && voice) {
+    registerSetupTools(server, {
+      language,
+      voice: (call) => voice.call(conversationId, call),
+      languageChanged: (picked) => conversations.broadcast(conversationId, { type: 'language', language: picked }),
+      ...(setup ? { setup } : {}),
+      ask: (request) => conversations.askFromTool(conversationId, request),
+      askForm: (request) => conversations.askFormFromTool(conversationId, request),
+      words: () => conversations.words(),
+    });
+  }
 
   if (control) {
     registerControlTools(server, {

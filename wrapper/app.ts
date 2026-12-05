@@ -28,6 +28,7 @@ import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from 
 import type { VariableSecrets } from './variables.ts';
 import { VisualBridge } from './visuals.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
+import { VoiceBridge } from './voice-calls.ts';
 import { wordsFor } from './words/index.ts';
 
 export interface AppOptions {
@@ -63,6 +64,17 @@ const answerBody = z.object({
 });
 const codeBody = z.object({ code: z.string().min(1).max(512) });
 const visualAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ error: z.string().max(2_000) })]);
+const voiceAnswerBody = z.union([
+  z.object({
+    result: z.object({
+      engine: z.string().max(200),
+      voice: z.string().max(200).nullable(),
+      engines: z.array(z.object({ id: z.string().max(200), name: z.string().max(200), ready: z.boolean() })).max(50),
+      voices: z.array(z.object({ id: z.string().max(300), name: z.string().max(300) })).max(500),
+    }),
+  }),
+  z.object({ error: z.string().max(2_000) }),
+]);
 const visualChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
 const VISUAL_ID = /^v-[0-9a-f]{8}$/;
 const MAX_VISUAL_BODY = 256_000;
@@ -73,6 +85,7 @@ export function createApp(options: AppOptions): Hono {
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const origins = new Set(options.allowedOrigins);
   const visuals = new VisualBridge(conversations);
+  const voice = new VoiceBridge(conversations);
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -96,6 +109,9 @@ export function createApp(options: AppOptions): Hono {
       variables: options.variables,
       control: options.control,
       debug: options.debug,
+      language: options.language,
+      voice,
+      ...(options.setup ? { setup: options.setup } : {}),
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
@@ -399,6 +415,17 @@ export function createApp(options: AppOptions): Hono {
         ? { ok: false as const, message: `It failed inside the visual: ${parsed.data.error}` }
         : { ok: true as const, result: parsed.data.result };
     const taken = visuals.answer(c.req.param('id'), c.req.param('callId'), answer);
+    return taken ? c.body(null, 204) : c.text('no such call', 404);
+  });
+
+  app.post('/conversations/:id/voice-calls/:callId', async (c) => {
+    const parsed = voiceAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+    if (!parsed.success) return c.text('bad answer', 400);
+    const answer =
+      'error' in parsed.data
+        ? { ok: false as const, message: parsed.data.error }
+        : { ok: true as const, result: parsed.data.result };
+    const taken = voice.answer(c.req.param('id'), c.req.param('callId'), answer);
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 
