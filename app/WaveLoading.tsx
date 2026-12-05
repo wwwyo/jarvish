@@ -5,13 +5,15 @@ import type { CSSProperties } from 'react';
 
 const BARS = [0, 1, 2, 3, 4];
 
-/** The wave, with `label` for screen readers. */
-export function WaveLoading({ label }: { label: string }) {
+/** The wave, with `label` for screen readers; `small` fits it in a row's mark (a voice's sample being made). */
+export function WaveLoading({ label, small = false }: { label: string; small?: boolean }) {
+  // Small, it sits inside a row's inline mark, so it is a span there.
+  const Wave = small ? 'span' : 'div';
   return (
-    <div className="wave-loading" role="status" aria-label={label}>
+    <Wave className={small ? 'wave-loading wave-loading-small' : 'wave-loading'} role="status" aria-label={label}>
       {BARS.map((index) => (
         <span key={index} style={{ '--index': index } as CSSProperties} />
       ))}
-    </div>
+    </Wave>
   );
 }

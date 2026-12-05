@@ -31,6 +31,7 @@ import {
   type VoicePicks,
   type VoiceSettings,
 } from './voice-choices.ts';
+import { WaveLoading } from './WaveLoading.tsx';
 
 /** How often the section reads the settings again while a model downloads. */
 const DOWNLOAD_POLL_MS = 1_000;
@@ -371,7 +372,13 @@ function Speaking({
   const [voices, setVoices] = useState<SpeakingVoice[] | null>(null);
   const [unreachable, setUnreachable] = useState(false);
   const [sampleFailed, setSampleFailed] = useState(false);
+  // The voice whose sample is being made, shown by the wave in its row until it plays.
+  const [sampling, setSampling] = useState<string | null>(null);
   const playing = useRef<HTMLAudioElement | null>(null);
+  // Each sample asked for gets the next number; only the newest one plays.
+  const asked = useRef(0);
+  // Another engine was picked: its voice reads a sample once its voices are listed.
+  const sampleNext = useRef(false);
 
   const loadVoices = useCallback(async () => {
     setVoices(null);
@@ -396,21 +403,35 @@ function Speaking({
   // engine lists the language's usual voice first (Kyoko in Japanese for macOS), so that is the one shown.
   const voice = ofLanguage.find((v) => v.id === settings.voice) ?? ofLanguage[0];
 
-  // Picking a voice reads a sample with it at once, so the owner hears what they picked.
+  // Picking a voice (or another engine) reads a sample with it at once, so the owner hears what they picked. A
+  // speech.cpp engine loads its model first, which can take a while: the row shows the wave until it plays.
   const listen = async (id: string) => {
+    const mine = ++asked.current;
     setSampleFailed(false);
+    setSampling(id);
+    playing.current?.pause();
     try {
       const wav = await sampleVoice(engine.id, id, t.speakingSample);
-      playing.current?.pause();
+      if (asked.current !== mine) return;
       const url = URL.createObjectURL(wav);
       const audio = new Audio(url);
       audio.onended = () => URL.revokeObjectURL(url);
       playing.current = audio;
       await audio.play();
     } catch {
-      setSampleFailed(true);
+      // A sample dropped for a newer one is not a failure.
+      if (asked.current === mine) setSampleFailed(true);
+    } finally {
+      if (asked.current === mine) setSampling(null);
     }
   };
+
+  useEffect(() => {
+    if (!sampleNext.current || !voices || !voice) return;
+    sampleNext.current = false;
+    void listen(voice.id);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Read once the new engine's voices are listed.
+  }, [voices, voice?.id]);
 
   return (
     <>
@@ -421,7 +442,9 @@ function Speaking({
           aria-label={t.speakingEngine}
           value={engine.id}
           onValueChange={(picked) => {
-            if (picked && picked !== engine.id) onPick({ engine: picked, voice: undefined });
+            if (!picked || picked === engine.id) return;
+            sampleNext.current = true;
+            onPick({ engine: picked, voice: undefined });
           }}
         >
           {forLanguage(settings.engines, language).map((e) => (
@@ -467,8 +490,12 @@ function Speaking({
                   <span className="list-row-text">
                     <strong>{v.name}</strong>
                   </span>
-                  <span className="list-row-check" aria-hidden>
-                    {chosen ? <Check size={16} strokeWidth={2.5} /> : null}
+                  <span className="list-row-check">
+                    {sampling === v.id ? (
+                      <WaveLoading label={t.speakingSampleLoading} small />
+                    ) : chosen ? (
+                      <Check size={16} strokeWidth={2.5} aria-hidden />
+                    ) : null}
                   </span>
                 </button>
               );

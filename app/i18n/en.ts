@@ -134,6 +134,7 @@ export const en = {
   speakingUnreachable: (name: string) => `Could not read the voices of ${name}. Try again.`,
   speakingTryAgain: 'Try again',
   speakingSample: 'Hello, I am Jarvis. This is how I sound.',
+  speakingSampleLoading: 'Getting the sample ready',
   speakingSampleFailed: 'Could not play the sample.',
   settingsUnreadable: 'Could not read the settings. Check that Jarvis is running.',
   loading: 'Loading…',

@@ -225,6 +225,16 @@ describe('debug mode', () => {
     expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'windows', lines: 1 } }))).toMatch(
       /\n\ncontext: shown at 41 ms\n$/,
     );
+    expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'speech' } }))).toBe(
+      'There is no speech log yet: the app writes it once Jarvis reads aloud or a voice sample is played.',
+    );
+    writeFileSync(
+      join(dataDir, 'speech.log'),
+      'irodori-tts loaded calm-female in 8421 ms\nirodori-tts sample in 950 ms\n',
+    );
+    expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'speech', lines: 1 } }))).toMatch(
+      /\n\nirodori-tts sample in 950 ms\n$/,
+    );
     expect(tail('a\nbb\ncc', 5)).toBe('cc');
   });
 
