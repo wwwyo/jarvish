@@ -1,7 +1,3 @@
-// The wrapper's HTTP surface on 127.0.0.1. Binding to the loopback address is not enough on its own: any
-// program on the Mac, and any web page through DNS rebinding or a forged request, could reach it and through
-// it the Mac. So every request must name this host, a browser request must come from an allowed origin, and
-// each route checks a token: clients use the token written at install, harnesses the ones made per session.
 import { timingSafeEqual } from 'node:crypto';
 
 import { Hono } from 'hono';
@@ -37,36 +33,20 @@ export interface AppOptions {
   conversations: Conversations;
   clientToken: string;
   port: number;
-  /** Origins allowed to call from a page (the desktop app). Requests without an Origin header are not pages. */
   allowedOrigins: readonly string[];
-  /** The words speech recognition should hear right: kept through MCP, read by the voice. */
   vocabulary: VocabularyStore;
-  /** The language the owner picked: changed in the settings window, read by the app and the voice. */
   language: LanguageStore;
-  /** The MCP servers, plugins and skills the owner adds, kept through MCP. */
   extensions: ExtensionsStore;
-  /** Jarvis's Claude Code skills folder, so a skill never takes the name of the owner's own. */
   skillsFolder?: string;
-  /** The tools for the owner's Mac, given to every conversation's MCP server. */
   control?: ControlSetup;
-  /** Signing Claude Code in from the app; only with the Claude Code harness. */
   signIn?: Pick<ClaudeSignIn, 'status' | 'start' | 'code'>;
-  /** SOUL.md and the list of what Jarvis always loads, read and changed by the settings window. */
   always?: Always;
-  /** The first-run steps and the settings window's Agent section (setup.ts). */
   setup?: SetupRouteOptions;
-  /** Reads what an added MCP server offers, for its page in the settings window (mcp-inspect.ts). */
   inspect?: Inspect;
-  /** Keeps the header values the owner types in the settings window (mcp-secrets.ts); tests pass their own. */
   mcpSecrets?: McpSecrets;
-  /** Keeps the values of the variables the owner keeps for the servers (variables.ts); tests pass their own. */
   variables?: VariableSecrets;
-  /** The MCP servers plugins bring: their tools' settings, and how to reach one to read what it offers. */
   pluginServers?: PluginServerRoutes;
-  /** The assistant's name and how the owner calls it (assistant.ts). */
   assistant?: AssistantNames;
-  /** Debug mode (debug.ts): switched in the settings window, its tools on the MCP server; the data folder holds
-   * the logs it reads. */
   debug?: { settings: DebugSettings; dataDir: string; sentences?: SentenceSources };
 }
 
@@ -74,19 +54,15 @@ const messageBody = z.object({
   text: z.string().trim().min(1).max(20_000),
   key: z.string().min(1).max(200),
 });
-/** A model the harness offers, or null for its default. */
 const modelBody = z.object({ model: z.string().min(1).max(200).nullable() });
-// `values`: what was filled in on a form card, handed to whoever asked and nowhere else (Conversations.answer).
 const answerBody = z.object({
   choice: z.string().min(1).max(200),
   values: z.record(z.string().min(1).max(100), z.string().max(MAX_FIELD_VALUE)).optional(),
 });
 const codeBody = z.object({ code: z.string().min(1).max(512) });
-/** What the frame's agent answered, passed on by the app; the frame is the visual's own code, so it is data. */
 const visualAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ error: z.string().max(2_000) })]);
 const visualChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
 const VISUAL_ID = /^v-[0-9a-f]{8}$/;
-/** A frame's answer is cut to this size before it reaches Jarvis anyway. */
 const MAX_VISUAL_BODY = 256_000;
 
 export function createApp(options: AppOptions): Hono {
@@ -104,10 +80,8 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
 
-  // build: the commit this Jarvis was built from (null when it runs from a checkout), which desktop:restart checks.
   app.get('/health', (c) => c.json({ ok: true, build: BUILD }));
 
-  // Harnesses: their own tokens, checked by the handlers.
   app.post('/mcp', (c) =>
     handleMcp(c.req.raw, {
       conversations,
@@ -123,7 +97,6 @@ export function createApp(options: AppOptions): Hono {
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
 
-  // The desktop app's page runs at its own origin (tauri://localhost) and calls here across origins.
   const pageCors = cors({
     origin: (origin) => (origins.has(origin) ? origin : null),
     allowMethods: ['GET', 'POST'],
@@ -133,7 +106,6 @@ export function createApp(options: AppOptions): Hono {
   app.use('/conversations/*', pageCors);
   app.use('/claude/*', pageCors);
 
-  // Signing Claude Code in from the app, with the install token. Not there for other harnesses (404).
   app.use('/claude/*', async (c, next) => {
     const token = bearerOf(c.req.header('authorization'));
     if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
@@ -150,7 +122,6 @@ export function createApp(options: AppOptions): Hono {
     });
   }
 
-  // Clients (the app, the voice): the install token, which only the owner's account can read.
   app.use('/conversations/*', async (c, next) => {
     const token = bearerOf(c.req.header('authorization'));
     if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
@@ -158,8 +129,6 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
 
-  // The settings window: what the owner added to Jarvis, read and changed with the same install token. The
-  // owner's click in that window is the yes, so these never ask on the card.
   for (const path of ['/extensions', '/extensions/*']) {
     app.use(
       path,
@@ -189,7 +158,6 @@ export function createApp(options: AppOptions): Hono {
     ),
   );
 
-  // The owner's setup: the first-run steps and the settings window's Agent section, with the install token.
   for (const path of ['/setup', '/setup/*']) {
     app.use(
       path,
@@ -209,7 +177,6 @@ export function createApp(options: AppOptions): Hono {
   }
   if (options.setup) app.route('/setup', setupRoutes(options.setup));
 
-  // The language Jarvis answers in: picked in the settings window, read by the app's windows and the voice.
   app.use(
     '/language',
     cors({
@@ -226,8 +193,6 @@ export function createApp(options: AppOptions): Hono {
   });
   app.route('/language', languageRoutes(options.language));
 
-  // The assistant's name, its calling and the voice's commands: read by the voice, changed by the first-run steps and
-  // the settings window, with the install token. The owner's own save is the yes.
   app.use(
     '/assistant',
     cors({
@@ -245,7 +210,6 @@ export function createApp(options: AppOptions): Hono {
   });
   if (options.assistant) app.route('/assistant', assistantRoutes(options.assistant));
 
-  // Debug mode, switched in the settings window with the install token. The owner's own switch is the yes.
   app.use(
     '/debug/*',
     cors({
@@ -262,7 +226,6 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
   if (options.debug) {
-    // The transcription test (transcription-eval.ts): its sets, recordings and runs in the data folder.
     app.route(
       '/debug/eval',
       evalRoutes({
@@ -275,8 +238,6 @@ export function createApp(options: AppOptions): Hono {
     app.route('/debug', debugRoutes(options.debug.settings, { dataDir: options.debug.dataDir }));
   }
 
-  // The voice: the words to hint to speech recognition, with the same install token. The settings window adds,
-  // fixes and removes them too; the owner's own click there is the yes.
   app.use(
     '/vocabulary',
     cors({
@@ -294,7 +255,6 @@ export function createApp(options: AppOptions): Hono {
   app.get('/vocabulary', (c) => c.json({ words: options.vocabulary.words() }));
   app.put('/vocabulary', async (c) => {
     const body: unknown = await c.req.json().catch(() => null);
-    // With `was`, the word itself is respelled.
     if (body && typeof body === 'object' && 'was' in body) {
       const renamed = renameWord(options.vocabulary, body);
       if (renamed === 'no-such-word') return c.json({ error: renamed }, 404);
@@ -312,7 +272,6 @@ export function createApp(options: AppOptions): Hono {
     return c.json({ words: options.vocabulary.words() });
   });
 
-  // The settings window: what Jarvis always loads, with the install token. The owner's own save is the yes.
   for (const path of ['/always', '/always/*']) {
     app.use(
       path,
@@ -348,7 +307,6 @@ export function createApp(options: AppOptions): Hono {
     (options.always as Always).list.write(items);
     return c.json({ items });
   });
-  // SOUL.md as the owner rewrote it in the settings window.
   app.put('/always/soul', async (c) => {
     const body = (await c.req.json().catch(() => null)) as { text?: unknown } | null;
     const text = body?.text;
@@ -386,7 +344,6 @@ export function createApp(options: AppOptions): Hono {
         while (!stream.aborted) {
           const event = queue.shift();
           if (event) {
-            // A live event has no seq: it is never replayed, so it carries no id to resume from.
             if (!('seq' in event)) {
               await stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
               continue;
@@ -398,7 +355,6 @@ export function createApp(options: AppOptions): Hono {
           let timer: ReturnType<typeof setTimeout> | undefined;
           await new Promise<void>((resolve) => {
             wake = resolve;
-            // A comment line now and then keeps idle connections open through proxies and sleep.
             timer = setTimeout(resolve, 15_000);
           });
           clearTimeout(timer);
@@ -441,13 +397,10 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 204);
   });
 
-  // The windows something shows in, read from the conversation's record, the one last added to or redrawn last:
-  // the app opens them again when it starts, so they outlast a restart with nothing more kept.
   app.get('/conversations/:id/windows', (c) =>
     c.json({ windows: conversations.windows(c.req.param('id')).map(({ window, title }) => ({ window, title })) }),
   );
 
-  // The owner closed a window on the Mac: what showed in it is gone, and Jarvis is told its visuals are closed.
   app.post('/conversations/:id/windows/:window/close', (c) => {
     const id = c.req.param('id');
     const window = c.req.param('window');
@@ -466,13 +419,11 @@ export function createApp(options: AppOptions): Hono {
     return taken ? c.body(null, 204) : c.text('no such model', 404);
   });
 
-  // Gets the conversation ready for a message on its way (the owner started talking): see Conversations.warm.
   app.post('/conversations/:id/warm', (c) => {
     conversations.warm(c.req.param('id'));
     return c.body(null, 202);
   });
 
-  // What the panel measured for a turn started by voice, for the log in debug mode (timings.ts).
   app.post('/conversations/:id/timings', async (c) => {
     const parsed = panelTimingBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad timing', 400);
@@ -485,7 +436,6 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 204);
   });
 
-  // The context window opened from the panel's meter: what fills the context, row by row.
   app.get('/conversations/:id/context', async (c) =>
     c.json({ detail: await conversations.contextDetail(c.req.param('id')) }),
   );
@@ -493,7 +443,6 @@ export function createApp(options: AppOptions): Hono {
   return app;
 }
 
-/** The body as JSON, or null when it is not JSON or longer than `max` bytes. */
 async function boundedJson(request: Request, max: number): Promise<unknown> {
   const body = await request.arrayBuffer().catch(() => null);
   if (!body || body.byteLength > max) return null;

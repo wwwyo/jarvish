@@ -1,5 +1,3 @@
-// Opens a URL with macOS `open`: in the named app, or in the default browser. Only http and https, checked by
-// the tool before it gets here; no shell is involved.
 import { execFile } from 'node:child_process';
 
 import type { CliResult } from './cli.ts';

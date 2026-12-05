@@ -1,12 +1,3 @@
-// Claude Code as a harness, run through the Claude Agent SDK: the Claude Code program the SDK ships (program.ts),
-// on the owner's own subscription, driven over its SDK protocol. The person's words go in as SDK user messages;
-// what happens comes back as SDK messages, hook callbacks, permission requests (`canUseTool`) and MCP servers'
-// requests for input (`onElicitation`), never by reading a screen.
-//
-// Jarvis's Claude Code signs in as the owner's own Claude Code does (the same login, by default the same
-// CLAUDE_CONFIG_DIR), but takes nothing else of the owner's setup: only the settings of Jarvis's work folder
-// (`settingSources: ['project']`) and the wrapper's, no CLAUDE.md, only the wrapper's MCP servers, only the
-// plugins named here, and skills from the work folder.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -53,88 +44,42 @@ import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
 import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
 
-/** Where the skills the owner adds through Jarvis are written: the work folder's own, which only Jarvis reads. */
 export function skillsFolder(workDir: string): string {
   return join(workDir, '.claude', 'skills');
 }
 
-/** AskUserQuestion holds one to four questions. */
 const MAX_QUESTIONS = 4;
 
-/** Claude Code's own multiple-choice question, asked on the card and by voice instead. */
 const ASK_USER_QUESTION = 'AskUserQuestion';
 
-/** The SDK's `query`, or a stand-in in the tests. */
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
 
 export interface ClaudeCodeOptions {
-  /** The Claude Code program (program.ts). */
   claudeBin: string;
-  /** Where the per-conversation MCP file is written. */
   dataDir: string;
-  /** The folder Claude Code works in. */
   workDir: string;
   instructions: string;
-  /**
-   * SOUL.md and what the owner always loads (always.ts). SOUL.md joins the system prompt; the list is read at
-   * each SessionStart (start, resume, compaction) and given to Claude as that hook's context.
-   */
   always?: AlwaysContext;
-  /** The model when the owner picked none (JARVIS_CLAUDE_MODEL); unset leaves it to Claude Code. */
   model?: string;
-  /** The models the owner can switch a conversation to on the panel (full names, so Code Mode stays on). */
   models?: readonly ModelChoice[];
   pluginDirs?: readonly string[];
-  /**
-   * The plugins picked in the setup (plugins.ts): those Jarvis offers that are on and fetched, and the owner's
-   * own Claude Code's that they carry over, read at each start. A change restarts Claude Code at the next message.
-   */
   plugins?: {
     dirs(): string[];
-    /** Those Jarvis offers: their servers' `node` runs on Jarvis's own runtime (bundled.ts). */
     ownDirs?(): string[];
-    /** True while the wrapper keeps the talk in the memory's raw log itself (memory-log.ts), so the hooks do not. */
     keepsMemoryLog?(): boolean;
   };
-  /**
-   * The MCP servers, plugins and skills the owner added (extensions.ts), read at each start. When they change,
-   * the next message restarts Claude Code and resumes the session.
-   */
   extensions?: { extensions(): Extensions };
-  /**
-   * Which MCP tools run without a card (tool-permissions.ts), read at each tool call. Left out, it is made from
-   * `extensions` and the plugins, with nothing kept for a plugin's servers.
-   */
   permissions?: ToolPermissions;
-  /** Opens a page an MCP server asks the owner to open (to sign in), once they said yes on the card. */
   openUrl?: (url: string) => Promise<boolean>;
-  /** How long a permission question waits; must match the wrapper's own limit. */
   askTimeoutMs: number;
-  /**
-   * Claude Code's permission mode when the owner has not picked one in the settings window: `auto` (the default)
-   * lets its classifier run what it judges safe and block the rest, `default` asks before each step no rule
-   * allows, `acceptEdits` asks for all but file edits.
-   */
   permissionMode?: PermissionMode;
-  /**
-   * What the owner set up (setup.ts), read at each start: the way Claude Code signs in and its permission mode. A
-   * change restarts Claude Code at the next message.
-   */
   setup?: ClaudeSetup;
-  /** The SDK's `query`; the tests give their own. */
   query?: QueryFn;
 }
 
-/** The owner's setup choices the harness reads (setup.ts keeps them). */
 export interface ClaudeSetup {
-  /**
-   * `subscription`: the owner's own Claude Code login. `api-key`: the Anthropic API key kept in the macOS
-   * Keychain, which Claude Code reads itself through its `apiKeyHelper`; never put in its environment or files.
-   */
   auth(): ClaudeAuth;
-  /** The permission mode the owner picked in the settings window, or the wrapper's default. */
   permissionMode?(): PermissionMode;
-  /** Called before each message: lets the setup notice what changed outside it (a key removed from the Keychain). */
   check?(): Promise<void>;
 }
 
@@ -174,7 +119,6 @@ export class ClaudeCodeHarness {
   }
 }
 
-/** The person's words on their way to Claude Code: an async iterable the SDK reads, fed one message at a time. */
 class Inbox implements AsyncIterable<SDKUserMessage> {
   #queue: SDKUserMessage[] = [];
   #waiting: ((result: IteratorResult<SDKUserMessage>) => void) | null = null;
@@ -215,25 +159,15 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
   }
 }
 
-/** One message of the person's on its way through Claude Code. */
 interface Turn {
   id: string;
-  /** The SDK message's uuid, which the turn's result names, so a stopped turn's late result ends nothing. */
   uuid: string;
   text: string;
   sent: boolean;
-  /** Text has been shown for this turn: a later answer of the same turn starts on a new paragraph. */
   spoke: boolean;
-  /** A new answer began since the last text: its first text starts on a new paragraph. */
   newAnswer: boolean;
-  /** The content blocks of the answer under way that are text, by index, so their end is told (text-end). */
   textBlocks: Set<number>;
-  /** A notice already says why the turn failed. */
   noticed: boolean;
-  /**
-   * Words the person said while the turn worked (add), which no result has named yet: Claude Code takes them in at
-   * its next pause between steps, or, when the turn ended first, answers them next, still in this turn.
-   */
   added: { uuid: string; text: string }[];
 }
 
@@ -245,15 +179,11 @@ class ClaudeCodeSession implements HarnessSession {
   #resuming: boolean;
   #query: Query | null = null;
   #inbox: Inbox | null = null;
-  /** Claude Code said it started (its init message): a resume that ends before this failed, not the talk. */
   #started = false;
   #turn: Turn | null = null;
-  /** What the owner had added when Claude Code last started. */
   #extensionsSeen = '';
-  /** The model the owner picked (null: the default), and the one Claude Code now thinks with. */
   #model: string | null;
   #modelStarted: string | null = null;
-  /** The setup Claude Code last started with (setup.ts), so a change restarts it. */
   #setupStarted = '';
   #closed = false;
 
@@ -277,8 +207,6 @@ class ClaudeCodeSession implements HarnessSession {
 
     const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
     this.#extensionsSeen = this.#fingerprint(extensions);
-    // Skills live in the work folder's .claude/skills, which only this Claude Code reads (project settings): the
-    // owner's, with those Jarvis ships among them (shipped-skills.ts).
     syncSkills(skillsFolder(options.workDir), extensions.skills);
 
     const auth = options.setup?.auth() ?? 'subscription';
@@ -296,10 +224,6 @@ class ClaudeCodeSession implements HarnessSession {
         pluginMcpServers(dir, join(options.dataDir, 'plugin-data'), own.has(dir) ? runtime : undefined),
       ),
     ) as Record<string, unknown>;
-    // A file only the owner can read, so the jarvis server's token is never on a command line, and Claude Code
-    // fills each ${NAME} of an added server from its environment. A variable the owner keeps in Jarvis is read
-    // from the Keychain by a script beside it that holds names only (variables.ts), so its value is never in a
-    // file or in Claude Code's environment.
     const kept = new Set((extensions.variables ?? []).map((variable) => variable.name));
     const scripts = launcherScripts(extensions.mcpServers, kept);
     const paths = writeLaunchers(
@@ -315,8 +239,6 @@ class ClaudeCodeSession implements HarnessSession {
       JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers, pluginServers, kept, launchers), null, 2),
       { mode: 0o600 },
     );
-    // Only a server the owner added lets a key through (its *_API_KEY); a plugin's own servers never do. A variable
-    // kept in Jarvis never goes through Claude Code's environment.
     const variables = new Set(extensions.mcpServers.flatMap(variablesOf).filter((name) => !kept.has(name)));
     this.#modelStarted = this.#model;
     const model = this.#model ?? options.model;
@@ -327,11 +249,8 @@ class ClaudeCodeSession implements HarnessSession {
       cwd: options.workDir,
       env: {
         ...claudeEnv(variables),
-        // The wrapper writes the talk to the memory's raw log (memory-log.ts), so the memory plugin's hooks do not.
         ...(options.plugins?.keepsMemoryLog?.() ? { MEMORY_LOG: 'off' } : {}),
       },
-      // The work folder's settings and skills only: never the owner's own (user) settings, skills, agents,
-      // commands, hooks or plugins.
       settingSources: ['project'],
       settings: claudeSettings(auth, permissionMode) as Options['settings'],
       strictMcpConfig: true,
@@ -352,7 +271,6 @@ class ClaudeCodeSession implements HarnessSession {
       canUseTool: this.#canUseTool,
       onElicitation: (request) => this.#answerElicitation(elicitationOf(request)),
       stderr: (data) => {
-        // Claude Code's own warnings, for the wrapper's log; never shown to the owner.
         if (data.trim()) console.error(`[claude] ${data.trimEnd()}`);
       },
     };
@@ -378,7 +296,6 @@ class ClaudeCodeSession implements HarnessSession {
     };
     this.#turn = turn;
     await this.#options.setup?.check?.();
-    // Stopped while the setup was read: start nothing.
     if (this.#turn !== turn) throw new Error(STOPPED);
     if (
       this.#query &&
@@ -390,14 +307,9 @@ class ClaudeCodeSession implements HarnessSession {
     this.#hand(turn);
   }
 
-  /**
-   * Gives words said while the turn works to Claude Code at priority 'next': it takes them in at its next pause
-   * between steps and goes on with them, and the turn's result names them too. False when no turn is running.
-   */
   async add(turnId: string, text: string): Promise<boolean> {
     const turn = this.#turn;
     if (this.#closed || !turn || turn.id !== turnId) return false;
-    // Still reading the setup: the words go with the turn's own.
     if (!turn.sent) {
       turn.text = `${turn.text}\n\n${text}`;
       return true;
@@ -409,11 +321,6 @@ class ClaudeCodeSession implements HarnessSession {
     return true;
   }
 
-  /**
-   * Starts Claude Code before the message comes (the owner started talking, the panel connected), so its start,
-   * its MCP servers and its plugins do not hold up the answer. What changed since it started restarts it now, as
-   * the next message would.
-   */
   warm(): void {
     if (this.#closed || this.#turn) return;
     if (
@@ -425,12 +332,10 @@ class ClaudeCodeSession implements HarnessSession {
     if (!this.#query) this.#start();
   }
 
-  /** Claude Code is running and takes the next message at once. */
   get running(): boolean {
     return this.#query !== null;
   }
 
-  /** Gives the turn's words to Claude Code. */
   #hand(turn: Turn): void {
     turn.sent = true;
     this.#inbox?.push({
@@ -441,7 +346,6 @@ class ClaudeCodeSession implements HarnessSession {
     });
   }
 
-  /** Gives words said during the turn to Claude Code, to be taken in at its next pause between steps. */
   #handAdded(added: { uuid: string; text: string }): void {
     this.#inbox?.push({
       type: 'user',
@@ -454,7 +358,6 @@ class ClaudeCodeSession implements HarnessSession {
 
   setModel(model: string | null): void {
     this.#model = model;
-    // Switched at once on the running Claude Code, keeping the talk; if that fails, the next message restarts it.
     const q = this.#query;
     if (!q || !this.#started) return;
     q.setModel(model ?? this.#options.model)
@@ -464,33 +367,24 @@ class ClaudeCodeSession implements HarnessSession {
       .catch(() => {});
   }
 
-  /** True until Claude Code thinks with the model picked since it last started. */
   get modelPending(): boolean {
     return this.#model !== this.#modelStarted;
   }
 
-  /** The setup that changes how Claude Code starts, as one string to compare. */
   #setupNow(): string {
     return `${this.#options.setup?.auth() ?? 'subscription'} ${this.#permissionModeNow()}`;
   }
 
-  /** The permission mode for this start: the owner's pick, else the wrapper's default, else auto. */
   #permissionModeNow(): PermissionMode {
     return this.#options.setup?.permissionMode?.() ?? this.#options.permissionMode ?? 'auto';
   }
 
-  /** What the owner added, and what Jarvis always loads, changed since Claude Code last started. */
   #extensionsChanged(): boolean {
     const extensions = this.#options.extensions?.extensions() ?? NO_EXTENSIONS;
     return this.#fingerprint(extensions) !== this.#extensionsSeen;
   }
 
-  /**
-   * Taken before SOUL.md and the list are read for the start, so a change made in between costs one more
-   * restart at the next message, never a SOUL.md or a list left stale.
-   */
   #fingerprint(extensions: Extensions): string {
-    // Which tools run without a card is read at each call, so changing it never starts Claude Code again.
     const servers = extensions.mcpServers.map(({ allowed: _allowed, ...server }) => server);
     return (
       fingerprint({ ...extensions, mcpServers: servers }) +
@@ -499,13 +393,11 @@ class ClaudeCodeSession implements HarnessSession {
     );
   }
 
-  /** Starts Claude Code again on the same session, so what the owner added is picked up and the talk goes on. */
   #restart(): void {
     if (this.#started) this.#resuming = true;
     this.#stopClaude();
   }
 
-  /** Ends the running Claude Code without ending the conversation: the next message starts it again. */
   #stopClaude(): void {
     const q = this.#query;
     const inbox = this.#inbox;
@@ -515,7 +407,6 @@ class ClaudeCodeSession implements HarnessSession {
     q?.close();
   }
 
-  /** What fills the context, counted row by row (the context window opened from the panel). */
   async contextDetail(): Promise<ContextDetail | null> {
     const q = this.#query;
     if (!q) return null;
@@ -531,9 +422,7 @@ class ClaudeCodeSession implements HarnessSession {
     if (!turn.sent) return;
     const q = this.#query;
     const added = new Set(turn.added.map(({ uuid }) => uuid));
-    // Claude Code stops what it is doing and keeps the talk so far; its late result names this turn and ends nothing.
     const receipt = await q?.interrupt().catch(() => {
-      // It did not stop: the next message starts it afresh on the same session.
       if (this.#query === q) this.#restart();
       return undefined;
     });
@@ -547,7 +436,6 @@ class ClaudeCodeSession implements HarnessSession {
     this.#stopClaude();
   }
 
-  /** Everything Claude Code sends, until it ends. */
   async #read(q: Query): Promise<void> {
     let failure: unknown = null;
     try {
@@ -571,7 +459,6 @@ class ClaudeCodeSession implements HarnessSession {
         }
         return;
       case 'stream_event': {
-        // Only the answer itself: a subagent's words are its own work, not the reply.
         const turn = this.#turn;
         if (!turn || message.parent_tool_use_id !== null) return;
         const event = message.event;
@@ -585,12 +472,10 @@ class ClaudeCodeSession implements HarnessSession {
           return;
         }
         if (event.type === 'content_block_stop') {
-          // The text before a step is read aloud now, not once the step's input is written and the step done.
           if (turn.textBlocks.delete(event.index) && turn.spoke) this.#emit({ type: 'text-end', turnId: turn.id });
           return;
         }
         if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta' || !event.delta.text) return;
-        // Answers on both sides of a tool call are separate paragraphs, not one run-on line.
         const text = turn.spoke && turn.newAnswer ? `\n\n${event.delta.text}` : event.delta.text;
         turn.spoke = true;
         turn.newAnswer = false;
@@ -598,7 +483,6 @@ class ClaudeCodeSession implements HarnessSession {
         return;
       }
       case 'assistant': {
-        // A turn that ended on an API error says why; without it, the person only sees it stop.
         if (!message.error || message.parent_tool_use_id !== null) return;
         const [kind, text] = stopFailureNotice(message.error, this.#words());
         this.#notice(kind, text);
@@ -609,12 +493,9 @@ class ClaudeCodeSession implements HarnessSession {
         const turn = this.#turn;
         if (!turn?.sent) return;
         const names = [message.user_message_uuid, ...(message.user_message_uuids ?? [])].filter(Boolean);
-        // The result of a turn the owner stopped names that turn, not this one.
         if (names.length > 0 && !names.some((name) => name === turn.uuid || turn.added.some((a) => a.uuid === name))) {
           return;
         }
-        // Words said during the turn that this result did not take in (it ended first) are answered next, in it.
-        // A result that names nothing (an older Claude Code) cannot say which words it took in: it ends the turn.
         turn.added = names.length > 0 ? turn.added.filter(({ uuid }) => !names.includes(uuid)) : [];
         if (turn.added.length > 0) return;
         this.#turn = null;
@@ -629,7 +510,6 @@ class ClaudeCodeSession implements HarnessSession {
     }
   }
 
-  /** How full the context is now, for the panel. */
   async #readContext(q: Query): Promise<void> {
     const usage = await q.getContextUsage({ detail: 'summary' }).catch(() => null);
     if (!usage || this.#query !== q) return;
@@ -640,14 +520,12 @@ class ClaudeCodeSession implements HarnessSession {
     if (failure && !this.#closed) {
       console.error(`[jarvis] Claude Code ended in ${this.#context.conversationId}:`, failure);
     }
-    // Ended on purpose (a restart, a stop or the end of the conversation).
     if (this.#query !== q) return;
     this.#inbox?.close();
     this.#query = null;
     this.#inbox = null;
     if (this.#closed) return;
     const turn = this.#turn;
-    // A resume that fails before the session starts (the history is gone) starts a fresh session instead.
     if (!this.#started && this.#resuming) {
       this.#resuming = false;
       this.#sessionId = randomUUID();
@@ -663,7 +541,6 @@ class ClaudeCodeSession implements HarnessSession {
       if (!turn.noticed) this.#notice('stopped', this.#words().notice.stopped);
       this.#emit({ type: 'turn-end', turnId: turn.id, reason: 'failed' });
     }
-    // The next message starts it again, resuming the same session.
     if (this.#started) this.#resuming = true;
   }
 
@@ -674,19 +551,16 @@ class ClaudeCodeSession implements HarnessSession {
     ];
     return {
       SessionStart: hook(() => this.#sessionStart()),
-      // The language is told with each message, so a new pick in the settings window holds from the next one.
       UserPromptSubmit: hook(async () => ({
         hookSpecificOutput: {
           hookEventName: 'UserPromptSubmit',
           additionalContext: languageInstruction(this.#context.language(), this.#context.assistant?.()),
         },
       })),
-      // AskUserQuestion holds up to four questions, asked one after another.
       PreToolUse: hook((input) => this.#preToolUse(input), askSeconds * MAX_QUESTIONS + 30),
       PostToolUse: hook(async (input) => this.#toolEnd(input)),
       PostToolUseFailure: hook(async (input) => this.#toolEnd(input)),
       PermissionDenied: hook(async (input) => {
-        // Auto mode's classifier stopped a step. It cannot be undone from here, so the person is only told.
         if (input.hook_event_name === 'PermissionDenied') {
           this.#notice('blocked', blockedMessage(input.tool_name, input.tool_input, this.#words()));
         }
@@ -695,10 +569,8 @@ class ClaudeCodeSession implements HarnessSession {
     };
   }
 
-  /** The entries last warned about, so the same warning is not shown again. */
   #unread = '';
 
-  /** What the owner always loads, as SessionStart's context; a warning names whatever could not be read. */
   async #sessionStart(): Promise<HookJSONOutput> {
     const always = this.#options.always;
     if (!always) return {};
@@ -706,7 +578,6 @@ class ClaudeCodeSession implements HarnessSession {
       text: '',
       failed: [{ why: { kind: 'error', message: String(error) } }],
     }));
-    // Once per change: a resume or a compaction that finds the same entries unreadable says nothing new.
     const unread = loaded.failed.length > 0 ? JSON.stringify(loaded.failed) : '';
     if (unread && unread !== this.#unread) this.#notice('warning', alwaysWarning(loaded.failed, this.#words()));
     this.#unread = unread;
@@ -719,9 +590,6 @@ class ClaudeCodeSession implements HarnessSession {
     const toolName = input.tool_name;
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
-    // A tool of an added server (or a plugin's) asks before each call unless the owner let it run without
-    // asking, whatever the mode: auto mode's classifier would otherwise decide for it. Read now, so a change
-    // in the settings window or a 「常に許可」 holds from the next call.
     if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
     return this.#permissions().allows(toolName) ? allowNow() : askFirst();
   }
@@ -732,10 +600,8 @@ class ClaudeCodeSession implements HarnessSession {
     return {};
   }
 
-  /** A step Claude Code wants to take that no rule allows: asked on the card and by voice. */
   readonly #canUseTool: CanUseTool = async (toolName, input): Promise<PermissionResult> => {
     if (toolName === ASK_USER_QUESTION) {
-      // Answered in PreToolUse already; should it come here, it is asked the same way.
       const output = (await this.#answerQuestions(input)) as {
         hookSpecificOutput?: {
           permissionDecision?: string;
@@ -749,12 +615,10 @@ class ClaudeCodeSession implements HarnessSession {
         : { behavior: 'deny', message: reasonOf(output) ?? 'The owner did not answer.' };
     }
     const request = permissionRequest(toolName, input, this.#words());
-    // A tool the owner can set in the settings window can also be let run from now on, from the card.
     const settable = this.#permissions().find(toolName) !== null;
     if (settable) request.options = alwaysOptions(this.#words());
     const choice = await this.#context.ask(request);
     if (settable && choice === ALWAYS) this.#permissions().allowAlways(toolName);
-    // Anything but a clear allow (no, no answer in time, a stopped turn) is a no.
     const allowed = choice === ALLOW || (settable && choice === ALWAYS);
     return allowed
       ? { behavior: 'allow', updatedInput: input }
@@ -765,10 +629,6 @@ class ClaudeCodeSession implements HarnessSession {
     return this.#options.permissions ?? new ToolPermissions({ extensions: this.#options.extensions });
   }
 
-  /**
-   * An MCP server's request for input, asked on the card. A page to open (a sign-in) is opened only on the owner's
-   * yes; a form is one form card, filled in and sent there. No answer in time cancels it.
-   */
   async #answerElicitation(elicitation: Elicitation | null): Promise<ElicitationResult> {
     if (!elicitation) return { action: 'decline' };
     const w = this.#words();
@@ -800,17 +660,12 @@ class ClaudeCodeSession implements HarnessSession {
     return { action: 'accept', content: content as ElicitationResult['content'] };
   }
 
-  /** A step the panel shows as "working…", with what it does in a few words. Drawing on the panel is no step. */
   #toolPhase(phase: 'start' | 'end', toolName: string, input: unknown): void {
     const turnId = this.#turn?.id;
     if (!turnId || !toolName || drawsOnPanel(toolName)) return;
     this.#emit({ type: 'tool', turnId, phase, name: toolName, label: toolLabel(toolName, input, this.#words()) });
   }
 
-  /**
-   * Claude Code's AskUserQuestion, asked one question at a time on screen and by voice. The answers go back as
-   * the tool's input. A question nobody answered stops the tool.
-   */
   async #answerQuestions(toolInput: unknown): Promise<HookJSONOutput> {
     const questions = toolQuestions(toolInput);
     if (!questions) return deny('Jarvis could not read the question.');
@@ -834,7 +689,6 @@ class ClaudeCodeSession implements HarnessSession {
     this.#context.emit(event);
   }
 
-  /** The owner's words in the language they picked, read afresh each time it changes. */
   #words(): Words {
     return wordsFor(this.#context.language());
   }
@@ -844,26 +698,17 @@ class ClaudeCodeSession implements HarnessSession {
   }
 }
 
-/** The settings Jarvis gives its Claude Code, above the work folder's own. */
 export function claudeSettings(
   auth: ClaudeAuth = 'subscription',
   permissionMode: PermissionMode = 'auto',
 ): Record<string, unknown> {
   return {
-    // The wrapper's own tools only draw UI, so they never need a question. Which other MCP tools run without one
-    // is decided at each call (PreToolUse, tool-permissions.ts), so a change holds without a restart.
     permissions: { allow: [`mcp__${JARVIS_MCP}`] },
     env: {
-      // The owner's own settings may turn Agent Teams on; Jarvis's Claude Code never uses it.
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
-      // Code Mode, always on: an SDK app gets it only from the env of these settings, never from its own environment.
       CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1',
     },
-    // Only while the owner picked the API key: Claude Code reads it from the macOS Keychain itself. The settings
-    // hold the command, never the key, and without it Claude Code uses the owner's own login (the subscription).
     ...(auth === 'api-key' ? { apiKeyHelper: API_KEY_HELPER } : {}),
-    // The owner picked auto mode in Jarvis, so Claude Code's own opt-in about it is answered here. Only these
-    // settings say so, not the owner's own.
     ...(permissionMode === 'auto' ? { skipAutoPermissionPrompt: true } : {}),
   };
 }
@@ -876,7 +721,6 @@ function isJarvisTool(toolName: string): boolean {
   return toolName === `mcp__${JARVIS_MCP}` || toolName.startsWith(`mcp__${JARVIS_MCP}__`);
 }
 
-/** A tool the owner let run without a card: allowed here, so auto mode's classifier never decides for it. */
 function allowNow(): HookJSONOutput {
   return {
     hookSpecificOutput: {
@@ -897,7 +741,6 @@ function askFirst(): HookJSONOutput {
   };
 }
 
-/** The reason a PreToolUse answer gives for its deny, if it gives one. */
 function reasonOf(output: { hookSpecificOutput?: { permissionDecisionReason?: string } }): string | undefined {
   return output.hookSpecificOutput?.permissionDecisionReason;
 }
@@ -908,13 +751,11 @@ function deny(reason: string): HookJSONOutput {
   };
 }
 
-/** The model Claude Code names, with the name the panel shows. */
 export function modelOf(id: unknown): ModelInfo | null {
   if (typeof id !== 'string' || !id) return null;
   return { id, name: claudeModelLabel(id) };
 }
 
-/** How full the context is, from Claude Code's own count. */
 export function contextOf(usage: {
   totalTokens?: unknown;
   maxTokens?: unknown;
@@ -927,7 +768,6 @@ export function contextOf(usage: {
   return { used, size, percent: Math.min(100, Math.max(0, percent)) };
 }
 
-/** The rows and largest items of Claude Code's context usage, for the context window. Deferred rows are left out. */
 export function contextDetailOf(usage: {
   totalTokens?: unknown;
   maxTokens?: unknown;
@@ -973,10 +813,8 @@ export function contextDetailOf(usage: {
   return { ...use, model: typeof usage.model === 'string' ? usage.model : null, parts, items };
 }
 
-/** How many of the largest things the context window lists. */
 const CONTEXT_ITEMS = 12;
 
-/** What the person is told when a turn ends on an API error (an assistant message's `error`). */
 export function stopFailureNotice(error: unknown, w: Words): [NoticeKind, string] {
   switch (error) {
     case 'rate_limit':
@@ -1000,11 +838,7 @@ export function mcpConfig(
   kept: ReadonlySet<string> = new Set(),
   launchers: Record<string, string> = {},
 ): unknown {
-  // The plugins' first, so a server the owner added under the same name wins, and the jarvis server always does.
   const servers: Record<string, unknown> = { ...fromPlugins };
-  // Claude Code fills each ${NAME} from its environment, so the keys never pass through the wrapper's files. A
-  // server naming a variable kept in Jarvis goes through its launcher instead: for stdio the script that starts it,
-  // for http and sse the headersHelper that prints the headers naming one.
   const namesKept = (text: string) => [...text.matchAll(VARIABLE)].some((match) => kept.has(match[1] ?? ''));
   for (const entry of added) {
     const launcher = launchers[entry.name];
@@ -1020,7 +854,6 @@ export function mcpConfig(
       continue;
     }
     const headers = Object.fromEntries(Object.entries(entry.headers ?? {}).filter(([, value]) => !namesKept(value)));
-    // The values the owner typed in the settings window before variables: Claude Code reads them from the Keychain.
     const helper = launcher ?? (entry.secretHeaders?.length ? headersHelper(entry.name) : undefined);
     servers[entry.name] = { type: entry.type, url: entry.url, headers, ...(helper ? { headersHelper: helper } : {}) };
   }
@@ -1028,20 +861,10 @@ export function mcpConfig(
   return { mcpServers: servers };
 }
 
-/**
- * Variables Claude Code is not given: those that would make it use something other than the subscription signed
- * in here, the wrapper's own, any other provider's key (`*_API_KEY`, set for Pi or Jev), and the owner's own
- * Code Mode switch, so it can never turn off the Code Mode Jarvis's settings always turn on.
- */
 function leftOut(key: string): boolean {
   return !passesToServer(key) || key.endsWith('_API_KEY') || key === 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE';
 }
 
-/**
- * Claude Code's environment, which replaces the wrapper's: the wrapper's own, less the variables above. A
- * variable an added MCP server names (its key, say NOTION_API_KEY) is let through for it, but never one that
- * would change Claude Code's sign-in.
- */
 export function claudeEnv(named: ReadonlySet<string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -1051,15 +874,10 @@ export function claudeEnv(named: ReadonlySet<string>): Record<string, string> {
   }
   return {
     ...env,
-    // Not Claude Code's own memory: Jarvis's memory is its plugin (plugins.ts). With CLAUDE.md kept out below,
-    // Claude Code would not read its own memory back anyway.
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
-    // No CLAUDE.md, not even the owner's own ~/.claude/CLAUDE.md, which no setting source keeps out.
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
-    // Not the MCP servers of the owner's claude.ai account either.
     ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
   };
 }
 
-/** Why a message stopped waiting: the owner stopped the turn before Claude Code took the words. */
 const STOPPED = 'Stopped before Claude Code took the message';

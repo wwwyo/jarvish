@@ -1,15 +1,7 @@
-// What a tool call is doing, in a few plain words for the panel (Search "weather", 「「東京 天気」を検索」), from its
-// name and input, in the owner's language. Shared by every harness, so the panel reads the same whichever one
-// thinks. Only the input's own fields are used, cut short; nothing is looked up.
 import type { Words } from './words/index.ts';
 
-/** The wrapper's own MCP server, as harnesses name its tools (`mcp__jarvis__…`). */
 export const JARVIS_MCP = 'jarvis';
 
-/**
- * The wrapper's tools that draw on the panel: what they show is the news, so they are no "working…" step. A reaction
- * is one too: it shows on the owner's words.
- */
 const DRAWS = new Set([
   'show_ui',
   'show_visual',
@@ -20,7 +12,6 @@ const DRAWS = new Set([
   'conversation_react',
 ]);
 
-/** True for a tool whose call shows on the panel by itself (a UI piece, a visual). */
 export function drawsOnPanel(name: string): boolean {
   const prefix = `mcp__${JARVIS_MCP}__`;
   return name.startsWith(prefix) && DRAWS.has(name.slice(prefix.length));
@@ -28,7 +19,6 @@ export function drawsOnPanel(name: string): boolean {
 
 const MAX = 48;
 
-/** The words for a step, for example 「「東京 天気」を検索」 or "Read README.md". */
 export function toolLabel(name: string, input: unknown, w: Words): string {
   const raw = (key: string): string => {
     const value = input && typeof input === 'object' ? (input as Record<string, unknown>)[key] : undefined;
@@ -80,7 +70,6 @@ export function toolLabel(name: string, input: unknown, w: Words): string {
   return name || l.working;
 }
 
-/** The wrapper's own tools (the Mac, the browser, visuals, what the owner added). */
 function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): string {
   const l = w.label;
   if (tool === 'desktop_open') {
@@ -103,7 +92,6 @@ function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): stri
   return l.tune;
 }
 
-/** The last part of a path, cut short, or '' for none. */
 function fileName(path: string): string {
   const name = path.split('/').filter(Boolean).at(-1);
   return name ? clip(name) : '';

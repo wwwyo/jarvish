@@ -1,7 +1,3 @@
-// Runs the pinned desktop and browser CLIs (agent-desktop, agent-browser) and reads the one JSON answer each
-// prints. From the repository they run with Node from the wrapper's own node_modules; in the app's executable they
-// are the native programs the app ships beside it. Never through a shell, and they keep their state in a folder of
-// Jarvis's that is emptied when the wrapper starts and stops.
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -14,21 +10,15 @@ export type Cli = (args: string[]) => Promise<CliResult>;
 
 const require = createRequire(import.meta.url);
 
-/** The launcher script of an installed package (its `bin` entry). */
 export function packageScript(pkg: string, script: string): string {
   return join(dirname(require.resolve(`${pkg}/package.json`)), script);
 }
 
-/** How a control CLI is started: the program and the arguments before the CLI's own, and what it adds to the env. */
 export interface CliProgram {
   command: string[];
   env: Record<string, string>;
 }
 
-/**
- * agent-desktop: its package's launcher run with Node, or, in the app's executable, the native program beside it
- * and its macOS helper (which the launcher would otherwise find).
- */
 export function desktopProgram(bundled: boolean = BUNDLED): CliProgram {
   return bundled
     ? {
@@ -38,7 +28,6 @@ export function desktopProgram(bundled: boolean = BUNDLED): CliProgram {
     : { command: [process.execPath, packageScript('agent-desktop', 'bin/agent-desktop')], env: {} };
 }
 
-/** agent-browser: its package's launcher run with Node, or, in the app's executable, the native program beside it. */
 export function browserProgram(bundled: boolean = BUNDLED): CliProgram {
   return bundled
     ? { command: [join(BIN_DIR, 'agent-browser')], env: {} }
@@ -83,7 +72,6 @@ export function programCli(
         timedOut = true;
         stopGroup(child.pid);
       }, timeoutMs);
-      // Stopping the wrapper stops a step still running, the same way.
       let aborted = false;
       const abort = () => {
         aborted = true;
@@ -110,29 +98,17 @@ export function programCli(
 
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
-/** The two lines agent-desktop's launcher prints once when its install script did not run. */
 const LAUNCHER_NOTICE = ['agent-desktop: this command runs through the Node launcher', 'Allow it and reinstall'];
 
 function stopGroup(pid: number | undefined): void {
   if (pid === undefined) return;
   try {
     process.kill(-pid, 'SIGKILL');
-  } catch {
-    // already gone
-  }
+  } catch {}
 }
 
-/**
- * The code of a CLI that gave no answer of its own: it could not run at all (a missing or broken install, a
- * crash), as opposed to a step it ran and refused.
- */
 export const NO_ANSWER = 'NO_ANSWER';
 
-/**
- * agent-desktop answers `{ok, data | error: {code, message}}`, agent-browser `{success, data, error: string}`.
- * Anything else is NO_ANSWER with the start of what it printed, less agent-desktop's note that its install
- * script did not run: Jarvis runs it through that launcher on purpose (only esbuild runs install scripts).
- */
 export function readAnswer(stdout: string, error: Error | null, stderr: string): CliResult {
   const line = stdout
     .trim()
@@ -151,9 +127,7 @@ export function readAnswer(stdout: string, error: Error | null, stderr: string):
         }
         return { ok: false, code: 'FAILED', message: String(failure ?? '') };
       }
-    } catch {
-      // not the answer; fall through
-    }
+    } catch {}
   }
   const printed = stderr
     .split('\n')
@@ -164,7 +138,6 @@ export function readAnswer(stdout: string, error: Error | null, stderr: string):
   return { ok: false, code: NO_ANSWER, message: why };
 }
 
-/** Empties a state folder and makes it again, readable by the owner only. */
 export function resetStateDir(path: string): void {
   rmSync(path, { recursive: true, force: true });
   mkdirSync(path, { recursive: true, mode: 0o700 });
