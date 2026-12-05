@@ -28,6 +28,7 @@ import {
 
 import { type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
+import { LINE_HOLD_MS, type NotchLine, notchLine } from './notch-line.ts';
 import { glassPane, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
@@ -174,6 +175,8 @@ export function App() {
   const talking = voice.talking || hearing !== null;
   // The card stays a moment after it closes, so it can fold back into the notch instead of vanishing.
   const shown = useLinger(open, CLOSE_MS);
+  // What is being said now, on one line in the closed notch; it stays a little after the talk goes quiet.
+  const line = useHeld(notchLine({ hearing, saying: voice.saying, orb, items: exchange }), LINE_HOLD_MS);
   // Follows the conversation as it comes in by scrolling it alone, smoothly, so what was said rises out of the
   // way and the conversation reads on. scrollIntoView would also scroll the panel's page while the window is still
   // smaller than the card that just grew, which cut off the card's top left until the next scroll. The first time
@@ -304,6 +307,7 @@ export function App() {
     muted: voice.muted,
     hearing: talking,
     heard: voice.heard,
+    speaking: voice.speaking,
   });
 
   // Under a camera notch the top row leaves the notch's width empty: the signal on its left, the microphone and
@@ -341,6 +345,8 @@ export function App() {
             }}
           >
             <NotchSignal state={signal} level={voice.level} label={signalLabel(t, signal, voice)} />
+            {/* Beside the signal, between it and the microphone, where no camera sits in the way. */}
+            {!cutout && !shown && line ? <LineOfTalk line={line} /> : null}
           </button>
           {cutout ? <span className="notch-cutout" aria-hidden /> : null}
           <NotchControls voice={voice} t={t}>
@@ -352,6 +358,12 @@ export function App() {
             ) : null}
           </NotchControls>
         </div>
+        {/* Under a camera notch the camera fills the row's middle, so the line sits just below it, centred. */}
+        {cutout && !shown ? (
+          <div className="notch-line-row" data-shown={line ? '' : undefined}>
+            <div className="notch-line-fold">{line ? <LineOfTalk line={line} /> : null}</div>
+          </div>
+        ) : null}
         {shown ? (
           <div className="notch-card">
             <section
@@ -448,6 +460,47 @@ const FOOT_SLACK = 24;
 function markEdges(box: HTMLElement) {
   box.toggleAttribute('data-more-above', box.scrollTop > 1);
   box.toggleAttribute('data-more-below', box.scrollHeight - box.clientHeight - box.scrollTop > 1);
+}
+
+/**
+ * The line of talk now, and for `ms` after it goes, the last one, so the notch does not flicker between words or
+ * drop the answer the moment Jarvis stops reading.
+ */
+function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
+  const [held, setHeld] = useState<NotchLine | null>(line);
+  const who = line?.who;
+  const text = line?.text;
+  useEffect(() => {
+    if (who !== undefined && text !== undefined) {
+      setHeld((was) => (was?.who === who && was.text === text ? was : { who, text }));
+      return;
+    }
+    const timer = setTimeout(() => setHeld(null), ms);
+    return () => clearTimeout(timer);
+  }, [who, text, ms]);
+  return line ?? held;
+}
+
+/**
+ * One line of what is being said, the owner's on a round fill. A line too long to fit shows its end, where the
+ * newest words are, fading out at its start.
+ */
+function LineOfTalk({ line }: { line: NotchLine }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const words = element.firstElementChild as HTMLElement | null;
+    element.toggleAttribute('data-overflow', words !== null && words.scrollWidth > element.clientWidth + 1);
+  }, [line.text]);
+  return (
+    <span ref={box} className="notch-line" data-who={line.who} aria-hidden>
+      {/* A new speaker, or each of Jarvis's sentences, comes in fresh; the owner's words grow in place. */}
+      <span key={line.who === 'jarvis' ? `jarvis ${line.text}` : 'owner'} className="notch-line-words">
+        {line.text}
+      </span>
+    </span>
+  );
 }
 
 /** True while `on`, and for `ms` after it turns off, so what closes can animate away first. */

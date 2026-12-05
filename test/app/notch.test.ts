@@ -57,4 +57,13 @@ describe('the signal, which says every state by its motion alone', () => {
     expect(signalOf({ ...base, heard: true, orb: 'waiting' })).toBe('waiting');
     expect(signalOf({ ...base, heard: true, connected: false })).toBe('offline');
   });
+
+  it("follows Jarvis's voice whenever it reads aloud, past its turn and while it works a step", () => {
+    expect(signalOf({ ...base, speaking: true })).toBe('answering');
+    expect(signalOf({ ...base, orb: 'working', speaking: true })).toBe('answering');
+    expect(signalOf({ ...base, orb: 'thinking', speaking: true })).toBe('answering');
+    // Waiting on the owner, or not connected, still shows as such.
+    expect(signalOf({ ...base, orb: 'waiting', speaking: true })).toBe('waiting');
+    expect(signalOf({ ...base, connected: false, speaking: true })).toBe('offline');
+  });
 });

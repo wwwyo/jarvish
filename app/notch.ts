@@ -60,7 +60,10 @@ export type SignalState =
   | 'thinking'
   /** Jarvis works a step: the ring turns fast, its dots pulsing. */
   | 'working'
-  /** Jarvis answers: the bars follow its voice, or a wave runs through them while the words come in unread. */
+  /**
+   * Jarvis answers: while it reads aloud the bars follow its voice as a wave, whatever else it is doing; otherwise a
+   * wave runs through them while the words come in.
+   */
   | 'answering'
   /** Jarvis waits on the owner's answer: amber bars that beat together. */
   | 'waiting';
@@ -74,6 +77,8 @@ export interface SignalInputs {
   hearing: boolean;
   /** The owner's turn just ended (HEARD_HOLD_MS): it shows before Jarvis starts thinking. */
   heard?: boolean;
+  /** Jarvis is reading aloud now, which goes on after its turn has ended or while it works a step. */
+  speaking?: boolean;
 }
 
 /** How long the bars stand still once the owner's turn ends, before Jarvis's own motion takes over. */
@@ -82,6 +87,9 @@ export const HEARD_HOLD_MS = 700;
 export function signalOf(inputs: SignalInputs): SignalState {
   if (!inputs.connected || inputs.orb === 'offline') return 'offline';
   if (inputs.heard && inputs.orb !== 'waiting' && inputs.orb !== 'answering') return 'heard';
+  if (inputs.orb === 'waiting') return 'waiting';
+  // Jarvis's voice moves the bars whenever it is heard: its reading runs behind the words, past the turn's end.
+  if (inputs.speaking) return 'answering';
   if (inputs.orb !== 'idle') return inputs.orb;
   if (inputs.muted || inputs.voice === 'muted') return 'muted';
   if (inputs.voice === 'preparing' || inputs.voice === 'joining') return 'starting';

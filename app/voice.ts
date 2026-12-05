@@ -92,6 +92,8 @@ export interface VoiceOptions {
   onHeard: (heard: Heard) => void;
   /** Jarvis's voice started or stopped reading aloud. */
   onSpeaking?: (speaking: boolean) => void;
+  /** The words Jarvis's voice is reading now, as each piece's sound starts; null once it has stopped. */
+  onSaying?: (text: string | null) => void;
   /** The microphone or the listener stopped by itself (not by `stop`). */
   onEnd: () => void;
   /** Gives up while it starts: the microphone and the listener are let go of. */
@@ -126,7 +128,13 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
   let session: number | null = null;
   /** Ends the wait for the listener when the voice ends first. */
   let unwait: ((error: Error) => void) | null = null;
-  const speaker = new Speaker(context, () => language, options.speed ?? (() => 1), options.onSpeaking);
+  const speaker = new Speaker(
+    context,
+    () => language,
+    options.speed ?? (() => 1),
+    options.onSpeaking,
+    options.onSaying,
+  );
 
   const end = () => {
     if (ended) return false;
@@ -252,6 +260,7 @@ interface Line {
 
 /** A sentence read into sound: how long that took, and what to tell as it plays. */
 interface Read {
+  text: string;
   audio: AudioBuffer;
   started: ((readingMs: number) => void) | undefined;
   reading: number;
@@ -268,6 +277,7 @@ class Speaker {
   readonly #analyser: AnalyserNode;
   readonly #samples: Uint8Array<ArrayBuffer>;
   readonly #onSpeaking: ((speaking: boolean) => void) | undefined;
+  readonly #onSaying: ((text: string | null) => void) | undefined;
   /** What the panel was last told, so it hears only of a change. */
   #told = false;
   #waiting: Line[] = [];
@@ -282,11 +292,13 @@ class Speaker {
     language: () => Language,
     speed: () => number,
     onSpeaking?: (speaking: boolean) => void,
+    onSaying?: (text: string | null) => void,
   ) {
     this.#context = context;
     this.#language = language;
     this.#speed = speed;
     this.#onSpeaking = onSpeaking;
+    this.#onSaying = onSaying;
     this.#analyser = context.createAnalyser();
     this.#analyser.fftSize = 512;
     this.#analyser.connect(context.destination);
@@ -330,6 +342,7 @@ class Speaker {
   /** Tells the listener, and the panel when it changed, whether Jarvis speaks now. */
   #tell(speaking: boolean): void {
     void invoke('voice_speaking', { speaking }).catch(() => undefined);
+    if (!speaking) this.#onSaying?.(null);
     if (this.#told === speaking) return;
     this.#told = speaking;
     this.#onSpeaking?.(speaking);
@@ -360,7 +373,7 @@ class Speaker {
     const asked = performance.now();
     return invoke<ArrayBuffer>('voice_speak', { text: line.text, language: this.#language(), speed: this.#speed() })
       .then((wav) => this.#context.decodeAudioData(wav))
-      .then((audio) => ({ audio, started: line.started, reading: performance.now() - asked }))
+      .then((audio) => ({ text: line.text, audio, started: line.started, reading: performance.now() - asked }))
       .catch((error) => {
         console.warn('[jarvis] voice: could not read a sentence aloud:', error);
         return null;
@@ -381,6 +394,7 @@ class Speaker {
         resolve();
       });
       source.start();
+      this.#onSaying?.(read.text);
       read.started?.(read.reading);
     });
   }

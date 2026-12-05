@@ -801,8 +801,17 @@ button.context {
    camera's notch. The window is sized to .notch-frame; the ears curve its top corners into the screen's edge. It
    is centred in the window, as the window is on the screen, so while the card grows or folds before the window has
    taken its new size, the notch stays where it is instead of jumping to the window's left edge. */
+/* The ears curve as round as the notch's own bottom corners, closed and open, so its four corners match. Open,
+   they stop at the black top row's height, where the glass begins. */
+@property --ear {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 14px;
+}
+
 .notch-frame {
-  --ear: 10px;
+  --ear: 14px;
+  transition: --ear 220ms var(--ease-out);
   --wing: 44px;
   --notch-bg: #000;
   position: absolute;
@@ -811,6 +820,10 @@ button.context {
   transform: translateX(-50%);
   width: max-content;
   padding: 0 var(--ear);
+}
+
+.notch-frame:has(.notch[data-open]):not(:has(.notch[data-closing])) {
+  --ear: min(26px, var(--bar));
 }
 
 .notch-ear {
@@ -833,7 +846,7 @@ button.context {
 .notch {
   /* The notch's width, which nothing in it changes: the camera's notch and its two wings, or a set width where
      there is no camera notch. Open, the card is wider, and set too. */
-  --notch-width: max(240px, calc(var(--cutout) + 2 * var(--wing)));
+  --notch-width: max(300px, calc(var(--cutout) + 2 * var(--wing)));
   --card-width: max(440px, calc(var(--cutout) + 2 * var(--wing)));
   --notch-text: #f5f5f7;
   --notch-quiet: rgb(245 245 247 / 0.55);
@@ -899,7 +912,6 @@ button.context {
   inset: 0;
   border: 1px solid rgb(255 255 255 / 0.22);
   border-top: 0;
-  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.08);
   border-radius: inherit;
   -webkit-mask: linear-gradient(to bottom, transparent calc(var(--bar) + 16px), #000 calc(var(--bar) + 96px));
   mask: linear-gradient(to bottom, transparent calc(var(--bar) + 16px), #000 calc(var(--bar) + 96px));
@@ -1023,6 +1035,74 @@ button.context {
   animation: fade-in 220ms var(--ease-out);
 }
 
+/* The line of talk (App.tsx, notch-line.ts): what is being said now, between the signal and the microphone while
+   the notch is closed. One line: a line too long shows its end, the newest words, fading out at its start. The
+   owner's words sit on a round fill, as in the card. */
+.notch-line {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.notch-line[data-overflow] {
+  justify-content: flex-end;
+  -webkit-mask: linear-gradient(to right, transparent, #000 24px);
+  mask: linear-gradient(to right, transparent, #000 24px);
+}
+
+.notch-line-words {
+  flex: none;
+  color: var(--notch-text);
+  animation: fade-in 180ms var(--ease-out);
+}
+
+.notch-line[data-who="jarvis"] .notch-line-words {
+  color: rgb(245 245 247 / 0.8);
+}
+
+.notch-line[data-who="owner"] .notch-line-words {
+  padding: 0 8px;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 0.14);
+}
+
+.notch-line[data-overflow][data-who="owner"] .notch-line-words {
+  border-radius: 0 9px 9px 0;
+}
+
+/* Under a camera notch the line hangs just below the camera, and the notch grows down by it only while there is
+   something being said. */
+.notch-line-row {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 200ms var(--ease-out);
+}
+
+.notch-line-row[data-shown] {
+  grid-template-rows: 1fr;
+}
+
+.notch-line-fold {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.notch-line-row .notch-line {
+  margin-bottom: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-line-row {
+    transition: none;
+  }
+}
+
 /* Under a camera notch: nothing is drawn where the camera is. */
 .notch-cutout {
   flex: none;
@@ -1097,6 +1177,13 @@ button.context {
 .notch-signal[data-state="hearing"] .notch-bar {
   transition:
     transform 45ms linear,
+    background-color 180ms ease;
+}
+
+/* Jarvis reading aloud: its voice runs through the bars as a wave (Notch.tsx, jarvisBar), quickly. */
+.notch-signal[data-state="answering"] .notch-bar {
+  transition:
+    transform 60ms linear,
     background-color 180ms ease;
 }
 
@@ -1303,11 +1390,6 @@ button.context {
     opacity: 0;
     transform: translateY(-4px);
   }
-}
-
-/* The words on the glass stay readable over a bright desktop. */
-.notch-frame[data-glass] .notch-card {
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
 }
 
 /* The conversation: the last exchange, and above it the ones before, which rise as new words come in (App.tsx
