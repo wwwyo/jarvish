@@ -1,4 +1,3 @@
-// The wrapper's words for the owner, in the language they picked in the settings window (src/language.ts).
 import type { Language } from '../../src/language.ts';
 import { en, type Words } from './en.ts';
 import { ja } from './ja.ts';

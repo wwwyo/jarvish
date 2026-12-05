@@ -1,14 +1,3 @@
-// Debug mode's measure of how well speech recognition hears the owner (src/transcription-eval.ts says how it is
-// scored). The wrapper collects the sentences, keeps the sets and scores the runs; the app records the owner reading
-// them and runs the models over the recordings (src-tauri/src/eval.rs). Everything is in eval/ in the data folder,
-// owner-only, and stays on the Mac:
-//   eval/<set>/set.json         the sentences, the language and where they came from
-//   eval/<set>/NNN.wav          the owner reading sentence NNN (from 000), 16 kHz mono
-//   eval/<set>/runs/<run>.json  what each model heard, with the vocabulary and without, and how long it took
-// The sentences are what the owner said lately: their words to Jarvis (conversations in the store), or the prompts
-// they typed to Claude Code (history.jsonl in its config folder, which the owner's own Claude Code writes). Only
-// plain sentences are kept: no code, paths, links or pastes. The settings window's debug section drives it
-// (GET/POST /debug/eval/...), and debug_transcription tells Jarvis the scores, numbers only.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -29,28 +18,20 @@ import {
 } from '../src/transcription-eval.ts';
 import type { DebugSettings } from './debug.ts';
 
-/** How many sentences a set has unless the owner asks for another number, and the most it may have. */
 export const DEFAULT_COUNT = 20;
 export const MAX_COUNT = 100;
-/** How many of the owner's latest messages or prompts are looked through for sentences. */
 const LOOK_BACK = 2_000;
-/** A set's or a run's id: the time it was made, safe as a folder name (eval.rs checks the same). */
 const ID = /^[0-9A-Za-z-]{1,64}$/;
 
-/** Where the sentences come from. */
 export interface SentenceSources {
-  /** The owner's latest words to Jarvis, newest first (Store.ownerWords). */
   jarvis: (limit: number) => string[];
-  /** Claude Code's prompt history (history.jsonl in CLAUDE_CONFIG_DIR, or ~/.claude). */
   claudeHistory: string;
 }
 
-/** Claude Code's prompt history, where the owner's Claude Code keeps it. */
 export function claudeHistoryFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'history.jsonl');
 }
 
-/** The prompts typed to Claude Code, newest first: the `display` of each line of history.jsonl. */
 export function claudePrompts(file: string, limit: number): string[] {
   let body: string;
   try {
@@ -66,26 +47,21 @@ export function claudePrompts(file: string, limit: number): string[] {
     try {
       const entry = JSON.parse(line) as { display?: unknown };
       if (typeof entry.display === 'string') prompts.push(entry.display);
-    } catch {
-      // A line cut short or not JSON: left out.
-    }
+    } catch {}
   }
   return prompts;
 }
 
 const KANA = /[ぁ-ゖァ-ヺ]/u;
 const HAN = /\p{Script=Han}/u;
-/** What marks a line as code, a command, a path, a link or a paste rather than something said. */
 const NOT_SAID = /https?:\/\/|www\.|[`{}<>[\]|\\$#@=_~^*]|\w\/\w|^\s*[/!:]|\.(ts|tsx|rs|md|json|js|py|sh)\b/iu;
 
-/** One message cut into sentences: at 。！？!?, a full stop before a space, and line breaks, each keeping its mark. */
 export function sentencesOf(text: string): string[] {
   return (text.replace(/\.\s+/gu, '.\n').match(/[^。！？!?\n]+[。！？!?]*/gu) ?? [])
     .map((s) => s.trim())
     .filter(Boolean);
 }
 
-/** Whether a sentence is plain talk in `language`, of a length worth reading aloud. */
 export function speakable(sentence: string, language: string): boolean {
   if (NOT_SAID.test(sentence)) return false;
   const count = units(sentence, language).length;
@@ -98,7 +74,6 @@ export function speakable(sentence: string, language: string): boolean {
   return count >= 4 && count <= 30;
 }
 
-/** Up to `count` sentences from messages given newest first: plain, in the language, each once, newest first. */
 export function pickSentences(messages: readonly string[], language: string, count: number): string[] {
   const picked: string[] = [];
   const seen = new Set<string>();
@@ -115,7 +90,6 @@ export function pickSentences(messages: readonly string[], language: string, cou
   return picked;
 }
 
-/** A set as listed: how many sentences and how many are read. */
 export interface SetSummary {
   id: string;
   source: EvalSource;
@@ -125,7 +99,6 @@ export interface SetSummary {
   recorded: number;
 }
 
-/** A set with its recordings and its runs, newest run first, scored. */
 export interface SetView {
   set: EvalSet;
   recorded: number[];
@@ -161,14 +134,12 @@ const runShape = z.object({
   ),
 });
 
-/** A new id from the time: 2026-12-05T04-05-12-345Z. */
 export function newId(now = new Date()): string {
   return now.toISOString().replace(/[:.]/g, '-');
 }
 
 const wav = (index: number) => `${String(index).padStart(3, '0')}.wav`;
 
-/** The sets in eval/ in the data folder. */
 export class EvalFolder {
   readonly dir: string;
 
@@ -176,7 +147,6 @@ export class EvalFolder {
     this.dir = join(dataDir, 'eval');
   }
 
-  /** The sets, newest first. */
   sets(): SetSummary[] {
     if (!existsSync(this.dir)) return [];
     return readdirSync(this.dir)
@@ -196,12 +166,10 @@ export class EvalFolder {
     return parsed.success && parsed.data.id === id ? parsed.data : null;
   }
 
-  /** Which sentences the owner has read. */
   recorded(set: EvalSet): number[] {
     return set.sentences.flatMap((_, index) => (existsSync(join(this.dir, set.id, wav(index))) ? [index] : []));
   }
 
-  /** The set's runs, newest first; one that cannot be read is left out. */
   runs(set: EvalSet): EvalRun[] {
     const dir = join(this.dir, set.id, 'runs');
     if (!existsSync(dir)) return [];
@@ -224,8 +192,6 @@ export class EvalFolder {
     };
   }
 
-  /** Keeps a new set. */
-  /** Keeps a new set, under another id if a set already has its id, and answers it as kept. */
   make(set: EvalSet): EvalSet {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     for (let attempt = 0; ; attempt++) {
@@ -243,7 +209,6 @@ export class EvalFolder {
   }
 }
 
-/** Collects a new set of the owner's latest sentences from `source`, or null when it holds none. */
 export function collectSet(
   sources: SentenceSources,
   source: EvalSource,
@@ -261,11 +226,6 @@ const makeBody = z
   .object({ source: z.enum(EVAL_SOURCES), count: z.number().int().min(1).max(MAX_COUNT).optional() })
   .strict();
 
-/**
- * The settings window's routes, under /debug/eval (app.ts checks the token first). Only while debug mode is on:
- * GET /sets lists the sets, POST /sets collects a new one in the owner's language, GET /sets/:id is one with its
- * scored runs.
- */
 export function evalRoutes(options: {
   settings: DebugSettings;
   folder: EvalFolder;
@@ -295,7 +255,6 @@ export function evalRoutes(options: {
 
 const percent = (rate: number | null) => (rate === null ? 'none' : `${(rate * 100).toFixed(1)} %`);
 
-/** A run's scores as Jarvis is told them: numbers only, never the sentences or what was heard. */
 export function scoresText(set: EvalSet, run: { at: string; results: ScoredResult[] }, recorded: number): string {
   const unit = byCharacters(set.language) ? 'CER' : 'WER';
   const lines = run.results.map(
@@ -308,7 +267,6 @@ export function scoresText(set: EvalSet, run: { at: string; results: ScoredResul
   ].join('\n');
 }
 
-/** debug_transcription: the latest run's scores, for Jarvis to talk over with the owner. */
 export function registerTranscriptionTool(server: McpServer, folder: EvalFolder): void {
   server.registerTool(
     'debug_transcription',

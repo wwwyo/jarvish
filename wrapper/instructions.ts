@@ -1,8 +1,3 @@
-// Jarvis's base instructions, added to whatever the harness already says. In English, like everything the
-// model reads. The language Jarvis answers in is the user's pick in the settings window (the Mac's language until
-// they pick one), told with each message (languageInstruction), never guessed from what the user says. How to use Jarvis's own tools is in the
-// jarvis MCP server's instructions (server-instructions.ts) and the shipped jarvis- skills; what is said here holds whatever tools Jarvis has and
-// whatever the owner writes in SOUL.md (such as speaking before showing a window).
 import type { Language } from '../src/language.ts';
 import { type Assistant, DEFAULT_NAME } from './assistant.ts';
 
@@ -37,16 +32,11 @@ Jarvis's own code and installation (the program you run in, its tools and their 
 inspect or repair: unless the user asks you to, never look into them with commands or by reading files, since
 each command waits on the user's permission. When one of your tools fails, say so briefly and go on.`;
 
-/** Each language as Jarvis is told it. */
 const LANGUAGE_NAMES: Record<Language, string> = {
   en: 'English',
   ja: 'Japanese (日本語)',
 };
 
-/**
- * Told to Jarvis with each message: the user's language (their pick, or their Mac's), which every answer is in, and
- * the name the user gave the assistant, when they gave it one.
- */
 export function languageInstruction(language: Language, assistant?: Assistant): string {
   const told = `The user's language is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in UI pieces and visuals in this language.`;
   if (!assistant || assistant.name === DEFAULT_NAME) return told;

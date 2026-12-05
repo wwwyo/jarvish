@@ -1,7 +1,3 @@
-// What the settings window (app/Settings.tsx) reads and changes: the MCP servers, plugins and skills the owner
-// added to Jarvis and the variables for those servers (each added, read, changed and removed there), and which tools of a server (one they added, or one a plugin brings) run without asking. The same changes Jarvis's own tools make
-// (extensions.ts), and what a server offers (mcp-inspect.ts), but here the owner's own click in the window is the yes, so no card is asked. Only the app
-// reaches these routes: app.ts checks the host, the origin and the install token before any of them.
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -48,21 +44,13 @@ import { wordsFor } from './words/index.ts';
 
 const toolBody = z.object({ tool: TOOL_NAME });
 const pluginFrom = z.object({ from: z.string().min(1).max(1000) });
-/** A plugin server's name (`plugin_<plugin>_<server>`). */
 const PLUGIN_SERVER = z.string().regex(/^plugin_[A-Za-z0-9_-]{1,200}$/);
 
 export interface PluginServerRoutes {
   permissions: ToolPermissions;
-  /** The server as the wrapper reaches it to read what it offers, or null when no plugin brings it now. */
   entry(name: string): McpServerEntry | null;
 }
 
-/**
- * `language` is where the owner's pick is kept: what a change came to is said in it. `inspect` reads what a server
- * offers (mcp-inspect.ts). `secrets` holds header values from before variables (mcp-secrets.ts), let go with their
- * server. `skillsFolder` is Claude Code's skills folder, to refuse a new skill the name of one the owner placed there
- * themselves. `variables` keeps the variables' values (variables.ts).
- */
 export function settingsRoutes(
   store: ExtensionsStore,
   language: LanguageStore,
@@ -90,8 +78,6 @@ export function settingsRoutes(
     return c.json(settings);
   });
 
-  // A server's header values are kept as they are; a key is kept in a variable (below) and named as ${NAME}. A new
-  // server never takes the name of one already added.
   app.post('/mcp-servers', async (c) => {
     const w = words();
     const checked = checkMcpServer(await c.req.json().catch(() => null), w);
@@ -107,9 +93,6 @@ export function settingsRoutes(
     return c.json(answer(change), change.ok ? 200 : 409);
   });
 
-  // Changes an added server, its name kept. The tools that ran without asking keep doing so while the server stays
-  // where it was (samePlace). Header values from before variables (kept in the Keychain by the server's name, which
-  // the wrapper moves into variables when it starts) stay as Jarvis's own tool keeps them (keptThrough).
   app.put('/mcp-servers/:name', async (c) => {
     const w = words();
     const name = SERVER_NAME.safeParse(c.req.param('name'));
@@ -132,8 +115,6 @@ export function settingsRoutes(
     return c.json(answer(change), change.ok ? 200 : 409);
   });
 
-  // The variables the owner keeps for the servers: the value goes to the Keychain (variables.ts) and is never
-  // answered back; the settings keep the name and when it was set, so the servers start again with the new one.
   app.put('/variables/:name', async (c) => {
     const w = words();
     const name = VARIABLE_NAME.safeParse(c.req.param('name'));
@@ -146,7 +127,6 @@ export function settingsRoutes(
     return c.json({ error: change.message }, change.message === w.extensions.variableNotKept ? 500 : 409);
   });
 
-  // A variable a server still names stays, so no server is left with an empty key.
   app.delete('/variables/:name', async (c) => {
     const w = words();
     const name = VARIABLE_NAME.safeParse(c.req.param('name'));
@@ -157,7 +137,6 @@ export function settingsRoutes(
     return c.json({ error: change.message }, status);
   });
 
-  // What the server offers, read now for its page: its tools and resources, or why it could not be reached.
   app.get('/mcp-servers/:name/inside', async (c) => {
     const name = SERVER_NAME.safeParse(c.req.param('name'));
     if (!name.success) return c.json({ error: words().extensions.badServerName }, 400);
@@ -179,7 +158,6 @@ export function settingsRoutes(
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 
-  // A tool of the server, or `*` for all of them, runs without asking from the next message on.
   app.post('/mcp-servers/:name/allowed', async (c) => {
     const name = SERVER_NAME.safeParse(c.req.param('name'));
     const body = toolBody.safeParse(await c.req.json().catch(() => null));
@@ -188,7 +166,6 @@ export function settingsRoutes(
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 
-  // Asks again before the tool (or, with `*`, the "all tools" setting) runs.
   app.delete('/mcp-servers/:name/allowed/:tool', (c) => {
     const name = SERVER_NAME.safeParse(c.req.param('name'));
     const tool = TOOL_NAME.safeParse(c.req.param('tool'));
@@ -197,7 +174,6 @@ export function settingsRoutes(
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 
-  // A plugin's server: what it offers, and which of its tools run without asking. It is the plugin's to remove.
   app.get('/plugin-servers/:name/inside', async (c) => {
     const name = PLUGIN_SERVER.safeParse(c.req.param('name'));
     const entry = name.success ? plugin?.entry(name.data) : null;
@@ -237,7 +213,6 @@ export function settingsRoutes(
     return c.json(answer(change), change.ok ? 200 : 409);
   });
 
-  // The plugin moved to another folder: the new one is checked as one being added, and takes the old one's place.
   app.put('/plugins', async (c) => {
     const body: unknown = await c.req.json().catch(() => null);
     const from = pluginFrom.safeParse(body);
@@ -255,7 +230,6 @@ export function settingsRoutes(
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 
-  // A skill whole, its body too, for its page.
   app.get('/skills/:name', (c) => {
     const name = SKILL_NAME.safeParse(c.req.param('name'));
     if (!name.success) return c.json({ error: words().extensions.badSkillName }, 400);
@@ -270,7 +244,6 @@ export function settingsRoutes(
     return c.json(answer(change), change.ok ? 200 : 409);
   });
 
-  // Rewrites a skill, its name kept.
   app.put('/skills/:name', async (c) => {
     const name = SKILL_NAME.safeParse(c.req.param('name'));
     const checked = checkSkill(await c.req.json().catch(() => null), words());

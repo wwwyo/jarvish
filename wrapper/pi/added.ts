@@ -1,7 +1,3 @@
-// The MCP servers the owner added (extensions.ts), connected for Pi as Claude Code connects them: each tool is
-// named mcp__<server>__<tool>, and each call is asked of the owner first, as Claude Code's default mode asks
-// before a tool it has not been told to allow. How a server is reached, and its keys filled in, is mcp-client.ts.
-// A server's own instructions (how to use it) go into Pi's instructions, as Claude Code shows them to Claude.
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
@@ -13,30 +9,21 @@ import { type MakeTransport, transportFor } from '../mcp-client.ts';
 import type { Words } from '../words/index.ts';
 import { toToolResult } from './tools.ts';
 
-/** A server that does not answer within this long is left out, so the first message is not held up. */
 const CONNECT_TIMEOUT_MS = 15_000;
 
 export interface AddedServers {
   tools: AgentTool[];
-  /** The instructions the connected servers gave, by server, in the order they were added. */
   instructions: { server: string; text: string }[];
-  /** The servers that could not be reached, by name. */
   failed: string[];
   close(): Promise<void>;
 }
 
 export interface AddedServersOptions {
-  /** How long one call may take. */
   timeoutMs: number;
-  /** How long connecting to a server and listing its tools may take. */
   connectTimeoutMs?: number;
-  /** Asks the owner on the card; the option id they picked, or null. */
   ask(request: AskRequest): Promise<string | null>;
-  /** The owner's words for the card, in the language picked when the call is asked. */
   words(): Words;
-  /** Where ${NAME}s are read from (the wrapper's environment). */
   env?: NodeJS.ProcessEnv;
-  /** Makes the transport (tests connect without a network or a process). */
   transport?: MakeTransport;
 }
 
@@ -47,7 +34,6 @@ export async function connectAddedServers(
   const env = options.env ?? process.env;
   const timeout = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
   const connectOptions = { timeout };
-  // All at once, so one slow server does not hold up the others; tools keep the order the servers were added in.
   const results = await Promise.allSettled(
     entries.map(async (entry) => {
       const client = new Client({ name: 'jarvis-pi', version: '0.1.0' });
@@ -111,7 +97,6 @@ function asPiTool(
   options: AddedServersOptions,
 ): AgentTool {
   const name = `mcp__${entry.name}__${tool.name}`;
-  // Fixed for this connection: changing what runs without asking reconnects the servers.
   const asks = !runsWithoutAsking(entry, tool.name);
   return {
     name,
@@ -148,14 +133,12 @@ function asPiTool(
 
 export { fillVariables } from '../mcp-client.ts';
 
-/** What each added server says about how to use it, for Pi's instructions. */
 export function serverInstructions(instructions: AddedServers['instructions']): string {
   if (instructions.length === 0) return '';
   const parts = instructions.map(({ server, text }) => `### ${server}\n${text}`);
   return `\n\nHow to use the MCP servers the user added (as each server describes itself):\n${parts.join('\n\n')}`;
 }
 
-/** The skills (built in and added), as Pi reads them: names and when to use them in the instructions, the body on request. */
 export const READ_SKILL_TOOL = 'read_skill';
 
 export function skillsInstructions(skills: readonly Skill[]): string {
