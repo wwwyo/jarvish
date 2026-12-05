@@ -138,7 +138,7 @@ export function spokenIn(items: Item[], saying: string | null, last: Spoken | nu
 }
 
 /** A link's target: written, never read aloud (voice-words.ts, plain). */
-const LINK_TARGET = /\]\([^)]*\)/g;
+const LINK_TARGET = /\]\((?:[^()\s]|\([^()\s]*\))*\)/g;
 /** A kept link's target at the end of its words, `](https://…)`, taken in with the sentence that ends on them. */
 const LINK_TAIL = /^\]\((?:[^()\s]|\([^()\s]*\))*\)/;
 /** What a sentence is matched by: its letters and digits, so Markdown's marks and spacing do not matter. */
