@@ -1,5 +1,5 @@
 import { listen } from '@tauri-apps/api/event';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { EVENTS } from '../src/desktop.ts';
 import { askStack, stillOpen } from './ask-stack.ts';
@@ -29,26 +29,25 @@ export function AskWindow() {
   }, [t]);
 
   const openKey = asks.map((ask) => ask.askId).join(' ');
+  const openIds = useMemo(() => (openKey ? openKey.split(' ') : []), [openKey]);
   useEffect(() => {
-    if (typing.current !== null && !asks.some((ask) => ask.askId === typing.current)) {
+    if (typing.current !== null && !openIds.includes(typing.current)) {
       typing.current = null;
       void releaseAsk().catch(() => undefined);
     }
     setShownIds((shown) => {
-      const kept = stillOpen(shown, asks);
+      const kept = stillOpen(shown, openIds);
       return kept.size === shown.size ? shown : kept;
     });
-    const waiting = asks.map((ask) => ask.askId);
-    if (waiting.length === 0) return;
+    if (openIds.length === 0) return;
     const timer = setTimeout(() => {
       setShownIds((shown) => {
-        const fresh = waiting.filter((id) => !shown.has(id));
+        const fresh = openIds.filter((id) => !shown.has(id));
         return fresh.length === 0 ? shown : new Set([...shown, ...fresh]);
       });
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- openKey stands for the open ids; asks is new on every event
-  }, [openKey]);
+  }, [openIds]);
 
   const heard = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {

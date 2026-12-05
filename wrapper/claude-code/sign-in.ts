@@ -8,6 +8,8 @@ import { wordsFor } from '../words/index.ts';
 import { type Pty, type SpawnPty, spawnPty } from './pty.ts';
 import { Screen } from './screen.ts';
 
+const COLUMNS_FOR_A_ONE_LINE_LINK = 400;
+
 export interface RunResult {
   stdout: string;
   missing: boolean;
@@ -64,9 +66,7 @@ export class ClaudeSignIn {
       {
         cwd: this.#options.workDir,
         env: { ...signInEnv(), TERM: 'xterm-256color' },
-        // oxlint-disable-next-line jarvish/no-comments
-        // Wide, so the sign-in link is printed on one line.
-        cols: 400,
+        cols: COLUMNS_FOR_A_ONE_LINE_LINK,
         rows: 50,
       },
     );
