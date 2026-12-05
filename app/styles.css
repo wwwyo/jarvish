@@ -234,6 +234,54 @@ html[data-window="view"] .canvas {
   user-select: none;
 }
 
+/* What a window shows while what it holds is made (WaveLoading.tsx): the notch's five bars rising one after another.
+   The pages beside the panel start with it in their HTML (.window-wait, under the title bar's buttons), so a window
+   that has just opened is never blank. */
+.window-wait {
+  padding: 36px 18px 18px;
+}
+
+.wave-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 64px;
+  color: var(--settings-quiet, currentColor);
+}
+
+.wave-loading span {
+  width: 3px;
+  height: 20px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.2);
+  animation: wave-loading 1.2s ease-in-out infinite;
+  animation-delay: calc(var(--index) * 0.12s);
+}
+
+@keyframes wave-loading {
+  0%,
+  60%,
+  100% {
+    transform: scaleY(0.2);
+    opacity: 0.45;
+  }
+
+  30% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave-loading span {
+    transform: scaleY(0.5);
+    animation-name: signal-breathe;
+    animation-duration: 2.4s;
+  }
+}
+
 /* The context window (ContextWindow.tsx). */
 .context-window {
   display: flex;
@@ -2780,6 +2828,8 @@ html:is([data-window="settings"], [data-window="view"], [data-window="context"])
    height; what does not fit scrolls. After the rule above, so it wins over its overflow. */
 html:is([data-window="view"], [data-window="context"]) body {
   overflow-y: auto;
+  /* Shown before its page has measured: the background fills the window until it takes the page's height. */
+  min-height: 100vh;
 }
 
 /* Reduce Transparency: no glass behind, so the page is solid graphite. */
