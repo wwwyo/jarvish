@@ -87,6 +87,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   // Turns heard so far, and how many there were when the last words came: words heard after a turn are the next one's.
   const turns = useRef(0);
   const wordsAt = useRef(0);
+  /** When the listener last heard the owner stop, for the timings of the turn that follows. */
+  const stoppedAt = useRef<number | null>(null);
   const latest = useRef(inputs);
   latest.current = inputs;
   const link = useRef<VoiceLink | null>(null);
@@ -115,8 +117,10 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     abort: async () => {
       await latest.current.client?.abort();
     },
-    speak: (text) => link.current?.speak(text),
+    speak: (text, started) => link.current?.speak(text, started),
     hush: () => link.current?.hush(),
+    warm: () => void latest.current.client?.warm().catch(() => undefined),
+    timing: (timing) => void latest.current.client?.timing(timing).catch(() => undefined),
     get lines() {
       const t = latest.current.words;
       return { unreachable: t.voiceUnreachable, answerFailed: t.voiceAnswerFailed, closedAlready: t.voiceAskClosed };
@@ -255,6 +259,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
             // The owner talking opens the notch at once, before their words are taken down.
             if (heard.type === 'started') {
+              // Jarvis gets ready while the owner talks, so its start does not hold up the answer.
+              talk.current?.warm();
               // Talking again soon after a turn was sent may carry it on (voice-talk.ts).
               talk.current?.talking();
               clearTimeout(talkTimer.current);
@@ -263,6 +269,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               clearTimeout(heardTimer.current);
               setVoice((now) => (now.heard ? { ...now, heard: false } : now));
             } else if (heard.type === 'stopped') {
+              stoppedAt.current = performance.now();
               clearTimeout(talkTimer.current);
               talkTimer.current = setTimeout(() => setTalking(false), TALK_HOLD_MS);
             } else if (
@@ -292,7 +299,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               // The words stay until they are sent, when the conversation shows them as the owner's; the next
               // turn's words, heard meanwhile, stay.
               const turn = ++turns.current;
-              void (talk.current?.heard(heard.text) ?? Promise.resolve()).finally(() => {
+              const closed = stoppedAt.current === null ? undefined : performance.now() - stoppedAt.current;
+              stoppedAt.current = null;
+              void (talk.current?.heard(heard.text, closed) ?? Promise.resolve()).finally(() => {
                 if (wordsAt.current < turn) heardAll();
               });
             } else if (heard.type === 'interrupt') talk.current?.cutIn();

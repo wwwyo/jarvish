@@ -9,6 +9,7 @@ import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, St
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import type { Store } from './store.ts';
+import { type PanelTiming, TurnTimings } from './timings.ts';
 import { type Words, wordsFor } from './words/index.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -26,6 +27,8 @@ export interface ConversationsOptions {
   askTimeoutMs?: number;
   /** Reads words the plain word lists cannot (Jev). Null from it means no answer, so the question is asked again. */
   readAnswer?: AnswerReader;
+  /** Whether each turn's timings go to the log (debug mode, timings.ts). */
+  timings?: () => boolean;
 }
 
 interface OpenAsk {
@@ -109,6 +112,7 @@ export class Conversations {
   readonly #notices = new Map<string, Map<string, StoredEvent>>();
   /** Goes up when the wrapper's own tools change (debug mode switched), so sessions take the new list. */
   #tools = 0;
+  readonly #timings: TurnTimings;
 
   constructor(options: ConversationsOptions) {
     this.#store = options.store;
@@ -117,6 +121,7 @@ export class Conversations {
     this.#mcpUrl = options.mcpUrl;
     this.#askTimeoutMs = options.askTimeoutMs ?? 120_000;
     this.#readAnswer = options.readAnswer;
+    this.#timings = new TurnTimings({ on: options.timings ?? (() => false) });
   }
 
   /**
@@ -130,6 +135,7 @@ export class Conversations {
    */
   send(conversationId: string, text: string, key: string): Promise<SendResult> {
     if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
+    const received = this.#timings.now();
     return this.#enqueue(conversationId, async (): Promise<SendResult> => {
       let taken = false;
       try {
@@ -152,9 +158,11 @@ export class Conversations {
         const turnId = randomUUID();
         live.turnId = turnId;
         const { seq } = this.#append(conversationId, { type: 'turn-start', turnId, text });
+        this.#timings.start(turnId, received, live.session.running === false);
         try {
           await live.session.send(turnId, text);
           taken = true;
+          this.#timings.handed(turnId);
           // The harness may have had to start a new session of its own (a resume that failed).
           this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
         } catch (error) {
@@ -177,6 +185,25 @@ export class Conversations {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (live?.turnId) await this.#stop(conversationId, live);
     if (live && live.clearAfter !== null) await this.#owe(conversationId, live);
+  }
+
+  /**
+   * Gets the conversation's session ready for a message that has not come yet (the owner started talking, the
+   * panel connected), so the harness's start does not hold up the answer. Never waits and never fails: a session
+   * that cannot start says so when a message comes.
+   */
+  warm(conversationId: string): void {
+    void this.#enqueue(conversationId, async () => {
+      let live = await this.#ensureLive(conversationId, true);
+      if (live.turnId || live.clearAfter !== null || live.clearOwed) return;
+      if (live.tools !== this.#tools) live = await this.#restart(conversationId, live, true);
+      live.session.warm?.();
+    }).catch(() => undefined);
+  }
+
+  /** What the panel measured for a turn started by voice, written to the log in debug mode (timings.ts). */
+  panelTiming(timing: PanelTiming): void {
+    this.#timings.panel(timing);
   }
 
   /**
@@ -431,10 +458,11 @@ export class Conversations {
     return next;
   }
 
-  #ensureLive(conversationId: string): Promise<Live> {
+  /** The conversation's session, started if need be; `quiet` leaves out the notice when it cannot start. */
+  #ensureLive(conversationId: string, quiet = false): Promise<Live> {
     const existing = this.#live.get(conversationId);
     if (existing) return existing;
-    const starting = this.#start(conversationId);
+    const starting = this.#start(conversationId, quiet);
     this.#live.set(conversationId, starting);
     // A failed start is not kept, so the next message tries again.
     starting.catch(() => this.#live.delete(conversationId));
@@ -442,17 +470,17 @@ export class Conversations {
   }
 
   /** Closes a session and starts it again on the same talk (its harness session is resumed). */
-  async #restart(conversationId: string, live: Live): Promise<Live> {
+  async #restart(conversationId: string, live: Live, quiet = false): Promise<Live> {
     if (this.#lives.get(conversationId) === live) {
       this.#live.delete(conversationId);
       this.#lives.delete(conversationId);
     }
     this.#byMcpToken.delete(live.mcpToken);
     await live.session.close().catch(() => undefined);
-    return this.#ensureLive(conversationId);
+    return this.#ensureLive(conversationId, quiet);
   }
 
-  async #start(conversationId: string): Promise<Live> {
+  async #start(conversationId: string, quiet: boolean): Promise<Live> {
     this.#store.ensureConversation(conversationId, this.#harness.name);
     const mcpToken = randomBytes(32).toString('base64url');
     const live: Live = {
@@ -480,6 +508,7 @@ export class Conversations {
     } catch (error) {
       this.#lives.delete(conversationId);
       this.#byMcpToken.delete(mcpToken);
+      if (quiet) throw error;
       this.#append(conversationId, {
         type: 'notice',
         kind: 'failed',
@@ -492,6 +521,8 @@ export class Conversations {
   }
 
   #fromHarness(conversationId: string, live: Live, event: HarnessEvent): void {
+    if (event.type === 'text-delta') this.#timings.words(event.turnId);
+    else if (event.type === 'tool' && event.phase === 'start') this.#timings.step(event.turnId);
     if (event.type === 'turn-end') {
       if (event.turnId !== live.turnId) return; // a late end of a turn already stopped
       live.turnId = null;
@@ -619,6 +650,7 @@ export class Conversations {
 
   #append(conversationId: string, event: JarvisEvent): StoredEvent {
     if (event.type === 'turn-start') this.#notices.delete(conversationId);
+    if (event.type === 'turn-end') this.#timings.end(event.turnId, event.reason);
     const noticeKey = event.type === 'notice' ? JSON.stringify([event.kind, event.message, event.url ?? null]) : null;
     if (noticeKey !== null) {
       const shown = this.#notices.get(conversationId)?.get(noticeKey);
