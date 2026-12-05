@@ -212,6 +212,20 @@ html[data-window="panel"] :focus-visible {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
+/* A link in Jarvis's answer (LinkedText.tsx): its words, underlined, opened in the owner's browser. */
+.said-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.said-link:hover {
+  text-decoration-color: currentColor;
+}
+
 .said-failed {
   opacity: 0.6;
 }

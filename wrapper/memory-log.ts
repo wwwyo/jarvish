@@ -3,9 +3,11 @@
 // "conversation"}. The wrapper writes it, not the plugin's hooks (they are told not to, MEMORY_LOG=off), because only
 // the wrapper hears all of it: the words that answer a question or talk past it, a reply the owner cut off, every part
 // of a reply that steps came between, and the talk with Pi, which has no hooks. Nothing is kept while the plugin is
-// off. Writing never holds up the talk, and a failure goes to the log without the words.
+// off. Writing never holds up the talk, and a failure goes to the log without the words. A link Jarvis gave goes in
+// as its words and its address, `words (https://…)`: the log stays plain words and still holds where it pointed.
 import { spawn } from 'node:child_process';
 
+import { linksSpelledOut } from '../src/links.ts';
 import type { JarvisEvent } from './events.ts';
 
 /** `memory log`, as plugins.ts finds it. */
@@ -118,7 +120,7 @@ export class MemoryLog {
   }
 
   #add(speaker: MemoryLine['speaker'], text: string, conversation: string): void {
-    const words = text.trim();
+    const words = (speaker === 'assistant' ? linksSpelledOut(text) : text).trim();
     if (words === '') return;
     const program = this.#program();
     if (!program) return;

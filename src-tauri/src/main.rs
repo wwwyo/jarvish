@@ -152,6 +152,25 @@ fn open_link(url: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// Opens a web address from Jarvis's answer (a link it gave) in the owner's browser: http or https only, with a
+/// host and no sign-in in it, in the characters an address is written with (the page sends it percent-encoded).
+#[tauri::command]
+fn open_web_link(url: String) -> Result<(), String> {
+    if !web_link_allowed(&url) {
+        return Err("this link is not opened from the panel".into());
+    }
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    Command::new(opener)
+        .arg(&url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 /// Opens a subject's window, or brings it to the front when it is open already: one window per subject, shown at
 /// once beside the others so none hides another. `title`, when given, names it until its page says otherwise; an
 /// open window keeps its title when none is given. `width` is what its page will ask for (wider for a visual).
@@ -487,6 +506,24 @@ fn link_allowed(url: &str) -> bool {
         && LINK_HOSTS.contains(&authority.to_ascii_lowercase().as_str())
 }
 
+fn web_link_allowed(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    let Some(rest) = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    url.len() <= 4096
+        && !authority.is_empty()
+        && !authority.contains(['@', '\\'])
+        && url.chars().all(|c| {
+            c.is_ascii_graphic()
+                && !matches!(c, '"' | '<' | '>' | '\\' | '`' | '{' | '}' | '|' | '^')
+        })
+}
+
 fn listening(port: u16) -> bool {
     TcpStream::connect_timeout(
         &SocketAddr::from(([127, 0, 0, 1], port)),
@@ -673,6 +710,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             connection,
             open_link,
+            open_web_link,
             open_view,
             views::open_context,
             views::fit_view,
@@ -801,7 +839,8 @@ mod tests {
 
     use super::{
         ASK_MARGIN, ASK_MAX, Area, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, ask_placed,
-        bundled_wrapper, link_allowed, marked_path, placed, view_label, view_name, wrapper_path,
+        bundled_wrapper, link_allowed, marked_path, placed, view_label, view_name,
+        web_link_allowed, wrapper_path,
     };
 
     #[test]
@@ -957,5 +996,19 @@ mod tests {
         assert!(!link_allowed("https://claude.ai@example.com/"));
         assert!(!link_allowed("https://claude.ai:8080/"));
         assert!(!link_allowed("file:///etc/passwd"));
+    }
+
+    #[test]
+    fn web_links_open_only_web_addresses() {
+        assert!(web_link_allowed("https://example.com/a_(b)?q=1#c"));
+        assert!(web_link_allowed("http://127.0.0.1:3000/"));
+        assert!(web_link_allowed("HTTPS://Example.com/%E3%81%82"));
+        assert!(!web_link_allowed("javascript:alert(1)"));
+        assert!(!web_link_allowed("file:///etc/passwd"));
+        assert!(!web_link_allowed("https:///path"));
+        assert!(!web_link_allowed("https://user@example.com/"));
+        assert!(!web_link_allowed("https://example.com/a b"));
+        assert!(!web_link_allowed("https://example.com/あ"));
+        assert!(!web_link_allowed("-a https://example.com/"));
     }
 }

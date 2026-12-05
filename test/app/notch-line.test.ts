@@ -85,6 +85,7 @@ describe('the line of talk in the closed notch', () => {
 describe('text on one line', () => {
   it("drops Markdown's marks and line breaks", () => {
     expect(oneLine('**大事**な\n- `bun run test` を\n\n走らせる')).toBe('大事な bun run test を 走らせる');
+    expect(oneLine('[ドキュメント](https://example.com/d)を見て')).toBe('ドキュメントを見て');
   });
 
   it('takes the last sentence, in Japanese or English', () => {
@@ -107,6 +108,20 @@ describe('the sentence being read aloud, found in the card', () => {
     const english = 'Sure. The [build](https://example.com/run/1) passed! Next.';
     expect(mark(english, spokenRange(english, 'The build passed!'))).toBe(
       'Sure. [The [build](https://example.com/run/1) passed!] Next.',
+    );
+  });
+
+  it('finds a sentence that ends on a link with the link whole, and skips a bare address', () => {
+    const text = '[ドキュメント](https://example.com/d)を見てください。次に https://example.com/e を開きます。';
+    expect(mark(text, spokenRange(text, 'ドキュメントを見てください。'))).toBe(
+      '[[ドキュメント](https://example.com/d)を見てください。]次に https://example.com/e を開きます。',
+    );
+    const ending = 'Read the [docs](https://example.com/d). Next.';
+    expect(mark(ending, spokenRange(ending, 'Read the docs.'))).toBe('[Read the [docs](https://example.com/d).] Next.');
+    expect(spokenRange(text, '次に を開きます。')).not.toBeNull();
+    const parens = 'See [Foo](https://en.wikipedia.org/wiki/Foo_(bar)_baz) now. Next.';
+    expect(mark(parens, spokenRange(parens, 'See Foo now.'))).toBe(
+      '[See [Foo](https://en.wikipedia.org/wiki/Foo_(bar)_baz) now.] Next.',
     );
   });
 

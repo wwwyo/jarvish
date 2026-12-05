@@ -8,6 +8,7 @@
 // Like a video's captions, the part being read sits in the middle: a sentence too long for the line slides along
 // as it is read (captionShift), so the words being said stay at the centre, never its end alone.
 
+import { shownText, textPieces } from '../src/links.ts';
 import type { Item, OrbState } from './conversation.ts';
 
 /** Whose words the line holds: the owner's sit on a round fill, as in the card. */
@@ -85,9 +86,9 @@ export function notchLine(inputs: NotchLineInputs): NotchLine | null {
   return null;
 }
 
-/** Text on one line: Markdown's marks dropped and every run of spaces or line breaks made one space. */
+/** Text on one line: a link by its words, Markdown's marks dropped and every run of spaces or line breaks made one space. */
 export function oneLine(text: string): string {
-  return text
+  return shownText(textPieces(text))
     .replace(/```[^`]*```/g, ' ')
     .replace(/`+|\*+|~~/g, '')
     .replace(/^\s*(?:#{1,6}|[-+]|\d+\.)\s+/gm, '')
@@ -136,8 +137,10 @@ export function spokenIn(items: Item[], saying: string | null, last: Spoken | nu
   return null;
 }
 
-/** A link's target and a bare address: written, never read aloud (voice-words.ts, plain). */
-const UNREAD = /\]\([^)]*\)|https?:\/\/\S+/g;
+/** A link's target: written, never read aloud (voice-words.ts, plain). */
+const LINK_TARGET = /\]\((?:[^()\s]|\([^()\s]*\))*\)/g;
+/** A kept link's target at the end of its words, `](https://…)`, taken in with the sentence that ends on them. */
+const LINK_TAIL = /^\]\((?:[^()\s]|\([^()\s]*\))*\)/;
 /** What a sentence is matched by: its letters and digits, so Markdown's marks and spacing do not matter. */
 const LETTER = /[\p{L}\p{N}]/u;
 /** What the sentence's span takes in after its last letter: its stop, a closing bracket or quote, a mark. */
@@ -150,15 +153,30 @@ const CLOSERS = /[。．！？!?.…」』）)\]”’"'*_~`]/u;
 export function spokenRange(text: string, sentence: string, from = 0): { start: number; end: number } | null {
   const wanted = letters(sentence);
   if (wanted.key === '') return null;
-  const written = letters(text.replace(UNREAD, (target) => ' '.repeat(target.length)));
+  const written = letters(unread(text));
   const after = written.starts.findIndex((at) => at >= from);
   let found = after >= 0 ? written.key.indexOf(wanted.key, after) : -1;
   if (found < 0) found = written.key.indexOf(wanted.key);
   if (found < 0) return null;
   const start = written.starts[found] ?? 0;
   let end = written.ends[found + wanted.key.length - 1] ?? start;
-  while (end < text.length && CLOSERS.test(text[end] ?? '')) end++;
+  for (;;) {
+    const tail = LINK_TAIL.exec(text.slice(end));
+    if (tail) end += tail[0].length;
+    else if (end < text.length && CLOSERS.test(text[end] ?? '')) end++;
+    else break;
+  }
   return { start, end };
+}
+
+/** The text with what is never read aloud (a link's target, a bare address) blanked, each place kept where it is. */
+function unread(text: string): string {
+  let blanked = text.replace(LINK_TARGET, (target) => ' '.repeat(target.length));
+  for (const piece of textPieces(text)) {
+    if (!piece.href || piece.at !== piece.from) continue;
+    blanked = blanked.slice(0, piece.from) + ' '.repeat(piece.to - piece.from) + blanked.slice(piece.to);
+  }
+  return blanked;
 }
 
 /** The letters and digits of a text, each with where it starts and ends in it. */

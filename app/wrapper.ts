@@ -897,3 +897,9 @@ export class SetupClient {
     return `${this.#connection.baseUrl}/setup${path ? `/${path}` : ''}`;
   }
 }
+
+/** Opens a web address from Jarvis's answer (a link it gave) in the owner's browser: http and https only. */
+export function openWebLink(url: string): Promise<void> {
+  // Sent as the browser writes it (non-ASCII percent-encoded, the host in ASCII), the only form the app opens.
+  return invoke('open_web_link', { url: new URL(url).href });
+}

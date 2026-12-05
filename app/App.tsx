@@ -33,9 +33,11 @@ import {
   useState,
 } from 'react';
 
+import { piecesIn, shownText, type TextPiece, textPieces, writtenAfter } from '../src/links.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type Item, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
+import { LinkedText } from './LinkedText.tsx';
 import {
   answerText,
   captionFrames,
@@ -751,15 +753,26 @@ export function ExchangeItem({
       );
     case 'assistant': {
       const text = answerText(item);
+      // Its links show as links (LinkedText); the places below are in the text as written.
+      const pieces = textPieces(text);
       if (readTo !== undefined) {
-        const now = spoken ? text.slice(spoken.start, spoken.end) : '';
-        const before = now ? text.slice(0, readTo) : text.slice(0, readTo).trimEnd();
-        if (!before && !now) return null;
+        const now = spoken && spoken.end > spoken.start ? spoken : null;
+        const beforeEnd = now ? readTo : text.slice(0, readTo).trimEnd().length;
+        if (beforeEnd === 0 && !now) return null;
         return (
           <div className="said said-jarvis" data-unfolding="">
             <p>
-              {before}
-              {now ? <Unfolding key={`${spoken?.start ?? 0}`} sentence={now} pace={pace} onGrow={onGrow} /> : null}
+              <LinkedText pieces={piecesIn(pieces, 0, beforeEnd)} />
+              {now ? (
+                <Unfolding
+                  key={`${now.start}`}
+                  pieces={pieces}
+                  start={now.start}
+                  end={now.end}
+                  pace={pace}
+                  onGrow={onGrow}
+                />
+              ) : null}
             </p>
           </div>
         );
@@ -769,12 +782,16 @@ export function ExchangeItem({
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
           {text && spoken ? (
             <p>
-              {text.slice(0, spoken.start)}
-              <span className="said-now">{text.slice(spoken.start, spoken.end)}</span>
-              {text.slice(spoken.end)}
+              <LinkedText pieces={piecesIn(pieces, 0, spoken.start)} />
+              <span className="said-now">
+                <LinkedText pieces={piecesIn(pieces, spoken.start, spoken.end)} />
+              </span>
+              <LinkedText pieces={piecesIn(pieces, spoken.end, text.length)} />
             </p>
           ) : text ? (
-            <p>{text}</p>
+            <p>
+              <LinkedText pieces={pieces} />
+            </p>
           ) : null}
           {item.failed ? <p className="said-note">{t.failed}</p> : null}
         </div>
@@ -788,14 +805,20 @@ export function ExchangeItem({
  * written as they are spoken.
  */
 function Unfolding({
-  sentence,
+  pieces,
+  start,
+  end,
   pace,
   onGrow,
 }: {
-  sentence: string;
+  pieces: TextPiece[];
+  start: number;
+  end: number;
   pace: Pace | null;
   onGrow?: (() => void) | undefined;
 }) {
+  // Counted in the characters shown: a link by its words.
+  const sentence = useMemo(() => shownText(piecesIn(pieces, start, end)), [pieces, start, end]);
   const [count, setCount] = useState(() => unfolded(sentence, pace, performance.now()));
   useEffect(() => {
     let frame = 0;
@@ -808,5 +831,9 @@ function Unfolding({
     return () => cancelAnimationFrame(frame);
   }, [sentence, pace]);
   useLayoutEffect(() => onGrow?.(), [count, onGrow]);
-  return <span className="said-now">{sentence.slice(0, count)}</span>;
+  return (
+    <span className="said-now">
+      <LinkedText pieces={piecesIn(pieces, start, Math.min(end, writtenAfter(pieces, start, count)))} />
+    </span>
+  );
 }

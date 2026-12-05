@@ -2,6 +2,7 @@
 // wrapper keeps (GET /vocabulary) so words are heard and read right, and Jarvis's streamed answer cut into sentences
 // and cleaned for reading aloud.
 
+import { withoutAddresses } from '../src/links.ts';
 import type { Word } from '../src/transcription-eval.ts';
 
 export { corrected, katakana, type Word } from '../src/transcription-eval.ts';
@@ -61,12 +62,13 @@ export function readAloud(text: string, words: Word[]): string {
   return out;
 }
 
-/** One line of Markdown as it is read aloud: no marks, a link by its words, a table row by its cells. */
+/**
+ * One line of Markdown as it is read aloud: no marks, a link by its words and never an address, a table row by its
+ * cells.
+ */
 export function plain(line: string): string {
-  return line
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+  return withoutAddresses(line.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1'))
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/https?:\/\/\S+/g, '')
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
     .replace(/\|/g, ' ')
     .replace(/[*_~`]+/g, '')
