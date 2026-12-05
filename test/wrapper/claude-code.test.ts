@@ -757,6 +757,21 @@ describe('what the owner adds', () => {
       secretHeaders: ['Authorization'],
       secretsAt: 1,
     });
+    extensions.mcpServers.push({
+      name: 'kept',
+      type: 'http',
+      url: 'https://kept.example/mcp',
+      headers: { Authorization: `Bearer ${variable('KEPT_API_KEY')}`, 'X-Team': 'team-42' },
+    });
+    extensions.mcpServers.push({
+      name: 'local',
+      type: 'stdio',
+      command: 'npx',
+      args: ['local-mcp', `--key=${variable('KEPT_API_KEY')}`],
+      env: ['KEPT_API_KEY', 'OTHER_VAR'],
+    });
+    extensions.variables = [{ name: 'KEPT_API_KEY', setAt: 1 }];
+    vi.stubEnv('KEPT_API_KEY', 'not-a-real-key');
     extensions.plugins.push('/plugins/mine');
     extensions.skills.push({ name: 'weekly-report', description: '週報', body: '本文' });
     const { claude: again } = await turn(s, 'next', 'k2', 1);
@@ -766,7 +781,19 @@ describe('what the owner adds', () => {
     expect(again.options.plugins).toEqual([{ type: 'local', path: '/plugins/mine' }]);
     expect(again.options.strictMcpConfig).toBe(true);
     const mcp = again.mcp();
-    expect(Object.keys(mcp.mcpServers).sort()).toEqual(['files', 'jarvis', 'notion', 'team']);
+    expect(Object.keys(mcp.mcpServers).sort()).toEqual(['files', 'jarvis', 'kept', 'local', 'notion', 'team']);
+    // A variable kept in Jarvis reaches its server through a script that reads the Keychain, never through Claude
+    // Code's environment or its config.
+    const kept = mcp.mcpServers.kept as { headers: unknown; headersHelper: string };
+    expect(kept.headers).toEqual({ 'X-Team': 'team-42' });
+    expect(readFileSync(kept.headersHelper, 'utf8')).toContain('-s jarvish.env -a KEPT_API_KEY -w');
+    const local = mcp.mcpServers.local as { command: string; args: unknown; env: unknown };
+    expect(local.args).toEqual([]);
+    expect(local.env).toEqual({ OTHER_VAR: variable('OTHER_VAR') });
+    expect(readFileSync(local.command, 'utf8')).toContain(
+      `exec 'npx' 'local-mcp' '--key='"${variable('KEPT_API_KEY')}"`,
+    );
+    expect(again.env().KEPT_API_KEY).toBeUndefined();
     // The values the owner typed stay in the Keychain: Claude Code reads them itself, and the config names only the command.
     expect(mcp.mcpServers.team).toEqual({
       type: 'http',

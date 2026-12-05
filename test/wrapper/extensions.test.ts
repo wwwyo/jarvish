@@ -197,7 +197,7 @@ describe('what the owner adds to Jarvis', () => {
         { name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } },
         en,
       ),
-    ).toMatch(/VARIABLE_NAME/);
+    ).toMatch(/Keep it in a variable/);
     expect(checkMcpServer({ name: 'jarvis', type: 'http', url: 'https://x.dev/mcp' }, en)).toMatch(
       /Jarvis's own server/,
     );
@@ -211,7 +211,7 @@ describe('what the owner adds to Jarvis', () => {
     const http = (extra: Record<string, unknown>) => ({ name: 'x', type: 'http', url: 'https://x.dev/mcp', ...extra });
     const stdio = (args: string[], env: string[] = []) => ({ name: 'x', type: 'stdio', command: 'run', args, env });
     expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${variable('X')}` } }), en)).toMatch(
-      /VARIABLE_NAME/,
+      /Keep it in a variable/,
     );
     expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }), en)).toMatch(/api_key/);
     expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api%5Fkey=abc' }), en)).toMatch(/api_key/);

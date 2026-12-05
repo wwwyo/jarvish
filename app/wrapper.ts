@@ -13,6 +13,7 @@ import type {
   SettingsView,
   SignInState,
 } from '../wrapper/events.ts';
+import type { Skill } from '../wrapper/extensions.ts';
 import type { ServerInside } from '../wrapper/mcp-inspect.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import type { SetSummary, SetView } from '../wrapper/transcription-eval.ts';
@@ -367,13 +368,19 @@ export async function readVocabulary(connection: Connection): Promise<Vocabulary
  */
 export async function changeVocabulary(
   connection: Connection,
-  change: { put: VocabularyWord } | { remove: string },
+  change: { put: VocabularyWord; was?: string } | { remove: string },
 ): Promise<VocabularyWord[] | null> {
   try {
     const response = await fetch(`${connection.baseUrl}/vocabulary`, {
       method: 'put' in change ? 'PUT' : 'DELETE',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify('put' in change ? change.put : { word: change.remove }),
+      body: JSON.stringify(
+        'put' in change
+          ? change.was === undefined
+            ? change.put
+            : { ...change.put, was: change.was }
+          : { word: change.remove },
+      ),
     });
     return response.ok ? ((await response.json()) as { words: VocabularyWord[] }).words : null;
   } catch {
@@ -409,6 +416,20 @@ export async function saveAlways(
     body: JSON.stringify({ items }),
   });
   const answer = (await response.json().catch(() => null)) as { items: AlwaysItem[] } | { error: string } | null;
+  return answer ?? { status: response.status };
+}
+
+/** Keeps SOUL.md as the owner rewrote it: the text as kept, the wrapper's words on why not, or the HTTP status. */
+export async function saveSoul(
+  connection: Connection,
+  text: string,
+): Promise<{ soulText: string | null } | { error: string } | { status: number }> {
+  const response = await fetch(`${connection.baseUrl}/always/soul`, {
+    method: 'PUT',
+    headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
+  const answer = (await response.json().catch(() => null)) as { soulText: string | null } | { error: string } | null;
   return answer ?? { status: response.status };
 }
 
@@ -456,8 +477,22 @@ export class SettingsClient {
     return answer ?? { status: response.status };
   }
 
+  /** Changes an added server, its name kept; `keep` names the Keychain headers whose values stay as they are. */
+  editServer(name: string, server: unknown): Promise<SettingsChange> {
+    return this.#change('PUT', `mcp-servers/${encodeURIComponent(name)}`, server);
+  }
+
   removeServer(name: string): Promise<SettingsChange> {
     return this.#change('DELETE', `mcp-servers/${encodeURIComponent(name)}`);
+  }
+
+  /** Keeps a variable's value in the Keychain, new or in place of the one kept; it is never read back. */
+  setVariable(name: string, value: string): Promise<SettingsChange> {
+    return this.#change('PUT', `variables/${encodeURIComponent(name)}`, { value });
+  }
+
+  removeVariable(name: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `variables/${encodeURIComponent(name)}`);
   }
 
   /** The tool (`*`: all of them) runs without asking from its next call on. */
@@ -479,6 +514,25 @@ export class SettingsClient {
 
   removePlugin(path: string): Promise<SettingsChange> {
     return this.#change('DELETE', `plugins?path=${encodeURIComponent(path)}`);
+  }
+
+  /** The plugin added at `from`, moved to `path`. */
+  movePlugin(from: string, path: string): Promise<SettingsChange> {
+    return this.#change('PUT', 'plugins', { from, path });
+  }
+
+  /** A skill whole, its body too; null when it could not be read. */
+  async skill(name: string): Promise<Skill | null> {
+    const response = await fetch(this.#url(`skills/${encodeURIComponent(name)}`), { headers: this.#headers() });
+    return response.ok ? ((await response.json()) as Skill) : null;
+  }
+
+  addSkill(skill: Skill): Promise<SettingsChange> {
+    return this.#change('POST', 'skills', skill);
+  }
+
+  editSkill(skill: Skill): Promise<SettingsChange> {
+    return this.#change('PUT', `skills/${encodeURIComponent(skill.name)}`, skill);
   }
 
   removeSkill(name: string): Promise<SettingsChange> {

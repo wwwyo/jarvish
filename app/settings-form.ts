@@ -23,7 +23,7 @@ export function askingOf(server: AddedServer | PluginServerView, t: Messages): s
 /** What to fix in the form first, by its key in the words (i18n/). */
 export type FormProblem = 'needName' | 'needCommand' | 'needUrl' | 'badHeader';
 
-/** One header row of the form: its name and its value, typed as they are. */
+/** One header row of the form: its name and its value, kept as they are written (a key as ${NAME}). */
 export interface HeaderRow {
   name: string;
   value: string;
@@ -39,6 +39,11 @@ export interface ServerForm {
   args: string;
   /** Variable names, by spaces or commas. */
   env: string;
+  /**
+   * The values typed for the variables the server names, by name: kept in Jarvis (the macOS Keychain) before the
+   * server is saved. One left empty stays as it is, or is read from the environment when Jarvis keeps none.
+   */
+  values: Record<string, string>;
 }
 
 export const EMPTY_FORM: ServerForm = {
@@ -49,22 +54,61 @@ export const EMPTY_FORM: ServerForm = {
   command: '',
   args: '',
   env: '',
+  values: {},
 };
 
-/** The server as the wrapper takes it, with what goes to the Keychain apart. */
+/**
+ * The form filled with an added server, to change it. Header values from before variables (kept in the Keychain by
+ * the server) are not on it: they stay while the server stays where it is.
+ */
+export function formOf(server: AddedServer): ServerForm {
+  const headers: HeaderRow[] = Object.entries(server.headers ?? {}).map(([name, value]) => ({ name, value }));
+  return {
+    name: server.name,
+    type: server.type,
+    url: server.url ?? '',
+    headers: headers.length > 0 ? headers : [{ name: '', value: '' }],
+    command: server.command ?? '',
+    args: (server.args ?? []).join('\n'),
+    env: (server.env ?? []).join(' '),
+    values: {},
+  };
+}
+
+/** A variable's name as Jarvis keeps it: letters, digits and _, not starting with a digit. */
+export const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+/** The names the form's server reads as ${NAME} (in its headers, or its command line and env), in order, once each. */
+export function namedVariables(form: ServerForm): string[] {
+  const texts =
+    form.type === 'stdio'
+      ? [form.command, form.args, ...envNames(form.env).map((name) => `\${${name}}`)]
+      : form.headers.map((row) => row.value);
+  const names = texts.flatMap((text) => [...text.matchAll(VARIABLE)].map((match) => match[1] ?? ''));
+  return [...new Set(names.filter((name) => VARIABLE_NAME.test(name)))];
+}
+
+function envNames(env: string): string[] {
+  return env
+    .split(/[\s,、]+/)
+    .map((word) => word.trim())
+    .filter(Boolean);
+}
+
+/** The server as the wrapper takes it, and the variables' values typed beside it, to keep first. */
 export interface ServerInput {
   server: AddedServer;
-  /**
-   * The header values typed as they are (a key, a team id), which the wrapper keeps in the macOS Keychain and never
-   * shows again. A value naming ${VARIABLE}s stays in the server's headers, read from the environment.
-   */
-  secrets?: Record<string, string>;
+  /** The values typed for the variables the server names, by name (only those typed). */
+  variables?: Record<string, string>;
 }
 
 /** The server as the wrapper takes it (it checks the rest), or what to fix first. */
 export function serverInput(form: ServerForm): ServerInput | { problem: FormProblem } {
   const name = form.name.trim();
   if (!name) return { problem: 'needName' };
+  const named = new Set(namedVariables(form));
+  const typed = Object.entries(form.values).filter(([key, value]) => named.has(key) && value !== '');
+  const variables = typed.length > 0 ? { variables: Object.fromEntries(typed) } : {};
   if (form.type === 'stdio') {
     const command = form.command.trim();
     if (!command) return { problem: 'needCommand' };
@@ -72,16 +116,11 @@ export function serverInput(form: ServerForm): ServerInput | { problem: FormProb
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
-    const env = form.env
-      .split(/[\s,、]+/)
-      .map((word) => word.trim())
-      .filter(Boolean);
-    return { server: { name, type: 'stdio', command, args, env } };
+    return { server: { name, type: 'stdio', command, args, env: envNames(form.env) }, ...variables };
   }
   const url = form.url.trim();
   if (!url) return { problem: 'needUrl' };
   const headers: Record<string, string> = {};
-  const secrets: Record<string, string> = {};
   const seen = new Set<string>();
   for (const row of form.headers) {
     const header = row.name.trim();
@@ -89,9 +128,7 @@ export function serverInput(form: ServerForm): ServerInput | { problem: FormProb
     if (!header && !value) continue;
     if (!HEADER_NAME.test(header) || !value || seen.has(header.toLowerCase())) return { problem: 'badHeader' };
     seen.add(header.toLowerCase());
-    if (value.match(VARIABLE)) headers[header] = value;
-    else secrets[header] = value;
+    headers[header] = value;
   }
-  const server: AddedServer = { name, type: form.type, url, headers };
-  return Object.keys(secrets).length > 0 ? { server, secrets } : { server };
+  return { server: { name, type: form.type, url, headers }, ...variables };
 }

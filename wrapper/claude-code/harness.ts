@@ -26,6 +26,7 @@ import {
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 
+import { VARIABLE } from '../../src/header-value.ts';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, ALWAYS, alwaysOptions, saidInstead } from '../answers.ts';
@@ -47,6 +48,7 @@ import { headersHelper } from '../mcp-secrets.ts';
 import { pluginMcpServers } from '../plugins.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
+import { launcherScripts, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationOf, elicitationSteps } from './elicitation.ts';
 import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
@@ -295,15 +297,27 @@ class ClaudeCodeSession implements HarnessSession {
       ),
     ) as Record<string, unknown>;
     // A file only the owner can read, so the jarvis server's token is never on a command line, and Claude Code
-    // fills each ${NAME} of an added server from its environment.
+    // fills each ${NAME} of an added server from its environment. A variable the owner keeps in Jarvis is read
+    // from the Keychain by a script beside it that holds names only (variables.ts), so its value is never in a
+    // file or in Claude Code's environment.
+    const kept = new Set((extensions.variables ?? []).map((variable) => variable.name));
+    const scripts = launcherScripts(extensions.mcpServers, kept);
+    const paths = writeLaunchers(
+      join(this.#dir, 'mcp-run'),
+      Object.fromEntries(Object.entries(scripts).map(([file, { script }]) => [file, script])),
+    );
+    const launchers = Object.fromEntries(
+      Object.entries(scripts).map(([file, { server }]) => [server, paths[file] ?? '']),
+    );
     const mcpPath = join(this.#dir, 'mcp.json');
     writeFileSync(
       mcpPath,
-      JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers, pluginServers), null, 2),
+      JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers, pluginServers, kept, launchers), null, 2),
       { mode: 0o600 },
     );
-    // Only a server the owner added lets a key through (its *_API_KEY); a plugin's own servers never do.
-    const variables = new Set(extensions.mcpServers.flatMap(variablesOf));
+    // Only a server the owner added lets a key through (its *_API_KEY); a plugin's own servers never do. A variable
+    // kept in Jarvis never goes through Claude Code's environment.
+    const variables = new Set(extensions.mcpServers.flatMap(variablesOf).filter((name) => !kept.has(name)));
     this.#modelStarted = this.#model;
     const model = this.#model ?? options.model;
     const inbox = new Inbox();
@@ -991,30 +1005,36 @@ export function stopFailureNotice(error: unknown, w: Words): [NoticeKind, string
 
 const NO_EXTENSIONS: Extensions = { mcpServers: [], plugins: [], skills: [] };
 
-function mcpConfig(
+export function mcpConfig(
   mcp: { url: string; token: string },
   added: readonly McpServerEntry[],
   fromPlugins: Record<string, unknown> = {},
+  kept: ReadonlySet<string> = new Set(),
+  launchers: Record<string, string> = {},
 ): unknown {
   // The plugins' first, so a server the owner added under the same name wins, and the jarvis server always does.
   const servers: Record<string, unknown> = { ...fromPlugins };
-  // Claude Code fills each ${NAME} from its environment, so the keys never pass through the wrapper's files.
+  // Claude Code fills each ${NAME} from its environment, so the keys never pass through the wrapper's files. A
+  // server naming a variable kept in Jarvis goes through its launcher instead: for stdio the script that starts it,
+  // for http and sse the headersHelper that prints the headers naming one.
+  const namesKept = (text: string) => [...text.matchAll(VARIABLE)].some((match) => kept.has(match[1] ?? ''));
   for (const entry of added) {
-    servers[entry.name] =
-      entry.type === 'stdio'
-        ? {
-            type: 'stdio',
-            command: entry.command,
-            args: entry.args ?? [],
-            env: Object.fromEntries((entry.env ?? []).map((name) => [name, `\${${name}}`])),
-          }
-        : {
-            type: entry.type,
-            url: entry.url,
-            headers: entry.headers ?? {},
-            // The values the owner typed in the settings window: Claude Code reads them from the Keychain itself.
-            ...(entry.secretHeaders?.length ? { headersHelper: headersHelper(entry.name) } : {}),
-          };
+    const launcher = launchers[entry.name];
+    if (entry.type === 'stdio') {
+      servers[entry.name] = {
+        type: 'stdio',
+        command: launcher ?? entry.command,
+        args: launcher ? [] : (entry.args ?? []),
+        env: Object.fromEntries(
+          (entry.env ?? []).filter((name) => !kept.has(name)).map((name) => [name, `\${${name}}`]),
+        ),
+      };
+      continue;
+    }
+    const headers = Object.fromEntries(Object.entries(entry.headers ?? {}).filter(([, value]) => !namesKept(value)));
+    // The values the owner typed in the settings window before variables: Claude Code reads them from the Keychain.
+    const helper = launcher ?? (entry.secretHeaders?.length ? headersHelper(entry.name) : undefined);
+    servers[entry.name] = { type: entry.type, url: entry.url, headers, ...(helper ? { headersHelper: helper } : {}) };
   }
   servers[JARVIS_MCP] = { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } };
   return { mcpServers: servers };

@@ -1,9 +1,9 @@
 // How a header value of an MCP server the owner adds is read, shared by the wrapper (which checks it) and the
-// settings window (which decides where the value is kept). A value written only as ${NAME}s, after an optional
-// scheme such as Bearer, names environment variables and stays in the settings; any other value the owner types
-// in the settings window is a secret, kept in the macOS Keychain (wrapper/mcp-secrets.ts).
+// settings window (which lists the variables a server names). A value is kept as it is written; a key is written as
+// ${NAME}, after an optional scheme such as Bearer, naming a variable the owner keeps in Jarvis (its value in the
+// macOS Keychain, wrapper/variables.ts) or one from the environment.
 
-/** An environment variable named in a value, as ${NAME}. */
+/** A variable named in a value, as ${NAME}. */
 export const VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
 /** Whether a value holding a key is written only as ${NAME}s (after an optional scheme such as Bearer). */

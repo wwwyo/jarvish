@@ -3615,7 +3615,8 @@ html[data-window="settings"] .settings .sub-page-title {
 }
 
 /* An MCP server's headers in the add form: a row each, the name beside the hidden value, and a button to add one. */
-.header-rows {
+.header-rows,
+.variable-rows {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3626,7 +3627,8 @@ html[data-window="settings"] .settings .sub-page-title {
 }
 
 /* The legend reads like the other fields' labels. */
-.header-rows > [data-slot="field-legend"] {
+.header-rows > [data-slot="field-legend"],
+.variable-rows > [data-slot="field-legend"] {
   margin-bottom: 0;
   font-size: calc(var(--ui-font-size) - 0.0625rem);
   font-weight: 500;
@@ -3639,8 +3641,23 @@ html[data-window="settings"] .settings .sub-page-title {
   gap: 6px;
 }
 
+.variable-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.variable-row .variable-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(var(--ui-font-size) - 0.0625rem);
+}
+
 .header-row .icon-button svg,
-.header-row [data-slot="password-input-toggle"] svg,
+.variable-rows [data-slot="password-input-toggle"] svg,
+.grouped-form [data-slot="password-input-toggle"] svg,
 .header-add svg {
   width: 14px;
   height: 14px;
@@ -3879,4 +3896,53 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
 
 .eval-heard-off {
   color: #c62828;
+}
+
+/* A word's spelling in the vocabulary, changed where it stands: plain bold text until it is focused. */
+.phrase-head-word .phrase-word {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.phrase-head-word .phrase-word:hover {
+  border-color: var(--row-line);
+}
+
+.phrase-head-word .phrase-word:focus {
+  border-color: var(--row-line);
+  background: var(--row-fill);
+}
+
+/* A skill's instructions and SOUL.md as they are edited: their own words, in monospace. */
+.skill-body,
+.soul-form .soul-text {
+  min-height: 180px;
+  font:
+    12px/1.6 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+}
+
+.soul-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.soul-form .soul-text {
+  max-height: 420px;
+  resize: vertical;
+}
+
+.variable-name {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-weight: 500;
 }

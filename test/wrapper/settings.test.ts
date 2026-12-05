@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
-import { clientHeaders, FakeHarness, fakeSecrets, HOST, type Setup, setup } from './helpers.ts';
+import { clientHeaders, FakeHarness, fakeSecrets, fakeVariables, HOST, type Setup, setup } from './helpers.ts';
 
 let current: Setup | null = null;
 const folders: string[] = [];
@@ -62,6 +62,7 @@ describe('the settings window', () => {
       plugins: [],
       pluginServers: [],
       skills: [{ name: 'weekly-report', description: '週報を書くとき' }],
+      variables: [],
     });
   });
 
@@ -87,67 +88,109 @@ describe('the settings window', () => {
     expect(s.store.extensions().mcpServers).toEqual([]);
   });
 
-  it('keeps the header values the owner types in the Keychain, never in the settings or an answer', async () => {
-    const { secrets, kept } = fakeSecrets();
-    const s = started({ mcpSecrets: secrets });
+  it('keeps header values as written, and a key in a variable whose value is only in the Keychain', async () => {
+    const { variables, kept } = fakeVariables();
+    const s = started({ variables });
     const token = 'not-a-real-token';
+    const set = await call(s, 'PUT', '/extensions/variables/NOTES_TOKEN', { value: `Bearer ${token}` });
+    expect(set.status).toBe(200);
+    expect(await set.text()).not.toContain(token);
+    expect(kept.get('NOTES_TOKEN')).toBe(`Bearer ${token}`);
+    const at = s.store.extensions().variables?.[0]?.setAt;
+    expect(s.store.extensions().variables).toEqual([{ name: 'NOTES_TOKEN', setAt: at }]);
+
     const added = await call(s, 'POST', '/extensions/mcp-servers', {
       ...notes,
-      secrets: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: variable('NOTES_TOKEN'), 'X-Team': 'team-42' },
     });
     expect(added.status).toBe(200);
-    expect(JSON.parse(kept.get('notes') ?? '')).toEqual({ Authorization: `Bearer ${token}` });
-    const entry = s.store.extensions().mcpServers[0];
-    expect(entry?.secretHeaders).toEqual(['Authorization']);
-    expect(typeof entry?.secretsAt).toBe('number');
+    expect(s.store.extensions().mcpServers[0]?.headers).toEqual({
+      Authorization: variable('NOTES_TOKEN'),
+      'X-Team': 'team-42',
+    });
     expect(JSON.stringify(s.store.extensions())).not.toContain(token);
-    const shown = await (await call(s, 'GET', '/extensions')).text();
-    expect(shown).toContain('Authorization');
-    expect(shown).not.toContain(token);
+    const shown = await (await call(s, 'GET', '/extensions')).json();
+    expect(JSON.stringify(shown)).not.toContain(token);
+    expect((shown as { variables: unknown }).variables).toEqual([{ name: 'NOTES_TOKEN', setAt: at }]);
 
-    // Typed again without values, the server keeps none.
-    expect((await call(s, 'POST', '/extensions/mcp-servers', notes)).status).toBe(200);
-    expect(kept.has('notes')).toBe(false);
-    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
+    // A new value replaces the old one and is set anew, so the servers start again with it.
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    expect((await call(s, 'PUT', '/extensions/variables/NOTES_TOKEN', { value: 'second' })).status).toBe(200);
+    expect(kept.get('NOTES_TOKEN')).toBe('second');
+    expect(s.store.extensions().variables?.[0]?.setAt).toBeGreaterThan(at ?? 0);
 
-    await call(s, 'POST', '/extensions/mcp-servers', { ...notes, secrets: { 'X-Key': 'k' } });
-    expect(kept.has('notes')).toBe(true);
-    expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes')).status).toBe(200);
-    expect(kept.has('notes')).toBe(false);
+    // A kept variable can't go in a url, where Claude Code reads only its own environment.
+    const inUrl = await call(s, 'POST', '/extensions/mcp-servers', {
+      name: 'other',
+      type: 'http',
+      url: `https://other.example/mcp?key=${variable('NOTES_TOKEN')}`,
+    });
+    expect(inUrl.status).toBe(400);
+    expect(((await inUrl.json()) as { error: string }).error).toContain('NOTES_TOKEN');
+
+    // While a server names it, the variable stays.
+    const inUse = await call(s, 'DELETE', '/extensions/variables/NOTES_TOKEN');
+    expect(inUse.status).toBe(409);
+    expect(((await inUse.json()) as { error: string }).error).toContain('notes');
+    expect(kept.has('NOTES_TOKEN')).toBe(true);
+    await call(s, 'PUT', '/extensions/mcp-servers/notes', notes);
+    expect((await call(s, 'DELETE', '/extensions/variables/NOTES_TOKEN')).status).toBe(200);
+    expect(kept.has('NOTES_TOKEN')).toBe(false);
+    expect(s.store.extensions().variables).toBeUndefined();
+    expect((await call(s, 'DELETE', '/extensions/variables/NOTES_TOKEN')).status).toBe(404);
   });
 
-  it('keeps no values it cannot put in the Keychain, and none for a header set twice or a command', async () => {
+  it('keeps no variable it cannot put in the Keychain, and none under a name or value it refuses', async () => {
     const off = started();
-    const noKeychain = await call(off, 'POST', '/extensions/mcp-servers', { ...notes, secrets: { 'X-Key': 'k' } });
-    expect(noKeychain.status).toBe(501);
-    expect(off.store.extensions().mcpServers).toEqual([]);
+    expect((await call(off, 'PUT', '/extensions/variables/KEY', { value: 'k' })).status).toBe(501);
+    expect(off.store.extensions().variables).toBeUndefined();
     await off.cleanup();
 
-    const failing = fakeSecrets({ failSave: true });
-    const s = started({ mcpSecrets: failing.secrets });
-    expect((await call(s, 'POST', '/extensions/mcp-servers', { ...notes, secrets: { 'X-Key': 'k' } })).status).toBe(
-      500,
-    );
-    expect(s.store.extensions().mcpServers).toEqual([]);
+    const failing = fakeVariables({ failSave: true });
+    const s = started({ variables: failing.variables });
+    expect((await call(s, 'PUT', '/extensions/variables/KEY', { value: 'k' })).status).toBe(500);
+    expect(s.store.extensions().variables).toBeUndefined();
     await s.cleanup();
 
-    const { secrets, kept } = fakeSecrets();
-    const t = started({ mcpSecrets: secrets });
-    const twice = await call(t, 'POST', '/extensions/mcp-servers', {
-      ...notes,
-      headers: { 'X-Key': variable('KEY') },
-      secrets: { 'x-key': 'k' },
-    });
-    expect(twice.status).toBe(400);
-    expect(((await twice.json()) as { error: string }).error).toContain('2 つ');
-    const stdio = await call(t, 'POST', '/extensions/mcp-servers', {
-      name: 'files',
-      type: 'stdio',
-      command: 'npx',
-      secrets: { 'X-Key': 'k' },
-    });
-    expect(stdio.status).toBe(400);
+    const { variables, kept } = fakeVariables();
+    const t = started({ variables });
+    for (const name of ['JARVIS_TOKEN', 'ANTHROPIC_API_KEY', '1KEY', 'A-B', 'PATH', 'HOME', 'LC_ALL']) {
+      expect((await call(t, 'PUT', `/extensions/variables/${name}`, { value: 'k' })).status).toBe(400);
+    }
+    for (const value of ['', 'two\nlines', 42]) {
+      expect((await call(t, 'PUT', '/extensions/variables/KEY', { value })).status).toBe(400);
+    }
     expect(kept.size).toBe(0);
+  });
+
+  it('keeps header values typed before variables only while the server stays where it was', async () => {
+    const { secrets, kept } = fakeSecrets();
+    const s = started({ mcpSecrets: secrets });
+    kept.set('notes', JSON.stringify({ Authorization: 'Bearer old' }));
+    s.store.setMcpServer({ ...notes, type: 'http', headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
+
+    expect(
+      (await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://notes.example/v2' })).status,
+    ).toBe(200);
+    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toEqual(['Authorization']);
+    expect(kept.has('notes')).toBe(true);
+
+    // Claude Code takes one headersHelper a server, so a variable kept in Jarvis waits until they have moved.
+    s.store.setVariable({ name: 'NOTES_TEAM', setAt: 1 });
+    const both = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
+      ...notes,
+      url: 'https://notes.example/v2',
+      headers: { 'X-Team': '${NOTES_TEAM}' },
+    });
+    expect(both.status).toBe(409);
+    expect(s.store.extensions().mcpServers[0]?.headers).toEqual({});
+
+    expect(
+      (await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://elsewhere.example/mcp' }))
+        .status,
+    ).toBe(200);
+    expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
+    expect(kept.has('notes')).toBe(false);
   });
 
   it('lets a tool run without asking, and asks again, per tool', async () => {
@@ -169,10 +212,30 @@ describe('the settings window', () => {
     );
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
 
-    // Changing the server trusts it afresh.
+    // Moving the server somewhere else trusts it afresh; a change in the same place keeps what was allowed.
     await call(s, 'POST', '/extensions/mcp-servers/notes/allowed', { tool: 'add' });
-    await call(s, 'POST', '/extensions/mcp-servers', { ...notes, url: 'https://other.example/mcp' });
+    await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://notes.example/v2/mcp' });
+    expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['add']);
+    await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://other.example/mcp' });
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
+  });
+
+  it('adds a server under a new name only, and changes one under its own name', async () => {
+    const s = started();
+    expect((await call(s, 'POST', '/extensions/mcp-servers', notes)).status).toBe(200);
+    expect((await call(s, 'POST', '/extensions/mcp-servers', notes)).status).toBe(409);
+    expect((await call(s, 'PUT', '/extensions/mcp-servers/missing', { ...notes, name: 'missing' })).status).toBe(404);
+    expect((await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, name: 'other' })).status).toBe(400);
+    const changed = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
+      name: 'notes',
+      type: 'stdio',
+      command: 'npx',
+      args: ['notes-mcp'],
+    });
+    expect(changed.status).toBe(200);
+    expect(s.store.extensions().mcpServers).toEqual([
+      { name: 'notes', type: 'stdio', command: 'npx', args: ['notes-mcp'], env: [] },
+    ]);
   });
 
   it('adds a plugin only where one is, and removes plugins and skills', async () => {
@@ -191,6 +254,45 @@ describe('the settings window', () => {
     s.store.setSkill({ name: 'weekly-report', description: '週報', body: '本文' });
     expect((await call(s, 'DELETE', '/extensions/skills/weekly-report')).status).toBe(200);
     expect(s.store.extensions().skills).toEqual([]);
+  });
+
+  it('moves a plugin folder to another path', async () => {
+    const s = started();
+    const plugin = (name: string) => {
+      const folder = mkdtempSync(join(tmpdir(), `jarvis-${name}-`));
+      folders.push(folder);
+      mkdirSync(join(folder, '.claude-plugin'));
+      writeFileSync(join(folder, '.claude-plugin', 'plugin.json'), `{"name":"${name}"}`);
+      return folder;
+    };
+    const first = plugin('first');
+    const second = plugin('second');
+    await call(s, 'POST', '/extensions/plugins', { path: first });
+    expect((await call(s, 'PUT', '/extensions/plugins', { from: second, path: first })).status).toBe(409);
+    expect((await call(s, 'PUT', '/extensions/plugins', { from: first, path: 'relative' })).status).toBe(400);
+    expect((await call(s, 'PUT', '/extensions/plugins', { from: first, path: second })).status).toBe(200);
+    expect(s.store.extensions().plugins).toEqual([second]);
+    await call(s, 'POST', '/extensions/plugins', { path: first });
+    expect((await call(s, 'PUT', '/extensions/plugins', { from: first, path: second })).status).toBe(409);
+    expect(s.store.extensions().plugins).toEqual([second, first]);
+  });
+
+  it('adds, reads whole and changes a skill', async () => {
+    const s = started();
+    const skill = { name: 'weekly-report', description: '週報を書くとき', body: '手順' };
+    expect((await call(s, 'POST', '/extensions/skills', skill)).status).toBe(200);
+    expect((await call(s, 'POST', '/extensions/skills', skill)).status).toBe(409);
+    expect((await call(s, 'POST', '/extensions/skills', { ...skill, name: 'Bad Name' })).status).toBe(400);
+    expect(await (await call(s, 'GET', '/extensions/skills/weekly-report')).json()).toEqual(skill);
+    expect((await call(s, 'GET', '/extensions/skills/missing')).status).toBe(404);
+
+    const changed = { ...skill, body: '新しい手順' };
+    expect((await call(s, 'PUT', '/extensions/skills/weekly-report', changed)).status).toBe(200);
+    expect(s.store.extensions().skills).toEqual([changed]);
+    expect((await call(s, 'PUT', '/extensions/skills/other', { ...changed, name: 'other' })).status).toBe(404);
+    expect((await call(s, 'PUT', '/extensions/skills/weekly-report', { ...changed, name: 'renamed' })).status).toBe(
+      400,
+    );
   });
 });
 

@@ -10,7 +10,7 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
 import { WINDOW_NAME } from '../src/ui/blocks.ts';
-import { type Always, checkAlwaysList, unreadText } from './always.ts';
+import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
 import { type AssistantNames, assistantRoutes } from './assistant.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -27,8 +27,9 @@ import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
+import type { VariableSecrets } from './variables.ts';
 import { VisualBridge } from './visuals.ts';
-import { dropWord, keepWord, type VocabularyStore } from './vocabulary.ts';
+import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
 import { wordsFor } from './words/index.ts';
 
 export interface AppOptions {
@@ -57,6 +58,8 @@ export interface AppOptions {
   inspect?: Inspect;
   /** Keeps the header values the owner types in the settings window (mcp-secrets.ts); tests pass their own. */
   mcpSecrets?: McpSecrets;
+  /** Keeps the values of the variables the owner keeps for the servers (variables.ts); tests pass their own. */
+  variables?: VariableSecrets;
   /** The MCP servers plugins bring: their tools' settings, and how to reach one to read what it offers. */
   pluginServers?: PluginServerRoutes;
   /** The assistant's name and how the owner calls it (assistant.ts). */
@@ -156,7 +159,7 @@ export function createApp(options: AppOptions): Hono {
       path,
       cors({
         origin: (origin) => (origins.has(origin) ? origin : null),
-        allowMethods: ['GET', 'POST', 'DELETE'],
+        allowMethods: ['GET', 'POST', 'PUT', 'DELETE'],
         allowHeaders: ['authorization', 'content-type'],
         maxAge: 600,
       }),
@@ -169,7 +172,15 @@ export function createApp(options: AppOptions): Hono {
   }
   app.route(
     '/extensions',
-    settingsRoutes(options.extensions, options.language, options.inspect, options.pluginServers, options.mcpSecrets),
+    settingsRoutes(
+      options.extensions,
+      options.language,
+      options.inspect,
+      options.pluginServers,
+      options.mcpSecrets,
+      options.skillsFolder,
+      options.variables,
+    ),
   );
 
   // The owner's setup: the first-run steps and the settings window's Agent section, with the install token.
@@ -276,7 +287,16 @@ export function createApp(options: AppOptions): Hono {
   });
   app.get('/vocabulary', (c) => c.json({ words: options.vocabulary.words() }));
   app.put('/vocabulary', async (c) => {
-    const kept = keepWord(options.vocabulary, await c.req.json().catch(() => null));
+    const body: unknown = await c.req.json().catch(() => null);
+    // With `was`, the word itself is respelled.
+    if (body && typeof body === 'object' && 'was' in body) {
+      const renamed = renameWord(options.vocabulary, body);
+      if (renamed === 'no-such-word') return c.json({ error: renamed }, 404);
+      if (renamed === 'taken') return c.json({ error: renamed }, 409);
+      if (renamed !== 'renamed') return c.json({ error: renamed }, 400);
+      return c.json({ words: options.vocabulary.words() });
+    }
+    const kept = keepWord(options.vocabulary, body);
     if (kept === 'bad-word' || kept === 'full') return c.json({ error: kept }, 400);
     return c.json({ words: options.vocabulary.words() });
   });
@@ -287,21 +307,23 @@ export function createApp(options: AppOptions): Hono {
   });
 
   // The settings window: what Jarvis always loads, with the install token. The owner's own save is the yes.
-  app.use(
-    '/always',
-    cors({
-      origin: (origin) => (origins.has(origin) ? origin : null),
-      allowMethods: ['GET', 'PUT'],
-      allowHeaders: ['authorization', 'content-type'],
-      maxAge: 600,
-    }),
-  );
-  app.use('/always', async (c, next) => {
-    const token = bearerOf(c.req.header('authorization'));
-    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
-    if (!options.always) return c.text('not here', 404);
-    await next();
-  });
+  for (const path of ['/always', '/always/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'PUT'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      if (!options.always) return c.text('not here', 404);
+      await next();
+    });
+  }
   app.get('/always', (c) => {
     const always = options.always as Always;
     const { items, broken } = always.list.read();
@@ -319,6 +341,18 @@ export function createApp(options: AppOptions): Hono {
     if (typeof items === 'string') return c.json({ error: items }, 400);
     (options.always as Always).list.write(items);
     return c.json({ items });
+  });
+  // SOUL.md as the owner rewrote it in the settings window.
+  app.put('/always/soul', async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { text?: unknown } | null;
+    const text = body?.text;
+    if (typeof text !== 'string' || text.length > MAX_SOUL) {
+      return c.json({ error: wordsFor(options.language.language()).always.soulTooLong(MAX_SOUL) }, 400);
+    }
+    const always = options.always as Always;
+    if (!always.writeSoul(text))
+      return c.json({ error: wordsFor(options.language.language()).always.soulNotKept }, 500);
+    return c.json({ soulText: always.soulText() });
   });
 
   app.post('/conversations/:id/messages', async (c) => {

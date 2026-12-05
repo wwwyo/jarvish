@@ -33,6 +33,8 @@ export interface AlwaysItem {
 
 /** At most this many entries. */
 export const MAX_ALWAYS = 50;
+/** The longest SOUL.md the settings window keeps. */
+export const MAX_SOUL = 50_000;
 /** How long one entry may take to read. Claude Code waits on the SessionStart hook, which gives up at 10 s. */
 const READ_TIMEOUT_MS = 7_000;
 
@@ -237,9 +239,22 @@ export class Always implements AlwaysContext {
     this.soulPath = ensureSoul(options.dataDir);
   }
 
-  /** SOUL.md as the owner wrote it, for the settings window to show; null when it could not be read. */
+  /** SOUL.md as it is: empty when there is none yet (the owner can write one), null when it could not be read. */
   soulText(): string | null {
+    if (!existsSync(this.soulPath)) return '';
     return readText(this.soulPath);
+  }
+
+  /** Keeps SOUL.md as the owner rewrote it in the settings window; false when it could not be written. */
+  writeSoul(text: string): boolean {
+    const temp = `${this.soulPath}.${process.pid}.tmp`;
+    try {
+      writeFileSync(temp, text, { mode: 0o600 });
+      renameSync(temp, this.soulPath);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   soul(): string {
