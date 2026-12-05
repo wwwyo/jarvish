@@ -1,43 +1,24 @@
-// The words Jarvis should hear right: names and terms speech recognition gets wrong ("風土記" heard as "不動機").
-// Each has three parts: its one right spelling, its readings (ふどき: how it is said; the voice reads the word by the
-// first one, whatever the voice), and its mistakes (不動機: what speech recognition writes for it). They are fixed
-// where the words come in, not later in what Jarvis remembers: the voice hands the words with their readings and
-// mistakes to the recognizer as a hint before it transcribes, and writes the word wherever a transcript has one of
-// its readings or mistakes.
-// The owner keeps the list by asking Jarvis, through the tools here, or in the settings window's speech recognition
-// tab (app.ts's /vocabulary routes, through keepWord here); the voice reads it from the wrapper. Nothing else fills
-// or reads it.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 export interface VocabularyWord {
-  /** The right spelling. */
   word: string;
-  /** How it is said (ふどき); the voice reads the word by the first. A transcript with one gets the word. */
   readings: string[];
-  /** What speech recognition writes for it (不動機). A transcript with one gets the word. */
   mistakes: string[];
 }
 
-/** Where the words are kept (the wrapper's Store). */
 export interface VocabularyStore {
   words(): VocabularyWord[];
   setWord(word: string, readings: string[], mistakes: string[]): void;
   removeWord(word: string): boolean;
 }
 
-/** The recognizer's hint is kept short; more words than this would be cut anyway. */
 export const MAX_WORDS = 200;
 const MAX_WORD = 40;
-/** The most readings, and the most mistakes, a word keeps. */
 const MAX_WAYS = 20;
 
 const KANA = /^[ぁ-ゖァ-ヺー・]+$/u;
 
-/**
- * A word kept before readings and mistakes were apart had one list of both: its kana ones become readings and the
- * rest mistakes (the voice read the word by its first kana one).
- */
 export function splitWays(ways: string[]): { readings: string[]; mistakes: string[] } {
   return { readings: ways.filter((way) => KANA.test(way)), mistakes: ways.filter((way) => !KANA.test(way)) };
 }
@@ -56,19 +37,13 @@ const setInput = z.object({
 });
 const removeInput = z.object({ word: oneLine(MAX_WORD) });
 
-/** Why a word could not be kept. */
 export type NotKept = 'bad-word' | 'full';
 
-/**
- * Adds a word or fixes one already there (its readings and mistakes replaced), for the tool and the settings window
- * alike. Answers whether it was added or fixed, or why it was not kept.
- */
 export function keepWord(store: VocabularyStore, input: unknown): 'added' | 'fixed' | NotKept {
   const parsed = setInput.safeParse(input);
   if (!parsed.success) return 'bad-word';
   const { word } = parsed.data;
   const readings = [...new Set(parsed.data.readings ?? [])].filter((reading) => reading !== word);
-  // A way given as both is a reading: the voice may read the word by it.
   const mistakes = [...new Set(parsed.data.mistakes ?? [])].filter(
     (mistake) => mistake !== word && !readings.includes(mistake),
   );
@@ -80,10 +55,6 @@ export function keepWord(store: VocabularyStore, input: unknown): 'added' | 'fix
 
 const renameInput = setInput.extend({ was: oneLine(MAX_WORD) });
 
-/**
- * Puts a word under another spelling (`was` is the one it had), its readings and mistakes as given, for the settings
- * window. Answers why not when the old one is not there or the new one is another word already.
- */
 export function renameWord(store: VocabularyStore, input: unknown): 'renamed' | NotKept | 'no-such-word' | 'taken' {
   const parsed = renameInput.safeParse(input);
   if (!parsed.success) return 'bad-word';
@@ -97,7 +68,6 @@ export function renameWord(store: VocabularyStore, input: unknown): 'renamed' | 
   return kept === 'added' || kept === 'fixed' ? 'renamed' : kept;
 }
 
-/** Removes a word; false when it is not there or not one line. */
 export function dropWord(store: VocabularyStore, input: unknown): boolean {
   const parsed = removeInput.safeParse(input);
   return parsed.success && store.removeWord(parsed.data.word);

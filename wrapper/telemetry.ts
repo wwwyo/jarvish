@@ -1,19 +1,8 @@
-// Traces of Jarvis's turns, sent as OpenTelemetry (OTLP over HTTP, JSON) to the collector the owner names with the
-// standard variables: OTEL_EXPORTER_OTLP_ENDPOINT (or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT), its headers
-// (OTEL_EXPORTER_OTLP_HEADERS, OTEL_EXPORTER_OTLP_TRACES_HEADERS), OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES.
-// Off without an endpoint, with OTEL_SDK_DISABLED=true, OTEL_TRACES_EXPORTER=none or a gRPC protocol (the wrapper
-// speaks HTTP only). A span holds only numbers and names, never what was said; the header values are sent as the
-// owner set them and never written anywhere.
 import { createHash, randomBytes } from 'node:crypto';
 
-/**
- * Where Claude Code sends its own traces: to the wrapper, with its MCP token in this header, and the wrapper sends
- * them on with the collector's headers, so the collector's key never enters Claude Code's environment.
- */
 export const OTEL_RELAY_PATH = '/otel/v1/traces';
 export const OTEL_RELAY_HEADER = 'x-jarvis-token';
 
-/** How long one export may take before it is given up. */
 const EXPORT_TIMEOUT_MS = 10_000;
 
 export type AttributeValue = string | number | boolean | string[];
@@ -21,7 +10,6 @@ export type Attributes = Record<string, AttributeValue | undefined>;
 
 export interface SpanEvent {
   name: string;
-  /** Milliseconds since the epoch. */
   at: number;
   attributes?: Attributes;
 }
@@ -31,7 +19,6 @@ export interface Span {
   spanId: string;
   parentSpanId?: string;
   name: string;
-  /** Milliseconds since the epoch. */
   start: number;
   end: number;
   attributes?: Attributes;
@@ -44,7 +31,6 @@ export interface TraceConfig {
   resource: Attributes;
 }
 
-/** Where the traces go, from the standard OTEL_* variables; null when they are off. */
 export function traceConfig(env: NodeJS.ProcessEnv = process.env, version?: string): TraceConfig | null {
   if (env.OTEL_SDK_DISABLED?.trim().toLowerCase() === 'true') return null;
   const exporters = (env.OTEL_TRACES_EXPORTER ?? 'otlp').split(',').map((name) => name.trim().toLowerCase());
@@ -76,7 +62,6 @@ function tracesUrl(env: NodeJS.ProcessEnv): string | null {
   }
 }
 
-/** `key=value,key2=value2`, each part percent-decoded (the format of the OTEL_* header and attribute lists). */
 function pairs(list: string | undefined): Record<string, string> {
   const found: Record<string, string> = {};
   for (const part of (list ?? '').split(',')) {
@@ -96,12 +81,10 @@ function decoded(text: string): string {
   }
 }
 
-/** A trace's id that follows from a turn's id, so every part of the turn lands in the same trace. */
 export function traceIdOf(turnId: string): string {
   return hex(`trace:${turnId}`, 32);
 }
 
-/** A span's id that follows from its trace and name, so a part sent later can name its parent. */
 export function spanIdOf(turnId: string, name: string): string {
   return hex(`span:${turnId}:${name}`, 16);
 }
@@ -122,7 +105,6 @@ export type Post = (
   status: number;
 }>;
 
-/** Sends spans to the collector; an export never waits on or fails the turn. */
 export class Traces {
   readonly #config: TraceConfig;
   readonly #post: Post;
@@ -137,7 +119,6 @@ export class Traces {
     this.#log = options.log ?? ((line) => console.error(line));
   }
 
-  /** The collector's origin, for the log (never its path or the headers). */
   get origin(): string {
     return new URL(this.#config.url).origin;
   }
@@ -147,7 +128,6 @@ export class Traces {
     return this.forward(JSON.stringify(otlp(this.#config.resource, spans)));
   }
 
-  /** An OTLP JSON request made elsewhere (Claude Code's own traces), sent on with the collector's headers. */
   forward(body: string): Promise<void> {
     return this.#post(this.#config.url, {
       method: 'POST',
@@ -161,7 +141,6 @@ export class Traces {
       .catch((error: unknown) => this.#failed(error instanceof Error ? error.name : 'unknown error'));
   }
 
-  /** Each kind of failure is written once until an export goes through. */
   #failed(why: string): void {
     if (why === this.#lastFailure) return;
     this.#lastFailure = why;
@@ -169,7 +148,6 @@ export class Traces {
   }
 }
 
-/** The OTLP JSON request for these spans (ExportTraceServiceRequest). */
 export function otlp(resource: Attributes, spans: Span[]): unknown {
   return {
     resourceSpans: [

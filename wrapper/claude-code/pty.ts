@@ -1,6 +1,3 @@
-// The hidden terminal Claude Code runs in. Behind an interface so tests can stand in for the real one. On Node
-// (the wrapper run from the repository) it is node-pty; in the app's executable, built with Bun, it is Bun's own
-// terminal, since a native Node add-on cannot be built into the executable.
 import { createRequire } from 'node:module';
 
 export interface Pty {
@@ -21,7 +18,6 @@ export type SpawnPty = (file: string, args: string[], options: PtyOptions) => Pt
 
 const TERM = 'xterm-256color';
 
-/** The parts of Bun's `spawn` with a terminal that the wrapper uses. */
 interface BunRuntime {
   spawn(
     command: string[],
@@ -40,7 +36,6 @@ interface BunRuntime {
 const bun = (globalThis as { Bun?: BunRuntime }).Bun;
 
 const nodePty: SpawnPty = (file, args, options) => {
-  // Loaded only on Node, so the executable built with Bun never reaches the native add-on.
   const { spawn } = createRequire(import.meta.url)('@lydell/node-pty') as typeof import('@lydell/node-pty');
   const pty = spawn(file, args, { name: TERM, ...options });
   return {
@@ -84,7 +79,6 @@ export function bunPty(runtime: BunRuntime): SpawnPty {
       onExit: (listener) => {
         exitListeners.push(listener);
       },
-      // As node-pty does: the terminal hangs up.
       kill: () => child.kill('SIGHUP'),
     };
   };

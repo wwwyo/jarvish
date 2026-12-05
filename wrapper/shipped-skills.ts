@@ -1,8 +1,3 @@
-// The skills Jarvis ships with. Each is kept once, in this repository's .agents/skills (where coding agents working
-// on this repository read it too), and placed in the owner's skills, beside the ones they add: listed in the
-// settings window, handed to Claude Code and Pi like any other, and theirs to remove or rewrite. It is placed on
-// the first start that ships it (a new install, or an update of one that had it built in), and follows the copy a
-// new version ships for as long as the owner has not rewritten it. Once removed, it is not put back.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,15 +5,12 @@ import { join } from 'node:path';
 import { ROOT } from './bundled.ts';
 import { type Skill, skillFile } from './extensions.ts';
 
-/** The skills under .agents/skills that Jarvis ships; the others there are only for working on this repository. */
 export const SHIPPED_SKILL_NAMES: readonly string[] = ['ui-sdk', 'jarvis-screen', 'jarvis-mac', 'jarvis-settings'];
 
 const SKILLS_DIR = join(ROOT, '.agents', 'skills');
 
-/** The setting that keeps, per shipped skill, the copy last placed (its SHA-256), so an update knows what it placed. */
 const PLACED_KEY = 'skills-shipped';
 
-/** A SKILL.md's name, description and body; null when its header has no name or description. */
 export function parseSkillFile(text: string): Skill | null {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   if (!match) return null;
@@ -42,7 +34,6 @@ export function parseSkillFile(text: string): Skill | null {
   return { name, description, body: body.trim() };
 }
 
-/** The shipped skills, read from their files; one that cannot be read is left out with a warning. */
 export function shippedSkills(dir: string = SKILLS_DIR): Skill[] {
   const skills: Skill[] = [];
   for (const name of SHIPPED_SKILL_NAMES) {
@@ -62,7 +53,6 @@ export function shippedSkills(dir: string = SKILLS_DIR): Skill[] {
   return skills;
 }
 
-/** Where the owner's skills and settings are kept (the wrapper's Store). */
 export interface ShippedSkillsStore {
   extensions(): { skills: Skill[] };
   setSkill(skill: Skill): void;
@@ -83,11 +73,6 @@ function placed(store: ShippedSkillsStore): Record<string, string> {
   }
 }
 
-/**
- * Puts each shipped skill in the owner's skills, at every start. A skill never placed is added, unless the owner
- * already keeps one of that name. One placed before takes the shipped copy while it is still exactly what was
- * placed; one the owner rewrote stays theirs, and one they removed stays removed.
- */
 export function placeShippedSkills(store: ShippedSkillsStore, shipped: readonly Skill[] = shippedSkills()): void {
   const record = placed(store);
   const kept = new Map(store.extensions().skills.map((skill) => [skill.name, skill]));

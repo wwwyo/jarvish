@@ -1,9 +1,3 @@
-// The wrapper's own MCP server, given to every harness: tools that tell the clients what to draw (show_ui),
-// the visuals on the panel (visual-tools.ts), the words speech recognition should hear right (vocabulary.ts),
-// the MCP servers, plugins and skills the owner adds (extensions.ts) and the window that shows them, starting the
-// conversation over (conversation_clear), muting the microphone (microphone_mute), answering with a reaction instead of words (conversation_react), and, when the wrapper runs them, the tools for the owner's Mac
-// (control/tools.ts). The token in the request says which
-// conversation the call belongs to, so a harness never passes conversation ids around.
 import { randomBytes } from 'node:crypto';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -28,43 +22,32 @@ import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 import type { VoiceBridge } from './voice-calls.ts';
 
-/** Opens the settings window (app/Settings.tsx) on the owner's Mac. */
 export const SETTINGS_TOOL = 'settings_open';
 
-/** Starts the conversation over once the reply ends (Conversations.clearAfterTurn). */
 export const CLEAR_TOOL = 'conversation_clear';
 
-/** Mutes the owner's microphone once the reply has been read aloud (the panel's mute, app/mute-after.ts). */
 export const MUTE_TOOL = 'microphone_mute';
 
-/** Answers the user's words with a reaction on them instead of words, so nothing is read aloud. */
 export const REACT_TOOL = 'conversation_react';
 
-/** What conversation_react answers: the words after it are let go (Conversations), so the turn can end. */
 export const REACTED = 'Reacted. Words written after this are not shown or read aloud.';
 
-/** The reaction when the model names none. */
 export const DEFAULT_REACTION = '👍';
 
-/** One emoji: a single grapheme drawn as a picture. */
 export function isEmoji(text: string): boolean {
   const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)];
   return graphemes.length === 1 && /\p{Extended_Pictographic}/u.test(text);
 }
 
-/** Stateless Streamable HTTP, one server per POST, like the settings server it replaces. */
 export interface McpDeps {
   conversations: Conversations;
   visuals: VisualBridge;
   vocabulary: VocabularyStore;
   extensions: ExtensionsStore;
   skillsFolder?: string;
-  /** Where the header values the owner typed for a server are kept (mcp-secrets.ts); tests pass their own. */
   mcpSecrets?: McpSecrets;
-  /** Where the variables' values are kept (variables.ts); tests pass their own. */
   variables?: VariableSecrets | undefined;
   control?: ControlSetup;
-  /** Debug mode (debug.ts): its tools are offered only while it is on. */
   debug?: { settings: DebugSettings; dataDir: string };
   language?: LanguageStore;
   voice?: VoiceBridge;
@@ -117,7 +100,6 @@ function buildServer(
     {
       title: 'Add UI pieces to the reply',
       description: 'Adds UI pieces (choices, meter, list) to the reply.',
-      // The blocks' shape (src/ui/blocks.ts): the MCP SDK checks the call against it before it gets here.
       inputSchema: showUiInputSchema.shape,
     },
     async ({ blocks, window: named }) => {

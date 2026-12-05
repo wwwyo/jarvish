@@ -1,4 +1,3 @@
-// The words the wrapper writes for the owner in Japanese. Each one matches en.ts.
 import type { Words } from './en.ts';
 
 export const ja: Words = {

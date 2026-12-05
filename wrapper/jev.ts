@@ -1,17 +1,9 @@
-// Reads the person's words with Jev (TypeSafe AI) when the plain word lists in answers.ts cannot tell which
-// option they picked: 「いや、それでいいよ」, an answer the speech-to-text got half wrong, or an option said in
-// other words. Jev picks one of the options with a calibrated confidence; a low confidence is no answer, so
-// the words go on to Jarvis as something the person said. Allowing a step needs more confidence than anything else.
-//
-// The key comes from TYPESAFE_API_KEY. What is sent: the words heard and the options. A permission question's
-// own text (a command, a file path) is not sent.
 import { ALLOW, ALWAYS } from './answers.ts';
 import type { AskRequest } from './events.ts';
 
 const URL_SYSTEM_ONE = 'https://api.typesafe.ai/v1/systemone';
 const MODEL = 'jev-latest';
 const UNCLEAR = 'unclear';
-/** Allowing a step on a guess is the one mistake that cannot be taken back. */
 const ALLOW_CONFIDENCE = 0.9;
 const PICK_CONFIDENCE = 0.7;
 const TIMEOUT_MS = 4_000;
@@ -23,11 +15,9 @@ export interface JevOptions {
   fetch?: typeof fetch;
 }
 
-/** An answer reader that asks Jev. Resolves null when Jev is unsure, says unclear, or cannot be reached. */
 export function jevReader(options: JevOptions): AnswerReader {
   const send = options.fetch ?? fetch;
   return async (request, words) => {
-    // Criteria are keyed by option id; the label is what the person sees and hears.
     const criteria: Record<string, string> = {};
     for (const option of request.options) criteria[option.id] = option.label;
     criteria[UNCLEAR] = 'The words do not clearly pick exactly one of the other options, or are about something else.';
