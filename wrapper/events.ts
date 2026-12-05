@@ -38,11 +38,31 @@ export interface AskOption {
 /** permission: may Jarvis take a step (allow / deny). question: Jarvis asks the person to pick one of its options. */
 export type AskKind = 'permission' | 'question';
 
+/**
+ * A field the person fills in on the card (a form card). What they type goes only to whoever asked, with the option
+ * they clicked; it is never in an event, a log or anything the model reads unless the asker hands it on. A secret is
+ * typed hidden. A choice is one of `choices`, by id.
+ */
+export interface AskField {
+  id: string;
+  label: string;
+  type: 'text' | 'secret' | 'number' | 'choice';
+  required?: boolean;
+  choices?: AskOption[];
+  /** One short line under the label. */
+  hint?: string;
+}
+
 /** What a harness asks the person. */
 export interface AskRequest {
   kind: AskKind;
   question: string;
   options: AskOption[];
+  /**
+   * A form card: fields to fill in. Every option but `deny` sends what was filled in, so it waits until the required
+   * fields are; words never pick it (a value is typed, never said).
+   */
+  fields?: AskField[];
   /** What will really run (a command, a page tool's input), shown on the card and never spoken. */
   detail?: string;
   /** What the voice says in place of `question`, when the card's sentence is too long to hear. */

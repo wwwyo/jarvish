@@ -50,7 +50,7 @@ import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { launcherScripts, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
-import { type Elicitation, elicitationOf, elicitationSteps } from './elicitation.ts';
+import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
 import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
 
 /** Where the skills the owner adds through Jarvis are written: the work folder's own, which only Jarvis reads. */
@@ -775,9 +775,8 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   /**
-   * An MCP server's request for input, asked on the card and by voice. A page to open (a sign-in) is opened only
-   * on the owner's yes; a form is asked field by field, and one that wants something typed is turned down. No
-   * answer in time cancels it.
+   * An MCP server's request for input, asked on the card. A page to open (a sign-in) is opened only on the owner's
+   * yes; a form is one form card, filled in and sent there. No answer in time cancels it.
    */
   async #answerElicitation(elicitation: Elicitation | null): Promise<ElicitationResult> {
     if (!elicitation) return { action: 'decline' };
@@ -801,14 +800,12 @@ class ClaudeCodeSession implements HarnessSession {
       }
       return { action: 'accept' };
     }
-    const content: Record<string, unknown> = {};
-    for (const field of steps.fields) {
-      const choice = await this.#context.ask(field.request);
-      if (choice === null) return { action: 'cancel' };
-      const picked = field.values.get(choice);
-      if (picked === undefined) return { action: 'decline' };
-      if (field.key !== null) content[field.key] = picked;
-    }
+    const answer = this.#context.askForm
+      ? await this.#context.askForm(steps.request)
+      : { choice: await this.#context.ask(steps.request) };
+    if (answer.choice === null) return { action: 'cancel' };
+    const content = elicitationContent(steps.fields, answer.choice, answer.values ?? {});
+    if (content === null) return { action: 'decline' };
     return { action: 'accept', content: content as ElicitationResult['content'] };
   }
 

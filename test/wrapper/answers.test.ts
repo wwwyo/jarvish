@@ -5,7 +5,9 @@ import {
   ALWAYS,
   alwaysOptions,
   DENY,
+  formValues,
   permissionOptions,
+  pickedByWords,
   pickOption,
   spokenQuestion,
 } from '../../wrapper/answers.ts';
@@ -150,5 +152,51 @@ describe('reading words as an answer', () => {
     expect(pickOption(PERMISSION, "Don't allow")).toBe(DENY);
     expect(pickOption(PERMISSION, 'No, wait')).toBe(DENY);
     expect(pickOption(PERMISSION, 'Yes, no')).toBeNull();
+  });
+});
+
+describe('a form on the card', () => {
+  const FORM: AskRequest = {
+    kind: 'question',
+    question: 'Notion の鍵を入れてください。',
+    options: [
+      { id: 'send', label: '送る' },
+      { id: DENY, label: '断る' },
+    ],
+    fields: [
+      { id: 'TOKEN', label: 'TOKEN', type: 'secret', required: true },
+      { id: 'seats', label: '席', type: 'number' },
+      {
+        id: 'plan',
+        label: 'プラン',
+        type: 'choice',
+        choices: [
+          { id: 'c0', label: '無料' },
+          { id: 'c1', label: 'プロ' },
+        ],
+      },
+    ],
+  };
+
+  it('takes what was filled in only when the required fields are and each fits its type', () => {
+    expect(formValues(FORM, 'send', { TOKEN: ' k ', seats: '2', plan: 'c1' })).toEqual({
+      TOKEN: 'k',
+      seats: '2',
+      plan: 'c1',
+    });
+    expect(formValues(FORM, 'send', { seats: '2' })).toBeNull();
+    expect(formValues(FORM, 'send', { TOKEN: 'k', seats: 'two' })).toBeNull();
+    expect(formValues(FORM, 'send', { TOKEN: 'k', plan: 'c9' })).toBeNull();
+    expect(formValues(FORM, 'send', { TOKEN: 'a\u0000b' })).toBeNull();
+    expect(formValues(FORM, 'send', { TOKEN: 'k', other: 'x' })).toBeNull();
+    expect(formValues(FORM, DENY, {})).toEqual({});
+  });
+
+  it('lets words only turn it down, and says to fill it in on the card', () => {
+    expect(pickedByWords(FORM, 'send')).toBe(false);
+    expect(pickedByWords(FORM, DENY)).toBe(true);
+    expect(pickedByWords(PERMISSION, ALLOW)).toBe(true);
+    expect(spokenQuestion(FORM, ja)).toBe('Notion の鍵を入れてください。カードに入力してください。');
+    expect(spokenQuestion(FORM, en)).toContain('Fill it in on the card.');
   });
 });

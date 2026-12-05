@@ -47,12 +47,16 @@ export interface HarnessContext {
    * the no, so the conversation goes on with them and the turn is not stopped.
    */
   askAnswer?(request: AskRequest): Promise<AskAnswer>;
+  /** Like `ask`, on a form card: with what the person filled in (`values`), for the one who asked alone. */
+  askForm?(request: AskRequest): Promise<AskAnswer>;
 }
 
 /** What became of a question: the option picked, or null, with what the person said instead when they spoke. */
 export interface AskAnswer {
   choice: string | null;
   said?: string;
+  /** On a form card, what the person filled in, by field id (`FormValues`). Never put in an event or a log. */
+  values?: Record<string, string>;
 }
 
 export interface HarnessSession {

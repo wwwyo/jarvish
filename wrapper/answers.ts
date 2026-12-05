@@ -2,7 +2,7 @@
 // purpose: words that do not clearly pick exactly one option are no answer. They close the question and go on to
 // Jarvis as something the person said (Conversations), so a question never holds the talk. A permission is never
 // allowed by a guess.
-import type { AskOption, AskRequest } from './events.ts';
+import type { AskField, AskOption, AskRequest } from './events.ts';
 import type { Words } from './words/index.ts';
 
 /** Option ids a permission question always has. */
@@ -177,6 +177,8 @@ function byLabel(options: readonly AskOption[], text: string): string | null {
 /** The question as the voice reads it: a permission as the question alone, a choice with its options. */
 export function spokenQuestion(request: AskRequest, w: Words): string {
   const question = request.say ?? request.question;
+  // A form is filled in on the card; the voice only says where.
+  if (request.fields?.length) return w.spokenForm(question);
   if (request.kind === 'permission') return w.spokenPermission(question);
   return w.spokenOptions(
     question,
@@ -261,4 +263,59 @@ function normalize(words: string, calls: readonly string[] = []): string {
  */
 export function saidInstead(words: string): string {
   return `The user did not answer this, so it was not done. Instead they said: "${words}". Answer what they said now, in this reply. Ask again later only if the step is still needed.`;
+}
+
+/** The longest value a field of a form card takes. */
+export const MAX_FIELD_VALUE = 4000;
+const NUMBER = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/** What was filled in on a form card, by field id; a field left empty is not in it. */
+export type FormValues = Record<string, string>;
+
+/**
+ * Whether words can pick this option: on a form card only `deny`, since the rest send values, which are typed and
+ * never said.
+ */
+export function pickedByWords(request: AskRequest, choice: string): boolean {
+  return !request.fields?.length || choice === DENY;
+}
+
+/**
+ * What a click on `choice` sends of the values typed on the card, checked against its fields: each one on one line,
+ * a number as a number, a choice among its choices, and every required field filled in. With `deny` nothing is
+ * sent. Null when the values do not fit the card, so the click is not taken.
+ */
+export function formValues(
+  request: AskRequest,
+  choice: string,
+  values: Readonly<Record<string, unknown>> = {},
+): FormValues | null {
+  const fields = request.fields ?? [];
+  const byId = new Map(fields.map((field) => [field.id, field]));
+  if (Object.keys(values).some((id) => !byId.has(id))) return null;
+  if (choice === DENY) return {};
+  const sent: FormValues = {};
+  for (const field of fields) {
+    const raw = values[field.id];
+    if (raw !== undefined && typeof raw !== 'string') return null;
+    const value = (raw ?? '').trim();
+    if (value === '') {
+      if (field.required) return null;
+      continue;
+    }
+    if (!fieldTakes(field, value)) return null;
+    sent[field.id] = value;
+  }
+  return sent;
+}
+
+function fieldTakes(field: AskField, value: string): boolean {
+  if (value.length > MAX_FIELD_VALUE) return false;
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < 0x20 || code === 0x7f) return false;
+  }
+  if (field.type === 'number') return NUMBER.test(value) && Number.isFinite(Number(value));
+  if (field.type === 'choice') return (field.choices ?? []).some((option) => option.id === value);
+  return true;
 }

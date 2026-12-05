@@ -81,6 +81,8 @@ describe('the jarvis MCP server', () => {
       'skill_remove',
       'skill_set',
       'update_visual',
+      'variable_remove',
+      'variable_set',
       'visual_act',
       'visual_query',
       'visual_read',

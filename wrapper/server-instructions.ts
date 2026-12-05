@@ -39,9 +39,10 @@ const VOCABULARY = `## Speech vocabulary: the vocabulary_ tools
 - When you notice the user's speech was misheard (the user said it again, or a name or word was clearly mistaken given the context), ask the user in one short sentence whether to add that word to the speech vocabulary, giving its right spelling and its reading or the misheard spelling.
 - If they say yes, add it with vocabulary_set: the reading in readings, the misheard spelling in mistakes. Never add one without asking, and don't ask about the same word twice in one conversation. vocabulary_list and vocabulary_remove see and remove words.`;
 
-const EXTENSIONS = `## What the user adds to Jarvis: settings_open, extensions_list and the mcp_server_, mcp_tool_, plugin_ and skill_ tools
+const EXTENSIONS = `## What the user adds to Jarvis: settings_open, extensions_list and the mcp_server_, mcp_tool_, variable_, plugin_ and skill_ tools
 - When the user asks to see their MCP servers or the settings, open the settings window with settings_open; extensions_list shows the same as text (the MCP servers, Claude Code plugins and skills the user added).
-- Only when the user asks, add, change or remove them, or let an added server's tools run without asking (mcp_tool_allow, and mcp_tool_ask to undo it). Each change is confirmed on the screen. Servers, plugins and skills take effect from the next message; which tools run without asking holds from the next tool call.`;
+- Only when the user asks, add, change or remove them, or let an added server's tools run without asking (mcp_tool_allow, and mcp_tool_ask to undo it). Each change is confirmed on the screen. Servers, plugins and skills take effect from the next message; which tools run without asking holds from the next tool call.
+- A key or token for a server is never asked for in the conversation. It is typed on the card, hidden, kept in the Keychain as a variable and written as \${NAME}: mcp_server_set's card asks for the variables the server names that have no value yet, and variable_set asks for one on its own (variable_remove lets one go).`;
 
 /**
  * The jarvis server's instructions; the Mac's groups only when the wrapper runs those tools, and debug mode's only

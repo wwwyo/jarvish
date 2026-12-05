@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, ALWAYS, alwaysOptions, DENY, permissionOptions, spokenQuestion } from '../../wrapper/answers.ts';
+import { SEND } from '../../wrapper/claude-code/elicitation.ts';
 import { ClaudeCodeHarness, type ClaudeSetup, skillsFolder } from '../../wrapper/claude-code/harness.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
@@ -1242,12 +1243,17 @@ function settingsMap() {
 }
 
 /** Answers the nth question asked in c1 (counting from 1) with a choice. */
-async function answer(s: Setup, nth: number, choice: string): Promise<Record<string, unknown>> {
+async function answer(
+  s: Setup,
+  nth: number,
+  choice: string,
+  values?: Record<string, string>,
+): Promise<Record<string, unknown>> {
   const ask = await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'ask')[nth - 1]);
   await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
     method: 'POST',
     headers: clientHeaders(),
-    body: JSON.stringify({ choice }),
+    body: JSON.stringify(values ? { choice, values } : { choice }),
   });
   return ask as unknown as Record<string, unknown>;
 }
@@ -1322,7 +1328,7 @@ describe('an MCP server’s request for input', () => {
     expect(opened).toEqual([]);
   });
 
-  it('asks a form field by field and sends the picked values', async () => {
+  it('asks the whole form on one card and sends what was filled in, never into the conversation', async () => {
     const s = start();
     const output = run(
       s,
@@ -1333,31 +1339,41 @@ describe('an MCP server’s request for input', () => {
           properties: {
             confirm: { type: 'boolean', title: '公開する' },
             size: { type: 'string', title: '大きさ', enum: ['s', 'l'], enumNames: ['小', '大'] },
+            name: { type: 'string', title: '名前' },
           },
-          required: ['confirm'],
+          required: ['confirm', 'name'],
         },
       }),
     );
-    const first = await answer(s, 1, 'c0');
-    expect(first).toMatchObject({ kind: 'question', detail: 'Notion にサインインしてください' });
-    const second = await answer(s, 2, 'c1');
-    expect((second.options as { label: string }[]).map((option) => option.label)).toEqual([
-      '小',
-      '大',
-      ja.elicit.decline,
-    ]);
-    expect(await output).toEqual({ action: 'accept', content: { confirm: true, size: 'l' } });
+    const ask = await answer(s, 1, SEND, { confirm: 'c0', size: 'c1', name: 'ノート一号' });
+    expect(ask).toMatchObject({ kind: 'question', detail: 'Notion にサインインしてください' });
+    expect((ask.fields as { id: string }[]).map((field) => field.id)).toEqual(['confirm', 'size', 'name']);
+    expect(await output).toEqual({ action: 'accept', content: { confirm: true, size: 'l', name: 'ノート一号' } });
+    expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain('ノート一号');
   });
 
-  it('turns down a form that wants something typed, and cancels one nobody answers', async () => {
-    const typed = start();
+  it('keeps the card open until the required fields are filled in, and declines on a no', async () => {
+    const s = start();
+    const schema = { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] };
+    const output = run(s, elicit({ requestedSchema: schema }));
+    const ask = await answer(s, 1, SEND, { name: ' ' });
+    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice: 'deny' }),
+    });
+    expect(await output).toEqual({ action: 'decline' });
+  });
+
+  it('turns down a form it cannot take, and cancels one nobody answers', async () => {
+    const picks = start();
     expect(
       await run(
-        typed,
-        elicit({ requestedSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } }),
+        picks,
+        elicit({ requestedSchema: { type: 'object', properties: { tags: { type: 'array' } }, required: ['tags'] } }),
       ),
     ).toEqual({ action: 'decline' });
-    await typed.cleanup();
+    await picks.cleanup();
 
     const quiet = start({ askTimeoutMs: 30 });
     expect(await run(quiet, elicit({ requestedSchema: { type: 'object', properties: {} } }))).toEqual({

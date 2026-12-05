@@ -9,7 +9,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { checkMcpServer, keptThrough, ownersSkill, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
 import { fillVariables } from '../../wrapper/pi/added.ts';
 import { en } from '../../wrapper/words/index.ts';
-import { clientHeaders, eventsOf, FakeHarness, fakeSecrets, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import {
+  clientHeaders,
+  eventsOf,
+  FakeHarness,
+  fakeSecrets,
+  fakeVariables,
+  HOST,
+  type Setup,
+  setup,
+  waitFor,
+} from './helpers.ts';
 
 /** A ${NAME} reference, written out. */
 const variable = (name: string) => `\${${name}}`;
@@ -51,19 +61,19 @@ function textOf(result: unknown): string {
 }
 
 /** Answers the newest open question on the card. */
-async function answer(s: Setup, choice: string, nth = 1) {
+async function answer(s: Setup, choice: string, nth = 1, values?: Record<string, string>) {
   const asks = await waitFor(() => {
     const found = s.store.events('c1', 0).filter((event) => event.type === 'ask');
     return found.length >= nth ? found : null;
   });
   const ask = asks[nth - 1];
   if (ask?.type !== 'ask') throw new Error('no ask');
-  await s.app.request(`/conversations/c1/answers/${ask.askId}`, {
+  const response = await s.app.request(`/conversations/c1/answers/${ask.askId}`, {
     method: 'POST',
     headers: clientHeaders(),
-    body: JSON.stringify({ choice }),
+    body: JSON.stringify(values ? { choice, values } : { choice }),
   });
-  return ask;
+  return Object.assign(ask, { taken: response.status === 204 });
 }
 
 describe('what the owner adds to Jarvis', () => {
@@ -98,6 +108,67 @@ describe('what the owner adds to Jarvis', () => {
       'Removed the MCP server',
     );
     expect(s.store.extensions().mcpServers).toEqual([]);
+  });
+
+  it('asks on the card for the variables a server names that hold no value yet, and keeps them only in the Keychain', async () => {
+    const keychain = fakeVariables();
+    const { s, client } = await started({ variables: keychain.variables });
+    const secret = 'ntn_typed_on_the_card';
+    const notion = {
+      name: 'notion',
+      type: 'http',
+      url: 'https://mcp.notion.com/mcp',
+      headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}` },
+    };
+    const allowed = client.callTool({ name: 'mcp_server_set', arguments: notion });
+    const empty = await answer(s, 'allow');
+    expect(empty).toMatchObject({
+      kind: 'permission',
+      fields: [{ id: 'NOTION_TOKEN', label: 'NOTION_TOKEN', type: 'secret', required: true }],
+      taken: false,
+    });
+    expect((await answer(s, 'allow', 1, { NOTION_TOKEN: secret })).taken).toBe(true);
+    const result = await allowed;
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain('NOTION_TOKEN');
+    expect(keychain.kept.get('NOTION_TOKEN')).toBe(secret);
+    expect(s.store.extensions().variables?.map((each) => each.name)).toEqual(['NOTION_TOKEN']);
+    expect(s.store.extensions().mcpServers.map((entry) => entry.name)).toEqual(['notion']);
+    expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain(secret);
+    expect(JSON.stringify(result)).not.toContain(secret);
+
+    // A kept variable is not asked for again.
+    const again = client.callTool({
+      name: 'mcp_server_set',
+      arguments: { ...notion, url: 'https://mcp.notion.com/v2' },
+    });
+    expect((await answer(s, 'allow', 2)).fields).toBeUndefined();
+    expect((await again).isError).toBeFalsy();
+  });
+
+  it('keeps a variable typed on the card, and lets it go unless a server reads it', async () => {
+    const keychain = fakeVariables();
+    const { s, client } = await started({ variables: keychain.variables });
+    const set = client.callTool({ name: 'variable_set', arguments: { name: 'GITHUB_TOKEN' } });
+    expect((await answer(s, 'allow', 1, { GITHUB_TOKEN: 'ghp_x' })).fields).toEqual([
+      { id: 'GITHUB_TOKEN', label: 'GITHUB_TOKEN', type: 'secret', required: true },
+    ]);
+    expect(textOf(await set)).toContain('${GITHUB_TOKEN}');
+    expect(keychain.kept.get('GITHUB_TOKEN')).toBe('ghp_x');
+
+    const denied = client.callTool({ name: 'variable_set', arguments: { name: 'OTHER' } });
+    await answer(s, 'deny', 2);
+    expect((await denied).isError).toBe(true);
+    expect(keychain.kept.has('OTHER')).toBe(false);
+
+    expect(textOf(await client.callTool({ name: 'variable_remove', arguments: { name: 'GITHUB_TOKEN' } }))).toContain(
+      'GITHUB_TOKEN',
+    );
+    expect(keychain.kept.has('GITHUB_TOKEN')).toBe(false);
+    expect(s.store.extensions().variables ?? []).toEqual([]);
+    expect((await client.callTool({ name: 'variable_remove', arguments: { name: 'GITHUB_TOKEN' } })).isError).toBe(
+      true,
+    );
   });
 
   it('lets a tool run without asking only on the owner’s yes, and asks again when the server changes', async () => {

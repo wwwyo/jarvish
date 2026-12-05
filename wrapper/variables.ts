@@ -16,9 +16,10 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import { VARIABLE } from '../src/header-value.ts';
-import { type ExtensionsStore, type McpServerEntry, passesToServer } from './extensions.ts';
+import { type Change, type ExtensionsStore, type McpServerEntry, passesToServer, variablesOf } from './extensions.ts';
 import { type RunSecurity, runSecurity, SECURITY } from './keychain.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
+import type { Words } from './words/index.ts';
 
 /** Where the values are kept in the login keychain: one item a variable, its account the variable's name. */
 export const VARIABLES_SERVICE = 'jarvish.env';
@@ -124,6 +125,47 @@ export class VariableSecrets {
 
 /** The one the wrapper uses; tests make their own. */
 export const variableSecrets = new VariableSecrets();
+
+/**
+ * Keeps a variable: its value in the Keychain, its name in the settings. Done on the owner's own act only, in the
+ * settings window or on a form card, where they typed the value. The words are the owner's.
+ */
+export async function keepVariable(
+  store: ExtensionsStore,
+  secrets: VariableSecrets,
+  name: string,
+  value: string,
+  w: Words,
+): Promise<Change> {
+  const say = w.extensions;
+  if (!VARIABLE_NAME.safeParse(name).success) return { ok: false, message: say.badVariableName };
+  if (!isVariableValue(value)) return { ok: false, message: say.badVariableValue };
+  const kept = store.extensions().variables ?? [];
+  if (!kept.some((each) => each.name === name) && kept.length >= MAX_VARIABLES) {
+    return { ok: false, message: say.variablesMax(MAX_VARIABLES) };
+  }
+  if (!secrets.available) return { ok: false, message: say.noKeychain };
+  if (!(await secrets.save(name, value))) return { ok: false, message: say.variableNotKept };
+  store.setVariable({ name, setAt: Date.now() });
+  return { ok: true, message: say.variableSaved(name) };
+}
+
+/** Lets a variable go, unless a server still names it, so no server is left with an empty key. */
+export async function dropVariable(
+  store: ExtensionsStore,
+  secrets: VariableSecrets,
+  name: string,
+  w: Words,
+): Promise<Change & { missing?: true }> {
+  const say = w.extensions;
+  const { mcpServers, variables: kept = [] } = store.extensions();
+  if (!kept.some((each) => each.name === name)) return { ok: false, message: say.noVariable(name), missing: true };
+  const users = mcpServers.filter((entry) => variablesOf(entry).includes(name)).map((entry) => entry.name);
+  if (users.length > 0) return { ok: false, message: say.variableInUse(name, users) };
+  if (!(await secrets.remove(name))) return { ok: false, message: say.variableNotLetGo };
+  store.removeVariable(name);
+  return { ok: true, message: say.variableRemoved(name) };
+}
 
 /** Nothing `security` prints goes anywhere but the caller: not to a log, a file or an error. */
 function readSecurity(args: readonly string[]): Promise<string | null> {

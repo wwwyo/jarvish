@@ -31,13 +31,19 @@ import {
   SERVER_NAME,
   SKILL_NAME,
   TOOL_NAME,
-  variablesOf,
 } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import { type Inspect, inspectServer } from './mcp-inspect.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import type { ToolPermissions } from './tool-permissions.ts';
-import { isVariableValue, MAX_VARIABLES, VARIABLE_NAME, type VariableSecrets, variableSecrets } from './variables.ts';
+import {
+  dropVariable,
+  isVariableValue,
+  keepVariable,
+  VARIABLE_NAME,
+  type VariableSecrets,
+  variableSecrets,
+} from './variables.ts';
 import { wordsFor } from './words/index.ts';
 
 const toolBody = z.object({ tool: TOOL_NAME });
@@ -134,14 +140,10 @@ export function settingsRoutes(
     if (!name.success) return c.json({ error: w.extensions.badVariableName }, 400);
     const body = (await c.req.json().catch(() => null)) as { value?: unknown } | null;
     if (!isVariableValue(body?.value)) return c.json({ error: w.extensions.badVariableValue }, 400);
-    const kept = store.extensions().variables ?? [];
-    if (!kept.some((each) => each.name === name.data) && kept.length >= MAX_VARIABLES) {
-      return c.json({ error: w.extensions.variablesMax(MAX_VARIABLES) }, 409);
-    }
     if (!variables.available) return c.json({ error: w.extensions.noKeychain }, 501);
-    if (!(await variables.save(name.data, body.value))) return c.json({ error: w.extensions.variableNotKept }, 500);
-    store.setVariable({ name: name.data, setAt: Date.now() });
-    return c.json({ message: w.extensions.variableSaved(name.data) });
+    const change = await keepVariable(store, variables, name.data, body.value, w);
+    if (change.ok) return c.json({ message: change.message });
+    return c.json({ error: change.message }, change.message === w.extensions.variableNotKept ? 500 : 409);
   });
 
   // A variable a server still names stays, so no server is left with an empty key.
@@ -149,14 +151,10 @@ export function settingsRoutes(
     const w = words();
     const name = VARIABLE_NAME.safeParse(c.req.param('name'));
     if (!name.success) return c.json({ error: w.extensions.badVariableName }, 400);
-    const { mcpServers, variables: kept = [] } = store.extensions();
-    if (!kept.some((each) => each.name === name.data))
-      return c.json({ error: w.extensions.noVariable(name.data) }, 404);
-    const users = mcpServers.filter((entry) => variablesOf(entry).includes(name.data)).map((entry) => entry.name);
-    if (users.length > 0) return c.json({ error: w.extensions.variableInUse(name.data, users) }, 409);
-    if (!(await variables.remove(name.data))) return c.json({ error: w.extensions.variableNotLetGo }, 500);
-    store.removeVariable(name.data);
-    return c.json({ message: w.extensions.variableRemoved(name.data) });
+    const change = await dropVariable(store, variables, name.data, w);
+    if (change.ok) return c.json({ message: change.message });
+    const status = change.missing ? 404 : change.message === w.extensions.variableNotLetGo ? 500 : 409;
+    return c.json({ error: change.message }, status);
   });
 
   // What the server offers, read now for its page: its tools and resources, or why it could not be reached.

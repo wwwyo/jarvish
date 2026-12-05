@@ -328,6 +328,44 @@ describe('a conversation', () => {
     });
   });
 
+  it('takes a form only from the card: words can turn it down, never send it, and its values stay out of the events', async () => {
+    const harness = new FakeHarness();
+    const answers: unknown[] = [];
+    const FORM: AskRequest = { ...DELETE, fields: [{ id: 'KEY', label: 'KEY', type: 'secret', required: true }] };
+    harness.onSend = (context, _turnId, text) => {
+      if (text !== 'go') return;
+      const asking = async () => {
+        answers.push(await context.askForm?.(FORM));
+        answers.push(await context.askForm?.(FORM));
+      };
+      void asking();
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const askId = await askOf(current);
+
+    await post(current, '/conversations/c1/messages', { text: 'はい、許可します', key: 'k2' });
+    await waitFor(() => answers.length > 0);
+    expect(answers).toEqual([{ choice: null }]);
+    expect(harness.added).toEqual(['はい、許可します']);
+
+    const second = await waitFor(() => {
+      const asks = eventsOf(current?.store as Setup['store'], 'c1').filter((event) => event.type === 'ask');
+      return asks[1] as { askId: string } | undefined;
+    });
+    expect(second.askId).not.toBe(askId);
+    const empty = await post(current, `/conversations/c1/answers/${second.askId}`, { choice: ALLOW });
+    expect(empty.status).toBe(404);
+    const sent = await post(current, `/conversations/c1/answers/${second.askId}`, {
+      choice: ALLOW,
+      values: { KEY: 'sk-typed' },
+    });
+    expect(sent.status).toBe(204);
+    await waitFor(() => answers.length > 1);
+    expect(answers[1]).toEqual({ choice: ALLOW, values: { KEY: 'sk-typed' } });
+    expect(JSON.stringify(eventsOf(current.store, 'c1'))).not.toContain('sk-typed');
+  });
+
   it('never allows on words that do not clearly pick an option: the question closes as no and they go to the turn', async () => {
     const harness = new FakeHarness();
     const answers: (string | null)[] = [];
