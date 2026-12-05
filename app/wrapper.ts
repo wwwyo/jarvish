@@ -55,17 +55,16 @@ export function openLink(url: string): Promise<void> {
  * to the front when it is open already; each subject has a window of its own, set off from the others
  * (src-tauri/src/main.rs). `title` names it in its title bar.
  */
-export function openView(window: string, title: string | null = null): Promise<void> {
-  return invoke('open_view', { window, title });
+export function openView(window: string, title: string | null = null, width: number | null = null): Promise<void> {
+  return invoke('open_view', { window, title, width });
 }
 
 /**
- * Sizes a window beside the panel (a subject's window or the context window) to what its page shows, in points,
- * measured `at` the page's own width: the first time it is placed beside the notch and shown, then only its height
- * changes (src-tauri/src/views.rs).
+ * Sizes a window beside the panel (a subject's window or the context window) to what its page shows, in points: it
+ * keeps its place, takes the height and grows wider when it needs to (src-tauri/src/views.rs).
  */
-export function fitView(width: number, height: number, at: number): Promise<void> {
-  return invoke('fit_view', { width, height, at });
+export function fitView(width: number, height: number): Promise<void> {
+  return invoke('fit_view', { width, height });
 }
 
 /** Opens the context window (what fills the conversation's context), or brings it to the front. */
@@ -290,10 +289,11 @@ export async function saveAssistant(
   }
 }
 
-/** A word speech recognition should get right, with the other ways it comes out (wrapper/vocabulary.ts). */
+/** A word speech recognition should get right: its spelling, readings and mistakes (wrapper/vocabulary.ts). */
 export interface VocabularyWord {
   word: string;
   readings: string[];
+  mistakes: string[];
 }
 
 /** The speech vocabulary as kept, or null when it could not be read. */

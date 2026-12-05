@@ -49,8 +49,8 @@ describe('scoring a transcription', () => {
 
   it("reads the words back from the recognizer's hint", () => {
     expect(wordsFromHint('風土記=ふどき,不動機\nJarvis\n=x\n')).toEqual([
-      { word: '風土記', readings: ['ふどき', '不動機'] },
-      { word: 'Jarvis', readings: [] },
+      { word: '風土記', readings: [], mistakes: ['ふどき', '不動機'] },
+      { word: 'Jarvis', readings: [], mistakes: [] },
     ]);
   });
 

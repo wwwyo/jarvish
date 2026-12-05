@@ -9,31 +9,34 @@ export { corrected, katakana, type Word } from '../src/transcription-eval.ts';
 /** The vocabulary the recognizer is given goes with every phrase, so it is kept to this many characters. */
 export const MAX_HINT_CHARS = 1000;
 
-const KANA = /^[ぁ-ゖァ-ヺー]+$/u;
-
 /** The words in the wrapper's answer to GET /vocabulary; anything else is left out. */
 export function vocabularyFrom(body: unknown): Word[] {
   const words = (body as { words?: unknown } | null)?.words;
   if (!Array.isArray(words)) return [];
   return words.flatMap((item) => {
-    const { word, readings } = (item ?? {}) as { word?: unknown; readings?: unknown };
+    const { word, readings, mistakes } = (item ?? {}) as { word?: unknown; readings?: unknown; mistakes?: unknown };
     if (typeof word !== 'string' || word === '') return [];
-    const kept = Array.isArray(readings) ? readings.filter((r): r is string => typeof r === 'string' && r !== '') : [];
-    return [{ word, readings: kept }];
+    return [{ word, readings: strings(readings), mistakes: strings(mistakes) }];
   });
+}
+
+function strings(list: unknown): string[] {
+  return Array.isArray(list) ? list.filter((each): each is string => typeof each === 'string' && each !== '') : [];
 }
 
 /**
  * The words the recognizer should hear right, in the order they were added and cut to fit: a line each, the word,
- * then `=` and its other ways comma-separated (`風土記=ふどき,不動機`), as Haas takes its keywords. A word or a way
- * that would break a line (a comma or `=` in it) is left out.
+ * then `=` and its readings and mistakes comma-separated (`風土記=ふどき,不動機`), as Haas takes its keywords. A word
+ * or a way that would break a line (a comma or `=` in it) is left out.
  */
 export function recognitionHint(words: Word[]): string {
   const clean = (text: string) => text.trim() !== '' && !/[=,\r\n]/u.test(text);
   let hint = '';
   for (const entry of words) {
     if (!clean(entry.word)) continue;
-    const ways = [...new Set(entry.readings.map((r) => r.trim()))].filter((r) => clean(r) && r !== entry.word.trim());
+    const ways = [...new Set([...entry.readings, ...entry.mistakes].map((r) => r.trim()))].filter(
+      (r) => clean(r) && r !== entry.word.trim(),
+    );
     const line = ways.length > 0 ? `${entry.word.trim()}=${ways.join(',')}` : entry.word.trim();
     const next = hint ? `${hint}\n${line}` : line;
     if (next.length > MAX_HINT_CHARS) break;
@@ -42,14 +45,19 @@ export function recognitionHint(words: Word[]): string {
   return hint;
 }
 
-/** `text` with each word that has a kana reading replaced by it, longest first, for the voice only. */
+/**
+ * `text` with each word that has a reading replaced by its first, longest word first, for the voice only, so that every
+ * voice says the word the same way (one voice may read Jarvis as ジャービス, another spell it out).
+ */
 export function readAloud(text: string, words: Word[]): string {
   const spoken = words
-    .map((entry) => ({ word: entry.word, kana: entry.readings.find((r) => KANA.test(r)) }))
-    .filter((entry): entry is { word: string; kana: string } => entry.kana !== undefined)
+    .flatMap((entry) => {
+      const reading = entry.readings.find((r) => r.trim() !== '')?.trim();
+      return reading && entry.word !== '' ? [{ word: entry.word, reading }] : [];
+    })
     .sort((a, b) => b.word.length - a.word.length);
   let out = text;
-  for (const { word, kana } of spoken) out = out.split(word).join(kana);
+  for (const { word, reading } of spoken) out = out.split(word).join(reading);
   return out;
 }
 

@@ -27,6 +27,7 @@ use tauri::{
 mod app_menu;
 mod eval;
 mod glass;
+mod line_log;
 mod listen;
 mod login;
 mod notch;
@@ -34,7 +35,6 @@ mod speak;
 mod views;
 mod voice;
 mod voice_kit;
-mod voice_log;
 
 /// A subject's window (app/canvas.html), where the UI pieces and visuals Jarvis shows under one window name go:
 /// labelled `view-<name>`, made when Jarvis first shows something under that name, and gone when closed. The name
@@ -152,12 +152,17 @@ fn open_link(url: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// Opens a subject's window, or brings it to the front when it is open already: one window per subject, a new one
-/// set off from those open so none hides another. `title`, when given, names it until its page says otherwise; an
-/// open window keeps its title when none is given. Async, so the
-/// window is made off the main thread's command loop.
+/// Opens a subject's window, or brings it to the front when it is open already: one window per subject, shown at
+/// once beside the others so none hides another. `title`, when given, names it until its page says otherwise; an
+/// open window keeps its title when none is given. `width` is what its page will ask for (wider for a visual).
+/// Async, so the window is made off the main thread's command loop.
 #[tauri::command]
-async fn open_view(app: AppHandle, window: String, title: Option<String>) -> Result<(), String> {
+async fn open_view(
+    app: AppHandle,
+    window: String,
+    title: Option<String>,
+    width: Option<f64>,
+) -> Result<(), String> {
     let label = view_label(&window).ok_or("not a window name")?;
     let title = title.filter(|title| !title.trim().is_empty());
     if let Some(open) = app.get_webview_window(&label) {
@@ -168,7 +173,14 @@ async fn open_view(app: AppHandle, window: String, title: Option<String>) -> Res
         return bring_forward(&app, &label);
     }
     let title = title.unwrap_or_else(|| "Jarvis".into());
-    views::make(&app, &label, VIEW_PAGE, &title).map(|_| ())
+    views::make(
+        &app,
+        &label,
+        VIEW_PAGE,
+        &title,
+        width.unwrap_or(views::VIEW_WIDTH),
+    )
+    .map(|_| ())
 }
 
 /// Takes a subject's window off the screen (close_window, or nothing left in it). The wrapper already knows, so

@@ -8,7 +8,8 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useRef } from 'react';
 
 import type { LiveEvent } from '../wrapper/events.ts';
-import { type ConversationState, EMPTY, shownParts, windowOf } from './conversation.ts';
+import { type ConversationState, EMPTY, shownParts, windowOf, windowParts } from './conversation.ts';
+import { viewWidth } from './use-fit.ts';
 import { isLive, toReopen } from './views.ts';
 import { closeView, openView, type StoredEvent, viewOpen, type WrapperClient } from './wrapper.ts';
 
@@ -34,9 +35,13 @@ export function useViews() {
      */
     onEvent(event: StoredEvent) {
       if (!isLive(event)) return;
-      if (event.type === 'moved') void openView(event.to, null).catch(() => undefined);
-      else if (event.type === 'ui' || event.type === 'visual')
-        void openView(windowOf(event), event.type === 'visual' ? event.title : null).catch(() => undefined);
+      const { state } = latest.current;
+      if (event.type === 'moved') void openView(event.to, null, widthOf(state, event.to)).catch(() => undefined);
+      else if (event.type === 'ui' || event.type === 'visual') {
+        const window = windowOf(event);
+        const width = event.type === 'visual' ? viewWidth(true) : widthOf(state, window);
+        void openView(window, event.type === 'visual' ? event.title : null, width).catch(() => undefined);
+      }
     },
     onLive(event: LiveEvent, client: WrapperClient) {
       if (event.type === 'close-window') void closeView(event.window).catch(() => undefined);
@@ -47,16 +52,22 @@ export function useViews() {
       latest.current = { client, state };
       if (client && reopened.current !== client) {
         reopened.current = client;
-        void reopen(client);
+        void reopen(client, () => latest.current.state);
       }
     },
   };
 }
 
 /** Opens again, one after another, the windows still open in the record, the newest last so it is in front. */
-async function reopen(client: WrapperClient): Promise<void> {
+async function reopen(client: WrapperClient, state: () => ConversationState): Promise<void> {
   const windows = toReopen(await client.windows().catch(() => null));
-  for (const { window, title } of windows) await openView(window, title).catch(() => undefined);
+  for (const { window, title } of windows)
+    await openView(window, title, widthOf(state(), window)).catch(() => undefined);
+}
+
+/** How wide a subject's window opens: as its page will ask, wide when a visual is in it. */
+function widthOf(state: ConversationState, window: string): number {
+  return viewWidth(windowParts(state, window).some(({ part }) => part.type === 'visual'));
 }
 
 /**

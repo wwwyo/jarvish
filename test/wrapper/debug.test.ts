@@ -218,6 +218,13 @@ describe('debug mode', () => {
     expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'voice', lines: 1 } }))).toMatch(
       /\n\npause 0\.80 s: Smart Turn 0\.41, needs > 0\.70\n$/,
     );
+    expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'windows' } }))).toBe(
+      'There is no windows log yet: the app writes it once a window beside the notch is opened.',
+    );
+    writeFileSync(join(dataDir, 'windows.log'), 'context: asked for at 0 ms\ncontext: shown at 41 ms\n');
+    expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'windows', lines: 1 } }))).toMatch(
+      /\n\ncontext: shown at 41 ms\n$/,
+    );
     expect(tail('a\nbb\ncc', 5)).toBe('cc');
   });
 

@@ -7,10 +7,13 @@
 // written the same way (`written` below), so that writing the same thing another way (九 and 9) is not an error.
 // Everything stays in the data folder on the Mac.
 
-/** A word Jarvis should hear right, with the other ways it comes out (readings, spellings, mishearings). */
+/** A word Jarvis should hear right: its right spelling, how it is said, and what speech recognition writes for it. */
 export interface Word {
   word: string;
+  /** How it is said (ふどき); the voice reads the word by the first. */
   readings: string[];
+  /** What speech recognition writes for it (不動機). */
+  mistakes: string[];
 }
 
 /** Where a set's sentences came from: Jarvis's own conversations, or the prompts typed to Claude Code. */
@@ -50,12 +53,15 @@ export function katakana(text: string): string {
   return text.replace(/[ぁ-ゖ]/gu, (c) => String.fromCodePoint((c.codePointAt(0) ?? 0) + 0x60));
 }
 
-/** `text` with the word written wherever one of its other ways stands, longest first, in one pass. */
+/**
+ * `text` with the word written wherever one of its readings or mistakes stands (a hiragana one in katakana too),
+ * longest first, in one pass.
+ */
 export function corrected(text: string, words: Word[]): string {
   const swaps = new Map<string, string>();
   for (const entry of words) {
-    for (const reading of entry.readings) {
-      for (const spelling of [reading, katakana(reading)]) {
+    for (const way of [...entry.readings, ...entry.mistakes]) {
+      for (const spelling of [way, katakana(way)]) {
         if (spelling && spelling !== entry.word && !swaps.has(spelling)) swaps.set(spelling, entry.word);
       }
     }
@@ -77,7 +83,10 @@ export function corrected(text: string, words: Word[]): string {
   return out;
 }
 
-/** The words in a recognizer's hint (`風土記=ふどき,不動機`, a line each), to correct a transcript as the voice does. */
+/**
+ * The words in a recognizer's hint (`風土記=ふどき,不動機`, a line each), to correct a transcript as the voice does. The
+ * hint does not tell readings from mistakes, and the correction needs no more: each way comes back as a mistake.
+ */
 export function wordsFromHint(hint: string): Word[] {
   return hint.split('\n').flatMap((line) => {
     const [word = '', ways = ''] = line.split('=', 2);
@@ -85,7 +94,8 @@ export function wordsFromHint(hint: string): Word[] {
     return [
       {
         word: word.trim(),
-        readings: ways
+        readings: [],
+        mistakes: ways
           .split(',')
           .map((w) => w.trim())
           .filter(Boolean),

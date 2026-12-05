@@ -7,7 +7,7 @@
 // the owner talks and transcribes the whole turn once when it ends, never the pieces: cut at each pause it heard
 // only parts of what was said. The panel sends those words to Jarvis and reads the
 // answer aloud (speak.rs). Only the panel calls these commands. What the listener decided about each pause (Smart
-// Turn's probability, the silence, whether the turn ended) goes to voice.log (voice_log.rs), for debug_logs.
+// Turn's probability, the silence, whether the turn ended) goes to voice.log (line_log.rs), for debug_logs.
 // While debug mode's transcription test asks for it (eval.rs), the next turn is kept as a recording instead of
 // going to the panel's conversation.
 //
@@ -24,9 +24,9 @@ use serde::Serialize;
 use tauri::ipc::{Channel, InvokeBody, Request};
 use tauri::{State, WebviewWindow};
 
+use crate::line_log::LineLog;
 use crate::voice::{Downloads, chosen_model, models_dir, start_download};
 use crate::voice_kit::{self, Kit, Unzip};
-use crate::voice_log::VoiceLog;
 use crate::{PANEL, data_dir};
 
 /// The most audio one call may carry: two seconds of 16 kHz samples, as 32-bit floats.
@@ -300,7 +300,7 @@ pub fn voice_listen(
     };
     let vocabulary = hint(&vocabulary);
     let line = ear.0.clone();
-    let log = VoiceLog::at(&dir);
+    let log = LineLog::at(&dir, "voice.log");
     thread::spawn(move || {
         let send = |heard: Heard| {
             let _ = on_heard.send(heard);
@@ -516,7 +516,7 @@ struct Session {
     /// The turn being spoken, for an engine that hears while the owner talks.
     live: LiveTurn,
     /// Where what was decided about each pause is noted (voice.log).
-    log: VoiceLog,
+    log: LineLog,
     /// Where the next turn is kept instead, when one is asked for.
     recording: Arc<Mutex<Option<Recording>>>,
 }
@@ -549,7 +549,7 @@ impl Session {
             missed: false,
             judged: None,
             live: LiveTurn::default(),
-            log: VoiceLog::default(),
+            log: LineLog::default(),
             recording: Arc::default(),
         }
     }
@@ -1297,7 +1297,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("jarvis-listen-log-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let (mut session, _) = session_saying(&[Some("今日の予定は"), Some("何がある？")], "ja");
-        session.log = VoiceLog::at(&dir);
+        session.log = LineLog::at(&dir, "voice.log");
         session
             .take(audio([speech(10), silence(26)].concat()))
             .unwrap();

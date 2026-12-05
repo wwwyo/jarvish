@@ -9,7 +9,7 @@ import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../src/language.ts'
 import type { JarvisEvent, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
-import type { VocabularyStore, VocabularyWord } from './vocabulary.ts';
+import { splitWays, type VocabularyStore, type VocabularyWord } from './vocabulary.ts';
 
 export interface ConversationRow {
   id: string;
@@ -56,6 +56,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       CREATE TABLE IF NOT EXISTS vocabulary (
         word TEXT PRIMARY KEY,
         readings TEXT NOT NULL DEFAULT '[]',
+        mistakes TEXT NOT NULL DEFAULT '[]',
         updated_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS extensions (
@@ -81,6 +82,33 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         updated_at TEXT NOT NULL
       );
     `);
+    this.#splitVocabulary();
+  }
+
+  /**
+   * A vocabulary kept before readings and mistakes were apart has no mistakes column and one list of both in
+   * readings: the column is added and each word's list split once (splitWays).
+   */
+  #splitVocabulary(): void {
+    const columns = this.#db.prepare('PRAGMA table_info(vocabulary)').all() as { name: string }[];
+    if (columns.some((column) => column.name === 'mistakes')) return;
+    this.#db.exec('BEGIN');
+    try {
+      this.#db.exec("ALTER TABLE vocabulary ADD COLUMN mistakes TEXT NOT NULL DEFAULT '[]'");
+      const rows = this.#db.prepare('SELECT word, readings FROM vocabulary').all() as {
+        word: string;
+        readings: string;
+      }[];
+      const update = this.#db.prepare('UPDATE vocabulary SET readings = ?, mistakes = ? WHERE word = ?');
+      for (const row of rows) {
+        const { readings, mistakes } = splitWays(stringList(row.readings));
+        update.run(JSON.stringify(readings), JSON.stringify(mistakes), row.word);
+      }
+      this.#db.exec('COMMIT');
+    } catch (error) {
+      this.#db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   conversation(id: string): ConversationRow | null {
@@ -208,19 +236,24 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
 
   /** The words speech recognition should hear right, in the order they were added. */
   words(): VocabularyWord[] {
-    const rows = this.#db.prepare('SELECT word, readings FROM vocabulary ORDER BY rowid').all() as {
+    const rows = this.#db.prepare('SELECT word, readings, mistakes FROM vocabulary ORDER BY rowid').all() as {
       word: string;
       readings: string;
+      mistakes: string;
     }[];
-    return rows.map((row) => ({ word: row.word, readings: stringList(row.readings) }));
+    return rows.map((row) => ({
+      word: row.word,
+      readings: stringList(row.readings),
+      mistakes: stringList(row.mistakes),
+    }));
   }
 
-  setWord(word: string, readings: string[]): void {
+  setWord(word: string, readings: string[], mistakes: string[]): void {
     this.#db
       .prepare(
-        'INSERT INTO vocabulary (word, readings, updated_at) VALUES (?, ?, ?) ON CONFLICT(word) DO UPDATE SET readings = excluded.readings, updated_at = excluded.updated_at',
+        'INSERT INTO vocabulary (word, readings, mistakes, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(word) DO UPDATE SET readings = excluded.readings, mistakes = excluded.mistakes, updated_at = excluded.updated_at',
       )
-      .run(word, JSON.stringify(readings), new Date().toISOString());
+      .run(word, JSON.stringify(readings), JSON.stringify(mistakes), new Date().toISOString());
   }
 
   removeWord(word: string): boolean {
