@@ -311,6 +311,15 @@ describe('the tools for the Mac', () => {
     expect(result.content[0]?.text).toContain('chrome://flags/#enable-webmcp-testing');
   });
 
+  it('says how to turn WebMCP on only when the page lists no tools', async () => {
+    const none = setup({ browser: () => ({ ok: true, data: { tools: [] } }) });
+    const empty = await none.call('browser_tools', {});
+    expect(empty.isError).toBeFalsy();
+    expect(empty.content[0]?.text).toContain('chrome://flags/#enable-webmcp-testing');
+    const some = setup({ browser: () => ({ ok: true, data: { tools: [{ name: 'add_todo' }] } }) });
+    expect((await some.call('browser_tools', {})).content[0]?.text).not.toContain('webmcp-testing');
+  });
+
   it('counts only this Mac as local', () => {
     for (const url of [
       'http://localhost:3000',

@@ -123,17 +123,11 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
     'vocabulary_set',
     {
       title: 'Add or fix a word in the speech vocabulary',
-      description: `When the user asks, adds a word to the speech vocabulary or fixes one already there (when fixing, pass every reading and mistake again: the ones not passed are dropped). word is the right spelling (e.g. 風土記, Jarvis). readings is how it is said, in the user's language (e.g. ふどき, ジャービス): when spoken, the word is read as the first one. mistakes is what speech-to-text writes for it instead (e.g. 不動機, Jervis). Any reading or mistake in what was heard is replaced by word. Up to ${MAX_WAYS} of each; they may be left out. The vocabulary holds up to ${MAX_WORDS} words.`,
+      description: `Adds a word to the speech vocabulary or fixes one already there (when fixing, pass every reading and mistake again: the ones not passed are dropped). word is the right spelling (e.g. 風土記, Jarvis). readings is how it is said, in the user's language (e.g. ふどき, ジャービス): when spoken, the word is read as the first one. mistakes is what speech-to-text writes for it instead (e.g. 不動機, Jervis). Any reading or mistake in what was heard is replaced by word.`,
       inputSchema: {
         word: z.string().describe('The right spelling'),
-        readings: z
-          .array(z.string())
-          .optional()
-          .describe(`How it is said; the first is what the voice reads (up to ${MAX_WAYS})`),
-        mistakes: z
-          .array(z.string())
-          .optional()
-          .describe(`What speech-to-text writes for it instead (up to ${MAX_WAYS})`),
+        readings: z.array(z.string()).optional().describe('How it is said; the first is what the voice reads'),
+        mistakes: z.array(z.string()).optional().describe('What speech-to-text writes for it instead'),
       },
     },
     async (input) => {
@@ -157,7 +151,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
     'vocabulary_remove',
     {
       title: 'Remove a word from the speech vocabulary',
-      description: 'When the user asks, removes a word from the speech vocabulary.',
+      description: 'Removes a word from the speech vocabulary.',
       inputSchema: { word: z.string().describe('The word to remove, spelled as in the vocabulary') },
     },
     async (input) => {

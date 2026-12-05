@@ -46,6 +46,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
     { title: 'Show it visually', description: SHOW_VISUAL_DESCRIPTION, inputSchema: showVisualInputSchema.shape },
     // The MCP SDK checks the call against the shape (src/ui/blocks.ts) before it gets here.
     async ({ title, html, window: named }) => {
+      if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       const id = `v-${randomBytes(4).toString('hex')}`;
       let window = id;
       await conversations.emitFromTool(conversationId, (turnId) => {
@@ -182,7 +183,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
           continue;
         }
         const { changes, left } = visuals.take(conversationId, piece.visualId, share);
-        pieces.push({ ...shown, changes, ...(left > 0 ? { moreChanges: left } : {}), components: answer.result });
+        pieces.push({ ...shown, changes, ...moreChanges(left), components: answer.result });
       }
       return text(READ_NOTE + clip(JSON.stringify({ window: view.window, title: view.title, pieces })));
     },
@@ -203,6 +204,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
     async ({ id, html, title }) => {
       const current = conversations.visualTitle(conversationId, id);
       if (current === null) return failure(`Visual ${id} is not in this conversation, or is already closed.`);
+      if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       visuals.forget(conversationId, id);
       await conversations.emitFromTool(conversationId, (turnId) => ({
         type: 'visual',
@@ -237,7 +239,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
     {
       title: "Read a visual's components",
       description:
-        'Reads the UI SDK components of a visual shown earlier, with their current values, whether they are open, and the actions you can take. Also returns what the user changed in the visual since you last read it (changes). When moreChanges appears, there are changes not passed on yet, so read again. Read it when the user points at the visual ("how about this?", "with this value").',
+        'Reads the UI SDK components of a visual shown earlier, with their current values, whether they are open, and the actions you can take. Also returns what the user changed in the visual since you last read it (changes). Read it when the user points at the visual ("how about this?", "with this value").',
       inputSchema: { id: visualId },
     },
     async ({ id }) => {
@@ -248,7 +250,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       // The owner's changes first and within their own share, so a cut for length only ever cuts the components;
       // changes that do not fit wait for the next read.
       const { changes, left } = visuals.take(conversationId, id, CHANGES_SHARE);
-      return data({ changes, ...(left > 0 ? { moreChanges: left } : {}), components: answer.result });
+      return data({ changes, ...moreChanges(left), components: answer.result });
     },
   );
 
@@ -372,6 +374,11 @@ function data(value: unknown): ToolResult {
   return text(READ_NOTE + clip(JSON.stringify(value ?? null)));
 }
 
+/** Changes that did not fit wait for the next read, which the answer itself says. */
+function moreChanges(left: number): { moreChanges?: string } {
+  return left > 0 ? { moreChanges: `${left} more not passed on yet: read again for them` } : {};
+}
+
 function clip(json: string): string {
   return json.length > MAX_RESULT ? `${json.slice(0, MAX_RESULT)}… (cut: too long)` : json;
 }
@@ -384,6 +391,14 @@ function failure(message: string): ToolResult {
   return { isError: true, content: [{ type: 'text', text: message }] };
 }
 
+/** What show_ui, show_visual and update_visual answer when the turn has said nothing yet (Conversations.saidInTurn). */
+export const SAY_FIRST =
+  'Nothing was shown: say your sentence about it first (it is read aloud while the window opens), then call this again.';
+
+export function sayFirst(): ToolResult {
+  return failure(SAY_FIRST);
+}
+
 const SHOW_VISUAL_DESCRIPTION = `Answers with a free-form visual when the user asks to be shown something ("show me", "as a diagram", "visually"). html is the inside of <body> (or a whole HTML document). Scripts, SVG, canvas and CSS animation work.
 It is drawn in the app's isolated frame, with no network, outside files or image URLs (write images as SVG or data: URLs).
 Loaded beforehand (you don't have to use them):
@@ -392,5 +407,4 @@ Loaded beforehand (you don't have to use them):
 - window.UI: the UI SDK (@ui-sdk/react) components. Button, Tabs, Accordion, Meter, Progress, Slider, Switch, Select, Listbox, Tooltip, Popover and more (the ui-sdk skill lists each one's parts and props)
 - window.render(element): draws a React element in the body's #root
 Drawn with UI SDK components, it can later be read and operated with visual_read and visual_act, and values the user changes reach you too. Give components labels.
-With the id it returns you can later update_visual and close_visual it.
-To only offer options and get an answer, use show_ui's choices. Don't repeat what you drew in your text; say only the key points, before calling this tool rather than after: they are read aloud while the visual is drawn.`;
+To only offer options and get an answer, use show_ui's choices. Don't repeat what you drew in your text; say only the key points.`;
