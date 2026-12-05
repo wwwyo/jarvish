@@ -312,7 +312,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               const turn = ++turns.current;
               const closed = stoppedAt.current === null ? undefined : performance.now() - stoppedAt.current;
               stoppedAt.current = null;
-              void (talk.current?.heard(heard.text, closed) ?? Promise.resolve()).finally(() => {
+              void (
+                talk.current?.heard(heard.text, { closedMs: closed, complete: heard.complete }) ?? Promise.resolve()
+              ).finally(() => {
                 if (wordsAt.current < turn) heardAll();
               });
             } else if (heard.type === 'interrupt') talk.current?.cutIn();

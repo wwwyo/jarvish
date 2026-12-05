@@ -51,8 +51,9 @@ pub enum Heard {
     Interrupt,
     /// The owner talked over Jarvis only to show they are listening: keep reading.
     Backchannel,
-    /// The words of a finished turn.
-    Turn { text: String },
+    /// The words of a finished turn. `complete`: Smart Turn was sure the owner had finished; false when silence
+    /// alone ended it (the owner may only have been pausing, so the panel may join what they say next to it).
+    Turn { text: String, complete: bool },
     /// One turn could not be transcribed; the listener goes on.
     Missed { message: String },
     /// The listener stopped and must be started again.
@@ -723,6 +724,7 @@ impl Session {
                         (recording.done)(written);
                         continue;
                     }
+                    let complete = end.probability.is_some();
                     let whole = self.transcriber.whole_turns();
                     if !whole && !end.rest.is_empty() && self.phrase(&end.rest) {
                         heard.push(Heard::Words {
@@ -750,7 +752,7 @@ impl Session {
                     self.forget();
                     match words {
                         Ok(text) if text.trim().is_empty() => {}
-                        Ok(text) => heard.push(Heard::Turn { text }),
+                        Ok(text) => heard.push(Heard::Turn { text, complete }),
                         Err(message) => heard.push(Heard::Missed { message }),
                     }
                 }
@@ -987,7 +989,8 @@ mod tests {
                     text: "ふどきの予算".into()
                 },
                 Heard::Turn {
-                    text: "ふどきの予算".into()
+                    text: "ふどきの予算".into(),
+                    complete: true,
                 }
             ]
         );
@@ -1066,7 +1069,8 @@ mod tests {
         assert_eq!(
             heard.last(),
             Some(&Heard::Turn {
-                text: "final words".into()
+                text: "final words".into(),
+                complete: true,
             })
         );
         assert_eq!(*ends.lock().unwrap(), 1);
@@ -1157,7 +1161,8 @@ mod tests {
         assert_eq!(
             ended.last(),
             Some(&Heard::Turn {
-                text: "全部の言葉".into()
+                text: "全部の言葉".into(),
+                complete: true,
             })
         );
     }
@@ -1176,7 +1181,10 @@ mod tests {
                 .expect("words shown");
             assert_eq!(
                 ended.last(),
-                Some(&Heard::Turn { text: shown }),
+                Some(&Heard::Turn {
+                    text: shown,
+                    complete: true,
+                }),
                 "{whole:?}"
             );
         }
@@ -1210,11 +1218,13 @@ mod tests {
                 }
             ]
         );
+        // Silence alone ended it, too short for Smart Turn to be sure: the panel may join what follows to it.
         let heard = session.take(audio(silence(100))).unwrap();
         assert_eq!(
             heard,
             [Heard::Turn {
-                text: "ちょっと待って".into()
+                text: "ちょっと待って".into(),
+                complete: false,
             }]
         );
     }
@@ -1338,7 +1348,8 @@ mod tests {
                 Heard::Stopped,
                 words("今日の予定は何がある？"),
                 Heard::Turn {
-                    text: "今日の予定は何がある？".into()
+                    text: "今日の予定は何がある？".into(),
+                    complete: true,
                 }
             ]
         );
@@ -1358,7 +1369,8 @@ mod tests {
         assert_eq!(
             heard.last(),
             Some(&Heard::Turn {
-                text: "What's on today?".into()
+                text: "What's on today?".into(),
+                complete: true,
             })
         );
     }
@@ -1381,7 +1393,8 @@ mod tests {
                 Heard::Stopped,
                 words("予定は"),
                 Heard::Turn {
-                    text: "今日の予定は？".into()
+                    text: "今日の予定は？".into(),
+                    complete: true,
                 }
             ]
         );
@@ -1400,7 +1413,8 @@ mod tests {
         assert_eq!(
             heard.last(),
             Some(&Heard::Turn {
-                text: "予定は".into()
+                text: "予定は".into(),
+                complete: true,
             })
         );
     }
@@ -1416,7 +1430,8 @@ mod tests {
         assert_eq!(
             heard,
             [Heard::Turn {
-                text: "ちょっと待って".into()
+                text: "ちょっと待って".into(),
+                complete: false,
             }]
         );
         // The words judged as a barge-in are the phrase's words.
@@ -1438,7 +1453,8 @@ mod tests {
         assert_eq!(
             heard.last(),
             Some(&Heard::Turn {
-                text: "それで？".into()
+                text: "それで？".into(),
+                complete: true,
             })
         );
     }
@@ -1482,8 +1498,11 @@ mod tests {
         let json = |heard: Heard| serde_json::to_string(&heard).unwrap();
         assert_eq!(json(Heard::Ready), r#"{"type":"ready"}"#);
         assert_eq!(
-            json(Heard::Turn { text: "hi".into() }),
-            r#"{"type":"turn","text":"hi"}"#
+            json(Heard::Turn {
+                text: "hi".into(),
+                complete: true,
+            }),
+            r#"{"type":"turn","text":"hi","complete":true}"#
         );
         assert_eq!(json(words("hi")), r#"{"type":"words","text":"hi"}"#);
         assert_eq!(

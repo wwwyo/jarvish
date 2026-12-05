@@ -34,7 +34,11 @@ export interface Readiness {
 /** What the listener says (listen.rs, Heard). */
 export type Heard =
   | { type: 'ready' | 'started' | 'stopped' | 'interrupt' | 'backchannel' }
-  | { type: 'turn'; text: string }
+  /**
+   * The words of a finished turn. `complete`: Smart Turn was sure the owner had finished; false when silence alone
+   * ended it, so they may only have been pausing.
+   */
+  | { type: 'turn'; text: string; complete: boolean }
   /**
    * The words of the turn under way so far while the owner talks, phrase by phrase or as an engine such as
    * SpeechAnalyzer hears them. Empty: stop showing them.

@@ -207,16 +207,15 @@ describe('talking by voice', () => {
     expect(sent).toEqual(['tell me', 'ストップ']);
   });
 
-  it('joins words said right after a turn was sent, before Jarvis spoke, and drops the turn sent', async () => {
+  it('joins words said right after a turn silence ended, before Jarvis answered, and drops the turn sent', async () => {
     const { talk, said, sent, done, event, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
     ]);
-    await talk.heard('今日の予定は');
+    await talk.heard('今日の予定は', { complete: false });
     event({ type: 'turn-start', turnId: 't1', text: '今日の予定は' });
     clock.now += 1_500;
     talk.talking();
-    event({ type: 'text-delta', turnId: 't1', text: '予定は何について。' });
     clock.now += 1_000;
     await talk.heard('何がある？');
     expect(sent).toEqual(['今日の予定は', '今日の予定は何がある？']);
@@ -225,7 +224,54 @@ describe('talking by voice', () => {
     event({ type: 'text-delta', turnId: 't1', text: 'どの日の' });
     event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
     event({ type: 'text-delta', turnId: 't2', text: '会議が二つあります。' });
-    expect(said).toEqual(['予定は何について。', '会議が二つあります。']);
+    expect(said).toEqual(['会議が二つあります。']);
+  });
+
+  it('sends words said again after a turn Smart Turn was sure of alone, not joined to it', async () => {
+    // 「設定開いて」 was taken down as 「ペット開いて」, and the owner said 「設定」 again at once.
+    const { talk, sent, done, clock } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    await talk.heard('ペット開いて', { complete: true });
+    clock.now += 800;
+    talk.talking();
+    clock.now += 1_200;
+    await talk.heard('設定', { complete: true });
+    expect(sent).toEqual(['ペット開いて', '設定']);
+    expect(done.hushes).toBe(0);
+  });
+
+  it('sends new words alone once Jarvis began answering while the owner talked', async () => {
+    const { talk, said, sent, done, event, clock } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    await talk.heard('ペット開いて', { complete: false });
+    clock.now += 800;
+    talk.talking();
+    // The answer comes in while the owner is still talking.
+    event({ type: 'text-delta', turnId: 't1', text: '「ペット開いて」と届きました。' });
+    clock.now += 1_200;
+    await talk.heard('設定');
+    expect(sent).toEqual(['ペット開いて', '設定']);
+    expect(done.hushes).toBe(0);
+    expect(said).toEqual(['「ペット開いて」と届きました。']);
+  });
+
+  it('sends new words alone once the answer has begun, even before it is read', async () => {
+    const { talk, sent, event, clock } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    await talk.heard('ペット開いて', { complete: false });
+    // Written, but not a whole sentence yet: nothing has been read aloud.
+    event({ type: 'text-delta', turnId: 't1', text: 'ペットという' });
+    clock.now += 800;
+    talk.talking();
+    clock.now += 1_200;
+    await talk.heard('設定');
+    expect(sent).toEqual(['ペット開いて', '設定']);
   });
 
   it('joins even when the owner goes on before the first words were taken', async () => {
@@ -359,7 +405,7 @@ describe('starting to speak sooner', () => {
 
   it('times a voice turn from its closing to the first sound, once', async () => {
     const { talk, starts, timings, event, tick } = timed();
-    await talk.heard('こんにちは', 700);
+    await talk.heard('こんにちは', { closedMs: 700 });
     tick(1_000);
     event({ type: 'text-delta', turnId: 't1', text: 'こんにちは。' });
     tick(10);
