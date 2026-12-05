@@ -96,6 +96,8 @@ export class Conversations {
   readonly #listeners = new Map<string, Set<Listener>>();
   /** Messages to one conversation are taken one after another. */
   readonly #queues = new Map<string, Promise<unknown>>();
+  /** The conversations whose questions and turns left open by an earlier run were closed (#closeLeftOpen). */
+  readonly #tidied = new Set<string>();
   /**
    * Per conversation, the windows open now and the visuals open in them, with their titles: read from the store
    * once, then kept up to date.
@@ -290,6 +292,7 @@ export class Conversations {
       last = event.seq;
       listener(event);
     };
+    this.#closeLeftOpen(conversationId);
     set.add(forward);
     for (const event of this.#store.events(conversationId, afterSeq)) forward(event);
     return () => set.delete(forward);
@@ -462,6 +465,7 @@ export class Conversations {
   #ensureLive(conversationId: string, quiet = false): Promise<Live> {
     const existing = this.#live.get(conversationId);
     if (existing) return existing;
+    this.#closeLeftOpen(conversationId);
     const starting = this.#start(conversationId, quiet);
     this.#live.set(conversationId, starting);
     // A failed start is not kept, so the next message tries again.
@@ -641,6 +645,45 @@ export class Conversations {
     live.turnId = null;
     this.#closeAsks(live, 'abort');
     this.#append(conversationId, { type: 'turn-end', turnId, reason: 'failed' });
+  }
+
+  /**
+   * Closes what an earlier run of the wrapper left open in the store: a question it was waiting on and a turn it was
+   * in when it stopped (the app quit, crashed or restarted itself). Nothing answers them any more, and left open the
+   * panel would show Jarvis waiting on the owner for good, the question's window would hold a card no click can
+   * answer, and the voice would never let the owner cut in. Done once per conversation, before this run has made a
+   * question or a turn of its own there.
+   */
+  #closeLeftOpen(conversationId: string): void {
+    if (this.#tidied.has(conversationId)) return;
+    this.#tidied.add(conversationId);
+    if (this.#live.has(conversationId)) return;
+    const asks = new Set<string>();
+    let turnId: string | null = null;
+    for (const event of this.#store.events(conversationId, 0)) {
+      switch (event.type) {
+        case 'ask':
+          asks.add(event.askId);
+          break;
+        case 'ask-closed':
+          asks.delete(event.askId);
+          break;
+        case 'turn-start':
+          turnId = event.turnId;
+          break;
+        case 'turn-end':
+          if (event.turnId === turnId) turnId = null;
+          break;
+        case 'cleared':
+          asks.clear();
+          turnId = null;
+          break;
+        default:
+          break;
+      }
+    }
+    for (const askId of asks) this.#append(conversationId, { type: 'ask-closed', askId, choice: null, by: 'abort' });
+    if (turnId !== null) this.#append(conversationId, { type: 'turn-end', turnId, reason: 'aborted' });
   }
 
   #closeAsks(live: Live, by: 'abort'): void {
