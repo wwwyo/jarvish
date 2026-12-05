@@ -223,9 +223,9 @@ export class Talk {
       const early = this.#early.filter((event) => 'turnId' in event && event.turnId === result.turnId);
       this.#early = this.#early.filter((event) => !early.includes(event));
       for (const event of early) this.event(event);
-    } else if ('answered' in result || 'carried' in result) {
-      // A question asked in a typed turn and answered, or talked past, by voice: the rest of that turn is read too.
-      const turn = this.#askTurns.get('answered' in result ? result.answered : result.carried);
+    } else if ('answered' in result) {
+      // A question asked in a typed turn and answered by voice: the rest of that turn is read too.
+      const turn = this.#askTurns.get(result.answered);
       if (turn && !this.#turns.has(turn)) this.#turns.set(turn, new Sentences());
     } else if ('closed' in result) {
       this.#say(this.#parts.lines.closedAlready);

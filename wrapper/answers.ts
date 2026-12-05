@@ -1,7 +1,7 @@
 // Reads the person's words (typed, or heard by the voice) as an answer to an open question. Careful on
-// purpose: words that do not clearly pick exactly one option are no answer. They close the question and go on to
-// Jarvis as something the person said (Conversations), so a question never holds the talk. A permission is never
-// allowed by a guess.
+// purpose: words that do not clearly pick exactly one option are no answer. They leave the question open and go on to
+// Jarvis as something the person said (Conversations), so talk never takes a card down and a question never holds
+// the talk. A permission is never allowed by a guess.
 import type { AskOption, AskRequest } from './events.ts';
 import type { Words } from './words/index.ts';
 
@@ -253,12 +253,4 @@ function normalize(words: string, calls: readonly string[] = []): string {
     .sort((a, b) => b.length - a.length)
     .find((each) => text.startsWith(each));
   return call ? text.slice(call.length) : text;
-}
-
-/**
- * What the model reads when the person spoke instead of answering a question: the step is not taken, and their
- * words are for this turn, so the conversation goes on with them.
- */
-export function saidInstead(words: string): string {
-  return `The user did not answer this, so it was not done. Instead they said: "${words}". Answer what they said now, in this reply. Ask again later only if the step is still needed.`;
 }
