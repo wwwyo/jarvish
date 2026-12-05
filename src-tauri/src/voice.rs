@@ -306,7 +306,10 @@ pub fn voice_settings(
     downloads: State<'_, Downloads>,
     language: String,
 ) -> Result<VoiceSettings, String> {
-    from_picker(&window)?;
+    // Read only: the transcription test's window lists the models it can run too.
+    if window.label() != crate::eval::EVAL {
+        from_picker(&window)?;
+    }
     let downloads = downloads.0.lock().map_err(|error| error.to_string())?;
     Ok(settings_view(&data_dir(), &downloads, &language))
 }

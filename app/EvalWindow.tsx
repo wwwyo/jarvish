@@ -1,4 +1,6 @@
-// Debug mode's transcription test, in the settings window's debug section while debug mode is on: sentences the
+// Debug mode's transcription test, in a window of its own (app/eval.html) that the settings window's Debug section
+// opens with a button; there is one such window, shown the moment it is asked for, the wave filling it until the
+// wrapper answers. Sentences the
 // owner said lately (Jarvis's own conversations or the prompts typed to Claude Code, collected by the wrapper,
 // wrapper/transcription-eval.ts), read aloud one after another with the panel listening as always, no click between
 // them: each turn the owner ends is kept as that sentence's recording (src-tauri/src/eval.rs) and the next sentence
@@ -7,10 +9,11 @@
 // opens to what it heard of each sentence. Everything stays on the Mac.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Button } from '@ui-sdk/react/button';
 import { Checkbox, CheckboxGroup, CheckboxIndicator } from '@ui-sdk/react/checkbox';
 import { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progress';
-import { AudioLines, Mic, Play, SkipBack, SkipForward, Square } from 'lucide-react';
+import { Mic, Play, SkipBack, SkipForward, Square } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 
 import { EVAL_SOURCES, type EvalSource, type ScoredResult } from '../src/transcription-eval.ts';
@@ -19,7 +22,8 @@ import { SelectField } from './form-parts.tsx';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { forLanguage, readVoiceSettings, type VoiceModel } from './voice-choices.ts';
 import { recognitionHint } from './voice-words.ts';
-import { type Connection, makeEvalSet, readEvalSet, readEvalSets, readVocabulary } from './wrapper.ts';
+import { WaveLoading } from './WaveLoading.tsx';
+import { connect, type Connection, makeEvalSet, readEvalSet, readEvalSets, readVocabulary } from './wrapper.ts';
 
 /** How a run under way is going (eval.rs's Progress). */
 interface RunProgress {
@@ -72,7 +76,48 @@ function sourceName(t: Messages, source: EvalSource): string {
   return source === 'jarvis' ? t.evalFromJarvis : t.evalFromClaude;
 }
 
-export function EvalSection({ connection, shown }: { connection: Connection; shown?: number }) {
+/** The window: the wave until the wrapper answers, then the test. */
+/** How many times, a second apart, the first read is tried while the wrapper starts. */
+const FIRST_READ_TRIES = 15;
+
+export function EvalWindow() {
+  const t = useMessages();
+  const [connection, setConnection] = useState<Connection | null>(null);
+
+  useEffect(() => {
+    document.title = t.evalTitle;
+    void getCurrentWindow()
+      .setTitle(t.evalTitle)
+      .catch(() => undefined);
+  }, [t]);
+
+  // The app starts the wrapper; its token file is there once it is up.
+  useEffect(() => {
+    let stopped = false;
+    (async () => {
+      while (!stopped) {
+        const found = await connect();
+        if (stopped) return;
+        if (found) return setConnection(found);
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, []);
+
+  return (
+    <main className="eval-window">
+      <header className="eval-head" data-tauri-drag-region>
+        <h1>{t.evalTitle}</h1>
+      </header>
+      {connection ? <EvalTest connection={connection} /> : <WaveLoading label={t.loading} />}
+    </main>
+  );
+}
+
+function EvalTest({ connection }: { connection: Connection }) {
   const t = useMessages();
   const [sets, setSets] = useState<SetSummary[] | 'failed' | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -96,11 +141,21 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
     [connection, chosen],
   );
 
+  // The token file can be there while the wrapper is still starting, so the first read is tried again for a while.
   useEffect(() => {
-    void shown;
-    void reload();
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- read again when the window is shown, not on each pick
-  }, [connection, shown]);
+    let stopped = false;
+    (async () => {
+      for (let tries = 1; !stopped; tries += 1) {
+        if ((await readEvalSets(connection)) !== null || tries >= FIRST_READ_TRIES) break;
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      }
+      if (!stopped) await reload();
+    })();
+    return () => {
+      stopped = true;
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- read once the window has its line, not on each pick
+  }, [connection]);
 
   const language = view?.set.language;
   useEffect(() => {
@@ -154,8 +209,8 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
     });
     return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
   }, [record, t]);
-  // Leaving the section, or closing the window (which only hides it), stops keeping turns, so the owner's talk goes
-  // to Jarvis again.
+  // Hiding the window (minimizing it) or closing it stops keeping turns, so the owner's talk goes to Jarvis again (the
+  // app stops it too when the window closes).
   useEffect(() => {
     const stop = () => {
       const current = viewRef.current;
@@ -185,7 +240,7 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
     await record(view.set.id, index);
   };
 
-  // A run that went on while the section was away is picked up again.
+  // A run that went on while the window was closed is picked up again.
   useEffect(() => {
     void invoke<RunProgress>('eval_progress')
       .then((now) => {
@@ -232,7 +287,7 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
     }
   };
 
-  if (sets === null) return null;
+  if (sets === null) return <WaveLoading label={t.loading} />;
   if (sets === 'failed') return <p className="error">{t.evalUnreadable}</p>;
 
   const count = view?.set.sentences.length ?? 0;
@@ -242,10 +297,6 @@ export function EvalSection({ connection, shown }: { connection: Connection; sho
 
   return (
     <div className="eval">
-      <h3 className="eval-title">
-        <AudioLines size={14} aria-hidden />
-        {t.evalTitle}
-      </h3>
       <div className="eval-row">
         <SelectField
           label={t.evalSource}
