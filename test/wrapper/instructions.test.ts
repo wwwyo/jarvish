@@ -24,6 +24,8 @@ describe('the built-in instructions', () => {
     expect(BASE_INSTRUCTIONS).toContain("asked on Jarvis's card, so never ask for it in your text");
     expect(BASE_INSTRUCTIONS).not.toContain('Shall I');
     expect(BASE_INSTRUCTIONS).not.toContain('Always confirm');
+    // A card shows only where the permission mode or the policy asks, so what cannot be undone still needs the ask.
+    expect(BASE_INSTRUCTIONS).toContain('Never take a\nstep that cannot be undone');
     const soul = readFileSync(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'), 'utf8');
     expect(soul).not.toContain('give the options');
     expect(soul).not.toContain('Offer to do it');
