@@ -35,6 +35,18 @@ export interface HarnessContext {
    * option's id, or null on timeout and when the turn is stopped, so a harness treats null as no answer.
    */
   ask(request: AskRequest): Promise<string | null>;
+  /**
+   * Like `ask`, and when the person says something that picks none of the options, the question closes with no
+   * choice and their words come back as `said`. They belong to this turn: the harness gives them to the model with
+   * the no, so the conversation goes on with them and the turn is not stopped.
+   */
+  askAnswer?(request: AskRequest): Promise<AskAnswer>;
+}
+
+/** What became of a question: the option picked, or null, with what the person said instead when they spoke. */
+export interface AskAnswer {
+  choice: string | null;
+  said?: string;
 }
 
 export interface HarnessSession {

@@ -112,6 +112,35 @@ describe('what the panel shows', () => {
     expect(closed.asks).toEqual([]);
   });
 
+  it("shows words that answered no question as the owner's, with the rest of the turn under them", () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 't1', text: 'ビルド消して' }),
+      at({ type: 'text-delta', turnId: 't1', text: '消してもいいですか？' }),
+      at({
+        type: 'ask',
+        turnId: 't1',
+        askId: 'q2',
+        kind: 'permission',
+        question: 'q',
+        spoken: 'q',
+        options: [],
+      }),
+      at({ type: 'ask-closed', askId: 'q2', choice: null, by: 'words', heard: '今何時？' }),
+      at({ type: 'text-delta', turnId: 't1', text: '3時です。' }),
+      at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
+    ]);
+    expect(state.asks).toEqual([]);
+    expect(
+      state.items.map((item) => (item.kind === 'assistant' ? item.parts : item.kind === 'user' && item.text)),
+    ).toEqual([
+      'ビルド消して',
+      [{ type: 'text', text: '消してもいいですか？' }],
+      '今何時？',
+      [{ type: 'text', text: '3時です。' }],
+    ]);
+    expect(lastExchange(state).map((item) => item.kind)).toEqual(['user', 'assistant']);
+  });
+
   it('ignores an event it has already folded, so a replay after reconnecting changes nothing', () => {
     const first = at({ type: 'notice', kind: 'blocked', message: '止められました' });
     const state = play([first]);

@@ -921,8 +921,24 @@ button.context {
   transition: border-radius 220ms var(--ease-out);
 }
 
+/* The wings of the closed notch under a camera. They widen while something is being said, so its one line fits
+   on the camera's right; how long the words are never changes it. */
+@property --closed-wing {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 44px;
+}
+
 .notch[data-cutout] {
-  --notch-width: calc(var(--cutout) + 2 * var(--wing));
+  --closed-wing: var(--wing);
+  --notch-width: calc(var(--cutout) + 2 * var(--closed-wing));
+  transition:
+    border-radius 220ms var(--ease-out),
+    --closed-wing 220ms var(--ease-out);
+}
+
+.notch[data-cutout][data-line] {
+  --closed-wing: 180px;
 }
 
 .notch[data-open] {
@@ -1081,8 +1097,8 @@ button.context {
 }
 
 /* The line of talk (App.tsx, notch-line.ts): what is being said now, between the signal and the microphone while
-   the notch is closed. One line: a line too long shows its end, the newest words, fading out at its start. The
-   owner's words sit on a round fill, as in the card. */
+   the notch is closed. One line: a line too long shows its end, the newest words, fading out at its start. No
+   round fill under the owner's words here, which would look cramped in the closed notch; the open card keeps it. */
 .notch-line {
   display: flex;
   flex: 1;
@@ -1125,41 +1141,23 @@ button.context {
   font-weight: 600;
 }
 
-.notch-line[data-who="owner"] .notch-line-words {
-  padding: 0 8px;
-  border-radius: 9px;
-  background: rgb(255 255 255 / 0.14);
-}
-
-.notch-line[data-overflow][data-who="owner"] .notch-line-words {
-  border-radius: 0 9px 9px 0;
-}
-
-/* Under a camera notch the line hangs just below the camera, and the notch grows down by it only while there is
-   something being said. */
-.notch-line-row {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 200ms var(--ease-out);
-}
-
-.notch-line-row[data-shown] {
-  grid-template-rows: 1fr;
-}
-
-.notch-line-fold {
+/* Under a camera notch, the camera's right: the line, then the microphone at the row's end. */
+.notch-side {
   display: flex;
-  min-height: 0;
-  overflow: hidden;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
 }
 
-.notch-line-row .notch-line {
-  margin-bottom: 6px;
+.notch-side .notch-line {
+  padding-left: 10px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notch-line-row {
-    transition: none;
+  .notch[data-cutout] {
+    transition: border-radius 220ms var(--ease-out);
   }
 }
 
@@ -1422,7 +1420,9 @@ button.context {
 
 @keyframes notch-unfold {
   from {
-    clip-path: inset(0 calc(50% - var(--cutout) / 2 - var(--wing)) calc(100% - var(--bar)) round 0 0 14px 14px);
+    clip-path: inset(
+      0 calc(50% - var(--cutout) / 2 - var(--closed-wing, var(--wing))) calc(100% - var(--bar)) round 0 0 14px 14px
+    );
   }
   to {
     clip-path: inset(0 0 0 round 0 0 var(--notch-radius) var(--notch-radius));
@@ -1434,7 +1434,9 @@ button.context {
     clip-path: inset(0 0 0 round 0 0 var(--notch-radius) var(--notch-radius));
   }
   to {
-    clip-path: inset(0 calc(50% - var(--cutout) / 2 - var(--wing)) calc(100% - var(--bar)) round 0 0 14px 14px);
+    clip-path: inset(
+      0 calc(50% - var(--cutout) / 2 - var(--closed-wing, var(--wing))) calc(100% - var(--bar)) round 0 0 14px 14px
+    );
   }
 }
 

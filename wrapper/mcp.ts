@@ -10,6 +10,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 
 import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
+import { saidInstead } from './answers.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
@@ -66,6 +67,7 @@ function buildServer(
     { name: 'jarvis', version: '0.2.0' },
     { instructions: serverInstructions(control, debugOn ? { repo: debug.settings.repo() } : undefined) },
   );
+  carrySaidWords(server, () => conversations.takeSaidToTools(conversationId));
 
   server.registerTool(
     SHOW_UI_TOOL,
@@ -160,6 +162,28 @@ function buildServer(
   }
 
   return server;
+}
+
+type ToolResult = { content?: { type: string; text?: string }[] };
+
+/**
+ * When a tool asked the person and they said something that picked no option, the question closed and their words
+ * go back with the tool's result, so the turn goes on and the model answers them (Conversations.askFromTool).
+ */
+function carrySaidWords(server: McpServer, take: () => string[]): void {
+  const register = server.registerTool.bind(server) as (
+    name: string,
+    config: unknown,
+    handler: (...args: unknown[]) => Promise<ToolResult>,
+  ) => unknown;
+  (server as unknown as { registerTool: typeof register }).registerTool = (name, config, handler) =>
+    register(name, config, async (...args) => {
+      const result = await handler(...args);
+      const said = take();
+      if (said.length === 0) return result;
+      const words = said.map((text) => ({ type: 'text' as const, text: saidInstead(text) }));
+      return { ...result, content: [...(result.content ?? []), ...words] };
+    });
 }
 
 function bearer(request: Request): string | null {

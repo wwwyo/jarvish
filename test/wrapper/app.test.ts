@@ -279,24 +279,7 @@ describe('a conversation', () => {
     });
   });
 
-  it('asks again once, and never allows, when the words do not clearly pick an option', async () => {
-    const harness = new FakeHarness();
-    harness.onSend = (context) => {
-      void context.ask(DELETE);
-    };
-    current = setup(harness);
-    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
-    const askId = await askOf(current);
-
-    const unclear = await post(current, '/conversations/c1/messages', { text: 'いいです', key: 'k2' });
-    expect(await unclear.json()).toEqual({
-      retry: askId,
-      message: 'すみません、聞き取れませんでした。進めてもいいですか？',
-    });
-    expect(harness.sent).toEqual(['go']);
-  });
-
-  it('closes the question as no and takes the words as a new turn when they pick no option a second time', async () => {
+  it('never allows on words that do not clearly pick an option: the question closes as no and they start a turn', async () => {
     const harness = new FakeHarness();
     const answers: (string | null)[] = [];
     harness.onSend = (context, _turnId, text) => {
@@ -306,27 +289,51 @@ describe('a conversation', () => {
     await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
     const askId = await askOf(current);
 
-    await post(current, '/conversations/c1/messages', { text: 'いいです', key: 'k2' });
     const words = '今日の天気はどうなっているか教えてくれる？';
-    const res = await post(current, '/conversations/c1/messages', { text: words, key: 'k3' });
+    const res = await post(current, '/conversations/c1/messages', { text: words, key: 'k2' });
     expect(await res.json()).toMatchObject({ turnId: expect.any(String) });
     await waitFor(() => answers.length > 0);
     expect(answers).toEqual([null]);
     expect(harness.sent).toEqual(['go', words]);
+    const events = eventsOf(current.store, 'c1');
+    expect(events).toContainEqual({ type: 'ask-closed', askId, choice: null, by: 'person', heard: words });
+    expect(events.some((e) => e.type === 'ask-retry')).toBe(false);
+  });
+
+  it('hands words that pick no option to the asker that can carry them, so the turn goes on', async () => {
+    const harness = new FakeHarness();
+    const answers: unknown[] = [];
+    harness.onSend = (context) => {
+      void context.askAnswer?.(DELETE).then((answer) => answers.push(answer));
+    };
+    current = setup(harness);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const askId = await askOf(current);
+
+    const words = 'それより明日の予定を教えて';
+    const res = await post(current, '/conversations/c1/messages', { text: words, key: 'k2' });
+    expect(await res.json()).toEqual({ carried: askId });
+    await waitFor(() => answers.length > 0);
+    expect(answers).toEqual([{ choice: null, said: words }]);
+    // No new turn: the turn that asked goes on with the words.
+    expect(harness.sent).toEqual(['go']);
     expect(eventsOf(current.store, 'c1')).toContainEqual({
       type: 'ask-closed',
       askId,
       choice: null,
-      by: 'person',
+      by: 'words',
       heard: words,
     });
   });
 
-  it('lets Jev read words the word lists cannot, and asks again when Jev is unsure', async () => {
+  it('lets Jev read words the word lists cannot, and carries them on when Jev is unsure', async () => {
     const harness = new FakeHarness();
-    const answers: (string | null)[] = [];
+    const answers: unknown[] = [];
     harness.onSend = (context) => {
-      void context.ask(CITIES).then((choice) => answers.push(choice));
+      void (async () => {
+        answers.push(await context.askAnswer?.(CITIES));
+        answers.push(await context.askAnswer?.(CITIES));
+      })();
     };
     const heard: string[] = [];
     const readAnswer = async (_request: AskRequest, words: string) => {
@@ -335,18 +342,18 @@ describe('a conversation', () => {
     };
     current = setup(harness, { readAnswer });
     await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
-    const askId = await askOf(current);
+    const first = await askOf(current);
 
-    const unsure = await post(current, '/conversations/c1/messages', { text: 'うーん', key: 'k2' });
-    expect(await unsure.json()).toEqual({
-      retry: askId,
-      message: expect.stringContaining('東京、大阪、どれにしますか？'),
-    });
-    const sure = await post(current, '/conversations/c1/messages', { text: '関西の方で', key: 'k3' });
-    expect(await sure.json()).toEqual({ answered: askId, choice: 'osaka' });
-    expect(heard).toEqual(['うーん', '関西の方で']);
-    await waitFor(() => answers.length > 0);
-    expect(answers).toEqual(['osaka']);
+    const sure = await post(current, '/conversations/c1/messages', { text: '関西の方で', key: 'k2' });
+    expect(await sure.json()).toEqual({ answered: first, choice: 'osaka' });
+    const second = await waitFor(
+      () => eventsOf(current?.store as Setup['store'], 'c1').filter((e) => e.type === 'ask')[1],
+    );
+    const unsure = await post(current, '/conversations/c1/messages', { text: 'うーん', key: 'k3' });
+    expect(await unsure.json()).toEqual({ carried: (second as { askId: string }).askId });
+    expect(heard).toEqual(['関西の方で', 'うーん']);
+    await waitFor(() => answers.length > 1);
+    expect(answers).toEqual([{ choice: 'osaka' }, { choice: null, said: 'うーん' }]);
   });
 
   it('counts an unanswered question as no answer', async () => {

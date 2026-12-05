@@ -674,6 +674,54 @@ describe('the jarvis MCP server', () => {
     expect(desktop).toContainEqual(['click', '@abc:e1']);
   });
 
+  it('hands words that pick no option back with the tool result, does not act, and keeps the turn', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = () => {};
+    const desktop: string[][] = [];
+    current = setup(harness, {
+      control: {
+        desktop: async (args) => {
+          desktop.push(args);
+          return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
+        },
+        browser: async () => ({ ok: true, data: null }),
+        browserMode: 'own',
+        openUrl: async () => ({ ok: true, data: null }),
+        policy: {
+          look: 'allow',
+          open: 'allow',
+          visit: 'ask',
+          arrange: 'allow',
+          operate: 'ask',
+          quit: 'ask',
+          panel: 'allow',
+        },
+      },
+    });
+    const s = current;
+    const send = (text: string, key: string) =>
+      s.app.request('/conversations/c1/messages', {
+        method: 'POST',
+        headers: clientHeaders(),
+        body: JSON.stringify({ text, key }),
+      });
+    await send('hi', 'k1');
+    const context = harness.contexts[0];
+    if (!context) throw new Error('no harness session');
+    const client = await connect(s, context.mcp.token);
+
+    const call = client.callTool({
+      name: 'desktop_act',
+      arguments: { action: 'click', ref: '@abc:e1', what: '保存ボタンを押す' },
+    });
+    await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
+    const res = await send('それより今何時？', 'k2');
+    expect(await res.json()).toMatchObject({ carried: expect.any(String) });
+    expect(textOf(await call)).toContain('Instead they said: "それより今何時？"');
+    expect(desktop.some((args) => args[0] === 'click')).toBe(false);
+    expect(harness.sent).toEqual(['hi']);
+  });
+
   it('refuses the client token: only harness sessions may call it', async () => {
     const harness = new FakeHarness();
     current = setup(harness);

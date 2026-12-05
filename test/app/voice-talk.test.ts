@@ -160,40 +160,20 @@ describe('talking by voice', () => {
   });
 
   it('reads what the wrapper says back instead of starting a turn', async () => {
-    const { talk, said } = talking([
-      { retry: 'a1', message: 'Sorry, should I go ahead?' },
-      { closed: 'a1' },
-      { duplicate: true },
-    ]);
-    await talk.heard('maybe');
+    const { talk, said } = talking([{ closed: 'a1' }, { duplicate: true }]);
     await talk.heard('allow');
     await talk.heard('allow');
-    expect(said).toEqual(['Sorry, should I go ahead?', 'closed']);
+    expect(said).toEqual(['closed']);
   });
 
-  it('asks a question again aloud only once, however much else it hears while it waits', async () => {
-    const { talk, said, event } = talking([
-      { retry: 'a1', message: 'Sorry, should I go ahead?' },
-      { retry: 'a1', message: 'Sorry, should I go ahead?' },
-      { retry: 'a1', message: 'Sorry, should I go ahead?' },
-      { retry: 'a2', message: 'Sorry, should I go ahead?' },
-    ]);
-    event({
-      type: 'ask',
-      turnId: null,
-      askId: 'a1',
-      spoken: 'Run a command?',
-      kind: 'permission',
-      question: 'q',
-      options: [],
-    });
-    await talk.heard('the radio');
-    await talk.heard('Sorry, should I go ahead?');
-    await talk.heard('someone talking');
-    expect(said).toEqual(['Sorry, should I go ahead?']);
-    event({ type: 'ask-closed', askId: 'a1', choice: null, by: 'timeout' });
-    await talk.heard('again');
-    expect(said).toEqual(['Sorry, should I go ahead?', 'Sorry, should I go ahead?']);
+  it('reads on in the turn that asked when words talked past its question, and says nothing of the question', async () => {
+    const { talk, said, event } = talking([{ carried: 'a1' }]);
+    event({ type: 'ask', turnId: 'typed', askId: 'a1', spoken: 'Run a command?' });
+    expect(said).toEqual([]);
+    event({ type: 'ask-closed', askId: 'a1', choice: null, by: 'words', heard: 'what time is it?' });
+    await talk.heard('what time is it?');
+    event({ type: 'text-delta', turnId: 'typed', text: 'It is three. ' });
+    expect(said).toEqual(['It is three.']);
   });
 
   it('sends "stop" as words: what stops Jarvis is cutting in', async () => {

@@ -159,8 +159,17 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
           ask.askId === event.askId ? { ...ask, retry: { heard: event.heard, message: event.message } } : ask,
         ),
       };
-    case 'ask-closed':
-      return { ...next, asks: state.asks.filter((ask) => ask.askId !== event.askId) };
+    case 'ask-closed': {
+      const asks = state.asks.filter((ask) => ask.askId !== event.askId);
+      // Words that answered no question went on to the turn that asked: they show as the owner's, and the rest of
+      // that turn's answer comes under them.
+      if (event.by !== 'words' || !event.heard) return { ...next, asks };
+      return {
+        ...next,
+        asks,
+        items: [...state.items, { kind: 'user', id: `u-ask-${event.askId}`, text: event.heard }],
+      };
+    }
     case 'notice':
       // The same notice twice in one exchange (stored before the wrapper kept them apart) shows once.
       if (repeatedNotice(state.items, state.start, event)) return next;
@@ -293,7 +302,10 @@ function startedAt(at: string | undefined): number {
   return Number.isFinite(time) ? time : Date.now();
 }
 
-/** Adds to the turn's answer, or starts one. A part with no turn gets an answer of its own. */
+/**
+ * Adds to the turn's answer, or starts one. A part with no turn gets an answer of its own, and so does a part that
+ * comes after the owner spoke in the middle of the turn (words that answered no question).
+ */
 function addPart(items: Item[], turnId: string | null, part: Part, seq?: number): Item[] {
   const last = items.at(-1);
   if (turnId !== null && last?.kind === 'assistant' && last.turnId === turnId) {
@@ -302,9 +314,12 @@ function addPart(items: Item[], turnId: string | null, part: Part, seq?: number)
   if (turnId !== null) {
     const index = items.findLastIndex((item) => item.kind === 'assistant' && item.turnId === turnId);
     const found = items[index];
-    if (found?.kind === 'assistant') {
+    const spokeSince = items.slice(index + 1).some((item) => item.kind === 'user');
+    if (found?.kind === 'assistant' && !spokeSince) {
       return items.map((item, i) => (i === index ? { ...found, parts: withPart(found.parts, part) } : item));
     }
+    if (found)
+      return [...items, { kind: 'assistant', id: `a-${turnId}-${items.length}`, turnId, parts: [part], failed: false }];
   }
   const id = turnId === null ? `a-free-${seq ?? items.length}` : `a-${turnId}`;
   return [...items, { kind: 'assistant', id, turnId, parts: [part], failed: false }];
