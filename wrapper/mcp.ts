@@ -11,10 +11,9 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { z } from 'zod';
 
 import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
-import { saidInstead } from './answers.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
-import { type Conversations, saidInToolCall } from './conversations.ts';
+import type { Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
@@ -86,7 +85,6 @@ function buildServer(
     { name: 'jarvis', version: '0.2.0' },
     { instructions: serverInstructions(control, debugOn ? { repo: debug.settings.repo() } : undefined) },
   );
-  carrySaidWords(server);
 
   server.registerTool(
     SHOW_UI_TOOL,
@@ -243,28 +241,6 @@ function buildServer(
   }
 
   return server;
-}
-
-type ToolResult = { content?: { type: string; text?: string }[] };
-
-/**
- * When a tool asked the person and they said something that picked no option, the question closed and their words
- * go back with the tool's result, so the turn goes on and the model answers them (Conversations.askFromTool).
- */
-function carrySaidWords(server: McpServer): void {
-  const register = server.registerTool.bind(server) as (
-    name: string,
-    config: unknown,
-    handler: (...args: unknown[]) => Promise<ToolResult>,
-  ) => unknown;
-  (server as unknown as { registerTool: typeof register }).registerTool = (name, config, handler) =>
-    register(name, config, async (...args) => {
-      const said: string[] = [];
-      const result = await saidInToolCall.run(said, () => handler(...args));
-      if (said.length === 0) return result;
-      const words = said.map((text) => ({ type: 'text' as const, text: saidInstead(text) }));
-      return { ...result, content: [...(result.content ?? []), ...words] };
-    });
 }
 
 function bearer(request: Request): string | null {

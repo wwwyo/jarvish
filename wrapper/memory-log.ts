@@ -1,7 +1,7 @@
 // What the owner says and what Jarvis answers, appended to the memory's raw log while the memory plugin is on
 // (plugins.ts), with the memory's own `memory log`: one JSON line each, {"speaker", "text", "client": "jarvis",
 // "conversation"}. The wrapper writes it, not the plugin's hooks (they are told not to, MEMORY_LOG=off), because only
-// the wrapper hears all of it: the words that answer or talk past a question, a reply the owner cut off, every part
+// the wrapper hears all of it: the words that answer a question or talk past it, a reply the owner cut off, every part
 // of a reply that steps came between, and the talk with Pi, which has no hooks. Nothing is kept while the plugin is
 // off. Writing never holds up the talk, and a failure goes to the log without the words.
 import { spawn } from 'node:child_process';
