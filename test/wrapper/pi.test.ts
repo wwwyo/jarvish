@@ -52,7 +52,6 @@ interface PiSetup {
   transcripts: TranscriptStore;
 }
 
-/** An added MCP server, reached in memory: its one tool notes the words it is given. */
 function notesServer(noted: string[]) {
   return () => {
     const server = new McpServer({ name: 'notes', version: '0' }, { instructions: 'メモは add で足す。' });
@@ -73,7 +72,6 @@ function start(
     tokensPerSecond?: number;
     extensions?: Extensions;
     noted?: string[];
-    /** Offer a second model on the panel. */
     second?: boolean;
     always?: AlwaysContext;
   } = {},
@@ -101,7 +99,6 @@ function start(
             connectAddedServers(entries, { ...added, transport: notesServer(options.noted ?? []) }),
         }
       : {}),
-    // The MCP connection reaches the wrapper's own app, as it would on 127.0.0.1.
     fetch: async (input, init) => {
       const request = new Request(input, init);
       request.headers.set('host', HOST);
@@ -177,7 +174,6 @@ describe('Pi as a harness', () => {
           '\n\n人となり: 率直に話す\n\n<always source="USER.md（memory）">猫はモチ</always>',
       ),
     ).toBe(true);
-    // The jarvis server's own instructions come next, then what the added servers say about themselves.
     expect(prompt).toContain(
       "\n\nHow to use Jarvis's own tools (named mcp__jarvis__<tool> here):\nJarvis's own tools:",
     );
@@ -279,7 +275,6 @@ describe('Pi as a harness', () => {
       body: JSON.stringify({ model: mini }),
     });
     expect(picked.status).toBe(204);
-    // The pick has not answered yet, and the wrapper says so (a reloaded panel reads it from here).
     const pending = await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json();
     expect(pending).toMatchObject({ selected: mini, pending: true });
     await send(s, 'again', 'k2');
@@ -312,7 +307,6 @@ describe('Pi as a harness', () => {
     ]);
     await send(s, 'ひとつ目', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
-    // The talk is only in memory: the store has nothing to give back.
     expect(kept.loadTranscript('unused')).toBeNull();
     const mini = `${piModelId(faux.getModel())}-mini`;
     const picked = await s.app.request('/conversations/c1/model', {
@@ -323,7 +317,6 @@ describe('Pi as a harness', () => {
     expect(picked.status).toBe(204);
     await send(s, '二つ目', 'k2');
     await waitFor(() => turnEnds(s).length === 2);
-    // The first exchange came with it, though the store has nothing to give back.
     expect(seen.some((message) => message.startsWith('user:') && message.includes('ひとつ目'))).toBe(true);
     expect(seen.some((message) => message.startsWith('user:') && message.includes('二つ目'))).toBe(true);
   });
@@ -373,7 +366,6 @@ describe('Pi as a harness', () => {
     current = null;
 
     const second = start({ transcripts: kept });
-    // The new wrapper's store knows the conversation as a Pi one with this session.
     second.s.store.ensureConversation('c1', 'pi');
     second.s.store.setHarnessSession('c1', 'pi', sessionId);
     let seen = '';
@@ -403,7 +395,6 @@ describe('Pi as a harness', () => {
     await send(s, '短く', 'k2');
     await waitFor(() => turnEnds(s).length === 2);
     expect(turnEnds(s)[1]).toMatchObject({ reason: 'completed' });
-    // The stopped turn ended once.
     expect(turnEnds(s)).toHaveLength(2);
   });
 
@@ -575,7 +566,6 @@ describe('Pi’s pieces', () => {
     const store = new Store(path);
     try {
       store.saveTranscript('x', [{ role: 'user', content: 'a' }]);
-      // The row is damaged outside the wrapper.
       const db = new DatabaseSync(path);
       db.prepare('UPDATE transcripts SET data = ? WHERE id = ?').run('{not json', 'x');
       db.close();
@@ -629,7 +619,7 @@ describe('Pi’s pieces', () => {
   it('gives up on a server whose transport never starts, and still connects the others', async () => {
     let closed = false;
     const stalled = {
-      start: () => new Promise<void>(() => {}), // an SSE server that never sends its endpoint
+      start: () => new Promise<void>(() => {}),
       send: async () => {},
       close: async () => {
         closed = true;

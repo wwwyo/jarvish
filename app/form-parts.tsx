@@ -1,6 +1,3 @@
-// Small pieces the first-run steps and the settings window share, each made of UI SDK parts: a labelled field and a
-// menu to pick one of a few values. Their look is web.css's, with the
-// tokens set in styles.css.
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import {
   Select,
@@ -12,7 +9,6 @@ import {
 } from '@ui-sdk/react/select';
 import type { ReactNode } from 'react';
 
-/** A field with its label; a UI SDK control inside it (Input, Textarea, Select) is tied to the label by the field. */
 export function LabeledField({
   label,
   description,
@@ -31,14 +27,12 @@ export function LabeledField({
   );
 }
 
-/** One of the values a menu offers. */
 export interface Choice {
   value: string;
   label: string;
   disabled?: boolean;
 }
 
-/** A menu to pick one value, in a field with its label. A pick of the value already chosen does nothing. */
 export function SelectField({
   label,
   value,

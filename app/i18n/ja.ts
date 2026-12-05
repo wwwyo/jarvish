@@ -1,4 +1,3 @@
-// The app's words in Japanese. The same keys as en.ts.
 import type { Messages } from './en.ts';
 
 export const ja: Messages = {
@@ -301,7 +300,6 @@ export const ja: Messages = {
   onboardingMcpExample2: '資料',
   onboardingMcpExample3: 'ツール',
   onboardingMcpMore: 'ほか',
-  // コネクタ: プラグイン・MCP サーバー・スキルをひとまとめに
   connectorsTitle: 'コネクタ',
   connectorsKinds: 'コネクタの種類',
   tabPlugins: 'プラグイン',
@@ -355,7 +353,6 @@ export const ja: Messages = {
   permissionAcceptEdits: 'ファイル編集は許可',
   setupNotKept: '保存できませんでした。もう一度試してください。',
   setupUnreadable: 'セットアップを読めませんでした。',
-  // アシスタントの名前と呼び方（はじめの設定と一般の節）
   assistantName: '名前',
   assistantCalling: '呼び方',
   assistantUnreadable: 'アシスタントの名前を読めませんでした。Jarvis が動いているか確かめてください。',

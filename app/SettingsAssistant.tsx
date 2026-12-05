@@ -1,6 +1,3 @@
-// The assistant's name and how the owner calls it (wrapper/assistant.ts). The name is what the windows call the
-// assistant and what it calls itself; the calling is how the owner says it aloud, which the voice is told to hear
-// right.
 import { Input } from '@ui-sdk/react/input';
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -8,10 +5,8 @@ import { LabeledField } from './form-parts.tsx';
 import { changeAssistant, useMessages } from './i18n/index.ts';
 import { type AssistantView, type Connection, readAssistant } from './wrapper.ts';
 
-/** The longest name the wrapper keeps. */
 const MAX_NAME = 30;
 
-/** Reads the assistant from the wrapper, again each time `shown` changes. */
 export function useAssistant(connection: Connection, shown = 0) {
   const [view, setView] = useState<AssistantView | null | 'failed'>(null);
   useEffect(() => {
@@ -27,10 +22,6 @@ export function useAssistant(connection: Connection, shown = 0) {
   return [view, setView] as const;
 }
 
-/**
- * A text field kept when the owner leaves it or presses Return, so nothing half typed is kept while they type.
- * Empty goes back to what was kept.
- */
 export function KeptText({
   label,
   description,
@@ -66,7 +57,6 @@ export function KeptText({
   );
 }
 
-/** The name and the calling, on one card in the settings window's general section. */
 export function AssistantFields({ connection, shown }: { connection: Connection; shown?: number }) {
   const t = useMessages();
   const [view, setView] = useAssistant(connection, shown);

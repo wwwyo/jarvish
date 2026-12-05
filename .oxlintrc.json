@@ -5,7 +5,6 @@
     "correctness": "error"
   },
   "rules": {
-    // React Compiler rules; the app does not use the compiler.
     "react/refs": "off",
     "react/set-state-in-effect": "off",
     "react/purity": "off"

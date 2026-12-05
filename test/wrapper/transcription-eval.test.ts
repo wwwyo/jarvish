@@ -130,10 +130,8 @@ describe('the eval folder', () => {
     expect(view?.recorded).toEqual([0]);
     expect(view?.runs).toHaveLength(1);
     const [best, worst] = view?.runs[0]?.results ?? [];
-    // The vocabulary turns ふどき into 風土記: no edits left.
     expect(best).toMatchObject({ vocabulary: true, rate: 0, failed: 0 });
     expect(worst).toMatchObject({ vocabulary: false, failed: 1 });
-    // The sentence it could not transcribe counts as all ten characters deleted.
     expect(worst?.rate).toBeCloseTo((3 + 10) / (10 + 10));
     expect(folder.view('../x')).toBeNull();
   });

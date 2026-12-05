@@ -1,9 +1,3 @@
-// The desktop app's pages (app/), built for Tauri (src-tauri/): the panel (index.html), a subject's window for UI
-// pieces and visuals (canvas.html, one per subject), the window for what Jarvis asks (ask.html), the settings
-// window (settings.html), the context window (context.html) and debug mode's transcription test (eval.html). The
-// visual runtime is built first into dist/visual-runtime and served from the same origin as the page
-// (bun run app:build).
-
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';

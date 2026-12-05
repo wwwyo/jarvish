@@ -116,8 +116,8 @@ describe('reading words as an answer', () => {
   });
 
   it.each([
-    'いいです', // yes, or no thanks
-    'いや、いいよ', // no and yes at once
+    'いいです',
+    'いや、いいよ',
     'うーん',
     'うんざり',
     'はいはい、それより天気',

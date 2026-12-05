@@ -1,8 +1,3 @@
-// A question Jarvis waits on: a permission (allow, always allow for an MCP tool, or not), Claude's own multiple-choice question, or
-// a form to fill in (a key for a server, an MCP server's questions). Answered by a click here, or by saying the words on a button (the
-// voice never asks for a number). A form is filled in here only: a value is typed, never said, and a secret stays hidden; words can
-// only turn it down. Whichever comes first closes it. The kind shows as a mark, not a sentence. The voice needs no mark: Jarvis always
-// listens, and says how to answer.
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
@@ -22,14 +17,12 @@ export function AskCard({
 }: {
   ask: OpenAsk;
   onAnswer: (choice: string, values?: Record<string, string>) => Promise<boolean>;
-  /** The owner is about to type in the form: the window takes the keys. */
   onTyping?: () => void;
 }) {
   const t = useMessages();
   const [sending, setSending] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const fields = ask.fields ?? [];
-  // Every option but `deny` sends what was filled in, so it waits until the form takes it.
   const sends = (choice: string) => fields.length > 0 && choice !== DENY;
   const ready =
     fields.length === 0 || formValues(ask, ask.options.find((option) => sends(option.id))?.id ?? DENY, values) !== null;
@@ -52,7 +45,6 @@ export function AskCard({
         </span>
         <p className="ask-question">{ask.question}</p>
       </div>
-      {/* Jarvis's sentence above is its own words; this is what will really run, to compare against it. */}
       {ask.detail ? <pre className="ask-detail">{ask.detail}</pre> : null}
       {fields.length > 0 ? (
         <form
@@ -74,7 +66,6 @@ export function AskCard({
               onChange={(value) => setValues((before) => ({ ...before, [field.id]: value }))}
             />
           ))}
-          {/* Enter sends, as in any form. */}
           <button type="submit" hidden aria-hidden tabIndex={-1} />
         </form>
       ) : null}
@@ -120,7 +111,6 @@ export function AskCard({
   );
 }
 
-/** One field of the form: a secret hidden as it is typed, text, a number, or one of a few choices. */
 function AskFieldInput({
   field,
   value,

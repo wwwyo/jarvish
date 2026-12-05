@@ -18,14 +18,12 @@ describe('loudness', () => {
   });
 
   it("spreads Jarvis's ordinary voice over most of the height", () => {
-    // A sentence read aloud sits around -20 dB; the pauses between words fall far below.
     expect(loudness(speakerAt(-20))).toBeGreaterThan(0.75);
     expect(loudness(speakerAt(-30))).toBeGreaterThan(0.45);
     expect(loudness(speakerAt(-60))).toBe(0);
   });
 });
 
-/** One analyser frame of Jarvis's voice at `decibels` below full scale (root mean square), as bytes around 128. */
 function speakerAt(decibels: number): Uint8Array {
   const amplitude = 10 ** (decibels / 20) * Math.SQRT2;
   return Uint8Array.from({ length: 512 }, (_, i) => Math.round(128 + 128 * amplitude * Math.sin(i / 5)));
@@ -41,7 +39,6 @@ describe('pick', () => {
   });
 });
 
-/** A piece of 2048 samples at `decibels` below full scale (root mean square). */
 function voiceAt(decibels: number): Float32Array {
   const amplitude = 10 ** (decibels / 20) * Math.SQRT2;
   return Float32Array.from({ length: 2048 }, (_, i) => amplitude * Math.sin(i / 7));
@@ -86,7 +83,6 @@ describe('smooth', () => {
   });
 });
 
-/** How tall the middle bar stands for a level (styles.css, .notch-bar: its weight is 1, its rest 0.18). */
 const middleBar = (level: number) => Math.max(0.18, level * 1.4);
 
 describe('audible', () => {
@@ -133,9 +129,7 @@ describe('ownerBar', () => {
   it('shakes each bar on its own with the owner voice, taller than the level itself', () => {
     const heights = (time: number) => [0, 1, 2, 3, 4].map((index) => ownerBar(0.5, index, time));
     const now = heights(1_000);
-    // The bars do not move as one block.
     expect(new Set(now.map((height) => height.toFixed(2))).size).toBeGreaterThan(2);
-    // Over a second each bar jumps a long way, and a loud enough voice reaches the top.
     const over = Array.from({ length: 60 }, (_, frame) => heights(frame * 16));
     for (let index = 0; index < 5; index++) {
       const one = over.map((row) => row[index] ?? 0);
@@ -175,7 +169,6 @@ describe('jarvisBar', () => {
       expect(mean).toBeGreaterThan(0.7);
       expect(Math.min(...one)).toBeGreaterThan(0.35);
     }
-    // A quieter sentence still moves them well: a bar swings across a good part of its height.
     const soft = audible({ owner: 0, jarvis: loudness(speakerAt(-28)) }, false, 'both');
     const middle = Array.from({ length: 120 }, (_, frame) => jarvisBar(soft, 2, frame * 16));
     expect(Math.max(...middle) - Math.min(...middle)).toBeGreaterThan(0.25);

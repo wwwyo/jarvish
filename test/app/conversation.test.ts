@@ -223,7 +223,6 @@ describe('what the panel shows', () => {
     expect(lastExchange(state).filter((item) => item.kind === 'notice')).toHaveLength(1);
     const next = [at({ type: 'turn-start', turnId: 't2', text: 'もう一回' }), at(notice)].reduce(fold, state);
     expect(lastExchange(next).filter((item) => item.kind === 'notice')).toHaveLength(1);
-    // After a clear, the same notice shows again before anything is said.
     const cleared = [at({ type: 'cleared' }), at(notice)].reduce(fold, state);
     expect(cleared.items.slice(cleared.start).filter((item) => item.kind === 'notice')).toHaveLength(1);
   });
@@ -319,7 +318,6 @@ describe('what the panel shows', () => {
     ).toEqual(['ふたつ', 'みっつ', 'よっつ']);
     expect(recent.items[recent.from]).toMatchObject({ kind: 'user', text: 'よっつ' });
     expect(recent.items.slice(recent.from)).toEqual(lastExchange(state));
-    // With fewer exchanges than asked for, all of them; with none, the notices so far.
     expect(recentExchanges(play(turn('s1', 'だけ', 'x')), 2)).toMatchObject({ from: 0 });
     expect(recentExchanges(EMPTY)).toEqual({ items: [], from: 0 });
   });
@@ -379,10 +377,8 @@ describe('what the panel shows', () => {
         html: '<p>表</p>',
         window: 'budget',
       }),
-      // Redrawn without a window name of its own: it stays in the window it was in.
       at({ type: 'visual', turnId: 'w1', visualId: 'v-0000000a', title: '東京の天気', html: '<p>雨</p>' }),
     ];
-    // Stored before windows had names: a window of its own.
     const legacy = at({ type: 'ui', turnId: 'w1', blocks: [{ type: 'list', items: ['古い'] }] });
     const own = `p-${legacy.seq}`;
     const state = play([...before, legacy]);
@@ -393,7 +389,6 @@ describe('what the panel shows', () => {
     expect(windowParts(state, own).map(({ part }) => part.type)).toEqual(['ui']);
     expect(windowTitle(windowParts(state, own))).toBeNull();
 
-    // Moving one piece takes it to the other window, in the order things were shown; moving all puts them together.
     const moved = [at({ type: 'moved', from: 'weather', to: 'budget', piece: 1 })].reduce(fold, state);
     expect(windowParts(moved, 'weather').map(({ part }) => part.type)).toEqual(['visual']);
     expect(windowParts(moved, 'budget').map(({ part }) => part.type)).toEqual(['ui', 'visual']);
@@ -405,7 +400,6 @@ describe('what the panel shows', () => {
     const closed = [at({ type: 'window-closed', window: 'weather' })].reduce(fold, state);
     expect(windowParts(closed, 'weather')).toEqual([]);
     expect(windowParts(closed, 'budget')).toHaveLength(1);
-    // The same name later opens a fresh window, with only what is shown from then on.
     const again = [
       at({
         type: 'visual',

@@ -1,15 +1,3 @@
-// Builds the programs the desktop app ships beside its own (Tauri's externalBin, src-tauri/tauri.bundle.conf.json),
-// into src-tauri/binaries/ with the target's name at the end, as Tauri wants them:
-// - jarvis-wrapper: the wrapper as one executable (Bun's --compile of wrapper/bin.ts), with SOUL.md and the built-in
-//   skills built in, so the app needs neither this repository nor Node; it knows the commit it was built from
-//   (wrapper/build.ts)
-// - claude: the Claude Code program the Agent SDK ships for the target, which the wrapper runs through the SDK
-// - agent-desktop and its macOS helper, and agent-browser: the native programs their packages' launchers run
-// - speech: speech.cpp's program (MIT), from its pinned release and checked against its SHA-256; the app runs it as
-//   `speech worker` for Qwen3-TTS, Irodori-TTS, Haas and Parakeet (speaking/ and hearing/). It links its library
-//   in, so the program alone is enough. speech.cpp has no build for Intel Macs, so there it is a stand-in that says so
-// Only for this machine's own target, since the native programs come from the packages installed for it.
-//   bun run sidecars (bun run desktop:build runs it first)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,7 +12,6 @@ const out = join(root, 'src-tauri', 'binaries');
 const require = createRequire(import.meta.url);
 
 const host = /^host: (\S+)$/m.exec(execFileSync('rustc', ['-vV'], { encoding: 'utf8' }))?.[1];
-// speech.cpp's release, pinned like every other dependency.
 const SPEECH_VERSION = '0.11.4';
 type Speech = { zip: string; sha256: string } | null;
 const TARGETS: Record<
@@ -50,7 +37,6 @@ const TARGETS: Record<
     browser: '@agent-browser/cli-darwin-x64',
     speech: null,
   },
-  // Not an app target; only so the executable can be built and tried on Linux.
   'x86_64-unknown-linux-gnu': {
     bun: 'bun-linux-x64',
     claude: '@anthropic-ai/claude-agent-sdk-linux-x64',
@@ -68,7 +54,6 @@ if (!host || !target) throw new Error(`no sidecars for this machine's target: ${
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-// The commit this is built from, -dirty when tracked files have changes, so a build says which it is (wrapper/build.ts).
 const git = (...args: string[]) => {
   try {
     return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -79,7 +64,6 @@ const git = (...args: string[]) => {
 const commit = git('rev-parse', '--short=12', 'HEAD');
 const build = commit && git('status', '--porcelain', '--untracked-files=no') ? `${commit}-dirty` : commit;
 
-// The files the wrapper reads from the repository go in at the same paths (bundled.ts, ROOT).
 const files = ['wrapper/SOUL.md', ...SHIPPED_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`)];
 execFileSync(
   'bun',
@@ -131,7 +115,6 @@ if (target.speech) {
     rmSync(work, { recursive: true, force: true });
   }
 } else {
-  // The worker's first line is what the app shows when the engine is picked.
   const fatal = JSON.stringify({
     type: 'fatal',
     error: { code: 'unsupported', option: null, message: 'speech.cpp has no build for Intel Macs' },

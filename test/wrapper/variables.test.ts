@@ -27,13 +27,8 @@ function folder(): string {
   return made;
 }
 
-/** A ${NAME} reference, written out. */
 const variable = (name: string) => `\${${name}}`;
 
-/**
- * Runs a launcher with a fake `security` in place of /usr/bin/security that prints the value kept for an account
- * (a test value, never a real key) and fails for one not kept, as the real one does.
- */
 function run(script: string, values: Record<string, string>, args: string[] = []): string {
   const dir = folder();
   const security = join(dir, 'security');

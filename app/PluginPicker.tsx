@@ -1,11 +1,3 @@
-// The plugins Jarvis's Claude Code starts with, picked in the first-run steps and the settings window's connectors.
-// The same row for each (its name, where it comes from and its version, and a switch). In the first-run steps the ones
-// Jarvis offers (its memory, on by default) come first, then the ones the owner's own Claude Code already has, to
-// carry over: they are off until turned on, so nothing is loaded unasked, and "Carry over all" turns them all on at
-// once. The settings window shows every plugin in one flat list by name, not split by where it came from, with no
-// carrying over (`flat`); the plugin folders added there join the end of the same list. "Add a plugin" opens where one
-// Claude Code does not have is added. Until the owner has chosen, the offered ones checked by default show on, and the
-// first click keeps them so. Every click is kept at once, one at a time (wrapper/plugins.ts).
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
@@ -16,7 +8,6 @@ import type { Messages } from './i18n/index.ts';
 import { WaveLoading } from './WaveLoading.tsx';
 import { type Connection, type PluginsChange, type PluginsView, SetupClient } from './wrapper.ts';
 
-/** Whether an offered plugin shows on: as kept, or checked by default until the owner has chosen. */
 function shownOn(view: PluginsView, plugin: PluginsView['offered'][number]): boolean {
   return plugin.on || (!view.chosen && plugin.byDefault);
 }
@@ -24,7 +15,6 @@ function shownOn(view: PluginsView, plugin: PluginsView['offered'][number]): boo
 type Offered = PluginsView['offered'][number];
 type Owned = PluginsView['owned'][number];
 
-/** Every plugin in one list by name, Jarvis's offered ones and the owner's alike (the settings window's list). */
 export function flatList(
   view: PluginsView,
 ): ({ kind: 'offered'; plugin: Offered; name: string } | { kind: 'owned'; plugin: Owned; name: string })[] {
@@ -34,7 +24,6 @@ export function flatList(
   ].sort((a, b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
 }
 
-/** The picks the view shows. */
 export function picksOf(view: PluginsView): PluginsChange {
   return {
     offered: view.offered.filter((plugin) => shownOn(view, plugin)).map((plugin) => plugin.key),
@@ -42,15 +31,10 @@ export function picksOf(view: PluginsView): PluginsChange {
   };
 }
 
-/** The picks with the owner's plugins carried over as given, the offered ones as they are. */
 export function carrying(view: PluginsView, carried: readonly string[]): PluginsChange {
   return { offered: picksOf(view).offered, carried: [...carried] };
 }
 
-/**
- * Keeps what the picks show when the owner has not chosen yet (the first-run steps going on without a click), so
- * the plugins checked by default are set up. False when it could not be kept.
- */
 export async function keepDefaults(client: SetupClient): Promise<boolean> {
   const view = await client.plugins().catch(() => null);
   if (!view) return false;
@@ -70,15 +54,10 @@ export function PluginPicker({
 }: {
   connection: Connection;
   t: Messages;
-  /** Opens where a plugin is added; without it there is no "Add a plugin" button. */
   onAdd?: () => void;
-  /** Changes each time the window is shown, so the list is read again. */
   shown?: number;
-  /** Told when a save starts and ends, so the first-run steps wait for it before going on. */
   onSaving?: (saving: boolean) => void;
-  /** One list of every plugin with no carrying over, as the settings window shows them. */
   flat?: boolean;
-  /** More rows (`li`) at the end of the flat list: the plugin folders added in the settings window. */
   children?: ReactNode;
 }) {
   const client = useMemo(() => new SetupClient(connection), [connection]);
@@ -95,12 +74,10 @@ export function PluginPicker({
     );
   }, [client, shown]);
 
-  // One save at a time (the switches are off while one runs), so each starts from what the wrapper last answered.
   const keep = useCallback(
     async (carried: string[]) => {
       if (!view || view === 'failed' || saving) return;
       const before = view;
-      // Shown at once; the wrapper's answer follows.
       setView({ ...view, owned: view.owned.map((plugin) => ({ ...plugin, on: carried.includes(plugin.id) })) });
       setSaving(true);
       setProblem(null);
@@ -117,7 +94,6 @@ export function PluginPicker({
     [client, view, saving, t],
   );
 
-  /** An offered plugin on or off, kept with the picks. */
   const switchOffered = useCallback(
     async (key: string, next: boolean) => {
       if (!view || view === 'failed' || saving) return;
@@ -133,7 +109,6 @@ export function PluginPicker({
         .setPlugins({ offered: next ? [...offered, key] : offered, carried: picksOf(before).carried })
         .catch(() => ({ status: 0 }));
       const kept = 'offered' in answer;
-      // What was kept shows even if the read after it fails, so a later click starts from it.
       if (kept) setView(answer);
       const found = await client.plugins().catch(() => null);
       setSaving(false);

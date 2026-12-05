@@ -1,9 +1,6 @@
-// How full the conversation's context is: a ring at the notch's top right. What Jarvis and the voice are doing
-// shows in the notch's signal alone (Notch.tsx), with no words and no clock.
 import type { ContextUse } from '../wrapper/events.ts';
 import { useMessages } from './i18n/index.ts';
 
-/** How full the context is: a ring that fills, with the share and the tokens only in its label. */
 export function ContextMeter({ context, onOpen }: { context: ContextUse; onOpen?: () => void }) {
   const t = useMessages();
   const percent = Math.min(100, Math.max(0, Math.round(context.percent)));
@@ -15,7 +12,6 @@ export function ContextMeter({ context, onOpen }: { context: ContextUse; onOpen?
       <circle className="context-fill" cx="10" cy="10" r="8" pathLength={100} strokeDasharray={`${percent} 100`} />
     </svg>
   );
-  // A click opens the context window, which shows what fills it.
   if (onOpen) {
     return (
       <button
@@ -40,7 +36,6 @@ export function ContextMeter({ context, onOpen }: { context: ContextUse; onOpen?
   );
 }
 
-/** 84,000 as 84k, 1,000,000 as 1M. */
 export function tokens(count: number): string {
   if (count >= 1_000_000) return `${trim(count / 1_000_000)}M`;
   if (count >= 1_000) return `${trim(count / 1_000)}k`;

@@ -24,7 +24,6 @@ function call(s: Setup, method: string, path: string, body?: unknown, headers = 
   return s.app.request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
-/** A ${NAME} reference, written out. */
 const variable = (name: string) => `\${${name}}`;
 
 const notes = { name: 'notes', type: 'http', url: 'https://notes.example/mcp' };
@@ -113,7 +112,6 @@ describe('the settings window', () => {
     expect(JSON.stringify(shown)).not.toContain(token);
     expect((shown as { variables: unknown }).variables).toEqual([{ name: 'NOTES_TOKEN', setAt: at }]);
 
-    // A new value replaces the old one and is set anew, so the servers start again with it.
     await new Promise((resolve) => setTimeout(resolve, 2));
     expect((await call(s, 'PUT', '/extensions/variables/NOTES_TOKEN', { value: 'second' })).status).toBe(200);
     expect(kept.get('NOTES_TOKEN')).toBe('second');
@@ -128,7 +126,6 @@ describe('the settings window', () => {
     expect(inUrl.status).toBe(400);
     expect(((await inUrl.json()) as { error: string }).error).toContain('NOTES_TOKEN');
 
-    // While a server names it, the variable stays.
     const inUse = await call(s, 'DELETE', '/extensions/variables/NOTES_TOKEN');
     expect(inUse.status).toBe(409);
     expect(((await inUse.json()) as { error: string }).error).toContain('notes');
@@ -212,7 +209,6 @@ describe('the settings window', () => {
     );
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
 
-    // Moving the server somewhere else trusts it afresh; a change in the same place keeps what was allowed.
     await call(s, 'POST', '/extensions/mcp-servers/notes/allowed', { tool: 'add' });
     await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://notes.example/v2/mcp' });
     expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['add']);
@@ -384,7 +380,6 @@ describe('the language', () => {
     });
     const listed = async () =>
       ((await (await call(s, 'GET', '/extensions')).json()) as { pluginServers: unknown }).pluginServers;
-    // Offered without asking: every tool runs without a card until the owner sets them.
     expect(await listed()).toEqual([{ name: 'plugin_memory_memory', plugin: 'memory', allowed: ['*'] }]);
 
     expect((await call(s, 'GET', '/extensions/plugin-servers/plugin_memory_memory/inside')).status).toBe(200);

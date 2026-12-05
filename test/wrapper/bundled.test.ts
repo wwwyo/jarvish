@@ -1,4 +1,3 @@
-// The wrapper as the one executable the app ships: where it finds Claude Code and the control CLIs, and its terminal.
 import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -67,7 +66,6 @@ describe('the wrapper as the executable', () => {
     });
     const seen: string[] = [];
     pty.onData((text) => seen.push(text));
-    // A character split across two reads comes out whole.
     const bytes = new TextEncoder().encode('é日');
     child.feed(bytes.slice(0, 1));
     child.feed(bytes.slice(1));

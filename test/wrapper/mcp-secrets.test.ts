@@ -4,7 +4,6 @@ import { headersFor } from '../../wrapper/mcp-client.ts';
 import { areHeaderValues, headersHelper, McpSecrets } from '../../wrapper/mcp-secrets.ts';
 import { fakeSecrets } from './helpers.ts';
 
-/** A ${NAME} reference, written out. */
 const variable = (name: string) => `\${${name}}`;
 const typed = { Authorization: 'Bearer not-a-real-token', 'X-Team': 'a "quoted" team' };
 
@@ -12,7 +11,6 @@ describe('header values kept in the Keychain', () => {
   it('keeps a server’s values with no value on a command line, reads them back and lets them go', async () => {
     const { secrets, kept, commands } = fakeSecrets();
     expect(await secrets.save('notion', typed)).toBe(true);
-    // The values go on security's input, as hexadecimal; the command line holds only names.
     expect(commands[0]).toEqual(['-i']);
     expect(commands.flat().join(' ')).not.toContain('not-a-real-token');
     expect(JSON.parse(kept.get('notion') ?? '')).toEqual(typed);

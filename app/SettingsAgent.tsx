@@ -1,7 +1,3 @@
-// The settings window's Agent section: how Jarvis's Claude Code signs in (the owner's own login, or an Anthropic
-// API key kept in the macOS Keychain), the model it thinks with (ModelField.tsx), how it asks before a step
-// (AgentPermissions.tsx) and its SOUL.md, as the owner wrote it and rewrites it here. The same choices as the
-// first-run steps' (Onboarding.tsx), kept by the wrapper (wrapper/setup.ts) and used from the next message on.
 import { Button } from '@ui-sdk/react/button';
 import { Textarea } from '@ui-sdk/react/textarea';
 import { Bot, ScrollText, ShieldCheck } from 'lucide-react';
@@ -18,14 +14,12 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
   const [setup, setSetup] = useState<SetupView | null>(null);
   const [failed, setFailed] = useState(false);
   const [soul, setSoul] = useState<{ path: string; text: string | null } | null>(null);
-  // Counts the changes made here, so a read that started before one never puts the older setup back.
   const changes = useRef(0);
   const changed = useCallback((next: SetupView) => {
     changes.current += 1;
     setSetup(next);
   }, []);
 
-  // Read again each time the window is shown.
   useEffect(() => {
     const before = changes.current;
     new SetupClient(connection).read().then(
@@ -90,7 +84,6 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
   );
 }
 
-/** SOUL.md to rewrite: kept on Save, which waits for a change; only a save that failed says so. */
 function SoulEditor({
   connection,
   path,

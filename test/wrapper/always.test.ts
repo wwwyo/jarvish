@@ -12,7 +12,6 @@ import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.t
 
 const MEMORY: McpServerEntry = { name: 'memory', type: 'stdio', command: 'memory-server' };
 
-/** A server the owner added that offers one resource, reached in memory. */
 function memoryServer(text: string) {
   return () => {
     const server = new McpServer({ name: 'memory', version: '0.0.0' });

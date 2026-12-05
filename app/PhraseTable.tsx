@@ -1,6 +1,3 @@
-// A table of the settings window where each row is one thing (a word of the vocabulary) and its phrases sit side by
-// side in the same row as chips, a column for each kind (readings, mistakes), each chip with its own remove button,
-// followed by a field that adds more. The row grows sideways and wraps, instead of the list growing a line per phrase.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Plus, X } from 'lucide-react';
@@ -10,7 +7,6 @@ export interface Chip {
   text: string;
 }
 
-/** The table and its column heads: the thing's, then one for each kind of phrase; the rows are its children. */
 export function PhraseTable({
   label,
   head,
@@ -39,23 +35,17 @@ export function PhraseTable({
   );
 }
 
-/** One row: what it is on the left, then a cell for each kind of phrase, in the table's order. */
 export function PhraseRow({ head, cells }: { head: ReactNode; cells: ReactNode[] }) {
   return (
     <tr>
       <th scope="row">{head}</th>
       {cells.map((cell, index) => (
-        // The columns are fixed, so a cell's place is its key.
         <td key={index}>{cell}</td>
       ))}
     </tr>
   );
 }
 
-/**
- * The phrases as chips, then a field that adds one. `split` turns what was typed into the phrases to add (the
- * vocabulary takes several at once, split at commas); without it the typed text is one phrase.
- */
 export function ChipCell({
   chips,
   placeholder,
@@ -72,17 +62,14 @@ export function ChipCell({
   removeLabel: (text: string) => string;
   disabled: boolean;
   split?: (text: string) => string[];
-  /** Keeps the phrases; true once they are kept. */
   onAdd: (phrases: string[]) => Promise<boolean>;
   onRemove: (text: string) => void;
 }) {
   const [text, setText] = useState('');
   const typed = split(text.trim()).filter((each) => each !== '');
   const add = async () => {
-    // One save at a time: each sends the whole list, so a second one would drop the first's phrase.
     if (disabled || typed.length === 0) return;
     const sent = text;
-    // The draft stays when it was not kept, and so does anything typed while it was being kept.
     if (await onAdd(typed)) setText((now) => (now === sent ? '' : now));
   };
   return (
@@ -109,7 +96,6 @@ export function ChipCell({
           aria-label={addLabel}
           onChange={(event) => setText(event.currentTarget.value)}
           onKeyDown={(event) => {
-            // Not while an input method is still choosing the words (Japanese), so Return there only confirms them.
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) void add();
           }}
         />

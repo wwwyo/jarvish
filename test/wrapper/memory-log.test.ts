@@ -1,4 +1,3 @@
-// The talk in the memory's raw log: what the owner says and what Jarvis answers, written with `memory log`.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,7 +30,6 @@ function write(path: string, content: unknown): void {
 
 const PROGRAM: MemoryLogProgram = { command: '/app/jarvis-wrapper', args: ['/p/server/memory.mjs', 'log'], env: {} };
 
-/** A MemoryLog that keeps what it would write, by line. */
 function kept(program: () => MemoryLogProgram | null = () => PROGRAM) {
   const lines: unknown[] = [];
   const log = new MemoryLog({
@@ -87,14 +85,11 @@ describe('what goes in the raw log', () => {
       { type: 'turn-start', turnId: 't1', text: 'ファイルを消して' },
       { type: 'ask-closed', askId: 'a1', choice: 'allow', by: 'person', heard: 'いいよ' },
       { type: 'ask-closed', askId: 'a2', choice: null, by: 'words', heard: 'やっぱり別のにして' },
-      // Clicked: no words.
       { type: 'ask-closed', askId: 'a3', choice: 'allow', by: 'person' },
-      // Picked nothing and started a turn of their own: kept with that turn, not twice.
       { type: 'ask-closed', askId: 'a4', choice: null, by: 'person', heard: '今日の予定は' },
       { type: 'text-delta', turnId: 't1', text: '消しま' },
       { type: 'turn-end', turnId: 't1', reason: 'aborted' },
       { type: 'turn-start', turnId: 't2', text: '今日の予定は' },
-      // A turn with no words: nothing for Jarvis.
       { type: 'turn-end', turnId: 't2', reason: 'failed' },
     ]);
     await log.flushed();
@@ -164,7 +159,6 @@ describe('what goes in the raw log', () => {
   });
 });
 
-/** The memory plugin as Jarvis fetches it, with a stand-in `memory` that writes what it is given to `got.jsonl`. */
 function memoryPlugin(into: string): void {
   write(join(into, '.claude-plugin', 'marketplace.json'), {
     name: 'memory',
@@ -208,7 +202,6 @@ describe('the memory plugin', () => {
     const server = join(data, 'plugins', 'memory', 'integrations', 'claude-code', 'server', 'memory.mjs');
     expect(made.memoryLogProgram()).toEqual({ command: process.execPath, args: [server, 'log'], env: {} });
     expect(made.keepsMemoryLog()).toBe(true);
-    // In the app, the app's own executable acting as Bun: no Node needed.
     expect(made.memoryLogProgram(scriptRuntime(true))).toEqual({
       command: process.execPath,
       args: [server, 'log'],

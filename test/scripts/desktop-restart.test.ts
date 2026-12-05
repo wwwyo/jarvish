@@ -47,12 +47,9 @@ describe('bun run desktop:restart', () => {
     const head = '3aaf391e781b4d44418feeebb729c4f2115a1746';
     expect(answersAs({ ok: true, build: '3aaf391e781b' }, head)).toBe(true);
     expect(answersAs({ ok: true, build: '3aaf391e781b-dirty' }, head)).toBe(true);
-    // An older build still answering (the bundle was not replaced, or another Jarvis holds the port).
     expect(answersAs({ ok: true, build: 'fdbd8dfe08f1' }, head)).toBe(false);
-    // A wrapper from before builds were stamped, or one run from a checkout, is taken as it is.
     expect(answersAs({ ok: true }, head)).toBe(true);
     expect(answersAs({ ok: true, build: null }, head)).toBe(true);
-    // The previous app put back is checked for being up only.
     expect(answersAs({ ok: true, build: 'fdbd8dfe08f1' })).toBe(true);
   });
 });

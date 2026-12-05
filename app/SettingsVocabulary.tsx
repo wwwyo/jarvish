@@ -1,9 +1,3 @@
-// The speech vocabulary, in the settings window's own tab (the speech recognition tab only picks the model): the
-// names and words speech recognition should get right, as Jarvis keeps them when asked (wrapper/vocabulary.ts). It is
-// a table: a row for each word, then its readings (how it is said; the voice reads it by the first) and its mistakes
-// (what speech recognition writes for it), each side by side as chips added and removed one by one, and a last row for
-// a new word. A word's spelling is changed in its own cell (kept on Enter or leaving it, put back on Escape). Each
-// change is kept at once; the voice reads the list again within moments.
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { Plus, X } from 'lucide-react';
@@ -13,15 +7,12 @@ import { useMessages } from './i18n/index.ts';
 import { ChipCell, PhraseRow, PhraseTable } from './PhraseTable.tsx';
 import { changeVocabulary, type Connection, readVocabulary, type VocabularyWord } from './wrapper.ts';
 
-/** The longest word or reading the wrapper keeps. */
 const MAX_WORD = 40;
-/** The most readings, and the most mistakes, the wrapper keeps for a word. */
 const MAX_WAYS = 20;
 
 type Kind = 'readings' | 'mistakes';
 const KINDS: Kind[] = ['readings', 'mistakes'];
 
-/** The readings or mistakes as typed: split at commas (、 too), each kept once. */
 export function readingsOf(text: string): string[] {
   return [
     ...new Set(
@@ -41,10 +32,8 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
   const [word, setWord] = useState('');
   const [readings, setReadings] = useState('');
   const [mistakes, setMistakes] = useState('');
-  /** The word whose readings or mistakes were too many or too long when added to its row. */
   const [rowTooMuch, setRowTooMuch] = useState<string | null>(null);
 
-  // Counts the changes kept, so a read that started before one does not bring back what it changed.
   const changes = useRef(0);
   const reread = () => {
     const at = changes.current;
@@ -69,9 +58,8 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
     if (kept) {
       changes.current += 1;
       setWords(kept);
-      // Any change kept clears the note about a row's readings or mistakes being too many or too long.
       setRowTooMuch(null);
-    } else reread(); // the list may have changed elsewhere (a word already gone)
+    } else reread();
     return kept !== null;
   };
   const overLimit = (list: string[]) => list.length > MAX_WAYS || list.some((each) => each.length > MAX_WORD);
@@ -210,7 +198,6 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
   );
 }
 
-/** A word's spelling, changed where it stands: kept on Enter or leaving the cell, put back on Escape or a refusal. */
 function WordSpelling({
   word,
   label,
@@ -223,7 +210,6 @@ function WordSpelling({
   onRename: (typed: string) => Promise<boolean>;
 }) {
   const [text, setText] = useState(word);
-  /** Set by Escape, so leaving the cell then keeps nothing. */
   const putBack = useRef(false);
   useEffect(() => setText(word), [word]);
   const done = async () => {

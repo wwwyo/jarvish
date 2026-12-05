@@ -63,7 +63,6 @@ function setup(options: Setup = {}) {
     words: () => options.words ?? ja,
   };
   registerControlTools(server, deps);
-  /** The wrapper registers the tools again for every MCP request, with the same CLIs. */
   const nextRequest = () => registerControlTools(server, deps);
   const call = (name: string, input: Record<string, unknown>) => {
     const tool = tools.get(name);
@@ -178,7 +177,6 @@ describe('the tools for the Mac', () => {
     expect(it.notices).toEqual([
       "Jarvis's tool for operating the Mac (agent-desktop) didn't run: Error: Native binary not found Reinstall it. Run bun install in the jarvish folder, then restart Jarvis.",
     ]);
-    // agent-browser says some of its own failures in plain text; they reach the agent as they are.
     const page = await it.call('browser_read', {});
     expect(page.content[0]?.text).toContain('spawn failed');
     expect(it.notices).toHaveLength(1);

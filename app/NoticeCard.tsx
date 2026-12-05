@@ -1,4 +1,3 @@
-// Why Jarvis needs the owner (sign in, a limit, a stop, a blocked step), with the next step when there is one.
 import { Button } from '@ui-sdk/react/button';
 import {
   AlertTriangle,

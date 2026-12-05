@@ -42,7 +42,6 @@ describe('the assistant', () => {
     names.rename({ calling: 'フライディ' });
     expect(names.calls()).toEqual(['フライディ', 'Friday']);
     names.rename({ name: 'Edith' });
-    // The calling was set apart from the name, so it stays.
     expect(names.assistant()).toEqual({ name: 'Edith', calling: 'フライディ' });
     expect(names.calls()).toEqual(['フライディ', 'Edith']);
   });

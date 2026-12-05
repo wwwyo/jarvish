@@ -1,10 +1,3 @@
-// The settings window's debug section: debug mode, for working on Jarvis from Jarvis (wrapper/debug.ts). Off by
-// default. While it is on, Jarvis has tools to run the jarvish checkout's checks, read its own logs, and rebuild and
-// restart itself (asked on the card every time); each conversation takes the change from its next message. While it
-// is on, the section also has two buttons: Restart, the same rebuild and restart (pull main, build, quit, open the
-// new one), the owner's own press being the yes; and the transcription test, which opens in its own window
-// (EvalWindow.tsx). Its first row is the commit this Jarvis was built from, so the owner can tell whether a change
-// that was merged is in the app that runs.
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
@@ -25,20 +18,15 @@ import {
   startRestart,
 } from './wrapper.ts';
 
-/** How often the button asks how the restart is going while it runs. */
 const POLL_MS = 2_000;
-/** desktop:restart's statuses that mean the new Jarvis is up (scripts/desktop-restart.ts). */
 const DONE = new Set(['restarted', 'up-to-date', 'built']);
 
-/** What went wrong with a restart, as the section says it: a refusal from the wrapper or how the script ended. */
 export function restartProblem(t: Messages, code: string): string {
   return code === 'none' || code === 'not-absolute' || code === 'not-jarvish'
     ? t.debugRepoProblem(code)
     : t.debugRestartProblem(code);
 }
 
-/** Where the window keeps when its own restart was asked: Jarvis quits on the way, and the Jarvis that opens next
- * (the new one, or the previous one put back) reads how that restart ended. */
 const ASKED_KEY = 'jarvis.restart-asked';
 
 function keepAsked(at: string | null): void {
@@ -58,8 +46,6 @@ function keptAsked(): string | null {
   }
 }
 
-/** How the restart asked at `asked` ended, once it is no longer running: null when the new Jarvis came up, the
- * script's status when it ended otherwise, and 'no-end' when it ended without saying how (`last` is older). */
 export function restartEnd(last: RestartEnd | null, asked: string): string | null {
   if (!last || Date.parse(last.at) < Date.parse(asked)) return 'no-end';
   return DONE.has(last.status) ? null : last.status;
@@ -128,9 +114,7 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
 function DebugActions({ connection, shown }: { connection: Connection; shown?: number }) {
   const t = useMessages();
   const [running, setRunning] = useState(false);
-  // When this window's restart was asked, so only its own end is shown.
   const asked = useRef<string | null>(keptAsked());
-  // Answers to reads begun before a press are dropped: they predate the restart.
   const reads = useRef(0);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -146,7 +130,6 @@ function DebugActions({ connection, shown }: { connection: Connection; shown?: n
     if (ended) setProblem(restartProblem(t, ended));
   }, [connection, t]);
 
-  // A restart asked for from Jarvis, or before the window was last shown, shows as under way too.
   useEffect(() => {
     void read();
   }, [read, shown]);

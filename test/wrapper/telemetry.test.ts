@@ -19,7 +19,6 @@ describe('telemetry', () => {
       headers: { Authorization: 'Basic abc', 'x-team': 'me' },
       resource: { 'deployment.environment': 'mac', 'service.name': 'jarvish', 'service.version': 'v1' },
     });
-    // The traces' own endpoint is used as it is, and their own headers win.
     expect(
       traceConfig({
         OTEL_EXPORTER_OTLP_ENDPOINT: 'https://a.test',

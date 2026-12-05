@@ -8,7 +8,6 @@ import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
 import { MUTE_TOOL, REACTED } from '../../wrapper/mcp.ts';
 import { serverInstructions } from '../../wrapper/server-instructions.ts';
 import { MAX_WORDS } from '../../wrapper/vocabulary.ts';
-/** A tool's description says what it does in a phrase; an argument's, only what its name leaves out. */
 const DESCRIPTION_MAX = 100;
 const ARGUMENT_MAX = 60;
 
@@ -48,7 +47,6 @@ function idOf(result: unknown): string {
 describe('the jarvis MCP server', () => {
   async function started(options?: Parameters<typeof setup>[1]) {
     const harness = new FakeHarness();
-    // Says a few words and keeps the turn open while the tools are called (a window comes after words).
     harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Here.' });
     current = setup(harness, options);
     await current.app.request('/conversations/c1/messages', {
@@ -210,7 +208,7 @@ describe('the jarvis MCP server', () => {
     const { s, harness, context, client } = await started();
     for (const emoji of ['ok', '👍👍', '']) {
       const result = await client.callTool({ name: 'conversation_react', arguments: { emoji } });
-      if (emoji === '') continue; // left blank, the okay
+      if (emoji === '') continue;
       expect((result as { isError?: boolean }).isError).toBe(true);
     }
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'reaction')).toEqual([
@@ -240,9 +238,7 @@ describe('the jarvis MCP server', () => {
     } finally {
       stop();
     }
-    // Never stored, so reading the talk back never mutes again.
     expect(s.store.events('c1', 0).some((event) => (event.type as string) === 'mute')).toBe(false);
-    // Jarvis is told it can mute, so it never says it can't.
     expect(BASE_INSTRUCTIONS).toContain(MUTE_TOOL);
   });
 
@@ -253,7 +249,6 @@ describe('the jarvis MCP server', () => {
       .ask({ kind: 'question', question: 'どちら？', options: [{ id: 'a', label: 'A' }] })
       .then((choice) => answers.push(choice));
     expect(textOf(await client.callTool({ name: 'conversation_clear', arguments: {} }))).toContain('clears');
-    // The reply goes on to its end first.
     expect(eventsOf(s.store, 'c1')).not.toContainEqual({ type: 'cleared' });
     const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
     context.emit({ type: 'text-delta', turnId, text: '新しく始めます。' });
@@ -281,7 +276,6 @@ describe('the jarvis MCP server', () => {
     });
     const types = eventsOf(s.store, 'c1').map((event) => event.type);
     expect(types.slice(-4)).toEqual(['turn-end', 'cleared', 'turn-start', 'text-delta']);
-    // A reply that clears once it ends is done: the words start the fresh conversation, not go to it.
     expect(harness.added).toEqual([]);
     expect(harness.contexts).toHaveLength(2);
     expect(harness.contexts[1]?.resumeId).toBeNull();
@@ -293,7 +287,6 @@ describe('the jarvis MCP server', () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    // The first message's words are taken late, so what comes after them waits in the queue.
     harness.onSend = (_context, _turnId, text) => (text === 'hi' ? held : undefined);
     const s = setup(harness);
     current = s;
@@ -305,7 +298,6 @@ describe('the jarvis MCP server', () => {
     const context = await waitFor(() => harness.contexts[0]);
     const client = await connect(s, context.mcp.token);
     await client.callTool({ name: 'conversation_clear', arguments: {} });
-    // The words are queued once the store has taken their key.
     const keys: string[] = [];
     const take = s.store.takeMessage.bind(s.store);
     s.store.takeMessage = (conversationId, key) => {
@@ -359,14 +351,12 @@ describe('the jarvis MCP server', () => {
     const { s, client } = await started();
     const first = await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>' } });
     const id = idOf(first);
-    // Unnamed, the first thing of the reply gets a window of its own, and the rest of the reply joins it.
     expect(textOf(first)).toContain(`window "${id}"`);
     const joined = await client.callTool({
       name: 'show_ui',
       arguments: { blocks: [{ type: 'list', items: ['傘'] }] },
     });
     expect(textOf(joined)).toContain(`window "${id}"`);
-    // A named subject opens its own window, and that name brings it back later.
     const budget = await client.callTool({
       name: 'show_ui',
       arguments: { blocks: [{ type: 'list', items: ['家賃'] }], window: 'march-budget' },
@@ -382,7 +372,6 @@ describe('the jarvis MCP server', () => {
       arguments: { blocks: [{ type: 'list', items: ['x'] }], window: 'Not A Name' },
     });
     expect(bad.isError).toBe(true);
-    // Redrawn, a visual stays in its window whatever the reply showed since.
     await client.callTool({ name: 'update_visual', arguments: { id, html: '<p>雨</p>' } });
     const windows = eventsOf(s.store, 'c1').flatMap((event) =>
       event.type === 'ui' || event.type === 'visual' ? [event.window] : [],
@@ -406,13 +395,11 @@ describe('the jarvis MCP server', () => {
     expect(textOf(closed)).toBe('Closed.');
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'window-closed', window: 'weather' });
     expect(live).toEqual([{ type: 'close-window', window: 'weather' }]);
-    // Its visual is closed with it.
     expect((await client.callTool({ name: 'visual_read', arguments: { id } })).isError).toBe(true);
     expect(textOf(await client.callTool({ name: 'close_window', arguments: { window: 'weather' } }))).toContain(
       'no longer open',
     );
 
-    // The owner closes a window on the Mac: the app says so, and the next reply starts a window of its own.
     await client.callTool({
       name: 'show_ui',
       arguments: { blocks: [{ type: 'list', items: ['家賃'] }], window: 'budget' },
@@ -454,7 +441,6 @@ describe('the jarvis MCP server', () => {
       { window: 'weather', title: '天気', pieces: [{ kind: 'visual', id: weather, title: '天気' }] },
       { window: 'budget', title: null, pieces: [{ kind: 'ui', blocks: ['list'] }] },
     ]);
-    // Redrawing the weather brings it to the front: it is "this" now.
     await client.callTool({
       name: 'update_visual',
       arguments: { id: weather, html: '<p>雨</p>', title: '明日の天気' },
@@ -464,7 +450,6 @@ describe('the jarvis MCP server', () => {
       ['weather', '明日の天気'],
     ]);
 
-    // Reading a window asks its visuals for their components, as visual_read does.
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
       if (event.type !== 'visual-call') return;
       void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
@@ -499,7 +484,6 @@ describe('the jarvis MCP server', () => {
     const missing = await client.callTool({ name: 'read_window', arguments: { window: 'nothing-here' } });
     expect(missing.isError).toBe(true);
 
-    // A closed visual leaves its window; a closed window leaves the list.
     await client.callTool({ name: 'close_visual', arguments: { id: weather } });
     expect((await windowsNow()).find((view) => view.window === 'weather')?.pieces).toEqual([]);
     await client.callTool({ name: 'close_window', arguments: { window: 'weather' } });
@@ -526,20 +510,17 @@ describe('the jarvis MCP server', () => {
       s.conversations.windows('c1').map((view) => [view.window, view.title, view.pieces.map((piece) => piece.kind)]);
     const move = async (args: Record<string, unknown>) => client.callTool({ name: 'move_to_window', arguments: args });
 
-    // One piece out of "this" (weather, the last added to) into a new window of its own.
     expect(textOf(await move({ to: 'laundry', piece: 1 }))).toBe('Moved to the window "laundry".');
     expect(windowsNow()).toEqual([
       ['todo', null, ['ui']],
       ['weather', '天気', ['visual']],
       ['laundry', null, ['ui']],
     ]);
-    // Everything in todo goes into weather, after the visual shown before it; todo is gone.
     expect(textOf(await move({ from: 'todo', to: 'weather' }))).toContain('Nothing was left in "todo", so it closed.');
     expect(windowsNow()).toEqual([
       ['laundry', null, ['ui']],
       ['weather', '天気', ['visual', 'ui']],
     ]);
-    // A moved visual is in its new window: a redraw stays there.
     await move({ from: 'weather', to: 'laundry', piece: 0 });
     await client.callTool({ name: 'update_visual', arguments: { id: weather, html: '<p>雨</p>' } });
     expect(s.conversations.visualWindow('c1', weather)).toBe('laundry');
@@ -549,12 +530,10 @@ describe('the jarvis MCP server', () => {
     ]);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'moved')).toHaveLength(3);
 
-    // Nothing to move, or a place past the end, moves nothing.
     expect((await move({ from: 'nothing-here', to: 'weather' })).isError).toBe(true);
     expect((await move({ from: 'weather', to: 'laundry', piece: 5 })).isError).toBe(true);
     expect(textOf(await move({ from: 'weather', to: 'weather' }))).toContain('already');
 
-    // The record holds the moves: read back, the windows are the same.
     const fresh = new Conversations({ store: s.store, harness: new FakeHarness(), mcpUrl: 'http://127.0.0.1/mcp' });
     expect(fresh.windows('c1').map((view) => [view.window, view.pieces.length])).toEqual([
       ['weather', 1],
@@ -575,7 +554,6 @@ describe('the jarvis MCP server', () => {
       ['weather', '天気', 1],
       ['todo', null, 1],
     ]);
-    // The app asks for them when it starts, to open them again.
     const listed = await s.app.request('/conversations/c1/windows', { headers: clientHeaders() });
     expect(await listed.json()).toEqual({
       windows: [
@@ -626,7 +604,6 @@ describe('the jarvis MCP server', () => {
   it("reads and works a visual through the panel, with the owner's changes since the last read", async () => {
     const { s, client } = await started();
     const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
-    // The app: hears the live call, runs it in the frame, posts the answer back.
     const calls: { callId: string; method: string; input: unknown }[] = [];
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
       if (event.type !== 'visual-call' || event.visualId !== id) return;
@@ -665,7 +642,6 @@ describe('the jarvis MCP server', () => {
       input: { steps: [{ ref: 'c1', action: 'setValue', args: [25] }] },
     });
     stop();
-    // Live calls are never stored.
     expect(eventsOf(s.store, 'c1').some((event) => (event.type as string) === 'visual-call')).toBe(false);
   });
 
@@ -925,7 +901,6 @@ describe('the jarvis MCP server', () => {
     for (let i = 0; i < MAX_WORDS; i++) s.store.setWord(`w${i}`, [], []);
     const full = await client.callTool({ name: 'vocabulary_set', arguments: { word: '新しい' } });
     expect(full.isError).toBe(true);
-    // A word already there can still be changed.
     const changed = await client.callTool({
       name: 'vocabulary_set',
       arguments: { word: 'w0', readings: ['だぶりゅー'] },

@@ -1,16 +1,3 @@
-// The settings window's Connectors section: what the owner adds to Jarvis, in one place with a tab for each kind,
-// as macOS's own settings list them. Plugins come first: every plugin in one flat list, not split by where it came
-// from (Jarvis's own, the owner's Claude Code's, or a plugin folder added here; PluginPicker.tsx). Carrying over the
-// owner's Claude Code plugins is offered only in the first-run steps. Then MCP servers: the ones the owner added and
-// the ones plugins bring, each row opening the server's own page with its tools (each set to ask every time or always
-// allow) and, for an added one, its resources (each switched to be loaded at every start, wrapper/always.ts). Then
-// skills. These are Jarvis's own, not Claude Code's MCP servers or claude.ai's connectors. Everything kept here can be
-// added, listed, changed and removed: an added server on the form it was added with, a plugin folder by its path, a
-// skill by its description and instructions, and the variables for the servers (a key, kept in the macOS Keychain
-// and written into a server as ${NAME}) under the MCP tab or right from a server's form, by typing a new value, since
-// a value is never shown again. The owner's own clicks here are the yes, so nothing is asked on the card; removing a
-// server, a plugin folder or a skill takes a second press. Few words: no notes on when a change holds or how it works,
-// and only a change that failed says so.
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
@@ -57,7 +44,6 @@ import {
 const TABS = ['plugins', 'mcp', 'skills'] as const;
 type Tab = (typeof TABS)[number];
 
-/** Where the section is: a tab's list, or a page inside it (a thing's own page, or a form to add or change one). */
 type Page =
   | { kind: 'list' }
   | { kind: 'server'; name: string; source: ServerSource }
@@ -70,7 +56,6 @@ type Page =
   | { kind: 'add-variable' }
   | { kind: 'variable'; name: string };
 
-/** A plugin folder's own name, the last part of its path. */
 export function folderName(path: string): string {
   return (
     path
@@ -80,7 +65,6 @@ export function folderName(path: string): string {
   );
 }
 
-/** Why a change failed, in the owner's language when the wrapper gave no words; null when it was made. */
 function failureOf(answer: SettingsChange, t: Messages): string | null {
   if ('message' in answer) return null;
   return 'error' in answer ? answer.error : t.changeFailed(answer.status);
@@ -95,14 +79,12 @@ export function ConnectorsSection({
   connection: Connection;
   client: SettingsClient;
   shown: number;
-  /** The tab another window asked for (`mcp#2`), if any. */
   asked: string | null;
 }) {
   const t = useMessages();
   const [tab, setTab] = useState<Tab>('plugins');
   const [page, setPage] = useState<Page>({ kind: 'list' });
   const [settings, setSettings] = useState<SettingsView | null>(null);
-  /** Why the last change failed or the settings could not be read; a change that was made says nothing. */
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -122,7 +104,6 @@ export function ConnectorsSection({
     }
   }, [client, t]);
 
-  // Read again each time the window is shown, since Jarvis may have changed something in the talk.
   useEffect(() => {
     void shown;
     void load();
@@ -157,7 +138,6 @@ export function ConnectorsSection({
     setNote(null);
   };
   const kept = (settings?.variables ?? []).map((variable) => variable.name);
-  /** The variables' values typed on a server's form are kept first, then the server. */
   const saveServer = async (input: ServerInput, save: (server: AddedServer) => Promise<SettingsChange>) => {
     for (const [name, value] of Object.entries(input.variables ?? {})) {
       if (!(await change(client.setVariable(name, value)))) return false;
@@ -527,7 +507,6 @@ export function ConnectorsSection({
   );
 }
 
-/** A page inside a tab, its title beside the way back to the tab's list, as in macOS's settings. */
 function SubPage({
   back,
   onBack,
@@ -552,13 +531,8 @@ function SubPage({
   );
 }
 
-/** What a server offers, read when its page opens. */
 type Inside = 'reading' | ServerInside | { unreachable: string };
 
-/**
- * An MCP server's own page: how Jarvis reaches it, its tools and their permissions, its resources, removing it.
- * A plugin's server shows only its tools: it comes and goes with its plugin.
- */
 function ServerPage({
   server,
   plugin,
@@ -600,7 +574,6 @@ function ServerPage({
         if (!stopped) setInside({ unreachable: error instanceof Error ? error.message : String(error) });
       },
     );
-    // What Jarvis always loads reaches only the servers the owner added.
     if (source === 'added') {
       readAlways(connection).then(
         (found) => {
@@ -616,12 +589,6 @@ function ServerPage({
     };
   }, [client, connection, name, source]);
 
-  /**
-   * One change at a time, so each starts from what the wrapper last answered. A server kept as "every tool" (set
-   * before the settings window lost that switch, by Jarvis on the owner's word, or a plugin that runs quietly) has
-   * every tool shown as always allowed; setting one to ask turns that into the tools listed now, one by one, minus
-   * that one. It drops `*` first, so for a moment more asks, never less.
-   */
   const switchTool = async (tool: string, on: boolean) => {
     if (busy) return;
     setBusy(true);
@@ -650,7 +617,6 @@ function ServerPage({
     else setAlwaysFailed('error' in answer ? answer.error : t.changeFailed(answer.status));
   };
 
-  // The tools to list: what the server offers, or, when it cannot be reached, the ones that run without asking now.
   const tools =
     inside !== 'reading' && 'tools' in inside
       ? inside.tools
@@ -658,8 +624,6 @@ function ServerPage({
           .filter((name) => name !== ALL_TOOLS)
           .map((name) => ({ name, title: undefined, description: undefined }));
   const listed = tools.map((tool) => tool.name);
-  // The resources to list: what the server offers, and the ones loaded at every start that it no longer lists or
-  // cannot be reached to list, so each can still be switched off.
   const offered = inside !== 'reading' && 'resources' in inside ? inside.resources : [];
   const loadedElse = (always ?? [])
     .filter((item) => item.server === name && !offered.some((resource) => resource.uri === item.uri))
@@ -763,7 +727,6 @@ function ServerPage({
   );
 }
 
-/** A tool's row: its name on the left, and on the right whether it asks every time or is always allowed. */
 function ToolLevelRow({
   label,
   description,
@@ -803,7 +766,6 @@ function ToolLevelRow({
   );
 }
 
-/** A row of a grouped list with a switch on the right, as in macOS's settings. */
 function ToggleRow({
   label,
   description,
@@ -830,10 +792,6 @@ function ToggleRow({
   );
 }
 
-/**
- * The form a server is added with, and changed with: then filled with the server as it is, its name kept, and each
- * header kept in the Keychain shown by its name with an empty value, which keeps the value as it is.
- */
 function ServerFormPage({
   initial,
   fixedName = false,
@@ -843,7 +801,6 @@ function ServerFormPage({
 }: {
   initial: ServerForm;
   fixedName?: boolean;
-  /** The variables Jarvis keeps, by name. */
   kept: readonly string[];
   submit: string;
   onSubmit: (input: ServerInput) => Promise<boolean>;
@@ -928,7 +885,6 @@ function ServerFormPage({
   );
 }
 
-/** The headers, a row each: the name and the value, kept as they are written (a key as ${NAME}). */
 function HeaderRows({
   rows,
   onChange,
@@ -943,7 +899,6 @@ function HeaderRows({
     <FieldSet className="form-field header-rows">
       <FieldLegend>{t.headersField}</FieldLegend>
       {rows.map((row, index) => (
-        // The rows have no ids of their own; one is only ever added at the end or taken out with its own button.
         <div className="header-row" key={index}>
           <Input
             value={row.name}
@@ -987,7 +942,6 @@ function HeaderRows({
   );
 }
 
-/** Variables added on the form, a row each: the name, the value (hidden) and the button that takes the row out. */
 function AddedVariableRows({
   rows,
   kept,
@@ -1003,7 +957,6 @@ function AddedVariableRows({
   return (
     <>
       {rows.map((row, index) => (
-        // The rows have no ids of their own; one is only ever added at the end or taken out with its own button.
         <div className="header-row" key={index}>
           <Input
             value={row.name}
@@ -1045,7 +998,6 @@ function AddedVariableRows({
   );
 }
 
-/** A variable's value, hidden as it is typed. */
 function ValueInput({
   value,
   onChange,
@@ -1068,7 +1020,6 @@ function ValueInput({
   );
 }
 
-/** A variable: its name and value typed to add one, or a new value typed for one kept (`name`). */
 function VariableForm({
   name: kept,
   submit,
@@ -1118,7 +1069,6 @@ function VariableForm({
   );
 }
 
-/** A plugin folder's path: typed to add one, or changed (`from` the path it has now). */
 function PluginFolderForm({
   from = '',
   submit,
@@ -1151,7 +1101,6 @@ function PluginFolderForm({
   );
 }
 
-/** A skill's own page: its description and instructions read whole, to change, and removing it. */
 function SkillPage({
   name,
   client,
@@ -1217,7 +1166,6 @@ function SkillPage({
   );
 }
 
-/** A skill's name, when to use it and its instructions: typed to add one, or changed with its name kept. */
 function SkillForm({
   initial,
   fixedName = false,
@@ -1269,7 +1217,6 @@ function SkillForm({
   );
 }
 
-/** A button that acts on its second press, a few seconds apart at most. */
 export function Twice({
   label,
   again,

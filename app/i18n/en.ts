@@ -1,14 +1,8 @@
-// The app's words in English, the language when neither the owner's pick nor the Mac's gives one. Every other
-// language gives the same keys (ja.ts), so a missing word is a type error, not a blank on the screen. A word
-// that takes values is a function.
-
 export const en = {
-  // Window titles
   panelTitle: 'Jarvis',
   canvasTitle: 'Jarvis: visuals and UI pieces',
   settingsTitle: 'Jarvis settings',
 
-  // The panel
   exchangeLabel: 'Latest exchange',
   exchangeEmpty: 'Just talk. Jarvis is listening.',
   unsentNote: 'Could not confirm it was sent.',
@@ -37,12 +31,10 @@ export const en = {
   voiceNotJoined: 'Could not start the voice. Trying again.',
   voiceDownloadFailed: 'Could not download what the voice needs. Trying again.',
   voiceUnsupported: 'The voice does not run on this computer.',
-  // Said aloud by the voice itself
   voiceUnreachable: 'Could not reach Jarvis.',
   voiceAnswerFailed: 'Jarvis’s answer stopped partway.',
   voiceAskClosed: 'That question was already closed.',
 
-  // The assistant's states
   orbOffline: 'Connecting',
   orbIdle: 'Idle',
   orbThinking: 'Thinking',
@@ -76,7 +68,6 @@ export const en = {
   contextGroup: (group: 'mcp' | 'memory' | 'skill' | 'agent') =>
     ({ mcp: 'MCP', memory: 'Memory', skill: 'Skill', agent: 'Agent' })[group],
 
-  // A question Jarvis waits on
   askLabel: 'Question from Jarvis',
   askPermission: 'Asking for permission',
   askQuestion: 'A question for you',
@@ -87,7 +78,6 @@ export const en = {
   denyOption: 'Don’t allow',
   retried: (heard: string, message: string) => `“${heard}”: ${message}`,
 
-  // Notices
   noticeSignIn: 'Sign-in needed',
   noticeSignedIn: 'Signed in',
   noticeLimit: 'Usage limit reached',
@@ -98,10 +88,8 @@ export const en = {
   noticePermission: 'The Mac needs your permission',
   openInBrowser: 'Open in browser',
 
-  // The window for visuals
   canvasEmpty: 'Visuals and UI pieces from Jarvis show here.',
 
-  // The settings window
   settingsSections: 'Settings sections',
   settingsConnecting: 'Connecting to Jarvis…',
   generalTitle: 'General',
@@ -202,7 +190,6 @@ export const en = {
   noticeRestarted: 'Restarted',
   changeFailed: (status: number) => `That did not work (HTTP ${status}).`,
 
-  // The first start: signing Claude Code in
   signInTitle: 'First, sign in to Claude',
   signInBody: 'Jarvis thinks with your Claude subscription. It is the same sign-in as your Claude Code, and only once.',
   signInNotInstalled: 'Claude Code was not found. Install Claude Code, then open Jarvis again.',
@@ -217,7 +204,6 @@ export const en = {
   signInStart: 'Sign in to Claude',
   signInUnreachable: 'Could not reach Jarvis. Wait a moment and press it again.',
 
-  // The first-run steps (Onboarding.tsx) and the settings window's Agent section
   onboardingStep: (at: number, total: number) => `Setup ${at} of ${total}`,
   onboardingLater: 'Set up later',
   onboardingBack: 'Back',
@@ -309,7 +295,6 @@ export const en = {
   onboardingMcpExample2: 'Docs',
   onboardingMcpExample3: 'Tools',
   onboardingMcpMore: 'More',
-  // Connectors: plugins, MCP servers and skills in one place
   connectorsTitle: 'Connectors',
   connectorsKinds: 'Kinds of connectors',
   tabPlugins: 'Plugins',
@@ -364,7 +349,6 @@ export const en = {
   permissionAcceptEdits: 'Allow file edits',
   setupNotKept: 'That was not kept. Try again.',
   setupUnreadable: 'Could not read the setup.',
-  // The assistant's name and how you call it (first-run steps and the general section)
   assistantName: 'Name',
   assistantCalling: 'How you call it',
   assistantUnreadable: 'Could not read the assistant’s name. Check that Jarvis is running.',
@@ -372,7 +356,6 @@ export const en = {
   onboardingNameLead: 'Keep Jarvis, or give it a name of your own. You can change it later in settings.',
   onboardingCallingTitle: 'How do you call it?',
   onboardingCallingLead: 'Write it the way you say it, so the voice hears it right.',
-  // Debug mode (settings window)
   debugTitle: 'Debug',
   debugMode: 'Debug mode',
   debugRepo: 'jarvish folder',
