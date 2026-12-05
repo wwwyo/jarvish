@@ -1,10 +1,11 @@
 // The settings window's debug section: debug mode, for working on Jarvis from Jarvis (wrapper/debug.ts). Off by
 // default. While it is on, Jarvis has tools to run the jarvish checkout's checks, read its own logs, and rebuild and
 // restart itself (asked on the card every time); each conversation takes the change from its next message. While it
-// is on, the section also holds the transcription test (SettingsEval.tsx).
+// is on, the section also holds the transcription test (SettingsEval.tsx). Its first row is the commit this Jarvis
+// was built from, so the owner can tell whether a change that was merged is in the app that runs.
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
-import { FolderGit2, Wrench } from 'lucide-react';
+import { FolderGit2, GitCommitHorizontal, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { useMessages } from './i18n/index.ts';
@@ -37,6 +38,13 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
 
   return (
     <>
+      <Field className="form-field form-toggle debug-build">
+        <FieldLabel>
+          <GitCommitHorizontal size={14} aria-hidden />
+          {t.debugBuild}
+        </FieldLabel>
+        <code>{view.build ?? t.debugBuildNone}</code>
+      </Field>
       <Field className="form-field form-toggle">
         <Switch checked={view.on} onCheckedChange={(on) => void change({ on })}>
           <SwitchThumb />

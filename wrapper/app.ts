@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { WINDOW_NAME } from '../src/ui/blocks.ts';
 import { type Always, checkAlwaysList, unreadText } from './always.ts';
 import { type AssistantNames, assistantRoutes } from './assistant.ts';
+import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
@@ -95,7 +96,8 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
 
-  app.get('/health', (c) => c.json({ ok: true }));
+  // build: the commit this Jarvis was built from (null when it runs from a checkout), which desktop:restart checks.
+  app.get('/health', (c) => c.json({ ok: true, build: BUILD }));
 
   // Harnesses: their own tokens, checked by the handlers.
   app.post('/mcp', (c) =>

@@ -355,6 +355,8 @@ export const en = {
   debugTitle: 'Debug',
   debugMode: 'Debug mode',
   debugRepo: 'jarvish folder',
+  debugBuild: 'Build',
+  debugBuildNone: 'Run from the checkout',
   debugRepoProblem: (code: string): string =>
     code === 'not-absolute'
       ? 'Write the full path, starting with /.'

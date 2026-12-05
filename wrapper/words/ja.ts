@@ -27,7 +27,6 @@ export const ja: Words = {
     ownBrowser: 'Jarvis 専用のブラウザ',
     quitApp: (app) => `${app} を終了します`,
     restartPulled: 'main を取り込んで Jarvis を作り直し、起動し直します',
-    restartAsIs: '今のチェックアウトのまま Jarvis を作り直し、起動し直します',
     usePageTool: (tool, doing) => `ページのツール「${tool}」を使います（${doing}）`,
     window: 'ウィンドウ',
     focusWindow: (name) => `${name} を前に出します`,
@@ -133,10 +132,23 @@ export const ja: Words = {
       'Mac を操作するにはアクセシビリティの許可が要ります。システム設定 > プライバシーとセキュリティ > アクセシビリティで Jarvis をオンにしてください。',
     toolBroken: (why) =>
       `Jarvis の Mac を操作するツール（agent-desktop）が動きませんでした: ${why}。jarvish のフォルダで bun install をして、Jarvis を起動し直してください。`,
-    restarted: 'Jarvis を作り直して起動し直しました。',
+    restarted: (build) => (build ? `Jarvis を作り直して起動し直しました（${build}）。` : 'Jarvis を起動し直しました。'),
+    restartedNotPulled: (build, why) =>
+      `${
+        (
+          {
+            branch: 'jarvish のフォルダが main 以外のブランチにある',
+            changes: 'jarvish のフォルダにコミットしていない変更がある',
+            apart: 'main と origin/main が分かれている',
+            fetch: 'origin につながらなかった',
+          } as Record<string, string>
+        )[why] ?? '取り込めなかった'
+      }ので、main を取り込まずに作り直して起動し直しました${build ? `（${build}）` : ''}。`,
+    restartStale: (running, built) =>
+      `起動し直しましたが、動いているのは ${built} ではなく ${running} です。再起動のログを Jarvis に読ませてください。`,
     restartRolledBack: '新しい版が立ち上がらなかったので、前の Jarvis に戻しました。',
     restartRefused:
-      'Jarvis は起動し直しませんでした。jarvish のフォルダが main 以外か、コミットしていない変更があるか、origin とずれています。何も変えていません。',
+      'Jarvis は起動し直しませんでした。再起動のスクリプトが始めなかったので、何も変えていません。再起動のログを読むよう Jarvis に頼んでください。',
     restartBuildFailed:
       '取り込み・インストール・ビルドのどれかに失敗したので、Jarvis は今の版のまま動いています。再起動のログを読むよう Jarvis に頼んでください。',
     restartQuitFailed:
