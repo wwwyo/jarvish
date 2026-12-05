@@ -314,7 +314,9 @@ export function ConnectorsSection({
                 <li key={skill.name} className="grouped-row">
                   <span className="grouped-text">
                     <strong>{skill.name}</strong>
-                    <small>{skill.description}</small>
+                    <small className="one-line" title={skill.description}>
+                      {skill.description}
+                    </small>
                   </span>
                   <Twice
                     label={t.delete}

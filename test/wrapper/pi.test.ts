@@ -20,11 +20,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type { AlwaysContext } from '../../wrapper/always.ts';
-import type { Extensions, Skill } from '../../wrapper/extensions.ts';
+import type { Extensions } from '../../wrapper/extensions.ts';
 import { languageInstruction } from '../../wrapper/instructions.ts';
 import { connectAddedServers } from '../../wrapper/pi/added.ts';
 import { contextUse, errorNotice, PiHarness, piModelId, type TranscriptStore } from '../../wrapper/pi/harness.ts';
 import { toToolResult } from '../../wrapper/pi/tools.ts';
+import { placeShippedSkills } from '../../wrapper/shipped-skills.ts';
 import { Store } from '../../wrapper/store.ts';
 import { ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
@@ -75,8 +76,6 @@ function start(
     /** Offer a second model on the panel. */
     second?: boolean;
     always?: AlwaysContext;
-    /** The skills built into Jarvis; none unless a test gives some. */
-    builtInSkills?: Skill[];
   } = {},
 ): PiSetup {
   const faux =
@@ -95,7 +94,6 @@ function start(
     always: options.always,
     transcripts,
     askTimeoutMs: 5_000,
-    builtInSkills: options.builtInSkills ?? [],
     ...(options.extensions
       ? {
           extensions: { extensions: () => structuredClone(options.extensions as Extensions) },
@@ -460,16 +458,18 @@ describe('Pi with what the owner added', () => {
     expect(noted).toEqual(['牛乳']);
   });
 
-  it('lists the built-in skills before the added ones and reads them with read_skill', async () => {
-    const extensions: Extensions = {
-      mcpServers: [],
-      plugins: [],
-      skills: [{ name: 'ui-sdk', description: '上書き', body: '別の中身' }],
-    };
-    const { s, faux } = start({
-      extensions,
-      builtInSkills: [{ name: 'ui-sdk', description: 'UI SDK の使い方', body: '部品の組み方' }],
+  it('lists the ui-sdk skill Jarvis ships, once placed with the owner’s skills, and reads it with read_skill', async () => {
+    const kept: Extensions = { mcpServers: [], plugins: [], skills: [] };
+    const settings = new Map<string, string>();
+    placeShippedSkills({
+      extensions: () => kept,
+      setSkill: (skill) => kept.skills.push(skill),
+      setting: (key) => settings.get(key) ?? null,
+      setSetting: (key, value) => settings.set(key, value),
     });
+    const ui = kept.skills.find((skill) => skill.name === 'ui-sdk');
+    if (!ui) throw new Error('no ui-sdk skill');
+    const { s, faux } = start({ extensions: kept });
     let prompt = '';
     let body = '';
     faux.setResponses([
@@ -485,9 +485,8 @@ describe('Pi with what the owner added', () => {
     ]);
     await send(s, 'UI を作って', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
-    expect(prompt).toContain('- ui-sdk: UI SDK の使い方');
-    expect(prompt).not.toContain('上書き');
-    expect(body).toContain('部品の組み方');
+    expect(prompt).toContain('- ui-sdk: How to build with UI SDK');
+    expect(body).toContain('@ui-sdk/react');
   });
 
   it('builds the agent again on the kept talk when what was added changes', async () => {

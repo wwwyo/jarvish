@@ -29,7 +29,6 @@ import {
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
-import { withBuiltInSkills } from '../built-in-skills.ts';
 import { claudeModelLabel } from '../config.ts';
 import type { ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
@@ -37,7 +36,6 @@ import {
   fingerprint,
   type McpServerEntry,
   passesToServer,
-  type Skill,
   syncSkills,
   variablesOf,
 } from '../extensions.ts';
@@ -100,8 +98,6 @@ export interface ClaudeCodeOptions {
   permissions?: ToolPermissions;
   /** Opens a page an MCP server asks the owner to open (to sign in), once they said yes on the card. */
   openUrl?: (url: string) => Promise<boolean>;
-  /** The skills that are part of Jarvis (built-in-skills.ts); read from their files at each start when left out. */
-  builtInSkills?: readonly Skill[];
   /** How long a permission question waits; must match the wrapper's own limit. */
   askTimeoutMs: number;
   /**
@@ -265,8 +261,8 @@ class ClaudeCodeSession implements HarnessSession {
     const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
     this.#extensionsSeen = this.#fingerprint(extensions);
     // Skills live in the work folder's .claude/skills, which only this Claude Code reads (project settings): the
-    // built-in ones, written afresh at every start, and those the owner added.
-    syncSkills(skillsFolder(options.workDir), withBuiltInSkills(extensions.skills, options.builtInSkills));
+    // owner's, with those Jarvis ships among them (shipped-skills.ts).
+    syncSkills(skillsFolder(options.workDir), extensions.skills);
 
     const auth = options.setup?.auth() ?? 'subscription';
     const permissionMode = this.#permissionModeNow();
