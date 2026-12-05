@@ -30,6 +30,7 @@ jarvish/
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/
 ├── src/idle.ts          The minutes of silence before a new conversation the owner can pick (30 by default, 0 never), shared by wrapper/ and app/
+├── lint/                oxlint's own rules for this repository (jarvish/no-comments)
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
 ├── speaking/            Rust library: text to speech from macOS say or speech.cpp's models (Qwen3-TTS, Irodori-TTS) (no dependency on the rest)
@@ -60,6 +61,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - `hearing/` and `speaking/` are standalone Rust crates: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in each (`hearing/` also with `--features onnx,coreml,speech-cpp` for clippy and, after `scripts/fetch-test-assets.sh`, `cargo test --features onnx`). Same exact pins and 7-day cooldown.
 - Dependencies are exact-pinned with a 7-day cooldown (`exact`, `minimumReleaseAge` in `bunfig.toml`).
 - Only esbuild (`trustedDependencies` in `package.json`) may run install scripts.
+- No comments in code: `jarvish/no-comments` ([lint/no-comments.ts](lint/no-comments.ts)) warns on each one, and warnings fail `bun run lint`. Say it with a name, a type, a test or a lint rule; the rare comment code cannot replace (a quirk of something outside this repository) stays, with `// oxlint-disable-next-line jarvish/no-comments` above it (`/* oxlint-disable jarvish/no-comments */` and `/* oxlint-enable jarvish/no-comments */` around several lines). Rust, CSS and YAML are not linted for it.
 - Lint is oxlint (`.oxlintrc.json`); formatting is `bun fmt` (`[fmt]` in `bunfig.toml`), which leaves Markdown, YAML and TOML as written.
 
 ## Rules

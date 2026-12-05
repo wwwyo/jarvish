@@ -170,6 +170,7 @@ const control: ControlSetup = {
   policy: readPolicy(join(config.dataDir, 'control-policy.json')),
 };
 const browserNow = programCli(browserCommand, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
+// oxlint-disable-next-line jarvish/no-comments
 /**
  * Jarvis's tab in the owner's Chrome is closed, never the owner's Chrome; its own Chrome is closed whole. Only
  * when a browser session is there: asking with none would start one and attach to the owner's Chrome.

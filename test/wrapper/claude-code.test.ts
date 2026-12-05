@@ -974,6 +974,7 @@ describe('what the owner adds', () => {
     const { claude: again } = await turn(s, 'next', 'k2', 1);
     expect(claude.closed).toBe(true);
     expect(again.options.plugins).toEqual([{ type: 'local', path: plugin }]);
+    // oxlint-disable-next-line jarvish/no-comments
     // A strict MCP config leaves out a plugin's own servers, so they are written where Claude Code reads them.
     const mcp = again.mcp();
     expect(mcp.mcpServers.plugin_memory_memory).toMatchObject({ command: 'node', args: [join(plugin, 's.mjs')] });

@@ -221,6 +221,7 @@ class ClaudeCodeSession implements HarnessSession {
     const pluginDirs = [
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
     ];
+    // oxlint-disable-next-line jarvish/no-comments
     // Strict MCP config leaves out the MCP servers plugins bring too, so they are written in here.
     const own = new Set(options.plugins?.ownDirs?.() ?? []);
     const runtime = scriptRuntime();
@@ -445,8 +446,10 @@ class ClaudeCodeSession implements HarnessSession {
       if (this.#query === q) this.#restart();
       return undefined;
     });
+    /* oxlint-disable jarvish/no-comments */
     // Words said during the turn that it had not taken in yet would still run after the stop, answering nobody:
     // starting Claude Code again on the same session drops them.
+    /* oxlint-enable jarvish/no-comments */
     if (receipt?.still_queued?.some((uuid) => added.has(uuid)) && this.#query === q) this.#restart();
   }
 

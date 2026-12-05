@@ -90,6 +90,7 @@ function decoded(value: string): string {
   }
 }
 
+// oxlint-disable-next-line jarvish/no-comments
 /**
  * A query name with each %XX in the ASCII range decoded and a broken escape kept, so a name like
  * `api_%6B%65%79%ZZ` (which decodeURIComponent refuses) is still read as `api_key%ZZ`, as URLSearchParams reads it.
@@ -207,6 +208,7 @@ export function variablesOf(entry: McpServerEntry): string[] {
   return [...names];
 }
 
+// oxlint-disable-next-line jarvish/no-comments
 /**
  * The variables kept in Jarvis that a server's url names. Claude Code fills a url only from its environment, where
  * these never are, so such a server is refused: a key goes in a header or an argument instead.
@@ -230,6 +232,7 @@ export function missingVariables(
   );
 }
 
+// oxlint-disable-next-line jarvish/no-comments
 /**
  * Whether a server would both keep header values from before variables and name a variable kept in Jarvis. Claude Code
  * takes one headersHelper a server, so one of the two would be lost: such a change waits until the old values have

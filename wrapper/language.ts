@@ -23,6 +23,7 @@ const readAppleLanguages: ReadAppleLanguages = () =>
     );
   });
 
+// oxlint-disable-next-line jarvish/no-comments
 /** The language tags in what `defaults read -g AppleLanguages` prints: `("ja-JP", "en-JP")` over several lines. */
 export function appleLanguages(printed: string): string[] {
   return printed

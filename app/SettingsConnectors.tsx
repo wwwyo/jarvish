@@ -662,7 +662,6 @@ function ServerPage({
               />
             </li>
           ))}
-          {/* Every tool runs without asking but none can be listed: one row to have them ask again. */}
           {all && tools.length === 0 && inside !== 'reading' ? (
             <li className="grouped-row">
               <ToolLevelRow

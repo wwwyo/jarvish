@@ -72,7 +72,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     claudePermissionMode: mode,
     typesafeApiKey: env.TYPESAFE_API_KEY || undefined,
     allowedOrigins: [
-      // The desktop app's page (macOS / Windows).
       'tauri://localhost',
       'http://tauri.localhost',
       ...(env.JARVIS_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),

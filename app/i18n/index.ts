@@ -17,6 +17,7 @@ export { DEFAULT_LANGUAGE, LANGUAGES };
 
 const CATALOGS: Record<Language, Messages> = { en, ja };
 const KEY = 'jarvis.language';
+// oxlint-disable-next-line jarvish/no-comments
 /** Sent in this window, since the storage event only reaches the other windows. */
 const CHANGED = 'jarvis-language';
 
@@ -35,18 +36,14 @@ export function storedLanguage(
   try {
     const kept = storage?.getItem(KEY);
     if (isLanguage(kept)) return kept;
-  } catch {
-    // Not readable here: the web view's language until the wrapper answers.
-  }
+  } catch {}
   return firstLanguage(languages);
 }
 
 export function showLanguage(language: Language): void {
   try {
     localStorage.setItem(KEY, language);
-  } catch {
-    // Kept for this window only.
-  }
+  } catch {}
   window.dispatchEvent(new CustomEvent(CHANGED, { detail: language }));
 }
 
@@ -105,18 +102,14 @@ export function storedName(storage: Pick<Storage, 'getItem'> | undefined = globa
   try {
     const kept = storage?.getItem(NAME_KEY);
     if (kept) return kept;
-  } catch {
-    // Not readable here: the app's name until the wrapper answers.
-  }
+  } catch {}
   return APP_NAME;
 }
 
 function showName(name: string): void {
   try {
     localStorage.setItem(NAME_KEY, name);
-  } catch {
-    // Kept for this window only.
-  }
+  } catch {}
   window.dispatchEvent(new CustomEvent(NAME_CHANGED, { detail: name }));
 }
 

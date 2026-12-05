@@ -60,6 +60,7 @@ export async function transportFor(
     const named: Record<string, string> = {};
     for (const key of entry.env ?? [])
       if (passesToServer(key) && env[key] !== undefined) named[key] = env[key] as string;
+    // oxlint-disable-next-line jarvish/no-comments
     // The SDK adds only the basics (PATH, HOME and the like) to these.
     return new StdioClientTransport({
       command: fill(entry.command ?? ''),

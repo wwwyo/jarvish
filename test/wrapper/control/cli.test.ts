@@ -139,6 +139,7 @@ setTimeout(() => {}, 60000);`,
   });
 });
 
+// oxlint-disable-next-line jarvish/no-comments
 /** Gone, or a zombie waiting for a parent that does not reap (as PID 1 in some containers). */
 function stopped(pid: number): boolean {
   try {

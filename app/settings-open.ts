@@ -5,9 +5,7 @@ const KEY = 'jarvis.settings-section';
 export async function openSettingsAt(section: string): Promise<void> {
   try {
     localStorage.setItem(KEY, section);
-  } catch {
-    // The window opens on the section it was on.
-  }
+  } catch {}
   await showSettings().catch(() => undefined);
 }
 

@@ -1,8 +1,10 @@
+/* oxlint-disable jarvish/no-comments */
 // macOS ties Accessibility and the microphone to the app's signature. With no identity, `tauri build` signs ad hoc,
 // and an ad hoc signature names the exact build (its cdhash): every rebuild is a new app to macOS, so the owner is
 // asked again after each `desktop:restart`. A certificate of the owner's own in their login keychain, the same on
 // every build, keeps the signature's requirement the same (the bundle id and that certificate), and what they
 // allowed stays allowed.
+/* oxlint-enable jarvish/no-comments */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,6 +13,7 @@ import { join } from 'node:path';
 
 export const SIGNING_IDENTITY = 'Jarvis Local Signing';
 
+// oxlint-disable-next-line jarvish/no-comments
 /**
  * What desktop:build adds to the bundle's config when the certificate is there: sign with it, and without the
  * hardened runtime, whose library validation would refuse the ONNX Runtime the voice loads at run time (a library
@@ -82,6 +85,7 @@ function setup(): void {
     const key = join(dir, 'key.pem');
     const cert = join(dir, 'cert.pem');
     const bundle = join(dir, 'identity.p12');
+    // oxlint-disable-next-line jarvish/no-comments
     // macOS's own openssl (LibreSSL), whose PKCS#12 the keychain reads.
     step('/usr/bin/openssl', [
       'req',

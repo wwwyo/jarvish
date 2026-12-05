@@ -172,9 +172,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           last = hint;
           link.current?.setHint(hint);
         }
-      } catch {
-        // A wrapper that cannot be reached leaves the list as it was.
-      }
+      } catch {}
     };
     void read();
     const timer = setInterval(read, VOCABULARY_EVERY_MS);
@@ -435,9 +433,7 @@ function readMuted(): boolean {
 function keep(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
-  } catch {
-    // Kept for this run only.
-  }
+  } catch {}
 }
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
