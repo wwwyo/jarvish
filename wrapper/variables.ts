@@ -75,6 +75,7 @@ export class VariableSecrets {
     this.#read = options.read ?? readSecurity;
   }
 
+  // oxlint-disable-next-line jarvish/no-comments
   /**
    * Keeps a variable's value, replacing the one kept before. It goes to `security -i` on its standard input, as
    * hexadecimal (`-X`), so it is never on a command line and no space or quote in it is read as a word of its own.
@@ -84,6 +85,7 @@ export class VariableSecrets {
     const hex = Buffer.from(value, 'utf8').toString('hex');
     const command = `add-generic-password -U -s ${VARIABLES_SERVICE} -a ${name} -X ${hex}\n`;
     if ((await this.#run(['-i'], command)) !== 0) return false;
+    // oxlint-disable-next-line jarvish/no-comments
     // `security -i` ends well even when a command inside failed, so look for the item.
     return (await this.#run(['find-generic-password', '-s', VARIABLES_SERVICE, '-a', name])) === 0;
   }

@@ -33,9 +33,7 @@ function keepAsked(at: string | null): void {
   try {
     if (at === null) localStorage.removeItem(ASKED_KEY);
     else localStorage.setItem(ASKED_KEY, at);
-  } catch {
-    // Kept for this window only.
-  }
+  } catch {}
 }
 
 function keptAsked(): string | null {

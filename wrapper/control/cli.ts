@@ -52,8 +52,10 @@ export function programCli(
   return (args) =>
     new Promise((resolve) => {
       if (options.signal?.aborted) return resolve({ ok: false, code: 'FAILED', message: 'stopped' });
+      /* oxlint-disable jarvish/no-comments */
       // Its own process group: the launcher starts a native child and does not pass signals on, so a timeout
       // stops the whole group. The owner's Chrome is never in it (agent-browser only attaches to it).
+      /* oxlint-enable jarvish/no-comments */
       const child = spawn(file, [...before, ...(options.flags ?? []), ...args], {
         env: { ...process.env, ...program.env, ...env },
         detached: true,

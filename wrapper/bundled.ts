@@ -12,6 +12,7 @@ export interface ScriptRuntime {
   env: Record<string, string>;
 }
 
+// oxlint-disable-next-line jarvish/no-comments
 /**
  * What runs a plugin's JavaScript (the memory plugin's server and its `memory log`) in place of `node`, so Jarvis
  * needs no Node on the Mac: in the executable, the executable itself acting as Bun (BUN_BE_BUN, Bun's own switch for

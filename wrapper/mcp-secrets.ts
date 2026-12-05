@@ -41,6 +41,7 @@ export class McpSecrets {
     this.#read = options.read ?? readSecurity;
   }
 
+  // oxlint-disable-next-line jarvish/no-comments
   /**
    * Keeps the server's headers, replacing what was kept for it. They go to `security -i` on its standard input, as
    * hexadecimal (`-X`), so no value is on a command line and no space or quote in one is read as a word of its own.
@@ -51,6 +52,7 @@ export class McpSecrets {
     const hex = Buffer.from(JSON.stringify(headers), 'utf8').toString('hex');
     const command = `add-generic-password -U -s ${MCP_HEADERS_SERVICE} -a ${server} -X ${hex}\n`;
     if ((await this.#run(['-i'], command)) !== 0) return false;
+    // oxlint-disable-next-line jarvish/no-comments
     // `security -i` ends well even when a command inside failed, so look for the item.
     return (await this.#run(['find-generic-password', '-s', MCP_HEADERS_SERVICE, '-a', server])) === 0;
   }

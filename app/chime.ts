@@ -60,7 +60,5 @@ function play(notes: readonly Note[], peak: number, fade: number): void {
       tone.start(begin);
       tone.stop(begin + ATTACK + fade + 0.05);
     }
-  } catch {
-    // No sound: what the tone marks still happens.
-  }
+  } catch {}
 }

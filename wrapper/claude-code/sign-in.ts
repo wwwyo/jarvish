@@ -64,6 +64,7 @@ export class ClaudeSignIn {
       {
         cwd: this.#options.workDir,
         env: { ...signInEnv(), TERM: 'xterm-256color' },
+        // oxlint-disable-next-line jarvish/no-comments
         // Wide, so the sign-in link is printed on one line.
         cols: 400,
         rows: 50,
@@ -147,6 +148,7 @@ const runFile: Run = (file, args, env, cwd) =>
   new Promise((resolve) => {
     execFile(file, args, { env, cwd, timeout: 15_000, maxBuffer: 64 * 1024 }, (error, stdout) => {
       const missing = (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
+      // oxlint-disable-next-line jarvish/no-comments
       // `auth status` ends with a failure code when signed out, and still prints its answer.
       resolve({ stdout: String(stdout ?? ''), missing });
     });

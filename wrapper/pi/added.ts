@@ -37,8 +37,10 @@ export async function connectAddedServers(
   const results = await Promise.allSettled(
     entries.map(async (entry) => {
       const client = new Client({ name: 'jarvis-pi', version: '0.1.0' });
+      /* oxlint-disable jarvish/no-comments */
       // One deadline for the whole connection: the SDK's request timeout does not cover the transport's start
       // (an SSE server that never sends its endpoint would wait forever).
+      /* oxlint-enable jarvish/no-comments */
       let timer: NodeJS.Timeout | undefined;
       const deadline = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error(`connecting took over ${timeout} ms`)), timeout);

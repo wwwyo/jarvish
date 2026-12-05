@@ -150,9 +150,7 @@ export function App() {
     try {
       await client.send(pending.text, pending.key);
       setUnsent(null);
-    } catch {
-      // It may or may not have arrived: keep the words and the key to send again.
-    }
+    } catch {}
   };
 
   const busy = state.turnId !== null;
@@ -204,8 +202,10 @@ export function App() {
     () => readSoFar(exchange, voice.reading, reached.current, spoken),
     [exchange, voice.reading, spoken],
   );
+  /* oxlint-disable jarvish/no-comments */
   // scrollIntoView would also scroll the panel's page while the window is still smaller than the card that just
   // grew, which cut off the card's top left until the next scroll.
+  /* oxlint-enable jarvish/no-comments */
   const scrolledOnce = useRef(false);
   const atFoot = useRef(true);
   const lastTop = useRef(0);

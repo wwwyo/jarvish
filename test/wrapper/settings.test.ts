@@ -117,6 +117,7 @@ describe('the settings window', () => {
     expect(kept.get('NOTES_TOKEN')).toBe('second');
     expect(s.store.extensions().variables?.[0]?.setAt).toBeGreaterThan(at ?? 0);
 
+    // oxlint-disable-next-line jarvish/no-comments
     // A kept variable can't go in a url, where Claude Code reads only its own environment.
     const inUrl = await call(s, 'POST', '/extensions/mcp-servers', {
       name: 'other',
@@ -172,6 +173,7 @@ describe('the settings window', () => {
     expect(s.store.extensions().mcpServers[0]?.secretHeaders).toEqual(['Authorization']);
     expect(kept.has('notes')).toBe(true);
 
+    // oxlint-disable-next-line jarvish/no-comments
     // Claude Code takes one headersHelper a server, so a variable kept in Jarvis waits until they have moved.
     s.store.setVariable({ name: 'NOTES_TEAM', setAt: 1 });
     const both = await call(s, 'PUT', '/extensions/mcp-servers/notes', {

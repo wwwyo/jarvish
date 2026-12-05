@@ -42,6 +42,7 @@ export class Keychain {
     if (!this.available || !isApiKey(value)) return false;
     const command = `add-generic-password -U -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -w ${value}\n`;
     if ((await this.#run(['-i'], command)) !== 0) return false;
+    // oxlint-disable-next-line jarvish/no-comments
     // `security -i` ends well even when a command inside failed, so look for the item.
     return this.stored();
   }

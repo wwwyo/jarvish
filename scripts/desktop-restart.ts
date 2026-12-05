@@ -180,6 +180,7 @@ async function openAndCheck(expected?: string): Promise<boolean> {
 function copyApp(from: string, to: string): void {
   rmSync(to, { recursive: true, force: true });
   mkdirSync(dirname(to), { recursive: true });
+  // oxlint-disable-next-line jarvish/no-comments
   // ditto keeps a bundle's links, attributes and signature as they are.
   if (process.platform === 'darwin') run('ditto', [from, to], 'error');
   else cpSync(from, to, { recursive: true, verbatimSymlinks: true });

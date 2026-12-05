@@ -58,6 +58,7 @@ export function Visual({ visualId, title, html, bridge }: Props) {
       if (!target || event.source !== target) return;
       const data = event.data as Record<string, unknown> | null;
       if (!data || typeof data !== 'object') return;
+      // oxlint-disable-next-line jarvish/no-comments
       // The frame is sandboxed with an opaque origin, so its messages can only be addressed to '*'.
       if (data.jarvisVisualReady === true) {
         target.postMessage({ jarvisVisual: doc }, '*');
@@ -89,6 +90,7 @@ export function Visual({ visualId, title, html, bridge }: Props) {
   return (
     <figure className="visual">
       <figcaption>{title}</figcaption>
+      {/* oxlint-disable-next-line jarvish/no-comments */}
       {/* The web view grants the microphone and camera to any page that asks, so the frame is told plainly it has
           neither. */}
       {doc ? (

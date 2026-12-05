@@ -594,6 +594,7 @@ export class WrapperClient {
     await this.#post(`windows/${encodeURIComponent(window)}/close`, {}, [404]);
   }
 
+  // oxlint-disable-next-line jarvish/no-comments
   /**
    * Follows the conversation's events after `after`, calling `onEvent` for each (and `onLive` for the live
    * ones, which are not stored), and reconnects from the last one seen until `signal` aborts. Server-sent events are read with fetch, since EventSource cannot

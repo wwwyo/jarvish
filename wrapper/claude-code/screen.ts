@@ -26,6 +26,7 @@ export function signInUrl(text: string): string | null {
 }
 
 export function stripAnsi(text: string): string {
+  // oxlint-disable-next-line jarvish/no-comments
   // Claude Code moves the cursor between words instead of printing spaces; each move reads as a space.
   return text.replace(CURSOR_MOVE, ' ').replace(ANSI, '');
 }

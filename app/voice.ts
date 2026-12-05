@@ -286,9 +286,7 @@ class Speaker {
     this.#running = false;
     try {
       this.#playing?.stop();
-    } catch {
-      // Already stopped.
-    }
+    } catch {}
     this.#playing = null;
     this.#ended?.();
     this.#ended = null;

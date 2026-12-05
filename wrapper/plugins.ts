@@ -388,6 +388,7 @@ const serverProgram = z.object({
 const PLUGIN_ROOT = ['$', '{CLAUDE_PLUGIN_ROOT}'].join('');
 const PLUGIN_DATA = ['$', '{CLAUDE_PLUGIN_DATA}'].join('');
 
+// oxlint-disable-next-line jarvish/no-comments
 /**
  * A plugin's MCP servers, as Jarvis's mcp.json holds them. Jarvis's Claude Code runs with --strict-mcp-config, which
  * also leaves out the MCP servers plugins bring, so the wrapper writes them in itself: from the plugin's .mcp.json
@@ -447,6 +448,7 @@ function readPluginServers(dir: string): { plugin: string; servers: Record<strin
   const about = readPluginJson(dir);
   const name = typeof about?.name === 'string' ? about.name : null;
   if (!name) return null;
+  // oxlint-disable-next-line jarvish/no-comments
   // As Claude Code does: .mcp.json first, then what plugin.json declares, which wins on the same name.
   let declared: unknown = about?.mcpServers;
   if (typeof declared === 'string') declared = readJson(join(dir, declared));
@@ -467,6 +469,7 @@ function serversIn(content: unknown): Record<string, unknown> {
   return servers.success ? servers.data : {};
 }
 
+// oxlint-disable-next-line jarvish/no-comments
 /** Claude Code's way of turning a name into one an MCP server may have. */
 function safeName(name: string): string {
   return name.replace(/[^A-Za-z0-9_-]/g, '_');

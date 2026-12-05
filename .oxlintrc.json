@@ -1,13 +1,15 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "react"],
+  "jsPlugins": ["./lint/no-comments.ts"],
   "categories": {
     "correctness": "error"
   },
   "rules": {
     "react/refs": "off",
     "react/set-state-in-effect": "off",
-    "react/purity": "off"
+    "react/purity": "off",
+    "jarvish/no-comments": "warn"
   },
   "ignorePatterns": ["dist/**", "**/target/**"]
 }
