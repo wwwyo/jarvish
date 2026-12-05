@@ -1,6 +1,3 @@
-// With the `apple-speech` feature on a Mac, builds swift/SpeechAnalyzer.swift into a static library and links it,
-// and sets `cfg(hearing_speech_analyzer)` for src/speech_analyzer.rs. Anywhere else, or with an SDK older than
-// macOS 26 (which has no SpeechAnalyzer), nothing is built and the engine says it is not in this build.
 use std::env;
 use std::path::PathBuf;
 use std::process::Command;
@@ -8,7 +5,6 @@ use std::process::Command;
 /// The oldest macOS the Swift part is built for. SpeechAnalyzer itself is used only from macOS 26 (checked when it
 /// runs); 13 keeps Swift Concurrency in the system's own libraries, so nothing has to ship with the app.
 const SWIFT_MACOS: &str = "13.0";
-/// The first SDK with SpeechAnalyzer.
 const SDK_MAJOR: u32 = 26;
 
 fn main() {

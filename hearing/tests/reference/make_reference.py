@@ -1,16 +1,3 @@
-"""Writes the fixture and the numbers tests/reference.rs checks the Rust code against.
-
-The reference implementations are the Python ones Pipecat runs:
-Pipecat's Whisper features for Smart Turn (``_whisper_features.py``), the
-Silero VAD wrapper's windowing, pyloudnorm's loudness, and ONNX Runtime with the
-same two models. Run it with those installed and the models at hand:
-
-    python make_reference.py <pipecat package dir> <dir with silero_vad.onnx and smart-turn-v3.2-cpu.onnx>
-
-It needs numpy, scipy, pyloudnorm and onnxruntime. The output is committed, so the Rust tests
-need none of this.
-"""
-
 import importlib.util
 import json
 import math
@@ -26,7 +13,6 @@ RATE = 16000
 
 
 def fixture() -> np.ndarray:
-    """3 s: faint noise, 1.5 s of a voiced, syllable-like buzz, faint noise."""
     state = 12345
 
     def noise() -> float:
@@ -60,7 +46,6 @@ def main(pipecat: Path, models: Path) -> None:
     (HERE / "fixture.s16le").write_bytes(pcm.tobytes())
     audio = pcm.astype(np.float32) / 32768.0
 
-    # Smart Turn's input: the last 8 s, padded with silence at the front.
     padded = np.concatenate([np.zeros(8 * RATE - len(audio), dtype=np.float32), audio])
     mel = features.compute_whisper_log_mel_features(padded, do_normalize=True)
     plain = features.compute_whisper_log_mel_features(audio, do_normalize=False)
@@ -91,7 +76,6 @@ def main(pipecat: Path, models: Path) -> None:
     turn_plain = ort.InferenceSession(
         str(models / "smart-turn-v3.2-cpu.onnx"), plain_options, providers=["CPUExecutionProvider"]
     )
-    # How hearing runs it on x86 without VNNI (see int8_kernels_saturate in onnx.rs).
     unfused_options = ort.SessionOptions()
     unfused_options.intra_op_num_threads = 1
     unfused_options.add_session_config_entry("session.disable_quant_qdq", "1")
@@ -101,17 +85,6 @@ def main(pipecat: Path, models: Path) -> None:
     rng = np.random.default_rng(1)
 
     def smart_turn(clip: np.ndarray) -> dict:
-        """Smart Turn's answer for a clip, and how far it moves when the features
-        move by 1e-5 (relative) or the int8 layers run unfused (with and
-        without the rest of ONNX Runtime's graph optimizations).
-
-        The model is int8, and on a buzz like the fixture's its answer can move a
-        lot for tiny changes in its input: rounding into int8 lands on the other
-        side of a step. ONNX Runtime's int8 kernels also differ by CPU (with and
-        without VNNI); hearing runs them unfused where they would saturate. The
-        range shows how much of that to expect, so the Rust test can check
-        against it instead of one machine's number.
-        """
         clip = np.concatenate([np.zeros(8 * RATE - len(clip), dtype=np.float32), clip])
         x = features.compute_whisper_log_mel_features(clip, do_normalize=True)[None]
         p = float(turn.run(None, {"input_features": x})[0][0][0])
@@ -138,9 +111,6 @@ def main(pipecat: Path, models: Path) -> None:
         },
         "levels": {str(k): v for k, v in levels.items()},
         "silero": vad,
-        # Clips where the answer is clear: the first 0.75 s (the buzz has just
-        # stopped for a breath) and the first 2.5 s (well after the buzz). Clips
-        # nearer 0.5 move across the threshold for tiny input changes.
         "smart_turn": {
             "750ms": smart_turn(audio[: 3 * RATE // 4]),
             "2500ms": smart_turn(audio[: 5 * RATE // 2]),

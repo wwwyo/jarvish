@@ -1,12 +1,3 @@
-// Debug mode's transcription test, on the app's side (the wrapper's transcription-eval.ts keeps the sets and scores
-// the runs). The settings window shows the owner one sentence at a time; eval_record has the panel's listener keep
-// the owner's next turn as that sentence's recording (eval/<set>/NNN.wav, 16 kHz mono) instead of sending it to
-// Jarvis, and says when it is kept. eval_run then transcribes every recording with each model the owner ticked,
-// without the vocabulary and with it, as the voice would (one whole turn at a time), and writes what each heard and
-// how long it took to eval/<set>/runs/<run>.json. Nothing leaves the Mac. The test has a window of its own
-// (app/eval.html), which the settings window's Debug section opens (open_eval): one at most, shown the moment it is
-// asked for, its page drawing the wave until the wrapper answers, and gone when closed. Only that window calls the
-// other commands here.
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -25,18 +16,13 @@ use crate::listen::{Ear, Recording};
 use crate::voice::{models_dir, speech_program};
 use crate::{SETTINGS, bring_forward, data_dir};
 
-/// The transcription test's window (app/eval.html).
 pub const EVAL: &str = "eval";
 const EVAL_PAGE: &str = "eval.html";
-/// The test's window's size when it opens, and the smallest it may be made, in points.
 const EVAL_SIZE: (f64, f64) = (560.0, 640.0);
 const EVAL_MIN: (f64, f64) = (420.0, 360.0);
 
-/// Told to the test's window when a sentence's recording is kept (or could not be).
 pub const EVAL_RECORDED: &str = "eval-recorded";
-/// The longest vocabulary a run is given (as the listener's hint).
 const HINT_MAX: usize = 1_000;
-/// The most models one run takes.
 const MODELS_MAX: usize = 10;
 
 fn from_eval(window: &WebviewWindow) -> Result<(), String> {
@@ -47,8 +33,6 @@ fn from_eval(window: &WebviewWindow) -> Result<(), String> {
     }
 }
 
-/// Opens the test's window, or brings it to the front when it is open. Shown at once, centred, on the same glass as
-/// the settings window; its page fills it. Only the settings window opens it.
 #[tauri::command]
 pub async fn open_eval(app: AppHandle, window: WebviewWindow, title: String) -> Result<(), String> {
     if window.label() != SETTINGS {
@@ -77,7 +61,6 @@ pub async fn open_eval(app: AppHandle, window: WebviewWindow, title: String) -> 
     Ok(())
 }
 
-/// A set's or a run's id, safe as a folder name (the wrapper makes them from the time).
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
@@ -86,12 +69,10 @@ pub fn eval_dir(dir: &Path) -> PathBuf {
     dir.join("eval")
 }
 
-/// The recording of sentence `index` of a set.
 pub fn wav_path(set_dir: &Path, index: usize) -> PathBuf {
     set_dir.join(format!("{index:03}.wav"))
 }
 
-/// What the app needs of set.json: the language and how many sentences.
 #[derive(Debug, PartialEq)]
 pub struct SetInfo {
     pub language: String,
@@ -123,7 +104,6 @@ fn set_dir(set: &str) -> Result<PathBuf, String> {
     Ok(eval_dir(&data_dir()).join(set))
 }
 
-/// 16 kHz mono audio as a 16-bit PCM WAV file, owner-only.
 pub fn write_wav(path: &Path, samples: &[f32]) -> Result<(), String> {
     let data = (samples.len() * 2) as u32;
     let rate = hearing::SAMPLE_RATE as u32;
@@ -132,8 +112,8 @@ pub fn write_wav(path: &Path, samples: &[f32]) -> Result<(), String> {
     bytes.extend_from_slice(&(36 + data).to_le_bytes());
     bytes.extend_from_slice(b"WAVEfmt ");
     bytes.extend_from_slice(&16u32.to_le_bytes());
-    bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
     bytes.extend_from_slice(&rate.to_le_bytes());
     bytes.extend_from_slice(&(rate * 2).to_le_bytes());
     bytes.extend_from_slice(&2u16.to_le_bytes());
@@ -147,7 +127,6 @@ pub fn write_wav(path: &Path, samples: &[f32]) -> Result<(), String> {
     write_owner_only(path, &bytes)
 }
 
-/// The samples of a WAV file written by `write_wav` (16-bit PCM, mono, 16 kHz); any other is refused.
 pub fn read_wav(path: &Path) -> Result<Vec<f32>, String> {
     let bytes = fs::read(path).map_err(|error| error.to_string())?;
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
@@ -205,8 +184,6 @@ fn write_owner_only(path: &Path, bytes: &[u8]) -> Result<(), String> {
     options.create(true).write(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    // Written beside the file and moved over it whole, so a failed write leaves no part-written file and keeps a
-    // recording already there.
     let partial = path.with_extension("part");
     let written = options
         .open(&partial)
@@ -224,12 +201,9 @@ fn write_owner_only(path: &Path, bytes: &[u8]) -> Result<(), String> {
 pub struct Recorded {
     set: String,
     index: usize,
-    /// Why the recording was not kept.
     error: Option<String>,
 }
 
-/// Keeps the owner's next turn as sentence `index` of `set`, instead of sending it to Jarvis; with no index, stops
-/// keeping turns. Refused while the panel is not listening (the voice is off or muted), as nothing would be heard.
 #[tauri::command]
 pub fn eval_record(
     app: AppHandle,
@@ -266,27 +240,21 @@ pub fn eval_record(
     Ok(())
 }
 
-/// How the run under way, or the last one, is going.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     running: bool,
     set: Option<String>,
-    /// Transcriptions done and to do.
     done: usize,
     total: usize,
-    /// The model being run.
     model: Option<String>,
-    /// The run's id once it is written.
     run: Option<String>,
     error: Option<String>,
 }
 
-/// The run under way, one at a time.
 #[derive(Default)]
 pub struct EvalRuns(Arc<Mutex<Progress>>);
 
-/// Transcribes the set's recordings with each of `models`, without `hint` and, when there is one, with it.
 #[tauri::command]
 pub fn eval_run(
     window: WebviewWindow,
@@ -369,7 +337,6 @@ struct Job {
 }
 
 impl Job {
-    /// Runs every model and writes the run; answers its id.
     fn run(
         &self,
         store: &ModelStore,
@@ -399,7 +366,6 @@ impl Job {
                 &["", &self.hint]
             };
             let mut transcriber = opened;
-            // The first transcription also loads what the engine loads lazily; it is not timed.
             if let (Ok(t), Some((_, Ok(first)))) = (transcriber.as_mut(), audio.first()) {
                 let _ = t.transcribe(first, "");
             }
@@ -501,7 +467,6 @@ mod tests {
     fn a_failed_write_leaves_nothing_part_written() {
         let dir = temp("wav-failed");
         let path = wav_path(&dir, 0);
-        // A folder where the file goes: the move over it fails.
         fs::create_dir_all(path.join("inside")).unwrap();
         assert!(write_wav(&path, &[0.1; 160]).is_err());
         assert!(path.join("inside").is_dir());

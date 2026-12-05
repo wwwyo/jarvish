@@ -1,27 +1,11 @@
-// Apple's SpeechAnalyzer (macOS 26), for the hearing crate's `speech_analyzer` module.
-//
-// Built by build.rs with swiftc into a static library when the `apple-speech` feature is on and the SDK knows
-// SpeechAnalyzer. Rust reaches it only through the C functions below (`hearing_sa_*`); strings it returns are
-// freed with `hearing_sa_free`. Each call blocks the calling thread (never the main thread) until its work is done.
-//
-// Two ways in:
-// - `hearing_sa_transcribe`: the words of a whole turn. The audio is written to a temporary WAV file and read with
-//   `analyzeSequence(from:)`, the path that converts audio itself and that has held up on every macOS 26 release.
-// - `hearing_sa_live_*`: the turn while it is spoken. Audio goes in as it comes, and the words heard so far (the
-//   finished ones and the volatile guess after them) come back, to show while the owner talks.
-
 import AVFoundation
 import Foundation
 import Speech
 
-// MARK: - Small helpers
-
-/// Where an async answer waits for the thread that asked.
 private final class Box<T>: @unchecked Sendable {
     var result: Result<T, Error>?
 }
 
-/// Runs `body` and waits for it. Only ever called from a thread of Rust's, never the main thread.
 private func wait<T>(_ body: @escaping @Sendable () async throws -> T) throws -> T {
     let box = Box<T>()
     let done = DispatchSemaphore(value: 0)
@@ -50,7 +34,6 @@ private func report(_ error: Error, _ out: UnsafeMutablePointer<UnsafeMutablePoi
     out?.pointee = copy(error.localizedDescription)
 }
 
-/// The audio Rust sends: 16 kHz mono 32-bit floats.
 private let heardFormat = AVAudioFormat(
     commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
 
@@ -64,16 +47,11 @@ private func buffer(_ samples: UnsafePointer<Float>, _ count: Int) -> AVAudioPCM
     return buffer
 }
 
-/// The words of a result as plain text.
 @available(macOS 26, *)
 private func words(_ result: SpeechTranscriber.Result) -> String {
     String(result.text.characters)
 }
 
-// MARK: - Whether it can run here
-
-/// 0: it can run. 1: this Mac's macOS is older than 26. 2: macOS 26, but SpeechTranscriber is not available on
-/// this Mac.
 @_cdecl("hearing_sa_status")
 public func hearingSaStatus() -> Int32 {
     guard #available(macOS 26, *) else { return 1 }
@@ -84,8 +62,6 @@ public func hearingSaStatus() -> Int32 {
 public func hearingSaFree(_ text: UnsafeMutablePointer<CChar>?) {
     free(text)
 }
-
-// MARK: - The engine: one language, its assets installed
 
 @available(macOS 26, *)
 private final class Engine: @unchecked Sendable {
@@ -103,7 +79,6 @@ private final class Engine: @unchecked Sendable {
             attributeOptions: [])
     }
 
-    /// The system's locale for a language code such as `ja` or `en`: its usual region first, then any region.
     static func locale(for language: String) async throws -> Locale {
         let supported = await SpeechTranscriber.supportedLocales
         let usual = ["en": "en-US", "ja": "ja-JP", "zh": "zh-CN", "ko": "ko-KR", "fr": "fr-FR", "de": "de-DE",
@@ -117,7 +92,6 @@ private final class Engine: @unchecked Sendable {
         throw Failure(message: "SpeechAnalyzer does not know the language \"\(language)\"")
     }
 
-    /// Opens `language`, downloading its assets through macOS the first time.
     static func open(_ language: String) async throws -> Engine {
         let found = try await Self.locale(for: language)
         let engine = Engine(locale: found)
@@ -129,7 +103,6 @@ private final class Engine: @unchecked Sendable {
         return engine
     }
 
-    /// The final words of a whole turn, read from a temporary file.
     func transcribe(_ audio: AVAudioPCMBuffer) async throws -> String {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("hearing-\(UUID().uuidString).wav")
@@ -143,7 +116,6 @@ private final class Engine: @unchecked Sendable {
 
         let transcriber = transcriber(volatile: false)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
-        // Read the results before the analysis starts, so none is missed.
         let collected = Task {
             var text = ""
             for try await result in transcriber.results where result.isFinal {
@@ -190,7 +162,6 @@ public func hearingSaClose(_ engine: UnsafeMutableRawPointer?) {
     Unmanaged<AnyObject>.fromOpaque(engine).release()
 }
 
-/// The words of `count` samples, or nil with `error` set.
 @_cdecl("hearing_sa_transcribe")
 public func hearingSaTranscribe(
     _ engine: UnsafeMutableRawPointer, _ samples: UnsafePointer<Float>, _ count: Int,
@@ -210,8 +181,6 @@ public func hearingSaTranscribe(
         return nil
     }
 }
-
-// MARK: - Live: the turn while it is spoken
 
 @available(macOS 26, *)
 private final class Live: @unchecked Sendable {
@@ -234,7 +203,6 @@ private final class Live: @unchecked Sendable {
         let (stream, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
         self.input = input
         let analyzer = analyzer
-        // Results first, then the analysis, so none is missed.
         tasks.append(Task { [weak self] in
             do {
                 for try await result in transcriber.results {
@@ -270,7 +238,6 @@ private final class Live: @unchecked Sendable {
         if failure == nil { failure = error.localizedDescription }
     }
 
-    /// The words so far, or the failure that stopped it.
     func text() -> Result<String, Failure> {
         lock.lock()
         defer { lock.unlock() }
@@ -317,7 +284,6 @@ private final class Live: @unchecked Sendable {
     }
 }
 
-/// Starts hearing a turn as it is spoken, or nil with `error` set.
 @_cdecl("hearing_sa_live_start")
 public func hearingSaLiveStart(
     _ engine: UnsafeMutableRawPointer, _ error: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?
@@ -337,8 +303,6 @@ public func hearingSaLiveStart(
     }
 }
 
-/// Feeds `count` samples and returns the words heard so far in the turn, or nil with `error` set when the live
-/// analysis has stopped.
 @_cdecl("hearing_sa_live_feed")
 public func hearingSaLiveFeed(
     _ live: UnsafeMutableRawPointer, _ samples: UnsafePointer<Float>, _ count: Int,
@@ -362,7 +326,6 @@ public func hearingSaLiveFeed(
     }
 }
 
-/// Ends a live turn and frees it.
 @_cdecl("hearing_sa_live_close")
 public func hearingSaLiveClose(_ live: UnsafeMutableRawPointer?) {
     guard let live else { return }

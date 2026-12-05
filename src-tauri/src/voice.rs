@@ -1,8 +1,3 @@
-// The settings window's voice section: which speech recognition model Jarvis hears with (from the hearing
-// crate's menu, downloaded into the data folder) and which engine and voice it speaks with (from the speaking
-// crate; a speech.cpp engine's model is downloaded into the same folder). The owner's choices are kept in
-// voice.json in the data folder, for the voice engine to read. Only the settings window calls these commands.
-// The language is not chosen here: it is the owner's pick in the settings window, which the page passes in.
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -22,12 +17,9 @@ use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use crate::{PANEL, SETTINGS, data_dir};
 
-/// The longest voice id kept (an engine's ids are short; this only keeps the file small).
 const VOICE_ID_MAX: usize = 200;
-/// The longest text a voice reads as a sample.
 const SAMPLE_MAX: usize = 200;
 
-/// The owner's choices. A missing one means the default.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Choices {
@@ -36,45 +28,34 @@ pub struct Choices {
     pub voice: Option<String>,
 }
 
-/// One model on the menu, for the page.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelView {
     id: &'static str,
     name: &'static str,
     engine: &'static str,
-    /// The language codes it knows; `None` for nearly every language.
     languages: Option<&'static [&'static str]>,
     accuracy: u8,
     speed: u8,
     disk_mb: u32,
     download_mb: u32,
     license: &'static str,
-    /// Built into macOS: nothing to download or remove.
     system: bool,
-    /// For a model built into macOS: why it cannot be used here (`needs-macos-26`, `not-on-this-mac`,
-    /// `not-in-this-build`).
     unavailable: Option<&'static str>,
-    /// Downloaded; for a model built into macOS, usable here.
     installed: bool,
-    /// While it downloads: the bytes so far.
     downloaded: Option<u64>,
-    /// Why the last download failed.
     error: Option<String>,
 }
 
-/// One speaking engine on the menu, for the page.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineView {
     id: &'static str,
     name: &'static str,
     languages: Option<&'static [&'static str]>,
-    /// A speech.cpp engine's model, which is downloaded before it speaks.
     model: Option<EngineModelView>,
 }
 
-/// A speech.cpp engine's model, for the page.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineModelView {
@@ -82,9 +63,7 @@ pub struct EngineModelView {
     download_mb: u32,
     license: &'static str,
     installed: bool,
-    /// While it downloads: the bytes so far.
     downloaded: Option<u64>,
-    /// Why the last download failed.
     error: Option<String>,
 }
 
@@ -106,7 +85,6 @@ pub struct VoiceView {
     language: String,
 }
 
-/// A download under way, or the last one that failed.
 #[derive(Debug, Default)]
 pub(crate) struct Download {
     pub(crate) bytes: u64,
@@ -115,7 +93,6 @@ pub(crate) struct Download {
     pub(crate) error: Option<String>,
 }
 
-/// The downloads, by model id. The settings window starts them, and so does the panel for the chosen model.
 #[derive(Default)]
 pub struct Downloads(pub(crate) Arc<Mutex<HashMap<String, Download>>>);
 
@@ -127,9 +104,6 @@ pub(crate) fn models_dir(dir: &Path) -> PathBuf {
     dir.join("models")
 }
 
-/// speech.cpp's `speech` program: JARVIS_SPEECH while developing, else the one built into the app (`bun run
-/// sidecars`, beside the app's own program in Contents/MacOS), else, in a development build only, a `speech`
-/// on the PATH.
 pub(crate) fn speech_program() -> Option<PathBuf> {
     if let Some(program) = std::env::var_os("JARVIS_SPEECH") {
         return Some(program.into());
@@ -138,7 +112,6 @@ pub(crate) fn speech_program() -> Option<PathBuf> {
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join("speech")));
     let beside = beside.filter(|p| p.is_file());
-    // Only a development build looks on PATH; the app runs the program it ships.
     if beside.is_some() || !cfg!(debug_assertions) {
         return beside;
     }
@@ -147,7 +120,6 @@ pub(crate) fn speech_program() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Tells the speaking crate where speech.cpp and the models are, once at start.
 pub(crate) fn set_speech_places() {
     speech_cpp::set_places(speech_cpp::Places {
         program: speech_program().unwrap_or_else(|| "speech".into()),
@@ -155,13 +127,9 @@ pub(crate) fn set_speech_places() {
     });
 }
 
-/// The transcription model the owner chose, or the default for `language` (Haas for Japanese, Parakeet v3 for
-/// English).
 pub(crate) fn chosen_model(dir: &Path, language: &str) -> String {
     read_choices(dir)
         .model
-        // A model that is no longer on the menu, that does not know the language, or that is built into macOS and
-        // cannot run here (picked on another Mac, or before an update went back) gives way to the default.
         .filter(|model| {
             ModelInfo::get(model).is_some_and(|info| {
                 info.unavailable().is_none() && info.languages.supports(language)
@@ -170,7 +138,6 @@ pub(crate) fn chosen_model(dir: &Path, language: &str) -> String {
         .unwrap_or_else(|| default_model(language).into())
 }
 
-/// The choices kept in the data folder; the defaults when there are none or the file cannot be read.
 pub(crate) fn read_choices(dir: &Path) -> Choices {
     fs::read(voice_file(dir))
         .ok()
@@ -181,13 +148,11 @@ pub(crate) fn read_choices(dir: &Path) -> Choices {
 fn write_choices(dir: &Path, choices: &Choices) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     let json = serde_json::to_vec_pretty(choices).map_err(|error| error.to_string())?;
-    // Written beside it and moved in place, so a crash never leaves half a file.
     let partial = dir.join(".voice.json.partial");
     fs::write(&partial, json).map_err(|error| error.to_string())?;
     fs::rename(&partial, voice_file(dir)).map_err(|error| error.to_string())
 }
 
-/// Only known models and engines, and a short voice id, are kept.
 fn check_choices(choices: &Choices) -> Result<(), String> {
     if let Some(model) = &choices.model
         && !CATALOG.iter().any(|m| m.id == model)
@@ -282,7 +247,6 @@ fn settings_view(
     }
 }
 
-/// The voice is picked in the settings window and in the first-run steps, which show in the panel.
 fn from_picker(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == SETTINGS || window.label() == PANEL {
         Ok(())
@@ -291,7 +255,6 @@ fn from_picker(window: &WebviewWindow) -> Result<(), String> {
     }
 }
 
-/// These commands answer the settings window only.
 fn from_settings(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == SETTINGS {
         Ok(())
@@ -306,7 +269,6 @@ pub fn voice_settings(
     downloads: State<'_, Downloads>,
     language: String,
 ) -> Result<VoiceSettings, String> {
-    // Read only: the transcription test's window lists the models it can run too.
     if window.label() != crate::eval::EVAL {
         from_picker(&window)?;
     }
@@ -314,7 +276,6 @@ pub fn voice_settings(
     Ok(settings_view(&data_dir(), &downloads, &language))
 }
 
-/// Keeps the owner's choices. A model is chosen only once it is downloaded.
 #[tauri::command]
 pub fn voice_pick(app: AppHandle, window: WebviewWindow, choices: Choices) -> Result<(), String> {
     from_picker(&window)?;
@@ -326,15 +287,12 @@ pub fn voice_pick(app: AppHandle, window: WebviewWindow, choices: Choices) -> Re
         return Err(format!("{model} is not downloaded"));
     }
     write_choices(&dir, &choices)?;
-    // The panel listens again with the new model, and reads with the new voice.
     let _ = app.emit_to(PANEL, VOICE_CHANGED, ());
     Ok(())
 }
 
-/// Told to the panel when the owner changes a voice choice.
 pub const VOICE_CHANGED: &str = "voice-changed";
 
-/// The voices an engine has now. A speech.cpp engine must have its model downloaded.
 #[tauri::command]
 pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<VoiceView>, String> {
     from_picker(&window)?;
@@ -357,8 +315,6 @@ pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<V
     .map_err(|error| error.to_string())
 }
 
-/// A short sample read by a voice, as a WAV file the page plays. It is read by the same engines the panel reads
-/// with (speak.rs), so a speech.cpp model is loaded once, not once for each sample.
 #[tauri::command]
 pub async fn voice_sample(
     app: AppHandle,
@@ -378,12 +334,10 @@ pub async fn voice_sample(
     Ok(Response::new(wav))
 }
 
-/// A speaking engine's model, by its id.
 fn speech_model(id: &str) -> Option<&'static speech_cpp::Model> {
     speech_cpp::MODELS.iter().find(|m| m.id == id)
 }
 
-/// Starts downloading a model; the page follows it through voice_settings.
 #[tauri::command]
 pub fn voice_download(
     window: WebviewWindow,
@@ -394,7 +348,6 @@ pub fn voice_download(
     start_download(&downloads.0, &id)
 }
 
-/// Starts downloading a model in the background, unless it is downloading already.
 pub(crate) fn start_download(
     downloads: &Arc<Mutex<HashMap<String, Download>>>,
     id: &str,
@@ -407,8 +360,6 @@ pub(crate) fn start_download(
     {
         let mut all = downloads.lock().map_err(|error| error.to_string())?;
         if let Some(download) = all.get(&id).filter(|d| d.running) {
-            // A cancelled download stops at its next chunk; a new one waits until it has, so the two never
-            // write the same folder.
             return if download.cancel.load(Ordering::Relaxed) {
                 Err("the last download is still stopping; try again in a moment".into())
             } else {
@@ -465,7 +416,6 @@ pub(crate) fn start_download(
     Ok(())
 }
 
-/// Stops a download; nothing of it is kept.
 #[tauri::command]
 pub fn voice_cancel(
     window: WebviewWindow,
@@ -480,8 +430,6 @@ pub fn voice_cancel(
     Ok(())
 }
 
-/// Removes a downloaded model. The chosen transcription model (in `language`) is kept, so the voice always has a model to open; a
-/// speaking engine's may go, and Jarvis reads with macOS's voice until it is downloaded again.
 #[tauri::command]
 pub fn voice_remove(
     window: WebviewWindow,
@@ -515,8 +463,6 @@ pub fn voice_remove(
         .map_err(|error| error.to_string())
 }
 
-/// Downloads with the Mac's own curl, https only (redirects too). The hearing and speaking crates check every
-/// file against its checksum before the model counts as installed.
 pub(crate) struct Curl;
 
 impl Fetch for Curl {
@@ -624,7 +570,6 @@ mod tests {
         assert_eq!(view.model, default_model("ja"));
         assert_eq!(view.engine, DEFAULT_ENGINE);
         assert_eq!(view.voice, None);
-        // A model built into macOS counts as installed wherever the system can run it.
         assert!(
             view.models
                 .iter()
@@ -732,7 +677,6 @@ mod tests {
                 "haas-ja-v1.0-dialogue",
                 "parakeet-tdt-0.6b-v3",
             ),
-            // A model taken off the menu (Whisper's, picked before) gives way too.
             (
                 "whisper-large-v3-turbo",
                 "haas-ja-v1.0",

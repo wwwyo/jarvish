@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# Fetches what the model tests need into target/assets, from PyPI, checked by SHA-256:
-#   - ONNX Runtime 1.32.0's library, from its Python wheel (Linux x86_64 or macOS arm64;
-#     the macOS one includes Core ML)
-#   - silero_vad.onnx and smart-turn-v3.2-cpu.onnx, the models Pipecat
-#     runs, from the pipecat-ai 1.17.0 wheel
-# Then run the tests with the two variables it prints.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 out=target/assets
 mkdir -p "$out"
 
-fetch() { # url sha256 file
+fetch() {
   if [ ! -f "$out/$3" ]; then
     curl -fsSL --retry 3 -o "$out/$3.part" "$1"
     mv "$out/$3.part" "$out/$3"

@@ -1,21 +1,11 @@
-//! How loud the microphone is, from 0 (quiet) to 1 (loud).
-//!
-//! The level is the loudness of the last 0.4 s in LUFS (ITU-R BS.1770:
-//! K-weighting, one 400 ms gating block, gated below -70 LUFS), mapped from
-//! -110..-10 LUFS onto 0..1 and smoothed. The VAD needs it to ignore quiet
-//! sounds the model calls speech, and the app can draw it.
-
 use crate::SAMPLE_RATE;
 
-/// Seconds of audio measured: one BS.1770 gating block.
 pub const WINDOW_SECS: f64 = 0.4;
 const ABSOLUTE_GATE_LUFS: f64 = -70.0;
 const QUIETEST_LUFS: f64 = -110.0;
 const LOUDEST_LUFS: f64 = -10.0;
-/// Weight of the newest measurement against the running level.
 pub const SMOOTHING: f32 = 0.2;
 
-/// A second-order IIR filter, in transposed direct form II, starting from rest.
 #[derive(Clone, Copy)]
 struct Biquad {
     b: [f64; 3],
@@ -23,10 +13,7 @@ struct Biquad {
 }
 
 impl Biquad {
-    /// The two stages of BS.1770's K-weighting at `rate`, from the RBJ cookbook
-    /// with the parameters pyloudnorm uses.
     fn k_weighting(rate: f64) -> [Biquad; 2] {
-        // Stage 1: a high shelf, +4 dB above about 1.5 kHz (the head).
         let (g, q, fc) = (4.0f64, 1.0 / 2f64.sqrt(), 1500.0);
         let a = 10f64.powf(g / 40.0);
         let w0 = 2.0 * std::f64::consts::PI * fc / rate;
@@ -44,7 +31,6 @@ impl Biquad {
             a: [a1 / a0, a2 / a0],
         };
 
-        // Stage 2: a high pass at 38 Hz.
         let (q, fc) = (0.5f64, 38.0);
         let w0 = 2.0 * std::f64::consts::PI * fc / rate;
         let alpha = w0.sin() / (2.0 * q);
@@ -73,7 +59,6 @@ impl Biquad {
     }
 }
 
-/// The loudness of `samples` (one gating block at 16 kHz) as 0..1, unsmoothed.
 pub fn level(samples: &[f32]) -> f32 {
     if samples.is_empty() {
         return 0.0;
@@ -84,15 +69,12 @@ pub fn level(samples: &[f32]) -> f32 {
     }
     let mean_square = x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64;
     let lufs = -0.691 + 10.0 * mean_square.log10();
-    // One block: the relative gate (10 LU below the gated mean) always keeps it,
-    // so only the absolute gate can drop it.
     if !lufs.is_finite() || lufs < ABSOLUTE_GATE_LUFS {
         return 0.0;
     }
     (((lufs - QUIETEST_LUFS) / (LOUDEST_LUFS - QUIETEST_LUFS)).clamp(0.0, 1.0)) as f32
 }
 
-/// The smoothed level of the last [`WINDOW_SECS`] of a stream.
 #[derive(Debug, Clone)]
 pub struct VolumeMeter {
     window: Vec<f32>,
@@ -116,8 +98,6 @@ impl VolumeMeter {
         }
     }
 
-    /// Adds audio and returns the new smoothed level. The level stays 0 until
-    /// a whole window has been heard.
     pub fn update(&mut self, samples: &[f32]) -> f32 {
         self.window.extend_from_slice(samples);
         if self.window.len() > self.capacity {
@@ -133,7 +113,6 @@ impl VolumeMeter {
         self.smoothed
     }
 
-    /// The last smoothed level.
     pub fn level(&self) -> f32 {
         self.smoothed
     }
@@ -165,10 +144,7 @@ mod tests {
 
     #[test]
     fn a_full_scale_1khz_sine_is_about_minus_3_lufs() {
-        // BS.1770's reference point: a 0 dBFS 1 kHz sine reads about -3.01 LUFS
-        // (K-weighting adds a little at 1 kHz), so (−3 + 110) / 100 ≈ 1.07, clamped to 1.
         let half = level(&tone(0.5, 1000.0, 6400));
-        // Half amplitude is 6 dB down: about -9 LUFS, so ≈ 1.0 still; a tenth is -23 LUFS.
         let tenth = level(&tone(0.1, 1000.0, 6400));
         assert!((half - 1.0).abs() < 0.02, "{half}");
         assert!((tenth - 0.87).abs() < 0.02, "{tenth}");

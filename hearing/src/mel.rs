@@ -1,14 +1,3 @@
-//! Whisper's log-mel spectrogram: 80 mel bands, a 25 ms window every 10 ms, at 16 kHz.
-//!
-//! The steps are Whisper's own (the same in OpenAI's Whisper, whisper.cpp and
-//! Hugging Face's `WhisperFeatureExtractor`): a periodic Hann window of 400
-//! samples, centred frames with reflected edges, the power spectrum, Slaney mel
-//! filters from 0 to 8 kHz, `log10` floored at `1e-10`, the last frame dropped,
-//! everything clamped to 8 below the loudest value and scaled by `(x + 4) / 4`.
-//! Smart Turn was trained on these features, so they must match to the last
-//! digit that matters; `tests/reference.rs` checks them against the Python
-//! implementation.
-
 use std::sync::Arc;
 
 use realfft::num_complex::Complex;
@@ -16,22 +5,17 @@ use realfft::{RealFftPlanner, RealToComplex};
 
 use crate::SAMPLE_RATE;
 
-/// Samples per analysis window.
 pub const N_FFT: usize = 400;
-/// Samples between frames (10 ms).
 pub const HOP_LENGTH: usize = 160;
-/// Mel bands.
 pub const N_MELS: usize = 80;
 
 const N_BINS: usize = N_FFT / 2 + 1;
 const MEL_FLOOR: f64 = 1e-10;
 const NORM_VARIANCE_EPS: f64 = 1e-7;
 
-/// Log-mel features, `N_MELS` rows of `frames` values each.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LogMel {
     pub frames: usize,
-    /// Row-major: band `m`, frame `t` is `data[m * frames + t]`.
     pub data: Vec<f32>,
 }
 
@@ -41,10 +25,8 @@ impl LogMel {
     }
 }
 
-/// Computes Whisper's log-mel features. Building one plans the FFT and the filters once.
 pub struct MelSpectrogram {
     window: Vec<f64>,
-    /// `N_MELS` rows of `N_BINS` weights.
     filters: Vec<f64>,
     fft: Arc<dyn RealToComplex<f64>>,
 }
@@ -65,11 +47,6 @@ impl MelSpectrogram {
         }
     }
 
-    /// The features of `audio` (16 kHz, mono, -1 to 1): `audio.len() / 160` frames.
-    ///
-    /// With `normalize`, the waveform is first brought to zero mean and unit
-    /// variance, as `WhisperFeatureExtractor(do_normalize=True)` does; Smart Turn
-    /// expects that.
     pub fn compute(&self, audio: &[f32], normalize: bool) -> LogMel {
         let mut x: Vec<f64> = audio.iter().map(|&s| f64::from(s)).collect();
         if normalize && !x.is_empty() {
@@ -84,7 +61,6 @@ impl MelSpectrogram {
         }
 
         let padded = reflect_pad(&x, N_FFT / 2);
-        // One frame per hop over the padded signal, less the trailing one.
         let total_frames = if padded.len() >= N_FFT {
             (padded.len() - N_FFT) / HOP_LENGTH + 1
         } else {
@@ -128,21 +104,18 @@ impl MelSpectrogram {
     }
 }
 
-/// `np.hanning(n + 1)[:-1]`, the same as `torch.hann_window(n)`.
 fn periodic_hann(n: usize) -> Vec<f64> {
     (0..n)
         .map(|i| 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos())
         .collect()
 }
 
-/// `np.pad(x, (pad, pad), mode="reflect")`: the edge sample is not repeated.
 fn reflect_pad(x: &[f64], pad: usize) -> Vec<f64> {
     let n = x.len();
     if n == 0 {
         return vec![0.0; 2 * pad];
     }
     let at = |i: isize| -> f64 {
-        // Reflect without repeating the edge, folding as often as needed.
         let period = if n > 1 { 2 * (n as isize - 1) } else { 1 };
         let mut j = i.rem_euclid(period);
         if j >= n as isize {
@@ -177,8 +150,6 @@ fn mel_to_hz_slaney(mel: f64) -> f64 {
     }
 }
 
-/// Triangular filters on the Slaney mel scale with Slaney area normalization,
-/// as `librosa.filters.mel(norm="slaney")`; `n_mels` rows of `n_bins` weights.
 fn slaney_mel_filters(n_bins: usize, n_mels: usize, f_min: f64, f_max: f64) -> Vec<f64> {
     let mel_min = hz_to_mel_slaney(f_min);
     let mel_max = hz_to_mel_slaney(f_max);
@@ -219,7 +190,6 @@ mod tests {
     fn silence_is_flat() {
         let mel = MelSpectrogram::new();
         let out = mel.compute(&vec![0.0; 1600], false);
-        // log10(1e-10) = -10, clamped to itself, then (x + 4) / 4.
         assert!(out.data.iter().all(|&v| (v - (-1.5)).abs() < 1e-6));
     }
 
@@ -258,7 +228,6 @@ mod tests {
     #[test]
     fn filters_are_slaney_normalized() {
         let f = slaney_mel_filters(N_BINS, N_MELS, 0.0, 8000.0);
-        // Each filter's area (in Hz, bin spacing 40 Hz) is about 1 after normalization.
         for m in 0..N_MELS {
             let area: f64 = f[m * N_BINS..(m + 1) * N_BINS].iter().sum::<f64>() * 40.0;
             assert!(area > 0.5 && area < 1.5, "band {m} area {area}");

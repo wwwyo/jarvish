@@ -1,18 +1,3 @@
-// The panel's ears: the microphone's audio, sent by the panel at 16 kHz, goes through the hearing crate's listener
-// (Silero VAD, Smart Turn v3.2 and the barge-in words of the owner's language) and the transcription model the owner
-// chose in the settings window, and what it heard goes back to the panel: when the owner starts and stops talking,
-// when they cut Jarvis off, the words heard so far while they talk, and the words of each finished turn. An engine
-// may transcribe each pause of 0.2 s at once, as Pipecat's segmented speech-to-text does, and a turn's words are then
-// its phrases'. Every engine on the menu (speech.cpp's models, SpeechAnalyzer) instead shows its own words while
-// the owner talks and transcribes the whole turn once when it ends, never the pieces: cut at each pause it heard
-// only parts of what was said. The panel sends those words to Jarvis and reads the
-// answer aloud (speak.rs). Only the panel calls these commands. What the listener decided about each pause (Smart
-// Turn's probability, the silence, whether the turn ended) goes to voice.log (line_log.rs), for debug_logs.
-// While debug mode's transcription test asks for it (eval.rs), the next turn is kept as a recording instead of
-// going to the panel's conversation.
-//
-// Before the first listen the voice needs its kit (voice_kit.rs) and the chosen model on disk; voice_prepare starts
-// whatever is missing and says how far it has come.
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -29,38 +14,23 @@ use crate::voice::{Downloads, chosen_model, models_dir, start_download};
 use crate::voice_kit::{self, Kit, Unzip};
 use crate::{PANEL, data_dir};
 
-/// The most audio one call may carry: two seconds of 16 kHz samples, as 32-bit floats.
 const CHUNK_MAX: usize = 2 * hearing::SAMPLE_RATE * 4;
-/// The longest vocabulary kept: lines of `word=reading,reading`, as Haas's keywords (speech.cpp sends at most this much).
 const HINT_MAX: usize = 1_000;
 
-/// What the panel hears from the listener.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Heard {
-    /// The models are loaded: audio sent from now on is heard.
     Ready,
-    /// The owner started talking.
     Started,
-    /// The owner stopped talking; the turn may go on.
     Stopped,
-    /// The words of the turn under way so far, phrase by phrase, while the owner talks; from an engine that hears
-    /// as they talk (SpeechAnalyzer), as it hears them. Empty: the turn ended with no words, so stop showing them.
     Words { text: String },
-    /// The owner is cutting Jarvis off: stop its voice now.
     Interrupt,
-    /// The owner talked over Jarvis only to show they are listening: keep reading.
     Backchannel,
-    /// The words of a finished turn. `complete`: Smart Turn was sure the owner had finished; false when silence
-    /// alone ended it (the owner may only have been pausing, so the panel may join what they say next to it).
     Turn { text: String, complete: bool },
-    /// One turn could not be transcribed; the listener goes on.
     Missed { message: String },
-    /// The listener stopped and must be started again.
     Failed { message: String },
 }
 
-/// What the panel tells the listener.
 enum Message {
     Audio(Vec<f32>),
     Speaking(bool),
@@ -68,22 +38,17 @@ enum Message {
     Vocabulary(String),
 }
 
-/// The listener running now, if any. Replacing or dropping its line ends it.
 #[derive(Default)]
 pub struct Ear(Arc<Mutex<Line>>);
 
 #[derive(Default)]
 struct Line {
-    /// Counts the listeners started, so one started earlier can tell it was replaced.
     session: u64,
     to: Option<Sender<Message>>,
-    /// Pieces of audio sent and not yet heard.
     queued: Arc<AtomicUsize>,
-    /// Where the owner's next turn is kept instead of going to Jarvis (debug mode's transcription test, eval.rs).
     recording: Arc<Mutex<Option<Recording>>>,
 }
 
-/// The owner's next turn, to keep as a recording: its audio is written to `path` and `done` is told how that went.
 pub struct Recording {
     path: std::path::PathBuf,
     done: Box<dyn FnOnce(Result<(), String>) + Send>,
@@ -102,7 +67,6 @@ impl Recording {
 }
 
 impl Ear {
-    /// Keeps the owner's next turn as `recording` rather than sending it to Jarvis; None sends turns again.
     pub fn record(&self, recording: Option<Recording>) {
         if let Ok(line) = self.0.lock() {
             if let Ok(mut slot) = line.recording.lock() {
@@ -111,17 +75,13 @@ impl Ear {
         }
     }
 
-    /// A listener is running.
     pub fn listening(&self) -> bool {
         self.0.lock().is_ok_and(|line| line.to.is_some())
     }
 }
 
-/// Pieces of audio (100 ms each) that may wait for the listener; past this a listener that fell behind loses audio
-/// rather than piling it up.
 const QUEUED_MAX: usize = 30;
 
-/// The kit's download, run once at a time.
 #[derive(Default)]
 pub struct KitDownload(Arc<Mutex<KitState>>);
 
@@ -132,26 +92,21 @@ struct KitState {
     error: Option<String>,
 }
 
-/// One thing the voice needs, for the panel.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Part {
     ready: bool,
-    /// While it downloads: the bytes so far.
     downloaded: Option<u64>,
     download_mb: u32,
-    /// Why the last download failed.
     error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Readiness {
-    /// False where the voice cannot listen at all (no ONNX Runtime is pinned for this machine).
     supported: bool,
     kit: Part,
     model: Part,
-    /// The chosen transcription model's name.
     model_name: String,
 }
 
@@ -163,8 +118,6 @@ fn from_panel(window: &WebviewWindow) -> Result<(), String> {
     }
 }
 
-/// Says how far the kit and the chosen model have come, and starts downloading what is missing. A download that
-/// failed starts again only when `retry` is true, so the panel can wait before asking again.
 #[tauri::command]
 pub fn voice_prepare(
     window: WebviewWindow,
@@ -230,7 +183,6 @@ pub fn voice_prepare(
     let info = ModelInfo::get(&model).ok_or_else(|| format!("no model {model:?}"))?;
     let installed = ModelStore::new(models_dir(&dir)).is_installed(&model);
     let model_part = if info.is_system() {
-        // Built into macOS: nothing to download (`chosen_model` has made sure it runs here).
         Part {
             ready: installed,
             downloaded: None,
@@ -264,9 +216,6 @@ pub fn voice_prepare(
     })
 }
 
-/// Starts listening in `language` (a code such as `en` or `ja`), with `vocabulary` as the words the model should
-/// hear right. A listener already running is stopped. What it hears goes to `on_heard`, starting with `ready` once
-/// the models are loaded, or `failed`. Returns the listener's session, for `voice_unlisten`.
 #[tauri::command]
 pub fn voice_listen(
     window: WebviewWindow,
@@ -306,7 +255,6 @@ pub fn voice_listen(
             let _ = on_heard.send(heard);
         };
         let opened = open(&kit, &store, &model, &language);
-        // Replaced while the models loaded: the newer listener answers instead, and this one ends.
         if line.lock().map_or(true, |line| line.session != session) {
             send(Heard::Failed {
                 message: "replaced by a newer listener".into(),
@@ -327,7 +275,6 @@ pub fn voice_listen(
     Ok(session)
 }
 
-/// Microphone audio: 16 kHz mono 32-bit floats, little-endian, as the call's raw body.
 #[tauri::command]
 pub fn voice_hear(
     window: WebviewWindow,
@@ -340,14 +287,12 @@ pub fn voice_hear(
     };
     let samples = samples(bytes)?;
     let mut line = ear.0.lock().map_err(|error| error.to_string())?;
-    // Counted and sent under one lock, so the count is always that of the listener that gets the piece.
     if line.queued.load(Ordering::Relaxed) >= QUEUED_MAX {
         return Ok(());
     }
     let Some(to) = line.to.as_ref() else {
         return Err("not listening".into());
     };
-    // Counted before it is sent, so the listener never takes it off first.
     line.queued.fetch_add(1, Ordering::Relaxed);
     if to.send(Message::Audio(samples)).is_err() {
         line.queued.fetch_sub(1, Ordering::Relaxed);
@@ -357,7 +302,6 @@ pub fn voice_hear(
     Ok(())
 }
 
-/// Whether Jarvis's voice is playing now, so talking over it is judged as a barge-in.
 #[tauri::command]
 pub fn voice_speaking(
     window: WebviewWindow,
@@ -368,7 +312,6 @@ pub fn voice_speaking(
     tell(&ear, Message::Speaking(speaking))
 }
 
-/// The owner picked another language.
 #[tauri::command]
 pub fn voice_language(
     window: WebviewWindow,
@@ -379,7 +322,6 @@ pub fn voice_language(
     tell(&ear, Message::Language(language))
 }
 
-/// The words the model should hear right changed.
 #[tauri::command]
 pub fn voice_vocabulary(
     window: WebviewWindow,
@@ -390,7 +332,6 @@ pub fn voice_vocabulary(
     tell(&ear, Message::Vocabulary(hint(&vocabulary)))
 }
 
-/// Stops the listener of `session`; a newer one goes on.
 #[tauri::command]
 pub fn voice_unlisten(
     window: WebviewWindow,
@@ -411,7 +352,6 @@ fn tell(ear: &Ear, message: Message) -> Result<(), String> {
     if sent {
         Ok(())
     } else {
-        // The listener ended (it failed, or was never started).
         line.to = None;
         Err("not listening".into())
     }
@@ -442,8 +382,6 @@ fn hint(vocabulary: &str) -> String {
         .collect()
 }
 
-/// ONNX Runtime is loaded once per process and a second load is refused, so the first load's result is kept. The
-/// lock is held while it loads, so two listeners starting together load it once.
 static RUNTIME: Mutex<Option<Result<(), String>>> = Mutex::new(None);
 
 fn open(
@@ -454,7 +392,6 @@ fn open(
 ) -> Result<(Listener, Box<dyn Transcribe>), String> {
     let listener = open_listener(kit, language)?;
     let options = hearing::models::OpenOptions {
-        // speech.cpp's models run in its own program, built into the app.
         speech_program: crate::voice::speech_program(),
     };
     let transcriber = store
@@ -486,56 +423,36 @@ fn open_listener(kit: &Kit, language: &str) -> Result<Listener, String> {
     ))
 }
 
-/// When the owner's turn is over: hearing's defaults, which wait for 0.8 s of silence before Smart Turn is asked and
-/// end the turn only above 0.7 (hearing/src/turn.rs says why).
 fn turn_params() -> hearing::TurnParams {
     hearing::TurnParams::default()
 }
 
-/// Talking over Jarvis is judged by its words: only backchannel words of the owner's language keep it reading.
 fn judge(language: &str) -> Box<dyn BargeIn> {
     Box::new(ByWords::for_language(language))
 }
 
-/// How much audio from before the owner started talking goes into an engine that hears while they talk, so the
-/// first word is not cut (the listener hears speech a little after it starts).
 const LEAD_IN: usize = hearing::SAMPLE_RATE / 2;
 
-/// One listener at work, kept apart from the models' loading so it can be tested with stand-ins.
 struct Session {
     listener: Listener,
     transcriber: Box<dyn Transcribe>,
     vocabulary: String,
-    /// The words of the turn under way, a phrase each.
     phrases: Vec<String>,
-    /// A phrase of the turn under way could not be transcribed, so its words are had from the whole turn.
     missed: bool,
-    /// The words last had to judge talk over Jarvis, with their audio, so the same talk is not transcribed twice
-    /// when it turns out to be a phrase (which starts with that audio).
     judged: Option<(Vec<f32>, String)>,
-    /// The turn being spoken, for an engine that hears while the owner talks.
     live: LiveTurn,
-    /// Where what was decided about each pause is noted (voice.log).
     log: LineLog,
-    /// Where the next turn is kept instead, when one is asked for.
     recording: Arc<Mutex<Option<Recording>>>,
 }
 
 #[derive(Default)]
 struct LiveTurn {
-    /// Between the owner starting to talk and the end of their turn.
     on: bool,
-    /// The engine stopped hearing this turn; its words show again from the next.
     broken: bool,
-    /// The last words shown.
     shown: String,
-    /// Set while answering when the turn ended or was dropped.
     over: bool,
-    /// The latest audio while no turn goes on, to lead the next one in.
     before: VecDeque<f32>,
-    /// Jarvis is speaking (as the panel says).
     jarvis_speaking: bool,
-    /// The turn started over Jarvis: its words wait until it cuts Jarvis off, so a backchannel never shows.
     held: bool,
 }
 
@@ -554,7 +471,6 @@ impl Session {
         }
     }
 
-    /// Hears until the panel's line is dropped or a model fails.
     fn run(mut self, from: Receiver<Message>, queued: &AtomicUsize, send: impl Fn(Heard)) {
         for message in from {
             if matches!(message, Message::Audio(_)) {
@@ -578,14 +494,12 @@ impl Session {
                     .push(&samples)
                     .map_err(|error| error.to_string())?;
                 let partial = self.hear_live(&samples, &events);
-                // An engine that hears as the owner talks shows its own words, not the phrases'.
                 let live = self.transcriber.live().is_some() && !self.live.broken;
                 self.live.over = false;
                 let mut heard = self.answer(events);
                 if live {
                     heard.retain(|h| !matches!(h, Heard::Words { .. }));
                 }
-                // The words so far go before the turn's final words.
                 let at = heard
                     .iter()
                     .position(|h| matches!(h, Heard::Turn { .. } | Heard::Missed { .. }))
@@ -621,8 +535,6 @@ impl Session {
         }
     }
 
-    /// Feeds an engine that hears while the owner talks (SpeechAnalyzer, a streaming speech.cpp model) from the start of a turn to its end,
-    /// and says the words so far when they changed. Other engines say nothing here.
     fn hear_live(&mut self, samples: &[f32], events: &[Event]) -> Option<Heard> {
         let live = self.transcriber.live()?;
         let turn = &mut self.live;
@@ -654,7 +566,6 @@ impl Session {
             }
             Ok(_) => None,
             Err(_) => {
-                // No more words while this turn lasts; its final words still come from the whole turn.
                 turn.broken = true;
                 live.end();
                 None
@@ -662,8 +573,6 @@ impl Session {
         }
     }
 
-    /// The turn ended (or was dropped as a backchannel): the engine starts afresh with the next, and words shown
-    /// with no final words after them are taken down.
     fn end_live(&mut self, heard: &[Heard]) -> Option<Heard> {
         if !self.live.on {
             return None;
@@ -679,7 +588,6 @@ impl Session {
         })
     }
 
-    /// Turns the listener's events into what the panel hears, transcribing where words are needed.
     fn answer(&mut self, events: Vec<Event>) -> Vec<Heard> {
         let mut queue = VecDeque::from(events);
         let mut heard = Vec::new();
@@ -689,8 +597,6 @@ impl Session {
                 Event::Started => heard.push(Heard::Started),
                 Event::Stopped => heard.push(Heard::Stopped),
                 Event::Unfinished { .. } => {}
-                // An engine that has its words from the whole turn (SpeechAnalyzer) is not given the pieces: it
-                // hears only parts of each, and the time spent on each holds up the audio behind it.
                 Event::Phrase { .. } if self.transcriber.whole_turns() => {}
                 Event::Phrase { audio } => {
                     if self.phrase(&audio) {
@@ -706,7 +612,6 @@ impl Session {
                     heard.push(Heard::Backchannel);
                 }
                 Event::NeedWords { id, audio } => {
-                    // Words that cannot be had count as no words: the judge then stops Jarvis.
                     let text = self
                         .transcriber
                         .transcribe(&audio, &self.vocabulary)
@@ -718,7 +623,6 @@ impl Session {
                     self.live.over = true;
                     let kept = self.recording.lock().ok().and_then(|mut slot| slot.take());
                     if let Some(recording) = kept {
-                        // A recording for the transcription test: kept as heard, never sent to Jarvis.
                         self.forget();
                         let written = crate::eval::write_wav(&recording.path, &end.audio);
                         (recording.done)(written);
@@ -734,8 +638,6 @@ impl Session {
                     let words = if whole {
                         self.whole_turn(&end.audio)
                     } else if self.missed {
-                        // A phrase was lost: the whole turn at once, which also catches the words around it. When
-                        // that hears nothing, the words already shown still go, so they never stay on the notch.
                         self.transcriber
                             .transcribe(&end.audio, &self.vocabulary)
                             .map(|text| {
@@ -761,7 +663,6 @@ impl Session {
         heard
     }
 
-    /// Notes in voice.log what the listener decided: no audio, no words.
     fn note(&self, event: &Event) {
         let threshold = turn_params().threshold;
         let line = match event {
@@ -793,8 +694,6 @@ impl Session {
         self.log.line(&line);
     }
 
-    /// The words of a whole turn, for an engine that has its words that way. When the whole turn hears nothing or
-    /// fails, the words shown while the owner talked go instead, so what they saw is what Jarvis gets.
     fn whole_turn(&mut self, audio: &[f32]) -> Result<String, String> {
         let shown = self.live.shown.clone();
         match self.transcriber.transcribe(audio, &self.vocabulary) {
@@ -810,12 +709,10 @@ impl Session {
         }
     }
 
-    /// Transcribes one phrase of the turn under way. True when it added words.
     fn phrase(&mut self, audio: &[f32]) -> bool {
         let known = self
             .judged
             .take()
-            // The phrase may run on past the judged talk by the silence heard before the judge answered.
             .and_then(|(judged, text)| audio.starts_with(&judged).then_some(text));
         let text = match known {
             Some(text) => text,
@@ -836,7 +733,6 @@ impl Session {
         true
     }
 
-    /// The turn's words so far: its phrases, with a space between them in languages that write one.
     fn words_so_far(&self) -> String {
         let between = if unspaced(self.transcriber.language()) {
             ""
@@ -846,7 +742,6 @@ impl Session {
         self.phrases.join(between)
     }
 
-    /// Drops what was heard of the turn under way.
     fn forget(&mut self) {
         self.phrases.clear();
         self.missed = false;
@@ -854,7 +749,6 @@ impl Session {
     }
 }
 
-/// Languages written without spaces between words, whose phrases join as they are.
 fn unspaced(language: &str) -> bool {
     matches!(
         language,
@@ -869,7 +763,6 @@ mod tests {
     use hearing::{SpeechModel, TurnDetector, TurnModel, TurnParams, Vad, VadParams};
     use std::fs;
 
-    /// Speech when a window's first sample is positive.
     struct Sign;
     impl SpeechModel for Sign {
         fn probability(&mut self, window: &[f32]) -> Result<f32, hearing::Error> {
@@ -878,7 +771,6 @@ mod tests {
         fn reset(&mut self) {}
     }
 
-    /// Finished once the turn is longer than 2 s.
     struct LongEnough;
     impl TurnModel for LongEnough {
         fn probability(&mut self, audio: &[f32]) -> Result<f32, hearing::Error> {
@@ -886,7 +778,6 @@ mod tests {
         }
     }
 
-    /// Answers every transcription with the same words.
     struct Says(&'static str, Arc<Mutex<Vec<String>>>);
     impl Transcribe for Says {
         fn transcribe(
@@ -909,7 +800,6 @@ mod tests {
         }
     }
 
-    /// Hears while the owner talks: says how many samples it has heard in this turn, as words.
     struct Hears {
         heard: usize,
         ends: Arc<Mutex<usize>>,
@@ -961,7 +851,6 @@ mod tests {
             Box::new(Says(words, hints.clone())),
             "風土記。".into(),
         );
-        // Warm the volume meter with loud non-speech.
         let mut warm = speech(30);
         for s in warm.iter_mut().step_by(WINDOW) {
             *s = -0.5;
@@ -994,7 +883,6 @@ mod tests {
                 }
             ]
         );
-        // Transcribed once, as its phrase: the turn's words were ready when it ended.
         assert_eq!(*hints.lock().unwrap(), ["風土記。"]);
     }
 
@@ -1016,7 +904,6 @@ mod tests {
         assert_eq!(*told.lock().unwrap(), Some(Ok(())));
         assert!(!crate::eval::read_wav(&path).unwrap().is_empty());
         assert!(session.recording.lock().unwrap().is_none());
-        // The next turn goes to Jarvis again.
         let heard = session
             .take(audio([speech(40), silence(26)].concat()))
             .unwrap();
@@ -1040,8 +927,6 @@ mod tests {
             }),
             String::new(),
         );
-        // Loud non-speech before the turn (warming the volume meter): kept only as its lead-in, and nothing is
-        // shown.
         let mut warm = speech(30);
         for s in warm.iter_mut().step_by(WINDOW) {
             *s = -0.5;
@@ -1049,7 +934,6 @@ mod tests {
         assert!(session.take(audio(warm)).unwrap().is_empty());
         let heard = session.take(audio(speech(20))).unwrap();
         assert_eq!(heard.first(), Some(&Heard::Started));
-        // The lead-in and the first piece of the turn.
         assert_eq!(
             heard.last(),
             Some(&Heard::Words {
@@ -1074,13 +958,9 @@ mod tests {
             })
         );
         assert_eq!(*ends.lock().unwrap(), 1);
-        // Quiet after the turn shows nothing.
         assert!(session.take(audio(silence(20))).unwrap().is_empty());
     }
 
-    /// Hears while the owner talks, as `Hears`, takes its words from whole turns, and answers a transcription with
-    /// `whole` (failing on `None`),
-    /// keeping the length of each audio it was asked to transcribe.
     struct HearsWhole {
         heard: usize,
         whole: Option<&'static str>,
@@ -1116,8 +996,6 @@ mod tests {
         }
     }
 
-    /// Says a turn with a pause in the middle to an engine that takes whole turns; returns what was heard after the pause and at the
-    /// end, and the lengths of the audio it was asked to transcribe.
     fn turn_with_a_pause(whole: Option<&'static str>) -> (Vec<Heard>, Vec<Heard>, Vec<usize>) {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let listener = Listener::new(
@@ -1152,10 +1030,8 @@ mod tests {
     #[test]
     fn a_whole_turn_engine_transcribes_the_turn_once() {
         let (paused, ended, asked) = turn_with_a_pause(Some("全部の言葉"));
-        // The pause is not transcribed on its own: the words shown are the engine's.
         assert!(paused.contains(&Heard::Stopped), "{paused:?}");
         assert!(!paused.iter().any(|h| matches!(h, Heard::Turn { .. })));
-        // One transcription, of the whole turn (both pieces and the pause between them).
         assert_eq!(asked.len(), 1, "{asked:?}");
         assert!(asked[0] >= 50 * WINDOW, "{asked:?}");
         assert_eq!(
@@ -1218,7 +1094,6 @@ mod tests {
                 }
             ]
         );
-        // Silence alone ended it, too short for Smart Turn to be sure: the panel may join what follows to it.
         let heard = session.take(audio(silence(100))).unwrap();
         assert_eq!(
             heard,
@@ -1239,7 +1114,6 @@ mod tests {
         assert_eq!(heard, [Heard::Started, Heard::Stopped]);
     }
 
-    /// Answers each transcription with the next words, or fails where the words are `None`.
     struct Next(
         VecDeque<Option<&'static str>>,
         &'static str,
@@ -1321,7 +1195,6 @@ mod tests {
             lines[5].contains("Smart Turn 0.90 > 0.70: the turn ended"),
             "{log}"
         );
-        // Only decisions: no words.
         assert!(!log.contains("予定"));
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -1330,7 +1203,6 @@ mod tests {
     fn words_show_phrase_by_phrase_and_the_turn_is_all_of_them() {
         let (mut session, calls) =
             session_saying(&[Some("今日の予定は"), Some("何がある？")], "ja");
-        // A pause too short to end the turn: its words show at once.
         let heard = session
             .take(audio([speech(10), silence(26)].concat()))
             .unwrap();
@@ -1353,7 +1225,6 @@ mod tests {
                 }
             ]
         );
-        // One transcription a phrase, none more when the turn ends.
         assert_eq!(*calls.lock().unwrap(), 2);
     }
 
@@ -1434,7 +1305,6 @@ mod tests {
                 complete: false,
             }]
         );
-        // The words judged as a barge-in are the phrase's words.
         assert_eq!(*calls.lock().unwrap(), 1);
     }
 
@@ -1478,8 +1348,6 @@ mod tests {
         assert_eq!(hint("a=b\nc\td\r"), "a=b\ncd");
     }
 
-    /// Downloads the real kit (about 40 MB) and runs Silero VAD and Smart Turn on ONNX Runtime:
-    /// `cargo test -- --ignored the_real_kit`.
     #[test]
     #[ignore = "downloads the voice kit"]
     fn the_real_kit_installs_and_listens() {

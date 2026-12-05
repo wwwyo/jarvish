@@ -1,7 +1,3 @@
-// What the panel's voice needs before it can listen, besides the transcription model: ONNX Runtime (the library the
-// hearing crate loads at run time), Silero VAD and Smart Turn v3.2. They come from the same pinned Python wheels the
-// hearing crate's tests use, downloaded once into the data folder. Each wheel and each file taken out of it is
-// checked against its SHA-256 before it is kept, and the kit counts as installed only once every file is in place.
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -10,27 +6,21 @@ use std::process::{Command, Stdio};
 use hearing::Fetch;
 use sha2::{Digest, Sha256};
 
-/// One file taken out of a wheel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Member {
-    /// Its path inside the wheel.
     pub path: &'static str,
-    /// The name it is kept under in the kit's folder.
     pub save_as: &'static str,
     pub sha256: &'static str,
 }
 
-/// A wheel to download and the files the kit takes from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wheel {
     pub url: &'static str,
     pub sha256: &'static str,
-    /// About how much is downloaded, in MB.
     pub download_mb: u32,
     pub members: &'static [Member],
 }
 
-/// The ONNX Runtime library, kept under the name the listener loads.
 pub const RUNTIME: &str = "libonnxruntime";
 pub const SILERO: &str = "silero_vad.onnx";
 pub const SMART_TURN: &str = "smart-turn-v3.2-cpu.onnx";
@@ -59,14 +49,12 @@ const RUNTIME_WHEEL: Option<Wheel> = Some(Wheel {
     }],
 });
 
-/// No ONNX Runtime is pinned for this machine, so the voice cannot listen here.
 #[cfg(not(any(
     all(target_os = "macos", target_arch = "aarch64"),
     all(target_os = "linux", target_arch = "x86_64")
 )))]
 const RUNTIME_WHEEL: Option<Wheel> = None;
 
-/// The two models Pipecat ships, from its wheel.
 const MODELS_WHEEL: Wheel = Wheel {
     url: "https://files.pythonhosted.org/packages/67/9d/0d1c0bad8e1726cf76e4ef250954b5dea4a1c9fa7510e3330c1213996312/pipecat_ai-1.17.0-py3-none-any.whl",
     sha256: "28dacb0729ceee4650d3d503ee1eb68bd15e01f861e3deae6f14a13d665a4200",
@@ -85,20 +73,16 @@ const MODELS_WHEEL: Wheel = Wheel {
     ],
 };
 
-/// Every wheel the kit needs on this machine, or `None` where it cannot be had.
 pub fn wheels() -> Option<[Wheel; 2]> {
     RUNTIME_WHEEL.map(|runtime| [runtime, MODELS_WHEEL])
 }
 
-/// Written last into the kit's folder: every file is in place.
 const COMPLETE: &str = ".complete";
 
-/// Takes one file out of a downloaded wheel (a zip), writing it to `out`.
 pub trait Unpack {
     fn unpack(&mut self, wheel: &Path, member: &str, out: &mut dyn Write) -> Result<(), String>;
 }
 
-/// The Mac's own unzip.
 pub struct Unzip;
 
 impl Unpack for Unzip {
@@ -124,7 +108,6 @@ impl Unpack for Unzip {
     }
 }
 
-/// The kit's folder in the data folder.
 #[derive(Debug, Clone)]
 pub struct Kit {
     dir: PathBuf,
@@ -145,13 +128,10 @@ impl Kit {
         self.dir.join(name)
     }
 
-    /// About how much the kit downloads, in MB.
     pub fn download_mb(wheels: &[Wheel]) -> u32 {
         wheels.iter().map(|w| w.download_mb).sum()
     }
 
-    /// Downloads the wheels and keeps the checked files. `progress` is told the bytes so far, across every wheel,
-    /// and cancels by returning false. Nothing is left behind when it fails.
     pub fn install(
         &self,
         wheels: &[Wheel],
@@ -223,7 +203,6 @@ fn install_into(
     Ok(())
 }
 
-/// Writes through and hashes what it writes.
 struct Hashing<W> {
     inner: W,
     hasher: Sha256,
@@ -270,7 +249,6 @@ mod tests {
             .collect()
     }
 
-    /// Serves fixed bodies by URL.
     struct Served(HashMap<&'static str, Vec<u8>>);
 
     impl Fetch for Served {
@@ -294,7 +272,6 @@ mod tests {
         }
     }
 
-    /// A "wheel" whose members are lines `path=contents`.
     struct Lines;
 
     impl Unpack for Lines {

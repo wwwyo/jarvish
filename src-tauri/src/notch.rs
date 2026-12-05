@@ -1,16 +1,9 @@
-// The notch on a MacBook's screen: the panel hangs from it, over the menu bar, so Jarvis looks like it grows out
-// of the camera's notch. On a Mac without one it hangs from the top centre of the screen the same way. With more
-// than one display, the panel and the question's window go to the display the owner is using (`follow_display`).
-
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::WebviewWindow;
 
-/// The top of the screen the panel hangs from, in points: how tall the menu bar is, and how wide the camera's
-/// notch is (0 without one). The page leaves the notch's width empty in the middle of its top row. `glass` says
-/// whether glass is drawn under the card (glass.rs), so the card is see-through only then.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Top {
     pub bar: f64,
@@ -18,8 +11,6 @@ pub(crate) struct Top {
     pub glass: bool,
 }
 
-/// Puts the panel over the menu bar (`over` true, for the notch) or back at the usual floating level (the
-/// first-run steps), on every Space and over full-screen apps, and reads the screen's notch.
 #[cfg(target_os = "macos")]
 pub(crate) fn lift(window: &WebviewWindow, over: bool) -> Option<Top> {
     use objc2::MainThreadMarker;
@@ -27,12 +18,10 @@ pub(crate) fn lift(window: &WebviewWindow, over: bool) -> Option<Top> {
         NSFloatingWindowLevel, NSMainMenuWindowLevel, NSWindow, NSWindowCollectionBehavior,
     };
 
-    // AppKit only on the main thread, where Tauri runs this command.
     MainThreadMarker::new()?;
     let pointer = window.ns_window().ok()?;
     // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
     let ns_window: &NSWindow = unsafe { &*pointer.cast() };
-    // macOS draws no shadow of its own around the clear window, focused or not: only the page's shape is seen.
     ns_window.setHasShadow(false);
     ns_window.setLevel(if over {
         NSMainMenuWindowLevel + 2
@@ -100,9 +89,6 @@ pub(crate) fn hang(_window: &WebviewWindow, _width: f64, _height: f64) -> bool {
     false
 }
 
-/// Shows a window over the menu bar's level, on every Space, without making it the key window, so the owner's app
-/// keeps the focus (the question's window, app/ask.html). Answers false where it cannot, so the caller shows it
-/// the usual way.
 #[cfg(target_os = "macos")]
 pub(crate) fn show_quietly(window: &WebviewWindow) -> bool {
     use objc2::MainThreadMarker;
@@ -133,8 +119,6 @@ pub(crate) fn show_quietly(_window: &WebviewWindow) -> bool {
     false
 }
 
-/// Lets other windows come over the panel: the first-run steps cover the screen above other apps, and System
-/// Settings must come over them while the owner turns on Accessibility. Placing the panel again lifts it back.
 #[cfg(target_os = "macos")]
 pub(crate) fn lower(window: &WebviewWindow) {
     use objc2::MainThreadMarker;
@@ -156,14 +140,10 @@ pub(crate) fn lower(_window: &WebviewWindow) {}
 
 #[cfg(target_os = "macos")]
 thread_local! {
-    /// The app that was in front when the owner opened the card (`take_keys`), so closing it hands the keys back.
-    /// Kept on the main thread, where AppKit and these commands run.
     static BEFORE: std::cell::RefCell<Option<objc2::rc::Retained<objc2_app_kit::NSRunningApplication>>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// Notes which app is in front (unless it is Jarvis), so `give_back` can bring it back; the caller then makes the
-/// panel the key window, so what the owner types or pastes lands in the open card.
 #[cfg(target_os = "macos")]
 pub(crate) fn note_front() {
     use objc2::MainThreadMarker;
@@ -176,7 +156,6 @@ pub(crate) fn note_front() {
     let front = NSWorkspace::sharedWorkspace()
         .frontmostApplication()
         .filter(|app| *app != ours);
-    // Opened again while Jarvis is already in front: the app noted the first time is still the one to go back to.
     if front.is_some() {
         BEFORE.with(|before| *before.borrow_mut() = front);
     }
@@ -185,8 +164,6 @@ pub(crate) fn note_front() {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn note_front() {}
 
-/// Brings back the app that was in front before the card opened, while Jarvis is still in front: when the owner
-/// has already turned to another app, it is left there.
 #[cfg(target_os = "macos")]
 pub(crate) fn give_back() {
     use objc2::MainThreadMarker;
@@ -243,7 +220,6 @@ pub(crate) fn watch_elsewhere(elsewhere: impl Fn() + Clone + 'static) {
     };
     use objc2_foundation::NSNotification;
 
-    // AppKit only on the main thread, where Tauri runs the app's setup.
     if MainThreadMarker::new().is_none() {
         return;
     }
@@ -282,8 +258,6 @@ pub(crate) fn watch_elsewhere(elsewhere: impl Fn() + Clone + 'static) {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn watch_elsewhere(_elsewhere: impl Fn() + Clone + 'static) {}
 
-/// A display's frame in points, as AppKit counts it (up from the bottom of the main display): what tells one
-/// display from another.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) struct Frame {
@@ -293,13 +267,9 @@ pub(crate) struct Frame {
     pub height: f64,
 }
 
-/// How long the pointer, or the focus, must stay on another display before the panel goes there, so it does not
-/// jump about while the pointer crosses a display on its way to another.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const SETTLE: Duration = Duration::from_millis(400);
 
-/// Which display the owner is using: the one the pointer moved to, or the one the focused window went to,
-/// whichever changed last and stayed there for `SETTLE`. The first display seen is taken at once.
 #[derive(Debug)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) struct Follow {
@@ -308,7 +278,6 @@ pub(crate) struct Follow {
     focus: Seen,
 }
 
-/// The display one sign last showed, since when, and whether it was followed yet.
 #[derive(Debug)]
 struct Seen {
     on: Option<Frame>,
@@ -331,7 +300,6 @@ impl Follow {
         }
     }
 
-    /// Takes what the pointer's and the focus's displays are now; answers the display to go to when it changed.
     pub(crate) fn step(
         &mut self,
         pointer: Option<Frame>,
@@ -369,12 +337,9 @@ impl Follow {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 static FOLLOW: Mutex<Follow> = Mutex::new(Follow::new());
 
-/// How often the pointer and the focus are looked at.
 #[cfg(target_os = "macos")]
 const LOOK_EVERY: Duration = Duration::from_millis(150);
 
-/// Watches which display the owner is using and calls `moved` each time the panel should go to another one (the
-/// panel and the question's window then place themselves again, on it). Lasts as long as the app.
 #[cfg(target_os = "macos")]
 pub(crate) fn follow_display(app: tauri::AppHandle, moved: impl Fn() + Send + Sync + 'static) {
     use std::sync::Arc;
@@ -384,7 +349,6 @@ pub(crate) fn follow_display(app: tauri::AppHandle, moved: impl Fn() + Send + Sy
         loop {
             std::thread::sleep(LOOK_EVERY);
             let moved = Arc::clone(&moved);
-            // AppKit only on the main thread.
             if app.run_on_main_thread(move || look(&*moved)).is_err() {
                 return;
             }
@@ -395,7 +359,6 @@ pub(crate) fn follow_display(app: tauri::AppHandle, moved: impl Fn() + Send + Sy
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn follow_display(_app: tauri::AppHandle, _moved: impl Fn() + Send + Sync + 'static) {}
 
-/// One look at where the pointer is and which display has the focused window (any app's: `mainScreen`).
 #[cfg(target_os = "macos")]
 fn look(moved: &dyn Fn()) {
     use objc2::MainThreadMarker;
@@ -434,7 +397,6 @@ fn frame_of(screen: &objc2_app_kit::NSScreen) -> Frame {
     }
 }
 
-/// The display the owner is using while it is still connected, or else the one `window` is on.
 #[cfg(target_os = "macos")]
 fn display_for(
     window: &objc2_app_kit::NSWindow,
@@ -454,10 +416,6 @@ fn display_for(
         .or_else(|| window.screen())
 }
 
-/// Sizes and shows a window at the top right of the display the owner is using, under the menu bar and clear of
-/// the Dock, `margin` points in from the edges, without taking the focus: `size` gets the room there, in points,
-/// and answers the window's size. Answers false where it cannot (no display known yet), so the caller places it
-/// the usual way.
 #[cfg(target_os = "macos")]
 pub(crate) fn pin_top_right(
     window: &WebviewWindow,
@@ -477,7 +435,6 @@ pub(crate) fn pin_top_right(
     };
     // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
     let ns_window: &NSWindow = unsafe { &*pointer.cast() };
-    // With no display followed yet, the panel's.
     let reference = panel
         .and_then(|panel| panel.ns_window().ok())
         // SAFETY: as above, for the panel.
@@ -582,7 +539,6 @@ mod tests {
             follow.step(Some(LEFT), Some(RIGHT), switched + SETTLE),
             Some(RIGHT)
         );
-        // The pointer, still where it was, does not take it back.
         assert_eq!(
             follow.step(Some(LEFT), Some(RIGHT), switched + SETTLE * 3),
             None

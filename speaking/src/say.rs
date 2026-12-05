@@ -1,18 +1,3 @@
-//! macOS's `say`: the voices installed on the Mac, in many languages.
-//!
-//! `say -v ?` lists them by name. They are given in the usual order instead
-//! ([`usual_order`]): for each language the voice macOS itself speaks it with
-//! first (Samantha for English, Kyoko for Japanese), then the other plain
-//! voices, then the character voices (Eddy, Flo, Grandma…) and the novelty
-//! ones (Bells, Bubbles, Zarvox…). With no voice chosen, the first is used.
-//! A voice is shown by its name alone, without the language macOS writes after
-//! it (`Eddy (English (US))` is shown as `Eddy`), since the owner already picked
-//! the language; a name listed twice in one language is shown once.
-//!
-//! The text goes in on standard input, so nothing in it can be read as an
-//! option, and the speech comes out as a 16-bit WAV file that is read back
-//! and removed.
-
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -21,9 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::{Error, Speak, Voice};
 
 pub struct Say {
-    /// The program, `/usr/bin/say` on a Mac.
     pub program: PathBuf,
-    /// Words per minute; the voice's own pace when `None`.
     pub rate: Option<u32>,
 }
 
@@ -38,19 +21,14 @@ impl Default for Say {
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-/// About the pace macOS's voices read at, in words per minute; a speed is a share of it.
 const PACE_WPM: f32 = 185.0;
 
-/// The voice macOS speaks each language with by default. A language is added
-/// with a line here; one without a line keeps its plain voices first.
 const USUAL: &[(&str, &str)] = &[("en", "Samantha"), ("ja", "Kyoko")];
 
-/// The character voices, in many languages: `Eddy (Japanese (Japan))`.
 const CHARACTERS: &[&str] = &[
     "Eddy", "Flo", "Grandma", "Grandpa", "Reed", "Rocko", "Sandy", "Shelley",
 ];
 
-/// The novelty voices, and the old ones from the first Macs.
 const NOVELTIES: &[&str] = &[
     "Albert",
     "Bad News",
@@ -73,9 +51,6 @@ const NOVELTIES: &[&str] = &[
     "Zarvox",
 ];
 
-/// Where a voice goes in [`usual_order`]: the usual voice of its language
-/// first, its best download first (`Kyoko (Premium)`, `Kyoko (Enhanced)`,
-/// `Kyoko`); then the plain voices, the characters and the novelties.
 fn rank(voice: &Voice) -> (u8, u8) {
     let shown = shown_name(&voice.id);
     let base = shown.split(" (").next().unwrap_or(shown);
@@ -97,10 +72,6 @@ fn rank(voice: &Voice) -> (u8, u8) {
     }
 }
 
-/// The voices in the usual order rather than by name; within each group they
-/// keep the order they came in. A voice listed twice is kept once, and voices
-/// of one language that would show the same name (`Eddy` from the US and from
-/// the UK) show their whole names, so each can still be told apart.
 pub fn usual_order(mut voices: Vec<Voice>) -> Vec<Voice> {
     voices.sort_by_key(rank);
     let mut seen = std::collections::HashSet::new();
@@ -119,11 +90,6 @@ pub fn usual_order(mut voices: Vec<Voice>) -> Vec<Voice> {
     voices
 }
 
-/// The name without the language macOS writes after it, in any language:
-/// `Eddy (English (US))` and `Kyoko (日本語（日本）)` become `Eddy` and
-/// `Kyoko`, and `Kyoko (Enhanced) (日本語（日本）)` becomes `Kyoko (Enhanced)`.
-/// Only the last bracket goes, found by matching brackets from the end, and
-/// only when it holds a bracket of its own: `(Enhanced)` alone is kept.
 pub fn shown_name(name: &str) -> &str {
     if !name.ends_with(')') {
         return name;
@@ -157,7 +123,6 @@ pub fn shown_name(name: &str) -> &str {
 }
 
 impl Say {
-    /// The command that writes `voice` reading standard input to `out`.
     pub fn command(&self, voice: &str, out: &std::path::Path) -> Command {
         let mut c = Command::new(&self.program);
         c.arg("-v").arg(voice);
@@ -174,8 +139,6 @@ impl Say {
     }
 }
 
-/// Reads `say -v ?`: `Name   locale   # sample sentence`, where the name may
-/// hold spaces and brackets.
 pub fn parse_voices(listing: &str) -> Vec<Voice> {
     listing
         .lines()
@@ -232,8 +195,6 @@ impl Speak for Say {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| Error(format!("cannot run {}: {e}", self.program.display())))?;
-        // On a failed write, still wait for say and remove its file; its
-        // stderr says why it stopped reading.
         let written = match child.stdin.take() {
             Some(mut stdin) => stdin.write_all(text.as_bytes()),
             None => Ok(()),
@@ -282,7 +243,6 @@ mod tests {
 
     #[test]
     fn the_usual_voice_comes_first_not_the_first_name() {
-        // As `say -v ?` lists them on a Mac with a few voices added: by name.
         let listing = "Albert              en_US    # Hello! My name is Albert.\n\
                        Bells               en_US    # Hello! My name is Bells.\n\
                        Daniel              en_GB    # Hello! My name is Daniel.\n\
@@ -353,8 +313,6 @@ mod tests {
 
     #[test]
     fn a_voice_listed_twice_shows_once() {
-        // As a Mac set to Japanese lists them: the language in its own words, Kyoko twice.
-        // The two English Eddys keep their whole names, so both can be picked.
         let listing = "Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
                        Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
                        Kyoko (Enhanced) (日本語（日本）) ja_JP # こんにちは。\n\

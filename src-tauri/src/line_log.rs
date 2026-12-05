@@ -1,14 +1,8 @@
-// A log of lines with their times in the data folder, which debug mode's debug_logs reads. voice.log: what the
-// listener decided about the owner's talk (when they started and stopped, what the turn model said about each pause it
-// was asked about, and how the turn ended), so the threshold and the wait can be tuned from what the model really
-// says; no audio and no words go in it. windows.log: how long each window beside the panel took to show and to be
-// filled (views.rs). Each is kept small: past LOG_MAX it moves to <name>.1 and starts again.
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// How big a log grows before it moves to <name>.1.
 const LOG_MAX: u64 = 256 * 1024;
 
 #[derive(Default)]
@@ -17,14 +11,12 @@ pub struct LineLog {
 }
 
 impl LineLog {
-    /// The log `name` in `dir`.
     pub fn at(dir: &Path, name: &str) -> Self {
         Self {
             path: Some(dir.join(name)),
         }
     }
 
-    /// Adds one line, with the time. A log that cannot be written is left alone: what logs goes on.
     pub fn line(&self, text: &str) {
         let Some(path) = &self.path else {
             return;
@@ -44,7 +36,6 @@ impl LineLog {
     }
 }
 
-/// Now in UTC, to the millisecond: 2026-12-05T03:25:44.123Z.
 pub(crate) fn utc_now() -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -55,7 +46,6 @@ pub(crate) fn utc_now() -> String {
 fn utc(secs: u64, millis: u32) -> String {
     let days = (secs / 86_400) as i64;
     let rest = secs % 86_400;
-    // Days to a civil date (Howard Hinnant's days_from_civil, backwards).
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -114,7 +104,6 @@ mod tests {
             1
         );
         fs::remove_dir_all(&dir).unwrap();
-        // Nowhere to write: nothing happens.
         LineLog::default().line("lost");
     }
 }
