@@ -65,6 +65,14 @@ describe('plainText', () => {
     expect(stream.push('。')).toBe('。');
   });
 
+  it('stays quick on a link that never closes', () => {
+    const text = `[](((${'!('.repeat(5000)}`;
+    const started = performance.now();
+    expect(plainText(text)).toBe(text);
+    expect(streamed(text.slice(0, 399), 7)).toBe(text.slice(0, 399));
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('holds only what is still in doubt', () => {
     const stream = new PlainStream();
     expect(stream.push('これは')).toBe('これは');

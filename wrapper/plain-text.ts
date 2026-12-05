@@ -28,7 +28,8 @@ const TABLE_RULE = /^[ \t|:-]+$/;
 /** A link or a picture: its words, its address and a title. */
 const LINK = /^!?\[([^\]\n]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:[ \t]+"[^"\n]*")?\)/;
 /** What may still become a link: the words, the address so far. */
-const LINK_START = /^(?:!|!?\[[^\]\n]*\]?|!?\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\)?)*(?:[ \t]+(?:"[^"\n]*"?)?)?)$/;
+const LINK_START =
+  /^(?:!|!?\[[^\]\n]*\]?|!?\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))*(?:\([^()\s]*|[ \t]+(?:"[^"\n]*"?)?)?)$/;
 /** How long a link or an emphasis may be in doubt before its marks are taken as they are. */
 const DOUBT_LIMIT = 400;
 const PUNCTUATION = /[!-/:-@[-`{-~]/;
