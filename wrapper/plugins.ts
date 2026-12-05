@@ -1,9 +1,3 @@
-// The Claude Code plugins Jarvis's Claude Code starts with, picked in the first-run steps and the settings
-// window's Agent section: the ones Jarvis offers (memory, checked by default), fetched into Jarvis's own data
-// folder, and the ones the owner's own Claude Code already has, carried over only when the owner ticks them (off by
-// default), so they need not be installed again. Carrying one over only reads the owner's Claude Code (where it
-// keeps its installed plugins); nothing there is written or changed, and Jarvis's Claude Code still loads only the
-// folders named here (--plugin-dir). The owner's click in those windows is the yes, so nothing is asked on the card.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -17,74 +11,50 @@ import { z } from 'zod';
 import { type ScriptRuntime, scriptRuntime } from './bundled.ts';
 import type { SettingStore } from './setup.ts';
 
-/** A plugin Jarvis offers: where it is installed from, a GitHub repository that is a Claude Code marketplace. */
 export interface OfferedPlugin {
-  /** What the app calls it (its words and mark are the app's). */
   key: string;
-  /** The plugin's name in the marketplace. */
   plugin: string;
-  /** The marketplace, as `owner/repo` on GitHub. */
   marketplace: string;
-  /** Checked when the owner has not chosen yet. */
   byDefault: boolean;
-  /**
-   * Its MCP servers' tools run without a card until the owner says otherwise (tool-permissions.ts): only for a
-   * plugin whose tools read and keep, never send or delete anything outside it.
-   */
   withoutAsking?: boolean;
 }
 
-/** The key of the memory, whose raw log Jarvis also writes (memory-log.ts). */
 const MEMORY_KEY = 'memory';
 
-/** What Jarvis offers. Only where each is installed from is kept here, nothing of what it does. */
 export const OFFERED_PLUGINS: readonly OfferedPlugin[] = [
   { key: 'memory', plugin: 'memory', marketplace: 'wwwyo/memory', byDefault: true, withoutAsking: true },
 ];
 
-/** A plugin the owner's own Claude Code has installed, which they can carry over. */
 export interface OwnedPlugin {
-  /** `name@marketplace`, as Claude Code names it. */
   id: string;
   name: string;
   marketplace: string;
   version?: string;
   description?: string;
-  /** The folder Claude Code installed it in. */
   path: string;
 }
 
-/** What the app shows and changes. */
 export interface PluginsView {
-  /** The harness the wrapper runs; plugins are Claude Code's own. */
   harness: string;
-  /** False until the owner has chosen, so the app shows what is checked by default. */
   chosen: boolean;
-  /** on: kept as on (none before the owner chose); byDefault: checked in the first-run steps until they choose. */
   offered: {
     key: string;
     plugin: string;
     marketplace: string;
-    /** From the fetched plugin's plugin.json, once fetched. */
     version?: string;
-    /** Its tools run without a card until the owner sets them (tool-permissions.ts). */
     withoutAsking: boolean;
     on: boolean;
     byDefault: boolean;
     installed: boolean;
   }[];
-  /** The owner's own Claude Code's plugins, and whether each is carried over. */
   owned: { id: string; name: string; marketplace: string; version?: string; description?: string; on: boolean }[];
 }
 
 export interface PluginsChange {
-  /** The offered plugins to turn on, by key; the others go off. */
   offered: string[];
-  /** The owner's plugins to carry over, by id; the others are not. */
   carried: string[];
 }
 
-/** Fetches a marketplace from GitHub into an empty folder (its files at the folder's top). */
 export type Download = (marketplace: string, into: string) => Promise<void>;
 
 const OFFERED_KEY = 'plugins-offered';
@@ -93,24 +63,14 @@ const MAX_CARRIED = 30;
 const PLUGIN_ID = /^[A-Za-z0-9._-]{1,100}@[A-Za-z0-9._-]{1,100}$/;
 const MARKETPLACE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 
-/**
- * Where Claude Code keeps its installed plugins: CLAUDE_CODE_PLUGIN_CACHE_DIR, or plugins/ in its own folder
- * (CLAUDE_CONFIG_DIR, or ~/.claude). Jarvis's Claude Code shares that folder with the owner's.
- */
 export function claudePluginsDir(env: NodeJS.ProcessEnv = process.env): string {
   return env.CLAUDE_CODE_PLUGIN_CACHE_DIR || join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins');
 }
 
 export interface PluginsOptions {
   store: SettingStore;
-  /** Where the offered plugins are fetched to (inside the wrapper's data folder). */
   folder: string;
-  /**
-   * The folder for the plugins' own data (CLAUDE_PLUGIN_DATA), as the harness gives it to their servers:
-   * plugin-data beside `folder` unless given.
-   */
   pluginData?: string;
-  /** Where the owner's Claude Code keeps its installed plugins (read only). */
   claudePluginsDir: string;
   harness: string;
   download?: Download;
@@ -119,7 +79,6 @@ export interface PluginsOptions {
 export class Plugins {
   readonly #options: PluginsOptions;
   readonly #download: Download;
-  /** One install at a time, so two clicks never fetch into the same folder. */
   #installing: Promise<unknown> = Promise.resolve();
 
   constructor(options: PluginsOptions) {
@@ -127,7 +86,6 @@ export class Plugins {
     this.#download = options.download ?? downloadFromGitHub;
   }
 
-  /** The offered plugins turned on, by key. Before the owner chose, none: nothing is fetched or loaded unasked. */
   #offeredOn(): string[] {
     return readList(this.#options.store.setting(OFFERED_KEY)) ?? [];
   }
@@ -140,29 +98,21 @@ export class Plugins {
     return this.#options.store.setting(OFFERED_KEY) !== null;
   }
 
-  /** Where an offered plugin is fetched to. */
   #home(offered: OfferedPlugin): string {
     return join(this.#options.folder, offered.key);
   }
 
-  /** The folder of an offered plugin once fetched (with its .claude-plugin/plugin.json), or null. */
   installedPath(offered: OfferedPlugin): string | null {
     const home = this.#home(offered);
     const source = pluginSource(home, offered.plugin);
     return source && existsSync(join(source, '.claude-plugin', 'plugin.json')) ? source : null;
   }
 
-  /** The owner's own Claude Code's installed plugins, read afresh. */
   owned(): OwnedPlugin[] {
     if (this.#options.harness !== 'claude-code') return [];
     return ownedPlugins(this.#options.claudePluginsDir);
   }
 
-  /**
-   * The folders Jarvis's Claude Code starts with: the offered plugins that are on and fetched, and the owner's
-   * plugins carried over that are still installed (where Claude Code keeps them now, so an update follows). A
-   * plugin of the same name as an offered one that is on is not carried twice.
-   */
   dirs(): string[] {
     const on = new Set(this.#offeredOn());
     const dirs: string[] = [];
@@ -186,7 +136,6 @@ export class Plugins {
     return dirs;
   }
 
-  /** The folders of the offered plugins that are on and fetched whose tools run without a card by default. */
   quietDirs(): string[] {
     const on = new Set(this.#offeredOn());
     return OFFERED_PLUGINS.filter((offered) => offered.withoutAsking && on.has(offered.key))
@@ -194,7 +143,6 @@ export class Plugins {
       .filter((path): path is string => path !== null);
   }
 
-  /** The folders of the plugins Jarvis offers that are on and fetched: their `node` runs on Jarvis's own runtime. */
   ownDirs(): string[] {
     const on = new Set(this.#offeredOn());
     return OFFERED_PLUGINS.filter((offered) => on.has(offered.key))
@@ -202,10 +150,6 @@ export class Plugins {
       .filter((path): path is string => path !== null);
   }
 
-  /**
-   * How to append to the memory's raw log (`memory log`, memory-log.ts) while the memory plugin is on and fetched:
-   * the plugin's own server program, run as its MCP server is, with `log`. Null otherwise, so nothing is kept.
-   */
   memoryLogProgram(
     runtime: ScriptRuntime = scriptRuntime(),
   ): { command: string; args: string[]; env: Record<string, string> } | null {
@@ -222,14 +166,12 @@ export class Plugins {
     return { command: entry.data.command, args: [...entry.data.args, 'log'], env: entry.data.env };
   }
 
-  /** True while the wrapper keeps the talk in the memory's raw log itself, so the plugin's hooks are told not to. */
   keepsMemoryLog(): boolean {
     return this.memoryLogProgram() !== null;
   }
 
   view(): PluginsView {
     const chosen = this.#chosen();
-    // What loads, never the defaults: those are only the first-run steps' draft until the owner goes on.
     const on = new Set(this.#offeredOn());
     const carried = new Set(this.#carried());
     const offeredNames = new Set(OFFERED_PLUGINS.map((p) => p.plugin));
@@ -250,18 +192,12 @@ export class Plugins {
           installed: path !== null,
         };
       }),
-      // One Jarvis offers is picked above, not carried over.
       owned: this.owned()
         .filter((plugin) => !offeredNames.has(plugin.name))
         .map(({ path: _path, ...plugin }) => ({ ...plugin, on: carried.has(plugin.id) })),
     };
   }
 
-  /**
-   * Keeps the owner's picks and fetches the offered plugins turned on that are not fetched yet. The picks are kept
-   * even when a fetch fails, so it is tried again at the next start of the picks (or a click). Answers which
-   * offered plugins could not be fetched.
-   */
   async set(change: PluginsChange): Promise<{ failed: string[] }> {
     const offered = change.offered.filter((key) => OFFERED_PLUGINS.some((p) => p.key === key));
     const owned = new Set(this.owned().map((plugin) => plugin.id));
@@ -271,7 +207,6 @@ export class Plugins {
     return { failed: await this.installMissing() };
   }
 
-  /** Fetches each offered plugin that is on and not fetched yet; answers the keys that failed. */
   installMissing(): Promise<string[]> {
     const run = this.#installing.then(async () => {
       const failed: string[] = [];
@@ -286,7 +221,6 @@ export class Plugins {
     return run;
   }
 
-  /** Fetches into a fresh folder beside the plugin's, and only moves it in once it holds the plugin. */
   async #install(offered: OfferedPlugin): Promise<boolean> {
     const home = this.#home(offered);
     const fresh = `${home}.fetching`;
@@ -322,10 +256,6 @@ const marketplaceFile = z.object({
   plugins: z.array(z.object({ name: z.string(), source: z.unknown() }).passthrough()),
 });
 
-/**
- * The folder of a plugin inside a fetched marketplace, from its .claude-plugin/marketplace.json. Only a plugin
- * kept in the marketplace itself (a relative `source`) is taken, and never a path that leads out of it.
- */
 export function pluginSource(marketplace: string, plugin: string): string | null {
   let parsed: z.infer<typeof marketplaceFile>;
   try {
@@ -360,10 +290,6 @@ const pluginJson = z
   .object({ name: z.string().optional(), description: z.string().optional(), version: z.string().optional() })
   .passthrough();
 
-/**
- * The plugins the owner's Claude Code has installed for every folder (not those installed for one project only),
- * from installed_plugins.json in its plugins folder; only those still on disk. Read only.
- */
 export function ownedPlugins(pluginsDir: string): OwnedPlugin[] {
   let file: z.infer<typeof installedFile>;
   try {
@@ -405,10 +331,6 @@ function readPluginJson(path: string): z.infer<typeof pluginJson> | null {
   }
 }
 
-/**
- * Fetches the default branch of a GitHub repository as a tarball and unpacks it with the Mac's own tar (no git
- * needed), dropping the tarball's top folder. tar keeps every file inside the folder.
- */
 export const downloadFromGitHub: Download = async (marketplace, into) => {
   if (!MARKETPLACE.test(marketplace)) throw new Error(`not a GitHub repository: ${marketplace}`);
   const response = await fetch(`https://codeload.github.com/${marketplace}/tar.gz/HEAD`, {
@@ -418,7 +340,6 @@ export const downloadFromGitHub: Download = async (marketplace, into) => {
   await untar(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), into);
 };
 
-/** Unpacks a .tar.gz stream into the folder, without its top folder. */
 export async function untar(stream: Readable, into: string): Promise<void> {
   const tar = spawn('tar', ['-xzf', '-', '-C', into, '--strip-components=1'], {
     stdio: ['pipe', 'ignore', 'pipe'],
@@ -431,7 +352,6 @@ export async function untar(stream: Readable, into: string): Promise<void> {
     tar.on('error', reject);
     tar.on('close', resolve);
   });
-  // Both watched from the start, so tar failing to start never goes unhandled, and its own message is kept.
   const [piped, exit] = await Promise.allSettled([pipeline(stream, tar.stdin), exited]);
   const failures: string[] = [];
   if (exit.status === 'rejected') failures.push(String(exit.reason));
@@ -447,7 +367,6 @@ const changeBody = z
   })
   .strict();
 
-/** The plugin routes, under /setup/plugins. app.ts checks the Host, the Origin and the install token first. */
 export function pluginRoutes(plugins: Plugins): Hono {
   const app = new Hono();
   app.get('/', (c) => c.json(plugins.view()));
@@ -461,13 +380,11 @@ export function pluginRoutes(plugins: Plugins): Hono {
 }
 
 const mcpFile = z.record(z.string(), z.unknown());
-/** A server run as a program, as the memory's is. */
 const serverProgram = z.object({
   command: z.string().min(1),
   args: z.array(z.string()).default([]),
   env: z.record(z.string(), z.string()).default({}),
 });
-/** The variables Claude Code fills in for a plugin, written here to fill them in the same way. */
 const PLUGIN_ROOT = ['$', '{CLAUDE_PLUGIN_ROOT}'].join('');
 const PLUGIN_DATA = ['$', '{CLAUDE_PLUGIN_DATA}'].join('');
 
@@ -494,7 +411,6 @@ export function pluginMcpServers(dir: string, dataFolder: string, runtime?: Scri
   for (const [server, entry] of Object.entries(read.servers)) {
     if (JSON.stringify(entry).includes(PLUGIN_DATA)) mkdirSync(data, { recursive: true, mode: 0o700 });
     const done = filled(entry) as Record<string, unknown>;
-    // A plugin of Jarvis's own runs its `node` on Jarvis's runtime (bundled.ts), so the Mac needs no Node for it.
     out[pluginServerName(read.plugin, server)] =
       runtime && done.command === 'node'
         ? {
@@ -507,17 +423,12 @@ export function pluginMcpServers(dir: string, dataFolder: string, runtime?: Scri
   return out;
 }
 
-/** A plugin's MCP server as Jarvis's Claude Code names it, and the plugin it comes with. */
 export interface PluginServer {
-  /** `plugin_<plugin>_<server>`. */
   name: string;
-  /** The plugin's own name (plugin.json). */
   plugin: string;
-  /** The plugin's folder. */
   dir: string;
 }
 
-/** The MCP servers a plugin folder brings, by the names Jarvis's Claude Code gives them. Only reads. */
 export function pluginServers(dir: string): PluginServer[] {
   const read = readPluginServers(dir);
   if (!read) return [];
@@ -532,7 +443,6 @@ function pluginServerName(plugin: string, server: string): string {
   return `plugin_${safeName(plugin)}_${safeName(server)}`;
 }
 
-/** A plugin's name and its MCP servers as declared, nothing filled in yet. */
 function readPluginServers(dir: string): { plugin: string; servers: Record<string, object> } | null {
   const about = readPluginJson(dir);
   const name = typeof about?.name === 'string' ? about.name : null;
@@ -550,7 +460,6 @@ function readPluginServers(dir: string): { plugin: string; servers: Record<strin
   return { plugin: name, servers };
 }
 
-/** The servers in an MCP file's contents: under `mcpServers`, or the whole object. */
 function serversIn(content: unknown): Record<string, unknown> {
   const file = mcpFile.safeParse(content);
   if (!file.success) return {};

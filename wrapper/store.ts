@@ -1,8 +1,3 @@
-// Everything the wrapper keeps lives in one SQLite file in its data folder: conversations, the events
-// clients replay from an offset, the idempotency keys of messages already taken, the model the owner picked for
-// each conversation, and the messages of harnesses
-// that run inside the wrapper (Pi), so a restart picks their talk up again, and the owner's settings (the
-// language Jarvis answers in, which is the Mac's language until they pick one).
 import { DatabaseSync } from 'node:sqlite';
 
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../src/language.ts';
@@ -15,7 +10,6 @@ import { splitWays, type VocabularyStore, type VocabularyWord } from './vocabula
 export interface ConversationRow {
   id: string;
   harness: string;
-  /** The harness's own id for this conversation (Claude Code's session id), so a restart resumes it. */
   harnessSession: string | null;
   createdAt: string;
 }
@@ -24,7 +18,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
   readonly #db: DatabaseSync;
   readonly #defaultLanguage: Language;
 
-  /** `defaultLanguage` is the language until the owner picks one: the Mac's (macLanguage in language.ts). */
   constructor(path: string, options: { defaultLanguage?: Language } = {}) {
     this.#defaultLanguage = options.defaultLanguage ?? DEFAULT_LANGUAGE;
     this.#db = new DatabaseSync(path);
@@ -86,10 +79,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     this.#splitVocabulary();
   }
 
-  /**
-   * A vocabulary kept before readings and mistakes were apart has no mistakes column and one list of both in
-   * readings: the column is added and each word's list split once (splitWays).
-   */
   #splitVocabulary(): void {
     const columns = this.#db.prepare('PRAGMA table_info(vocabulary)').all() as { name: string }[];
     if (columns.some((column) => column.name === 'mistakes')) return;
@@ -127,10 +116,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return this.conversation(id) as ConversationRow;
   }
 
-  /**
-   * The harness now running the conversation and its own id for it. Each harness's id is also kept on its own,
-   * so switching to another harness and back resumes the first one's session.
-   */
   setHarnessSession(id: string, harness: string, harnessSession: string): void {
     this.#db
       .prepare('UPDATE conversations SET harness = ?, harness_session = ? WHERE id = ?')
@@ -142,24 +127,20 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       .run(id, harness, harnessSession);
   }
 
-  /** Lets go of every harness's id for the conversation (it was cleared), so the next message starts afresh. */
   forgetHarnessSessions(id: string): void {
     this.#db.prepare('UPDATE conversations SET harness_session = NULL WHERE id = ?').run(id);
     this.#db.prepare('DELETE FROM harness_sessions WHERE conversation_id = ?').run(id);
   }
 
-  /** This harness's own id for the conversation, or null when it has not run it. */
   harnessSessionFor(id: string, harness: string): string | null {
     const row = this.#db
       .prepare('SELECT session FROM harness_sessions WHERE conversation_id = ? AND harness = ?')
       .get(id, harness) as { session: string } | undefined;
     if (row) return row.session;
-    // Conversations kept before each harness's id was kept on its own.
     const conversation = this.conversation(id);
     return conversation?.harness === harness ? conversation.harnessSession : null;
   }
 
-  /** The language the owner picked in the settings window, or the Mac's until they pick one. */
   language(): Language {
     const row = this.#db.prepare("SELECT value FROM settings WHERE key = 'language'").get() as
       { value: string } | undefined;
@@ -174,7 +155,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       .run(language);
   }
 
-  /** A setting the owner chose in the setup or the settings window (setup.ts), or null when never chosen. */
   setting(key: string): string | null {
     const row = this.#db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
     return row?.value ?? null;
@@ -190,7 +170,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     this.#db.prepare('DELETE FROM settings WHERE key = ?').run(key);
   }
 
-  /** The model the owner picked for this conversation with this harness, or null for the harness's default. */
   modelFor(id: string, harness: string): string | null {
     const row = this.#db
       .prepare('SELECT model FROM models WHERE conversation_id = ? AND harness = ?')
@@ -198,7 +177,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return row?.model ?? null;
   }
 
-  /** Keeps the owner's pick of model (null goes back to the default). */
   setModel(id: string, harness: string, model: string | null): void {
     if (model === null) {
       this.#db.prepare('DELETE FROM models WHERE conversation_id = ? AND harness = ?').run(id, harness);
@@ -211,10 +189,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       .run(id, harness, model);
   }
 
-  /**
-   * A harness's kept messages for one of its sessions, or null when none were kept. Messages that cannot be read
-   * are dropped, so the conversation starts afresh instead of failing every time.
-   */
   loadTranscript(id: string): unknown[] | null {
     const row = this.#db.prepare('SELECT data FROM transcripts WHERE id = ?').get(id) as { data: string } | undefined;
     if (!row) return null;
@@ -235,7 +209,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       .run(id, JSON.stringify(messages), new Date().toISOString());
   }
 
-  /** The words speech recognition should hear right, in the order they were added. */
   words(): VocabularyWord[] {
     const rows = this.#db.prepare('SELECT word, readings, mistakes FROM vocabulary ORDER BY rowid').all() as {
       word: string;
@@ -261,10 +234,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return this.#db.prepare('DELETE FROM vocabulary WHERE word = ?').run(word).changes > 0;
   }
 
-  /**
-   * The MCP servers, plugins, skills and variables the owner added, each in the order it was first added; variables
-   * only when there are any.
-   */
   extensions(): Extensions {
     const rows = this.#db.prepare('SELECT kind, data FROM extensions ORDER BY rowid').all() as {
       kind: string;
@@ -307,7 +276,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return this.#removeExtension('skill', name);
   }
 
-  /** A variable's name and when its value was set; the value itself is only in the Keychain (variables.ts). */
   setVariable(variable: KeptVariable): void {
     this.#setExtension('variable', variable.name, variable);
   }
@@ -328,7 +296,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return this.#db.prepare('DELETE FROM extensions WHERE kind = ? AND name = ?').run(kind, name).changes > 0;
   }
 
-  /** Records a message's idempotency key. False when the key was already taken. */
   takeMessage(conversationId: string, key: string): boolean {
     const result = this.#db
       .prepare('INSERT OR IGNORE INTO taken_messages (conversation_id, key) VALUES (?, ?)')
@@ -336,7 +303,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return result.changes > 0;
   }
 
-  /** Frees a key whose message was never taken, so the client may send it again. */
   releaseMessage(conversationId: string, key: string): void {
     this.#db.prepare('DELETE FROM taken_messages WHERE conversation_id = ? AND key = ?').run(conversationId, key);
   }
@@ -363,7 +329,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return row ? { at: row.at, type: row.type } : null;
   }
 
-  /** Events after `afterSeq`, oldest first. */
   events(conversationId: string, afterSeq: number): StoredEvent[] {
     const rows = this.#db
       .prepare('SELECT seq, at, data FROM events WHERE conversation_id = ? AND seq > ? ORDER BY seq')
@@ -371,7 +336,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return rows.map((row) => ({ ...(JSON.parse(row.data) as JarvisEvent), seq: Number(row.seq), at: row.at }));
   }
 
-  /** The words the owner sent Jarvis lately, by voice or typed, newest first, across conversations. */
   ownerWords(limit: number): string[] {
     const rows = this.#db
       .prepare(

@@ -1,5 +1,3 @@
-// Small helpers for where a window goes: the displays agent-desktop lists, and a part of one of them.
-
 export interface Rect {
   x: number;
   y: number;
@@ -9,10 +7,6 @@ export interface Rect {
 
 export type Area = 'full' | 'left' | 'right' | 'top' | 'bottom' | 'center';
 
-/**
- * The displays from `list-displays`, the main one first. Each display's usable area (without the menu bar and
- * the Dock) is used when it is given, else its whole bounds.
- */
 export function displayRects(data: unknown): Rect[] {
   const list = Array.isArray(data)
     ? data

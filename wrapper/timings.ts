@@ -1,90 +1,54 @@
-// Each turn as one OpenTelemetry trace (telemetry.ts), so the wait between the owner's last word and Jarvis's voice
-// can be read part by part in the owner's collector. The wrapper times its own part: from the message to the
-// harness taking it, the first step, the first words and the end. The harness adds what happened inside it: how
-// long Claude Code took to send the model its request and where that time went, the model's first token, how long
-// it thought, the requests and steps before the first words, the slowest step, the prompt cache, the model and its
-// effort. The panel sends its part of a turn started by voice: how long the turn took to close after the owner
-// stopped, the words' way here, and from the first words to the first sentence's sound, as spans of the same trace.
-// Only numbers and names are sent, never what was said. Nothing is measured while no collector is set.
 import { z } from 'zod';
 
 import { type Attributes, type Span, type SpanEvent, spanIdOf, traceIdOf, type Traces } from './telemetry.ts';
 
-/** At most this many turns are timed at once; an older one that never ended is dropped. */
 const MAX_TURNS = 20;
-/** The turns whose start is kept after they end, so the panel's part can be placed beside them. */
 const MAX_ENDED = 20;
 
-/** The trace's root span, the turn itself. */
 const TURN = 'jarvis.turn';
 
 export interface TurnMarks {
   conversationId: string;
-  /** The message reached the wrapper, in milliseconds since the epoch. */
   received: number;
-  /** It waited behind another message for this long. */
   queued: number;
-  /** The harness was not running and started for this message. */
   cold: boolean;
   handed?: number;
-  /** The harness's own session (Claude Code's session id), to find its own traces beside this one. */
   session?: string;
   firstStep?: number;
   firstWords?: number;
-  /** What the harness measured inside it. */
   harness?: HarnessTiming;
 }
 
-/** What a harness measured of a turn, in milliseconds from when it took the words. Every part is optional. */
 export interface HarnessTiming {
-  /** Its first request to the model went out (Claude Code's own preparation: hooks, the prompt, the tools). */
   request?: number;
-  /** Where the time before that request went, the largest parts first. */
   requestParts?: { name: string; ms: number }[];
-  /** The model's first token of the turn (thinking included). */
   firstToken?: number;
-  /** How long the model thought before its first words. */
   thought?: number;
-  /** The requests to the model up to the first words (each step costs one more). */
   requests?: number;
-  /** The steps taken before the first words, by tool name. */
   stepsBefore?: string[];
-  /** The slowest step of the turn: its permission question (or auto mode's check) and its run. */
   slowestStep?: { name: string; ms: number };
-  /** The first request's prompt: read from the cache, written to it, and sent without it, in tokens. */
   cache?: { read: number; written: number; fresh: number };
   model?: string;
   effort?: string;
 }
 
-/** What the panel measured for a turn started by voice, in milliseconds. */
 export const panelTimingBody = z
   .object({
     turnId: z.string().min(1).max(100),
-    /** From the owner's last sound to the turn closing with its words (end of turn, then the transcription). */
     closed: z.number().min(0).max(600_000).optional(),
-    /** From the turn closing to the wrapper taking its words. */
     sent: z.number().min(0).max(600_000).optional(),
-    /** From the turn closing to the answer's first words on the panel. */
     firstWords: z.number().min(0).max(600_000).optional(),
-    /** From the turn closing to the first sentence (or piece) handed to the voice. */
     firstSentence: z.number().min(0).max(600_000).optional(),
-    /** From the turn closing to the first sound of Jarvis's voice. */
     firstSound: z.number().min(0).max(600_000).optional(),
-    /** How long the voice took to read that first piece into sound. */
     reading: z.number().min(0).max(600_000).optional(),
-    /** Smart Turn was sure the owner had finished; false when silence alone ended the turn (the longer wait). */
     complete: z.boolean().optional(),
   })
   .strict();
 export type PanelTiming = z.infer<typeof panelTimingBody>;
 
 export interface TurnTimingsOptions {
-  /** Where the traces go; null while no collector is set, and then nothing is measured. */
   traces: Traces | null;
-  /** The harness's name, on every turn. */
   harness?: string;
-  /** Milliseconds since the epoch. */
   now?: () => number;
 }
 
@@ -93,7 +57,6 @@ export class TurnTimings {
   readonly #harness: string | undefined;
   readonly #now: () => number;
   readonly #turns = new Map<string, TurnMarks>();
-  /** When each recent turn's message arrived, by turn. */
   readonly #ended = new Map<string, TurnMarks>();
 
   constructor(options: TurnTimingsOptions) {
@@ -106,12 +69,10 @@ export class TurnTimings {
     return this.#now();
   }
 
-  /** True while the turns are traced: the harness then measures inside it too. */
   get on(): boolean {
     return this.#traces !== null;
   }
 
-  /** A turn starts: its message arrived at `received` and the harness was (not) running. */
   start(turnId: string, conversationId: string, received: number, cold: boolean): void {
     if (!this.on) return;
     this.#turns.set(turnId, { conversationId, received, queued: this.#now() - received, cold });
@@ -135,13 +96,11 @@ export class TurnTimings {
     if (marks) marks.firstWords ??= this.#now() - marks.received;
   }
 
-  /** What the harness measured inside it, sent with the turn. */
   harness(turnId: string, timing: HarnessTiming): void {
     const marks = this.#turns.get(turnId);
     if (marks) marks.harness = timing;
   }
 
-  /** The turn ended: its spans go to the collector. */
   end(turnId: string, reason: string): void {
     const marks = this.#turns.get(turnId);
     if (!marks || !this.#traces) return;
@@ -151,7 +110,6 @@ export class TurnTimings {
     void this.#traces.send(turnSpans(turnId, marks, reason, this.#now(), this.#harness));
   }
 
-  /** What the panel measured for a voice turn: its spans, in the turn's trace. */
   panel(timing: PanelTiming): void {
     if (!this.#traces) return;
     const marks = this.#turns.get(timing.turnId) ?? this.#ended.get(timing.turnId);
@@ -167,7 +125,6 @@ function trim(map: Map<string, TurnMarks>, max: number): void {
   }
 }
 
-/** The turn's root span and its parts, from the wrapper's marks and what the harness measured. */
 export function turnSpans(turnId: string, marks: TurnMarks, reason: string, now: number, harness?: string): Span[] {
   const traceId = traceIdOf(turnId);
   const root = spanIdOf(turnId, TURN);
@@ -219,10 +176,6 @@ export function turnSpans(turnId: string, marks: TurnMarks, reason: string, now:
   return spans;
 }
 
-/**
- * The panel's part of a voice turn, placed by when the wrapper got its words: the turn closed `sent` before that.
- * From the owner's last sound to the turn closing, the words' way here, and the voice up to its first sound.
- */
 export function voiceSpans(timing: PanelTiming, received: number): Span[] {
   const traceId = traceIdOf(timing.turnId);
   const closed = received - (timing.sent ?? 0);

@@ -1,73 +1,39 @@
-// Jarvis's replies as plain text. They are said aloud and shown as words in the notch, so Markdown's marks (code
-// spans and fences, headings, lists, quotes, bold and italics, pictures, tables, rules) are taken out here, in code,
-// before anything sees a reply: the notch, the voice, the stored conversation and the memory's raw log. What the
-// marks held stays (a file name in a code span, a picture's words, a list item's words). The model is not asked to
-// write without them: whatever it writes, the owner gets plain words.
-//
-// A web link is the one thing kept, in one form (`[words](https://…)`, src/links.ts), so the card can show it as a
-// link to press and the voice can read its words and not its address. A link to anything but a web address keeps
-// its words alone, and `<https://…>` becomes the bare address.
-//
-// Replies stream in as small pieces, so this runs as a stream: each piece goes out as soon as it is clear what it
-// is, and only what is still in doubt (the start of a line that may be a list item, a `**` that may close, a `[`
-// that may open a link) waits for the next piece or for the end of the text.
 import { isWebAddress, keptLink } from '../src/links.ts';
 import type { HarnessEvent } from './harness.ts';
 
-/** A fence line: ``` or ~~~ (and a language after it). */
 const FENCE = /^ {0,3}(?:`{3,}|~{3,})/;
-/** The start of a line that may still turn out to be a fence. */
 const FENCE_START = /^ {0,3}(?:`{1,2}|~{1,2})$/;
-/** A rule: three or more of the same -, * or _ alone on a line. */
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
-/** A line that is only -, * or _ and spaces so far: it may be a rule. */
 const RULE_START = /^ {0,3}([-*_])[ \t]*(?:\1[ \t]*)*$/;
-/** One mark at the head of a line: a heading, a quote, a list item (- * + or a number), a task box. */
 const HEAD_MARK = /^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d{1,9}[.)][ \t]+)/;
-/** The head of a line that may still turn out to be a mark (no space after it yet). */
 const HEAD_START = /^[ \t]*(?:#{1,6}|[-*+]|[-*+][ \t]+\[[ xX]?\]?|\d{1,9}[.)]?)$/;
-/** A table's row. */
 const TABLE_ROW = /^[ \t]*\|/;
-/** A table's line under its head: only |, -, : and spaces. */
 const TABLE_RULE = /^[ \t|:-]+$/;
-/** A link or a picture: its words, its address and a title. */
 const LINK = /^!?\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:[ \t]+"[^"\n]*")?\)/;
-/** What may still become a link: the words, the address so far. */
 const LINK_START =
   /^(?:!|!?\[[^\]\n]*\]?|!?\[[^\]\n]*\]\((?:[^()\s]|\([^()\s]*\))*(?:\([^()\s]*|[ \t]+(?:"[^"\n]*"?)?)?)$/;
-/** A web address written bare, as far as it goes. */
 const ADDRESS = /^https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/;
-/** An address in angle brackets (an autolink). */
 const AUTOLINK = /^<(https?:\/\/[^\s<>]+)>/;
-/** How long a link or an emphasis may be in doubt before its marks are taken as they are. */
 const DOUBT_LIMIT = 400;
 const PUNCTUATION = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}]/u;
 const SPACE = /\s/;
 
-/** One reply's text, Markdown in and plain text out, piece by piece. */
 export class PlainStream {
-  /** What came in and is not decided yet. */
   #held = '';
   #lineStart = true;
   #inFence = false;
-  /** Inside a code span, how many backticks opened it (0 outside): its words are kept as they are. */
   #inCode = 0;
-  /** The emphasis marks open on this line (a run of * or _), innermost last: their closing runs go too. */
   #open: string[] = [];
-  /** The last character that came in (kept or not), for telling what a * or _ is. */
   #before = '';
 
-  /** Takes in the next piece, and gives back what of the text is now plain. */
   push(piece: string): string {
     this.#held += piece;
     return this.#run(false);
   }
 
-  /** The text ends (or stops for a step): everything held is decided as it is. */
   end(): string {
     const out = this.#run(true);
-    // What comes after (the text after a step) starts afresh, on a line of its own.
     this.#inCode = 0;
     this.#inFence = false;
     this.#open = [];
@@ -86,7 +52,6 @@ export class PlainStream {
     return out;
   }
 
-  /** At the start of a line: drops a fence, a rule or the table's line, and the marks at its head. */
   #head(final: boolean): string | null {
     if (this.#held === '') return null;
     const newline = this.#held.indexOf('\n');
@@ -129,7 +94,6 @@ export class PlainStream {
       head = head.slice(mark[0].length);
     }
     if (!whole && (HEAD_START.test(head) || HEAD_START.test(line))) return null;
-    // The marks and the spaces after them go; the line's words follow.
     const dropped = line.length - head.trimStart().length;
     if (!whole && head.trim() === '') return null;
     this.#held = this.#held.slice(dropped);
@@ -138,7 +102,6 @@ export class PlainStream {
     return '';
   }
 
-  /** Within a line: drops the marks around words and keeps the words. */
   #inline(final: boolean): string | null {
     const held = this.#held;
     if (held === '') return null;
@@ -160,7 +123,6 @@ export class PlainStream {
       const run = runOf(held, '`');
       if (run === held.length && !final) return null;
       this.#take(run);
-      // A span closes on as many backticks as opened it; another run inside it is its words.
       if (this.#inCode !== 0 && run !== this.#inCode) return held.slice(0, run);
       this.#inCode = this.#inCode === 0 ? run : 0;
       return '';
@@ -177,19 +139,15 @@ export class PlainStream {
       const after = held[run] ?? '';
       const before = this.#before;
       const loose = (ch: string) => ch === '' || SPACE.test(ch);
-      // A _ inside a word (snake_case) is part of it.
       if (c === '_' && WORD.test(before) && WORD.test(after)) {
         this.#take(run);
         return marks;
       }
-      // After words, the same run as one open on this line closes it.
       if (!loose(before) && this.#open.at(-1) === marks) {
         this.#open.pop();
         this.#take(run);
         return '';
       }
-      // Before words, it opens one only when the same run closes it further on the line; until then it is in
-      // doubt, and a line that ends without one keeps it as it is (2*3, *.ts, a lone * between spaces).
       if (!loose(after)) {
         const closes = closerAt(held, marks);
         if (closes) {
@@ -223,7 +181,6 @@ export class PlainStream {
       if (link) {
         this.#take(link[0].length);
         const words = plainText(link[1] ?? '');
-        // A picture is shown by its words; a link keeps its web address, to be pressed.
         return c === '!' ? words : keptLink(words, link[2] ?? '');
       }
       if (!final && held.length < DOUBT_LIMIT && LINK_START.test(held)) return null;
@@ -240,11 +197,9 @@ export class PlainStream {
       this.#take(1);
       return '<';
     }
-    // A bare address goes as it is: its _ and * are not marks.
     if (c === 'h' && !WORD.test(this.#before)) {
       const address = ADDRESS.exec(held);
       if (address && (address[0].length < held.length || final)) {
-        // Marks right after it (**https://…**) close an emphasis; they are not the address's.
         const words = address[0].replace(/[*_~]+$/, '');
         this.#take(words.length);
         return words;
@@ -262,16 +217,11 @@ export class PlainStream {
   }
 }
 
-/** A whole text as plain text. */
 export function plainText(text: string): string {
   const stream = new PlainStream();
   return stream.push(text) + stream.end();
 }
 
-/**
- * The answers of one conversation's turns made plain on their way from the harness: text-delta events carry plain
- * text, and what one held back goes out as a last text-delta before anything else of its turn (a step, the end).
- */
 export class PlainReplies {
   #turnId: string | null = null;
   #stream = new PlainStream();
@@ -304,10 +254,6 @@ export class PlainReplies {
   }
 }
 
-/**
- * Whether the run of marks at the text's start is closed later on its line: by the same run, after words, and not
- * inside a code span.
- */
 function closerAt(text: string, marks: string): boolean {
   const mark = marks[0] ?? '';
   let code = false;
@@ -323,19 +269,16 @@ function closerAt(text: string, marks: string): boolean {
   return false;
 }
 
-/** Whether the text may still turn out to start a web address: a start of `https://`, or all of one so far. */
 function mayBeAddress(text: string): boolean {
   return 'https://'.startsWith(text) || 'http://'.startsWith(text) || /^https?:\/\/[^\s]*$/.test(text);
 }
 
-/** How many of `mark` the text starts with. */
 function runOf(text: string, mark: string): number {
   let count = 0;
   while (text[count] === mark) count++;
   return count;
 }
 
-/** Where the first of `marks` is in the text, from `from` on; the text's length when there is none. */
 function firstOf(text: string, marks: string, from = 0): number {
   for (let at = from; at < text.length; at++) if (marks.includes(text[at] ?? '')) return at;
   return text.length;

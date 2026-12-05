@@ -1,6 +1,3 @@
-// Keeps each conversation's harness session, its turn and its open questions, and hands every event to the
-// store and to the clients listening. One turn runs at a time: a message that comes while it works is given to it
-// (turn-add), never stops it.
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { UiBlock } from '../src/ui/blocks.ts';
@@ -26,17 +23,11 @@ export function isConversationId(id: string): boolean {
 export interface ConversationsOptions {
   store: Store;
   harness: Harness;
-  /** The MCP URL handed to harnesses, for example http://127.0.0.1:8790/mcp. */
   mcpUrl: string;
-  /** How long a question waits before it counts as no. */
   askTimeoutMs?: number;
-  /** Reads words the plain word lists cannot (Jev). Null from it means the words picked no option. */
   readAnswer?: AnswerReader;
-  /** Where each turn's trace goes (timings.ts); none while no collector is set. */
   traces?: Traces | null;
-  /** Keeps what the owner says and what Jarvis answers in the memory's raw log (memory-log.ts). */
   memoryLog?: { observe(conversationId: string, event: JarvisEvent): void };
-  /** After this many minutes without a word the next message starts a fresh conversation; 0 never does. */
   idleMinutes?: () => number;
   now?: () => number;
 }
@@ -44,56 +35,37 @@ export interface ConversationsOptions {
 interface OpenAsk {
   turnId: string | null;
   request: AskRequest;
-  /** What picks its answer, kept so the same question asked again while it is open waits on this one. */
   same: string;
   answer: Promise<Answered>;
-  /** False when the question was already closed (by a click, the timeout or a stop). */
   settle(choice: string | null, by: AskClosedBy, heard?: string, values?: FormValues): boolean;
 }
 
-/** What became of a question: the option picked, or null, and on a form card what was filled in (never stored). */
 interface Answered {
   choice: string | null;
   values?: FormValues;
 }
 
-/** What became of a message: a new turn, words given to the turn at work, or an answer to the open question. */
 export type SendResult =
-  /**
-   * A new turn; its events follow the turn-start event at `seq`. With `added`, the words went to the turn in
-   * progress instead (a turn-add event at `seq`), and what answers them follows it in that turn.
-   */
   | { turnId: string; seq: number; added?: true }
   | { answered: string; choice: string }
-  /** The question closed some other way (a click, the timeout) while the words were being read. */
   | { closed: string }
   | { duplicate: true }
   | { ignored: true };
 
 interface Live {
   session: HarnessSession;
-  /** The tools' version (refreshTools) when the session started: an older one starts again before a new turn. */
   tools: number;
   mcpToken: string;
   turnId: string | null;
   asks: Map<string, OpenAsk>;
-  /** The turn whose end clears the conversation (clearAfterTurn), or null. */
   clearAfter: string | null;
-  /**
-   * That turn has ended and its clear waits in the queue: a message queued before it clears first too, so its words
-   * never reach this session.
-   */
   clearOwed: boolean;
-  /** The turn that has said words so far, or null: a window opens only after a sentence about it (saidInTurn). */
   said: string | null;
-  /** The turn answered with a reaction (react): its words are let go, so nothing is shown or read aloud. */
   reacted: string | null;
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
 
-/** The models the panel offers for a conversation, the one picked (null: the harness's default), and whether
- * the pick has yet to answer. */
 export interface ModelChoices {
   choices: readonly ModelChoice[];
   defaultLabel: string;
@@ -103,36 +75,21 @@ export interface ModelChoices {
 
 export class Conversations {
   readonly #store: Store;
-  /** The assistant's name and the ways it is called (assistant.ts). */
   readonly #names: AssistantNames;
   readonly #harness: Harness;
   readonly #mcpUrl: string;
   readonly #askTimeoutMs: number;
   readonly #readAnswer: AnswerReader | undefined;
   readonly #live = new Map<string, Promise<Live>>();
-  /** The same sessions, once made, to be read without waiting on a start that may still be running. */
   readonly #lives = new Map<string, Live>();
   readonly #byMcpToken = new Map<string, string>();
   readonly #listeners = new Map<string, Set<Listener>>();
-  /** Messages to one conversation are taken one after another. */
   readonly #queues = new Map<string, Promise<unknown>>();
-  /** The conversations whose questions and turns left open by an earlier run were closed (#closeLeftOpen). */
   readonly #tidied = new Set<string>();
-  /**
-   * Per conversation, the windows open now and the visuals open in them, with their titles: read from the store
-   * once, then kept up to date.
-   */
   readonly #shown = new Map<string, Shown>();
-  /** Per conversation, the window the turn in progress last showed something in, so the rest of the reply joins it. */
   readonly #turnWindows = new Map<string, { turnId: string; window: string }>();
-  /** Per conversation, the last status a harness sent, so an unchanged one is not stored again. */
   readonly #statuses = new Map<string, string>();
-  /**
-   * Per conversation, the notices shown since the last turn started, by what they say. The same notice again in
-   * that time (two steps that both found the same permission missing) is not shown or spoken twice.
-   */
   readonly #notices = new Map<string, Map<string, StoredEvent>>();
-  /** Goes up when the wrapper's own tools change (debug mode switched), so sessions take the new list. */
   #tools = 0;
   readonly #timings: TurnTimings;
   readonly #memoryLog: ConversationsOptions['memoryLog'];
@@ -152,17 +109,6 @@ export class Conversations {
     this.#now = options.now ?? Date.now;
   }
 
-  /**
-   * Takes the person's words. While a question is open they answer it when they clearly pick one of its options
-   * (`answered`). Words that pick no option are not an answer and leave the question open: the voice hears
-   * everything said near the Mac, so talk never takes a card down; only a pick (click or words), the timeout or a
-   * stop closes it, and the words go on like any others. While a turn works, they go to it (`added`): Jarvis takes
-   * them in at its next pause between steps (with a question open, once the step it holds is settled) and goes on,
-   * so talking to it never stops its work; to stop, the person says so and Jarvis ends the turn. Only a turn whose
-   * end clears the conversation is stopped, so the words start the fresh one. Otherwise they start a turn. A
-   * repeated idempotency key is ignored (`duplicate`), unless the harness never took the words the first time.
-   * Resolves once the harness has taken the words; the answer arrives as events.
-   */
   send(conversationId: string, text: string, key: string, from: { voice?: boolean } = {}): Promise<SendResult> {
     if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
     const received = this.#timings.now();
@@ -185,7 +131,6 @@ export class Conversations {
         }
         if (live.turnId && live.clearAfter !== live.turnId && live.session.add) {
           const turnId = live.turnId;
-          // False when the turn ended as the words came: they start the next one.
           if (await live.session.add(turnId, text).catch(() => false)) {
             taken = true;
             const { seq } = this.#append(conversationId, { type: 'turn-add', turnId, text });
@@ -193,7 +138,6 @@ export class Conversations {
           }
         }
         if (live.turnId) await this.#stop(conversationId, live);
-        // A clear the stopped turn asked for comes first, so these words start the fresh conversation.
         if (live.clearAfter !== null || live.clearOwed) {
           await this.#clearNow(conversationId);
           live = await this.#ensureLive(conversationId);
@@ -207,35 +151,23 @@ export class Conversations {
           await live.session.send(turnId, text);
           taken = true;
           this.#timings.handed(turnId, live.session.resumeId);
-          // The harness may have had to start a new session of its own (a resume that failed).
           this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
         } catch (error) {
           this.#failTurn(conversationId, live, turnId, error);
         }
         return { turnId, seq };
       } finally {
-        // Words the harness never took may be sent again with the same key.
         if (!taken) this.#store.releaseMessage(conversationId, key);
       }
     });
   }
 
-  /**
-   * Stops the turn in progress (barge-in). Open questions close as no. Not queued behind the message that started
-   * the turn: that message may still be waiting on the harness (Claude Code starting, or not taking the words),
-   * and the stop is what lets it go.
-   */
   async abort(conversationId: string): Promise<void> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (live?.turnId) await this.#stop(conversationId, live);
     if (live && live.clearAfter !== null) await this.#owe(conversationId, live);
   }
 
-  /**
-   * Gets the conversation's session ready for a message that has not come yet (the owner started talking, the
-   * panel connected), so the harness's start does not hold up the answer. Never waits and never fails: a session
-   * that cannot start says so when a message comes.
-   */
   warm(conversationId: string): void {
     void this.#enqueue(conversationId, async () => {
       await this.#clearIfIdle(conversationId);
@@ -246,35 +178,20 @@ export class Conversations {
     }).catch(() => undefined);
   }
 
-  /** What the panel measured for a turn started by voice, sent with the turn's trace (timings.ts). */
   panelTiming(timing: PanelTiming): void {
     this.#timings.panel(timing);
   }
 
-  /**
-   * Starts the conversation over, as clearing it does: the turn in progress stops, its session closes, and the next
-   * message starts a fresh one with nothing of the talk before it. The windows open stay; the panel shows the
-   * conversation from the `cleared` event on.
-   */
   clear(conversationId: string): Promise<void> {
     return this.#enqueue(conversationId, () => this.#clearNow(conversationId));
   }
 
-  /**
-   * Clears the conversation once the turn in progress ends (conversation_clear: the user asked Jarvis to start over),
-   * so the reply that says so is not cut off with its session. With no turn running, it clears now. A message that
-   * stops the turn first clears it, then starts the fresh conversation.
-   */
   async clearAfterTurn(conversationId: string): Promise<void> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (live?.turnId) live.clearAfter = live.turnId;
     else await this.clear(conversationId);
   }
 
-  /**
-   * Queues the clear a turn asked for, once that turn is over. It clears only the session it was asked in: a message
-   * queued before it may already have cleared that one and started a fresh conversation.
-   */
   #owe(conversationId: string, live: Live): Promise<void> {
     live.clearAfter = null;
     live.clearOwed = true;
@@ -322,17 +239,11 @@ export class Conversations {
     this.#append(conversationId, { type: 'cleared' });
   }
 
-  /** What fills the conversation's context now, row by row; null before its session starts or when it cannot say. */
   async contextDetail(conversationId: string): Promise<ContextDetail | null> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     return (await live?.session.contextDetail?.().catch(() => null)) ?? null;
   }
 
-  /**
-   * The person picked an option (a click), with what they filled in on a form card. False when the question is not
-   * open, has no such option, or the values do not fit its fields (a required one left empty). The values go only to
-   * the one who asked: never into an event, the conversation or a log.
-   */
   answer(conversationId: string, askId: string, choice: string, values?: Record<string, unknown>): Promise<boolean> {
     const live = this.#live.get(conversationId);
     if (!live) return Promise.resolve(false);
@@ -345,15 +256,12 @@ export class Conversations {
     });
   }
 
-  /** Replays stored events after `afterSeq`, then follows new ones until the returned function is called. */
   follow(conversationId: string, afterSeq: number, listener: Listener): () => void {
     let set = this.#listeners.get(conversationId);
     if (!set) {
       set = new Set();
       this.#listeners.set(conversationId, set);
     }
-    // Adding the listener before reading the store means nothing appended in between is lost;
-    // the seq check drops what the replay already delivered.
     let last = afterSeq;
     const forward: Listener = (event) => {
       if (!('seq' in event)) return listener(event);
@@ -367,28 +275,21 @@ export class Conversations {
     return () => set.delete(forward);
   }
 
-  /** Hands a live event to the clients listening now, without storing it. Returns how many listen. */
   broadcast(conversationId: string, event: LiveEvent): number {
     const listeners = [...(this.#listeners.get(conversationId) ?? [])];
     for (const listener of listeners) listener(event);
     return listeners.length;
   }
 
-  /** The models the owner can pick for the conversation. */
   models(conversationId: string): ModelChoices {
     return {
       choices: this.#harness.models ?? [],
       defaultLabel: this.#harness.defaultModelLabel?.(this.words()) ?? this.words().model.default,
       selected: this.#pickedModel(conversationId),
-      // A session not started yet has nothing picked but not applied: the first message starts it with the pick.
       pending: this.#lives.get(conversationId)?.session?.modelPending === true,
     };
   }
 
-  /**
-   * Picks the model the conversation thinks with from the next message on (null: the default). False when the
-   * harness does not offer that model.
-   */
   setModel(conversationId: string, model: string | null): Promise<boolean> {
     if (model !== null && !(this.#harness.models ?? []).some((choice) => choice.id === model)) {
       return Promise.resolve(false);
@@ -402,8 +303,6 @@ export class Conversations {
     });
   }
 
-  /** The kept pick, if the harness still offers it. */
-  /** The owner's words in the language they picked in the settings window, as it is now. */
   words(): Words {
     return wordsFor(this.#store.language());
   }
@@ -413,21 +312,14 @@ export class Conversations {
     return model !== null && (this.#harness.models ?? []).some((choice) => choice.id === model) ? model : null;
   }
 
-  /** The title of a visual shown in the conversation and not closed since, or null. */
   visualTitle(conversationId: string, visualId: string): string | null {
     return this.#shownIn(conversationId).visuals.get(visualId)?.title ?? null;
   }
 
-  /** The window an open visual shows in, or null. */
   visualWindow(conversationId: string, visualId: string): string | null {
     return this.#shownIn(conversationId).visuals.get(visualId)?.window ?? null;
   }
 
-  /**
-   * The windows something shows in, each with its title (its newest visual's, as its title bar says) and what is
-   * in it, all read from the conversation's record. The one Jarvis last added to or redrew comes last: it is the
-   * one that came to the front, what "this" points at.
-   */
   windows(conversationId: string): WindowView[] {
     return [...this.#shownIn(conversationId).windows].map(([window, placed]) => {
       const pieces = placed.map(({ piece }) => piece);
@@ -435,10 +327,6 @@ export class Conversations {
     });
   }
 
-  /**
-   * Moves the piece at `piece` in the window `from` (or all of its pieces) to the window `to`, which comes to the
-   * front. Returns whether `from` is left with nothing (it is gone then).
-   */
   move(conversationId: string, from: string, to: string, piece?: number): boolean {
     this.#append(conversationId, { type: 'moved', from, to, ...(piece === undefined ? {} : { piece }) });
     const last = this.#turnWindows.get(conversationId);
@@ -447,21 +335,15 @@ export class Conversations {
     return emptied;
   }
 
-  /** Whether something shows in the window (it was shown there and the window is not closed since). */
   windowOpen(conversationId: string, window: string): boolean {
     return this.#shownIn(conversationId).windows.has(window);
   }
 
-  /** The window the turn already showed something in, or null (no turn, or nothing shown yet). */
   turnWindow(conversationId: string, turnId: string | null): string | null {
     const last = this.#turnWindows.get(conversationId);
     return turnId !== null && last?.turnId === turnId ? last.window : null;
   }
 
-  /**
-   * Closes a window: what showed in it is gone and its visuals are closed. Returns the visuals that were open in
-   * it, so their kept changes can be let go of.
-   */
   closeWindow(conversationId: string, window: string): string[] {
     const closed = [...this.#shownIn(conversationId).visuals]
       .filter(([, visual]) => visual.window === window)
@@ -482,29 +364,19 @@ export class Conversations {
     return shown;
   }
 
-  /** The conversation an MCP token belongs to, or null for an unknown token. */
   conversationForMcpToken(token: string): string | null {
     return this.#byMcpToken.get(token) ?? null;
   }
 
-  /** Events from the wrapper's own tools (show_ui), tied to the turn in progress. */
   async emitFromTool(conversationId: string, make: (turnId: string | null) => JarvisEvent): Promise<void> {
     const live = await this.#live.get(conversationId);
     this.#append(conversationId, make(live?.turnId ?? null));
   }
 
-  /**
-   * A question from the wrapper's own tools (a desktop step to allow), on the same card and voice as the
-   * harness's. Null when the conversation is not running, the question times out or the turn stops.
-   */
   async askFromTool(conversationId: string, request: AskRequest): Promise<string | null> {
     return (await this.askFormFromTool(conversationId, request)).choice;
   }
 
-  /**
-   * The same, on a form card (`request.fields`): with what the person filled in, for the tool that asked alone (a
-   * key typed for a server goes to the Keychain, never back to the model).
-   */
   async askFormFromTool(
     conversationId: string,
     request: AskRequest,
@@ -515,10 +387,6 @@ export class Conversations {
     return { choice, values: values ?? {} };
   }
 
-  /**
-   * Puts a reaction on the words of the turn in progress (conversation_react), in place of an answer in words.
-   * False when no turn runs, so there are no words to react to.
-   */
   async react(conversationId: string, emoji: string): Promise<boolean> {
     const live = await this.#live.get(conversationId);
     const turnId = live?.turnId ?? null;
@@ -528,30 +396,17 @@ export class Conversations {
     return true;
   }
 
-  /**
-   * Whether the turn in progress has said some words yet (true when no turn runs). show_ui and show_visual open a
-   * window only after Jarvis's sentence about it, which is read aloud while the window fills.
-   */
   async saidInTurn(conversationId: string): Promise<boolean> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (!live?.turnId) return true;
     return live.said === live.turnId;
   }
 
-  /**
-   * Asks the screens listening now to mute the microphone once the turn in progress has ended and been read aloud
-   * (microphone_mute). Returns how many listen: with none, nothing mutes.
-   */
   async muteAfterTurn(conversationId: string): Promise<number> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     return this.broadcast(conversationId, { type: 'mute', turnId: live?.turnId ?? null });
   }
 
-  /**
-   * The wrapper's own tools changed (debug mode switched on or off). A harness reads the tools of the jarvis server
-   * when its session starts, so each conversation starts its session again, resuming the same talk, before its
-   * next turn.
-   */
   refreshTools(): void {
     this.#tools += 1;
   }
@@ -575,19 +430,16 @@ export class Conversations {
     return next;
   }
 
-  /** The conversation's session, started if need be; `quiet` leaves out the notice when it cannot start. */
   #ensureLive(conversationId: string, quiet = false): Promise<Live> {
     const existing = this.#live.get(conversationId);
     if (existing) return existing;
     this.#closeLeftOpen(conversationId);
     const starting = this.#start(conversationId, quiet);
     this.#live.set(conversationId, starting);
-    // A failed start is not kept, so the next message tries again.
     starting.catch(() => this.#live.delete(conversationId));
     return starting;
   }
 
-  /** Closes a session and starts it again on the same talk (its harness session is resumed). */
   async #restart(conversationId: string, live: Live, quiet = false): Promise<Live> {
     if (this.#lives.get(conversationId) === live) {
       this.#live.delete(conversationId);
@@ -623,7 +475,6 @@ export class Conversations {
         language: () => this.#store.language(),
         assistant: () => this.#names.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
-        // Replies reach everything (the notch, the voice, the store, the memory's log) as plain text.
         emit: (event) => {
           for (const plain of replies.pass(event)) this.#fromHarness(conversationId, live, plain);
         },
@@ -648,16 +499,14 @@ export class Conversations {
   }
 
   #fromHarness(conversationId: string, live: Live, event: HarnessEvent): void {
-    // Words after a reaction are let go: the reaction is the whole answer (conversation_react).
     if ((event.type === 'text-delta' || event.type === 'text-end') && event.turnId === live.reacted) return;
     if (event.type === 'text-delta' && /\S/.test(event.text)) live.said = event.turnId;
     if (event.type === 'text-delta') this.#timings.words(event.turnId);
     else if (event.type === 'tool' && event.phase === 'start') this.#timings.step(event.turnId);
     if (event.type === 'turn-end') {
-      if (event.turnId !== live.turnId) return; // a late end of a turn already stopped
+      if (event.turnId !== live.turnId) return;
       live.turnId = null;
       this.#closeAsks(live, 'abort');
-      // The harness may have started a new session of its own during the turn (a resume that failed).
       this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
     }
     if (event.type === 'turn-end' && live.clearAfter === event.turnId) {
@@ -666,7 +515,6 @@ export class Conversations {
       return;
     }
     if (event.type === 'status') {
-      // A harness may say the same thing after every answer; only a change is news.
       const key = JSON.stringify([event.model, event.context]);
       if (this.#statuses.get(conversationId) === key) return;
       this.#statuses.set(conversationId, key);
@@ -676,8 +524,6 @@ export class Conversations {
 
   #ask(conversationId: string, live: Live, request: AskRequest): Promise<Answered> {
     const turnId = live.turnId;
-    // The same question while it is still open (two steps that each need the same yes) is one card: both wait
-    // on its answer.
     const same = sameAsk(request);
     for (const open of live.asks.values()) {
       if (open.turnId === turnId && open.same === same) return open.answer;
@@ -688,7 +534,6 @@ export class Conversations {
       answered = resolve;
     });
     const timer = setTimeout(() => settle(null, 'timeout'), this.#askTimeoutMs);
-    // Whichever comes first (a click, words, the timeout, a stop) closes it; the rest find it gone.
     const settle = (choice: string | null, by: AskClosedBy, heard?: string, values?: FormValues): boolean => {
       if (!live.asks.delete(askId)) return false;
       clearTimeout(timer);
@@ -699,7 +544,6 @@ export class Conversations {
         by,
         ...(heard === undefined ? {} : { heard }),
       });
-      // What was filled in goes to the one who asked, never into the event above.
       answered(values ? { choice, values } : { choice });
       return true;
     };
@@ -714,15 +558,10 @@ export class Conversations {
     return answer;
   }
 
-  /** The question asked last, which is the one the voice read out. */
   #newestAsk(live: Live): [string, OpenAsk] | null {
     return [...live.asks.entries()].at(-1) ?? null;
   }
 
-  /**
-   * The plain word lists first; only when they cannot tell, Jev. Null when the words pick no option: they are not an
-   * answer, the question stays open, and send() gives them to the turn like any other words.
-   */
   async #answerWithWords(
     conversationId: string,
     live: Live,
@@ -733,7 +572,6 @@ export class Conversations {
     let choice = pickOption(ask.request, words, this.#names.calls());
     if (choice === null && this.#readAnswer) choice = await this.#readAnswer(ask.request, words);
     if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
-    // A form is sent from the card only: what it asks is typed, never said. Words can only turn it down.
     if (choice !== null && !pickedByWords(ask.request, choice)) choice = null;
     if (choice === null) return null;
     return ask.settle(choice, 'person', words) ? { answered: askId, choice } : { closed: askId };
@@ -741,8 +579,6 @@ export class Conversations {
 
   async #stop(conversationId: string, live: Live): Promise<void> {
     const turnId = live.turnId;
-    // A clear the turn asked for is left to whoever stops it, not to the turn's end: a message that stops it must
-    // clear before its own turn starts, not after.
     const clearAfter = live.clearAfter;
     live.clearAfter = null;
     this.#closeAsks(live, 'abort');
@@ -750,7 +586,6 @@ export class Conversations {
       await live.session.abort();
     } finally {
       live.clearAfter = clearAfter;
-      // The harness should have ended the turn; make sure the clients hear it either way.
       if (turnId && live.turnId === turnId) {
         live.turnId = null;
         this.#append(conversationId, { type: 'turn-end', turnId, reason: 'aborted' });
@@ -766,13 +601,6 @@ export class Conversations {
     this.#append(conversationId, { type: 'turn-end', turnId, reason: 'failed' });
   }
 
-  /**
-   * Closes what an earlier run of the wrapper left open in the store: a question it was waiting on and a turn it was
-   * in when it stopped (the app quit, crashed or restarted itself). Nothing answers them any more, and left open the
-   * panel would show Jarvis waiting on the owner for good, the question's window would hold a card no click can
-   * answer, and the voice would never let the owner cut in. Done once per conversation, before this run has made a
-   * question or a turn of its own there.
-   */
   #closeLeftOpen(conversationId: string): void {
     if (this.#tidied.has(conversationId)) return;
     this.#tidied.add(conversationId);
@@ -839,23 +667,16 @@ export class Conversations {
   }
 }
 
-/** One thing shown in a window, in the order shown: UI pieces (show_ui) or a visual (show_visual). */
 export type WindowPiece = { kind: 'ui'; blocks: UiBlock[] } | { kind: 'visual'; visualId: string; title: string };
 
-/** A window something shows in, as the tools that read the windows give it. */
 export interface WindowView {
   window: string;
-  /** Its newest visual's title, or null when only UI pieces show in it. */
   title: string | null;
   pieces: WindowPiece[];
 }
 
 interface Shown {
   visuals: Map<string, { title: string; window: string }>;
-  /**
-   * The windows something shows in, with what is in each in the order it was shown (`seq`, where it was first
-   * shown), the one last added to, redrawn or moved to last.
-   */
   windows: Map<string, Placed[]>;
 }
 
@@ -866,12 +687,10 @@ interface Placed {
 
 function track(shown: Shown, event: StoredEvent): void {
   if (event.type === 'visual') {
-    // Visuals stored before windows had names each showed in a window of their own.
     const window = shown.visuals.get(event.visualId)?.window ?? event.window ?? event.visualId;
     shown.visuals.set(event.visualId, { title: event.title, window });
     const placed = placedIn(shown, window);
     const piece = { kind: 'visual' as const, visualId: event.visualId, title: event.title };
-    // A redrawn visual stays where it stands.
     const at = placed.findIndex(({ piece: it }) => it.kind === 'visual' && it.visualId === event.visualId);
     if (at >= 0) placed[at] = { seq: (placed[at] as Placed).seq, piece };
     else placed.push({ seq: event.seq, piece });
@@ -904,7 +723,6 @@ function track(shown: Shown, event: StoredEvent): void {
   }
 }
 
-/** What shows in a window something is added to or redrawn in, which moves it last (it comes to the front). */
 function placedIn(shown: Shown, window: string): Placed[] {
   const placed = shown.windows.get(window) ?? [];
   shown.windows.delete(window);
@@ -917,7 +735,6 @@ function windowTitle(pieces: WindowPiece[]): string | null {
   return last?.kind === 'visual' ? last.title : null;
 }
 
-/** Two questions are the same when the card would show the same thing and offer the same answers. */
 function sameAsk(request: AskRequest): string {
   const options = request.options.map((option) => [option.id, option.label]);
   return JSON.stringify([request.kind, request.question, options, request.detail ?? null, request.fields ?? null]);

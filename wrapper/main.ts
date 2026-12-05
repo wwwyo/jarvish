@@ -1,5 +1,3 @@
-// Starts Jarvis on the owner's Mac: the conversation API on 127.0.0.1, with Claude Code (or Pi) as the harness.
-//   bun run wrapper
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -41,24 +39,15 @@ ensureDir(config.dataDir);
 const clientToken = ensureClientToken(config.clientTokenPath);
 const base = `http://127.0.0.1:${config.port}`;
 
-// Until the owner picks a language, Jarvis speaks the Mac's.
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'), { defaultLanguage: await macLanguage() });
-// The skills Jarvis ships (ui-sdk and the jarvis- ones) go in with the owner's own, listed in the settings window and theirs to remove.
 placeShippedSkills(store);
-// Header values typed before variables existed become variables, once (variables.ts). No value is logged.
 await moveKeptHeaders(store, mcpSecrets, variableSecrets);
-// SOUL.md (made in the data folder on the first start) and the list of what Jarvis always loads.
 const always = new Always({ dataDir: config.dataDir, servers: () => store.extensions().mcpServers });
-// What the owner chose in the first-run steps and the settings window: how Claude Code signs in. The API key, when
-// they keep one, is only in the macOS Keychain.
 const keychain = new Keychain();
 const setup = new Setup(store, {
   permissionMode: config.claudePermissionMode,
   keyKept: () => keychain.presence(),
 });
-// The Claude Code plugins picked in the setup: those Jarvis offers, fetched into the data folder, and the owner's
-// own Claude Code's that they carry over (read from where it keeps them, never changed). One whose fetch failed
-// is tried again now.
 const plugins = new Plugins({
   store,
   folder: join(config.dataDir, 'plugins'),
@@ -67,8 +56,6 @@ const plugins = new Plugins({
   harness: config.harness,
 });
 if (config.harness === 'claude-code') void plugins.installMissing();
-// Which MCP tools run without a card: an added server's kept on its entry, a plugin's here (the memory plugin's run
-// without one until the owner says otherwise).
 const pluginDirs = () => [...new Set([...config.pluginDirs, ...plugins.dirs(), ...store.extensions().plugins])];
 const permissions = new ToolPermissions({
   extensions: store,
@@ -93,7 +80,6 @@ const claudeCode =
         setup,
         extensions: store,
         permissions,
-        // A page an MCP server asks the owner to open (a sign-in), only after their yes on the card.
         openUrl: async (url) => (await macOpen(url)).ok,
       })
     : null;
@@ -102,7 +88,6 @@ const signIn = claudeCode
   ? new ClaudeSignIn({ claudeBin: config.claudeBin, workDir: config.workDir, language: () => store.language() })
   : undefined;
 
-/** Pi and its model catalog are loaded only when Pi is the harness. */
 async function startPi(): Promise<Harness> {
   const piModel = config.piModel;
   if (!piModel) throw new Error('JARVIS_PI_MODEL is not set');
@@ -113,7 +98,6 @@ async function startPi(): Promise<Harness> {
   const models = builtinModels();
   const model = models.getModel(piModel.provider, piModel.id);
   if (!model) throw new Error(`JARVIS_PI_MODEL names a model Pi does not know: ${piModel.provider}/${piModel.id}`);
-  // Only where the key comes from is printed (the variable's name), never the key.
   const auth = await models.getAuth(model).catch(() => undefined);
   console.log(
     auth
@@ -137,7 +121,6 @@ async function startPi(): Promise<Harness> {
     extensions: store,
   });
 }
-// Each turn's trace goes to the OpenTelemetry collector the owner set with the OTEL_* variables (telemetry.ts).
 const traceTo = traceConfig(process.env, BUILD ?? undefined);
 const traces = traceTo ? new Traces(traceTo) : null;
 if (traces) console.error(`[jarvis] sending each turn's trace to ${traces.origin}`);
@@ -148,12 +131,9 @@ const conversations = new Conversations({
   askTimeoutMs: config.askTimeoutMs,
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
   traces,
-  // What the owner says and what Jarvis answers, in the memory's raw log while the memory plugin is on.
   memoryLog: new MemoryLog({ program: () => plugins.memoryLogProgram() }),
   idleMinutes: () => setup.idleMinutes(),
 });
-// Debug mode: off until the owner switches it on in the settings window; a switch reaches each conversation's
-// tools from its next message. How a restart it started ended is told once, here or in the app that comes up.
 const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: () => conversations.refreshTools() });
 const restartWatch = new RestartWatch({
   dataDir: config.dataDir,
@@ -162,23 +142,15 @@ const restartWatch = new RestartWatch({
   words: () => conversations.words(),
 });
 restartWatch.start();
-// The desktop and browser CLIs keep their state (snapshot refs, the browser's socket) here, emptied at start
-// and stop. No traces or logs are written: agent-desktop writes one only when asked.
 const controlDir = join(config.dataDir, 'control');
 const browserCommand = browserProgram();
 const browserEnv = { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' };
-// By default Jarvis starts a Chrome of its own whose profile is kept in the data folder (owner-only), so a site
-// the owner signs in to there once stays signed in. With JARVIS_BROWSER=own it attaches to the owner's Chrome
-// instead (Chrome asks the owner once) and works in a tab of its own, never the owner's tabs; the attachment
-// lets go ten minutes after Jarvis's last step.
 const browserProfile = join(config.dataDir, 'browser-profile');
 if (config.browser === 'separate') ensureDir(browserProfile);
 const browserFlags =
   config.browser === 'own'
     ? ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m']
     : ['--session', 'jarvis', '--json', '--profile', browserProfile];
-// When the wrapper stops, no new browser step starts; those still running get a short wait, then are stopped,
-// and only then is the browser let go, so a late step cannot leave a tab or a session behind.
 let closing = false;
 const browserSteps = new Set<Promise<unknown>>();
 const stopBrowserSteps = new AbortController();
@@ -191,15 +163,12 @@ const browser: Cli = (args) => {
   return step;
 };
 const control: ControlSetup = {
-  // A read that hangs (an app that does not answer the accessibility API) gives up after 30 s, so a turn never
-  // waits long on it.
   desktop: programCli(desktopProgram(), { AGENT_DESKTOP_HOME: join(controlDir, 'desktop') }, { timeoutMs: 30_000 }),
   browser,
   browserMode: config.browser,
   openUrl: macOpen,
   policy: readPolicy(join(config.dataDir, 'control-policy.json')),
 };
-// Starting and stopping never wait long on a browser that does not answer.
 const browserNow = programCli(browserCommand, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
 /**
  * Jarvis's tab in the owner's Chrome is closed, never the owner's Chrome; its own Chrome is closed whole. Only
@@ -210,7 +179,6 @@ const letGoOfBrowser = async () => {
   if (!existsSync(sockets) || readdirSync(sockets).length === 0) return;
   await browserNow(config.browser === 'own' ? ['tab', 'close'] : ['close']);
 };
-// A browser left by a wrapper that did not stop cleanly is let go before its socket is removed.
 await letGoOfBrowser();
 resetStateDir(controlDir);
 
@@ -228,7 +196,6 @@ const app = createApp({
     dataDir: config.dataDir,
     sentences: { jarvis: (limit) => store.ownerWords(limit), claudeHistory: claudeHistoryFile() },
   },
-  // Pi reads skills from the store, so only Claude Code's folder can hold the owner's own.
   skillsFolder: claudeCode ? skillsFolder(config.workDir) : undefined,
   signIn,
   allowedOrigins: config.allowedOrigins,
@@ -253,7 +220,6 @@ const app = createApp({
     harness: harness.name,
     plugins,
     mac: {
-      // Read and guided to only: the owner switches Jarvis on in System Settings themselves.
       accessibility: async () => {
         const checked = await control.desktop(['permissions']);
         if (!checked.ok) return 'unknown';
@@ -261,7 +227,6 @@ const app = createApp({
         return entry?.state === 'granted' ? 'granted' : entry?.state ? 'missing' : 'unknown';
       },
       guide: async () => (await control.desktop(['permissions', '--guide'])).ok,
-      // Only on a Mac, where reading these folders is what makes macOS ask for them.
       folders: process.platform === 'darwin' ? () => askFolders(homedir()) : undefined,
     },
   },

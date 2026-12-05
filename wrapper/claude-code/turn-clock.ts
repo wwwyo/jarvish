@@ -1,14 +1,6 @@
-// What one turn took inside Claude Code, for the turn's trace (timings.ts): from the moment the
-// harness gave it the words, when the model's first token came, how long it thought, how many requests and which
-// steps came before the first words, the slowest step, the first request's prompt cache, the model and its effort.
-// Claude Code's own measure of its preparation before the first request (time_to_request_ms and, when
-// CLAUDE_CODE_EMIT_STARTUP_TIMING is set, its phases) comes with the turn's result. Only numbers and names.
-
 import type { HarnessTiming } from '../timings.ts';
 
-/** The largest parts of Claude Code's preparation that are written. */
 const PARTS = 4;
-/** Parts shorter than this say nothing about the wait. */
 const PART_MIN_MS = 20;
 
 interface Usage {
@@ -17,7 +9,6 @@ interface Usage {
   input_tokens?: number | null;
 }
 
-/** The fields of a result the clock reads; Claude Code leaves out what it did not measure. */
 export interface ResultTiming {
   ttft_ms?: number;
   time_to_request_ms?: number;
@@ -44,7 +35,6 @@ export class TurnClock {
     this.#handed = now();
   }
 
-  /** A request's answer began (message_start of the main thread). */
   answer(model: unknown, usage: Usage | undefined): void {
     if (this.#words === undefined) this.#requests += 1;
     if (this.#firstToken === undefined) this.#firstToken = this.#now() - this.#handed;
@@ -58,7 +48,6 @@ export class TurnClock {
     }
   }
 
-  /** A content block began: thinking is timed until its end. */
   block(index: number, type: string): void {
     if (this.#words !== undefined) return;
     if (type === 'thinking' || type === 'redacted_thinking') this.#thinking.set(index, this.#now());
@@ -71,7 +60,6 @@ export class TurnClock {
     this.#thought += this.#now() - started;
   }
 
-  /** The first words of the reply. */
   words(): void {
     if (this.#words === undefined) this.#words = this.#now() - this.#handed;
   }
@@ -89,7 +77,6 @@ export class TurnClock {
     if (!this.#slowest || took > this.#slowest.ms) this.#slowest = { name: step.name, ms: took };
   }
 
-  /** The effort the turn ran at, as Claude Code's hooks tell it. */
   effort(effort: unknown): void {
     const level = (effort as { level?: unknown } | undefined)?.level;
     if (typeof level === 'string' && level) this.#effort = level;
@@ -113,7 +100,6 @@ export class TurnClock {
   }
 }
 
-/** The largest phases of Claude Code's preparation, the largest first. */
 function partsOf(phases: unknown): { name: string; ms: number }[] {
   if (!phases || typeof phases !== 'object') return [];
   return Object.entries(phases as Record<string, unknown>)

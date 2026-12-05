@@ -1,7 +1,3 @@
-// The line from Jarvis to the visuals it drew. A visual runs in a sandboxed frame of the app, where UI SDK's
-// agent (createAgent) knows its components; the wrapper cannot reach the frame, so a call goes out to the app
-// as a live event, the app hands it to the frame, and the answer comes back over the app's POST. What the
-// owner changes in a visual (a slider, a choice) comes back the same way and waits here for Jarvis to read.
 import { randomUUID } from 'node:crypto';
 
 import type { Conversations } from './conversations.ts';
@@ -9,7 +5,6 @@ import type { VisualMethod } from './events.ts';
 
 export type VisualAnswer = { ok: true; result: unknown } | { ok: false; message: string };
 
-/** The owner's changes kept per visual until Jarvis reads them; older ones fall off. */
 const MAX_CHANGES = 50;
 
 interface Pending {
@@ -28,7 +23,6 @@ export class VisualBridge {
     this.#timeoutMs = timeoutMs;
   }
 
-  /** Asks the app showing the visual to run one of the agent's methods in its frame. */
   call(conversationId: string, visualId: string, method: VisualMethod, input: unknown): Promise<VisualAnswer> {
     const callId = randomUUID();
     return new Promise<VisualAnswer>((resolve) => {
@@ -53,7 +47,6 @@ export class VisualBridge {
     });
   }
 
-  /** The app's answer to a call. False when no such call waits in this conversation (late, or made up). */
   answer(conversationId: string, callId: string, answer: VisualAnswer): boolean {
     const pending = this.#pending.get(callId);
     if (!pending || pending.conversationId !== conversationId) return false;
@@ -61,19 +54,12 @@ export class VisualBridge {
     return true;
   }
 
-  /** Changes the owner made in a visual, kept for Jarvis's next read. */
   record(conversationId: string, visualId: string, changes: readonly unknown[]): void {
     const key = keyOf(conversationId, visualId);
     const kept = [...(this.#changes.get(key) ?? []), ...changes];
     this.#changes.set(key, kept.slice(-MAX_CHANGES));
   }
 
-  /**
-   * The oldest changes since the last read that fit in `maxChars` of JSON, which are then forgotten. Those that do
-   * not fit stay for the next read, so a reply cut for length never loses a change Jarvis was not shown. A single
-   * change too large to ever fit is handed over as a note naming its part, so it cannot block the ones behind
-   * it; the part's value now is still there to read from the visual itself.
-   */
   take(conversationId: string, visualId: string, maxChars = Number.POSITIVE_INFINITY): TakenChanges {
     const key = keyOf(conversationId, visualId);
     const kept = this.#changes.get(key) ?? [];
@@ -103,11 +89,9 @@ export class VisualBridge {
 
 export interface TakenChanges {
   changes: unknown[];
-  /** How many changes stay for the next read. */
   left: number;
 }
 
-/** What stands for a change too large to hand over: which part it was in, and where its value can be read. */
 function tooLarge(change: unknown): Record<string, unknown> {
   const ref = change && typeof change === 'object' ? (change as Record<string, unknown>).ref : undefined;
   return {

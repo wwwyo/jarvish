@@ -1,8 +1,3 @@
-// What the jarvis MCP server tells the model every turn: what the server is, and the few rules that must fire without
-// being looked up (when to show, react, read the screen, ask about a word). How to use each group of tools is in the
-// shipped skills (jarvis-screen, jarvis-mac, jarvis-settings), read when needed; what code can check is checked by
-// the tools themselves. The harness passes these on (Claude Code shows a server's instructions to Claude; Pi adds
-// them to its prompt). In English, like everything the model reads.
 import { SHOW_UI_TOOL, SHOW_VISUAL_TOOL } from '../src/ui/blocks.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { debugInstructions } from './debug.ts';
@@ -14,10 +9,6 @@ const RULES = `- Show rather than tell: options, amounts, lists and steps go in 
 - When the user's speech was plainly misheard, ask once, in a short sentence, whether to add the word to the speech vocabulary (vocabulary_set). Never add one without asking.
 - The user's MCP servers and settings are Jarvis's (extensions_list, settings_open), not Claude Code's /mcp or claude.ai's connectors. Change them only when the user asks.`;
 
-/**
- * The jarvis server's instructions; the Mac's line only when the wrapper runs those tools, and debug mode's part only
- * while it is on.
- */
 export function serverInstructions(
   control?: Pick<ControlSetup, 'browserMode'>,
   debug?: { repo: string | null },

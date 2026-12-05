@@ -1,26 +1,14 @@
-// The words the wrapper writes for the owner in English (when neither their pick nor the Mac's language gives
-// another): questions on the cards, notices, the panel's step labels and what a change in the settings window
-// came to. ja.ts has the same words in Japanese.
-// What Jarvis itself reads (tool descriptions, tool results, built-in instructions) is not here.
-
-/** Labels as said in a sentence: "a, b or c". */
 const spokenList = (labels: readonly string[]) =>
   labels.length > 1 ? `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}` : (labels[0] ?? '');
 
 export const en = {
-  /** A step on a permission card, turned into the question, as one would check with a person. */
   ask: (step: string) => `Can I ${step.charAt(0).toLowerCase()}${step.slice(1)}?`,
-  /** A step auto mode's safety check stopped. */
   blocked: (step: string) => `Auto mode's safety check stopped this: ${step}.`,
   allow: 'Allow',
   deny: "Don't allow",
-  /** Allows the tool now and lets it run without asking from now on. */
   alwaysAllow: 'Always allow',
-  /** A permission is read as the question alone; the card and plain words answer it. */
   spokenPermission: (question: string) => question,
-  /** The question and its options by their labels, asked as a person would, without telling the owner what to say. */
   spokenOptions: (question: string, labels: readonly string[]) => `${question} ${spokenList(labels)}?`,
-  /** A form card: filled in on the card, never by voice. */
   spokenForm: (question: string) => `${question} Fill it in on the card.`,
 
   step: {
@@ -29,10 +17,7 @@ export const en = {
     readPage: (host: string | null) => (host ? `Read a page on ${host}` : 'Read a web page'),
     searchWeb: 'Search the web',
     writeCode: 'Write code to use tools',
-    /** A tool by its name, cut at `__`: `["notion", "search"]` is the server notion's tool search. */
-    /** An MCP server asks the owner to open a page (to sign in or confirm something there). */
     openServerPage: (server: string, host: string) => `Open a page on ${host} for ${server}`,
-    /** An MCP server asks the owner to answer or confirm something. */
     answerServer: (server: string) => `Answer ${server}'s request`,
     callTool: (parts: readonly string[]) =>
       parts.length > 1 ? `Use ${parts.slice(1).join(' ')} of ${parts[0]}` : `Use ${parts[0] ?? ''}`,
@@ -78,7 +63,6 @@ export const en = {
     rewriteSkill: (name: string) => `Rewrite the skill "${name}"`,
     keepVariable: (name: string) => `Keep the variable ${name}`,
     changeVariable: (name: string) => `Change the value of the variable ${name}`,
-    /** Debug mode's restart (debug.ts): pull main, build Jarvis.app, quit this one and open the new one. */
     restartPulled: 'Pull main, rebuild Jarvis and restart it',
   },
 
@@ -124,20 +108,14 @@ export const en = {
     check: (script: string) => `Run the ${script} check`,
   },
 
-  /** An MCP server's request for input (an elicitation), asked on the card field by field. */
   elicit: {
     yes: 'Yes',
     no: 'No',
-    /** Turns the whole request down. */
     decline: 'Decline',
-    /** Sends what was filled in on the card. */
     send: 'Send',
-    /** A form to fill in on the card. */
     form: (server: string) => `${server} asks you to fill this in.`,
-    /** It wanted something the card can't take (several picks). */
     unsupported: (server: string) => `${server} asked for something the card can't take yet, so it was declined.`,
     notHttps: (server: string) => `${server} asked to open a page that isn't https, so it was declined.`,
-    /** The page could not be opened. */
     notOpened: (server: string) => `Couldn't open the page ${server} asked for.`,
   },
 
@@ -161,10 +139,8 @@ export const en = {
       'To use the Mac, Jarvis needs the Accessibility permission. Turn Jarvis on in System Settings > Privacy & Security > Accessibility.',
     toolBroken: (why: string) =>
       `Jarvis's tool for operating the Mac (agent-desktop) didn't run: ${why}. Run bun install in the jarvish folder, then restart Jarvis.`,
-    /** How a restart from debug mode ended (debug.ts). */
     restarted: (build: string | null) =>
       build ? `Jarvis was rebuilt and restarted (${build}).` : 'Jarvis was restarted.',
-    /** `why` is desktop:restart's notPulled: branch, changes, apart or fetch. */
     restartedNotPulled: (build: string | null, why: string) =>
       `Jarvis was rebuilt${build ? ` (${build})` : ''} and restarted without pulling main: ${
         (
@@ -198,7 +174,6 @@ export const en = {
     allTools: 'all tools',
     tool: (name: string) => `the tool "${name}"`,
     tools: 'the tools',
-    /** A change that works from the next message on. */
     applied: (done: string) =>
       `${done} It works from your next message (Jarvis restarts, and the conversation carries on).`,
     headers: (names: readonly string[]) => `Headers: ${names.join(', ')}`,
@@ -277,7 +252,6 @@ export const en = {
     badSkillName: "The skill's name isn't right.",
   },
   always: {
-    /** An entry of the always-load list: the resource and its server. */
     entry: (item: { server: string; uri: string }) => `${item.uri} (${item.server})`,
     unread: (entries: readonly string[]) =>
       `Couldn't read ${entries.join(', ')} from what Jarvis always loads. Going on with the rest.`,
@@ -296,7 +270,6 @@ export const en = {
   },
 };
 
-/** The verb for what a change is about: one tool takes "runs", all of them "run". */
 function verb(what: string, plural: string): string {
   return what.startsWith('the tool ') ? `${plural}s` : plural;
 }

@@ -329,7 +329,6 @@ describe('Claude Code through the Agent SDK', () => {
 
     expect(claude.settings()).toEqual({
       permissions: { allow: ['mcp__jarvis'] },
-      // Compacted at about 200K tokens even on a 1M window: 200K plus the summary buffer Claude Code keeps.
       autoCompactWindow: 233_000,
       // Agent Teams stays off even when the owner's own settings turn it on; Code Mode is always on.
       env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0', CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' },
@@ -1255,7 +1254,6 @@ describe('what Jarvis always loads', () => {
     expect(await again.hook('SessionStart', { source: 'resume' })).toEqual({});
     expect(claude.closed).toBe(true);
     expect(again.options.resume).toBe(claude.sessionId);
-    // The same system prompt on the same talk, so the prompt cache keeps it; SOUL.md holds from the next one.
     expect(again.options.systemPrompt).toMatchObject({ append: 'あなたは Jarvis。\n\n人となり: 率直に話す' });
     again.init();
     again.done();

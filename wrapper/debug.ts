@@ -1,18 +1,3 @@
-// Debug mode: tools for working on Jarvis itself, from Jarvis. The owner switches it on in the settings window's
-// Debug section (off by default) and names the jarvish checkout to work in. Only while it is on does the jarvis MCP
-// server offer the debug_ tools, and a conversation picks up the change from its next message:
-//   debug_restart  rebuilds Jarvis.app from the checkout and restarts it (`bun run desktop:restart --detach`, which
-//                  goes on in the background because quitting the app ends this wrapper); asks on the card every time
-//   debug_logs     the end of the wrapper's log (what the app writes to wrapper.log), of the voice's (voice.log: when
-//                  the owner's turn ended and what Smart Turn said about each pause), of the windows' (windows.log:
-//                  how long each window beside the panel took to show and to be filled), of the speech's (speech.log:
-//                  how long each voice engine took to load and to read, and why one stopped) or of the last restart's log
-//   debug_check    runs one of the repository's checks (check, typecheck, test, build) and answers how it ended
-//   debug_transcription  the scores of the owner's transcription test (transcription-eval.ts), numbers only
-// The settings window's Debug section has the same restart as a button (POST /debug/restart): the owner's own press
-// is the yes, so it asks nothing more. The wrapper keeps which conversation asked (none for the button) in
-// restart.json in the data folder; the wrapper that comes up next (or this one, when nothing was restarted) reads the
-// script's result and tells that conversation with a notice. The button's page reads the result itself.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -30,24 +15,18 @@ import type { Words } from './words/index.ts';
 
 const ON = 'debug';
 const REPO = 'debug-repo';
-/** The repository's name in its package.json, which a checkout must have to be worked in. */
 const PACKAGE_NAME = 'jarvish';
-/** The checks debug_check runs: the repository's own package scripts, nothing else. */
 export const CHECKS = ['check', 'typecheck', 'test', 'build'] as const;
 export type Check = (typeof CHECKS)[number];
-/** How much of a log or a check's output goes back to Jarvis. */
 const MAX_OUTPUT = 6_000;
 const CHECK_TIMEOUT_MS = 15 * 60_000;
-/** A restart with no result after this long is taken as gone, so another may start. */
 const STALE_MS = 30 * 60_000;
 
-/** A commit as people read it: its first 7 characters, and -dirty when it had changes. */
 export function shortBuild(build: string): string {
   const dirty = build.endsWith('-dirty');
   return `${build.replace(/-dirty$/, '').slice(0, 7)}${dirty ? '-dirty' : ''}`;
 }
 
-/** Why a folder cannot be worked in, or null when it can. */
 export function checkRepo(path: string): 'not-absolute' | 'not-jarvish' | null {
   if (!isAbsolute(path)) return 'not-absolute';
   try {
@@ -59,10 +38,6 @@ export function checkRepo(path: string): 'not-absolute' | 'not-jarvish' | null {
   return existsSync(join(path, 'scripts', 'desktop-restart.ts')) ? null : 'not-jarvish';
 }
 
-/**
- * The checkout this Jarvis came from, if it can tell: the repository it runs from (`bun run wrapper`), or the one
- * the app was built in, which holds the app at src-tauri/target/release/bundle/macos/Jarvis.app.
- */
 export function ownCheckout(bundled = BUNDLED, binDir = BIN_DIR, root = ROOT): string | null {
   if (!bundled) return checkRepo(root) ? null : root.replace(/\/$/, '');
   let dir = binDir;
@@ -73,7 +48,6 @@ export function ownCheckout(bundled = BUNDLED, binDir = BIN_DIR, root = ROOT): s
   return null;
 }
 
-/** Debug mode's choices, kept in the wrapper's store. */
 export class DebugSettings {
   readonly #store: SettingStore;
   readonly #defaultRepo: string | null;
@@ -89,7 +63,6 @@ export class DebugSettings {
     return this.#store.setting(ON) === 'on';
   }
 
-  /** The checkout the owner named, else the one this Jarvis came from. */
   repo(): string | null {
     return this.#store.setting(REPO) ?? this.#defaultRepo;
   }
@@ -112,21 +85,14 @@ const debugBody = z
   .partial()
   .strict();
 
-/** What the restart button needs besides the settings: the data folder, and stand-ins for tests. */
 export interface RestartPlace {
   dataDir: string;
   platform?: NodeJS.Platform;
   run?: RunCheck;
 }
 
-/** Why the button's restart did not start. */
 export type RestartRefusal = 'off' | 'not-mac' | 'none' | 'not-absolute' | 'not-jarvish' | 'running' | 'not-started';
 
-/**
- * GET answers whether it is on, the checkout and the commit this Jarvis was built from; PUT changes the first two.
- * GET /restart answers whether a restart is under way and how the last one ended; POST /restart starts one (pull
- * main, build, restart), the owner's own press being the yes. app.ts checks the token first.
- */
 export function debugRoutes(settings: DebugSettings, place?: RestartPlace, build: string | null = BUILD): Hono {
   const app = new Hono();
   const answer = () => {
@@ -147,7 +113,6 @@ export function debugRoutes(settings: DebugSettings, place?: RestartPlace, build
   });
   if (!place) return app;
   app.get('/restart', (c) => {
-    // A restart under way is read from the checkout it was asked in, even if the folder was changed since.
     const asked = readAsked(join(place.dataDir, 'restart.json'));
     const repo = asked?.repo ?? settings.repo();
     if (!repo || checkRepo(repo)) return c.json({ running: false, last: null });
@@ -173,21 +138,16 @@ export function debugRoutes(settings: DebugSettings, place?: RestartPlace, build
   return app;
 }
 
-/** Which conversation asked for a restart, from which checkout and when: restart.json in the data folder. */
 export interface RestartAsked {
-  /** The conversation to tell how it ended; null when the settings window's button asked. */
   conversationId: string | null;
   repo: string;
   at: string;
 }
 
-/** How `bun run desktop:restart` ended: src-tauri/target/desktop-restart.json in the checkout. */
 export interface RestartResult {
   status: string;
   message?: string;
-  /** The commit it built (scripts/desktop-restart.ts), when it got that far. */
   commit?: string;
-  /** Why main was not pulled before the build: branch, changes, apart or fetch. */
   notPulled?: string;
   at: string;
 }
@@ -233,22 +193,16 @@ export function readResult(file: string): RestartResult | null {
   };
 }
 
-/** The result of the restart that was asked for: one written after it was asked, and not the detach's own. */
 export function resultFor(asked: RestartAsked, result: RestartResult | null): RestartResult | null {
   if (!result || result.status === 'started') return null;
   return Date.parse(result.at) >= Date.parse(asked.at) ? result : null;
 }
 
-/** Whether a restart that was asked for is still under way: no result yet, and asked less than STALE_MS ago. */
 export function restartRunning(asked: RestartAsked | null, result: RestartResult | null, now = Date.now()): boolean {
   if (!asked || resultFor(asked, result)) return false;
   return now - Date.parse(asked.at) < STALE_MS;
 }
 
-/**
- * The notice for how a restart ended (desktop:restart's statuses; see scripts/desktop-restart.ts), read by the
- * wrapper that runs now: `build` is its own commit, so a restart that left an older build running says so.
- */
 export function restartNotice(
   result: Pick<RestartResult, 'status' | 'commit' | 'notPulled'> | null,
   w: Words,
@@ -282,10 +236,6 @@ export function restartNotice(
   }
 }
 
-/**
- * Tells the conversation that asked how a restart ended, once: at the wrapper's start (the new app's, or the
- * previous one put back) and every few seconds after (the running one, when nothing was restarted).
- */
 export class RestartWatch {
   readonly #file: string;
   readonly #notice: (conversationId: string, kind: NoticeKind, message: string) => Promise<void>;
@@ -318,18 +268,12 @@ export class RestartWatch {
     const result = resultFor(asked, readResult(restartFiles('', asked.repo).result));
     if (!result && now - Date.parse(asked.at) < STALE_MS) return;
     rmSync(this.#file, { force: true });
-    // The button's restart has no conversation to tell: its page reads the result (GET /debug/restart).
     if (asked.conversationId === null) return;
     const notice = restartNotice(result, this.#words());
     await this.#notice(asked.conversationId, notice.kind, notice.message).catch(() => undefined);
   }
 }
 
-/**
- * Starts `bun run desktop:restart --detach` in the checkout, keeping who asked in restart.json first so the wrapper
- * that comes up can tell them: 'running' when one is under way already, else how the detach ended (its exit code
- * and output) and when it was asked. A detach that failed leaves no restart.json, so another may be asked for.
- */
 export async function startRestart(options: {
   dataDir: string;
   repo: string;
@@ -344,19 +288,13 @@ export async function startRestart(options: {
     at: new Date().toISOString(),
   };
   writeFileSync(files.asked, `${JSON.stringify(asked, null, 2)}\n`, { mode: 0o600 });
-  // --detach starts the restart in the background and returns at once with one line.
   const { code, output } = await (options.run ?? runCheck)('bun', RESTART_ARGS, options.repo);
   if (code !== 0) rmSync(files.asked, { force: true });
   return { code, output, at: asked.at };
 }
 
-/**
- * desktop:restart's arguments, always with the pull: the script itself builds the checkout as it is when it cannot
- * pull, and says why.
- */
 const RESTART_ARGS = ['run', 'desktop:restart', '--detach'] as const;
 
-/** Runs a program and answers how it ended, with the end of what it printed. */
 export type RunCheck = (
   command: string,
   args: readonly string[],
@@ -366,7 +304,6 @@ export type RunCheck = (
 const runCheck: RunCheck = (command, args, cwd) =>
   new Promise((resolve) => {
     let output = '';
-    // Its own process group, so a check that runs too long is stopped with everything it started (vitest, cargo).
     const child = spawn(command, args, { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => {
       try {
@@ -390,7 +327,6 @@ const runCheck: RunCheck = (command, args, cwd) =>
     });
   });
 
-/** The last `max` characters of a text, cut at a line. */
 export function tail(text: string, max = MAX_OUTPUT): string {
   if (text.length <= max) return text;
   const cut = text.slice(-max);
@@ -398,7 +334,6 @@ export function tail(text: string, max = MAX_OUTPUT): string {
   return line >= 0 ? cut.slice(line + 1) : cut;
 }
 
-/** What each log holds, at the head of what debug_logs answers. */
 const LOG_ABOUT = {
   wrapper: "The wrapper log: what Jarvis's wrapper printed since the app last started it.",
   voice:
@@ -426,7 +361,6 @@ export interface DebugToolDeps {
 const text = (body: string) => ({ content: [{ type: 'text' as const, text: body }] });
 const failure = (body: string) => ({ ...text(body), isError: true });
 
-/** The debug_ tools, registered only while debug mode is on (mcp.ts). */
 export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void {
   const repo = (): { path: string } | { problem: string } => {
     const path = deps.settings.repo();
@@ -544,7 +478,6 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
   );
 }
 
-/** What the jarvis server tells the model about the debug_ tools, while debug mode is on. */
 export function debugInstructions(repo: string | null, build: string | null = BUILD): string {
   return `Debug mode is on: the user works on Jarvis from Jarvis, in the jarvish checkout ${repo ?? 'not set yet (the user sets it in the settings window)'}.
 - This Jarvis was built from commit ${build ?? 'none (it runs straight from a checkout)'}. When the user asks which build runs, or a change seems missing, compare it with the checkout's commit first.

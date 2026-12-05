@@ -1,7 +1,3 @@
-// Signs Claude Code in to the owner's subscription from the terminal, for when the app cannot:
-//   bun run wrapper:login
-// Jarvis uses the owner's own Claude Code login, so this is the same as `claude auth login`. The desktop app does
-// this itself.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 
