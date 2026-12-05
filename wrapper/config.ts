@@ -42,7 +42,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
   const askSeconds = Number(env.JARVIS_ASK_TIMEOUT_SECONDS ?? 120);
   const mode = env.JARVIS_CLAUDE_PERMISSION_MODE ?? 'auto';
   if (!isPermissionMode(mode)) {
-    throw new Error(`JARVIS_CLAUDE_PERMISSION_MODE must be auto, default or acceptEdits: ${mode}`);
+    throw new Error(`JARVIS_CLAUDE_PERMISSION_MODE must be auto, default, acceptEdits or bypassPermissions: ${mode}`);
   }
   const browser = env.JARVIS_BROWSER ?? 'separate';
   if (browser !== 'own' && browser !== 'separate') {

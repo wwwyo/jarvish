@@ -189,6 +189,7 @@ class ClaudeCodeSession implements HarnessSession {
   #model: string | null;
   #modelStarted: string | null = null;
   #setupStarted = '';
+  #permissionModeStarted: PermissionMode = 'auto';
   #closed = false;
 
   constructor(options: ClaudeCodeOptions, context: HarnessContext) {
@@ -215,6 +216,7 @@ class ClaudeCodeSession implements HarnessSession {
 
     const auth = options.setup?.auth() ?? 'subscription';
     const permissionMode = this.#permissionModeNow();
+    this.#permissionModeStarted = permissionMode;
     this.#setupStarted = this.#setupNow();
     const pluginDirs = [
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
@@ -261,6 +263,7 @@ class ClaudeCodeSession implements HarnessSession {
       strictMcpConfig: true,
       extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
+      ...(permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
       systemPrompt: {
         type: 'preset',
         preset: 'claude_code',
@@ -273,7 +276,7 @@ class ClaudeCodeSession implements HarnessSession {
       plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })),
       includePartialMessages: true,
       hooks: this.#hooks(),
-      canUseTool: this.#canUseTool,
+      ...(permissionMode === 'bypassPermissions' ? {} : { canUseTool: this.#canUseTool }),
       onElicitation: (request) => this.#answerElicitation(elicitationOf(request)),
       stderr: (data) => {
         if (data.trim()) console.error(`[claude] ${data.trimEnd()}`);
@@ -614,7 +617,11 @@ class ClaudeCodeSession implements HarnessSession {
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
     if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
-    return this.#permissions().allows(toolName) ? allowNow() : askFirst();
+    if (this.#permissions().allows(toolName)) return allowNow();
+    if (this.#permissionModeStarted === 'bypassPermissions') {
+      return (await this.#askToRun(toolName, input.tool_input)) ? allowNow() : deny('The owner did not allow this.');
+    }
+    return askFirst();
   }
 
   async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
@@ -638,16 +645,19 @@ class ClaudeCodeSession implements HarnessSession {
         ? { behavior: 'allow', updatedInput: answered.updatedInput }
         : { behavior: 'deny', message: reasonOf(output) ?? 'The owner did not answer.' };
     }
+    return (await this.#askToRun(toolName, input))
+      ? { behavior: 'allow', updatedInput: input }
+      : { behavior: 'deny', message: 'The owner did not allow this.' };
+  };
+
+  async #askToRun(toolName: string, input: unknown): Promise<boolean> {
     const request = permissionRequest(toolName, input, this.#words());
     const settable = this.#permissions().find(toolName) !== null;
     if (settable) request.options = alwaysOptions(this.#words());
     const choice = await this.#context.ask(request);
     if (settable && choice === ALWAYS) this.#permissions().allowAlways(toolName);
-    const allowed = choice === ALLOW || (settable && choice === ALWAYS);
-    return allowed
-      ? { behavior: 'allow', updatedInput: input }
-      : { behavior: 'deny', message: 'The owner did not allow this.' };
-  };
+    return choice === ALLOW || (settable && choice === ALWAYS);
+  }
 
   #permissions(): ToolPermissions {
     return this.#options.permissions ?? new ToolPermissions({ extensions: this.#options.extensions });

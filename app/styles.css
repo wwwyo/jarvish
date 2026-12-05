@@ -762,6 +762,11 @@ button.context {
   color: #c62828;
 }
 
+/* What a choice puts at risk, under its name. */
+.settings-warning {
+  color: #b26a00;
+}
+
 .sign-in-body {
   display: flex;
   flex-direction: column;
@@ -3145,6 +3150,10 @@ html[data-window="settings"] .model-card[data-chosen] {
 
 html:is([data-window="settings"], [data-window="eval"]) .settings-note-failed {
   color: #ff8a80;
+}
+
+html[data-window="settings"] .settings-sub.settings-warning {
+  color: #ffb74d;
 }
 
 /* Buttons are plain fills; the one to press next (solid) is white with dark words, as in the notch. */

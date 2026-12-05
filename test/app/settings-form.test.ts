@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { en } from '../../app/i18n/en.ts';
 import { ja } from '../../app/i18n/ja.ts';
-import { askingOf, EMPTY_FORM, formOf, namedVariables, serverInput, whereOf } from '../../app/settings-form.ts';
+import {
+  askingOf,
+  EMPTY_FORM,
+  formOf,
+  namedOnly,
+  namedVariables,
+  serverInput,
+  whereOf,
+} from '../../app/settings-form.ts';
 
 const variable = (name: string) => `\${${name}}`;
 
@@ -65,6 +73,27 @@ describe('the server the owner types in', () => {
         env: 'B_KEY, A_KEY',
       }),
     ).toEqual(['A_KEY', 'B_KEY']);
+  });
+
+  it('sends the variables added by name and value, and asks for both', () => {
+    const form = {
+      ...EMPTY_FORM,
+      name: 'n',
+      url: 'https://x',
+      headers: [{ name: 'Authorization', value: `Bearer ${variable('TOKEN')}` }],
+      values: { TOKEN: 'named' },
+      added: [
+        { name: ' EXAMPLE_TOKEN ', value: 'added' },
+        { name: '', value: '' },
+      ],
+    };
+    expect(serverInput(form)).toMatchObject({ variables: { TOKEN: 'named', EXAMPLE_TOKEN: 'added' } });
+    expect(namedOnly({ ...form, added: [{ name: 'TOKEN', value: 'again' }] })).toEqual([]);
+    expect(serverInput({ ...form, added: [{ name: 'TOKEN', value: 'again' }] })).toMatchObject({
+      variables: { TOKEN: 'again' },
+    });
+    expect(serverInput({ ...form, added: [{ name: 'BAD NAME', value: 'x' }] })).toEqual({ problem: 'badVariable' });
+    expect(serverInput({ ...form, added: [{ name: 'KEY', value: '' }] })).toEqual({ problem: 'badVariable' });
   });
 
   it('asks for a header with a name and a value, each name once', () => {
