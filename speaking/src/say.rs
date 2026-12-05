@@ -5,6 +5,9 @@
 //! first (Samantha for English, Kyoko for Japanese), then the other plain
 //! voices, then the character voices (Eddy, Flo, Grandma…) and the novelty
 //! ones (Bells, Bubbles, Zarvox…). With no voice chosen, the first is used.
+//! A voice is shown by its name alone, without the language macOS writes after
+//! it (`Eddy (English (US))` is shown as `Eddy`), since the owner already picked
+//! the language; a name listed twice in one language is shown once.
 //!
 //! The text goes in on standard input, so nothing in it can be read as an
 //! option, and the speech comes out as a 16-bit WAV file that is read back
@@ -74,11 +77,12 @@ const NOVELTIES: &[&str] = &[
 /// first, its best download first (`Kyoko (Premium)`, `Kyoko (Enhanced)`,
 /// `Kyoko`); then the plain voices, the characters and the novelties.
 fn rank(voice: &Voice) -> (u8, u8) {
-    let base = voice.name.split(" (").next().unwrap_or(&voice.name);
+    let shown = shown_name(&voice.id);
+    let base = shown.split(" (").next().unwrap_or(shown);
     if USUAL.contains(&(voice.language.as_str(), base)) {
-        let quality = if voice.name.ends_with("(Premium)") {
+        let quality = if shown.ends_with("(Premium)") {
             0
-        } else if voice.name.ends_with("(Enhanced)") {
+        } else if shown.ends_with("(Enhanced)") {
             1
         } else {
             2
@@ -94,10 +98,62 @@ fn rank(voice: &Voice) -> (u8, u8) {
 }
 
 /// The voices in the usual order rather than by name; within each group they
-/// keep the order they came in.
+/// keep the order they came in. A voice listed twice is kept once, and voices
+/// of one language that would show the same name (`Eddy` from the US and from
+/// the UK) show their whole names, so each can still be told apart.
 pub fn usual_order(mut voices: Vec<Voice>) -> Vec<Voice> {
     voices.sort_by_key(rank);
+    let mut seen = std::collections::HashSet::new();
+    voices.retain(|v| seen.insert(v.id.clone()));
+    let mut shown = std::collections::HashMap::new();
+    for v in &voices {
+        *shown
+            .entry((v.language.clone(), v.name.clone()))
+            .or_insert(0) += 1;
+    }
+    for v in &mut voices {
+        if shown[&(v.language.clone(), v.name.clone())] > 1 {
+            v.name = v.id.clone();
+        }
+    }
     voices
+}
+
+/// The name without the language macOS writes after it, in any language:
+/// `Eddy (English (US))` and `Kyoko (日本語（日本）)` become `Eddy` and
+/// `Kyoko`, and `Kyoko (Enhanced) (日本語（日本）)` becomes `Kyoko (Enhanced)`.
+/// Only the last bracket goes, found by matching brackets from the end, and
+/// only when it holds a bracket of its own: `(Enhanced)` alone is kept.
+pub fn shown_name(name: &str) -> &str {
+    if !name.ends_with(')') {
+        return name;
+    }
+    let mut depth = 0usize;
+    let mut nested = false;
+    for (at, c) in name.char_indices().rev() {
+        match c {
+            ')' | '）' => {
+                depth += 1;
+                if depth > 1 {
+                    nested = true;
+                }
+            }
+            '(' | '（' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    let base = name[..at].trim_end();
+                    let spaced = name[..at].ends_with(' ');
+                    return if nested && spaced && !base.is_empty() {
+                        base
+                    } else {
+                        name
+                    };
+                }
+            }
+            _ => {}
+        }
+    }
+    name
 }
 
 impl Say {
@@ -133,7 +189,7 @@ pub fn parse_voices(listing: &str) -> Vec<Voice> {
             let language = locale.split(['_', '-']).next()?.to_lowercase();
             Some(Voice {
                 id: name.to_string(),
-                name: name.to_string(),
+                name: shown_name(name).to_string(),
                 language,
             })
         })
@@ -276,6 +332,53 @@ mod tests {
         assert_eq!(
             crate::voice_for(&voices, None, "en").unwrap().id,
             "Samantha"
+        );
+    }
+
+    #[test]
+    fn the_language_after_a_name_is_not_shown() {
+        assert_eq!(shown_name("Eddy (English (US))"), "Eddy");
+        assert_eq!(shown_name("Kyoko (日本語（日本）)"), "Kyoko");
+        assert_eq!(shown_name("Kyoko (Enhanced)"), "Kyoko (Enhanced)");
+        assert_eq!(
+            shown_name("Kyoko (Enhanced) (日本語（日本）)"),
+            "Kyoko (Enhanced)"
+        );
+        assert_eq!(
+            shown_name("Kyoko (Premium) (English (US))"),
+            "Kyoko (Premium)"
+        );
+        assert_eq!(shown_name("Bad News"), "Bad News");
+    }
+
+    #[test]
+    fn a_voice_listed_twice_shows_once() {
+        // As a Mac set to Japanese lists them: the language in its own words, Kyoko twice.
+        // The two English Eddys keep their whole names, so both can be picked.
+        let listing = "Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
+                       Kyoko (日本語（日本）) ja_JP # こんにちは。\n\
+                       Kyoko (Enhanced) (日本語（日本）) ja_JP # こんにちは。\n\
+                       Eddy (日本語（日本）) ja_JP # こんにちは。\n\
+                       Eddy (英語（米国）) en_US # Hello.\n\
+                       Eddy (英語（英国）) en_GB # Hello.\n";
+        let voices = usual_order(parse_voices(listing));
+        let got: Vec<(&str, &str, &str)> = voices
+            .iter()
+            .map(|v| (v.id.as_str(), v.name.as_str(), v.language.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (
+                    "Kyoko (Enhanced) (日本語（日本）)",
+                    "Kyoko (Enhanced)",
+                    "ja"
+                ),
+                ("Kyoko (日本語（日本）)", "Kyoko", "ja"),
+                ("Eddy (日本語（日本）)", "Eddy", "ja"),
+                ("Eddy (英語（米国）)", "Eddy (英語（米国）)", "en"),
+                ("Eddy (英語（英国）)", "Eddy (英語（英国）)", "en"),
+            ]
         );
     }
 
