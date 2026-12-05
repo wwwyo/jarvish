@@ -592,6 +592,8 @@ export class Conversations {
         },
         ask: async (request) => (await this.#ask(conversationId, live, request)).choice,
         askForm: (request) => this.#ask(conversationId, live, request),
+        measuring: () => this.#timings.on,
+        timing: (turnId, timing) => this.#timings.harness(turnId, timing),
       });
     } catch (error) {
       this.#lives.delete(conversationId);

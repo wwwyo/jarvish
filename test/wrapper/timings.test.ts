@@ -41,6 +41,42 @@ describe('turn timings', () => {
     ]);
   });
 
+  it('adds what Claude Code took inside it to the turn line', () => {
+    const { t, lines, tick } = timings();
+    t.start('turn-12345678', 0, false);
+    t.handed('turn-12345678');
+    t.harness('turn-12345678', {
+      request: 450,
+      requestParts: [
+        { name: 'input_hooks', ms: 210 },
+        { name: 'system_prompt', ms: 90 },
+      ],
+      firstToken: 1_900,
+      thought: 1_200,
+      requests: 2,
+      stepsBefore: ['mcp__jarvis__show_ui'],
+      slowestStep: { name: 'mcp__jarvis__show_ui', ms: 640 },
+      cache: { read: 31_200, written: 400, fresh: 12 },
+      model: 'claude-opus-5-5',
+      effort: 'high',
+    });
+    tick(3_000);
+    t.end('turn-12345678', 'completed');
+    expect(lines).toEqual([
+      '[jarvis] timing turn-123: waited 0ms in line, handed over at 0ms, no step, no words, completed at 3.00s; inside Claude Code (from taking the words): request sent at 450ms (input_hooks 210ms, system_prompt 90ms), first token at 1.90s, thought 1.20s before the words, 2 model requests to the words, steps before the words: mcp__jarvis__show_ui, slowest step mcp__jarvis__show_ui 640ms, cache 31.2k read, 400 written, 12 uncached, model claude-opus-5-5 (effort high)',
+    ]);
+  });
+
+  it('says what closed a voice turn', () => {
+    const { t, lines } = timings();
+    t.panel({ turnId: 'turn-a', closed: 3_100, complete: false });
+    t.panel({ turnId: 'turn-b', closed: 900, complete: true });
+    expect(lines).toEqual([
+      "[jarvis] timing turn-a (voice, from the turn closing): the turn closed 3.10s after the owner's last sound (silence ended it: Smart Turn was not sure)",
+      "[jarvis] timing turn-b (voice, from the turn closing): the turn closed 900ms after the owner's last sound (Smart Turn was sure)",
+    ]);
+  });
+
   it('logs nothing outside debug mode', () => {
     const { t, lines } = timings(false);
     t.start('turn-1', 0, false);

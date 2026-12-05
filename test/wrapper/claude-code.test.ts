@@ -196,6 +196,8 @@ function start(
     plugins?: { dirs(): string[]; ownDirs?(): string[]; keepsMemoryLog?(): boolean };
     permissions?: ToolPermissions;
     openUrl?: (url: string) => Promise<boolean>;
+    timings?: () => boolean;
+    now?: () => number;
   } = {},
 ) {
   const claudes: FakeClaude[] = [];
@@ -208,7 +210,7 @@ function start(
       },
       start: (context) => harness.start(context),
     },
-    { askTimeoutMs: options.askTimeoutMs },
+    { askTimeoutMs: options.askTimeoutMs, ...(options.timings ? { timings: options.timings } : {}) },
   );
   harness = new ClaudeCodeHarness({
     claudeBin: '/app/claude',
@@ -222,6 +224,7 @@ function start(
     ...(options.plugins ? { plugins: options.plugins } : {}),
     ...(options.permissions ? { permissions: options.permissions } : {}),
     ...(options.openUrl ? { openUrl: options.openUrl } : {}),
+    ...(options.now ? { now: options.now } : {}),
     ...(options.extensions
       ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
       : {}),
@@ -400,6 +403,59 @@ describe('Claude Code through the Agent SDK', () => {
       { type: 'text-end', turnId },
       { type: 'turn-end', turnId, reason: 'completed' },
     ]);
+  });
+
+  it('times the turn inside Claude Code while debug mode is on, with numbers and names only', async () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
+      lines.push(String(line));
+    });
+    let clock = 0;
+    const s = start({ timings: () => true, now: () => clock });
+    const { claude, turnId } = await sent(s, '天気は', 'k1');
+    expect(claude.env().CLAUDE_CODE_EMIT_STARTUP_TIMING).toBe('1');
+    claude.init();
+    // Each event is read before the clock moves on.
+    const event = async (e: Record<string, unknown>) => {
+      claude.emit({ type: 'stream_event', event: e, parent_tool_use_id: null });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    };
+    clock = 800;
+    await event({
+      type: 'message_start',
+      message: {
+        model: 'claude-opus-5-5',
+        usage: { cache_read_input_tokens: 30_000, cache_creation_input_tokens: 500, input_tokens: 20 },
+      },
+    });
+    await event({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
+    clock = 2_000;
+    await event({ type: 'content_block_stop', index: 0 });
+    await claude.hook('PreToolUse', {
+      tool_name: 'Read',
+      tool_input: {},
+      tool_use_id: 'u1',
+      effort: { level: 'high' },
+    });
+    clock = 2_600;
+    await claude.hook('PostToolUse', { tool_name: 'Read', tool_input: {}, tool_use_id: 'u1', tool_response: {} });
+    await event({ type: 'message_start', message: { model: 'claude-opus-5-5', usage: {} } });
+    clock = 3_000;
+    await event({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '晴れです。' } });
+    claude.done({ ttft_ms: 780, time_to_request_ms: 120, time_to_request_phases_ms: { input_hooks: 90, other: 5 } });
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    spy.mockRestore();
+    const line = lines.find((l) => l.startsWith(`[jarvis] timing ${turnId.slice(0, 8)}`));
+    expect(line).toContain(
+      'inside Claude Code (from taking the words): request sent at 120ms (input_hooks 90ms), first token at 780ms, thought 1.20s before the words, 2 model requests to the words, steps before the words: Read, slowest step Read 600ms, cache 30.0k read, 500 written, 20 uncached, model claude-opus-5-5 (effort high)',
+    );
+    expect(line).not.toContain('晴れ');
+  });
+
+  it('measures nothing outside debug mode', async () => {
+    const s = start();
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.env().CLAUDE_CODE_EMIT_STARTUP_TIMING).toBeUndefined();
   });
 
   it('starts Claude Code ahead of the words when the panel asks, and the next message goes to it', async () => {

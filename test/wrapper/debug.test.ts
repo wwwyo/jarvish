@@ -207,6 +207,16 @@ describe('debug mode', () => {
     expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'wrapper', lines: 2 } }))).toMatch(
       /\n\ntwo\nthree\n$/,
     );
+    writeFileSync(
+      join(dataDir, 'wrapper.log'),
+      '[jarvis] timing aaaaaaaa: handed over at 4ms\nother\n[jarvis] timing bbbbbbbb: handed over at 5ms\n[claude] x\n',
+    );
+    expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'timings', lines: 1 } }))).toMatch(
+      /\n\n\[jarvis\] timing bbbbbbbb: handed over at 5ms\n$/,
+    );
+    expect(textOf(await client.callTool({ name: 'debug_logs', arguments: { which: 'timings' } }))).not.toMatch(
+      /other|\[claude\]/,
+    );
     const missing = await client.callTool({ name: 'debug_logs', arguments: { which: 'restart' } });
     expect(textOf(missing)).toBe('There is no restart log yet.');
     const files = restartFiles(dataDir, repo);

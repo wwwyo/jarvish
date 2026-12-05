@@ -35,6 +35,8 @@ const PACKAGE_NAME = 'jarvish';
 /** The checks debug_check runs: the repository's own package scripts, nothing else. */
 export const CHECKS = ['check', 'typecheck', 'test', 'build'] as const;
 export type Check = (typeof CHECKS)[number];
+/** How each line of a turn's timings starts in the wrapper's log (timings.ts). */
+const TIMING_LINE = '[jarvis] timing ';
 /** How much of a log or a check's output goes back to Jarvis. */
 const MAX_OUTPUT = 6_000;
 const CHECK_TIMEOUT_MS = 15 * 60_000;
@@ -474,14 +476,14 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
     {
       title: "Read Jarvis's logs",
       description:
-        "Reads the end of a log: wrapper is what Jarvis's wrapper printed since the app last started it (the app keeps it in wrapper.log), voice is what the app's hearing decided about the user's talk (when they started and stopped, Smart Turn's probability for each pause it was asked about against the threshold, the silence so far, and how each turn ended; times in UTC; no audio or words), windows is how long each window beside the notch (a subject's window, the context window) took from being asked for to being made, shown and sized by its page, in milliseconds, speech is how long each voice engine took to load its voice (for speech.cpp's engines, starting the worker and loading the model) and to read a sentence or a settings sample, in milliseconds, which speech.cpp engine was closed for another, and why one failed or stopped (then macOS's say reads for a while; no words), restart is the last debug_restart's build and restart.",
+        "Reads the end of a log: wrapper is what Jarvis's wrapper printed since the app last started it (the app keeps it in wrapper.log), voice is what the app's hearing decided about the user's talk (when they started and stopped, Smart Turn's probability for each pause it was asked about against the threshold, the silence so far, and how each turn ended; times in UTC; no audio or words), windows is how long each window beside the notch (a subject's window, the context window) took from being asked for to being made, shown and sized by its page, in milliseconds, speech is how long each voice engine took to load its voice (for speech.cpp's engines, starting the worker and loading the model) and to read a sentence or a settings sample, in milliseconds, which speech.cpp engine was closed for another, and why one failed or stopped (then macOS's say reads for a while; no words), timings is only the wrapper log's timing lines (each turn part by part: to the first words, inside Claude Code, and for a voice turn from its closing to the first sound; numbers and names only), restart is the last debug_restart's build and restart.",
       inputSchema: {
-        which: z.enum(['wrapper', 'voice', 'windows', 'speech', 'restart']).describe('Which log.'),
+        which: z.enum(['wrapper', 'voice', 'windows', 'speech', 'timings', 'restart']).describe('Which log.'),
         lines: z.number().int().min(1).max(500).default(100).describe('How many lines from the end.'),
       },
     },
     async ({ which, lines }) => {
-      let file = join(deps.dataDir, which === 'restart' ? 'wrapper.log' : `${which}.log`);
+      let file = join(deps.dataDir, which === 'restart' || which === 'timings' ? 'wrapper.log' : `${which}.log`);
       let result: RestartResult | null = null;
       if (which === 'restart') {
         const where = repo();
@@ -495,7 +497,7 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
         body = readFileSync(file, 'utf8');
       } catch {
         return failure(
-          which === 'wrapper'
+          which === 'wrapper' || which === 'timings'
             ? 'There is no wrapper log: it is written only when the app starts the wrapper.'
             : which === 'voice'
               ? 'There is no voice log yet: the app writes it once it hears the user.'
@@ -506,12 +508,10 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
                   : 'There is no restart log yet.',
         );
       }
-      const last = tail(
-        body
-          .split('\n')
-          .slice(-lines - 1)
-          .join('\n'),
-      );
+      const all = body.split('\n');
+      // The timing lines debug mode writes (timings.ts), without the rest of the wrapper's log.
+      const kept = which === 'timings' ? [...all.filter((line) => line.startsWith(TIMING_LINE)), ''] : all;
+      const last = tail(kept.slice(-lines - 1).join('\n'));
       const head = result ? `The last restart ended: ${result.status} (${result.at}).\n` : '';
       return text(`${head}${DATA_NOTE}\n\n${last}`);
     },

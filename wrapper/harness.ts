@@ -4,6 +4,7 @@
 import type { Language } from '../src/language.ts';
 import type { Assistant } from './assistant.ts';
 import type { AskRequest, ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
+import type { HarnessTiming } from './timings.ts';
 import type { Words } from './words/index.ts';
 
 export type { ModelChoice } from './events.ts';
@@ -43,6 +44,12 @@ export interface HarnessContext {
   ask(request: AskRequest): Promise<string | null>;
   /** Like `ask`, on a form card: with what the person filled in (`values`), for the one who asked alone. */
   askForm?(request: AskRequest): Promise<AskAnswer>;
+  /**
+   * True while debug mode times the turns (timings.ts), read at each start: the harness then measures inside it
+   * and gives each turn's report to `timing` before the turn's `turn-end`.
+   */
+  measuring?(): boolean;
+  timing?(turnId: string, timing: HarnessTiming): void;
 }
 
 /** What became of a form card: the option picked, or null, and what the person filled in. */
