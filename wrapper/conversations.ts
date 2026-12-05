@@ -34,19 +34,27 @@ export interface ConversationsOptions {
   memoryLog?: { observe(conversationId: string, event: JarvisEvent): void };
 }
 
+/**
+ * An answer with the values typed on the card (AskRequest.secrets), for the wrapper's own tool that asked: held
+ * only in this promise, never appended, stored, logged or sent to a client.
+ */
+export interface CardAnswer extends AskAnswer {
+  secrets?: Record<string, string>;
+}
+
 interface OpenAsk {
   turnId: string | null;
   request: AskRequest;
   /** What picks its answer, kept so the same question asked again while it is open waits on this one. */
   same: string;
-  answer: Promise<AskAnswer>;
+  answer: Promise<CardAnswer>;
   /**
    * Whether whoever asked takes the person's words with the no (the harness's askAnswer, the wrapper's tools):
    * words that pick no option then go to Jarvis in this turn. Otherwise they stop the turn and start the next.
    */
   carries: boolean;
   /** False when the question was already closed (by a click, the timeout or a stop). */
-  settle(choice: string | null, by: AskClosedBy, heard?: string): boolean;
+  settle(choice: string | null, by: AskClosedBy, heard?: string, secrets?: Record<string, string>): boolean;
 }
 
 /** What became of a message: a new turn, an answer to the open question, or words that did not answer it. */
@@ -278,14 +286,20 @@ export class Conversations {
     return (await live?.session.contextDetail?.().catch(() => null)) ?? null;
   }
 
-  /** The person picked an option (a click). False when the question is not open or has no such option. */
-  answer(conversationId: string, askId: string, choice: string): Promise<boolean> {
+  /**
+   * The person picked an option (a click), with the values they typed in the card's fields. False when the question
+   * is not open, has no such option, or was given values for fields it does not have.
+   */
+  answer(conversationId: string, askId: string, choice: string, secrets?: Record<string, string>): Promise<boolean> {
     const live = this.#live.get(conversationId);
     if (!live) return Promise.resolve(false);
     return live.then((it) => {
       const ask = it.asks.get(askId);
       if (!ask?.request.options.some((option) => option.id === choice)) return false;
-      return ask.settle(choice, 'person');
+      if (secrets === undefined) return ask.settle(choice, 'person');
+      const fields = new Set((ask.request.secrets ?? []).map((field) => field.name));
+      if (!Object.keys(secrets).every((name) => fields.has(name))) return false;
+      return ask.settle(choice, 'person', undefined, secrets);
     });
   }
 
@@ -442,12 +456,23 @@ export class Conversations {
    * harness's. Null when the conversation is not running, the question times out or the turn stops.
    */
   async askFromTool(conversationId: string, request: AskRequest): Promise<string | null> {
+    return (await this.askWithSecretsFromTool(conversationId, request)).choice;
+  }
+
+  /**
+   * The same, with the values the person typed in the card's fields (request.secrets) by name: none when they
+   * answered by words or typed nothing. The caller keeps them out of its result.
+   */
+  async askWithSecretsFromTool(
+    conversationId: string,
+    request: AskRequest,
+  ): Promise<{ choice: string | null; secrets: Record<string, string> }> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
-    if (!live) return null;
+    if (!live) return { choice: null, secrets: {} };
     const answer = await this.#ask(conversationId, live, request, true);
     // What the person said instead goes back with the result of the tool that asked (mcp.ts, carrySaidWords).
     if (answer.said !== undefined) saidInToolCall.getStore()?.push(answer.said);
-    return answer.choice;
+    return { choice: answer.choice, secrets: answer.secrets ?? {} };
   }
 
   /**
@@ -578,7 +603,7 @@ export class Conversations {
     this.#append(conversationId, event);
   }
 
-  #ask(conversationId: string, live: Live, request: AskRequest, carries: boolean): Promise<AskAnswer> {
+  #ask(conversationId: string, live: Live, request: AskRequest, carries: boolean): Promise<CardAnswer> {
     const turnId = live.turnId;
     // The same question while it is still open (two steps that each need the same yes) is one card: both wait
     // on its answer.
@@ -588,13 +613,18 @@ export class Conversations {
       if (open.turnId === turnId && open.same === same) return open.answer.then(({ choice }) => ({ choice }));
     }
     const askId = randomUUID();
-    let answered: (answer: AskAnswer) => void = () => undefined;
-    const answer = new Promise<AskAnswer>((resolve) => {
+    let answered: (answer: CardAnswer) => void = () => undefined;
+    const answer = new Promise<CardAnswer>((resolve) => {
       answered = resolve;
     });
     const timer = setTimeout(() => settle(null, 'timeout'), this.#askTimeoutMs);
     // Whichever comes first (a click, words, the timeout, a stop) closes it; the rest find it gone.
-    const settle = (choice: string | null, by: AskClosedBy, heard?: string): boolean => {
+    const settle = (
+      choice: string | null,
+      by: AskClosedBy,
+      heard?: string,
+      secrets?: Record<string, string>,
+    ): boolean => {
       if (!live.asks.delete(askId)) return false;
       clearTimeout(timer);
       this.#append(conversationId, {
@@ -604,7 +634,9 @@ export class Conversations {
         by,
         ...(heard === undefined ? {} : { heard }),
       });
-      answered(by === 'words' && heard !== undefined ? { choice, said: heard } : { choice });
+      // The typed values go to the asker alone, never into the ask-closed event above.
+      if (by === 'words' && heard !== undefined) answered({ choice, said: heard });
+      else answered(secrets === undefined ? { choice } : { choice, secrets });
       return true;
     };
     live.asks.set(askId, { turnId, request, same, answer, carries, settle });
@@ -828,5 +860,11 @@ function windowTitle(pieces: WindowPiece[]): string | null {
 /** Two questions are the same when the card would show the same thing and offer the same answers. */
 function sameAsk(request: AskRequest): string {
   const options = request.options.map((option) => [option.id, option.label]);
-  return JSON.stringify([request.kind, request.question, options, request.detail ?? null]);
+  const fields = (request.secrets ?? []).map((field) => [
+    field.name,
+    field.label,
+    field.prefix ?? '',
+    field.hint ?? '',
+  ]);
+  return JSON.stringify([request.kind, request.question, options, request.detail ?? null, fields]);
 }

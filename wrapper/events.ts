@@ -38,6 +38,21 @@ export interface AskOption {
 /** permission: may Jarvis take a step (allow / deny). question: Jarvis asks the person to pick one of its options. */
 export type AskKind = 'permission' | 'question';
 
+/**
+ * A value the person types on the card (an MCP server's token), hidden as typed. It goes back with the click that
+ * answers, only to whoever asked, and never into an event, the store, the voice or anything the model reads.
+ */
+export interface AskSecret {
+  /** What the value is for (a header's name); the answer's values are keyed by it. */
+  name: string;
+  /** The field's label, in the owner's language. */
+  label: string;
+  /** Fixed text put before the value (`Bearer `), shown before the field. */
+  prefix?: string;
+  /** A hint shown in the empty field. */
+  hint?: string;
+}
+
 /** What a harness asks the person. */
 export interface AskRequest {
   kind: AskKind;
@@ -47,6 +62,8 @@ export interface AskRequest {
   detail?: string;
   /** What the voice says in place of `question`, when the card's sentence is too long to hear. */
   say?: string;
+  /** Values to type on the card, sent with a click only; an answer by words has none. */
+  secrets?: AskSecret[];
 }
 
 /** The model a conversation thinks with, as the harness names it. */
@@ -133,7 +150,8 @@ export type JarvisEvent =
   | { type: 'status'; model: ModelInfo | null; context: ContextUse | null }
   /**
    * A question the turn waits on. Answered by POST /conversations/:id/answers/:askId with an option id (a click),
-   * or by the person's words sent as a message while it is open (typed or spoken).
+   * and the values typed in its `secrets` fields, or by the person's words sent as a message while it is open
+   * (typed or spoken). The values never come back in an event.
    */
   /** `spoken` is the question as the voice reads it, with how to answer. */
   | ({ type: 'ask'; turnId: string | null; askId: string; spoken: string } & AskRequest)

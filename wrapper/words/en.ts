@@ -184,6 +184,9 @@ export const en = {
       `${done} It works from your next message (Jarvis restarts, and the conversation carries on).`,
     headers: (names: readonly string[]) => `Headers: ${names.join(', ')}`,
     secretHeaders: (names: readonly string[]) => `Headers in the Keychain: ${names.join(', ')}`,
+    /** A field on mcp_server_set's card for a header's value. */
+    secretField: (name: string) => `${name} value`,
+    typedOnCard: (names: readonly string[]) => `Typed below, kept only in the Keychain: ${names.join(', ')}`,
     secretsLetGo: (names: readonly string[]) =>
       `\nThe header values kept in the Keychain (${names.join(', ')}) will be let go.`,
     badSecret: 'Give each header a name (letters, digits and -) and a value on one line.',

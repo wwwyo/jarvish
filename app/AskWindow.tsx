@@ -80,7 +80,7 @@ export function AskWindow() {
   return (
     <main ref={card} className="ask-window">
       {ask && shown && client ? (
-        <AskCard key={ask.askId} ask={ask} onAnswer={(choice) => client.answer(ask.askId, choice)} />
+        <AskCard key={ask.askId} ask={ask} onAnswer={(choice, secrets) => client.answer(ask.askId, choice, secrets)} />
       ) : null}
     </main>
   );

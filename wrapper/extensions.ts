@@ -4,8 +4,8 @@
 // otherwise talk it into connecting something. The harness picks the change up when the next message starts,
 // restarting Claude Code (or rebuilding Pi's agent) and resuming the talk. Keys are never kept here: a server
 // names the environment variables that hold them, as ${NAME}, and only those variables reach it; or the owner
-// types a header's value in the settings window, which keeps it in the macOS Keychain (mcp-secrets.ts) and only
-// its name here. Jarvis can neither see nor set such a value.
+// types a header's value in the settings window or on mcp_server_set's card, which keeps it in the macOS Keychain
+// (mcp-secrets.ts) and only its name here. Jarvis can neither see nor set such a value.
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
@@ -14,8 +14,8 @@ import { z } from 'zod';
 
 import { HEADER_NAME, onlyVariables, VARIABLE } from '../src/header-value.ts';
 import { ALLOW, permissionOptions } from './answers.ts';
-import type { AskRequest } from './events.ts';
-import { areHeaderValues, type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
+import type { AskRequest, AskSecret } from './events.ts';
+import { areHeaderValues, MAX_SECRET_HEADERS, type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import { en, type Words } from './words/index.ts';
 
 export interface McpServerEntry {
@@ -219,6 +219,68 @@ export function checkSecretHeaders(entry: McpServerEntry, input: unknown, w: Wor
   return twice ? w.extensions.headerTwice(twice) : input;
 }
 
+/** A header whose value the owner types on mcp_server_set's card: its name, fixed text before it, a hint. */
+export interface CardHeader {
+  name: string;
+  prefix?: string;
+  hint?: string;
+}
+
+/** Fixed text before a typed value: one scheme word and a space (`Bearer `), never room for a key itself. */
+const PREFIX = /^[A-Za-z][A-Za-z0-9_-]{0,30} $/;
+
+const cardHeaderInput = z
+  .array(
+    z.object({
+      name: z.string().regex(HEADER_NAME),
+      prefix: z.string().regex(PREFIX).optional(),
+      hint: oneLine(80).optional(),
+    }),
+  )
+  .max(MAX_SECRET_HEADERS);
+
+/**
+ * The headers Jarvis asks the owner to type on the card, checked against the server: http or sse only, each named
+ * once, and none also set as a plain header. The reason, for the model, when they cannot be asked for.
+ */
+export function checkCardHeaders(entry: McpServerEntry, input: unknown): CardHeader[] | string {
+  if (input === undefined) return [];
+  const parsed = cardHeaderInput.safeParse(input);
+  if (!parsed.success) {
+    return `Pass secretHeaders as up to ${MAX_SECRET_HEADERS} items of {name} (a header name), with prefix as one word and a space (e.g. "Bearer ") and hint as a short line.`;
+  }
+  const asked = parsed.data;
+  if (asked.length === 0) return [];
+  if (entry.type === 'stdio') return 'A stdio server takes no headers, so secretHeaders cannot be used.';
+  const seen = new Set(Object.keys(entry.headers ?? {}).map((name) => name.toLowerCase()));
+  for (const header of asked) {
+    if (seen.has(header.name.toLowerCase())) {
+      return `The header ${header.name} is given twice (in headers or secretHeaders); name it only in secretHeaders.`;
+    }
+    seen.add(header.name.toLowerCase());
+  }
+  return asked.map(({ name, prefix, hint }) => ({
+    name,
+    ...(prefix ? { prefix } : {}),
+    ...(hint ? { hint } : {}),
+  }));
+}
+
+/**
+ * The header values typed on the card, with each header's fixed text before it (unless it was typed too). Empty
+ * fields and fields the card did not have are left out.
+ */
+export function typedHeaders(asked: readonly CardHeader[], typed: Record<string, string>): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const header of asked) {
+    const value = typed[header.name]?.trim();
+    if (!value) continue;
+    const prefix = header.prefix ?? '';
+    values[header.name] = value.toLowerCase().startsWith(prefix.toLowerCase()) ? value : prefix + value;
+  }
+  return values;
+}
+
 /**
  * What a change Jarvis makes keeps of the values the owner typed for the server: all of them when it is still the
  * same kind of server at the same origin and sets none of those headers itself, so a key never follows the server
@@ -414,6 +476,11 @@ export interface ExtensionToolsDeps {
   store: ExtensionsStore;
   /** Asks the owner on the card; the option id they picked, or null. */
   ask(request: AskRequest): Promise<string | null>;
+  /**
+   * The same, with the values typed in the card's fields (request.secrets) by name. They go only to `secrets`,
+   * never into a tool's result. Without it, the card offers no fields.
+   */
+  askWithSecrets?(request: AskRequest): Promise<{ choice: string | null; secrets: Record<string, string> }>;
   /** The owner's words for the card, in the language they picked. */
   words(): Words;
   /** Jarvis's Claude Code skills folder, to refuse a name the owner's own skill already uses. */
@@ -424,7 +491,7 @@ export interface ExtensionToolsDeps {
 
 export function registerExtensionTools(
   server: McpServer,
-  { store, ask, words, skillsFolder, secrets = mcpSecrets }: ExtensionToolsDeps,
+  { store, ask, askWithSecrets, words, skillsFolder, secrets = mcpSecrets }: ExtensionToolsDeps,
 ): void {
   // The card is in the owner's language; what the tools answer is for the model, which reads English.
   const w = words();
@@ -462,7 +529,7 @@ export function registerExtensionTools(
     'mcp_server_set',
     {
       title: 'Add or change an MCP server',
-      description: `Only when the user asks, adds an MCP server for Jarvis to use, or changes the one with the same name (fields not passed are dropped). Confirms with the user on screen before saving. http and sse take url (and headers); stdio takes command, args and env. Never write a key or token value in headers, the url's query or args; write \${VARIABLE_NAME} instead (e.g. headers {"Authorization": "Bearer \${NOTION_TOKEN}"}, args ["--api-key", "\${SERVICE_API_KEY}"]). When the user has a token or key for an http or sse server but no environment variable holding it, do not ask them for the value: open the settings window with settings_open and have them type it as a header there, which keeps it in the macOS Keychain. You never see those values; extensions_list names those headers as in the Keychain. A change here keeps them while the server stays at the same origin and you set no header of the same name; otherwise they are let go and the user types them again. Variables starting with JARVIS_ and Claude's sign-in variables cannot be passed. For stdio, env is the list of the names of environment variables to pass. The name "${RESERVED_SERVER}" cannot be used. Up to ${MAX_SERVERS} servers. ${APPLIED}`,
+      description: `Only when the user asks, adds an MCP server for Jarvis to use, or changes the one with the same name (fields not passed are dropped). Confirms with the user on screen before saving. http and sse take url (and headers); stdio takes command, args and env. Never write a key or token value in headers, the url's query or args; write \${VARIABLE_NAME} instead (e.g. headers {"Authorization": "Bearer \${NOTION_TOKEN}"}, args ["--api-key", "\${SERVICE_API_KEY}"]). When an http or sse server needs a token or key and no environment variable holds it, name the header in secretHeaders (e.g. [{"name": "Authorization", "prefix": "Bearer "}]) and leave it out of headers: the user types the value on the confirmation card itself, which keeps it only in the macOS Keychain. Never ask the user for the value in the chat, and do not send them to the settings window for it. You never see those values; the result names any header still without a value, and extensions_list names those headers as in the Keychain. A change here keeps them while the server stays at the same origin and you set no header of the same name; otherwise they are let go and the user types them again. Variables starting with JARVIS_ and Claude's sign-in variables cannot be passed. For stdio, env is the list of the names of environment variables to pass. The name "${RESERVED_SERVER}" cannot be used. Up to ${MAX_SERVERS} servers. ${APPLIED}`,
       inputSchema: {
         name: z.string().describe("The server's name (letters, digits, - and _)"),
         type: z.enum(['http', 'sse', 'stdio']),
@@ -472,11 +539,34 @@ export function registerExtensionTools(
         command: z.string().optional(),
         args: z.array(z.string()).optional(),
         env: z.array(z.string()).optional().describe('The names of environment variables to pass to the server'),
+        secretHeaders: z
+          .array(
+            z.object({
+              name: z.string().describe("The header's name, e.g. Authorization"),
+              prefix: z
+                .string()
+                .optional()
+                .describe('Fixed text before the value: one word and a space, e.g. "Bearer "'),
+              hint: z
+                .string()
+                .optional()
+                .describe('A short hint shown in the empty field, e.g. "Notion integration token"'),
+            }),
+          )
+          .optional()
+          .describe('http / sse: headers whose values the user types on the confirmation card (kept in the Keychain)'),
       },
     },
-    async (input) => {
+    async ({ secretHeaders: askedInput, ...input }) => {
       const checked = checkMcpServer(input, en);
       if (typeof checked === 'string') return failed(checked);
+      const asked = checkCardHeaders(checked, askedInput);
+      if (typeof asked === 'string') return failed(asked);
+      if (asked.length > 0 && !(secrets.available && askWithSecrets)) {
+        return failed(
+          'Header values cannot be typed on the card here (it needs the macOS Keychain). Write the header as ${VARIABLE_NAME} instead.',
+        );
+      }
       const before = store.extensions().mcpServers.find((server) => server.name === checked.name);
       const known = before !== undefined;
       // The values the owner typed stay only while the key cannot follow the server somewhere else.
@@ -492,15 +582,78 @@ export function registerExtensionTools(
       const dropped =
         (before?.allowed?.length ? w.extensions.asksAgain(allowedText(before.allowed, w)) : '') +
         (letGo && before?.secretHeaders ? w.extensions.secretsLetGo(before.secretHeaders) : '');
-      if (!(await confirm(step, serverDetail(entry, w) + dropped))) {
-        return failed('The user did not allow it, so nothing was saved.');
+      const detail = serverDetail(entry, w) + dropped;
+      if (asked.length === 0 || !askWithSecrets) {
+        if (!(await confirm(step, detail))) return failed('The user did not allow it, so nothing was saved.');
+        // Another server may have been added while the card waited.
+        const change = saveMcpServer(store, entry, en);
+        if (change.ok && letGo) await secrets.remove(entry.name);
+        return answered(change);
       }
-      // Another server may have been added while the card waited.
-      const change = saveMcpServer(store, entry, en);
-      if (change.ok && letGo) await secrets.remove(entry.name);
-      return answered(change);
+      const fields: AskSecret[] = asked.map((header) => ({ ...header, label: w.extensions.secretField(header.name) }));
+      const answer = await askWithSecrets({
+        kind: 'permission',
+        question: w.ask(step),
+        options: permissionOptions(w),
+        detail: `${detail}\n${w.extensions.typedOnCard(asked.map((header) => header.name))}`,
+        secrets: fields,
+      });
+      if (answer.choice !== ALLOW) return failed('The user did not allow it, so nothing was saved.');
+      return answered(await saveWithTyped(entry, asked, typedHeaders(asked, answer.secrets), kept, letGo, known));
     },
   );
+
+  /**
+   * Keeps the server the owner allowed with the header values they typed on the card: the values go to the Keychain
+   * (with those kept from before that were not typed again), the entry keeps their names. The answer, for the model,
+   * names headers only, never a value.
+   */
+  async function saveWithTyped(
+    entry: McpServerEntry,
+    asked: readonly CardHeader[],
+    typed: Record<string, string>,
+    kept: readonly string[],
+    letGo: boolean,
+    known: boolean,
+  ): Promise<Change> {
+    let values = typed;
+    let notes = '';
+    if (Object.keys(typed).length > 0 && typeof checkSecretHeaders(entry, typed, en) === 'string') {
+      values = {};
+      notes += ` The values typed for ${Object.keys(typed).join(', ')} were not one line of printable ASCII, so they were not kept.`;
+    }
+    let saved = entry;
+    let keptInKeychain = false;
+    if (Object.keys(values).length > 0) {
+      const typedNames = new Set(Object.keys(values).map((name) => name.toLowerCase()));
+      const stay = kept.filter((name) => !typedNames.has(name.toLowerCase()));
+      const earlier = stay.length > 0 ? ((await secrets.read(entry.name)) ?? {}) : {};
+      const merged: Record<string, string> = {};
+      for (const name of stay) if (earlier[name] !== undefined) merged[name] = earlier[name];
+      Object.assign(merged, values);
+      if (await secrets.save(entry.name, merged)) {
+        saved = { ...entry, secretHeaders: Object.keys(merged), secretsAt: Date.now() };
+        keptInKeychain = true;
+      } else {
+        notes += ` The Keychain did not keep the values typed for ${Object.keys(values).join(', ')}.`;
+      }
+    }
+    const change = saveMcpServer(store, saved, en);
+    if (!change.ok) {
+      // Nothing saved: a new server's typed values go too.
+      if (keptInKeychain && !known) await secrets.remove(entry.name);
+      return change;
+    }
+    if (letGo && !keptInKeychain) await secrets.remove(entry.name);
+    const have = new Set((saved.secretHeaders ?? []).map((name) => name.toLowerCase()));
+    const missing = asked.filter((header) => !have.has(header.name.toLowerCase())).map((header) => header.name);
+    if (keptInKeychain)
+      notes = ` The values the user typed for ${Object.keys(values).join(', ')} are kept in the macOS Keychain.${notes}`;
+    if (missing.length > 0) {
+      notes += ` Still without a value: ${missing.join(', ')}. The user can type it in the settings window (open it with settings_open); do not ask for it in the chat.`;
+    }
+    return { ok: true, message: change.message + notes };
+  }
 
   server.registerTool(
     'mcp_server_remove',

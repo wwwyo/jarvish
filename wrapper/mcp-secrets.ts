@@ -1,9 +1,9 @@
-// The header values of an MCP server that the owner typed in the settings window (a token, a key), kept only in
-// the macOS Keychain on their Mac: never in the wrapper's files, its settings, its logs, Claude Code's MCP config
-// or anything the model reads. The server's entry (extensions.ts) keeps only the headers' names. One Keychain item
+// The header values of an MCP server that the owner typed in the settings window or on the card that confirms
+// Jarvis's mcp_server_set (a token, a key), kept only in the macOS Keychain on their Mac: never in the wrapper's
+// files, its settings, its logs, Claude Code's MCP config or anything the model reads. The server's entry (extensions.ts) keeps only the headers' names. One Keychain item
 // a server, holding its headers as a JSON object, so one command prints them as Claude Code's `headersHelper`
 // wants them: Claude Code reads them itself, and the wrapper reads them only when it connects to the server
-// itself (mcp-client.ts), in memory, for that connection.
+// itself (mcp-client.ts), in memory, for that connection, or to keep them beside a value typed on the card.
 import { execFile } from 'node:child_process';
 
 import { HEADER_NAME } from '../src/header-value.ts';

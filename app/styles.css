@@ -556,6 +556,35 @@ button.context {
   opacity: 0.7;
 }
 
+/* Values typed on the card (an MCP server's token), hidden as typed. */
+.ask-secrets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.ask-secret {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ask-secret-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ask-secret-row > :last-child {
+  flex: 1;
+}
+
+.ask-secret-prefix {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
 .ask-detail {
   margin: 0 0 6px;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;

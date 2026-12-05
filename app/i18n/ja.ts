@@ -79,6 +79,9 @@ export const ja: Messages = {
   pluginsOfferedTitle: 'Jarvis のプラグイン',
   pluginWithoutAsking: '確認なしで実行',
   denyOption: '許可しない',
+  askSecretsKept:
+    'この Mac のキーチェーンにだけ保存され、Jarvis には見えません。空のままなら、あとで設定で入れられます。',
+  askSecretBad: (label) => `${label}: 1 行の半角英数字と記号で入れてください。`,
   retried: (heard, message) => `「${heard}」: ${message}`,
 
   noticeSignIn: 'サインインが必要です',
