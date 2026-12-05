@@ -211,6 +211,8 @@ export const en = {
     noVariable: (name: string) => `There is no variable ${name}.`,
     variableInUse: (name: string, servers: readonly string[]) =>
       `${servers.join(', ')} ${servers.length > 1 ? 'use' : 'uses'} ${name}. Change ${servers.length > 1 ? 'them' : 'it'} first.`,
+    oldHeaders: (server: string) =>
+      `${server} still has header values kept from before variables. They move into variables when Jarvis starts again; name a variable after that.`,
     keptInUrl: (names: readonly string[]) =>
       `A variable kept in Jarvis (${names.join(', ')}) can't be in url. Put it in a header instead.`,
     variables: (names: readonly string[]) => `Environment variables passed: ${names.join(', ')}`,

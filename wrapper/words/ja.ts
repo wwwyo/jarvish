@@ -181,6 +181,8 @@ export const ja: Words = {
     variableRemoved: (name) => `変数 ${name} を消しました。`,
     noVariable: (name) => `変数 ${name} はありません。`,
     variableInUse: (name, servers) => `${servers.join('、')} が ${name} を使っています。先にそちらを変えてください。`,
+    oldHeaders: (server) =>
+      `${server} には、変数より前にキーチェーンへ入れたヘッダーの値が残っています。Jarvis を起動し直すと変数に移るので、そのあとで変数を書いてください。`,
     keptInUrl: (names) => `Jarvis の変数（${names.join(', ')}）は url には書けません。ヘッダーに書いてください。`,
     variables: (names) => `渡す環境変数: ${names.join(', ')}`,
     allowed: (what) => `確認なしで使うツール: ${what}`,

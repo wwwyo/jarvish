@@ -154,7 +154,7 @@ describe('the settings window', () => {
 
     const { variables, kept } = fakeVariables();
     const t = started({ variables });
-    for (const name of ['JARVIS_TOKEN', 'ANTHROPIC_API_KEY', '1KEY', 'A-B']) {
+    for (const name of ['JARVIS_TOKEN', 'ANTHROPIC_API_KEY', '1KEY', 'A-B', 'PATH', 'HOME', 'LC_ALL']) {
       expect((await call(t, 'PUT', `/extensions/variables/${name}`, { value: 'k' })).status).toBe(400);
     }
     for (const value of ['', 'two\nlines', 42]) {
@@ -174,6 +174,16 @@ describe('the settings window', () => {
     ).toBe(200);
     expect(s.store.extensions().mcpServers[0]?.secretHeaders).toEqual(['Authorization']);
     expect(kept.has('notes')).toBe(true);
+
+    // Claude Code takes one headersHelper a server, so a variable kept in Jarvis waits until they have moved.
+    s.store.setVariable({ name: 'NOTES_TEAM', setAt: 1 });
+    const both = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
+      ...notes,
+      url: 'https://notes.example/v2',
+      headers: { 'X-Team': '${NOTES_TEAM}' },
+    });
+    expect(both.status).toBe(409);
+    expect(s.store.extensions().mcpServers[0]?.headers).toEqual({});
 
     expect(
       (await call(s, 'PUT', '/extensions/mcp-servers/notes', { ...notes, url: 'https://elsewhere.example/mcp' }))

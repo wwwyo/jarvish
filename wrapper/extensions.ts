@@ -259,6 +259,17 @@ export function keptInUrl(entry: McpServerEntry, kept: readonly { name: string }
   return [...(entry.url ?? '').matchAll(VARIABLE)].map((match) => match[1] ?? '').filter((name) => names.has(name));
 }
 
+/**
+ * Whether a server would both keep header values from before variables and name a variable kept in Jarvis. Claude Code
+ * takes one headersHelper a server, so one of the two would be lost: such a change waits until the old values have
+ * moved into variables, which the wrapper does when it starts.
+ */
+export function oldAndKept(entry: McpServerEntry, kept: readonly { name: string }[]): boolean {
+  if (!entry.secretHeaders?.length) return false;
+  const names = new Set(kept.map((variable) => variable.name));
+  return variablesOf(entry).some((name) => names.has(name));
+}
+
 /** What the card shows of a server: what will really be reached or run. Never spoken. */
 export function serverDetail(entry: McpServerEntry, w: Words): string {
   const lines =
@@ -543,6 +554,7 @@ export function registerExtensionTools(
       const kept = keptThrough(before, checked);
       const entry: McpServerEntry =
         kept.length > 0 ? { ...checked, secretHeaders: kept, secretsAt: before?.secretsAt ?? 0 } : checked;
+      if (oldAndKept(entry, store.extensions().variables ?? [])) return failed(en.extensions.oldHeaders(entry.name));
       const letGo = kept.length === 0 && (before?.secretHeaders?.length ?? 0) > 0;
       if (!known && store.extensions().mcpServers.length >= MAX_SERVERS) {
         return failed(`Up to ${MAX_SERVERS} MCP servers can be added.`);

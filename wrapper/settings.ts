@@ -19,6 +19,7 @@ import {
   keptThrough,
   MAX_SERVERS,
   type McpServerEntry,
+  oldAndKept,
   removeMcpServer,
   removePlugin,
   removeSkill,
@@ -118,6 +119,7 @@ export function settingsRoutes(
     const kept = keptThrough(before, checked);
     let entry: McpServerEntry =
       kept.length > 0 ? { ...checked, secretHeaders: kept, secretsAt: before.secretsAt ?? 0 } : checked;
+    if (oldAndKept(entry, variables)) return c.json({ error: w.extensions.oldHeaders(entry.name) }, 409);
     if (before.allowed?.length && samePlace(before, checked)) entry = { ...entry, allowed: before.allowed };
     const change = saveMcpServer(store, entry, w);
     if (change.ok && kept.length === 0 && before.secretHeaders?.length) await secrets.remove(name.data);

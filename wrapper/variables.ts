@@ -28,11 +28,34 @@ export const MAX_VARIABLES = 50;
 /** The longest value a variable holds. */
 const MAX_VALUE = 4000;
 
+/** Names the shell or the launcher scripts already use, which a variable kept in Jarvis would break. */
+const SHELL_NAMES = new Set([
+  'CDPATH',
+  'ENV',
+  'HOME',
+  'IFS',
+  'LANG',
+  'LOGNAME',
+  'OLDPWD',
+  'OPTARG',
+  'OPTIND',
+  'PATH',
+  'PPID',
+  'PS1',
+  'PS2',
+  'PS4',
+  'PWD',
+  'SHELL',
+  'TERM',
+  'TMPDIR',
+  'USER',
+]);
+
 /** A variable's name, as a shell and Claude Code's ${NAME} take it. */
 export const VARIABLE_NAME = z
   .string()
   .regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/)
-  .refine(passesToServer);
+  .refine((name) => passesToServer(name) && !SHELL_NAMES.has(name) && !name.startsWith('LC_'));
 
 /** A variable kept: its name, and when its value was last set (so a new value starts the servers again). */
 export interface KeptVariable {
