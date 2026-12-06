@@ -1,3 +1,4 @@
+import type { Effort } from '../src/effort.ts';
 import type { Language } from '../src/language.ts';
 import type { WorkEvent } from '../src/work.ts';
 import type { Assistant } from './assistant.ts';
@@ -23,6 +24,7 @@ export interface HarnessContext {
   conversationId: string;
   resumeId: string | null;
   model: string | null;
+  effort?: Effort | null;
   instructions?: string;
   askTimeoutMs?: number;
   language(): Language;
@@ -46,6 +48,8 @@ export interface HarnessSession {
   add?(turnId: string, text: string): Promise<boolean>;
   setModel?(model: string | null): void;
   readonly modelPending?: boolean;
+  setEffort?(effort: Effort | null): void;
+  readonly effortPending?: boolean;
   contextDetail?(): Promise<ContextDetail | null>;
   warm?(): void;
   readonly running?: boolean;
@@ -64,5 +68,6 @@ export interface Harness {
   judge?(request: JudgeRequest): Promise<unknown>;
   readonly models?: readonly ModelChoice[];
   defaultModelLabel?(w: Words): string;
+  efforts?(model: string | null): readonly Effort[];
   start(context: HarnessContext): Promise<HarnessSession>;
 }

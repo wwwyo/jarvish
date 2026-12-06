@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
+import type { Effort } from '../src/effort.ts';
 import type { UiBlock } from '../src/ui/blocks.ts';
 import { type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
@@ -82,6 +83,8 @@ export interface ModelChoices {
   choices: readonly ModelChoice[];
   defaultLabel: string;
   selected: string | null;
+  efforts: readonly Effort[];
+  effort: Effort | null;
   pending: boolean;
 }
 
@@ -394,7 +397,11 @@ export class Conversations {
       choices: this.#harness.models ?? [],
       defaultLabel: this.#harness.defaultModelLabel?.(this.words()) ?? this.words().model.default,
       selected: this.#pickedModel(conversationId),
-      pending: this.#lives.get(conversationId)?.session?.modelPending === true,
+      efforts: this.#efforts(conversationId),
+      effort: this.#pickedEffort(conversationId),
+      pending:
+        this.#lives.get(conversationId)?.session?.modelPending === true ||
+        this.#lives.get(conversationId)?.session?.effortPending === true,
     };
   }
 
@@ -407,6 +414,22 @@ export class Conversations {
       this.#store.setModel(conversationId, this.#harness.name, model);
       const live = await this.#live.get(conversationId)?.catch(() => null);
       live?.session.setModel?.(model);
+      live?.session.setEffort?.(this.#pickedEffort(conversationId));
+      return true;
+    });
+  }
+
+  offersEffort(): boolean {
+    return this.#harness.efforts !== undefined;
+  }
+
+  setEffort(conversationId: string, effort: Effort | null): Promise<boolean> {
+    if (effort !== null && !this.#efforts(conversationId).includes(effort)) return Promise.resolve(false);
+    return this.#enqueue(conversationId, async () => {
+      this.#store.ensureConversation(conversationId, this.#harness.name);
+      this.#store.setEffort(conversationId, this.#harness.name, effort);
+      const live = await this.#live.get(conversationId)?.catch(() => null);
+      live?.session.setEffort?.(effort);
       return true;
     });
   }
@@ -418,6 +441,15 @@ export class Conversations {
   #pickedModel(conversationId: string): string | null {
     const model = this.#store.modelFor(conversationId, this.#harness.name);
     return model !== null && (this.#harness.models ?? []).some((choice) => choice.id === model) ? model : null;
+  }
+
+  #efforts(conversationId: string): readonly Effort[] {
+    return this.#harness.efforts?.(this.#pickedModel(conversationId)) ?? [];
+  }
+
+  #pickedEffort(conversationId: string): Effort | null {
+    const effort = this.#store.effortFor(conversationId, this.#harness.name);
+    return effort !== null && this.#efforts(conversationId).includes(effort) ? effort : null;
   }
 
   visualTitle(conversationId: string, visualId: string): string | null {
@@ -619,6 +651,7 @@ export class Conversations {
         conversationId,
         resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
         model: this.#pickedModel(conversationId),
+        effort: this.#pickedEffort(conversationId),
         language: () => this.#store.language(),
         assistant: () => this.#names.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },

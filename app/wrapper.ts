@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
+import type { Effort } from '../src/effort.ts';
 import type { IdleMinutes } from '../src/idle.ts';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
@@ -32,6 +33,8 @@ export interface Models {
   choices: ModelChoice[];
   defaultLabel: string;
   selected: string | null;
+  efforts: Effort[];
+  effort: Effort | null;
   pending: boolean;
 }
 
@@ -699,6 +702,11 @@ export class WrapperClient {
 
   async setModel(model: string | null): Promise<boolean> {
     const response = await this.#post('model', { model }, [404]);
+    return response.status === 204;
+  }
+
+  async setEffort(effort: Effort | null): Promise<boolean> {
+    const response = await this.#post('effort', { effort }, [404]);
     return response.status === 204;
   }
 

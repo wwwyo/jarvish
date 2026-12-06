@@ -52,7 +52,7 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
           Claude Code
         </h3>
         <AgentAuth connection={connection} setup={setup} onSetup={changed} quiet />
-        <ModelField connection={connection} t={t} label={t.model} shown={shown} />
+        <ModelField connection={connection} t={t} label={t.model} shown={shown} withEffort />
       </div>
       <div className="settings-group">
         <h3 className="with-icon">

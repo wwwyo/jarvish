@@ -278,6 +278,14 @@ function buildServer(
       voice: (call) => voice.call(conversationId, call),
       languageChanged: (picked) => conversations.broadcast(conversationId, { type: 'language', language: picked }),
       ...(setup ? { setup } : {}),
+      ...(conversations.offersEffort()
+        ? {
+            models: {
+              read: () => conversations.models(conversationId),
+              setEffort: (effort) => conversations.setEffort(conversationId, effort),
+            },
+          }
+        : {}),
       ask: (request) => conversations.askFromTool(conversationId, request),
       askForm: (request) => conversations.askFormFromTool(conversationId, request),
       words: () => conversations.words(),

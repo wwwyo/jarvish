@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { Effort } from '../../src/effort.ts';
 import type { LiveEvent } from '../../wrapper/events.ts';
 import { Keychain } from '../../wrapper/keychain.ts';
 import { API_KEY_FIELD } from '../../wrapper/setup-tools.ts';
@@ -37,8 +38,9 @@ function fakeSecurity() {
   return { run, inputs };
 }
 
-async function started(harnessName = 'claude-code') {
+async function started(harnessName = 'claude-code', efforts?: readonly Effort[]) {
   const harness = new FakeHarness();
+  if (efforts) Object.assign(harness, { efforts: () => efforts });
   harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Here.' });
   const security = fakeSecurity();
   let owner: OwnerSetup | null = null;
@@ -120,6 +122,30 @@ describe("Jarvis's own setup as tools", () => {
     expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'language_set', 'voice_set']));
     expect(piNames).not.toContain('sign_in_set');
     expect(piNames).not.toContain('permission_mode_set');
+  });
+
+  it('reads and picks the effort, and refuses one the model does not take', async () => {
+    const { s, client } = await started('claude-code', ['low', 'high']);
+    const read = async () => textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
+    expect(await read()).toContain('Effort: default for');
+    expect(await read()).toContain('(choices: default, low, high)');
+
+    const picked = await client.callTool({ name: 'effort_set', arguments: { effort: 'high' } });
+    expect(picked.isError).toBeFalsy();
+    expect(s.conversations.models('c1')).toMatchObject({ effort: 'high' });
+    expect(await read()).toContain('Effort: high for');
+
+    const refused = await client.callTool({ name: 'effort_set', arguments: { effort: 'max' } });
+    expect(refused.isError).toBe(true);
+    expect(s.conversations.models('c1')).toMatchObject({ effort: 'high' });
+
+    await client.callTool({ name: 'effort_set', arguments: { effort: 'default' } });
+    expect(s.conversations.models('c1')).toMatchObject({ effort: null });
+
+    await current?.cleanup();
+    const none = await started();
+    const names = (await none.client.listTools()).tools.map((tool) => tool.name);
+    expect(names).not.toContain('effort_set');
   });
 
   it('changes the language at once and tells the windows', async () => {

@@ -1,9 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import { type Effort, EFFORTS } from '../src/effort.ts';
 import { isLanguage, type Language, LANGUAGES } from '../src/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
+import type { ModelChoices } from './conversations.ts';
 import type { AskField, AskRequest } from './events.ts';
 import type { LanguageStore } from './language.ts';
 import type { SetupRouteOptions } from './setup.ts';
@@ -14,25 +16,28 @@ export const API_KEY_FIELD = 'api-key';
 
 const METHODS = ['subscription', 'api-key'] as const;
 
+const DEFAULT_EFFORT = 'default';
+
 export interface SetupToolsDeps {
   language: LanguageStore;
   voice(call: VoiceCall): Promise<VoiceAnswer>;
   languageChanged(language: Language): void;
   setup?: SetupRouteOptions;
+  models?: { read(): ModelChoices; setEffort(effort: Effort | null): Promise<boolean> };
   ask(request: AskRequest): Promise<string | null>;
   askForm(request: AskRequest): Promise<{ choice: string | null; values: FormValues }>;
   words(): Words;
 }
 
 export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): void {
-  const { language, setup } = deps;
+  const { language, setup, models } = deps;
   const claude = setup?.harness === 'claude-code' ? setup : undefined;
 
   server.registerTool(
     'settings_read',
     {
       title: "Read Jarvis's own settings",
-      description: "Reads Jarvis's language, voice, sign-in and permission mode, with the choices for each.",
+      description: "Reads Jarvis's language, voice, effort, sign-in and permission mode, with the choices for each.",
       inputSchema: {},
     },
     async () => {
@@ -40,6 +45,7 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       const lines = [`Language: ${now} (choices: ${Object.keys(LANGUAGES).join(', ')})`];
       const voice = await deps.voice({ method: 'read', language: now });
       lines.push(...(voice.ok ? voiceLines(voice.result) : [`Voice: unknown (${voice.message})`]));
+      if (models) lines.push(effortLine(models.read()));
       if (claude) {
         const stored = await claude.keychain.stored();
         lines.push(
@@ -85,6 +91,24 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       return text(['Changed. Jarvis speaks with it from the next sentence.', ...voiceLines(answer.result)].join('\n'));
     },
   );
+
+  if (models) {
+    server.registerTool(
+      'effort_set',
+      {
+        title: 'Change the effort',
+        description: 'Changes how hard the model Jarvis talks with thinks before it answers.',
+        inputSchema: { effort: z.enum([DEFAULT_EFFORT, ...EFFORTS]) },
+      },
+      async ({ effort }) => {
+        const picked = effort === DEFAULT_EFFORT ? null : effort;
+        if (!(await models.setEffort(picked))) {
+          return failed(`This model does not take that effort. ${effortLine(models.read())}`);
+        }
+        return text(`The effort is ${effort} from the next message.`);
+      },
+    );
+  }
 
   if (!claude) return;
   const { setup: chosen, keychain } = claude;
@@ -176,6 +200,12 @@ function voiceLines(now: {
     `Engines: ${engines.join(', ') || 'none'}`,
     `Voices of ${now.engine}: ${voices.join(', ') || 'none'}`,
   ];
+}
+
+function effortLine(now: ModelChoices): string {
+  if (now.efforts.length === 0) return 'Effort: the model has none to pick';
+  const model = now.choices.find((choice) => choice.id === now.selected)?.label ?? now.defaultLabel;
+  return `Effort: ${now.effort ?? DEFAULT_EFFORT} for ${model} (choices: ${[DEFAULT_EFFORT, ...now.efforts].join(', ')})`;
 }
 
 function text(message: string) {

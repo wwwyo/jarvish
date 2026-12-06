@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 
+import { type Effort, isEffort } from '../src/effort.ts';
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../src/language.ts';
 import type { JarvisEvent, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
@@ -64,6 +65,12 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         conversation_id TEXT NOT NULL,
         harness TEXT NOT NULL,
         model TEXT NOT NULL,
+        PRIMARY KEY (conversation_id, harness)
+      );
+      CREATE TABLE IF NOT EXISTS efforts (
+        conversation_id TEXT NOT NULL,
+        harness TEXT NOT NULL,
+        effort TEXT NOT NULL,
         PRIMARY KEY (conversation_id, harness)
       );
       CREATE TABLE IF NOT EXISTS settings (
@@ -187,6 +194,25 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         'INSERT INTO models (conversation_id, harness, model) VALUES (?, ?, ?) ON CONFLICT(conversation_id, harness) DO UPDATE SET model = excluded.model',
       )
       .run(id, harness, model);
+  }
+
+  effortFor(id: string, harness: string): Effort | null {
+    const row = this.#db
+      .prepare('SELECT effort FROM efforts WHERE conversation_id = ? AND harness = ?')
+      .get(id, harness) as { effort: string } | undefined;
+    return isEffort(row?.effort) ? row.effort : null;
+  }
+
+  setEffort(id: string, harness: string, effort: Effort | null): void {
+    if (effort === null) {
+      this.#db.prepare('DELETE FROM efforts WHERE conversation_id = ? AND harness = ?').run(id, harness);
+      return;
+    }
+    this.#db
+      .prepare(
+        'INSERT INTO efforts (conversation_id, harness, effort) VALUES (?, ?, ?) ON CONFLICT(conversation_id, harness) DO UPDATE SET effort = excluded.effort',
+      )
+      .run(id, harness, effort);
   }
 
   loadTranscript(id: string): unknown[] | null {
