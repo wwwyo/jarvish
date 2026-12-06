@@ -1,4 +1,5 @@
 import type { Language } from '../src/language.ts';
+import type { WorkEvent } from '../src/work.ts';
 import type { Assistant } from './assistant.ts';
 import type { AskRequest, ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
 import type { HarnessTiming } from './timings.ts';
@@ -15,12 +16,14 @@ export type HarnessEvent = Exclude<
   | { type: 'ask-closed' }
   | { type: 'cleared' }
   | { type: 'reaction' }
+  | WorkEvent
 >;
 
 export interface HarnessContext {
   conversationId: string;
   resumeId: string | null;
   model: string | null;
+  instructions?: string;
   language(): Language;
   assistant?(): Assistant;
   mcp: { url: string; token: string };

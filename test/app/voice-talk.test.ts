@@ -537,4 +537,16 @@ describe('starting to speak sooner', () => {
     event({ type: 'turn-end', turnId: 't1', reason: 'failed' });
     expect(timings).toEqual([{ turnId: 't1', sent: 50 }]);
   });
+
+  it('reads aloud the report of work that just ended, but not one replayed from before the panel opened', () => {
+    const { said, reading, event } = talking();
+    event({ type: 'turn-start', turnId: 'old', text: 'report', work: 'aaaaaaaa', at: '2020-01-01T00:00:00.000Z' });
+    event({ type: 'text-delta', turnId: 'old', text: '前の作業です。' });
+    event({ type: 'turn-end', turnId: 'old', reason: 'completed' });
+    event({ type: 'turn-start', turnId: 'w1', text: 'report', work: 'bbbbbbbb', at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 'w1', text: 'テストは全部通りました。' });
+    event({ type: 'turn-end', turnId: 'w1', reason: 'completed' });
+    expect(said).toEqual(['テストは全部通りました。']);
+    expect(reading).toEqual(['w1 on', 'w1 ended']);
+  });
 });

@@ -30,6 +30,7 @@ import { VisualBridge } from './visuals.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
 import { VoiceBridge } from './voice-calls.ts';
 import { wordsFor } from './words/index.ts';
+import type { Works } from './work.ts';
 
 export interface AppOptions {
   conversations: Conversations;
@@ -51,6 +52,7 @@ export interface AppOptions {
   traces?: Traces | null;
   assistant?: AssistantNames;
   debug?: { settings: DebugSettings; dataDir: string; sentences?: SentenceSources };
+  works?: Works;
 }
 
 const messageBody = z.object({
@@ -113,6 +115,7 @@ export function createApp(options: AppOptions): Hono {
       language: options.language,
       voice,
       ...(options.setup ? { setup: options.setup } : {}),
+      ...(options.works ? { works: options.works } : {}),
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));

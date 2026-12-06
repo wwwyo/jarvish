@@ -246,7 +246,7 @@ class PiSession implements HarnessSession {
     const agent = new Agent({
       initialState: {
         systemPrompt:
-          `${options.instructions}\n\n${told}` +
+          `${this.#context.instructions ?? options.instructions}\n\n${told}` +
           always +
           jarvisInstructions(this.#tools.instructions) +
           serverInstructions(this.#added.instructions) +

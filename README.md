@@ -120,6 +120,7 @@ Jarvis opens apps and URLs, brings windows forward, moves, resizes and tiles the
 | `JARVIS_CLAUDE_BIN` | the Claude Code program the Agent SDK ships for this machine (in the app, `claude` beside its own program) |
 | `JARVIS_CLAUDE_MODEL` | `claude-sonnet-5-5` (the model a conversation uses until the owner picks another on the panel) |
 | `JARVIS_CLAUDE_MODELS` | `claude-fable-5-2,claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5` (the models the settings window offers; empty offers none) |
+| `JARVIS_WORK_MODEL` | `claude-opus-5-5` (the model of the sessions Jarvis hands long work to) |
 | `JARVIS_PLUGIN_DIRS` | none (`:`-separated) |
 | `JARVIS_ASK_TIMEOUT_SECONDS` | `120` (per question) |
 | `JARVIS_CLAUDE_PERMISSION_MODE` | `auto` (Claude Code's classifier runs what it judges safe and stops the rest; `default` asks before each step no rule allows; `acceptEdits`; `bypassPermissions` asks nothing), until you pick one in the settings window |

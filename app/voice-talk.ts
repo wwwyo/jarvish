@@ -1,5 +1,6 @@
 import type { NoticeKind } from '../wrapper/events.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
+import { isLive } from './views.ts';
 import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
@@ -67,10 +68,12 @@ export class Talk {
   #sent: Sent | null = null;
   #continuing: Sent | null = null;
   #spokeAt = Number.NEGATIVE_INFINITY;
+  readonly #openedAt: number;
   words: Word[] = [];
 
   constructor(parts: TalkParts) {
     this.#parts = parts;
+    this.#openedAt = Date.now();
   }
 
   warm(): void {
@@ -158,6 +161,11 @@ export class Talk {
     ) {
       this.#early.push(event);
       if (this.#early.length > EARLY_KEPT) this.#early.shift();
+    }
+    if (event.type === 'turn-start' && event.work && isLive(event, this.#openedAt)) {
+      this.#turns.set(event.turnId, new Sentences());
+      this.#parts.reading?.(event.turnId, 'on');
+      return;
     }
     const last = this.#sent;
     if (event.type === 'turn-start' && last && last.turnId === null && event.text === last.text) {

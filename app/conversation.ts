@@ -1,4 +1,5 @@
 import type { UiBlock } from '../src/ui/blocks.ts';
+import { foldWork, isWorkEvent, type Work } from '../src/work.ts';
 import type { AskRequest, ContextUse, ModelInfo, NoticeKind } from '../wrapper/events.ts';
 import type { StoredEvent } from './wrapper.ts';
 
@@ -35,6 +36,7 @@ export interface ConversationState {
   context: ContextUse | null;
   start: number;
   lastSeq: number;
+  works: ReadonlyMap<string, Work>;
 }
 
 export const EMPTY: ConversationState = {
@@ -50,6 +52,7 @@ export const EMPTY: ConversationState = {
   context: null,
   start: 0,
   lastSeq: 0,
+  works: new Map(),
 };
 
 const IDLE: Pick<ConversationState, 'turnId' | 'turnStartedAt' | 'tools' | 'lastStep' | 'steps' | 'lastActivity'> = {
@@ -63,17 +66,18 @@ const IDLE: Pick<ConversationState, 'turnId' | 'turnStartedAt' | 'tools' | 'last
 
 export function fold(state: ConversationState, event: StoredEvent): ConversationState {
   if (event.seq <= state.lastSeq) return state;
-  const next = { ...state, lastSeq: event.seq };
+  const next = { ...state, lastSeq: event.seq, works: withWork(state.works, event) };
   switch (event.type) {
     case 'turn-start':
       return {
         ...next,
-        items: [...state.items, { kind: 'user', id: `u-${event.turnId}`, text: event.text }],
+        items: event.work ? state.items : [...state.items, { kind: 'user', id: `u-${event.turnId}`, text: event.text }],
         ...IDLE,
         turnId: event.turnId,
         turnStartedAt: startedAt(event.at),
       };
     case 'turn-add':
+      if (event.work) return next;
       return {
         ...next,
         items: [...state.items, { kind: 'user', id: `u-add-${event.seq}`, text: event.text }],
@@ -202,6 +206,14 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
     default:
       return next;
   }
+}
+
+function withWork(works: ReadonlyMap<string, Work>, event: StoredEvent): ReadonlyMap<string, Work> {
+  const reported = (event.type === 'turn-start' || event.type === 'turn-add') && event.work !== undefined;
+  if (!reported && !isWorkEvent(event)) return works;
+  const next = new Map(works);
+  foldWork(next, event);
+  return next;
 }
 
 function repeatedNotice(items: Item[], from: number, event: Extract<StoredEvent, { type: 'notice' }>): boolean {

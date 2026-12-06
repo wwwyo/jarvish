@@ -296,7 +296,8 @@ class ClaudeCodeSession implements HarnessSession {
       const kept = readAppend(path);
       if (kept !== null) return kept;
     }
-    const append = [this.#options.instructions, this.#options.always?.soul() ?? ''].filter(Boolean).join('\n\n');
+    const own = this.#context.instructions;
+    const append = own ?? [this.#options.instructions, this.#options.always?.soul() ?? ''].filter(Boolean).join('\n\n');
     writeFileSync(path, JSON.stringify({ append }), { mode: 0o600 });
     return append;
   }

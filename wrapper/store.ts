@@ -339,10 +339,24 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
   ownerWords(limit: number): string[] {
     const rows = this.#db
       .prepare(
-        "SELECT json_extract(data, '$.text') AS text FROM events WHERE json_extract(data, '$.type') IN ('turn-start', 'turn-add') ORDER BY at DESC LIMIT ?",
+        "SELECT json_extract(data, '$.text') AS text FROM events WHERE json_extract(data, '$.type') IN ('turn-start', 'turn-add') AND json_extract(data, '$.work') IS NULL ORDER BY at DESC LIMIT ?",
       )
       .all(limit) as { text: unknown }[];
     return rows.flatMap((row) => (typeof row.text === 'string' ? [row.text] : []));
+  }
+
+  workEvents(): (StoredEvent & { conversationId: string })[] {
+    const rows = this.#db
+      .prepare(
+        "SELECT conversation_id, seq, at, data FROM events WHERE json_extract(data, '$.type') IN ('work-start', 'work-step', 'work-resume', 'work-end') OR (json_extract(data, '$.type') IN ('turn-start', 'turn-add') AND json_extract(data, '$.work') IS NOT NULL) ORDER BY conversation_id, seq",
+      )
+      .all() as { conversation_id: string; seq: number; at: string; data: string }[];
+    return rows.map((row) => ({
+      ...(JSON.parse(row.data) as JarvisEvent),
+      seq: Number(row.seq),
+      at: row.at,
+      conversationId: row.conversation_id,
+    }));
   }
 
   close(): void {

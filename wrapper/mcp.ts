@@ -4,7 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 
-import { SHOW_UI_TOOL, showUiInputSchema } from '../src/ui/blocks.ts';
+import { SHOW_UI_TOOL, showUiInputSchema, type UiBlock } from '../src/ui/blocks.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
@@ -21,6 +21,8 @@ import { registerVisualTools, sayFirst, windowFor } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 import type { VoiceBridge } from './voice-calls.ts';
+import { registerWorkTools } from './work-tools.ts';
+import type { Works } from './work.ts';
 
 export const SETTINGS_TOOL = 'settings_open';
 
@@ -52,6 +54,7 @@ export interface McpDeps {
   language?: LanguageStore;
   voice?: VoiceBridge;
   setup?: SetupRouteOptions;
+  works?: Works;
 }
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
@@ -61,15 +64,37 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
   }
   const token = bearer(request);
   const conversationId = token ? conversations.conversationForMcpToken(token) : null;
-  if (!conversationId) return new Response('unauthorized', { status: 401 });
+  const work = token && !conversationId ? conversations.workForMcpToken(token) : null;
+  if (!conversationId && !work) return new Response('unauthorized', { status: 401 });
 
-  const server = buildServer(deps, conversationId);
+  const server = work ? buildWorkServer(deps, work) : buildServer(deps, conversationId as string);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
   });
   await server.connect(transport);
   return transport.handleRequest(request);
+}
+
+function buildWorkServer(
+  { conversations, control }: McpDeps,
+  { conversationId, workId }: { conversationId: string; workId: string },
+): McpServer {
+  const server = new McpServer(
+    { name: 'jarvis', version: '0.2.0' },
+    control
+      ? { instructions: "Jarvis's tools for the user's Mac and web pages. How to use them: the skill jarvis-mac." }
+      : {},
+  );
+  if (control) {
+    registerControlTools(server, {
+      ...control,
+      ask: async (request) => (await conversations.askForWork(conversationId, workId, request)).choice,
+      notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
+      words: () => conversations.words(),
+    });
+  }
+  return server;
 }
 
 function buildServer(
@@ -86,6 +111,7 @@ function buildServer(
     language,
     voice,
     setup,
+    works,
   }: McpDeps,
   conversationId: string,
 ): McpServer {
@@ -99,10 +125,14 @@ function buildServer(
     SHOW_UI_TOOL,
     {
       title: 'Add UI pieces to the reply',
-      description: 'Adds UI pieces (choices, meter, list) to the reply.',
+      description: 'Adds UI pieces (choices, meter, list, work progress) to the reply.',
       inputSchema: showUiInputSchema.shape,
     },
     async ({ blocks, window: named }) => {
+      const unknown = unknownWork(blocks, (id) => works?.get(conversationId, id) ?? null);
+      if (unknown !== null) {
+        return { content: [{ type: 'text' as const, text: `There is no work ${unknown}.` }], isError: true };
+      }
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       let window = '';
       await conversations.emitFromTool(conversationId, (turnId) => {
@@ -212,6 +242,8 @@ function buildServer(
     },
   );
 
+  if (works) registerWorkTools(server, { works, conversationId });
+
   registerVocabularyTools(server, vocabulary);
   registerExtensionTools(server, {
     store: extensions,
@@ -262,4 +294,11 @@ function bearer(request: Request): string | null {
   const header = request.headers.get('authorization') ?? '';
   const match = /^Bearer\s+(\S+)$/i.exec(header);
   return match?.[1] ?? null;
+}
+
+function unknownWork(blocks: UiBlock[], find: (id: string) => unknown): string | null {
+  for (const block of blocks) {
+    if (block.type === 'work' && block.id !== undefined && find(block.id) === null) return block.id;
+  }
+  return null;
 }

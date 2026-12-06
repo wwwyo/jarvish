@@ -449,4 +449,24 @@ describe('what the panel shows', () => {
     expect(tokens(200_000)).toBe('200k');
     expect(tokens(1_000_000)).toBe('1M');
   });
+
+  it("keeps the work's progress from its events, and shows its report turn without the owner's words", () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 't1', text: 'テストを回して' }),
+      at({ type: 'work-start', workId: 'aaaaaaaa', title: 'テスト', task: 'Run the tests.', resumeId: 'r1' }),
+      at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
+      at({ type: 'work-step', workId: 'aaaaaaaa', label: 'Running the tests' }),
+      at({ type: 'work-step', workId: 'aaaaaaaa', label: 'Reading the results' }),
+    ]);
+    expect(state.works.get('aaaaaaaa')).toMatchObject({ state: 'running', steps: 2, lastStep: 'Reading the results' });
+
+    const after = [
+      at({ type: 'work-end', workId: 'aaaaaaaa', state: 'done', report: 'All pass.' }),
+      at({ type: 'turn-start', turnId: 't2', text: '[Jarvis] The work…', work: 'aaaaaaaa' }),
+      at({ type: 'text-delta', turnId: 't2', text: '全部通りました。' }),
+    ].reduce(fold, state);
+    expect(after.works.get('aaaaaaaa')).toMatchObject({ state: 'done', report: 'All pass.', reported: true });
+    expect(after.items.filter((item) => item.kind === 'user').map((item) => item.text)).toEqual(['テストを回して']);
+    expect(after.items.at(-1)).toMatchObject({ kind: 'assistant', turnId: 't2' });
+  });
 });

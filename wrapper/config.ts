@@ -13,6 +13,7 @@ export interface WrapperConfig {
   claudeBin: string;
   claudeModel: string;
   claudeModels: string[];
+  workModel: string;
   pluginDirs: string[];
   workDir: string;
   askTimeoutMs: number;
@@ -28,6 +29,8 @@ export interface WrapperConfig {
 }
 
 export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-5';
+
+export const DEFAULT_WORK_MODEL = 'claude-opus-5-5';
 
 export const DEFAULT_CLAUDE_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 
@@ -66,6 +69,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     claudeBin: env.JARVIS_CLAUDE_BIN || claudeProgram(),
     claudeModel: env.JARVIS_CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL,
     claudeModels: env.JARVIS_CLAUDE_MODELS === undefined ? DEFAULT_CLAUDE_MODELS : list(env.JARVIS_CLAUDE_MODELS),
+    workModel: env.JARVIS_WORK_MODEL || DEFAULT_WORK_MODEL,
     pluginDirs: (env.JARVIS_PLUGIN_DIRS ?? '').split(':').filter(Boolean),
     workDir: env.JARVIS_WORKDIR ?? join(homedir(), 'Jarvis'),
     askTimeoutMs: (Number.isFinite(askSeconds) && askSeconds > 0 ? askSeconds : 120) * 1000,

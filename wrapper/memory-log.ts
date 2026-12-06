@@ -48,7 +48,7 @@ export class MemoryLog {
     switch (event.type) {
       case 'turn-start':
         this.#replies.set(event.turnId, { conversation: conversationId, text: '', broken: false });
-        this.#add('owner', event.text, conversationId);
+        if (event.work === undefined) this.#add('owner', event.text, conversationId);
         break;
       case 'turn-add': {
         const reply = this.#replies.get(event.turnId);
@@ -57,7 +57,7 @@ export class MemoryLog {
           reply.text = '';
           reply.broken = false;
         }
-        this.#add('owner', event.text, conversationId);
+        if (event.work === undefined) this.#add('owner', event.text, conversationId);
         break;
       }
       case 'ask-closed':
