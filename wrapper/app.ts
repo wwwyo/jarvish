@@ -6,7 +6,7 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
 import { EFFORTS } from '../src/effort.ts';
-import { SPACE_NAME } from '../src/ui/blocks.ts';
+import { SPACE_NAME } from '../src/ui/visual.ts';
 import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
 import { type AssistantNames, assistantRoutes } from './assistant.ts';

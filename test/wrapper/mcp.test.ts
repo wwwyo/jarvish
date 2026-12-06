@@ -59,7 +59,7 @@ describe('the jarvis MCP server', () => {
     return { s: current, harness, context, client: await connect(current, context.mcp.token) };
   }
 
-  it('lists show_ui with the blocks schema, and the visual tools', async () => {
+  it('lists the visual tools, and no show_ui', async () => {
     const { client } = await started();
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name).sort();
@@ -82,7 +82,6 @@ describe('the jarvis MCP server', () => {
       'read_space',
       'settings_open',
       'settings_read',
-      'show_ui',
       'show_visual',
       'skill_remove',
       'skill_set',
@@ -97,21 +96,12 @@ describe('the jarvis MCP server', () => {
       'vocabulary_set',
       'voice_set',
     ]);
-    const showUi = tools.find((tool) => tool.name === 'show_ui');
-    expect(JSON.stringify(showUi?.inputSchema)).toContain('choices');
   });
 
   it('tells the model what its tools are and which skill says how to use them, and leaves out the Mac when it has no Mac tools', async () => {
     const { client } = await started();
     const instructions = client.getInstructions() ?? '';
-    for (const word of [
-      'show_ui',
-      'show_visual',
-      'conversation_react',
-      'visual_read',
-      'vocabulary_set',
-      'extensions_list',
-    ]) {
+    for (const word of ['show_visual', 'conversation_react', 'visual_read', 'vocabulary_set', 'extensions_list']) {
       expect(instructions).toContain(word);
     }
     expect(instructions).toContain('jarvis-screen');
@@ -193,20 +183,15 @@ describe('the jarvis MCP server', () => {
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
     const client = await connect(s, context.mcp.token);
-    const ui = { blocks: [{ type: 'choices', options: ['はい', 'いいえ'] }] };
-    for (const [name, args] of [
-      ['show_ui', ui],
-      ['show_visual', { title: '室温', html: '<p>x</p>' }],
-    ] as const) {
-      const refused = await client.callTool({ name, arguments: args });
-      expect(refused.isError).toBe(true);
-      expect(textOf(refused)).toContain('say your sentence about it first');
-    }
-    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'ui' || event.type === 'visual')).toBe(false);
+    const visual = { title: '室温', html: '<p>x</p>' };
+    const refused = await client.callTool({ name: 'show_visual', arguments: visual });
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toContain('say your sentence about it first');
+    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'visual')).toBe(false);
     context.emit({ type: 'text-delta', turnId: turn, text: ' ' });
-    expect((await client.callTool({ name: 'show_ui', arguments: ui })).isError).toBe(true);
+    expect((await client.callTool({ name: 'show_visual', arguments: visual })).isError).toBe(true);
     context.emit({ type: 'text-delta', turnId: turn, text: 'どうしますか？' });
-    expect((await client.callTool({ name: 'show_ui', arguments: ui })).isError).toBeFalsy();
+    expect((await client.callTool({ name: 'show_visual', arguments: visual })).isError).toBeFalsy();
   });
 
   it('takes one emoji only, and refuses a reaction with no turn to put it on', async () => {
@@ -336,51 +321,33 @@ describe('the jarvis MCP server', () => {
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'cleared')).toHaveLength(2);
   });
 
-  it('turns show_ui into a ui event of the turn in progress', async () => {
-    const { s, client } = await started();
-    const result = await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'choices', options: ['はい', 'いいえ'] }] },
-    });
-    expect(result.isError).toBeFalsy();
-    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
-    expect(eventsOf(s.store, 'c1')).toContainEqual({
-      type: 'ui',
-      turnId,
-      blocks: [{ type: 'choices', options: ['はい', 'いいえ'] }],
-      space: expect.stringMatching(/^u-[0-9a-f]{8}$/),
-    });
-  });
-
   it('shows one subject per space: a reply joins its own space, a named subject has its own', async () => {
     const { s, client } = await started();
     const first = await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>' } });
     const id = idOf(first);
     expect(textOf(first)).toContain(`space "${id}"`);
     const joined = await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['傘'] }] },
+      name: 'show_visual',
+      arguments: { title: '傘', html: '<p>傘</p>' },
     });
     expect(textOf(joined)).toContain(`space "${id}"`);
     const budget = await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], space: 'march-budget' },
+      name: 'show_visual',
+      arguments: { title: '家賃', html: '<p>家賃</p>', space: 'march-budget' },
     });
     expect(textOf(budget)).toContain('space "march-budget"');
     const next = await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['食費'] }] },
+      name: 'show_visual',
+      arguments: { title: '食費', html: '<p>食費</p>' },
     });
     expect(textOf(next)).toContain('space "march-budget"');
     const bad = await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['x'] }], space: 'Not A Name' },
+      name: 'show_visual',
+      arguments: { title: 'x', html: '<p>x</p>', space: 'Not A Name' },
     });
     expect(bad.isError).toBe(true);
     await client.callTool({ name: 'update_visual', arguments: { id, html: '<p>雨</p>' } });
-    const spaces = eventsOf(s.store, 'c1').flatMap((event) =>
-      event.type === 'ui' || event.type === 'visual' ? [event.space] : [],
-    );
+    const spaces = eventsOf(s.store, 'c1').flatMap((event) => (event.type === 'visual' ? [event.space] : []));
     expect(spaces).toEqual([id, id, 'march-budget', 'march-budget', id]);
   });
 
@@ -406,8 +373,8 @@ describe('the jarvis MCP server', () => {
     );
 
     await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], space: 'budget' },
+      name: 'show_visual',
+      arguments: { title: '家賃', html: '<p>家賃</p>', space: 'budget' },
     });
     const close = (space: string) =>
       s.app.request(`/conversations/c1/spaces/${space}/close`, { method: 'POST', headers: clientHeaders() });
@@ -415,8 +382,8 @@ describe('the jarvis MCP server', () => {
     expect((await close('budget')).status).toBe(404);
     expect((await close('Bad_Name')).status).toBe(400);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'space-closed')).toHaveLength(2);
-    const after = await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['x'] }] } });
-    expect(textOf(after)).toMatch(/space "u-[0-9a-f]{8}"/);
+    const after = await client.callTool({ name: 'show_visual', arguments: { title: 'x', html: '<p>x</p>' } });
+    expect(textOf(after)).toMatch(/space "v-[0-9a-f]{8}"/);
     stop();
   });
 
@@ -430,10 +397,12 @@ describe('the jarvis MCP server', () => {
         arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' },
       }),
     );
-    await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], space: 'budget' },
-    });
+    const budget = idOf(
+      await client.callTool({
+        name: 'show_visual',
+        arguments: { title: '家賃', html: '<p>家賃</p>', space: 'budget' },
+      }),
+    );
     const spacesNow = async () => {
       const answer = textOf(await client.callTool({ name: 'list_spaces', arguments: {} }));
       return (
@@ -443,15 +412,15 @@ describe('the jarvis MCP server', () => {
       ).spaces;
     };
     expect(await spacesNow()).toEqual([
-      { space: 'weather', title: '天気', pieces: [{ kind: 'visual', id: weather, title: '天気' }] },
-      { space: 'budget', title: null, pieces: [{ kind: 'ui', blocks: ['list'] }] },
+      { space: 'weather', title: '天気', pieces: [{ id: weather, title: '天気' }] },
+      { space: 'budget', title: '家賃', pieces: [{ id: budget, title: '家賃' }] },
     ]);
     await client.callTool({
       name: 'update_visual',
       arguments: { id: weather, html: '<p>雨</p>', title: '明日の天気' },
     });
     expect((await spacesNow()).map((it) => [it.space, it.title])).toEqual([
-      ['budget', null],
+      ['budget', '家賃'],
       ['weather', '明日の天気'],
     ]);
 
@@ -472,7 +441,6 @@ describe('the jarvis MCP server', () => {
       title: '明日の天気',
       pieces: [
         {
-          kind: 'visual',
           id: weather,
           title: '明日の天気',
           changes: [],
@@ -482,8 +450,15 @@ describe('the jarvis MCP server', () => {
     });
     expect(await read('budget')).toEqual({
       space: 'budget',
-      title: null,
-      pieces: [{ kind: 'ui', blocks: [{ type: 'list', items: ['家賃'] }] }],
+      title: '家賃',
+      pieces: [
+        {
+          id: budget,
+          title: '家賃',
+          changes: [],
+          components: [{ ref: 'c1', component: 'meter', label: '降水確率', value: 80 }],
+        },
+      ],
     });
     stop();
     const missing = await client.callTool({ name: 'read_space', arguments: { space: 'nothing-here' } });
@@ -504,34 +479,34 @@ describe('the jarvis MCP server', () => {
       }),
     );
     await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['傘'] }], space: 'todo' },
+      name: 'show_visual',
+      arguments: { title: '傘', html: '<p>傘</p>', space: 'todo' },
     });
     await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['洗濯'] }], space: 'weather' },
+      name: 'show_visual',
+      arguments: { title: '洗濯', html: '<p>洗濯</p>', space: 'weather' },
     });
     const spacesNow = () =>
-      s.conversations.spaces('c1').map((it) => [it.space, it.title, it.pieces.map((piece) => piece.kind)]);
+      s.conversations.spaces('c1').map((it) => [it.space, it.title, it.pieces.map((piece) => piece.title)]);
     const move = async (args: Record<string, unknown>) => client.callTool({ name: 'move_to_space', arguments: args });
 
     expect(textOf(await move({ to: 'laundry', piece: 1 }))).toBe('Moved to the space "laundry".');
     expect(spacesNow()).toEqual([
-      ['todo', null, ['ui']],
-      ['weather', '天気', ['visual']],
-      ['laundry', null, ['ui']],
+      ['todo', '傘', ['傘']],
+      ['weather', '天気', ['天気']],
+      ['laundry', '洗濯', ['洗濯']],
     ]);
     expect(textOf(await move({ from: 'todo', to: 'weather' }))).toContain('Nothing was left in "todo", so it closed.');
     expect(spacesNow()).toEqual([
-      ['laundry', null, ['ui']],
-      ['weather', '天気', ['visual', 'ui']],
+      ['laundry', '洗濯', ['洗濯']],
+      ['weather', '傘', ['天気', '傘']],
     ]);
     await move({ from: 'weather', to: 'laundry', piece: 0 });
     await client.callTool({ name: 'update_visual', arguments: { id: weather, html: '<p>雨</p>' } });
     expect(s.conversations.visualSpace('c1', weather)).toBe('laundry');
     expect(spacesNow()).toEqual([
-      ['weather', null, ['ui']],
-      ['laundry', '天気', ['visual', 'ui']],
+      ['weather', '傘', ['傘']],
+      ['laundry', '洗濯', ['天気', '洗濯']],
     ]);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'moved')).toHaveLength(3);
 
@@ -549,7 +524,7 @@ describe('the jarvis MCP server', () => {
   it('reads the spaces back from the record after a restart', async () => {
     const { s, client } = await started();
     await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
-    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['a'] }], space: 'todo' } });
+    await client.callTool({ name: 'show_visual', arguments: { title: 'a', html: '<p>a</p>', space: 'todo' } });
     const fresh = new Conversations({
       store: s.store,
       harness: new FakeHarness(),
@@ -557,13 +532,13 @@ describe('the jarvis MCP server', () => {
     });
     expect(fresh.spaces('c1').map((it) => [it.space, it.title, it.pieces.length])).toEqual([
       ['weather', '天気', 1],
-      ['todo', null, 1],
+      ['todo', 'a', 1],
     ]);
     const listed = await s.app.request('/conversations/c1/spaces', { headers: clientHeaders() });
     expect(await listed.json()).toEqual({
       spaces: [
         { space: 'weather', title: '天気' },
-        { space: 'todo', title: null },
+        { space: 'todo', title: 'a' },
       ],
     });
   });
@@ -578,13 +553,13 @@ describe('the jarvis MCP server', () => {
       s.app.request(`/conversations/c1${path}`, { method, headers: clientHeaders() });
     const listed = async () => ((await (await request('/listed-spaces', 'GET')).json()) as { spaces: unknown }).spaces;
     await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
-    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['a'] }], space: 'todo' } });
-    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['b'] }], space: 'gone' } });
+    await client.callTool({ name: 'show_visual', arguments: { title: 'a', html: '<p>a</p>', space: 'todo' } });
+    await client.callTool({ name: 'show_visual', arguments: { title: 'b', html: '<p>b</p>', space: 'gone' } });
     await client.callTool({ name: 'move_to_space', arguments: { from: 'gone', to: 'todo' } });
     expect((await request('/spaces/weather/close')).status).toBe(204);
     expect(await listed()).toEqual([
-      { space: 'todo', title: null, kind: 'ui', open: true },
-      { space: 'weather', title: '天気', kind: 'visual', open: false },
+      { space: 'todo', title: 'b', open: true },
+      { space: 'weather', title: '天気', open: false },
     ]);
 
     expect((await request('/spaces/weather/open')).status).toBe(204);
@@ -593,7 +568,7 @@ describe('the jarvis MCP server', () => {
     );
     expect(s.conversations.spaceOpen('c1', 'weather')).toBe(true);
     expect((await request('/spaces/weather/open')).status).toBe(204);
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'visual')).toHaveLength(2);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'visual')).toHaveLength(4);
     expect((await request('/spaces/gone/open')).status).toBe(404);
     expect((await request('/spaces/Bad_Name/open')).status).toBe(400);
 
@@ -612,19 +587,9 @@ describe('the jarvis MCP server', () => {
     expect((await request('/spaces/todo/open')).status).toBe(404);
     stop();
 
-    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['c'] }], space: 'todo' } });
+    await client.callTool({ name: 'show_visual', arguments: { title: 'c', html: '<p>c</p>', space: 'todo' } });
     const fresh = new Conversations({ store: s.store, harness: new FakeHarness(), mcpUrl: 'http://127.0.0.1/mcp' });
-    expect(fresh.listedSpaces('c1')).toEqual([{ space: 'todo', title: null, kind: 'ui', open: true }]);
-  });
-
-  it('refuses blocks that break the schema and draws nothing', async () => {
-    const { s, client } = await started();
-    const result = await client.callTool({
-      name: 'show_ui',
-      arguments: { blocks: [{ type: 'choices', options: [] }] },
-    });
-    expect(result.isError).toBe(true);
-    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'ui')).toBe(false);
+    expect(fresh.listedSpaces('c1')).toEqual([{ space: 'todo', title: 'c', open: true }]);
   });
 
   it('turns show_visual into a visual event', async () => {

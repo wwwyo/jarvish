@@ -1,10 +1,7 @@
-import { randomBytes } from 'node:crypto';
-
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 
-import { SHOW_UI_TOOL, showUiInputSchema, type UiBlock } from '../src/ui/blocks.ts';
 import { registerBoardTools } from './board-tools.ts';
 import type { BoardLink } from './board.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
@@ -21,7 +18,7 @@ import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
 import type { VariableSecrets } from './variables.ts';
-import { registerVisualTools, sayFirst, spaceFor } from './visual-tools.ts';
+import { registerVisualTools } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 import type { VoiceBridge } from './voice-calls.ts';
@@ -133,28 +130,6 @@ function buildServer(
         memory !== undefined,
         board?.ready() === true,
       ),
-    },
-  );
-
-  server.registerTool(
-    SHOW_UI_TOOL,
-    {
-      title: 'Add UI pieces to the reply',
-      description: 'Adds UI pieces (choices, meter, list, work progress) to the reply.',
-      inputSchema: showUiInputSchema.shape,
-    },
-    async ({ blocks, space: named }) => {
-      const unknown = unknownWork(blocks, (id) => works?.get(conversationId, id) ?? null);
-      if (unknown !== null) {
-        return { content: [{ type: 'text' as const, text: `There is no work ${unknown}.` }], isError: true };
-      }
-      if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
-      let space = '';
-      await conversations.emitFromTool(conversationId, (turnId) => {
-        space = spaceFor(conversations, conversationId, turnId, named, `u-${randomBytes(4).toString('hex')}`);
-        return { type: 'ui', turnId, blocks, space };
-      });
-      return { content: [{ type: 'text' as const, text: `Shown in the space "${space}".` }] };
     },
   );
 
@@ -324,11 +299,4 @@ function bearer(request: Request): string | null {
   const header = request.headers.get('authorization') ?? '';
   const match = /^Bearer\s+(\S+)$/i.exec(header);
   return match?.[1] ?? null;
-}
-
-function unknownWork(blocks: UiBlock[], find: (id: string) => unknown): string | null {
-  for (const block of blocks) {
-    if (block.type === 'work' && block.id !== undefined && find(block.id) === null) return block.id;
-  }
-  return null;
 }

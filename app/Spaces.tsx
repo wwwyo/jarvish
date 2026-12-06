@@ -1,11 +1,11 @@
-import { ChartColumn, PanelsTopLeft, Search, Trash2 } from 'lucide-react';
+import { PanelsTopLeft, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Edge } from './Edge.tsx';
 import { useMessages } from './i18n/index.ts';
 import { LIST_WIDTH, LISTED_CHANGES, matching, type SpaceRow, spaceRows } from './spaces.ts';
 import { useConversation } from './use-conversation.ts';
-import { spaceWidth } from './use-fit.ts';
+import { SPACE_WIDTH } from './use-fit.ts';
 import { focusEdge, openSpace, releaseEdge } from './wrapper.ts';
 
 const REFRESH_MS = 120;
@@ -84,7 +84,7 @@ export function Spaces() {
 
   const pick = (row: SpaceRow) => {
     close(false);
-    void openSpace(row.space, row.title, spaceWidth(row.kind === 'visual')).catch(() => undefined);
+    void openSpace(row.space, row.title, SPACE_WIDTH).catch(() => undefined);
     if (!row.open) void client?.openSpace(row.space).catch(() => false);
   };
 
@@ -124,7 +124,7 @@ export function Spaces() {
             <li key={row.space} className="spaces-row">
               <button type="button" className="spaces-pick" onClick={() => pick(row)}>
                 <span className="spaces-icon" aria-hidden>
-                  {row.kind === 'visual' ? <ChartColumn size={14} /> : <PanelsTopLeft size={14} />}
+                  <PanelsTopLeft size={14} />
                 </span>
                 <span className="spaces-title">{row.title}</span>
                 {row.open ? <span className="spaces-open" aria-hidden /> : null}

@@ -49,7 +49,7 @@ const LANGUAGE_NAMES: Record<Language, string> = {
 };
 
 export function languageInstruction(language: Language, assistant?: Assistant): string {
-  const told = `The user's language is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in UI pieces and visuals in this language.`;
+  const told = `The user's language is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in visuals in this language.`;
   if (!assistant || assistant.name === DEFAULT_NAME) return told;
   return `${told} The user named you ${JSON.stringify(assistant.name)} and calls you ${JSON.stringify(assistant.calling)}; that is your name.`;
 }

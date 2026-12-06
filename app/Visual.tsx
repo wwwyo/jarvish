@@ -5,6 +5,7 @@ import { VISUAL } from '../src/desktop.ts';
 import type { VisualMethod } from '../wrapper/events.ts';
 import type { FrameAnswer, VisualBridge } from './visual-bridge.ts';
 import { frameDocument, loadRuntime } from './visual-document.ts';
+import { FRAME, type FrameWork, saidInFrame } from './visual-frame.ts';
 
 const MIN_HEIGHT = 48;
 const MAX_HEIGHT = 900;
@@ -17,10 +18,14 @@ interface Props {
   title: string;
   html: string;
   bridge: VisualBridge | null;
+  works: FrameWork[];
+  onSay: (text: string) => void;
 }
 
-export function Visual({ visualId, title, html, bridge }: Props) {
+export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const latest = useRef({ works, onSay });
+  latest.current = { works, onSay };
   const [doc, setDoc] = useState<string | null>(null);
   const [height, setHeight] = useState(240);
 
@@ -63,6 +68,7 @@ export function Visual({ visualId, title, html, bridge }: Props) {
       // The frame is sandboxed with an opaque origin, so its messages can only be addressed to '*'.
       if (data[VISUAL.readyKey] === true) {
         target.postMessage({ [VISUAL.documentKey]: doc }, '*');
+        target.postMessage({ [FRAME.works]: latest.current.works }, '*');
         unregister?.();
         unregister = bridge?.register(visualId, call) ?? null;
       }
@@ -76,6 +82,8 @@ export function Visual({ visualId, title, html, bridge }: Props) {
           typeof result.error === 'string' ? { error: result.error.slice(0, 1_000) } : { result: result.result },
         );
       }
+      const said = saidInFrame(data, navigator.userActivation?.isActive === true);
+      if (said !== null) latest.current.onSay(said);
       const changes = data.jarvisAgentChanges;
       if (Array.isArray(changes) && changes.length > 0) bridge?.changes(visualId, changes.slice(-MAX_CHANGES));
     };
@@ -87,6 +95,10 @@ export function Visual({ visualId, title, html, bridge }: Props) {
       for (const settle of [...pending.values()]) settle({ error: 'この図は描き直されたか、閉じられました。' });
     };
   }, [doc, visualId, bridge]);
+
+  useEffect(() => {
+    frame.current?.contentWindow?.postMessage({ [FRAME.works]: works }, '*');
+  }, [works]);
 
   return (
     <figure className="visual">

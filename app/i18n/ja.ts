@@ -1,11 +1,10 @@
 import type { Effort } from '../../src/effort.ts';
-import type { WorkState } from '../../src/work.ts';
 import type { FactKind } from '../wrapper.ts';
 import type { Messages } from './en.ts';
 
 export const ja: Messages = {
   panelTitle: 'Jarvis',
-  spaceTitle: 'Jarvis の図と部品',
+  spaceTitle: 'Jarvis の図',
   settingsTitle: 'Jarvis の設定',
 
   exchangeLabel: '直近のやりとり',
@@ -104,10 +103,7 @@ export const ja: Messages = {
   noticePermission: 'Mac の許可が必要です',
   openInBrowser: 'ブラウザで開く',
 
-  spaceEmpty: 'Jarvis が図や部品を出すと、ここに出ます。',
-  workEmpty: 'まだ作業はありません。',
-  workState: (state: WorkState) => ({ running: '作業中', done: '完了', failed: '失敗', stopped: '停止' })[state],
-  workSteps: (steps: number, total: number | null) => (total !== null ? `${steps} / ${total}` : `${steps} ステップ`),
+  spaceEmpty: 'Jarvis が見せるものはここに出ます。',
 
   settingsSections: '設定の項目',
   settingsConnecting: 'Jarvis につないでいます…',
