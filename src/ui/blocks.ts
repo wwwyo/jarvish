@@ -20,7 +20,16 @@ const list = z.object({
   items: z.array(z.string().min(1).max(200)).min(1).max(20),
 });
 
-export const uiBlockSchema = z.discriminatedUnion('type', [choices, meter, list]);
+const work = z.object({
+  type: z.literal('work'),
+  id: z
+    .string()
+    .regex(/^[0-9a-f]{8}$/)
+    .optional()
+    .describe("One work's id; all of them when left out"),
+});
+
+export const uiBlockSchema = z.discriminatedUnion('type', [choices, meter, list, work]);
 export type UiBlock = z.output<typeof uiBlockSchema>;
 
 export { WINDOW_NAME } from './window-name.ts';

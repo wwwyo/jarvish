@@ -1,0 +1,277 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+
+import type { Language } from '../src/language.ts';
+import { foldWork, type Work, type WorkEnd, type WorkEvent } from '../src/work.ts';
+import type { Answered } from './conversations.ts';
+import type { AskRequest, JarvisEvent, StoredEvent, TurnEndReason } from './events.ts';
+import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
+import { WORK_INSTRUCTIONS } from './instructions.ts';
+
+export type { Work } from '../src/work.ts';
+
+const REPORT_KEPT = 4_000;
+const REPORT_AGAIN_MS = 60_000;
+
+export const WORK_ASK_TIMEOUT_MS = 30 * 60_000;
+
+export const RESUMED =
+  'Jarvis restarted while you were working, so your last step may not have finished. Check where things stand and carry on with the task.';
+
+export function resumedText(task: string): string {
+  return `${RESUMED}\n\nThe task:\n${task}`;
+}
+
+export function againText(task: string, text: string): string {
+  return `${task}\n\n${text}`;
+}
+
+export interface WorkHost {
+  note(conversationId: string, event: JarvisEvent): void;
+  report(conversationId: string, workId: string, text: string, wanted: () => boolean): Promise<boolean>;
+  askForWork(conversationId: string, workId: string, request: AskRequest): Promise<Answered>;
+  workToken(conversationId: string, workId: string): string;
+  forgetWorkToken(token: string): void;
+}
+
+export interface WorkOptions {
+  harness: Harness;
+  host: WorkHost;
+  events: () => (StoredEvent & { conversationId: string })[];
+  mcpUrl: string;
+  model: string | null;
+  language: () => Language;
+  instructions?: string;
+}
+
+interface Running {
+  session: HarnessSession | null;
+  token: string;
+  turnId: string | null;
+  text: string;
+  broken: boolean;
+  stopping: boolean;
+}
+
+export type Sent = 'added' | 'resumed' | 'failed' | 'unknown' | 'busy';
+
+export class Works {
+  readonly #options: WorkOptions;
+  readonly #works = new Map<string, Work>();
+  readonly #owners = new Map<string, string>();
+  readonly #running = new Map<string, Running>();
+  #closing = false;
+
+  constructor(options: WorkOptions) {
+    this.#options = options;
+    for (const event of options.events()) this.#fold(event.conversationId, event);
+  }
+
+  async resume(): Promise<void> {
+    for (const work of Array.from(this.#works.values())) {
+      const conversationId = this.#owners.get(work.id) as string;
+      if (work.state === 'running') {
+        if (!this.#running.has(work.id)) await this.#turn(conversationId, work.id, resumedText(work.task), false);
+      } else if (!work.reported) await this.#report(conversationId, work.id);
+    }
+  }
+
+  list(conversationId: string): Work[] {
+    return [...this.#works.values()].filter((work) => this.#owners.get(work.id) === conversationId);
+  }
+
+  get(conversationId: string, workId: string): Work | null {
+    return this.#owners.get(workId) === conversationId ? (this.#works.get(workId) ?? null) : null;
+  }
+
+  async start(conversationId: string, title: string, task: string): Promise<Work> {
+    const workId = randomBytes(4).toString('hex');
+    const running = this.#runningFor(conversationId, workId);
+    let session: HarnessSession | null = null;
+    try {
+      session = await this.#open(conversationId, workId, null);
+    } catch (error) {
+      console.error(`[jarvis] work ${workId} could not start:`, error);
+    }
+    running.session = session;
+    this.#note(conversationId, { type: 'work-start', workId, title, task, resumeId: session?.resumeId ?? null });
+    if (!session) this.#end(conversationId, workId, 'failed');
+    else await this.#send(conversationId, workId, running, task);
+    return this.#works.get(workId) as Work;
+  }
+
+  async send(conversationId: string, workId: string, text: string): Promise<Sent> {
+    const work = this.get(conversationId, workId);
+    if (!work) return 'unknown';
+    const running = this.#running.get(workId);
+    if (running) {
+      if (running.turnId === null || !running.session?.add) return 'busy';
+      return (await running.session.add(running.turnId, text).catch(() => false)) ? 'added' : 'busy';
+    }
+    const prompt = work.resumeId === null ? againText(work.task, text) : text;
+    return (await this.#turn(conversationId, workId, prompt, true)) ? 'resumed' : 'failed';
+  }
+
+  async stop(conversationId: string, workId: string): Promise<boolean> {
+    if (!this.get(conversationId, workId)) return false;
+    const running = this.#running.get(workId);
+    if (!running) return false;
+    running.stopping = true;
+    await running.session?.abort().catch(() => undefined);
+    if (this.#running.get(workId) === running) this.#end(conversationId, workId, 'stopped');
+    return true;
+  }
+
+  async close(): Promise<void> {
+    this.#closing = true;
+    const running = [...this.#running.values()];
+    this.#running.clear();
+    for (const it of running) this.#options.host.forgetWorkToken(it.token);
+    await Promise.allSettled(running.map((it) => it.session?.close()));
+  }
+
+  async #turn(conversationId: string, workId: string, text: string, again: boolean): Promise<boolean> {
+    const resumeId = this.#works.get(workId)?.resumeId ?? null;
+    const running = this.#runningFor(conversationId, workId);
+    try {
+      running.session = await this.#open(conversationId, workId, resumeId);
+    } catch (error) {
+      console.error(`[jarvis] work ${workId} could not start again:`, error);
+      if (!again) this.#end(conversationId, workId, 'failed');
+      else if (this.#running.get(workId) === running) {
+        this.#running.delete(workId);
+        this.#options.host.forgetWorkToken(running.token);
+      }
+      return false;
+    }
+    if (again || running.session.resumeId !== resumeId) {
+      this.#note(conversationId, { type: 'work-resume', workId, resumeId: running.session.resumeId });
+    }
+    await this.#send(conversationId, workId, running, text);
+    return true;
+  }
+
+  async #send(conversationId: string, workId: string, running: Running, text: string): Promise<void> {
+    const turnId = randomUUID();
+    running.turnId = turnId;
+    running.text = '';
+    running.broken = false;
+    try {
+      await running.session?.send(turnId, text);
+    } catch (error) {
+      console.error(`[jarvis] work ${workId} failed:`, error);
+      if (this.#running.get(workId) === running && running.turnId === turnId) {
+        this.#end(conversationId, workId, 'failed');
+      }
+    }
+  }
+
+  #runningFor(conversationId: string, workId: string): Running {
+    this.#owners.set(workId, conversationId);
+    const running: Running = {
+      session: null,
+      token: this.#options.host.workToken(conversationId, workId),
+      turnId: null,
+      text: '',
+      broken: false,
+      stopping: false,
+    };
+    this.#running.set(workId, running);
+    return running;
+  }
+
+  #open(conversationId: string, workId: string, resumeId: string | null): Promise<HarnessSession> {
+    const running = this.#running.get(workId) as Running;
+    const { harness, host, mcpUrl, model, language } = this.#options;
+    return harness.start({
+      conversationId: `work-${workId}`,
+      resumeId,
+      model,
+      instructions: this.#options.instructions ?? WORK_INSTRUCTIONS,
+      askTimeoutMs: WORK_ASK_TIMEOUT_MS,
+      language,
+      mcp: { url: mcpUrl, token: running.token },
+      emit: (event) => this.#heard(conversationId, workId, running, event),
+      ask: async (request) => (await host.askForWork(conversationId, workId, request)).choice,
+      askForm: (request) => host.askForWork(conversationId, workId, request),
+    });
+  }
+
+  #heard(conversationId: string, workId: string, running: Running, event: HarnessEvent): void {
+    if (this.#closing || this.#running.get(workId) !== running) return;
+    if (!('turnId' in event) || event.turnId !== running.turnId) return;
+    switch (event.type) {
+      case 'text-delta':
+        if (running.broken && /\S/.test(event.text)) {
+          running.text = '';
+          running.broken = false;
+        }
+        running.text += event.text;
+        return;
+      case 'text-end':
+        running.broken = true;
+        return;
+      case 'tool':
+        if (event.phase === 'start') {
+          this.#note(conversationId, { type: 'work-step', workId, label: event.label || event.name });
+        }
+        return;
+      case 'turn-end':
+        this.#end(conversationId, workId, ended(event.reason, running.stopping));
+        return;
+      default:
+        return;
+    }
+  }
+
+  #end(conversationId: string, workId: string, state: WorkEnd): void {
+    const running = this.#running.get(workId);
+    this.#running.delete(workId);
+    if (running) {
+      this.#options.host.forgetWorkToken(running.token);
+      void running.session?.close().catch(() => undefined);
+    }
+    const report = (running?.text ?? '').trim().slice(-REPORT_KEPT);
+    this.#note(conversationId, { type: 'work-end', workId, state, report });
+    if (running?.stopping) return;
+    void this.#report(conversationId, workId);
+  }
+
+  async #report(conversationId: string, workId: string): Promise<void> {
+    const work = this.#works.get(workId);
+    if (!work || work.state === 'running' || work.reported) return;
+    const wanted = () => {
+      const now = this.#works.get(workId);
+      return !this.#closing && now?.state !== 'running' && now?.ends === work.ends && !now.reported;
+    };
+    try {
+      if (await this.#options.host.report(conversationId, workId, reportText(work), wanted)) {
+        this.#note(conversationId, { type: 'work-told', workId, ends: work.ends });
+      }
+    } catch (error) {
+      console.error(`[jarvis] could not report work ${workId}:`, error);
+      if (wanted()) setTimeout(() => void this.#report(conversationId, workId), REPORT_AGAIN_MS).unref();
+    }
+  }
+
+  #note(conversationId: string, event: WorkEvent): void {
+    this.#fold(conversationId, event);
+    this.#options.host.note(conversationId, event);
+  }
+
+  #fold(conversationId: string, event: JarvisEvent & { at?: string }): void {
+    if (event.type === 'work-start') this.#owners.set(event.workId, conversationId);
+    foldWork(this.#works, { ...event, at: event.at ?? new Date().toISOString() });
+  }
+}
+
+function ended(reason: TurnEndReason, stopping: boolean): WorkEnd {
+  if (reason === 'completed') return 'done';
+  if (reason === 'aborted' && stopping) return 'stopped';
+  return 'failed';
+}
+
+export function reportText(work: Work): string {
+  const how = { done: 'is done', failed: 'failed', stopped: 'was stopped', running: 'is running' }[work.state];
+  const report = work.report || '(It left no report.)';
+  return `[Jarvis] The work ${JSON.stringify(work.title)} (${work.id}) ${how}. Its report:\n\n${report}\n\nTell the user in a sentence or two what came of it.`;
+}

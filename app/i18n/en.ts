@@ -1,3 +1,5 @@
+import type { WorkState } from '../../src/work.ts';
+
 export const en = {
   panelTitle: 'Jarvis',
   canvasTitle: 'Jarvis: visuals and UI pieces',
@@ -87,6 +89,9 @@ export const en = {
   openInBrowser: 'Open in browser',
 
   canvasEmpty: 'Visuals and UI pieces from Jarvis show here.',
+  workEmpty: 'No work yet.',
+  workState: (state: WorkState) => ({ running: 'Working', done: 'Done', failed: 'Failed', stopped: 'Stopped' })[state],
+  workSteps: (steps: number) => (steps === 1 ? '1 step' : `${steps} steps`),
 
   settingsSections: 'Settings sections',
   settingsConnecting: 'Connecting to Jarvis…',

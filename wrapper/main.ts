@@ -34,6 +34,7 @@ import { traceConfig, Traces } from './telemetry.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
 import { claudeHistoryFile } from './transcription-eval.ts';
 import { moveKeptHeaders, variableSecrets } from './variables.ts';
+import { Works } from './work.ts';
 
 const config = readConfig();
 ensureDir(config.dataDir);
@@ -131,6 +132,14 @@ const conversations = new Conversations({
   }),
   idleMinutes: () => setup.idleMinutes(),
 });
+const works = new Works({
+  harness,
+  host: conversations,
+  events: () => store.workEvents(),
+  mcpUrl: `${base}/mcp`,
+  model: claudeCode ? config.workModel : null,
+  language: () => store.language(),
+});
 const dreamer = new Dreamer({
   memory,
   store,
@@ -188,6 +197,7 @@ resetStateDir(controlDir);
 
 const app = createApp({
   conversations,
+  works,
   traces,
   clientToken,
   port: config.port,
@@ -245,6 +255,7 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
       `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,
     );
   }
+  void works.resume();
 });
 
 async function shutdown(): Promise<void> {
@@ -258,6 +269,7 @@ async function shutdown(): Promise<void> {
   await Promise.allSettled(browserSteps);
   await letGoOfBrowser();
   signIn?.close();
+  await works.close();
   await conversations.close();
   resetStateDir(controlDir);
   store.close();

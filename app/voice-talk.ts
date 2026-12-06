@@ -1,5 +1,6 @@
 import type { NoticeKind } from '../wrapper/events.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
+import { isLive } from './views.ts';
 import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
@@ -67,10 +68,13 @@ export class Talk {
   #sent: Sent | null = null;
   #continuing: Sent | null = null;
   #spokeAt = Number.NEGATIVE_INFINITY;
+  #hearing = false;
+  readonly #openedAt: number;
   words: Word[] = [];
 
   constructor(parts: TalkParts) {
     this.#parts = parts;
+    this.#openedAt = Date.now();
   }
 
   warm(): void {
@@ -81,11 +85,17 @@ export class Talk {
   }
 
   talking(): void {
+    this.#hearing = true;
     const sent = this.#sent;
     this.#continuing = sent && this.#carriesOn(sent) && this.#now() - sent.at <= CONTINUE_MS ? sent : null;
   }
 
+  quiet(): void {
+    this.#hearing = false;
+  }
+
   async heard(text: string, turn: HeardTurn = {}): Promise<void> {
+    this.#hearing = false;
     const { closedMs, complete = false } = turn;
     const at = this.#now();
     const words = corrected(text, this.words);
@@ -158,6 +168,13 @@ export class Talk {
     ) {
       this.#early.push(event);
       if (this.#early.length > EARLY_KEPT) this.#early.shift();
+    }
+    if ((event.type === 'turn-start' || event.type === 'turn-add') && event.work && isLive(event, this.#openedAt)) {
+      if (this.#turns.has(event.turnId)) return;
+      this.#turns.set(event.turnId, new Sentences());
+      if (this.#hearing) this.#cut.add(event.turnId);
+      else this.#parts.reading?.(event.turnId, 'on');
+      return;
     }
     const last = this.#sent;
     if (event.type === 'turn-start' && last && last.turnId === null && event.text === last.text) {
