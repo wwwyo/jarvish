@@ -3,7 +3,9 @@ import { type ActionRequest, type ContextUse, type ModelInfo, type NoticeKind, s
 import type { StoredEvent } from './wrapper.ts';
 
 export type Part =
-  { type: 'text'; text: string } | { type: 'visual'; visualId: string; title: string; html: string; space: string };
+  | { type: 'text'; text: string }
+  | { type: 'snippet'; text: string }
+  | { type: 'visual'; visualId: string; title: string; html: string; space: string };
 
 export type Item =
   | { kind: 'user'; id: string; text: string; reaction?: string }
@@ -92,6 +94,8 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         items: addPart(state.items, event.turnId, { type: 'text', text: event.text }),
         lastActivity: event.turnId !== null && event.turnId === state.turnId ? 'text' : state.lastActivity,
       };
+    case 'snippet':
+      return { ...next, items: addPart(state.items, event.turnId, { type: 'snippet', text: event.text }) };
     case 'visual': {
       const space = spaceOf(event);
       const part: Part = { type: 'visual', visualId: event.visualId, title: event.title, html: event.html, space };
@@ -279,7 +283,7 @@ export function recentExchanges(
 
 export interface Shown {
   key: string;
-  part: Exclude<Part, { type: 'text' }>;
+  part: VisualPart;
 }
 
 export function spaceParts(state: ConversationState, space: string): Shown[] {
@@ -294,10 +298,28 @@ export function shownParts(state: ConversationState): Shown[] {
   return state.items.flatMap((item) =>
     item.kind === 'assistant'
       ? item.parts.flatMap((part, index): Shown[] =>
-          part.type === 'text' ? [] : [{ key: part.visualId ? `v-${part.visualId}` : `${item.id}-${index}`, part }],
+          part.type !== 'visual' ? [] : [{ key: part.visualId ? `v-${part.visualId}` : `${item.id}-${index}`, part }],
         )
       : [],
   );
+}
+
+export interface Snippet {
+  key: string;
+  text: string;
+}
+
+export function snippetsOf(item: Item): Snippet[] {
+  if (item.kind !== 'assistant') return [];
+  return item.parts.flatMap((part, index) =>
+    part.type === 'snippet' ? [{ key: `${item.id}-${index}`, text: part.text }] : [],
+  );
+}
+
+export function latestSnippets(state: ConversationState): Snippet[] {
+  const items = state.items.slice(state.start);
+  const since = items.findLastIndex((item) => item.kind === 'user');
+  return items.slice(since + 1).flatMap(snippetsOf);
 }
 
 function startedAt(at: string | undefined): number {
@@ -326,8 +348,8 @@ function addPart(items: Item[], turnId: string | null, part: Part, seq?: number)
 
 function withoutSpace(items: Item[], space: string): Item[] {
   return items.map((item) =>
-    item.kind === 'assistant' && item.parts.some((part) => part.type !== 'text' && part.space === space)
-      ? { ...item, parts: item.parts.filter((part) => part.type === 'text' || part.space !== space) }
+    item.kind === 'assistant' && item.parts.some((part) => part.type === 'visual' && part.space === space)
+      ? { ...item, parts: item.parts.filter((part) => part.type !== 'visual' || part.space !== space) }
       : item,
   );
 }
@@ -338,7 +360,7 @@ function moveParts(items: Item[], from: string, to: string, piece?: number): Ite
     if (item.kind !== 'assistant') return item;
     let changed = false;
     const parts = item.parts.map((part) => {
-      if (part.type === 'text' || part.space !== from) return part;
+      if (part.type !== 'visual' || part.space !== from) return part;
       at += 1;
       if (piece !== undefined && at !== piece) return part;
       changed = true;
@@ -348,12 +370,12 @@ function moveParts(items: Item[], from: string, to: string, piece?: number): Ite
   });
 }
 
-type VisualPart = Extract<Part, { type: 'visual' }>;
+export type VisualPart = Extract<Part, { type: 'visual' }>;
 
 function mapVisual(items: Item[], visualId: string, change: (part: VisualPart) => Part | null): Item[] | null {
   let found = false;
   const next = items.map((item) => {
-    if (item.kind !== 'assistant' || !item.parts.some((p) => p.type !== 'text' && p.visualId === visualId)) {
+    if (item.kind !== 'assistant' || !item.parts.some((p) => p.type === 'visual' && p.visualId === visualId)) {
       return item;
     }
     found = true;

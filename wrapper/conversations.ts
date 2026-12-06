@@ -819,7 +819,11 @@ export class Conversations {
   }
 
   #fromHarness(conversationId: string, live: Live, event: HarnessEvent): void {
-    if ((event.type === 'text-delta' || event.type === 'text-end') && event.turnId === live.reacted) return;
+    if (
+      (event.type === 'text-delta' || event.type === 'text-end' || event.type === 'snippet') &&
+      event.turnId === live.reacted
+    )
+      return;
     if (event.type === 'text-delta' && /\S/.test(event.text)) live.said = event.turnId;
     if (event.type === 'text-delta') this.#timings.words(event.turnId);
     else if (event.type === 'tool' && event.phase === 'start') this.#timings.step(event.turnId);
