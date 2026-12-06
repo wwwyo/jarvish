@@ -70,6 +70,7 @@ execFileSync(
   [
     'build',
     '--compile',
+    '--no-compile-autoload-dotenv',
     `--target=${target.bun}`,
     '--root=.',
     '--loader=.md:file',

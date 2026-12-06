@@ -9,7 +9,15 @@ import type { BoardEventView, ClaimedTask, Me, MessageView } from '@vercel/board
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { registerBoardTools } from '../../wrapper/board-tools.ts';
-import { type BoardApi, BoardLink, boardRoutes, forJarvis, linkedTeam, OTHERS_WORDS } from '../../wrapper/board.ts';
+import {
+  asTheOwner,
+  type BoardApi,
+  BoardLink,
+  boardRoutes,
+  forJarvis,
+  linkedTeam,
+  OTHERS_WORDS,
+} from '../../wrapper/board.ts';
 import { MemoryLog } from '../../wrapper/memory-log.ts';
 import { eventsOf, FakeHarness, setup } from './helpers.ts';
 
@@ -116,6 +124,19 @@ describe('the team of the linked project', () => {
     writeFileSync(join(dir, '.vercel', 'project.json'), JSON.stringify({ orgId: 'team_abc', projectId: 'prj_x' }));
     expect(linkedTeam(dir)).toBe('team_abc');
     expect(linkedTeam(null)).toBeNull();
+  });
+});
+
+describe('who Jarvis is on the board', () => {
+  it('drops a deployment identity, so the owner goes by their vercel login', () => {
+    const env: NodeJS.ProcessEnv = {
+      VERCEL: '1',
+      VERCEL_OIDC_TOKEN: 'placeholder',
+      VERCEL_ORG_ID: 'team_abc',
+      HOME: '/h',
+    };
+    asTheOwner(env);
+    expect(env).toEqual({ VERCEL_ORG_ID: 'team_abc', HOME: '/h' });
   });
 });
 

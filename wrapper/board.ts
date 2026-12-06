@@ -43,6 +43,12 @@ const RENEW_MS = 240_000;
 const RETRY_MS = [5_000, 15_000, 60_000, 300_000];
 const TEXT_KEPT = 4_000;
 
+const DEPLOYMENT_IDENTITY = ['VERCEL', 'VERCEL_OIDC_TOKEN'];
+
+export function asTheOwner(env: NodeJS.ProcessEnv = process.env): void {
+  for (const name of DEPLOYMENT_IDENTITY) delete env[name];
+}
+
 export const openVercelBoard: OpenBoard = async ({ team, name }) => {
   const { board } = await import('@vercel/board');
   return board({ ...(team ? { team } : {}), ...(name ? { name, ensure: false } : {}) }).as(BOARD_PROFILE);

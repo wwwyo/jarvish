@@ -7,7 +7,7 @@ import { serve } from '@hono/node-server';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
-import { BoardLink, linkedTeam } from './board.ts';
+import { asTheOwner, BoardLink, linkedTeam } from './board.ts';
 import { BUILD } from './build.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -37,6 +37,7 @@ import { claudeHistoryFile } from './transcription-eval.ts';
 import { moveKeptHeaders, variableSecrets } from './variables.ts';
 import { Works } from './work.ts';
 
+asTheOwner();
 const config = readConfig();
 ensureDir(config.dataDir);
 const clientToken = ensureClientToken(config.clientTokenPath);
