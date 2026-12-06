@@ -1,18 +1,12 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
-
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::PANEL;
 use crate::notch::{self, Side};
-pub(crate) use crate::shared::{RAIL, RAIL_POINTER};
+pub(crate) use crate::shared::RAIL;
 
 const RAIL_MARGIN: f64 = 4.0;
 const RAIL_MIN: (f64, f64) = (12.0, 24.0);
 const RAIL_MAX: (f64, f64) = (360.0, 720.0);
-const LOOK_EVERY: Duration = Duration::from_millis(100);
-
-static OVER: AtomicBool = AtomicBool::new(false);
 
 fn only_rail(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == RAIL {
@@ -69,7 +63,18 @@ pub(crate) fn release_rail(window: WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn watch_pointer(app: AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    use tauri::Emitter;
+
+    use crate::shared::RAIL_POINTER;
+
+    const LOOK_EVERY: Duration = Duration::from_millis(100);
+    static OVER: AtomicBool = AtomicBool::new(false);
+
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(LOOK_EVERY);
@@ -91,6 +96,9 @@ pub(crate) fn watch_pointer(app: AppHandle) {
         }
     });
 }
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn watch_pointer(_app: AppHandle) {}
 
 #[cfg(test)]
 mod tests {

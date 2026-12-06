@@ -30,6 +30,7 @@ mod views;
 mod voice;
 mod voice_kit;
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod shared {
     include!(concat!(env!("OUT_DIR"), "/shared.rs"));
 }

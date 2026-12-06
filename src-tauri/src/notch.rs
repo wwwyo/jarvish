@@ -524,11 +524,6 @@ pub(crate) fn pointer_over(window: &WebviewWindow) -> Option<bool> {
     ))
 }
 
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn pointer_over(_window: &WebviewWindow) -> Option<bool> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
