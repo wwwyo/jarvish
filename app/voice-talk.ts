@@ -20,15 +20,15 @@ export interface TalkParts {
   now?(): number;
 }
 
-export const CONTINUE_MS = 3000;
-
 interface Sent {
   text: string;
   at: number;
   turnId: string | null;
   dropped: boolean;
   complete: boolean;
-  answered: boolean;
+  begun: boolean;
+  spoken: boolean;
+  acted: boolean;
   added: boolean;
 }
 
@@ -73,7 +73,6 @@ export class Talk {
   #sent: Sent | null = null;
   readonly #voiced: Sent[] = [];
   #continuing: Sent | null = null;
-  #spokeAt = Number.NEGATIVE_INFINITY;
   #hearing = false;
   #ownerTurn = false;
   #held: { text: string; turnId: string | undefined }[] = [];
@@ -97,7 +96,7 @@ export class Talk {
     this.#parts.pause?.();
     this.#hearing = true;
     const sent = this.#sent;
-    this.#continuing = sent && this.#carriesOn(sent) && this.#now() - sent.at <= CONTINUE_MS ? sent : null;
+    this.#continuing = sent && this.#carriesOn(sent) ? sent : null;
   }
 
   quiet(): void {
@@ -126,13 +125,23 @@ export class Talk {
     let full = words;
     if (from && from === this.#sent && this.#carriesOn(from)) {
       from.dropped = true;
-      full = joined(from.text, words);
+      full = from.complete || from.begun ? `${from.text.trimEnd()}\n${words.trimStart()}` : joined(from.text, words);
       this.#parts.hush();
       if (from.turnId && this.#turns.has(from.turnId)) this.#cut.add(from.turnId);
       if (from.turnId) this.#parts.reading?.(from.turnId, 'off');
       await this.#parts.abort().catch((error) => console.warn('[jarvis] voice: abort:', error));
     }
-    const sent: Sent = { text: full, at, turnId: null, dropped: false, complete, answered: false, added: false };
+    const sent: Sent = {
+      text: full,
+      at,
+      turnId: null,
+      dropped: false,
+      complete,
+      begun: false,
+      spoken: false,
+      acted: false,
+      added: false,
+    };
     this.#sent = sent;
     this.#voiced.push(sent);
     if (this.#voiced.length > VOICED_KEPT) this.#voiced.shift();
@@ -141,11 +150,15 @@ export class Talk {
       result = await this.#parts.send(full);
     } catch (error) {
       console.warn('[jarvis] voice: could not send the words:', error);
+      this.#forget(sent);
       if (this.#sent === sent) this.#sent = null;
       this.#say(this.#parts.lines.unreachable);
       return;
     }
-    if (!('turnId' in result) && this.#sent === sent) this.#sent = null;
+    if (!('turnId' in result)) {
+      this.#forget(sent);
+      if (this.#sent === sent) this.#sent = null;
+    }
     if ('turnId' in result && result.added) {
       sent.turnId = result.turnId;
       sent.added = true;
@@ -186,6 +199,7 @@ export class Talk {
     if (
       (event.type === 'text-delta' ||
         event.type === 'text-end' ||
+        event.type === 'snippet' ||
         event.type === 'reaction' ||
         event.type === 'turn-end') &&
       !this.#turns.has(event.turnId)
@@ -213,12 +227,12 @@ export class Talk {
       last.turnId = event.turnId;
       last.added = true;
     }
-    if (
-      (event.type === 'text-delta' || event.type === 'action' || event.type === 'reaction') &&
-      last?.turnId &&
-      event.turnId === last.turnId
-    ) {
-      last.answered = true;
+    if (last?.turnId && 'turnId' in event && event.turnId === last.turnId) {
+      if (event.type === 'text-delta') last.begun = true;
+      if (event.type === 'reaction') last.spoken = true;
+      if (event.type === 'action' || event.type === 'visual' || (event.type === 'tool' && event.phase === 'start')) {
+        last.acted = true;
+      }
     }
     switch (event.type) {
       case 'text-delta': {
@@ -227,6 +241,11 @@ export class Talk {
         const clock = this.#clocks.get(event.turnId);
         if (clock) clock.timing.firstWords ??= this.#now() - clock.at;
         for (const sentence of sentences.push(event.text)) this.#say(sentence, event.turnId);
+        return;
+      }
+      case 'snippet': {
+        const sentences = this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
+        if (sentences) for (const sentence of sentences.flush()) this.#say(sentence, event.turnId);
         return;
       }
       case 'text-end': {
@@ -297,6 +316,11 @@ export class Talk {
     );
   }
 
+  #forget(sent: Sent): void {
+    const at = this.#voiced.indexOf(sent);
+    if (at >= 0) this.#voiced.splice(at, 1);
+  }
+
   cutIn(): void {
     this.#held.length = 0;
     this.#parts.hush();
@@ -309,7 +333,7 @@ export class Talk {
   }
 
   #carriesOn(sent: Sent): boolean {
-    return !sent.complete && !sent.answered && !sent.added && this.#spokeAt < sent.at && this.#open.size === 0;
+    return !sent.spoken && !sent.acted && !sent.added && this.#open.size === 0;
   }
 
   #say(text: string, turnId?: string): void {
@@ -320,7 +344,8 @@ export class Talk {
     const line = readAloud(text, this.words).trim();
     if (!line) return;
     const shown = text.trim();
-    this.#spokeAt = this.#now();
+    const sent = this.#sent;
+    if (sent && turnId !== undefined && sent.turnId === turnId) sent.spoken = true;
     const clock = turnId === undefined ? undefined : this.#clocks.get(turnId);
     if (!clock || clock.spoke) {
       this.#parts.speak(line, undefined, shown);

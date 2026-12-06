@@ -10,6 +10,8 @@ export const en = {
   exchangeEmpty: 'Just talk. Jarvis is listening.',
   unsentNote: 'Could not confirm it was sent.',
   sendAgain: 'Send again',
+  copy: 'Copy',
+  copied: 'Copied',
   typeLabel: 'Type or paste for Jarvis',
   hearingLabel: 'What you are saying',
   notchVoiceJoining: 'Starting the voice…',

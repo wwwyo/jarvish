@@ -19,36 +19,58 @@ const PUNCTUATION = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}]/u;
 const SPACE = /\s/;
 
+export type PlainPiece = { type: 'text'; text: string } | { type: 'code'; text: string };
+
 export class PlainStream {
   #held = '';
   #lineStart = true;
-  #inFence = false;
+  #code: string | null = null;
+  #closed: string | null = null;
+  #afterCode = false;
   #inCode = 0;
   #open: string[] = [];
   #before = '';
 
   push(piece: string): string {
+    return textOf(this.pieces(piece));
+  }
+
+  end(): string {
+    return textOf(this.close());
+  }
+
+  pieces(piece: string): PlainPiece[] {
     this.#held += piece;
     return this.#run(false);
   }
 
-  end(): string {
+  close(): PlainPiece[] {
     const out = this.#run(true);
+    const left = this.#code === null ? '' : codeOf(this.#code);
+    if (left !== '') out.push({ type: 'code', text: left });
     this.#inCode = 0;
-    this.#inFence = false;
+    this.#code = null;
+    this.#afterCode = false;
     this.#open = [];
     this.#lineStart = true;
     this.#before = '';
     return out;
   }
 
-  #run(final: boolean): string {
-    let out = '';
+  #run(final: boolean): PlainPiece[] {
+    const out: PlainPiece[] = [];
+    let text = '';
     for (;;) {
       const took = this.#lineStart ? this.#head(final) : this.#inline(final);
       if (took === null) break;
-      out += took;
+      text += took;
+      if (this.#closed === null) continue;
+      if (text !== '') out.push({ type: 'text', text });
+      text = '';
+      out.push({ type: 'code', text: this.#closed });
+      this.#closed = null;
     }
+    if (text !== '') out.push({ type: 'text', text });
     return out;
   }
 
@@ -60,15 +82,30 @@ export class PlainStream {
     const rest = newline >= 0 ? this.#held.slice(newline + 1) : '';
     if (FENCE.test(line)) {
       if (!whole) return null;
-      this.#inFence = !this.#inFence;
+      if (this.#code === null) {
+        this.#code = '';
+      } else {
+        const code = codeOf(this.#code);
+        if (code !== '') this.#closed = code;
+        this.#code = null;
+        this.#afterCode = true;
+      }
       this.#held = rest;
       this.#before = '\n';
       return '';
     }
     if (!whole && FENCE_START.test(line)) return null;
-    if (this.#inFence) {
+    if (this.#code !== null) {
       this.#lineStart = false;
       return '';
+    }
+    if (this.#afterCode) {
+      if (!whole && line.trim() === '') return null;
+      this.#afterCode = false;
+      if (line.trim() === '' && newline >= 0) {
+        this.#held = rest;
+        return '';
+      }
     }
     if (RULE.test(line) && whole) {
       this.#held = rest;
@@ -111,13 +148,16 @@ export class PlainStream {
       this.#lineStart = true;
       this.#inCode = 0;
       this.#open = [];
-      return '\n';
+      if (this.#code === null) return '\n';
+      this.#code += '\n';
+      return '';
     }
-    if (this.#inFence) {
+    if (this.#code !== null) {
       const newline = held.indexOf('\n');
       const words = newline >= 0 ? held.slice(0, newline) : held;
       this.#take(words.length);
-      return words;
+      this.#code += words;
+      return '';
     }
     if (c === '`') {
       const run = runOf(held, '`');
@@ -217,6 +257,15 @@ export class PlainStream {
   }
 }
 
+function textOf(pieces: PlainPiece[]): string {
+  return pieces.map((piece) => (piece.type === 'text' ? piece.text : '')).join('');
+}
+
+function codeOf(code: string): string {
+  const kept = code.replace(/\n+$/, '');
+  return kept.trim() === '' ? '' : kept;
+}
+
 export function plainText(text: string): string {
   const stream = new PlainStream();
   return stream.push(text) + stream.end();
@@ -233,8 +282,7 @@ export class PlainReplies {
         out.push(...this.#end());
         this.#turnId = event.turnId;
       }
-      const text = this.#stream.push(event.text);
-      if (text !== '') out.push({ ...event, text });
+      out.push(...this.#events(event.turnId, this.#stream.pieces(event.text)));
       return out;
     }
     const turnId = 'turnId' in event ? event.turnId : null;
@@ -249,8 +297,16 @@ export class PlainReplies {
 
   #end(): HarnessEvent[] {
     const turnId = this.#turnId;
-    const text = this.#stream.end();
-    return turnId !== null && text !== '' ? [{ type: 'text-delta', turnId, text }] : [];
+    const pieces = this.#stream.close();
+    return turnId === null ? [] : this.#events(turnId, pieces);
+  }
+
+  #events(turnId: string, pieces: PlainPiece[]): HarnessEvent[] {
+    return pieces.map((piece) =>
+      piece.type === 'text'
+        ? { type: 'text-delta', turnId, text: piece.text }
+        : { type: 'snippet', turnId, text: piece.text },
+    );
   }
 }
 

@@ -18,7 +18,7 @@ import {
 import { EVENTS } from '../src/desktop.ts';
 import { piecesIn, shownText, type TextPiece, textPieces, writtenAfter } from '../src/links.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
-import { type Item, orbState, recentExchanges } from './conversation.ts';
+import { type Item, latestSnippets, orbState, recentExchanges, snippetsOf } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
 import {
@@ -39,6 +39,7 @@ import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
+import { SnippetCard } from './SnippetCard.tsx';
 import { ContextMeter } from './StatusBar.tsx';
 import { closesOnKey, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
@@ -144,7 +145,13 @@ export function App() {
 
   const exchange = useMemo(() => recentExchanges(state).items, [state]);
   const last = exchange.at(-1);
-  const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
+  const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type !== 'visual').length : 0;
+  const [copiedSnippets, setCopiedSnippets] = useState<ReadonlySet<string>>(() => new Set());
+  const snippets = useMemo(
+    () => latestSnippets(state).filter((snippet) => !copiedSnippets.has(snippet.key)),
+    [state, copiedSnippets],
+  );
+  const copiedSnippet = useCallback((key: string) => setCopiedSnippets((was) => new Set(was).add(key)), []);
 
   const deliver = async (pending: { text: string; key: string }) => {
     if (!client) return;
@@ -259,14 +266,14 @@ export function App() {
         if (opensOnClick(open, event.target instanceof Element ? event.target : null)) setOpen(true);
       };
 
-  const notch = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState<ScreenTop>(FIRST_TOP);
   useLayoutEffect(() => {
     if (sheet) {
       void placePanel('screen', 0, 0).catch(() => undefined);
       return;
     }
-    const element = notch.current;
+    const element = stage.current;
     if (!element) return;
     let placed = '';
     let frame = 0;
@@ -349,127 +356,135 @@ export function App() {
   );
 
   return (
-    <div
-      ref={notch}
-      className="notch-frame"
-      data-glass={top.glass ? '' : undefined}
-      data-closed={open ? undefined : ''}
-      style={{ '--bar': `${top.bar}px`, '--cutout': `${top.notch}px` } as CSSProperties}
-      onClick={openFromAnywhere}
-    >
-      <main
-        className="notch"
-        data-open={shown ? '' : undefined}
-        data-closing={shown && !open ? '' : undefined}
-        data-cutout={cutout ? '' : undefined}
-        data-line={line ? '' : undefined}
-        data-state={orb}
+    <div ref={stage} className="notch-stage">
+      <div
+        className="notch-frame"
+        data-glass={top.glass ? '' : undefined}
+        data-closed={open ? undefined : ''}
+        style={{ '--bar': `${top.bar}px`, '--cutout': `${top.notch}px` } as CSSProperties}
+        onClick={openFromAnywhere}
       >
-        <div className="notch-bar-row">
-          <button
-            type="button"
-            className="notch-toggle"
-            aria-expanded={open}
-            aria-label={open ? t.notchClose : t.notchOpen}
-            onClick={(event) => {
-              if (!open) return;
-              event.stopPropagation();
-              closeCard();
-            }}
-          >
-            <NotchSignal state={signal} level={voice.level} label={signalLabel(t, signal, voice)} />
-            {!cutout && !shown && line ? <LineOfTalk line={line} /> : null}
-          </button>
-          {cutout ? <span className="notch-cutout" aria-hidden /> : null}
-          {cutout ? (
-            <div className="notch-side">
-              {!shown && line ? <LineOfTalk line={line} /> : null}
-              {controls}
-            </div>
-          ) : (
-            controls
-          )}
-        </div>
-        {shown ? (
-          <div
-            className="notch-card"
-            onClick={(event) => {
-              const target = event.target instanceof Element ? event.target : null;
-              if (refocusesOnClick(target, window.getSelection()?.toString() ?? '')) typeBox.focus();
-            }}
-          >
-            <section
-              ref={exchangeBox}
-              className="exchange"
-              aria-live="polite"
-              aria-label={t.exchangeLabel}
-              data-reading={spoken ? '' : undefined}
-              onScroll={onExchangeScroll}
-            >
-              {exchange.length === 0 && !hearing ? (
-                <Listening label={t.exchangeEmpty} />
-              ) : (
-                exchange.map((item) => (
-                  <ExchangeItem
-                    key={item.id}
-                    item={item}
-                    t={t}
-                    spoken={spoken?.id === item.id ? spoken : null}
-                    readTo={readSoFarNow.get(item.id)}
-                    pace={voice.pace}
-                    onGrow={follow}
-                  />
-                ))
-              )}
-              {hearing ? (
-                <p className="said said-owner said-hearing" aria-label={t.hearingLabel}>
-                  {hearing}
-                </p>
-              ) : null}
-            </section>
-            {unsent && !busy ? (
-              <div className="error unsent">
-                <AlertCircle size={14} aria-label={t.unsentNote} />
-                <Button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t.sendAgain}
-                  title={t.sendAgain}
-                  onClick={() => deliver(unsent)}
-                >
-                  <RotateCw size={14} aria-hidden />
-                </Button>
-              </div>
-            ) : null}
-            <Textarea
-              className="type-box"
-              controller={typeBox}
-              aria-label={t.typeLabel}
-              value={draft}
-              onValueChange={(value) => {
-                if (startsTyping(draft, value)) void client?.warm().catch(() => undefined);
-                setDraft(value);
-              }}
-              autoResize
-              rows={1}
-              submitShortcut="enter"
-              onSubmit={sendTyped}
-              onKeyDown={(event) => {
-                if (!closesOnKey(event.key, event.nativeEvent.isComposing || event.keyCode === 229)) return;
-                event.preventDefault();
+        <main
+          className="notch"
+          data-open={shown ? '' : undefined}
+          data-closing={shown && !open ? '' : undefined}
+          data-cutout={cutout ? '' : undefined}
+          data-line={line ? '' : undefined}
+          data-state={orb}
+        >
+          <div className="notch-bar-row">
+            <button
+              type="button"
+              className="notch-toggle"
+              aria-expanded={open}
+              aria-label={open ? t.notchClose : t.notchOpen}
+              onClick={(event) => {
+                if (!open) return;
+                event.stopPropagation();
                 closeCard();
               }}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              enterKeyHint="send"
-            />
+            >
+              <NotchSignal state={signal} level={voice.level} label={signalLabel(t, signal, voice)} />
+              {!cutout && !shown && line ? <LineOfTalk line={line} /> : null}
+            </button>
+            {cutout ? <span className="notch-cutout" aria-hidden /> : null}
+            {cutout ? (
+              <div className="notch-side">
+                {!shown && line ? <LineOfTalk line={line} /> : null}
+                {controls}
+              </div>
+            ) : (
+              controls
+            )}
           </div>
-        ) : null}
-      </main>
-      <span className="notch-ear" data-side="left" aria-hidden />
-      <span className="notch-ear" data-side="right" aria-hidden />
+          {shown ? (
+            <div
+              className="notch-card"
+              onClick={(event) => {
+                const target = event.target instanceof Element ? event.target : null;
+                if (refocusesOnClick(target, window.getSelection()?.toString() ?? '')) typeBox.focus();
+              }}
+            >
+              <section
+                ref={exchangeBox}
+                className="exchange"
+                aria-live="polite"
+                aria-label={t.exchangeLabel}
+                data-reading={spoken ? '' : undefined}
+                onScroll={onExchangeScroll}
+              >
+                {exchange.length === 0 && !hearing ? (
+                  <Listening label={t.exchangeEmpty} />
+                ) : (
+                  exchange.map((item) => (
+                    <ExchangeItem
+                      key={item.id}
+                      item={item}
+                      t={t}
+                      spoken={spoken?.id === item.id ? spoken : null}
+                      readTo={readSoFarNow.get(item.id)}
+                      pace={voice.pace}
+                      onGrow={follow}
+                    />
+                  ))
+                )}
+                {hearing ? (
+                  <p className="said said-owner said-hearing" aria-label={t.hearingLabel}>
+                    {hearing}
+                  </p>
+                ) : null}
+              </section>
+              {unsent && !busy ? (
+                <div className="error unsent">
+                  <AlertCircle size={14} aria-label={t.unsentNote} />
+                  <Button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t.sendAgain}
+                    title={t.sendAgain}
+                    onClick={() => deliver(unsent)}
+                  >
+                    <RotateCw size={14} aria-hidden />
+                  </Button>
+                </div>
+              ) : null}
+              <Textarea
+                className="type-box"
+                controller={typeBox}
+                aria-label={t.typeLabel}
+                value={draft}
+                onValueChange={(value) => {
+                  if (startsTyping(draft, value)) void client?.warm().catch(() => undefined);
+                  setDraft(value);
+                }}
+                autoResize
+                rows={1}
+                submitShortcut="enter"
+                onSubmit={sendTyped}
+                onKeyDown={(event) => {
+                  if (!closesOnKey(event.key, event.nativeEvent.isComposing || event.keyCode === 229)) return;
+                  event.preventDefault();
+                  closeCard();
+                }}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                enterKeyHint="send"
+              />
+            </div>
+          ) : null}
+        </main>
+        <span className="notch-ear" data-side="left" aria-hidden />
+        <span className="notch-ear" data-side="right" aria-hidden />
+      </div>
+      {!shown && snippets.length > 0 ? (
+        <div className="snippets">
+          {snippets.map((snippet) => (
+            <SnippetCard key={snippet.key} text={snippet.text} t={t} onCopied={() => copiedSnippet(snippet.key)} />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -637,10 +652,11 @@ export function ExchangeItem({
     case 'assistant': {
       const text = answerText(item);
       const pieces = textPieces(text);
+      const shownCode = snippetsOf(item).map((snippet) => <SnippetCard key={snippet.key} text={snippet.text} t={t} />);
       if (readTo !== undefined) {
         const now = spoken && spoken.end > spoken.start ? spoken : null;
         const beforeEnd = now ? readTo : text.slice(0, readTo).trimEnd().length;
-        if (beforeEnd === 0 && !now) return null;
+        if (beforeEnd === 0 && !now && shownCode.length === 0) return null;
         return (
           <div className="said said-jarvis" data-unfolding="">
             <p>
@@ -656,10 +672,11 @@ export function ExchangeItem({
                 />
               ) : null}
             </p>
+            {shownCode}
           </div>
         );
       }
-      if (!text && !item.failed) return null;
+      if (!text && !item.failed && shownCode.length === 0) return null;
       return (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
           {text && spoken ? (
@@ -675,6 +692,7 @@ export function ExchangeItem({
               <LinkedText pieces={pieces} />
             </p>
           ) : null}
+          {shownCode}
           {item.failed ? <p className="said-note">{t.failed}</p> : null}
         </div>
       );
