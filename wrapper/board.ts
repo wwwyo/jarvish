@@ -5,7 +5,7 @@ import type { Board, BoardEventView, ClaimedTask, Me, MessageView } from '@verce
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-export type BoardApi = Pick<Board, 'me' | 'events' | 'channels' | 'threads' | 'thread' | 'post' | 'reply' | 'tasks'>;
+export type BoardApi = Omit<Board, 'fetch' | 'as' | 'sandboxPolicy' | 'request'>;
 
 export type OpenBoard = (where: { team: string | null; name: string | null }) => Promise<BoardApi>;
 

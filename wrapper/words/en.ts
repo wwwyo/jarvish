@@ -67,6 +67,7 @@ export const en = {
     signIn: (method: string) => `Sign Claude Code in with ${method}`,
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
+    boardDo: (operation: string) => `Run ${operation} on the Vercel board`,
   },
 
   setup: {

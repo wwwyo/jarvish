@@ -258,7 +258,12 @@ function buildServer(
   );
 
   if (works) registerWorkTools(server, { works, conversationId });
-  if (board?.ready()) registerBoardTools(server, board);
+  if (board?.ready()) {
+    registerBoardTools(server, board, {
+      ask: (request) => conversations.askFromTool(conversationId, request),
+      words: () => conversations.words(),
+    });
+  }
 
   if (memory) registerMemoryTools(server, memory.memory, memory.dreamer);
   registerVocabularyTools(server, vocabulary);
