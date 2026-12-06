@@ -61,7 +61,7 @@ export const BOARD_OPERATIONS = {
   channels: { params: ['query?'] },
   createChannel: {
     params: ['path', 'options?'],
-    asks: (args) => (optionsOf(args.options).private === true ? 'access' : null),
+    asks: (args) => (optionsOf(args.options).private ? 'access' : null),
   },
   actors: { params: ['query?'] },
   channel: {

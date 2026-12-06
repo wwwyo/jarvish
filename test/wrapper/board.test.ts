@@ -491,7 +491,11 @@ describe('board_do', () => {
     expect(asked).toHaveLength(1);
     expect(asked[0]?.question).toBe('Can I run createChannel on the Vercel board?');
     expect(asked[0]?.detail).toContain('dev/secret');
+    expect(asked[0]?.detail?.split('\n')[0]).toBe(en.boardWhy.access);
     expect(createChannel).toHaveBeenLastCalledWith('dev/secret', { private: true });
+
+    await call('board_do', { operation: 'createChannel', args: { path: 'dev/x', options: { private: 'true' } } });
+    expect(asked).toHaveLength(2);
     await link.stop();
   });
 
@@ -547,6 +551,19 @@ describe('board_post and board_task with the SDK options', () => {
     const { call, link } = await toolsOver(api);
     await call('board_post', { channel: 'dev/infra', text: 'hi', options: { labels: { status: 'open' }, text: 'no' } });
     expect(post).toHaveBeenCalledWith('dev/infra', { labels: { status: 'open' }, text: 'hi' });
+    await link.stop();
+  });
+
+  it('asks before a post goes out to another service', async () => {
+    const post = vi.fn(async (channel: string, input: { text: string }) =>
+      message('63', { channel, text: input.text }),
+    );
+    const { api } = fakeApi([], { post } as unknown as Partial<BoardApi>);
+    const { call, asked, link } = await toolsOver(api, DENY);
+    const result = await call('board_post', { channel: 'dev/infra', text: 'hi', options: { sync: ['slack:#x'] } });
+    expect(result).toMatchObject({ error: true, text: 'The user did not allow it.' });
+    expect(asked[0]?.detail?.split('\n')[0]).toBe(en.boardWhy.sync);
+    expect(post).not.toHaveBeenCalled();
     await link.stop();
   });
 

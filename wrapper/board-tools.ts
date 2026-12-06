@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { ALLOW, permissionOptions } from './answers.ts';
 import {
   type Args,
+  type AskReason,
   askReason,
   badArgs,
   BOARD_DO_TOOL,
@@ -103,6 +104,9 @@ export function registerBoardTools(server: McpServer, link: BoardLink, deps: Boa
       if (!api) return notReady(link);
       if ((path === undefined) === (thread === undefined)) return text('Give a channel or a thread, not both.', true);
       const input = { ...more, text: words };
+      if (more?.sync !== undefined && !(await allowed(deps, 'post', input, 'sync'))) {
+        return text('The user did not allow it.', true);
+      }
       try {
         const written = thread
           ? await api.reply(thread, input as never)
@@ -193,9 +197,8 @@ export function registerBoardTools(server: McpServer, link: BoardLink, deps: Boa
       if (!api) return notReady(link);
       const wrong = badArgs(operation, args);
       if (wrong) return text(wrong, true);
-      if (askReason(operation, args) && !(await allowed(deps, operation, args))) {
-        return text('The user did not allow it.', true);
-      }
+      const reason = askReason(operation, args);
+      if (reason && !(await allowed(deps, operation, args, reason))) return text('The user did not allow it.', true);
       try {
         const answer = await runOperation(operation, api, args, link);
         return text(`${OTHERS_WORDS}\n${shown(answer)}`);
@@ -206,13 +209,14 @@ export function registerBoardTools(server: McpServer, link: BoardLink, deps: Boa
   );
 }
 
-async function allowed(deps: BoardToolDeps, operation: string, args: Args): Promise<boolean> {
+async function allowed(deps: BoardToolDeps, operation: string, args: Args, reason: AskReason): Promise<boolean> {
   const w = deps.words();
+  const json = JSON.stringify(args, null, 2);
   const choice = await deps.ask({
     kind: 'permission',
     question: w.ask(w.step.boardDo(operation)),
     options: permissionOptions(w),
-    detail: JSON.stringify(args, null, 2).slice(0, DETAIL_SHOWN),
+    detail: `${w.boardWhy[reason]}\n${json.length > DETAIL_SHOWN ? `${json.slice(0, DETAIL_SHOWN)}…` : json}`,
   });
   return choice === ALLOW;
 }

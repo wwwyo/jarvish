@@ -122,6 +122,15 @@ export const ja: Words = {
     check: (script) => `${script} のチェックを実行`,
   },
 
+  boardWhy: {
+    removes: 'ボードから消します。',
+    access: 'ボードで誰が何をできるかを変えます。',
+    sync: 'ボードとほかのサービスの間で行き来するものを変えます。',
+    'for-good': '後から変えたり取り消したりできません。',
+    'local-file': 'Mac のファイルをボードに送ります。',
+    leases: '片付くのを待っているものを、答えるまで預かります。',
+  },
+
   elicit: {
     yes: 'はい',
     no: 'いいえ',

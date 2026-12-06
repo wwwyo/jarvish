@@ -126,6 +126,15 @@ export const en = {
     check: (script: string) => `Run the ${script} check`,
   },
 
+  boardWhy: {
+    removes: 'It removes something from the board.',
+    access: 'It changes who may do what on the board.',
+    sync: 'It changes what goes between the board and other services.',
+    'for-good': 'It cannot be changed or undone.',
+    'local-file': 'It sends a file from the Mac to the board.',
+    leases: 'It takes items that wait to be done, until they are answered.',
+  },
+
   elicit: {
     yes: 'Yes',
     no: 'No',
