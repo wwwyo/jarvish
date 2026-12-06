@@ -8,6 +8,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { JudgeRequest } from '../../../wrapper/harness.ts';
+import { MAX_DOCUMENTS } from '../../../wrapper/memory/documents.ts';
 import { DEFAULT_DREAM_HOUR, Dreamer, type Judge } from '../../../wrapper/memory/dreamer.ts';
 import { Memory } from '../../../wrapper/memory/memory.ts';
 import { memoryRoutes } from '../../../wrapper/memory/routes.ts';
@@ -164,8 +165,11 @@ describe('dreaming in Jarvis', () => {
     expect(dreamer.status()).toMatchObject({ importing: 0, running: false });
   });
 
-  it('takes only a full path, and only with a harness that judges', () => {
+  it('takes only a full path of at most a set number of documents, and only with a harness that judges', () => {
     const { memory } = memoryOn('2026-12-01');
+    const many = folder();
+    for (let index = 0; index <= MAX_DOCUMENTS; index++) writeFileSync(join(many, `${index}.md`), 'x');
+    expect(() => new Dreamer({ memory, store: store(), judge: teaFact }).bringIn(many)).toThrow(/at most/);
     expect(() => new Dreamer({ memory, store: store(), judge: teaFact }).bringIn('notes')).toThrow(/absolute/);
     expect(() => new Dreamer({ memory, store: store(), judge: undefined }).bringIn(pages())).toThrow(/Claude Code/);
   });
