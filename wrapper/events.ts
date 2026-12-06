@@ -82,6 +82,7 @@ export type JarvisEvent =
   | { type: 'visual'; turnId: string | null; visualId: string; title: string; html: string; window?: string }
   | { type: 'visual-closed'; visualId: string }
   | { type: 'window-closed'; window: string }
+  | { type: 'window-deleted'; window: string }
   | { type: 'moved'; from: string; to: string; piece?: number }
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
   | { type: 'reaction'; turnId: string; emoji: string }

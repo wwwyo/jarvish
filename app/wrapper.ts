@@ -121,6 +121,22 @@ export function releaseAsk(): Promise<void> {
   return invoke('release_ask');
 }
 
+export function placeRail(width: number, height: number): Promise<void> {
+  return invoke('place_rail', { width, height });
+}
+
+export function hideRail(): Promise<void> {
+  return invoke('hide_rail');
+}
+
+export function focusRail(): Promise<void> {
+  return invoke('focus_rail');
+}
+
+export function releaseRail(): Promise<void> {
+  return invoke('release_rail');
+}
+
 export function hideAsk(): Promise<void> {
   return invoke('hide_ask');
 }
@@ -649,6 +665,20 @@ export class WrapperClient {
 
   async closeWindow(window: string): Promise<void> {
     await this.#post(`windows/${encodeURIComponent(window)}/close`, {}, [404]);
+  }
+
+  async listedWindows(): Promise<unknown> {
+    const response = await fetch(this.#url('listed-windows'), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`listed-windows: HTTP ${response.status}`);
+    return await response.json();
+  }
+
+  async openWindow(window: string): Promise<boolean> {
+    return (await this.#post(`windows/${encodeURIComponent(window)}/open`, {}, [404])).status === 204;
+  }
+
+  async deleteWindow(window: string): Promise<boolean> {
+    return (await this.#post(`windows/${encodeURIComponent(window)}/delete`, {}, [404])).status === 204;
   }
 
   // oxlint-disable-next-line jarvish/no-comments

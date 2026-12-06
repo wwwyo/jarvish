@@ -24,6 +24,7 @@ mod line_log;
 mod listen;
 mod login;
 mod notch;
+mod rail;
 mod speak;
 mod views;
 mod voice;
@@ -288,7 +289,13 @@ fn place_ask(window: WebviewWindow, width: f64, height: f64) -> Result<(), Strin
         };
         ask_placed(room, 1.0, (width, height)).0
     };
-    if notch::pin_top_right(&window, panel.as_ref(), fit, ASK_MARGIN) {
+    if notch::pin(
+        &window,
+        panel.as_ref(),
+        fit,
+        ASK_MARGIN,
+        notch::Side::TopRight,
+    ) {
         return Ok(());
     }
     let reference = panel.as_ref().unwrap_or(&window);
@@ -702,7 +709,11 @@ fn main() {
             eval::open_eval,
             eval::eval_record,
             eval::eval_run,
-            eval::eval_progress
+            eval::eval_progress,
+            rail::place_rail,
+            rail::hide_rail,
+            rail::focus_rail,
+            rail::release_rail
         ])
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {
@@ -721,7 +732,7 @@ fn main() {
                 window.app_handle().state::<listen::Ear>().record(None);
                 return;
             }
-            if window.label() == SETTINGS || window.label() == ASK {
+            if window.label() == SETTINGS || window.label() == ASK || window.label() == rail::RAIL {
                 api.prevent_close();
                 let _ = window.hide();
                 return;
@@ -738,7 +749,9 @@ fn main() {
             notch::follow_display(app.handle().clone(), move || {
                 let _ = handle.emit_to(PANEL, DISPLAY_MOVED, ());
                 let _ = handle.emit_to(ASK, DISPLAY_MOVED, ());
+                let _ = handle.emit_to(rail::RAIL, DISPLAY_MOVED, ());
             });
+            rail::watch_pointer(app.handle().clone());
             if !listening(port()) {
                 match start_wrapper() {
                     Ok(child) => {

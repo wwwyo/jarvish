@@ -44,6 +44,23 @@
         "backgroundThrottling": "disabled"
       },
       {
+        "label": "rail",
+        "title": "Jarvis windows",
+        "url": "rail.html",
+        "width": 16,
+        "height": 120,
+        "visible": false,
+        "focus": false,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "visibleOnAllWorkspaces": true,
+        "skipTaskbar": true,
+        "acceptFirstMouse": true
+      },
+      {
         "label": "settings",
         "title": "Jarvis settings",
         "url": "settings.html",

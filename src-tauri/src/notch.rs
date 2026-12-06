@@ -416,12 +416,38 @@ fn display_for(
         .or_else(|| window.screen())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Side {
+    TopRight,
+    LeftMiddle,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn pinned_at(
+    room: Frame,
+    (width, height): (f64, f64),
+    margin: f64,
+    side: Side,
+) -> (f64, f64) {
+    match side {
+        Side::TopRight => (
+            room.x + (room.width - width - margin).max(0.0),
+            room.y + room.height - margin - height,
+        ),
+        Side::LeftMiddle => (
+            room.x + margin,
+            room.y + ((room.height - height) / 2.0).max(0.0).round(),
+        ),
+    }
+}
+
 #[cfg(target_os = "macos")]
-pub(crate) fn pin_top_right(
+pub(crate) fn pin(
     window: &WebviewWindow,
     panel: Option<&WebviewWindow>,
     size: impl FnOnce(f64, f64) -> (f64, f64),
     margin: f64,
+    side: Side,
 ) -> bool {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSWindow;
@@ -443,26 +469,64 @@ pub(crate) fn pin_top_right(
     let Some(screen) = display_for(reference) else {
         return false;
     };
-    let room = screen.visibleFrame();
-    let (width, height) = size(
-        room.size.width - 2.0 * margin,
-        room.size.height - 2.0 * margin,
-    );
-    let x = room.origin.x + (room.size.width - width - margin).max(0.0);
-    let y = room.origin.y + room.size.height - margin - height;
+    let visible = screen.visibleFrame();
+    let room = Frame {
+        x: visible.origin.x,
+        y: visible.origin.y,
+        width: visible.size.width,
+        height: visible.size.height,
+    };
+    let (width, height) = size(room.width - 2.0 * margin, room.height - 2.0 * margin);
+    let (x, y) = pinned_at(room, (width, height), margin, side);
     let content = NSRect::new(NSPoint::new(x, y), NSSize::new(width, height));
     ns_window.setFrame_display(ns_window.frameRectForContentRect(content), true);
     show_quietly(window)
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn pin_top_right(
+pub(crate) fn pin(
     _window: &WebviewWindow,
     _panel: Option<&WebviewWindow>,
     _size: impl FnOnce(f64, f64) -> (f64, f64),
     _margin: f64,
+    _side: Side,
 ) -> bool {
     false
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn holds(frame: Frame, (x, y): (f64, f64)) -> bool {
+    x >= frame.x && x <= frame.x + frame.width && y >= frame.y && y <= frame.y + frame.height
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn pointer_over(window: &WebviewWindow) -> Option<bool> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSEvent, NSWindow};
+
+    MainThreadMarker::new()?;
+    if !window.is_visible().unwrap_or(false) {
+        return Some(false);
+    }
+    let pointer = window.ns_window().ok()?;
+    // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
+    let ns_window: &NSWindow = unsafe { &*pointer.cast() };
+    let frame = ns_window.frame();
+    let at = NSEvent::mouseLocation();
+    Some(holds(
+        Frame {
+            x: frame.origin.x,
+            y: frame.origin.y,
+            width: frame.size.width,
+            height: frame.size.height,
+        },
+        (at.x, at.y),
+    ))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn pointer_over(_window: &WebviewWindow) -> Option<bool> {
+    None
 }
 
 #[cfg(test)]
@@ -483,6 +547,33 @@ mod tests {
         width: 2560.0,
         height: 1440.0,
     };
+
+    #[test]
+    fn pins_the_question_top_right_and_the_list_of_windows_at_the_left_middle() {
+        use super::{Side, holds, pinned_at};
+
+        let room = Frame {
+            x: 100.0,
+            y: 0.0,
+            width: 1000.0,
+            height: 800.0,
+        };
+        assert_eq!(
+            pinned_at(room, (300.0, 200.0), 12.0, Side::TopRight),
+            (788.0, 588.0)
+        );
+        assert_eq!(
+            pinned_at(room, (16.0, 101.0), 4.0, Side::LeftMiddle),
+            (104.0, 350.0)
+        );
+        assert_eq!(
+            pinned_at(room, (280.0, 900.0), 4.0, Side::LeftMiddle),
+            (104.0, 0.0)
+        );
+        assert!(holds(room, (100.0, 400.0)));
+        assert!(!holds(room, (99.0, 400.0)));
+        assert!(!holds(room, (500.0, 801.0)));
+    }
 
     #[test]
     fn takes_the_first_display_at_once() {
