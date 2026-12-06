@@ -681,12 +681,7 @@ export class WrapperClient {
 
   async answer(actionId: string, choice: string, values?: Record<string, string>): Promise<boolean> {
     const body = values ? { choice, values } : { choice };
-    const response = await this.#post(
-      `answers/${encodeURIComponent(actionId)}`,
-      body,
-      [404],
-      AbortSignal.timeout(ANSWER_TIMEOUT_MS),
-    );
+    const response = await this.#post(`answers/${encodeURIComponent(actionId)}`, body, [404], ANSWER_TIMEOUT_MS);
     return response.status === 204;
   }
 
@@ -805,12 +800,12 @@ export class WrapperClient {
     }
   }
 
-  async #post(path: string, body: unknown, ok: number[] = [], signal?: AbortSignal): Promise<Response> {
+  async #post(path: string, body: unknown, ok: number[] = [], timeoutMs?: number): Promise<Response> {
     const response = await wrapperFetch(this.#url(path), {
       method: 'POST',
       headers: { ...this.#headers(), 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      ...(signal ? { signal } : {}),
+      ...(timeoutMs ? { timeoutMs } : {}),
     });
     if (!response.ok && !ok.includes(response.status)) throw new Error(`${path}: HTTP ${response.status}`);
     return response;

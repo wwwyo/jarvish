@@ -32,12 +32,14 @@ impl Default for Link {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Asked {
     method: String,
     url: String,
     #[serde(default)]
     headers: HashMap<String, String>,
     body: Option<String>,
+    timeout_ms: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -87,6 +89,9 @@ pub(crate) async fn wrapper_fetch(link: State<'_, Link>, asked: Asked) -> Result
     }
     if let Some(body) = asked.body {
         request = request.body(body);
+    }
+    if let Some(ms) = asked.timeout_ms {
+        request = request.timeout(std::time::Duration::from_millis(ms));
     }
     let response = request.send().await.map_err(|error| error.to_string())?;
     let status = response.status().as_u16();

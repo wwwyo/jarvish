@@ -5,6 +5,7 @@ export interface WrapperRequest {
   headers?: Record<string, string>;
   body?: string;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 interface Answered {
@@ -39,6 +40,7 @@ export async function wrapperFetch(url: string, request: WrapperRequest = {}, ip
       url,
       headers: request.headers ?? {},
       body: request.body ?? null,
+      timeoutMs: request.timeoutMs ?? null,
     },
   });
   const answered = await (request.signal ? untilAborted(asked, request.signal) : asked);
@@ -69,8 +71,12 @@ export function followWrapper(
     const stop = () => finish();
     const channel = ipc.channel<Streamed>((message) => {
       if (done) return;
-      if (message.type === 'end') finish(message.error ? new Error(message.error) : undefined);
-      else onEvent(message);
+      if (message.type === 'end') return finish(message.error ? new Error(message.error) : undefined);
+      try {
+        onEvent(message);
+      } catch (error) {
+        finish(error instanceof Error ? error : new Error(String(error)));
+      }
     });
     if (signal.aborted) return finish();
     signal.addEventListener('abort', stop, { once: true });

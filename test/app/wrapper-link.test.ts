@@ -25,7 +25,7 @@ describe('wrapperFetch', () => {
     const { ipc, calls } = fakeIpc(() => ({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
     const response = await wrapperFetch(
       'http://127.0.0.1:8790/actions/a/answer',
-      { method: 'POST', headers: { authorization: 'Bearer t' }, body: '{}' },
+      { method: 'POST', headers: { authorization: 'Bearer t' }, body: '{}', timeoutMs: 10_000 },
       ipc,
     );
     expect(calls).toEqual([
@@ -37,6 +37,7 @@ describe('wrapperFetch', () => {
             url: 'http://127.0.0.1:8790/actions/a/answer',
             headers: { authorization: 'Bearer t' },
             body: '{}',
+            timeoutMs: 10_000,
           },
         },
       },
@@ -86,6 +87,23 @@ describe('followWrapper', () => {
     ]);
     expect(calls.map((call) => call.command)).toEqual(['follow_wrapper', 'unfollow_wrapper']);
     expect(calls[1]?.args).toEqual({ id: 7 });
+  });
+
+  it('fails and stops following when an event handler throws', async () => {
+    const { ipc, calls, send } = fakeIpc(() => 4);
+    const followed = followWrapper(
+      'http://127.0.0.1:8790/events',
+      {},
+      new AbortController().signal,
+      () => {
+        throw new Error('bad event');
+      },
+      ipc,
+    );
+    await settle();
+    send({ type: 'event', id: '1', data: 'x' });
+    await expect(followed).rejects.toThrow('bad event');
+    expect(calls.at(-1)).toEqual({ command: 'unfollow_wrapper', args: { id: 4 } });
   });
 
   it('fails when the stream ends with an error', async () => {
