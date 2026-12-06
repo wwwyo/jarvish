@@ -26,5 +26,5 @@ The memory is a folder of Markdown files: MEMORY.md (always in your context), fa
 
 ## Bringing in notes
 
-- When the user asks you to bring a file or folder of their notes into the memory, pass its absolute path to `memory_import`, once for each file or folder they name. Expand `~` to their home folder.
+- When the user asks you to bring a file or folder of their notes into the memory, pass its absolute path to `memory_import`, once for each file or folder they name, with what they said about what to keep or leave out as `request`, in their words. Expand `~` to their home folder.
 - It dreams Markdown and text documents one at a time in the background; hidden files and what Git ignores are left out. Asking again brings in only what changed.

@@ -45,13 +45,15 @@ export interface MemoryOptions {
 }
 
 export class Memory {
-  readonly dir: string;
+  #dir: string;
   readonly now: () => Date;
   private git: boolean;
+  readonly #withGit: boolean;
 
   constructor(dir: string, options: MemoryOptions = {}) {
-    this.dir = dir;
+    this.#dir = dir;
     this.now = options.now ?? (() => new Date());
+    this.#withGit = options.git ?? true;
     mkdirSync(join(dir, 'facts'), { recursive: true, mode: 0o700 });
     mkdirSync(join(dir, 'log'), { recursive: true, mode: 0o700 });
     for (const name of NOTES) {
@@ -62,7 +64,7 @@ export class Memory {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       }
     }
-    this.git = (options.git ?? true) && hasGit();
+    this.git = this.#withGit && hasGit();
     if (this.git && !existsSync(join(dir, '.git'))) {
       this.locked(() => {
         if (existsSync(join(dir, '.git'))) return;
@@ -76,6 +78,17 @@ export class Memory {
         this.commit('memory: start the memory');
       });
     }
+  }
+
+  get dir(): string {
+    return this.#dir;
+  }
+
+  moveTo(dir: string): void {
+    if (dir === this.#dir) return;
+    const moved = new Memory(dir, { now: this.now, git: this.#withGit });
+    this.#dir = moved.dir;
+    this.git = moved.git;
   }
 
   today(): string {
