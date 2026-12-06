@@ -48,6 +48,9 @@ export interface VoiceLink {
   level(): number;
   speak(text: string, started?: (readingMs: number) => void, shown?: string): void;
   hush(): void;
+  pause(): void;
+  resume(): void;
+  holds(): boolean;
   setLanguage(language: Language): void;
   warm(): void;
   setHint(hint: string): void;
@@ -187,6 +190,9 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
       },
       speak: (text, started, shown) => speaker.speak(text, started, shown),
       hush: () => speaker.hush(),
+      pause: () => speaker.pause(),
+      resume: () => speaker.resume(),
+      holds: () => speaker.holds(),
       setLanguage: (next) => {
         language = next;
         void invoke('voice_language', { language: next }).catch(() => undefined);
@@ -224,6 +230,12 @@ interface Read {
   reading: number;
 }
 
+interface Playing {
+  read: Read;
+  offset: number;
+  resolve: () => void;
+}
+
 class Speaker {
   readonly #context: AudioContext;
   readonly #language: () => Language;
@@ -237,7 +249,9 @@ class Speaker {
   #round = 0;
   #running = false;
   #playing: AudioBufferSourceNode | null = null;
-  #ended: (() => void) | null = null;
+  #current: Playing | null = null;
+  #startedAt = 0;
+  #held = false;
 
   constructor(
     context: AudioContext,
@@ -285,13 +299,48 @@ class Speaker {
     this.#round += 1;
     this.#waiting = [];
     this.#running = false;
-    try {
-      this.#playing?.stop();
-    } catch {}
-    this.#playing = null;
-    this.#ended?.();
-    this.#ended = null;
+    this.#stop();
+    const current = this.#current;
+    this.#current = null;
+    current?.resolve();
     this.#tell(false);
+  }
+
+  pause(): void {
+    if (this.#held) return;
+    this.#held = true;
+    const current = this.#current;
+    if (!current || !this.#playing) return;
+    const duration = current.read.audio.duration;
+    current.offset = Math.min(duration, current.offset + this.#context.currentTime - this.#startedAt);
+    this.#stop();
+    const at = this.#at(current);
+    this.#onSaying?.(current.read.shown, { from: at, to: at, ms: 0, at: performance.now() });
+  }
+
+  resume(): void {
+    if (!this.#held) return;
+    this.#held = false;
+    if (this.#current && !this.#playing) this.#start(this.#current);
+  }
+
+  holds(): boolean {
+    return this.#held && (this.#current !== null || this.#waiting.length > 0);
+  }
+
+  #stop(): void {
+    const playing = this.#playing;
+    this.#playing = null;
+    try {
+      playing?.stop();
+    } catch {}
+  }
+
+  #at(current: Playing): number {
+    const { read, offset } = current;
+    const duration = read.audio.duration;
+    const done = duration > 0 ? Math.min(1, offset / duration) : 1;
+    return read.from + (read.to - read.from) * done;
   }
 
   #tell(speaking: boolean): void {
@@ -342,27 +391,34 @@ class Speaker {
   }
 
   #play(read: Read): Promise<void> {
-    const audio = read.audio;
     return new Promise((resolve) => {
-      const source = this.#context.createBufferSource();
-      source.buffer = audio;
-      source.connect(this.#analyser);
-      this.#playing = source;
-      this.#ended = resolve;
-      source.addEventListener('ended', () => {
-        if (this.#playing === source) this.#playing = null;
-        this.#ended = null;
-        resolve();
-      });
-      source.start();
-      this.#onSaying?.(read.shown, {
-        from: read.from,
-        to: read.to,
-        ms: audio.duration * 1000,
-        at: performance.now(),
-      });
-      read.started?.(read.reading);
+      const current: Playing = { read, offset: 0, resolve };
+      this.#current = current;
+      if (!this.#held) this.#start(current);
     });
+  }
+
+  #start(current: Playing): void {
+    const { read, offset } = current;
+    const source = this.#context.createBufferSource();
+    source.buffer = read.audio;
+    source.connect(this.#analyser);
+    this.#playing = source;
+    this.#startedAt = this.#context.currentTime;
+    source.addEventListener('ended', () => {
+      if (this.#playing !== source) return;
+      this.#playing = null;
+      if (this.#current === current) this.#current = null;
+      current.resolve();
+    });
+    source.start(0, offset);
+    this.#onSaying?.(read.shown, {
+      from: this.#at(current),
+      to: read.to,
+      ms: Math.max(0, read.audio.duration - offset) * 1000,
+      at: performance.now(),
+    });
+    if (offset === 0) read.started?.(read.reading);
   }
 }
 

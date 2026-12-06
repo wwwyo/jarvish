@@ -39,6 +39,7 @@ export interface Voice {
 
 const VOCABULARY_EVERY_MS = 30_000;
 const TALK_HOLD_MS = 2_500;
+const OWNER_DONE_MS = 4_000;
 const PREPARE_EVERY_MS = 1_000;
 
 export interface VoiceInputs {
@@ -81,6 +82,11 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const talk = useRef<Talk | null>(null);
   const talkTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const heardTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const ownerTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const ownerDone = () => {
+    clearTimeout(ownerTimer.current);
+    talk.current?.settled();
+  };
   const reactedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const readTurns = useRef(new Map<string, boolean>());
   const withReading = <T extends Pick<Voice, 'speaking' | 'reading'>>(now: T): T => {
@@ -93,6 +99,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       clearTimeout(talkTimer.current);
       clearTimeout(heardTimer.current);
       clearTimeout(reactedTimer.current);
+      clearTimeout(ownerTimer.current);
     },
     [],
   );
@@ -109,6 +116,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     },
     speak: (text, started, shown) => link.current?.speak(text, started, shown),
     hush: () => link.current?.hush(),
+    pause: () => link.current?.pause(),
+    resume: () => link.current?.resume(),
+    holds: () => link.current?.holds() ?? false,
     reading: (turnId, now) => {
       const turns = readTurns.current;
       if (now === 'off') turns.delete(turnId);
@@ -214,6 +224,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
 
     const again = (note: VoiceNote) => {
       if (stopped) return;
+      ownerDone();
       readTurns.current.clear();
       setVoice((now) => ({
         ...now,
@@ -269,6 +280,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           onHeard: (heard) => {
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
             if (heard.type === 'started') {
+              clearTimeout(ownerTimer.current);
               talk.current?.warm();
               talk.current?.talking();
               clearTimeout(talkTimer.current);
@@ -277,6 +289,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               setVoice((now) => (now.heard ? { ...now, heard: false } : now));
             } else if (heard.type === 'stopped') {
               talk.current?.quiet();
+              clearTimeout(ownerTimer.current);
+              ownerTimer.current = setTimeout(ownerDone, OWNER_DONE_MS);
               stoppedAt.current = performance.now();
               clearTimeout(talkTimer.current);
               talkTimer.current = setTimeout(() => setTalking(false), TALK_HOLD_MS);
@@ -290,7 +304,15 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               setTalking(false);
             }
             if (heard.type === 'words' && heard.text !== '') clearTimeout(talkTimer.current);
+            if (
+              heard.type === 'backchannel' ||
+              heard.type === 'missed' ||
+              (heard.type === 'words' && heard.text === '')
+            ) {
+              ownerDone();
+            }
             if (heard.type === 'turn') {
+              clearTimeout(ownerTimer.current);
               clearTimeout(heardTimer.current);
               setVoice((now) => ({ ...now, heard: true }));
               heardTimer.current = setTimeout(
@@ -399,6 +421,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       giveUp.abort();
       clearTimeout(timer);
       languageChanged.current = null;
+      ownerDone();
       void unlisten.then((stop) => stop?.()).catch(() => undefined);
       link.current?.stop();
       link.current = null;
