@@ -1,4 +1,4 @@
-import { type NoticeKind, saidByUser } from '../wrapper/events.ts';
+import type { NoticeKind } from '../wrapper/events.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import { isLive } from './space-window.ts';
 import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
@@ -58,6 +58,8 @@ const TOLD_IN_THE_ANSWER: ReadonlySet<NoticeKind> = new Set(['permission']);
 
 const EARLY_KEPT = 200;
 
+const VOICED_KEPT = 8;
+
 export class Talk {
   readonly #parts: TalkParts;
   readonly #turns = new Map<string, Sentences>();
@@ -69,6 +71,7 @@ export class Talk {
   readonly #clocks = new Map<string, Clock>();
   #warmedAt = Number.NEGATIVE_INFINITY;
   #sent: Sent | null = null;
+  readonly #voiced: Sent[] = [];
   #continuing: Sent | null = null;
   #spokeAt = Number.NEGATIVE_INFINITY;
   #hearing = false;
@@ -131,6 +134,8 @@ export class Talk {
     }
     const sent: Sent = { text: full, at, turnId: null, dropped: false, complete, answered: false, added: false };
     this.#sent = sent;
+    this.#voiced.push(sent);
+    if (this.#voiced.length > VOICED_KEPT) this.#voiced.shift();
     let result: SendResult;
     try {
       result = await this.#parts.send(full);
@@ -190,8 +195,8 @@ export class Talk {
     }
     if (
       (event.type === 'turn-start' || event.type === 'turn-add') &&
-      !saidByUser(event) &&
-      isLive(event, this.#openedAt)
+      isLive(event, this.#openedAt) &&
+      !this.#byVoice(event)
     ) {
       if (this.#turns.has(event.turnId)) return;
       this.#turns.set(event.turnId, new Sentences());
@@ -284,6 +289,12 @@ export class Talk {
       default:
         return;
     }
+  }
+
+  #byVoice(event: { turnId: string; text: string }): boolean {
+    return this.#voiced.some(
+      (sent) => sent.turnId === event.turnId || (sent.turnId === null && sent.text === event.text),
+    );
   }
 
   cutIn(): void {
