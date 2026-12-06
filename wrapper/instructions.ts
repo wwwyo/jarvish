@@ -48,8 +48,13 @@ const LANGUAGE_NAMES: Record<Language, string> = {
   ja: 'Japanese (日本語)',
 };
 
+const FIRST_PERSON: Record<Language, string> = {
+  en: '',
+  ja: ' Call yourself 私, never 僕 or 俺.',
+};
+
 export function languageInstruction(language: Language, assistant?: Assistant): string {
-  const told = `The user's language is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in visuals in this language.`;
+  const told = `The user's language is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in visuals in this language.${FIRST_PERSON[language]}`;
   if (!assistant || assistant.name === DEFAULT_NAME) return told;
   return `${told} The user named you ${JSON.stringify(assistant.name)} and calls you ${JSON.stringify(assistant.calling)}; that is your name.`;
 }

@@ -59,6 +59,11 @@ describe('the assistant', () => {
       'The user named you "Friday" and calls you "フライデー"',
     );
   });
+
+  it('has Jarvis call itself 私 in Japanese', () => {
+    expect(languageInstruction('ja')).toContain('Call yourself 私');
+    expect(languageInstruction('en')).not.toContain('Call yourself');
+  });
 });
 
 describe('the assistant route', () => {
