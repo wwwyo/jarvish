@@ -8,7 +8,20 @@ import type { LanguageStore } from './language.ts';
 import type { KeptVariable } from './variables.ts';
 import { splitWays, type VocabularyStore, type VocabularyWord } from './vocabulary.ts';
 
-const SPACES_VERSION = 1;
+const MIGRATIONS: readonly string[] = [
+  `UPDATE events SET data = json_set(json_remove(data, '$.window'), '$.space', json_extract(data, '$.window'))
+     WHERE json_extract(data, '$.type') IN ('ui', 'visual') AND json_type(data, '$.window') IS NOT NULL;
+   UPDATE events SET data = json_set(
+       json_remove(data, '$.window'),
+       '$.type', CASE json_extract(data, '$.type') WHEN 'window-closed' THEN 'space-closed' ELSE 'space-deleted' END,
+       '$.space', json_extract(data, '$.window'))
+     WHERE json_extract(data, '$.type') IN ('window-closed', 'window-deleted');`,
+  `UPDATE events SET data = json_set(
+       json_remove(data, '$.askId'),
+       '$.type', CASE json_extract(data, '$.type') WHEN 'ask' THEN 'action' WHEN 'ask-retry' THEN 'action-retry' ELSE 'action-closed' END,
+       '$.actionId', json_extract(data, '$.askId'))
+     WHERE json_extract(data, '$.type') IN ('ask', 'ask-retry', 'ask-closed');`,
+];
 
 export interface ConversationRow {
   id: string;
@@ -86,28 +99,21 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       );
     `);
     this.#splitVocabulary();
-    this.#nameSpaces();
+    this.#migrate();
   }
 
-  #nameSpaces(): void {
+  #migrate(): void {
     const { user_version: version } = this.#db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version >= SPACES_VERSION) return;
-    this.#db.exec('BEGIN');
-    try {
-      this.#db.exec(`
-        UPDATE events SET data = json_set(json_remove(data, '$.window'), '$.space', json_extract(data, '$.window'))
-          WHERE json_extract(data, '$.type') IN ('ui', 'visual') AND json_type(data, '$.window') IS NOT NULL;
-        UPDATE events SET data = json_set(
-            json_remove(data, '$.window'),
-            '$.type', CASE json_extract(data, '$.type') WHEN 'window-closed' THEN 'space-closed' ELSE 'space-deleted' END,
-            '$.space', json_extract(data, '$.window'))
-          WHERE json_extract(data, '$.type') IN ('window-closed', 'window-deleted');
-        PRAGMA user_version = ${SPACES_VERSION};
-      `);
-      this.#db.exec('COMMIT');
-    } catch (error) {
-      this.#db.exec('ROLLBACK');
-      throw error;
+    for (const [index, step] of MIGRATIONS.entries()) {
+      if (version > index) continue;
+      this.#db.exec('BEGIN');
+      try {
+        this.#db.exec(`${step}\n PRAGMA user_version = ${index + 1};`);
+        this.#db.exec('COMMIT');
+      } catch (error) {
+        this.#db.exec('ROLLBACK');
+        throw error;
+      }
     }
   }
 

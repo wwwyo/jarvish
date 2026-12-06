@@ -59,7 +59,7 @@ export class Talk {
   readonly #parts: TalkParts;
   readonly #turns = new Map<string, Sentences>();
   readonly #open = new Set<string>();
-  readonly #askTurns = new Map<string, string | null>();
+  readonly #actionTurns = new Map<string, string | null>();
   readonly #cut = new Set<string>();
   readonly #untold: string[] = [];
   #early: StoredEvent[] = [];
@@ -151,7 +151,7 @@ export class Talk {
       this.#early = this.#early.filter((event) => !early.includes(event));
       for (const event of early) this.event(event);
     } else if ('answered' in result) {
-      const turn = this.#askTurns.get(result.answered);
+      const turn = this.#actionTurns.get(result.answered);
       if (turn && !this.#turns.has(turn)) this.#turns.set(turn, new Sentences());
     } else if ('closed' in result) {
       this.#say(this.#parts.lines.closedAlready);
@@ -190,7 +190,7 @@ export class Talk {
       last.added = true;
     }
     if (
-      (event.type === 'text-delta' || event.type === 'ask' || event.type === 'reaction') &&
+      (event.type === 'text-delta' || event.type === 'action' || event.type === 'reaction') &&
       last?.turnId &&
       event.turnId === last.turnId
     ) {
@@ -219,9 +219,9 @@ export class Talk {
         this.#parts.react?.(event.emoji);
         return;
       }
-      case 'ask': {
-        this.#open.add(event.askId);
-        this.#askTurns.set(event.askId, event.turnId);
+      case 'action': {
+        this.#open.add(event.actionId);
+        this.#actionTurns.set(event.actionId, event.turnId);
         const sentences =
           event.turnId === null || this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
         if (!sentences) return;
@@ -229,8 +229,8 @@ export class Talk {
         this.#say(event.spoken, event.turnId ?? undefined);
         return;
       }
-      case 'ask-closed':
-        this.#open.delete(event.askId);
+      case 'action-closed':
+        this.#open.delete(event.actionId);
         return;
       case 'notice':
         if (this.#turns.size === 0) return;

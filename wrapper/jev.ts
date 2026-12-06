@@ -1,5 +1,5 @@
 import { ALLOW, ALWAYS } from './answers.ts';
-import type { AskRequest } from './events.ts';
+import type { ActionRequest } from './events.ts';
 
 const URL_SYSTEM_ONE = 'https://api.typesafe.ai/v1/systemone';
 const MODEL = 'jev-latest';
@@ -8,7 +8,7 @@ const ALLOW_CONFIDENCE = 0.9;
 const PICK_CONFIDENCE = 0.7;
 const TIMEOUT_MS = 4_000;
 
-export type AnswerReader = (request: AskRequest, words: string) => Promise<string | null>;
+export type AnswerReader = (request: ActionRequest, words: string) => Promise<string | null>;
 
 export interface JevOptions {
   apiKey: string;

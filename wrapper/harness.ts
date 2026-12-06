@@ -2,7 +2,7 @@ import type { Effort } from '../src/effort.ts';
 import type { Language } from '../src/language.ts';
 import type { WorkEvent } from '../src/work.ts';
 import type { Assistant } from './assistant.ts';
-import type { AskRequest, ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
+import type { ActionRequest, ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
 import type { HarnessTiming } from './timings.ts';
 import type { Words } from './words/index.ts';
 
@@ -12,9 +12,9 @@ export type HarnessEvent = Exclude<
   JarvisEvent,
   | { type: 'turn-start' }
   | { type: 'turn-add' }
-  | { type: 'ask' }
-  | { type: 'ask-retry' }
-  | { type: 'ask-closed' }
+  | { type: 'action' }
+  | { type: 'action-retry' }
+  | { type: 'action-closed' }
   | { type: 'cleared' }
   | { type: 'reaction' }
   | WorkEvent
@@ -26,18 +26,18 @@ export interface HarnessContext {
   model: string | null;
   effort?: Effort | null;
   instructions?: string;
-  askTimeoutMs?: number;
+  actionTimeoutMs?: number;
   language(): Language;
   assistant?(): Assistant;
   mcp: { url: string; token: string };
   emit(event: HarnessEvent): void;
-  ask(request: AskRequest): Promise<string | null>;
-  askForm?(request: AskRequest): Promise<AskAnswer>;
+  action(request: ActionRequest): Promise<string | null>;
+  actionForm?(request: ActionRequest): Promise<ActionAnswer>;
   measuring?(): boolean;
   timing?(turnId: string, timing: HarnessTiming): void;
 }
 
-export interface AskAnswer {
+export interface ActionAnswer {
   choice: string | null;
   values?: Record<string, string>;
 }

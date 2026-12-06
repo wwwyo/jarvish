@@ -312,7 +312,7 @@ async function gate(
   if (decision === 'deny') return failure("The user's settings stop operating visuals.");
   if (decision === 'allow' || step === null) return null;
   if (detail && detail.length > MAX_DETAIL) return failure(TOO_LONG_TO_ASK);
-  const choice = await conversations.askFromTool(conversationId, {
+  const choice = await conversations.actionFromTool(conversationId, {
     kind: 'permission',
     question: conversations.words().ask(step),
     options: permissionOptions(conversations.words()),

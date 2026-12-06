@@ -251,7 +251,7 @@ describe('the jarvis MCP server', () => {
     const { s, harness, context, client } = await started();
     const answers: (string | null)[] = [];
     void context
-      .ask({ kind: 'question', question: 'どちら？', options: [{ id: 'a', label: 'A' }] })
+      .action({ kind: 'question', question: 'どちら？', options: [{ id: 'a', label: 'A' }] })
       .then((choice) => answers.push(choice));
     expect(textOf(await client.callTool({ name: 'conversation_clear', arguments: {} }))).toContain('clears');
     expect(eventsOf(s.store, 'c1')).not.toContainEqual({ type: 'cleared' });
@@ -839,12 +839,12 @@ describe('the jarvis MCP server', () => {
       name: 'desktop_act',
       arguments: { action: 'click', ref: '@abc:e1', what: '保存ボタンを押す' },
     });
-    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
-    expect(ask.type === 'ask' && ask.question).toContain('保存ボタンを押す');
+    const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
+    expect(action.type === 'action' && action.question).toContain('保存ボタンを押す');
     expect(desktop.some((args) => args[0] === 'click')).toBe(false);
-    const stored = s.store.events('c1', 0).find((event) => event.type === 'ask');
-    if (stored?.type !== 'ask') throw new Error('no ask');
-    await s.app.request(`/conversations/c1/answers/${stored.askId}`, {
+    const stored = s.store.events('c1', 0).find((event) => event.type === 'action');
+    if (stored?.type !== 'action') throw new Error('no action');
+    await s.app.request(`/conversations/c1/answers/${stored.actionId}`, {
       method: 'POST',
       headers: clientHeaders(),
       body: JSON.stringify({ choice: 'allow' }),
@@ -893,11 +893,11 @@ describe('the jarvis MCP server', () => {
       name: 'desktop_act',
       arguments: { action: 'click', ref: '@abc:e1', what: '保存ボタンを押す' },
     });
-    await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
+    await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
     const res = await send('それより今何時？', 'k2');
     expect(await res.json()).toMatchObject({ added: true });
     expect(harness.added).toEqual(['それより今何時？']);
-    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'ask-closed')).toBe(false);
+    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'action-closed')).toBe(false);
     expect(desktop.some((args) => args[0] === 'click')).toBe(false);
     expect(await (await send('許可', 'k3')).json()).toMatchObject({ choice: 'allow' });
     expect((await call).isError).toBeFalsy();

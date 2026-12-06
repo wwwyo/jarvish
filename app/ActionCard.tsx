@@ -6,26 +6,29 @@ import { Check, CheckCheck, Ear, Eye, EyeOff, ShieldQuestion, Sparkles, X } from
 import { useState } from 'react';
 
 import { DENY, formValues } from '../wrapper/answers.ts';
-import type { AskField } from '../wrapper/events.ts';
-import type { OpenAsk } from './conversation.ts';
+import type { ActionField } from '../wrapper/events.ts';
+import type { OpenAction } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';
 
-export function AskCard({
-  ask,
+export function ActionCard({
+  action,
+  work,
   onAnswer,
   onTyping,
 }: {
-  ask: OpenAsk;
+  action: OpenAction;
+  work?: string;
   onAnswer: (choice: string, values?: Record<string, string>) => Promise<boolean>;
   onTyping?: () => void;
 }) {
   const t = useMessages();
   const [sending, setSending] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
-  const fields = ask.fields ?? [];
+  const fields = action.fields ?? [];
   const sends = (choice: string) => fields.length > 0 && choice !== DENY;
   const ready =
-    fields.length === 0 || formValues(ask, ask.options.find((option) => sends(option.id))?.id ?? DENY, values) !== null;
+    fields.length === 0 ||
+    formValues(action, action.options.find((option) => sends(option.id))?.id ?? DENY, values) !== null;
   const pick = async (choice: string) => {
     setSending(true);
     try {
@@ -35,30 +38,31 @@ export function AskCard({
       setSending(false);
     }
   };
-  const permission = ask.kind === 'permission';
+  const permission = action.kind === 'permission';
   const Kind = permission ? ShieldQuestion : Sparkles;
   return (
-    <section className={`ask ask-${ask.kind}`} aria-label={t.askLabel}>
-      <div className="ask-head">
-        <span className="ask-kind" role="img" aria-label={permission ? t.askPermission : t.askQuestion}>
+    <section className={`action action-${action.kind}`} aria-label={t.actionLabel}>
+      {work ? <p className="action-work">{work}</p> : null}
+      <div className="action-head">
+        <span className="action-kind" role="img" aria-label={permission ? t.actionPermission : t.actionQuestion}>
           <Kind size={16} aria-hidden />
         </span>
-        <p className="ask-question">{ask.question}</p>
+        <p className="action-question">{action.question}</p>
       </div>
-      {ask.detail ? <pre className="ask-detail">{ask.detail}</pre> : null}
+      {action.detail ? <pre className="action-detail">{action.detail}</pre> : null}
       {fields.length > 0 ? (
         <form
-          className="ask-fields"
+          className="action-fields"
           onPointerDownCapture={onTyping}
           onFocusCapture={onTyping}
           onSubmit={(event) => {
             event.preventDefault();
-            const send = ask.options.find((option) => sends(option.id));
+            const send = action.options.find((option) => sends(option.id));
             if (send && ready && !sending) void pick(send.id);
           }}
         >
           {fields.map((field) => (
-            <AskFieldInput
+            <ActionFieldInput
               key={field.id}
               field={field}
               value={values[field.id] ?? ''}
@@ -69,8 +73,8 @@ export function AskCard({
           <button type="submit" hidden aria-hidden tabIndex={-1} />
         </form>
       ) : null}
-      <div className="ask-options">
-        {ask.options.map((option) =>
+      <div className="action-options">
+        {action.options.map((option) =>
           permission && (option.id === 'allow' || option.id === 'always' || option.id === 'deny') ? (
             <Button
               key={option.id}
@@ -92,7 +96,7 @@ export function AskCard({
             <Button
               key={option.id}
               disabled={sending || (sends(option.id) && !ready)}
-              className="with-icon ask-choice"
+              className="with-icon action-choice"
               data-variant={permission || (fields.length > 0 && option.id === DENY) ? 'secondary' : undefined}
               onClick={() => pick(option.id)}
             >
@@ -101,30 +105,30 @@ export function AskCard({
           ),
         )}
       </div>
-      {ask.retry ? (
-        <p className="ask-hint with-icon">
+      {action.retry ? (
+        <p className="action-hint with-icon">
           <Ear size={13} aria-hidden />
-          {t.retried(ask.retry.heard, ask.retry.message)}
+          {t.retried(action.retry.heard, action.retry.message)}
         </p>
       ) : null}
     </section>
   );
 }
 
-function AskFieldInput({
+function ActionFieldInput({
   field,
   value,
   disabled,
   onChange,
 }: {
-  field: AskField;
+  field: ActionField;
   value: string;
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
   const t = useMessages();
   return (
-    <Field className="ask-field" name={field.id}>
+    <Field className="action-field" name={field.id}>
       <FieldLabel>{field.label}</FieldLabel>
       {field.type === 'secret' ? (
         <PasswordInput value={value} onValueChange={onChange} disabled={disabled} autoComplete="off">
@@ -134,7 +138,7 @@ function AskFieldInput({
           </PasswordInputToggle>
         </PasswordInput>
       ) : field.type === 'choice' ? (
-        <div className="ask-field-choices" role="radiogroup" aria-label={field.label}>
+        <div className="action-field-choices" role="radiogroup" aria-label={field.label}>
           {(field.choices ?? []).map((choice) => (
             <Button
               key={choice.id}

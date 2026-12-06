@@ -91,7 +91,7 @@ function start(
     instructions: 'あなたは Jarvis。',
     always: options.always,
     transcripts,
-    askTimeoutMs: 5_000,
+    actionTimeoutMs: 5_000,
     ...(options.extensions
       ? {
           extensions: { extensions: () => structuredClone(options.extensions as Extensions) },
@@ -335,8 +335,8 @@ describe('Pi as a harness', () => {
       },
     ]);
     await send(s, '色を決めて', 'k1');
-    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
-    expect(ask).toMatchObject({
+    const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
+    expect(action).toMatchObject({
       kind: 'question',
       question: 'どちらにしますか',
       options: [
@@ -344,7 +344,7 @@ describe('Pi as a harness', () => {
         { id: '2', label: '青' },
       ],
     });
-    const response = await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+    const response = await s.app.request(`/conversations/c1/answers/${(action as { actionId: string }).actionId}`, {
       method: 'POST',
       headers: clientHeaders(),
       body: JSON.stringify({ choice: '2' }),
@@ -450,10 +450,10 @@ describe('Pi with what the owner added', () => {
       fauxAssistantMessage('メモしました。'),
     ]);
     await send(s, 'メモして', 'k1');
-    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'ask'));
-    expect(ask).toMatchObject({ kind: 'permission', question: 'notes の add を使いますが、いいですか？' });
+    const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
+    expect(action).toMatchObject({ kind: 'permission', question: 'notes の add を使いますが、いいですか？' });
     expect(noted).toEqual([]);
-    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+    await s.app.request(`/conversations/c1/answers/${(action as { actionId: string }).actionId}`, {
       method: 'POST',
       headers: clientHeaders(),
       body: JSON.stringify({ choice: 'allow' }),
@@ -596,7 +596,7 @@ describe('Pi’s pieces', () => {
       {
         timeoutMs: 1000,
         words: () => ja,
-        ask: async (question) => {
+        action: async (question) => {
           asked.push(question.question);
           return 'allow';
         },
@@ -633,7 +633,7 @@ describe('Pi’s pieces', () => {
       {
         timeoutMs: 1000,
         connectTimeoutMs: 50,
-        ask: async () => null,
+        action: async () => null,
         words: () => ja,
         transport: (entry) => {
           if (entry.name === 'slow') return stalled;

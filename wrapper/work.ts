@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Language } from '../src/language.ts';
 import { foldWork, type Work, type WorkEnd, type WorkEvent, type WorkKind } from '../src/work.ts';
 import type { Answered } from './conversations.ts';
-import type { AskRequest, JarvisEvent, StoredEvent, TurnEndReason, TurnFrom } from './events.ts';
+import type { ActionRequest, JarvisEvent, StoredEvent, TurnEndReason, TurnFrom } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
 import { WORK_INSTRUCTIONS } from './instructions.ts';
 
@@ -12,7 +12,7 @@ export type { Work } from '../src/work.ts';
 const REPORT_KEPT = 4_000;
 const REPORT_AGAIN_MS = 60_000;
 
-export const WORK_ASK_TIMEOUT_MS = 30 * 60_000;
+export const WORK_ACTION_TIMEOUT_MS = 30 * 60_000;
 
 export const RESUMED =
   'Jarvis restarted while you were working, so your last step may not have finished. Check where things stand and carry on with the task.';
@@ -28,7 +28,7 @@ export function againText(task: string, text: string): string {
 export interface WorkHost {
   note(conversationId: string, event: JarvisEvent): void;
   report(conversationId: string, from: TurnFrom, text: string, wanted: () => boolean): Promise<boolean>;
-  askForWork(conversationId: string, workId: string, request: AskRequest): Promise<Answered>;
+  actionForWork(conversationId: string, workId: string, request: ActionRequest): Promise<Answered>;
   workToken(conversationId: string, workId: string): string;
   forgetWorkToken(token: string): void;
 }
@@ -239,12 +239,12 @@ export class Works {
       resumeId,
       model,
       instructions: this.#options.instructions ?? WORK_INSTRUCTIONS,
-      askTimeoutMs: WORK_ASK_TIMEOUT_MS,
+      actionTimeoutMs: WORK_ACTION_TIMEOUT_MS,
       language,
       mcp: { url: mcpUrl, token: running.token },
       emit: (event) => this.#heard(conversationId, workId, running, event),
-      ask: async (request) => (await host.askForWork(conversationId, workId, request)).choice,
-      askForm: (request) => host.askForWork(conversationId, workId, request),
+      action: async (request) => (await host.actionForWork(conversationId, workId, request)).choice,
+      actionForm: (request) => host.actionForWork(conversationId, workId, request),
     });
   }
 

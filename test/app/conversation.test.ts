@@ -91,8 +91,8 @@ describe('what the panel shows', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'r2', text: 'ビルドして' }),
       at({ type: 'text-delta', turnId: 'r2', text: '始めます。' }),
-      at({ type: 'ask', turnId: 'r2', askId: 'q9', kind: 'permission', question: 'q', spoken: 'q', options: [] }),
-      at({ type: 'ask-closed', askId: 'q9', choice: null, by: 'words', heard: 'ありがとう' }),
+      at({ type: 'action', turnId: 'r2', actionId: 'q9', kind: 'permission', question: 'q', spoken: 'q', options: [] }),
+      at({ type: 'action-closed', actionId: 'q9', choice: null, by: 'words', heard: 'ありがとう' }),
       at({ type: 'reaction', turnId: 'r2', emoji: '🙏' }),
     ]);
     expect(state.items.flatMap((item) => (item.kind === 'user' ? [[item.text, item.reaction]] : []))).toEqual([
@@ -139,9 +139,9 @@ describe('what the panel shows', () => {
   it('keeps open questions until they close, with the last words that did not answer', () => {
     const asked = play([
       at({
-        type: 'ask',
+        type: 'action',
         turnId: null,
-        askId: 'q1',
+        actionId: 'q1',
         kind: 'permission',
         question: 'ファイルを消します。いいですか？',
         spoken: 'ファイルを消します。いいですか？',
@@ -150,22 +150,22 @@ describe('what the panel shows', () => {
           { id: 'deny', label: '許可しない' },
         ],
       }),
-      at({ type: 'ask-retry', askId: 'q1', heard: 'うーん', message: 'もう一度' }),
+      at({ type: 'action-retry', actionId: 'q1', heard: 'うーん', message: 'もう一度' }),
     ]);
-    expect(asked.asks).toHaveLength(1);
-    expect(asked.asks[0]?.retry).toEqual({ heard: 'うーん', message: 'もう一度' });
+    expect(asked.actions).toHaveLength(1);
+    expect(asked.actions[0]?.retry).toEqual({ heard: 'うーん', message: 'もう一度' });
 
-    const closed = fold(asked, at({ type: 'ask-closed', askId: 'q1', choice: 'deny', by: 'person' }));
-    expect(closed.asks).toEqual([]);
+    const closed = fold(asked, at({ type: 'action-closed', actionId: 'q1', choice: 'deny', by: 'person' }));
+    expect(closed.actions).toEqual([]);
   });
 
   it('keeps the fields of a form card', () => {
     const fields = [{ id: 'TOKEN', label: 'TOKEN', type: 'secret' as const, required: true }];
     const asked = play([
       at({
-        type: 'ask',
+        type: 'action',
         turnId: null,
-        askId: 'q3',
+        actionId: 'q3',
         kind: 'permission',
         question: 'q',
         spoken: 'q',
@@ -173,7 +173,7 @@ describe('what the panel shows', () => {
         fields,
       }),
     ]);
-    expect(asked.asks[0]?.fields).toEqual(fields);
+    expect(asked.actions[0]?.fields).toEqual(fields);
   });
 
   it("shows words that answered no question as the owner's, with the rest of the turn under them", () => {
@@ -181,19 +181,19 @@ describe('what the panel shows', () => {
       at({ type: 'turn-start', turnId: 't1', text: 'ビルド消して' }),
       at({ type: 'text-delta', turnId: 't1', text: '消してもいいですか？' }),
       at({
-        type: 'ask',
+        type: 'action',
         turnId: 't1',
-        askId: 'q2',
+        actionId: 'q2',
         kind: 'permission',
         question: 'q',
         spoken: 'q',
         options: [],
       }),
-      at({ type: 'ask-closed', askId: 'q2', choice: null, by: 'words', heard: '今何時？' }),
+      at({ type: 'action-closed', actionId: 'q2', choice: null, by: 'words', heard: '今何時？' }),
       at({ type: 'text-delta', turnId: 't1', text: '3時です。' }),
       at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
     ]);
-    expect(state.asks).toEqual([]);
+    expect(state.actions).toEqual([]);
     expect(
       state.items.map((item) => (item.kind === 'assistant' ? item.parts : item.kind === 'user' && item.text)),
     ).toEqual([
@@ -289,8 +289,8 @@ describe('what the panel shows', () => {
     state = fold(
       state,
       at({
-        type: 'ask',
-        askId: 'k1',
+        type: 'action',
+        actionId: 'k1',
         turnId: 'o1',
         kind: 'permission',
         question: '開いてよいですか',

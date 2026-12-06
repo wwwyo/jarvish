@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { APP_ID, APP_NAME } from '../../src/desktop.ts';
 import { ALLOW, permissionOptions } from '../answers.ts';
-import type { AskRequest, NoticeKind } from '../events.ts';
+import type { ActionRequest, NoticeKind } from '../events.ts';
 import type { Words } from '../words/index.ts';
 import { type Cli, type CliResult, NO_ANSWER } from './cli.ts';
 import type { ActionKind, Policy } from './policy.ts';
@@ -18,7 +18,7 @@ export interface ControlSetup {
 }
 
 export interface ControlDeps extends ControlSetup {
-  ask(request: AskRequest): Promise<string | null>;
+  action(request: ActionRequest): Promise<string | null>;
   notice(kind: NoticeKind, message: string): Promise<void>;
   words(): Words;
 }
@@ -317,7 +317,7 @@ class Control {
     if (decision === 'allow') return null;
     if (detail && detail.length > MAX_DETAIL) return TOO_LONG_TO_ASK;
     const w = this.#deps.words();
-    const choice = await this.#deps.ask({
+    const choice = await this.#deps.action({
       kind: 'permission',
       question: w.ask(step ?? w.step.operateMac),
       options: permissionOptions(w),

@@ -113,36 +113,20 @@ export function setStartAtLogin(on: boolean): Promise<boolean> {
   return invoke<boolean>('set_start_at_login', { on });
 }
 
-export function placeAsk(width: number, height: number): Promise<void> {
-  return invoke('place_ask', { width, height });
+export function placeEdge(width: number, height: number): Promise<void> {
+  return invoke('place_edge', { width, height });
 }
 
-export function focusAsk(): Promise<void> {
-  return invoke('focus_ask');
+export function hideEdge(): Promise<void> {
+  return invoke('hide_edge');
 }
 
-export function releaseAsk(): Promise<void> {
-  return invoke('release_ask');
+export function focusEdge(): Promise<void> {
+  return invoke('focus_edge');
 }
 
-export function placeSpaces(width: number, height: number): Promise<void> {
-  return invoke('place_spaces', { width, height });
-}
-
-export function hideSpaces(): Promise<void> {
-  return invoke('hide_spaces');
-}
-
-export function focusSpaces(): Promise<void> {
-  return invoke('focus_spaces');
-}
-
-export function releaseSpaces(): Promise<void> {
-  return invoke('release_spaces');
-}
-
-export function hideAsk(): Promise<void> {
-  return invoke('hide_ask');
+export function releaseEdge(): Promise<void> {
+  return invoke('release_edge');
 }
 
 export function showSettings(): Promise<void> {
@@ -688,9 +672,9 @@ export class WrapperClient {
     return this.#post('messages', { text, key, ...from }).then((response) => response.json() as Promise<SendResult>);
   }
 
-  async answer(askId: string, choice: string, values?: Record<string, string>): Promise<boolean> {
+  async answer(actionId: string, choice: string, values?: Record<string, string>): Promise<boolean> {
     const body = values ? { choice, values } : { choice };
-    const response = await this.#post(`answers/${encodeURIComponent(askId)}`, body, [404]);
+    const response = await this.#post(`answers/${encodeURIComponent(actionId)}`, body, [404]);
     return response.status === 204;
   }
 

@@ -188,7 +188,7 @@ afterEach(async () => {
 
 function start(
   options: {
-    askTimeoutMs?: number;
+    actionTimeoutMs?: number;
     extensions?: Extensions;
     model?: string;
     models?: ModelChoice[];
@@ -214,14 +214,14 @@ function start(
       defaultModelLabel: (w) => harness.defaultModelLabel(w),
       efforts: (model) => harness.efforts(model),
     },
-    { askTimeoutMs: options.askTimeoutMs, ...(options.traces ? { traces: options.traces } : {}) },
+    { actionTimeoutMs: options.actionTimeoutMs, ...(options.traces ? { traces: options.traces } : {}) },
   );
   harness = new ClaudeCodeHarness({
     claudeBin: '/app/claude',
     dataDir: base.dir,
     workDir: join(base.dir, 'work'),
     instructions: 'あなたは Jarvis。',
-    askTimeoutMs: options.askTimeoutMs ?? 5_000,
+    actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
     ...(options.setup ? { setup: options.setup } : {}),
     ...(options.model ? { model: options.model } : {}),
     ...(options.models ? { models: options.models } : {}),
@@ -579,8 +579,8 @@ describe('Claude Code through the Agent SDK', () => {
     claude.init();
     const input = { command: 'rm -rf build', description: 'build フォルダを消す' };
     const deciding = claude.canUseTool('Bash', input);
-    const ask = await answer(s, 1, ALLOW);
-    expect(ask).toMatchObject({
+    const action = await answer(s, 1, ALLOW);
+    expect(action).toMatchObject({
       kind: 'permission',
       question: 'コマンドを実行します（build フォルダを消す）が、いいですか？',
       options: permissionOptions(ja),
@@ -591,7 +591,7 @@ describe('Claude Code through the Agent SDK', () => {
   });
 
   it('answers no when the owner does not answer in time', async () => {
-    const s = start({ askTimeoutMs: 30 });
+    const s = start({ actionTimeoutMs: 30 });
     const { claude } = await sent(s, 'go', 'k1');
     expect(await claude.canUseTool('Write', {})).toMatchObject({ behavior: 'deny' });
   });
@@ -600,7 +600,7 @@ describe('Claude Code through the Agent SDK', () => {
     const s = start();
     const { claude } = await sent(s, 'go', 'k1');
     const deciding = claude.canUseTool('Write', {});
-    await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'action'));
     expect(await (await send(s, 'やめて', 'k2')).json()).toMatchObject({ choice: DENY });
     expect(await deciding).toMatchObject({ behavior: 'deny' });
     expect(claude.taken.map((message) => message.message.content)).toEqual(['go']);
@@ -613,12 +613,12 @@ describe('Claude Code through the Agent SDK', () => {
     const deciding = claude.canUseTool('Write', {}).finally(() => {
       decided = true;
     });
-    await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'action'));
     expect(await (await send(s, 'それより明日の天気は？', 'k2')).json()).toMatchObject({ added: true });
     await waitFor(() => claude.taken.length > 1);
     expect(claude.taken.at(-1)).toMatchObject({ message: { content: 'それより明日の天気は？' }, priority: 'next' });
     expect(decided).toBe(false);
-    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask-closed')).toBe(false);
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'action-closed')).toBe(false);
 
     expect(await (await send(s, '許可', 'k3')).json()).toMatchObject({ choice: 'allow' });
     expect(await deciding).toMatchObject({ behavior: 'allow' });
@@ -636,7 +636,7 @@ describe('Claude Code through the Agent SDK', () => {
       .finally(() => {
         decided = true;
       });
-    await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
+    await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'action'));
     expect(await (await send(s, '今何時？', 'k2')).json()).toMatchObject({ added: true });
     expect(decided).toBe(false);
     expect(await (await send(s, '東京', 'k3')).json()).toMatchObject({ answered: expect.any(String) });
@@ -658,8 +658,8 @@ describe('Claude Code through the Agent SDK', () => {
     ];
     const { claude } = await sent(s, 'go', 'k1');
     const output = claude.hook('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions } });
-    const ask = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'ask'));
-    expect(ask).toMatchObject({
+    const action = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'action'));
+    expect(action).toMatchObject({
       kind: 'question',
       question: 'Which city?',
       options: [
@@ -1419,7 +1419,7 @@ describe('the setup the owner chose', () => {
       CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1',
     });
     expect(claude.env().CLAUDE_CODE_EXPERIMENTAL_CODE_MODE).toBeUndefined();
-    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'ask')).toBe(false);
+    expect(eventsOf(s.store, 'c1').some((e) => e.type === 'action')).toBe(false);
   });
 });
 
@@ -1485,13 +1485,13 @@ async function answer(
   choice: string,
   values?: Record<string, string>,
 ): Promise<Record<string, unknown>> {
-  const ask = await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'ask')[nth - 1]);
-  await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+  const action = await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'action')[nth - 1]);
+  await s.app.request(`/conversations/c1/answers/${(action as { actionId: string }).actionId}`, {
     method: 'POST',
     headers: clientHeaders(),
     body: JSON.stringify(values ? { choice, values } : { choice }),
   });
-  return ask as unknown as Record<string, unknown>;
+  return action as unknown as Record<string, unknown>;
 }
 
 describe('MCP tools the owner sets', () => {
@@ -1507,8 +1507,8 @@ describe('MCP tools the owner sets', () => {
     const call = () => claude.hook('PreToolUse', { tool_name: 'mcp__plugin_notes_notes__write', tool_input: {} });
     expect(await call()).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } });
     const deciding = claude.canUseTool('mcp__plugin_notes_notes__write', { text: 'x' });
-    const ask = await answer(s, 1, ALWAYS);
-    expect(ask.options).toEqual(alwaysOptions(ja));
+    const action = await answer(s, 1, ALWAYS);
+    expect(action.options).toEqual(alwaysOptions(ja));
     expect(await deciding).toEqual({ behavior: 'allow', updatedInput: { text: 'x' } });
     expect(await call()).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
     expect(JSON.parse(settings.setting('plugin-tools-allowed') ?? '{}')).toEqual({ plugin_notes_notes: ['write'] });
@@ -1534,9 +1534,9 @@ describe('an MCP server’s request for input', () => {
     const opened: string[] = [];
     const s = start({ openUrl: async (url) => (opened.push(url), true) });
     const output = run(s, elicit({ mode: 'url', url: 'https://notion.example/oauth?x=1' }));
-    const ask = await answer(s, 1, ALLOW);
-    expect(ask).toMatchObject({ kind: 'permission', options: permissionOptions(ja) });
-    expect(ask.detail).toContain('https://notion.example/oauth?x=1');
+    const action = await answer(s, 1, ALLOW);
+    expect(action).toMatchObject({ kind: 'permission', options: permissionOptions(ja) });
+    expect(action.detail).toContain('https://notion.example/oauth?x=1');
     expect(await output).toEqual({ action: 'accept' });
     expect(opened).toEqual(['https://notion.example/oauth?x=1']);
   });
@@ -1566,9 +1566,9 @@ describe('an MCP server’s request for input', () => {
         },
       }),
     );
-    const ask = await answer(s, 1, SEND, { confirm: 'c0', size: 'c1', name: 'ノート一号' });
-    expect(ask).toMatchObject({ kind: 'question', detail: 'Notion にサインインしてください' });
-    expect((ask.fields as { id: string }[]).map((field) => field.id)).toEqual(['confirm', 'size', 'name']);
+    const action = await answer(s, 1, SEND, { confirm: 'c0', size: 'c1', name: 'ノート一号' });
+    expect(action).toMatchObject({ kind: 'question', detail: 'Notion にサインインしてください' });
+    expect((action.fields as { id: string }[]).map((field) => field.id)).toEqual(['confirm', 'size', 'name']);
     expect(await output).toEqual({ action: 'accept', content: { confirm: true, size: 'l', name: 'ノート一号' } });
     expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain('ノート一号');
   });
@@ -1577,8 +1577,8 @@ describe('an MCP server’s request for input', () => {
     const s = start();
     const schema = { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] };
     const output = run(s, elicit({ requestedSchema: schema }));
-    const ask = await answer(s, 1, SEND, { name: ' ' });
-    await s.app.request(`/conversations/c1/answers/${(ask as { askId: string }).askId}`, {
+    const action = await answer(s, 1, SEND, { name: ' ' });
+    await s.app.request(`/conversations/c1/answers/${(action as { actionId: string }).actionId}`, {
       method: 'POST',
       headers: clientHeaders(),
       body: JSON.stringify({ choice: 'deny' }),
@@ -1596,7 +1596,7 @@ describe('an MCP server’s request for input', () => {
     ).toEqual({ action: 'decline' });
     await picks.cleanup();
 
-    const quiet = start({ askTimeoutMs: 30 });
+    const quiet = start({ actionTimeoutMs: 30 });
     expect(await run(quiet, elicit({ requestedSchema: { type: 'object', properties: {} } }))).toEqual({
       action: 'cancel',
     });

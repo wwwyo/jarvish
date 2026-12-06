@@ -25,7 +25,7 @@ export default defineConfig({
         index: fileURLToPath(new URL('app/index.html', import.meta.url)),
         space: fileURLToPath(new URL('app/space.html', import.meta.url)),
         settings: fileURLToPath(new URL('app/settings.html', import.meta.url)),
-        ask: fileURLToPath(new URL('app/ask.html', import.meta.url)),
+        actions: fileURLToPath(new URL('app/actions.html', import.meta.url)),
         spaces: fileURLToPath(new URL('app/spaces.html', import.meta.url)),
         context: fileURLToPath(new URL('app/context.html', import.meta.url)),
         eval: fileURLToPath(new URL('app/eval.html', import.meta.url)),

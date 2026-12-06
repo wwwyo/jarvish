@@ -1,6 +1,6 @@
 import type { UiBlock } from '../src/ui/blocks.ts';
 import { foldWork, isWorkEvent, type Work } from '../src/work.ts';
-import { type AskRequest, type ContextUse, type ModelInfo, type NoticeKind, saidByUser } from '../wrapper/events.ts';
+import { type ActionRequest, type ContextUse, type ModelInfo, type NoticeKind, saidByUser } from '../wrapper/events.ts';
 import type { StoredEvent } from './wrapper.ts';
 
 export type Part =
@@ -13,8 +13,9 @@ export type Item =
   | { kind: 'assistant'; id: string; turnId: string | null; parts: Part[]; failed: boolean }
   | { kind: 'notice'; id: string; notice: NoticeKind; message: string; url?: string };
 
-export interface OpenAsk extends AskRequest {
-  askId: string;
+export interface OpenAction extends ActionRequest {
+  actionId: string;
+  workId?: string;
   retry?: { heard: string; message: string };
 }
 
@@ -25,7 +26,7 @@ export interface Step {
 
 export interface ConversationState {
   items: Item[];
-  asks: OpenAsk[];
+  actions: OpenAction[];
   turnId: string | null;
   turnStartedAt: number | null;
   tools: Step[];
@@ -42,7 +43,7 @@ export interface ConversationState {
 
 export const EMPTY: ConversationState = {
   items: [],
-  asks: [],
+  actions: [],
   turnId: null,
   turnStartedAt: null,
   tools: [],
@@ -133,35 +134,38 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         model: event.model ?? state.model,
         context: event.context ?? state.context,
       };
-    case 'ask':
+    case 'action':
       return {
         ...next,
-        asks: [
-          ...state.asks,
+        actions: [
+          ...state.actions,
           {
-            askId: event.askId,
+            actionId: event.actionId,
             kind: event.kind,
             question: event.question,
             options: event.options,
             ...(event.detail ? { detail: event.detail } : {}),
             ...(event.fields?.length ? { fields: event.fields } : {}),
+            ...(event.workId ? { workId: event.workId } : {}),
           },
         ],
       };
-    case 'ask-retry':
+    case 'action-retry':
       return {
         ...next,
-        asks: state.asks.map((ask) =>
-          ask.askId === event.askId ? { ...ask, retry: { heard: event.heard, message: event.message } } : ask,
+        actions: state.actions.map((action) =>
+          action.actionId === event.actionId
+            ? { ...action, retry: { heard: event.heard, message: event.message } }
+            : action,
         ),
       };
-    case 'ask-closed': {
-      const asks = state.asks.filter((ask) => ask.askId !== event.askId);
-      if (event.by !== 'words' || !event.heard) return { ...next, asks };
+    case 'action-closed': {
+      const actions = state.actions.filter((action) => action.actionId !== event.actionId);
+      if (event.by !== 'words' || !event.heard) return { ...next, actions };
       return {
         ...next,
-        asks,
-        items: [...state.items, { kind: 'user', id: `u-ask-${event.askId}`, text: event.heard }],
+        actions,
+        items: [...state.items, { kind: 'user', id: `u-action-${event.actionId}`, text: event.heard }],
       };
     }
     case 'notice':
@@ -197,7 +201,7 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       };
     }
     case 'cleared':
-      return { ...next, ...IDLE, asks: [], context: null, start: state.items.length };
+      return { ...next, ...IDLE, actions: [], context: null, start: state.items.length };
     case 'turn-end': {
       const items =
         event.reason === 'failed'
@@ -242,7 +246,7 @@ export type OrbState = 'offline' | 'idle' | 'thinking' | 'working' | 'answering'
 
 export function orbState(state: ConversationState, connected: boolean): OrbState {
   if (!connected) return 'offline';
-  if (state.asks.length > 0) return 'waiting';
+  if (state.actions.length > 0) return 'waiting';
   if (state.turnId === null) return 'idle';
   if (state.tools.length > 0) return 'working';
   return state.lastActivity === 'text' ? 'answering' : 'thinking';

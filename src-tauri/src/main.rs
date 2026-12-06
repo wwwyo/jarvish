@@ -19,13 +19,13 @@ use tauri::{
 
 mod app_menu;
 mod beside;
+mod edge;
 mod eval;
 mod glass;
 mod line_log;
 mod listen;
 mod login;
 mod notch;
-mod spaces;
 mod speak;
 mod voice;
 mod voice_kit;
@@ -35,16 +35,13 @@ mod shared {
     include!(concat!(env!("OUT_DIR"), "/shared.rs"));
 }
 
-pub(crate) use shared::{ASK, PANEL, SETTINGS};
 use shared::{
     DATA_DIR_ENV, DATA_DIR_MACOS, DATA_DIR_OTHER, DEFAULT_PORT, DISPLAY_MOVED, ELSEWHERE,
     SPACE_CLOSED, SPACE_NAME_MAX, SPACE_PREFIX, VISUAL_CSP, VISUAL_FRAME,
 };
+pub(crate) use shared::{PANEL, SETTINGS};
 
 const SPACE_PAGE: &str = "space.html";
-const ASK_MARGIN: f64 = 12.0;
-const ASK_MIN: (f64, f64) = (200.0, 48.0);
-const ASK_MAX: (f64, f64) = (480.0, 640.0);
 const MENU_BAR: f64 = 24.0;
 const PANEL_MIN: (f64, f64) = (120.0, 32.0);
 const PANEL_MAX: (f64, f64) = (720.0, 900.0);
@@ -273,97 +270,6 @@ fn place_panel(
         glass: false,
     });
     Ok(notch::Top { glass, ..top })
-}
-
-#[tauri::command]
-fn place_ask(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
-    if window.label() != ASK {
-        return Err("only the question's window is placed".into());
-    }
-    let panel = window.app_handle().get_webview_window(PANEL);
-    let fit = |width_room: f64, height_room: f64| {
-        let room = Area {
-            x: 0.0,
-            y: 0.0,
-            width: width_room + 2.0 * ASK_MARGIN,
-            height: height_room + 2.0 * ASK_MARGIN,
-        };
-        ask_placed(room, 1.0, (width, height)).0
-    };
-    if notch::pin(
-        &window,
-        panel.as_ref(),
-        fit,
-        ASK_MARGIN,
-        notch::Side::TopRight,
-    ) {
-        return Ok(());
-    }
-    let reference = panel.as_ref().unwrap_or(&window);
-    let monitor = reference
-        .current_monitor()
-        .map_err(|error| error.to_string())?
-        .or(reference
-            .primary_monitor()
-            .map_err(|error| error.to_string())?)
-        .ok_or("no display")?;
-    let scale = monitor.scale_factor();
-    let work = monitor.work_area();
-    let area = Area {
-        x: f64::from(work.position.x),
-        y: f64::from(work.position.y),
-        width: f64::from(work.size.width) / scale,
-        height: f64::from(work.size.height) / scale,
-    };
-    let (size, (x, y)) = ask_placed(area, scale, (width, height));
-    window
-        .set_size(LogicalSize::new(size.0, size.1))
-        .map_err(|error| error.to_string())?;
-    window
-        .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
-        .map_err(|error| error.to_string())?;
-    if !notch::show_quietly(&window) {
-        window.show().map_err(|error| error.to_string())?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
-fn hide_ask(window: WebviewWindow) -> Result<(), String> {
-    if window.label() != ASK {
-        return Err("only the question's window is hidden here".into());
-    }
-    window.hide().map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-fn focus_ask(window: WebviewWindow) -> Result<(), String> {
-    if window.label() != ASK {
-        return Err("only the question's window takes the keys here".into());
-    }
-    notch::note_front();
-    window.set_focus().map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-fn release_ask(window: WebviewWindow) -> Result<(), String> {
-    if window.label() != ASK {
-        return Err("only the question's window gives the keys back here".into());
-    }
-    notch::give_back();
-    Ok(())
-}
-
-fn ask_placed(area: Area, scale: f64, (width, height): (f64, f64)) -> ((f64, f64), (f64, f64)) {
-    let fit = |value: f64, min: f64, max: f64, room: f64| {
-        let value = if value.is_finite() { value } else { min };
-        value.clamp(min, max.min(room).max(min))
-    };
-    let width = fit(width, ASK_MIN.0, ASK_MAX.0, area.width - 2.0 * ASK_MARGIN);
-    let height = fit(height, ASK_MIN.1, ASK_MAX.1, area.height - 2.0 * ASK_MARGIN);
-    let x = area.x + (area.width - width - ASK_MARGIN).max(0.0) * scale;
-    let y = area.y + ASK_MARGIN * scale;
-    ((width, height), (x, y))
 }
 
 #[tauri::command]
@@ -685,10 +591,6 @@ fn main() {
             lower_panel,
             focus_panel,
             release_panel,
-            place_ask,
-            hide_ask,
-            focus_ask,
-            release_ask,
             login::start_at_login,
             login::set_start_at_login,
             voice::voice_settings,
@@ -711,10 +613,10 @@ fn main() {
             eval::eval_record,
             eval::eval_run,
             eval::eval_progress,
-            spaces::place_spaces,
-            spaces::hide_spaces,
-            spaces::focus_spaces,
-            spaces::release_spaces
+            edge::place_edge,
+            edge::hide_edge,
+            edge::focus_edge,
+            edge::release_edge
         ])
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {
@@ -734,8 +636,8 @@ fn main() {
                 return;
             }
             if window.label() == SETTINGS
-                || window.label() == ASK
-                || window.label() == spaces::SPACES
+                || window.label() == edge::ACTIONS
+                || window.label() == edge::SPACES
             {
                 api.prevent_close();
                 let _ = window.hide();
@@ -748,13 +650,14 @@ fn main() {
             let handle = app.handle().clone();
             notch::watch_elsewhere(move || {
                 let _ = handle.emit_to(PANEL, ELSEWHERE, ());
-                let _ = handle.emit_to(spaces::SPACES, ELSEWHERE, ());
+                let _ = handle.emit_to(edge::SPACES, ELSEWHERE, ());
+                let _ = handle.emit_to(edge::ACTIONS, ELSEWHERE, ());
             });
             let handle = app.handle().clone();
             notch::follow_display(app.handle().clone(), move || {
                 let _ = handle.emit_to(PANEL, DISPLAY_MOVED, ());
-                let _ = handle.emit_to(ASK, DISPLAY_MOVED, ());
-                let _ = handle.emit_to(spaces::SPACES, DISPLAY_MOVED, ());
+                let _ = handle.emit_to(edge::SPACES, DISPLAY_MOVED, ());
+                let _ = handle.emit_to(edge::ACTIONS, DISPLAY_MOVED, ());
             });
             if !listening(port()) {
                 match start_wrapper() {
@@ -800,9 +703,9 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        ASK_MARGIN, ASK_MAX, Area, END_MARK, LoginShell, PANEL_MAX, PANEL_MIN, PATH_MARK,
-        Placement, ask_placed, bundled_wrapper, link_allowed, marked_path, placed, said,
-        space_label, space_name, web_link_allowed, wrapper_path,
+        Area, END_MARK, LoginShell, PANEL_MAX, PANEL_MIN, PATH_MARK, Placement, bundled_wrapper,
+        link_allowed, marked_path, placed, said, space_label, space_name, web_link_allowed,
+        wrapper_path,
     };
 
     #[test]
@@ -916,30 +819,6 @@ mod tests {
         let (size, at) = placed(Placement::Screen, area, 2.0, (420.0, 575.0));
         assert_eq!(size, (1440.0, 875.0));
         assert_eq!(at, (0.0, 50.0));
-    }
-
-    #[test]
-    fn puts_the_question_at_the_top_right_under_the_menu_bar() {
-        let area = Area {
-            x: 0.0,
-            y: 50.0,
-            width: 1512.0,
-            height: 900.0,
-        };
-        let ((width, height), (x, y)) = ask_placed(area, 2.0, (360.0, 180.0));
-        assert_eq!((width, height), (360.0, 180.0));
-        assert_eq!(x, (1512.0 - 360.0 - ASK_MARGIN) * 2.0);
-        assert_eq!(y, 50.0 + ASK_MARGIN * 2.0);
-        let ((width, height), _) = ask_placed(area, 1.0, (9_000.0, f64::NAN));
-        assert_eq!(width, ASK_MAX.0);
-        assert!(height >= 48.0);
-        let small = Area {
-            width: 300.0,
-            ..area
-        };
-        let ((width, _), (x, _)) = ask_placed(small, 1.0, (360.0, 100.0));
-        assert_eq!(width, 300.0 - 2.0 * ASK_MARGIN);
-        assert_eq!(x, ASK_MARGIN);
     }
 
     #[test]

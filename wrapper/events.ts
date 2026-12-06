@@ -24,27 +24,27 @@ export type SignInState =
   | { state: 'not-installed' }
   | { state: 'failed'; message: string };
 
-export interface AskOption {
+export interface ActionOption {
   id: string;
   label: string;
 }
 
-export type AskKind = 'permission' | 'question';
+export type ActionKind = 'permission' | 'question';
 
-export interface AskField {
+export interface ActionField {
   id: string;
   label: string;
   type: 'text' | 'secret' | 'number' | 'choice';
   required?: boolean;
-  choices?: AskOption[];
+  choices?: ActionOption[];
   hint?: string;
 }
 
-export interface AskRequest {
-  kind: AskKind;
+export interface ActionRequest {
+  kind: ActionKind;
   question: string;
-  options: AskOption[];
-  fields?: AskField[];
+  options: ActionOption[];
+  fields?: ActionField[];
   detail?: string;
   say?: string;
 }
@@ -77,7 +77,7 @@ export function saidByUser(event: Partial<TurnFrom>): boolean {
   return event.work === undefined && event.board === undefined;
 }
 
-export type AskClosedBy = 'person' | 'words' | 'timeout' | 'abort';
+export type ActionClosedBy = 'person' | 'words' | 'timeout' | 'abort';
 
 export type JarvisEvent =
   | ({ type: 'turn-start'; turnId: string; text: string } & Partial<TurnFrom>)
@@ -93,9 +93,9 @@ export type JarvisEvent =
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
   | { type: 'reaction'; turnId: string; emoji: string }
   | { type: 'status'; model: ModelInfo | null; context: ContextUse | null }
-  | ({ type: 'ask'; turnId: string | null; askId: string; spoken: string } & AskRequest)
-  | { type: 'ask-retry'; askId: string; heard: string; message: string }
-  | { type: 'ask-closed'; askId: string; choice: string | null; by: AskClosedBy; heard?: string }
+  | ({ type: 'action'; turnId: string | null; actionId: string; spoken: string; workId?: string } & ActionRequest)
+  | { type: 'action-retry'; actionId: string; heard: string; message: string }
+  | { type: 'action-closed'; actionId: string; choice: string | null; by: ActionClosedBy; heard?: string }
   | { type: 'notice'; kind: NoticeKind; message: string; url?: string }
   | { type: 'cleared' }
   | { type: 'turn-end'; turnId: string; reason: TurnEndReason }

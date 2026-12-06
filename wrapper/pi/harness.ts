@@ -34,7 +34,7 @@ export interface PiOptions {
   instructions: string;
   always?: AlwaysContext;
   transcripts: TranscriptStore;
-  askTimeoutMs: number;
+  actionTimeoutMs: number;
   fetch?: typeof fetch;
   stopTimeoutMs?: number;
   extensions?: { extensions(): Extensions };
@@ -212,7 +212,7 @@ class PiSession implements HarnessSession {
         this.#tools = await connectMcpTools({
           url: this.#context.mcp.url,
           token: this.#context.mcp.token,
-          timeoutMs: (this.#context.askTimeoutMs ?? options.askTimeoutMs) + 60_000,
+          timeoutMs: (this.#context.actionTimeoutMs ?? options.actionTimeoutMs) + 60_000,
           fetch: options.fetch,
         });
       } catch (error) {
@@ -223,8 +223,8 @@ class PiSession implements HarnessSession {
     const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
     this.#extensionsSeen = this.#fingerprint(extensions);
     const added = await (options.connectAdded ?? connectAddedServers)(extensions.mcpServers, {
-      timeoutMs: (this.#context.askTimeoutMs ?? options.askTimeoutMs) + 60_000,
-      ask: (request) => this.#context.ask(request),
+      timeoutMs: (this.#context.actionTimeoutMs ?? options.actionTimeoutMs) + 60_000,
+      action: (request) => this.#context.action(request),
       words: () => this.#words(),
     });
     if (this.#closed) {
@@ -320,7 +320,7 @@ class PiSession implements HarnessSession {
       execute: async (_toolCallId, params) => {
         const { question, options } = params as { question: string; options: string[] };
         const labels = options.slice(0, MAX_OPTIONS);
-        const choice = await this.#context.ask({
+        const choice = await this.#context.action({
           kind: 'question',
           question,
           options: labels.map((label, index) => ({ id: String(index + 1), label })),

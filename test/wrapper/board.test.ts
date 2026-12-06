@@ -25,7 +25,7 @@ import {
   linkedTeam,
   OTHERS_WORDS,
 } from '../../wrapper/board.ts';
-import type { AskRequest } from '../../wrapper/events.ts';
+import type { ActionRequest } from '../../wrapper/events.ts';
 import { MemoryLog } from '../../wrapper/memory-log.ts';
 import { en } from '../../wrapper/words/index.ts';
 import { eventsOf, FakeHarness, setup } from './helpers.ts';
@@ -310,9 +310,9 @@ async function toolsOver(api: BoardApi, answer: string | null = ALLOW) {
   link.start();
   await until(() => link.ready());
   const server = new McpServer({ name: 'jarvis', version: '0' });
-  const asked: AskRequest[] = [];
+  const asked: ActionRequest[] = [];
   registerBoardTools(server, link, {
-    ask: async (request) => {
+    action: async (request) => {
       asked.push(request);
       return answer;
     },
@@ -451,8 +451,8 @@ describe('everything the board SDK does', () => {
 
   it('asks on the card before it removes, changes who may do what, syncs, leases or sends a file, and only then', () => {
     const asking = BOARD_OPERATION_NAMES.filter((name) => {
-      const asks = (BOARD_OPERATIONS[name] as { asks?: unknown }).asks;
-      return typeof asks === 'string';
+      const action = (BOARD_OPERATIONS[name] as { action?: unknown }).action;
+      return typeof action === 'string';
     });
     expect(asking).toEqual(
       expect.arrayContaining([

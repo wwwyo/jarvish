@@ -71,7 +71,7 @@ export interface ClaudeCodeOptions {
   extensions?: { extensions(): Extensions };
   permissions?: ToolPermissions;
   openUrl?: (url: string) => Promise<boolean>;
-  askTimeoutMs: number;
+  actionTimeoutMs: number;
   permissionMode?: PermissionMode;
   setup?: ClaudeSetup;
   query?: QueryFn;
@@ -665,7 +665,7 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   #hooks(): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
-    const askSeconds = Math.ceil((this.#context.askTimeoutMs ?? this.#options.askTimeoutMs) / 1000);
+    const actionSeconds = Math.ceil((this.#context.actionTimeoutMs ?? this.#options.actionTimeoutMs) / 1000);
     const hook = (callback: (input: HookInput) => Promise<HookJSONOutput>, timeout = 15): HookCallbackMatcher[] => [
       { hooks: [(input) => callback(input)], timeout },
     ];
@@ -677,7 +677,7 @@ class ClaudeCodeSession implements HarnessSession {
           additionalContext: languageInstruction(this.#context.language(), this.#context.assistant?.()),
         },
       })),
-      PreToolUse: hook((input) => this.#preToolUse(input), askSeconds * MAX_QUESTIONS + 30),
+      PreToolUse: hook((input) => this.#preToolUse(input), actionSeconds * MAX_QUESTIONS + 30),
       PostToolUse: hook(async (input) => this.#toolEnd(input)),
       PostToolUseFailure: hook(async (input) => this.#toolEnd(input)),
       PermissionDenied: hook(async (input) => {
@@ -760,7 +760,7 @@ class ClaudeCodeSession implements HarnessSession {
     const request = permissionRequest(toolName, input, this.#words());
     const settable = this.#permissions().find(toolName) !== null;
     if (settable) request.options = alwaysOptions(this.#words());
-    const choice = await this.#context.ask(request);
+    const choice = await this.#context.action(request);
     if (settable && choice === ALWAYS) this.#permissions().allowAlways(toolName);
     return choice === ALLOW || (settable && choice === ALWAYS);
   }
@@ -781,7 +781,7 @@ class ClaudeCodeSession implements HarnessSession {
       return { action: 'decline' };
     }
     if (steps.kind === 'page') {
-      const choice = await this.#context.ask(steps.request);
+      const choice = await this.#context.action(steps.request);
       if (choice === null) return { action: 'cancel' };
       if (choice !== ALLOW) return { action: 'decline' };
       const opened = (await this.#options.openUrl?.(steps.url).catch(() => false)) ?? false;
@@ -791,9 +791,9 @@ class ClaudeCodeSession implements HarnessSession {
       }
       return { action: 'accept' };
     }
-    const answer = this.#context.askForm
-      ? await this.#context.askForm(steps.request)
-      : { choice: await this.#context.ask(steps.request) };
+    const answer = this.#context.actionForm
+      ? await this.#context.actionForm(steps.request)
+      : { choice: await this.#context.action(steps.request) };
     if (answer.choice === null) return { action: 'cancel' };
     const content = elicitationContent(steps.fields, answer.choice, answer.values ?? {});
     if (content === null) return { action: 'decline' };
@@ -811,7 +811,7 @@ class ClaudeCodeSession implements HarnessSession {
     if (!questions) return deny('Jarvis could not read the question.');
     const answers: Record<string, string> = {};
     for (const question of questions) {
-      const choice = await this.#context.ask(question.request);
+      const choice = await this.#context.action(question.request);
       const picked = question.request.options.find((option) => option.id === choice);
       if (!picked) return deny('The owner did not answer.');
       answers[question.text] = picked.label;

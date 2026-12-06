@@ -26,11 +26,11 @@
         "visibleOnAllWorkspaces": true
       },
       {
-        "label": "ask",
-        "title": "Jarvis asks",
-        "url": "ask.html",
-        "width": 360,
-        "height": 160,
+        "label": "actions",
+        "title": "Jarvis actions",
+        "url": "actions.html",
+        "width": 16,
+        "height": 120,
         "visible": false,
         "focus": false,
         "resizable": false,

@@ -447,11 +447,11 @@ export function createApp(options: AppOptions): Hono {
     });
   });
 
-  app.post('/conversations/:id/answers/:askId', async (c) => {
+  app.post('/conversations/:id/answers/:actionId', async (c) => {
     const parsed = answerBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad answer', 400);
     const { choice, values } = parsed.data;
-    const taken = await conversations.answer(c.req.param('id'), c.req.param('askId'), choice, values);
+    const taken = await conversations.answer(c.req.param('id'), c.req.param('actionId'), choice, values);
     return taken ? c.body(null, 204) : c.text('no such open question', 404);
   });
 

@@ -1,5 +1,5 @@
 import { ALLOW, DENY, type FormValues, permissionOptions } from '../answers.ts';
-import type { AskField, AskOption, AskRequest } from '../events.ts';
+import type { ActionField, ActionOption, ActionRequest } from '../events.ts';
 import type { Words } from '../words/index.ts';
 
 export const MAX_FIELDS = 10;
@@ -38,8 +38,8 @@ export function elicitationOf(request: ElicitationInput): Elicitation | null {
 }
 
 export type ElicitationSteps =
-  | { kind: 'page'; url: string; request: AskRequest }
-  | { kind: 'form'; request: AskRequest; fields: FormField[] }
+  | { kind: 'page'; url: string; request: ActionRequest }
+  | { kind: 'form'; request: ActionRequest; fields: FormField[] }
   | { kind: 'refuse'; message: string };
 
 export function elicitationSteps(elicitation: Elicitation, label: string, w: Words): ElicitationSteps {
@@ -119,8 +119,8 @@ export interface FormField {
   choices: { label: string; value: unknown }[];
 }
 
-function askField(field: FormField): AskField {
-  const choices: AskOption[] = field.choices.map((choice, at) => ({ id: `c${at}`, label: choice.label }));
+function askField(field: FormField): ActionField {
+  const choices: ActionOption[] = field.choices.map((choice, at) => ({ id: `c${at}`, label: choice.label }));
   return {
     id: field.key,
     label: field.label,

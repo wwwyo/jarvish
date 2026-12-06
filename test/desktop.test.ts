@@ -22,11 +22,11 @@ function filesIn(dir: string): string[] {
 describe('what the app and its native side share', () => {
   it('names the windows tauri.conf.json makes and the capability covers', () => {
     const made = tauri.app.windows.map((window) => window.label);
-    expect(made).toEqual(expect.arrayContaining([WINDOWS.panel, WINDOWS.ask, WINDOWS.settings, WINDOWS.spaces]));
+    expect(made).toEqual(expect.arrayContaining([WINDOWS.panel, WINDOWS.actions, WINDOWS.settings, WINDOWS.spaces]));
     expect(capabilities.windows).toEqual(
       expect.arrayContaining([
         WINDOWS.panel,
-        WINDOWS.ask,
+        WINDOWS.actions,
         WINDOWS.settings,
         WINDOWS.context,
         WINDOWS.eval,

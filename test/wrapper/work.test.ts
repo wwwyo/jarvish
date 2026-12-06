@@ -5,7 +5,7 @@ import type { JarvisEvent } from '../../wrapper/events.ts';
 import type { HarnessContext } from '../../wrapper/harness.ts';
 import { WORK_INSTRUCTIONS } from '../../wrapper/instructions.ts';
 import type { Work } from '../../wrapper/work.ts';
-import { cutShort, resumedText, WORK_ASK_TIMEOUT_MS, Works } from '../../wrapper/work.ts';
+import { cutShort, resumedText, WORK_ACTION_TIMEOUT_MS, Works } from '../../wrapper/work.ts';
 import { eventsOf, FakeHarness, HOST, type Setup, setup, waitFor, WORK_MODEL, worksFor } from './helpers.ts';
 
 let current: Setup | null = null;
@@ -71,7 +71,7 @@ describe('work handed to its own session', () => {
     expect(context.conversationId).toBe(`work-${work.id}`);
     expect(context.instructions).toBe(WORK_INSTRUCTIONS);
     expect(context.model).toBe(WORK_MODEL);
-    expect(context.askTimeoutMs).toBe(WORK_ASK_TIMEOUT_MS);
+    expect(context.actionTimeoutMs).toBe(WORK_ACTION_TIMEOUT_MS);
     expect(harness.sent[0]).toBe('Run every test in ~/code/app.');
     expect(of(s, 'work-step')).toEqual([{ type: 'work-step', workId: work.id, label: 'Running the tests' }]);
     expect(of(s, 'work-end')).toEqual([
@@ -256,7 +256,7 @@ describe('work handed to its own session', () => {
     const { s, works } = started(harness);
     await works.start('c1', 'Clean up', 'Delete the old builds.');
 
-    const asked = work.context().ask({
+    const asked = work.context().action({
       kind: 'permission',
       question: 'Delete 3 folders?',
       options: [
@@ -264,12 +264,12 @@ describe('work handed to its own session', () => {
         { id: 'no', label: 'No' },
       ],
     });
-    const ask = await waitFor(() => of(s, 'ask')[0]);
+    const action = await waitFor(() => of(s, 'action')[0]);
     await s.conversations.send('c1', 'hi', 'k1');
     await waitFor(() => of(s, 'turn-end')[0]);
-    expect(of(s, 'ask-closed')).toEqual([]);
+    expect(of(s, 'action-closed')).toEqual([]);
 
-    expect(await s.conversations.answer('c1', ask.askId, 'yes')).toBe(true);
+    expect(await s.conversations.answer('c1', action.actionId, 'yes')).toBe(true);
     expect(await asked).toBe('yes');
   });
 
@@ -281,13 +281,13 @@ describe('work handed to its own session', () => {
     await works.start('c1', 'Clean up', 'Delete the old builds.');
     const asked = work
       .context()
-      .ask({ kind: 'permission', question: 'Delete?', options: [{ id: 'yes', label: 'Yes' }] });
-    const ask = await waitFor(() => of(s, 'ask')[0]);
+      .action({ kind: 'permission', question: 'Delete?', options: [{ id: 'yes', label: 'Yes' }] });
+    const action = await waitFor(() => of(s, 'action')[0]);
 
     s.conversations.refreshTools();
     await s.conversations.send('c1', 'again', 'k2');
     await waitFor(() => of(s, 'turn-end')[1]);
-    expect(await s.conversations.answer('c1', ask.askId, 'yes')).toBe(true);
+    expect(await s.conversations.answer('c1', action.actionId, 'yes')).toBe(true);
     expect(await asked).toBe('yes');
   });
 
@@ -298,14 +298,14 @@ describe('work handed to its own session', () => {
     const started_ = await works.start('c1', 'Clean up', 'Delete the old builds.');
     const asked = work
       .context()
-      .ask({ kind: 'permission', question: 'Delete?', options: [{ id: 'yes', label: 'Yes' }] });
-    const ask = await waitFor(() => of(s, 'ask')[0]);
+      .action({ kind: 'permission', question: 'Delete?', options: [{ id: 'yes', label: 'Yes' }] });
+    const action = await waitFor(() => of(s, 'action')[0]);
 
     await works.stop('c1', started_.id);
     expect(await asked).toBeNull();
-    expect(await s.conversations.answer('c1', ask.askId, 'yes')).toBe(false);
+    expect(await s.conversations.answer('c1', action.actionId, 'yes')).toBe(false);
     expect(
-      await work.context().ask({ kind: 'permission', question: 'Again?', options: [{ id: 'yes', label: 'Yes' }] }),
+      await work.context().action({ kind: 'permission', question: 'Again?', options: [{ id: 'yes', label: 'Yes' }] }),
     ).toBeNull();
   });
 

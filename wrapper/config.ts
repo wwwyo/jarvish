@@ -17,7 +17,7 @@ export interface WrapperConfig {
   pluginDirs: string[];
   workDir: string;
   memoryDir: string;
-  askTimeoutMs: number;
+  actionTimeoutMs: number;
   claudePermissionMode: PermissionMode;
   typesafeApiKey: string | undefined;
   allowedOrigins: string[];
@@ -43,7 +43,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     throw new Error(`JARVIS_PORT is not a port: ${env.JARVIS_PORT}`);
   const dataDir =
     env[DATA_DIR.env] ?? join(homedir(), ...(process.platform === 'darwin' ? DATA_DIR.macos : DATA_DIR.other));
-  const askSeconds = Number(env.JARVIS_ASK_TIMEOUT_SECONDS ?? 120);
+  const actionSeconds = Number(env.JARVIS_ACTION_TIMEOUT_SECONDS ?? 120);
   const mode = env.JARVIS_CLAUDE_PERMISSION_MODE ?? 'auto';
   if (!isPermissionMode(mode)) {
     throw new Error(`JARVIS_CLAUDE_PERMISSION_MODE must be auto, default, acceptEdits or bypassPermissions: ${mode}`);
@@ -74,7 +74,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     pluginDirs: (env.JARVIS_PLUGIN_DIRS ?? '').split(':').filter(Boolean),
     workDir: env.JARVIS_WORKDIR ?? join(homedir(), 'Jarvis'),
     memoryDir: env.JARVIS_MEMORY_DIR || join(homedir(), '.memory'),
-    askTimeoutMs: (Number.isFinite(askSeconds) && askSeconds > 0 ? askSeconds : 120) * 1000,
+    actionTimeoutMs: (Number.isFinite(actionSeconds) && actionSeconds > 0 ? actionSeconds : 120) * 1000,
     claudePermissionMode: mode,
     typesafeApiKey: env.TYPESAFE_API_KEY || undefined,
     allowedOrigins: [

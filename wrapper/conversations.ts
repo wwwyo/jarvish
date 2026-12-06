@@ -5,8 +5,8 @@ import type { UiBlock } from '../src/ui/blocks.ts';
 import { type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
 import type {
-  AskClosedBy,
-  AskRequest,
+  ActionClosedBy,
+  ActionRequest,
   ContextDetail,
   JarvisEvent,
   LiveEvent,
@@ -21,7 +21,7 @@ import type { Store } from './store.ts';
 import type { Traces } from './telemetry.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
 import { type Words, wordsFor } from './words/index.ts';
-import { WORK_ASK_TIMEOUT_MS } from './work.ts';
+import { WORK_ACTION_TIMEOUT_MS } from './work.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const REPLY_TO_ANSWER_MS = 120_000;
@@ -35,7 +35,7 @@ export interface ConversationsOptions {
   store: Store;
   harness: Harness;
   mcpUrl: string;
-  askTimeoutMs?: number;
+  actionTimeoutMs?: number;
   readAnswer?: AnswerReader;
   traces?: Traces | null;
   memoryLog?: { observe(conversationId: string, event: JarvisEvent): void };
@@ -43,14 +43,14 @@ export interface ConversationsOptions {
   now?: () => number;
 }
 
-interface OpenAsk {
+interface OpenAction {
   turnId: string | null;
   work?: string;
-  request: AskRequest;
+  request: ActionRequest;
   same: string;
   answer: Promise<Answered>;
   order: number;
-  settle(choice: string | null, by: AskClosedBy, heard?: string, values?: FormValues): boolean;
+  settle(choice: string | null, by: ActionClosedBy, heard?: string, values?: FormValues): boolean;
 }
 
 export interface Answered {
@@ -70,7 +70,7 @@ interface Live {
   tools: number;
   mcpToken: string;
   turnId: string | null;
-  asks: Map<string, OpenAsk>;
+  actions: Map<string, OpenAction>;
   clearAfter: string | null;
   clearOwed: boolean;
   said: string | null;
@@ -93,15 +93,15 @@ export class Conversations {
   readonly #names: AssistantNames;
   readonly #harness: Harness;
   readonly #mcpUrl: string;
-  readonly #askTimeoutMs: number;
+  readonly #actionTimeoutMs: number;
   readonly #readAnswer: AnswerReader | undefined;
   readonly #live = new Map<string, Promise<Live>>();
   readonly #lives = new Map<string, Live>();
   readonly #byMcpToken = new Map<string, string>();
   #closed = false;
   readonly #workTokens = new Map<string, { conversationId: string; workId: string }>();
-  readonly #workAsks = new Map<string, Map<string, OpenAsk>>();
-  #asked = 0;
+  readonly #workActions = new Map<string, Map<string, OpenAction>>();
+  #actionCount = 0;
   readonly #listeners = new Map<string, Set<Listener>>();
   readonly #queues = new Map<string, Promise<unknown>>();
   readonly #tidied = new Set<string>();
@@ -120,7 +120,7 @@ export class Conversations {
     this.#names = new AssistantNames(options.store);
     this.#harness = options.harness;
     this.#mcpUrl = options.mcpUrl;
-    this.#askTimeoutMs = options.askTimeoutMs ?? 120_000;
+    this.#actionTimeoutMs = options.actionTimeoutMs ?? 120_000;
     this.#readAnswer = options.readAnswer;
     this.#timings = new TurnTimings({ traces: options.traces ?? null, harness: options.harness.name });
     this.#memoryLog = options.memoryLog;
@@ -140,7 +140,7 @@ export class Conversations {
         }
         await this.#clearIfIdle(conversationId);
         let live = await this.#ensureLive(conversationId);
-        const open = this.#newestAsk(conversationId, live);
+        const open = this.#newestAction(conversationId, live);
         if (open) {
           const answer = await this.#answerWithWords(conversationId, live, open[0], open[1], text);
           if (answer) {
@@ -230,7 +230,7 @@ export class Conversations {
   note(conversationId: string, event: JarvisEvent): void {
     this.#store.ensureConversation(conversationId, this.#harness.name);
     if (event.type === 'work-end') {
-      for (const ask of this.#asksOfWork(conversationId, event.workId)) ask.settle(null, 'abort');
+      for (const action of this.#actionsOfWork(conversationId, event.workId)) action.settle(null, 'abort');
     }
     this.#append(conversationId, event);
   }
@@ -249,24 +249,24 @@ export class Conversations {
     return this.#workTokens.get(token) ?? null;
   }
 
-  askForWork(conversationId: string, workId: string, request: AskRequest): Promise<Answered> {
+  actionForWork(conversationId: string, workId: string, request: ActionRequest): Promise<Answered> {
     const working = [...this.#workTokens.values()].some((it) => it.workId === workId);
     if (this.#closed || !working) return Promise.resolve({ choice: null });
-    let asks = this.#workAsks.get(conversationId);
-    if (!asks) {
-      asks = new Map();
-      this.#workAsks.set(conversationId, asks);
+    let actions = this.#workActions.get(conversationId);
+    if (!actions) {
+      actions = new Map();
+      this.#workActions.set(conversationId, actions);
     }
     this.#store.ensureConversation(conversationId, this.#harness.name);
-    return this.#ask(conversationId, asks, null, request, workId);
+    return this.#action(conversationId, actions, null, request, workId);
   }
 
-  #asksOfWork(conversationId: string, workId: string): OpenAsk[] {
-    return [...(this.#workAsks.get(conversationId)?.values() ?? [])].filter((ask) => ask.work === workId);
+  #actionsOfWork(conversationId: string, workId: string): OpenAction[] {
+    return [...(this.#workActions.get(conversationId)?.values() ?? [])].filter((action) => action.work === workId);
   }
 
-  #asking(conversationId: string, live: Live | undefined): boolean {
-    return (live?.asks.size ?? 0) > 0 || (this.#workAsks.get(conversationId)?.size ?? 0) > 0;
+  #waitingOnOwner(conversationId: string, live: Live | undefined): boolean {
+    return (live?.actions.size ?? 0) > 0 || (this.#workActions.get(conversationId)?.size ?? 0) > 0;
   }
 
   async abort(conversationId: string): Promise<void> {
@@ -310,7 +310,7 @@ export class Conversations {
   #ignored(conversationId: string, text: string): boolean {
     const kind = shortWords(text);
     if (kind === null) return false;
-    if (this.#asking(conversationId, this.#lives.get(conversationId))) return false;
+    if (this.#waitingOnOwner(conversationId, this.#lives.get(conversationId))) return false;
     if (kind === 'noise') return true;
     const last = this.#store.lastEvent(conversationId, ['turn-start', 'turn-add', 'turn-end', 'cleared']);
     return last?.type !== 'turn-end' || this.#now() - Date.parse(last.at) > REPLY_TO_ANSWER_MS;
@@ -320,7 +320,7 @@ export class Conversations {
     const minutes = this.#idleMinutes();
     if (minutes <= 0) return;
     const live = this.#lives.get(conversationId);
-    if (this.#asking(conversationId, live)) return;
+    if (this.#waitingOnOwner(conversationId, live)) return;
     if (live && (live.turnId || live.clearAfter !== null || live.clearOwed)) return;
     if (this.#store.harnessSessionFor(conversationId, this.#harness.name) === null) return;
     const last = this.#store.lastEvent(conversationId);
@@ -335,13 +335,14 @@ export class Conversations {
       live.clearAfter = null;
       live.clearOwed = false;
       if (live.turnId) await this.#stop(conversationId, live);
-      this.#closeAsks(live, 'abort');
+      this.#closeActions(live, 'abort');
       if (this.#lives.get(conversationId) === live) this.#lives.delete(conversationId);
       this.#live.delete(conversationId);
       this.#byMcpToken.delete(live.mcpToken);
       await live.session.close().catch(() => undefined);
     }
-    for (const ask of Array.from(this.#workAsks.get(conversationId)?.values() ?? [])) ask.settle(null, 'abort');
+    for (const action of Array.from(this.#workActions.get(conversationId)?.values() ?? []))
+      action.settle(null, 'abort');
     this.#store.forgetHarnessSessions(conversationId);
     this.#statuses.delete(conversationId);
     this.#notices.delete(conversationId);
@@ -355,16 +356,16 @@ export class Conversations {
 
   async answer(
     conversationId: string,
-    askId: string,
+    actionId: string,
     choice: string,
     values?: Record<string, unknown>,
   ): Promise<boolean> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
-    const ask = this.#workAsks.get(conversationId)?.get(askId) ?? live?.asks.get(askId);
-    if (!ask?.request.options.some((option) => option.id === choice)) return false;
-    const sent = formValues(ask.request, choice, values);
+    const action = this.#workActions.get(conversationId)?.get(actionId) ?? live?.actions.get(actionId);
+    if (!action?.request.options.some((option) => option.id === choice)) return false;
+    const sent = formValues(action.request, choice, values);
     if (sent === null) return false;
-    return ask.settle(choice, 'person', undefined, ask.request.fields?.length ? sent : undefined);
+    return action.settle(choice, 'person', undefined, action.request.fields?.length ? sent : undefined);
   }
 
   follow(conversationId: string, afterSeq: number, listener: Listener): () => void {
@@ -550,17 +551,17 @@ export class Conversations {
     this.#append(conversationId, make(live?.turnId ?? null));
   }
 
-  async askFromTool(conversationId: string, request: AskRequest): Promise<string | null> {
-    return (await this.askFormFromTool(conversationId, request)).choice;
+  async actionFromTool(conversationId: string, request: ActionRequest): Promise<string | null> {
+    return (await this.actionFormFromTool(conversationId, request)).choice;
   }
 
-  async askFormFromTool(
+  async actionFormFromTool(
     conversationId: string,
-    request: AskRequest,
+    request: ActionRequest,
   ): Promise<{ choice: string | null; values: FormValues }> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (!live) return { choice: null, values: {} };
-    const { choice, values } = await this.#ask(conversationId, live.asks, live.turnId, request);
+    const { choice, values } = await this.#action(conversationId, live.actions, live.turnId, request);
     return { choice, values: values ?? {} };
   }
 
@@ -590,7 +591,8 @@ export class Conversations {
 
   async close(): Promise<void> {
     this.#closed = true;
-    for (const asks of this.#workAsks.values()) for (const ask of Array.from(asks.values())) ask.settle(null, 'abort');
+    for (const actions of this.#workActions.values())
+      for (const action of Array.from(actions.values())) action.settle(null, 'abort');
     const lives = await Promise.allSettled(this.#live.values());
     this.#live.clear();
     this.#byMcpToken.clear();
@@ -637,7 +639,7 @@ export class Conversations {
       tools: this.#tools,
       mcpToken,
       turnId: null,
-      asks: new Map(),
+      actions: new Map(),
       clearAfter: null,
       clearOwed: false,
       said: null,
@@ -658,8 +660,8 @@ export class Conversations {
         emit: (event) => {
           for (const plain of replies.pass(event)) this.#fromHarness(conversationId, live, plain);
         },
-        ask: async (request) => (await this.#ask(conversationId, live.asks, live.turnId, request)).choice,
-        askForm: (request) => this.#ask(conversationId, live.asks, live.turnId, request),
+        action: async (request) => (await this.#action(conversationId, live.actions, live.turnId, request)).choice,
+        actionForm: (request) => this.#action(conversationId, live.actions, live.turnId, request),
         measuring: () => this.#timings.on,
         timing: (turnId, timing) => this.#timings.harness(turnId, timing),
       });
@@ -686,7 +688,7 @@ export class Conversations {
     if (event.type === 'turn-end') {
       if (event.turnId !== live.turnId) return;
       live.turnId = null;
-      this.#closeAsks(live, 'abort');
+      this.#closeActions(live, 'abort');
       this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
     }
     if (event.type === 'turn-end' && live.clearAfter === event.turnId) {
@@ -702,32 +704,32 @@ export class Conversations {
     this.#append(conversationId, event);
   }
 
-  #ask(
+  #action(
     conversationId: string,
-    asks: Map<string, OpenAsk>,
+    actions: Map<string, OpenAction>,
     turnId: string | null,
-    request: AskRequest,
+    request: ActionRequest,
     work?: string,
   ): Promise<Answered> {
-    const same = sameAsk(request);
-    for (const open of asks.values()) {
+    const same = sameAction(request);
+    for (const open of actions.values()) {
       if (open.turnId === turnId && open.work === work && open.same === same) return open.answer;
     }
-    const askId = randomUUID();
+    const actionId = randomUUID();
     let answered: (answer: Answered) => void = () => undefined;
     const answer = new Promise<Answered>((resolve) => {
       answered = resolve;
     });
     const timer = setTimeout(
       () => settle(null, 'timeout'),
-      work === undefined ? this.#askTimeoutMs : WORK_ASK_TIMEOUT_MS,
+      work === undefined ? this.#actionTimeoutMs : WORK_ACTION_TIMEOUT_MS,
     );
-    const settle = (choice: string | null, by: AskClosedBy, heard?: string, values?: FormValues): boolean => {
-      if (!asks.delete(askId)) return false;
+    const settle = (choice: string | null, by: ActionClosedBy, heard?: string, values?: FormValues): boolean => {
+      if (!actions.delete(actionId)) return false;
       clearTimeout(timer);
       this.#append(conversationId, {
-        type: 'ask-closed',
-        askId,
+        type: 'action-closed',
+        actionId,
         choice,
         by,
         ...(heard === undefined ? {} : { heard }),
@@ -735,44 +737,45 @@ export class Conversations {
       answered(values ? { choice, values } : { choice });
       return true;
     };
-    this.#asked += 1;
-    const order = this.#asked;
-    asks.set(askId, { turnId, request, same, answer, order, settle, ...(work === undefined ? {} : { work }) });
+    this.#actionCount += 1;
+    const order = this.#actionCount;
+    actions.set(actionId, { turnId, request, same, answer, order, settle, ...(work === undefined ? {} : { work }) });
     this.#append(conversationId, {
-      type: 'ask',
+      type: 'action',
       turnId,
-      askId,
+      actionId,
       spoken: spokenQuestion(request, this.words()),
       ...request,
+      ...(work === undefined ? {} : { workId: work }),
     });
     return answer;
   }
 
-  #newestAsk(conversationId: string, live: Live): [string, OpenAsk] | null {
-    const open = [...live.asks.entries(), ...(this.#workAsks.get(conversationId)?.entries() ?? [])];
+  #newestAction(conversationId: string, live: Live): [string, OpenAction] | null {
+    const open = [...live.actions.entries(), ...(this.#workActions.get(conversationId)?.entries() ?? [])];
     return open.toSorted(([, a], [, b]) => a.order - b.order).at(-1) ?? null;
   }
 
   async #answerWithWords(
     conversationId: string,
     live: Live,
-    askId: string,
-    ask: OpenAsk,
+    actionId: string,
+    action: OpenAction,
     words: string,
   ): Promise<SendResult | null> {
-    let choice = pickOption(ask.request, words, this.#names.calls());
-    if (choice === null && this.#readAnswer) choice = await this.#readAnswer(ask.request, words);
-    if (choice !== null && !ask.request.options.some((option) => option.id === choice)) choice = null;
-    if (choice !== null && !pickedByWords(ask.request, choice)) choice = null;
+    let choice = pickOption(action.request, words, this.#names.calls());
+    if (choice === null && this.#readAnswer) choice = await this.#readAnswer(action.request, words);
+    if (choice !== null && !action.request.options.some((option) => option.id === choice)) choice = null;
+    if (choice !== null && !pickedByWords(action.request, choice)) choice = null;
     if (choice === null) return null;
-    return ask.settle(choice, 'person', words) ? { answered: askId, choice } : { closed: askId };
+    return action.settle(choice, 'person', words) ? { answered: actionId, choice } : { closed: actionId };
   }
 
   async #stop(conversationId: string, live: Live): Promise<void> {
     const turnId = live.turnId;
     const clearAfter = live.clearAfter;
     live.clearAfter = null;
-    this.#closeAsks(live, 'abort');
+    this.#closeActions(live, 'abort');
     try {
       await live.session.abort();
     } finally {
@@ -788,7 +791,7 @@ export class Conversations {
     console.error(`[jarvis] turn ${turnId} in ${conversationId} failed:`, error);
     if (live.turnId !== turnId) return;
     live.turnId = null;
-    this.#closeAsks(live, 'abort');
+    this.#closeActions(live, 'abort');
     this.#append(conversationId, { type: 'turn-end', turnId, reason: 'failed' });
   }
 
@@ -796,15 +799,15 @@ export class Conversations {
     if (this.#tidied.has(conversationId)) return;
     this.#tidied.add(conversationId);
     if (this.#live.has(conversationId)) return;
-    const asks = new Set<string>();
+    const actions = new Set<string>();
     let turnId: string | null = null;
     for (const event of this.#store.events(conversationId, 0)) {
       switch (event.type) {
-        case 'ask':
-          asks.add(event.askId);
+        case 'action':
+          actions.add(event.actionId);
           break;
-        case 'ask-closed':
-          asks.delete(event.askId);
+        case 'action-closed':
+          actions.delete(event.actionId);
           break;
         case 'turn-start':
           turnId = event.turnId;
@@ -813,23 +816,24 @@ export class Conversations {
           if (event.turnId === turnId) turnId = null;
           break;
         case 'cleared':
-          asks.clear();
+          actions.clear();
           turnId = null;
           break;
         default:
           break;
       }
     }
-    const working = this.#workAsks.get(conversationId);
-    for (const askId of asks) {
-      if (!working?.has(askId)) this.#append(conversationId, { type: 'ask-closed', askId, choice: null, by: 'abort' });
+    const working = this.#workActions.get(conversationId);
+    for (const actionId of actions) {
+      if (!working?.has(actionId))
+        this.#append(conversationId, { type: 'action-closed', actionId, choice: null, by: 'abort' });
     }
     if (turnId !== null) this.#append(conversationId, { type: 'turn-end', turnId, reason: 'aborted' });
   }
 
-  #closeAsks(live: Live, by: 'abort'): void {
+  #closeActions(live: Live, by: 'abort'): void {
     // oxlint-disable-next-line unicorn/no-useless-spread -- Each one removes itself from the map while settling.
-    for (const ask of [...live.asks.values()]) ask.settle(null, by);
+    for (const action of [...live.actions.values()]) action.settle(null, by);
   }
 
   #append(conversationId: string, event: JarvisEvent): StoredEvent {
@@ -954,7 +958,7 @@ function spaceTitle(pieces: SpacePiece[]): string | null {
   return last?.kind === 'visual' ? last.title : null;
 }
 
-function sameAsk(request: AskRequest): string {
+function sameAction(request: ActionRequest): string {
   const options = request.options.map((option) => [option.id, option.label]);
   return JSON.stringify([request.kind, request.question, options, request.detail ?? null, request.fields ?? null]);
 }

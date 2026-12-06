@@ -7,7 +7,7 @@
   },
   "windows": {
     "panel": "main",
-    "ask": "ask",
+    "actions": "actions",
     "settings": "settings",
     "context": "context",
     "eval": "eval",

@@ -78,18 +78,18 @@ function textOf(result: unknown): string {
 }
 
 async function answerCard(s: Setup, nth: number, choice: string, values?: Record<string, string>) {
-  const asks = await waitFor(() => {
-    const found = eventsOf(s.store, 'c1').filter((event) => event.type === 'ask');
+  const actions = await waitFor(() => {
+    const found = eventsOf(s.store, 'c1').filter((event) => event.type === 'action');
     return found.length >= nth ? found : null;
   });
-  const ask = asks[nth - 1];
-  if (ask?.type !== 'ask') throw new Error('no ask');
-  await s.app.request(`/conversations/c1/answers/${ask.askId}`, {
+  const action = actions[nth - 1];
+  if (action?.type !== 'action') throw new Error('no action');
+  await s.app.request(`/conversations/c1/answers/${action.actionId}`, {
     method: 'POST',
     headers: clientHeaders(),
     body: JSON.stringify({ choice, ...(values ? { values } : {}) }),
   });
-  return ask;
+  return action;
 }
 
 const NOW: VoiceNow = {

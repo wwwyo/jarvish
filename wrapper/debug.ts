@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { ALLOW, permissionOptions } from './answers.ts';
 import { BUILD, isBuildOf } from './build.ts';
 import { BIN_DIR, BUNDLED, ROOT } from './bundled.ts';
-import type { AskRequest, NoticeKind } from './events.ts';
+import type { ActionRequest, NoticeKind } from './events.ts';
 import type { SettingStore } from './setup.ts';
 import type { Words } from './words/index.ts';
 
@@ -351,7 +351,7 @@ const DATA_NOTE =
 export interface DebugToolDeps {
   settings: DebugSettings;
   dataDir: string;
-  ask: (request: AskRequest) => Promise<string | null>;
+  action: (request: ActionRequest) => Promise<string | null>;
   words: () => Words;
   conversationId: string;
   platform?: NodeJS.Platform;
@@ -387,7 +387,7 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
         return failure('A restart is already under way. Read how far it got with debug_logs (which: "restart").');
       }
       const w = deps.words();
-      const choice = await deps.ask({
+      const choice = await deps.action({
         kind: 'permission',
         question: w.ask(w.step.restartPulled),
         options: permissionOptions(w),

@@ -41,7 +41,7 @@ export class MemoryLog {
         if (saidByUser(event)) this.#add('user', event.text, conversationId);
         break;
       }
-      case 'ask-closed':
+      case 'action-closed':
         if (event.heard !== undefined && !(event.by === 'person' && event.choice === null)) {
           this.#add('user', event.heard, conversationId);
         }

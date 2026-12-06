@@ -89,7 +89,7 @@ const claudeCode =
         models: config.claudeModels.map((id) => ({ id, label: claudeModelLabel(id) })),
         pluginDirs: config.pluginDirs,
         plugins,
-        askTimeoutMs: config.askTimeoutMs,
+        actionTimeoutMs: config.actionTimeoutMs,
         permissionMode: config.claudePermissionMode,
         setup,
         extensions: store,
@@ -131,7 +131,7 @@ async function startPi(): Promise<Harness> {
     instructions: BASE_INSTRUCTIONS,
     always,
     transcripts: store,
-    askTimeoutMs: config.askTimeoutMs,
+    actionTimeoutMs: config.actionTimeoutMs,
     extensions: store,
   });
 }
@@ -142,7 +142,7 @@ const conversations = new Conversations({
   store,
   harness,
   mcpUrl: `${base}/mcp`,
-  askTimeoutMs: config.askTimeoutMs,
+  actionTimeoutMs: config.actionTimeoutMs,
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
   traces,
   memoryLog: new MemoryLog({

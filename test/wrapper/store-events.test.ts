@@ -40,3 +40,24 @@ it('names the spaces of events kept before they were called spaces', () => {
     { type: 'moved', from: 'a', to: 'b' },
   ]);
 });
+
+it('names the actions of events kept while they were called asks', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'jarvis-events-')), 'jarvis.sqlite');
+  new Store(path);
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA user_version = 1');
+  const add = db.prepare('INSERT INTO events (conversation_id, seq, at, data) VALUES (?, ?, ?, ?)');
+  const old = [
+    { type: 'ask', turnId: 't', askId: 'a', spoken: 'Go?', kind: 'question', question: 'Go?', options: [] },
+    { type: 'ask-retry', askId: 'a', heard: 'hm', message: 'again' },
+    { type: 'ask-closed', askId: 'a', choice: null, by: 'timeout' },
+  ];
+  old.forEach((event, index) => add.run('c', index + 1, 'now', JSON.stringify(event)));
+  db.close();
+  const kept = new Store(path).events('c', 0).map(({ seq: _seq, at: _at, ...event }) => event);
+  expect(kept).toEqual([
+    { type: 'action', turnId: 't', actionId: 'a', spoken: 'Go?', kind: 'question', question: 'Go?', options: [] },
+    { type: 'action-retry', actionId: 'a', heard: 'hm', message: 'again' },
+    { type: 'action-closed', actionId: 'a', choice: null, by: 'timeout' },
+  ]);
+});

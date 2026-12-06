@@ -4,9 +4,9 @@ import { z } from 'zod';
 
 import { ALLOW, permissionOptions } from './answers.ts';
 import {
+  type ActionReason,
+  actionReason,
   type Args,
-  type AskReason,
-  askReason,
   badArgs,
   BOARD_DO_TOOL,
   BOARD_OPERATION_NAMES,
@@ -16,13 +16,13 @@ import {
   runOperation,
 } from './board-operations.ts';
 import { type BoardLink, OTHERS_WORDS, threadOf } from './board.ts';
-import type { AskRequest } from './events.ts';
+import type { ActionRequest } from './events.ts';
 import type { Words } from './words/index.ts';
 
 export { BOARD_DO_TOOL, BOARD_POST_TOOL, BOARD_READ_TOOL, BOARD_TASK_TOOL };
 
 export interface BoardToolDeps {
-  ask(request: AskRequest): Promise<string | null>;
+  action(request: ActionRequest): Promise<string | null>;
   words(): Words;
 }
 
@@ -197,7 +197,7 @@ export function registerBoardTools(server: McpServer, link: BoardLink, deps: Boa
       if (!api) return notReady(link);
       const wrong = badArgs(operation, args);
       if (wrong) return text(wrong, true);
-      const reason = askReason(operation, args);
+      const reason = actionReason(operation, args);
       if (reason && !(await allowed(deps, operation, args, reason))) return text('The user did not allow it.', true);
       try {
         const answer = await runOperation(operation, api, args, link);
@@ -209,10 +209,10 @@ export function registerBoardTools(server: McpServer, link: BoardLink, deps: Boa
   );
 }
 
-async function allowed(deps: BoardToolDeps, operation: string, args: Args, reason: AskReason): Promise<boolean> {
+async function allowed(deps: BoardToolDeps, operation: string, args: Args, reason: ActionReason): Promise<boolean> {
   const w = deps.words();
   const json = JSON.stringify(args, null, 2);
-  const choice = await deps.ask({
+  const choice = await deps.action({
     kind: 'permission',
     question: w.ask(w.step.boardDo(operation)),
     options: permissionOptions(w),
