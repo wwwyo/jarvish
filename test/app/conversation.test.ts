@@ -5,6 +5,7 @@ import {
   EMPTY,
   fold,
   lastExchange,
+  latestSnippets,
   orbState,
   recentExchanges,
   shownParts,
@@ -25,6 +26,30 @@ function at(event: JarvisEvent): StoredEvent {
   seq += 1;
   return { ...event, seq };
 }
+
+describe('snippets', () => {
+  it('keeps a snippet in the answer and offers those since the user last spoke', () => {
+    const first = [
+      at({ type: 'turn-start', turnId: 't1', text: 'コピーして' }),
+      at({ type: 'text-delta', turnId: 't1', text: 'これです。' }),
+      at({ type: 'snippet', turnId: 't1', text: 'pbcopy < a.txt' }),
+      at({ type: 'text-delta', turnId: 't1', text: '貼ってください。' }),
+      at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
+    ];
+    const state = play(first);
+    expect(state.items.at(-1)).toMatchObject({
+      kind: 'assistant',
+      parts: [
+        { type: 'text', text: 'これです。' },
+        { type: 'snippet', text: 'pbcopy < a.txt' },
+        { type: 'text', text: '貼ってください。' },
+      ],
+    });
+    expect(latestSnippets(state).map((snippet) => snippet.text)).toEqual(['pbcopy < a.txt']);
+    const next = play([...first, at({ type: 'turn-start', turnId: 't2', text: 'ありがとう' })]);
+    expect(latestSnippets(next)).toEqual([]);
+  });
+});
 
 describe('what the panel shows', () => {
   it('shows a turn: the words, the streamed answer joined, a visual, then idle', () => {

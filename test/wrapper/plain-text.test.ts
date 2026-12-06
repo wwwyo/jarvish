@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { HarnessEvent } from '../../wrapper/harness.ts';
-import { PlainReplies, PlainStream, plainText } from '../../wrapper/plain-text.ts';
+import { type PlainPiece, PlainReplies, PlainStream, plainText } from '../../wrapper/plain-text.ts';
 
 function streamed(text: string, size: number): string {
   const stream = new PlainStream();
@@ -22,7 +22,7 @@ const CASES: [string, string][] = [
   ['1. 開く\n2) 書く\n10. 閉じる', '開く\n書く\n閉じる'],
   ['> 引用です\n> - 中の項目', '引用です\n中の項目'],
   ['- [ ] まだ\n- [x] 済み', 'まだ\n済み'],
-  ['手順です。\n\n```bash\nbun run test\n```\n\n以上です。', '手順です。\n\nbun run test\n\n以上です。'],
+  ['手順です。\n\n```bash\nbun run test\n```\n\n以上です。', '手順です。\n\n以上です。'],
   [
     '詳しくは[ドキュメント](https://example.com/docs "Docs")を見てください。',
     '詳しくは[ドキュメント](https://example.com/docs)を見てください。',
@@ -94,6 +94,51 @@ describe('plainText', () => {
   });
 });
 
+function piecesOf(text: string, size: number): PlainPiece[] {
+  const stream = new PlainStream();
+  const out: PlainPiece[] = [];
+  for (let at = 0; at < text.length; at += size) out.push(...stream.pieces(text.slice(at, at + size)));
+  out.push(...stream.close());
+  const joined: PlainPiece[] = [];
+  for (const piece of out) {
+    const last = joined.at(-1);
+    if (piece.type === 'text' && last?.type === 'text')
+      joined[joined.length - 1] = { type: 'text', text: last.text + piece.text };
+    else joined.push(piece);
+  }
+  return joined;
+}
+
+describe('code blocks', () => {
+  const reply =
+    'これで token をコピーできます。\n\n```sh\ncd ~/src/github.com/wwwyo/apps && mise exec -- sh -c \'printf %s "$TOKEN"\' | pbcopy\n```\n\n貼り付けてください。';
+
+  it('takes each block out of the words, in its place, whole', () => {
+    for (const size of [1, 2, 3, 7, 1000]) {
+      expect(piecesOf(reply, size), `by ${size}`).toEqual([
+        { type: 'text', text: 'これで token をコピーできます。\n\n' },
+        { type: 'code', text: 'cd ~/src/github.com/wwwyo/apps && mise exec -- sh -c \'printf %s "$TOKEN"\' | pbcopy' },
+        { type: 'text', text: '貼り付けてください。' },
+      ]);
+    }
+  });
+
+  it('keeps the lines and indents of a block as written', () => {
+    expect(piecesOf('```ts\nif (a) {\n  **b**\n}\n```', 3)).toEqual([{ type: 'code', text: 'if (a) {\n  **b**\n}' }]);
+  });
+
+  it('gives a block the reply ends inside', () => {
+    expect(piecesOf('どうぞ\n```\nls -la\n', 4)).toEqual([
+      { type: 'text', text: 'どうぞ\n' },
+      { type: 'code', text: 'ls -la' },
+    ]);
+  });
+
+  it('drops an empty block', () => {
+    expect(piecesOf('```\n\n```\nはい', 2)).toEqual([{ type: 'text', text: 'はい' }]);
+  });
+});
+
 describe('PlainReplies', () => {
   const delta = (text: string, turnId = 't1'): HarnessEvent => ({ type: 'text-delta', turnId, text });
 
@@ -103,6 +148,15 @@ describe('PlainReplies', () => {
     expect(replies.pass(delta('.md` は[ここ'))).toEqual([delta('.md は')]);
     const step: HarnessEvent = { type: 'text-end', turnId: 't1' };
     expect(replies.pass(step)).toEqual([delta('[ここ'), step]);
+  });
+
+  it('sends a code block as a snippet between the words around it', () => {
+    const replies = new PlainReplies();
+    expect(replies.pass(delta('実行して:\n```sh\nbun run'))).toEqual([delta('実行して:\n')]);
+    expect(replies.pass(delta(' test\n```\n終わり'))).toEqual([
+      { type: 'snippet', turnId: 't1', text: 'bun run test' },
+      delta('終わり'),
+    ]);
   });
 
   it('starts the text after a step on a line of its own', () => {

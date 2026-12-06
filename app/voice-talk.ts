@@ -162,6 +162,7 @@ export class Talk {
     if (
       (event.type === 'text-delta' ||
         event.type === 'text-end' ||
+        event.type === 'snippet' ||
         event.type === 'reaction' ||
         event.type === 'turn-end') &&
       !this.#turns.has(event.turnId)
@@ -203,6 +204,11 @@ export class Talk {
         const clock = this.#clocks.get(event.turnId);
         if (clock) clock.timing.firstWords ??= this.#now() - clock.at;
         for (const sentence of sentences.push(event.text)) this.#say(sentence, event.turnId);
+        return;
+      }
+      case 'snippet': {
+        const sentences = this.#cut.has(event.turnId) ? undefined : this.#turns.get(event.turnId);
+        if (sentences) for (const sentence of sentences.flush()) this.#say(sentence, event.turnId);
         return;
       }
       case 'text-end': {

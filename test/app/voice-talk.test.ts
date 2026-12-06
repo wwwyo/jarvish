@@ -210,6 +210,19 @@ describe('talking by voice', () => {
     expect(done.aborts).toBe(0);
   });
 
+  it('reads the words before a snippet at once and never the snippet', async () => {
+    const { talk, said, event } = talking([{ turnId: 't1', seq: 1 }]);
+    await talk.heard('copy the token');
+    event({ type: 'turn-start', turnId: 't1', text: 'copy the token' });
+    event({ type: 'text-delta', turnId: 't1', text: 'Run this:' });
+    expect(said).toEqual([]);
+    event({ type: 'snippet', turnId: 't1', text: 'mise exec -- printenv TOKEN | pbcopy' });
+    expect(said).toEqual(['Run this:']);
+    event({ type: 'text-delta', turnId: 't1', text: 'Then paste it. ' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    expect(said).toEqual(['Run this:', 'Then paste it.']);
+  });
+
   it('after a cut-in that gave no words, reads again what the work says after its next step', async () => {
     const { talk, said, done, event } = talking([{ turnId: 't1', seq: 1 }]);
     await talk.heard('tidy the folder');
