@@ -94,6 +94,7 @@ export const en = {
   actionQuestion: 'A question for you',
   allowOption: 'Allow',
   alwaysOption: 'Always allow',
+  answerNotSent: 'Couldn’t confirm Jarvis got that. Press it again.',
   denyOption: 'Don’t allow',
   retried: (heard: string, message: string) => `“${heard}”: ${message}`,
 

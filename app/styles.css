@@ -543,6 +543,11 @@ button.context {
   opacity: 0.7;
 }
 
+.action p.action-unsent {
+  color: #ff6b6b;
+  opacity: 1;
+}
+
 .action-detail {
   margin: 0 0 6px;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -1776,7 +1781,7 @@ html[data-window="actions"] :focus-visible {
   width: var(--list-width);
   height: auto;
   min-height: var(--tab-height);
-  max-height: var(--list-height);
+  max-height: calc(var(--list-height) - 2 * var(--edge-radius));
   animation: edge-unfold 320ms var(--ease-out) both;
 }
 
