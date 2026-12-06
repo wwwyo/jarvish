@@ -295,6 +295,39 @@ describe('a conversation', () => {
     await waitFor(() => answers.length >= 3);
   });
 
+  it('lists the actions answered before, newest first, without the open ones', async () => {
+    const harness = new FakeHarness();
+    const answers: (string | null)[] = [];
+    harness.onSend = (context) => {
+      void context.action({ ...DELETE, detail: 'rm notes.md' }).then((choice) => answers.push(choice));
+      void context.action(CITIES).then((choice) => answers.push(choice));
+    };
+    current = setup(harness);
+    const past = async () => {
+      const res = await (current as Setup).app.request('/conversations/c1/past-actions', { headers: clientHeaders() });
+      return ((await res.json()) as { actions: { question: string; choice: string | null }[] }).actions;
+    };
+    expect(await past()).toEqual([]);
+    await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    await waitFor(
+      () => eventsOf(current?.store as Setup['store'], 'c1').filter((e) => e.type === 'action').length >= 2,
+    );
+    const [first, second] = eventsOf(current.store, 'c1')
+      .filter((e) => e.type === 'action')
+      .map((e) => (e as { actionId: string }).actionId);
+    await post(current, `/conversations/c1/answers/${first}`, { choice: ALLOW });
+    await waitFor(() => answers.length >= 1);
+    expect(await past()).toEqual([
+      expect.objectContaining({ actionId: first, question: DELETE.question, detail: 'rm notes.md', choice: ALLOW }),
+    ]);
+    await post(current, `/conversations/c1/answers/${second}`, { choice: 'osaka' });
+    await waitFor(() => answers.length >= 2);
+    expect((await past()).map(({ question, choice }) => [question, choice])).toEqual([
+      [CITIES.question, 'osaka'],
+      [DELETE.question, ALLOW],
+    ]);
+  });
+
   it('asks the same question again once the first is answered', async () => {
     const harness = new FakeHarness();
     harness.onSend = (context) => {

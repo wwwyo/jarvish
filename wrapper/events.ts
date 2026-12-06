@@ -78,6 +78,17 @@ export function saidByUser(event: Partial<TurnFrom>): boolean {
 
 export type ActionClosedBy = 'person' | 'words' | 'timeout' | 'abort';
 
+export interface PastAction {
+  actionId: string;
+  kind: ActionKind;
+  question: string;
+  options: ActionOption[];
+  detail?: string;
+  choice: string | null;
+  by: ActionClosedBy;
+  at: string;
+}
+
 export type JarvisEvent =
   | ({ type: 'turn-start'; turnId: string; text: string } & Partial<TurnFrom>)
   | ({ type: 'turn-add'; turnId: string; text: string } & Partial<TurnFrom>)

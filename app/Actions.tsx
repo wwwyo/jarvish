@@ -1,22 +1,55 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { PastAction } from '../wrapper/events.ts';
 import { actionStack, freshIds, stillOpen } from './action-stack.ts';
 import { ActionCard } from './ActionCard.tsx';
 import { chime } from './chime.ts';
 import { Edge } from './Edge.tsx';
 import { useMessages } from './i18n/index.ts';
+import { PastActions } from './PastActions.tsx';
 import { useConversation } from './use-conversation.ts';
 import { focusEdge, releaseEdge } from './wrapper.ts';
 
 const SETTLE_MS = 150;
 const LIST_WIDTH = 400;
+const PAST_EVENTS = new Set(['action-closed', 'cleared']);
+const PAST_REFRESH_MS = 120;
 
 export function Actions() {
   const t = useMessages();
-  const { client, state } = useConversation();
+  const [past, setPast] = useState<PastAction[]>([]);
+  const asked = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const readPast = useCallback((it: { pastActions(): Promise<PastAction[]> }) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const request = ++asked.current;
+      void it
+        .pastActions()
+        .then((actions) => {
+          if (request === asked.current) setPast(actions);
+        })
+        .catch(() => undefined);
+    }, PAST_REFRESH_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const { client, state } = useConversation({
+    onEvent(event, it) {
+      if (PAST_EVENTS.has(event.type)) readPast(it);
+    },
+  });
   const [shownIds, setShownIds] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(false);
   const keys = useRef(false);
+
+  useEffect(() => {
+    if (client) readPast(client);
+  }, [client, readPast]);
 
   const takeKeys = () => {
     if (keys.current) return;
@@ -60,13 +93,17 @@ export function Actions() {
   }, [shownIds]);
 
   const stack = actionStack(state.actions, shownIds);
-  const shown = stack.length > 0;
+  const waiting = stack.length > 0;
+  const shown = waiting || past.length > 0;
 
+  const waited = useRef(false);
   useEffect(() => {
-    if (shown) return;
+    const answered = waited.current && !waiting;
+    waited.current = waiting;
+    if (waiting || (!answered && shown)) return;
     setOpen(false);
     giveKeysBack();
-  }, [shown]);
+  }, [waiting, shown]);
 
   const close = (giveBack: boolean) => {
     setOpen(false);
@@ -102,6 +139,7 @@ export function Actions() {
               />
             ))
           : null}
+        <PastActions actions={past} />
       </div>
     </Edge>
   );

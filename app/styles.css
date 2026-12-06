@@ -2114,6 +2114,112 @@ html[data-window="actions"] .edge-dot {
   margin-bottom: 0;
 }
 
+.past-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.action + .past-actions {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--notch-line);
+}
+
+.past-action {
+  border-radius: 10px;
+}
+
+.past-action:hover,
+.past-action[data-open],
+.past-action:has(.past-action-pick:focus-visible) {
+  background: var(--notch-fill);
+}
+
+.past-action:has(.past-action-pick:focus-visible) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
+}
+
+.past-action-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--notch-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.past-action-kind {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.12);
+  color: var(--notch-quiet);
+}
+
+.past-action-question {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--notch-quiet);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.past-action[data-open] .past-action-question {
+  color: var(--notch-text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.past-action[data-open] .past-action-pick {
+  align-items: flex-start;
+}
+
+.past-action-answer {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--notch-text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.past-action-answer[data-declined] {
+  color: var(--notch-quiet);
+}
+
+.past-action-more {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 10px 10px 42px;
+  color: var(--notch-quiet);
+  font-size: 12px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.past-action-more .action-detail {
+  margin: 0;
+  background: rgb(0 0 0 / 0.45);
+}
+
 @keyframes action-in {
   from {
     opacity: 0;

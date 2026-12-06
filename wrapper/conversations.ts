@@ -9,6 +9,7 @@ import type {
   ContextDetail,
   JarvisEvent,
   LiveEvent,
+  PastAction,
   StoredEvent,
   TurnFrom,
 } from './events.ts';
@@ -26,6 +27,7 @@ import { WORK_ACTION_TIMEOUT_MS } from './work.ts';
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const REPLY_TO_ANSWER_MS = 120_000;
 const REPORT_RETRY_MS = 1_000;
+const PAST_ACTIONS = 50;
 
 export function isConversationId(id: string): boolean {
   return CONVERSATION_ID.test(id);
@@ -526,6 +528,10 @@ export class Conversations {
     const last = this.#turnSpaces.get(conversationId);
     if (last?.space === space) this.#turnSpaces.delete(conversationId);
     return closed;
+  }
+
+  pastActions(conversationId: string): PastAction[] {
+    return this.#store.pastActions(conversationId, PAST_ACTIONS);
   }
 
   listedSpaces(conversationId: string): ListedSpace[] {
