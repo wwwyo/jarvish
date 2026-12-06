@@ -3628,7 +3628,7 @@ html[data-window="settings"] .memory-contents {
 
 .memory-sessions {
   display: flex;
-  min-height: 240px;
+  height: 420px;
   overflow: hidden;
   border: 1px solid var(--settings-hairline);
   border-radius: 12px;
@@ -3642,6 +3642,7 @@ html[data-window="settings"] .memory-contents {
   gap: 2px;
   width: 120px;
   padding: 8px;
+  overflow-y: auto;
   border-inline-end: 1px solid var(--settings-hairline);
 }
 
@@ -3669,6 +3670,7 @@ html[data-window="settings"] .memory-contents {
   gap: 10px;
   min-width: 0;
   padding: 12px 16px;
+  overflow-y: auto;
 }
 
 .memory-lines li {
