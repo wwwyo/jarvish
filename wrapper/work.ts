@@ -54,6 +54,8 @@ interface Running {
 
 export type Sent = 'added' | 'resumed' | 'failed' | 'unknown' | 'busy' | 'no-words';
 
+export type Stopped = 'stopped' | 'stopping' | 'not-running';
+
 export interface Tracked {
   readonly id: string;
   step(label: string): void;
@@ -155,19 +157,19 @@ export class Works {
     return (await this.#turn(conversationId, workId, prompt, true)) ? 'resumed' : 'failed';
   }
 
-  async stop(conversationId: string, workId: string): Promise<boolean> {
-    if (!this.get(conversationId, workId)) return false;
+  async stop(conversationId: string, workId: string): Promise<Stopped> {
+    if (!this.get(conversationId, workId)) return 'not-running';
     const stopTracked = this.#tracked.get(workId);
     if (stopTracked) {
       stopTracked();
-      return true;
+      return this.#tracked.has(workId) ? 'stopping' : 'stopped';
     }
     const running = this.#running.get(workId);
-    if (!running) return false;
+    if (!running) return 'not-running';
     running.stopping = true;
     await running.session?.abort().catch(() => undefined);
     if (this.#running.get(workId) === running) this.#end(conversationId, workId, 'stopped');
-    return true;
+    return 'stopped';
   }
 
   async close(): Promise<void> {

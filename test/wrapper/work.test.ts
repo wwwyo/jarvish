@@ -237,10 +237,10 @@ describe('work handed to its own session', () => {
     const { s, works } = started(harness);
     const work = await works.start('c1', 'Sort the photos', 'Sort the photos by year.');
 
-    expect(await works.stop('c1', work.id)).toBe(true);
+    expect(await works.stop('c1', work.id)).toBe('stopped');
     expect(harness.aborted).toBe(1);
     expect(of(s, 'work-end')).toEqual([{ type: 'work-end', workId: work.id, state: 'stopped', report: '' }]);
-    expect(await works.stop('c1', work.id)).toBe(false);
+    expect(await works.stop('c1', work.id)).toBe('not-running');
     await new Promise((done) => setTimeout(done, 20));
     expect(of(s, 'turn-start').filter((event) => event.work)).toEqual([]);
 
@@ -372,13 +372,26 @@ describe('work that runs in Jarvis itself', () => {
         stops++;
       },
     });
-    expect(await works.stop('c1', tracked.id)).toBe(true);
+    expect(await works.stop('c1', tracked.id)).toBe('stopping');
     expect(stops).toBe(1);
     tracked.end('failed', 'It stopped at 2026-12-01.');
     expect(works.get('c1', tracked.id)).toMatchObject({ state: 'failed', reported: true });
-    expect(await works.stop('c1', tracked.id)).toBe(false);
+    expect(await works.stop('c1', tracked.id)).toBe('not-running');
     await new Promise((done) => setTimeout(done, 20));
     expect(of(s, 'turn-start').filter((event) => event.work)).toEqual([]);
+  });
+
+  it('says it stopped when its owner ends it at once', async () => {
+    const { works } = answering();
+    const tracked = works.track('c1', {
+      kind: 'import',
+      title: 'Bring notes into memory',
+      task: 'Bring /notes into memory.',
+      total: 2,
+      stop: () => tracked.end('stopped', 'Brought in 0 of 2 documents.'),
+    });
+    expect(await works.stop('c1', tracked.id)).toBe('stopped');
+    expect(works.get('c1', tracked.id)).toMatchObject({ state: 'stopped', reported: true });
   });
 
   it('ends as failed after a restart, saying how far it got', async () => {
