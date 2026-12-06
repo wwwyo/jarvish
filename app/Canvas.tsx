@@ -92,7 +92,7 @@ export function Canvas() {
       ) : (
         parts.map(({ key, part }) =>
           part.type === 'ui' ? (
-            <Blocks key={key} blocks={part.blocks} onChoose={send} />
+            <Blocks key={key} blocks={part.blocks} onChoose={send} works={state.works} />
           ) : (
             <Visual key={key} visualId={part.visualId} title={part.title} html={part.html} bridge={bridge} />
           ),

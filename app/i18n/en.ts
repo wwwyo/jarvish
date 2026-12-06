@@ -1,3 +1,4 @@
+import type { WorkState } from '../../src/work.ts';
 import type { MemoryFolderProblem } from '../wrapper.ts';
 
 export const en = {
@@ -89,6 +90,9 @@ export const en = {
   openInBrowser: 'Open in browser',
 
   canvasEmpty: 'Visuals and UI pieces from Jarvis show here.',
+  workEmpty: 'No work yet.',
+  workState: (state: WorkState) => ({ running: 'Working', done: 'Done', failed: 'Failed', stopped: 'Stopped' })[state],
+  workSteps: (steps: number) => (steps === 1 ? '1 step' : `${steps} steps`),
 
   settingsSections: 'Settings sections',
   settingsConnecting: 'Connecting to Jarvis…',

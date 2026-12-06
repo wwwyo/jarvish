@@ -142,9 +142,11 @@ describe('the jarvis MCP server', () => {
         settings.setOn(true);
         return { settings, dataDir: dir };
       },
+      works: true,
     });
     const { tools } = await client.listTools();
     expect(tools.some((tool) => tool.name === 'desktop_act')).toBe(true);
+    expect(tools.some((tool) => tool.name === 'work_start')).toBe(true);
     expect(tools.some((tool) => tool.name === 'debug_restart')).toBe(true);
     for (const tool of tools) {
       expect(tool.description?.length ?? 0, tool.name).toBeLessThanOrEqual(DESCRIPTION_MAX);

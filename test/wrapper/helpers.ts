@@ -16,6 +16,7 @@ import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
 import { VariableSecrets } from '../../wrapper/variables.ts';
+import { Works } from '../../wrapper/work.ts';
 
 export const PORT = 8790;
 export const HOST = `127.0.0.1:${PORT}`;
@@ -30,8 +31,10 @@ export class FakeHarness implements Harness {
   canAdd = true;
   onSend: ((context: HarnessContext, turnId: string, text: string) => void) | null = null;
   onAdd: ((context: HarnessContext, turnId: string, text: string) => void) | null = null;
+  startFails: ((context: HarnessContext) => boolean) | null = null;
 
   async start(context: HarnessContext): Promise<HarnessSession> {
+    if (this.startFails?.(context)) throw new Error('could not start');
     this.contexts.push(context);
     return {
       resumeId: `fake-${context.conversationId}`,
@@ -60,7 +63,21 @@ export interface Setup {
   conversations: Conversations;
   store: Store;
   dir: string;
+  works: Works | null;
   cleanup(): Promise<void>;
+}
+
+export const WORK_MODEL = 'work-model';
+
+export function worksFor(harness: Harness, conversations: Conversations, store: Store): Works {
+  return new Works({
+    harness,
+    host: conversations,
+    events: () => store.workEvents(),
+    mcpUrl: `http://${HOST}/mcp`,
+    model: WORK_MODEL,
+    language: () => store.language(),
+  });
 }
 
 export function setup(
@@ -81,6 +98,7 @@ export function setup(
     idleMinutes?: () => number;
     now?: () => number;
     traces?: Traces | null;
+    works?: boolean;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -98,8 +116,10 @@ export function setup(
     traces: options.traces,
   });
   const always = options.always?.(dir, store);
+  const works = options.works ? worksFor(harness, conversations, store) : null;
   const app = createApp({
     conversations,
+    ...(works ? { works } : {}),
     traces: options.traces ?? null,
     always,
     clientToken: CLIENT_TOKEN,
@@ -123,7 +143,9 @@ export function setup(
     conversations,
     store,
     dir,
+    works,
     cleanup: async () => {
+      await works?.close();
       await conversations.close();
       store.close();
       rmSync(dir, { recursive: true, force: true });

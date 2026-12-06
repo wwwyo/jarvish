@@ -1,5 +1,6 @@
 import type { Language } from '../src/language.ts';
 import type { UiBlock } from '../src/ui/blocks.ts';
+import type { WorkEvent } from '../src/work.ts';
 import type { VoiceCall } from './voice-calls.ts';
 
 export type TurnEndReason = 'completed' | 'failed' | 'aborted';
@@ -73,8 +74,8 @@ export interface ContextUse {
 export type AskClosedBy = 'person' | 'words' | 'timeout' | 'abort';
 
 export type JarvisEvent =
-  | { type: 'turn-start'; turnId: string; text: string }
-  | { type: 'turn-add'; turnId: string; text: string }
+  | { type: 'turn-start'; turnId: string; text: string; work?: string }
+  | { type: 'turn-add'; turnId: string; text: string; work?: string }
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'text-end'; turnId: string }
   | { type: 'ui'; turnId: string | null; blocks: UiBlock[]; window?: string }
@@ -90,7 +91,8 @@ export type JarvisEvent =
   | { type: 'ask-closed'; askId: string; choice: string | null; by: AskClosedBy; heard?: string }
   | { type: 'notice'; kind: NoticeKind; message: string; url?: string }
   | { type: 'cleared' }
-  | { type: 'turn-end'; turnId: string; reason: TurnEndReason };
+  | { type: 'turn-end'; turnId: string; reason: TurnEndReason }
+  | WorkEvent;
 
 export type StoredEvent = JarvisEvent & { seq: number; at: string };
 
