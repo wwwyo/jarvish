@@ -24,7 +24,7 @@ import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
 import { mcpSecrets } from './mcp-secrets.ts';
 import { MemoryLog } from './memory-log.ts';
-import { Dreamer } from './memory/dreamer.ts';
+import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
@@ -44,7 +44,21 @@ const base = `http://127.0.0.1:${config.port}`;
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'), { defaultLanguage: await macLanguage() });
 placeShippedSkills(store);
 await moveKeptHeaders(store, mcpSecrets, variableSecrets);
-const memory = new Memory(config.memoryDir);
+const memory = openMemory();
+
+function openMemory(): Memory {
+  const kept = keptMemoryDir(store);
+  if (kept) {
+    try {
+      return new Memory(kept);
+    } catch (error) {
+      console.error(
+        `[jarvis] memory: cannot open ${kept}, so ${config.memoryDir} is used: ${(error as Error).message}`,
+      );
+    }
+  }
+  return new Memory(config.memoryDir);
+}
 const always = new Always({
   dataDir: config.dataDir,
   servers: () => store.extensions().mcpServers,

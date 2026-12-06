@@ -329,7 +329,6 @@ export interface MemoryView {
   judges: boolean;
   hour: number | null;
   lastDream: string | null;
-  daysWaiting: number;
   importing: number;
   running: boolean;
 }
@@ -350,6 +349,25 @@ export async function setDreamHour(connection: Connection, hour: number | null):
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
       body: JSON.stringify({ hour }),
     });
+    return response.ok ? ((await response.json()) as MemoryView) : null;
+  } catch {
+    return null;
+  }
+}
+
+export type MemoryDirProblem = 'not-absolute' | 'dreaming' | 'unusable';
+
+export async function setMemoryDir(
+  connection: Connection,
+  dir: string,
+): Promise<MemoryView | { error: MemoryDirProblem } | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/memory/dir`, {
+      method: 'PUT',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify({ dir }),
+    });
+    if (response.status === 409) return (await response.json()) as { error: MemoryDirProblem };
     return response.ok ? ((await response.json()) as MemoryView) : null;
   } catch {
     return null;

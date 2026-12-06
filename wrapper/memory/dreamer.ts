@@ -1,4 +1,5 @@
-import { isAbsolute, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
 
 import { z } from 'zod';
 
@@ -24,10 +25,27 @@ export const DREAM_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 export const DEFAULT_DREAM_HOUR = 3;
 const HOUR_KEY = 'memory-dream-hour';
 const LAST_KEY = 'memory-dream-last';
+const DIR_KEY = 'memory-dir';
 const OFF = 'off';
 const MINUTE_MS = 60 * 1000;
 
 const { $schema: _, ...PLAN_SCHEMA } = z.toJSONSchema(Plan, { io: 'input' });
+
+export class MovePrevented extends MemoryError {
+  readonly reason: 'not-absolute' | 'dreaming' | 'unusable';
+  constructor(reason: MovePrevented['reason'], message: string) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
+export function keptMemoryDir(store: SettingStore): string | null {
+  return store.setting(DIR_KEY);
+}
+
+export function fullPath(path: string): string {
+  return path === '~' || path.startsWith('~/') ? join(homedir(), path.slice(1)) : path;
+}
 
 export interface DreamerOptions {
   memory: Memory;
@@ -39,7 +57,6 @@ export interface DreamerOptions {
 export interface DreamerStatus {
   hour: number | null;
   lastDream: string | null;
-  daysWaiting: number;
   importing: number;
   running: boolean;
 }
@@ -77,6 +94,20 @@ export class Dreamer {
     this.#options.store.setSetting(HOUR_KEY, hour === null ? OFF : String(hour));
   }
 
+  moveTo(path: string): void {
+    const dir = fullPath(path.trim());
+    if (!isAbsolute(dir)) throw new MovePrevented('not-absolute', `not an absolute path: ${path}`);
+    if (this.status().running || this.#queue.length > 0) {
+      throw new MovePrevented('dreaming', 'the memory is dreaming: move it once the dream ends');
+    }
+    try {
+      this.#options.memory.moveTo(resolve(dir));
+    } catch (error) {
+      throw new MovePrevented('unusable', `cannot keep the memory in ${dir}: ${(error as Error).message}`);
+    }
+    this.#options.store.setSetting(DIR_KEY, this.#options.memory.dir);
+  }
+
   start(): void {
     if (!this.judges || this.#timer) return;
     if (this.#options.store.setting(LAST_KEY) === null)
@@ -109,7 +140,6 @@ export class Dreamer {
     return {
       hour: this.hour(),
       lastDream: status.last_dream,
-      daysWaiting: status.days_waiting.length,
       importing: this.#queue.length + (this.#current ? 1 : 0),
       running: this.#running !== null || status.running,
     };

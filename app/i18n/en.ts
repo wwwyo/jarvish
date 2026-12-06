@@ -178,9 +178,14 @@ export const en = {
   soulUnreadable: 'SOUL.md could not be read.',
   memoryTitle: 'Memory',
   memoryFolder: 'Memory folder',
+  memoryDirProblem: (problem: 'not-absolute' | 'dreaming' | 'unusable'): string =>
+    ({
+      'not-absolute': 'Give a full path, such as ~/memory.',
+      dreaming: 'Dreaming is running. Change it once it ends.',
+      unusable: 'Jarvis cannot keep the memory in that folder.',
+    })[problem],
   memoryDreamAt: 'Daily dreaming',
   memoryHour: (hour: number | null) => (hour === null ? 'Never' : `At ${hour}:00`),
-  memoryWaiting: (days: number) => `${days} ${days === 1 ? 'day' : 'days'} waiting`,
   memoryImporting: (documents: number) => `Bringing in ${documents} ${documents === 1 ? 'document' : 'documents'}…`,
   memoryDreaming: 'Dreaming…',
   memoryLastDream: (at: string) => `Last dreamed ${at}`,

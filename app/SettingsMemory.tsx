@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { SelectField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
-import { type Connection, type MemoryView, readMemory, setDreamHour } from './wrapper.ts';
+import { KeptText } from './SettingsAssistant.tsx';
+import { type Connection, type MemoryView, readMemory, setDreamHour, setMemoryDir } from './wrapper.ts';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const OFF = 'off';
@@ -13,6 +14,7 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
   const [view, setView] = useState<MemoryView | null | 'failed'>(null);
   const [saving, setSaving] = useState(false);
   const [notKept, setNotKept] = useState(false);
+  const [dirProblem, setDirProblem] = useState<string | null>(null);
 
   const changes = useRef(0);
   const reread = useCallback(() => {
@@ -43,17 +45,37 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
     }
   };
 
+  const move = async (dir: string) => {
+    const answer = await setMemoryDir(connection, dir);
+    changes.current += 1;
+    if (answer && 'error' in answer) setDirProblem(t.memoryDirProblem(answer.error));
+    else if (answer) {
+      setDirProblem(null);
+      setView(answer);
+    } else {
+      setDirProblem(t.setupNotKept);
+      reread();
+    }
+  };
+
   const choices = [
     ...HOURS.map((hour) => ({ value: String(hour), label: t.memoryHour(hour) })),
     { value: OFF, label: t.memoryHour(null) },
   ];
   return (
     <div className="settings-group">
-      <h3 className="with-icon">
-        <Brain size={15} aria-hidden />
-        {t.memoryFolder}
-      </h3>
-      <code className="settings-where">{view.dir}</code>
+      <KeptText
+        label={
+          <>
+            <Brain size={14} aria-hidden />
+            {t.memoryFolder}
+          </>
+        }
+        description={dirProblem ? <span className="settings-note-failed">{dirProblem}</span> : undefined}
+        value={view.dir}
+        max={4096}
+        onKeep={(dir) => void move(dir)}
+      />
       <SelectField
         label={t.memoryDreamAt}
         value={view.hour === null ? OFF : String(view.hour)}
@@ -64,10 +86,6 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
       {view.running ? (
         <p className="settings-note" role="status">
           {view.importing > 0 ? t.memoryImporting(view.importing) : t.memoryDreaming}
-        </p>
-      ) : view.daysWaiting > 0 ? (
-        <p className="settings-note" role="status">
-          {t.memoryWaiting(view.daysWaiting)}
         </p>
       ) : view.lastDream ? (
         <p className="settings-note">{t.memoryLastDream(view.lastDream)}</p>

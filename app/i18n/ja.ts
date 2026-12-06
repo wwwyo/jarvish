@@ -179,9 +179,14 @@ export const ja: Messages = {
   soulUnreadable: 'SOUL.md を読めませんでした。',
   memoryTitle: '記憶',
   memoryFolder: '記憶のフォルダ',
+  memoryDirProblem: (problem) =>
+    ({
+      'not-absolute': '~/memory のようにフルパスで指定してください。',
+      dreaming: '取り込み中です。終わってから変更してください。',
+      unusable: 'そのフォルダには記憶を置けません。',
+    })[problem],
   memoryDreamAt: '毎日の取り込み',
   memoryHour: (hour) => (hour === null ? 'しない' : `${hour}:00`),
-  memoryWaiting: (days) => `${days} 日分が取り込み待ち`,
   memoryImporting: (documents) => `${documents} 件を取り込み中…`,
   memoryDreaming: '取り込み中…',
   memoryLastDream: (at) => `最後の取り込み ${at}`,
