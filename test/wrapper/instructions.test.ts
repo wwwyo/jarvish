@@ -21,7 +21,11 @@ describe('the built-in instructions', () => {
 
   it('answer one meaning of the words, without what-ifs about another', () => {
     expect(BASE_INSTRUCTIONS).toContain('answer the likeliest meaning alone');
-    expect(BASE_INSTRUCTIONS).toContain('never add what you would say had they meant something else');
+    expect(BASE_INSTRUCTIONS).toContain('never add what you would say had they meant something else, how\nyou took');
+  });
+
+  it('say each thing once in a turn, not again when a step is done', () => {
+    expect(BASE_INSTRUCTIONS).toContain('Say each thing once in a turn');
   });
 
   it('propose rather than ask: the card asks for a yes, so the text never does', () => {
