@@ -11,6 +11,7 @@ export const SHIPPED_SKILL_NAMES: readonly string[] = [
   'jarvis-mac',
   'jarvis-memory',
   'jarvis-settings',
+  'jarvis-board',
 ];
 
 const SKILLS_DIR = join(ROOT, '.agents', 'skills');
