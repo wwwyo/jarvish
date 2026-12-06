@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { VARIABLE } from '../src/header-value.ts';
 import { FETCH_METHODS } from '../src/ui/visual.ts';
 import { ALLOW, permissionOptions } from './answers.ts';
-import type { AskRequest } from './events.ts';
+import type { ActionRequest } from './events.ts';
 import { passesToServer } from './extensions.ts';
 import type { Words } from './words/index.ts';
 
@@ -30,7 +30,7 @@ export type VisualFetched =
 
 export interface VisualFetchDeps {
   hosts(conversationId: string, visualId: string): string[] | null;
-  ask(conversationId: string, request: AskRequest): Promise<string | null>;
+  action(conversationId: string, request: ActionRequest): Promise<string | null>;
   readVariable(name: string): Promise<string | null>;
   words(): Words;
   fetch?: typeof fetch;
@@ -66,7 +66,7 @@ export class VisualFetch {
     const reading = READS.has(request.method);
     if (!reading || !allowed.has(url.hostname)) {
       const w = this.#deps.words();
-      const choice = await this.#deps.ask(conversationId, {
+      const choice = await this.#deps.action(conversationId, {
         kind: 'permission',
         question: w.ask(w.step.visualFetch(request.method, url.hostname)),
         options: permissionOptions(w),
