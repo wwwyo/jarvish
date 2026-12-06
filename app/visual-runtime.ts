@@ -25,6 +25,7 @@ import '@ui-sdk/web/toggle';
 import '@ui-sdk/web/tooltip';
 
 import { FRAME, type FrameFetched, type FrameWork, MAX_FRAME_ERROR, MAX_FRAME_ERRORS } from './visual-frame.ts';
+import { guardCallbacks } from './visual-guard.ts';
 
 const ERRORS_AFTER_MS = 200;
 const MAX_ERRORS_SENT = 50;
@@ -64,53 +65,7 @@ function caught(error: unknown): void {
   failed(reasonOf(error));
 }
 
-type Callback = (...args: never[]) => unknown;
-
-function guarded<T extends Callback>(callback: T): T {
-  return function (this: unknown, ...args: Parameters<T>) {
-    try {
-      return callback.apply(this, args);
-    } catch (error) {
-      caught(error);
-      throw error;
-    }
-  } as T;
-}
-
-function guardFirst<K extends 'setTimeout' | 'setInterval' | 'requestAnimationFrame' | 'queueMicrotask'>(name: K) {
-  const original = globalThis[name] as unknown as (...args: unknown[]) => unknown;
-  Object.assign(globalThis, {
-    [name]: (callback: unknown, ...rest: unknown[]) =>
-      original(typeof callback === 'function' ? guarded(callback as Callback) : callback, ...rest),
-  });
-}
-
-for (const name of ['setTimeout', 'setInterval', 'requestAnimationFrame', 'queueMicrotask'] as const) guardFirst(name);
-
-const listeners = new WeakMap<object, EventListener>();
-const listen = EventTarget.prototype.addEventListener;
-const unlisten = EventTarget.prototype.removeEventListener;
-
-function listenerFor(given: EventListenerOrEventListenerObject): EventListener {
-  let made = listeners.get(given);
-  if (!made) {
-    made =
-      typeof given === 'function'
-        ? guarded(given)
-        : guarded(function (this: unknown, event: Event) {
-            return given.handleEvent(event);
-          });
-    listeners.set(given, made);
-  }
-  return made;
-}
-
-EventTarget.prototype.addEventListener = function (type, given, options) {
-  listen.call(this, type, given ? listenerFor(given) : given, options);
-};
-EventTarget.prototype.removeEventListener = function (type, given, options) {
-  unlisten.call(this, type, given ? (listeners.get(given) ?? given) : given, options);
-};
+guardCallbacks(globalThis, EventTarget.prototype, caught);
 
 addEventListener(
   'error',

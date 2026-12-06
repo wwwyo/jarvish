@@ -3227,9 +3227,19 @@ html:is([data-window="space"], [data-window="context"]) body {
 }
 
 html[data-window="space"] {
-  --line: rgb(0 0 0 / 0.1);
+  --settings-text: #1d1d1f;
+  --settings-quiet: rgb(29 29 31 / 0.55);
+  --settings-fill: rgb(0 0 0 / 0.04);
+  --settings-fill-strong: rgb(0 0 0 / 0.08);
+  --settings-hairline: rgb(0 0 0 / 0.1);
+  --accent: #1d1d1f;
+  --accent-ink: #fff;
+  --ui-input: rgb(0 0 0 / 0.14);
+  --ui-primary-foreground: #fff;
+  --ui-ring-border: rgb(0 0 0 / 0.32);
+  --ui-popup: #fff;
   color-scheme: light;
-  color: #1d1d1f;
+  color: var(--settings-text);
 }
 
 html[data-window="space"] body {

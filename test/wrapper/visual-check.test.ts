@@ -42,5 +42,12 @@ describe('scripts in a visual', () => {
     expect(scriptSyntaxError('<script type="module">import x from "y"; await x()</script>')).toBeNull();
     expect(scriptSyntaxError('<script type="application/json">{"a":</script>')).toBeNull();
     expect(scriptSyntaxError('<script src="x.js"></script>')).toBeNull();
+    expect(scriptSyntaxError('<script>const a = 1;</script x><script>const b = 2;</script>')).toBeNull();
+    expect(scriptSyntaxError('<!-- <script>const a = ;</script> --><p>x</p>')).toBeNull();
+  });
+
+  it('ends a script where HTML does', () => {
+    expect(scriptSyntaxError('<script>const a = ;</script\t\n bar>')).toMatch(/number 1/);
+    expect(scriptSyntaxError('<script>ok()</script/><script>if (</script>')).toMatch(/number 2/);
   });
 });
