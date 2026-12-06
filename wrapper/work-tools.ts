@@ -61,7 +61,7 @@ export function registerWorkTools(server: McpServer, deps: { works: Works; conve
     'work_send',
     {
       title: "Pass the user's words to a work session",
-      description: 'Passes words to a work; an ended one takes them up again.',
+      description: 'Passes words to a session work; an ended one takes them up again.',
       inputSchema: { id: workId, text: z.string().min(1).max(20_000) },
     },
     async ({ id, text: words }) => {
@@ -77,6 +77,8 @@ export function registerWorkTools(server: McpServer, deps: { works: Works; conve
           return text(`The work ${id} is starting and cannot take words yet. Try again shortly.`, true);
         case 'unknown':
           return text(`There is no work ${id}.`, true);
+        case 'no-words':
+          return text(`The work ${id} is not a session and takes no words.`, true);
       }
     },
   );
@@ -89,15 +91,22 @@ export function registerWorkTools(server: McpServer, deps: { works: Works; conve
       inputSchema: { id: workId },
     },
     async ({ id }) => {
-      const stopped = await works.stop(conversationId, id);
-      return stopped ? text(`Stopped the work ${id}.`) : text(`The work ${id} is not running.`, true);
+      switch (await works.stop(conversationId, id)) {
+        case 'stopped':
+          return text(`Stopped the work ${id}.`);
+        case 'stopping':
+          return text(`The work ${id} stops once the step it is on ends. You are not told; work_read shows it.`);
+        case 'not-running':
+          return text(`The work ${id} is not running.`, true);
+      }
     },
   );
 }
 
 function line(work: Work): string {
   const last = work.lastStep ? `, last step: ${work.lastStep}` : '';
-  return `${work.id} ${JSON.stringify(work.title)}: ${work.state}, ${work.steps} steps${last}`;
+  const steps = work.total === null ? `${work.steps} steps` : `${work.steps} of ${work.total} steps`;
+  return `${work.id} ${JSON.stringify(work.title)}: ${work.state}, ${steps}${last}`;
 }
 
 function text(words: string, isError = false) {

@@ -97,7 +97,7 @@ export const ja: Messages = {
   canvasEmpty: 'Jarvis が図や部品を出すと、ここに出ます。',
   workEmpty: 'まだ作業はありません。',
   workState: (state: WorkState) => ({ running: '作業中', done: '完了', failed: '失敗', stopped: '停止' })[state],
-  workSteps: (steps: number) => `${steps} ステップ`,
+  workSteps: (steps: number, total: number | null) => (total !== null ? `${steps} / ${total}` : `${steps} ステップ`),
 
   settingsSections: '設定の項目',
   settingsConnecting: 'Jarvis につないでいます…',

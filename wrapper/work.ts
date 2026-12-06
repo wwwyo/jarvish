@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { Language } from '../src/language.ts';
-import { foldWork, type Work, type WorkEnd, type WorkEvent } from '../src/work.ts';
+import { foldWork, type Work, type WorkEnd, type WorkEvent, type WorkKind } from '../src/work.ts';
 import type { Answered } from './conversations.ts';
 import type { AskRequest, JarvisEvent, StoredEvent, TurnEndReason, TurnFrom } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
@@ -52,13 +52,37 @@ interface Running {
   stopping: boolean;
 }
 
-export type Sent = 'added' | 'resumed' | 'failed' | 'unknown' | 'busy';
+export type Sent = 'added' | 'resumed' | 'failed' | 'unknown' | 'busy' | 'no-words';
+
+export type Stopped = 'stopped' | 'stopping' | 'not-running';
+
+export interface Tracked {
+  readonly id: string;
+  step(label: string): void;
+  end(state: WorkEnd, report: string): void;
+}
+
+export interface TrackedWork {
+  kind: Exclude<WorkKind, 'session'>;
+  title: string;
+  task: string;
+  total: number;
+  stop: () => void;
+}
+
+export function cutShort(work: Work): string {
+  const reached = work.total === null ? `${work.steps}` : `${work.steps} of ${work.total}`;
+  return `Jarvis restarted while this ran, after ${reached} steps. Starting it again picks up what is left.`;
+}
+
+const QUIET: ReadonlySet<WorkKind> = new Set(['dreaming']);
 
 export class Works {
   readonly #options: WorkOptions;
   readonly #works = new Map<string, Work>();
   readonly #owners = new Map<string, string>();
   readonly #running = new Map<string, Running>();
+  readonly #tracked = new Map<string, () => void>();
   #closing = false;
 
   constructor(options: WorkOptions) {
@@ -69,7 +93,11 @@ export class Works {
   async resume(): Promise<void> {
     for (const work of Array.from(this.#works.values())) {
       const conversationId = this.#owners.get(work.id) as string;
-      if (work.state === 'running') {
+      if (work.kind !== 'session') {
+        if (work.state === 'running' && !this.#tracked.has(work.id)) {
+          this.#endTracked(conversationId, work.id, 'failed', cutShort(work));
+        } else if (!work.reported) await this.#report(conversationId, work.id);
+      } else if (work.state === 'running') {
         if (!this.#running.has(work.id)) await this.#turn(conversationId, work.id, resumedText(work.task), false);
       } else if (!work.reported) await this.#report(conversationId, work.id);
     }
@@ -99,9 +127,27 @@ export class Works {
     return this.#works.get(workId) as Work;
   }
 
+  track(conversationId: string, spec: TrackedWork): Tracked {
+    const workId = randomBytes(4).toString('hex');
+    this.#owners.set(workId, conversationId);
+    this.#tracked.set(workId, spec.stop);
+    const { kind, title, task, total } = spec;
+    this.#note(conversationId, { type: 'work-start', workId, title, task, resumeId: null, kind, total });
+    return {
+      id: workId,
+      step: (label) => {
+        if (this.#tracked.has(workId)) this.#note(conversationId, { type: 'work-step', workId, label });
+      },
+      end: (state, report) => {
+        if (this.#tracked.delete(workId)) this.#endTracked(conversationId, workId, state, report);
+      },
+    };
+  }
+
   async send(conversationId: string, workId: string, text: string): Promise<Sent> {
     const work = this.get(conversationId, workId);
     if (!work) return 'unknown';
+    if (work.kind !== 'session') return 'no-words';
     const running = this.#running.get(workId);
     if (running) {
       if (running.turnId === null || !running.session?.add) return 'busy';
@@ -111,20 +157,26 @@ export class Works {
     return (await this.#turn(conversationId, workId, prompt, true)) ? 'resumed' : 'failed';
   }
 
-  async stop(conversationId: string, workId: string): Promise<boolean> {
-    if (!this.get(conversationId, workId)) return false;
+  async stop(conversationId: string, workId: string): Promise<Stopped> {
+    if (!this.get(conversationId, workId)) return 'not-running';
+    const stopTracked = this.#tracked.get(workId);
+    if (stopTracked) {
+      stopTracked();
+      return this.#tracked.has(workId) ? 'stopping' : 'stopped';
+    }
     const running = this.#running.get(workId);
-    if (!running) return false;
+    if (!running) return 'not-running';
     running.stopping = true;
     await running.session?.abort().catch(() => undefined);
     if (this.#running.get(workId) === running) this.#end(conversationId, workId, 'stopped');
-    return true;
+    return 'stopped';
   }
 
   async close(): Promise<void> {
     this.#closing = true;
     const running = [...this.#running.values()];
     this.#running.clear();
+    this.#tracked.clear();
     for (const it of running) this.#options.host.forgetWorkToken(it.token);
     await Promise.allSettled(running.map((it) => it.session?.close()));
   }
@@ -234,6 +286,15 @@ export class Works {
     this.#note(conversationId, { type: 'work-end', workId, state, report });
     if (running?.stopping) return;
     void this.#report(conversationId, workId);
+  }
+
+  #endTracked(conversationId: string, workId: string, state: WorkEnd, report: string): void {
+    this.#note(conversationId, { type: 'work-end', workId, state, report: report.trim().slice(-REPORT_KEPT) });
+    const work = this.#works.get(workId) as Work;
+    if (QUIET.has(work.kind) && !work.reported) {
+      this.#note(conversationId, { type: 'work-told', workId, ends: work.ends });
+    }
+    if (state !== 'stopped' && !this.#closing) void this.#report(conversationId, workId);
   }
 
   async #report(conversationId: string, workId: string): Promise<void> {

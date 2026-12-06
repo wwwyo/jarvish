@@ -295,6 +295,10 @@ export const en = {
     soulTooLong: (max: number) => `SOUL.md can be up to ${max} characters.`,
     soulNotKept: "SOUL.md couldn't be written.",
   },
+  memoryWork: {
+    importing: (origin: string) => `Bring ${origin} into memory`,
+    dreaming: 'Daily dreaming',
+  },
 };
 
 function verb(what: string, plural: string): string {

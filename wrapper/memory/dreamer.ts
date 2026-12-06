@@ -33,9 +33,43 @@ const { $schema: _, ...PLAN_SCHEMA } = z.toJSONSchema(Plan, { io: 'input' });
 
 export type RefusedReason = 'not-absolute' | 'dreaming' | 'unusable' | 'missing' | 'too-many' | 'no-judge';
 
+export type DreamJob =
+  | {
+      kind: 'import';
+      conversationId: string | undefined;
+      origin: string;
+      task: string;
+      total: number;
+      stop: () => void;
+    }
+  | { kind: 'dreaming'; task: string; total: number; stop: () => void };
+
+export interface DreamProgress {
+  readonly id?: string;
+  step(label: string): void;
+  end(state: 'done' | 'failed' | 'stopped', report: string): void;
+}
+
+const UNTRACKED: DreamProgress = { step: () => {}, end: () => {} };
+
+interface Tally {
+  dreamed: number;
+  added: number;
+  overwritten: number;
+}
+
+interface Batch extends Tally {
+  progress: DreamProgress;
+  origin: string;
+  total: number;
+  gaveUp: string[];
+  stopped: boolean;
+}
+
 interface Queued {
   document: SourceDocument;
   request: string | undefined;
+  batch: Batch;
 }
 
 export class Refused extends MemoryError {
@@ -59,6 +93,7 @@ export interface DreamerOptions {
   store: SettingStore;
   judge: Judge | undefined;
   now?: () => Date;
+  track?: (job: DreamJob) => DreamProgress;
 }
 
 export interface DreamerStatus {
@@ -71,6 +106,7 @@ export interface DreamerStatus {
 export interface ImportStarted {
   origin: string;
   documents: number;
+  work?: string;
 }
 
 export class Dreamer {
@@ -158,7 +194,7 @@ export class Dreamer {
     return this.#run();
   }
 
-  bringIn(path: string, request?: string): ImportStarted {
+  bringIn(path: string, request?: string, conversationId?: string): ImportStarted {
     this.#judge();
     const full = fullPath(path.trim());
     if (!isAbsolute(full)) throw new Refused('not-absolute', `not an absolute path: ${path}`);
@@ -168,9 +204,52 @@ export class Dreamer {
       [...this.#queue, ...(this.#current ? [this.#current] : [])].map(({ document }) => document.name),
     );
     const documents = this.#documentsIn(origin, from).filter((doc) => !waiting.has(doc.name));
-    this.#queue.push(...documents.map((document) => ({ document, request: request?.trim() || undefined })));
-    if (documents.length > 0) void this.#run();
-    return { origin, documents: documents.length };
+    if (documents.length === 0) return { origin, documents: 0 };
+    const asked = request?.trim() || undefined;
+    const batch: Batch = {
+      progress: UNTRACKED,
+      origin,
+      total: documents.length,
+      gaveUp: [],
+      stopped: false,
+      dreamed: 0,
+      added: 0,
+      overwritten: 0,
+    };
+    batch.progress = this.#track({
+      kind: 'import',
+      conversationId,
+      origin,
+      task: asked ? `Bring ${from} into memory. The user asked: ${asked}` : `Bring ${from} into memory.`,
+      total: documents.length,
+      stop: () => this.#stopBatch(batch),
+    });
+    this.#queue.push(...documents.map((document) => ({ document, request: asked, batch })));
+    void this.#run();
+    return { origin, documents: documents.length, ...(batch.progress.id ? { work: batch.progress.id } : {}) };
+  }
+
+  #track(job: DreamJob): DreamProgress {
+    return this.#options.track?.(job) ?? UNTRACKED;
+  }
+
+  #stopBatch(batch: Batch): void {
+    batch.stopped = true;
+    for (let at = this.#queue.length - 1; at >= 0; at--) {
+      if (this.#queue[at]?.batch === batch) this.#queue.splice(at, 1);
+    }
+    if (this.#current?.batch !== batch) this.#finish(batch);
+  }
+
+  #finish(batch: Batch, failure?: string): void {
+    const state = failure ? 'failed' : batch.stopped ? 'stopped' : 'done';
+    const gaveUp = batch.gaveUp.length
+      ? ` Dreaming gave up on ${batch.gaveUp.length} for now: ${batch.gaveUp.slice(0, 20).join(', ')}.`
+      : '';
+    batch.progress.end(
+      state,
+      `Brought in ${batch.dreamed} of ${batch.total} documents as import:${batch.origin}/… (${tallied(batch)}).${gaveUp}${failure ? ` ${failure}` : ''}`,
+    );
   }
 
   #judge(): Judge {
@@ -217,33 +296,60 @@ export class Dreamer {
 
   async #dreamDays(): Promise<void> {
     const { memory } = this.#options;
-    for (const seen = new Set<string>(); ;) {
-      const day = daysToDream(memory)[0];
-      if (day === undefined) return;
-      if (seen.has(day)) throw new MemoryError(`${day} is still waiting after it was dreamed`);
-      seen.add(day);
-      await this.#dreamOne(beginDream(memory));
+    const total = daysToDream(memory).length;
+    if (total === 0) return;
+    let stopped = false;
+    const progress = this.#track({
+      kind: 'dreaming',
+      task: `Dream the ${total} days of the raw log not dreamed yet into facts.`,
+      total,
+      stop: () => {
+        stopped = true;
+      },
+    });
+    const tally: Tally = { dreamed: 0, added: 0, overwritten: 0 };
+    const report = (what: string) => `Dreamed ${tally.dreamed} of ${total} days (${tallied(tally)}).${what}`;
+    let day: string | undefined;
+    try {
+      for (const seen = new Set<string>(); ;) {
+        if (stopped) return progress.end('stopped', report(''));
+        day = daysToDream(memory)[0];
+        if (day === undefined) return progress.end('done', report(''));
+        if (seen.has(day)) throw new MemoryError(`${day} is still waiting after it was dreamed`);
+        seen.add(day);
+        progress.step(day);
+        count(tally, await this.#dreamOne(beginDream(memory)));
+      }
+    } catch (error) {
+      progress.end('failed', report(` It stopped at ${day}: ${(error as Error).message}`));
+      throw error;
     }
   }
 
   async #dreamDocument(queued: Queued): Promise<void> {
-    const { document, request } = queued;
+    const { document, request, batch } = queued;
     this.#current = queued;
+    batch.progress.step(document.name);
     try {
-      await this.#dreamOne(beginImport(this.#options.memory, document), request);
+      count(batch, await this.#dreamOne(beginImport(this.#options.memory, document), request));
     } catch (error) {
       if (error instanceof PlanRefused) {
         console.error(`[jarvis] memory: dreaming gave up on ${document.name} for now`);
+        batch.gaveUp.push(document.name);
       } else {
-        console.error(`[jarvis] memory: bringing in stopped at ${document.name}: ${(error as Error).message}`);
-        this.#queue.length = 0;
+        const message = (error as Error).message;
+        console.error(`[jarvis] memory: bringing in stopped at ${document.name}: ${message}`);
+        const cleared = new Set([batch, ...this.#queue.splice(0).map((left) => left.batch)]);
+        for (const each of cleared) this.#finish(each, `It stopped at ${document.name}: ${message}`);
+        return;
       }
     } finally {
       this.#current = null;
     }
+    if (batch.stopped || !this.#queue.some((left) => left.batch === batch)) this.#finish(batch);
   }
 
-  async #dreamOne(start: DreamStart, request?: string): Promise<void> {
+  async #dreamOne(start: DreamStart, request?: string): Promise<{ added: number; overwritten: number }> {
     const { memory } = this.#options;
     const judge = this.#options.judge as Judge;
     const what = start.day ?? start.import;
@@ -266,7 +372,7 @@ export class Dreamer {
           console.log(
             `[jarvis] memory: dreamed ${what}: ${done.added.length} added, ${done.overwritten} overwritten, ${done.graded} graded`,
           );
-          return;
+          return { added: done.added.length, overwritten: done.overwritten };
         } catch (error) {
           if (!(error instanceof PlanRefused) || attempt > 0) throw error;
           refused = error.message;
@@ -279,4 +385,14 @@ export class Dreamer {
       throw error;
     }
   }
+}
+
+function count(tally: Tally, done: { added: number; overwritten: number }): void {
+  tally.dreamed++;
+  tally.added += done.added;
+  tally.overwritten += done.overwritten;
+}
+
+function tallied(tally: Tally): string {
+  return `${tally.added} facts added, ${tally.overwritten} overwritten`;
 }

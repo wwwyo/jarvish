@@ -73,7 +73,7 @@ function WorkBoard({ works }: { works: Work[] }) {
         <li key={work.id} className="work-row" data-state={work.state}>
           <span className="work-title">{work.title}</span>
           <span className="work-state">
-            {t.workState(work.state)} · {t.workSteps(work.steps)}
+            {t.workState(work.state)} · {t.workSteps(work.steps, work.total)}
           </span>
           {work.state === 'running' && work.lastStep ? <span className="work-step">{work.lastStep}</span> : null}
         </li>

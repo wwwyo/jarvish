@@ -265,7 +265,7 @@ function buildServer(
     });
   }
 
-  if (memory) registerMemoryTools(server, memory.memory, memory.dreamer);
+  if (memory) registerMemoryTools(server, memory.memory, memory.dreamer, conversationId);
   registerVocabularyTools(server, vocabulary);
   registerExtensionTools(server, {
     store: extensions,

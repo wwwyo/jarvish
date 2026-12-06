@@ -2,8 +2,18 @@ export type WorkState = 'running' | 'done' | 'failed' | 'stopped';
 
 export type WorkEnd = Exclude<WorkState, 'running'>;
 
+export type WorkKind = 'session' | 'import' | 'dreaming';
+
 export type WorkEvent =
-  | { type: 'work-start'; workId: string; title: string; task: string; resumeId: string | null }
+  | {
+      type: 'work-start';
+      workId: string;
+      title: string;
+      task: string;
+      resumeId: string | null;
+      kind?: WorkKind;
+      total?: number;
+    }
   | { type: 'work-step'; workId: string; label: string }
   | { type: 'work-resume'; workId: string; resumeId: string | null }
   | { type: 'work-end'; workId: string; state: WorkEnd; report: string }
@@ -13,9 +23,11 @@ export interface Work {
   id: string;
   title: string;
   task: string;
+  kind: WorkKind;
   state: WorkState;
   resumeId: string | null;
   steps: number;
+  total: number | null;
   lastStep: string | null;
   startedAt: string | null;
   endedAt: string | null;
@@ -34,9 +46,11 @@ export function foldWork(works: Map<string, Work>, event: WorkFolded): void {
       id: event.workId,
       title: event.title,
       task: event.task,
+      kind: event.kind ?? 'session',
       state: 'running',
       resumeId: event.resumeId,
       steps: 0,
+      total: event.total ?? null,
       lastStep: null,
       startedAt: at,
       endedAt: null,

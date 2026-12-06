@@ -4,7 +4,8 @@ import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import type { HarnessContext } from '../../wrapper/harness.ts';
 import { WORK_INSTRUCTIONS } from '../../wrapper/instructions.ts';
-import { resumedText, WORK_ASK_TIMEOUT_MS, Works } from '../../wrapper/work.ts';
+import type { Work } from '../../wrapper/work.ts';
+import { cutShort, resumedText, WORK_ASK_TIMEOUT_MS, Works } from '../../wrapper/work.ts';
 import { eventsOf, FakeHarness, HOST, type Setup, setup, waitFor, WORK_MODEL, worksFor } from './helpers.ts';
 
 let current: Setup | null = null;
@@ -236,10 +237,10 @@ describe('work handed to its own session', () => {
     const { s, works } = started(harness);
     const work = await works.start('c1', 'Sort the photos', 'Sort the photos by year.');
 
-    expect(await works.stop('c1', work.id)).toBe(true);
+    expect(await works.stop('c1', work.id)).toBe('stopped');
     expect(harness.aborted).toBe(1);
     expect(of(s, 'work-end')).toEqual([{ type: 'work-end', workId: work.id, state: 'stopped', report: '' }]);
-    expect(await works.stop('c1', work.id)).toBe(false);
+    expect(await works.stop('c1', work.id)).toBe('not-running');
     await new Promise((done) => setTimeout(done, 20));
     expect(of(s, 'turn-start').filter((event) => event.work)).toEqual([]);
 
@@ -319,5 +320,102 @@ describe('work handed to its own session', () => {
     expect(s.conversations.workForMcpToken(context.mcp.token)).toEqual({ conversationId: 'c1', workId: work.id });
     await works.stop('c1', work.id);
     expect(s.conversations.workForMcpToken(context.mcp.token)).toBeNull();
+  });
+});
+
+describe('work that runs in Jarvis itself', () => {
+  function answering() {
+    const harness = new FakeHarness();
+    harness.onSend = (context, turnId) => {
+      context.emit({ type: 'text-delta', turnId, text: 'Noted.' });
+      context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    };
+    return started(harness);
+  }
+
+  it('counts its steps against the total and tells the conversation how it ended', async () => {
+    const { s, works } = answering();
+    const tracked = works.track('c1', {
+      kind: 'import',
+      title: 'Bring notes into memory',
+      task: 'Bring /notes into memory.',
+      total: 3,
+      stop: () => {},
+    });
+    tracked.step('notes/a.md');
+    tracked.step('notes/b.md');
+    expect(works.list('c1')).toMatchObject([
+      { id: tracked.id, kind: 'import', state: 'running', steps: 2, total: 3, lastStep: 'notes/b.md' },
+    ]);
+    expect(await works.send('c1', tracked.id, 'faster')).toBe('no-words');
+
+    tracked.end('done', 'Brought in 3 of 3 documents.');
+    tracked.step('notes/c.md');
+    expect(works.get('c1', tracked.id)).toMatchObject({
+      state: 'done',
+      steps: 2,
+      report: 'Brought in 3 of 3 documents.',
+    });
+    const told = await waitFor(() => of(s, 'turn-start').find((event) => event.work === tracked.id));
+    expect(told.text).toContain('Brought in 3 of 3 documents.');
+  });
+
+  it('stops by asking its owner to, and leaves daily dreaming on the board without a report', async () => {
+    const { s, works } = answering();
+    let stops = 0;
+    const tracked = works.track('c1', {
+      kind: 'dreaming',
+      title: 'Daily dreaming',
+      task: 'Dream the 2 days.',
+      total: 2,
+      stop: () => {
+        stops++;
+      },
+    });
+    expect(await works.stop('c1', tracked.id)).toBe('stopping');
+    expect(stops).toBe(1);
+    tracked.end('failed', 'It stopped at 2026-12-01.');
+    expect(works.get('c1', tracked.id)).toMatchObject({ state: 'failed', reported: true });
+    expect(await works.stop('c1', tracked.id)).toBe('not-running');
+    await new Promise((done) => setTimeout(done, 20));
+    expect(of(s, 'turn-start').filter((event) => event.work)).toEqual([]);
+  });
+
+  it('says it stopped when its owner ends it at once', async () => {
+    const { works } = answering();
+    const tracked = works.track('c1', {
+      kind: 'import',
+      title: 'Bring notes into memory',
+      task: 'Bring /notes into memory.',
+      total: 2,
+      stop: () => tracked.end('stopped', 'Brought in 0 of 2 documents.'),
+    });
+    expect(await works.stop('c1', tracked.id)).toBe('stopped');
+    expect(works.get('c1', tracked.id)).toMatchObject({ state: 'stopped', reported: true });
+  });
+
+  it('ends as failed after a restart, saying how far it got', async () => {
+    const { s, works } = answering();
+    const tracked = works.track('c1', {
+      kind: 'import',
+      title: 'Bring notes into memory',
+      task: 'Bring /notes into memory.',
+      total: 5,
+      stop: () => {},
+    });
+    tracked.step('notes/a.md');
+    await works.close();
+
+    const after = new FakeHarness();
+    const again = worksFor(after, s.conversations, s.store);
+    extra.push(again);
+    const before = again.get('c1', tracked.id);
+    await again.resume();
+
+    expect(after.contexts.filter(isWork)).toEqual([]);
+    expect(again.get('c1', tracked.id)).toMatchObject({ state: 'failed', report: cutShort(before as Work) });
+    expect(cutShort(before as Work)).toContain('1 of 5');
+    const told = await waitFor(() => of(s, 'turn-start').find((event) => event.work === tracked.id));
+    expect(told.text).toContain('1 of 5');
   });
 });

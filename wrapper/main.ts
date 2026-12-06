@@ -35,7 +35,10 @@ import { traceConfig, Traces } from './telemetry.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
 import { claudeHistoryFile } from './transcription-eval.ts';
 import { moveKeptHeaders, variableSecrets } from './variables.ts';
+import { wordsFor } from './words/index.ts';
 import { Works } from './work.ts';
+
+const MAIN = 'main';
 
 asTheOwner();
 const config = readConfig();
@@ -160,12 +163,18 @@ const dreamer = new Dreamer({
   memory,
   store,
   judge: harness.judge ? (request) => (harness.judge as NonNullable<Harness['judge']>)(request) : undefined,
+  track: (job) => {
+    const words = wordsFor(store.language()).memoryWork;
+    const title = job.kind === 'import' ? words.importing(job.origin) : words.dreaming;
+    const conversationId = job.kind === 'import' ? (job.conversationId ?? MAIN) : MAIN;
+    return works.track(conversationId, { kind: job.kind, title, task: job.task, total: job.total, stop: job.stop });
+  },
 });
 dreamer.start();
 const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: () => conversations.refreshTools() });
 const board = new BoardLink({
   store,
-  tell: (thread, text, wanted) => conversations.report('main', { board: thread }, text, wanted),
+  tell: (thread, text, wanted) => conversations.report(MAIN, { board: thread }, text, wanted),
   defaultTeam: linkedTeam(ownCheckout()),
   changed: () => conversations.refreshTools(),
 });
