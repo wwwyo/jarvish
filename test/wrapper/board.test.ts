@@ -8,6 +8,13 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { BoardEventView, ClaimedTask, Me, MessageView } from '@vercel/board';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ALLOW, DENY } from '../../wrapper/answers.ts';
+import {
+  BOARD_OPERATION_NAMES,
+  BOARD_OPERATIONS,
+  HELD_TASK_TOOL,
+  SDK_ELSEWHERE,
+} from '../../wrapper/board-operations.ts';
 import { registerBoardTools } from '../../wrapper/board-tools.ts';
 import {
   asTheOwner,
@@ -18,7 +25,9 @@ import {
   linkedTeam,
   OTHERS_WORDS,
 } from '../../wrapper/board.ts';
+import type { AskRequest } from '../../wrapper/events.ts';
 import { MemoryLog } from '../../wrapper/memory-log.ts';
+import { en } from '../../wrapper/words/index.ts';
 import { eventsOf, FakeHarness, setup } from './helpers.ts';
 
 const ME: Me = {
@@ -294,14 +303,21 @@ describe('the link to the board', () => {
   });
 });
 
-async function toolsOver(api: BoardApi) {
+async function toolsOver(api: BoardApi, answer: string | null = ALLOW) {
   const store = new Settings();
   store.setSetting('board-on', 'on');
   const link = new BoardLink({ store, open: async () => api, tell: async () => true });
   link.start();
   await until(() => link.ready());
   const server = new McpServer({ name: 'jarvis', version: '0' });
-  registerBoardTools(server, link);
+  const asked: AskRequest[] = [];
+  registerBoardTools(server, link, {
+    ask: async (request) => {
+      asked.push(request);
+      return answer;
+    },
+    words: () => en,
+  });
   const [mine, theirs] = InMemoryTransport.createLinkedPair();
   await server.connect(theirs);
   const client = new Client({ name: 'test', version: '0' });
@@ -313,7 +329,7 @@ async function toolsOver(api: BoardApi) {
     };
     return { text: result.content[0]?.text ?? '', error: result.isError === true };
   };
-  return { link, store, call, client };
+  return { link, store, call, client, asked };
 }
 
 function claimOf(id: string, ended: string[]): ClaimedTask {
@@ -346,7 +362,7 @@ describe("Jarvis's board tools", () => {
   it('say what they do in a phrase', async () => {
     const { client, link } = await toolsOver(fakeApi([]).api);
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual(['board_read', 'board_post', 'board_task']);
+    expect(tools.map((tool) => tool.name)).toEqual(['board_read', 'board_post', 'board_task', 'board_do']);
     for (const tool of tools) {
       expect(tool.description?.length ?? 0).toBeLessThanOrEqual(100);
       for (const property of Object.values(tool.inputSchema.properties ?? {}) as { description?: string }[]) {
@@ -411,6 +427,160 @@ describe("Jarvis's board tools", () => {
     expect((await call('board_post', { channel: 'dev/infra', text: 'hi' })).text).toContain('thread 60');
     expect((await call('board_post', { thread: '55', text: 'on it' })).text).toContain('thread 55');
     expect(JSON.parse(store.setting('board-followed') ?? '[]')).toEqual(['60', '55']);
+    await link.stop();
+  });
+});
+
+describe('everything the board SDK does', () => {
+  it('is a tool, or says why not, for every method of a real board client', async () => {
+    const { board } = await import('@vercel/board');
+    const client = board({ team: 'team_x', name: 'x', ensure: false }).as('jarvis') as unknown as Record<
+      string,
+      unknown
+    >;
+    const methods = Object.keys(client).filter((key) => typeof client[key] === 'function');
+    const tasks = Object.keys(client.tasks as object).map((key) => `tasks.${key}`);
+    const placed = new Set<string>([...BOARD_OPERATION_NAMES, ...Object.keys(SDK_ELSEWHERE)]);
+    expect([...methods, ...tasks].filter((name) => !placed.has(name))).toEqual([]);
+    expect([...placed].filter((name) => ![...methods, ...tasks].includes(name))).toEqual([]);
+  });
+
+  it('settles every claim Jarvis holds through board_task or the link', () => {
+    expect(Object.keys(HELD_TASK_TOOL).sort()).toEqual(['block', 'complete', 'fail', 'release', 'renew']);
+  });
+
+  it('asks on the card before it removes, changes who may do what, syncs, leases or sends a file, and only then', () => {
+    const asking = BOARD_OPERATION_NAMES.filter((name) => {
+      const asks = (BOARD_OPERATIONS[name] as { asks?: unknown }).asks;
+      return typeof asks === 'string';
+    });
+    expect(asking).toEqual(
+      expect.arrayContaining([
+        'delete',
+        'tasks.cancel',
+        'cancelSchedule',
+        'createGrant',
+        'createGrants',
+        'updateGrant',
+        'revokeGrant',
+        'createSchema',
+        'register',
+        'joinSource',
+        'upload',
+      ]),
+    );
+    for (const free of ['schedule', 'tasks.createMany', 'edit', 'react', 'label', 'thread', 'grants', 'explain']) {
+      expect(asking).not.toContain(free);
+    }
+  });
+});
+
+describe('board_do', () => {
+  it('makes a channel at once, and asks first for a private one', async () => {
+    const createChannel = vi.fn(async (path: string) => ({ channel: { path }, created: true }));
+    const { api } = fakeApi([], { createChannel } as unknown as Partial<BoardApi>);
+    const { call, asked, link } = await toolsOver(api);
+
+    const open = await call('board_do', { operation: 'createChannel', args: { path: 'dev/new' } });
+    expect(open.error).toBe(false);
+    expect(open.text).toContain('"created":true');
+    expect(asked).toEqual([]);
+    expect(createChannel).toHaveBeenLastCalledWith('dev/new');
+
+    await call('board_do', { operation: 'createChannel', args: { path: 'dev/secret', options: { private: true } } });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.question).toBe('Can I run createChannel on the Vercel board?');
+    expect(asked[0]?.detail).toContain('dev/secret');
+    expect(asked[0]?.detail?.split('\n')[0]).toBe(en.boardWhy.access);
+    expect(createChannel).toHaveBeenLastCalledWith('dev/secret', { private: true });
+
+    await call('board_do', { operation: 'createChannel', args: { path: 'dev/x', options: { private: 'true' } } });
+    expect(asked).toHaveLength(2);
+    await link.stop();
+  });
+
+  it('does nothing the user did not allow on the card', async () => {
+    const remove = vi.fn(async () => ({ ok: true }));
+    const { api } = fakeApi([], { delete: remove } as unknown as Partial<BoardApi>);
+    const { call, asked, link } = await toolsOver(api, DENY);
+    const result = await call('board_do', { operation: 'delete', args: { id: '70' } });
+    expect(result).toMatchObject({ error: true, text: 'The user did not allow it.' });
+    expect(asked).toHaveLength(1);
+    expect(remove).not.toHaveBeenCalled();
+    await link.stop();
+  });
+
+  it('answers a wrong call with the arguments it takes', async () => {
+    const { call, link, asked } = await toolsOver(fakeApi([]).api);
+    const missing = await call('board_do', { operation: 'tasks.cancel', args: { task: '9' } });
+    expect(missing.error).toBe(true);
+    expect(missing.text).toBe(
+      'tasks.cancel takes tasks.cancel(id, reason) as args by name; missing id, reason; not task.',
+    );
+    expect(asked).toEqual([]);
+    await link.stop();
+  });
+
+  it('calls a task operation on the tasks of the board, with its arguments in order', async () => {
+    const assign = vi.fn(async (id: string) => message(id));
+    const { api } = fakeApi([], { tasks: { assign } } as unknown as Partial<BoardApi>);
+    const { call, link } = await toolsOver(api);
+    const result = await call('board_do', { operation: 'tasks.assign', args: { actor: null, id: '90' } });
+    expect(result.error).toBe(false);
+    expect(result.text.split('\n')[0]).toBe(OTHERS_WORDS);
+    expect(assign).toHaveBeenCalledWith('90', null);
+    await link.stop();
+  });
+
+  it('waits on the board for half a minute at most', async () => {
+    const poll = vi.fn(async () => ({ events: [], cursor: 'c' }));
+    const { api } = fakeApi([], { poll } as unknown as Partial<BoardApi>);
+    const { call, link } = await toolsOver(api);
+    await call('board_do', { operation: 'poll', args: { query: { wait: 600, channel: 'dev/' } } });
+    expect(poll).toHaveBeenCalledWith({ wait: 30, channel: 'dev/' });
+    await link.stop();
+  });
+});
+
+describe('board_post and board_task with the SDK options', () => {
+  it('passes a post its options, with the text given', async () => {
+    const post = vi.fn(async (channel: string, input: { text: string }) =>
+      message('62', { channel, text: input.text }),
+    );
+    const { api } = fakeApi([], { post } as unknown as Partial<BoardApi>);
+    const { call, link } = await toolsOver(api);
+    await call('board_post', { channel: 'dev/infra', text: 'hi', options: { labels: { status: 'open' }, text: 'no' } });
+    expect(post).toHaveBeenCalledWith('dev/infra', { labels: { status: 'open' }, text: 'hi' });
+    await link.stop();
+  });
+
+  it('asks before a post goes out to another service', async () => {
+    const post = vi.fn(async (channel: string, input: { text: string }) =>
+      message('63', { channel, text: input.text }),
+    );
+    const { api } = fakeApi([], { post } as unknown as Partial<BoardApi>);
+    const { call, asked, link } = await toolsOver(api, DENY);
+    const result = await call('board_post', { channel: 'dev/infra', text: 'hi', options: { sync: ['slack:#x'] } });
+    expect(result).toMatchObject({ error: true, text: 'The user did not allow it.' });
+    expect(asked[0]?.detail?.split('\n')[0]).toBe(en.boardWhy.sync);
+    expect(post).not.toHaveBeenCalled();
+    await link.stop();
+  });
+
+  it('takes the next ready task of a channel, and gives it back when it is not the user’s', async () => {
+    const ended: string[] = [];
+    const theirs = claimOf('95', ended);
+    (theirs as { task: MessageView }).task = message('95', {
+      task: { owner: 'user_2', for: null, state: 'claimed' },
+    } as Partial<MessageView>);
+    const claim = vi.fn(async () => theirs);
+    const { api } = fakeApi([], { tasks: { claim } } as unknown as Partial<BoardApi>);
+    const { call, link } = await toolsOver(api);
+    const result = await call('board_task', { action: 'claim', channel: 'dev/infra' });
+    expect(result.error).toBe(true);
+    expect(ended).toEqual(['release']);
+    expect(link.heldIds()).toEqual([]);
+    expect(claim).toHaveBeenCalledWith({ channel: 'dev/infra', wait: 0, lease: 600 });
     await link.stop();
   });
 });

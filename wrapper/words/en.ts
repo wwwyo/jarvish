@@ -67,6 +67,7 @@ export const en = {
     signIn: (method: string) => `Sign Claude Code in with ${method}`,
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
+    boardDo: (operation: string) => `Run ${operation} on the Vercel board`,
   },
 
   setup: {
@@ -123,6 +124,15 @@ export const en = {
     restart: 'Rebuild and restart Jarvis',
     logs: "Read Jarvis's logs",
     check: (script: string) => `Run the ${script} check`,
+  },
+
+  boardWhy: {
+    removes: 'It removes something from the board.',
+    access: 'It changes who may do what on the board.',
+    sync: 'It changes what goes between the board and other services.',
+    'for-good': 'It cannot be changed or undone.',
+    'local-file': 'It sends a file from the Mac to the board.',
+    leases: 'It takes items that wait to be done, until they are answered.',
   },
 
   elicit: {

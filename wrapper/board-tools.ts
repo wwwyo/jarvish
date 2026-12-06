@@ -2,15 +2,35 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Mentioned, MessageView, ThreadSummaryView } from '@vercel/board';
 import { z } from 'zod';
 
+import { ALLOW, permissionOptions } from './answers.ts';
+import {
+  type Args,
+  type AskReason,
+  askReason,
+  badArgs,
+  BOARD_DO_TOOL,
+  BOARD_OPERATION_NAMES,
+  BOARD_POST_TOOL,
+  BOARD_READ_TOOL,
+  BOARD_TASK_TOOL,
+  runOperation,
+} from './board-operations.ts';
 import { type BoardLink, OTHERS_WORDS, threadOf } from './board.ts';
+import type { AskRequest } from './events.ts';
+import type { Words } from './words/index.ts';
 
-export const BOARD_READ_TOOL = 'board_read';
-export const BOARD_POST_TOOL = 'board_post';
-export const BOARD_TASK_TOOL = 'board_task';
+export { BOARD_DO_TOOL, BOARD_POST_TOOL, BOARD_READ_TOOL, BOARD_TASK_TOOL };
+
+export interface BoardToolDeps {
+  ask(request: AskRequest): Promise<string | null>;
+  words(): Words;
+}
 
 const LISTED = 20;
 const REPLIES = 30;
 const TEXT_SHOWN = 2_000;
+const ANSWER_SHOWN = 20_000;
+const DETAIL_SHOWN = 2_000;
 
 const ref = z.string().min(1).max(100);
 const channel = z
@@ -18,8 +38,9 @@ const channel = z
   .min(1)
   .max(200)
   .regex(/^[^\s@]+$/);
+const options = z.record(z.string(), z.unknown());
 
-export function registerBoardTools(server: McpServer, link: BoardLink): void {
+export function registerBoardTools(server: McpServer, link: BoardLink, deps: BoardToolDeps): void {
   server.registerTool(
     BOARD_READ_TOOL,
     {
@@ -75,14 +96,21 @@ export function registerBoardTools(server: McpServer, link: BoardLink): void {
         channel: channel.optional().describe('Starts a thread here'),
         thread: ref.optional().describe('Replies in this thread'),
         text: z.string().min(1).max(20_000),
+        options: options.optional().describe('labels, attachments, sync, noSync, id or after'),
       },
     },
-    async ({ channel: path, thread, text: words }) => {
+    async ({ channel: path, thread, text: words, options: more }) => {
       const api = link.api();
       if (!api) return notReady(link);
       if ((path === undefined) === (thread === undefined)) return text('Give a channel or a thread, not both.', true);
+      const input = { ...more, text: words };
+      if (more?.sync !== undefined && !(await allowed(deps, 'post', input, 'sync'))) {
+        return text('The user did not allow it.', true);
+      }
       try {
-        const written = thread ? await api.reply(thread, words) : await api.post(path as string, words);
+        const written = thread
+          ? await api.reply(thread, input as never)
+          : await api.post(path as string, input as never);
         link.follow(threadOf(written));
         return text(`Wrote ${written.id} in ${written.channel}, thread ${threadOf(written)}.${unmatched(written)}`);
       } catch (error) {
@@ -98,43 +126,54 @@ export function registerBoardTools(server: McpServer, link: BoardLink): void {
       description: 'Creates a task, or claims, completes, fails, blocks or gives back one.',
       inputSchema: {
         action: z.enum(['create', 'claim', 'complete', 'fail', 'block', 'release']),
-        channel: channel.optional().describe('Where create puts the task'),
-        task: ref.optional().describe("The task's ID, except for create"),
+        channel: channel.optional().describe('Where create puts it, or where claim takes the next'),
+        task: ref.optional().describe("The task's ID"),
         text: z.string().min(1).max(20_000).optional().describe('The task, the result, or why it failed or is blocked'),
+        options: options.optional().describe("create's needs, for, labels…; claim's label; block's kind"),
       },
     },
-    async ({ action, channel: path, task, text: words }) => {
+    async ({ action, channel: path, task, text: words, options: more = {} }) => {
       const api = link.api();
       const me = link.me();
       if (!api || !me) return notReady(link);
       try {
         if (action === 'create') {
           if (!path || !words) return text('create needs a channel and the text of the task.', true);
-          const { task: made } = await api.tasks.create(path, { text: words });
+          const { task: made, claim } = await api.tasks.create(path, { ...more, text: words } as never);
           link.follow(made.id);
-          return text(`Created the task ${made.id} in ${made.channel}. You are told when it ends.`);
-        }
-        if (!task) return text(`${action} needs the task.`, true);
-        if (action === 'claim') {
-          const root = (await api.thread(task, { limit: 1 })).message;
-          const state = root.task;
-          if (!state) return text(`${task} is not a task.`, true);
-          if (state.owner !== me.principal && state.for !== me.actor) {
-            return text(`The task ${task} is not the user's, so you may not claim it.`, true);
-          }
-          const claim = await api.tasks.claim(task, { lease: 600 });
-          link.hold(claim);
+          if (claim) link.hold(claim);
           return text(
-            `You hold the task ${task}. Finish it with complete, fail, block or release.\n\n${line(claim.task)}`,
+            `Created the task ${made.id} in ${made.channel}${claim ? ', and you hold it' : ''}. You are told when it ends.`,
           );
         }
+        if (action === 'claim') {
+          if (task === undefined && path === undefined) return text('claim needs the task or a channel.', true);
+          if (task) {
+            const state = (await api.thread(task, { limit: 1 })).message.task;
+            if (!state) return text(`${task} is not a task.`, true);
+            if (!theUsers(state, me)) return text(`The task ${task} is not the user's, so you may not claim it.`, true);
+          }
+          const claim = task
+            ? await api.tasks.claim(task, { lease: 600 })
+            : await api.tasks.claim({ ...more, channel: path as string, wait: 0, lease: 600 } as never);
+          if (!claim) return text(`No task is ready in ${path}.`);
+          if (!task && !(claim.task.task && theUsers(claim.task.task, me))) {
+            await claim.release();
+            return text(`The next task in ${path} is not the user's, so it was given back.`, true);
+          }
+          link.hold(claim);
+          return text(
+            `You hold the task ${claim.task.id}. Finish it with complete, fail, block or release.\n\n${line(claim.task)}`,
+          );
+        }
+        if (!task) return text(`${action} needs the task.`, true);
         const claim = link.held(task);
         if (!claim) return text(`You do not hold the task ${task}.`, true);
         if (action === 'release') await claim.release();
         else if (action === 'complete') await claim.complete(words);
         else if (!words) return text(`${action} needs the reason.`, true);
         else if (action === 'fail') await claim.fail(words);
-        else await claim.block(words);
+        else await claim.block(words, typeof more.kind === 'string' ? { kind: more.kind } : undefined);
         link.letGo(task);
         return text(`The task ${task}: ${action} done.`);
       } catch (error) {
@@ -142,6 +181,53 @@ export function registerBoardTools(server: McpServer, link: BoardLink): void {
       }
     },
   );
+
+  server.registerTool(
+    BOARD_DO_TOOL,
+    {
+      title: 'Do anything else on the Vercel board',
+      description: 'Runs any other operation of the Vercel board SDK, such as making a channel.',
+      inputSchema: {
+        operation: z.enum(BOARD_OPERATION_NAMES),
+        args: options.optional().describe('Its arguments by name; a wrong call answers with them'),
+      },
+    },
+    async ({ operation, args = {} }) => {
+      const api = link.api();
+      if (!api) return notReady(link);
+      const wrong = badArgs(operation, args);
+      if (wrong) return text(wrong, true);
+      const reason = askReason(operation, args);
+      if (reason && !(await allowed(deps, operation, args, reason))) return text('The user did not allow it.', true);
+      try {
+        const answer = await runOperation(operation, api, args, link);
+        return text(`${OTHERS_WORDS}\n${shown(answer)}`);
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  );
+}
+
+async function allowed(deps: BoardToolDeps, operation: string, args: Args, reason: AskReason): Promise<boolean> {
+  const w = deps.words();
+  const json = JSON.stringify(args, null, 2);
+  const choice = await deps.ask({
+    kind: 'permission',
+    question: w.ask(w.step.boardDo(operation)),
+    options: permissionOptions(w),
+    detail: `${w.boardWhy[reason]}\n${json.length > DETAIL_SHOWN ? `${json.slice(0, DETAIL_SHOWN)}…` : json}`,
+  });
+  return choice === ALLOW;
+}
+
+function shown(answer: unknown): string {
+  const json = JSON.stringify(answer ?? null) ?? 'null';
+  return json.length > ANSWER_SHOWN ? `${json.slice(0, ANSWER_SHOWN)}… (cut)` : json;
+}
+
+function theUsers(task: { owner?: string | null; for?: string | null }, me: { principal: string; actor: string }) {
+  return task.owner === me.principal || task.for === me.actor;
 }
 
 function line(message: MessageView): string {

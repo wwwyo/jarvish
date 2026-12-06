@@ -30,6 +30,7 @@ export const ja: Words = {
     signIn: (method) => `Claude Code の認証を「${method}」にします`,
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,
+    boardDo: (operation) => `Vercel のボードで ${operation} を実行します`,
     usePageTool: (tool, doing) => `ページのツール「${tool}」を使います（${doing}）`,
     window: 'ウィンドウ',
     focusWindow: (name) => `${name} を前に出します`,
@@ -119,6 +120,15 @@ export const ja: Words = {
     restart: 'Jarvis を作り直して再起動',
     logs: 'Jarvis のログを読む',
     check: (script) => `${script} のチェックを実行`,
+  },
+
+  boardWhy: {
+    removes: 'ボードから消します。',
+    access: 'ボードで誰が何をできるかを変えます。',
+    sync: 'ボードとほかのサービスの間で行き来するものを変えます。',
+    'for-good': '後から変えたり取り消したりできません。',
+    'local-file': 'Mac のファイルをボードに送ります。',
+    leases: '片付くのを待っているものを、答えるまで預かります。',
   },
 
   elicit: {
