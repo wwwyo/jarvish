@@ -326,14 +326,13 @@ export async function changeVocabulary(
 
 export interface MemoryView {
   dir: string;
-  folders: { path: string; name: string }[];
-  daysWaiting: number;
-  documentsWaiting: number;
-  dreaming: boolean;
+  judges: boolean;
+  hour: number | null;
   lastDream: string | null;
+  daysWaiting: number;
+  importing: number;
+  running: boolean;
 }
-
-export type MemoryFolderProblem = 'not-absolute' | 'missing' | 'added' | 'same-name' | 'full' | 'unknown' | 'bad-body';
 
 export async function readMemory(connection: Connection): Promise<MemoryView | null> {
   try {
@@ -344,24 +343,14 @@ export async function readMemory(connection: Connection): Promise<MemoryView | n
   }
 }
 
-export async function changeMemoryFolders(
-  connection: Connection,
-  change: { add: string } | { before: string; path: string } | { remove: string },
-): Promise<MemoryView | { error: MemoryFolderProblem } | null> {
-  const [method, body] =
-    'add' in change
-      ? ['POST', { path: change.add }]
-      : 'remove' in change
-        ? ['DELETE', { path: change.remove }]
-        : ['PUT', { before: change.before, path: change.path }];
+export async function setDreamHour(connection: Connection, hour: number | null): Promise<MemoryView | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/memory/folders`, {
-      method,
+    const response = await fetch(`${connection.baseUrl}/memory/schedule`, {
+      method: 'PUT',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ hour }),
     });
-    const answer = (await response.json().catch(() => null)) as MemoryView | { error: MemoryFolderProblem } | null;
-    return answer;
+    return response.ok ? ((await response.json()) as MemoryView) : null;
   } catch {
     return null;
   }

@@ -12,7 +12,7 @@ import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
-import type { Memory } from './memory/memory.ts';
+import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
 import { serverInstructions } from './server-instructions.ts';
 import { registerSetupTools } from './setup-tools.ts';
@@ -54,7 +54,7 @@ export interface McpDeps {
   language?: LanguageStore;
   voice?: VoiceBridge;
   setup?: SetupRouteOptions;
-  memory?: Memory;
+  memory?: MemorySetup;
 }
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
@@ -222,7 +222,7 @@ function buildServer(
     },
   );
 
-  if (memory) registerMemoryTools(server, memory);
+  if (memory) registerMemoryTools(server, memory.memory, memory.dreamer);
   registerVocabularyTools(server, vocabulary);
   registerExtensionTools(server, {
     store: extensions,

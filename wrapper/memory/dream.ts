@@ -48,12 +48,15 @@ export function dreamStatus(memory: Memory, sources: ImportSource[] = []): Dream
   };
 }
 
-export function beginDream(
-  memory: Memory,
-  sources: ImportSource[] = [],
-  waiting: SourceDocument[] = documentsToDream(memory, sources),
-): DreamStart {
-  const document = daysToDream(memory).length > 0 ? undefined : waiting[0];
+export function beginDream(memory: Memory, sources: ImportSource[] = []): DreamStart {
+  return begin(memory, daysToDream(memory).length > 0 ? undefined : documentsToDream(memory, sources)[0]);
+}
+
+export function beginImport(memory: Memory, document: SourceDocument): DreamStart {
+  return begin(memory, document);
+}
+
+function begin(memory: Memory, document: SourceDocument | undefined): DreamStart {
   const lock: Lock =
     document === undefined ? dayLock(memory) : { token: randomUUID(), import: document.name, hash: document.hash };
   takeLock(memory, lock);
