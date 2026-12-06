@@ -113,6 +113,14 @@ export class Memory {
       .reverse();
   }
 
+  logLines(day: string): string[] {
+    const path = join(this.dir, 'log', `${day}.jsonl`);
+    if (!LOG_FILE.test(`log/${day}.jsonl`) || !existsSync(path)) return [];
+    const lines = readFileSync(path, 'utf8').split('\n');
+    if (lines.at(-1) === '') lines.pop();
+    return lines;
+  }
+
   rg(args: readonly string[]): RgResult {
     const options = parseRgArgs(args);
     const wanted = options.paths.map((p) => p.replace(/^\.\//, '').replace(/\/+$/, ''));

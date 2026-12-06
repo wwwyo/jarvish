@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { SelectField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
+import { MemoryContents } from './MemoryContents.tsx';
 import { KeptText } from './SettingsAssistant.tsx';
 import { type Connection, type MemoryView, readMemory, setDreamHour, setMemoryDir } from './wrapper.ts';
 
@@ -102,6 +103,7 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
           {t.setupNotKept}
         </p>
       ) : null}
+      <MemoryContents connection={connection} again={`${shown}:${view.dir}:${view.lastDream ?? ''}`} />
     </div>
   );
 }

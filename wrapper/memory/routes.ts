@@ -1,6 +1,7 @@
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
+import { factViews, isDay, noteView, sessionDays, sessionLines } from './contents.ts';
 import { DREAM_HOURS, type Dreamer, type DreamerStatus, Refused } from './dreamer.ts';
 import type { Memory } from './memory.ts';
 
@@ -28,6 +29,14 @@ export function memoryView({ memory, dreamer }: MemorySetup): MemoryView {
 export function memoryRoutes(setup: MemorySetup): Hono {
   const app = new Hono();
   app.get('/', (c) => c.json(memoryView(setup)));
+  app.get('/note', (c) => c.json(noteView(setup.memory)));
+  app.get('/facts', (c) => c.json({ facts: factViews(setup.memory) }));
+  app.get('/sessions', (c) => c.json({ days: sessionDays(setup.memory) }));
+  app.get('/sessions/:day', (c) => {
+    const day = c.req.param('day');
+    if (!isDay(day) || !sessionDays(setup.memory).includes(day)) return c.json({ error: 'no-such-day' }, 404);
+    return c.json({ lines: sessionLines(setup.memory, day) });
+  });
   app.put('/schedule', async (c) => {
     const body = scheduleBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'bad-body' }, 400);
