@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { SHOW_VISUAL_TOOL, showVisualInputSchema, spaceNameSchema } from '../src/ui/blocks.ts';
+import { SHOW_VISUAL_TOOL, showVisualInputSchema, spaceNameSchema } from '../src/ui/visual.ts';
 import { ALLOW, permissionOptions } from './answers.ts';
 import type { Policy } from './control/policy.ts';
 import { MAX_DETAIL, TOO_LONG_TO_ASK } from './control/tools.ts';
@@ -110,11 +110,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
     async () => {
       const spaces = conversations.spaces(conversationId).map(({ pieces, ...rest }) => ({
         ...rest,
-        pieces: pieces.map((piece) =>
-          piece.kind === 'ui'
-            ? { kind: 'ui', blocks: piece.blocks.map((block) => block.type) }
-            : { kind: 'visual', id: piece.visualId, title: piece.title },
-        ),
+        pieces: pieces.map((piece) => ({ id: piece.visualId, title: piece.title })),
       }));
       if (spaces.length === 0) return text('No space shows anything.');
       return text(`${SPACES_NOTE}${clip(JSON.stringify({ spaces }))}`);
@@ -141,11 +137,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       const share = Math.floor(CHANGES_SHARE / Math.max(1, found.pieces.length));
       const pieces: unknown[] = [];
       for (const piece of found.pieces) {
-        if (piece.kind === 'ui') {
-          pieces.push({ kind: 'ui', blocks: piece.blocks });
-          continue;
-        }
-        const shown = { kind: 'visual', id: piece.visualId, title: piece.title };
+        const shown = { id: piece.visualId, title: piece.title };
         if (policy.panel === 'deny') {
           pieces.push({ ...shown, components: "The user's settings stop reading visuals." });
           continue;

@@ -4,18 +4,18 @@ jarvish runs Jarvis, a personal AI for one owner. How it works and where secrets
 
 ## Story
 
-The owner says whatever comes to mind to Jarvis on their Mac, by typing or by voice, and decides the next step from the answer, the UI pieces and the visuals it returns.
+The owner says whatever comes to mind to Jarvis on their Mac, by typing or by voice, and decides the next step from the answer and the visuals it returns.
 
 Core actions:
 
-- Write or talk to Jarvis and get back text, UI pieces and visuals — daily, many times
+- Write or talk to Jarvis and get back text and visuals — daily, many times
 - Answer Jarvis's questions (allow a step, pick an option) by click or by voice — whenever it asks
 
 ## Directory structure
 
 ```
 jarvish/
-├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for UI pieces and visuals (a window each), the list of spaces at the left edge, the window for what Jarvis asks, the settings window and debug mode's transcription test; talks to wrapper/
+├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for visuals (a window each), the list of spaces at the left edge, the window for what Jarvis asks, the settings window and debug mode's transcription test; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's voice (hearing/ and speaking/)
 ├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, visuals and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in
@@ -26,7 +26,7 @@ jarvish/
 ├── scripts/sidecars.ts  What Jarvis.app ships beside its program (src-tauri/binaries/): the wrapper as one executable (bun build --compile), agent-desktop and agent-browser
 ├── scripts/signing.ts   bun run signing:setup: a certificate of the owner's own in the login keychain (run on the Mac by the owner), so scripts/desktop-build.ts signs every build the same way and macOS keeps Accessibility and the microphone
 ├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Jarvis, open the new one or put the previous one back (Mac); debug_restart runs it with --detach
-├── src/ui/blocks.ts     Shape of the UI pieces (show_ui) and visuals (show_visual), shared by wrapper/ and app/
+├── src/ui/visual.ts     Shape of visuals (show_visual), shared by wrapper/ and app/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/
@@ -83,7 +83,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 
 - Wrapper: Node 26 (`node:sqlite`, type stripping), in the app Bun's `--compile` (Bun's own terminal for signing Claude Code in), Hono with `@hono/node-server`, `@lydell/node-pty`, the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, its own Claude Code program, hook callbacks, `canUseTool`), Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
 - Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, htm in visuals
-- MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the UI pieces' shape too)
+- MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the visuals' shape too)
 - Voice in Rust: ONNX Runtime through `ort` (loaded at run time), speech.cpp's `speech worker` as a separate process (Haas, Parakeet, Qwen3-TTS, Irodori-TTS), realfft
 - oxlint (lint), `bun fmt` (format), Vitest (unit)
 

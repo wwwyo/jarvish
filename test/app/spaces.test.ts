@@ -7,26 +7,26 @@ describe('the list of spaces', () => {
     expect(
       spaceRows({
         spaces: [
-          { space: 'weather', title: '東京の天気', kind: 'visual', open: true },
-          { space: 'todo', title: null, kind: 'ui', open: false },
-          { space: 'Bad Name', title: 'x', kind: 'ui', open: true },
+          { space: 'weather', title: '東京の天気', open: true },
+          { space: 'todo', title: null, open: false },
+          { space: 'Bad Name', title: 'x', open: true },
           null,
         ],
       }),
     ).toEqual([
-      { space: 'weather', title: '東京の天気', kind: 'visual', open: true },
-      { space: 'todo', title: 'todo', kind: 'ui', open: false },
+      { space: 'weather', title: '東京の天気', open: true },
+      { space: 'todo', title: 'todo', open: false },
     ]);
     expect(spaceRows(null)).toEqual([]);
     expect(spaceRows({ spaces: 'no' })).toEqual([]);
-    expect(spaceRows({ windows: [{ window: 'weather', title: 'x', kind: 'ui', open: true }] })).toEqual([]);
+    expect(spaceRows({ windows: [{ window: 'weather', title: 'x', open: true }] })).toEqual([]);
   });
 
   it('finds spaces by their title, whatever the case', () => {
     const rows = spaceRows({
       spaces: [
-        { space: 'weather', title: '東京の天気', kind: 'visual', open: true },
-        { space: 'servers', title: 'MCP servers', kind: 'ui', open: false },
+        { space: 'weather', title: '東京の天気', open: true },
+        { space: 'servers', title: 'MCP servers', open: false },
       ],
     });
     expect(matching(rows, ' mcp ').map((row) => row.space)).toEqual(['servers']);
@@ -35,7 +35,7 @@ describe('the list of spaces', () => {
   });
 
   it('grows the closed tab by one dot for each open space', () => {
-    const row = { space: 'a', title: 'a', kind: 'ui' as const, open: true };
+    const row = { space: 'a', title: 'a' as const, open: true };
     expect(tabHeight([])).toBe(42);
     expect(tabHeight([{ ...row, open: false }])).toBe(42);
     expect(tabHeight([row, { ...row, space: 'b' }, { ...row, space: 'c' }])).toBe(86);

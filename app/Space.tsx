@@ -1,13 +1,13 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Blocks } from './Blocks.tsx';
 import { spaceParts, spaceTitle } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';
 import { isLive, spaceOfLabel } from './space-window.ts';
 import { useConversation } from './use-conversation.ts';
-import { spaceWidth, useFit } from './use-fit.ts';
+import { SPACE_WIDTH, useFit } from './use-fit.ts';
 import { VisualBridge } from './visual-bridge.ts';
+import { frameWorks } from './visual-frame.ts';
 import { Visual } from './Visual.tsx';
 import { WaveLoading } from './WaveLoading.tsx';
 import { closeSpace, type WrapperClient } from './wrapper.ts';
@@ -42,11 +42,12 @@ export function Space() {
   });
   const bridge = useMemo(() => (client ? bridgeFor(client) : null), [client]);
   const parts = spaceParts(state, SPACE);
-  shown.current = new Set(parts.flatMap(({ part }) => (part.type === 'visual' ? [part.visualId] : [])));
+  shown.current = new Set(parts.map(({ part }) => part.visualId));
+  const works = useMemo(() => frameWorks(state.works), [state.works]);
   const title = spaceTitle(parts) ?? t.spaceTitle;
   const bottom = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLElement>(null);
-  useFit(content, spaceWidth(parts.some(({ part }) => part.type === 'visual')));
+  useFit(content, SPACE_WIDTH);
   const hadParts = useRef(false);
   const [waited, setWaited] = useState(false);
   useEffect(() => {
@@ -90,13 +91,17 @@ export function Space() {
       ) : parts.length === 0 ? (
         <p className="space-empty">{t.spaceEmpty}</p>
       ) : (
-        parts.map(({ key, part }) =>
-          part.type === 'ui' ? (
-            <Blocks key={key} blocks={part.blocks} onChoose={send} works={state.works} />
-          ) : (
-            <Visual key={key} visualId={part.visualId} title={part.title} html={part.html} bridge={bridge} />
-          ),
-        )
+        parts.map(({ key, part }) => (
+          <Visual
+            key={key}
+            visualId={part.visualId}
+            title={part.title}
+            html={part.html}
+            bridge={bridge}
+            works={works}
+            onSay={send}
+          />
+        ))
       )}
       <div ref={bottom} aria-hidden />
     </main>

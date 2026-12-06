@@ -3,8 +3,6 @@ import { type RefObject, useEffect } from 'react';
 import { WINDOWS } from '../src/desktop.ts';
 import { fitBeside } from './wrapper.ts';
 
-const VISUAL_SPACE_WIDTH = 680;
-
 export function useFit(content: RefObject<HTMLElement | null>, width: number): void {
   useEffect(() => {
     const element = content.current;
@@ -31,6 +29,4 @@ export function useFit(content: RefObject<HTMLElement | null>, width: number): v
   }, [content, width]);
 }
 
-export function spaceWidth(hasVisual: boolean): number {
-  return hasVisual ? VISUAL_SPACE_WIDTH : WINDOWS.spaceWidth;
-}
+export const SPACE_WIDTH = WINDOWS.spaceWidth;

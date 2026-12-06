@@ -57,7 +57,7 @@ A visual runs in an isolated frame with no network, no imports and no bundler. E
 - Name every control (a label part or `aria-label`): visual_read, visual_query and visual_act find components by that name, and the values the user changes reach you under it.
 - Only UI SDK components are seen by the agent bridge. A plain `<button>` or `<input>` is invisible to visual_read and visual_act; use `UI.Button` and the other parts.
 - `data-agent-confirm="<what it does>"` on an element means Jarvis can never change it through visual_act (there is nobody in the frame to ask), so use it only for what the user must do by hand.
-- A visual has no Field or Input. For text entry, ask in your reply or with show_ui instead.
+- A visual has no Field or Input. For text entry, ask in your reply instead.
 
 ### 2. A web app built for the user
 

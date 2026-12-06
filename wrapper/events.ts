@@ -1,5 +1,4 @@
 import type { Language } from '../src/language.ts';
-import type { UiBlock } from '../src/ui/blocks.ts';
 import type { WorkEvent } from '../src/work.ts';
 import type { VoiceCall } from './voice-calls.ts';
 
@@ -84,7 +83,6 @@ export type JarvisEvent =
   | ({ type: 'turn-add'; turnId: string; text: string } & Partial<TurnFrom>)
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'text-end'; turnId: string }
-  | { type: 'ui'; turnId: string | null; blocks: UiBlock[]; space?: string }
   | { type: 'visual'; turnId: string | null; visualId: string; title: string; html: string; space?: string }
   | { type: 'visual-closed'; visualId: string }
   | { type: 'space-closed'; space: string }

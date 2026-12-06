@@ -447,59 +447,10 @@ button.context {
   white-space: nowrap;
 }
 
-.blocks {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.choices,
 .ask-options {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.list {
-  margin: 0;
-  padding-left: 1.2em;
-}
-
-.work-board {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.work-row {
-  display: grid;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, currentColor 6%, transparent);
-}
-
-.work-title {
-  font-weight: 600;
-}
-
-.work-state,
-.work-step,
-.work-empty {
-  font-size: 12px;
-  opacity: 0.7;
-}
-
-.work-row[data-state="running"] .work-state {
-  opacity: 1;
-}
-
-.work-row[data-state="failed"] .work-state {
-  color: #c62828;
 }
 
 .visual {

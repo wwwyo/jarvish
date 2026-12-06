@@ -1,5 +1,5 @@
 import { listen } from '@tauri-apps/api/event';
-import { ChartColumn, PanelsTopLeft, Search, Trash2 } from 'lucide-react';
+import { PanelsTopLeft, Search, Trash2 } from 'lucide-react';
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { EVENTS } from '../src/desktop.ts';
@@ -7,7 +7,7 @@ import { useMessages } from './i18n/index.ts';
 import { LIST_WIDTH, LISTED_CHANGES, matching, type SpaceRow, spaceRows, TAB_WIDTH, tabHeight } from './spaces.ts';
 import { closesOnKey } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
-import { spaceWidth } from './use-fit.ts';
+import { SPACE_WIDTH } from './use-fit.ts';
 import { useLinger } from './use-linger.ts';
 import { focusSpaces, hideSpaces, openSpace, placeSpaces, releaseSpaces } from './wrapper.ts';
 
@@ -132,7 +132,7 @@ export function Spaces() {
 
   const pick = (row: SpaceRow) => {
     close(false);
-    void openSpace(row.space, row.title, spaceWidth(row.kind === 'visual')).catch(() => undefined);
+    void openSpace(row.space, row.title, SPACE_WIDTH).catch(() => undefined);
     if (!row.open) void client?.openSpace(row.space).catch(() => false);
   };
 
@@ -210,7 +210,7 @@ export function Spaces() {
                 <li key={row.space} className="spaces-row">
                   <button type="button" className="spaces-pick" onClick={() => pick(row)}>
                     <span className="spaces-icon" aria-hidden>
-                      {row.kind === 'visual' ? <ChartColumn size={14} /> : <PanelsTopLeft size={14} />}
+                      <PanelsTopLeft size={14} />
                     </span>
                     <span className="spaces-title">{row.title}</span>
                     {row.open ? <span className="spaces-open" aria-hidden /> : null}
