@@ -71,6 +71,7 @@ export const ja: Words = {
     subscription: 'Claude のサブスク（Pro / Max）',
     apiKey: 'Anthropic の API キー',
     apiKeyBilling: 'API キーは使った分だけ Anthropic から請求されます（サブスクとは別）。',
+    apiKeyNotKept: 'キーを保存できませんでした。sk-ant- から始まるキーを丸ごと貼ってください。',
     modes: {
       auto: '自動',
       default: '毎回確認',

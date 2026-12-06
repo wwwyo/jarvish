@@ -511,6 +511,16 @@ describe('what the panel shows', () => {
     expect(lastExchange(state)).toMatchObject([{ kind: 'assistant', turnId: 't2' }]);
   });
 
+  it('keeps a card that stays until it is answered through a clear', () => {
+    const card = { kind: 'permission' as const, question: 'Q', options: [{ id: 'allow', label: 'OK' }] };
+    const state = play([
+      at({ type: 'action', turnId: null, actionId: 'a1', spoken: 'Q', stays: true, ...card }),
+      at({ type: 'action', turnId: null, actionId: 'a2', spoken: 'Q', ...card }),
+      at({ type: 'cleared' }),
+    ]);
+    expect(state.actions.map((action) => action.actionId)).toEqual(['a1']);
+  });
+
   it('counts a report told only for the ending it was about', () => {
     const state = play([
       at({ type: 'work-start', workId: 'aaaaaaaa', title: 'テスト', task: 'Run the tests.', resumeId: 'r1' }),

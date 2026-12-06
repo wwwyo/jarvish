@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { Effort } from '../src/effort.ts';
-import { type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
+import { DENY, type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
 import type {
   ActionClosedBy,
@@ -12,6 +12,7 @@ import type {
   StoredEvent,
   TurnFrom,
 } from './events.ts';
+import { type AfterForm, type FinishForm, readStandingForms, STANDING_FORMS, type StandingForm } from './forms.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import { PlainReplies } from './plain-text.ts';
@@ -40,6 +41,7 @@ export interface ConversationsOptions {
   memoryLog?: { observe(conversationId: string, event: JarvisEvent): void };
   idleMinutes?: () => number;
   now?: () => number;
+  finishForm?: FinishForm;
 }
 
 interface OpenAction {
@@ -50,6 +52,15 @@ interface OpenAction {
   answer: Promise<Answered>;
   order: number;
   settle(choice: string | null, by: ActionClosedBy, heard?: string, values?: FormValues): boolean;
+}
+
+type Answering = Pick<OpenAction, 'request' | 'order' | 'settle'>;
+
+interface Standing extends StandingForm {
+  same: string;
+  order: number;
+  waiting: ((answer: Answered | null) => void) | null;
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 export interface Answered {
@@ -100,6 +111,8 @@ export class Conversations {
   #closed = false;
   readonly #workTokens = new Map<string, { conversationId: string; workId: string }>();
   readonly #workActions = new Map<string, Map<string, OpenAction>>();
+  readonly #standing = new Map<string, Standing>();
+  readonly #finishForm: FinishForm | undefined;
   #actionCount = 0;
   readonly #listeners = new Map<string, Set<Listener>>();
   readonly #queues = new Map<string, Promise<unknown>>();
@@ -125,6 +138,16 @@ export class Conversations {
     this.#memoryLog = options.memoryLog;
     this.#idleMinutes = options.idleMinutes ?? (() => 0);
     this.#now = options.now ?? Date.now;
+    this.#finishForm = options.finishForm;
+    for (const form of readStandingForms(this.#store.setting(STANDING_FORMS))) {
+      this.#actionCount += 1;
+      this.#standing.set(form.actionId, {
+        ...form,
+        same: sameAction(form.request),
+        order: this.#actionCount,
+        waiting: null,
+      });
+    }
   }
 
   send(conversationId: string, text: string, key: string, from: { voice?: boolean } = {}): Promise<SendResult> {
@@ -265,7 +288,11 @@ export class Conversations {
   }
 
   #waitingOnOwner(conversationId: string, live: Live | undefined): boolean {
-    return (live?.actions.size ?? 0) > 0 || (this.#workActions.get(conversationId)?.size ?? 0) > 0;
+    return (
+      (live?.actions.size ?? 0) > 0 ||
+      (this.#workActions.get(conversationId)?.size ?? 0) > 0 ||
+      [...this.#standing.values()].some((form) => form.conversationId === conversationId && form.waiting !== null)
+    );
   }
 
   async abort(conversationId: string): Promise<void> {
@@ -360,7 +387,10 @@ export class Conversations {
     values?: Record<string, unknown>,
   ): Promise<boolean> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
-    const action = this.#workActions.get(conversationId)?.get(actionId) ?? live?.actions.get(actionId);
+    const action =
+      this.#standingIn(conversationId, actionId) ??
+      this.#workActions.get(conversationId)?.get(actionId) ??
+      live?.actions.get(actionId);
     if (!action?.request.options.some((option) => option.id === choice)) return false;
     const sent = formValues(action.request, choice, values);
     if (sent === null) return false;
@@ -563,11 +593,113 @@ export class Conversations {
   async actionFormFromTool(
     conversationId: string,
     request: ActionRequest,
-  ): Promise<{ choice: string | null; values: FormValues }> {
+    after?: AfterForm,
+  ): Promise<{ choice: string | null; values: FormValues; standing?: true }> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (!live) return { choice: null, values: {} };
+    if (after && request.fields?.length) {
+      const answered = await this.#standingForm(conversationId, live.turnId, request, after);
+      return answered
+        ? { choice: answered.choice, values: answered.values ?? {} }
+        : { choice: null, values: {}, standing: true };
+    }
     const { choice, values } = await this.#action(conversationId, live.actions, live.turnId, request);
     return { choice, values: values ?? {} };
+  }
+
+  #standingForm(
+    conversationId: string,
+    turnId: string | null,
+    request: ActionRequest,
+    after: AfterForm,
+  ): Promise<Answered | null> {
+    const same = sameAction(request);
+    for (const form of this.#standing.values()) {
+      if (form.conversationId === conversationId && form.same === same) return Promise.resolve(null);
+    }
+    this.#actionCount += 1;
+    const form: Standing = {
+      actionId: randomUUID(),
+      conversationId,
+      request,
+      after,
+      same,
+      order: this.#actionCount,
+      waiting: null,
+    };
+    const answer = new Promise<Answered | null>((resolve) => {
+      form.waiting = resolve;
+    });
+    form.timer = setTimeout(() => {
+      const waiting = form.waiting;
+      form.waiting = null;
+      waiting?.(null);
+    }, this.#actionTimeoutMs);
+    this.#standing.set(form.actionId, form);
+    this.#keepStanding();
+    this.#append(conversationId, {
+      type: 'action',
+      turnId,
+      actionId: form.actionId,
+      spoken: spokenQuestion(request, this.words()),
+      stays: true,
+      ...request,
+    });
+    return answer;
+  }
+
+  #standingIn(conversationId: string, actionId: string): Answering | undefined {
+    const form = this.#standing.get(actionId);
+    if (form?.conversationId !== conversationId) return undefined;
+    return {
+      request: form.request,
+      order: form.order,
+      settle: (choice, by, heard, values) => this.#settleStanding(form, choice, by, heard, values),
+    };
+  }
+
+  #settleStanding(
+    form: Standing,
+    choice: string | null,
+    by: ActionClosedBy,
+    heard?: string,
+    values?: FormValues,
+  ): boolean {
+    if (!this.#standing.delete(form.actionId)) return false;
+    clearTimeout(form.timer);
+    this.#keepStanding();
+    this.#append(form.conversationId, {
+      type: 'action-closed',
+      actionId: form.actionId,
+      choice,
+      by,
+      ...(heard === undefined ? {} : { heard }),
+    });
+    const waiting = form.waiting;
+    form.waiting = null;
+    if (waiting) waiting(values ? { choice, values } : { choice });
+    else if (choice !== null && choice !== DENY && values) void this.#finishLate(form, values);
+    return true;
+  }
+
+  async #finishLate(form: Standing, values: FormValues): Promise<void> {
+    if (!this.#finishForm) return;
+    const words = this.words();
+    const failed = await this.#finishForm(form.after, values, words).catch((error: unknown) =>
+      error instanceof Error ? error.message : String(error),
+    );
+    if (failed !== null) this.#append(form.conversationId, { type: 'notice', kind: 'failed', message: failed });
+  }
+
+  #keepStanding(): void {
+    const kept: StandingForm[] = [...this.#standing.values()].map(({ actionId, conversationId, request, after }) => ({
+      actionId,
+      conversationId,
+      request,
+      after,
+    }));
+    if (kept.length === 0) this.#store.removeSetting(STANDING_FORMS);
+    else this.#store.setSetting(STANDING_FORMS, JSON.stringify(kept));
   }
 
   async react(conversationId: string, emoji: string): Promise<boolean> {
@@ -596,6 +728,7 @@ export class Conversations {
 
   async close(): Promise<void> {
     this.#closed = true;
+    for (const form of this.#standing.values()) clearTimeout(form.timer);
     for (const actions of this.#workActions.values())
       for (const action of Array.from(actions.values())) action.settle(null, 'abort');
     const lives = await Promise.allSettled(this.#live.values());
@@ -760,8 +893,16 @@ export class Conversations {
     return answer;
   }
 
-  #newestAction(conversationId: string, live: Live): [string, OpenAction] | null {
-    const open = [...live.actions.entries(), ...(this.#workActions.get(conversationId)?.entries() ?? [])];
+  #newestAction(conversationId: string, live: Live): [string, Answering] | null {
+    const waiting = [...this.#standing.values()].flatMap((form): [string, Answering][] => {
+      const open = form.waiting ? this.#standingIn(conversationId, form.actionId) : undefined;
+      return open ? [[form.actionId, open]] : [];
+    });
+    const open: [string, Answering][] = [
+      ...live.actions.entries(),
+      ...(this.#workActions.get(conversationId)?.entries() ?? []),
+      ...waiting,
+    ];
     return open.toSorted(([, a], [, b]) => a.order - b.order).at(-1) ?? null;
   }
 
@@ -769,7 +910,7 @@ export class Conversations {
     conversationId: string,
     live: Live,
     actionId: string,
-    action: OpenAction,
+    action: Answering,
     words: string,
   ): Promise<SendResult | null> {
     let choice = pickOption(action.request, words, this.#names.calls());
@@ -834,7 +975,7 @@ export class Conversations {
     }
     const working = this.#workActions.get(conversationId);
     for (const actionId of actions) {
-      if (!working?.has(actionId))
+      if (!working?.has(actionId) && !this.#standing.has(actionId))
         this.#append(conversationId, { type: 'action-closed', actionId, choice: null, by: 'abort' });
     }
     if (turnId !== null) this.#append(conversationId, { type: 'turn-end', turnId, reason: 'aborted' });
