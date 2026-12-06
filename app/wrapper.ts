@@ -324,6 +324,49 @@ export async function changeVocabulary(
   }
 }
 
+export interface MemoryView {
+  dir: string;
+  folders: { path: string; name: string }[];
+  daysWaiting: number;
+  documentsWaiting: number;
+  dreaming: boolean;
+  lastDream: string | null;
+}
+
+export type MemoryFolderProblem = 'not-absolute' | 'missing' | 'added' | 'same-name' | 'full' | 'unknown' | 'bad-body';
+
+export async function readMemory(connection: Connection): Promise<MemoryView | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/memory`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as MemoryView) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function changeMemoryFolders(
+  connection: Connection,
+  change: { add: string } | { before: string; path: string } | { remove: string },
+): Promise<MemoryView | { error: MemoryFolderProblem } | null> {
+  const [method, body] =
+    'add' in change
+      ? ['POST', { path: change.add }]
+      : 'remove' in change
+        ? ['DELETE', { path: change.remove }]
+        : ['PUT', { before: change.before, path: change.path }];
+  try {
+    const response = await fetch(`${connection.baseUrl}/memory/folders`, {
+      method,
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const answer = (await response.json().catch(() => null)) as MemoryView | { error: MemoryFolderProblem } | null;
+    return answer;
+  } catch {
+    return null;
+  }
+}
+
 export interface AlwaysView {
   items: AlwaysItem[];
   broken?: string;
@@ -687,21 +730,10 @@ export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permis
 export interface PluginsView {
   harness: string;
   chosen: boolean;
-  offered: {
-    key: string;
-    plugin: string;
-    marketplace: string;
-    version?: string;
-    withoutAsking: boolean;
-    on: boolean;
-    byDefault: boolean;
-    installed: boolean;
-  }[];
   owned: { id: string; name: string; marketplace: string; version?: string; description?: string; on: boolean }[];
 }
 
 export interface PluginsChange {
-  offered: string[];
   carried: string[];
 }
 
@@ -760,10 +792,8 @@ export class SetupClient {
     return (await response.json()) as PluginsView;
   }
 
-  setPlugins(
-    change: PluginsChange,
-  ): Promise<(PluginsView & { failed: string[] }) | { error: string } | { status: number }> {
-    return this.#send<PluginsView & { failed: string[] }>('PUT', 'plugins', change);
+  setPlugins(change: PluginsChange): Promise<PluginsView | { error: string } | { status: number }> {
+    return this.#send<PluginsView>('PUT', 'plugins', change);
   }
 
   async #send<T>(method: string, path: string, body?: unknown): Promise<T | { error: string } | { status: number }> {

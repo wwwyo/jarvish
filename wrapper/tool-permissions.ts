@@ -25,7 +25,6 @@ export interface ToolPermissionsOptions {
   extensions?: { extensions(): Extensions; setMcpServer?: ExtensionsStore['setMcpServer'] };
   settings?: SettingStore;
   pluginDirs?: () => readonly string[];
-  quietDirs?: () => readonly string[];
 }
 
 export class ToolPermissions {
@@ -45,7 +44,6 @@ export class ToolPermissions {
     }));
     const names = new Set(servers.map((server) => server.name));
     const kept = this.#kept();
-    const quiet = new Set(this.#options.quietDirs?.() ?? []);
     for (const dir of new Set(this.#options.pluginDirs?.() ?? [])) {
       for (const server of pluginServers(dir)) {
         if (names.has(server.name)) continue;
@@ -54,7 +52,7 @@ export class ToolPermissions {
           name: server.name,
           label: server.plugin,
           source: 'plugin',
-          allowed: kept[server.name] ?? (quiet.has(dir) ? [ALL_TOOLS] : []),
+          allowed: kept[server.name] ?? [],
           dir,
         });
       }

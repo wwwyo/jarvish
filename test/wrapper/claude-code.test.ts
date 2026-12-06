@@ -186,7 +186,7 @@ function start(
     models?: ModelChoice[];
     always?: AlwaysContext;
     setup?: ClaudeSetup;
-    plugins?: { dirs(): string[]; ownDirs?(): string[]; keepsMemoryLog?(): boolean };
+    plugins?: { dirs(): string[] };
     permissions?: ToolPermissions;
     openUrl?: (url: string) => Promise<boolean>;
     traces?: Traces;
@@ -984,33 +984,6 @@ describe('what the owner adds', () => {
     expect(mcp.mcpServers.jarvis).toBeDefined();
     expect(again.env().NOTION_API_KEY).toBeUndefined();
   });
-
-  it('runs the memory Jarvis offers on its own runtime, and tells its hooks the wrapper keeps the talk', async () => {
-    let plugin = '';
-    const own = start({
-      plugins: { dirs: () => [plugin], ownDirs: () => [plugin], keepsMemoryLog: () => true },
-    });
-    plugin = join(own.dir, 'offered', 'memory');
-    mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
-    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'memory' }));
-    writeFileSync(
-      join(plugin, '.mcp.json'),
-      JSON.stringify({
-        mcpServers: { memory: { command: 'node', args: [`${variable('CLAUDE_PLUGIN_ROOT')}/s.mjs`] } },
-      }),
-    );
-    const { claude } = await turn(own, 'hi', 'k1');
-    expect(claude.mcp().mcpServers.plugin_memory_memory).toMatchObject({
-      command: process.execPath,
-      args: [join(plugin, 's.mjs')],
-    });
-    expect(claude.env().MEMORY_LOG).toBe('off');
-
-    const carried = start({ plugins: { dirs: () => [plugin] } });
-    const { claude: theirs } = await turn(carried, 'hi', 'k1');
-    expect(theirs.mcp().mcpServers.plugin_memory_memory).toMatchObject({ command: 'node' });
-    expect(theirs.env().MEMORY_LOG).toBeUndefined();
-  });
 });
 
 describe('what the panel shows', () => {
@@ -1442,21 +1415,6 @@ describe('MCP tools the owner sets', () => {
     expect(JSON.parse(settings.setting('plugin-tools-allowed') ?? '{}')).toEqual({ plugin_notes_notes: ['write'] });
     expect(s.claudes).toHaveLength(1);
   });
-
-  it('runs the tools of a plugin offered without asking, until the owner says otherwise', async () => {
-    const settings = settingsMap();
-    let dirs: string[] = [];
-    const s = start({
-      plugins: { dirs: () => dirs },
-      permissions: new ToolPermissions({ settings, pluginDirs: () => dirs, quietDirs: () => dirs }),
-    });
-    dirs = [pluginWithServer(s, 'memory')];
-    const { claude } = await sent(s, 'go', 'k1');
-    const call = () => claude.hook('PreToolUse', { tool_name: 'mcp__plugin_memory_memory__rg', tool_input: {} });
-    expect(await call()).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
-    settings.setSetting('plugin-tools-allowed', JSON.stringify({ plugin_memory_memory: [] }));
-    expect(await call()).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } });
-  });
 });
 
 describe('an MCP server’s request for input', () => {
@@ -1543,5 +1501,38 @@ describe('an MCP server’s request for input', () => {
     expect(await run(quiet, elicit({ requestedSchema: { type: 'object', properties: {} } }))).toEqual({
       action: 'cancel',
     });
+  });
+});
+
+describe('a judgement for dreaming', () => {
+  it("asks Claude Code with no tools, settings or session of its own, and answers with the plan's object", async () => {
+    const s = start({ setup: { auth: () => 'api-key' } });
+    const schema = { type: 'object' };
+    const answer = s.harness.judge({ system: 'Dream.', prompt: 'The day.', schema });
+    const claude = s.claudes.at(-1);
+    if (!claude) throw new Error('no claude');
+    claude.emit({ type: 'result', subtype: 'success', structured_output: { add: [] } });
+    expect(await answer).toEqual({ add: [] });
+    expect(claude.closed).toBe(true);
+    expect(claude.options).toMatchObject({
+      tools: [],
+      settingSources: [],
+      strictMcpConfig: true,
+      persistSession: false,
+      systemPrompt: 'Dream.',
+      outputFormat: { type: 'json_schema', schema },
+      settings: { apiKeyHelper: expect.any(String) },
+    });
+    expect(claude.options.mcpServers).toBeUndefined();
+    expect(claude.options.env?.ANTHROPIC_API_KEY).toBeUndefined();
+    await waitFor(() => claude.taken.length > 0);
+    expect(claude.taken[0]?.message.content).toBe('The day.');
+  });
+
+  it('fails when Claude Code gives no plan', async () => {
+    const s = start();
+    const answer = s.harness.judge({ system: 'Dream.', prompt: 'The day.', schema: {} });
+    s.claudes.at(-1)?.emit({ type: 'result', subtype: 'error_max_turns' });
+    await expect(answer).rejects.toThrow('error_max_turns');
   });
 });

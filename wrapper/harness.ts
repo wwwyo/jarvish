@@ -49,8 +49,15 @@ export interface HarnessSession {
   close(): Promise<void>;
 }
 
+export interface JudgeRequest {
+  system: string;
+  prompt: string;
+  schema: Record<string, unknown>;
+}
+
 export interface Harness {
   readonly name: string;
+  judge?(request: JudgeRequest): Promise<unknown>;
   readonly models?: readonly ModelChoice[];
   defaultModelLabel?(w: Words): string;
   start(context: HarnessContext): Promise<HarnessSession>;

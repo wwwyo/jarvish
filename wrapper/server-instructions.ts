@@ -1,6 +1,7 @@
 import { SHOW_UI_TOOL, SHOW_VISUAL_TOOL } from '../src/ui/blocks.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { debugInstructions } from './debug.ts';
+import { MEMORY_EDIT_TOOL, MEMORY_SEARCH_TOOL } from './memory/tools.ts';
 
 const RULES = `- Show rather than tell: options, amounts, lists and steps go in ${SHOW_UI_TOOL}; a picture (how parts fit, a flow, a map, a comparison) goes in ${SHOW_VISUAL_TOOL}, asked for or not. Your text says the point in a sentence.
 - When the user points at what is on screen, read it (visual_read, read_window) before answering.
@@ -9,17 +10,30 @@ const RULES = `- Show rather than tell: options, amounts, lists and steps go in 
 - When the user's speech was plainly misheard, ask once, in a short sentence, whether to add the word to the speech vocabulary (vocabulary_set). Never add one without asking.
 - The user's MCP servers and settings are Jarvis's (extensions_list, settings_open), not Claude Code's /mcp or claude.ai's connectors. Change them only when the user asks.`;
 
+const MEMORY_RULES = `- Before answering about the user, the people and projects around them or what was said before, search their long-term memory (${MEMORY_SEARCH_TOOL}). MEMORY.md is already in your context.
+- When the user asks you to remember something, append it to MEMORY.md with ${MEMORY_EDIT_TOOL} (old_string empty). Facts are written only by dreaming.`;
+
 export function serverInstructions(
   control?: Pick<ControlSetup, 'browserMode'>,
   debug?: { repo: string | null },
+  memory = false,
 ): string {
-  const skills = ['jarvis-screen', ...(control ? ['jarvis-mac'] : []), 'jarvis-settings'];
-  const what = control
-    ? "the screen, the user's Mac and web pages, and Jarvis's settings"
-    : "the screen and Jarvis's settings";
+  const skills = [
+    'jarvis-screen',
+    ...(control ? ['jarvis-mac'] : []),
+    ...(memory ? ['jarvis-memory'] : []),
+    'jarvis-settings',
+  ];
+  const parts = [
+    'the screen',
+    ...(control ? ["the user's Mac and web pages"] : []),
+    ...(memory ? ["the user's long-term memory"] : []),
+  ];
+  const what = `${parts.join(', ')}${parts.length > 1 ? ',' : ''} and Jarvis's settings`;
   return [
     `Jarvis's own tools: ${what}. How to use them: the skills ${skills.join(', ')}.`,
     RULES,
+    ...(memory ? [MEMORY_RULES] : []),
     ...(debug ? [debugInstructions(debug.repo)] : []),
   ].join('\n\n');
 }

@@ -5,7 +5,13 @@ import { join } from 'node:path';
 import { ROOT } from './bundled.ts';
 import { type Skill, skillFile } from './extensions.ts';
 
-export const SHIPPED_SKILL_NAMES: readonly string[] = ['ui-sdk', 'jarvis-screen', 'jarvis-mac', 'jarvis-settings'];
+export const SHIPPED_SKILL_NAMES: readonly string[] = [
+  'ui-sdk',
+  'jarvis-screen',
+  'jarvis-mac',
+  'jarvis-memory',
+  'jarvis-settings',
+];
 
 const SKILLS_DIR = join(ROOT, '.agents', 'skills');
 

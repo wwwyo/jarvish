@@ -303,15 +303,7 @@ describe('the plugin picks', () => {
         setup: new Setup(store),
         keychain: new Keychain({ available: false, run: async () => 1 }),
         harness: 'claude-code',
-        plugins: new Plugins({
-          store,
-          folder: join(dir, 'plugins'),
-          claudePluginsDir: join(dir, 'nothing-here'),
-          harness: 'claude-code',
-          download: async () => {
-            throw new Error('not in tests');
-          },
-        }),
+        plugins: new Plugins({ store, claudePluginsDir: join(dir, 'nothing-here'), harness: 'claude-code' }),
       }),
     });
     cleanups.push(s.cleanup);
@@ -320,17 +312,6 @@ describe('the plugin picks', () => {
     expect(await response.json()).toEqual({
       harness: 'claude-code',
       chosen: false,
-      offered: [
-        {
-          key: 'memory',
-          plugin: 'memory',
-          marketplace: 'wwwyo/memory',
-          withoutAsking: true,
-          on: false,
-          byDefault: true,
-          installed: false,
-        },
-      ],
       owned: [],
     });
   });

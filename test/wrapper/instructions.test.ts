@@ -36,6 +36,14 @@ describe('the built-in instructions', () => {
     expect(text).not.toContain('Steps on the Mac');
   });
 
+  it('name the memory and its rules only when the memory is there', () => {
+    expect(serverInstructions({ browserMode: 'own' })).not.toContain('memory_search');
+    const text = serverInstructions({ browserMode: 'own' }, undefined, true);
+    expect(text).toContain("the user's long-term memory");
+    expect(text).toContain('jarvis-memory');
+    expect(text).toContain('memory_search');
+  });
+
   it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {
     expect(BASE_INSTRUCTIONS).toContain('Speak first, then show:');
   });
