@@ -1,4 +1,4 @@
-import { type NoticeKind, saidByUser } from '../wrapper/events.ts';
+import type { NoticeKind } from '../wrapper/events.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import { isLive } from './space-window.ts';
 import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
@@ -9,6 +9,7 @@ export interface TalkParts {
   abort(): Promise<void>;
   speak(text: string, started?: (readingMs: number) => void, shown?: string): void;
   hush(): void;
+  speaks?(): boolean;
   pause?(): void;
   resume?(): void;
   holds?(): boolean;
@@ -69,6 +70,7 @@ export class Talk {
   readonly #clocks = new Map<string, Clock>();
   #warmedAt = Number.NEGATIVE_INFINITY;
   #sent: Sent | null = null;
+  readonly #voiced: Sent[] = [];
   #continuing: Sent | null = null;
   #hearing = false;
   #ownerTurn = false;
@@ -140,21 +142,28 @@ export class Talk {
       added: false,
     };
     this.#sent = sent;
+    this.#voiced.push(sent);
     let result: SendResult;
     try {
       result = await this.#parts.send(full);
     } catch (error) {
       console.warn('[jarvis] voice: could not send the words:', error);
+      if (!sent.dropped) this.#forget(sent);
       if (this.#sent === sent) this.#sent = null;
       this.#say(this.#parts.lines.unreachable);
       return;
     }
-    if (!('turnId' in result) && this.#sent === sent) this.#sent = null;
+    if (!('turnId' in result)) {
+      this.#forget(sent);
+      if (this.#sent === sent) this.#sent = null;
+    }
     if ('turnId' in result && result.added) {
       sent.turnId = result.turnId;
       sent.added = true;
       if (sent.dropped) return;
-      this.#turns.set(result.turnId, new Sentences());
+      if (!this.#turns.has(result.turnId) || this.#cut.has(result.turnId)) {
+        this.#turns.set(result.turnId, new Sentences());
+      }
       this.#cut.delete(result.turnId);
       const early = this.#early.filter(
         (event) => 'turnId' in event && event.turnId === result.turnId && event.seq > result.seq,
@@ -187,6 +196,9 @@ export class Talk {
   }
 
   event(event: StoredEvent): void {
+    if (event.type === 'turn-end') {
+      for (const sent of this.#voiced.filter((each) => each.turnId === event.turnId)) this.#forget(sent);
+    }
     if (
       (event.type === 'text-delta' ||
         event.type === 'text-end' ||
@@ -200,8 +212,9 @@ export class Talk {
     }
     if (
       (event.type === 'turn-start' || event.type === 'turn-add') &&
-      !saidByUser(event) &&
-      isLive(event, this.#openedAt)
+      isLive(event, this.#openedAt) &&
+      !this.#byVoice(event) &&
+      (this.#parts.speaks?.() ?? true)
     ) {
       if (this.#turns.has(event.turnId)) return;
       this.#turns.set(event.turnId, new Sentences());
@@ -299,6 +312,19 @@ export class Talk {
       default:
         return;
     }
+  }
+
+  #byVoice(event: { turnId: string; text: string }): boolean {
+    const sent = this.#voiced.find(
+      (each) => each.turnId === event.turnId || (each.turnId === null && each.text === event.text),
+    );
+    if (sent && sent.turnId === null) sent.turnId = event.turnId;
+    return sent !== undefined;
+  }
+
+  #forget(sent: Sent): void {
+    const at = this.#voiced.indexOf(sent);
+    if (at >= 0) this.#voiced.splice(at, 1);
   }
 
   cutIn(): void {

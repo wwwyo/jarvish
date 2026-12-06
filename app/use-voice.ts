@@ -116,6 +116,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     },
     speak: (text, started, shown) => link.current?.speak(text, started, shown),
     hush: () => link.current?.hush(),
+    speaks: () => link.current !== null,
     pause: () => link.current?.pause(),
     resume: () => link.current?.resume(),
     holds: () => link.current?.holds() ?? false,
