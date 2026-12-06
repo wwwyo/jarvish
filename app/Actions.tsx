@@ -13,20 +13,31 @@ import { focusEdge, releaseEdge } from './wrapper.ts';
 const SETTLE_MS = 150;
 const LIST_WIDTH = 400;
 const PAST_EVENTS = new Set(['action-closed', 'cleared']);
+const PAST_REFRESH_MS = 120;
 
 export function Actions() {
   const t = useMessages();
   const [past, setPast] = useState<PastAction[]>([]);
   const asked = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const readPast = useCallback((it: { pastActions(): Promise<PastAction[]> }) => {
-    const request = ++asked.current;
-    void it
-      .pastActions()
-      .then((actions) => {
-        if (request === asked.current) setPast(actions);
-      })
-      .catch(() => undefined);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const request = ++asked.current;
+      void it
+        .pastActions()
+        .then((actions) => {
+          if (request === asked.current) setPast(actions);
+        })
+        .catch(() => undefined);
+    }, PAST_REFRESH_MS);
   }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
   const { client, state } = useConversation({
     onEvent(event, it) {
       if (PAST_EVENTS.has(event.type)) readPast(it);

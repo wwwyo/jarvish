@@ -37,5 +37,7 @@ export function pastTime(at: string, now: Date): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime())) return '';
   const clock = `${when.getHours()}:${String(when.getMinutes()).padStart(2, '0')}`;
-  return when.toDateString() === now.toDateString() ? clock : `${when.getMonth() + 1}/${when.getDate()} ${clock}`;
+  if (when.toDateString() === now.toDateString()) return clock;
+  const day = `${when.getMonth() + 1}/${when.getDate()}`;
+  return when.getFullYear() === now.getFullYear() ? `${day} ${clock}` : `${when.getFullYear()}/${day} ${clock}`;
 }

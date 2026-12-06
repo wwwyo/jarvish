@@ -67,10 +67,11 @@ describe('the actions answered before', () => {
     expect(pastAnswer(past(null, 'abort'), en)).toBe(en.actionCancelled);
   });
 
-  it('gives the clock for today and the day before that', () => {
+  it('gives the clock for today, the day before that and the year of another year', () => {
     const at = new Date(2026, 11, 6, 9, 5).toISOString();
     expect(pastTime(at, new Date(2026, 11, 6, 20, 0))).toBe('9:05');
     expect(pastTime(at, new Date(2026, 11, 7, 8, 0))).toBe('12/6 9:05');
+    expect(pastTime(at, new Date(2027, 0, 2, 8, 0))).toBe('2026/12/6 9:05');
     expect(pastTime('later', new Date())).toBe('');
   });
 });
