@@ -4,7 +4,7 @@ import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
 export const en = {
   panelTitle: 'Jarvis',
-  canvasTitle: 'Jarvis: visuals and UI pieces',
+  spaceTitle: 'Jarvis: visuals and UI pieces',
   settingsTitle: 'Jarvis settings',
 
   exchangeLabel: 'Latest exchange',
@@ -76,9 +76,11 @@ export const en = {
   contextGroup: (group: 'mcp' | 'memory' | 'skill' | 'agent') =>
     ({ mcp: 'MCP', memory: 'Memory', skill: 'Skill', agent: 'Agent' })[group],
 
-  railLabel: 'Jarvis’s windows',
-  railSearch: 'Search',
-  railDelete: 'Delete',
+  spacesLabel: 'Spaces',
+  spacesOpen: 'Open spaces',
+  spacesClose: 'Close spaces',
+  spacesSearch: 'Search',
+  spacesDelete: 'Delete',
 
   askLabel: 'Question from Jarvis',
   askPermission: 'Asking for permission',
@@ -98,7 +100,7 @@ export const en = {
   noticePermission: 'The Mac needs your permission',
   openInBrowser: 'Open in browser',
 
-  canvasEmpty: 'Visuals and UI pieces from Jarvis show here.',
+  spaceEmpty: 'Visuals and UI pieces from Jarvis show here.',
   workEmpty: 'No work yet.',
   workState: (state: WorkState) => ({ running: 'Working', done: 'Done', failed: 'Failed', stopped: 'Stopped' })[state],
   workSteps: (steps: number, total: number | null) =>

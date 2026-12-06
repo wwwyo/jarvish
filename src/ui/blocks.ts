@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { WINDOW_NAME } from './window-name.ts';
+import { SPACE_NAME } from './space-name.ts';
 
 const choices = z.object({
   type: z.literal('choices'),
@@ -32,13 +32,13 @@ const work = z.object({
 export const uiBlockSchema = z.discriminatedUnion('type', [choices, meter, list, work]);
 export type UiBlock = z.output<typeof uiBlockSchema>;
 
-export { WINDOW_NAME } from './window-name.ts';
+export { SPACE_NAME } from './space-name.ts';
 
-export const windowNameSchema = z.string().regex(WINDOW_NAME).describe('The subject, e.g. "tokyo-weather"');
+export const spaceNameSchema = z.string().regex(SPACE_NAME).describe('The subject, e.g. "tokyo-weather"');
 
 export const showUiInputSchema = z.object({
   blocks: z.array(uiBlockSchema).min(1).max(8),
-  window: windowNameSchema.optional(),
+  space: spaceNameSchema.optional(),
 });
 export type ShowUiInput = z.output<typeof showUiInputSchema>;
 
@@ -47,7 +47,7 @@ export const SHOW_UI_TOOL = 'show_ui';
 export const showVisualInputSchema = z.object({
   title: z.string().min(1).max(80),
   html: z.string().min(1).max(200_000),
-  window: windowNameSchema.optional(),
+  space: spaceNameSchema.optional(),
 });
 export type ShowVisualInput = z.output<typeof showVisualInputSchema>;
 

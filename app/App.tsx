@@ -42,7 +42,8 @@ import { SignIn } from './SignIn.tsx';
 import { ContextMeter } from './StatusBar.tsx';
 import { closesOnKey, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
-import { useViews } from './use-views.ts';
+import { useLinger } from './use-linger.ts';
+import { useSpaces } from './use-spaces.ts';
 import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
 import { Listening } from './VoiceMarks.tsx';
 import {
@@ -66,21 +67,21 @@ const FIRST_TOP: ScreenTop = { bar: 24, notch: 0 };
 export function App() {
   const t = useMessages();
   const language = useLanguage();
-  const views = useViews();
+  const spaces = useSpaces();
   const voiceEvent = useRef<((event: StoredEvent) => void) | null>(null);
   const voiceLive = useRef<((event: LiveEvent) => void) | null>(null);
   const { client, connection, state } = useConversation({
     onEvent: (event) => {
-      views.onEvent(event);
+      spaces.onEvent(event);
       voiceEvent.current?.(event);
     },
     onLive: (event, it) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
       voiceLive.current?.(event);
-      views.onLive(event, it);
+      spaces.onLive(event, it);
     },
   });
-  views.follow(client, state);
+  spaces.follow(client, state);
   const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
   const exchangeBox = useRef<HTMLElement>(null);
   const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
@@ -579,19 +580,6 @@ export function LineOfTalk({ line }: { line: NotchLine }) {
 }
 
 const CAPTION = 'caption';
-
-function useLinger(on: boolean, ms: number): boolean {
-  const [lingering, setLingering] = useState(on);
-  useEffect(() => {
-    if (on) {
-      setLingering(true);
-      return;
-    }
-    const timer = setTimeout(() => setLingering(false), ms);
-    return () => clearTimeout(timer);
-  }, [on, ms]);
-  return on || lingering;
-}
 
 function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t: Messages; children?: ReactNode }) {
   return (

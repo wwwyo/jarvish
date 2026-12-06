@@ -7,8 +7,8 @@ const DRAWS = new Set([
   'show_visual',
   'update_visual',
   'close_visual',
-  'close_window',
-  'move_to_window',
+  'close_space',
+  'move_to_space',
   'conversation_react',
 ]);
 
@@ -80,7 +80,7 @@ function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): stri
   if (tool.startsWith('desktop_')) return l.mac;
   if (tool.startsWith('browser_')) return l.browser;
   if (tool.startsWith('visual_')) return l.visual;
-  if (tool === 'list_windows' || tool === 'read_window') return l.windows;
+  if (tool === 'list_spaces' || tool === 'read_space') return l.spaces;
   if (tool.startsWith('vocabulary_')) return l.vocabulary;
   if (tool === 'settings_open') return l.settings;
   if (tool === 'conversation_clear') return l.clear;

@@ -1,6 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { expect, it } from 'vitest';
 
@@ -9,10 +10,33 @@ import { Store } from '../../wrapper/store.ts';
 
 it('writes all the events of a replay or none of them', () => {
   const store = new Store(join(mkdtempSync(join(tmpdir(), 'jarvis-events-')), 'jarvis.sqlite'));
-  const first: JarvisEvent = { type: 'window-closed', window: 'a' };
-  const broken = { type: 'window-closed', window: 1n } as unknown as JarvisEvent;
+  const first: JarvisEvent = { type: 'space-closed', space: 'a' };
+  const broken = { type: 'space-closed', space: 1n } as unknown as JarvisEvent;
   expect(() => store.appendAll('c', [first, broken])).toThrow();
   expect(store.events('c', 0)).toEqual([]);
   expect(store.appendAll('c', [first, first]).map((event) => event.seq)).toEqual([1, 2]);
   expect(store.events('c', 0)).toHaveLength(2);
+});
+
+it('names the spaces of events kept before they were called spaces', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'jarvis-events-')), 'jarvis.sqlite');
+  new Store(path);
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA user_version = 0');
+  const add = db.prepare('INSERT INTO events (conversation_id, seq, at, data) VALUES (?, ?, ?, ?)');
+  const old = [
+    { type: 'ui', turnId: 't', blocks: [], window: 'weather' },
+    { type: 'window-closed', window: 'weather' },
+    { type: 'window-deleted', window: 'weather' },
+    { type: 'moved', from: 'a', to: 'b' },
+  ];
+  old.forEach((event, index) => add.run('c', index + 1, 'now', JSON.stringify(event)));
+  db.close();
+  const kept = new Store(path).events('c', 0).map(({ seq: _seq, at: _at, ...event }) => event);
+  expect(kept).toEqual([
+    { type: 'ui', turnId: 't', blocks: [], space: 'weather' },
+    { type: 'space-closed', space: 'weather' },
+    { type: 'space-deleted', space: 'weather' },
+    { type: 'moved', from: 'a', to: 'b' },
+  ]);
 });

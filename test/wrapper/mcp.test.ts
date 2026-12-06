@@ -64,22 +64,22 @@ describe('the jarvis MCP server', () => {
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name).sort();
     expect(names).toEqual([
+      'close_space',
       'close_visual',
-      'close_window',
       'conversation_clear',
       'conversation_react',
       'extensions_list',
       'language_set',
-      'list_windows',
+      'list_spaces',
       'mcp_server_remove',
       'mcp_server_set',
       'mcp_tool_allow',
       'mcp_tool_ask',
       'microphone_mute',
-      'move_to_window',
+      'move_to_space',
       'plugin_add',
       'plugin_remove',
-      'read_window',
+      'read_space',
       'settings_open',
       'settings_read',
       'show_ui',
@@ -177,7 +177,7 @@ describe('the jarvis MCP server', () => {
     expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain('どういたしまして');
   });
 
-  it('opens a window only after words about it, so the sentence is read while the window fills', async () => {
+  it('opens a space only after words about it, so the sentence is read while the space fills', async () => {
     const harness = new FakeHarness();
     let turn = '';
     harness.onSend = (_context, turnId) => {
@@ -348,109 +348,109 @@ describe('the jarvis MCP server', () => {
       type: 'ui',
       turnId,
       blocks: [{ type: 'choices', options: ['はい', 'いいえ'] }],
-      window: expect.stringMatching(/^u-[0-9a-f]{8}$/),
+      space: expect.stringMatching(/^u-[0-9a-f]{8}$/),
     });
   });
 
-  it('shows one subject per window: a reply joins its own window, a named subject has its own', async () => {
+  it('shows one subject per space: a reply joins its own space, a named subject has its own', async () => {
     const { s, client } = await started();
     const first = await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>' } });
     const id = idOf(first);
-    expect(textOf(first)).toContain(`window "${id}"`);
+    expect(textOf(first)).toContain(`space "${id}"`);
     const joined = await client.callTool({
       name: 'show_ui',
       arguments: { blocks: [{ type: 'list', items: ['傘'] }] },
     });
-    expect(textOf(joined)).toContain(`window "${id}"`);
+    expect(textOf(joined)).toContain(`space "${id}"`);
     const budget = await client.callTool({
       name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], window: 'march-budget' },
+      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], space: 'march-budget' },
     });
-    expect(textOf(budget)).toContain('window "march-budget"');
+    expect(textOf(budget)).toContain('space "march-budget"');
     const next = await client.callTool({
       name: 'show_ui',
       arguments: { blocks: [{ type: 'list', items: ['食費'] }] },
     });
-    expect(textOf(next)).toContain('window "march-budget"');
+    expect(textOf(next)).toContain('space "march-budget"');
     const bad = await client.callTool({
       name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['x'] }], window: 'Not A Name' },
+      arguments: { blocks: [{ type: 'list', items: ['x'] }], space: 'Not A Name' },
     });
     expect(bad.isError).toBe(true);
     await client.callTool({ name: 'update_visual', arguments: { id, html: '<p>雨</p>' } });
-    const windows = eventsOf(s.store, 'c1').flatMap((event) =>
-      event.type === 'ui' || event.type === 'visual' ? [event.window] : [],
+    const spaces = eventsOf(s.store, 'c1').flatMap((event) =>
+      event.type === 'ui' || event.type === 'visual' ? [event.space] : [],
     );
-    expect(windows).toEqual([id, id, 'march-budget', 'march-budget', id]);
+    expect(spaces).toEqual([id, id, 'march-budget', 'march-budget', id]);
   });
 
-  it('closes a window with everything in it, by the tool or when the owner closes it', async () => {
+  it('closes a space with everything in it, by the tool or when the owner closes it', async () => {
     const { s, client } = await started();
     const live: unknown[] = [];
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type === 'close-window') live.push(event);
+      if (event.type === 'close-space') live.push(event);
     });
     const id = idOf(
       await client.callTool({
         name: 'show_visual',
-        arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' },
+        arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' },
       }),
     );
-    const closed = await client.callTool({ name: 'close_window', arguments: { window: 'weather' } });
+    const closed = await client.callTool({ name: 'close_space', arguments: { space: 'weather' } });
     expect(textOf(closed)).toBe('Closed.');
-    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'window-closed', window: 'weather' });
-    expect(live).toEqual([{ type: 'close-window', window: 'weather' }]);
+    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'space-closed', space: 'weather' });
+    expect(live).toEqual([{ type: 'close-space', space: 'weather' }]);
     expect((await client.callTool({ name: 'visual_read', arguments: { id } })).isError).toBe(true);
-    expect(textOf(await client.callTool({ name: 'close_window', arguments: { window: 'weather' } }))).toContain(
+    expect(textOf(await client.callTool({ name: 'close_space', arguments: { space: 'weather' } }))).toContain(
       'no longer open',
     );
 
     await client.callTool({
       name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], window: 'budget' },
+      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], space: 'budget' },
     });
-    const close = (window: string) =>
-      s.app.request(`/conversations/c1/windows/${window}/close`, { method: 'POST', headers: clientHeaders() });
+    const close = (space: string) =>
+      s.app.request(`/conversations/c1/spaces/${space}/close`, { method: 'POST', headers: clientHeaders() });
     expect((await close('budget')).status).toBe(204);
     expect((await close('budget')).status).toBe(404);
     expect((await close('Bad_Name')).status).toBe(400);
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'window-closed')).toHaveLength(2);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'space-closed')).toHaveLength(2);
     const after = await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['x'] }] } });
-    expect(textOf(after)).toMatch(/window "u-[0-9a-f]{8}"/);
+    expect(textOf(after)).toMatch(/space "u-[0-9a-f]{8}"/);
     stop();
   });
 
-  it('lists the windows and reads one, from what the conversation showed, the last changed one as "this"', async () => {
+  it('lists the spaces and reads one, from what the conversation showed, the last changed one as "this"', async () => {
     const { s, client } = await started();
-    expect(textOf(await client.callTool({ name: 'list_windows', arguments: {} }))).toBe('No window shows anything.');
-    expect((await client.callTool({ name: 'read_window', arguments: {} })).isError).toBe(true);
+    expect(textOf(await client.callTool({ name: 'list_spaces', arguments: {} }))).toBe('No space shows anything.');
+    expect((await client.callTool({ name: 'read_space', arguments: {} })).isError).toBe(true);
     const weather = idOf(
       await client.callTool({
         name: 'show_visual',
-        arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' },
+        arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' },
       }),
     );
     await client.callTool({
       name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], window: 'budget' },
+      arguments: { blocks: [{ type: 'list', items: ['家賃'] }], space: 'budget' },
     });
-    const windowsNow = async () => {
-      const answer = textOf(await client.callTool({ name: 'list_windows', arguments: {} }));
+    const spacesNow = async () => {
+      const answer = textOf(await client.callTool({ name: 'list_spaces', arguments: {} }));
       return (
         JSON.parse(answer.slice(answer.indexOf('{'))) as {
-          windows: { window: string; title: unknown; pieces: unknown[] }[];
+          spaces: { space: string; title: unknown; pieces: unknown[] }[];
         }
-      ).windows;
+      ).spaces;
     };
-    expect(await windowsNow()).toEqual([
-      { window: 'weather', title: '天気', pieces: [{ kind: 'visual', id: weather, title: '天気' }] },
-      { window: 'budget', title: null, pieces: [{ kind: 'ui', blocks: ['list'] }] },
+    expect(await spacesNow()).toEqual([
+      { space: 'weather', title: '天気', pieces: [{ kind: 'visual', id: weather, title: '天気' }] },
+      { space: 'budget', title: null, pieces: [{ kind: 'ui', blocks: ['list'] }] },
     ]);
     await client.callTool({
       name: 'update_visual',
       arguments: { id: weather, html: '<p>雨</p>', title: '明日の天気' },
     });
-    expect((await windowsNow()).map((view) => [view.window, view.title])).toEqual([
+    expect((await spacesNow()).map((it) => [it.space, it.title])).toEqual([
       ['budget', null],
       ['weather', '明日の天気'],
     ]);
@@ -463,12 +463,12 @@ describe('the jarvis MCP server', () => {
         body: JSON.stringify({ result: [{ ref: 'c1', component: 'meter', label: '降水確率', value: 80 }] }),
       });
     });
-    const read = async (window?: string) => {
-      const answer = textOf(await client.callTool({ name: 'read_window', arguments: window ? { window } : {} }));
+    const read = async (space?: string) => {
+      const answer = textOf(await client.callTool({ name: 'read_space', arguments: space ? { space } : {} }));
       return JSON.parse(answer.slice(answer.indexOf('{'))) as unknown;
     };
     expect(await read()).toEqual({
-      window: 'weather',
+      space: 'weather',
       title: '明日の天気',
       pieces: [
         {
@@ -481,55 +481,55 @@ describe('the jarvis MCP server', () => {
       ],
     });
     expect(await read('budget')).toEqual({
-      window: 'budget',
+      space: 'budget',
       title: null,
       pieces: [{ kind: 'ui', blocks: [{ type: 'list', items: ['家賃'] }] }],
     });
     stop();
-    const missing = await client.callTool({ name: 'read_window', arguments: { window: 'nothing-here' } });
+    const missing = await client.callTool({ name: 'read_space', arguments: { space: 'nothing-here' } });
     expect(missing.isError).toBe(true);
 
     await client.callTool({ name: 'close_visual', arguments: { id: weather } });
-    expect((await windowsNow()).find((view) => view.window === 'weather')?.pieces).toEqual([]);
-    await client.callTool({ name: 'close_window', arguments: { window: 'weather' } });
-    expect((await windowsNow()).map((view) => view.window)).toEqual(['budget']);
+    expect((await spacesNow()).find((it) => it.space === 'weather')?.pieces).toEqual([]);
+    await client.callTool({ name: 'close_space', arguments: { space: 'weather' } });
+    expect((await spacesNow()).map((it) => it.space)).toEqual(['budget']);
   });
 
-  it('moves a piece to another window, puts two windows together, and keeps the order things were shown', async () => {
+  it('moves a piece to another space, puts two spaces together, and keeps the order things were shown', async () => {
     const { s, client } = await started();
     const weather = idOf(
       await client.callTool({
         name: 'show_visual',
-        arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' },
+        arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' },
       }),
     );
     await client.callTool({
       name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['傘'] }], window: 'todo' },
+      arguments: { blocks: [{ type: 'list', items: ['傘'] }], space: 'todo' },
     });
     await client.callTool({
       name: 'show_ui',
-      arguments: { blocks: [{ type: 'list', items: ['洗濯'] }], window: 'weather' },
+      arguments: { blocks: [{ type: 'list', items: ['洗濯'] }], space: 'weather' },
     });
-    const windowsNow = () =>
-      s.conversations.windows('c1').map((view) => [view.window, view.title, view.pieces.map((piece) => piece.kind)]);
-    const move = async (args: Record<string, unknown>) => client.callTool({ name: 'move_to_window', arguments: args });
+    const spacesNow = () =>
+      s.conversations.spaces('c1').map((it) => [it.space, it.title, it.pieces.map((piece) => piece.kind)]);
+    const move = async (args: Record<string, unknown>) => client.callTool({ name: 'move_to_space', arguments: args });
 
-    expect(textOf(await move({ to: 'laundry', piece: 1 }))).toBe('Moved to the window "laundry".');
-    expect(windowsNow()).toEqual([
+    expect(textOf(await move({ to: 'laundry', piece: 1 }))).toBe('Moved to the space "laundry".');
+    expect(spacesNow()).toEqual([
       ['todo', null, ['ui']],
       ['weather', '天気', ['visual']],
       ['laundry', null, ['ui']],
     ]);
     expect(textOf(await move({ from: 'todo', to: 'weather' }))).toContain('Nothing was left in "todo", so it closed.');
-    expect(windowsNow()).toEqual([
+    expect(spacesNow()).toEqual([
       ['laundry', null, ['ui']],
       ['weather', '天気', ['visual', 'ui']],
     ]);
     await move({ from: 'weather', to: 'laundry', piece: 0 });
     await client.callTool({ name: 'update_visual', arguments: { id: weather, html: '<p>雨</p>' } });
-    expect(s.conversations.visualWindow('c1', weather)).toBe('laundry');
-    expect(windowsNow()).toEqual([
+    expect(s.conversations.visualSpace('c1', weather)).toBe('laundry');
+    expect(spacesNow()).toEqual([
       ['weather', null, ['ui']],
       ['laundry', '天気', ['visual', 'ui']],
     ]);
@@ -540,82 +540,81 @@ describe('the jarvis MCP server', () => {
     expect(textOf(await move({ from: 'weather', to: 'weather' }))).toContain('already');
 
     const fresh = new Conversations({ store: s.store, harness: new FakeHarness(), mcpUrl: 'http://127.0.0.1/mcp' });
-    expect(fresh.windows('c1').map((view) => [view.window, view.pieces.length])).toEqual([
+    expect(fresh.spaces('c1').map((it) => [it.space, it.pieces.length])).toEqual([
       ['weather', 1],
       ['laundry', 2],
     ]);
   });
 
-  it('reads the windows back from the record after a restart', async () => {
+  it('reads the spaces back from the record after a restart', async () => {
     const { s, client } = await started();
-    await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' } });
-    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['a'] }], window: 'todo' } });
+    await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
+    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['a'] }], space: 'todo' } });
     const fresh = new Conversations({
       store: s.store,
       harness: new FakeHarness(),
       mcpUrl: 'http://127.0.0.1/mcp',
     });
-    expect(fresh.windows('c1').map((view) => [view.window, view.title, view.pieces.length])).toEqual([
+    expect(fresh.spaces('c1').map((it) => [it.space, it.title, it.pieces.length])).toEqual([
       ['weather', '天気', 1],
       ['todo', null, 1],
     ]);
-    const listed = await s.app.request('/conversations/c1/windows', { headers: clientHeaders() });
+    const listed = await s.app.request('/conversations/c1/spaces', { headers: clientHeaders() });
     expect(await listed.json()).toEqual({
-      windows: [
-        { window: 'weather', title: '天気' },
-        { window: 'todo', title: null },
+      spaces: [
+        { space: 'weather', title: '天気' },
+        { space: 'todo', title: null },
       ],
     });
   });
 
-  it('lists every window shown, newest first, reopens a closed one from the record and deletes one for good', async () => {
+  it('lists every space shown, newest first, reopens a closed one from the record and deletes one for good', async () => {
     const { s, client } = await started();
     const live: unknown[] = [];
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type === 'close-window') live.push(event);
+      if (event.type === 'close-space') live.push(event);
     });
     const request = (path: string, method = 'POST') =>
       s.app.request(`/conversations/c1${path}`, { method, headers: clientHeaders() });
-    const listed = async () =>
-      ((await (await request('/listed-windows', 'GET')).json()) as { windows: unknown }).windows;
-    await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' } });
-    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['a'] }], window: 'todo' } });
-    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['b'] }], window: 'gone' } });
-    await client.callTool({ name: 'move_to_window', arguments: { from: 'gone', to: 'todo' } });
-    expect((await request('/windows/weather/close')).status).toBe(204);
+    const listed = async () => ((await (await request('/listed-spaces', 'GET')).json()) as { spaces: unknown }).spaces;
+    await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
+    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['a'] }], space: 'todo' } });
+    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['b'] }], space: 'gone' } });
+    await client.callTool({ name: 'move_to_space', arguments: { from: 'gone', to: 'todo' } });
+    expect((await request('/spaces/weather/close')).status).toBe(204);
     expect(await listed()).toEqual([
-      { window: 'todo', title: null, kind: 'ui', open: true },
-      { window: 'weather', title: '天気', kind: 'visual', open: false },
+      { space: 'todo', title: null, kind: 'ui', open: true },
+      { space: 'weather', title: '天気', kind: 'visual', open: false },
     ]);
 
-    expect((await request('/windows/weather/open')).status).toBe(204);
+    expect((await request('/spaces/weather/open')).status).toBe(204);
     expect(eventsOf(s.store, 'c1').at(-1)).toEqual(
-      expect.objectContaining({ type: 'visual', turnId: null, title: '天気', html: '<p>晴</p>', window: 'weather' }),
+      expect.objectContaining({ type: 'visual', turnId: null, title: '天気', html: '<p>晴</p>', space: 'weather' }),
     );
-    expect(s.conversations.windowOpen('c1', 'weather')).toBe(true);
-    expect((await request('/windows/weather/open')).status).toBe(204);
+    expect(s.conversations.spaceOpen('c1', 'weather')).toBe(true);
+    expect((await request('/spaces/weather/open')).status).toBe(204);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'visual')).toHaveLength(2);
-    expect((await request('/windows/gone/open')).status).toBe(404);
-    expect((await request('/windows/Bad_Name/open')).status).toBe(400);
+    expect((await request('/spaces/gone/open')).status).toBe(404);
+    expect((await request('/spaces/Bad_Name/open')).status).toBe(400);
 
-    expect((await request('/windows/weather/delete')).status).toBe(204);
-    expect(live).toEqual([{ type: 'close-window', window: 'weather' }]);
-    expect(s.conversations.windowOpen('c1', 'weather')).toBe(false);
-    await client.callTool({ name: 'close_window', arguments: { window: 'todo' } });
-    expect((await request('/windows/todo/delete')).status).toBe(204);
+    expect((await request('/spaces/weather/delete')).status).toBe(204);
+    expect(live).toEqual([{ type: 'close-space', space: 'weather' }]);
+    expect(s.conversations.spaceOpen('c1', 'weather')).toBe(false);
+    await client.callTool({ name: 'close_space', arguments: { space: 'todo' } });
+    expect((await request('/spaces/todo/delete')).status).toBe(204);
     expect(live).toHaveLength(2);
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'window-deleted')).toEqual([
-      { type: 'window-deleted', window: 'weather' },
-      { type: 'window-deleted', window: 'todo' },
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'space-deleted')).toEqual([
+      { type: 'space-deleted', space: 'weather' },
+      { type: 'space-deleted', space: 'todo' },
     ]);
     expect(await listed()).toEqual([]);
-    expect((await request('/windows/todo/delete')).status).toBe(404);
-    expect((await request('/windows/todo/open')).status).toBe(404);
+    expect((await request('/spaces/todo/delete')).status).toBe(404);
+    expect((await request('/spaces/todo/open')).status).toBe(404);
     stop();
 
-    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['c'] }], window: 'todo' } });
+    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['c'] }], space: 'todo' } });
     const fresh = new Conversations({ store: s.store, harness: new FakeHarness(), mcpUrl: 'http://127.0.0.1/mcp' });
-    expect(fresh.listedWindows('c1')).toEqual([{ window: 'todo', title: null, kind: 'ui', open: true }]);
+    expect(fresh.listedSpaces('c1')).toEqual([{ space: 'todo', title: null, kind: 'ui', open: true }]);
   });
 
   it('refuses blocks that break the schema and draws nothing', async () => {

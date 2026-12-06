@@ -1,6 +1,6 @@
 ---
 name: jarvis-screen
-description: How to show things in Jarvis's windows with show_ui, show_visual and the visual_ and window tools. Read it before your first visual in a conversation, and when the user asks about, changes or moves what is on screen.
+description: How to show things in Jarvis's spaces with show_ui, show_visual and the visual_ and space tools. Read it before your first visual in a conversation, and when the user asks about, changes or moves what is on screen.
 ---
 
 # Showing things on screen
@@ -23,11 +23,11 @@ description: How to show things in Jarvis's windows with show_ui, show_visual an
 
 - `visual_act` changes values in place (`{"ref":"c2","action":"setValue","args":[30]}`, `{"ref":"Save","action":"press"}`); refs and actions come from `visual_read` or `visual_query`.
 - `update_visual` redraws it with new html in the same place, and drops what the user changed in it. Use it when the drawing itself changes.
-- When the user points at something on screen ("this", "with this value"), read it first: `visual_read` for one visual, `read_window` for a whole window.
+- When the user points at something on screen ("this", "with this value"), read it first: `visual_read` for one visual, `read_space` for a whole space.
 
-## Windows
+## Spaces
 
-- One window per subject. `window` is a short lowercase name such as `tokyo-weather`; things shown under the same name share one window, and a new name opens a new window beside the others. Left out, a piece joins the window this reply already showed something in.
-- "This window" is the one last added to, redrawn or moved into: `list_windows` lists it last, and `read_window` and `move_to_window` take it when no window is named.
-- `move_to_window` moves one piece (its place in `list_windows`, from 0) or, with no piece, everything, which merges two windows. A new name pulls a piece out into a window of its own; a window left empty closes.
-- `close_window` closes a window with everything in it; `close_visual` removes one visual.
+- One space per subject. `space` is a short lowercase name such as `tokyo-weather`; things shown under the same name share one space, and a new name opens a new space beside the others. Left out, a piece joins the space this reply already showed something in.
+- "This space" is the one last added to, redrawn or moved into: `list_spaces` lists it last, and `read_space` and `move_to_space` take it when no space is named.
+- `move_to_space` moves one piece (its place in `list_spaces`, from 0) or, with no piece, everything, which merges two spaces. A new name pulls a piece out into a space of its own; a space left empty closes.
+- `close_space` closes a space with everything in it; `close_visual` removes one visual.

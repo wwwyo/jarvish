@@ -8,6 +8,8 @@ import type { LanguageStore } from './language.ts';
 import type { KeptVariable } from './variables.ts';
 import { splitWays, type VocabularyStore, type VocabularyWord } from './vocabulary.ts';
 
+const SPACES_VERSION = 1;
+
 export interface ConversationRow {
   id: string;
   harness: string;
@@ -84,6 +86,29 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       );
     `);
     this.#splitVocabulary();
+    this.#nameSpaces();
+  }
+
+  #nameSpaces(): void {
+    const { user_version: version } = this.#db.prepare('PRAGMA user_version').get() as { user_version: number };
+    if (version >= SPACES_VERSION) return;
+    this.#db.exec('BEGIN');
+    try {
+      this.#db.exec(`
+        UPDATE events SET data = json_set(json_remove(data, '$.window'), '$.space', json_extract(data, '$.window'))
+          WHERE json_extract(data, '$.type') IN ('ui', 'visual') AND json_type(data, '$.window') IS NOT NULL;
+        UPDATE events SET data = json_set(
+            json_remove(data, '$.window'),
+            '$.type', CASE json_extract(data, '$.type') WHEN 'window-closed' THEN 'space-closed' ELSE 'space-deleted' END,
+            '$.space', json_extract(data, '$.window'))
+          WHERE json_extract(data, '$.type') IN ('window-closed', 'window-deleted');
+        PRAGMA user_version = ${SPACES_VERSION};
+      `);
+      this.#db.exec('COMMIT');
+    } catch (error) {
+      this.#db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   #splitVocabulary(): void {

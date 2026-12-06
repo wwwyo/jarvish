@@ -21,7 +21,7 @@ import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
 import type { VariableSecrets } from './variables.ts';
-import { registerVisualTools, sayFirst, windowFor } from './visual-tools.ts';
+import { registerVisualTools, sayFirst, spaceFor } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 import type { VoiceBridge } from './voice-calls.ts';
@@ -143,18 +143,18 @@ function buildServer(
       description: 'Adds UI pieces (choices, meter, list, work progress) to the reply.',
       inputSchema: showUiInputSchema.shape,
     },
-    async ({ blocks, window: named }) => {
+    async ({ blocks, space: named }) => {
       const unknown = unknownWork(blocks, (id) => works?.get(conversationId, id) ?? null);
       if (unknown !== null) {
         return { content: [{ type: 'text' as const, text: `There is no work ${unknown}.` }], isError: true };
       }
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
-      let window = '';
+      let space = '';
       await conversations.emitFromTool(conversationId, (turnId) => {
-        window = windowFor(conversations, conversationId, turnId, named, `u-${randomBytes(4).toString('hex')}`);
-        return { type: 'ui', turnId, blocks, window };
+        space = spaceFor(conversations, conversationId, turnId, named, `u-${randomBytes(4).toString('hex')}`);
+        return { type: 'ui', turnId, blocks, space };
       });
-      return { content: [{ type: 'text' as const, text: `Shown in the window "${window}".` }] };
+      return { content: [{ type: 'text' as const, text: `Shown in the space "${space}".` }] };
     },
   );
 
@@ -199,7 +199,7 @@ function buildServer(
       await conversations.clearAfterTurn(conversationId);
       return {
         content: [
-          { type: 'text' as const, text: 'The conversation clears when this reply ends. The open windows stay.' },
+          { type: 'text' as const, text: 'The conversation clears when this reply ends. The open spaces stay.' },
         ],
       };
     },

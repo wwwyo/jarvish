@@ -6,7 +6,7 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
 import { EFFORTS } from '../src/effort.ts';
-import { WINDOW_NAME } from '../src/ui/blocks.ts';
+import { SPACE_NAME } from '../src/ui/blocks.ts';
 import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
 import { type AssistantNames, assistantRoutes } from './assistant.ts';
@@ -488,37 +488,35 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 204);
   });
 
-  app.get('/conversations/:id/windows', (c) =>
-    c.json({ windows: conversations.windows(c.req.param('id')).map(({ window, title }) => ({ window, title })) }),
+  app.get('/conversations/:id/spaces', (c) =>
+    c.json({ spaces: conversations.spaces(c.req.param('id')).map(({ space, title }) => ({ space, title })) }),
   );
 
-  app.post('/conversations/:id/windows/:window/close', (c) => {
+  app.post('/conversations/:id/spaces/:space/close', (c) => {
     const id = c.req.param('id');
-    const window = c.req.param('window');
-    if (!WINDOW_NAME.test(window)) return c.text('bad window name', 400);
-    if (!conversations.windowOpen(id, window)) return c.text('no such window', 404);
-    for (const visualId of conversations.closeWindow(id, window)) visuals.forget(id, visualId);
+    const space = c.req.param('space');
+    if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
+    if (!conversations.spaceOpen(id, space)) return c.text('no such space', 404);
+    for (const visualId of conversations.closeSpace(id, space)) visuals.forget(id, visualId);
     return c.body(null, 204);
   });
 
-  app.get('/conversations/:id/listed-windows', (c) =>
-    c.json({ windows: conversations.listedWindows(c.req.param('id')) }),
-  );
+  app.get('/conversations/:id/listed-spaces', (c) => c.json({ spaces: conversations.listedSpaces(c.req.param('id')) }));
 
-  app.post('/conversations/:id/windows/:window/open', (c) => {
-    const window = c.req.param('window');
-    if (!WINDOW_NAME.test(window)) return c.text('bad window name', 400);
-    return conversations.reopenWindow(c.req.param('id'), window) ? c.body(null, 204) : c.text('no such window', 404);
+  app.post('/conversations/:id/spaces/:space/open', (c) => {
+    const space = c.req.param('space');
+    if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
+    return conversations.reopenSpace(c.req.param('id'), space) ? c.body(null, 204) : c.text('no such space', 404);
   });
 
-  app.post('/conversations/:id/windows/:window/delete', (c) => {
+  app.post('/conversations/:id/spaces/:space/delete', (c) => {
     const id = c.req.param('id');
-    const window = c.req.param('window');
-    if (!WINDOW_NAME.test(window)) return c.text('bad window name', 400);
-    const deleted = conversations.deleteWindow(id, window);
-    if (deleted === null) return c.text('no such window', 404);
+    const space = c.req.param('space');
+    if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
+    const deleted = conversations.deleteSpace(id, space);
+    if (deleted === null) return c.text('no such space', 404);
     for (const visualId of deleted.closed) visuals.forget(id, visualId);
-    if (deleted.wasOpen) conversations.broadcast(id, { type: 'close-window', window });
+    if (deleted.wasOpen) conversations.broadcast(id, { type: 'close-space', space });
     return c.body(null, 204);
   });
 

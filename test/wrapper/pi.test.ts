@@ -236,7 +236,7 @@ describe('Pi as a harness', () => {
     await send(s, '選ばせて', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
     const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
-    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'ui', turnId, blocks, window: expect.any(String) });
+    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'ui', turnId, blocks, space: expect.any(String) });
     expect(answerText(s)).toBe('出します。\n\n選んでください。');
     expect(turnEnds(s)[0]).toMatchObject({ reason: 'completed' });
   });

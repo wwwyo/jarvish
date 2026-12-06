@@ -106,7 +106,7 @@ export class Conversations {
   readonly #queues = new Map<string, Promise<unknown>>();
   readonly #tidied = new Set<string>();
   readonly #shown = new Map<string, Shown>();
-  readonly #turnWindows = new Map<string, { turnId: string; window: string }>();
+  readonly #turnSpaces = new Map<string, { turnId: string; space: string }>();
   readonly #statuses = new Map<string, string>();
   readonly #notices = new Map<string, Map<string, StoredEvent>>();
   #tools = 0;
@@ -456,85 +456,85 @@ export class Conversations {
     return this.#shownIn(conversationId).visuals.get(visualId)?.title ?? null;
   }
 
-  visualWindow(conversationId: string, visualId: string): string | null {
-    return this.#shownIn(conversationId).visuals.get(visualId)?.window ?? null;
+  visualSpace(conversationId: string, visualId: string): string | null {
+    return this.#shownIn(conversationId).visuals.get(visualId)?.space ?? null;
   }
 
-  windows(conversationId: string): WindowView[] {
-    return [...this.#shownIn(conversationId).windows].map(([window, placed]) => {
+  spaces(conversationId: string): SpaceView[] {
+    return [...this.#shownIn(conversationId).spaces].map(([space, placed]) => {
       const pieces = placed.map(({ piece }) => piece);
-      return { window, title: windowTitle(pieces), pieces };
+      return { space, title: spaceTitle(pieces), pieces };
     });
   }
 
   move(conversationId: string, from: string, to: string, piece?: number): boolean {
     this.#append(conversationId, { type: 'moved', from, to, ...(piece === undefined ? {} : { piece }) });
-    const last = this.#turnWindows.get(conversationId);
-    const emptied = !this.windowOpen(conversationId, from);
-    if (emptied && last?.window === from) this.#turnWindows.set(conversationId, { ...last, window: to });
+    const last = this.#turnSpaces.get(conversationId);
+    const emptied = !this.spaceOpen(conversationId, from);
+    if (emptied && last?.space === from) this.#turnSpaces.set(conversationId, { ...last, space: to });
     return emptied;
   }
 
-  windowOpen(conversationId: string, window: string): boolean {
-    return this.#shownIn(conversationId).windows.has(window);
+  spaceOpen(conversationId: string, space: string): boolean {
+    return this.#shownIn(conversationId).spaces.has(space);
   }
 
-  turnWindow(conversationId: string, turnId: string | null): string | null {
-    const last = this.#turnWindows.get(conversationId);
-    return turnId !== null && last?.turnId === turnId ? last.window : null;
+  turnSpace(conversationId: string, turnId: string | null): string | null {
+    const last = this.#turnSpaces.get(conversationId);
+    return turnId !== null && last?.turnId === turnId ? last.space : null;
   }
 
-  closeWindow(conversationId: string, window: string): string[] {
+  closeSpace(conversationId: string, space: string): string[] {
     const closed = [...this.#shownIn(conversationId).visuals]
-      .filter(([, visual]) => visual.window === window)
+      .filter(([, visual]) => visual.space === space)
       .map(([visualId]) => visualId);
-    this.#append(conversationId, { type: 'window-closed', window });
-    const last = this.#turnWindows.get(conversationId);
-    if (last?.window === window) this.#turnWindows.delete(conversationId);
+    this.#append(conversationId, { type: 'space-closed', space });
+    const last = this.#turnSpaces.get(conversationId);
+    if (last?.space === space) this.#turnSpaces.delete(conversationId);
     return closed;
   }
 
-  listedWindows(conversationId: string): ListedWindow[] {
+  listedSpaces(conversationId: string): ListedSpace[] {
     const shown = this.#shownIn(conversationId);
     return [...shown.listed]
-      .flatMap(([window, listed]) => {
-        const open = shown.windows.get(window) ?? [];
+      .flatMap(([space, listed]) => {
+        const open = shown.spaces.get(space) ?? [];
         const pieces = (open.length > 0 ? open : listed.kept).map(({ piece }) => piece);
         if (pieces.length === 0) return [];
         const kind = pieces.some((piece) => piece.kind === 'visual') ? 'visual' : 'ui';
-        return [{ window, title: windowTitle(pieces), kind, open: open.length > 0, seq: listed.seq }] as const;
+        return [{ space, title: spaceTitle(pieces), kind, open: open.length > 0, seq: listed.seq }] as const;
       })
       .toSorted((a, b) => b.seq - a.seq)
-      .map(({ seq: _seq, ...view }) => view);
+      .map(({ seq: _seq, ...space }) => space);
   }
 
-  reopenWindow(conversationId: string, window: string): boolean {
+  reopenSpace(conversationId: string, space: string): boolean {
     const shown = this.#shownIn(conversationId);
-    const listed = shown.listed.get(window);
+    const listed = shown.listed.get(space);
     if (!listed) return false;
-    if ((shown.windows.get(window)?.length ?? 0) > 0) return true;
+    if ((shown.spaces.get(space)?.length ?? 0) > 0) return true;
     if (listed.kept.length === 0) return false;
     const replay = listed.kept.map(({ piece, html }): JarvisEvent =>
       piece.kind === 'ui'
-        ? { type: 'ui', turnId: null, blocks: piece.blocks, window }
-        : { type: 'visual', turnId: null, visualId: piece.visualId, title: piece.title, html: html ?? '', window },
+        ? { type: 'ui', turnId: null, blocks: piece.blocks, space }
+        : { type: 'visual', turnId: null, visualId: piece.visualId, title: piece.title, html: html ?? '', space },
     );
     for (const stored of this.#store.appendAll(conversationId, replay)) this.#took(conversationId, stored);
     return true;
   }
 
-  deleteWindow(conversationId: string, window: string): { closed: string[]; wasOpen: boolean } | null {
-    if (!this.#shownIn(conversationId).listed.has(window)) return null;
-    const wasOpen = this.windowOpen(conversationId, window);
-    const closed = wasOpen ? this.closeWindow(conversationId, window) : [];
-    this.#append(conversationId, { type: 'window-deleted', window });
+  deleteSpace(conversationId: string, space: string): { closed: string[]; wasOpen: boolean } | null {
+    if (!this.#shownIn(conversationId).listed.has(space)) return null;
+    const wasOpen = this.spaceOpen(conversationId, space);
+    const closed = wasOpen ? this.closeSpace(conversationId, space) : [];
+    this.#append(conversationId, { type: 'space-deleted', space });
     return { closed, wasOpen };
   }
 
   #shownIn(conversationId: string): Shown {
     let shown = this.#shown.get(conversationId);
     if (!shown) {
-      shown = { visuals: new Map(), windows: new Map(), listed: new Map() };
+      shown = { visuals: new Map(), spaces: new Map(), listed: new Map() };
       for (const event of this.#store.events(conversationId, 0)) track(shown, event);
       this.#shown.set(conversationId, shown);
     }
@@ -853,8 +853,8 @@ export class Conversations {
   #took(conversationId: string, stored: StoredEvent): void {
     const shown = this.#shown.get(conversationId);
     if (shown) track(shown, stored);
-    if ((stored.type === 'ui' || stored.type === 'visual') && stored.turnId !== null && stored.window) {
-      this.#turnWindows.set(conversationId, { turnId: stored.turnId, window: stored.window });
+    if ((stored.type === 'ui' || stored.type === 'visual') && stored.turnId !== null && stored.space) {
+      this.#turnSpaces.set(conversationId, { turnId: stored.turnId, space: stored.space });
     }
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
     try {
@@ -865,30 +865,30 @@ export class Conversations {
   }
 }
 
-export type WindowPiece = { kind: 'ui'; blocks: UiBlock[] } | { kind: 'visual'; visualId: string; title: string };
+export type SpacePiece = { kind: 'ui'; blocks: UiBlock[] } | { kind: 'visual'; visualId: string; title: string };
 
-export interface WindowView {
-  window: string;
+export interface SpaceView {
+  space: string;
   title: string | null;
-  pieces: WindowPiece[];
+  pieces: SpacePiece[];
 }
 
-export interface ListedWindow {
-  window: string;
+export interface ListedSpace {
+  space: string;
   title: string | null;
   kind: 'ui' | 'visual';
   open: boolean;
 }
 
 interface Shown {
-  visuals: Map<string, { title: string; window: string }>;
-  windows: Map<string, Placed[]>;
+  visuals: Map<string, { title: string; space: string }>;
+  spaces: Map<string, Placed[]>;
   listed: Map<string, Listed>;
 }
 
 interface Placed {
   seq: number;
-  piece: WindowPiece;
+  piece: SpacePiece;
   html?: string;
 }
 
@@ -899,36 +899,36 @@ interface Listed {
 
 function track(shown: Shown, event: StoredEvent): void {
   if (event.type === 'visual') {
-    const window = shown.visuals.get(event.visualId)?.window ?? event.window ?? event.visualId;
-    shown.visuals.set(event.visualId, { title: event.title, window });
-    const placed = placedIn(shown, window, event.seq);
+    const space = shown.visuals.get(event.visualId)?.space ?? event.space ?? event.visualId;
+    shown.visuals.set(event.visualId, { title: event.title, space });
+    const placed = placedIn(shown, space, event.seq);
     const piece = { kind: 'visual' as const, visualId: event.visualId, title: event.title };
     const at = placed.findIndex(({ piece: it }) => it.kind === 'visual' && it.visualId === event.visualId);
     if (at >= 0) placed[at] = { seq: (placed[at] as Placed).seq, piece, html: event.html };
     else placed.push({ seq: event.seq, piece, html: event.html });
-  } else if (event.type === 'ui' && event.window)
-    placedIn(shown, event.window, event.seq).push({ seq: event.seq, piece: { kind: 'ui', blocks: event.blocks } });
+  } else if (event.type === 'ui' && event.space)
+    placedIn(shown, event.space, event.seq).push({ seq: event.seq, piece: { kind: 'ui', blocks: event.blocks } });
   else if (event.type === 'visual-closed') {
-    const window = shown.visuals.get(event.visualId)?.window;
+    const space = shown.visuals.get(event.visualId)?.space;
     shown.visuals.delete(event.visualId);
-    const placed = window === undefined ? undefined : shown.windows.get(window);
+    const placed = space === undefined ? undefined : shown.spaces.get(space);
     if (placed) {
       const at = placed.findIndex(({ piece }) => piece.kind === 'visual' && piece.visualId === event.visualId);
       if (at >= 0) placed.splice(at, 1);
     }
-  } else if (event.type === 'window-closed') {
-    const listed = shown.listed.get(event.window);
-    if (listed) listed.kept = shown.windows.get(event.window) ?? [];
-    shown.windows.delete(event.window);
-    for (const [visualId, visual] of shown.visuals) if (visual.window === event.window) shown.visuals.delete(visualId);
-  } else if (event.type === 'window-deleted') shown.listed.delete(event.window);
+  } else if (event.type === 'space-closed') {
+    const listed = shown.listed.get(event.space);
+    if (listed) listed.kept = shown.spaces.get(event.space) ?? [];
+    shown.spaces.delete(event.space);
+    for (const [visualId, visual] of shown.visuals) if (visual.space === event.space) shown.visuals.delete(visualId);
+  } else if (event.type === 'space-deleted') shown.listed.delete(event.space);
   else if (event.type === 'moved') {
-    const from = shown.windows.get(event.from);
+    const from = shown.spaces.get(event.from);
     if (!from || event.from === event.to) return;
     const moving = event.piece === undefined ? from.splice(0) : from.splice(event.piece, 1);
     if (moving.length === 0) return;
     if (from.length === 0) {
-      shown.windows.delete(event.from);
+      shown.spaces.delete(event.from);
       shown.listed.delete(event.from);
     }
     const to = placedIn(shown, event.to, event.seq);
@@ -936,20 +936,20 @@ function track(shown: Shown, event: StoredEvent): void {
     to.sort((a, b) => a.seq - b.seq);
     for (const { piece } of moving) {
       const visual = piece.kind === 'visual' ? shown.visuals.get(piece.visualId) : undefined;
-      if (visual) visual.window = event.to;
+      if (visual) visual.space = event.to;
     }
   }
 }
 
-function placedIn(shown: Shown, window: string, seq: number): Placed[] {
-  const placed = shown.windows.get(window) ?? [];
-  shown.windows.delete(window);
-  shown.windows.set(window, placed);
-  shown.listed.set(window, { seq, kept: [] });
+function placedIn(shown: Shown, space: string, seq: number): Placed[] {
+  const placed = shown.spaces.get(space) ?? [];
+  shown.spaces.delete(space);
+  shown.spaces.set(space, placed);
+  shown.listed.set(space, { seq, kept: [] });
   return placed;
 }
 
-function windowTitle(pieces: WindowPiece[]): string | null {
+function spaceTitle(pieces: SpacePiece[]): string | null {
   const last = pieces.findLast((piece) => piece.kind === 'visual');
   return last?.kind === 'visual' ? last.title : null;
 }

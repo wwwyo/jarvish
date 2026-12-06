@@ -2,21 +2,21 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Blocks } from './Blocks.tsx';
-import { windowParts, windowTitle } from './conversation.ts';
+import { spaceParts, spaceTitle } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';
+import { isLive, spaceOfLabel } from './space-window.ts';
 import { useConversation } from './use-conversation.ts';
-import { useFit, viewWidth } from './use-fit.ts';
-import { isLive, windowOfLabel } from './views.ts';
+import { spaceWidth, useFit } from './use-fit.ts';
 import { VisualBridge } from './visual-bridge.ts';
 import { Visual } from './Visual.tsx';
 import { WaveLoading } from './WaveLoading.tsx';
-import { closeView, type WrapperClient } from './wrapper.ts';
+import { closeSpace, type WrapperClient } from './wrapper.ts';
 
 const WAIT_MS = 3_000;
 
-const WINDOW = windowOfLabel(getCurrentWindow().label) ?? '';
+const SPACE = spaceOfLabel(getCurrentWindow().label) ?? '';
 
-export function Canvas() {
+export function Space() {
   const t = useMessages();
   const shown = useRef(new Set<string>());
   const emptiedLive = useRef(false);
@@ -32,7 +32,7 @@ export function Canvas() {
   const { client, state } = useConversation({
     onEvent: (event) => {
       if (
-        (event.type === 'visual-closed' || event.type === 'window-closed' || event.type === 'moved') &&
+        (event.type === 'visual-closed' || event.type === 'space-closed' || event.type === 'moved') &&
         isLive(event)
       ) {
         emptiedLive.current = true;
@@ -41,12 +41,12 @@ export function Canvas() {
     onLive: (event, it) => void bridgeFor(it).handle(event),
   });
   const bridge = useMemo(() => (client ? bridgeFor(client) : null), [client]);
-  const parts = windowParts(state, WINDOW);
+  const parts = spaceParts(state, SPACE);
   shown.current = new Set(parts.flatMap(({ part }) => (part.type === 'visual' ? [part.visualId] : [])));
-  const title = windowTitle(parts) ?? t.canvasTitle;
+  const title = spaceTitle(parts) ?? t.spaceTitle;
   const bottom = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLElement>(null);
-  useFit(content, viewWidth(parts.some(({ part }) => part.type === 'visual')));
+  useFit(content, spaceWidth(parts.some(({ part }) => part.type === 'visual')));
   const hadParts = useRef(false);
   const [waited, setWaited] = useState(false);
   useEffect(() => {
@@ -73,9 +73,9 @@ export function Canvas() {
     }
     if (!hadParts.current || !emptiedLive.current || !client) return;
     void client
-      .closeWindow(WINDOW)
+      .closeSpace(SPACE)
       .catch(() => undefined)
-      .finally(() => void closeView(WINDOW).catch(() => undefined));
+      .finally(() => void closeSpace(SPACE).catch(() => undefined));
   }, [parts.length, client]);
 
   const send = (text: string) => {
@@ -83,12 +83,12 @@ export function Canvas() {
   };
 
   return (
-    <main ref={content} className="canvas">
-      <div className="canvas-drag" data-tauri-drag-region aria-hidden />
+    <main ref={content} className="space">
+      <div className="space-drag" data-tauri-drag-region aria-hidden />
       {parts.length === 0 && !waited && !hadParts.current ? (
         <WaveLoading label={t.loading} />
       ) : parts.length === 0 ? (
-        <p className="canvas-empty">{t.canvasEmpty}</p>
+        <p className="space-empty">{t.spaceEmpty}</p>
       ) : (
         parts.map(({ key, part }) =>
           part.type === 'ui' ? (

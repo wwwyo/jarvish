@@ -84,11 +84,11 @@ export type JarvisEvent =
   | ({ type: 'turn-add'; turnId: string; text: string } & Partial<TurnFrom>)
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'text-end'; turnId: string }
-  | { type: 'ui'; turnId: string | null; blocks: UiBlock[]; window?: string }
-  | { type: 'visual'; turnId: string | null; visualId: string; title: string; html: string; window?: string }
+  | { type: 'ui'; turnId: string | null; blocks: UiBlock[]; space?: string }
+  | { type: 'visual'; turnId: string | null; visualId: string; title: string; html: string; space?: string }
   | { type: 'visual-closed'; visualId: string }
-  | { type: 'window-closed'; window: string }
-  | { type: 'window-deleted'; window: string }
+  | { type: 'space-closed'; space: string }
+  | { type: 'space-deleted'; space: string }
   | { type: 'moved'; from: string; to: string; piece?: number }
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
   | { type: 'reaction'; turnId: string; emoji: string }
@@ -114,7 +114,7 @@ export type LiveEvent =
       input: unknown;
     }
   | { type: 'open-settings' }
-  | { type: 'close-window'; window: string }
+  | { type: 'close-space'; space: string }
   | { type: 'mute'; turnId: string | null }
   | ({ type: 'voice-call'; callId: string } & VoiceCall)
   | { type: 'language'; language: Language };
