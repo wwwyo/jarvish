@@ -54,7 +54,8 @@ describe('the built-in instructions', () => {
     const text = serverInstructions({ browserMode: 'own' }, undefined, false, true);
     expect(text).toContain('the Vercel board');
     expect(text).toContain('jarvis-board');
-    expect(text).toContain('specialist work goes on the Vercel board');
+    expect(text).toContain('go on the Vercel board, never to work_start, however long they take: this comes before');
+    expect(text).toContain('What you only show the user on screen stays yours');
   });
 
   it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {
