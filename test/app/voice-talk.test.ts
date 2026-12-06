@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CONTINUE_MS, joined, Talk } from '../../app/voice-talk.ts';
+import { joined, Talk } from '../../app/voice-talk.ts';
 import type { SendResult, StoredEvent } from '../../app/wrapper.ts';
 
 function talking(answers: (SendResult | Error)[] = []) {
@@ -315,21 +315,21 @@ describe('talking by voice', () => {
     expect(said).toEqual(['会議が二つあります。']);
   });
 
-  it('sends words said again after a turn Smart Turn was sure of alone, not joined to it', async () => {
+  it('joins words said again after a turn Smart Turn was sure of on a new line, so Jarvis answers once', async () => {
     const { talk, sent, done, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
     ]);
-    await talk.heard('ペット開いて', { complete: true });
+    await talk.heard('考える言葉でいいよ', { complete: true });
     clock.now += 800;
     talk.talking();
     clock.now += 1_200;
-    await talk.heard('設定', { complete: true });
-    expect(sent).toEqual(['ペット開いて', '設定']);
-    expect(done.hushes).toBe(0);
+    await talk.heard('一時間', { complete: true });
+    expect(sent).toEqual(['考える言葉でいいよ', '考える言葉でいいよ\n一時間']);
+    expect(done.aborts).toBe(1);
   });
 
-  it('sends new words alone once Jarvis began answering while the owner talked, and drops that answer', async () => {
+  it('joins new words when Jarvis began answering while the owner talked, and drops that answer', async () => {
     const { talk, said, sent, done, event, clock, reading } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
@@ -340,15 +340,15 @@ describe('talking by voice', () => {
     event({ type: 'text-delta', turnId: 't1', text: '「ペット開いて」と届きました。' });
     clock.now += 1_200;
     await talk.heard('設定');
-    expect(sent).toEqual(['ペット開いて', '設定']);
-    expect(done.hushes).toBe(1);
+    expect(sent).toEqual(['ペット開いて', 'ペット開いて設定']);
+    expect(done.aborts).toBe(1);
     expect(said).toEqual([]);
     expect(reading).toContain('t1 off');
     event({ type: 'text-delta', turnId: 't2', text: '設定を開きます。' });
     expect(said).toEqual(['設定を開きます。']);
   });
 
-  it('sends new words alone once the answer has begun, even before it is read', async () => {
+  it('joins new words while the answer is still unread', async () => {
     const { talk, sent, event, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
@@ -359,10 +359,10 @@ describe('talking by voice', () => {
     talk.talking();
     clock.now += 1_200;
     await talk.heard('設定');
-    expect(sent).toEqual(['ペット開いて', '設定']);
+    expect(sent).toEqual(['ペット開いて', 'ペット開いて設定']);
   });
 
-  it('sends new words alone once the answer has begun, even before the send was answered', async () => {
+  it('joins new words while the answer is unread, even before the send was answered', async () => {
     let taken: (result: SendResult) => void = () => {};
     const pending = new Promise<SendResult>((resolve) => {
       taken = resolve;
@@ -377,7 +377,7 @@ describe('talking by voice', () => {
     const second = talk.heard('設定');
     taken({ turnId: 't1', seq: 1 });
     await Promise.all([first, second]);
-    expect(sent).toEqual(['ペット開いて', '設定']);
+    expect(sent).toEqual(['ペット開いて', 'ペット開いて設定']);
   });
 
   it('joins even when the owner goes on before the first words were taken', async () => {
@@ -396,7 +396,7 @@ describe('talking by voice', () => {
     expect(said).toEqual(['Two meetings.']);
   });
 
-  it('sends new words alone once Jarvis has spoken, after a while, or while a question waits', async () => {
+  it('joins however long the answer takes, and sends new words alone once Jarvis has spoken, reacted, acted or asked', async () => {
     const spoke = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
@@ -414,10 +414,32 @@ describe('talking by voice', () => {
       { turnId: 't2', seq: 3 },
     ]);
     await late.talk.heard('今日の予定は');
-    late.clock.now += CONTINUE_MS + 1;
+    late.clock.now += 60_000;
     late.talk.talking();
     await late.talk.heard('明日は？');
-    expect(late.sent).toEqual(['今日の予定は', '明日は？']);
+    expect(late.sent).toEqual(['今日の予定は', '今日の予定は明日は？']);
+
+    const acted = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't1', seq: 4, added: true },
+    ]);
+    await acted.talk.heard('ペット開いて');
+    acted.event({ type: 'turn-start', turnId: 't1', text: 'ペット開いて' });
+    acted.event({ type: 'tool', turnId: 't1', phase: 'start', name: 'show_visual' });
+    acted.talk.talking();
+    await acted.talk.heard('大きく');
+    expect(acted.sent).toEqual(['ペット開いて', '大きく']);
+    expect(acted.done.aborts).toBe(0);
+
+    const reacted = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    await reacted.talk.heard('ありがとう');
+    reacted.event({ type: 'reaction', turnId: 't1', emoji: '👍' });
+    reacted.talk.talking();
+    await reacted.talk.heard('またね');
+    expect(reacted.sent).toEqual(['ありがとう', 'またね']);
 
     const asked = talking([{ turnId: 't1', seq: 1 }, { answered: 'a1', choice: 'yes' } as SendResult]);
     await asked.talk.heard('消して');
@@ -638,15 +660,15 @@ describe('not talking over the owner', () => {
     expect(said).toEqual(['今日は二件あります。']);
   });
 
-  it('drops what it kept when the owner said something, and reads the answer to that instead', async () => {
+  it('drops what it kept when the owner said something, and answers both once instead', async () => {
     const { talk, said, sent, event, done } = holding();
     await talk.heard('今日の予定は？', { complete: true });
     talk.talking();
     event({ type: 'text-delta', turnId: 't1', text: '今日は二件あります。' });
     talk.quiet();
     await talk.heard('あ、明日の予定で');
-    expect(sent).toEqual(['今日の予定は？', 'あ、明日の予定で']);
-    expect(done.hushes).toBe(1);
+    expect(sent).toEqual(['今日の予定は？', '今日の予定は？\nあ、明日の予定で']);
+    expect(done.aborts).toBe(1);
     event({ type: 'text-delta', turnId: 't2', text: '明日は一件です。' });
     expect(said).toEqual(['明日は一件です。']);
   });
