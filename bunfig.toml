@@ -1,3 +1,6 @@
+# The repository's .env files (vercel link writes one) are not read by Bun's runs: nothing here needs them.
+env = false
+
 [install]
 # Exact pins and a 7-day cooldown on new releases (in seconds).
 exact = true
