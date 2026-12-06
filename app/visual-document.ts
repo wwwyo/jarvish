@@ -25,8 +25,8 @@ export function frameDocument(html: string, js: string, css: string): string {
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <script>${LOCKDOWN}</script>
 <style>${inline(css, 'style')}</style>
-<style>:root{color-scheme:light dark;font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif}body{margin:0;padding:8px}</style>
+<style>:root{color-scheme:light;color:#1d1d1f;font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif}html{overflow-y:hidden}body{margin:0;padding:2px}h2,h3,h4{font-size:1em;margin:1.2em 0 .5em}</style>
 <script>${inline(js, 'script')}</script>
-<script>new ResizeObserver(()=>parent.postMessage({jarvisVisualHeight:document.documentElement.scrollHeight},'*')).observe(document.documentElement)</script>
+<script>addEventListener('DOMContentLoaded',()=>{const b=document.body,m=getComputedStyle(b),tell=()=>parent.postMessage({jarvisVisualHeight:b.scrollHeight+parseFloat(m.marginTop)+parseFloat(m.marginBottom)},'*');new ResizeObserver(tell).observe(b);tell()})</script>
 </head><body>${html}</body></html>`;
 }

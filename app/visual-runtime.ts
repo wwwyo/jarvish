@@ -24,7 +24,72 @@ import '@ui-sdk/web/timeline';
 import '@ui-sdk/web/toggle';
 import '@ui-sdk/web/tooltip';
 
-import { FRAME, type FrameFetched, type FrameWork } from './visual-frame.ts';
+import { FRAME, type FrameFetched, type FrameWork, MAX_FRAME_ERROR, MAX_FRAME_ERRORS } from './visual-frame.ts';
+import { guardCallbacks } from './visual-guard.ts';
+
+const ERRORS_AFTER_MS = 200;
+const MAX_ERRORS_SENT = 50;
+let failures: string[] = [];
+let sent = 0;
+
+function failed(text: string): void {
+  if (sent + failures.length >= MAX_ERRORS_SENT || failures.includes(text)) return;
+  failures.push(text.slice(0, MAX_FRAME_ERROR));
+  if (failures.length > 1) return;
+  setTimeout(() => {
+    const errors = failures.slice(0, MAX_FRAME_ERRORS);
+    failures = [];
+    sent += errors.length;
+    parent.postMessage({ [FRAME.errors]: errors }, '*');
+  }, ERRORS_AFTER_MS);
+}
+
+function reasonOf(reason: unknown): string {
+  if (reason instanceof Error) return `${reason.name}: ${reason.message}`;
+  try {
+    return typeof reason === 'string' ? reason : JSON.stringify(reason);
+  } catch {
+    return String(reason);
+  }
+}
+
+const HIDDEN_AFTER_CAUGHT_MS = 100;
+const HIDDEN_ERROR =
+  'A script in the visual threw, and the frame hides its message. Check the code that runs as the page loads.';
+let caughtAt = -Infinity;
+let lastCaught: unknown;
+
+function caught(error: unknown): void {
+  caughtAt = performance.now();
+  lastCaught = error;
+  failed(reasonOf(error));
+}
+
+guardCallbacks(globalThis, EventTarget.prototype, caught);
+
+addEventListener(
+  'error',
+  (event: Event) => {
+    if (event instanceof ErrorEvent) {
+      const hidden = event.error === null && /^script error\.?$/i.test(event.message);
+      const again = hidden || event.error === lastCaught;
+      if (again && performance.now() - caughtAt < HIDDEN_AFTER_CAUGHT_MS) return;
+      failed(hidden ? HIDDEN_ERROR : `${event.message}${event.lineno ? ` (line ${event.lineno})` : ''}`);
+      return;
+    }
+    const target = event.target as { tagName?: unknown; src?: unknown; href?: unknown } | null;
+    if (target && typeof target.tagName === 'string') {
+      const from =
+        typeof target.src === 'string' && target.src ? target.src : typeof target.href === 'string' ? target.href : '';
+      failed(`<${target.tagName.toLowerCase()}> did not load${from ? `: ${from.slice(0, 200)}` : ''}`);
+    }
+  },
+  true,
+);
+addEventListener('unhandledrejection', (event) => failed(`Unhandled rejection: ${reasonOf(event.reason)}`));
+addEventListener('securitypolicyviolation', (event) =>
+  failed(`The frame blocked ${event.effectiveDirective}: ${event.blockedURI || 'inline'}`),
+);
 
 let works: FrameWork[] = [];
 const watchers = new Set<(works: FrameWork[]) => void>();
@@ -72,7 +137,12 @@ async function frameFetch(input: RequestInfo | URL, init?: RequestInit): Promise
       '*',
     );
   });
-  if ('error' in answer) throw new TypeError(answer.error);
+  if ('error' in answer) {
+    failed(`fetch ${request.method} ${request.url}: ${answer.error}`);
+    throw new TypeError(answer.error);
+  }
+  if (answer.status >= 400)
+    failed(`fetch ${request.method} ${request.url}: HTTP ${answer.status} ${answer.statusText}`.trim());
   return new Response(NULL_BODY.has(answer.status) || request.method === 'HEAD' ? null : answer.body, {
     status: answer.status,
     statusText: answer.statusText,

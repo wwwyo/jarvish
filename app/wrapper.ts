@@ -727,6 +727,10 @@ export class WrapperClient {
     await this.#post(`visuals/${encodeURIComponent(visualId)}/changes`, { changes }, [404]);
   }
 
+  async visualErrors(visualId: string, errors: string[]): Promise<void> {
+    await this.#post(`visuals/${encodeURIComponent(visualId)}/errors`, { errors }, [404]);
+  }
+
   async context(): Promise<ContextDetail | null> {
     const response = await fetch(this.#url('context'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`context: HTTP ${response.status}`);

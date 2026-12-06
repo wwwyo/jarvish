@@ -454,20 +454,18 @@ button.context {
 }
 
 .visual {
-  margin: 8px 0 0;
+  margin: 0;
 }
 
-.visual figcaption {
-  font-size: 12px;
-  opacity: 0.7;
-  margin-bottom: 4px;
+.visual + .visual {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
 }
 
 .visual iframe {
   display: block;
   width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 0;
 }
 
 .action,
@@ -3428,6 +3426,26 @@ html:is([data-window="space"], [data-window="context"]) body {
   html:is([data-window="settings"], [data-window="space"], [data-window="context"], [data-window="eval"]) body {
     background: #19191b;
   }
+}
+
+html[data-window="space"] {
+  --settings-text: #1d1d1f;
+  --settings-quiet: rgb(29 29 31 / 0.55);
+  --settings-fill: rgb(0 0 0 / 0.04);
+  --settings-fill-strong: rgb(0 0 0 / 0.08);
+  --settings-hairline: rgb(0 0 0 / 0.1);
+  --accent: #1d1d1f;
+  --accent-ink: #fff;
+  --ui-input: rgb(0 0 0 / 0.14);
+  --ui-primary-foreground: #fff;
+  --ui-ring-border: rgb(0 0 0 / 0.32);
+  --ui-popup: #fff;
+  color-scheme: light;
+  color: var(--settings-text);
+}
+
+html[data-window="space"] body {
+  background: #fff;
 }
 
 html[data-window="settings"] .settings {

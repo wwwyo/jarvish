@@ -95,7 +95,7 @@ pub(crate) fn make(
         .min_inner_size(BESIDE_MIN.0, BESIDE_MIN.1)
         .visible(false)
         .transparent(true)
-        .theme(Some(tauri::Theme::Dark))
+        .theme(Some(theme(label)))
         .effects(WindowEffectsConfig {
             effects: vec![Effect::LiquidGlassRegular, Effect::HudWindow],
             state: Some(EffectState::Active),
@@ -195,6 +195,14 @@ fn taken(app: &AppHandle, label: &str, scale: f64, origin: (f64, f64)) -> Vec<Re
         .collect()
 }
 
+fn theme(label: &str) -> tauri::Theme {
+    if space_name(label).is_some() {
+        tauri::Theme::Light
+    } else {
+        tauri::Theme::Dark
+    }
+}
+
 pub(crate) fn sized(area: (f64, f64), width: f64, height: f64) -> (f64, f64) {
     let fit = |value: f64, min: f64, room: f64| {
         let value = if value.is_finite() { value } else { min };
@@ -248,7 +256,7 @@ pub(crate) fn beside(area: (f64, f64), taken: &[Rect], (width, height): (f64, f6
 
 #[cfg(test)]
 mod tests {
-    use super::{BESIDE_MIN, GAP, NOTCH_ROOM, Rect, STEP, beside, sized};
+    use super::{BESIDE_MIN, CONTEXT, GAP, NOTCH_ROOM, Rect, STEP, beside, sized, theme};
 
     const AREA: (f64, f64) = (1512.0, 944.0);
 
@@ -311,5 +319,11 @@ mod tests {
                 (GAP + STEP).min(AREA.1 - size.1 - GAP)
             )
         );
+    }
+
+    #[test]
+    fn draws_spaces_light_and_the_context_dark() {
+        assert_eq!(theme("space-tokyo-weather"), tauri::Theme::Light);
+        assert_eq!(theme(CONTEXT), tauri::Theme::Dark);
     }
 }

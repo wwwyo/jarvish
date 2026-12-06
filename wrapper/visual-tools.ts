@@ -8,7 +8,7 @@ import { ALLOW, permissionOptions } from './answers.ts';
 import type { Policy } from './control/policy.ts';
 import { MAX_DETAIL, TOO_LONG_TO_ASK } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
-import { bareControl, bareControlMessage } from './visual-check.ts';
+import { bareControl, bareControlMessage, scriptSyntaxError, TITLE_IN_VISUAL, titleInVisual } from './visual-check.ts';
 import type { VisualBridge } from './visuals.ts';
 
 export interface VisualToolDeps {
@@ -39,6 +39,9 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
     async ({ title, html, space: named, hosts }) => {
       const bare = bareControl(html);
       if (bare !== null) return failure(bareControlMessage(bare));
+      if (titleInVisual(html)) return failure(TITLE_IN_VISUAL);
+      const unparsed = scriptSyntaxError(html);
+      if (unparsed !== null) return failure(unparsed);
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       const id = `v-${randomBytes(4).toString('hex')}`;
       let space = id;
@@ -140,7 +143,11 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       const share = Math.floor(CHANGES_SHARE / Math.max(1, found.pieces.length));
       const pieces: unknown[] = [];
       for (const piece of found.pieces) {
-        const shown = { id: piece.visualId, title: piece.title };
+        const shown = {
+          id: piece.visualId,
+          title: piece.title,
+          ...errorsOf(visuals.errorsOf(conversationId, piece.visualId)),
+        };
         if (policy.panel === 'deny') {
           pieces.push({ ...shown, components: "The user's settings stop reading visuals." });
           continue;
@@ -174,6 +181,9 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       if (current === null) return failure(`Visual ${id} is not in this conversation, or is already closed.`);
       const bare = bareControl(html);
       if (bare !== null) return failure(bareControlMessage(bare));
+      if (titleInVisual(html)) return failure(TITLE_IN_VISUAL);
+      const unparsed = scriptSyntaxError(html);
+      if (unparsed !== null) return failure(unparsed);
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       visuals.forget(conversationId, id);
       await conversations.emitFromTool(conversationId, (turnId) => ({
@@ -217,7 +227,12 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       const answer = await visuals.call(conversationId, id, 'snapshot', {});
       if (!answer.ok) return failure(answer.message);
       const { changes, left } = visuals.take(conversationId, id, CHANGES_SHARE);
-      return data({ changes, ...moreChanges(left), components: answer.result });
+      return data({
+        ...errorsOf(visuals.errorsOf(conversationId, id)),
+        changes,
+        ...moreChanges(left),
+        components: answer.result,
+      });
     },
   );
 
@@ -355,3 +370,7 @@ export function sayFirst(): ToolResult {
 }
 
 const SHOW_VISUAL_DESCRIPTION = 'Shows an HTML visual in a space. How to write one: the jarvis-screen skill.';
+
+function errorsOf(errors: readonly string[]): { errors?: readonly string[] } {
+  return errors.length > 0 ? { errors } : {};
+}
