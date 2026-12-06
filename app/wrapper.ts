@@ -355,9 +355,8 @@ export async function setDreamHour(connection: Connection, hour: number | null):
   }
 }
 
-export type MemoryRefused = 'not-absolute' | 'dreaming' | 'unusable' | 'missing' | 'too-many' | 'no-judge' | 'no-path';
-export type AskedImport = { path: string } & ({ documents: number } | { error: MemoryRefused });
-export type MemoryChange = (MemoryView & { imported?: AskedImport[] }) | { error: MemoryRefused } | null;
+export type MemoryRefused = 'not-absolute' | 'dreaming' | 'unusable';
+export type MemoryChange = MemoryView | { error: MemoryRefused } | null;
 
 async function changeMemory(
   connection: Connection,
@@ -380,10 +379,6 @@ async function changeMemory(
 
 export function setMemoryDir(connection: Connection, dir: string): Promise<MemoryChange> {
   return changeMemory(connection, 'PUT', 'dir', { dir });
-}
-
-export function bringIntoMemory(connection: Connection, prompt: string): Promise<MemoryChange> {
-  return changeMemory(connection, 'POST', 'import', { prompt });
 }
 
 export interface AlwaysView {

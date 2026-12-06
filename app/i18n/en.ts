@@ -181,20 +181,10 @@ export const en = {
   memoryFolder: 'Memory folder',
   memoryRefused: (reason: MemoryRefused): string =>
     ({
-      'not-absolute': 'Give a full path, such as ~/notes.',
+      'not-absolute': 'Give a full path, such as ~/memory.',
       dreaming: 'Dreaming is running. Change it once it ends.',
       unusable: 'Jarvis cannot keep the memory in that folder.',
-      missing: 'There is no such file or folder.',
-      'too-many': 'That holds more than 1,000 documents. Pick a smaller folder.',
-      'no-judge': 'Bringing notes in needs Claude Code.',
-      'no-path': 'No file or folder was named. Write its path, such as ~/notes.',
     })[reason],
-  memoryImport: 'Bring in',
-  memoryImportExample: 'Bring in ~/notes',
-  memoryImportGo: 'Bring in',
-  memoryImportNothing: 'Everything there is already in memory.',
-  memoryImportStarted: (path: string, documents: number) =>
-    `${path}: ${documents} ${documents === 1 ? 'document' : 'documents'}`,
   memoryDreamAt: 'Daily dreaming',
   memoryHour: (hour: number | null) => (hour === null ? 'Never' : `At ${hour}:00`),
   memoryImporting: (documents: number) => `Bringing in ${documents} ${documents === 1 ? 'document' : 'documents'}…`,

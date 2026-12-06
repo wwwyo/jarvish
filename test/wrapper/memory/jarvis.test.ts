@@ -135,6 +135,25 @@ describe('dreaming in Jarvis', () => {
     expect(dreamer.status()).toMatchObject({ running: false });
   });
 
+  it("dreams a document with the user's words on what to keep beside it", async () => {
+    const { memory } = memoryOn('2026-12-01');
+    const asked: string[] = [];
+    const dreamer = new Dreamer({
+      memory,
+      store: store(),
+      judge: async (request) => {
+        asked.push(request.prompt);
+        return teaFact(request);
+      },
+    });
+    await quietly(async () => {
+      dreamer.bringIn(pages(), 'only what is about me');
+      while (dreamer.status().running) await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(asked[0]).toContain('only what is about me');
+    expect(factsIn(memory)).toContain('The user drinks green tea every morning.');
+  });
+
   it('brings in the documents of a folder it is given, once each', async () => {
     const { memory } = memoryOn('2026-12-01');
     const notes = pages();
@@ -282,62 +301,6 @@ describe('the memory routes', () => {
     expect(readFileSync(join(next, 'log', '2026-12-01.jsonl'), 'utf8')).toContain('after the move');
     expect(readFileSync(join(before, 'log', '2026-12-01.jsonl'), 'utf8')).not.toContain('after the move');
     expect(fullPath('~/memory')).toBe(join(homedir(), 'memory'));
-  });
-
-  it('bring in what the user asks for in their own words, and pass their words to dreaming', async () => {
-    const { memory } = memoryOn('2026-12-01');
-    const notes = pages();
-    const said: JudgeRequest[] = [];
-    let named: string[] = [];
-    const dreamer = new Dreamer({
-      memory,
-      store: store(),
-      judge: async (request) => {
-        said.push(request);
-        return request.system.includes('List every path') ? { paths: named } : teaFact(request);
-      },
-    });
-    const routes = memoryRoutes({ memory, dreamer });
-    const ask = (prompt: string) =>
-      routes.request('/import', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ prompt }),
-      });
-    const request = `Bring in ${notes} and ${join(notes, 'gone')}, only what is about me`;
-
-    expect(await (await quietly(async () => ask('hello'))).json()).toEqual({ error: 'no-path' });
-    expect(await (await ask('')).json()).toEqual({ error: 'bad-body' });
-    named = [notes, join(notes, 'gone'), 'notes'];
-    await quietly(async () => {
-      expect(await (await ask(request)).json()).toMatchObject({
-        importing: 1,
-        running: true,
-        imported: [
-          { path: notes, documents: 1 },
-          { path: join(notes, 'gone'), error: 'missing' },
-          { path: 'notes', error: 'not-absolute' },
-        ],
-      });
-      while (dreamer.status().running) await new Promise((resolve) => setTimeout(resolve, 5));
-    });
-    expect(said[1]?.prompt).toContain(request);
-    expect(said[2]?.prompt).toContain(request);
-    expect(factsIn(memory)).toContain('The user drinks green tea every morning.');
-    named = [notes];
-    expect(await (await ask(request)).json()).toMatchObject({
-      importing: 0,
-      imported: [{ path: notes, documents: 0 }],
-    });
-    const judgeless = memoryRoutes({ memory, dreamer: new Dreamer({ memory, store: store(), judge: undefined }) });
-    const refused = await quietly(async () =>
-      judgeless.request('/import', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ prompt: request }),
-      }),
-    );
-    expect(await refused.json()).toEqual({ error: 'no-judge' });
   });
 
   it('refuse to move the memory while it dreams', async () => {

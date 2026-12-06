@@ -1,19 +1,10 @@
-import { Button } from '@ui-sdk/react/button';
-import { Textarea } from '@ui-sdk/react/textarea';
-import { Brain, FolderInput } from 'lucide-react';
+import { Brain } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { LabeledField, SelectField } from './form-parts.tsx';
+import { SelectField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
 import { KeptText } from './SettingsAssistant.tsx';
-import {
-  bringIntoMemory,
-  type Connection,
-  type MemoryView,
-  readMemory,
-  setDreamHour,
-  setMemoryDir,
-} from './wrapper.ts';
+import { type Connection, type MemoryView, readMemory, setDreamHour, setMemoryDir } from './wrapper.ts';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const OFF = 'off';
@@ -25,9 +16,6 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
   const [saving, setSaving] = useState(false);
   const [notKept, setNotKept] = useState(false);
   const [dirProblem, setDirProblem] = useState<string | null>(null);
-  const [prompt, setPrompt] = useState('');
-  const [bringing, setBringing] = useState(false);
-  const [imported, setImported] = useState<{ lines: string[]; failed: boolean } | null>(null);
 
   const changes = useRef(0);
   const reread = useCallback(() => {
@@ -77,30 +65,6 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
     }
   };
 
-  const bringIn = async () => {
-    const asked = prompt.trim();
-    if (!asked) return;
-    setBringing(true);
-    const answer = await bringIntoMemory(connection, asked);
-    setBringing(false);
-    changes.current += 1;
-    if (answer && 'error' in answer) setImported({ lines: [t.memoryRefused(answer.error)], failed: true });
-    else if (answer) {
-      setView(answer);
-      const each = answer.imported ?? [];
-      const failed = each.some((one) => 'error' in one);
-      if (!failed) setPrompt('');
-      const lines = each.map((one) =>
-        'error' in one ? `${one.path}: ${t.memoryRefused(one.error)}` : t.memoryImportStarted(one.path, one.documents),
-      );
-      const nothing = each.every((one) => 'documents' in one && one.documents === 0);
-      setImported({ lines: nothing ? [t.memoryImportNothing] : lines, failed });
-    } else {
-      setImported({ lines: [t.setupNotKept], failed: true });
-      reread();
-    }
-  };
-
   const choices = [
     ...HOURS.map((hour) => ({ value: String(hour), label: t.memoryHour(hour) })),
     { value: OFF, label: t.memoryHour(null) },
@@ -126,47 +90,6 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
         disabled={saving || !view.judges}
         onPick={(picked) => void pick(picked)}
       />
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void bringIn();
-        }}
-      >
-        <LabeledField
-          label={
-            <>
-              <FolderInput size={14} aria-hidden />
-              {t.memoryImport}
-            </>
-          }
-          description={
-            imported ? (
-              <span className={imported.failed ? 'settings-note-failed' : undefined}>
-                {imported.lines.map((line) => (
-                  <span key={line} className="memory-import-line">
-                    {line}
-                  </span>
-                ))}
-              </span>
-            ) : undefined
-          }
-        >
-          <Textarea
-            value={prompt}
-            maxLength={4000}
-            rows={3}
-            placeholder={t.memoryImportExample}
-            aria-label={t.memoryImport}
-            disabled={bringing || !view.judges}
-            onValueChange={setPrompt}
-          />
-        </LabeledField>
-        <div className="sub-page-foot">
-          <Button type="submit" data-variant="solid" disabled={bringing || !view.judges || prompt.trim() === ''}>
-            {t.memoryImportGo}
-          </Button>
-        </div>
-      </form>
       {view.running ? (
         <p className="settings-note" role="status">
           {view.importing > 0 ? t.memoryImporting(view.importing) : t.memoryDreaming}

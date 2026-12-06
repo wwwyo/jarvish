@@ -31,19 +31,12 @@ const MINUTE_MS = 60 * 1000;
 
 const { $schema: _, ...PLAN_SCHEMA } = z.toJSONSchema(Plan, { io: 'input' });
 
-export type RefusedReason = 'not-absolute' | 'dreaming' | 'unusable' | 'missing' | 'too-many' | 'no-judge' | 'no-path';
+export type RefusedReason = 'not-absolute' | 'dreaming' | 'unusable' | 'missing' | 'too-many' | 'no-judge';
 
 interface Queued {
   document: SourceDocument;
   request: string | undefined;
 }
-
-export type AskedImport = { path: string } & ({ documents: number } | { error: RefusedReason });
-
-const PATHS_INSTRUCTIONS =
-  'The user asks to bring files or folders on their Mac into their memory. List every path they name, as absolute paths or paths under ~/. Name no path they did not.';
-const PathsAnswer = z.strictObject({ paths: z.array(z.string().min(1).max(4_096)).max(20) });
-const { $schema: __, ...PATHS_SCHEMA } = z.toJSONSchema(PathsAnswer, { io: 'input' });
 
 export class Refused extends MemoryError {
   readonly reason: RefusedReason;
@@ -163,27 +156,6 @@ export class Dreamer {
     if (!this.judges) return Promise.resolve();
     this.#wantDays = true;
     return this.#run();
-  }
-
-  async bringInAsked(request: string): Promise<AskedImport[]> {
-    const judge = this.#judge();
-    const answer = PathsAnswer.safeParse(
-      await judge({
-        system: PATHS_INSTRUCTIONS,
-        prompt: `${request}\n\nThe user's home folder is ${homedir()}.`,
-        schema: PATHS_SCHEMA,
-      }),
-    );
-    const paths = answer.success ? [...new Set(answer.data.paths)] : [];
-    if (paths.length === 0) throw new Refused('no-path', `no path in: ${request}`);
-    return paths.map((path) => {
-      try {
-        return { path, documents: this.bringIn(path, request).documents };
-      } catch (error) {
-        if (!(error instanceof Refused)) throw error;
-        return { path, error: error.reason };
-      }
-    });
   }
 
   bringIn(path: string, request?: string): ImportStarted {
