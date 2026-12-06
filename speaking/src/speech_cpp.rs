@@ -98,6 +98,40 @@ const IRODORI_VOICES: &[(&str, &str, &str, u64)] = &[
 
 const QWEN3_TTS_SEED: u64 = 1;
 
+const IRODORI_REFERENCE: &str =
+    "こんにちは。今日もよろしくお願いします。気になることがあれば、いつでも声をかけてくださいね。";
+
+fn irodori_voice(
+    voice: &str,
+) -> Result<&'static (&'static str, &'static str, &'static str, u64), Error> {
+    IRODORI_VOICES
+        .iter()
+        .find(|v| v.0 == voice)
+        .ok_or_else(|| Error(format!("no voice {voice:?}")))
+}
+
+fn reference_file(voice: &str) -> Result<String, Error> {
+    let &(id, _, instructions, seed) = irodori_voice(voice)?;
+    let hash: String = Sha256::digest(format!("{instructions}\n{seed}\n{IRODORI_REFERENCE}"))
+        .iter()
+        .take(6)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Ok(format!("{id}-{hash}.wav"))
+}
+
+fn reference_request(id: &str, voice: &str) -> Result<Value, Error> {
+    let &(_, _, instructions, seed) = irodori_voice(voice)?;
+    Ok(json!({
+        "type": "synthesize",
+        "id": id,
+        "text": IRODORI_REFERENCE,
+        "voice": "none",
+        "instructions": instructions,
+        "seed": seed,
+    }))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {
     pub program: PathBuf,
@@ -165,15 +199,12 @@ fn request(model: &Model, id: &str, text: &str, voice: &str, speed: f32) -> Resu
             }))
         }
         Kind::Irodori => {
-            let &(_, _, instructions, seed) = IRODORI_VOICES
-                .iter()
-                .find(|v| v.0 == voice)
-                .ok_or_else(unknown)?;
+            let &(_, _, instructions, seed) = irodori_voice(voice)?;
             Ok(json!({
                 "type": "synthesize",
                 "id": id,
                 "text": text,
-                "voice": "none",
+                "voice": voice,
                 "instructions": instructions,
                 "seed": seed,
                 "speed": crate::clamp_speed(speed),
@@ -186,7 +217,9 @@ pub struct SpeechCpp {
     model: &'static Model,
     program: PathBuf,
     file: PathBuf,
+    references: PathBuf,
     worker: Option<Worker>,
+    added: Vec<String>,
     start_failed: bool,
     speed: f32,
 }
@@ -207,7 +240,9 @@ impl SpeechCpp {
             model,
             program: places.program.clone(),
             file: store.file(model),
+            references: store.references(model),
             worker: None,
+            added: Vec::new(),
             start_failed: false,
             speed: 1.0,
         })
@@ -216,6 +251,7 @@ impl SpeechCpp {
     fn worker(&mut self) -> Result<&mut Worker, Error> {
         if !self.worker.as_mut().is_some_and(Worker::alive) {
             self.worker = None;
+            self.added.clear();
             let worker = Worker::start(&self.program, &self.file).map_err(|error| {
                 self.start_failed = true;
                 Error(error)
@@ -228,6 +264,47 @@ impl SpeechCpp {
         }
         Ok(self.worker.as_mut().expect("started above"))
     }
+
+    fn run(
+        &mut self,
+        request: impl FnOnce(&str) -> Result<Value, Error>,
+    ) -> Result<Vec<u8>, Error> {
+        let worker = self.worker()?;
+        let id = worker.id();
+        worker.send(&request(&id)?).map_err(Error)?;
+        let answer = worker.answer(&id).map_err(Error)?;
+        Ok(wav(&answer.pcm, worker.sample_rate()))
+    }
+
+    fn keep_voice(&mut self, voice: &str) -> Result<(), Error> {
+        if self.model.kind != Kind::Irodori {
+            return Ok(());
+        }
+        let path = self.references.join(reference_file(voice)?);
+        self.worker()?;
+        if self.added.iter().any(|added| added == voice) {
+            return Ok(());
+        }
+        if !path.is_file() {
+            let reference = self.run(|id| reference_request(id, voice))?;
+            fs::create_dir_all(&self.references)
+                .map_err(|e| io_error("create", &self.references, e))?;
+            let partial = self.references.join(format!(".{voice}.partial"));
+            fs::write(&partial, reference).map_err(|e| io_error("write", &partial, e))?;
+            fs::rename(&partial, &path).map_err(|e| io_error("move", &partial, e))?;
+        }
+        let worker = self.worker()?;
+        let id = worker.id();
+        let added = worker
+            .send(&json!({"type": "add_voice", "id": id, "name": voice, "path": path}))
+            .and_then(|()| worker.answer(&id));
+        if let Err(error) = added {
+            let _ = fs::remove_file(&path);
+            return Err(Error(error));
+        }
+        self.added.push(voice.to_string());
+        Ok(())
+    }
 }
 
 impl Speak for SpeechCpp {
@@ -237,16 +314,13 @@ impl Speak for SpeechCpp {
 
     fn synthesize(&mut self, text: &str, voice: &str) -> Result<Vec<u8>, Error> {
         let (model, speed) = (self.model, self.speed);
-        let worker = self.worker()?;
-        let id = worker.id();
-        let request = request(model, &id, text, voice, speed)?;
-        worker.send(&request).map_err(Error)?;
-        let answer = worker.answer(&id).map_err(Error)?;
-        Ok(wav(&answer.pcm, worker.sample_rate()))
+        self.keep_voice(voice)?;
+        self.run(|id| request(model, id, text, voice, speed))
     }
 
-    fn prepare(&mut self, _voice: &str) -> Result<(), Error> {
-        self.worker().map(|_| ())
+    fn prepare(&mut self, voice: &str) -> Result<(), Error> {
+        self.worker()?;
+        self.keep_voice(voice)
     }
 
     fn set_speed(&mut self, speed: f32) {
@@ -310,6 +384,10 @@ impl Store {
 
     pub fn file(&self, model: &Model) -> PathBuf {
         self.dir.join(model.id).join(model.file)
+    }
+
+    pub fn references(&self, model: &Model) -> PathBuf {
+        self.dir.join(model.id).join("voices")
     }
 
     pub fn download(
@@ -424,6 +502,13 @@ while IFS= read -r line; do
     *'"text":"crash"'*)
       echo 'GGML_ASSERT failed' >&2
       exit 134 ;;
+    *'"type":"add_voice"'*)
+      path=$(printf '%s' "$line" | sed 's/.*"path":"\([^"]*\)".*/\1/')
+      if [ -f "$path" ]; then
+        printf '%s\n' "{{\"type\":\"end\",\"id\":\"$id\"}}"
+      else
+        printf '%s\n' "{{\"type\":\"error\",\"id\":\"$id\",\"error\":{{\"code\":\"file\",\"option\":\"path\",\"message\":\"no file\"}}}}"
+      fi ;;
     *'"voice":"nobody"'*)
       printf '%s\n' "{{\"type\":\"error\",\"id\":\"$id\",\"error\":{{\"code\":\"invalid_argument\",\"option\":\"voice\",\"message\":\"no voice\"}}}}" ;;
     *)
@@ -485,8 +570,16 @@ done
         assert!(sent.get("speed").is_none());
     }
 
+    fn requests(dir: &Path) -> Vec<Value> {
+        fs::read_to_string(dir.join("requests.log"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
     #[test]
-    fn irodori_describes_its_voice_and_keeps_the_speed() {
+    fn irodori_speaks_every_sentence_in_one_kept_voice() {
         let dir = temp("irodori");
         let model = model("irodori-tts").unwrap();
         fake_worker(&dir, r#"{"task":"synthesis","sample_rate":48000}"#);
@@ -497,13 +590,55 @@ done
         engine
             .synthesize("今日は晴れです。", "calm-female")
             .unwrap();
-        let sent = fs::read_to_string(dir.join("requests.log")).unwrap();
-        let sent: Value = serde_json::from_str(sent.lines().next().unwrap()).unwrap();
-        assert_eq!(sent["voice"], "none");
-        assert_eq!(sent["seed"], 1);
-        assert!(sent["instructions"].as_str().unwrap().contains("女性"));
-        assert!((sent["speed"].as_f64().unwrap() - 1.2).abs() < 1e-6);
+        engine.synthesize("明日は雨です。", "calm-female").unwrap();
+        let sent = requests(&dir);
+        assert_eq!(sent.len(), 4, "{sent:?}");
+        assert_eq!(sent[0]["voice"], "none");
+        assert_eq!(sent[0]["text"], IRODORI_REFERENCE);
+        assert!(sent[0]["instructions"].as_str().unwrap().contains("女性"));
+        assert!(sent[0].get("speed").is_none());
+        assert_eq!(sent[1]["type"], "add_voice");
+        assert_eq!(sent[1]["name"], "calm-female");
+        let reference = PathBuf::from(sent[1]["path"].as_str().unwrap());
+        assert_eq!(&fs::read(&reference).unwrap()[..4], b"RIFF");
+        for said in &sent[2..] {
+            assert_eq!(said["voice"], "calm-female");
+            assert_eq!(said["seed"], 1);
+            assert!((said["speed"].as_f64().unwrap() - 1.2).abs() < 1e-6);
+        }
         assert!(engine.synthesize("今日は", "nobody").is_err());
+
+        drop(engine);
+        fs::remove_file(dir.join("requests.log")).unwrap();
+        let mut engine = SpeechCpp::open(model, &places).unwrap();
+        engine.synthesize("また明日。", "calm-female").unwrap();
+        let sent = requests(&dir);
+        assert_eq!(sent.len(), 2, "the reference is made once: {sent:?}");
+        assert_eq!(sent[0]["type"], "add_voice");
+        assert_eq!(sent[0]["path"], reference.to_str().unwrap());
+        assert_eq!(sent[1]["voice"], "calm-female");
+    }
+
+    #[test]
+    fn another_irodori_voice_gets_a_reference_of_its_own() {
+        let dir = temp("irodori-two");
+        let model = model("irodori-tts").unwrap();
+        fake_worker(&dir, r#"{"task":"synthesis","sample_rate":48000}"#);
+        let places = installed(&dir, model);
+        let mut engine = SpeechCpp::open(model, &places).unwrap();
+        engine.synthesize("一", "calm-female").unwrap();
+        engine.synthesize("二", "calm-male").unwrap();
+        engine.synthesize("三", "calm-female").unwrap();
+        let added: Vec<_> = requests(&dir)
+            .into_iter()
+            .filter(|s| s["type"] == "add_voice")
+            .map(|s| s["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(added, ["calm-female", "calm-male"]);
+        assert_ne!(
+            reference_file("calm-female").unwrap(),
+            reference_file("calm-male").unwrap()
+        );
     }
 
     #[test]
@@ -539,6 +674,11 @@ done
         assert!(!engine.alive());
         engine.synthesize("二", "calm-female").unwrap();
         assert!(engine.alive());
+        let added = requests(&dir)
+            .iter()
+            .filter(|s| s["type"] == "add_voice")
+            .count();
+        assert_eq!(added, 2, "a new worker is given the voice again");
     }
 
     #[test]

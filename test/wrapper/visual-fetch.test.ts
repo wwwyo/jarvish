@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ALLOW, DENY } from '../../wrapper/answers.ts';
-import type { AskRequest } from '../../wrapper/events.ts';
+import type { ActionRequest } from '../../wrapper/events.ts';
 import { VisualFetch, type VisualFetchRequest } from '../../wrapper/visual-fetch.ts';
 import { en } from '../../wrapper/words/index.ts';
 
 const TOKEN = 'cf-token-value-1234';
 
 function setup(options: { answer?: string; response?: () => Response } = {}) {
-  const asked: AskRequest[] = [];
+  const asked: ActionRequest[] = [];
   const sent: { url: string; init: RequestInit }[] = [];
   const visualFetch = new VisualFetch({
     hosts: (_, visualId) => (visualId === 'cf' ? ['api.cloudflare.com'] : null),
-    ask: async (_, request) => {
+    action: async (_, request) => {
       asked.push(request);
       return options.answer ?? ALLOW;
     },
