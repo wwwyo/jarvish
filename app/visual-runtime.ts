@@ -26,6 +26,8 @@ import htm from 'htm';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom/client';
 
+import { FRAME, type FrameWork } from './visual-frame.ts';
+
 const UI = {
   ...accordion,
   ...avatar,
@@ -64,7 +66,37 @@ function render(element: React.ReactNode): void {
   root.render(element);
 }
 
-Object.assign(globalThis, { React, ReactDOM, UI, html: htm.bind(React.createElement), render });
+let works: FrameWork[] = [];
+const watchers = new Set<(works: FrameWork[]) => void>();
+
+function onWorks(watch: (works: FrameWork[]) => void): () => void {
+  watchers.add(watch);
+  watch(works);
+  return () => void watchers.delete(watch);
+}
+
+function useWorks(id?: string): FrameWork[] {
+  const [shown, setShown] = React.useState(works);
+  React.useEffect(() => onWorks(setShown), []);
+  return id === undefined ? shown : shown.filter((work) => work.id === id);
+}
+
+const jarvis = {
+  say: (text: string) => parent.postMessage({ [FRAME.say]: String(text) }, '*'),
+  works: () => works,
+  onWorks,
+  useWorks,
+};
+
+addEventListener('message', (event) => {
+  if (event.source !== parent) return;
+  const given = (event.data as Record<string, unknown> | null)?.[FRAME.works];
+  if (!Array.isArray(given)) return;
+  works = given as FrameWork[];
+  for (const watch of watchers) watch(works);
+});
+
+Object.assign(globalThis, { React, ReactDOM, UI, html: htm.bind(React.createElement), render, jarvis });
 
 const agent = createAgent({ allow: (step) => !step.confirm, timeout: 10_000 });
 const MAX_CHANGES = 50;

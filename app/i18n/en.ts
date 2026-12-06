@@ -1,10 +1,9 @@
 import type { Effort } from '../../src/effort.ts';
-import type { WorkState } from '../../src/work.ts';
 import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
 export const en = {
   panelTitle: 'Jarvis',
-  spaceTitle: 'Jarvis: visuals and UI pieces',
+  spaceTitle: 'Jarvis: visuals',
   settingsTitle: 'Jarvis settings',
 
   exchangeLabel: 'Latest exchange',
@@ -100,11 +99,7 @@ export const en = {
   noticePermission: 'The Mac needs your permission',
   openInBrowser: 'Open in browser',
 
-  spaceEmpty: 'Visuals and UI pieces from Jarvis show here.',
-  workEmpty: 'No work yet.',
-  workState: (state: WorkState) => ({ running: 'Working', done: 'Done', failed: 'Failed', stopped: 'Stopped' })[state],
-  workSteps: (steps: number, total: number | null) =>
-    total !== null ? `${steps} of ${total}` : steps === 1 ? '1 step' : `${steps} steps`,
+  spaceEmpty: 'What Jarvis shows comes here.',
 
   settingsSections: 'Settings sections',
   settingsConnecting: 'Connecting to Jarvis…',

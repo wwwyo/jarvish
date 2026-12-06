@@ -334,7 +334,7 @@ describe('what the panel shows', () => {
     expect(spaceParts(state, 'v-000000c1')).not.toHaveLength(0);
   });
 
-  it('keeps only the last exchange for the panel, and the UI pieces and visuals for their own space', () => {
+  it('keeps only the last exchange for the panel, and the visuals for their own space', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'x1', text: 'はじめ' }),
       at({ type: 'text-delta', turnId: 'x1', text: '前の答え' }),
@@ -342,13 +342,14 @@ describe('what the panel shows', () => {
       at({ type: 'turn-end', turnId: 'x1', reason: 'completed' }),
       at({ type: 'turn-start', turnId: 'x2', text: 'つぎ' }),
       at({ type: 'text-delta', turnId: 'x2', text: '今の答え' }),
-      at({ type: 'ui', turnId: 'x2', blocks: [{ type: 'choices', options: ['はい'] }] }),
+      at({ type: 'visual', turnId: 'x2', visualId: '', title: '選択', html: '<p>はい</p>' }),
+      { ...at({ type: 'turn-add', turnId: 'x2', text: '' }), type: 'ui', blocks: [] } as unknown as StoredEvent,
     ]);
     expect(lastExchange(state).map((item) => item.kind)).toEqual(['user', 'assistant']);
     expect(lastExchange(state)[0]).toMatchObject({ text: 'つぎ' });
     expect(shownParts(state).map(({ key, part }) => [key, part.type])).toEqual([
       ['v-v1', 'visual'],
-      ['a-x2-1', 'ui'],
+      ['a-x2-1', 'visual'],
     ]);
   });
 
@@ -363,12 +364,7 @@ describe('what the panel shows', () => {
         html: '<p>晴</p>',
         space: 'weather',
       }),
-      at({
-        type: 'ui',
-        turnId: 'w1',
-        blocks: [{ type: 'meter', label: '降水', value: 10, min: 0, max: 100 }],
-        space: 'weather',
-      }),
+      at({ type: 'visual', turnId: 'w1', visualId: 'v-0000000d', title: '降水', html: '<p>10%</p>', space: 'weather' }),
       at({
         type: 'visual',
         turnId: 'w1',
@@ -379,22 +375,20 @@ describe('what the panel shows', () => {
       }),
       at({ type: 'visual', turnId: 'w1', visualId: 'v-0000000a', title: '東京の天気', html: '<p>雨</p>' }),
     ];
-    const legacy = at({ type: 'ui', turnId: 'w1', blocks: [{ type: 'list', items: ['古い'] }] });
-    const own = `p-${legacy.seq}`;
-    const state = play([...before, legacy]);
-    expect(spaceParts(state, 'weather').map(({ part }) => part.type)).toEqual(['visual', 'ui']);
+    const old = { ...at({ type: 'text-end', turnId: 'w1' }), type: 'ui', blocks: [], space: 'weather' };
+    const state = play([...before, old as unknown as StoredEvent]);
+    const ids = (shown: ReturnType<typeof spaceParts>) => shown.map(({ part }) => part.visualId);
+    expect(ids(spaceParts(state, 'weather'))).toEqual(['v-0000000a', 'v-0000000d']);
     expect(spaceParts(state, 'weather')[0]?.part).toMatchObject({ html: '<p>雨</p>', space: 'weather' });
-    expect(spaceTitle(spaceParts(state, 'weather'))).toBe('東京の天気');
-    expect(spaceParts(state, 'budget').map(({ part }) => part.type)).toEqual(['visual']);
-    expect(spaceParts(state, own).map(({ part }) => part.type)).toEqual(['ui']);
-    expect(spaceTitle(spaceParts(state, own))).toBeNull();
+    expect(spaceTitle(spaceParts(state, 'weather'))).toBe('降水');
+    expect(ids(spaceParts(state, 'budget'))).toEqual(['v-0000000b']);
 
     const moved = [at({ type: 'moved', from: 'weather', to: 'budget', piece: 1 })].reduce(fold, state);
-    expect(spaceParts(moved, 'weather').map(({ part }) => part.type)).toEqual(['visual']);
-    expect(spaceParts(moved, 'budget').map(({ part }) => part.type)).toEqual(['ui', 'visual']);
+    expect(ids(spaceParts(moved, 'weather'))).toEqual(['v-0000000a']);
+    expect(ids(spaceParts(moved, 'budget'))).toEqual(['v-0000000d', 'v-0000000b']);
     const together = [at({ type: 'moved', from: 'budget', to: 'weather' })].reduce(fold, moved);
     expect(spaceParts(together, 'budget')).toEqual([]);
-    expect(spaceParts(together, 'weather').map(({ part }) => part.type)).toEqual(['visual', 'ui', 'visual']);
+    expect(ids(spaceParts(together, 'weather'))).toEqual(['v-0000000a', 'v-0000000d', 'v-0000000b']);
     expect(spaceTitle(spaceParts(together, 'weather'))).toBe('3月の予算');
 
     const closed = [at({ type: 'space-closed', space: 'weather' })].reduce(fold, state);
@@ -410,9 +404,7 @@ describe('what the panel shows', () => {
         space: 'weather',
       }),
     ].reduce(fold, closed);
-    expect(spaceParts(again, 'weather').map(({ part }) => part.type === 'visual' && part.visualId)).toEqual([
-      'v-0000000c',
-    ]);
+    expect(spaceParts(again, 'weather').map(({ part }) => part.visualId)).toEqual(['v-0000000c']);
   });
 
   it('opens and closes spaces only for what happens while the page is open', () => {

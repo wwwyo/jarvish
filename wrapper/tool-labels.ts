@@ -3,7 +3,6 @@ import type { Words } from './words/index.ts';
 export const JARVIS_MCP = 'jarvis';
 
 const DRAWS = new Set([
-  'show_ui',
   'show_visual',
   'update_visual',
   'close_visual',

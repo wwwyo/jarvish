@@ -1,15 +1,14 @@
 ---
 name: jarvis-screen
-description: How to show things in Jarvis's spaces with show_ui, show_visual and the visual_ and space tools. Read it before your first visual in a conversation, and when the user asks about, changes or moves what is on screen.
+description: How to show things in Jarvis's spaces with show_visual and the visual_ and space tools. Read it before your first visual in a conversation, and when the user asks about, changes or moves what is on screen.
 ---
 
 # Showing things on screen
 
-## UI pieces or a visual
+## What goes on screen
 
-- `show_ui` adds small fixed pieces: `choices` (buttons that send their text as the user's reply), `meter` (an amount within a range) and `list` (items). Use it to offer options and get an answer.
-- `show_visual` draws free-form HTML: a diagram, a flow, a map, a comparison, a table, anything with layout or motion.
-- The screen draws them, so your text says the point in a sentence and does not repeat what they hold. When the user is talking by voice only, say what matters in words too.
+- `show_visual` draws HTML in a space: options, amounts, lists, steps, a diagram, a flow, a map, a comparison, a table, anything with layout or motion.
+- The screen draws it, so your text says the point in a sentence and does not repeat what it holds. When the user is talking by voice only, say what matters in words too.
 
 ## Writing a visual
 
@@ -17,7 +16,9 @@ description: How to show things in Jarvis's spaces with show_ui, show_visual and
 - It runs in an isolated frame: no network, no outside files, no image URLs. Write images as SVG or `data:` URLs.
 - Loaded beforehand, all optional: `React`, `ReactDOM`, `html` (htm bound to React, in place of JSX), `UI` (UI SDK's components) and `render(element)`, which draws into `#root`. The ui-sdk skill lists the components, their parts and props, with an example.
 - Built from `UI` components with labels, a visual can be read and worked later (visual_read, visual_act), and the values the user changes reach you. Plain `<button>` or `<input>` cannot be read or worked.
-- There is no text input in a visual: ask in words or with show_ui's choices.
+- `jarvis.say(text)` sends `text` as the user's reply, and only from the user's press (a `UI.Button`'s `onClick`). Use it to offer options.
+- `jarvis.useWorks(id)` in a component (or `jarvis.works()` and `jarvis.onWorks(listener)`) gives the work started with work_start, newest first and kept current: `id`, `title`, `kind`, `state` (`running`, `done`, `failed`, `stopped`), `steps`, `total`, `lastStep`. Leave `id` out for all of them. Use it when the user wants to see how work is going.
+- There is no text input in a visual: ask in words or offer options with `jarvis.say`.
 
 ## Changing a visual
 

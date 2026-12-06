@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { Effort } from '../src/effort.ts';
-import type { UiBlock } from '../src/ui/blocks.ts';
 import { type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
 import type {
@@ -501,8 +500,7 @@ export class Conversations {
         const open = shown.spaces.get(space) ?? [];
         const pieces = (open.length > 0 ? open : listed.kept).map(({ piece }) => piece);
         if (pieces.length === 0) return [];
-        const kind = pieces.some((piece) => piece.kind === 'visual') ? 'visual' : 'ui';
-        return [{ space, title: spaceTitle(pieces), kind, open: open.length > 0, seq: listed.seq }] as const;
+        return [{ space, title: spaceTitle(pieces), open: open.length > 0, seq: listed.seq }] as const;
       })
       .toSorted((a, b) => b.seq - a.seq)
       .map(({ seq: _seq, ...space }) => space);
@@ -514,11 +512,14 @@ export class Conversations {
     if (!listed) return false;
     if ((shown.spaces.get(space)?.length ?? 0) > 0) return true;
     if (listed.kept.length === 0) return false;
-    const replay = listed.kept.map(({ piece, html }): JarvisEvent =>
-      piece.kind === 'ui'
-        ? { type: 'ui', turnId: null, blocks: piece.blocks, space }
-        : { type: 'visual', turnId: null, visualId: piece.visualId, title: piece.title, html: html ?? '', space },
-    );
+    const replay = listed.kept.map(({ piece, html }): JarvisEvent => ({
+      type: 'visual',
+      turnId: null,
+      visualId: piece.visualId,
+      title: piece.title,
+      html: html ?? '',
+      space,
+    }));
     for (const stored of this.#store.appendAll(conversationId, replay)) this.#took(conversationId, stored);
     return true;
   }
@@ -853,7 +854,7 @@ export class Conversations {
   #took(conversationId: string, stored: StoredEvent): void {
     const shown = this.#shown.get(conversationId);
     if (shown) track(shown, stored);
-    if ((stored.type === 'ui' || stored.type === 'visual') && stored.turnId !== null && stored.space) {
+    if (stored.type === 'visual' && stored.turnId !== null && stored.space) {
       this.#turnSpaces.set(conversationId, { turnId: stored.turnId, space: stored.space });
     }
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
@@ -865,7 +866,10 @@ export class Conversations {
   }
 }
 
-export type SpacePiece = { kind: 'ui'; blocks: UiBlock[] } | { kind: 'visual'; visualId: string; title: string };
+export interface SpacePiece {
+  visualId: string;
+  title: string;
+}
 
 export interface SpaceView {
   space: string;
@@ -876,7 +880,6 @@ export interface SpaceView {
 export interface ListedSpace {
   space: string;
   title: string | null;
-  kind: 'ui' | 'visual';
   open: boolean;
 }
 
@@ -902,18 +905,16 @@ function track(shown: Shown, event: StoredEvent): void {
     const space = shown.visuals.get(event.visualId)?.space ?? event.space ?? event.visualId;
     shown.visuals.set(event.visualId, { title: event.title, space });
     const placed = placedIn(shown, space, event.seq);
-    const piece = { kind: 'visual' as const, visualId: event.visualId, title: event.title };
-    const at = placed.findIndex(({ piece: it }) => it.kind === 'visual' && it.visualId === event.visualId);
+    const piece = { visualId: event.visualId, title: event.title };
+    const at = placed.findIndex(({ piece: it }) => it.visualId === event.visualId);
     if (at >= 0) placed[at] = { seq: (placed[at] as Placed).seq, piece, html: event.html };
     else placed.push({ seq: event.seq, piece, html: event.html });
-  } else if (event.type === 'ui' && event.space)
-    placedIn(shown, event.space, event.seq).push({ seq: event.seq, piece: { kind: 'ui', blocks: event.blocks } });
-  else if (event.type === 'visual-closed') {
+  } else if (event.type === 'visual-closed') {
     const space = shown.visuals.get(event.visualId)?.space;
     shown.visuals.delete(event.visualId);
     const placed = space === undefined ? undefined : shown.spaces.get(space);
     if (placed) {
-      const at = placed.findIndex(({ piece }) => piece.kind === 'visual' && piece.visualId === event.visualId);
+      const at = placed.findIndex(({ piece }) => piece.visualId === event.visualId);
       if (at >= 0) placed.splice(at, 1);
     }
   } else if (event.type === 'space-closed') {
@@ -935,7 +936,7 @@ function track(shown: Shown, event: StoredEvent): void {
     to.push(...moving);
     to.sort((a, b) => a.seq - b.seq);
     for (const { piece } of moving) {
-      const visual = piece.kind === 'visual' ? shown.visuals.get(piece.visualId) : undefined;
+      const visual = shown.visuals.get(piece.visualId);
       if (visual) visual.space = event.to;
     }
   }
@@ -950,8 +951,7 @@ function placedIn(shown: Shown, space: string, seq: number): Placed[] {
 }
 
 function spaceTitle(pieces: SpacePiece[]): string | null {
-  const last = pieces.findLast((piece) => piece.kind === 'visual');
-  return last?.kind === 'visual' ? last.title : null;
+  return pieces.at(-1)?.title ?? null;
 }
 
 function sameAsk(request: AskRequest): string {

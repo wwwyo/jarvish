@@ -1,12 +1,9 @@
-import type { UiBlock } from '../src/ui/blocks.ts';
 import { foldWork, isWorkEvent, type Work } from '../src/work.ts';
 import { type AskRequest, type ContextUse, type ModelInfo, type NoticeKind, saidByUser } from '../wrapper/events.ts';
 import type { StoredEvent } from './wrapper.ts';
 
 export type Part =
-  | { type: 'text'; text: string }
-  | { type: 'ui'; blocks: UiBlock[]; space: string }
-  | { type: 'visual'; visualId: string; title: string; html: string; space: string };
+  { type: 'text'; text: string } | { type: 'visual'; visualId: string; title: string; html: string; space: string };
 
 export type Item =
   | { kind: 'user'; id: string; text: string; reaction?: string }
@@ -93,10 +90,6 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         items: addPart(state.items, event.turnId, { type: 'text', text: event.text }),
         lastActivity: event.turnId !== null && event.turnId === state.turnId ? 'text' : state.lastActivity,
       };
-    case 'ui': {
-      const part: Part = { type: 'ui', blocks: event.blocks, space: spaceOf(event) };
-      return { ...next, items: addPart(state.items, event.turnId, part, event.seq) };
-    }
     case 'visual': {
       const space = spaceOf(event);
       const part: Part = { type: 'visual', visualId: event.visualId, title: event.title, html: event.html, space };
@@ -233,9 +226,8 @@ function repeatedNotice(items: Item[], from: number, event: Extract<StoredEvent,
     );
 }
 
-export function spaceOf(event: Extract<StoredEvent, { type: 'ui' | 'visual' }>): string {
-  if (event.space) return event.space;
-  return event.type === 'visual' && event.visualId ? event.visualId : `p-${event.seq}`;
+export function spaceOf(event: Extract<StoredEvent, { type: 'visual' }>): string {
+  return event.space || event.visualId || `p-${event.seq}`;
 }
 
 export type OrbState = 'offline' | 'idle' | 'thinking' | 'working' | 'answering' | 'waiting';
@@ -283,17 +275,14 @@ export function spaceParts(state: ConversationState, space: string): Shown[] {
 }
 
 export function spaceTitle(shown: Shown[]): string | null {
-  const last = shown.findLast(({ part }) => part.type === 'visual')?.part;
-  return last?.type === 'visual' ? last.title : null;
+  return shown.at(-1)?.part.title ?? null;
 }
 
 export function shownParts(state: ConversationState): Shown[] {
   return state.items.flatMap((item) =>
     item.kind === 'assistant'
       ? item.parts.flatMap((part, index): Shown[] =>
-          part.type === 'text'
-            ? []
-            : [{ key: part.type === 'visual' && part.visualId ? `v-${part.visualId}` : `${item.id}-${index}`, part }],
+          part.type === 'text' ? [] : [{ key: part.visualId ? `v-${part.visualId}` : `${item.id}-${index}`, part }],
         )
       : [],
   );
@@ -352,7 +341,7 @@ type VisualPart = Extract<Part, { type: 'visual' }>;
 function mapVisual(items: Item[], visualId: string, change: (part: VisualPart) => Part | null): Item[] | null {
   let found = false;
   const next = items.map((item) => {
-    if (item.kind !== 'assistant' || !item.parts.some((p) => p.type === 'visual' && p.visualId === visualId)) {
+    if (item.kind !== 'assistant' || !item.parts.some((p) => p.type !== 'text' && p.visualId === visualId)) {
       return item;
     }
     found = true;
