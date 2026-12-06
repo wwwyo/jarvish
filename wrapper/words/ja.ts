@@ -31,6 +31,7 @@ export const ja: Words = {
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,
     boardDo: (operation) => `Vercel のボードで ${operation} を実行します`,
+    visualFetch: (method, host) => `図から ${host} に ${method} を送ります`,
     usePageTool: (tool, doing) => `ページのツール「${tool}」を使います（${doing}）`,
     window: 'ウィンドウ',
     focusWindow: (name) => `${name} を前に出します`,

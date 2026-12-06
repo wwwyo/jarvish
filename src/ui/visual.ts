@@ -6,10 +6,20 @@ export { SPACE_NAME } from './space-name.ts';
 
 export const spaceNameSchema = z.string().regex(SPACE_NAME).describe('The subject, e.g. "tokyo-weather"');
 
+export const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+export const MAX_HOSTS = 8;
+export const FETCH_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+
+export const hostsSchema = z
+  .array(z.string().regex(HOST))
+  .max(MAX_HOSTS)
+  .describe('Hosts its fetch may reach, e.g. "api.cloudflare.com"');
+
 export const showVisualInputSchema = z.object({
   title: z.string().min(1).max(80),
   html: z.string().min(1).max(200_000),
   space: spaceNameSchema.optional(),
+  hosts: hostsSchema.optional(),
 });
 export type ShowVisualInput = z.output<typeof showVisualInputSchema>;
 

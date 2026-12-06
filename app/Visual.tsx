@@ -5,13 +5,14 @@ import { VISUAL } from '../src/desktop.ts';
 import type { VisualMethod } from '../wrapper/events.ts';
 import type { FrameAnswer, VisualBridge } from './visual-bridge.ts';
 import { frameDocument, loadRuntime } from './visual-document.ts';
-import { FRAME, type FrameWork, saidInFrame } from './visual-frame.ts';
+import { fetchInFrame, FRAME, type FrameWork, saidInFrame } from './visual-frame.ts';
 
 const MIN_HEIGHT = 48;
 const MAX_HEIGHT = 900;
 const FRAME_URL = convertFileSrc('frame', 'visual');
 const CALL_TIMEOUT_MS = 12_000;
 const MAX_CHANGES = 50;
+const MAX_FETCHING = 8;
 
 interface Props {
   visualId: string;
@@ -42,6 +43,7 @@ export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
   useEffect(() => {
     if (doc === null) return;
     const pending = new Map<string, (answer: FrameAnswer) => void>();
+    let fetching = 0;
     let unregister: (() => void) | null = null;
 
     const call = (method: VisualMethod, input: unknown) =>
@@ -81,6 +83,19 @@ export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
         pending.get(result.id)?.(
           typeof result.error === 'string' ? { error: result.error.slice(0, 1_000) } : { result: result.result },
         );
+      }
+      const asked = fetchInFrame(data);
+      if (asked !== null) {
+        const answer = (fetched: unknown) => target.postMessage({ [FRAME.fetched]: fetched }, '*');
+        if (!bridge) answer({ id: asked.id, error: 'This visual cannot reach Jarvis.' });
+        else if (fetching >= MAX_FETCHING) answer({ id: asked.id, error: 'Too many requests at once.' });
+        else {
+          fetching += 1;
+          void bridge.fetch(visualId, asked).then((fetched) => {
+            fetching -= 1;
+            frame.current?.contentWindow?.postMessage({ [FRAME.fetched]: fetched }, '*');
+          });
+        }
       }
       const said = saidInFrame(data, navigator.userActivation?.isActive === true);
       if (said !== null) latest.current.onSay(said);

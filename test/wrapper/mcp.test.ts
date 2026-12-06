@@ -521,6 +521,41 @@ describe('the jarvis MCP server', () => {
     ]);
   });
 
+  it('refuses a bare control, and keeps the hosts a visual may fetch from', async () => {
+    const { s, client } = await started();
+    const bare = await client.callTool({
+      name: 'show_visual',
+      arguments: { title: 'x', html: '<label>Go <button>Go</button></label>' },
+    });
+    expect(bare.isError).toBe(true);
+    expect(textOf(bare)).toContain('<button>');
+    const shown = await client.callTool({
+      name: 'show_visual',
+      arguments: {
+        title: 'Cloudflare',
+        html: '<ui-button><button>Reload</button></ui-button>',
+        hosts: ['api.cloudflare.com'],
+      },
+    });
+    expect(shown.isError).toBeFalsy();
+    const id = idOf(shown);
+    expect(s.conversations.visualHosts('c1', id)).toEqual(['api.cloudflare.com']);
+    await client.callTool({ name: 'update_visual', arguments: { id, html: '<p>again</p>' } });
+    expect(s.conversations.visualHosts('c1', id)).toEqual(['api.cloudflare.com']);
+    const unknown = await s.app.request(`/conversations/c1/visuals/v-00000000/fetch`, {
+      method: 'POST',
+      headers: { ...clientHeaders(), 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://api.cloudflare.com/x', method: 'GET', headers: {} }),
+    });
+    expect(unknown.status).toBe(404);
+    const elsewhere = await s.app.request(`/conversations/c1/visuals/${id}/fetch`, {
+      method: 'POST',
+      headers: { ...clientHeaders(), 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://example.com/x', method: 'GET', headers: {} }),
+    });
+    expect(await elsewhere.json()).toMatchObject({ ok: false });
+  });
+
   it('reads the spaces back from the record after a restart', async () => {
     const { s, client } = await started();
     await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });

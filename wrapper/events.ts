@@ -83,7 +83,15 @@ export type JarvisEvent =
   | ({ type: 'turn-add'; turnId: string; text: string } & Partial<TurnFrom>)
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'text-end'; turnId: string }
-  | { type: 'visual'; turnId: string | null; visualId: string; title: string; html: string; space?: string }
+  | {
+      type: 'visual';
+      turnId: string | null;
+      visualId: string;
+      title: string;
+      html: string;
+      space?: string;
+      hosts?: string[];
+    }
   | { type: 'visual-closed'; visualId: string }
   | { type: 'space-closed'; space: string }
   | { type: 'space-deleted'; space: string }
