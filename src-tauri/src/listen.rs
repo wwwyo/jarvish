@@ -513,6 +513,12 @@ impl Session {
                 Ok(heard)
             }
             Message::Speaking(speaking) => {
+                if speaking && !self.live.jarvis_speaking && self.listener.talking() {
+                    self.log.line(&format!(
+                        "Jarvis has words while the owner talks ({:.1} s): it waits",
+                        self.listener.talk_secs()
+                    ));
+                }
                 self.listener.set_speaking(speaking);
                 self.live.jarvis_speaking = speaking;
                 Ok(Vec::new())
@@ -666,6 +672,9 @@ impl Session {
     fn note(&self, event: &Event) {
         let threshold = turn_params().threshold;
         let line = match event {
+            Event::Started if self.live.jarvis_speaking => {
+                "talk started over Jarvis: Jarvis pauses until the words are judged".to_string()
+            }
             Event::Started => "talk started".to_string(),
             Event::Stopped => "talk stopped".to_string(),
             Event::Unfinished {
@@ -1164,6 +1173,39 @@ mod tests {
 
     fn words(text: &str) -> Heard {
         Heard::Words { text: text.into() }
+    }
+
+    #[test]
+    fn the_voice_log_tells_when_jarvis_waits_for_the_owner_and_pauses_for_them() {
+        let dir = std::env::temp_dir().join(format!("jarvis-listen-wait-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (mut session, _) = session_saying(&[Some("あと明日も")], "ja");
+        session.log = LineLog::at(&dir, "voice.log");
+        session.take(audio(speech(10))).unwrap();
+        session.take(Message::Speaking(true)).unwrap();
+        session.take(audio(silence(8))).unwrap();
+        session.take(Message::Speaking(false)).unwrap();
+        session.take(audio(silence(100))).unwrap();
+        session.take(Message::Speaking(true)).unwrap();
+        session.take(audio(speech(10))).unwrap();
+        let log = fs::read_to_string(dir.join("voice.log")).unwrap();
+        let lines: Vec<&str> = log
+            .lines()
+            .map(|line| line.split_once(' ').unwrap().1)
+            .collect();
+        assert_eq!(lines[0], "talk started", "{log}");
+        assert!(
+            lines[1].starts_with("Jarvis has words while the owner talks (")
+                && lines[1].ends_with(" s): it waits"),
+            "{log}"
+        );
+        assert!(lines.contains(&"cut Jarvis off"), "{log}");
+        assert_eq!(
+            lines.last(),
+            Some(&"talk started over Jarvis: Jarvis pauses until the words are judged"),
+            "{log}"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

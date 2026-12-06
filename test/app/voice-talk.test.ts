@@ -329,8 +329,8 @@ describe('talking by voice', () => {
     expect(done.hushes).toBe(0);
   });
 
-  it('sends new words alone once Jarvis began answering while the owner talked', async () => {
-    const { talk, said, sent, done, event, clock } = talking([
+  it('sends new words alone once Jarvis began answering while the owner talked, and drops that answer', async () => {
+    const { talk, said, sent, done, event, clock, reading } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
     ]);
@@ -341,8 +341,11 @@ describe('talking by voice', () => {
     clock.now += 1_200;
     await talk.heard('設定');
     expect(sent).toEqual(['ペット開いて', '設定']);
-    expect(done.hushes).toBe(0);
-    expect(said).toEqual(['「ペット開いて」と届きました。']);
+    expect(done.hushes).toBe(1);
+    expect(said).toEqual([]);
+    expect(reading).toContain('t1 off');
+    event({ type: 'text-delta', turnId: 't2', text: '設定を開きます。' });
+    expect(said).toEqual(['設定を開きます。']);
   });
 
   it('sends new words alone once the answer has begun, even before it is read', async () => {
@@ -567,8 +570,129 @@ describe('starting to speak sooner', () => {
     event({ type: 'text-delta', turnId: 'w1', text: '終わりました。' });
     event({ type: 'text-end', turnId: 'w1' });
     talk.quiet();
+    talk.settled();
     event({ type: 'text-delta', turnId: 'w1', text: '詳しくは窓に出しました。' });
     event({ type: 'turn-end', turnId: 'w1', reason: 'completed' });
     expect(said).toEqual(['詳しくは窓に出しました。']);
+  });
+});
+
+describe('not talking over the owner', () => {
+  function holding() {
+    const parts = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 5 },
+    ]);
+    const held = { pauses: 0, resumes: 0, holds: false };
+    const talk = new Talk({
+      now: () => parts.clock.now,
+      send: async (text) => {
+        parts.sent.push(text);
+        return { turnId: parts.sent.length === 1 ? 't1' : 't2', seq: parts.sent.length * 2 };
+      },
+      abort: async () => {
+        parts.done.aborts += 1;
+      },
+      speak: (text) => {
+        parts.said.push(text);
+      },
+      hush: () => {
+        parts.done.hushes += 1;
+        held.holds = false;
+      },
+      pause: () => {
+        held.pauses += 1;
+      },
+      resume: () => {
+        held.resumes += 1;
+      },
+      holds: () => held.holds,
+      reading: (turnId, now) => {
+        parts.reading.push(`${turnId} ${now}`);
+      },
+      lines: { unreachable: 'unreachable', answerFailed: 'failed', closedAlready: 'closed' },
+    });
+    let seq = 100;
+    const event = (e: Record<string, unknown>) => {
+      seq += 1;
+      talk.event({ ...e, seq } as StoredEvent);
+    };
+    return { ...parts, talk, event, held };
+  }
+
+  it('pauses the voice as soon as the owner starts to talk', () => {
+    const { talk, held } = holding();
+    talk.talking();
+    expect(held.pauses).toBe(1);
+  });
+
+  it('keeps an answer that comes while the owner talks, and reads it once their talk came to nothing', async () => {
+    const { talk, said, event, held } = holding();
+    await talk.heard('今日の予定は？', { complete: true });
+    talk.talking();
+    event({ type: 'text-delta', turnId: 't1', text: '今日は二件あります。' });
+    talk.quiet();
+    expect(said).toEqual([]);
+    talk.settled();
+    expect(held.resumes).toBe(1);
+    expect(said).toEqual(['今日は二件あります。']);
+  });
+
+  it('drops what it kept when the owner said something, and reads the answer to that instead', async () => {
+    const { talk, said, sent, event, done } = holding();
+    await talk.heard('今日の予定は？', { complete: true });
+    talk.talking();
+    event({ type: 'text-delta', turnId: 't1', text: '今日は二件あります。' });
+    talk.quiet();
+    await talk.heard('あ、明日の予定で');
+    expect(sent).toEqual(['今日の予定は？', 'あ、明日の予定で']);
+    expect(done.hushes).toBe(1);
+    event({ type: 'text-delta', turnId: 't2', text: '明日は一件です。' });
+    expect(said).toEqual(['明日は一件です。']);
+  });
+
+  it('drops the sentence the voice paused in when the owner said something', async () => {
+    const { talk, said, event, done, held } = holding();
+    await talk.heard('今日の予定は？', { complete: true });
+    event({ type: 'text-delta', turnId: 't1', text: '今日は二件あります。' });
+    expect(said).toEqual(['今日は二件あります。']);
+    held.holds = true;
+    talk.talking();
+    await talk.heard('ちょっと待って');
+    expect(done.hushes).toBe(1);
+    expect(held.resumes).toBe(1);
+  });
+
+  it('goes on reading after a backchannel', async () => {
+    const { talk, said, event, done, held } = holding();
+    await talk.heard('今日の予定は？', { complete: true });
+    event({ type: 'text-delta', turnId: 't1', text: '今日は二件あります。' });
+    talk.talking();
+    event({ type: 'text-delta', turnId: 't1', text: '一つ目は会議です。' });
+    talk.settled();
+    expect(done.hushes).toBe(0);
+    expect(held.resumes).toBe(1);
+    expect(said).toEqual(['今日は二件あります。', '一つ目は会議です。']);
+  });
+
+  it('keeps a notice for after the owner is done', async () => {
+    const { talk, said, event } = holding();
+    await talk.heard('調べて', { complete: true });
+    talk.talking();
+    event({ type: 'notice', kind: 'failed', message: 'つながりが切れました。' });
+    expect(said).toEqual([]);
+    talk.settled();
+    expect(said).toEqual(['つながりが切れました。']);
+  });
+
+  it('drops what it kept when the owner cut Jarvis off', async () => {
+    const { talk, said, event, done } = holding();
+    await talk.heard('今日の予定は？', { complete: true });
+    talk.talking();
+    event({ type: 'text-delta', turnId: 't1', text: '今日は二件あります。' });
+    talk.cutIn();
+    talk.settled();
+    expect(done.hushes).toBe(1);
+    expect(said).toEqual([]);
   });
 });
