@@ -23,6 +23,7 @@ mod edge;
 mod eval;
 mod glass;
 mod line_log;
+mod link;
 mod listen;
 mod login;
 mod notch;
@@ -577,8 +578,12 @@ fn main() {
         .manage(eval::EvalRuns::default())
         .manage(listen::KitDownload::default())
         .manage(speak::Mouth::default())
+        .manage(link::Link::default())
         .invoke_handler(tauri::generate_handler![
             connection,
+            link::wrapper_fetch,
+            link::follow_wrapper,
+            link::unfollow_wrapper,
             open_link,
             open_web_link,
             open_space,

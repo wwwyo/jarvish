@@ -556,6 +556,36 @@ describe('the jarvis MCP server', () => {
     expect(await elsewhere.json()).toMatchObject({ ok: false });
   });
 
+  it('asks about a visual’s fetch on a card of its own, after the turn has ended', async () => {
+    const { s, client, context } = await started();
+    const shown = await client.callTool({
+      name: 'show_visual',
+      arguments: { title: 'API', html: '<p>x</p>', hosts: ['api.example.com'] },
+    });
+    const id = idOf(shown);
+    const turn = eventsOf(s.store, 'c1').find((event) => 'turnId' in event && typeof event.turnId === 'string');
+    if (!turn || !('turnId' in turn) || typeof turn.turnId !== 'string') throw new Error('no turn');
+    context.emit({ type: 'turn-end', turnId: turn.turnId, reason: 'completed' });
+    await waitFor(() => eventsOf(s.store, 'c1').some((event) => event.type === 'turn-end'));
+    const fetched = s.app.request(`/conversations/c1/visuals/${id}/fetch`, {
+      method: 'POST',
+      headers: { ...clientHeaders(), 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://api.example.com/graphql', method: 'POST', headers: {}, body: '{}' }),
+    });
+    const asked = await waitFor(() =>
+      eventsOf(s.store, 'c1').find((event) => event.type === 'action' && event.turnId === null),
+    );
+    if (asked.type !== 'action') throw new Error('not an action');
+    expect(asked.question).not.toMatch(/図|visual/);
+    const answered = await s.app.request(`/conversations/c1/answers/${asked.actionId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice: 'deny' }),
+    });
+    expect(answered.status).toBe(204);
+    expect(await (await fetched).json()).toMatchObject({ ok: false });
+  });
+
   it('reads the spaces back from the record after a restart', async () => {
     const { s, client } = await started();
     await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });

@@ -21,6 +21,7 @@ import type { PanelTiming } from '../wrapper/timings.ts';
 import type { SetSummary, SetView } from '../wrapper/transcription-eval.ts';
 import type { VisualFetched, VisualFetchRequest } from '../wrapper/visual-fetch.ts';
 import type { VoiceNow } from '../wrapper/voice-calls.ts';
+import { followWrapper, wrapperFetch } from './wrapper-link.ts';
 
 export type { ServerInside, SignInState };
 
@@ -143,7 +144,7 @@ export type SettingsChange = { message: string } | { error: string } | { status:
 
 export async function readLanguage(connection: Connection): Promise<Language | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/language`, { headers: clientHeaders(connection) });
+    const response = await wrapperFetch(`${connection.baseUrl}/language`, { headers: clientHeaders(connection) });
     const body = (await response.json()) as { language?: unknown };
     return response.ok && isLanguage(body.language) ? body.language : null;
   } catch {
@@ -153,7 +154,7 @@ export async function readLanguage(connection: Connection): Promise<Language | n
 
 export async function saveLanguage(connection: Connection, language: Language): Promise<boolean> {
   try {
-    const response = await fetch(`${connection.baseUrl}/language`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/language`, {
       method: 'PUT',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
       body: JSON.stringify({ language }),
@@ -170,7 +171,7 @@ export type BoardChange = { on: boolean } | { team: string | null } | { name: st
 
 export async function readBoard(connection: Connection): Promise<BoardView | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/board`, { headers: clientHeaders(connection) });
+    const response = await wrapperFetch(`${connection.baseUrl}/board`, { headers: clientHeaders(connection) });
     return response.ok ? ((await response.json()) as BoardView) : null;
   } catch {
     return null;
@@ -179,7 +180,7 @@ export async function readBoard(connection: Connection): Promise<BoardView | nul
 
 export async function saveBoard(connection: Connection, change: BoardChange): Promise<BoardView | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/board`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/board`, {
       method: 'PUT',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
       body: JSON.stringify(change),
@@ -199,7 +200,7 @@ export interface DebugView {
 
 export async function readDebug(connection: Connection): Promise<DebugView | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/debug`, { headers: clientHeaders(connection) });
+    const response = await wrapperFetch(`${connection.baseUrl}/debug`, { headers: clientHeaders(connection) });
     return response.ok ? ((await response.json()) as DebugView) : null;
   } catch {
     return null;
@@ -211,7 +212,7 @@ export async function saveDebug(
   change: { on: boolean } | { repo: string },
 ): Promise<DebugView | { error: string } | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/debug`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/debug`, {
       method: 'PUT',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
       body: JSON.stringify(change),
@@ -232,7 +233,7 @@ export async function readRestart(
   connection: Connection,
 ): Promise<{ running: boolean; last: RestartEnd | null } | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/debug/restart`, { headers: clientHeaders(connection) });
+    const response = await wrapperFetch(`${connection.baseUrl}/debug/restart`, { headers: clientHeaders(connection) });
     return response.ok ? ((await response.json()) as { running: boolean; last: RestartEnd | null }) : null;
   } catch {
     return null;
@@ -241,7 +242,7 @@ export async function readRestart(
 
 export async function startRestart(connection: Connection): Promise<{ at: string } | { error: string } | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/debug/restart`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/debug/restart`, {
       method: 'POST',
       headers: clientHeaders(connection),
     });
@@ -254,7 +255,9 @@ export async function startRestart(connection: Connection): Promise<{ at: string
 
 export async function readEvalSets(connection: Connection): Promise<SetSummary[] | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/debug/eval/sets`, { headers: clientHeaders(connection) });
+    const response = await wrapperFetch(`${connection.baseUrl}/debug/eval/sets`, {
+      headers: clientHeaders(connection),
+    });
     return response.ok ? ((await response.json()) as { sets: SetSummary[] }).sets : null;
   } catch {
     return null;
@@ -263,7 +266,7 @@ export async function readEvalSets(connection: Connection): Promise<SetSummary[]
 
 export async function readEvalSet(connection: Connection, id: string): Promise<SetView | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/debug/eval/sets/${encodeURIComponent(id)}`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/debug/eval/sets/${encodeURIComponent(id)}`, {
       headers: clientHeaders(connection),
     });
     return response.ok ? ((await response.json()) as SetView) : null;
@@ -277,7 +280,7 @@ export async function makeEvalSet(
   source: SetSummary['source'],
 ): Promise<SetView | 'none' | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/debug/eval/sets`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/debug/eval/sets`, {
       method: 'POST',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
       body: JSON.stringify({ source }),
@@ -296,7 +299,7 @@ export interface AssistantView {
 
 export async function readAssistant(connection: Connection): Promise<AssistantView | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/assistant`, { headers: clientHeaders(connection) });
+    const response = await wrapperFetch(`${connection.baseUrl}/assistant`, { headers: clientHeaders(connection) });
     return response.ok ? ((await response.json()) as AssistantView) : null;
   } catch {
     return null;
@@ -308,7 +311,7 @@ export async function saveAssistant(
   change: Partial<AssistantView>,
 ): Promise<AssistantView | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/assistant`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/assistant`, {
       method: 'PUT',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
       body: JSON.stringify(change),
@@ -327,7 +330,7 @@ export interface VocabularyWord {
 
 export async function readVocabulary(connection: Connection): Promise<VocabularyWord[] | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/vocabulary`, { headers: clientHeaders(connection) });
+    const response = await wrapperFetch(`${connection.baseUrl}/vocabulary`, { headers: clientHeaders(connection) });
     return response.ok ? ((await response.json()) as { words: VocabularyWord[] }).words : null;
   } catch {
     return null;
@@ -339,7 +342,7 @@ export async function changeVocabulary(
   change: { put: VocabularyWord; was?: string } | { remove: string },
 ): Promise<VocabularyWord[] | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/vocabulary`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/vocabulary`, {
       method: 'put' in change ? 'PUT' : 'DELETE',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
       body: JSON.stringify(
@@ -367,7 +370,7 @@ export interface MemoryView {
 
 export async function readMemory(connection: Connection): Promise<MemoryView | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/memory`, { headers: clientHeaders(connection) });
+    const response = await wrapperFetch(`${connection.baseUrl}/memory`, { headers: clientHeaders(connection) });
     return response.ok ? ((await response.json()) as MemoryView) : null;
   } catch {
     return null;
@@ -376,7 +379,7 @@ export async function readMemory(connection: Connection): Promise<MemoryView | n
 
 export async function setDreamHour(connection: Connection, hour: number | null): Promise<MemoryView | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/memory/schedule`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/memory/schedule`, {
       method: 'PUT',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
       body: JSON.stringify({ hour }),
@@ -397,7 +400,7 @@ async function changeMemory(
   body: unknown,
 ): Promise<MemoryChange> {
   try {
-    const response = await fetch(`${connection.baseUrl}/memory/${path}`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/memory/${path}`, {
       method,
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -438,7 +441,7 @@ export interface MemoryFact {
 
 async function readMemoryPart<T>(connection: Connection, path: string): Promise<T | null> {
   try {
-    const response = await fetch(`${connection.baseUrl}/memory/${path}`, { headers: clientHeaders(connection) });
+    const response = await wrapperFetch(`${connection.baseUrl}/memory/${path}`, { headers: clientHeaders(connection) });
     return response.ok ? ((await response.json()) as T) : null;
   } catch {
     return null;
@@ -472,7 +475,7 @@ export interface AlwaysView {
 }
 
 export async function readAlways(connection: Connection): Promise<AlwaysView> {
-  const response = await fetch(`${connection.baseUrl}/always`, { headers: clientHeaders(connection) });
+  const response = await wrapperFetch(`${connection.baseUrl}/always`, { headers: clientHeaders(connection) });
   if (!response.ok) throw new Error(`always: HTTP ${response.status}`);
   return (await response.json()) as AlwaysView;
 }
@@ -481,7 +484,7 @@ export async function saveAlways(
   connection: Connection,
   items: AlwaysItem[],
 ): Promise<{ items: AlwaysItem[] } | { error: string } | { status: number }> {
-  const response = await fetch(`${connection.baseUrl}/always`, {
+  const response = await wrapperFetch(`${connection.baseUrl}/always`, {
     method: 'PUT',
     headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
     body: JSON.stringify({ items }),
@@ -494,7 +497,7 @@ export async function saveSoul(
   connection: Connection,
   text: string,
 ): Promise<{ soulText: string | null } | { error: string } | { status: number }> {
-  const response = await fetch(`${connection.baseUrl}/always/soul`, {
+  const response = await wrapperFetch(`${connection.baseUrl}/always/soul`, {
     method: 'PUT',
     headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
     body: JSON.stringify({ text }),
@@ -521,7 +524,7 @@ export class SettingsClient {
   }
 
   async read(): Promise<SettingsView> {
-    const response = await fetch(this.#url(''), { headers: this.#headers() });
+    const response = await wrapperFetch(this.#url(''), { headers: this.#headers() });
     if (!response.ok) throw new Error(`extensions: HTTP ${response.status}`);
     return (await response.json()) as SettingsView;
   }
@@ -534,7 +537,7 @@ export class SettingsClient {
     name: string,
     source: ServerSource = 'added',
   ): Promise<ServerInside | { unreachable: string } | { error: string } | { status: number }> {
-    const response = await fetch(this.#url(`${serversPath(source)}/${encodeURIComponent(name)}/inside`), {
+    const response = await wrapperFetch(this.#url(`${serversPath(source)}/${encodeURIComponent(name)}/inside`), {
       headers: this.#headers(),
     });
     const answer = (await response.json().catch(() => null)) as ServerInside | { unreachable: string } | null;
@@ -581,7 +584,7 @@ export class SettingsClient {
   }
 
   async skill(name: string): Promise<Skill | null> {
-    const response = await fetch(this.#url(`skills/${encodeURIComponent(name)}`), { headers: this.#headers() });
+    const response = await wrapperFetch(this.#url(`skills/${encodeURIComponent(name)}`), { headers: this.#headers() });
     return response.ok ? ((await response.json()) as Skill) : null;
   }
 
@@ -598,7 +601,7 @@ export class SettingsClient {
   }
 
   async #change(method: string, path: string, body?: unknown): Promise<SettingsChange> {
-    const response = await fetch(this.#url(path), {
+    const response = await wrapperFetch(this.#url(path), {
       method,
       headers: { ...this.#headers(), 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -631,20 +634,20 @@ export class SignInClient {
   }
 
   async status(): Promise<SignInState | null> {
-    const response = await fetch(this.#url('sign-in'), { headers: this.#headers() });
+    const response = await wrapperFetch(this.#url('sign-in'), { headers: this.#headers() });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`sign-in: HTTP ${response.status}`);
     return (await response.json()) as SignInState;
   }
 
   async start(): Promise<SignInState> {
-    const response = await fetch(this.#url('sign-in'), { method: 'POST', headers: this.#headers() });
+    const response = await wrapperFetch(this.#url('sign-in'), { method: 'POST', headers: this.#headers() });
     if (!response.ok) throw new Error(`sign-in: HTTP ${response.status}`);
     return (await response.json()) as SignInState;
   }
 
   async code(code: string): Promise<boolean> {
-    const response = await fetch(this.#url('sign-in/code'), {
+    const response = await wrapperFetch(this.#url('sign-in/code'), {
       method: 'POST',
       headers: { ...this.#headers(), 'content-type': 'application/json' },
       body: JSON.stringify({ code }),
@@ -661,6 +664,8 @@ export class SignInClient {
   }
 }
 
+const ANSWER_TIMEOUT_MS = 10_000;
+
 export class WrapperClient {
   readonly #connection: Connection;
   readonly #conversation: string;
@@ -676,12 +681,17 @@ export class WrapperClient {
 
   async answer(actionId: string, choice: string, values?: Record<string, string>): Promise<boolean> {
     const body = values ? { choice, values } : { choice };
-    const response = await this.#post(`answers/${encodeURIComponent(actionId)}`, body, [404]);
+    const response = await this.#post(
+      `answers/${encodeURIComponent(actionId)}`,
+      body,
+      [404],
+      AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+    );
     return response.status === 204;
   }
 
   async models(): Promise<Models> {
-    const response = await fetch(this.#url('models'), { headers: this.#headers() });
+    const response = await wrapperFetch(this.#url('models'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`models: HTTP ${response.status}`);
     return (await response.json()) as Models;
   }
@@ -732,13 +742,13 @@ export class WrapperClient {
   }
 
   async context(): Promise<ContextDetail | null> {
-    const response = await fetch(this.#url('context'), { headers: this.#headers() });
+    const response = await wrapperFetch(this.#url('context'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`context: HTTP ${response.status}`);
     return ((await response.json()) as { detail: ContextDetail | null }).detail;
   }
 
   async spaces(): Promise<unknown> {
-    const response = await fetch(this.#url('spaces'), { headers: this.#headers() });
+    const response = await wrapperFetch(this.#url('spaces'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`spaces: HTTP ${response.status}`);
     return await response.json();
   }
@@ -748,13 +758,13 @@ export class WrapperClient {
   }
 
   async pastActions(): Promise<PastAction[]> {
-    const response = await fetch(this.#url('past-actions'), { headers: this.#headers() });
+    const response = await wrapperFetch(this.#url('past-actions'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`past-actions: HTTP ${response.status}`);
     return ((await response.json()) as { actions: PastAction[] }).actions;
   }
 
   async listedSpaces(): Promise<unknown> {
-    const response = await fetch(this.#url('listed-spaces'), { headers: this.#headers() });
+    const response = await wrapperFetch(this.#url('listed-spaces'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`listed-spaces: HTTP ${response.status}`);
     return await response.json();
   }
@@ -767,12 +777,6 @@ export class WrapperClient {
     return (await this.#post(`spaces/${encodeURIComponent(space)}/delete`, {}, [404])).status === 204;
   }
 
-  // oxlint-disable-next-line jarvish/no-comments
-  /**
-   * Follows the conversation's events after `after`, calling `onEvent` for each (and `onLive` for the live
-   * ones, which are not stored), and reconnects from the last one seen until `signal` aborts. Server-sent events are read with fetch, since EventSource cannot
-   * send the token.
-   */
   async follow(
     after: number,
     onEvent: (event: StoredEvent) => void,
@@ -782,19 +786,17 @@ export class WrapperClient {
     let last = after;
     while (!signal.aborted) {
       try {
-        const response = await fetch(this.#url(`events?after=${last}`), { headers: this.#headers(), signal });
-        if (!response.ok || !response.body) throw new Error(`events: HTTP ${response.status}`);
-        for await (const event of readSse(response.body)) {
-          if (!event.data) continue;
-          if (event.id === undefined) {
+        await followWrapper(this.#url(`events?after=${last}`), this.#headers(), signal, (event) => {
+          if (!event.data) return;
+          if (event.id === null) {
             onLive(JSON.parse(event.data) as LiveEvent);
-            continue;
+            return;
           }
           const seq = Number(event.id);
-          if (!Number.isSafeInteger(seq)) continue;
+          if (!Number.isSafeInteger(seq)) return;
           last = seq;
           onEvent({ ...(JSON.parse(event.data) as JarvisEvent), seq });
-        }
+        });
       } catch (error) {
         if (signal.aborted) return;
         console.warn('[jarvis] events stream ended:', error);
@@ -803,11 +805,12 @@ export class WrapperClient {
     }
   }
 
-  async #post(path: string, body: unknown, ok: number[] = []): Promise<Response> {
-    const response = await fetch(this.#url(path), {
+  async #post(path: string, body: unknown, ok: number[] = [], signal?: AbortSignal): Promise<Response> {
+    const response = await wrapperFetch(this.#url(path), {
       method: 'POST',
       headers: { ...this.#headers(), 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
     });
     if (!response.ok && !ok.includes(response.status)) throw new Error(`${path}: HTTP ${response.status}`);
     return response;
@@ -819,30 +822,6 @@ export class WrapperClient {
 
   #headers(): Record<string, string> {
     return { authorization: `Bearer ${this.#connection.token}` };
-  }
-}
-
-async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<{ id?: string; data: string }> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) return;
-    buffer += decoder.decode(value, { stream: true });
-    let end = buffer.indexOf('\n\n');
-    while (end !== -1) {
-      const block = buffer.slice(0, end);
-      buffer = buffer.slice(end + 2);
-      let id: string | undefined;
-      const data: string[] = [];
-      for (const line of block.split('\n')) {
-        if (line.startsWith('id:')) id = line.slice(3).trim();
-        else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
-      }
-      yield { id, data: data.join('\n') };
-      end = buffer.indexOf('\n\n');
-    }
   }
 }
 
@@ -877,7 +856,7 @@ export class SetupClient {
   }
 
   async read(): Promise<SetupView | null> {
-    const response = await fetch(this.#url(''), { headers: clientHeaders(this.#connection) });
+    const response = await wrapperFetch(this.#url(''), { headers: clientHeaders(this.#connection) });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`setup: HTTP ${response.status}`);
     return (await response.json()) as SetupView;
@@ -896,18 +875,21 @@ export class SetupClient {
   }
 
   async accessibility(): Promise<'granted' | 'missing' | 'unknown'> {
-    const response = await fetch(this.#url('mac'), { headers: clientHeaders(this.#connection) });
+    const response = await wrapperFetch(this.#url('mac'), { headers: clientHeaders(this.#connection) });
     if (!response.ok) return 'unknown';
     return ((await response.json()) as { accessibility: 'granted' | 'missing' | 'unknown' }).accessibility;
   }
 
   async guideAccessibility(): Promise<boolean> {
-    const response = await fetch(this.#url('mac/guide'), { method: 'POST', headers: clientHeaders(this.#connection) });
+    const response = await wrapperFetch(this.#url('mac/guide'), {
+      method: 'POST',
+      headers: clientHeaders(this.#connection),
+    });
     return response.ok;
   }
 
   async folders(): Promise<FolderAccess | null> {
-    const response = await fetch(this.#url('mac/folders'), {
+    const response = await wrapperFetch(this.#url('mac/folders'), {
       method: 'POST',
       headers: clientHeaders(this.#connection),
     });
@@ -916,7 +898,7 @@ export class SetupClient {
   }
 
   async plugins(): Promise<PluginsView | null> {
-    const response = await fetch(this.#url('plugins'), { headers: clientHeaders(this.#connection) });
+    const response = await wrapperFetch(this.#url('plugins'), { headers: clientHeaders(this.#connection) });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`plugins: HTTP ${response.status}`);
     return (await response.json()) as PluginsView;
@@ -927,7 +909,7 @@ export class SetupClient {
   }
 
   async #send<T>(method: string, path: string, body?: unknown): Promise<T | { error: string } | { status: number }> {
-    const response = await fetch(this.#url(path), {
+    const response = await wrapperFetch(this.#url(path), {
       method,
       headers: { ...clientHeaders(this.#connection), 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),

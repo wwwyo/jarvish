@@ -23,6 +23,7 @@ export function ActionCard({
 }) {
   const t = useMessages();
   const [sending, setSending] = useState(false);
+  const [unsent, setUnsent] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const fields = action.fields ?? [];
   const sends = (choice: string) => fields.length > 0 && choice !== DENY;
@@ -31,9 +32,12 @@ export function ActionCard({
     formValues(action, action.options.find((option) => sends(option.id))?.id ?? DENY, values) !== null;
   const pick = async (choice: string) => {
     setSending(true);
+    setUnsent(false);
     try {
       if (!sends(choice)) await onAnswer(choice);
       else if (await onAnswer(choice, values)) setValues({});
+    } catch {
+      setUnsent(true);
     } finally {
       setSending(false);
     }
@@ -105,6 +109,11 @@ export function ActionCard({
           ),
         )}
       </div>
+      {unsent ? (
+        <p className="action-hint action-unsent" role="alert">
+          {t.answerNotSent}
+        </p>
+      ) : null}
       {action.retry ? (
         <p className="action-hint with-icon">
           <Ear size={13} aria-hidden />

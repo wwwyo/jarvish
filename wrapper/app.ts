@@ -99,7 +99,7 @@ export function createApp(options: AppOptions): Hono {
   const voice = new VoiceBridge(conversations);
   const visualFetch = new VisualFetch({
     hosts: (conversationId, visualId) => conversations.visualHosts(conversationId, visualId),
-    action: (conversationId, request) => conversations.actionFromTool(conversationId, request),
+    action: (conversationId, request) => conversations.actionApart(conversationId, request),
     readVariable: (name) => (options.variables ?? variableSecrets).read(name),
     words: () => wordsFor(options.language.language()),
   });

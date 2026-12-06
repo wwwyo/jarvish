@@ -95,6 +95,7 @@ export const ja: Messages = {
   actionQuestion: '質問があります',
   allowOption: '許可',
   alwaysOption: '常に許可',
+  answerNotSent: '届きませんでした。もう一度押してください。',
   denyOption: '許可しない',
   retried: (heard, message) => `「${heard}」: ${message}`,
 

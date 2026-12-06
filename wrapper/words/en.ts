@@ -68,7 +68,7 @@ export const en = {
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
     boardDo: (operation: string) => `Run ${operation} on the Vercel board`,
-    visualFetch: (method: string, host: string) => `Send ${method} to ${host} from the visual`,
+    visualFetch: (method: string, host: string) => `Send ${method} to ${host}`,
   },
 
   setup: {

@@ -112,7 +112,7 @@ export class Conversations {
   readonly #byMcpToken = new Map<string, string>();
   #closed = false;
   readonly #workTokens = new Map<string, { conversationId: string; workId: string }>();
-  readonly #workActions = new Map<string, Map<string, OpenAction>>();
+  readonly #apartActions = new Map<string, Map<string, OpenAction>>();
   readonly #standing = new Map<string, Standing>();
   readonly #finishForm: FinishForm | undefined;
   #actionCount = 0;
@@ -276,23 +276,32 @@ export class Conversations {
   actionForWork(conversationId: string, workId: string, request: ActionRequest): Promise<Answered> {
     const working = [...this.#workTokens.values()].some((it) => it.workId === workId);
     if (this.#closed || !working) return Promise.resolve({ choice: null });
-    let actions = this.#workActions.get(conversationId);
+    return this.#action(conversationId, this.#apart(conversationId), null, request, workId);
+  }
+
+  async actionApart(conversationId: string, request: ActionRequest): Promise<string | null> {
+    if (this.#closed) return null;
+    return (await this.#action(conversationId, this.#apart(conversationId), null, request)).choice;
+  }
+
+  #apart(conversationId: string): Map<string, OpenAction> {
+    this.#store.ensureConversation(conversationId, this.#harness.name);
+    let actions = this.#apartActions.get(conversationId);
     if (!actions) {
       actions = new Map();
-      this.#workActions.set(conversationId, actions);
+      this.#apartActions.set(conversationId, actions);
     }
-    this.#store.ensureConversation(conversationId, this.#harness.name);
-    return this.#action(conversationId, actions, null, request, workId);
+    return actions;
   }
 
   #actionsOfWork(conversationId: string, workId: string): OpenAction[] {
-    return [...(this.#workActions.get(conversationId)?.values() ?? [])].filter((action) => action.work === workId);
+    return [...(this.#apartActions.get(conversationId)?.values() ?? [])].filter((action) => action.work === workId);
   }
 
   #waitingOnOwner(conversationId: string, live: Live | undefined): boolean {
     return (
       (live?.actions.size ?? 0) > 0 ||
-      (this.#workActions.get(conversationId)?.size ?? 0) > 0 ||
+      (this.#apartActions.get(conversationId)?.size ?? 0) > 0 ||
       [...this.#standing.values()].some((form) => form.conversationId === conversationId && form.waiting !== null)
     );
   }
@@ -369,7 +378,7 @@ export class Conversations {
       this.#byMcpToken.delete(live.mcpToken);
       await live.session.close().catch(() => undefined);
     }
-    for (const action of Array.from(this.#workActions.get(conversationId)?.values() ?? []))
+    for (const action of Array.from(this.#apartActions.get(conversationId)?.values() ?? []))
       action.settle(null, 'abort');
     this.#store.forgetHarnessSessions(conversationId);
     this.#statuses.delete(conversationId);
@@ -391,7 +400,7 @@ export class Conversations {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     const action =
       this.#standingIn(conversationId, actionId) ??
-      this.#workActions.get(conversationId)?.get(actionId) ??
+      this.#apartActions.get(conversationId)?.get(actionId) ??
       live?.actions.get(actionId);
     if (!action?.request.options.some((option) => option.id === choice)) return false;
     const sent = formValues(action.request, choice, values);
@@ -735,7 +744,7 @@ export class Conversations {
   async close(): Promise<void> {
     this.#closed = true;
     for (const form of this.#standing.values()) clearTimeout(form.timer);
-    for (const actions of this.#workActions.values())
+    for (const actions of this.#apartActions.values())
       for (const action of Array.from(actions.values())) action.settle(null, 'abort');
     const lives = await Promise.allSettled(this.#live.values());
     this.#live.clear();
@@ -906,7 +915,7 @@ export class Conversations {
     });
     const open: [string, Answering][] = [
       ...live.actions.entries(),
-      ...(this.#workActions.get(conversationId)?.entries() ?? []),
+      ...(this.#apartActions.get(conversationId)?.entries() ?? []),
       ...waiting,
     ];
     return open.toSorted(([, a], [, b]) => a.order - b.order).at(-1) ?? null;
@@ -979,7 +988,7 @@ export class Conversations {
           break;
       }
     }
-    const working = this.#workActions.get(conversationId);
+    const working = this.#apartActions.get(conversationId);
     for (const actionId of actions) {
       if (!working?.has(actionId) && !this.#standing.has(actionId))
         this.#append(conversationId, { type: 'action-closed', actionId, choice: null, by: 'abort' });

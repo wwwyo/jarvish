@@ -13,6 +13,7 @@ import { ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
 import { recognitionHint, vocabularyFrom } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
+import { wrapperFetch } from './wrapper-link.ts';
 import type { Connection, StoredEvent, WrapperClient } from './wrapper.ts';
 
 export type VoiceNote =
@@ -163,8 +164,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       try {
         const headers = { authorization: `Bearer ${connection.token}` };
         const [response, assistant] = await Promise.all([
-          fetch(`${connection.baseUrl}/vocabulary`, { headers }),
-          fetch(`${connection.baseUrl}/assistant`, { headers }).catch(() => null),
+          wrapperFetch(`${connection.baseUrl}/vocabulary`, { headers }),
+          wrapperFetch(`${connection.baseUrl}/assistant`, { headers }).catch(() => null),
         ]);
         if (!response.ok || stopped || !talk.current) return;
         const body: unknown = await response.json();
