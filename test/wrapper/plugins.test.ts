@@ -1,21 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  claudePluginsDir,
-  type Download,
-  OFFERED_PLUGINS,
-  ownedPlugins,
-  pluginMcpServers,
-  pluginRoutes,
-  Plugins,
-  pluginSource,
-  untar,
-} from '../../wrapper/plugins.ts';
+import { claudePluginsDir, ownedPlugins, pluginMcpServers, pluginRoutes, Plugins } from '../../wrapper/plugins.ts';
 
 const folders: string[] = [];
 afterEach(() => {
@@ -33,7 +22,7 @@ function write(path: string, content: unknown): void {
   writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content));
 }
 
-function marketplace(into: string, plugin = 'memory'): void {
+function marketplace(into: string, plugin = 'notes'): void {
   write(join(into, '.claude-plugin', 'marketplace.json'), {
     name: plugin,
     owner: { name: 'someone' },
@@ -68,107 +57,18 @@ function ownersClaudeCode(): { dir: string; installs: string } {
       'formatter@tools': [{ scope: 'user', installPath: at('formatter'), version: '2.1.0' }],
       'only-here@tools': [{ scope: 'project', installPath: at('only-here'), projectPath: '/some/project' }],
       'gone@tools': [{ scope: 'user', installPath: join(installs, 'gone') }],
-      'memory@memory': [{ scope: 'user', installPath: at('memory') }],
+      'notes@tools': [{ scope: 'user', installPath: at('notes') }],
     },
   });
   return { dir, installs };
 }
 
-function plugins(options: { download?: Download; harness?: string } = {}) {
+function plugins(options: { harness?: string } = {}) {
   const store = memoryStore();
-  const data = folder();
   const owner = ownersClaudeCode();
-  const calls: string[] = [];
-  const download: Download =
-    options.download ??
-    (async (from, into) => {
-      calls.push(from);
-      marketplace(into);
-    });
-  const made = new Plugins({
-    store,
-    folder: join(data, 'plugins'),
-    claudePluginsDir: owner.dir,
-    harness: options.harness ?? 'claude-code',
-    download,
-  });
-  return { made, store, data, owner, calls };
+  const made = new Plugins({ store, claudePluginsDir: owner.dir, harness: options.harness ?? 'claude-code' });
+  return { made, store, owner };
 }
-
-describe('the plugins Jarvis offers', () => {
-  it('offers memory, from where it is installed and nothing else', () => {
-    expect(OFFERED_PLUGINS).toEqual([
-      { key: 'memory', plugin: 'memory', marketplace: 'wwwyo/memory', byDefault: true, withoutAsking: true },
-    ]);
-  });
-
-  it('marks memory as checked by default, but keeps, fetches and loads nothing until the owner chooses', () => {
-    const { made, calls } = plugins();
-    const view = made.view();
-    expect(view.chosen).toBe(false);
-    expect(view.offered).toEqual([
-      {
-        key: 'memory',
-        plugin: 'memory',
-        marketplace: 'wwwyo/memory',
-        withoutAsking: true,
-        on: false,
-        byDefault: true,
-        installed: false,
-      },
-    ]);
-    expect(made.dirs()).toEqual([]);
-    expect(calls).toEqual([]);
-  });
-
-  it('fetches memory once it is picked, and starts Claude Code with it', async () => {
-    const { made, calls, data } = plugins();
-    expect(await made.set({ offered: ['memory'], carried: [] })).toEqual({ failed: [] });
-    expect(calls).toEqual(['wwwyo/memory']);
-    const path = join(data, 'plugins', 'memory', 'integrations', 'claude-code');
-    expect(made.dirs()).toEqual([path]);
-    expect(made.view()).toMatchObject({ chosen: true, offered: [{ key: 'memory', on: true, installed: true }] });
-    await made.set({ offered: ['memory'], carried: [] });
-    expect(calls).toHaveLength(1);
-  });
-
-  it('keeps memory off when the owner unticks it', async () => {
-    const { made, calls } = plugins();
-    await made.set({ offered: [], carried: [] });
-    expect(calls).toEqual([]);
-    expect(made.view()).toMatchObject({ chosen: true, offered: [{ key: 'memory', on: false }] });
-    expect(made.dirs()).toEqual([]);
-  });
-
-  it('keeps the pick when the fetch fails, and tries again later', async () => {
-    let fail = true;
-    const { made } = plugins({
-      download: async (_from, into) => {
-        if (fail) throw new Error('offline');
-        marketplace(into);
-      },
-    });
-    expect(await made.set({ offered: ['memory'], carried: [] })).toEqual({ failed: ['memory'] });
-    expect(made.view()).toMatchObject({ chosen: true, offered: [{ on: true, installed: false }] });
-    expect(made.dirs()).toEqual([]);
-    fail = false;
-    expect(await made.installMissing()).toEqual([]);
-    expect(made.dirs()).toHaveLength(1);
-  });
-
-  it('refuses a marketplace that does not hold the plugin, leaving nothing behind', async () => {
-    const { made, data } = plugins({ download: async (_from, into) => marketplace(into, 'something-else') });
-    expect(await made.set({ offered: ['memory'], carried: [] })).toEqual({ failed: ['memory'] });
-    expect(existsSync(join(data, 'plugins', 'memory'))).toBe(false);
-    expect(existsSync(join(data, 'plugins', 'memory.fetching'))).toBe(false);
-  });
-
-  it('ignores keys it does not offer', async () => {
-    const { made, store } = plugins();
-    await made.set({ offered: ['memory', 'unknown'], carried: [] });
-    expect(store.kept.get('plugins-offered')).toBe('["memory"]');
-  });
-});
 
 describe("the owner's own Claude Code's plugins", () => {
   it('lists those installed for every folder that are still there, read only', () => {
@@ -184,11 +84,11 @@ describe("the owner's own Claude Code's plugins", () => {
         path: join(installs, 'formatter'),
       },
       {
-        id: 'memory@memory',
-        name: 'memory',
-        marketplace: 'memory',
-        description: 'memory does things',
-        path: join(installs, 'memory'),
+        id: 'notes@tools',
+        name: 'notes',
+        marketplace: 'tools',
+        description: 'notes does things',
+        path: join(installs, 'notes'),
       },
     ]);
     expect(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')).toBe(before);
@@ -212,9 +112,10 @@ describe("the owner's own Claude Code's plugins", () => {
     expect(ownedPlugins(dir)).toEqual([]);
   });
 
-  it('carries none over until the owner ticks it, and one Jarvis offers is picked as memory instead', async () => {
+  it('carries none over until the owner ticks it', () => {
     const { made, owner } = plugins();
     const view = made.view();
+    expect(view.chosen).toBe(false);
     expect(view.owned).toEqual([
       {
         id: 'formatter@tools',
@@ -224,19 +125,18 @@ describe("the owner's own Claude Code's plugins", () => {
         description: 'formatter does things',
         on: false,
       },
+      { id: 'notes@tools', name: 'notes', marketplace: 'tools', description: 'notes does things', on: false },
     ]);
-    await made.set({ offered: [], carried: ['formatter@tools', 'not-installed@x'] });
-    expect(made.view().owned).toMatchObject([{ id: 'formatter@tools', on: true }]);
+    expect(made.dirs()).toEqual([]);
+    made.set({ carried: ['formatter@tools', 'not-installed@x'] });
+    expect(made.view().owned).toMatchObject([{ id: 'formatter@tools', on: true }, { on: false }]);
     expect(made.dirs()).toEqual([join(owner.installs, 'formatter')]);
   });
 
-  it('never loads the same plugin twice', async () => {
-    const { made, data } = plugins();
-    await made.set({ offered: ['memory'], carried: ['memory@memory', 'formatter@tools'] });
-    expect(made.dirs()).toEqual([
-      join(data, 'plugins', 'memory', 'integrations', 'claude-code'),
-      expect.stringContaining('formatter'),
-    ]);
+  it('never loads the same plugin twice', () => {
+    const { made } = plugins();
+    made.set({ carried: ['formatter@tools', 'formatter@tools', 'notes@tools'] });
+    expect(made.dirs()).toEqual([expect.stringContaining('formatter'), expect.stringContaining('notes')]);
   });
 
   it('follows where Claude Code keeps its plugins', () => {
@@ -251,42 +151,13 @@ describe("the owner's own Claude Code's plugins", () => {
   });
 });
 
-describe('a fetched marketplace', () => {
-  it('finds the plugin inside it, never a path that leads out', () => {
-    const dir = folder();
-    marketplace(dir);
-    expect(pluginSource(dir, 'memory')).toBe(join(dir, 'integrations', 'claude-code'));
-    expect(pluginSource(dir, 'missing')).toBeNull();
-    for (const source of ['../outside', '/etc', './a/../../b', { source: 'github', repo: 'a/b' }]) {
-      write(join(dir, '.claude-plugin', 'marketplace.json'), { plugins: [{ name: 'x', source }] });
-      expect(pluginSource(dir, 'x')).toBeNull();
-    }
-  });
-
-  it('unpacks a tarball without its top folder', async () => {
-    const dir = folder();
-    marketplace(join(dir, 'repo-abc123'));
-    execFileSync('tar', ['-czf', join(dir, 'repo.tar.gz'), '-C', dir, 'repo-abc123']);
-    const into = join(dir, 'out');
-    mkdirSync(into);
-    await untar(createReadStream(join(dir, 'repo.tar.gz')), into);
-    expect(pluginSource(into, 'memory')).toBe(join(into, 'integrations', 'claude-code'));
-  });
-
-  it('fails on what is not a tarball', async () => {
-    const dir = folder();
-    write(join(dir, 'bad.tar.gz'), 'not a tarball');
-    await expect(untar(createReadStream(join(dir, 'bad.tar.gz')), dir)).rejects.toThrow(/tar failed/);
-  });
-});
-
 describe("a plugin's MCP servers", () => {
   it('are named as Claude Code names them, with the plugin folder filled in', () => {
     const dir = folder();
     marketplace(dir);
     const plugin = join(dir, 'integrations', 'claude-code');
     expect(pluginMcpServers(plugin, join(dir, 'data'))).toEqual({
-      plugin_memory_memory: { command: 'node', args: [join(plugin, 'server', 'main.mjs')] },
+      plugin_notes_notes: { command: 'node', args: [join(plugin, 'server', 'main.mjs')] },
     });
   });
 
@@ -327,25 +198,26 @@ describe('the plugin routes', () => {
     const { made } = plugins();
     const app = pluginRoutes(made);
     const view = await (await app.request('/')).json();
-    expect(view).toMatchObject({ harness: 'claude-code', chosen: false, offered: [{ key: 'memory', on: false }] });
+    expect(view).toMatchObject({ harness: 'claude-code', chosen: false });
     const changed = await app.request('/', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ offered: ['memory'], carried: ['formatter@tools'] }),
+      body: JSON.stringify({ carried: ['formatter@tools'] }),
     });
     expect(changed.status).toBe(200);
     expect(await changed.json()).toMatchObject({
       chosen: true,
-      failed: [],
-      offered: [{ key: 'memory', on: true, installed: true }],
-      owned: [{ id: 'formatter@tools', on: true }],
+      owned: [
+        { id: 'formatter@tools', on: true },
+        { id: 'notes@tools', on: false },
+      ],
     });
   });
 
   it('refuse a change that is not one', async () => {
     const { made } = plugins();
     const app = pluginRoutes(made);
-    for (const body of [{}, { offered: ['memory'] }, { offered: [], carried: ['../../etc'] }, { x: 1 }]) {
+    for (const body of [{}, { offered: ['memory'], carried: [] }, { carried: ['../../etc'] }, { x: 1 }]) {
       const response = await app.request('/', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },

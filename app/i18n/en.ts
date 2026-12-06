@@ -1,3 +1,5 @@
+import type { MemoryFolderProblem } from '../wrapper.ts';
+
 export const en = {
   panelTitle: 'Jarvis',
   canvasTitle: 'Jarvis: visuals and UI pieces',
@@ -73,8 +75,6 @@ export const en = {
   askQuestion: 'A question for you',
   allowOption: 'Allow',
   alwaysOption: 'Always allow',
-  pluginsOfferedTitle: "Jarvis's plugins",
-  pluginWithoutAsking: 'runs without asking',
   denyOption: 'Don’t allow',
   retried: (heard: string, message: string) => `“${heard}”: ${message}`,
 
@@ -173,6 +173,32 @@ export const en = {
   soulTitle: 'SOUL.md',
   soulEmpty: 'SOUL.md is empty.',
   soulUnreadable: 'SOUL.md could not be read.',
+  memoryTitle: 'Memory',
+  memoryFolder: 'Memory folder',
+  memoryImports: 'Folders to bring in',
+  memoryNewFolder: '/Users/you/notes',
+  memoryFolderPath: (name: string) => `Path of “${name}”`,
+  memoryRemoveFolder: (name: string) => `Remove “${name}”`,
+  memoryWaiting: (days: number, documents: number) =>
+    [
+      days > 0 ? `${days} ${days === 1 ? 'day' : 'days'}` : '',
+      documents > 0 ? `${documents} ${documents === 1 ? 'document' : 'documents'}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ') + ' waiting',
+  memoryDreaming: 'Dreaming…',
+  memoryLastDream: (at: string) => `Last dreamed ${at}`,
+  memoryUnreadable: 'Could not read the memory. Check that Jarvis is running.',
+  memoryProblem: (problem: MemoryFolderProblem) =>
+    ({
+      'not-absolute': 'Write the full path, starting with /.',
+      missing: 'Nothing is at that path.',
+      added: 'That folder is already added.',
+      'same-name': 'A folder with the same name is already added.',
+      full: 'Up to 20 folders.',
+      unknown: 'That folder is no longer in the list.',
+      'bad-body': 'Write a path.',
+    })[problem],
   vocabularyTitle: 'Vocabulary',
   vocabularyRemove: (word: string) => `Remove “${word}”`,
   vocabularyWord: 'Word',
@@ -288,8 +314,6 @@ export const en = {
   pluginsCarryNone: 'Your Claude Code has no plugins to bring over.',
   pluginsOnlyClaudeCode: 'Plugins are for Claude Code.',
   pluginsUnreadable: 'Could not read the plugins.',
-  pluginFetching: 'Fetching…',
-  pluginNotFetched: 'Could not fetch it. Jarvis tries again at its next start.',
   onboardingMcpTitle: 'Connect tools with MCP',
   onboardingMcpBody:
     'MCP servers give Jarvis new tools. Connect one, and Jarvis can use the service behind it while you talk.',

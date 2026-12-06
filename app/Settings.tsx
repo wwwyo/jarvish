@@ -1,5 +1,15 @@
 import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from '@ui-sdk/react/tabs';
-import { AudioLines, Bot, Ear, type LucideIcon, Plug, SlidersHorizontal, SpellCheck, Wrench } from 'lucide-react';
+import {
+  AudioLines,
+  Bot,
+  Brain,
+  Ear,
+  type LucideIcon,
+  Plug,
+  SlidersHorizontal,
+  SpellCheck,
+  Wrench,
+} from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Messages, useMessages } from './i18n/index.ts';
@@ -8,6 +18,7 @@ import { AgentSection } from './SettingsAgent.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
+import { MemorySection } from './SettingsMemory.tsx';
 import { VocabularySection } from './SettingsVocabulary.tsx';
 import { HearingSection, SpeakingSection } from './SettingsVoice.tsx';
 import { connect, type Connection, SettingsClient } from './wrapper.ts';
@@ -31,6 +42,12 @@ const SECTIONS: Section[] = [
     icon: Bot,
     title: 'agentTitle',
     render: ({ connection }, shown) => <AgentSection connection={connection} shown={shown} />,
+  },
+  {
+    id: 'memory',
+    icon: Brain,
+    title: 'memoryTitle',
+    render: ({ connection }, shown) => <MemorySection connection={connection} shown={shown} />,
   },
   {
     id: 'hearing',

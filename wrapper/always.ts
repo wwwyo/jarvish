@@ -185,6 +185,7 @@ export interface AlwaysOptions {
   transport?: MakeTransport;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  memory?: () => string;
 }
 
 export class Always implements AlwaysContext {
@@ -237,6 +238,12 @@ export class Always implements AlwaysContext {
       }),
     );
     const parts: string[] = [];
+    let memory = '';
+    try {
+      memory = this.#options.memory?.().trim() ?? '';
+    } catch (error) {
+      failed.push({ why: { kind: 'error', message: (error as Error).message } });
+    }
     results.forEach((result, index) => {
       const item = items[index];
       if (!item) return;
@@ -246,10 +253,14 @@ export class Always implements AlwaysContext {
         failed.push({ item, why: whyOf(result.reason) });
       }
     });
-    const text =
+    const text = [
+      memory ? `The user's long-term memory, MEMORY.md, read at the start of every conversation:\n\n${memory}` : '',
       parts.length > 0
         ? `What the user chose to always load, read at the start of every conversation:\n\n${parts.join('\n\n')}`
-        : '';
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
     return { text, failed };
   }
 }
