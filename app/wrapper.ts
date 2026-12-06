@@ -381,6 +381,56 @@ export function setMemoryDir(connection: Connection, dir: string): Promise<Memor
   return changeMemory(connection, 'PUT', 'dir', { dir });
 }
 
+export interface MemoryNote {
+  text: string;
+  length: number;
+  max: number;
+}
+
+export type FactKind = 'semantic' | 'episodic' | 'procedural';
+
+export interface SessionLine {
+  at: string;
+  speaker: 'user' | 'assistant';
+  text: string;
+}
+
+export interface MemoryFact {
+  name: string;
+  kind: FactKind;
+  text: string;
+  strength: number;
+  lastUsed: string;
+  said: (SessionLine | { document: string })[];
+}
+
+async function readMemoryPart<T>(connection: Connection, path: string): Promise<T | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/memory/${path}`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readMemoryNote(connection: Connection): Promise<MemoryNote | null> {
+  return readMemoryPart<MemoryNote>(connection, 'note');
+}
+
+export async function readMemoryFacts(connection: Connection): Promise<MemoryFact[] | null> {
+  return (await readMemoryPart<{ facts: MemoryFact[] }>(connection, 'facts'))?.facts ?? null;
+}
+
+export async function readSessionDays(connection: Connection): Promise<string[] | null> {
+  return (await readMemoryPart<{ days: string[] }>(connection, 'sessions'))?.days ?? null;
+}
+
+export async function readSession(connection: Connection, day: string): Promise<SessionLine[] | null> {
+  return (
+    (await readMemoryPart<{ lines: SessionLine[] }>(connection, `sessions/${encodeURIComponent(day)}`))?.lines ?? null
+  );
+}
+
 export interface AlwaysView {
   items: AlwaysItem[];
   broken?: string;
