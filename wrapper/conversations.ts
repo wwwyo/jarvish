@@ -482,14 +482,12 @@ export class Conversations {
     if (!listed) return false;
     if ((shown.windows.get(window)?.length ?? 0) > 0) return true;
     if (listed.kept.length === 0) return false;
-    for (const { piece, html } of listed.kept) {
-      this.#append(
-        conversationId,
-        piece.kind === 'ui'
-          ? { type: 'ui', turnId: null, blocks: piece.blocks, window }
-          : { type: 'visual', turnId: null, visualId: piece.visualId, title: piece.title, html: html ?? '', window },
-      );
-    }
+    const replay = listed.kept.map(({ piece, html }): JarvisEvent =>
+      piece.kind === 'ui'
+        ? { type: 'ui', turnId: null, blocks: piece.blocks, window }
+        : { type: 'visual', turnId: null, visualId: piece.visualId, title: piece.title, html: html ?? '', window },
+    );
+    for (const stored of this.#store.appendAll(conversationId, replay)) this.#took(conversationId, stored);
     return true;
   }
 
@@ -815,18 +813,22 @@ export class Conversations {
       notices.set(noticeKey, stored);
       this.#notices.set(conversationId, notices);
     }
+    this.#took(conversationId, stored);
+    return stored;
+  }
+
+  #took(conversationId: string, stored: StoredEvent): void {
     const shown = this.#shown.get(conversationId);
     if (shown) track(shown, stored);
-    if ((event.type === 'ui' || event.type === 'visual') && event.turnId !== null && event.window) {
-      this.#turnWindows.set(conversationId, { turnId: event.turnId, window: event.window });
+    if ((stored.type === 'ui' || stored.type === 'visual') && stored.turnId !== null && stored.window) {
+      this.#turnWindows.set(conversationId, { turnId: stored.turnId, window: stored.window });
     }
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
     try {
-      this.#memoryLog?.observe(conversationId, event);
+      this.#memoryLog?.observe(conversationId, stored);
     } catch (error) {
       console.error('[jarvis] memory log:', (error as Error).message);
     }
-    return stored;
   }
 }
 

@@ -1695,8 +1695,13 @@ html[data-window="rail"] :focus-visible {
   border-radius: 10px;
 }
 
-.rail-row:hover {
+.rail-row:hover,
+.rail-row:has(.rail-pick:focus-visible) {
   background: rgb(255 255 255 / 0.08);
+}
+
+.rail-row:has(.rail-pick:focus-visible) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
 }
 
 .rail-pick {
@@ -1764,6 +1769,7 @@ html[data-window="rail"] :focus-visible {
 }
 
 .rail-row:hover .rail-delete,
+.rail-row:has(.rail-pick:focus-visible) .rail-delete,
 .rail-delete:focus-visible {
   opacity: 1;
 }

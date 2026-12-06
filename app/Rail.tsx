@@ -18,6 +18,10 @@ import { viewWidth } from './use-fit.ts';
 import { focusRail, hideRail, openView, placeRail, releaseRail } from './wrapper.ts';
 
 const REFRESH_MS = 120;
+const RETRIES = 5;
+const RETRY_MS = 1000;
+const OPEN_MAX_HEIGHT = 720;
+const SCREEN_MARGIN = 8;
 
 export function Rail() {
   const t = useMessages();
@@ -28,16 +32,30 @@ export function Rail() {
   const typing = useRef(false);
   const box = useRef<HTMLElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(0);
 
-  const refreshWith = useCallback((client: { listedWindows(): Promise<unknown> }) => {
+  const refreshWith = useCallback(function refresh(client: { listedWindows(): Promise<unknown> }, attempt = 0) {
     if (timer.current) clearTimeout(timer.current);
+    const wait = attempt === 0 ? REFRESH_MS : RETRY_MS * 2 ** (attempt - 1);
     timer.current = setTimeout(() => {
+      const request = ++latest.current;
       void client
         .listedWindows()
-        .then((listed) => setRows(railRows(listed)))
-        .catch(() => undefined);
-    }, REFRESH_MS);
+        .then((listed) => {
+          if (request === latest.current) setRows(railRows(listed));
+        })
+        .catch(() => {
+          if (request === latest.current && attempt < RETRIES) refresh(client, attempt + 1);
+        });
+    }, wait);
   }, []);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   const { client } = useConversation({
     onEvent(event, it) {
@@ -102,13 +120,16 @@ export function Rail() {
   if (!shown) return null;
 
   const pick = (row: RailRow) => {
+    typing.current = false;
     void openView(row.window, row.title, viewWidth(row.kind === 'visual')).catch(() => undefined);
     if (!row.open) void client?.openWindow(row.window).catch(() => false);
   };
 
   const remove = (row: RailRow) => {
-    setRows((now) => now.filter((it) => it.window !== row.window));
-    void client?.deleteWindow(row.window).catch(() => false);
+    void client
+      ?.deleteWindow(row.window)
+      .then(() => setRows((now) => now.filter((it) => it.window !== row.window)))
+      .catch(() => undefined);
   };
 
   const takeKeys = () => {
@@ -123,7 +144,11 @@ export function Rail() {
       className="rail"
       data-open={opened || undefined}
       aria-label={t.railLabel}
-      style={opened ? { width: RAIL_OPEN_WIDTH } : { width: RAIL_CLOSED_WIDTH, height: closedHeight(rows) }}
+      style={
+        opened
+          ? { width: RAIL_OPEN_WIDTH, maxHeight: Math.min(OPEN_MAX_HEIGHT, window.screen.availHeight - SCREEN_MARGIN) }
+          : { width: RAIL_CLOSED_WIDTH, height: closedHeight(rows) }
+      }
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
