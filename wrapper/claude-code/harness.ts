@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -21,7 +22,6 @@ import { VARIABLE } from '../../src/header-value.ts';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
-import { scriptRuntime } from '../bundled.ts';
 import { claudeModelLabel } from '../config.ts';
 import type { ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
 import {
@@ -32,7 +32,7 @@ import {
   syncSkills,
   variablesOf,
 } from '../extensions.ts';
-import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
+import type { HarnessContext, HarnessEvent, HarnessSession, JudgeRequest, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
 import { headersHelper } from '../mcp-secrets.ts';
@@ -65,11 +65,7 @@ export interface ClaudeCodeOptions {
   model?: string;
   models?: readonly ModelChoice[];
   pluginDirs?: readonly string[];
-  plugins?: {
-    dirs(): string[];
-    ownDirs?(): string[];
-    keepsMemoryLog?(): boolean;
-  };
+  plugins?: { dirs(): string[] };
   extensions?: { extensions(): Extensions };
   permissions?: ToolPermissions;
   openUrl?: (url: string) => Promise<boolean>;
@@ -120,6 +116,52 @@ export class ClaudeCodeHarness {
   async start(context: HarnessContext): Promise<HarnessSession> {
     return new ClaudeCodeSession(this.#options, context);
   }
+
+  async judge({ system, prompt, schema }: JudgeRequest): Promise<unknown> {
+    const options = this.#options;
+    const auth = options.setup?.auth() ?? 'subscription';
+    const model = this.#model ?? options.model;
+    const q = (options.query ?? (sdkQuery as QueryFn))({
+      prompt: once({
+        type: 'user',
+        message: { role: 'user', content: prompt },
+        parent_tool_use_id: null,
+        uuid: randomUUID() as SDKUserMessage['uuid'],
+      }),
+      options: {
+        pathToClaudeCodeExecutable: options.claudeBin,
+        cwd: tmpdir(),
+        env: claudeEnv(new Set()),
+        settingSources: [],
+        settings: (auth === 'api-key' ? { apiKeyHelper: API_KEY_HELPER } : {}) as Options['settings'],
+        strictMcpConfig: true,
+        tools: [],
+        persistSession: false,
+        systemPrompt: system,
+        outputFormat: { type: 'json_schema', schema },
+        ...(model ? { model } : {}),
+        stderr: (data) => {
+          if (data.trim()) console.error(`[claude] ${data.trimEnd()}`);
+        },
+      },
+    });
+    try {
+      for await (const message of q) {
+        if (message.type !== 'result') continue;
+        if (message.subtype === 'success' && message.structured_output !== undefined) {
+          return message.structured_output;
+        }
+        throw new Error(`Claude Code gave no answer (${message.subtype})`);
+      }
+    } finally {
+      q.close();
+    }
+    throw new Error('Claude Code ended without an answer');
+  }
+}
+
+async function* once(message: SDKUserMessage): AsyncIterable<SDKUserMessage> {
+  yield message;
 }
 
 class Inbox implements AsyncIterable<SDKUserMessage> {
@@ -223,13 +265,9 @@ class ClaudeCodeSession implements HarnessSession {
     ];
     // oxlint-disable-next-line jarvish/no-comments
     // Strict MCP config leaves out the MCP servers plugins bring too, so they are written in here.
-    const own = new Set(options.plugins?.ownDirs?.() ?? []);
-    const runtime = scriptRuntime();
     const pluginServers = Object.assign(
       {},
-      ...pluginDirs.map((dir) =>
-        pluginMcpServers(dir, join(options.dataDir, 'plugin-data'), own.has(dir) ? runtime : undefined),
-      ),
+      ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
     ) as Record<string, unknown>;
     const kept = new Set((extensions.variables ?? []).map((variable) => variable.name));
     const scripts = launcherScripts(extensions.mcpServers, kept);
@@ -256,7 +294,6 @@ class ClaudeCodeSession implements HarnessSession {
       cwd: options.workDir,
       env: {
         ...claudeEnv(variables),
-        ...(options.plugins?.keepsMemoryLog?.() ? { MEMORY_LOG: 'off' } : {}),
         ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
       },
       settingSources: ['project'],

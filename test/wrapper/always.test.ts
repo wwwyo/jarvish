@@ -184,3 +184,24 @@ describe('what Jarvis always loads', () => {
     expect(refused.status).toBe(401);
   });
 });
+
+describe("the user's long-term memory", () => {
+  it('comes first in what Jarvis always loads, and a note that cannot be read is said', async () => {
+    const { s } = start([]);
+    const withNote = new Always({ dataDir: s.dir, servers: () => [], memory: () => '- Aya is my sister\n' });
+    const loaded = await withNote.load();
+    expect(loaded.text).toContain("The user's long-term memory, MEMORY.md");
+    expect(loaded.text).toContain('- Aya is my sister');
+    expect(loaded.failed).toEqual([]);
+    const empty = await new Always({ dataDir: s.dir, servers: () => [], memory: () => '  ' }).load();
+    expect(empty.text).not.toContain('MEMORY.md');
+    const broken = await new Always({
+      dataDir: s.dir,
+      servers: () => [],
+      memory: () => {
+        throw new Error('locked');
+      },
+    }).load();
+    expect(broken.failed).toEqual([{ why: { kind: 'error', message: 'locked' } }]);
+  });
+});

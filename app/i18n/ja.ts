@@ -76,8 +76,6 @@ export const ja: Messages = {
   askQuestion: '質問があります',
   allowOption: '許可',
   alwaysOption: '常に許可',
-  pluginsOfferedTitle: 'Jarvis のプラグイン',
-  pluginWithoutAsking: '確認なしで実行',
   denyOption: '許可しない',
   retried: (heard, message) => `「${heard}」: ${message}`,
 
@@ -179,6 +177,28 @@ export const ja: Messages = {
   soulTitle: 'SOUL.md',
   soulEmpty: 'SOUL.md は空です。',
   soulUnreadable: 'SOUL.md を読めませんでした。',
+  memoryTitle: '記憶',
+  memoryFolder: '記憶のフォルダ',
+  memoryImports: '取り込むフォルダ',
+  memoryNewFolder: '/Users/you/notes',
+  memoryFolderPath: (name) => `「${name}」のパス`,
+  memoryRemoveFolder: (name) => `「${name}」を外す`,
+  memoryWaiting: (days, documents) =>
+    [days > 0 ? `${days} 日分` : '', documents > 0 ? `${documents} 件` : ''].filter(Boolean).join('・') +
+    'が取り込み待ち',
+  memoryDreaming: '取り込み中…',
+  memoryLastDream: (at) => `最後の取り込み ${at}`,
+  memoryUnreadable: '記憶を読めませんでした。Jarvis が動いているか確かめてください。',
+  memoryProblem: (problem) =>
+    ({
+      'not-absolute': '/ から始まるパスを書いてください。',
+      missing: 'そのパスには何もありません。',
+      added: 'そのフォルダはもう追加されています。',
+      'same-name': '同じ名前のフォルダがもう追加されています。',
+      full: 'フォルダは 20 個までです。',
+      unknown: 'そのフォルダはもう一覧にありません。',
+      'bad-body': 'パスを書いてください。',
+    })[problem],
   vocabularyTitle: '音声辞書',
   vocabularyRemove: (word) => `「${word}」を消す`,
   vocabularyWord: '表記',
@@ -297,8 +317,6 @@ export const ja: Messages = {
   pluginsCarryNone: '引き継げるプラグインはありません。',
   pluginsOnlyClaudeCode: 'プラグインは Claude Code 用です。',
   pluginsUnreadable: 'プラグインを読めませんでした。',
-  pluginFetching: '取得中…',
-  pluginNotFetched: '取得できませんでした。次の起動でもう一度試します。',
   onboardingMcpTitle: 'MCP でツールをつなぐ',
   onboardingMcpBody:
     'MCP サーバーをつなぐと、Jarvis が使えるツールが増えます。話しながら、その先のサービスを使えます。',

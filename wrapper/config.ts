@@ -16,6 +16,7 @@ export interface WrapperConfig {
   workModel: string;
   pluginDirs: string[];
   workDir: string;
+  memoryDir: string;
   askTimeoutMs: number;
   claudePermissionMode: PermissionMode;
   typesafeApiKey: string | undefined;
@@ -72,6 +73,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     workModel: env.JARVIS_WORK_MODEL || DEFAULT_WORK_MODEL,
     pluginDirs: (env.JARVIS_PLUGIN_DIRS ?? '').split(':').filter(Boolean),
     workDir: env.JARVIS_WORKDIR ?? join(homedir(), 'Jarvis'),
+    memoryDir: env.JARVIS_MEMORY_DIR || join(homedir(), '.memory'),
     askTimeoutMs: (Number.isFinite(askSeconds) && askSeconds > 0 ? askSeconds : 120) * 1000,
     claudePermissionMode: mode,
     typesafeApiKey: env.TYPESAFE_API_KEY || undefined,

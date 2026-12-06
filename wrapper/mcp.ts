@@ -12,6 +12,8 @@ import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
+import type { Memory } from './memory/memory.ts';
+import { registerMemoryTools } from './memory/tools.ts';
 import { serverInstructions } from './server-instructions.ts';
 import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
@@ -55,6 +57,7 @@ export interface McpDeps {
   voice?: VoiceBridge;
   setup?: SetupRouteOptions;
   works?: Works;
+  memory?: Memory;
 }
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
@@ -112,13 +115,20 @@ function buildServer(
     voice,
     setup,
     works,
+    memory,
   }: McpDeps,
   conversationId: string,
 ): McpServer {
   const debugOn = debug?.settings.on() === true;
   const server = new McpServer(
     { name: 'jarvis', version: '0.2.0' },
-    { instructions: serverInstructions(control, debugOn ? { repo: debug.settings.repo() } : undefined) },
+    {
+      instructions: serverInstructions(
+        control,
+        debugOn ? { repo: debug.settings.repo() } : undefined,
+        memory !== undefined,
+      ),
+    },
   );
 
   server.registerTool(
@@ -244,6 +254,7 @@ function buildServer(
 
   if (works) registerWorkTools(server, { works, conversationId });
 
+  if (memory) registerMemoryTools(server, memory);
   registerVocabularyTools(server, vocabulary);
   registerExtensionTools(server, {
     store: extensions,

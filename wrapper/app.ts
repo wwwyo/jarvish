@@ -20,6 +20,7 @@ import { languageRoutes, type LanguageStore } from './language.ts';
 import type { Inspect } from './mcp-inspect.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import { handleMcp } from './mcp.ts';
+import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
@@ -44,6 +45,7 @@ export interface AppOptions {
   control?: ControlSetup;
   signIn?: Pick<ClaudeSignIn, 'status' | 'start' | 'code'>;
   always?: Always;
+  memory?: MemorySetup;
   setup?: SetupRouteOptions;
   inspect?: Inspect;
   mcpSecrets?: McpSecrets;
@@ -116,6 +118,7 @@ export function createApp(options: AppOptions): Hono {
       voice,
       ...(options.setup ? { setup: options.setup } : {}),
       ...(options.works ? { works: options.works } : {}),
+      ...(options.memory ? { memory: options.memory.memory } : {}),
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
@@ -211,6 +214,25 @@ export function createApp(options: AppOptions): Hono {
     });
   }
   if (options.setup) app.route('/setup', setupRoutes(options.setup));
+
+  for (const path of ['/memory', '/memory/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'PUT', 'POST', 'DELETE'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      if (!options.memory) return c.text('not here', 404);
+      await next();
+    });
+  }
+  if (options.memory) app.route('/memory', memoryRoutes(options.memory));
 
   app.use(
     '/language',

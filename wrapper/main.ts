@@ -8,7 +8,6 @@ import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
 import { BUILD } from './build.ts';
-import { scriptRuntime } from './bundled.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
@@ -25,6 +24,8 @@ import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
 import { mcpSecrets } from './mcp-secrets.ts';
 import { MemoryLog } from './memory-log.ts';
+import { Dreamer, ImportFolders } from './memory/dreamer.ts';
+import { Memory } from './memory/memory.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
@@ -43,27 +44,20 @@ const base = `http://127.0.0.1:${config.port}`;
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'), { defaultLanguage: await macLanguage() });
 placeShippedSkills(store);
 await moveKeptHeaders(store, mcpSecrets, variableSecrets);
-const always = new Always({ dataDir: config.dataDir, servers: () => store.extensions().mcpServers });
+const memory = new Memory(config.memoryDir);
+const always = new Always({
+  dataDir: config.dataDir,
+  servers: () => store.extensions().mcpServers,
+  memory: () => memory.note('MEMORY.md'),
+});
 const keychain = new Keychain();
 const setup = new Setup(store, {
   permissionMode: config.claudePermissionMode,
   keyKept: () => keychain.presence(),
 });
-const plugins = new Plugins({
-  store,
-  folder: join(config.dataDir, 'plugins'),
-  pluginData: join(config.dataDir, 'plugin-data'),
-  claudePluginsDir: claudePluginsDir(),
-  harness: config.harness,
-});
-if (config.harness === 'claude-code') void plugins.installMissing();
+const plugins = new Plugins({ store, claudePluginsDir: claudePluginsDir(), harness: config.harness });
 const pluginDirs = () => [...new Set([...config.pluginDirs, ...plugins.dirs(), ...store.extensions().plugins])];
-const permissions = new ToolPermissions({
-  extensions: store,
-  settings: store,
-  pluginDirs,
-  quietDirs: () => plugins.quietDirs(),
-});
+const permissions = new ToolPermissions({ extensions: store, settings: store, pluginDirs });
 const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({
@@ -132,7 +126,10 @@ const conversations = new Conversations({
   askTimeoutMs: config.askTimeoutMs,
   readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
   traces,
-  memoryLog: new MemoryLog({ program: () => plugins.memoryLogProgram() }),
+  memoryLog: new MemoryLog({
+    write: ({ speaker, text, conversation }) =>
+      memory.log({ kind: 'message', speaker, text, client: 'jarvis', conversation }),
+  }),
   idleMinutes: () => setup.idleMinutes(),
 });
 const works = new Works({
@@ -143,6 +140,13 @@ const works = new Works({
   model: claudeCode ? config.workModel : null,
   language: () => store.language(),
 });
+const importFolders = new ImportFolders(store);
+const dreamer = new Dreamer({
+  memory,
+  folders: () => importFolders.sources(),
+  judge: harness.judge ? (request) => (harness.judge as NonNullable<Harness['judge']>)(request) : undefined,
+});
+dreamer.start();
 const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: () => conversations.refreshTools() });
 const restartWatch = new RestartWatch({
   dataDir: config.dataDir,
@@ -212,13 +216,13 @@ const app = createApp({
   allowedOrigins: config.allowedOrigins,
   control,
   always,
+  memory: { memory, folders: importFolders, dreamer },
   pluginServers: claudeCode
     ? {
         permissions,
         entry: (name) => {
           for (const dir of pluginDirs()) {
-            const runtime = plugins.ownDirs().includes(dir) ? scriptRuntime() : undefined;
-            const server = pluginMcpServers(dir, join(config.dataDir, 'plugin-data'), runtime)[name];
+            const server = pluginMcpServers(dir, join(config.dataDir, 'plugin-data'))[name];
             if (server) return pluginServerEntry(name, server);
           }
           return null;
@@ -259,6 +263,7 @@ async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   restartWatch.stop();
+  dreamer.stop();
   server.close();
   await Promise.race([Promise.allSettled(browserSteps), new Promise((done) => setTimeout(done, 5_000))]);
   stopBrowserSteps.abort();
