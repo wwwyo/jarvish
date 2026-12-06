@@ -7,6 +7,7 @@ import { serve } from '@hono/node-server';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
+import { BoardLink, linkedTeam } from './board.ts';
 import { BUILD } from './build.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -161,6 +162,13 @@ const dreamer = new Dreamer({
 });
 dreamer.start();
 const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: () => conversations.refreshTools() });
+const board = new BoardLink({
+  store,
+  tell: (thread, text, wanted) => conversations.report('main', { board: thread }, text, wanted),
+  defaultTeam: linkedTeam(ownCheckout()),
+  changed: () => conversations.refreshTools(),
+});
+board.start();
 const restartWatch = new RestartWatch({
   dataDir: config.dataDir,
   notice: (conversationId, kind, message) =>
@@ -212,6 +220,7 @@ resetStateDir(controlDir);
 const app = createApp({
   conversations,
   works,
+  board,
   traces,
   clientToken,
   port: config.port,
@@ -277,6 +286,7 @@ async function shutdown(): Promise<void> {
   closing = true;
   restartWatch.stop();
   dreamer.stop();
+  await board.stop();
   server.close();
   await Promise.race([Promise.allSettled(browserSteps), new Promise((done) => setTimeout(done, 5_000))]);
   stopBrowserSteps.abort();

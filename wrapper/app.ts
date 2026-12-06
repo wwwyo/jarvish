@@ -9,6 +9,7 @@ import { WINDOW_NAME } from '../src/ui/blocks.ts';
 import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
 import { type AssistantNames, assistantRoutes } from './assistant.ts';
+import { type BoardLink, boardRoutes } from './board.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
@@ -55,6 +56,7 @@ export interface AppOptions {
   assistant?: AssistantNames;
   debug?: { settings: DebugSettings; dataDir: string; sentences?: SentenceSources };
   works?: Works;
+  board?: BoardLink;
 }
 
 const messageBody = z.object({
@@ -119,6 +121,7 @@ export function createApp(options: AppOptions): Hono {
       ...(options.setup ? { setup: options.setup } : {}),
       ...(options.works ? { works: options.works } : {}),
       ...(options.memory ? { memory: options.memory } : {}),
+      ...(options.board ? { board: options.board } : {}),
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
@@ -266,6 +269,23 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
   if (options.assistant) app.route('/assistant', assistantRoutes(options.assistant));
+
+  app.use(
+    '/board',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['GET', 'PUT'],
+      allowHeaders: ['authorization', 'content-type'],
+      maxAge: 600,
+    }),
+  );
+  app.use('/board', async (c, next) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    if (!options.board) return c.text('not here', 404);
+    await next();
+  });
+  if (options.board) app.route('/board', boardRoutes(options.board));
 
   app.use(
     '/debug/*',

@@ -71,11 +71,17 @@ export interface ContextUse {
   percent: number;
 }
 
+export type TurnFrom = { work: string; board?: never } | { board: string; work?: never };
+
+export function saidByUser(event: Partial<TurnFrom>): boolean {
+  return event.work === undefined && event.board === undefined;
+}
+
 export type AskClosedBy = 'person' | 'words' | 'timeout' | 'abort';
 
 export type JarvisEvent =
-  | { type: 'turn-start'; turnId: string; text: string; work?: string }
-  | { type: 'turn-add'; turnId: string; text: string; work?: string }
+  | ({ type: 'turn-start'; turnId: string; text: string } & Partial<TurnFrom>)
+  | ({ type: 'turn-add'; turnId: string; text: string } & Partial<TurnFrom>)
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'text-end'; turnId: string }
   | { type: 'ui'; turnId: string | null; blocks: UiBlock[]; window?: string }

@@ -3,7 +3,15 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { UiBlock } from '../src/ui/blocks.ts';
 import { type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
-import type { AskClosedBy, AskRequest, ContextDetail, JarvisEvent, LiveEvent, StoredEvent } from './events.ts';
+import type {
+  AskClosedBy,
+  AskRequest,
+  ContextDetail,
+  JarvisEvent,
+  LiveEvent,
+  StoredEvent,
+  TurnFrom,
+} from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import type { AnswerReader } from './jev.ts';
 import { PlainReplies } from './plain-text.ts';
@@ -155,9 +163,9 @@ export class Conversations {
     });
   }
 
-  async report(conversationId: string, workId: string, text: string, wanted: () => boolean): Promise<boolean> {
+  async report(conversationId: string, from: TurnFrom, text: string, wanted: () => boolean): Promise<boolean> {
     for (;;) {
-      const told = await this.#enqueue(conversationId, () => this.#reportNow(conversationId, workId, text, wanted));
+      const told = await this.#enqueue(conversationId, () => this.#reportNow(conversationId, from, text, wanted));
       if (told !== 'later') return told === 'told';
       await new Promise((done) => setTimeout(done, REPORT_RETRY_MS));
     }
@@ -165,7 +173,7 @@ export class Conversations {
 
   async #reportNow(
     conversationId: string,
-    workId: string,
+    from: TurnFrom,
     text: string,
     wanted: () => boolean,
   ): Promise<'told' | 'later' | 'unwanted'> {
@@ -174,12 +182,12 @@ export class Conversations {
     const live = await this.#ensureLive(conversationId);
     const turnId = live.turnId;
     if (turnId === null) {
-      const { handed } = await this.#begin(conversationId, live, text, this.#timings.now(), workId);
+      const { handed } = await this.#begin(conversationId, live, text, this.#timings.now(), from);
       if (!handed) throw new Error('The conversation did not take the report.');
       return 'told';
     }
     if (live.clearAfter === turnId || !(await live.session.add?.(turnId, text).catch(() => false))) return 'later';
-    this.#append(conversationId, { type: 'turn-add', turnId, text, work: workId });
+    this.#append(conversationId, { type: 'turn-add', turnId, text, ...from });
     return 'told';
   }
 
@@ -188,7 +196,7 @@ export class Conversations {
     from: Live,
     text: string,
     received: number,
-    work?: string,
+    source?: TurnFrom,
   ): Promise<{ turnId: string; seq: number; handed: boolean }> {
     let live = from;
     if (live.clearAfter !== null || live.clearOwed) {
@@ -202,7 +210,7 @@ export class Conversations {
       type: 'turn-start',
       turnId,
       text,
-      ...(work === undefined ? {} : { work }),
+      ...source,
     });
     this.#timings.start(turnId, conversationId, received, live.session.running === false);
     try {
