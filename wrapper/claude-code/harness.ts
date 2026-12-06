@@ -567,10 +567,9 @@ class ClaudeCodeSession implements HarnessSession {
           this.#started = true;
           this.#sessionId = message.session_id || this.#sessionId;
           if (!this.#efforts.learned)
-            q.supportedModels().then(
-              (models) => this.#efforts.learn(models),
-              () => {},
-            );
+            q.supportedModels()
+              .then((models) => this.#efforts.learn(models))
+              .catch(() => {});
           this.#emit({ type: 'status', model: modelOf(message.model), context: null });
         }
         return;
