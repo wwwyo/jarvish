@@ -3852,3 +3852,7 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-weight: 500;
 }
+
+.memory-import-line {
+  display: block;
+}

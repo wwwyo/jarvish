@@ -31,7 +31,19 @@ const MINUTE_MS = 60 * 1000;
 
 const { $schema: _, ...PLAN_SCHEMA } = z.toJSONSchema(Plan, { io: 'input' });
 
-export type RefusedReason = 'not-absolute' | 'dreaming' | 'unusable' | 'missing' | 'too-many' | 'no-judge';
+export type RefusedReason = 'not-absolute' | 'dreaming' | 'unusable' | 'missing' | 'too-many' | 'no-judge' | 'no-path';
+
+interface Queued {
+  document: SourceDocument;
+  request: string | undefined;
+}
+
+export type AskedImport = { path: string } & ({ documents: number } | { error: RefusedReason });
+
+const PATHS_INSTRUCTIONS =
+  'The user asks to bring files or folders on their Mac into their memory. List every path they name, as absolute paths or paths under ~/. Name no path they did not.';
+const PathsAnswer = z.strictObject({ paths: z.array(z.string().min(1).max(4_096)).max(20) });
+const { $schema: __, ...PATHS_SCHEMA } = z.toJSONSchema(PathsAnswer, { io: 'input' });
 
 export class Refused extends MemoryError {
   readonly reason: RefusedReason;
@@ -70,8 +82,8 @@ export interface ImportStarted {
 
 export class Dreamer {
   readonly #options: DreamerOptions;
-  readonly #queue: SourceDocument[] = [];
-  #current: SourceDocument | null = null;
+  readonly #queue: Queued[] = [];
+  #current: Queued | null = null;
   #wantDays = false;
   #running: Promise<void> | null = null;
   #timer: NodeJS.Timeout | undefined;
@@ -153,19 +165,47 @@ export class Dreamer {
     return this.#run();
   }
 
-  bringIn(path: string): ImportStarted {
-    if (!this.judges) {
-      throw new Refused('no-judge', 'Bringing documents in needs dreaming, which runs only with Claude Code.');
-    }
+  async bringInAsked(request: string): Promise<AskedImport[]> {
+    const judge = this.#judge();
+    const answer = PathsAnswer.safeParse(
+      await judge({
+        system: PATHS_INSTRUCTIONS,
+        prompt: `${request}\n\nThe user's home folder is ${homedir()}.`,
+        schema: PATHS_SCHEMA,
+      }),
+    );
+    const paths = answer.success ? [...new Set(answer.data.paths)] : [];
+    if (paths.length === 0) throw new Refused('no-path', `no path in: ${request}`);
+    return paths.map((path) => {
+      try {
+        return { path, documents: this.bringIn(path, request).documents };
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        return { path, error: error.reason };
+      }
+    });
+  }
+
+  bringIn(path: string, request?: string): ImportStarted {
+    this.#judge();
     const full = fullPath(path.trim());
     if (!isAbsolute(full)) throw new Refused('not-absolute', `not an absolute path: ${path}`);
     const from = resolve(full);
     const origin = originOf(from);
-    const waiting = new Set([...this.#queue, ...(this.#current ? [this.#current] : [])].map((doc) => doc.name));
+    const waiting = new Set(
+      [...this.#queue, ...(this.#current ? [this.#current] : [])].map(({ document }) => document.name),
+    );
     const documents = this.#documentsIn(origin, from).filter((doc) => !waiting.has(doc.name));
-    this.#queue.push(...documents);
+    this.#queue.push(...documents.map((document) => ({ document, request: request?.trim() || undefined })));
     if (documents.length > 0) void this.#run();
     return { origin, documents: documents.length };
+  }
+
+  #judge(): Judge {
+    const { judge } = this.#options;
+    if (!judge)
+      throw new Refused('no-judge', 'Bringing documents in needs dreaming, which runs only with Claude Code.');
+    return judge;
   }
 
   #documentsIn(origin: string, from: string): SourceDocument[] {
@@ -194,8 +234,8 @@ export class Dreamer {
             console.error(`[jarvis] memory: dreaming stopped: ${(error as Error).message}`);
           }
         }
-        const document = this.#queue.shift();
-        if (document) await this.#dreamDocument(document);
+        const queued = this.#queue.shift();
+        if (queued) await this.#dreamDocument(queued);
       }
     })().finally(() => {
       this.#running = null;
@@ -214,10 +254,11 @@ export class Dreamer {
     }
   }
 
-  async #dreamDocument(document: SourceDocument): Promise<void> {
-    this.#current = document;
+  async #dreamDocument(queued: Queued): Promise<void> {
+    const { document, request } = queued;
+    this.#current = queued;
     try {
-      await this.#dreamOne(beginImport(this.#options.memory, document));
+      await this.#dreamOne(beginImport(this.#options.memory, document), request);
     } catch (error) {
       if (error instanceof PlanRefused) {
         console.error(`[jarvis] memory: dreaming gave up on ${document.name} for now`);
@@ -230,7 +271,7 @@ export class Dreamer {
     }
   }
 
-  async #dreamOne(start: DreamStart): Promise<void> {
+  async #dreamOne(start: DreamStart, request?: string): Promise<void> {
     const { memory } = this.#options;
     const judge = this.#options.judge as Judge;
     const what = start.day ?? start.import;
@@ -241,6 +282,7 @@ export class Dreamer {
           system: start.instructions,
           prompt: [
             start.material,
+            ...(request ? [`## What the user asked for this import, in their words\n${request}`] : []),
             refused ? `Your last plan was refused:\n${refused}\nAnswer with a fixed plan.` : 'Answer with your plan.',
           ].join('\n\n'),
           schema: PLAN_SCHEMA,

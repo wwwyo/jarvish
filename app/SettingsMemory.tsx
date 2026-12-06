@@ -1,5 +1,5 @@
 import { Button } from '@ui-sdk/react/button';
-import { Input } from '@ui-sdk/react/input';
+import { Textarea } from '@ui-sdk/react/textarea';
 import { Brain, FolderInput } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -25,9 +25,9 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
   const [saving, setSaving] = useState(false);
   const [notKept, setNotKept] = useState(false);
   const [dirProblem, setDirProblem] = useState<string | null>(null);
-  const [path, setPath] = useState('');
+  const [prompt, setPrompt] = useState('');
   const [bringing, setBringing] = useState(false);
-  const [imported, setImported] = useState<{ text: string; failed: boolean } | null>(null);
+  const [imported, setImported] = useState<{ lines: string[]; failed: boolean } | null>(null);
 
   const changes = useRef(0);
   const reread = useCallback(() => {
@@ -78,19 +78,25 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
   };
 
   const bringIn = async () => {
-    const asked = path.trim();
+    const asked = prompt.trim();
     if (!asked) return;
     setBringing(true);
     const answer = await bringIntoMemory(connection, asked);
     setBringing(false);
     changes.current += 1;
-    if (answer && 'error' in answer) setImported({ text: t.memoryRefused(answer.error), failed: true });
+    if (answer && 'error' in answer) setImported({ lines: [t.memoryRefused(answer.error)], failed: true });
     else if (answer) {
       setView(answer);
-      setPath('');
-      setImported(answer.documents === 0 ? { text: t.memoryImportNothing, failed: false } : null);
+      const each = answer.imported ?? [];
+      const failed = each.some((one) => 'error' in one);
+      if (!failed) setPrompt('');
+      const lines = each.map((one) =>
+        'error' in one ? `${one.path}: ${t.memoryRefused(one.error)}` : t.memoryImportStarted(one.path, one.documents),
+      );
+      const nothing = each.every((one) => 'documents' in one && one.documents === 0);
+      setImported({ lines: nothing ? [t.memoryImportNothing] : lines, failed });
     } else {
-      setImported({ text: t.setupNotKept, failed: true });
+      setImported({ lines: [t.setupNotKept], failed: true });
       reread();
     }
   };
@@ -120,43 +126,47 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
         disabled={saving || !view.judges}
         onPick={(picked) => void pick(picked)}
       />
-      <LabeledField
-        label={
-          <>
-            <FolderInput size={14} aria-hidden />
-            {t.memoryImport}
-          </>
-        }
-        description={
-          imported ? (
-            <span className={imported.failed ? 'settings-note-failed' : undefined}>{imported.text}</span>
-          ) : undefined
-        }
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void bringIn();
+        }}
       >
-        <span className="chip-add chip-add-wide">
-          <Input
-            value={path}
-            maxLength={4096}
-            placeholder="~/notes"
+        <LabeledField
+          label={
+            <>
+              <FolderInput size={14} aria-hidden />
+              {t.memoryImport}
+            </>
+          }
+          description={
+            imported ? (
+              <span className={imported.failed ? 'settings-note-failed' : undefined}>
+                {imported.lines.map((line) => (
+                  <span key={line} className="memory-import-line">
+                    {line}
+                  </span>
+                ))}
+              </span>
+            ) : undefined
+          }
+        >
+          <Textarea
+            value={prompt}
+            maxLength={4000}
+            rows={3}
+            placeholder={t.memoryImportExample}
             aria-label={t.memoryImport}
             disabled={bringing || !view.judges}
-            onChange={(event) => setPath(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) void bringIn();
-            }}
+            onValueChange={setPrompt}
           />
-          <Button
-            type="button"
-            className="chip-add-button"
-            aria-label={t.memoryImportGo}
-            title={t.memoryImportGo}
-            disabled={bringing || !view.judges || path.trim() === ''}
-            onClick={() => void bringIn()}
-          >
-            <FolderInput size={13} aria-hidden />
+        </LabeledField>
+        <div className="sub-page-foot">
+          <Button type="submit" data-variant="solid" disabled={bringing || !view.judges || prompt.trim() === ''}>
+            {t.memoryImportGo}
           </Button>
-        </span>
-      </LabeledField>
+        </div>
+      </form>
       {view.running ? (
         <p className="settings-note" role="status">
           {view.importing > 0 ? t.memoryImporting(view.importing) : t.memoryDreaming}
