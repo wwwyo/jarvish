@@ -48,10 +48,10 @@ describe('what goes in the raw log', () => {
     const { lines, feed } = kept();
     feed([
       { type: 'turn-start', turnId: 't1', text: 'ファイルを消して' },
-      { type: 'ask-closed', askId: 'a1', choice: 'allow', by: 'person', heard: 'いいよ' },
-      { type: 'ask-closed', askId: 'a2', choice: null, by: 'words', heard: 'やっぱり別のにして' },
-      { type: 'ask-closed', askId: 'a3', choice: 'allow', by: 'person' },
-      { type: 'ask-closed', askId: 'a4', choice: null, by: 'person', heard: '今日の予定は' },
+      { type: 'action-closed', actionId: 'a1', choice: 'allow', by: 'person', heard: 'いいよ' },
+      { type: 'action-closed', actionId: 'a2', choice: null, by: 'words', heard: 'やっぱり別のにして' },
+      { type: 'action-closed', actionId: 'a3', choice: 'allow', by: 'person' },
+      { type: 'action-closed', actionId: 'a4', choice: null, by: 'person', heard: '今日の予定は' },
       { type: 'text-delta', turnId: 't1', text: '消しま' },
       { type: 'turn-end', turnId: 't1', reason: 'aborted' },
       { type: 'turn-start', turnId: 't2', text: '今日の予定は' },

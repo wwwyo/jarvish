@@ -130,7 +130,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     timing: (timing) => void latest.current.client?.timing(timing).catch(() => undefined),
     get lines() {
       const t = latest.current.words;
-      return { unreachable: t.voiceUnreachable, answerFailed: t.voiceAnswerFailed, closedAlready: t.voiceAskClosed };
+      return { unreachable: t.voiceUnreachable, answerFailed: t.voiceAnswerFailed, closedAlready: t.voiceActionClosed };
     },
   });
   const muteAfter = useRef<MuteAfterReply | null>(null);

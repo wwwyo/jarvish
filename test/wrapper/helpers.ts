@@ -83,7 +83,7 @@ export function worksFor(harness: Harness, conversations: Conversations, store: 
 export function setup(
   harness: Harness,
   options: {
-    askTimeoutMs?: number;
+    actionTimeoutMs?: number;
     readAnswer?: AnswerReader;
     control?: ControlSetup;
     language?: Language | null;
@@ -109,7 +109,7 @@ export function setup(
     store,
     harness,
     mcpUrl: `http://${HOST}/mcp`,
-    askTimeoutMs: options.askTimeoutMs ?? 5_000,
+    actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
     readAnswer: options.readAnswer,
     idleMinutes: options.idleMinutes,
     now: options.now,

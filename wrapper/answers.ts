@@ -1,18 +1,18 @@
-import type { AskField, AskOption, AskRequest } from './events.ts';
+import type { ActionField, ActionOption, ActionRequest } from './events.ts';
 import type { Words } from './words/index.ts';
 
 export const ALLOW = 'allow';
 export const DENY = 'deny';
 export const ALWAYS = 'always';
 
-export function permissionOptions(w: Words): AskOption[] {
+export function permissionOptions(w: Words): ActionOption[] {
   return [
     { id: ALLOW, label: w.allow },
     { id: DENY, label: w.deny },
   ];
 }
 
-export function alwaysOptions(w: Words): AskOption[] {
+export function alwaysOptions(w: Words): ActionOption[] {
   return [
     { id: ALLOW, label: w.allow },
     { id: ALWAYS, label: w.alwaysAllow },
@@ -98,7 +98,7 @@ const FILLERS = [
 
 const MAX_ANSWER_LENGTH = 24;
 
-export function pickOption(request: AskRequest, words: string, calls: readonly string[] = []): string | null {
+export function pickOption(request: ActionRequest, words: string, calls: readonly string[] = []): string | null {
   const said = normalize(words);
   const text = normalize(words, calls);
   if (request.kind !== 'permission') {
@@ -120,20 +120,20 @@ export function pickOption(request: AskRequest, words: string, calls: readonly s
   return byLabel(request.options, text);
 }
 
-function labelled(options: readonly AskOption[]) {
+function labelled(options: readonly ActionOption[]) {
   return options
     .map((option) => ({ id: option.id, label: normalize(option.label) }))
     .filter((option) => option.label.length > 0);
 }
 
-function exactLabel(options: readonly AskOption[], text: string): string | null | undefined {
+function exactLabel(options: readonly ActionOption[], text: string): string | null | undefined {
   if (!text) return undefined;
   const exact = labelled(options).filter((option) => option.label === text);
   if (exact.length === 0) return undefined;
   return exact.length === 1 ? (exact[0]?.id ?? null) : null;
 }
 
-function byLabel(options: readonly AskOption[], text: string): string | null {
+function byLabel(options: readonly ActionOption[], text: string): string | null {
   const labels = labelled(options);
   const held = labels.filter((option) => text.includes(option.label));
   if (held.length > 0) {
@@ -145,7 +145,7 @@ function byLabel(options: readonly AskOption[], text: string): string | null {
   return part.length === 1 ? (part[0]?.id ?? null) : null;
 }
 
-export function spokenQuestion(request: AskRequest, w: Words): string {
+export function spokenQuestion(request: ActionRequest, w: Words): string {
   const question = request.say ?? request.question;
   if (request.fields?.length) return w.spokenForm(question);
   if (request.kind === 'permission') return w.spokenPermission(question);
@@ -227,12 +227,12 @@ const NUMBER = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 export type FormValues = Record<string, string>;
 
-export function pickedByWords(request: AskRequest, choice: string): boolean {
+export function pickedByWords(request: ActionRequest, choice: string): boolean {
   return !request.fields?.length || choice === DENY;
 }
 
 export function formValues(
-  request: AskRequest,
+  request: ActionRequest,
   choice: string,
   values: Readonly<Record<string, unknown>> = {},
 ): FormValues | null {
@@ -255,7 +255,7 @@ export function formValues(
   return sent;
 }
 
-function fieldTakes(field: AskField, value: string): boolean {
+function fieldTakes(field: ActionField, value: string): boolean {
   if (value.length > MAX_FIELD_VALUE) return false;
   for (const char of value) {
     const code = char.codePointAt(0) ?? 0;

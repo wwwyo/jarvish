@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
 import { ALLOW, permissionOptions } from '../answers.ts';
 import { permissionQuestion } from '../claude-code/questions.ts';
-import type { AskRequest } from '../events.ts';
+import type { ActionRequest } from '../events.ts';
 import { type McpServerEntry, runsWithoutAsking, type Skill } from '../extensions.ts';
 import { type MakeTransport, transportFor } from '../mcp-client.ts';
 import type { Words } from '../words/index.ts';
@@ -21,7 +21,7 @@ export interface AddedServers {
 export interface AddedServersOptions {
   timeoutMs: number;
   connectTimeoutMs?: number;
-  ask(request: AskRequest): Promise<string | null>;
+  action(request: ActionRequest): Promise<string | null>;
   words(): Words;
   env?: NodeJS.ProcessEnv;
   transport?: MakeTransport;
@@ -110,7 +110,7 @@ function asPiTool(
       const args = (params ?? {}) as Record<string, unknown>;
       if (asks) {
         const w = options.words();
-        const choice = await options.ask({
+        const choice = await options.action({
           kind: 'permission',
           question: permissionQuestion(name, args, w),
           options: permissionOptions(w),

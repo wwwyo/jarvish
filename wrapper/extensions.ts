@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { HEADER_NAME, onlyVariables, VARIABLE } from '../src/header-value.ts';
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
-import type { AskField, AskRequest } from './events.ts';
+import type { ActionField, ActionRequest } from './events.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import {
   dropVariable,
@@ -419,8 +419,8 @@ export const TOOL_NAME = toolName;
 
 export interface ExtensionToolsDeps {
   store: ExtensionsStore;
-  ask(request: AskRequest): Promise<string | null>;
-  askForm?(request: AskRequest): Promise<{ choice: string | null; values: FormValues }>;
+  action(request: ActionRequest): Promise<string | null>;
+  actionForm?(request: ActionRequest): Promise<{ choice: string | null; values: FormValues }>;
   variables?: VariableSecrets;
   inEnvironment?(name: string): boolean;
   words(): Words;
@@ -432,8 +432,8 @@ export function registerExtensionTools(
   server: McpServer,
   {
     store,
-    ask,
-    askForm = async (request) => ({ choice: await ask(request), values: {} }),
+    action,
+    actionForm = async (request) => ({ choice: await action(request), values: {} }),
     words,
     skillsFolder,
     secrets = mcpSecrets,
@@ -443,11 +443,11 @@ export function registerExtensionTools(
 ): void {
   const w = words();
   const confirm = async (step: string, detail: string) =>
-    (await ask({ kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail })) === ALLOW;
-  const confirmWith = async (step: string, detail: string, fields: AskField[]): Promise<FormValues | null> => {
-    const request: AskRequest = { kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail };
-    if (fields.length === 0) return (await ask(request)) === ALLOW ? {} : null;
-    const { choice, values } = await askForm({ ...request, fields });
+    (await action({ kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail })) === ALLOW;
+  const confirmWith = async (step: string, detail: string, fields: ActionField[]): Promise<FormValues | null> => {
+    const request: ActionRequest = { kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail };
+    if (fields.length === 0) return (await action(request)) === ALLOW ? {} : null;
+    const { choice, values } = await actionForm({ ...request, fields });
     return choice === ALLOW ? values : null;
   };
   const keepTyped = async (typed: FormValues): Promise<string | null> => {
@@ -527,7 +527,7 @@ export function registerExtensionTools(
       const dropped =
         (before?.allowed?.length ? w.extensions.asksAgain(allowedText(before.allowed, w)) : '') +
         (letGo && before?.secretHeaders ? w.extensions.secretsLetGo(before.secretHeaders) : '');
-      const fields: AskField[] = missing.map((name) => ({ id: name, label: name, type: 'secret', required: true }));
+      const fields: ActionField[] = missing.map((name) => ({ id: name, label: name, type: 'secret', required: true }));
       const typed = await confirmWith(step, serverDetail(entry, w) + dropped, fields);
       if (typed === null) return failed('The user did not allow it, so nothing was saved.');
       const notKept = await keepTyped(typed);

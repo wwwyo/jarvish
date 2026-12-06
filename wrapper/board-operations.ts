@@ -16,13 +16,13 @@ type MethodsOf<T> = { [K in keyof T & string]: T[K] extends AnyFunction ? K : ne
 
 export type SdkOperation = MethodsOf<Board> | `tasks.${MethodsOf<Board['tasks']>}`;
 
-export type AskReason = 'removes' | 'access' | 'sync' | 'for-good' | 'local-file' | 'leases';
+export type ActionReason = 'removes' | 'access' | 'sync' | 'for-good' | 'local-file' | 'leases';
 
 export type Args = Record<string, unknown>;
 
 export interface Operation {
   params: readonly string[];
-  asks?: AskReason | ((args: Args) => AskReason | null);
+  action?: ActionReason | ((args: Args) => ActionReason | null);
   run?: (api: BoardApi, args: Args, link: BoardLink) => Promise<unknown>;
 }
 
@@ -61,7 +61,7 @@ export const BOARD_OPERATIONS = {
   channels: { params: ['query?'] },
   createChannel: {
     params: ['path', 'options?'],
-    asks: (args) => (optionsOf(args.options).private ? 'access' : null),
+    action: (args) => (optionsOf(args.options).private ? 'access' : null),
   },
   actors: { params: ['query?'] },
   channel: {
@@ -73,7 +73,7 @@ export const BOARD_OPERATIONS = {
   threads: { params: ['query?'] },
   schedule: { params: ['target', 'input'] },
   schedules: { params: ['query?'] },
-  cancelSchedule: { params: ['id'], asks: 'removes' },
+  cancelSchedule: { params: ['id'], action: 'removes' },
   'tasks.list': { params: ['query?'] },
   'tasks.createMany': {
     params: ['channel', 'tasks', 'opts?'],
@@ -88,19 +88,19 @@ export const BOARD_OPERATIONS = {
   'tasks.reopen': { params: ['id'] },
   'tasks.assign': { params: ['id', 'actor'] },
   'tasks.needs': { params: ['id', 'needs'] },
-  'tasks.cancel': { params: ['id', 'reason'], asks: 'removes' },
-  createGrant: { params: ['input', 'options?'], asks: 'access' },
-  createGrants: { params: ['inputs', 'options?'], asks: 'access' },
-  updateGrant: { params: ['id', 'change', 'options?'], asks: 'access' },
+  'tasks.cancel': { params: ['id', 'reason'], action: 'removes' },
+  createGrant: { params: ['input', 'options?'], action: 'access' },
+  createGrants: { params: ['inputs', 'options?'], action: 'access' },
+  updateGrant: { params: ['id', 'change', 'options?'], action: 'access' },
   explain: { params: ['channel', 'principal?'] },
   grants: { params: [] },
-  revokeGrant: { params: ['id', 'options?'], asks: 'access' },
+  revokeGrant: { params: ['id', 'options?'], action: 'access' },
   schemas: { params: [] },
   schema: { params: ['id'] },
-  createSchema: { params: ['input'], asks: 'for-good' },
+  createSchema: { params: ['input'], action: 'for-good' },
   upload: {
     params: ['path', 'name?', 'type?'],
-    asks: 'local-file',
+    action: 'local-file',
     run: (api, args) => {
       const path = String(args.path);
       if (!isAbsolute(path)) throw new Error('path must be an absolute path on the Mac.');
@@ -128,32 +128,32 @@ export const BOARD_OPERATIONS = {
     },
   },
   edit: { params: ['id', 'text', 'opts?'] },
-  delete: { params: ['id', 'opts?'], asks: 'removes' },
+  delete: { params: ['id', 'opts?'], action: 'removes' },
   react: { params: ['id', 'emoji', 'opts?'] },
   label: { params: ['id', 'change'] },
   typing: { params: ['id', 'status?'] },
-  sync: { params: ['id', 'target?'], asks: (args) => (args.target === undefined ? null : 'sync') },
+  sync: { params: ['id', 'target?'], action: (args) => (args.target === undefined ? null : 'sync') },
   linked: { params: ['url'] },
   inbox: { params: ['key', 'opts?'] },
-  register: { params: ['input'], asks: 'sync' },
+  register: { params: ['input'], action: 'sync' },
   watchers: { params: [] },
   matches: {
     params: ['opts?'],
-    asks: 'leases',
+    action: 'leases',
     run: (api, args) => api.matches(capWait(optionsOf(args.opts))),
   },
-  ack: { params: ['id', 'body'], asks: 'sync' },
+  ack: { params: ['id', 'body'], action: 'sync' },
   readSource: { params: ['key', 'target', 'opts?'] },
-  joinSource: { params: ['key', 'target'], asks: 'sync' },
+  joinSource: { params: ['key', 'target'], action: 'sync' },
   poll: { params: ['query?'], run: (api, args) => api.poll(capWait(optionsOf(args.query)) as never) },
-  syncImport: { params: ['body'], asks: 'sync' },
-  syncReceipt: { params: ['body'], asks: 'sync' },
+  syncImport: { params: ['body'], action: 'sync' },
+  syncReceipt: { params: ['body'], action: 'sync' },
   syncThread: { params: ['thread'] },
   syncFind: { params: ['query'] },
   syncCopies: { params: ['messages'] },
-  inboxPush: { params: ['key', 'events'], asks: 'sync' },
-  inboxNext: { params: ['key', 'opts?'], asks: 'leases' },
-  inboxAck: { params: ['key', 'id', 'body'], asks: 'sync' },
+  inboxPush: { params: ['key', 'events'], action: 'sync' },
+  inboxNext: { params: ['key', 'opts?'], action: 'leases' },
+  inboxAck: { params: ['key', 'id', 'body'], action: 'sync' },
   wait: {
     params: ['query?', 'opts?'],
     run: (api, args) =>
@@ -182,10 +182,10 @@ export function badArgs(name: BoardOperationName, args: Args): string | null {
   return `${name} takes ${signature(name)} as args by name${missing.length ? `; missing ${missing.join(', ')}` : ''}${unknown.length ? `; not ${unknown.join(', ')}` : ''}.`;
 }
 
-export function askReason(name: BoardOperationName, args: Args): AskReason | null {
-  const asks = operationOf(name).asks;
-  if (asks === undefined) return null;
-  return typeof asks === 'function' ? asks(args) : asks;
+export function actionReason(name: BoardOperationName, args: Args): ActionReason | null {
+  const action = operationOf(name).action;
+  if (action === undefined) return null;
+  return typeof action === 'function' ? action(args) : action;
 }
 
 export async function runOperation(

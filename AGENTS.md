@@ -15,7 +15,7 @@ Core actions:
 
 ```
 jarvish/
-├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for visuals (a window each), the list of spaces at the left edge, the window for what Jarvis asks, the settings window and debug mode's transcription test; talks to wrapper/
+├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for visuals (a window each), the list of spaces at the left edge, the actions (what Jarvis waits on you for) at the right edge, the settings window and debug mode's transcription test; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's voice (hearing/ and speaking/)
 ├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, visuals and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in

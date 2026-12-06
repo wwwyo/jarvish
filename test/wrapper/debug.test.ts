@@ -24,7 +24,7 @@ import {
   shortBuild,
   tail,
 } from '../../wrapper/debug.ts';
-import type { AskRequest } from '../../wrapper/events.ts';
+import type { ActionRequest } from '../../wrapper/events.ts';
 import { en } from '../../wrapper/words/index.ts';
 import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
@@ -66,14 +66,14 @@ function textOf(result: unknown): string {
 }
 
 async function tools(deps: Partial<DebugToolDeps> & { settings: DebugSettings; dataDir: string }) {
-  const asked: AskRequest[] = [];
+  const asked: ActionRequest[] = [];
   const started: { command: string; args: readonly string[]; cwd: string }[] = [];
   const server = new McpServer({ name: 'jarvis', version: '0' });
   registerDebugTools(server, {
     conversationId: 'c1',
     words: () => en,
     platform: 'darwin',
-    ask: async (request) => {
+    action: async (request) => {
       asked.push(request);
       return 'allow';
     },
@@ -161,7 +161,7 @@ describe('debug mode', () => {
   it('does not restart without the yes, off a Mac, or with no checkout', async () => {
     const dataDir = tempDir();
     const settings = new DebugSettings(new MemoryStore(), { defaultRepo: checkout() });
-    const refused = await tools({ settings, dataDir, ask: async () => 'deny' });
+    const refused = await tools({ settings, dataDir, action: async () => 'deny' });
     const denied = await refused.client.callTool({ name: 'debug_restart', arguments: {} });
     expect(textOf(denied)).toBe('The user did not allow it.');
     expect(refused.started).toEqual([]);

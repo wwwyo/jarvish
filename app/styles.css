@@ -447,7 +447,7 @@ button.context {
   white-space: nowrap;
 }
 
-.ask-options {
+.action-options {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -470,51 +470,50 @@ button.context {
   border-radius: 8px;
 }
 
-.ask,
+.action,
 .notice {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 10px 12px;
 }
 
-.ask {
+.action {
   margin-top: var(--gap);
   border-color: color-mix(in srgb, #f59e0b 60%, transparent);
   background: color-mix(in srgb, #f59e0b 8%, transparent);
 }
 
-.ask p,
+.action p,
 .notice p {
   margin: 0 0 6px;
 }
 
-.ask p.ask-hint {
+.action p.action-hint {
   margin: 6px 0 0;
 }
 
-.ask-label,
 .notice-title {
   font-size: 12px;
   font-weight: 600;
 }
 
-.ask-question {
+.action-question {
   font-size: 15px;
 }
 
-.ask-head {
+.action-head {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   margin-bottom: 6px;
 }
 
-.ask-head .ask-question {
+.action-head .action-question {
   flex: 1;
   margin: 0;
 }
 
-.ask-kind {
+.action-kind {
   display: grid;
   place-items: center;
   flex: none;
@@ -525,16 +524,16 @@ button.context {
   background: color-mix(in srgb, #ffb340 16%, transparent);
 }
 
-.ask.ask-question .ask-kind {
+.action.action-question .action-kind {
   color: var(--accent);
 }
 
-.ask-hint {
+.action-hint {
   font-size: 12px;
   opacity: 0.7;
 }
 
-.ask-detail {
+.action-detail {
   margin: 0 0 6px;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   padding: 6px 8px;
@@ -1559,68 +1558,89 @@ button.context {
 }
 
 html[data-window="spaces"],
-html[data-window="spaces"] body {
+html[data-window="spaces"] body,
+html[data-window="actions"],
+html[data-window="actions"] body {
   overflow: hidden;
   background: transparent;
 }
 
 html[data-window="spaces"] :focus,
-html[data-window="spaces"] :focus-visible {
+html[data-window="spaces"] :focus-visible,
+html[data-window="actions"] :focus,
+html[data-window="actions"] :focus-visible {
   outline: none;
   box-shadow: none;
 }
 
-.spaces-frame {
+.edge-frame {
   --ear: 14px;
-  --spaces-bg: #000;
+  --edge-bg: #000;
   position: relative;
   width: max-content;
   padding: var(--ear) 0;
   transition: --ear 220ms var(--ease-out);
 }
 
-.spaces-frame:has(.spaces[data-open]):not(:has(.spaces[data-closing])) {
+.edge-frame[data-side="right"] {
+  margin-left: auto;
+}
+
+.edge-frame:has(.edge[data-open]):not(:has(.edge[data-closing])) {
   --ear: 26px;
 }
 
-.spaces-frame[data-closed] {
+.edge-frame[data-closed] {
   cursor: pointer;
 }
 
-.spaces-ear {
+.edge-ear {
   position: absolute;
   left: 0;
   width: var(--ear);
   height: var(--ear);
 }
 
-.spaces-ear[data-side="top"] {
+.edge-frame[data-side="right"] .edge-ear {
+  right: 0;
+  left: auto;
+}
+
+.edge-ear[data-ear="top"] {
   top: 0;
-  background: radial-gradient(circle at 100% 0, transparent calc(var(--ear) - 0.5px), var(--spaces-bg) var(--ear));
+  background: radial-gradient(circle at 100% 0, transparent calc(var(--ear) - 0.5px), var(--edge-bg) var(--ear));
 }
 
-.spaces-ear[data-side="bottom"] {
+.edge-ear[data-ear="bottom"] {
   bottom: 0;
-  background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), var(--spaces-bg) var(--ear));
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), var(--edge-bg) var(--ear));
 }
 
-.spaces-frame:has(.spaces[data-open]) .spaces-ear[data-side="top"] {
-  animation: spaces-ear-top 320ms var(--ease-out) both;
+.edge-frame[data-side="right"] .edge-ear[data-ear="top"] {
+  background: radial-gradient(circle at 0 0, transparent calc(var(--ear) - 0.5px), var(--edge-bg) var(--ear));
 }
 
-.spaces-frame:has(.spaces[data-open]) .spaces-ear[data-side="bottom"] {
-  animation: spaces-ear-bottom 320ms var(--ease-out) both;
+.edge-frame[data-side="right"] .edge-ear[data-ear="bottom"] {
+  background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), var(--edge-bg) var(--ear));
 }
 
-.spaces-frame:has(.spaces[data-closing]) .spaces-ear[data-side="top"] {
-  animation: spaces-ear-top 220ms var(--ease-in-out) reverse both;
+.edge-frame:has(.edge[data-open]) .edge-ear[data-ear="top"] {
+  animation: edge-ear-top 320ms var(--ease-out) both;
 }
 
-.spaces-frame:has(.spaces[data-closing]) .spaces-ear[data-side="bottom"] {
-  animation: spaces-ear-bottom 220ms var(--ease-in-out) reverse both;
+.edge-frame:has(.edge[data-open]) .edge-ear[data-ear="bottom"] {
+  animation: edge-ear-bottom 320ms var(--ease-out) both;
 }
 
-@keyframes spaces-ear-top {
+.edge-frame:has(.edge[data-closing]) .edge-ear[data-ear="top"] {
+  animation: edge-ear-top 220ms var(--ease-in-out) reverse both;
+}
+
+.edge-frame:has(.edge[data-closing]) .edge-ear[data-ear="bottom"] {
+  animation: edge-ear-bottom 220ms var(--ease-in-out) reverse both;
+}
+
+@keyframes edge-ear-top {
   from {
     top: calc(50% - var(--tab-height) / 2 - var(--ear));
   }
@@ -1629,7 +1649,7 @@ html[data-window="spaces"] :focus-visible {
   }
 }
 
-@keyframes spaces-ear-bottom {
+@keyframes edge-ear-bottom {
   from {
     bottom: calc(50% - var(--tab-height) / 2 - var(--ear));
   }
@@ -1638,34 +1658,47 @@ html[data-window="spaces"] :focus-visible {
   }
 }
 
-.spaces {
-  --spaces-radius: 14px;
+.edge {
+  --edge-radius: 14px;
   color-scheme: dark;
   box-sizing: border-box;
   display: flex;
   width: var(--tab-width);
   height: var(--tab-height);
-  border-radius: 0 var(--spaces-radius) var(--spaces-radius) 0;
-  background: var(--spaces-bg);
+  border-radius: 0 var(--edge-radius) var(--edge-radius) 0;
+  background: var(--edge-bg);
   color: #f5f5f7;
   overflow: hidden;
   transition: border-radius 220ms var(--ease-out);
 }
 
-.spaces[data-open] {
-  --spaces-radius: 26px;
+.edge-frame[data-side="right"] .edge {
+  flex-direction: row-reverse;
+  border-radius: var(--edge-radius) 0 0 var(--edge-radius);
+}
+
+.edge[data-open] {
+  --edge-radius: 26px;
   width: var(--list-width);
   height: auto;
   min-height: var(--tab-height);
   max-height: var(--list-height);
-  animation: spaces-unfold 320ms var(--ease-out) both;
+  animation: edge-unfold 320ms var(--ease-out) both;
 }
 
-.spaces[data-closing] {
-  animation: spaces-fold 220ms var(--ease-in-out) both;
+.edge[data-closing] {
+  animation: edge-fold 220ms var(--ease-in-out) both;
 }
 
-@keyframes spaces-unfold {
+.edge-frame[data-side="right"] .edge[data-open] {
+  animation-name: edge-unfold-right;
+}
+
+.edge-frame[data-side="right"] .edge[data-closing] {
+  animation-name: edge-fold-right;
+}
+
+@keyframes edge-unfold {
   from {
     clip-path: inset(
       calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) calc(50% - var(--tab-height) / 2) 0 round 0 14px
@@ -1673,13 +1706,13 @@ html[data-window="spaces"] :focus-visible {
     );
   }
   to {
-    clip-path: inset(0 0 0 0 round 0 var(--spaces-radius) var(--spaces-radius) 0);
+    clip-path: inset(0 0 0 0 round 0 var(--edge-radius) var(--edge-radius) 0);
   }
 }
 
-@keyframes spaces-fold {
+@keyframes edge-fold {
   from {
-    clip-path: inset(0 0 0 0 round 0 var(--spaces-radius) var(--spaces-radius) 0);
+    clip-path: inset(0 0 0 0 round 0 var(--edge-radius) var(--edge-radius) 0);
   }
   to {
     clip-path: inset(
@@ -1689,7 +1722,31 @@ html[data-window="spaces"] :focus-visible {
   }
 }
 
-.spaces-toggle {
+@keyframes edge-unfold-right {
+  from {
+    clip-path: inset(
+      calc(50% - var(--tab-height) / 2) 0 calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) round 14px 0 0
+        14px
+    );
+  }
+  to {
+    clip-path: inset(0 0 0 0 round var(--edge-radius) 0 0 var(--edge-radius));
+  }
+}
+
+@keyframes edge-fold-right {
+  from {
+    clip-path: inset(0 0 0 0 round var(--edge-radius) 0 0 var(--edge-radius));
+  }
+  to {
+    clip-path: inset(
+      calc(50% - var(--tab-height) / 2) 0 calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) round 14px 0 0
+        14px
+    );
+  }
+}
+
+.edge-toggle {
   display: flex;
   flex: none;
   align-items: center;
@@ -1702,18 +1759,26 @@ html[data-window="spaces"] :focus-visible {
   cursor: pointer;
 }
 
-.spaces-dots {
+.edge-dots {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
 }
 
-.spaces-dot {
+.edge-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: rgb(255 255 255 / 0.35);
+}
+
+html[data-window="actions"] .edge-dot {
+  background: #ffb340;
+}
+
+.edge svg {
+  flex: none;
 }
 
 .spaces-card {
@@ -1726,7 +1791,7 @@ html[data-window="spaces"] :focus-visible {
   animation: card-in 280ms var(--ease-out) both;
 }
 
-.spaces[data-closing] .spaces-card {
+.edge[data-closing] .spaces-card {
   animation: card-out 160ms var(--ease-in-out) both;
 }
 
@@ -1843,10 +1908,6 @@ html[data-window="spaces"] :focus-visible {
   cursor: pointer;
 }
 
-.spaces svg {
-  flex: none;
-}
-
 .spaces-row:hover .spaces-delete,
 .spaces-row:has(.spaces-pick:focus-visible) .spaces-delete,
 .spaces-delete:focus-visible {
@@ -1857,66 +1918,44 @@ html[data-window="spaces"] :focus-visible {
   background: rgb(255 255 255 / 0.12);
 }
 
-html[data-window="ask"],
-html[data-window="ask"] body {
-  overflow: hidden;
-  background: transparent;
-}
-
-html[data-window="ask"] body {
-  height: 100vh;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-
-html[data-window="ask"] body::-webkit-scrollbar {
-  display: none;
-}
-
-html[data-window="ask"] :focus,
-html[data-window="ask"] :focus-visible {
-  outline: none;
-  box-shadow: none;
-}
-
-.ask-fields {
+.action-fields {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin: 0 0 10px;
 }
 
-.ask-field {
+.action-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.ask-field [data-slot="field-label"] {
+.action-field [data-slot="field-label"] {
   color: inherit;
   font-size: 12px;
   font-weight: 600;
 }
 
-.ask-field [data-slot="field-description"] {
+.action-field [data-slot="field-description"] {
   color: inherit;
   font-size: 12px;
   opacity: 0.7;
 }
 
-.ask-field-choices {
+.action-field-choices {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.ask-window .ask-field :is(input, [data-slot="password-input"]) {
+.actions-card .action-field :is(input, [data-slot="password-input"]) {
   color: var(--notch-text);
   background: rgb(0 0 0 / 0.45);
   border-color: var(--notch-line);
 }
 
-.ask-window {
+.actions-card {
   --notch-text: #f5f5f7;
   --notch-quiet: rgb(245 245 247 / 0.6);
   --notch-line: rgb(255 255 255 / 0.14);
@@ -1925,24 +1964,29 @@ html[data-window="ask"] :focus-visible {
   --accent-ink: #141415;
   --accent-soft: rgb(245 245 247 / 0.14);
   --line: var(--notch-line);
-  color-scheme: dark;
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 360px;
-  box-sizing: border-box;
-  color: var(--notch-text);
-  font-size: 14px;
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  padding: 12px 2px 12px 12px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  color: var(--notch-text);
+  font-size: 14px;
+  animation: card-in 280ms var(--ease-out) both;
 }
 
-.ask-window:empty {
+.actions-card::-webkit-scrollbar {
   display: none;
 }
 
-.ask-window .ask {
+.edge[data-closing] .actions-card {
+  animation: card-out 160ms var(--ease-in-out) both;
+}
+
+.actions-card .action {
+  flex: none;
   margin: 0;
   padding: 14px 16px;
   border: 1px solid var(--notch-line);
@@ -1950,26 +1994,31 @@ html[data-window="ask"] :focus-visible {
   background: #141416;
   -webkit-user-select: text;
   user-select: text;
-  animation: ask-in 260ms var(--ease-out) both;
+  animation: action-in 260ms var(--ease-out) both;
 }
 
-.ask-window .ask-label {
-  color: #ffb340;
+.actions-card .action-work {
+  margin: 0 0 8px;
+  overflow: hidden;
+  color: var(--notch-quiet);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.ask-window .ask-options {
+.actions-card .action-options {
   justify-content: flex-end;
 }
 
-.ask-window .ask-detail {
+.actions-card .action-detail {
   background: rgb(0 0 0 / 0.45);
 }
 
-.ask-window .ask > :last-child {
+.actions-card .action > :last-child {
   margin-bottom: 0;
 }
 
-@keyframes ask-in {
+@keyframes action-in {
   from {
     opacity: 0;
     transform: translateY(-8px) scale(0.98);
@@ -1977,7 +2026,7 @@ html[data-window="ask"] :focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ask-window .ask {
+  .actions-card .action {
     animation: none;
   }
 }

@@ -3,14 +3,14 @@ import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { AskWindow } from './AskWindow.tsx';
+import { Actions } from './Actions.tsx';
 
-document.documentElement.dataset.window = 'ask';
+document.documentElement.dataset.window = 'actions';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root がありません');
 createRoot(root).render(
   <StrictMode>
-    <AskWindow />
+    <Actions />
   </StrictMode>,
 );

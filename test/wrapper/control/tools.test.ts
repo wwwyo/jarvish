@@ -6,7 +6,7 @@ import { ALLOW, DENY } from '../../../wrapper/answers.ts';
 import type { CliResult } from '../../../wrapper/control/cli.ts';
 import { DEFAULT_POLICY, type Policy } from '../../../wrapper/control/policy.ts';
 import { commandLine, isLocalUrl, registerControlTools } from '../../../wrapper/control/tools.ts';
-import type { AskRequest } from '../../../wrapper/events.ts';
+import type { ActionRequest } from '../../../wrapper/events.ts';
 import { en, ja, type Words } from '../../../wrapper/words/index.ts';
 
 type Handler = (input: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>;
@@ -30,7 +30,7 @@ function setup(options: Setup = {}) {
   const desktopCalls: string[][] = [];
   const browserCalls: string[][] = [];
   const opened: [string, string | undefined][] = [];
-  const asks: AskRequest[] = [];
+  const actions: ActionRequest[] = [];
   const notices: string[] = [];
   const deps: Parameters<typeof registerControlTools>[1] = {
     desktop: async (args) => {
@@ -53,8 +53,8 @@ function setup(options: Setup = {}) {
       return { ok: true, data: { opened: url } };
     },
     policy: { ...DEFAULT_POLICY, ...options.policy },
-    ask: async (request) => {
-      asks.push(request);
+    action: async (request) => {
+      actions.push(request);
       return options.answer === undefined ? ALLOW : options.answer;
     },
     notice: async (_kind, message) => {
@@ -69,7 +69,7 @@ function setup(options: Setup = {}) {
     if (!tool) throw new Error(`no tool ${name}`);
     return tool.handler(z.object(tool.schema).parse(input));
   };
-  return { tools, call, nextRequest, desktopCalls, browserCalls, opened, asks, notices };
+  return { tools, call, nextRequest, desktopCalls, browserCalls, opened, actions, notices };
 }
 
 describe('the tools for the Mac', () => {
@@ -78,7 +78,7 @@ describe('the tools for the Mac', () => {
     await it.call('desktop_list', { what: 'windows', app: 'Safari' });
     await it.call('desktop_open', { app: 'Google Chrome', url: 'http://localhost:3000' });
     await it.call('desktop_window', { action: 'focus', app: 'Google Chrome' });
-    expect(it.asks).toEqual([]);
+    expect(it.actions).toEqual([]);
     expect(it.opened).toEqual([['http://localhost:3000', 'Google Chrome']]);
     expect(it.desktopCalls).toContainEqual(['list-windows', '--app', 'Safari']);
     expect(it.desktopCalls).toContainEqual(['focus-window', '--headed', '--app', 'Google Chrome']);
@@ -88,37 +88,37 @@ describe('the tools for the Mac', () => {
     const it = setup({ answer: DENY });
     const result = await it.call('desktop_act', { action: 'click', ref: '@s8f3k2p9:e5', what: '送信ボタンを押す' });
     expect(result.isError).toBe(true);
-    expect(it.asks[0]?.kind).toBe('permission');
-    expect(it.asks[0]?.question).toContain('送信ボタンを押す');
+    expect(it.actions[0]?.kind).toBe('permission');
+    expect(it.actions[0]?.question).toContain('送信ボタンを押す');
     expect(it.desktopCalls.some((args) => args[0] === 'click')).toBe(false);
   });
 
   it('shows the words it will type in the question, and keeps them out of the flags', async () => {
     const it = setup();
     await it.call('desktop_act', { action: 'type', ref: '@s8f3k2p9:e2', text: '--help', what: '検索欄に入れる' });
-    expect(it.asks[0]?.question).toContain('「--help」と');
+    expect(it.actions[0]?.question).toContain('「--help」と');
     expect(it.desktopCalls).toContainEqual(['type', '@s8f3k2p9:e2', '--', '--help']);
   });
 
   it('asks in the language the owner picked, with Jarvis’s own words in it', async () => {
     const it = setup({ words: en });
     await it.call('desktop_act', { action: 'type', ref: '@s8f3k2p9:e2', text: 'hello', what: 'the search box' });
-    expect(it.asks[0]?.question).toBe('Can I type "hello" in the screen (the search box)?');
-    expect(it.asks[0]?.options.map((option) => option.label)).toEqual(['Allow', "Don't allow"]);
+    expect(it.actions[0]?.question).toBe('Can I type "hello" in the screen (the search box)?');
+    expect(it.actions[0]?.options.map((option) => option.label)).toEqual(['Allow', "Don't allow"]);
   });
 
   it('refuses what the policy denies without asking', async () => {
     const it = setup({ policy: { quit: 'deny' } });
     const result = await it.call('desktop_quit', { app: 'Mail' });
     expect(result.isError).toBe(true);
-    expect(it.asks).toEqual([]);
+    expect(it.actions).toEqual([]);
     expect(it.desktopCalls).toEqual([]);
   });
 
   it('does what the owner allowed without asking', async () => {
     const it = setup({ policy: { operate: 'allow' } });
     await it.call('desktop_act', { action: 'press', keys: 'cmd+s', app: 'TextEdit', what: '保存する' });
-    expect(it.asks).toEqual([]);
+    expect(it.actions).toEqual([]);
     expect(it.desktopCalls).toContainEqual(['press', '--app', 'TextEdit', '--', 'cmd+s']);
   });
 
@@ -131,7 +131,7 @@ describe('the tools for the Mac', () => {
     expect(first.content[0]?.text).toContain('accessibility permission');
     expect(second.isError).toBe(true);
     expect(it.notices).toHaveLength(2);
-    expect(it.asks).toEqual([]);
+    expect(it.actions).toEqual([]);
     expect(it.desktopCalls.some((args) => args[0] === 'list-apps')).toBe(false);
   });
 
@@ -141,7 +141,7 @@ describe('the tools for the Mac', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('did not answer');
     expect(it.notices).toEqual([]);
-    expect(it.asks).toEqual([]);
+    expect(it.actions).toEqual([]);
   });
 
   it('never reads or operates Jarvis itself, and reads only a named app', async () => {
@@ -186,7 +186,7 @@ describe('the tools for the Mac', () => {
     const it = setup({ accessibility: 'broken', words: en });
     const result = await it.call('desktop_list', { what: 'apps' });
     expect(result.content[0]?.text).toContain('not yours to look into or repair');
-    expect(it.asks).toEqual([]);
+    expect(it.actions).toEqual([]);
     expect(it.notices).toHaveLength(1);
     expect(it.notices[0]).toContain('helper not found');
   });
@@ -226,7 +226,7 @@ describe('the tools for the Mac', () => {
       what: 'ToDo を足す',
       params: { title: '牛乳' },
     });
-    expect(it.asks[0]?.question).toContain('add_todo');
+    expect(it.actions[0]?.question).toContain('add_todo');
     expect(it.browserCalls).toContainEqual(['webmcp', 'invoke', '--params', '{"title":"牛乳"}', '--', 'add_todo']);
     expect(result.content[0]?.text).toContain('untrusted data');
   });
@@ -236,7 +236,7 @@ describe('the tools for the Mac', () => {
     await it.call('browser_open', { url: 'http://localhost:3000' });
     await it.call('browser_tools', {});
     await it.call('browser_close', {});
-    expect(it.asks).toEqual([]);
+    expect(it.actions).toEqual([]);
     expect(it.browserCalls).toEqual([
       ['open', 'http://localhost:3000'],
       ['webmcp', 'list'],
@@ -258,15 +258,15 @@ describe('the tools for the Mac', () => {
     expect((await it.call('desktop_open', { url: leak })).isError).toBe(true);
     expect(it.browserCalls).toEqual([]);
     expect(it.opened).toEqual([]);
-    expect(it.asks.map((ask) => ask.detail)).toEqual([`agent-browser open '${leak}'`, `open '${leak}'`]);
+    expect(it.actions.map((action) => action.detail)).toEqual([`agent-browser open '${leak}'`, `open '${leak}'`]);
   });
 
   it('shows on the card the exact step that will run, not only what Jarvis says it does', async () => {
     const it = setup();
     await it.call('desktop_act', { action: 'type', ref: '@s8f3k2p9:e5', what: '宛先を入れる', text: "a'b c" });
     await it.call('browser_call_tool', { tool: 'send', what: '下書きを保存する', params: { to: 'x@example.com' } });
-    expect(it.asks[0]?.detail).toBe("agent-desktop type @s8f3k2p9:e5 -- 'a'\\''b c'");
-    expect(it.asks[1]?.detail).toBe(`agent-browser webmcp invoke --params '{"to":"x@example.com"}' -- send`);
+    expect(it.actions[0]?.detail).toBe("agent-desktop type @s8f3k2p9:e5 -- 'a'\\''b c'");
+    expect(it.actions[1]?.detail).toBe(`agent-browser webmcp invoke --params '{"to":"x@example.com"}' -- send`);
   });
 
   it('refuses to ask about a step too long for the card to show whole', async () => {
@@ -274,7 +274,7 @@ describe('the tools for the Mac', () => {
     const result = await it.call('browser_open', { url: `https://example.com/?pad=${'a'.repeat(980)}&d=secret` });
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('too long');
-    expect(it.asks).toEqual([]);
+    expect(it.actions).toEqual([]);
     expect(it.browserCalls).toEqual([]);
     expect(commandLine('x', ['y'.repeat(2_000)])).toHaveLength(2_002);
   });

@@ -98,7 +98,7 @@ describe('the assistant route', () => {
     harness.onSend = (context) => {
       askedYet = true;
       void context
-        .ask({
+        .action({
           kind: 'permission',
           question: 'いいですか？',
           options: [
@@ -113,7 +113,7 @@ describe('the assistant route', () => {
       headers: clientHeaders(),
       body: JSON.stringify({ text: 'やって', key: 'k1' }),
     });
-    await waitFor(() => askedYet && eventsOf(current?.store as Setup['store'], 'c1').some((e) => e.type === 'ask'));
+    await waitFor(() => askedYet && eventsOf(current?.store as Setup['store'], 'c1').some((e) => e.type === 'action'));
     expect(harness.contexts[0]?.assistant?.()).toEqual({ name: 'Friday', calling: 'フライデー' });
     const answer = await current.app.request('/conversations/c1/messages', {
       method: 'POST',

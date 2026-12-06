@@ -1,5 +1,5 @@
 import { permissionOptions } from '../answers.ts';
-import type { AskRequest } from '../events.ts';
+import type { ActionRequest } from '../events.ts';
 import type { Words } from '../words/index.ts';
 
 const MAX = 120;
@@ -31,8 +31,8 @@ export function permissionQuestion(toolName: string, toolInput: unknown, w: Word
   return w.ask(permissionStep(toolName, toolInput, w));
 }
 
-export function permissionRequest(toolName: string, toolInput: unknown, w: Words): AskRequest {
-  const request: AskRequest = {
+export function permissionRequest(toolName: string, toolInput: unknown, w: Words): ActionRequest {
+  const request: ActionRequest = {
     kind: 'permission',
     question: permissionQuestion(toolName, toolInput, w),
     options: permissionOptions(w),
@@ -54,7 +54,7 @@ export function blockedMessage(toolName: string, toolInput: unknown, w: Words): 
 
 export interface ToolQuestion {
   text: string;
-  request: AskRequest;
+  request: ActionRequest;
 }
 
 export function toolQuestions(toolInput: unknown): ToolQuestion[] | null {

@@ -140,21 +140,21 @@ describe('talking by voice', () => {
     ]);
     await talk.heard('delete the file');
     event({ type: 'text-delta', turnId: 't1', text: 'Checking' });
-    event({ type: 'ask', turnId: 't1', askId: 'a1', spoken: 'May I delete it?' });
+    event({ type: 'action', turnId: 't1', actionId: 'a1', spoken: 'May I delete it?' });
     expect(said).toEqual(['Checking', 'May I delete it?']);
     talk.cutIn();
     expect(done).toMatchObject({ aborts: 0, hushes: 1 });
     await talk.heard('allow');
-    event({ type: 'ask-closed', askId: 'a1', choice: 'allow', by: 'message' });
+    event({ type: 'action-closed', actionId: 'a1', choice: 'allow', by: 'message' });
     event({ type: 'text-delta', turnId: 't1', text: 'Deleted. ' });
     expect(said.at(-1)).toBe('Deleted.');
   });
 
   it('reads the rest of a typed turn whose question was answered by voice', async () => {
     const { talk, said, event } = talking([{ answered: 'a1', choice: '1' }]);
-    event({ type: 'ask', turnId: 'typed', askId: 'a1', spoken: 'Which one?' });
+    event({ type: 'action', turnId: 'typed', actionId: 'a1', spoken: 'Which one?' });
     expect(said).toEqual([]);
-    event({ type: 'ask-closed', askId: 'a1', choice: '1', by: 'message' });
+    event({ type: 'action-closed', actionId: 'a1', choice: '1', by: 'message' });
     await talk.heard('the first');
     event({ type: 'text-delta', turnId: 'typed', text: 'Picked the first. ' });
     expect(said).toEqual(['Picked the first.']);
@@ -278,7 +278,7 @@ describe('talking by voice', () => {
 
   it('reads on in the turn that asked when words talked past its open question, and says nothing of the question', async () => {
     const { talk, said, event } = talking([{ turnId: 'typed', seq: 5, added: true }]);
-    event({ type: 'ask', turnId: 'typed', askId: 'a1', spoken: 'Run a command?' });
+    event({ type: 'action', turnId: 'typed', actionId: 'a1', spoken: 'Run a command?' });
     expect(said).toEqual([]);
     await talk.heard('what time is it?');
     event({ type: 'text-delta', turnId: 'typed', text: 'It is three. ' });
@@ -418,7 +418,7 @@ describe('talking by voice', () => {
 
     const asked = talking([{ turnId: 't1', seq: 1 }, { answered: 'a1', choice: 'yes' } as SendResult]);
     await asked.talk.heard('消して');
-    asked.event({ type: 'ask', turnId: 't1', askId: 'a1', spoken: '' });
+    asked.event({ type: 'action', turnId: 't1', actionId: 'a1', spoken: '' });
     asked.clock.now += 500;
     asked.talk.talking();
     await asked.talk.heard('はい');

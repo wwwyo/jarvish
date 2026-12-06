@@ -92,7 +92,7 @@ function buildWorkServer(
   if (control) {
     registerControlTools(server, {
       ...control,
-      ask: async (request) => (await conversations.askForWork(conversationId, workId, request)).choice,
+      action: async (request) => (await conversations.actionForWork(conversationId, workId, request)).choice,
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
       words: () => conversations.words(),
     });
@@ -235,7 +235,7 @@ function buildServer(
   if (works) registerWorkTools(server, { works, conversationId });
   if (board?.ready()) {
     registerBoardTools(server, board, {
-      ask: (request) => conversations.askFromTool(conversationId, request),
+      action: (request) => conversations.actionFromTool(conversationId, request),
       words: () => conversations.words(),
     });
   }
@@ -244,8 +244,8 @@ function buildServer(
   registerVocabularyTools(server, vocabulary);
   registerExtensionTools(server, {
     store: extensions,
-    ask: (request) => conversations.askFromTool(conversationId, request),
-    askForm: (request) => conversations.askFormFromTool(conversationId, request),
+    action: (request) => conversations.actionFromTool(conversationId, request),
+    actionForm: (request) => conversations.actionFormFromTool(conversationId, request),
     words: () => conversations.words(),
     skillsFolder,
     ...(mcpSecrets ? { secrets: mcpSecrets } : {}),
@@ -266,8 +266,8 @@ function buildServer(
             },
           }
         : {}),
-      ask: (request) => conversations.askFromTool(conversationId, request),
-      askForm: (request) => conversations.askFormFromTool(conversationId, request),
+      action: (request) => conversations.actionFromTool(conversationId, request),
+      actionForm: (request) => conversations.actionFormFromTool(conversationId, request),
       words: () => conversations.words(),
     });
   }
@@ -275,7 +275,7 @@ function buildServer(
   if (control) {
     registerControlTools(server, {
       ...control,
-      ask: (request) => conversations.askFromTool(conversationId, request),
+      action: (request) => conversations.actionFromTool(conversationId, request),
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
       words: () => conversations.words(),
     });
@@ -286,7 +286,7 @@ function buildServer(
       settings: debug.settings,
       dataDir: debug.dataDir,
       conversationId,
-      ask: (request) => conversations.askFromTool(conversationId, request),
+      action: (request) => conversations.actionFromTool(conversationId, request),
       words: () => conversations.words(),
     });
     registerTranscriptionTool(server, new EvalFolder(debug.dataDir));

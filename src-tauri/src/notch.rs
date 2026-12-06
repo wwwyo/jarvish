@@ -418,8 +418,8 @@ fn display_for(
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Side {
-    TopRight,
     LeftMiddle,
+    RightMiddle,
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -429,15 +429,10 @@ pub(crate) fn pinned_at(
     margin: f64,
     side: Side,
 ) -> (f64, f64) {
+    let y = room.y + ((room.height - height) / 2.0).max(0.0).round();
     match side {
-        Side::TopRight => (
-            room.x + (room.width - width - margin).max(0.0),
-            room.y + room.height - margin - height,
-        ),
-        Side::LeftMiddle => (
-            room.x + margin,
-            room.y + ((room.height - height) / 2.0).max(0.0).round(),
-        ),
+        Side::LeftMiddle => (room.x + margin, y),
+        Side::RightMiddle => (room.x + (room.width - width - margin).max(0.0), y),
     }
 }
 
@@ -514,7 +509,7 @@ mod tests {
     };
 
     #[test]
-    fn pins_the_question_top_right_and_the_spaces_flush_at_the_left_middle() {
+    fn pins_the_spaces_flush_at_the_left_middle_and_the_actions_at_the_right_middle() {
         use super::{Side, pinned_at};
 
         let room = Frame {
@@ -524,8 +519,12 @@ mod tests {
             height: 800.0,
         };
         assert_eq!(
-            pinned_at(room, (300.0, 200.0), 12.0, Side::TopRight),
-            (788.0, 588.0)
+            pinned_at(room, (300.0, 200.0), 0.0, Side::RightMiddle),
+            (800.0, 300.0)
+        );
+        assert_eq!(
+            pinned_at(room, (1200.0, 900.0), 0.0, Side::RightMiddle),
+            (100.0, 0.0)
         );
         assert_eq!(
             pinned_at(room, (16.0, 101.0), 0.0, Side::LeftMiddle),

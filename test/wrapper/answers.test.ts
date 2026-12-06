@@ -11,15 +11,15 @@ import {
   pickOption,
   spokenQuestion,
 } from '../../wrapper/answers.ts';
-import type { AskRequest } from '../../wrapper/events.ts';
+import type { ActionRequest } from '../../wrapper/events.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 
-const PERMISSION: AskRequest = {
+const PERMISSION: ActionRequest = {
   kind: 'permission',
   question: 'ファイルを消します。いいですか？',
   options: permissionOptions(ja),
 };
-const CITIES: AskRequest = {
+const CITIES: ActionRequest = {
   kind: 'question',
   question: 'どこに泊まりますか？',
   options: [
@@ -31,7 +31,7 @@ const CITIES: AskRequest = {
 
 const CALLS = ['ジャービス', 'Jarvis'];
 
-const MCP_TOOL: AskRequest = {
+const MCP_TOOL: ActionRequest = {
   kind: 'permission',
   question: 'メモを書きます。いいですか？',
   options: alwaysOptions(ja),
@@ -87,7 +87,7 @@ describe('reading words as an answer', () => {
   });
 
   it('picks a whole label even when it is a calling phrase or a long one', () => {
-    const days: AskRequest = {
+    const days: ActionRequest = {
       kind: 'question',
       question: 'Which day?',
       options: [
@@ -97,7 +97,7 @@ describe('reading words as an answer', () => {
     };
     expect(pickOption(days, 'Friday', ['Friday'])).toBe('fri');
     expect(pickOption(days, 'Friday, Saturday', ['Friday'])).toBe('sat');
-    const config: AskRequest = {
+    const config: ActionRequest = {
       kind: 'question',
       question: 'Which setup?',
       options: [
@@ -156,7 +156,7 @@ describe('reading words as an answer', () => {
 });
 
 describe('a form on the card', () => {
-  const FORM: AskRequest = {
+  const FORM: ActionRequest = {
     kind: 'question',
     question: 'Notion の鍵を入れてください。',
     options: [

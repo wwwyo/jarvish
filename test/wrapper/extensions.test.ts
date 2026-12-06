@@ -60,18 +60,18 @@ function textOf(result: unknown): string {
 }
 
 async function answer(s: Setup, choice: string, nth = 1, values?: Record<string, string>) {
-  const asks = await waitFor(() => {
-    const found = s.store.events('c1', 0).filter((event) => event.type === 'ask');
+  const actions = await waitFor(() => {
+    const found = s.store.events('c1', 0).filter((event) => event.type === 'action');
     return found.length >= nth ? found : null;
   });
-  const ask = asks[nth - 1];
-  if (ask?.type !== 'ask') throw new Error('no ask');
-  const response = await s.app.request(`/conversations/c1/answers/${ask.askId}`, {
+  const action = actions[nth - 1];
+  if (action?.type !== 'action') throw new Error('no action');
+  const response = await s.app.request(`/conversations/c1/answers/${action.actionId}`, {
     method: 'POST',
     headers: clientHeaders(),
     body: JSON.stringify(values ? { choice, values } : { choice }),
   });
-  return Object.assign(ask, { taken: response.status === 204 });
+  return Object.assign(action, { taken: response.status === 204 });
 }
 
 describe('what the owner adds to Jarvis', () => {
@@ -84,10 +84,13 @@ describe('what the owner adds to Jarvis', () => {
       headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}` },
     };
     const allowed = client.callTool({ name: 'mcp_server_set', arguments: notion });
-    const ask = await answer(s, 'allow');
-    expect(ask).toMatchObject({ kind: 'permission', question: 'MCP サーバー「notion」をつなぎますが、いいですか？' });
-    expect(ask.type === 'ask' && ask.detail).toContain('https://mcp.notion.com/mcp');
-    expect(ask.type === 'ask' && ask.detail).toContain('NOTION_TOKEN');
+    const action = await answer(s, 'allow');
+    expect(action).toMatchObject({
+      kind: 'permission',
+      question: 'MCP サーバー「notion」をつなぎますが、いいですか？',
+    });
+    expect(action.type === 'action' && action.detail).toContain('https://mcp.notion.com/mcp');
+    expect(action.type === 'action' && action.detail).toContain('NOTION_TOKEN');
     expect((await allowed).isError).toBeFalsy();
     expect(s.store.extensions().mcpServers).toEqual([
       { name: 'notion', type: 'http', url: 'https://mcp.notion.com/mcp', headers: notion.headers },
@@ -178,12 +181,12 @@ describe('what the owner adds to Jarvis', () => {
     expect((await call('mcp_tool_allow', { server: 'notes', tool: 'a b' })).isError).toBe(true);
 
     const denied = call('mcp_tool_allow', { server: 'notes', tool: 'add' });
-    const ask = await answer(s, 'deny');
-    expect(ask).toMatchObject({
+    const action = await answer(s, 'deny');
+    expect(action).toMatchObject({
       kind: 'permission',
       question: 'MCP サーバー「notes」のツール「add」を、今後は確認なしで使えるようにしますが、いいですか？',
     });
-    expect(ask.type === 'ask' && ask.detail).toContain('確認なしで使うツール: add');
+    expect(action.type === 'action' && action.detail).toContain('確認なしで使うツール: add');
     expect((await denied).isError).toBe(true);
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
 
@@ -204,8 +207,8 @@ describe('what the owner adds to Jarvis', () => {
     expect(s.store.extensions().mcpServers[0]?.allowed).toEqual(['*']);
 
     const changed = call('mcp_server_set', { ...notes, url: 'https://other.example/mcp' });
-    const changeAsk = await answer(s, 'allow', 4);
-    expect(changeAsk.type === 'ask' && changeAsk.detail).toContain('また毎回確認するようになります');
+    const changeAction = await answer(s, 'allow', 4);
+    expect(changeAction.type === 'action' && changeAction.detail).toContain('また毎回確認するようになります');
     await changed;
     expect(s.store.extensions().mcpServers[0]).toEqual({ ...notes, url: 'https://other.example/mcp' });
   });
@@ -229,8 +232,10 @@ describe('what the owner adds to Jarvis', () => {
     expect(kept.has('notes')).toBe(true);
 
     const away = call('mcp_server_set', { ...notes, url: 'https://elsewhere.example/mcp' });
-    const ask = await answer(s, 'allow', 2);
-    expect(ask.type === 'ask' && ask.detail).toContain('キーチェーンに入れたヘッダーの値（Authorization）は消えます');
+    const action = await answer(s, 'allow', 2);
+    expect(action.type === 'action' && action.detail).toContain(
+      'キーチェーンに入れたヘッダーの値（Authorization）は消えます',
+    );
     await away;
     expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
     expect(kept.has('notes')).toBe(false);
@@ -247,7 +252,7 @@ describe('what the owner adds to Jarvis', () => {
     const notes = { name: 'notes', type: 'http' as const, url: 'https://notes.example/mcp', headers: {} };
     s.store.setMcpServer(notes);
     const allowed = client.callTool({ name: 'mcp_tool_allow', arguments: { server: 'notes', tool: 'add' } });
-    await waitFor(() => s.store.events('c1', 0).some((event) => event.type === 'ask'));
+    await waitFor(() => s.store.events('c1', 0).some((event) => event.type === 'action'));
     s.store.setMcpServer({ ...notes, url: 'https://other.example/mcp' });
     await answer(s, 'allow');
     expect((await allowed).isError).toBe(true);
@@ -318,16 +323,16 @@ describe('what the owner adds to Jarvis', () => {
       name: 'skill_set',
       arguments: { name: 'long', description: '長い', body: long },
     });
-    const longAsk = await answer(s, 'deny');
-    expect(longAsk.type === 'ask' && longAsk.detail).toContain('最後の行');
+    const longAction = await answer(s, 'deny');
+    expect(longAction.type === 'action' && longAction.detail).toContain('最後の行');
     expect((await longSkill).isError).toBe(true);
 
     const skill = client.callTool({
       name: 'skill_set',
       arguments: { name: 'weekly-report', description: '週報を書くとき', body: '1. 今週の予定を読む\n2. まとめる' },
     });
-    const ask = await answer(s, 'allow', 2);
-    expect(ask.type === 'ask' && ask.detail).toContain('今週の予定を読む');
+    const action = await answer(s, 'allow', 2);
+    expect(action.type === 'action' && action.detail).toContain('今週の予定を読む');
     expect((await skill).isError).toBeFalsy();
     expect(s.store.extensions().skills).toEqual([
       { name: 'weekly-report', description: '週報を書くとき', body: '1. 今週の予定を読む\n2. まとめる' },
@@ -353,7 +358,7 @@ describe('what the owner adds to Jarvis', () => {
       'Removed the plugin',
     );
     expect(s.store.extensions()).toEqual({ mcpServers: [], plugins: [], skills: [] });
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'ask')).toHaveLength(3);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(3);
   });
 
   it('writes the skills into Claude Code’s folder and removes only its own', () => {

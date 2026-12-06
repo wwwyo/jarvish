@@ -6,7 +6,7 @@ import { isLanguage, type Language, LANGUAGES } from '../src/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
 import type { ModelChoices } from './conversations.ts';
-import type { AskField, AskRequest } from './events.ts';
+import type { ActionField, ActionRequest } from './events.ts';
 import type { LanguageStore } from './language.ts';
 import type { SetupRouteOptions } from './setup.ts';
 import type { VoiceAnswer, VoiceCall } from './voice-calls.ts';
@@ -24,8 +24,8 @@ export interface SetupToolsDeps {
   languageChanged(language: Language): void;
   setup?: SetupRouteOptions;
   models?: { read(): ModelChoices; setEffort(effort: Effort | null): Promise<boolean> };
-  ask(request: AskRequest): Promise<string | null>;
-  askForm(request: AskRequest): Promise<{ choice: string | null; values: FormValues }>;
+  action(request: ActionRequest): Promise<string | null>;
+  actionForm(request: ActionRequest): Promise<{ choice: string | null; values: FormValues }>;
   words(): Words;
 }
 
@@ -113,11 +113,11 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
   if (!claude) return;
   const { setup: chosen, keychain } = claude;
 
-  const confirm = async (step: string, detail: string, fields?: AskField[]): Promise<FormValues | null> => {
+  const confirm = async (step: string, detail: string, fields?: ActionField[]): Promise<FormValues | null> => {
     const w = deps.words();
-    const request: AskRequest = { kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail };
-    if (!fields) return (await deps.ask(request)) === ALLOW ? {} : null;
-    const { choice, values } = await deps.askForm({ ...request, fields });
+    const request: ActionRequest = { kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail };
+    if (!fields) return (await deps.action(request)) === ALLOW ? {} : null;
+    const { choice, values } = await deps.actionForm({ ...request, fields });
     return choice === ALLOW ? values : null;
   };
 
@@ -138,7 +138,7 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       }
       if (!keychain.available) return failed('An API key needs the macOS Keychain, so it works only on a Mac.');
       const kept = await keychain.stored();
-      const field: AskField = { id: API_KEY_FIELD, label: w.setup.apiKey, type: 'secret', required: true };
+      const field: ActionField = { id: API_KEY_FIELD, label: w.setup.apiKey, type: 'secret', required: true };
       const typed = await confirm(w.step.signIn(w.setup.apiKey), w.setup.apiKeyBilling, kept ? undefined : [field]);
       if (!typed) return notAllowed();
       if (!kept && !(await keychain.save(typed[API_KEY_FIELD] ?? ''))) {

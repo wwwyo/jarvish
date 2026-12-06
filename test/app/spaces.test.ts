@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { matching, spaceRows, tabHeight } from '../../app/spaces.ts';
+import { tabHeight } from '../../app/edge.ts';
+import { matching, spaceRows } from '../../app/spaces.ts';
 
 describe('the list of spaces', () => {
   it('takes the spaces the wrapper lists, naming one without a title by its space name', () => {
@@ -34,10 +35,9 @@ describe('the list of spaces', () => {
     expect(matching(rows, '')).toEqual(rows);
   });
 
-  it('grows the closed tab by one dot for each open space', () => {
-    const row = { space: 'a', title: 'a' as const, open: true };
-    expect(tabHeight([])).toBe(42);
-    expect(tabHeight([{ ...row, open: false }])).toBe(42);
-    expect(tabHeight([row, { ...row, space: 'b' }, { ...row, space: 'c' }])).toBe(86);
+  it('grows the closed tab by one dot for each dot it shows, from a tab of one', () => {
+    expect(tabHeight(0)).toBe(42);
+    expect(tabHeight(1)).toBe(42);
+    expect(tabHeight(3)).toBe(86);
   });
 });
