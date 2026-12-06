@@ -18,6 +18,7 @@ export interface SourceDocument {
 }
 
 const DOCUMENT = /\.(md|markdown|txt)$/i;
+export const MAX_DOCUMENTS = 1_000;
 export const DOCUMENT_NAME = /^[^\s,[\]\p{Cc}](?:[^,[\]\p{Cc}]*[^\s,[\]\p{Cc}])?$/u;
 
 export function originOf(from: string): string {
@@ -38,6 +39,8 @@ export function sourceDocuments({ origin, from }: ImportSource): SourceDocument[
     throw new MemoryError(`no such file or folder: ${from}`);
   }
   const paths = isFolder ? documentsIn(root) : [root];
+  if (paths.length > MAX_DOCUMENTS)
+    throw new MemoryError(`${from} holds ${paths.length} documents; bring in at most ${MAX_DOCUMENTS} at a time`);
   const base = isFolder ? root : dirname(root);
   return paths
     .map((path) => ({ name: `${origin}/${relative(base, path).split(sep).join('/')}`, path }))

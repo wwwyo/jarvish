@@ -1,5 +1,4 @@
 import type { WorkState } from '../../src/work.ts';
-import type { MemoryFolderProblem } from '../wrapper.ts';
 
 export const en = {
   panelTitle: 'Jarvis',
@@ -179,30 +178,13 @@ export const en = {
   soulUnreadable: 'SOUL.md could not be read.',
   memoryTitle: 'Memory',
   memoryFolder: 'Memory folder',
-  memoryImports: 'Folders to bring in',
-  memoryNewFolder: '/Users/you/notes',
-  memoryFolderPath: (name: string) => `Path of “${name}”`,
-  memoryRemoveFolder: (name: string) => `Remove “${name}”`,
-  memoryWaiting: (days: number, documents: number) =>
-    [
-      days > 0 ? `${days} ${days === 1 ? 'day' : 'days'}` : '',
-      documents > 0 ? `${documents} ${documents === 1 ? 'document' : 'documents'}` : '',
-    ]
-      .filter(Boolean)
-      .join(', ') + ' waiting',
+  memoryDreamAt: 'Daily dreaming',
+  memoryHour: (hour: number | null) => (hour === null ? 'Never' : `At ${hour}:00`),
+  memoryWaiting: (days: number) => `${days} ${days === 1 ? 'day' : 'days'} waiting`,
+  memoryImporting: (documents: number) => `Bringing in ${documents} ${documents === 1 ? 'document' : 'documents'}…`,
   memoryDreaming: 'Dreaming…',
   memoryLastDream: (at: string) => `Last dreamed ${at}`,
   memoryUnreadable: 'Could not read the memory. Check that Jarvis is running.',
-  memoryProblem: (problem: MemoryFolderProblem) =>
-    ({
-      'not-absolute': 'Write the full path, starting with /.',
-      missing: 'Nothing is at that path.',
-      added: 'That folder is already added.',
-      'same-name': 'A folder with the same name is already added.',
-      full: 'Up to 20 folders.',
-      unknown: 'That folder is no longer in the list.',
-      'bad-body': 'Write a path.',
-    })[problem],
   vocabularyTitle: 'Vocabulary',
   vocabularyRemove: (word: string) => `Remove “${word}”`,
   vocabularyWord: 'Word',

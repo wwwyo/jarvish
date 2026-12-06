@@ -118,7 +118,7 @@ export function createApp(options: AppOptions): Hono {
       voice,
       ...(options.setup ? { setup: options.setup } : {}),
       ...(options.works ? { works: options.works } : {}),
-      ...(options.memory ? { memory: options.memory.memory } : {}),
+      ...(options.memory ? { memory: options.memory } : {}),
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));

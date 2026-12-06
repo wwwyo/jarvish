@@ -1,6 +1,6 @@
 ---
 name: jarvis-memory
-description: How to search, read and add to the user's long-term memory (memory_search, memory_read, memory_edit), and where what it holds came from. Read it before answering from the memory or telling the user where something came from.
+description: How to search, read and add to the user's long-term memory (memory_search, memory_read, memory_edit, memory_import), and where what it holds came from. Read it before answering from the memory or telling the user where something came from.
 ---
 
 # The user's long-term memory
@@ -16,10 +16,15 @@ The memory is a folder of Markdown files: MEMORY.md (always in your context), fa
 ## Reading and sources
 
 - `memory_read` reads MEMORY.md, a fact or a day of the raw log; lines come numbered from 1.
-- A fact's head names its kind (semantic, episodic or procedural) and its `source`. `log/<day>.jsonl#L<n>` is a line of the raw log: read it with `offset` when the exact words matter. `import:<folder>/<path>` is a document the user brought in from one of the folders in Jarvis's settings; what the user said in conversation outweighs it.
+- A fact's head names its kind (semantic, episodic or procedural) and its `source`. `log/<day>.jsonl#L<n>` is a line of the raw log: read it with `offset` when the exact words matter. `import:<folder>/<path>` is a document the user asked you to bring in; what the user said in conversation outweighs it.
 - When the user asks where something came from, tell them its source.
 
 ## Adding
 
 - When the user asks you to remember something, append it to MEMORY.md with `memory_edit` (old_string empty). Dreaming turns it into a fact.
 - Never write a correction into MEMORY.md on your own: corrections said in conversation are found when dreaming.
+
+## Bringing in notes
+
+- When the user asks you to bring a file or folder of their notes into the memory, pass its absolute path to `memory_import`, once for each file or folder they name. Expand `~` to their home folder.
+- It dreams Markdown and text documents one at a time in the background; hidden files and what Git ignores are left out. Asking again brings in only what changed.

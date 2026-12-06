@@ -24,7 +24,7 @@ import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
 import { mcpSecrets } from './mcp-secrets.ts';
 import { MemoryLog } from './memory-log.ts';
-import { Dreamer, ImportFolders } from './memory/dreamer.ts';
+import { Dreamer } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { askFolders, Setup } from './setup.ts';
@@ -140,10 +140,9 @@ const works = new Works({
   model: claudeCode ? config.workModel : null,
   language: () => store.language(),
 });
-const importFolders = new ImportFolders(store);
 const dreamer = new Dreamer({
   memory,
-  folders: () => importFolders.sources(),
+  store,
   judge: harness.judge ? (request) => (harness.judge as NonNullable<Harness['judge']>)(request) : undefined,
 });
 dreamer.start();
@@ -216,7 +215,7 @@ const app = createApp({
   allowedOrigins: config.allowedOrigins,
   control,
   always,
-  memory: { memory, folders: importFolders, dreamer },
+  memory: { memory, dreamer },
   pluginServers: claudeCode
     ? {
         permissions,

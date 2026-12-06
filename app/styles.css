@@ -3558,13 +3558,6 @@ html[data-window="settings"] .settings .sub-page-title {
   gap: 6px;
 }
 
-.memory-folder-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-}
-
 .variable-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);

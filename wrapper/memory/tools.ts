@@ -1,14 +1,16 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import type { Dreamer } from './dreamer.ts';
 import { type Memory, MEMORY_MAX_CHARS, MemoryError } from './memory.ts';
 import { RgUsageError } from './rg.ts';
 
 export const MEMORY_SEARCH_TOOL = 'memory_search';
 export const MEMORY_READ_TOOL = 'memory_read';
 export const MEMORY_EDIT_TOOL = 'memory_edit';
+export const MEMORY_IMPORT_TOOL = 'memory_import';
 
-export function registerMemoryTools(server: McpServer, memory: Memory): void {
+export function registerMemoryTools(server: McpServer, memory: Memory, dreamer?: Dreamer): void {
   server.registerTool(
     MEMORY_SEARCH_TOOL,
     {
@@ -64,6 +66,23 @@ export function registerMemoryTools(server: McpServer, memory: Memory): void {
           files: ['MEMORY.md'],
         });
         return 'Edited MEMORY.md. Dreaming turns it into facts.';
+      }),
+  );
+  if (!dreamer?.judges) return;
+  server.registerTool(
+    MEMORY_IMPORT_TOOL,
+    {
+      title: "Bring the user's notes into memory",
+      description: "Dreams a file or folder of the user's notes into facts, one document at a time, in the background.",
+      inputSchema: { path: z.string().min(1).max(4_096).describe('absolute path') },
+    },
+    ({ path }) =>
+      answer(() => {
+        const started = dreamer.bringIn(path);
+        memory.log({ kind: 'tool', tool: 'import', args: { path }, files: [] });
+        return started.documents === 0
+          ? `Nothing new to bring in from ${path}: every document there is already in memory as it is now.`
+          : `Bringing in ${started.documents} documents as import:${started.origin}/…, one at a time in the background.`;
       }),
   );
 }
