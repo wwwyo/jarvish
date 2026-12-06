@@ -5,7 +5,7 @@ import { VISUAL } from '../src/desktop.ts';
 import type { VisualMethod } from '../wrapper/events.ts';
 import type { FrameAnswer, VisualBridge } from './visual-bridge.ts';
 import { frameDocument, loadRuntime } from './visual-document.ts';
-import { fetchInFrame, FRAME, type FrameWork, saidInFrame } from './visual-frame.ts';
+import { errorsInFrame, fetchInFrame, FRAME, type FrameWork, saidInFrame } from './visual-frame.ts';
 
 const MIN_HEIGHT = 48;
 const MAX_HEIGHT = 20_000;
@@ -99,6 +99,8 @@ export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
       }
       const said = saidInFrame(data, navigator.userActivation?.isActive === true);
       if (said !== null) latest.current.onSay(said);
+      const errors = errorsInFrame(data);
+      if (errors !== null) bridge?.errors(visualId, errors);
       const changes = data.jarvisAgentChanges;
       if (Array.isArray(changes) && changes.length > 0) bridge?.changes(visualId, changes.slice(-MAX_CHANGES));
     };

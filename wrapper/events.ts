@@ -70,10 +70,13 @@ export interface ContextUse {
   percent: number;
 }
 
-export type TurnFrom = { work: string; board?: never } | { board: string; work?: never };
+export type TurnFrom =
+  | { work: string; board?: never; visual?: never }
+  | { board: string; work?: never; visual?: never }
+  | { visual: string; work?: never; board?: never };
 
 export function saidByUser(event: Partial<TurnFrom>): boolean {
-  return event.work === undefined && event.board === undefined;
+  return event.work === undefined && event.board === undefined && event.visual === undefined;
 }
 
 export type ActionClosedBy = 'person' | 'words' | 'timeout' | 'abort';

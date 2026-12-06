@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bareControl, titleInVisual } from '../../wrapper/visual-check.ts';
+import { bareControl, scriptSyntaxError, titleInVisual } from '../../wrapper/visual-check.ts';
 
 describe('controls in a visual', () => {
   it('takes controls inside UI SDK elements, and plain text, tables and pictures', () => {
@@ -26,5 +26,21 @@ describe('a title in a visual', () => {
     expect(titleInVisual('<script>root.innerHTML = `<h1>x</h1>`</script>')).toBe(true);
     expect(titleInVisual('<script>document.createElement("h1")</script>')).toBe(true);
     expect(titleInVisual('<!-- <h1>old</h1> --><h2>Usage</h2><p>h1</p><h10>x</h10>')).toBe(false);
+  });
+});
+
+describe('scripts in a visual', () => {
+  it('names the script and line that does not parse', () => {
+    expect(scriptSyntaxError('<p>x</p><script>const a = 1;\nconst b = ;</script>')).toMatch(
+      /<script> number 1 does not parse \(line 2\)/,
+    );
+    expect(scriptSyntaxError('<script>ok()</script><script type="text/javascript">if (</script>')).toMatch(/number 2/);
+  });
+
+  it('leaves scripts that parse, modules, data and outside sources alone', () => {
+    expect(scriptSyntaxError('<script>render(data); const s = "</div>";</script>')).toBeNull();
+    expect(scriptSyntaxError('<script type="module">import x from "y"; await x()</script>')).toBeNull();
+    expect(scriptSyntaxError('<script type="application/json">{"a":</script>')).toBeNull();
+    expect(scriptSyntaxError('<script src="x.js"></script>')).toBeNull();
   });
 });

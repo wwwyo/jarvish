@@ -6,9 +6,12 @@ export const FRAME = {
   works: 'jarvisWorks',
   fetch: 'jarvisFetch',
   fetched: 'jarvisFetched',
+  errors: 'jarvisErrors',
 } as const;
 
 export const MAX_SAY = 200;
+export const MAX_FRAME_ERRORS = 10;
+export const MAX_FRAME_ERROR = 500;
 const MAX_FETCH_URL = 4_000;
 const MAX_FETCH_HEADERS = 30;
 const MAX_FETCH_BODY = 200_000;
@@ -60,4 +63,15 @@ export function fetchInFrame(data: unknown): FrameFetch | null {
     headers: Object.fromEntries(entries) as Record<string, string>,
     ...(body === undefined ? {} : { body }),
   };
+}
+
+export function errorsInFrame(data: unknown): string[] | null {
+  if (!data || typeof data !== 'object') return null;
+  const given = (data as Record<string, unknown>)[FRAME.errors];
+  if (!Array.isArray(given)) return null;
+  const errors = given
+    .filter((it): it is string => typeof it === 'string' && it.trim().length > 0)
+    .slice(0, MAX_FRAME_ERRORS)
+    .map((it) => it.trim().slice(0, MAX_FRAME_ERROR));
+  return errors.length > 0 ? errors : null;
 }

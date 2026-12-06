@@ -1,3 +1,5 @@
+import { Script } from 'node:vm';
+
 const CONTROLS = new Set(['button', 'input', 'select', 'textarea']);
 const VOID = new Set([
   'area',
@@ -48,3 +50,25 @@ export function titleInVisual(html: string): boolean {
 
 export const TITLE_IN_VISUAL =
   "A visual has no title of its own: show_visual's title names it, and the space shows only what is under it. Leave out the <h1> and draw it again, starting with the content.";
+
+const SCRIPT = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/gi;
+const CLASSIC = /^\s*(?:|text\/javascript|application\/javascript)\s*$/i;
+
+export function scriptSyntaxError(html: string): string | null {
+  let index = 0;
+  for (const [, attributes = '', body = ''] of html.matchAll(SCRIPT)) {
+    index += 1;
+    if (/\bsrc\s*=/i.test(attributes)) continue;
+    const type = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes);
+    if (type && !CLASSIC.test(type[1] ?? type[2] ?? type[3] ?? '')) continue;
+    const name = `script-${index}`;
+    try {
+      new Script(body, { filename: name });
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) continue;
+      const line = new RegExp(`${name}:(\\d+)`).exec(error.stack ?? '')?.[1];
+      return `The visual's <script> number ${index} does not parse${line ? ` (line ${line})` : ''}: ${error.message}. Fix it and draw it again.`;
+    }
+  }
+  return null;
+}

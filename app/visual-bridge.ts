@@ -50,6 +50,10 @@ export class VisualBridge {
   changes(visualId: string, changes: unknown[]): void {
     void this.#client.visualChanges(visualId, changes).catch(() => undefined);
   }
+
+  errors(visualId: string, errors: string[]): void {
+    void this.#client.visualErrors(visualId, errors).catch(() => undefined);
+  }
 }
 
 function sizeOf(value: unknown): number | null {

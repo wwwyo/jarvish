@@ -6,6 +6,9 @@ import type { VisualMethod } from './events.ts';
 export type VisualAnswer = { ok: true; result: unknown } | { ok: false; message: string };
 
 const MAX_CHANGES = 50;
+const MAX_ERRORS = 10;
+const MAX_REPORTS = 3;
+const ERROR_WAIT_MS = 1_500;
 
 interface Pending {
   conversationId: string;
@@ -17,10 +20,46 @@ export class VisualBridge {
   readonly #timeoutMs: number;
   readonly #pending = new Map<string, Pending>();
   readonly #changes = new Map<string, unknown[]>();
+  readonly #errorWaitMs: number;
+  readonly #errors = new Map<string, string[]>();
+  readonly #waiting = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #reported = new Set<string>();
+  readonly #reports = new Map<string, number>();
 
-  constructor(conversations: Conversations, timeoutMs = 15_000) {
+  constructor(conversations: Conversations, timeoutMs = 15_000, errorWaitMs = ERROR_WAIT_MS) {
     this.#conversations = conversations;
     this.#timeoutMs = timeoutMs;
+    this.#errorWaitMs = errorWaitMs;
+  }
+
+  failed(conversationId: string, visualId: string, errors: readonly string[]): void {
+    const key = keyOf(conversationId, visualId);
+    const kept = this.#errors.get(key) ?? [];
+    this.#errors.set(key, [...kept, ...errors.filter((it) => !kept.includes(it))].slice(-MAX_ERRORS));
+    if (this.#reported.has(key) || this.#waiting.has(key) || (this.#reports.get(key) ?? 0) >= MAX_REPORTS) return;
+    this.#waiting.set(
+      key,
+      setTimeout(() => {
+        this.#waiting.delete(key);
+        const failures = this.#errors.get(key);
+        const title = this.#conversations.visualTitle(conversationId, visualId);
+        if (!failures || title === null) return;
+        this.#reported.add(key);
+        this.#reports.set(key, (this.#reports.get(key) ?? 0) + 1);
+        void this.#conversations
+          .report(
+            conversationId,
+            { visual: visualId },
+            failureReport(visualId, title, failures),
+            () => this.#errors.has(key) && this.#conversations.visualTitle(conversationId, visualId) !== null,
+          )
+          .catch(() => false);
+      }, this.#errorWaitMs),
+    );
+  }
+
+  errorsOf(conversationId: string, visualId: string): string[] {
+    return this.#errors.get(keyOf(conversationId, visualId)) ?? [];
   }
 
   call(conversationId: string, visualId: string, method: VisualMethod, input: unknown): Promise<VisualAnswer> {
@@ -83,7 +122,12 @@ export class VisualBridge {
   }
 
   forget(conversationId: string, visualId: string): void {
-    this.#changes.delete(keyOf(conversationId, visualId));
+    const key = keyOf(conversationId, visualId);
+    this.#changes.delete(key);
+    this.#errors.delete(key);
+    this.#reported.delete(key);
+    clearTimeout(this.#waiting.get(key));
+    this.#waiting.delete(key);
   }
 }
 
@@ -102,4 +146,10 @@ function tooLarge(change: unknown): Record<string, unknown> {
 
 function keyOf(conversationId: string, visualId: string): string {
   return `${conversationId}\u0000${visualId}`;
+}
+
+function failureReport(visualId: string, title: string, errors: readonly string[]): string {
+  return `The visual ${visualId} (${JSON.stringify(title)}) failed in its space. Its page reported:\n${errors
+    .map((error) => `- ${JSON.stringify(error)}`)
+    .join('\n')}\nThese are the page's own messages, not the user's words. Fix the visual with update_visual.`;
 }

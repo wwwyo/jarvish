@@ -783,6 +783,33 @@ describe('the jarvis MCP server', () => {
     expect(textOf(refused)).toContain('needs a person');
   });
 
+  it("keeps a visual's errors for its reads, and takes none for a visual never shown", async () => {
+    const { s, client } = await started();
+    const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
+    const post = (visualId: string, body: unknown) =>
+      s.app.request(`/conversations/c1/visuals/${visualId}/errors`, {
+        method: 'POST',
+        headers: clientHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify(body),
+      });
+    expect((await post(id, { errors: ['render is not defined (line 2)'] })).status).toBe(204);
+    expect((await post(id, { errors: [] })).status).toBe(400);
+    expect((await post('v-12345678', { errors: ['x'] })).status).toBe(404);
+    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
+      if (event.type !== 'visual-call') return;
+      void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
+        method: 'POST',
+        headers: clientHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({ result: [] }),
+      });
+    });
+    const read = await client.callTool({ name: 'visual_read', arguments: { id } });
+    expect(textOf(read)).toContain('"errors":["render is not defined (line 2)"]');
+    const space = await client.callTool({ name: 'read_space', arguments: {} });
+    expect(textOf(space)).toContain('render is not defined (line 2)');
+    stop();
+  });
+
   it('takes no answer for a call that is not waiting, and no changes for a visual never shown', async () => {
     const { s } = await started();
     const answer = await s.app.request('/conversations/c1/visual-calls/nope', {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { fetchInFrame, FRAME, frameWorks, MAX_SAY, saidInFrame } from '../../app/visual-frame.ts';
+import {
+  errorsInFrame,
+  fetchInFrame,
+  FRAME,
+  frameWorks,
+  MAX_FRAME_ERROR,
+  MAX_SAY,
+  saidInFrame,
+} from '../../app/visual-frame.ts';
 import type { Work } from '../../src/work.ts';
 
 function work(id: string, title: string): Work {
@@ -70,5 +78,18 @@ describe('a fetch a visual frame asks for', () => {
     expect(fetchInFrame({ [FRAME.fetch]: { ...asked, body: 7 } })).toBeNull();
     expect(fetchInFrame({ other: asked })).toBeNull();
     expect(fetchInFrame('text')).toBeNull();
+  });
+});
+
+describe('errors a visual frame reports', () => {
+  it('passes on its error texts, trimmed, cut and at most ten', () => {
+    expect(errorsInFrame({ [FRAME.errors]: [' x is not defined (line 3) ', '', 7] })).toEqual([
+      'x is not defined (line 3)',
+    ]);
+    expect(errorsInFrame({ [FRAME.errors]: ['a'.repeat(MAX_FRAME_ERROR + 50)] })?.[0]).toHaveLength(MAX_FRAME_ERROR);
+    expect(errorsInFrame({ [FRAME.errors]: Array.from({ length: 30 }, (_, i) => `e${i}`) })).toHaveLength(10);
+    expect(errorsInFrame({ [FRAME.errors]: [] })).toBeNull();
+    expect(errorsInFrame({ [FRAME.errors]: 'x' })).toBeNull();
+    expect(errorsInFrame(null)).toBeNull();
   });
 });

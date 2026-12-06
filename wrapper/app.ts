@@ -86,6 +86,7 @@ const voiceAnswerBody = z.union([
   z.object({ error: z.string().max(2_000) }),
 ]);
 const visualChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
+const visualErrorsBody = z.object({ errors: z.array(z.string().min(1).max(1_000)).min(1).max(10) });
 const VISUAL_ID = /^v-[0-9a-f]{8}$/;
 const MAX_VISUAL_BODY = 256_000;
 const MAX_TRACE_BODY = 4_000_000;
@@ -492,6 +493,16 @@ export function createApp(options: AppOptions): Hono {
     if (!parsed.success) return c.text('bad changes', 400);
     if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
     visuals.record(c.req.param('id'), visualId, parsed.data.changes);
+    return c.body(null, 204);
+  });
+
+  app.post('/conversations/:id/visuals/:visualId/errors', async (c) => {
+    const visualId = c.req.param('visualId');
+    if (!VISUAL_ID.test(visualId)) return c.text('bad visual id', 400);
+    const parsed = visualErrorsBody.safeParse(await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+    if (!parsed.success) return c.text('bad errors', 400);
+    if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
+    visuals.failed(c.req.param('id'), visualId, parsed.data.errors);
     return c.body(null, 204);
   });
 
