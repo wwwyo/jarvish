@@ -11,6 +11,7 @@
     "settings": "settings",
     "context": "context",
     "eval": "eval",
+    "rail": "rail",
     "viewPrefix": "view-",
     "viewNameMax": 40,
     "contextWidth": 400,
@@ -21,7 +22,8 @@
     "elsewhere": "elsewhere",
     "displayMoved": "display-moved",
     "voiceChanged": "voice-changed",
-    "evalRecorded": "eval-recorded"
+    "evalRecorded": "eval-recorded",
+    "railPointer": "rail-pointer"
   },
   "visual": {
     "csp": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'; webrtc 'block'",

@@ -462,10 +462,47 @@ export class Conversations {
     return closed;
   }
 
+  listedWindows(conversationId: string): ListedWindow[] {
+    const shown = this.#shownIn(conversationId);
+    return [...shown.listed]
+      .flatMap(([window, listed]) => {
+        const open = shown.windows.get(window) ?? [];
+        const pieces = (open.length > 0 ? open : listed.kept).map(({ piece }) => piece);
+        if (pieces.length === 0) return [];
+        const kind = pieces.some((piece) => piece.kind === 'visual') ? 'visual' : 'ui';
+        return [{ window, title: windowTitle(pieces), kind, open: open.length > 0, seq: listed.seq }] as const;
+      })
+      .toSorted((a, b) => b.seq - a.seq)
+      .map(({ seq: _seq, ...view }) => view);
+  }
+
+  reopenWindow(conversationId: string, window: string): boolean {
+    const shown = this.#shownIn(conversationId);
+    const listed = shown.listed.get(window);
+    if (!listed) return false;
+    if ((shown.windows.get(window)?.length ?? 0) > 0) return true;
+    if (listed.kept.length === 0) return false;
+    const replay = listed.kept.map(({ piece, html }): JarvisEvent =>
+      piece.kind === 'ui'
+        ? { type: 'ui', turnId: null, blocks: piece.blocks, window }
+        : { type: 'visual', turnId: null, visualId: piece.visualId, title: piece.title, html: html ?? '', window },
+    );
+    for (const stored of this.#store.appendAll(conversationId, replay)) this.#took(conversationId, stored);
+    return true;
+  }
+
+  deleteWindow(conversationId: string, window: string): { closed: string[]; wasOpen: boolean } | null {
+    if (!this.#shownIn(conversationId).listed.has(window)) return null;
+    const wasOpen = this.windowOpen(conversationId, window);
+    const closed = wasOpen ? this.closeWindow(conversationId, window) : [];
+    this.#append(conversationId, { type: 'window-deleted', window });
+    return { closed, wasOpen };
+  }
+
   #shownIn(conversationId: string): Shown {
     let shown = this.#shown.get(conversationId);
     if (!shown) {
-      shown = { visuals: new Map(), windows: new Map() };
+      shown = { visuals: new Map(), windows: new Map(), listed: new Map() };
       for (const event of this.#store.events(conversationId, 0)) track(shown, event);
       this.#shown.set(conversationId, shown);
     }
@@ -776,18 +813,22 @@ export class Conversations {
       notices.set(noticeKey, stored);
       this.#notices.set(conversationId, notices);
     }
+    this.#took(conversationId, stored);
+    return stored;
+  }
+
+  #took(conversationId: string, stored: StoredEvent): void {
     const shown = this.#shown.get(conversationId);
     if (shown) track(shown, stored);
-    if ((event.type === 'ui' || event.type === 'visual') && event.turnId !== null && event.window) {
-      this.#turnWindows.set(conversationId, { turnId: event.turnId, window: event.window });
+    if ((stored.type === 'ui' || stored.type === 'visual') && stored.turnId !== null && stored.window) {
+      this.#turnWindows.set(conversationId, { turnId: stored.turnId, window: stored.window });
     }
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
     try {
-      this.#memoryLog?.observe(conversationId, event);
+      this.#memoryLog?.observe(conversationId, stored);
     } catch (error) {
       console.error('[jarvis] memory log:', (error as Error).message);
     }
-    return stored;
   }
 }
 
@@ -799,27 +840,41 @@ export interface WindowView {
   pieces: WindowPiece[];
 }
 
+export interface ListedWindow {
+  window: string;
+  title: string | null;
+  kind: 'ui' | 'visual';
+  open: boolean;
+}
+
 interface Shown {
   visuals: Map<string, { title: string; window: string }>;
   windows: Map<string, Placed[]>;
+  listed: Map<string, Listed>;
 }
 
 interface Placed {
   seq: number;
   piece: WindowPiece;
+  html?: string;
+}
+
+interface Listed {
+  seq: number;
+  kept: Placed[];
 }
 
 function track(shown: Shown, event: StoredEvent): void {
   if (event.type === 'visual') {
     const window = shown.visuals.get(event.visualId)?.window ?? event.window ?? event.visualId;
     shown.visuals.set(event.visualId, { title: event.title, window });
-    const placed = placedIn(shown, window);
+    const placed = placedIn(shown, window, event.seq);
     const piece = { kind: 'visual' as const, visualId: event.visualId, title: event.title };
     const at = placed.findIndex(({ piece: it }) => it.kind === 'visual' && it.visualId === event.visualId);
-    if (at >= 0) placed[at] = { seq: (placed[at] as Placed).seq, piece };
-    else placed.push({ seq: event.seq, piece });
+    if (at >= 0) placed[at] = { seq: (placed[at] as Placed).seq, piece, html: event.html };
+    else placed.push({ seq: event.seq, piece, html: event.html });
   } else if (event.type === 'ui' && event.window)
-    placedIn(shown, event.window).push({ seq: event.seq, piece: { kind: 'ui', blocks: event.blocks } });
+    placedIn(shown, event.window, event.seq).push({ seq: event.seq, piece: { kind: 'ui', blocks: event.blocks } });
   else if (event.type === 'visual-closed') {
     const window = shown.visuals.get(event.visualId)?.window;
     shown.visuals.delete(event.visualId);
@@ -829,15 +884,21 @@ function track(shown: Shown, event: StoredEvent): void {
       if (at >= 0) placed.splice(at, 1);
     }
   } else if (event.type === 'window-closed') {
+    const listed = shown.listed.get(event.window);
+    if (listed) listed.kept = shown.windows.get(event.window) ?? [];
     shown.windows.delete(event.window);
     for (const [visualId, visual] of shown.visuals) if (visual.window === event.window) shown.visuals.delete(visualId);
-  } else if (event.type === 'moved') {
+  } else if (event.type === 'window-deleted') shown.listed.delete(event.window);
+  else if (event.type === 'moved') {
     const from = shown.windows.get(event.from);
     if (!from || event.from === event.to) return;
     const moving = event.piece === undefined ? from.splice(0) : from.splice(event.piece, 1);
     if (moving.length === 0) return;
-    if (from.length === 0) shown.windows.delete(event.from);
-    const to = placedIn(shown, event.to);
+    if (from.length === 0) {
+      shown.windows.delete(event.from);
+      shown.listed.delete(event.from);
+    }
+    const to = placedIn(shown, event.to, event.seq);
     to.push(...moving);
     to.sort((a, b) => a.seq - b.seq);
     for (const { piece } of moving) {
@@ -847,10 +908,11 @@ function track(shown: Shown, event: StoredEvent): void {
   }
 }
 
-function placedIn(shown: Shown, window: string): Placed[] {
+function placedIn(shown: Shown, window: string, seq: number): Placed[] {
   const placed = shown.windows.get(window) ?? [];
   shown.windows.delete(window);
   shown.windows.set(window, placed);
+  shown.listed.set(window, { seq, kept: [] });
   return placed;
 }
 

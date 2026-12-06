@@ -499,6 +499,27 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 204);
   });
 
+  app.get('/conversations/:id/listed-windows', (c) =>
+    c.json({ windows: conversations.listedWindows(c.req.param('id')) }),
+  );
+
+  app.post('/conversations/:id/windows/:window/open', (c) => {
+    const window = c.req.param('window');
+    if (!WINDOW_NAME.test(window)) return c.text('bad window name', 400);
+    return conversations.reopenWindow(c.req.param('id'), window) ? c.body(null, 204) : c.text('no such window', 404);
+  });
+
+  app.post('/conversations/:id/windows/:window/delete', (c) => {
+    const id = c.req.param('id');
+    const window = c.req.param('window');
+    if (!WINDOW_NAME.test(window)) return c.text('bad window name', 400);
+    const deleted = conversations.deleteWindow(id, window);
+    if (deleted === null) return c.text('no such window', 404);
+    for (const visualId of deleted.closed) visuals.forget(id, visualId);
+    if (deleted.wasOpen) conversations.broadcast(id, { type: 'close-window', window });
+    return c.body(null, 204);
+  });
+
   app.get('/conversations/:id/models', (c) => c.json(conversations.models(c.req.param('id'))));
 
   app.post('/conversations/:id/model', async (c) => {

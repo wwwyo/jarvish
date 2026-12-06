@@ -568,6 +568,56 @@ describe('the jarvis MCP server', () => {
     });
   });
 
+  it('lists every window shown, newest first, reopens a closed one from the record and deletes one for good', async () => {
+    const { s, client } = await started();
+    const live: unknown[] = [];
+    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
+      if (event.type === 'close-window') live.push(event);
+    });
+    const request = (path: string, method = 'POST') =>
+      s.app.request(`/conversations/c1${path}`, { method, headers: clientHeaders() });
+    const listed = async () =>
+      ((await (await request('/listed-windows', 'GET')).json()) as { windows: unknown }).windows;
+    await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', window: 'weather' } });
+    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['a'] }], window: 'todo' } });
+    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['b'] }], window: 'gone' } });
+    await client.callTool({ name: 'move_to_window', arguments: { from: 'gone', to: 'todo' } });
+    expect((await request('/windows/weather/close')).status).toBe(204);
+    expect(await listed()).toEqual([
+      { window: 'todo', title: null, kind: 'ui', open: true },
+      { window: 'weather', title: '天気', kind: 'visual', open: false },
+    ]);
+
+    expect((await request('/windows/weather/open')).status).toBe(204);
+    expect(eventsOf(s.store, 'c1').at(-1)).toEqual(
+      expect.objectContaining({ type: 'visual', turnId: null, title: '天気', html: '<p>晴</p>', window: 'weather' }),
+    );
+    expect(s.conversations.windowOpen('c1', 'weather')).toBe(true);
+    expect((await request('/windows/weather/open')).status).toBe(204);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'visual')).toHaveLength(2);
+    expect((await request('/windows/gone/open')).status).toBe(404);
+    expect((await request('/windows/Bad_Name/open')).status).toBe(400);
+
+    expect((await request('/windows/weather/delete')).status).toBe(204);
+    expect(live).toEqual([{ type: 'close-window', window: 'weather' }]);
+    expect(s.conversations.windowOpen('c1', 'weather')).toBe(false);
+    await client.callTool({ name: 'close_window', arguments: { window: 'todo' } });
+    expect((await request('/windows/todo/delete')).status).toBe(204);
+    expect(live).toHaveLength(2);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'window-deleted')).toEqual([
+      { type: 'window-deleted', window: 'weather' },
+      { type: 'window-deleted', window: 'todo' },
+    ]);
+    expect(await listed()).toEqual([]);
+    expect((await request('/windows/todo/delete')).status).toBe(404);
+    expect((await request('/windows/todo/open')).status).toBe(404);
+    stop();
+
+    await client.callTool({ name: 'show_ui', arguments: { blocks: [{ type: 'list', items: ['c'] }], window: 'todo' } });
+    const fresh = new Conversations({ store: s.store, harness: new FakeHarness(), mcpUrl: 'http://127.0.0.1/mcp' });
+    expect(fresh.listedWindows('c1')).toEqual([{ window: 'todo', title: null, kind: 'ui', open: true }]);
+  });
+
   it('refuses blocks that break the schema and draws nothing', async () => {
     const { s, client } = await started();
     const result = await client.callTool({

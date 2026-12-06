@@ -72,6 +72,10 @@ export const ja: Messages = {
     })[id] ?? null,
   contextGroup: (group) => ({ mcp: 'MCP', memory: 'メモリ', skill: 'スキル', agent: 'エージェント' })[group],
 
+  railLabel: 'Jarvis の窓',
+  railSearch: '探す',
+  railDelete: '削除',
+
   askLabel: 'Jarvis からの質問',
   askPermission: '許可を求めています',
   askQuestion: '質問があります',

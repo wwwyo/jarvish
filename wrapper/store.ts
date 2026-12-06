@@ -319,6 +319,18 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return { ...event, seq, at };
   }
 
+  appendAll(conversationId: string, events: JarvisEvent[]): StoredEvent[] {
+    this.#db.exec('BEGIN');
+    try {
+      const stored = events.map((event) => this.append(conversationId, event));
+      this.#db.exec('COMMIT');
+      return stored;
+    } catch (error) {
+      this.#db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   lastEvent(conversationId: string, types?: readonly JarvisEvent['type'][]): { at: string; type: string } | null {
     const only = types ? `AND json_extract(data, '$.type') IN (${types.map(() => '?').join(', ')})` : '';
     const row = this.#db

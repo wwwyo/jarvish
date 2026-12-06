@@ -71,6 +71,10 @@ export const en = {
   contextGroup: (group: 'mcp' | 'memory' | 'skill' | 'agent') =>
     ({ mcp: 'MCP', memory: 'Memory', skill: 'Skill', agent: 'Agent' })[group],
 
+  railLabel: 'Jarvis’s windows',
+  railSearch: 'Search',
+  railDelete: 'Delete',
+
   askLabel: 'Question from Jarvis',
   askPermission: 'Asking for permission',
   askQuestion: 'A question for you',

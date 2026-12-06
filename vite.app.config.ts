@@ -26,6 +26,7 @@ export default defineConfig({
         canvas: fileURLToPath(new URL('app/canvas.html', import.meta.url)),
         settings: fileURLToPath(new URL('app/settings.html', import.meta.url)),
         ask: fileURLToPath(new URL('app/ask.html', import.meta.url)),
+        rail: fileURLToPath(new URL('app/rail.html', import.meta.url)),
         context: fileURLToPath(new URL('app/context.html', import.meta.url)),
         eval: fileURLToPath(new URL('app/eval.html', import.meta.url)),
       },
