@@ -96,7 +96,8 @@ export const en = {
   canvasEmpty: 'Visuals and UI pieces from Jarvis show here.',
   workEmpty: 'No work yet.',
   workState: (state: WorkState) => ({ running: 'Working', done: 'Done', failed: 'Failed', stopped: 'Stopped' })[state],
-  workSteps: (steps: number) => (steps === 1 ? '1 step' : `${steps} steps`),
+  workSteps: (steps: number, total: number | null) =>
+    total !== null ? `${steps} of ${total}` : steps === 1 ? '1 step' : `${steps} steps`,
 
   settingsSections: 'Settings sections',
   settingsConnecting: 'Connecting to Jarvis…',

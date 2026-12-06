@@ -77,6 +77,8 @@ export function registerWorkTools(server: McpServer, deps: { works: Works; conve
           return text(`The work ${id} is starting and cannot take words yet. Try again shortly.`, true);
         case 'unknown':
           return text(`There is no work ${id}.`, true);
+        case 'no-words':
+          return text(`The work ${id} is not a session and takes no words.`, true);
       }
     },
   );
@@ -97,7 +99,8 @@ export function registerWorkTools(server: McpServer, deps: { works: Works; conve
 
 function line(work: Work): string {
   const last = work.lastStep ? `, last step: ${work.lastStep}` : '';
-  return `${work.id} ${JSON.stringify(work.title)}: ${work.state}, ${work.steps} steps${last}`;
+  const steps = work.total === null ? `${work.steps} steps` : `${work.steps} of ${work.total} steps`;
+  return `${work.id} ${JSON.stringify(work.title)}: ${work.state}, ${steps}${last}`;
 }
 
 function text(words: string, isError = false) {

@@ -10,7 +10,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { JudgeRequest } from '../../../wrapper/harness.ts';
 import { MAX_DOCUMENTS } from '../../../wrapper/memory/documents.ts';
 import { daysToDream } from '../../../wrapper/memory/dream.ts';
-import { DEFAULT_DREAM_HOUR, Dreamer, fullPath, type Judge, keptMemoryDir } from '../../../wrapper/memory/dreamer.ts';
+import {
+  DEFAULT_DREAM_HOUR,
+  Dreamer,
+  type DreamJob,
+  type DreamProgress,
+  fullPath,
+  type Judge,
+  keptMemoryDir,
+} from '../../../wrapper/memory/dreamer.ts';
 import { Memory } from '../../../wrapper/memory/memory.ts';
 import { memoryRoutes } from '../../../wrapper/memory/routes.ts';
 import {
@@ -241,6 +249,134 @@ describe('dreaming in Jarvis', () => {
     expect(daysToDream(memory)).toHaveLength(0);
     expect(dreamer.status()).toMatchObject({ hour: 8 });
     expect(() => dreamer.setHour(24)).toThrow();
+  });
+});
+
+interface Followed {
+  job: DreamJob;
+  steps: string[];
+  ended: { state: string; report: string }[];
+}
+
+function follow(): { jobs: Followed[]; track: (job: DreamJob) => DreamProgress } {
+  const jobs: Followed[] = [];
+  return {
+    jobs,
+    track: (job) => {
+      const followed: Followed = { job, steps: [], ended: [] };
+      jobs.push(followed);
+      return {
+        id: `0000000${jobs.length}`,
+        step: (label) => void followed.steps.push(label),
+        end: (state, report) => void followed.ended.push({ state, report }),
+      };
+    },
+  };
+}
+
+async function settled(dreamer: Dreamer): Promise<void> {
+  while (dreamer.status().running) await new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+describe('dreaming as work the user can follow', () => {
+  it('follows a bringing-in document by document, and says how it ended', async () => {
+    const { memory } = memoryOn('2026-12-01');
+    const notes = pages();
+    writeFileSync(join(notes, 'life', 'tea.md'), '# Tea\n\nI like sencha.\n');
+    const { jobs, track } = follow();
+    const dreamer = new Dreamer({
+      memory,
+      store: store(),
+      track,
+      judge: async ({ prompt }) =>
+        prompt.includes('I drink green tea')
+          ? { add: [{ text: 'x', kind: 'other' }] }
+          : { add: [{ text: 'The user likes sencha.', kind: 'semantic', source: ['import:notes/life/tea.md'] }] },
+    });
+    await quietly(async () => {
+      expect(dreamer.bringIn(notes, 'only tea', 'c1')).toEqual({ origin: 'notes', documents: 2, work: '00000001' });
+      await settled(dreamer);
+    });
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.job).toMatchObject({ kind: 'import', conversationId: 'c1', origin: 'notes', total: 2 });
+    expect(jobs[0]?.job.task).toContain('only tea');
+    expect(jobs[0]?.steps).toEqual(['notes/life/me.md', 'notes/life/tea.md']);
+    expect(jobs[0]?.ended).toEqual([
+      {
+        state: 'done',
+        report:
+          'Brought in 1 of 2 documents as import:notes/… (1 facts added, 0 overwritten). Dreaming gave up on 1 for now: notes/life/me.md.',
+      },
+    ]);
+    expect(dreamer.bringIn(notes)).toEqual({ origin: 'notes', documents: 1, work: '00000002' });
+    await quietly(() => settled(dreamer));
+  });
+
+  it('stops a bringing-in after the document it is on', async () => {
+    const { memory } = memoryOn('2026-12-01');
+    const notes = pages();
+    writeFileSync(join(notes, 'life', 'tea.md'), '# Tea\n\nI like sencha.\n');
+    const { jobs, track } = follow();
+    let judged = 0;
+    const dreamer = new Dreamer({
+      memory,
+      store: store(),
+      track,
+      judge: async (request) => {
+        judged++;
+        jobs[0]?.job.stop();
+        return teaFact(request);
+      },
+    });
+    await quietly(async () => {
+      dreamer.bringIn(notes);
+      await settled(dreamer);
+    });
+    expect(judged).toBe(1);
+    expect(jobs[0]?.ended).toMatchObject([{ state: 'stopped', report: expect.stringContaining('Brought in 1 of 2') }]);
+    expect(dreamer.status()).toMatchObject({ importing: 0 });
+  });
+
+  it('follows the days it dreams, and leaves no work when no day waits', async () => {
+    const { memory, at } = memoryOn('2026-12-01');
+    memory.log({ kind: 'message', speaker: 'user', text: 'My sister is Aya.' });
+    at('2026-12-02T09:00:00');
+    const { jobs, track } = follow();
+    const dreamer = new Dreamer({
+      memory,
+      store: store(),
+      track,
+      judge: async () => ({
+        add: [{ text: "The user's sister is Aya.", kind: 'semantic', source: ['log/2026-12-01.jsonl#L1'] }],
+      }),
+    });
+    await quietly(() => dreamer.dream());
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.job).toMatchObject({ kind: 'dreaming', total: 1 });
+    expect(jobs[0]?.steps).toEqual(['2026-12-01']);
+    expect(jobs[0]?.ended).toEqual([{ state: 'done', report: 'Dreamed 1 of 1 days (1 facts added, 0 overwritten).' }]);
+    await quietly(() => dreamer.dream());
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('says where the days stopped when dreaming fails', async () => {
+    const { memory, at } = memoryOn('2026-12-01');
+    memory.log({ kind: 'message', speaker: 'user', text: 'hello' });
+    at('2026-12-02T09:00:00');
+    const { jobs, track } = follow();
+    const dreamer = new Dreamer({
+      memory,
+      store: store(),
+      track,
+      judge: async () => ({ add: [{ text: 'x', kind: 'other' }] }),
+    });
+    await quietly(() => dreamer.dream());
+    expect(jobs[0]?.ended).toMatchObject([
+      {
+        state: 'failed',
+        report: expect.stringContaining('Dreamed 0 of 1 days (0 facts added, 0 overwritten). It stopped at 2026-12-01'),
+      },
+    ]);
   });
 });
 

@@ -10,7 +10,12 @@ export const MEMORY_READ_TOOL = 'memory_read';
 export const MEMORY_EDIT_TOOL = 'memory_edit';
 export const MEMORY_IMPORT_TOOL = 'memory_import';
 
-export function registerMemoryTools(server: McpServer, memory: Memory, dreamer?: Dreamer): void {
+export function registerMemoryTools(
+  server: McpServer,
+  memory: Memory,
+  dreamer?: Dreamer,
+  conversationId?: string,
+): void {
   server.registerTool(
     MEMORY_SEARCH_TOOL,
     {
@@ -81,11 +86,13 @@ export function registerMemoryTools(server: McpServer, memory: Memory, dreamer?:
     },
     ({ path, request }) =>
       answer(() => {
-        const started = dreamer.bringIn(path, request);
+        const started = dreamer.bringIn(path, request, conversationId);
         memory.log({ kind: 'tool', tool: 'import', args: { path, request }, files: [] });
         return started.documents === 0
           ? `Nothing new to bring in from ${path}: every document there is already in memory as it is now.`
-          : `Bringing in ${started.documents} documents as import:${started.origin}/…, one at a time in the background.`;
+          : `Bringing in ${started.documents} documents as import:${started.origin}/…, one at a time in the background${
+              started.work ? ` as the work ${started.work}. You are told when it ends` : ''
+            }.`;
       }),
   );
 }

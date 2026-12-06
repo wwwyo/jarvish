@@ -270,4 +270,8 @@ export const ja: Words = {
     soulTooLong: (max) => `SOUL.md は ${max} 文字までです。`,
     soulNotKept: 'SOUL.md を書き込めませんでした。',
   },
+  memoryWork: {
+    importing: (origin) => `${origin} をメモリに取り込む`,
+    dreaming: '毎日の取り込み',
+  },
 };

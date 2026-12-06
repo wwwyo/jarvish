@@ -260,7 +260,7 @@ function buildServer(
   if (works) registerWorkTools(server, { works, conversationId });
   if (board?.ready()) registerBoardTools(server, board);
 
-  if (memory) registerMemoryTools(server, memory.memory, memory.dreamer);
+  if (memory) registerMemoryTools(server, memory.memory, memory.dreamer, conversationId);
   registerVocabularyTools(server, vocabulary);
   registerExtensionTools(server, {
     store: extensions,
