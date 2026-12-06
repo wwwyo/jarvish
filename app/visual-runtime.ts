@@ -1,70 +1,30 @@
 import '@ui-sdk/core/web.css';
-import { createAgent } from '@ui-sdk/core/agent';
-import * as accordion from '@ui-sdk/react/accordion';
-import * as avatar from '@ui-sdk/react/avatar';
-import * as button from '@ui-sdk/react/button';
-import * as carousel from '@ui-sdk/react/carousel';
-import * as checkbox from '@ui-sdk/react/checkbox';
-import * as collapsible from '@ui-sdk/react/collapsible';
-import * as listbox from '@ui-sdk/react/listbox';
-import * as meter from '@ui-sdk/react/meter';
-import * as popover from '@ui-sdk/react/popover';
-import * as progress from '@ui-sdk/react/progress';
-import * as radio from '@ui-sdk/react/radio';
-import * as rating from '@ui-sdk/react/rating';
-import * as scrollArea from '@ui-sdk/react/scroll-area';
-import * as segmentedControl from '@ui-sdk/react/segmented-control';
-import * as select from '@ui-sdk/react/select';
-import * as separator from '@ui-sdk/react/separator';
-import * as slider from '@ui-sdk/react/slider';
-import * as switchParts from '@ui-sdk/react/switch';
-import * as tabs from '@ui-sdk/react/tabs';
-import * as timeline from '@ui-sdk/react/timeline';
-import * as toggle from '@ui-sdk/react/toggle';
-import * as tooltip from '@ui-sdk/react/tooltip';
-import htm from 'htm';
-import * as React from 'react';
-import * as ReactDOM from 'react-dom/client';
+import { createAgent } from '@ui-sdk/web/agent';
+import '@ui-sdk/web/accordion';
+import '@ui-sdk/web/avatar';
+import '@ui-sdk/web/button';
+import '@ui-sdk/web/carousel';
+import '@ui-sdk/web/checkbox';
+import '@ui-sdk/web/collapsible';
+import '@ui-sdk/web/field';
+import '@ui-sdk/web/listbox';
+import '@ui-sdk/web/meter';
+import '@ui-sdk/web/popover';
+import '@ui-sdk/web/progress';
+import '@ui-sdk/web/radio';
+import '@ui-sdk/web/rating';
+import '@ui-sdk/web/scroll-area';
+import '@ui-sdk/web/segmented-control';
+import '@ui-sdk/web/select';
+import '@ui-sdk/web/separator';
+import '@ui-sdk/web/slider';
+import '@ui-sdk/web/switch';
+import '@ui-sdk/web/tabs';
+import '@ui-sdk/web/timeline';
+import '@ui-sdk/web/toggle';
+import '@ui-sdk/web/tooltip';
 
-import { FRAME, type FrameWork } from './visual-frame.ts';
-
-const UI = {
-  ...accordion,
-  ...avatar,
-  ...button,
-  ...carousel,
-  ...checkbox,
-  ...collapsible,
-  ...listbox,
-  ...meter,
-  ...popover,
-  ...progress,
-  ...radio,
-  ...rating,
-  ...scrollArea,
-  ...segmentedControl,
-  ...select,
-  ...separator,
-  ...slider,
-  ...switchParts,
-  ...tabs,
-  ...timeline,
-  ...toggle,
-  ...tooltip,
-};
-
-let root: ReactDOM.Root | null = null;
-
-function render(element: React.ReactNode): void {
-  let host = document.getElementById('root');
-  if (!host) {
-    host = document.createElement('div');
-    host.id = 'root';
-    document.body.append(host);
-  }
-  root ??= ReactDOM.createRoot(host);
-  root.render(element);
-}
+import { FRAME, type FrameFetched, type FrameWork } from './visual-frame.ts';
 
 let works: FrameWork[] = [];
 const watchers = new Set<(works: FrameWork[]) => void>();
@@ -75,17 +35,10 @@ function onWorks(watch: (works: FrameWork[]) => void): () => void {
   return () => void watchers.delete(watch);
 }
 
-function useWorks(id?: string): FrameWork[] {
-  const [shown, setShown] = React.useState(works);
-  React.useEffect(() => onWorks(setShown), []);
-  return id === undefined ? shown : shown.filter((work) => work.id === id);
-}
-
 const jarvis = {
   say: (text: string) => parent.postMessage({ [FRAME.say]: String(text) }, '*'),
   works: () => works,
   onWorks,
-  useWorks,
 };
 
 addEventListener('message', (event) => {
@@ -96,7 +49,46 @@ addEventListener('message', (event) => {
   for (const watch of watchers) watch(works);
 });
 
-Object.assign(globalThis, { React, ReactDOM, UI, html: htm.bind(React.createElement), render, jarvis });
+const NULL_BODY = new Set([101, 103, 204, 205, 304]);
+const fetching = new Map<string, (answer: FrameFetched) => void>();
+
+async function frameFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const request = new Request(input, init);
+  const reading = request.method === 'GET' || request.method === 'HEAD';
+  const body = reading ? undefined : await request.text();
+  const id = crypto.randomUUID();
+  const answer = await new Promise<FrameFetched>((resolve) => {
+    fetching.set(id, resolve);
+    parent.postMessage(
+      {
+        [FRAME.fetch]: {
+          id,
+          url: request.url,
+          method: request.method,
+          headers: Object.fromEntries(request.headers),
+          ...(body === undefined ? {} : { body }),
+        },
+      },
+      '*',
+    );
+  });
+  if ('error' in answer) throw new TypeError(answer.error);
+  return new Response(NULL_BODY.has(answer.status) || request.method === 'HEAD' ? null : answer.body, {
+    status: answer.status,
+    statusText: answer.statusText,
+    headers: answer.headers,
+  });
+}
+
+addEventListener('message', (event) => {
+  if (event.source !== parent) return;
+  const answer = (event.data as Record<string, unknown> | null)?.[FRAME.fetched] as FrameFetched | undefined;
+  if (!answer || typeof answer.id !== 'string') return;
+  fetching.get(answer.id)?.(answer);
+  fetching.delete(answer.id);
+});
+
+Object.assign(globalThis, { jarvis, fetch: frameFetch });
 
 const agent = createAgent({ allow: (step) => !step.confirm, timeout: 10_000 });
 const MAX_CHANGES = 50;

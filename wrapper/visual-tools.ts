@@ -3,11 +3,12 @@ import { randomBytes } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { SHOW_VISUAL_TOOL, showVisualInputSchema, spaceNameSchema } from '../src/ui/visual.ts';
+import { hostsSchema, SHOW_VISUAL_TOOL, showVisualInputSchema, spaceNameSchema } from '../src/ui/visual.ts';
 import { ALLOW, permissionOptions } from './answers.ts';
 import type { Policy } from './control/policy.ts';
 import { MAX_DETAIL, TOO_LONG_TO_ASK } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
+import { bareControl, bareControlMessage } from './visual-check.ts';
 import type { VisualBridge } from './visuals.ts';
 
 export interface VisualToolDeps {
@@ -35,13 +36,15 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
   server.registerTool(
     SHOW_VISUAL_TOOL,
     { title: 'Show it visually', description: SHOW_VISUAL_DESCRIPTION, inputSchema: showVisualInputSchema.shape },
-    async ({ title, html, space: named }) => {
+    async ({ title, html, space: named, hosts }) => {
+      const bare = bareControl(html);
+      if (bare !== null) return failure(bareControlMessage(bare));
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       const id = `v-${randomBytes(4).toString('hex')}`;
       let space = id;
       await conversations.emitFromTool(conversationId, (turnId) => {
         space = spaceFor(conversations, conversationId, turnId, named, id);
-        return { type: 'visual', turnId, visualId: id, title, html, space };
+        return { type: 'visual', turnId, visualId: id, title, html, space, ...(hosts?.length ? { hosts } : {}) };
       });
       return text(
         `Shown in the space "${space}". The visual's id is ${id} (for update_visual, close_visual, visual_read and visual_act).`,
@@ -163,11 +166,14 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
         id: visualId,
         html: z.string().min(1).max(200_000),
         title: z.string().min(1).max(80).optional(),
+        hosts: hostsSchema.optional(),
       },
     },
-    async ({ id, html, title }) => {
+    async ({ id, html, title, hosts }) => {
       const current = conversations.visualTitle(conversationId, id);
       if (current === null) return failure(`Visual ${id} is not in this conversation, or is already closed.`);
+      const bare = bareControl(html);
+      if (bare !== null) return failure(bareControlMessage(bare));
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       visuals.forget(conversationId, id);
       await conversations.emitFromTool(conversationId, (turnId) => ({
@@ -177,6 +183,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
         title: title ?? current,
         html,
         space: conversations.visualSpace(conversationId, id) ?? id,
+        hosts: hosts ?? conversations.visualHosts(conversationId, id) ?? [],
       }));
       return text('Redrawn.');
     },

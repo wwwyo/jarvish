@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FRAME, frameWorks, MAX_SAY, saidInFrame } from '../../app/visual-frame.ts';
+import { fetchInFrame, FRAME, frameWorks, MAX_SAY, saidInFrame } from '../../app/visual-frame.ts';
 import type { Work } from '../../src/work.ts';
 
 function work(id: string, title: string): Work {
@@ -50,5 +50,25 @@ describe('what a visual frame may send and get', () => {
       },
       { id: '00000001', title: '古い', kind: 'session', state: 'running', steps: 2, total: 5, lastStep: '読んでいる' },
     ]);
+  });
+});
+
+describe('a fetch a visual frame asks for', () => {
+  const asked = {
+    id: '1',
+    url: 'https://api.cloudflare.com/x',
+    method: 'GET',
+    headers: { accept: 'application/json' },
+  };
+
+  it('is passed on only in its shape', () => {
+    expect(fetchInFrame({ [FRAME.fetch]: asked })).toEqual(asked);
+    expect(fetchInFrame({ [FRAME.fetch]: { ...asked, method: 'POST', body: '{}' } })).toMatchObject({ body: '{}' });
+    expect(fetchInFrame({ [FRAME.fetch]: { ...asked, method: 'CONNECT' } })).toBeNull();
+    expect(fetchInFrame({ [FRAME.fetch]: { ...asked, headers: { a: 1 } } })).toBeNull();
+    expect(fetchInFrame({ [FRAME.fetch]: { ...asked, url: 'x'.repeat(5_000) } })).toBeNull();
+    expect(fetchInFrame({ [FRAME.fetch]: { ...asked, body: 7 } })).toBeNull();
+    expect(fetchInFrame({ other: asked })).toBeNull();
+    expect(fetchInFrame('text')).toBeNull();
   });
 });

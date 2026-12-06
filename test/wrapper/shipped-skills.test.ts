@@ -49,15 +49,16 @@ describe('shipped skills', () => {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
       dependencies: Record<string, string>;
     };
-    const version = pkg.dependencies['@ui-sdk/react'];
+    const version = pkg.dependencies['@ui-sdk/web'];
     expect(pkg.dependencies['@ui-sdk/core']).toBe(version);
+    expect(pkg.dependencies['@ui-sdk/react']).toBe(version);
     expect(ui.description).toContain(`version ${version}`);
     expect(ui.body).toContain(`**${version}**`);
 
     const runtime = readFileSync(join(root, 'app', 'visual-runtime.ts'), 'utf8');
-    const entries = [...runtime.matchAll(/from '@ui-sdk\/react\/([a-z-]+)'/g)].map((match) => match[1]);
+    const entries = [...runtime.matchAll(/import '@ui-sdk\/web\/([a-z-]+)'/g)].map((match) => match[1]);
     expect(entries.length).toBeGreaterThan(10);
-    for (const entry of entries) expect(ui.body).toContain(`\`@ui-sdk/react/${entry}\``);
+    for (const entry of entries) expect(ui.body).toContain(`\`@ui-sdk/web/${entry}\``);
   });
 
   it('reads a header written either way', () => {
@@ -83,7 +84,7 @@ describe('shipped skills', () => {
 
     const folder = tempDir('jarvis-skills-');
     syncSkills(folder, s.extensions().skills);
-    expect(readFileSync(join(folder, 'ui-sdk', 'SKILL.md'), 'utf8')).toContain('@ui-sdk/react');
+    expect(readFileSync(join(folder, 'ui-sdk', 'SKILL.md'), 'utf8')).toContain('@ui-sdk/web');
   });
 
   it('follows a new shipped copy while the owner has not rewritten it', () => {

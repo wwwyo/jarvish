@@ -459,6 +459,10 @@ export class Conversations {
     return this.#shownIn(conversationId).visuals.get(visualId)?.space ?? null;
   }
 
+  visualHosts(conversationId: string, visualId: string): string[] | null {
+    return this.#shownIn(conversationId).visuals.get(visualId)?.hosts ?? null;
+  }
+
   spaces(conversationId: string): SpaceView[] {
     return [...this.#shownIn(conversationId).spaces].map(([space, placed]) => {
       const pieces = placed.map(({ piece }) => piece);
@@ -884,7 +888,7 @@ export interface ListedSpace {
 }
 
 interface Shown {
-  visuals: Map<string, { title: string; space: string }>;
+  visuals: Map<string, { title: string; space: string; hosts: string[] }>;
   spaces: Map<string, Placed[]>;
   listed: Map<string, Listed>;
 }
@@ -903,7 +907,7 @@ interface Listed {
 function track(shown: Shown, event: StoredEvent): void {
   if (event.type === 'visual') {
     const space = shown.visuals.get(event.visualId)?.space ?? event.space ?? event.visualId;
-    shown.visuals.set(event.visualId, { title: event.title, space });
+    shown.visuals.set(event.visualId, { title: event.title, space, hosts: event.hosts ?? [] });
     const placed = placedIn(shown, space, event.seq);
     const piece = { visualId: event.visualId, title: event.title };
     const at = placed.findIndex(({ piece: it }) => it.visualId === event.visualId);

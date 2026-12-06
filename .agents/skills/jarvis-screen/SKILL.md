@@ -12,12 +12,12 @@ description: How to show things in Jarvis's spaces with show_visual and the visu
 
 ## Writing a visual
 
-- `html` is the inside of `<body>` (or a whole document). Scripts, SVG, canvas and CSS animation work.
-- It runs in an isolated frame: no network, no outside files, no image URLs. Write images as SVG or `data:` URLs.
-- Loaded beforehand, all optional: `React`, `ReactDOM`, `html` (htm bound to React, in place of JSX), `UI` (UI SDK's components) and `render(element)`, which draws into `#root`. The ui-sdk skill lists the components, their parts and props, with an example.
-- Built from `UI` components with labels, a visual can be read and worked later (visual_read, visual_act), and the values the user changes reach you. Plain `<button>` or `<input>` cannot be read or worked.
-- `jarvis.say(text)` sends `text` as the user's reply, and only from the user's press (a `UI.Button`'s `onClick`). Use it to offer options.
-- `jarvis.useWorks(id)` in a component (or `jarvis.works()` and `jarvis.onWorks(listener)`) gives the work started with work_start, newest first and kept current: `id`, `title`, `kind`, `state` (`running`, `done`, `failed`, `stopped`), `steps`, `total`, `lastStep`. Leave `id` out for all of them. Use it when the user wants to see how work is going.
+- `html` is the inside of `<body>` (or a whole document): plain HTML, CSS and scripts. SVG, canvas and CSS animation work. There is no React, JSX or build step.
+- No outside files or image URLs: write images as SVG or `data:` URLs.
+- Every control is a UI SDK element (`<ui-button><button>Save</button></ui-button>`, `ui-switch`, `ui-slider`, `ui-select`, `ui-tabs`, ...), already loaded with its default look. Name each one (a label part or `aria-label`): you read and work it later by that name (visual_read, visual_act), and the values the user changes reach you. show_visual refuses a bare `<button>`, `<input>`, `<select>` or `<textarea>`. Text, tables and pictures stay plain HTML. The ui-sdk skill lists the elements, how they nest and their events.
+- `jarvis.say(text)` sends `text` as the user's reply, and only from the user's press (in a `ui-button`'s `action` listener). Use it to offer options.
+- `jarvis.works()` and `jarvis.onWorks(listener)` give the work started with work_start, newest first and kept current: `id`, `title`, `kind`, `state` (`running`, `done`, `failed`, `stopped`), `steps`, `total`, `lastStep`. Use them when the user wants to see how work is going.
+- `fetch("https://…")` reaches only the hosts listed in show_visual's `hosts`. Jarvis makes the request for the visual: the user allows each host on a card the first time, and every request that is not GET or HEAD. In a header, `${NAME}` is replaced by the value of the variable NAME kept in Jarvis (`extensions_list` names them, `variable_set` asks the user for a new one); write it in a plain string, not a template literal, and the value never reaches the visual. Show a failed request in the visual.
 - There is no text input in a visual: ask in words or offer options with `jarvis.say`.
 
 ## Changing a visual

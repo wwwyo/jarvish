@@ -28,7 +28,8 @@ import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
-import type { VariableSecrets } from './variables.ts';
+import { type VariableSecrets, variableSecrets } from './variables.ts';
+import { VisualFetch, visualFetchBody } from './visual-fetch.ts';
 import { VisualBridge } from './visuals.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
 import { VoiceBridge } from './voice-calls.ts';
@@ -95,6 +96,12 @@ export function createApp(options: AppOptions): Hono {
   const origins = new Set(options.allowedOrigins);
   const visuals = new VisualBridge(conversations);
   const voice = new VoiceBridge(conversations);
+  const visualFetch = new VisualFetch({
+    hosts: (conversationId, visualId) => conversations.visualHosts(conversationId, visualId),
+    ask: (conversationId, request) => conversations.askFromTool(conversationId, request),
+    readVariable: (name) => (options.variables ?? variableSecrets).read(name),
+    words: () => wordsFor(options.language.language()),
+  });
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -486,6 +493,15 @@ export function createApp(options: AppOptions): Hono {
     if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
     visuals.record(c.req.param('id'), visualId, parsed.data.changes);
     return c.body(null, 204);
+  });
+
+  app.post('/conversations/:id/visuals/:visualId/fetch', async (c) => {
+    const visualId = c.req.param('visualId');
+    if (!VISUAL_ID.test(visualId)) return c.text('bad visual id', 400);
+    const parsed = visualFetchBody.safeParse(await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+    if (!parsed.success) return c.text('bad request', 400);
+    const fetched = await visualFetch.fetch(c.req.param('id'), visualId, parsed.data);
+    return fetched === null ? c.text('no such visual', 404) : c.json(fetched);
   });
 
   app.get('/conversations/:id/spaces', (c) =>
