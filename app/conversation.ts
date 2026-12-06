@@ -37,6 +37,7 @@ export interface ConversationState {
   start: number;
   lastSeq: number;
   works: ReadonlyMap<string, Work>;
+  reports: ReadonlySet<string>;
 }
 
 export const EMPTY: ConversationState = {
@@ -53,6 +54,7 @@ export const EMPTY: ConversationState = {
   start: 0,
   lastSeq: 0,
   works: new Map(),
+  reports: new Set(),
 };
 
 const IDLE: Pick<ConversationState, 'turnId' | 'turnStartedAt' | 'tools' | 'lastStep' | 'steps' | 'lastActivity'> = {
@@ -72,6 +74,7 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       return {
         ...next,
         items: event.work ? state.items : [...state.items, { kind: 'user', id: `u-${event.turnId}`, text: event.text }],
+        reports: event.work ? new Set(state.reports).add(event.turnId) : state.reports,
         ...IDLE,
         turnId: event.turnId,
         turnStartedAt: startedAt(event.at),
@@ -209,8 +212,7 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
 }
 
 function withWork(works: ReadonlyMap<string, Work>, event: StoredEvent): ReadonlyMap<string, Work> {
-  const reported = (event.type === 'turn-start' || event.type === 'turn-add') && event.work !== undefined;
-  if (!reported && !isWorkEvent(event)) return works;
+  if (!isWorkEvent(event)) return works;
   const next = new Map(works);
   foldWork(next, event);
   return next;
@@ -244,9 +246,13 @@ export function orbState(state: ConversationState, connected: boolean): OrbState
   return state.lastActivity === 'text' ? 'answering' : 'thinking';
 }
 
+function opensExchange(state: ConversationState, item: Item): boolean {
+  return item.kind === 'user' || (item.kind === 'assistant' && item.turnId !== null && state.reports.has(item.turnId));
+}
+
 export function lastExchange(state: ConversationState): Item[] {
   const items = state.items.slice(state.start);
-  const start = items.findLastIndex((item) => item.kind === 'user');
+  const start = items.findLastIndex((item) => opensExchange(state, item));
   if (start !== -1) return items.slice(start);
   return items.filter((item) => item.kind === 'notice');
 }
@@ -258,7 +264,7 @@ export function recentExchanges(
   earlier: number = EARLIER_EXCHANGES,
 ): { items: Item[]; from: number } {
   const items = state.items.slice(state.start);
-  const owners = items.flatMap((item, index) => (item.kind === 'user' ? [index] : []));
+  const owners = items.flatMap((item, index) => (opensExchange(state, item) ? [index] : []));
   const last = owners.at(-1);
   if (last === undefined) return { items: lastExchange(state), from: 0 };
   const first = owners[Math.max(0, owners.length - 1 - Math.max(0, earlier))] ?? last;

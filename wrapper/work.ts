@@ -10,13 +10,24 @@ import { WORK_INSTRUCTIONS } from './instructions.ts';
 export type { Work } from '../src/work.ts';
 
 const REPORT_KEPT = 4_000;
+const REPORT_AGAIN_MS = 60_000;
+
+export const WORK_ASK_TIMEOUT_MS = 30 * 60_000;
 
 export const RESUMED =
   'Jarvis restarted while you were working, so your last step may not have finished. Check where things stand and carry on with the task.';
 
+export function resumedText(task: string): string {
+  return `${RESUMED}\n\nThe task:\n${task}`;
+}
+
+export function againText(task: string, text: string): string {
+  return `${task}\n\n${text}`;
+}
+
 export interface WorkHost {
   note(conversationId: string, event: JarvisEvent): void;
-  report(conversationId: string, workId: string, text: string): Promise<void>;
+  report(conversationId: string, workId: string, text: string, wanted: () => boolean): Promise<boolean>;
   askForWork(conversationId: string, workId: string, request: AskRequest): Promise<Answered>;
   workToken(conversationId: string, workId: string): string;
   forgetWorkToken(token: string): void;
@@ -41,7 +52,7 @@ interface Running {
   stopping: boolean;
 }
 
-export type Sent = 'added' | 'resumed' | 'unknown' | 'busy';
+export type Sent = 'added' | 'resumed' | 'failed' | 'unknown' | 'busy';
 
 export class Works {
   readonly #options: WorkOptions;
@@ -56,10 +67,11 @@ export class Works {
   }
 
   async resume(): Promise<void> {
-    for (const work of this.#works.values()) {
+    for (const work of Array.from(this.#works.values())) {
       const conversationId = this.#owners.get(work.id) as string;
-      if (work.state === 'running') await this.#turn(conversationId, work.id, RESUMED);
-      else if (!work.reported) await this.#report(conversationId, work.id);
+      if (work.state === 'running') {
+        if (!this.#running.has(work.id)) await this.#turn(conversationId, work.id, resumedText(work.task), false);
+      } else if (!work.reported) await this.#report(conversationId, work.id);
     }
   }
 
@@ -95,9 +107,8 @@ export class Works {
       if (running.turnId === null || !running.session?.add) return 'busy';
       return (await running.session.add(running.turnId, text).catch(() => false)) ? 'added' : 'busy';
     }
-    this.#note(conversationId, { type: 'work-resume', workId });
-    await this.#turn(conversationId, workId, text);
-    return 'resumed';
+    const prompt = work.resumeId === null ? againText(work.task, text) : text;
+    return (await this.#turn(conversationId, workId, prompt, true)) ? 'resumed' : 'failed';
   }
 
   async stop(conversationId: string, workId: string): Promise<boolean> {
@@ -118,16 +129,25 @@ export class Works {
     await Promise.allSettled(running.map((it) => it.session?.close()));
   }
 
-  async #turn(conversationId: string, workId: string, text: string): Promise<void> {
+  async #turn(conversationId: string, workId: string, text: string, again: boolean): Promise<boolean> {
+    const resumeId = this.#works.get(workId)?.resumeId ?? null;
     const running = this.#runningFor(conversationId, workId);
     try {
-      running.session = await this.#open(conversationId, workId, this.#works.get(workId)?.resumeId ?? null);
+      running.session = await this.#open(conversationId, workId, resumeId);
     } catch (error) {
       console.error(`[jarvis] work ${workId} could not start again:`, error);
-      this.#end(conversationId, workId, 'failed');
-      return;
+      if (!again) this.#end(conversationId, workId, 'failed');
+      else if (this.#running.get(workId) === running) {
+        this.#running.delete(workId);
+        this.#options.host.forgetWorkToken(running.token);
+      }
+      return false;
+    }
+    if (again || running.session.resumeId !== resumeId) {
+      this.#note(conversationId, { type: 'work-resume', workId, resumeId: running.session.resumeId });
     }
     await this.#send(conversationId, workId, running, text);
+    return true;
   }
 
   async #send(conversationId: string, workId: string, running: Running, text: string): Promise<void> {
@@ -167,6 +187,7 @@ export class Works {
       resumeId,
       model,
       instructions: this.#options.instructions ?? WORK_INSTRUCTIONS,
+      askTimeoutMs: WORK_ASK_TIMEOUT_MS,
       language,
       mcp: { url: mcpUrl, token: running.token },
       emit: (event) => this.#heard(conversationId, workId, running, event),
@@ -218,11 +239,17 @@ export class Works {
   async #report(conversationId: string, workId: string): Promise<void> {
     const work = this.#works.get(workId);
     if (!work || work.state === 'running' || work.reported) return;
+    const wanted = () => {
+      const now = this.#works.get(workId);
+      return !this.#closing && now?.state !== 'running' && now?.ends === work.ends && !now.reported;
+    };
     try {
-      await this.#options.host.report(conversationId, workId, reportText(work));
-      foldWork(this.#works, { type: 'turn-start', work: workId });
+      if (await this.#options.host.report(conversationId, workId, reportText(work), wanted)) {
+        this.#note(conversationId, { type: 'work-told', workId, ends: work.ends });
+      }
     } catch (error) {
       console.error(`[jarvis] could not report work ${workId}:`, error);
+      if (wanted()) setTimeout(() => void this.#report(conversationId, workId), REPORT_AGAIN_MS).unref();
     }
   }
 

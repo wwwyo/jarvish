@@ -549,4 +549,26 @@ describe('starting to speak sooner', () => {
     expect(said).toEqual(['テストは全部通りました。']);
     expect(reading).toEqual(['w1 on', 'w1 ended']);
   });
+
+  it('reads aloud a report added to a typed turn from that point on', () => {
+    const { said, event } = talking();
+    event({ type: 'turn-start', turnId: 'typed', text: 'メモして', at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 'typed', text: '書きました。' });
+    event({ type: 'turn-add', turnId: 'typed', text: 'report', work: 'aaaaaaaa', at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 'typed', text: '作業も終わりました。' });
+    event({ type: 'turn-end', turnId: 'typed', reason: 'completed' });
+    expect(said).toEqual(['作業も終わりました。']);
+  });
+
+  it('does not read a report over the user while they are speaking', () => {
+    const { talk, said, event } = talking();
+    talk.talking();
+    event({ type: 'turn-start', turnId: 'w1', text: 'report', work: 'aaaaaaaa', at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 'w1', text: '終わりました。' });
+    event({ type: 'text-end', turnId: 'w1' });
+    talk.quiet();
+    event({ type: 'text-delta', turnId: 'w1', text: '詳しくは窓に出しました。' });
+    event({ type: 'turn-end', turnId: 'w1', reason: 'completed' });
+    expect(said).toEqual(['詳しくは窓に出しました。']);
+  });
 });

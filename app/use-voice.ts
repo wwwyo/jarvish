@@ -276,6 +276,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               clearTimeout(heardTimer.current);
               setVoice((now) => (now.heard ? { ...now, heard: false } : now));
             } else if (heard.type === 'stopped') {
+              talk.current?.quiet();
               stoppedAt.current = performance.now();
               clearTimeout(talkTimer.current);
               talkTimer.current = setTimeout(() => setTalking(false), TALK_HOLD_MS);

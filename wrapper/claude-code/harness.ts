@@ -296,8 +296,8 @@ class ClaudeCodeSession implements HarnessSession {
       const kept = readAppend(path);
       if (kept !== null) return kept;
     }
-    const own = this.#context.instructions;
-    const append = own ?? [this.#options.instructions, this.#options.always?.soul() ?? ''].filter(Boolean).join('\n\n');
+    const base = this.#context.instructions ?? this.#options.instructions;
+    const append = [base, this.#options.always?.soul() ?? ''].filter(Boolean).join('\n\n');
     writeFileSync(path, JSON.stringify({ append }), { mode: 0o600 });
     return append;
   }
@@ -573,7 +573,7 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   #hooks(): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
-    const askSeconds = Math.ceil(this.#options.askTimeoutMs / 1000);
+    const askSeconds = Math.ceil((this.#context.askTimeoutMs ?? this.#options.askTimeoutMs) / 1000);
     const hook = (callback: (input: HookInput) => Promise<HookJSONOutput>, timeout = 15): HookCallbackMatcher[] => [
       { hooks: [(input) => callback(input)], timeout },
     ];

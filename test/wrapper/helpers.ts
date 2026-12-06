@@ -31,8 +31,10 @@ export class FakeHarness implements Harness {
   canAdd = true;
   onSend: ((context: HarnessContext, turnId: string, text: string) => void) | null = null;
   onAdd: ((context: HarnessContext, turnId: string, text: string) => void) | null = null;
+  startFails: ((context: HarnessContext) => boolean) | null = null;
 
   async start(context: HarnessContext): Promise<HarnessSession> {
+    if (this.startFails?.(context)) throw new Error('could not start');
     this.contexts.push(context);
     return {
       resumeId: `fake-${context.conversationId}`,

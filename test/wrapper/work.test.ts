@@ -4,7 +4,7 @@ import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import type { HarnessContext } from '../../wrapper/harness.ts';
 import { WORK_INSTRUCTIONS } from '../../wrapper/instructions.ts';
-import { RESUMED, Works } from '../../wrapper/work.ts';
+import { resumedText, WORK_ASK_TIMEOUT_MS, Works } from '../../wrapper/work.ts';
 import { eventsOf, FakeHarness, HOST, type Setup, setup, waitFor, WORK_MODEL, worksFor } from './helpers.ts';
 
 let current: Setup | null = null;
@@ -70,6 +70,7 @@ describe('work handed to its own session', () => {
     expect(context.conversationId).toBe(`work-${work.id}`);
     expect(context.instructions).toBe(WORK_INSTRUCTIONS);
     expect(context.model).toBe(WORK_MODEL);
+    expect(context.askTimeoutMs).toBe(WORK_ASK_TIMEOUT_MS);
     expect(harness.sent[0]).toBe('Run every test in ~/code/app.');
     expect(of(s, 'work-step')).toEqual([{ type: 'work-step', workId: work.id, label: 'Running the tests' }]);
     expect(of(s, 'work-end')).toEqual([
@@ -97,6 +98,38 @@ describe('work handed to its own session', () => {
     expect(of(s, 'turn-start').filter((event) => event.work)).toEqual([]);
   });
 
+  it('waits to report until the running turn can take it, and only then counts it told', async () => {
+    const harness = new FakeHarness();
+    harness.canAdd = false;
+    const work = holdWork(harness, { conversation: 'hold' });
+    const { s, works } = started(harness);
+    await s.conversations.send('c1', 'hi', 'k1');
+    const turnId = (of(s, 'turn-start')[0] as { turnId: string }).turnId;
+    const conversation = harness.contexts.find((context) => !isWork(context)) as HarnessContext;
+    const job = await works.start('c1', 'Tidy', 'Tidy the folder.');
+    work.context().emit({ type: 'turn-end', turnId: work.turn(), reason: 'completed' });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(works.get('c1', job.id)?.reported).toBe(false);
+
+    conversation.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    await waitFor(() => of(s, 'turn-start').find((event) => event.work === job.id), 3_000);
+    await waitFor(() => works.get('c1', job.id)?.reported);
+  });
+
+  it('does not count a report told when the conversation could not take it', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context, turnId) => {
+      if (!isWork(context)) throw new Error('down');
+      context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    };
+    const { s, works } = started(harness);
+    const work = await works.start('c1', 'Tidy', 'Tidy the folder.');
+    await waitFor(() => of(s, 'turn-start').find((event) => event.work === work.id));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(works.get('c1', work.id)?.reported).toBe(false);
+    expect(of(s, 'work-told')).toEqual([]);
+  });
+
   it('takes the work up again after a restart, in the same session', async () => {
     const harness = new FakeHarness();
     holdWork(harness);
@@ -113,7 +146,43 @@ describe('work handed to its own session', () => {
 
     const context = after.contexts.find(isWork) as HarnessContext;
     expect(context.resumeId).toBe(`fake-work-${work.id}`);
-    expect(after.sent).toEqual([RESUMED]);
+    expect(after.sent).toEqual([resumedText('Write the quarterly report.')]);
+  });
+
+  it('runs restored work once, even when words reach it while it is being taken up again', async () => {
+    const harness = new FakeHarness();
+    holdWork(harness);
+    const { s, works } = started(harness);
+    const work = await works.start('c1', 'Write the report', 'Write the quarterly report.');
+    await works.close();
+
+    const after = new FakeHarness();
+    after.onSend = () => {};
+    const again = worksFor(after, s.conversations, s.store);
+    extra.push(again);
+    const resumed = again.resume();
+    expect(await again.send('c1', work.id, 'Add the totals.')).toBe('busy');
+    await resumed;
+    await again.resume();
+    expect(after.contexts.filter(isWork)).toHaveLength(1);
+  });
+
+  it('gives a fresh session the task with the words when the work never had one, and keeps its session', async () => {
+    const harness = new FakeHarness();
+    harness.startFails = isWork;
+    holdWork(harness);
+    const { s, works } = started(harness);
+    const work = await works.start('c1', 'Book', 'Book a table for four.');
+    expect(works.get('c1', work.id)).toMatchObject({ state: 'failed', resumeId: null });
+
+    expect(await works.send('c1', work.id, 'Try again.')).toBe('failed');
+    expect(works.get('c1', work.id)?.state).toBe('failed');
+
+    harness.startFails = null;
+    expect(await works.send('c1', work.id, 'Try again.')).toBe('resumed');
+    expect(harness.sent.at(-1)).toBe('Book a table for four.\n\nTry again.');
+    expect(of(s, 'work-resume')).toEqual([{ type: 'work-resume', workId: work.id, resumeId: `fake-work-${work.id}` }]);
+    expect(works.get('c1', work.id)?.resumeId).toBe(`fake-work-${work.id}`);
   });
 
   it('tells the conversation at start about work that ended without being told', async () => {
@@ -154,7 +223,7 @@ describe('work handed to its own session', () => {
 
     await works.stop('c1', work.id);
     expect(await works.send('c1', work.id, 'Go on, three nights.')).toBe('resumed');
-    expect(of(s, 'work-resume')).toEqual([{ type: 'work-resume', workId: work.id }]);
+    expect(of(s, 'work-resume')).toEqual([{ type: 'work-resume', workId: work.id, resumeId: `fake-work-${work.id}` }]);
     expect(harness.sent.at(-1)).toBe('Go on, three nights.');
     expect(works.get('c1', work.id)?.state).toBe('running');
     expect(await works.send('c1', '00000000', 'hello')).toBe('unknown');
@@ -172,6 +241,11 @@ describe('work handed to its own session', () => {
     expect(of(s, 'work-end')).toEqual([{ type: 'work-end', workId: work.id, state: 'stopped', report: '' }]);
     expect(await works.stop('c1', work.id)).toBe(false);
     await new Promise((done) => setTimeout(done, 20));
+    expect(of(s, 'turn-start').filter((event) => event.work)).toEqual([]);
+
+    const again = worksFor(new FakeHarness(), s.conversations, s.store);
+    extra.push(again);
+    await again.resume();
     expect(of(s, 'turn-start').filter((event) => event.work)).toEqual([]);
   });
 
@@ -196,6 +270,42 @@ describe('work handed to its own session', () => {
 
     expect(await s.conversations.answer('c1', ask.askId, 'yes')).toBe(true);
     expect(await asked).toBe('yes');
+  });
+
+  it("keeps the work's card answerable when the conversation's session starts over", async () => {
+    const harness = new FakeHarness();
+    const work = holdWork(harness);
+    const { s, works } = started(harness);
+    await s.conversations.send('c1', 'hi', 'k1');
+    await works.start('c1', 'Clean up', 'Delete the old builds.');
+    const asked = work
+      .context()
+      .ask({ kind: 'permission', question: 'Delete?', options: [{ id: 'yes', label: 'Yes' }] });
+    const ask = await waitFor(() => of(s, 'ask')[0]);
+
+    s.conversations.refreshTools();
+    await s.conversations.send('c1', 'again', 'k2');
+    await waitFor(() => of(s, 'turn-end')[1]);
+    expect(await s.conversations.answer('c1', ask.askId, 'yes')).toBe(true);
+    expect(await asked).toBe('yes');
+  });
+
+  it("closes the work's card when the work stops, so it cannot let a step through", async () => {
+    const harness = new FakeHarness();
+    const work = holdWork(harness);
+    const { s, works } = started(harness);
+    const started_ = await works.start('c1', 'Clean up', 'Delete the old builds.');
+    const asked = work
+      .context()
+      .ask({ kind: 'permission', question: 'Delete?', options: [{ id: 'yes', label: 'Yes' }] });
+    const ask = await waitFor(() => of(s, 'ask')[0]);
+
+    await works.stop('c1', started_.id);
+    expect(await asked).toBeNull();
+    expect(await s.conversations.answer('c1', ask.askId, 'yes')).toBe(false);
+    expect(
+      await work.context().ask({ kind: 'permission', question: 'Again?', options: [{ id: 'yes', label: 'Yes' }] }),
+    ).toBeNull();
   });
 
   it("gives work sessions a token of their own that never reaches the conversation's tools", async () => {

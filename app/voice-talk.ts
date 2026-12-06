@@ -68,6 +68,7 @@ export class Talk {
   #sent: Sent | null = null;
   #continuing: Sent | null = null;
   #spokeAt = Number.NEGATIVE_INFINITY;
+  #hearing = false;
   readonly #openedAt: number;
   words: Word[] = [];
 
@@ -84,11 +85,17 @@ export class Talk {
   }
 
   talking(): void {
+    this.#hearing = true;
     const sent = this.#sent;
     this.#continuing = sent && this.#carriesOn(sent) && this.#now() - sent.at <= CONTINUE_MS ? sent : null;
   }
 
+  quiet(): void {
+    this.#hearing = false;
+  }
+
   async heard(text: string, turn: HeardTurn = {}): Promise<void> {
+    this.#hearing = false;
     const { closedMs, complete = false } = turn;
     const at = this.#now();
     const words = corrected(text, this.words);
@@ -162,9 +169,11 @@ export class Talk {
       this.#early.push(event);
       if (this.#early.length > EARLY_KEPT) this.#early.shift();
     }
-    if (event.type === 'turn-start' && event.work && isLive(event, this.#openedAt)) {
+    if ((event.type === 'turn-start' || event.type === 'turn-add') && event.work && isLive(event, this.#openedAt)) {
+      if (this.#turns.has(event.turnId)) return;
       this.#turns.set(event.turnId, new Sentences());
-      this.#parts.reading?.(event.turnId, 'on');
+      if (this.#hearing) this.#cut.add(event.turnId);
+      else this.#parts.reading?.(event.turnId, 'on');
       return;
     }
     const last = this.#sent;

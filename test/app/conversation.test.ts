@@ -463,10 +463,34 @@ describe('what the panel shows', () => {
     const after = [
       at({ type: 'work-end', workId: 'aaaaaaaa', state: 'done', report: 'All pass.' }),
       at({ type: 'turn-start', turnId: 't2', text: '[Jarvis] The work…', work: 'aaaaaaaa' }),
+      at({ type: 'work-told', workId: 'aaaaaaaa', ends: 1 }),
       at({ type: 'text-delta', turnId: 't2', text: '全部通りました。' }),
     ].reduce(fold, state);
     expect(after.works.get('aaaaaaaa')).toMatchObject({ state: 'done', report: 'All pass.', reported: true });
     expect(after.items.filter((item) => item.kind === 'user').map((item) => item.text)).toEqual(['テストを回して']);
     expect(after.items.at(-1)).toMatchObject({ kind: 'assistant', turnId: 't2' });
+    expect(lastExchange(after)).toEqual([after.items.at(-1)]);
+  });
+
+  it('keeps the report of work that ended after a clear in sight', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 't1', text: 'テストを回して' }),
+      at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
+      at({ type: 'cleared' }),
+      at({ type: 'turn-start', turnId: 't2', text: '[Jarvis] The work…', work: 'aaaaaaaa' }),
+      at({ type: 'text-delta', turnId: 't2', text: '全部通りました。' }),
+    ]);
+    expect(lastExchange(state)).toMatchObject([{ kind: 'assistant', turnId: 't2' }]);
+  });
+
+  it('counts a report told only for the ending it was about', () => {
+    const state = play([
+      at({ type: 'work-start', workId: 'aaaaaaaa', title: 'テスト', task: 'Run the tests.', resumeId: 'r1' }),
+      at({ type: 'work-end', workId: 'aaaaaaaa', state: 'done', report: 'One.' }),
+      at({ type: 'work-resume', workId: 'aaaaaaaa', resumeId: 'r1' }),
+      at({ type: 'work-end', workId: 'aaaaaaaa', state: 'done', report: 'Two.' }),
+      at({ type: 'work-told', workId: 'aaaaaaaa', ends: 1 }),
+    ]);
+    expect(state.works.get('aaaaaaaa')).toMatchObject({ report: 'Two.', ends: 2, reported: false });
   });
 });

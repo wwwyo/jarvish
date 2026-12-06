@@ -71,6 +71,8 @@ export function registerWorkTools(server: McpServer, deps: { works: Works; conve
           return text(`The work ${id} takes them in after its current step.`);
         case 'resumed':
           return text(`The work ${id} is going again. You are told when it ends.`);
+        case 'failed':
+          return text(`The work ${id} could not start again.`, true);
         case 'busy':
           return text(`The work ${id} is starting and cannot take words yet. Try again shortly.`, true);
         case 'unknown':

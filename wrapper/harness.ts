@@ -24,6 +24,7 @@ export interface HarnessContext {
   resumeId: string | null;
   model: string | null;
   instructions?: string;
+  askTimeoutMs?: number;
   language(): Language;
   assistant?(): Assistant;
   mcp: { url: string; token: string };

@@ -212,7 +212,7 @@ class PiSession implements HarnessSession {
         this.#tools = await connectMcpTools({
           url: this.#context.mcp.url,
           token: this.#context.mcp.token,
-          timeoutMs: options.askTimeoutMs + 60_000,
+          timeoutMs: (this.#context.askTimeoutMs ?? options.askTimeoutMs) + 60_000,
           fetch: options.fetch,
         });
       } catch (error) {
@@ -223,7 +223,7 @@ class PiSession implements HarnessSession {
     const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
     this.#extensionsSeen = this.#fingerprint(extensions);
     const added = await (options.connectAdded ?? connectAddedServers)(extensions.mcpServers, {
-      timeoutMs: options.askTimeoutMs + 60_000,
+      timeoutMs: (this.#context.askTimeoutMs ?? options.askTimeoutMs) + 60_000,
       ask: (request) => this.#context.ask(request),
       words: () => this.#words(),
     });

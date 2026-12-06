@@ -348,7 +348,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
   workEvents(): (StoredEvent & { conversationId: string })[] {
     const rows = this.#db
       .prepare(
-        "SELECT conversation_id, seq, at, data FROM events WHERE json_extract(data, '$.type') IN ('work-start', 'work-step', 'work-resume', 'work-end') OR (json_extract(data, '$.type') IN ('turn-start', 'turn-add') AND json_extract(data, '$.work') IS NOT NULL) ORDER BY conversation_id, seq",
+        "SELECT conversation_id, seq, at, data FROM events WHERE json_extract(data, '$.type') IN ('work-start', 'work-step', 'work-resume', 'work-end', 'work-told') ORDER BY conversation_id, seq",
       )
       .all() as { conversation_id: string; seq: number; at: string; data: string }[];
     return rows.map((row) => ({
