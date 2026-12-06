@@ -75,6 +75,7 @@ export const en = {
     subscription: 'Claude subscription (Pro / Max)',
     apiKey: 'Anthropic API key',
     apiKeyBilling: 'Anthropic bills the API key for what is used, apart from the subscription.',
+    apiKeyNotKept: 'The key was not kept. Paste the whole key, starting with sk-ant-.',
     modes: {
       auto: 'Auto',
       default: 'Ask each time',

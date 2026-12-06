@@ -99,7 +99,14 @@ export type JarvisEvent =
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
   | { type: 'reaction'; turnId: string; emoji: string }
   | { type: 'status'; model: ModelInfo | null; context: ContextUse | null }
-  | ({ type: 'action'; turnId: string | null; actionId: string; spoken: string; workId?: string } & ActionRequest)
+  | ({
+      type: 'action';
+      turnId: string | null;
+      actionId: string;
+      spoken: string;
+      workId?: string;
+      stays?: true;
+    } & ActionRequest)
   | { type: 'action-retry'; actionId: string; heard: string; message: string }
   | { type: 'action-closed'; actionId: string; choice: string | null; by: ActionClosedBy; heard?: string }
   | { type: 'notice'; kind: NoticeKind; message: string; url?: string }

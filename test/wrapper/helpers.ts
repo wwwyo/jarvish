@@ -9,6 +9,7 @@ import { AssistantNames } from '../../wrapper/assistant.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
+import type { FinishForm } from '../../wrapper/forms.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
 import type { AnswerReader } from '../../wrapper/jev.ts';
 import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
@@ -99,6 +100,7 @@ export function setup(
     now?: () => number;
     traces?: Traces | null;
     works?: boolean;
+    finishForm?: FinishForm;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -114,6 +116,7 @@ export function setup(
     idleMinutes: options.idleMinutes,
     now: options.now,
     traces: options.traces,
+    finishForm: options.finishForm,
   });
   const always = options.always?.(dir, store);
   const works = options.works ? worksFor(harness, conversations, store) : null;

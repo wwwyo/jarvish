@@ -13,6 +13,7 @@ export type Item =
 export interface OpenAction extends ActionRequest {
   actionId: string;
   workId?: string;
+  stays?: true;
   retry?: { heard: string; message: string };
 }
 
@@ -140,6 +141,7 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
             ...(event.detail ? { detail: event.detail } : {}),
             ...(event.fields?.length ? { fields: event.fields } : {}),
             ...(event.workId ? { workId: event.workId } : {}),
+            ...(event.stays ? { stays: true } : {}),
           },
         ],
       };
@@ -194,7 +196,13 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       };
     }
     case 'cleared':
-      return { ...next, ...IDLE, actions: [], context: null, start: state.items.length };
+      return {
+        ...next,
+        ...IDLE,
+        actions: state.actions.filter((action) => action.stays),
+        context: null,
+        start: state.items.length,
+      };
     case 'turn-end': {
       const items =
         event.reason === 'failed'

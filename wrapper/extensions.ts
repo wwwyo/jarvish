@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { HEADER_NAME, onlyVariables, VARIABLE } from '../src/header-value.ts';
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
 import type { ActionField, ActionRequest } from './events.ts';
+import { type AfterForm, STANDING } from './forms.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import {
   dropVariable,
@@ -420,7 +421,10 @@ export const TOOL_NAME = toolName;
 export interface ExtensionToolsDeps {
   store: ExtensionsStore;
   action(request: ActionRequest): Promise<string | null>;
-  actionForm?(request: ActionRequest): Promise<{ choice: string | null; values: FormValues }>;
+  actionForm?(
+    request: ActionRequest,
+    after?: AfterForm,
+  ): Promise<{ choice: string | null; values: FormValues; standing?: true }>;
   variables?: VariableSecrets;
   inEnvironment?(name: string): boolean;
   words(): Words;
@@ -444,19 +448,24 @@ export function registerExtensionTools(
   const w = words();
   const confirm = async (step: string, detail: string) =>
     (await action({ kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail })) === ALLOW;
-  const confirmWith = async (step: string, detail: string, fields: ActionField[]): Promise<FormValues | null> => {
-    const request: ActionRequest = { kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail };
+  const confirmWith = async (
+    step: string,
+    detail: string | undefined,
+    fields: ActionField[],
+    after: AfterForm,
+  ): Promise<FormValues | null | typeof STANDING> => {
+    const request: ActionRequest = {
+      kind: 'permission',
+      question: w.ask(step),
+      options: permissionOptions(w),
+      ...(detail ? { detail } : {}),
+    };
     if (fields.length === 0) return (await action(request)) === ALLOW ? {} : null;
-    const { choice, values } = await actionForm({ ...request, fields });
+    const { choice, values, standing } = await actionForm({ ...request, fields }, after);
+    if (standing) return STANDING;
     return choice === ALLOW ? values : null;
   };
-  const keepTyped = async (typed: FormValues): Promise<string | null> => {
-    for (const [name, value] of Object.entries(typed)) {
-      const change = await keepVariable(store, keychain, name, value, en);
-      if (!change.ok) return change.message;
-    }
-    return null;
-  };
+  const keepTyped = (typed: FormValues) => keepAll({ store, variables: keychain }, typed, en);
 
   server.registerTool(
     'extensions_list',
@@ -528,7 +537,8 @@ export function registerExtensionTools(
         (before?.allowed?.length ? w.extensions.asksAgain(allowedText(before.allowed, w)) : '') +
         (letGo && before?.secretHeaders ? w.extensions.secretsLetGo(before.secretHeaders) : '');
       const fields: ActionField[] = missing.map((name) => ({ id: name, label: name, type: 'secret', required: true }));
-      const typed = await confirmWith(step, serverDetail(entry, w) + dropped, fields);
+      const typed = await confirmWith(step, serverDetail(entry, w) + dropped, fields, { kind: 'server', entry, letGo });
+      if (typed === STANDING) return text(STANDING);
       if (typed === null) return failed('The user did not allow it, so nothing was saved.');
       const notKept = await keepTyped(typed);
       if (notKept) return failed(`${notKept} The server was not saved.`);
@@ -576,7 +586,10 @@ export function registerExtensionTools(
       const known = kept.some((each) => each.name === name);
       if (!known && kept.length >= MAX_VARIABLES) return failed(en.extensions.variablesMax(MAX_VARIABLES));
       const step = known ? w.step.changeVariable(name) : w.step.keepVariable(name);
-      const typed = await confirmWith(step, `\${${name}}`, [{ id: name, label: name, type: 'secret', required: true }]);
+      const typed = await confirmWith(step, undefined, [{ id: name, label: name, type: 'secret', required: true }], {
+        kind: 'variables',
+      });
+      if (typed === STANDING) return text(STANDING);
       if (typed === null) return failed('The user did not allow it, so nothing was kept.');
       if (typed[name] === undefined) return failed('Nothing was typed, so nothing was kept.');
       const notKept = await keepTyped(typed);
@@ -747,4 +760,36 @@ function answered(change: Change) {
 
 function failed(message: string) {
   return { isError: true, content: [{ type: 'text' as const, text: message }] };
+}
+
+export interface FormFinishDeps {
+  store: ExtensionsStore;
+  variables: VariableSecrets;
+  secrets: McpSecrets;
+}
+
+async function keepAll(
+  { store, variables }: Pick<FormFinishDeps, 'store' | 'variables'>,
+  typed: FormValues,
+  w: Words,
+): Promise<string | null> {
+  for (const [name, value] of Object.entries(typed)) {
+    const change = await keepVariable(store, variables, name, value, w);
+    if (!change.ok) return change.message;
+  }
+  return null;
+}
+
+export async function finishExtensionForm(
+  deps: FormFinishDeps,
+  after: Exclude<AfterForm, { kind: 'api-key' }>,
+  typed: FormValues,
+  w: Words,
+): Promise<string | null> {
+  const notKept = await keepAll(deps, typed, w);
+  if (notKept || after.kind === 'variables') return notKept;
+  const change = saveMcpServer(deps.store, after.entry, w);
+  if (!change.ok) return change.message;
+  if (after.letGo) await deps.secrets.remove(after.entry.name);
+  return null;
 }

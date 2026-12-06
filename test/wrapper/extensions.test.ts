@@ -6,7 +6,16 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { checkMcpServer, keptThrough, ownersSkill, syncSkills, variablesOf } from '../../wrapper/extensions.ts';
+import { Conversations } from '../../wrapper/conversations.ts';
+import {
+  checkMcpServer,
+  finishExtensionForm,
+  keptThrough,
+  ownersSkill,
+  syncSkills,
+  variablesOf,
+} from '../../wrapper/extensions.ts';
+import { type FinishForm, STANDING, STANDING_FORMS } from '../../wrapper/forms.ts';
 import { fillVariables } from '../../wrapper/pi/added.ts';
 import { en } from '../../wrapper/words/index.ts';
 import {
@@ -169,6 +178,69 @@ describe('what the owner adds to Jarvis', () => {
     expect((await client.callTool({ name: 'variable_remove', arguments: { name: 'GITHUB_TOKEN' } })).isError).toBe(
       true,
     );
+  });
+
+  it('leaves a variable card open past the wait and keeps the value when the owner types it later', async () => {
+    const keychain = fakeVariables();
+    const { secrets } = fakeSecrets();
+    let store: Setup['store'] | null = null;
+    const finishForm: FinishForm = (after, typed, w) => {
+      if (after.kind === 'api-key' || !store) throw new Error('unexpected');
+      return finishExtensionForm({ store, variables: keychain.variables, secrets }, after, typed, w);
+    };
+    const { s, client } = await started({ variables: keychain.variables, actionTimeoutMs: 20, finishForm });
+    store = s.store;
+    const set = await client.callTool({ name: 'variable_set', arguments: { name: 'GITHUB_TOKEN' } });
+    expect(set.isError).toBeFalsy();
+    expect(textOf(set)).toBe(STANDING);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toEqual([
+      expect.objectContaining({ stays: true, fields: [expect.objectContaining({ id: 'GITHUB_TOKEN' })] }),
+    ]);
+    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'action-closed')).toBe(false);
+    expect(eventsOf(s.store, 'c1').find((event) => event.type === 'action')).not.toHaveProperty('detail');
+
+    expect(textOf(await client.callTool({ name: 'variable_set', arguments: { name: 'GITHUB_TOKEN' } }))).toBe(STANDING);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(1);
+
+    await s.conversations.clear('c1');
+    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'cleared')).toBe(true);
+    expect((await answer(s, 'allow', 1, { GITHUB_TOKEN: 'ghp_x' })).taken).toBe(true);
+    await waitFor(() => keychain.kept.get('GITHUB_TOKEN'));
+    expect(s.store.extensions().variables?.map((each) => each.name)).toEqual(['GITHUB_TOKEN']);
+    expect(s.store.setting(STANDING_FORMS)).toBeNull();
+  });
+
+  it('keeps a card that stays across a restart and adds the server once the owner answers it', async () => {
+    const keychain = fakeVariables();
+    const { secrets } = fakeSecrets();
+    const { s, client } = await started({ variables: keychain.variables, actionTimeoutMs: 20 });
+    const notion = {
+      name: 'notion',
+      type: 'http',
+      url: 'https://mcp.notion.com/mcp',
+      headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}` },
+    };
+    expect(textOf(await client.callTool({ name: 'mcp_server_set', arguments: notion }))).toBe(STANDING);
+    expect(s.store.extensions().mcpServers).toEqual([]);
+    const card = eventsOf(s.store, 'c1').find((event) => event.type === 'action') as { actionId: string };
+
+    const finished: string[] = [];
+    const again = new Conversations({
+      store: s.store,
+      harness: new FakeHarness(),
+      mcpUrl: `http://${HOST}/mcp`,
+      finishForm: async (after, typed, w) => {
+        if (after.kind === 'api-key') throw new Error('unexpected');
+        finished.push(after.kind);
+        return finishExtensionForm({ store: s.store, variables: keychain.variables, secrets }, after, typed, w);
+      },
+    });
+    expect(await again.answer('c1', card.actionId, 'allow', { NOTION_TOKEN: 'ntn_x' })).toBe(true);
+    await waitFor(() => s.store.extensions().mcpServers.length > 0);
+    expect(finished).toEqual(['server']);
+    expect(keychain.kept.get('NOTION_TOKEN')).toBe('ntn_x');
+    expect(await again.answer('c1', card.actionId, 'allow', { NOTION_TOKEN: 'ntn_x' })).toBe(false);
+    await again.close();
   });
 
   it('lets a tool run without asking only on the owner’s yes, and asks again when the server changes', async () => {

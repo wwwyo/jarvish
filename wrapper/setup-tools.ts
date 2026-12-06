@@ -7,6 +7,7 @@ import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
 import type { ModelChoices } from './conversations.ts';
 import type { ActionField, ActionRequest } from './events.ts';
+import { type AfterForm, STANDING } from './forms.ts';
 import type { LanguageStore } from './language.ts';
 import type { SetupRouteOptions } from './setup.ts';
 import type { VoiceAnswer, VoiceCall } from './voice-calls.ts';
@@ -25,7 +26,10 @@ export interface SetupToolsDeps {
   setup?: SetupRouteOptions;
   models?: { read(): ModelChoices; setEffort(effort: Effort | null): Promise<boolean> };
   action(request: ActionRequest): Promise<string | null>;
-  actionForm(request: ActionRequest): Promise<{ choice: string | null; values: FormValues }>;
+  actionForm(
+    request: ActionRequest,
+    after?: AfterForm,
+  ): Promise<{ choice: string | null; values: FormValues; standing?: true }>;
   words(): Words;
 }
 
@@ -113,11 +117,16 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
   if (!claude) return;
   const { setup: chosen, keychain } = claude;
 
-  const confirm = async (step: string, detail: string, fields?: ActionField[]): Promise<FormValues | null> => {
+  const confirm = async (
+    step: string,
+    detail: string,
+    fields?: ActionField[],
+  ): Promise<FormValues | null | typeof STANDING> => {
     const w = deps.words();
     const request: ActionRequest = { kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail };
     if (!fields) return (await deps.action(request)) === ALLOW ? {} : null;
-    const { choice, values } = await deps.actionForm({ ...request, fields });
+    const { choice, values, standing } = await deps.actionForm({ ...request, fields }, { kind: 'api-key' });
+    if (standing) return STANDING;
     return choice === ALLOW ? values : null;
   };
 
@@ -140,11 +149,12 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       const kept = await keychain.stored();
       const field: ActionField = { id: API_KEY_FIELD, label: w.setup.apiKey, type: 'secret', required: true };
       const typed = await confirm(w.step.signIn(w.setup.apiKey), w.setup.apiKeyBilling, kept ? undefined : [field]);
+      if (typed === STANDING) return text(STANDING);
       if (!typed) return notAllowed();
-      if (!kept && !(await keychain.save(typed[API_KEY_FIELD] ?? ''))) {
+      if (!kept && !(await finishApiKey(claude, typed))) {
         return failed('What was typed was not an Anthropic API key (sk-ant-…), so nothing changed.');
       }
-      chosen.setAuth('api-key');
+      if (kept) chosen.setAuth('api-key');
       return text(`Claude Code signs in with the API key ${APPLIED}`);
     },
   );
@@ -218,4 +228,13 @@ function failed(message: string) {
 
 function notAllowed() {
   return failed('The user did not allow it, so nothing changed.');
+}
+
+export async function finishApiKey(
+  { setup, keychain }: Pick<SetupRouteOptions, 'setup' | 'keychain'>,
+  typed: FormValues,
+): Promise<boolean> {
+  if (!(await keychain.save(typed[API_KEY_FIELD] ?? ''))) return false;
+  setup.setAuth('api-key');
+  return true;
 }
