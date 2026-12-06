@@ -11,8 +11,10 @@ function talking(answers: (SendResult | Error)[] = []) {
   const reactions: string[] = [];
   const reading: string[] = [];
   const clock = { now: 1_000 };
+  const voice = { speaks: true };
   const talk = new Talk({
     now: () => clock.now,
+    speaks: () => voice.speaks,
     send: async (text) => {
       sent.push(text);
       const answer = answers.shift() ?? { turnId: 't1', seq: 1 };
@@ -42,7 +44,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     seq += 1;
     talk.event({ ...e, seq } as StoredEvent);
   };
-  return { talk, said, written, sent, done, event, clock, reactions, reading };
+  return { talk, said, written, sent, done, event, clock, reactions, reading, voice };
 }
 
 describe('talking by voice', () => {
@@ -634,6 +636,45 @@ describe('starting to speak sooner', () => {
     event({ type: 'text-delta', turnId: 'typed', text: 'Noted. ' });
     event({ type: 'turn-end', turnId: 'typed', reason: 'completed' });
     expect(said).toEqual(['Noted.']);
+  });
+
+  it('keeps a dropped spoken turn silent however many words are sent before its start comes', async () => {
+    const { talk, said, event, clock } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+      ...Array.from({ length: 10 }, (_, n) => ({ turnId: `n${n}`, seq: 10 + n })),
+    ]);
+    const first = talk.heard("What's on");
+    clock.now += 500;
+    talk.talking();
+    await Promise.all([first, talk.heard('today?')]);
+    for (let n = 0; n < 10; n += 1) await talk.heard(`more ${n}`, { complete: true });
+    event({ type: 'turn-start', turnId: 't1', text: "What's on", at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 't1', text: 'Which day? ' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
+    expect(said).toEqual([]);
+  });
+
+  it('keeps a dropped spoken turn silent when its send fails after the words went', async () => {
+    const { talk, said, event, clock } = talking([new Error('no answer'), { turnId: 't2', seq: 3 }]);
+    const first = talk.heard("What's on");
+    clock.now += 500;
+    talk.talking();
+    await Promise.all([first, talk.heard('today?')]);
+    event({ type: 'turn-start', turnId: 't1', text: "What's on", at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 't1', text: 'Which day? ' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
+    expect(said.filter((line) => line !== 'unreachable')).toEqual([]);
+  });
+
+  it('does not hold back a typed answer for a voice that cannot speak, as while muted', () => {
+    const { said, reading, event, voice } = talking();
+    voice.speaks = false;
+    event({ type: 'turn-start', turnId: 'typed', text: 'メモして', at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 'typed', text: '書きました。' });
+    event({ type: 'turn-end', turnId: 'typed', reason: 'completed' });
+    expect(said).toEqual([]);
+    expect(reading).toEqual([]);
   });
 
   it('does not read a spoken turn dropped for the words said after it, when its start comes late', async () => {

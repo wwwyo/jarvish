@@ -9,6 +9,7 @@ export interface TalkParts {
   abort(): Promise<void>;
   speak(text: string, started?: (readingMs: number) => void, shown?: string): void;
   hush(): void;
+  speaks?(): boolean;
   pause?(): void;
   resume?(): void;
   holds?(): boolean;
@@ -57,8 +58,6 @@ interface Clock {
 const TOLD_IN_THE_ANSWER: ReadonlySet<NoticeKind> = new Set(['permission']);
 
 const EARLY_KEPT = 200;
-
-const VOICED_KEPT = 8;
 
 export class Talk {
   readonly #parts: TalkParts;
@@ -144,13 +143,12 @@ export class Talk {
     };
     this.#sent = sent;
     this.#voiced.push(sent);
-    if (this.#voiced.length > VOICED_KEPT) this.#voiced.shift();
     let result: SendResult;
     try {
       result = await this.#parts.send(full);
     } catch (error) {
       console.warn('[jarvis] voice: could not send the words:', error);
-      this.#forget(sent);
+      if (!sent.dropped) this.#forget(sent);
       if (this.#sent === sent) this.#sent = null;
       this.#say(this.#parts.lines.unreachable);
       return;
@@ -196,6 +194,9 @@ export class Talk {
   }
 
   event(event: StoredEvent): void {
+    if (event.type === 'turn-end') {
+      for (const sent of this.#voiced.filter((each) => each.turnId === event.turnId)) this.#forget(sent);
+    }
     if (
       (event.type === 'text-delta' ||
         event.type === 'text-end' ||
@@ -210,7 +211,8 @@ export class Talk {
     if (
       (event.type === 'turn-start' || event.type === 'turn-add') &&
       isLive(event, this.#openedAt) &&
-      !this.#byVoice(event)
+      !this.#byVoice(event) &&
+      (this.#parts.speaks?.() ?? true)
     ) {
       if (this.#turns.has(event.turnId)) return;
       this.#turns.set(event.turnId, new Sentences());
