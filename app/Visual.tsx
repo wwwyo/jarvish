@@ -8,7 +8,7 @@ import { frameDocument, loadRuntime } from './visual-document.ts';
 import { fetchInFrame, FRAME, type FrameWork, saidInFrame } from './visual-frame.ts';
 
 const MIN_HEIGHT = 48;
-const MAX_HEIGHT = 900;
+const MAX_HEIGHT = 20_000;
 const FRAME_URL = convertFileSrc('frame', 'visual');
 const CALL_TIMEOUT_MS = 12_000;
 const MAX_CHANGES = 50;
@@ -117,7 +117,6 @@ export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
 
   return (
     <figure className="visual">
-      <figcaption>{title}</figcaption>
       {/* oxlint-disable-next-line jarvish/no-comments */}
       {/* The web view grants the microphone and camera to any page that asks, so the frame is told plainly it has
           neither. */}

@@ -8,7 +8,7 @@ import { ALLOW, permissionOptions } from './answers.ts';
 import type { Policy } from './control/policy.ts';
 import { MAX_DETAIL, TOO_LONG_TO_ASK } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
-import { bareControl, bareControlMessage } from './visual-check.ts';
+import { bareControl, bareControlMessage, TITLE_IN_VISUAL, titleInVisual } from './visual-check.ts';
 import type { VisualBridge } from './visuals.ts';
 
 export interface VisualToolDeps {
@@ -39,6 +39,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
     async ({ title, html, space: named, hosts }) => {
       const bare = bareControl(html);
       if (bare !== null) return failure(bareControlMessage(bare));
+      if (titleInVisual(html)) return failure(TITLE_IN_VISUAL);
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       const id = `v-${randomBytes(4).toString('hex')}`;
       let space = id;
@@ -174,6 +175,7 @@ export function registerVisualTools(server: McpServer, deps: VisualToolDeps): vo
       if (current === null) return failure(`Visual ${id} is not in this conversation, or is already closed.`);
       const bare = bareControl(html);
       if (bare !== null) return failure(bareControlMessage(bare));
+      if (titleInVisual(html)) return failure(TITLE_IN_VISUAL);
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
       visuals.forget(conversationId, id);
       await conversations.emitFromTool(conversationId, (turnId) => ({
