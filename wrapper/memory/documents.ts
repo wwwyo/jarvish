@@ -30,17 +30,20 @@ export function originOf(from: string): string {
   return basename(isFolder ? path : dirname(path));
 }
 
+export class NoSuchSource extends MemoryError {}
+export class TooManyDocuments extends MemoryError {}
+
 export function sourceDocuments({ origin, from }: ImportSource): SourceDocument[] {
   const root = resolve(from);
   let isFolder: boolean;
   try {
     isFolder = statSync(root).isDirectory();
   } catch {
-    throw new MemoryError(`no such file or folder: ${from}`);
+    throw new NoSuchSource(`no such file or folder: ${from}`);
   }
   const paths = isFolder ? documentsIn(root) : [root];
   if (paths.length > MAX_DOCUMENTS)
-    throw new MemoryError(`${from} holds ${paths.length} documents; bring in at most ${MAX_DOCUMENTS} at a time`);
+    throw new TooManyDocuments(`${from} holds ${paths.length} documents; bring in at most ${MAX_DOCUMENTS} at a time`);
   const base = isFolder ? root : dirname(root);
   return paths
     .map((path) => ({ name: `${origin}/${relative(base, path).split(sep).join('/')}`, path }))

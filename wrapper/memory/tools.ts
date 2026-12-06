@@ -74,12 +74,15 @@ export function registerMemoryTools(server: McpServer, memory: Memory, dreamer?:
     {
       title: "Bring the user's notes into memory",
       description: "Dreams a file or folder of the user's notes into facts, one document at a time, in the background.",
-      inputSchema: { path: z.string().min(1).max(4_096).describe('absolute path') },
+      inputSchema: {
+        path: z.string().min(1).max(4_096).describe('absolute path'),
+        request: z.string().max(4_000).optional().describe("the user's words on what to keep or leave out"),
+      },
     },
-    ({ path }) =>
+    ({ path, request }) =>
       answer(() => {
-        const started = dreamer.bringIn(path);
-        memory.log({ kind: 'tool', tool: 'import', args: { path }, files: [] });
+        const started = dreamer.bringIn(path, request);
+        memory.log({ kind: 'tool', tool: 'import', args: { path, request }, files: [] });
         return started.documents === 0
           ? `Nothing new to bring in from ${path}: every document there is already in memory as it is now.`
           : `Bringing in ${started.documents} documents as import:${started.origin}/…, one at a time in the background.`;
