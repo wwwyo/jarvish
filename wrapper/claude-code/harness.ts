@@ -10,6 +10,7 @@ import {
   type HookEvent,
   type HookInput,
   type HookJSONOutput,
+  type ModelInfo as ClaudeModelInfo,
   type Options,
   type PermissionResult,
   type Query,
@@ -18,6 +19,7 @@ import {
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 
+import { type Effort, EFFORTS, isEffort } from '../../src/effort.ts';
 import { VARIABLE } from '../../src/header-value.ts';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
@@ -85,11 +87,31 @@ export interface ClaudeSetup {
 export type ClaudeAuth = 'subscription' | 'api-key';
 export type { PermissionMode };
 
+export class EffortCatalog {
+  readonly #levels = new Map<string, readonly Effort[]>();
+
+  get learned(): boolean {
+    return this.#levels.size > 0;
+  }
+
+  learn(models: readonly ClaudeModelInfo[]): void {
+    for (const model of models) {
+      const levels = model.supportsEffort === false ? [] : (model.supportedEffortLevels ?? EFFORTS).filter(isEffort);
+      for (const id of [model.value, model.resolvedModel]) if (id) this.#levels.set(id, levels);
+    }
+  }
+
+  levels(model: string | undefined): readonly Effort[] {
+    return (model ? this.#levels.get(model) : undefined) ?? EFFORTS;
+  }
+}
+
 export class ClaudeCodeHarness {
   readonly name = 'claude-code';
   readonly models: readonly ModelChoice[];
   readonly #model: string | undefined;
   readonly #options: ClaudeCodeOptions;
+  readonly #efforts = new EffortCatalog();
 
   constructor(options: ClaudeCodeOptions) {
     this.#options = {
@@ -113,8 +135,12 @@ export class ClaudeCodeHarness {
     return this.#model ? w.model.defaultOf(claudeModelLabel(this.#model)) : w.model.claudeCodeDefault;
   }
 
+  efforts(model: string | null): readonly Effort[] {
+    return this.#efforts.levels(model ?? this.#model);
+  }
+
   async start(context: HarnessContext): Promise<HarnessSession> {
-    return new ClaudeCodeSession(this.#options, context);
+    return new ClaudeCodeSession(this.#options, context, this.#efforts);
   }
 
   async judge({ system, prompt, schema }: JudgeRequest): Promise<unknown> {
@@ -230,17 +256,22 @@ class ClaudeCodeSession implements HarnessSession {
   #extensionsSeen = '';
   #model: string | null;
   #modelStarted: string | null = null;
+  #effort: Effort | null;
+  #effortStarted: Effort | null = null;
+  readonly #efforts: EffortCatalog;
   #setupStarted = '';
   #permissionModeStarted: PermissionMode = 'auto';
   #closed = false;
 
-  constructor(options: ClaudeCodeOptions, context: HarnessContext) {
+  constructor(options: ClaudeCodeOptions, context: HarnessContext, efforts: EffortCatalog) {
     this.#options = options;
     this.#context = context;
+    this.#efforts = efforts;
     this.#dir = join(options.dataDir, 'claude-code', context.conversationId);
     this.#sessionId = context.resumeId ?? randomUUID();
     this.#resuming = context.resumeId !== null;
     this.#model = context.model;
+    this.#effort = context.effort ?? null;
   }
 
   get resumeId(): string {
@@ -286,6 +317,7 @@ class ClaudeCodeSession implements HarnessSession {
     );
     const variables = new Set(extensions.mcpServers.flatMap(variablesOf).filter((name) => !kept.has(name)));
     this.#modelStarted = this.#model;
+    this.#effortStarted = this.#effort;
     const model = this.#model ?? options.model;
     const inbox = new Inbox();
 
@@ -310,6 +342,7 @@ class ClaudeCodeSession implements HarnessSession {
       },
       ...(this.#resuming ? { resume: this.#sessionId } : { sessionId: this.#sessionId }),
       ...(model ? { model } : {}),
+      ...(this.#effort ? { effort: this.#effort } : {}),
       plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })),
       includePartialMessages: true,
       hooks: this.#hooks(),
@@ -354,10 +387,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#turn = turn;
     await this.#options.setup?.check?.();
     if (this.#turn !== turn) throw new Error(STOPPED);
-    if (
-      this.#query &&
-      (this.#extensionsChanged() || this.#model !== this.#modelStarted || this.#setupNow() !== this.#setupStarted)
-    ) {
+    if (this.#query && this.#changedSinceStart()) {
       this.#restart();
     }
     if (!this.#query) this.#start();
@@ -380,10 +410,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   warm(): void {
     if (this.#closed || this.#turn) return;
-    if (
-      this.#query &&
-      (this.#extensionsChanged() || this.#model !== this.#modelStarted || this.#setupNow() !== this.#setupStarted)
-    ) {
+    if (this.#query && this.#changedSinceStart()) {
       this.#restart();
     }
     if (!this.#query) this.#start();
@@ -427,6 +454,30 @@ class ClaudeCodeSession implements HarnessSession {
 
   get modelPending(): boolean {
     return this.#model !== this.#modelStarted;
+  }
+
+  setEffort(effort: Effort | null): void {
+    this.#effort = effort;
+    const q = this.#query;
+    if (!q || !this.#started) return;
+    q.applyFlagSettings({ effortLevel: effort })
+      .then(() => {
+        if (this.#query === q && this.#effort === effort) this.#effortStarted = effort;
+      })
+      .catch(() => {});
+  }
+
+  get effortPending(): boolean {
+    return this.#effort !== this.#effortStarted;
+  }
+
+  #changedSinceStart(): boolean {
+    return (
+      this.#extensionsChanged() ||
+      this.#model !== this.#modelStarted ||
+      this.#effort !== this.#effortStarted ||
+      this.#setupNow() !== this.#setupStarted
+    );
   }
 
   #setupNow(): string {
@@ -515,6 +566,10 @@ class ClaudeCodeSession implements HarnessSession {
         if (message.subtype === 'init') {
           this.#started = true;
           this.#sessionId = message.session_id || this.#sessionId;
+          if (!this.#efforts.learned)
+            q.supportedModels()
+              .then((models) => this.#efforts.learn(models))
+              .catch(() => {});
           this.#emit({ type: 'status', model: modelOf(message.model), context: null });
         }
         return;

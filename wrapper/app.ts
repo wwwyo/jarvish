@@ -5,6 +5,7 @@ import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
+import { EFFORTS } from '../src/effort.ts';
 import { WINDOW_NAME } from '../src/ui/blocks.ts';
 import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
@@ -65,6 +66,7 @@ const messageBody = z.object({
   voice: z.boolean().optional(),
 });
 const modelBody = z.object({ model: z.string().min(1).max(200).nullable() });
+const effortBody = z.object({ effort: z.enum(EFFORTS).nullable() });
 const answerBody = z.object({
   choice: z.string().min(1).max(200),
   values: z.record(z.string().min(1).max(100), z.string().max(MAX_FIELD_VALUE)).optional(),
@@ -527,6 +529,13 @@ export function createApp(options: AppOptions): Hono {
     if (!parsed.success) return c.text('bad model', 400);
     const taken = await conversations.setModel(c.req.param('id'), parsed.data.model);
     return taken ? c.body(null, 204) : c.text('no such model', 404);
+  });
+
+  app.post('/conversations/:id/effort', async (c) => {
+    const parsed = effortBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.text('bad effort', 400);
+    const taken = await conversations.setEffort(c.req.param('id'), parsed.data.effort);
+    return taken ? c.body(null, 204) : c.text('effort not offered for this model', 404);
   });
 
   app.post('/conversations/:id/warm', (c) => {

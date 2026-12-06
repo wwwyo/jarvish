@@ -1,3 +1,4 @@
+import type { Effort } from '../../src/effort.ts';
 import type { WorkState } from '../../src/work.ts';
 import type { FactKind } from '../wrapper.ts';
 import type { Messages } from './en.ts';
@@ -49,6 +50,10 @@ export const ja: Messages = {
 
   model: 'モデル',
   fromNextMessage: '次の発言から',
+  effort: 'エフォート',
+  effortDefault: 'モデルの既定',
+  effortLevel: (effort: Effort) =>
+    ({ low: '低い', medium: '普通', high: '高い', xhigh: 'とても高い', max: '最大' })[effort],
   tokens: 'トークン',
   contextUsed: 'コンテキストの使用量',
   contextFill: (percent, used, size) => `${percent}%（${used} / ${size}）`,

@@ -1,3 +1,4 @@
+import type { Effort } from '../../src/effort.ts';
 import type { WorkState } from '../../src/work.ts';
 import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
@@ -47,6 +48,10 @@ export const en = {
 
   model: 'Model',
   fromNextMessage: 'From your next message',
+  effort: 'Effort',
+  effortDefault: 'Model default',
+  effortLevel: (effort: Effort) =>
+    ({ low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' })[effort],
   tokens: 'tokens',
   contextUsed: 'Context used',
   contextFill: (percent: number, used: string, size: string) => `${percent}% (${used} / ${size})`,

@@ -43,6 +43,9 @@ class FakeClaude {
   receipt: { still_queued: string[] } | undefined = undefined;
   models: (string | undefined)[] = [];
   failSetModel = false;
+  efforts: (string | null | undefined)[] = [];
+  failEffort = false;
+  catalog: unknown[] = [];
   usage: unknown = null;
   #out: (SDKMessage | Error | null)[] = [];
   #waiting: (() => void) | null = null;
@@ -91,6 +94,11 @@ class FakeClaude {
         if (this.failSetModel) throw new Error('cannot switch now');
         this.models.push(model);
       },
+      applyFlagSettings: async (settings: { effortLevel?: string | null }) => {
+        if (this.failEffort) throw new Error('cannot change effort now');
+        this.efforts.push(settings.effortLevel);
+      },
+      supportedModels: async () => this.catalog,
       getContextUsage: async () => this.usage,
       close: () => {
         this.closed = true;
@@ -191,6 +199,7 @@ function start(
     openUrl?: (url: string) => Promise<boolean>;
     traces?: Traces;
     now?: () => number;
+    catalog?: unknown[];
   } = {},
 ) {
   const claudes: FakeClaude[] = [];
@@ -203,6 +212,7 @@ function start(
       },
       start: (context) => harness.start(context),
       defaultModelLabel: (w) => harness.defaultModelLabel(w),
+      efforts: (model) => harness.efforts(model),
     },
     { askTimeoutMs: options.askTimeoutMs, ...(options.traces ? { traces: options.traces } : {}) },
   );
@@ -225,6 +235,7 @@ function start(
       : {}),
     query: ({ prompt, options: sdkOptions }) => {
       const claude = new FakeClaude(prompt, sdkOptions);
+      claude.catalog = options.catalog ?? [];
       claudes.push(claude);
       return claude.query();
     },
@@ -1097,6 +1108,8 @@ describe('what the panel shows', () => {
       choices: models,
       defaultLabel: 'Claude Code の既定',
       selected: 'claude-opus-5-5',
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      effort: null,
       pending: false,
     });
 
@@ -1162,6 +1175,92 @@ describe('what the panel shows', () => {
     expect(again.options.model).toBe('claude-haiku-5-5');
     expect(again.options.resume).toBe(claude.sessionId);
     expect(await listNow()).toMatchObject({ pending: false });
+  });
+});
+
+describe('the effort the owner picks', () => {
+  const effortOf = (s: ReturnType<typeof start>, effort: string | null) =>
+    s.app.request('/conversations/c1/effort', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ effort }),
+    });
+  const listNow = async (s: ReturnType<typeof start>) =>
+    (await (await s.app.request('/conversations/c1/models', { headers: clientHeaders() })).json()) as {
+      efforts: string[];
+      effort: string | null;
+      pending: boolean;
+    };
+
+  it('starts with the picked effort and changes it in the running Claude Code', async () => {
+    const s = start();
+    expect((await effortOf(s, 'huge')).status).toBe(400);
+    expect((await effortOf(s, 'xhigh')).status).toBe(204);
+    expect(await listNow(s)).toMatchObject({ effort: 'xhigh', pending: false });
+
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.options.effort).toBe('xhigh');
+
+    expect((await effortOf(s, 'low')).status).toBe(204);
+    await waitFor(() => claude.efforts.length === 1);
+    expect(claude.efforts).toEqual(['low']);
+    expect(await listNow(s)).toMatchObject({ effort: 'low', pending: false });
+
+    expect((await effortOf(s, null)).status).toBe(204);
+    await waitFor(() => claude.efforts.length === 2);
+    expect(claude.efforts[1]).toBeNull();
+    await turn(s, 'more', 'k2');
+    expect(s.claudes).toHaveLength(1);
+  });
+
+  it('starts again on the same session with the new effort when the change did not take', async () => {
+    const s = start();
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.options.effort).toBeUndefined();
+    claude.failEffort = true;
+    expect((await effortOf(s, 'max')).status).toBe(204);
+    expect((await listNow(s)).pending).toBe(true);
+    const { claude: again } = await turn(s, 'next', 'k2', 1);
+    expect(claude.closed).toBe(true);
+    expect(again.options.effort).toBe('max');
+    expect(again.options.resume).toBe(claude.sessionId);
+    expect(await listNow(s)).toMatchObject({ pending: false });
+  });
+
+  it('offers only the levels the model takes once Claude Code has said which', async () => {
+    const models = [
+      { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+      { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+    ];
+    const s = start({
+      models,
+      model: 'claude-opus-5-5',
+      catalog: [
+        {
+          value: 'claude-opus-5-5',
+          displayName: 'Opus',
+          description: '',
+          supportedEffortLevels: ['low', 'high', 'max'],
+        },
+        { value: 'claude-haiku-5-5', displayName: 'Haiku', description: '', supportsEffort: false },
+      ],
+    });
+    expect((await listNow(s)).efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    expect((await effortOf(s, 'medium')).status).toBe(204);
+    await turn(s, 'hi', 'k1');
+    for (let tries = 0; (await listNow(s)).efforts.length !== 3 && tries < 100; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(await listNow(s)).toMatchObject({ efforts: ['low', 'high', 'max'], effort: null });
+    expect((await effortOf(s, 'medium')).status).toBe(404);
+
+    await s.app.request('/conversations/c1/model', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ model: 'claude-haiku-5-5' }),
+    });
+    expect(await listNow(s)).toMatchObject({ efforts: [], effort: null });
+    expect((await effortOf(s, 'high')).status).toBe(404);
   });
 });
 
