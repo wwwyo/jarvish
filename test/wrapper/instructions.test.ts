@@ -19,6 +19,11 @@ describe('the built-in instructions', () => {
     expect(BASE_INSTRUCTIONS).toContain('Leave out how you got there');
   });
 
+  it('answer one meaning of the words, without what-ifs about another', () => {
+    expect(BASE_INSTRUCTIONS).toContain('answer the likeliest meaning alone');
+    expect(BASE_INSTRUCTIONS).toContain('never add what you would say had they meant something else');
+  });
+
   it('propose rather than ask: the card asks for a yes, so the text never does', () => {
     expect(BASE_INSTRUCTIONS).toContain("Propose, don't ask.");
     expect(BASE_INSTRUCTIONS).toContain("asked on Jarvis's card, so never ask for it in your text");
