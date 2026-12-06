@@ -171,6 +171,30 @@ describe('dreaming in Jarvis', () => {
     }
   });
 
+  it('gives up on a document whose plan stays refused and goes on to the next', async () => {
+    const { memory } = memoryOn('2026-12-01');
+    const notes = pages();
+    writeFileSync(join(notes, 'life', 'tea.md'), '# Tea\n\nI like sencha.\n');
+    const said: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void said.push(args.join(' '));
+    try {
+      const dreamer = new Dreamer({
+        memory,
+        folders: () => [{ origin: 'notes', from: notes }],
+        judge: async ({ prompt }) =>
+          prompt.includes('I drink green tea')
+            ? { add: [{ text: 'x', kind: 'other' }] }
+            : { add: [{ text: 'The user likes sencha.', kind: 'semantic', source: ['import:notes/life/tea.md'] }] },
+      });
+      await dreamer.dream();
+      expect(said.join('\n')).toContain('gave up on notes/life/me.md');
+      expect(dreamer.status()).toMatchObject({ documents_waiting: ['notes/life/me.md'], running: false });
+    } finally {
+      console.error = original;
+    }
+  });
+
   it('does nothing without a harness that judges', async () => {
     const { memory } = memoryOn('2026-12-01');
     const dreamer = new Dreamer({ memory, folders: () => [], judge: undefined });

@@ -6,7 +6,16 @@ import { z } from 'zod';
 import type { JudgeRequest } from '../harness.ts';
 import type { SettingStore } from '../setup.ts';
 import { type ImportSource, originOf } from './documents.ts';
-import { abortDream, applyDream, beginDream, type DreamStatus, dreamStatus } from './dream.ts';
+import {
+  abortDream,
+  applyDream,
+  beginDream,
+  daysToDream,
+  documentsToDream,
+  type DreamStart,
+  type DreamStatus,
+  dreamStatus,
+} from './dream.ts';
 import { type Memory, MemoryError, PlanRefused } from './memory.ts';
 import { Plan } from './plan.ts';
 
@@ -143,47 +152,58 @@ export class Dreamer {
 
   async #dreamAll(): Promise<void> {
     const { memory, folders } = this.#options;
-    const judge = this.#options.judge as Judge;
     for (const seen = new Set<string>(); ;) {
-      const status = dreamStatus(memory, folders());
-      if (status.running || (status.days_waiting.length === 0 && status.documents_waiting.length === 0)) return;
-      const start = beginDream(memory, folders());
-      const what = start.day ?? start.import;
-      if (seen.has(what)) {
-        abortDream(memory, start.token);
-        throw new MemoryError(`${what} is still waiting after it was dreamed`);
-      }
-      seen.add(what);
+      const day = daysToDream(memory)[0];
+      if (day === undefined) break;
+      if (seen.has(day)) throw new MemoryError(`${day} is still waiting after it was dreamed`);
+      seen.add(day);
+      await this.#dreamOne(beginDream(memory));
+    }
+    const givenUp: string[] = [];
+    for (const document of documentsToDream(memory, folders())) {
       try {
-        let refused: string | undefined;
-        for (let attempt = 0; ; attempt++) {
-          const answer = await judge({
-            system: start.instructions,
-            prompt: [
-              start.material,
-              refused ? `Your last plan was refused:\n${refused}\nAnswer with a fixed plan.` : 'Answer with your plan.',
-            ].join('\n\n'),
-            schema: PLAN_SCHEMA,
-          });
-          try {
-            const plan = Plan.safeParse(answer);
-            if (!plan.success) throw new PlanRefused(`the plan is refused:\n${z.prettifyError(plan.error)}`);
-            const done = applyDream(memory, start.token, plan.data);
-            console.log(
-              `[jarvis] memory: dreamed ${what}: ${done.added.length} added, ${done.overwritten} overwritten, ${done.graded} graded`,
-            );
-            break;
-          } catch (error) {
-            if (!(error instanceof PlanRefused) || attempt > 0) throw error;
-            refused = error.message;
-          }
-        }
+        await this.#dreamOne(beginDream(memory, [], [document]));
       } catch (error) {
-        try {
-          abortDream(memory, start.token);
-        } catch {}
-        throw error;
+        if (!(error instanceof PlanRefused)) throw error;
+        givenUp.push(document.name);
       }
+    }
+    if (givenUp.length > 0) console.error(`[jarvis] memory: dreaming gave up on ${givenUp.join(', ')} for now`);
+  }
+
+  async #dreamOne(start: DreamStart): Promise<void> {
+    const { memory } = this.#options;
+    const judge = this.#options.judge as Judge;
+    const what = start.day ?? start.import;
+    try {
+      let refused: string | undefined;
+      for (let attempt = 0; ; attempt++) {
+        const answer = await judge({
+          system: start.instructions,
+          prompt: [
+            start.material,
+            refused ? `Your last plan was refused:\n${refused}\nAnswer with a fixed plan.` : 'Answer with your plan.',
+          ].join('\n\n'),
+          schema: PLAN_SCHEMA,
+        });
+        try {
+          const plan = Plan.safeParse(answer);
+          if (!plan.success) throw new PlanRefused(`the plan is refused:\n${z.prettifyError(plan.error)}`);
+          const done = applyDream(memory, start.token, plan.data);
+          console.log(
+            `[jarvis] memory: dreamed ${what}: ${done.added.length} added, ${done.overwritten} overwritten, ${done.graded} graded`,
+          );
+          return;
+        } catch (error) {
+          if (!(error instanceof PlanRefused) || attempt > 0) throw error;
+          refused = error.message;
+        }
+      }
+    } catch (error) {
+      try {
+        abortDream(memory, start.token);
+      } catch {}
+      throw error;
     }
   }
 }
