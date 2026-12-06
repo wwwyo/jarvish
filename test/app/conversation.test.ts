@@ -8,11 +8,11 @@ import {
   orbState,
   recentExchanges,
   shownParts,
-  windowParts,
-  windowTitle,
+  spaceParts,
+  spaceTitle,
 } from '../../app/conversation.ts';
+import { isLive, REOPEN_MAX, spaceOfLabel, toReopen } from '../../app/space-window.ts';
 import { tokens } from '../../app/StatusBar.tsx';
-import { isLive, REOPEN_MAX, toReopen, windowOfLabel } from '../../app/views.ts';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 
@@ -46,7 +46,7 @@ describe('what the panel shows', () => {
         failed: false,
         parts: [
           { type: 'text', text: '晴れです。' },
-          { type: 'visual', visualId: 'v-00000001', title: '気温', html: '<p>20℃</p>', window: 'v-00000001' },
+          { type: 'visual', visualId: 'v-00000001', title: '気温', html: '<p>20℃</p>', space: 'v-00000001' },
         ],
       },
     ]);
@@ -112,7 +112,7 @@ describe('what the panel shows', () => {
     ]);
     const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't2');
     expect(answer?.kind === 'assistant' && answer.parts).toEqual([
-      { type: 'visual', visualId: 'v-00000002', title: '円', html: '<p>2</p>', window: 'v-00000002' },
+      { type: 'visual', visualId: 'v-00000002', title: '円', html: '<p>2</p>', space: 'v-00000002' },
       { type: 'text', text: 'どうぞ' },
     ]);
     expect(shown.items.some((item) => item.kind === 'assistant' && item.turnId === 't3')).toBe(false);
@@ -322,7 +322,7 @@ describe('what the panel shows', () => {
     expect(recentExchanges(EMPTY)).toEqual({ items: [], from: 0 });
   });
 
-  it('starts the panel over once the conversation is cleared, and keeps the windows', () => {
+  it('starts the panel over once the conversation is cleared, and keeps the spaces', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'c1', text: '図で' }),
       at({ type: 'visual', turnId: 'c1', visualId: 'v-000000c1', title: '図', html: '<p>図</p>' }),
@@ -331,10 +331,10 @@ describe('what the panel shows', () => {
     ]);
     expect(lastExchange(state)).toEqual([]);
     expect(recentExchanges(state)).toEqual({ items: [], from: 0 });
-    expect(windowParts(state, 'v-000000c1')).not.toHaveLength(0);
+    expect(spaceParts(state, 'v-000000c1')).not.toHaveLength(0);
   });
 
-  it('keeps only the last exchange for the panel, and the UI pieces and visuals for their own window', () => {
+  it('keeps only the last exchange for the panel, and the UI pieces and visuals for their own space', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'x1', text: 'はじめ' }),
       at({ type: 'text-delta', turnId: 'x1', text: '前の答え' }),
@@ -352,7 +352,7 @@ describe('what the panel shows', () => {
     ]);
   });
 
-  it('puts each subject in its own window, keeps a redrawn visual in its window, and lets a closed window go', () => {
+  it('puts each subject in its own space, keeps a redrawn visual in its space, and lets a closed space go', () => {
     const before = [
       at({ type: 'turn-start', turnId: 'w1', text: '天気と予算' }),
       at({
@@ -361,13 +361,13 @@ describe('what the panel shows', () => {
         visualId: 'v-0000000a',
         title: '東京の天気',
         html: '<p>晴</p>',
-        window: 'weather',
+        space: 'weather',
       }),
       at({
         type: 'ui',
         turnId: 'w1',
         blocks: [{ type: 'meter', label: '降水', value: 10, min: 0, max: 100 }],
-        window: 'weather',
+        space: 'weather',
       }),
       at({
         type: 'visual',
@@ -375,31 +375,31 @@ describe('what the panel shows', () => {
         visualId: 'v-0000000b',
         title: '3月の予算',
         html: '<p>表</p>',
-        window: 'budget',
+        space: 'budget',
       }),
       at({ type: 'visual', turnId: 'w1', visualId: 'v-0000000a', title: '東京の天気', html: '<p>雨</p>' }),
     ];
     const legacy = at({ type: 'ui', turnId: 'w1', blocks: [{ type: 'list', items: ['古い'] }] });
     const own = `p-${legacy.seq}`;
     const state = play([...before, legacy]);
-    expect(windowParts(state, 'weather').map(({ part }) => part.type)).toEqual(['visual', 'ui']);
-    expect(windowParts(state, 'weather')[0]?.part).toMatchObject({ html: '<p>雨</p>', window: 'weather' });
-    expect(windowTitle(windowParts(state, 'weather'))).toBe('東京の天気');
-    expect(windowParts(state, 'budget').map(({ part }) => part.type)).toEqual(['visual']);
-    expect(windowParts(state, own).map(({ part }) => part.type)).toEqual(['ui']);
-    expect(windowTitle(windowParts(state, own))).toBeNull();
+    expect(spaceParts(state, 'weather').map(({ part }) => part.type)).toEqual(['visual', 'ui']);
+    expect(spaceParts(state, 'weather')[0]?.part).toMatchObject({ html: '<p>雨</p>', space: 'weather' });
+    expect(spaceTitle(spaceParts(state, 'weather'))).toBe('東京の天気');
+    expect(spaceParts(state, 'budget').map(({ part }) => part.type)).toEqual(['visual']);
+    expect(spaceParts(state, own).map(({ part }) => part.type)).toEqual(['ui']);
+    expect(spaceTitle(spaceParts(state, own))).toBeNull();
 
     const moved = [at({ type: 'moved', from: 'weather', to: 'budget', piece: 1 })].reduce(fold, state);
-    expect(windowParts(moved, 'weather').map(({ part }) => part.type)).toEqual(['visual']);
-    expect(windowParts(moved, 'budget').map(({ part }) => part.type)).toEqual(['ui', 'visual']);
+    expect(spaceParts(moved, 'weather').map(({ part }) => part.type)).toEqual(['visual']);
+    expect(spaceParts(moved, 'budget').map(({ part }) => part.type)).toEqual(['ui', 'visual']);
     const together = [at({ type: 'moved', from: 'budget', to: 'weather' })].reduce(fold, moved);
-    expect(windowParts(together, 'budget')).toEqual([]);
-    expect(windowParts(together, 'weather').map(({ part }) => part.type)).toEqual(['visual', 'ui', 'visual']);
-    expect(windowTitle(windowParts(together, 'weather'))).toBe('3月の予算');
+    expect(spaceParts(together, 'budget')).toEqual([]);
+    expect(spaceParts(together, 'weather').map(({ part }) => part.type)).toEqual(['visual', 'ui', 'visual']);
+    expect(spaceTitle(spaceParts(together, 'weather'))).toBe('3月の予算');
 
-    const closed = [at({ type: 'window-closed', window: 'weather' })].reduce(fold, state);
-    expect(windowParts(closed, 'weather')).toEqual([]);
-    expect(windowParts(closed, 'budget')).toHaveLength(1);
+    const closed = [at({ type: 'space-closed', space: 'weather' })].reduce(fold, state);
+    expect(spaceParts(closed, 'weather')).toEqual([]);
+    expect(spaceParts(closed, 'budget')).toHaveLength(1);
     const again = [
       at({
         type: 'visual',
@@ -407,39 +407,40 @@ describe('what the panel shows', () => {
         visualId: 'v-0000000c',
         title: '明日の天気',
         html: '<p>曇</p>',
-        window: 'weather',
+        space: 'weather',
       }),
     ].reduce(fold, closed);
-    expect(windowParts(again, 'weather').map(({ part }) => part.type === 'visual' && part.visualId)).toEqual([
+    expect(spaceParts(again, 'weather').map(({ part }) => part.type === 'visual' && part.visualId)).toEqual([
       'v-0000000c',
     ]);
   });
 
-  it('opens and closes windows only for what happens while the page is open', () => {
+  it('opens and closes spaces only for what happens while the page is open', () => {
     const opened = Date.parse('2026-12-03T00:00:00Z');
     expect(isLive({ at: '2026-12-03T00:00:05Z' }, opened)).toBe(true);
     expect(isLive({ at: '2026-12-02T23:59:59Z' }, opened)).toBe(true);
     expect(isLive({ at: '2026-12-02T23:00:00Z' }, opened)).toBe(false);
     expect(isLive({}, opened)).toBe(false);
-    expect(windowOfLabel('view-weather')).toBe('weather');
-    expect(windowOfLabel('main')).toBeNull();
-    expect(windowOfLabel('view-Weather')).toBeNull();
+    expect(spaceOfLabel('space-weather')).toBe('weather');
+    expect(spaceOfLabel('main')).toBeNull();
+    expect(spaceOfLabel('spaces')).toBeNull();
+    expect(spaceOfLabel('space-Weather')).toBeNull();
   });
 
-  it('opens again, at start, the newest windows still open in the record, the newest last', () => {
+  it('opens again, at start, the newest spaces still open in the record, the newest last', () => {
     const listed = {
-      windows: [
-        { window: 'old', title: null },
-        { window: 'Bad Name', title: 'x' },
-        ...Array.from({ length: REOPEN_MAX }, (_, n) => ({ window: `w-${n}`, title: n === 0 ? '天気' : ' ' })),
+      spaces: [
+        { space: 'old', title: null },
+        { space: 'Bad Name', title: 'x' },
+        ...Array.from({ length: REOPEN_MAX }, (_, n) => ({ space: `w-${n}`, title: n === 0 ? '天気' : ' ' })),
       ],
     };
     const reopened = toReopen(listed);
     expect(reopened).toHaveLength(REOPEN_MAX);
-    expect(reopened[0]).toEqual({ window: 'w-0', title: '天気' });
-    expect(reopened.at(-1)).toEqual({ window: `w-${REOPEN_MAX - 1}`, title: null });
+    expect(reopened[0]).toEqual({ space: 'w-0', title: '天気' });
+    expect(reopened.at(-1)).toEqual({ space: `w-${REOPEN_MAX - 1}`, title: null });
     expect(toReopen(null)).toEqual([]);
-    expect(toReopen({ windows: 'no' })).toEqual([]);
+    expect(toReopen({ spaces: 'no' })).toEqual([]);
   });
 
   it('writes token counts short', () => {

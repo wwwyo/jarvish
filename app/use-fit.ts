@@ -1,9 +1,9 @@
 import { type RefObject, useEffect } from 'react';
 
 import { WINDOWS } from '../src/desktop.ts';
-import { fitView } from './wrapper.ts';
+import { fitBeside } from './wrapper.ts';
 
-const VISUAL_VIEW_WIDTH = 680;
+const VISUAL_SPACE_WIDTH = 680;
 
 export function useFit(content: RefObject<HTMLElement | null>, width: number): void {
   useEffect(() => {
@@ -18,7 +18,7 @@ export function useFit(content: RefObject<HTMLElement | null>, width: number): v
         const key = `${width}:${height}`;
         if (key === last) return;
         last = key;
-        void fitView(width, height).catch(() => undefined);
+        void fitBeside(width, height).catch(() => undefined);
       });
     };
     const observer = new ResizeObserver(ask);
@@ -31,6 +31,6 @@ export function useFit(content: RefObject<HTMLElement | null>, width: number): v
   }, [content, width]);
 }
 
-export function viewWidth(hasVisual: boolean): number {
-  return hasVisual ? VISUAL_VIEW_WIDTH : WINDOWS.viewWidth;
+export function spaceWidth(hasVisual: boolean): number {
+  return hasVisual ? VISUAL_SPACE_WIDTH : WINDOWS.spaceWidth;
 }

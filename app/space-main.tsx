@@ -3,12 +3,12 @@ import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { Canvas } from './Canvas.tsx';
+import { Space } from './Space.tsx';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root がありません');
 createRoot(root).render(
   <StrictMode>
-    <Canvas />
+    <Space />
   </StrictMode>,
 );

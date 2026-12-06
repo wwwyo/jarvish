@@ -494,36 +494,6 @@ pub(crate) fn pin(
     false
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) fn holds(frame: Frame, (x, y): (f64, f64)) -> bool {
-    x >= frame.x && x <= frame.x + frame.width && y >= frame.y && y <= frame.y + frame.height
-}
-
-#[cfg(target_os = "macos")]
-pub(crate) fn pointer_over(window: &WebviewWindow) -> Option<bool> {
-    use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSEvent, NSWindow};
-
-    MainThreadMarker::new()?;
-    if !window.is_visible().unwrap_or(false) {
-        return Some(false);
-    }
-    let pointer = window.ns_window().ok()?;
-    // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
-    let ns_window: &NSWindow = unsafe { &*pointer.cast() };
-    let frame = ns_window.frame();
-    let at = NSEvent::mouseLocation();
-    Some(holds(
-        Frame {
-            x: frame.origin.x,
-            y: frame.origin.y,
-            width: frame.size.width,
-            height: frame.size.height,
-        },
-        (at.x, at.y),
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
@@ -544,8 +514,8 @@ mod tests {
     };
 
     #[test]
-    fn pins_the_question_top_right_and_the_list_of_windows_at_the_left_middle() {
-        use super::{Side, holds, pinned_at};
+    fn pins_the_question_top_right_and_the_spaces_flush_at_the_left_middle() {
+        use super::{Side, pinned_at};
 
         let room = Frame {
             x: 100.0,
@@ -558,16 +528,13 @@ mod tests {
             (788.0, 588.0)
         );
         assert_eq!(
-            pinned_at(room, (16.0, 101.0), 4.0, Side::LeftMiddle),
-            (104.0, 350.0)
+            pinned_at(room, (16.0, 101.0), 0.0, Side::LeftMiddle),
+            (100.0, 350.0)
         );
         assert_eq!(
-            pinned_at(room, (280.0, 900.0), 4.0, Side::LeftMiddle),
-            (104.0, 0.0)
+            pinned_at(room, (280.0, 900.0), 0.0, Side::LeftMiddle),
+            (100.0, 0.0)
         );
-        assert!(holds(room, (100.0, 400.0)));
-        assert!(!holds(room, (99.0, 400.0)));
-        assert!(!holds(room, (500.0, 801.0)));
     }
 
     #[test]

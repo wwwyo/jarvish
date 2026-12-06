@@ -5,7 +5,7 @@ import type { Messages } from './en.ts';
 
 export const ja: Messages = {
   panelTitle: 'Jarvis',
-  canvasTitle: 'Jarvis の図と部品',
+  spaceTitle: 'Jarvis の図と部品',
   settingsTitle: 'Jarvis の設定',
 
   exchangeLabel: '直近のやりとり',
@@ -77,9 +77,11 @@ export const ja: Messages = {
     })[id] ?? null,
   contextGroup: (group) => ({ mcp: 'MCP', memory: 'メモリ', skill: 'スキル', agent: 'エージェント' })[group],
 
-  railLabel: 'Jarvis の窓',
-  railSearch: '探す',
-  railDelete: '削除',
+  spacesLabel: 'スペース',
+  spacesOpen: 'スペースを開く',
+  spacesClose: 'スペースを閉じる',
+  spacesSearch: '探す',
+  spacesDelete: '削除',
 
   askLabel: 'Jarvis からの質問',
   askPermission: '許可を求めています',
@@ -99,7 +101,7 @@ export const ja: Messages = {
   noticePermission: 'Mac の許可が必要です',
   openInBrowser: 'ブラウザで開く',
 
-  canvasEmpty: 'Jarvis が図や部品を出すと、ここに出ます。',
+  spaceEmpty: 'Jarvis が図や部品を出すと、ここに出ます。',
   workEmpty: 'まだ作業はありません。',
   workState: (state: WorkState) => ({ running: '作業中', done: '完了', failed: '失敗', stopped: '停止' })[state],
   workSteps: (steps: number, total: number | null) => (total !== null ? `${steps} / ${total}` : `${steps} ステップ`),

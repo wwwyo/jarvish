@@ -50,24 +50,24 @@ export function openLink(url: string): Promise<void> {
   return invoke('open_link', { url });
 }
 
-export function openView(window: string, title: string | null = null, width: number | null = null): Promise<void> {
-  return invoke('open_view', { window, title, width });
+export function openSpace(space: string, title: string | null = null, width: number | null = null): Promise<void> {
+  return invoke('open_space', { space, title, width });
 }
 
-export function fitView(width: number, height: number): Promise<void> {
-  return invoke('fit_view', { width, height });
+export function fitBeside(width: number, height: number): Promise<void> {
+  return invoke('fit_beside', { width, height });
 }
 
 export function openContext(title: string): Promise<void> {
   return invoke('open_context', { title });
 }
 
-export function closeView(window: string): Promise<void> {
-  return invoke('close_view', { window });
+export function closeSpace(space: string): Promise<void> {
+  return invoke('close_space', { space });
 }
 
-export function viewOpen(window: string): Promise<boolean> {
-  return invoke<boolean>('view_open', { window });
+export function spaceOpen(space: string): Promise<boolean> {
+  return invoke<boolean>('space_open', { space });
 }
 
 export interface ScreenTop {
@@ -125,20 +125,20 @@ export function releaseAsk(): Promise<void> {
   return invoke('release_ask');
 }
 
-export function placeRail(width: number, height: number): Promise<void> {
-  return invoke('place_rail', { width, height });
+export function placeSpaces(width: number, height: number): Promise<void> {
+  return invoke('place_spaces', { width, height });
 }
 
-export function hideRail(): Promise<void> {
-  return invoke('hide_rail');
+export function hideSpaces(): Promise<void> {
+  return invoke('hide_spaces');
 }
 
-export function focusRail(): Promise<void> {
-  return invoke('focus_rail');
+export function focusSpaces(): Promise<void> {
+  return invoke('focus_spaces');
 }
 
-export function releaseRail(): Promise<void> {
-  return invoke('release_rail');
+export function releaseSpaces(): Promise<void> {
+  return invoke('release_spaces');
 }
 
 export function hideAsk(): Promise<void> {
@@ -742,28 +742,28 @@ export class WrapperClient {
     return ((await response.json()) as { detail: ContextDetail | null }).detail;
   }
 
-  async windows(): Promise<unknown> {
-    const response = await fetch(this.#url('windows'), { headers: this.#headers() });
-    if (!response.ok) throw new Error(`windows: HTTP ${response.status}`);
+  async spaces(): Promise<unknown> {
+    const response = await fetch(this.#url('spaces'), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`spaces: HTTP ${response.status}`);
     return await response.json();
   }
 
-  async closeWindow(window: string): Promise<void> {
-    await this.#post(`windows/${encodeURIComponent(window)}/close`, {}, [404]);
+  async closeSpace(space: string): Promise<void> {
+    await this.#post(`spaces/${encodeURIComponent(space)}/close`, {}, [404]);
   }
 
-  async listedWindows(): Promise<unknown> {
-    const response = await fetch(this.#url('listed-windows'), { headers: this.#headers() });
-    if (!response.ok) throw new Error(`listed-windows: HTTP ${response.status}`);
+  async listedSpaces(): Promise<unknown> {
+    const response = await fetch(this.#url('listed-spaces'), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`listed-spaces: HTTP ${response.status}`);
     return await response.json();
   }
 
-  async openWindow(window: string): Promise<boolean> {
-    return (await this.#post(`windows/${encodeURIComponent(window)}/open`, {}, [404])).status === 204;
+  async openSpace(space: string): Promise<boolean> {
+    return (await this.#post(`spaces/${encodeURIComponent(space)}/open`, {}, [404])).status === 204;
   }
 
-  async deleteWindow(window: string): Promise<boolean> {
-    return (await this.#post(`windows/${encodeURIComponent(window)}/delete`, {}, [404])).status === 204;
+  async deleteSpace(space: string): Promise<boolean> {
+    return (await this.#post(`spaces/${encodeURIComponent(space)}/delete`, {}, [404])).status === 204;
   }
 
   // oxlint-disable-next-line jarvish/no-comments

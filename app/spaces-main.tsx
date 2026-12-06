@@ -3,14 +3,14 @@ import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { Rail } from './Rail.tsx';
+import { Spaces } from './Spaces.tsx';
 
-document.documentElement.dataset.window = 'rail';
+document.documentElement.dataset.window = 'spaces';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root がありません');
 createRoot(root).render(
   <StrictMode>
-    <Rail />
+    <Spaces />
   </StrictMode>,
 );

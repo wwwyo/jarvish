@@ -1,6 +1,6 @@
 import { type NoticeKind, saidByUser } from '../wrapper/events.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
-import { isLive } from './views.ts';
+import { isLive } from './space-window.ts';
 import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 

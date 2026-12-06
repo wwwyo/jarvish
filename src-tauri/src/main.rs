@@ -18,15 +18,15 @@ use tauri::{
 };
 
 mod app_menu;
+mod beside;
 mod eval;
 mod glass;
 mod line_log;
 mod listen;
 mod login;
 mod notch;
-mod rail;
+mod spaces;
 mod speak;
-mod views;
 mod voice;
 mod voice_kit;
 
@@ -38,10 +38,10 @@ mod shared {
 pub(crate) use shared::{ASK, PANEL, SETTINGS};
 use shared::{
     DATA_DIR_ENV, DATA_DIR_MACOS, DATA_DIR_OTHER, DEFAULT_PORT, DISPLAY_MOVED, ELSEWHERE,
-    VIEW_CLOSED, VIEW_NAME_MAX, VIEW_PREFIX, VISUAL_CSP, VISUAL_FRAME,
+    SPACE_CLOSED, SPACE_NAME_MAX, SPACE_PREFIX, VISUAL_CSP, VISUAL_FRAME,
 };
 
-const VIEW_PAGE: &str = "canvas.html";
+const SPACE_PAGE: &str = "space.html";
 const ASK_MARGIN: f64 = 12.0;
 const ASK_MIN: (f64, f64) = (200.0, 48.0);
 const ASK_MAX: (f64, f64) = (480.0, 640.0);
@@ -143,13 +143,13 @@ fn open_web_link(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn open_view(
+async fn open_space(
     app: AppHandle,
-    window: String,
+    space: String,
     title: Option<String>,
     width: Option<f64>,
 ) -> Result<(), String> {
-    let label = view_label(&window).ok_or("not a window name")?;
+    let label = space_label(&space).ok_or("not a space name")?;
     let title = title.filter(|title| !title.trim().is_empty());
     if let Some(open) = app.get_webview_window(&label) {
         if let Some(title) = &title {
@@ -158,19 +158,19 @@ async fn open_view(
         return bring_forward(&app, &label);
     }
     let title = title.unwrap_or_else(|| "Jarvis".into());
-    views::make(
+    beside::make(
         &app,
         &label,
-        VIEW_PAGE,
+        SPACE_PAGE,
         &title,
-        width.unwrap_or(views::VIEW_WIDTH),
+        width.unwrap_or(beside::SPACE_WIDTH),
     )
     .map(|_| ())
 }
 
 #[tauri::command]
-fn close_view(app: AppHandle, window: String) -> Result<(), String> {
-    let label = view_label(&window).ok_or("not a window name")?;
+fn close_space(app: AppHandle, space: String) -> Result<(), String> {
+    let label = space_label(&space).ok_or("not a space name")?;
     match app.get_webview_window(&label) {
         Some(open) => open.destroy().map_err(|error| error.to_string()),
         None => Ok(()),
@@ -178,23 +178,23 @@ fn close_view(app: AppHandle, window: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn view_open(app: AppHandle, window: String) -> Result<bool, String> {
-    let label = view_label(&window).ok_or("not a window name")?;
+fn space_open(app: AppHandle, space: String) -> Result<bool, String> {
+    let label = space_label(&space).ok_or("not a space name")?;
     Ok(app.get_webview_window(&label).is_some())
 }
 
-fn view_label(window: &str) -> Option<String> {
-    let fits = (1..=VIEW_NAME_MAX).contains(&window.len())
-        && !window.starts_with('-')
-        && window
+fn space_label(space: &str) -> Option<String> {
+    let fits = (1..=SPACE_NAME_MAX).contains(&space.len())
+        && !space.starts_with('-')
+        && space
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    fits.then(|| format!("{VIEW_PREFIX}{window}"))
+    fits.then(|| format!("{SPACE_PREFIX}{space}"))
 }
 
-fn view_name(label: &str) -> Option<&str> {
-    let name = label.strip_prefix(VIEW_PREFIX)?;
-    view_label(name).map(|_| name)
+fn space_name(label: &str) -> Option<&str> {
+    let name = label.strip_prefix(SPACE_PREFIX)?;
+    space_label(name).map(|_| name)
 }
 
 #[tauri::command]
@@ -675,11 +675,11 @@ fn main() {
             connection,
             open_link,
             open_web_link,
-            open_view,
-            views::open_context,
-            views::fit_view,
-            close_view,
-            view_open,
+            open_space,
+            beside::open_context,
+            beside::fit_beside,
+            close_space,
+            space_open,
             show_settings,
             place_panel,
             lower_panel,
@@ -711,29 +711,32 @@ fn main() {
             eval::eval_record,
             eval::eval_run,
             eval::eval_progress,
-            rail::place_rail,
-            rail::hide_rail,
-            rail::focus_rail,
-            rail::release_rail
+            spaces::place_spaces,
+            spaces::hide_spaces,
+            spaces::focus_spaces,
+            spaces::release_spaces
         ])
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {
                 return;
             };
-            if let Some(name) = view_name(window.label()) {
+            if let Some(name) = space_name(window.label()) {
                 let _ = window
                     .app_handle()
-                    .emit_to(PANEL, VIEW_CLOSED, name.to_string());
+                    .emit_to(PANEL, SPACE_CLOSED, name.to_string());
                 return;
             }
-            if window.label() == views::CONTEXT {
+            if window.label() == beside::CONTEXT {
                 return;
             }
             if window.label() == eval::EVAL {
                 window.app_handle().state::<listen::Ear>().record(None);
                 return;
             }
-            if window.label() == SETTINGS || window.label() == ASK || window.label() == rail::RAIL {
+            if window.label() == SETTINGS
+                || window.label() == ASK
+                || window.label() == spaces::SPACES
+            {
                 api.prevent_close();
                 let _ = window.hide();
                 return;
@@ -745,14 +748,14 @@ fn main() {
             let handle = app.handle().clone();
             notch::watch_elsewhere(move || {
                 let _ = handle.emit_to(PANEL, ELSEWHERE, ());
+                let _ = handle.emit_to(spaces::SPACES, ELSEWHERE, ());
             });
             let handle = app.handle().clone();
             notch::follow_display(app.handle().clone(), move || {
                 let _ = handle.emit_to(PANEL, DISPLAY_MOVED, ());
                 let _ = handle.emit_to(ASK, DISPLAY_MOVED, ());
-                let _ = handle.emit_to(rail::RAIL, DISPLAY_MOVED, ());
+                let _ = handle.emit_to(spaces::SPACES, DISPLAY_MOVED, ());
             });
-            rail::watch_pointer(app.handle().clone());
             if !listening(port()) {
                 match start_wrapper() {
                     Ok(child) => {
@@ -799,7 +802,7 @@ mod tests {
     use super::{
         ASK_MARGIN, ASK_MAX, Area, END_MARK, LoginShell, PANEL_MAX, PANEL_MIN, PATH_MARK,
         Placement, ask_placed, bundled_wrapper, link_allowed, marked_path, placed, said,
-        view_label, view_name, web_link_allowed, wrapper_path,
+        space_label, space_name, web_link_allowed, wrapper_path,
     };
 
     #[test]
@@ -955,24 +958,28 @@ mod tests {
     }
 
     #[test]
-    fn names_a_window_per_subject_by_the_same_rule_as_the_wrapper() {
+    fn names_a_window_per_space_by_the_same_rule_as_the_wrapper() {
         assert_eq!(
-            view_label("tokyo-weather").as_deref(),
-            Some("view-tokyo-weather")
+            space_label("tokyo-weather").as_deref(),
+            Some("space-tokyo-weather")
         );
-        assert_eq!(view_label("v-0a1b2c3d").as_deref(), Some("view-v-0a1b2c3d"));
         assert_eq!(
-            view_label(&"a".repeat(40)).map(|label| label.len()),
-            Some(45)
+            space_label("v-0a1b2c3d").as_deref(),
+            Some("space-v-0a1b2c3d")
+        );
+        assert_eq!(
+            space_label(&"a".repeat(40)).map(|label| label.len()),
+            Some(46)
         );
         for bad in ["", "-x", "Tokyo", "a b", "a/b", "日本", &"a".repeat(41)] {
-            assert_eq!(view_label(bad), None, "{bad}");
+            assert_eq!(space_label(bad), None, "{bad}");
         }
-        assert_eq!(view_name("view-tokyo-weather"), Some("tokyo-weather"));
-        assert_eq!(view_name("main"), None);
-        assert_eq!(view_name("settings"), None);
-        assert_eq!(view_name("view-"), None);
-        assert_eq!(view_name("view-Bad"), None);
+        assert_eq!(space_name("space-tokyo-weather"), Some("tokyo-weather"));
+        assert_eq!(space_name("main"), None);
+        assert_eq!(space_name("settings"), None);
+        assert_eq!(space_name("spaces"), None);
+        assert_eq!(space_name("space-"), None);
+        assert_eq!(space_name("space-Bad"), None);
     }
 
     #[test]

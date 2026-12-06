@@ -10,14 +10,14 @@ use tauri::{
 };
 
 use crate::line_log::LineLog;
-use crate::{PANEL, bring_forward, data_dir, view_name};
+use crate::{PANEL, bring_forward, data_dir, space_name};
 
 use crate::shared::CONTEXT_WIDTH;
-pub(crate) use crate::shared::{CONTEXT, VIEW_WIDTH};
+pub(crate) use crate::shared::{CONTEXT, SPACE_WIDTH};
 
 const CONTEXT_PAGE: &str = "context.html";
 const FIRST_HEIGHT: f64 = 240.0;
-const VIEW_MIN: (f64, f64) = (280.0, 120.0);
+const BESIDE_MIN: (f64, f64) = (280.0, 120.0);
 const NOTCH_ROOM: (f64, f64) = (480.0, 200.0);
 const GAP: f64 = 12.0;
 const STEP: f64 = 28.0;
@@ -92,7 +92,7 @@ pub(crate) fn make(
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
         .title(title)
         .inner_size(size.0, size.1)
-        .min_inner_size(VIEW_MIN.0, VIEW_MIN.1)
+        .min_inner_size(BESIDE_MIN.0, BESIDE_MIN.1)
         .visible(false)
         .transparent(true)
         .theme(Some(tauri::Theme::Dark))
@@ -126,8 +126,8 @@ pub(crate) async fn open_context(app: AppHandle, title: String) -> Result<(), St
 }
 
 #[tauri::command]
-pub(crate) fn fit_view(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
-    if window.label() != CONTEXT && view_name(window.label()).is_none() {
+pub(crate) fn fit_beside(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    if window.label() != CONTEXT && space_name(window.label()).is_none() {
         return Err("only a window beside the panel is fitted".into());
     }
     if since_asked(window.label()).is_some_and(|since| since < LOGGED) {
@@ -154,7 +154,7 @@ pub(crate) fn fit_view(window: WebviewWindow, width: f64, height: f64) -> Result
     window
         .set_size(LogicalSize::new(
             (f64::from(now.width) / scale).max(wanted),
-            height.min(room).max(VIEW_MIN.1),
+            height.min(room).max(BESIDE_MIN.1),
         ))
         .map_err(|error| error.to_string())
 }
@@ -180,7 +180,7 @@ fn taken(app: &AppHandle, label: &str, scale: f64, origin: (f64, f64)) -> Vec<Re
     app.webview_windows()
         .into_iter()
         .filter(|(other, _)| other != label)
-        .filter(|(other, _)| other == CONTEXT || view_name(other).is_some())
+        .filter(|(other, _)| other == CONTEXT || space_name(other).is_some())
         .filter(|(_, other)| other.is_visible().unwrap_or(false))
         .filter_map(|(_, other)| {
             let at = other.outer_position().ok()?;
@@ -201,8 +201,8 @@ pub(crate) fn sized(area: (f64, f64), width: f64, height: f64) -> (f64, f64) {
         value.clamp(min, (room - 2.0 * GAP).max(min))
     };
     (
-        fit(width, VIEW_MIN.0, area.0),
-        fit(height, VIEW_MIN.1, area.1),
+        fit(width, BESIDE_MIN.0, area.0),
+        fit(height, BESIDE_MIN.1, area.1),
     )
 }
 
@@ -248,7 +248,7 @@ pub(crate) fn beside(area: (f64, f64), taken: &[Rect], (width, height): (f64, f6
 
 #[cfg(test)]
 mod tests {
-    use super::{GAP, NOTCH_ROOM, Rect, STEP, VIEW_MIN, beside, sized};
+    use super::{BESIDE_MIN, GAP, NOTCH_ROOM, Rect, STEP, beside, sized};
 
     const AREA: (f64, f64) = (1512.0, 944.0);
 
@@ -264,14 +264,14 @@ mod tests {
     #[test]
     fn takes_the_size_the_page_needs_within_the_screen() {
         assert_eq!(sized(AREA, 420.0, 200.0), (420.0, 200.0));
-        assert_eq!(sized(AREA, 10.0, 10.0), VIEW_MIN);
+        assert_eq!(sized(AREA, 10.0, 10.0), BESIDE_MIN);
         assert_eq!(
             sized(AREA, 4000.0, 4000.0),
             (AREA.0 - 2.0 * GAP, AREA.1 - 2.0 * GAP)
         );
         assert_eq!(
             sized(AREA, f64::NAN, f64::INFINITY),
-            (VIEW_MIN.0, VIEW_MIN.1)
+            (BESIDE_MIN.0, BESIDE_MIN.1)
         );
     }
 

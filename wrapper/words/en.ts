@@ -113,7 +113,7 @@ export const en = {
     mac: 'Use the Mac',
     browser: 'Use the browser',
     visual: 'Check the visual',
-    windows: 'Look over the windows',
+    spaces: 'Look over the spaces',
     vocabulary: 'Sort the words to listen for',
     settings: 'Open the settings window',
     clear: 'Start the conversation over',

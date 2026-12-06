@@ -5,8 +5,8 @@ import type { StoredEvent } from './wrapper.ts';
 
 export type Part =
   | { type: 'text'; text: string }
-  | { type: 'ui'; blocks: UiBlock[]; window: string }
-  | { type: 'visual'; visualId: string; title: string; html: string; window: string };
+  | { type: 'ui'; blocks: UiBlock[]; space: string }
+  | { type: 'visual'; visualId: string; title: string; html: string; space: string };
 
 export type Item =
   | { kind: 'user'; id: string; text: string; reaction?: string }
@@ -94,21 +94,21 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         lastActivity: event.turnId !== null && event.turnId === state.turnId ? 'text' : state.lastActivity,
       };
     case 'ui': {
-      const part: Part = { type: 'ui', blocks: event.blocks, window: windowOf(event) };
+      const part: Part = { type: 'ui', blocks: event.blocks, space: spaceOf(event) };
       return { ...next, items: addPart(state.items, event.turnId, part, event.seq) };
     }
     case 'visual': {
-      const window = windowOf(event);
-      const part: Part = { type: 'visual', visualId: event.visualId, title: event.title, html: event.html, window };
+      const space = spaceOf(event);
+      const part: Part = { type: 'visual', visualId: event.visualId, title: event.title, html: event.html, space };
       const redrawn = event.visualId
-        ? mapVisual(state.items, event.visualId, (old) => ({ ...part, window: old.window }))
+        ? mapVisual(state.items, event.visualId, (old) => ({ ...part, space: old.space }))
         : null;
       return { ...next, items: redrawn ?? addPart(state.items, event.turnId, part, event.seq) };
     }
     case 'visual-closed':
       return { ...next, items: mapVisual(state.items, event.visualId, () => null) ?? state.items };
-    case 'window-closed':
-      return { ...next, items: withoutWindow(state.items, event.window) };
+    case 'space-closed':
+      return { ...next, items: withoutSpace(state.items, event.space) };
     case 'moved':
       return { ...next, items: moveParts(state.items, event.from, event.to, event.piece) };
     case 'tool': {
@@ -233,8 +233,8 @@ function repeatedNotice(items: Item[], from: number, event: Extract<StoredEvent,
     );
 }
 
-export function windowOf(event: Extract<StoredEvent, { type: 'ui' | 'visual' }>): string {
-  if (event.window) return event.window;
+export function spaceOf(event: Extract<StoredEvent, { type: 'ui' | 'visual' }>): string {
+  if (event.space) return event.space;
   return event.type === 'visual' && event.visualId ? event.visualId : `p-${event.seq}`;
 }
 
@@ -278,11 +278,11 @@ export interface Shown {
   part: Exclude<Part, { type: 'text' }>;
 }
 
-export function windowParts(state: ConversationState, window: string): Shown[] {
-  return shownParts(state).filter(({ part }) => part.window === window);
+export function spaceParts(state: ConversationState, space: string): Shown[] {
+  return shownParts(state).filter(({ part }) => part.space === space);
 }
 
-export function windowTitle(shown: Shown[]): string | null {
+export function spaceTitle(shown: Shown[]): string | null {
   const last = shown.findLast(({ part }) => part.type === 'visual')?.part;
   return last?.type === 'visual' ? last.title : null;
 }
@@ -323,10 +323,10 @@ function addPart(items: Item[], turnId: string | null, part: Part, seq?: number)
   return [...items, { kind: 'assistant', id, turnId, parts: [part], failed: false }];
 }
 
-function withoutWindow(items: Item[], window: string): Item[] {
+function withoutSpace(items: Item[], space: string): Item[] {
   return items.map((item) =>
-    item.kind === 'assistant' && item.parts.some((part) => part.type !== 'text' && part.window === window)
-      ? { ...item, parts: item.parts.filter((part) => part.type === 'text' || part.window !== window) }
+    item.kind === 'assistant' && item.parts.some((part) => part.type !== 'text' && part.space === space)
+      ? { ...item, parts: item.parts.filter((part) => part.type === 'text' || part.space !== space) }
       : item,
   );
 }
@@ -337,11 +337,11 @@ function moveParts(items: Item[], from: string, to: string, piece?: number): Ite
     if (item.kind !== 'assistant') return item;
     let changed = false;
     const parts = item.parts.map((part) => {
-      if (part.type === 'text' || part.window !== from) return part;
+      if (part.type === 'text' || part.space !== from) return part;
       at += 1;
       if (piece !== undefined && at !== piece) return part;
       changed = true;
-      return { ...part, window: to };
+      return { ...part, space: to };
     });
     return changed ? { ...item, parts } : item;
   });

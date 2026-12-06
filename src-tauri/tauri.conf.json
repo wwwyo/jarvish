@@ -44,9 +44,9 @@
         "backgroundThrottling": "disabled"
       },
       {
-        "label": "rail",
-        "title": "Jarvis windows",
-        "url": "rail.html",
+        "label": "spaces",
+        "title": "Jarvis spaces",
+        "url": "spaces.html",
         "width": 16,
         "height": 120,
         "visible": false,

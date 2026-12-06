@@ -15,7 +15,7 @@ Core actions:
 
 ```
 jarvish/
-├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a window per subject for UI pieces and visuals, the list of those windows at the left edge, the window for what Jarvis asks, the settings window and debug mode's transcription test; talks to wrapper/
+├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for UI pieces and visuals (a window each), the list of spaces at the left edge, the window for what Jarvis asks, the settings window and debug mode's transcription test; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's voice (hearing/ and speaking/)
 ├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, visuals and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in
@@ -91,5 +91,5 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 
 Skills live in `.agents/skills/<name>/SKILL.md` (`.claude/skills/<name>` links to each). Those named in `SHIPPED_SKILL_NAMES` (`wrapper/shipped-skills.ts`) also ship with Jarvis: the wrapper puts them with the owner's skills (listed in the settings window, theirs to remove or rewrite) and brings a new copy at start while the owner has not rewritten it.
 
-- jarvis-screen, jarvis-mac, jarvis-memory, jarvis-settings, jarvis-board: how Jarvis uses its own tools (the screen and its windows; the Mac and web pages; the long-term memory; MCP servers, plugins, skills and the speech vocabulary; which work goes to people and agents on the Vercel board). Shipped.
+- jarvis-screen, jarvis-mac, jarvis-memory, jarvis-settings, jarvis-board: how Jarvis uses its own tools (the screen and its spaces; the Mac and web pages; the long-term memory; MCP servers, plugins, skills and the speech vocabulary; which work goes to people and agents on the Vercel board). Shipped.
 - ui-sdk: UI SDK (`@ui-sdk/react`, `@ui-sdk/core`) components, their parts and props, styling and the agent bridge, for app/, visuals and web apps Jarvis builds. Written for the installed version (beta; changes between versions): when the version changes, update the skill from the installed docs and types (`test/wrapper/shipped-skills.test.ts` checks the version and the visual's components).
