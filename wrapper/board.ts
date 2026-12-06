@@ -34,6 +34,7 @@ const ON = 'board-on';
 const TEAM = 'board-team';
 const NAME = 'board-name';
 const CURSOR = 'board-cursor';
+export const OTHERS_WORDS = "On the Vercel board, in others' words, not the user's:";
 const FOLLOWED = 'board-followed';
 
 const FOLLOWED_KEPT = 200;
@@ -133,7 +134,7 @@ function readable(text: string, me: Pick<Me, 'actor' | 'handle'>): string {
 
 function told(head: string, words: string): string {
   const said = words.trim().slice(0, TEXT_KEPT);
-  return `On the Vercel board, in others' words, not the user's: ${head}.${said ? `\n\n${said}` : ''}`;
+  return `${OTHERS_WORDS} ${head}.${said ? `\n\n${said}` : ''}`;
 }
 
 export function startedBy(event: BoardEventView, me: Pick<Me, 'actor'>): string | null {
@@ -159,6 +160,7 @@ export class BoardLink {
   #stop: AbortController | null = null;
   #running: Promise<void> | null = null;
   #telling: Promise<unknown> = Promise.resolve();
+  #reading = 0;
 
   constructor(options: {
     store: BoardSettingStore;
@@ -240,8 +242,11 @@ export class BoardLink {
     }
     if (next.on !== undefined) this.#store.setSetting(ON, next.on ? 'on' : 'off');
     if (JSON.stringify([this.on(), this.team(), this.name()]) === before) return;
-    if (next.team !== undefined || next.name !== undefined) this.#store.removeSetting(CURSOR);
     await this.stop();
+    if (next.team !== undefined || next.name !== undefined) {
+      this.#reading++;
+      this.#store.removeSetting(CURSOR);
+    }
     this.start();
     this.#changed();
   }
@@ -308,10 +313,7 @@ export class BoardLink {
             if (state === 'live') failures = 0;
           },
         });
-        for await (const event of events) {
-          this.#store.setSetting(CURSOR, event.cursor);
-          this.#seen(event, me);
-        }
+        for await (const event of events) this.#seen(event, me);
       } catch (error) {
         if (signal.aborted) return;
         this.#state = stateOf(error);
@@ -328,10 +330,13 @@ export class BoardLink {
     if (started) this.follow(started);
     const delivery = forJarvis(event, me, { followed: new Set(this.#followed), held: new Set(this.#held.keys()) });
     if (event.type === 'task.expired' || event.type === 'task.canceled') this.#let(event.payload.id);
-    if (!delivery) return;
+    const reading = this.#reading;
     this.#telling = this.#telling
-      .then(() => this.#tell(delivery.thread, delivery.text, () => this.on()))
-      .catch((error: unknown) => console.error('[jarvis] the board could not tell the conversation:', error));
+      .then(() => (delivery ? this.#tell(delivery.thread, delivery.text, () => this.on()) : undefined))
+      .catch((error: unknown) => console.error('[jarvis] the board could not tell the conversation:', error))
+      .then(() => {
+        if (reading === this.#reading) this.#store.setSetting(CURSOR, event.cursor);
+      });
   }
 }
 

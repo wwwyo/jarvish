@@ -9,7 +9,7 @@ import type { BoardEventView, ClaimedTask, Me, MessageView } from '@vercel/board
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { registerBoardTools } from '../../wrapper/board-tools.ts';
-import { type BoardApi, BoardLink, boardRoutes, forJarvis, linkedTeam } from '../../wrapper/board.ts';
+import { type BoardApi, BoardLink, boardRoutes, forJarvis, linkedTeam, OTHERS_WORDS } from '../../wrapper/board.ts';
 import { MemoryLog } from '../../wrapper/memory-log.ts';
 import { eventsOf, FakeHarness, setup } from './helpers.ts';
 
@@ -205,6 +205,32 @@ describe('the link to the board', () => {
     await link.stop();
   });
 
+  it('keeps its place only once the conversation has been told', async () => {
+    const store = new Settings();
+    store.setSetting('board-on', 'on');
+    let letGo = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    let telling = false;
+    const { api } = fakeApi([posted('c1', SOMEONE, `@[${ME.actor}] look`, message('70'))]);
+    const link = new BoardLink({
+      store,
+      open: async () => api,
+      tell: async () => {
+        telling = true;
+        await held;
+        return true;
+      },
+    });
+    link.start();
+    await until(() => telling);
+    expect(store.setting('board-cursor')).toBeNull();
+    letGo();
+    await until(() => store.setting('board-cursor') === 'c1');
+    await link.stop();
+  });
+
   it('says when Vercel is not signed in to, and tries again', async () => {
     const store = new Settings();
     store.setSetting('board-on', 'on');
@@ -336,6 +362,20 @@ describe("Jarvis's board tools", () => {
     expect(ended).toEqual(['complete:merged']);
     expect(link.heldIds()).toEqual([]);
     expect((await call('board_task', { action: 'release', task: '51' })).text).toContain('do not hold');
+    await link.stop();
+  });
+
+  it('marks what it reads as others’ words', async () => {
+    const { api } = fakeApi([], {
+      thread: (async () => ({
+        message: message('80'),
+        replies: [message('81', { re: '80' })],
+        cursor: 'x',
+      })) as BoardApi['thread'],
+    });
+    const { call, link } = await toolsOver(api);
+    const read = await call('board_read', { thread: '80' });
+    expect(read.text.split('\n')[0]).toBe(OTHERS_WORDS);
     await link.stop();
   });
 

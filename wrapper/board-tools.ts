@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Mentioned, MessageView, ThreadSummaryView } from '@vercel/board';
 import { z } from 'zod';
 
-import { type BoardLink, threadOf } from './board.ts';
+import { type BoardLink, OTHERS_WORDS, threadOf } from './board.ts';
 
 export const BOARD_READ_TOOL = 'board_read';
 export const BOARD_POST_TOOL = 'board_post';
@@ -37,12 +37,14 @@ export function registerBoardTools(server: McpServer, link: BoardLink): void {
       try {
         if (thread) {
           const view = await api.thread(thread, { limit: REPLIES });
-          return text([line(view.message), ...view.replies.map((reply) => `  ${line(reply)}`)].join('\n'));
+          return text(
+            [OTHERS_WORDS, line(view.message), ...view.replies.map((reply) => `  ${line(reply)}`)].join('\n'),
+          );
         }
         if (path) {
           const page = await api.threads({ channel: path, limit: LISTED });
           if (page.threads.length === 0) return text(`There are no threads in ${path}.`);
-          return text(page.threads.map(summary).join('\n'));
+          return text([OTHERS_WORDS, ...page.threads.map(summary)].join('\n'));
         }
         const [channels, tasks] = await Promise.all([
           api.channels({ limit: 100 }),
@@ -52,6 +54,7 @@ export function registerBoardTools(server: McpServer, link: BoardLink): void {
         return text(
           [
             `You are @${me.handle}.`,
+            OTHERS_WORDS,
             `Channels: ${channels.channels.map((it) => it.path).join(', ') || 'none'}`,
             `Tasks for you: ${tasks.tasks.map((it) => summary(it)).join('\n') || 'none'}`,
             `Tasks you hold: ${held.join(', ') || 'none'}`,
