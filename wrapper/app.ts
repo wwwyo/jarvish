@@ -517,6 +517,8 @@ export function createApp(options: AppOptions): Hono {
     return c.body(null, 204);
   });
 
+  app.get('/conversations/:id/past-actions', (c) => c.json({ actions: conversations.pastActions(c.req.param('id')) }));
+
   app.get('/conversations/:id/listed-spaces', (c) => c.json({ spaces: conversations.listedSpaces(c.req.param('id')) }));
 
   app.post('/conversations/:id/spaces/:space/open', (c) => {

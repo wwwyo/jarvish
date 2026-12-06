@@ -11,6 +11,7 @@ import type {
   JarvisEvent,
   LiveEvent,
   ModelChoice,
+  PastAction,
   SettingsView,
   SignInState,
 } from '../wrapper/events.ts';
@@ -740,6 +741,12 @@ export class WrapperClient {
 
   async closeSpace(space: string): Promise<void> {
     await this.#post(`spaces/${encodeURIComponent(space)}/close`, {}, [404]);
+  }
+
+  async pastActions(): Promise<PastAction[]> {
+    const response = await fetch(this.#url('past-actions'), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`past-actions: HTTP ${response.status}`);
+    return ((await response.json()) as { actions: PastAction[] }).actions;
   }
 
   async listedSpaces(): Promise<unknown> {

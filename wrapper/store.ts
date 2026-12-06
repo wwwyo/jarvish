@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { type Effort, isEffort } from '../src/effort.ts';
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../src/language.ts';
-import type { JarvisEvent, StoredEvent } from './events.ts';
+import type { JarvisEvent, PastAction, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import type { KeptVariable } from './variables.ts';
@@ -52,6 +52,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         data TEXT NOT NULL,
         PRIMARY KEY (conversation_id, seq)
       );
+      CREATE INDEX IF NOT EXISTS events_by_type ON events (conversation_id, json_extract(data, '$.type'));
       CREATE TABLE IF NOT EXISTS taken_messages (
         conversation_id TEXT NOT NULL,
         key TEXT NOT NULL,
@@ -412,6 +413,46 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       )
       .all(limit) as { text: unknown }[];
     return rows.flatMap((row) => (typeof row.text === 'string' ? [row.text] : []));
+  }
+
+  pastActions(conversationId: string, limit: number): PastAction[] {
+    const closed = this.#db
+      .prepare(
+        "SELECT at, data FROM events WHERE conversation_id = ? AND json_extract(data, '$.type') = 'action-closed' ORDER BY seq DESC LIMIT ?",
+      )
+      .all(conversationId, limit) as { at: string; data: string }[];
+    const ends = closed.flatMap((row) => {
+      const event = parsed(row.data) as Extract<JarvisEvent, { type: 'action-closed' }> | null;
+      return event ? [{ ...event, at: row.at }] : [];
+    });
+    if (ends.length === 0) return [];
+    const asked = this.#db
+      .prepare(
+        `SELECT data FROM events WHERE conversation_id = ? AND json_extract(data, '$.type') = 'action' AND json_extract(data, '$.actionId') IN (${ends.map(() => '?').join(', ')})`,
+      )
+      .all(conversationId, ...ends.map((end) => end.actionId)) as { data: string }[];
+    const requests = new Map(
+      asked.flatMap((row) => {
+        const event = parsed(row.data) as Extract<JarvisEvent, { type: 'action' }> | null;
+        return event ? [[event.actionId, event] as const] : [];
+      }),
+    );
+    return ends.flatMap((end) => {
+      const request = requests.get(end.actionId);
+      if (!request) return [];
+      return [
+        {
+          actionId: end.actionId,
+          kind: request.kind,
+          question: request.question,
+          options: request.options,
+          ...(request.detail ? { detail: request.detail } : {}),
+          choice: end.choice,
+          by: end.by,
+          at: end.at,
+        },
+      ];
+    });
   }
 
   workEvents(): (StoredEvent & { conversationId: string })[] {
