@@ -26,6 +26,7 @@ interface Sent {
   turnId: string | null;
   dropped: boolean;
   complete: boolean;
+  begun: boolean;
   spoken: boolean;
   acted: boolean;
   added: boolean;
@@ -121,7 +122,7 @@ export class Talk {
     let full = words;
     if (from && from === this.#sent && this.#carriesOn(from)) {
       from.dropped = true;
-      full = from.complete ? `${from.text.trimEnd()}\n${words.trimStart()}` : joined(from.text, words);
+      full = from.complete || from.begun ? `${from.text.trimEnd()}\n${words.trimStart()}` : joined(from.text, words);
       this.#parts.hush();
       if (from.turnId && this.#turns.has(from.turnId)) this.#cut.add(from.turnId);
       if (from.turnId) this.#parts.reading?.(from.turnId, 'off');
@@ -133,6 +134,7 @@ export class Talk {
       turnId: null,
       dropped: false,
       complete,
+      begun: false,
       spoken: false,
       acted: false,
       added: false,
@@ -216,6 +218,7 @@ export class Talk {
       last.added = true;
     }
     if (last?.turnId && 'turnId' in event && event.turnId === last.turnId) {
+      if (event.type === 'text-delta') last.begun = true;
       if (event.type === 'reaction') last.spoken = true;
       if (event.type === 'action' || event.type === 'visual' || (event.type === 'tool' && event.phase === 'start')) {
         last.acted = true;

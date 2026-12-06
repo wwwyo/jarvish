@@ -340,7 +340,7 @@ describe('talking by voice', () => {
     event({ type: 'text-delta', turnId: 't1', text: '「ペット開いて」と届きました。' });
     clock.now += 1_200;
     await talk.heard('設定');
-    expect(sent).toEqual(['ペット開いて', 'ペット開いて設定']);
+    expect(sent).toEqual(['ペット開いて', 'ペット開いて\n設定']);
     expect(done.aborts).toBe(1);
     expect(said).toEqual([]);
     expect(reading).toContain('t1 off');
@@ -359,7 +359,7 @@ describe('talking by voice', () => {
     talk.talking();
     clock.now += 1_200;
     await talk.heard('設定');
-    expect(sent).toEqual(['ペット開いて', 'ペット開いて設定']);
+    expect(sent).toEqual(['ペット開いて', 'ペット開いて\n設定']);
   });
 
   it('joins new words while the answer is unread, even before the send was answered', async () => {
@@ -377,7 +377,7 @@ describe('talking by voice', () => {
     const second = talk.heard('設定');
     taken({ turnId: 't1', seq: 1 });
     await Promise.all([first, second]);
-    expect(sent).toEqual(['ペット開いて', 'ペット開いて設定']);
+    expect(sent).toEqual(['ペット開いて', 'ペット開いて\n設定']);
   });
 
   it('joins even when the owner goes on before the first words were taken', async () => {
