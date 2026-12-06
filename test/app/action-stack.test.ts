@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { actionStack, freshIds, stillOpen } from '../../app/action-stack.ts';
+import { actionStack, freshIds, pastAnswer, pastTime, stillOpen } from '../../app/action-stack.ts';
 import type { OpenAction } from '../../app/conversation.ts';
+import { en } from '../../app/i18n/en.ts';
+import type { PastAction } from '../../wrapper/events.ts';
 
 const action = (actionId: string): OpenAction =>
   ({ actionId, turnId: 't', kind: 'permission', question: actionId, options: [] }) as unknown as OpenAction;
@@ -31,5 +33,44 @@ describe('the stack of open actions', () => {
   it('tells which actions have not been seen yet, so a new one unfolds the tab and chimes', () => {
     expect(freshIds(new Set(['a1']), ['a1', 'a2'])).toEqual(['a2']);
     expect(freshIds(new Set(['a1', 'a2']), ['a1'])).toEqual([]);
+  });
+});
+
+describe('the actions answered before', () => {
+  const past = (choice: string | null, by: PastAction['by'], kind: PastAction['kind'] = 'permission'): PastAction => ({
+    actionId: 'a',
+    kind,
+    question: 'Run it?',
+    options: [
+      { id: 'allow', label: 'yes' },
+      { id: 'deny', label: 'no' },
+      { id: 'save', label: 'Save' },
+    ],
+    choice,
+    by,
+    at: '2026-12-06T10:00:00Z',
+  });
+
+  it('names a permission answer in the card’s own words', () => {
+    expect(pastAnswer(past('allow', 'person'), en)).toBe(en.allowOption);
+    expect(pastAnswer(past('always', 'person'), en)).toBe(en.alwaysOption);
+    expect(pastAnswer(past('deny', 'words'), en)).toBe(en.denyOption);
+  });
+
+  it('names any other answer by its option', () => {
+    expect(pastAnswer(past('save', 'person', 'question'), en)).toBe('Save');
+    expect(pastAnswer(past('deny', 'person', 'question'), en)).toBe('no');
+  });
+
+  it('says when nobody answered', () => {
+    expect(pastAnswer(past(null, 'timeout'), en)).toBe(en.actionTimedOut);
+    expect(pastAnswer(past(null, 'abort'), en)).toBe(en.actionCancelled);
+  });
+
+  it('gives the clock for today and the day before that', () => {
+    const at = new Date(2026, 11, 6, 9, 5).toISOString();
+    expect(pastTime(at, new Date(2026, 11, 6, 20, 0))).toBe('9:05');
+    expect(pastTime(at, new Date(2026, 11, 7, 8, 0))).toBe('12/6 9:05');
+    expect(pastTime('later', new Date())).toBe('');
   });
 });
