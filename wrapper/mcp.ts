@@ -245,7 +245,7 @@ function buildServer(
   registerExtensionTools(server, {
     store: extensions,
     action: (request) => conversations.actionFromTool(conversationId, request),
-    actionForm: (request) => conversations.actionFormFromTool(conversationId, request),
+    actionForm: (request, after) => conversations.actionFormFromTool(conversationId, request, after),
     words: () => conversations.words(),
     skillsFolder,
     ...(mcpSecrets ? { secrets: mcpSecrets } : {}),
@@ -267,7 +267,7 @@ function buildServer(
           }
         : {}),
       action: (request) => conversations.actionFromTool(conversationId, request),
-      actionForm: (request) => conversations.actionFormFromTool(conversationId, request),
+      actionForm: (request, after) => conversations.actionFormFromTool(conversationId, request, after),
       words: () => conversations.words(),
     });
   }

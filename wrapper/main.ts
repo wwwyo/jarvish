@@ -18,6 +18,7 @@ import { readPolicy } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
 import { DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
+import { finishExtensionForm } from './extensions.ts';
 import type { Harness } from './harness.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
@@ -28,6 +29,7 @@ import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
+import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
 import { Store } from './store.ts';
@@ -150,6 +152,12 @@ const conversations = new Conversations({
       memory.log({ kind: 'message', speaker, text, client: 'jarvis', conversation }),
   }),
   idleMinutes: () => setup.idleMinutes(),
+  finishForm: async (after, typed, w) => {
+    if (after.kind !== 'api-key') {
+      return finishExtensionForm({ store, variables: variableSecrets, secrets: mcpSecrets }, after, typed, w);
+    }
+    return (await finishApiKey({ setup, keychain }, typed)) ? null : w.setup.apiKeyNotKept;
+  },
 });
 const works = new Works({
   harness,
