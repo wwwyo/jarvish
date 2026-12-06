@@ -161,7 +161,9 @@ export class Talk {
       sent.turnId = result.turnId;
       sent.added = true;
       if (sent.dropped) return;
-      this.#turns.set(result.turnId, new Sentences());
+      if (!this.#turns.has(result.turnId) || this.#cut.has(result.turnId)) {
+        this.#turns.set(result.turnId, new Sentences());
+      }
       this.#cut.delete(result.turnId);
       const early = this.#early.filter(
         (event) => 'turnId' in event && event.turnId === result.turnId && event.seq > result.seq,
@@ -313,9 +315,11 @@ export class Talk {
   }
 
   #byVoice(event: { turnId: string; text: string }): boolean {
-    return this.#voiced.some(
-      (sent) => sent.turnId === event.turnId || (sent.turnId === null && sent.text === event.text),
+    const sent = this.#voiced.find(
+      (each) => each.turnId === event.turnId || (each.turnId === null && each.text === event.text),
     );
+    if (sent && sent.turnId === null) sent.turnId = event.turnId;
+    return sent !== undefined;
   }
 
   #forget(sent: Sent): void {

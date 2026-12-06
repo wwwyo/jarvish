@@ -665,6 +665,21 @@ describe('starting to speak sooner', () => {
     event({ type: 'text-delta', turnId: 't1', text: 'Which day? ' });
     event({ type: 'turn-end', turnId: 't1', reason: 'aborted' });
     expect(said.filter((line) => line !== 'unreachable')).toEqual([]);
+    event({ type: 'turn-start', turnId: 'typed', text: "What's on", at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 'typed', text: 'Two meetings. ' });
+    event({ type: 'turn-end', turnId: 'typed', reason: 'completed' });
+    expect(said.filter((line) => line !== 'unreachable')).toEqual(['Two meetings.']);
+  });
+
+  it('reads the whole sentence of a typed answer when spoken words are added to it mid-sentence', async () => {
+    const { talk, said, event } = talking([{ turnId: 'typed', seq: 3, added: true }]);
+    event({ type: 'turn-start', turnId: 'typed', text: 'fix the tests', at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 'typed', text: 'The result is ' });
+    await talk.heard('and the build?');
+    event({ type: 'turn-add', turnId: 'typed', text: 'and the build?', at: new Date().toISOString() });
+    event({ type: 'text-delta', turnId: 'typed', text: 'ready. ' });
+    event({ type: 'turn-end', turnId: 'typed', reason: 'completed' });
+    expect(said).toEqual(['The result is ready.']);
   });
 
   it('does not hold back a typed answer for a voice that cannot speak, as while muted', () => {
