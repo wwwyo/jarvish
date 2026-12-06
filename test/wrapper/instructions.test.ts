@@ -49,6 +49,14 @@ describe('the built-in instructions', () => {
     expect(text).toContain('memory_search');
   });
 
+  it('name the board, its skill and where specialist work goes only when the board is on', () => {
+    expect(serverInstructions({ browserMode: 'own' })).not.toContain('jarvis-board');
+    const text = serverInstructions({ browserMode: 'own' }, undefined, false, true);
+    expect(text).toContain('the Vercel board');
+    expect(text).toContain('jarvis-board');
+    expect(text).toContain('specialist work goes on the Vercel board');
+  });
+
   it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {
     expect(BASE_INSTRUCTIONS).toContain('Speak first, then show:');
   });
