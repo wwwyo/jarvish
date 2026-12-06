@@ -51,7 +51,7 @@ export function titleInVisual(html: string): boolean {
 export const TITLE_IN_VISUAL =
   "A visual has no title of its own: show_visual's title names it, and the space shows only what is under it. Leave out the <h1> and draw it again, starting with the content.";
 
-const SCRIPT = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/gi;
+const SCRIPT = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\b[^>]*>/gi;
 const CLASSIC = /^\s*(?:|text\/javascript|application\/javascript)\s*$/i;
 
 export function scriptSyntaxError(html: string): string | null {
