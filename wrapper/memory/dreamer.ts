@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import type { JudgeRequest } from '../harness.ts';
 import type { SettingStore } from '../setup.ts';
-import { originOf, type SourceDocument } from './documents.ts';
+import { NoSuchSource, originOf, type SourceDocument, TooManyDocuments } from './documents.ts';
 import {
   abortDream,
   applyDream,
@@ -31,9 +31,11 @@ const MINUTE_MS = 60 * 1000;
 
 const { $schema: _, ...PLAN_SCHEMA } = z.toJSONSchema(Plan, { io: 'input' });
 
-export class MovePrevented extends MemoryError {
-  readonly reason: 'not-absolute' | 'dreaming' | 'unusable';
-  constructor(reason: MovePrevented['reason'], message: string) {
+export type RefusedReason = 'not-absolute' | 'dreaming' | 'unusable' | 'missing' | 'too-many' | 'no-judge';
+
+export class Refused extends MemoryError {
+  readonly reason: RefusedReason;
+  constructor(reason: Refused['reason'], message: string) {
     super(message);
     this.reason = reason;
   }
@@ -96,14 +98,14 @@ export class Dreamer {
 
   moveTo(path: string): void {
     const dir = fullPath(path.trim());
-    if (!isAbsolute(dir)) throw new MovePrevented('not-absolute', `not an absolute path: ${path}`);
+    if (!isAbsolute(dir)) throw new Refused('not-absolute', `not an absolute path: ${path}`);
     if (this.status().running || this.#queue.length > 0) {
-      throw new MovePrevented('dreaming', 'the memory is dreaming: move it once the dream ends');
+      throw new Refused('dreaming', 'the memory is dreaming: move it once the dream ends');
     }
     try {
       this.#options.memory.moveTo(resolve(dir));
     } catch (error) {
-      throw new MovePrevented('unusable', `cannot keep the memory in ${dir}: ${(error as Error).message}`);
+      throw new Refused('unusable', `cannot keep the memory in ${dir}: ${(error as Error).message}`);
     }
     this.#options.store.setSetting(DIR_KEY, this.#options.memory.dir);
   }
@@ -152,17 +154,28 @@ export class Dreamer {
   }
 
   bringIn(path: string): ImportStarted {
-    if (!this.judges) throw new MemoryError('Bringing documents in needs dreaming, which runs only with Claude Code.');
-    if (!isAbsolute(path)) throw new MemoryError(`not an absolute path: ${path}`);
-    const from = resolve(path);
+    if (!this.judges) {
+      throw new Refused('no-judge', 'Bringing documents in needs dreaming, which runs only with Claude Code.');
+    }
+    const full = fullPath(path.trim());
+    if (!isAbsolute(full)) throw new Refused('not-absolute', `not an absolute path: ${path}`);
+    const from = resolve(full);
     const origin = originOf(from);
     const waiting = new Set([...this.#queue, ...(this.#current ? [this.#current] : [])].map((doc) => doc.name));
-    const documents = documentsToDream(this.#options.memory, [{ origin, from }]).filter(
-      (doc) => !waiting.has(doc.name),
-    );
+    const documents = this.#documentsIn(origin, from).filter((doc) => !waiting.has(doc.name));
     this.#queue.push(...documents);
     if (documents.length > 0) void this.#run();
     return { origin, documents: documents.length };
+  }
+
+  #documentsIn(origin: string, from: string): SourceDocument[] {
+    try {
+      return documentsToDream(this.#options.memory, [{ origin, from }]);
+    } catch (error) {
+      if (error instanceof NoSuchSource) throw new Refused('missing', error.message);
+      if (error instanceof TooManyDocuments) throw new Refused('too-many', error.message);
+      throw error;
+    }
   }
 
   #now(): Date {

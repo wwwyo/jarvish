@@ -1,4 +1,5 @@
 import type { WorkState } from '../../src/work.ts';
+import type { MemoryRefused } from '../wrapper.ts';
 
 export const en = {
   panelTitle: 'Jarvis',
@@ -178,12 +179,18 @@ export const en = {
   soulUnreadable: 'SOUL.md could not be read.',
   memoryTitle: 'Memory',
   memoryFolder: 'Memory folder',
-  memoryDirProblem: (problem: 'not-absolute' | 'dreaming' | 'unusable'): string =>
+  memoryRefused: (reason: MemoryRefused): string =>
     ({
-      'not-absolute': 'Give a full path, such as ~/memory.',
+      'not-absolute': 'Give a full path, such as ~/notes.',
       dreaming: 'Dreaming is running. Change it once it ends.',
       unusable: 'Jarvis cannot keep the memory in that folder.',
-    })[problem],
+      missing: 'There is no such file or folder.',
+      'too-many': 'That holds more than 1,000 documents. Pick a smaller folder.',
+      'no-judge': 'Bringing notes in needs Claude Code.',
+    })[reason],
+  memoryImport: 'Bring in a file or folder',
+  memoryImportGo: 'Bring in',
+  memoryImportNothing: 'Everything there is already in memory.',
   memoryDreamAt: 'Daily dreaming',
   memoryHour: (hour: number | null) => (hour === null ? 'Never' : `At ${hour}:00`),
   memoryImporting: (documents: number) => `Bringing in ${documents} ${documents === 1 ? 'document' : 'documents'}…`,

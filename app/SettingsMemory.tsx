@@ -1,13 +1,23 @@
-import { Brain } from 'lucide-react';
+import { Button } from '@ui-sdk/react/button';
+import { Input } from '@ui-sdk/react/input';
+import { Brain, FolderInput } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { SelectField } from './form-parts.tsx';
+import { LabeledField, SelectField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
 import { KeptText } from './SettingsAssistant.tsx';
-import { type Connection, type MemoryView, readMemory, setDreamHour, setMemoryDir } from './wrapper.ts';
+import {
+  bringIntoMemory,
+  type Connection,
+  type MemoryView,
+  readMemory,
+  setDreamHour,
+  setMemoryDir,
+} from './wrapper.ts';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const OFF = 'off';
+const RUNNING_READ_MS = 3000;
 
 export function MemorySection({ connection, shown }: { connection: Connection; shown: number }) {
   const t = useMessages();
@@ -15,6 +25,9 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
   const [saving, setSaving] = useState(false);
   const [notKept, setNotKept] = useState(false);
   const [dirProblem, setDirProblem] = useState<string | null>(null);
+  const [path, setPath] = useState('');
+  const [bringing, setBringing] = useState(false);
+  const [imported, setImported] = useState<{ text: string; failed: boolean } | null>(null);
 
   const changes = useRef(0);
   const reread = useCallback(() => {
@@ -27,6 +40,12 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
     void shown;
     reread();
   }, [reread, shown]);
+  const running = view !== null && view !== 'failed' && view.running;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(reread, RUNNING_READ_MS);
+    return () => clearInterval(timer);
+  }, [reread, running]);
 
   if (view === null) return <p className="settings-empty">{t.settingsConnecting}</p>;
   if (view === 'failed') return <p className="settings-empty">{t.memoryUnreadable}</p>;
@@ -48,12 +67,30 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
   const move = async (dir: string) => {
     const answer = await setMemoryDir(connection, dir);
     changes.current += 1;
-    if (answer && 'error' in answer) setDirProblem(t.memoryDirProblem(answer.error));
+    if (answer && 'error' in answer) setDirProblem(t.memoryRefused(answer.error));
     else if (answer) {
       setDirProblem(null);
       setView(answer);
     } else {
       setDirProblem(t.setupNotKept);
+      reread();
+    }
+  };
+
+  const bringIn = async () => {
+    const asked = path.trim();
+    if (!asked) return;
+    setBringing(true);
+    const answer = await bringIntoMemory(connection, asked);
+    setBringing(false);
+    changes.current += 1;
+    if (answer && 'error' in answer) setImported({ text: t.memoryRefused(answer.error), failed: true });
+    else if (answer) {
+      setView(answer);
+      setPath('');
+      setImported(answer.documents === 0 ? { text: t.memoryImportNothing, failed: false } : null);
+    } else {
+      setImported({ text: t.setupNotKept, failed: true });
       reread();
     }
   };
@@ -83,6 +120,43 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
         disabled={saving || !view.judges}
         onPick={(picked) => void pick(picked)}
       />
+      <LabeledField
+        label={
+          <>
+            <FolderInput size={14} aria-hidden />
+            {t.memoryImport}
+          </>
+        }
+        description={
+          imported ? (
+            <span className={imported.failed ? 'settings-note-failed' : undefined}>{imported.text}</span>
+          ) : undefined
+        }
+      >
+        <span className="chip-add chip-add-wide">
+          <Input
+            value={path}
+            maxLength={4096}
+            placeholder="~/notes"
+            aria-label={t.memoryImport}
+            disabled={bringing || !view.judges}
+            onChange={(event) => setPath(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) void bringIn();
+            }}
+          />
+          <Button
+            type="button"
+            className="chip-add-button"
+            aria-label={t.memoryImportGo}
+            title={t.memoryImportGo}
+            disabled={bringing || !view.judges || path.trim() === ''}
+            onClick={() => void bringIn()}
+          >
+            <FolderInput size={13} aria-hidden />
+          </Button>
+        </span>
+      </LabeledField>
       {view.running ? (
         <p className="settings-note" role="status">
           {view.importing > 0 ? t.memoryImporting(view.importing) : t.memoryDreaming}

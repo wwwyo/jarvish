@@ -355,23 +355,34 @@ export async function setDreamHour(connection: Connection, hour: number | null):
   }
 }
 
-export type MemoryDirProblem = 'not-absolute' | 'dreaming' | 'unusable';
+export type MemoryRefused = 'not-absolute' | 'dreaming' | 'unusable' | 'missing' | 'too-many' | 'no-judge';
+export type MemoryChange = (MemoryView & { documents?: number }) | { error: MemoryRefused } | null;
 
-export async function setMemoryDir(
+async function changeMemory(
   connection: Connection,
-  dir: string,
-): Promise<MemoryView | { error: MemoryDirProblem } | null> {
+  method: string,
+  path: string,
+  body: unknown,
+): Promise<MemoryChange> {
   try {
-    const response = await fetch(`${connection.baseUrl}/memory/dir`, {
-      method: 'PUT',
+    const response = await fetch(`${connection.baseUrl}/memory/${path}`, {
+      method,
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify({ dir }),
+      body: JSON.stringify(body),
     });
-    if (response.status === 409) return (await response.json()) as { error: MemoryDirProblem };
+    if (response.status === 409) return (await response.json()) as { error: MemoryRefused };
     return response.ok ? ((await response.json()) as MemoryView) : null;
   } catch {
     return null;
   }
+}
+
+export function setMemoryDir(connection: Connection, dir: string): Promise<MemoryChange> {
+  return changeMemory(connection, 'PUT', 'dir', { dir });
+}
+
+export function bringIntoMemory(connection: Connection, path: string): Promise<MemoryChange> {
+  return changeMemory(connection, 'POST', 'import', { path });
 }
 
 export interface AlwaysView {

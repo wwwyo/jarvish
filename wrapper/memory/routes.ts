@@ -1,7 +1,7 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
-import { DREAM_HOURS, type Dreamer, type DreamerStatus, MovePrevented } from './dreamer.ts';
+import { DREAM_HOURS, type Dreamer, type DreamerStatus, Refused } from './dreamer.ts';
 import type { Memory } from './memory.ts';
 
 export interface MemorySetup {
@@ -20,6 +20,7 @@ const scheduleBody = z.strictObject({
 });
 
 const dirBody = z.strictObject({ dir: z.string().trim().min(1).max(4_096) });
+const importBody = z.strictObject({ path: z.string().trim().min(1).max(4_096) });
 
 export function memoryView({ memory, dreamer }: MemorySetup): MemoryView {
   return { dir: memory.dir, judges: dreamer.judges, ...dreamer.status() };
@@ -37,14 +38,27 @@ export function memoryRoutes(setup: MemorySetup): Hono {
   app.put('/dir', async (c) => {
     const body = dirBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'bad-body' }, 400);
-    try {
+    return refusing(c, () => {
       setup.dreamer.moveTo(body.data.dir);
+      return {};
+    });
+  });
+  app.post('/import', async (c) => {
+    const body = importBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'bad-body' }, 400);
+    return refusing(c, () => ({ documents: setup.dreamer.bringIn(body.data.path).documents }));
+  });
+
+  function refusing(c: Context, run: () => { documents?: number }) {
+    let extra: { documents?: number };
+    try {
+      extra = run();
     } catch (error) {
-      if (!(error instanceof MovePrevented)) throw error;
+      if (!(error instanceof Refused)) throw error;
       console.error(`[jarvis] memory: ${error.message}`);
       return c.json({ error: error.reason }, 409);
     }
-    return c.json(memoryView(setup));
-  });
+    return c.json({ ...memoryView(setup), ...extra });
+  }
   return app;
 }

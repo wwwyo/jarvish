@@ -284,6 +284,37 @@ describe('the memory routes', () => {
     expect(fullPath('~/memory')).toBe(join(homedir(), 'memory'));
   });
 
+  it('bring in a file or folder the user names in the settings window', async () => {
+    const { memory } = memoryOn('2026-12-01');
+    const dreamer = new Dreamer({ memory, store: store(), judge: teaFact });
+    const routes = memoryRoutes({ memory, dreamer });
+    const bring = (path: string) =>
+      routes.request('/import', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path }),
+      });
+    const notes = pages();
+    expect(await (await quietly(async () => bring('notes'))).json()).toEqual({ error: 'not-absolute' });
+    expect(await (await quietly(async () => bring(join(notes, 'gone')))).json()).toEqual({ error: 'missing' });
+    expect(await (await bring('')).json()).toEqual({ error: 'bad-body' });
+    await quietly(async () => {
+      expect(await (await bring(notes)).json()).toMatchObject({ documents: 1, importing: 1, running: true });
+      while (dreamer.status().running) await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(factsIn(memory)).toContain('The user drinks green tea every morning.');
+    expect(await (await bring(notes)).json()).toMatchObject({ documents: 0, importing: 0 });
+    const judgeless = memoryRoutes({ memory, dreamer: new Dreamer({ memory, store: store(), judge: undefined }) });
+    const refused = await quietly(async () =>
+      judgeless.request('/import', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: notes }),
+      }),
+    );
+    expect(await refused.json()).toEqual({ error: 'no-judge' });
+  });
+
   it('refuse to move the memory while it dreams', async () => {
     const { memory, at } = memoryOn('2026-12-01');
     memory.log({ kind: 'message', speaker: 'user', text: 'hello' });
