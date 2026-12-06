@@ -1,4 +1,4 @@
-import type { NoticeKind } from '../wrapper/events.ts';
+import { type NoticeKind, saidByUser } from '../wrapper/events.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import { isLive } from './views.ts';
 import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
@@ -169,7 +169,11 @@ export class Talk {
       this.#early.push(event);
       if (this.#early.length > EARLY_KEPT) this.#early.shift();
     }
-    if ((event.type === 'turn-start' || event.type === 'turn-add') && event.work && isLive(event, this.#openedAt)) {
+    if (
+      (event.type === 'turn-start' || event.type === 'turn-add') &&
+      !saidByUser(event) &&
+      isLive(event, this.#openedAt)
+    ) {
       if (this.#turns.has(event.turnId)) return;
       this.#turns.set(event.turnId, new Sentences());
       if (this.#hearing) this.#cut.add(event.turnId);

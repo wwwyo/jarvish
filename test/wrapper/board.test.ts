@@ -1,0 +1,381 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { BoardEventView, ClaimedTask, Me, MessageView } from '@vercel/board';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { registerBoardTools } from '../../wrapper/board-tools.ts';
+import { type BoardApi, BoardLink, boardRoutes, forJarvis, linkedTeam } from '../../wrapper/board.ts';
+import { MemoryLog } from '../../wrapper/memory-log.ts';
+import { eventsOf, FakeHarness, setup } from './helpers.ts';
+
+const ME: Me = {
+  actor: 'user_1+jarvis',
+  principal: 'user_1',
+  kind: 'profile',
+  handle: 'yuito/jarvis',
+  name: 'jarvis',
+  avatar: null,
+  profile: 'jarvis',
+  expiresAt: null,
+  can: {},
+} as unknown as Me;
+
+const SOMEONE = { actor: 'user_2', principal: 'user_2' };
+
+function message(id: string, fields: Partial<MessageView> = {}): MessageView {
+  return {
+    id,
+    re: null,
+    replyTo: null,
+    channel: 'dev/infra',
+    text: 'hello',
+    author: { kind: 'person', handle: 'alice', name: 'Alice', avatar: null },
+    createdAt: '2026-12-06T00:00:00.000Z',
+    ...fields,
+  } as unknown as MessageView;
+}
+
+function posted(cursor: string, by: { actor: string }, text: string, at: MessageView): BoardEventView {
+  return {
+    cursor,
+    type: 'message.posted',
+    createdAt: at.createdAt,
+    payload: { channel: at.channel, text, re: at.re, by },
+    message: at,
+  } as unknown as BoardEventView;
+}
+
+function taskEvent(type: string, id: string, payload: Record<string, unknown>, at?: MessageView): BoardEventView {
+  return {
+    cursor: `c-${type}-${id}`,
+    type,
+    createdAt: '2026-12-06T00:00:00.000Z',
+    payload: { id, thread: `t-${id}`, ...payload },
+    ...(at ? { message: at } : {}),
+  } as unknown as BoardEventView;
+}
+
+const none = { followed: new Set<string>(), held: new Set<string>() };
+
+describe('what reaches Jarvis from the board', () => {
+  it('passes on a mention of Jarvis, as others words', () => {
+    const delivery = forJarvis(posted('1', SOMEONE, 'ping @[user_1+jarvis] please', message('10')), ME, none);
+    expect(delivery?.thread).toBe('10');
+    expect(delivery?.text).toContain("in others' words, not the user's");
+    expect(delivery?.text).toContain('Alice (@alice) started the thread 10 in dev/infra');
+    expect(delivery?.text).toContain('ping @yuito/jarvis please');
+  });
+
+  it('skips what Jarvis wrote itself and threads it does not follow', () => {
+    expect(forJarvis(posted('1', { actor: ME.actor }, '@[user_1+jarvis]', message('10')), ME, none)).toBeNull();
+    expect(forJarvis(posted('2', SOMEONE, 'nothing for you', message('11')), ME, none)).toBeNull();
+  });
+
+  it('passes on replies in a thread Jarvis follows', () => {
+    const reply = message('12', { re: '10' });
+    const delivery = forJarvis(posted('3', SOMEONE, 'done?', reply), ME, { ...none, followed: new Set(['10']) });
+    expect(delivery?.thread).toBe('10');
+    expect(delivery?.text).toContain('wrote in the thread 10');
+  });
+
+  it('passes on a task made ready for Jarvis and the end of a task Jarvis made', () => {
+    const forMe = message('20', { task: { for: ME.actor, by: 'user_1', owner: 'user_1' } } as Partial<MessageView>);
+    expect(forJarvis(taskEvent('task.ready', '20', {}, forMe), ME, none)?.thread).toBe('20');
+    const forOther = message('21', { task: { for: 'user_3', by: 'user_1' } } as Partial<MessageView>);
+    expect(forJarvis(taskEvent('task.ready', '21', {}, forOther), ME, none)).toBeNull();
+
+    const mine = message('22', { task: { by: ME.actor, owner: 'user_1', for: null } } as Partial<MessageView>);
+    const done = forJarvis(taskEvent('task.completed', '22', { result: 'shipped', by: SOMEONE }, mine), ME, none);
+    expect(done?.text).toContain('completed your task 22');
+    expect(done?.text).toContain('shipped');
+    expect(
+      forJarvis(taskEvent('task.completed', '22', { result: null, by: { actor: ME.actor } }, mine), ME, none),
+    ).toBeNull();
+  });
+
+  it('tells Jarvis when a claim it held ran out', () => {
+    const held = { ...none, held: new Set(['30']) };
+    expect(forJarvis(taskEvent('task.expired', '30', { epoch: 1 }), ME, held)?.text).toContain('ran out');
+    expect(forJarvis(taskEvent('task.expired', '31', { epoch: 1 }), ME, held)).toBeNull();
+  });
+});
+
+describe('the team of the linked project', () => {
+  let dir = '';
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('reads orgId from .vercel/project.json, and nothing without it', () => {
+    dir = mkdtempSync(join(tmpdir(), 'board-'));
+    expect(linkedTeam(dir)).toBeNull();
+    mkdirSync(join(dir, '.vercel'));
+    writeFileSync(join(dir, '.vercel', 'project.json'), JSON.stringify({ orgId: 'team_abc', projectId: 'prj_x' }));
+    expect(linkedTeam(dir)).toBe('team_abc');
+    expect(linkedTeam(null)).toBeNull();
+  });
+});
+
+class Settings {
+  readonly kept = new Map<string, string>();
+  setting(key: string) {
+    return this.kept.get(key) ?? null;
+  }
+  setSetting(key: string, value: string) {
+    this.kept.set(key, value);
+  }
+  removeSetting(key: string) {
+    this.kept.delete(key);
+  }
+}
+
+function fakeApi(events: BoardEventView[], extra: Partial<BoardApi> = {}) {
+  const asked: unknown[] = [];
+  const api = {
+    me: async () => ME,
+    events: (query: unknown, options: { signal?: AbortSignal; onState?: (state: 'live') => void }) => {
+      asked.push(query);
+      return (async function* () {
+        options.onState?.('live');
+        for (const event of events) yield event;
+        await new Promise<void>((done) => options.signal?.addEventListener('abort', () => done(), { once: true }));
+      })();
+    },
+    ...extra,
+  } as unknown as BoardApi;
+  return { api, asked };
+}
+
+async function until(check: () => boolean): Promise<void> {
+  for (let i = 0; i < 100 && !check(); i++) await new Promise((done) => setTimeout(done, 5));
+  expect(check()).toBe(true);
+}
+
+describe('the link to the board', () => {
+  it('stays off until switched on', async () => {
+    const open = vi.fn();
+    const link = new BoardLink({ store: new Settings(), open, tell: async () => true });
+    link.start();
+    expect(open).not.toHaveBeenCalled();
+    expect(link.status().state).toBe('off');
+  });
+
+  it('tells the conversation, keeps its place and follows the threads Jarvis writes in', async () => {
+    const store = new Settings();
+    store.setSetting('board-on', 'on');
+    const told: { thread: string; text: string }[] = [];
+    const { api, asked } = fakeApi([
+      posted('c1', { actor: ME.actor }, 'I will look', message('40')),
+      posted('c2', SOMEONE, 'thanks', message('41', { re: '40' })),
+      posted('c3', SOMEONE, 'unrelated', message('42')),
+    ]);
+    const changed = vi.fn();
+    const link = new BoardLink({
+      store,
+      open: async () => api,
+      tell: async (thread, text) => {
+        told.push({ thread, text });
+        return true;
+      },
+      defaultTeam: 'team_abc',
+      changed,
+    });
+    link.start();
+    await until(() => store.setting('board-cursor') === 'c3' && told.length === 1);
+    expect(told[0]?.thread).toBe('40');
+    expect(link.status()).toMatchObject({
+      on: true,
+      state: 'live',
+      handle: 'yuito/jarvis',
+      team: null,
+      linkedTeam: 'team_abc',
+    });
+    expect(link.ready()).toBe(true);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(store.setting('board-followed') ?? '[]')).toEqual(['40']);
+    await link.stop();
+    expect(link.ready()).toBe(false);
+
+    link.start();
+    await until(() => asked.length === 2);
+    expect(asked[1]).toEqual({ after: 'c3' });
+    await link.stop();
+  });
+
+  it('says when Vercel is not signed in to, and tries again', async () => {
+    const store = new Settings();
+    store.setSetting('board-on', 'on');
+    let tries = 0;
+    const link = new BoardLink({
+      store,
+      open: async () => {
+        tries++;
+        throw Object.assign(new Error("You're not logged in to Vercel."), { code: 'not_logged_in' });
+      },
+      tell: async () => true,
+      retryMs: [1],
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    link.start();
+    await until(() => tries >= 2);
+    expect(link.status().state).toBe('signed-out');
+    await link.stop();
+  });
+
+  it('starts over from now when the team or the board changes', async () => {
+    const store = new Settings();
+    store.setSetting('board-cursor', 'old');
+    const link = new BoardLink({ store, open: async () => fakeApi([]).api, tell: async () => true });
+    await link.change({ team: 'team_other' });
+    expect(store.setting('board-cursor')).toBeNull();
+    expect(link.status().team).toBe('team_other');
+    await link.change({ team: null, name: 'ops' });
+    expect(link.status()).toMatchObject({ team: null, name: 'ops' });
+  });
+
+  it('keeps settings through its route, and refuses bad ones', async () => {
+    const link = new BoardLink({ store: new Settings(), open: async () => fakeApi([]).api, tell: async () => true });
+    const app = boardRoutes(link);
+    const bad = await app.request('/', { method: 'PUT', body: JSON.stringify({ team: 'a b' }) });
+    expect(bad.status).toBe(400);
+    const good = await app.request('/', { method: 'PUT', body: JSON.stringify({ team: 'team_abc', name: 'ops' }) });
+    expect(await good.json()).toMatchObject({ on: false, team: 'team_abc', name: 'ops', state: 'off' });
+    await link.stop();
+  });
+});
+
+async function toolsOver(api: BoardApi) {
+  const store = new Settings();
+  store.setSetting('board-on', 'on');
+  const link = new BoardLink({ store, open: async () => api, tell: async () => true });
+  link.start();
+  await until(() => link.ready());
+  const server = new McpServer({ name: 'jarvis', version: '0' });
+  registerBoardTools(server, link);
+  const [mine, theirs] = InMemoryTransport.createLinkedPair();
+  await server.connect(theirs);
+  const client = new Client({ name: 'test', version: '0' });
+  await client.connect(mine);
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = (await client.callTool({ name, arguments: args })) as {
+      content: { text: string }[];
+      isError?: boolean;
+    };
+    return { text: result.content[0]?.text ?? '', error: result.isError === true };
+  };
+  return { link, store, call, client };
+}
+
+function claimOf(id: string, ended: string[]): ClaimedTask {
+  return {
+    task: message(id),
+    epoch: 1,
+    token: 'claim-token',
+    until: '2026-12-06T00:10:00.000Z',
+    renew: async () => claimOf(id, ended),
+    release: async () => {
+      ended.push('release');
+      return message(id);
+    },
+    complete: async (result?: string) => {
+      ended.push(`complete:${result}`);
+      return message(id);
+    },
+    fail: async (reason: string) => {
+      ended.push(`fail:${reason}`);
+      return message(id);
+    },
+    block: async (reason: string) => {
+      ended.push(`block:${reason}`);
+      return message(id);
+    },
+  } as unknown as ClaimedTask;
+}
+
+describe("Jarvis's board tools", () => {
+  it('say what they do in a phrase', async () => {
+    const { client, link } = await toolsOver(fakeApi([]).api);
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).toEqual(['board_read', 'board_post', 'board_task']);
+    for (const tool of tools) {
+      expect(tool.description?.length ?? 0).toBeLessThanOrEqual(100);
+      for (const property of Object.values(tool.inputSchema.properties ?? {}) as { description?: string }[]) {
+        expect(property.description?.length ?? 0).toBeLessThanOrEqual(60);
+      }
+    }
+    await link.stop();
+  });
+
+  it('claims only the user’s tasks or those for Jarvis, and settles what it holds', async () => {
+    const ended: string[] = [];
+    const roots: Record<string, MessageView> = {
+      '50': message('50', { task: { owner: 'user_2', for: null, state: 'ready' } } as Partial<MessageView>),
+      '51': message('51', { task: { owner: 'user_1', for: null, state: 'ready' } } as Partial<MessageView>),
+    };
+    const claim = vi.fn(async (id: string) => claimOf(id, ended));
+    const { api } = fakeApi([], {
+      thread: (async (id: string) => ({ message: roots[id], replies: [], cursor: 'x' })) as BoardApi['thread'],
+      tasks: { claim } as unknown as BoardApi['tasks'],
+    });
+    const { call, link } = await toolsOver(api);
+
+    const refused = await call('board_task', { action: 'claim', task: '50' });
+    expect(refused).toMatchObject({ error: true });
+    expect(refused.text).toContain("not the user's");
+    expect(claim).not.toHaveBeenCalled();
+
+    const claimed = await call('board_task', { action: 'claim', task: '51' });
+    expect(claimed.error).toBe(false);
+    expect(link.heldIds()).toEqual(['51']);
+
+    expect((await call('board_task', { action: 'fail', task: '51' })).error).toBe(true);
+    expect((await call('board_task', { action: 'complete', task: '51', text: 'merged' })).error).toBe(false);
+    expect(ended).toEqual(['complete:merged']);
+    expect(link.heldIds()).toEqual([]);
+    expect((await call('board_task', { action: 'release', task: '51' })).text).toContain('do not hold');
+    await link.stop();
+  });
+
+  it('posts in a channel or replies in a thread, and follows it', async () => {
+    const post = vi.fn(async (channel: string, text: string) => message('60', { channel, text }));
+    const reply = vi.fn(async (_id: string, text: string) => message('61', { re: '55', text }));
+    const { api } = fakeApi([], { post, reply } as unknown as Partial<BoardApi>);
+    const { call, link, store } = await toolsOver(api);
+
+    expect((await call('board_post', { text: 'hi' })).error).toBe(true);
+    expect((await call('board_post', { channel: 'dev/infra', thread: '55', text: 'hi' })).error).toBe(true);
+    expect((await call('board_post', { channel: 'dev/infra', text: 'hi' })).text).toContain('thread 60');
+    expect((await call('board_post', { thread: '55', text: 'on it' })).text).toContain('thread 55');
+    expect(JSON.parse(store.setting('board-followed') ?? '[]')).toEqual(['60', '55']);
+    await link.stop();
+  });
+});
+
+describe('a turn the board starts', () => {
+  it('reaches the conversation marked as from the board, with its thread', async () => {
+    const harness = new FakeHarness();
+    const s = setup(harness);
+    try {
+      expect(await s.conversations.report('main', { board: '40' }, 'On the Vercel board…', () => true)).toBe(true);
+      expect(eventsOf(s.store, 'main').find((event) => event.type === 'turn-start')).toMatchObject({
+        text: 'On the Vercel board…',
+        board: '40',
+      });
+      expect(await s.conversations.report('main', { board: '41' }, 'later', () => false)).toBe(false);
+    } finally {
+      await s.cleanup();
+    }
+  });
+
+  it('is no word of the user in the memory', () => {
+    const lines: string[] = [];
+    const log = new MemoryLog({ write: (line) => void lines.push(`${line.speaker}: ${line.text}`) });
+    log.observe('main', { type: 'turn-start', turnId: 't1', text: 'On the Vercel board…', board: '40' });
+    log.observe('main', { type: 'turn-add', turnId: 't1', text: 'On the Vercel board…', board: '40' });
+    log.observe('main', { type: 'turn-start', turnId: 't2', text: 'hello' });
+    expect(lines).toEqual(['user: hello']);
+  });
+});

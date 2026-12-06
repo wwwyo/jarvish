@@ -1,6 +1,6 @@
 import type { UiBlock } from '../src/ui/blocks.ts';
 import { foldWork, isWorkEvent, type Work } from '../src/work.ts';
-import type { AskRequest, ContextUse, ModelInfo, NoticeKind } from '../wrapper/events.ts';
+import { type AskRequest, type ContextUse, type ModelInfo, type NoticeKind, saidByUser } from '../wrapper/events.ts';
 import type { StoredEvent } from './wrapper.ts';
 
 export type Part =
@@ -73,14 +73,16 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
     case 'turn-start':
       return {
         ...next,
-        items: event.work ? state.items : [...state.items, { kind: 'user', id: `u-${event.turnId}`, text: event.text }],
-        reports: event.work ? new Set(state.reports).add(event.turnId) : state.reports,
+        items: !saidByUser(event)
+          ? state.items
+          : [...state.items, { kind: 'user', id: `u-${event.turnId}`, text: event.text }],
+        reports: !saidByUser(event) ? new Set(state.reports).add(event.turnId) : state.reports,
         ...IDLE,
         turnId: event.turnId,
         turnStartedAt: startedAt(event.at),
       };
     case 'turn-add':
-      if (event.work) return next;
+      if (!saidByUser(event)) return next;
       return {
         ...next,
         items: [...state.items, { kind: 'user', id: `u-add-${event.seq}`, text: event.text }],

@@ -19,3 +19,4 @@ speaking/target/
 src-tauri/gen/
 # bun run sidecars
 src-tauri/binaries/
+.vercel

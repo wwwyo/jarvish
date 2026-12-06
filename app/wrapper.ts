@@ -4,6 +4,7 @@ import type { IdleMinutes } from '../src/idle.ts';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
+import type { BoardStatus } from '../wrapper/board.ts';
 import type {
   ContextDetail,
   JarvisEvent,
@@ -155,6 +156,32 @@ export async function saveLanguage(connection: Connection, language: Language): 
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+export type BoardView = BoardStatus;
+
+export type BoardChange = { on: boolean } | { team: string | null } | { name: string | null };
+
+export async function readBoard(connection: Connection): Promise<BoardView | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/board`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as BoardView) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveBoard(connection: Connection, change: BoardChange): Promise<BoardView | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/board`, {
+      method: 'PUT',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify(change),
+    });
+    return response.ok ? ((await response.json()) as BoardView) : null;
+  } catch {
+    return null;
   }
 }
 

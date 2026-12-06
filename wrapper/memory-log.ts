@@ -1,5 +1,5 @@
 import { linksSpelledOut } from '../src/links.ts';
-import type { JarvisEvent } from './events.ts';
+import { type JarvisEvent, saidByUser } from './events.ts';
 
 export interface MemoryLine {
   speaker: 'user' | 'assistant';
@@ -29,7 +29,7 @@ export class MemoryLog {
     switch (event.type) {
       case 'turn-start':
         this.#replies.set(event.turnId, { conversation: conversationId, text: '', broken: false });
-        if (event.work === undefined) this.#add('user', event.text, conversationId);
+        if (saidByUser(event)) this.#add('user', event.text, conversationId);
         break;
       case 'turn-add': {
         const reply = this.#replies.get(event.turnId);
@@ -38,7 +38,7 @@ export class MemoryLog {
           reply.text = '';
           reply.broken = false;
         }
-        if (event.work === undefined) this.#add('user', event.text, conversationId);
+        if (saidByUser(event)) this.#add('user', event.text, conversationId);
         break;
       }
       case 'ask-closed':
