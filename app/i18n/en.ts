@@ -1,5 +1,5 @@
 import type { WorkState } from '../../src/work.ts';
-import type { MemoryRefused } from '../wrapper.ts';
+import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
 export const en = {
   panelTitle: 'Jarvis',
@@ -195,6 +195,36 @@ export const en = {
   memoryDreaming: 'Dreaming…',
   memoryLastDream: (at: string) => `Last dreamed ${at}`,
   memoryUnreadable: 'Could not read the memory. Check that Jarvis is running.',
+  memoryContents: 'What the memory holds',
+  memoryNoteTab: 'MEMORY.md',
+  memoryFactsTab: 'Facts',
+  memorySessionsTab: 'Sessions',
+  memoryNoteLabel: 'The note Jarvis always reads',
+  memoryNoteLength: (length: number, max: number) =>
+    `${length.toLocaleString('en-US')} / ${max.toLocaleString('en-US')} characters`,
+  memoryNoteEmpty: 'MEMORY.md is empty.',
+  memorySearch: 'Search',
+  memoryKinds: 'Kinds of fact',
+  memoryKind: (kind: FactKind | null) =>
+    kind === null ? 'All' : { semantic: 'Fact', episodic: 'Event', procedural: 'How-to' }[kind],
+  memoryStrength: (strength: number) => `Strength ${Math.round(strength * 100)}%`,
+  memoryUsed: (daysAgo: number) => new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' }).format(-daysAgo, 'day'),
+  memorySaid: 'Where it came from',
+  memoryNoFacts: 'No facts yet.',
+  memoryNoMatch: 'No fact matches.',
+  memoryDays: 'Days',
+  memoryNoSessions: 'Nothing said yet.',
+  memorySpeaker: (speaker: 'user' | 'assistant'): string => (speaker === 'user' ? 'You' : 'Jarvis'),
+  memoryDay: (day: string) =>
+    new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', {
+      timeZone: 'UTC',
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    }),
+  memoryTime: (at: string) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+  memoryAt: (at: string) =>
+    new Date(at).toLocaleString('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
   vocabularyTitle: 'Vocabulary',
   vocabularyRemove: (word: string) => `Remove “${word}”`,
   vocabularyWord: 'Word',
@@ -378,6 +408,22 @@ export const en = {
   onboardingNameLead: 'Keep Jarvis, or give it a name of your own. You can change it later in settings.',
   onboardingCallingTitle: 'How do you call it?',
   onboardingCallingLead: 'Write it the way you say it, so the voice hears it right.',
+  boardTitle: 'Board',
+  boardOn: 'Take part in the Vercel board',
+  boardState: (state: string): string =>
+    ({
+      off: 'Off',
+      connecting: 'Connecting',
+      live: 'Connected',
+      retrying: 'Reconnecting',
+      'signed-out': 'Not signed in to Vercel (vercel login)',
+      'no-access': 'No access to this board',
+      failed: 'Could not connect',
+    })[state] ?? state,
+  boardTeam: 'Team',
+  boardName: 'Board',
+  boardNameDefault: "The team's default board",
+  boardUnreadable: 'Could not read the board settings. Check that Jarvis is running.',
   debugTitle: 'Debug',
   debugMode: 'Debug mode',
   debugRepo: 'jarvish folder',

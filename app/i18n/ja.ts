@@ -1,4 +1,5 @@
 import type { WorkState } from '../../src/work.ts';
+import type { FactKind } from '../wrapper.ts';
 import type { Messages } from './en.ts';
 
 export const ja: Messages = {
@@ -195,6 +196,36 @@ export const ja: Messages = {
   memoryDreaming: '取り込み中…',
   memoryLastDream: (at) => `最後の取り込み ${at}`,
   memoryUnreadable: 'メモリを読めませんでした。Jarvis が動いているか確かめてください。',
+  memoryContents: 'メモリの中身',
+  memoryNoteTab: 'MEMORY.md',
+  memoryFactsTab: 'ファクト',
+  memorySessionsTab: 'セッション',
+  memoryNoteLabel: 'いつも読んでいるメモ',
+  memoryNoteLength: (length: number, max: number) =>
+    `${length.toLocaleString('ja-JP')} / ${max.toLocaleString('ja-JP')} 字`,
+  memoryNoteEmpty: 'MEMORY.md は空です。',
+  memorySearch: '探す',
+  memoryKinds: 'ファクトの種類',
+  memoryKind: (kind: FactKind | null) =>
+    kind === null ? 'すべて' : { semantic: '事柄', episodic: '出来事', procedural: 'やり方' }[kind],
+  memoryStrength: (strength: number) => `覚えている強さ ${Math.round(strength * 100)}%`,
+  memoryUsed: (daysAgo: number) => new Intl.RelativeTimeFormat('ja-JP', { numeric: 'auto' }).format(-daysAgo, 'day'),
+  memorySaid: '元になった言葉',
+  memoryNoFacts: 'まだありません。',
+  memoryNoMatch: '当てはまるファクトはありません。',
+  memoryDays: '日付',
+  memoryNoSessions: 'まだ何も話していません。',
+  memorySpeaker: (speaker: 'user' | 'assistant') => (speaker === 'user' ? 'あなた' : 'Jarvis'),
+  memoryDay: (day: string) =>
+    new Date(`${day}T12:00:00Z`).toLocaleDateString('ja-JP', {
+      timeZone: 'UTC',
+      weekday: 'short',
+      month: 'numeric',
+      day: 'numeric',
+    }),
+  memoryTime: (at: string) => new Date(at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }),
+  memoryAt: (at: string) =>
+    new Date(at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
   vocabularyTitle: '音声辞書',
   vocabularyRemove: (word) => `「${word}」を消す`,
   vocabularyWord: '表記',
@@ -380,6 +411,22 @@ export const ja: Messages = {
   onboardingNameLead: 'Jarvis のままでも、好きな名前をつけても大丈夫です。あとで設定から変えられます。',
   onboardingCallingTitle: '呼び方',
   onboardingCallingLead: '声で呼ぶときの言い方を、言うとおりに書いてください。',
+  boardTitle: 'ボード',
+  boardOn: 'Vercel のボードに参加する',
+  boardState: (state: string) =>
+    ({
+      off: 'オフ',
+      connecting: '接続中',
+      live: '接続済み',
+      retrying: '再接続中',
+      'signed-out': 'Vercel にサインインしていません（vercel login）',
+      'no-access': 'このボードに入れません',
+      failed: '接続できませんでした',
+    })[state] ?? state,
+  boardTeam: 'チーム',
+  boardName: 'ボード',
+  boardNameDefault: 'チームの既定のボード',
+  boardUnreadable: 'ボードの設定を読めませんでした。Jarvis が動いているか確かめてください。',
   debugTitle: 'デバッグ',
   debugMode: 'デバッグモード',
   debugRepo: 'jarvish のフォルダ',

@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Language } from '../src/language.ts';
 import { foldWork, type Work, type WorkEnd, type WorkEvent } from '../src/work.ts';
 import type { Answered } from './conversations.ts';
-import type { AskRequest, JarvisEvent, StoredEvent, TurnEndReason } from './events.ts';
+import type { AskRequest, JarvisEvent, StoredEvent, TurnEndReason, TurnFrom } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
 import { WORK_INSTRUCTIONS } from './instructions.ts';
 
@@ -27,7 +27,7 @@ export function againText(task: string, text: string): string {
 
 export interface WorkHost {
   note(conversationId: string, event: JarvisEvent): void;
-  report(conversationId: string, workId: string, text: string, wanted: () => boolean): Promise<boolean>;
+  report(conversationId: string, from: TurnFrom, text: string, wanted: () => boolean): Promise<boolean>;
   askForWork(conversationId: string, workId: string, request: AskRequest): Promise<Answered>;
   workToken(conversationId: string, workId: string): string;
   forgetWorkToken(token: string): void;
@@ -244,7 +244,7 @@ export class Works {
       return !this.#closing && now?.state !== 'running' && now?.ends === work.ends && !now.reported;
     };
     try {
-      if (await this.#options.host.report(conversationId, workId, reportText(work), wanted)) {
+      if (await this.#options.host.report(conversationId, { work: workId }, reportText(work), wanted)) {
         this.#note(conversationId, { type: 'work-told', workId, ends: work.ends });
       }
     } catch (error) {

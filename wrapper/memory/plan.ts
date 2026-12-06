@@ -1,6 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { z } from 'zod';
 
 import { type Fact, fromImportOnly, KINDS } from './fact.ts';
@@ -123,7 +120,7 @@ export function importMaterial(memory: Memory, name: string, text: string): stri
 export function checkSources(memory: Memory, day: string, plan: NightPlan): void {
   const facts = new Map(memory.facts().map((fact) => [fact.name, fact]));
   const known = new Set([
-    ...logLines(memory, day).map((_, i) => `log/${day}.jsonl#L${i + 1}`),
+    ...memory.logLines(day).map((_, i) => `log/${day}.jsonl#L${i + 1}`),
     ...[...facts.values()].filter((fact) => fact.kind === 'episodic').flatMap((fact) => fact.source),
   ]);
   for (const change of plan.overwrite ?? []) {
@@ -141,16 +138,8 @@ function cited(source: string, day: string): PlanRefused {
   return new PlanRefused(`the plan cites ${JSON.stringify(source)}, not a line of ${day} or a source of an episode`);
 }
 
-function logLines(memory: Memory, day: string): string[] {
-  const path = join(memory.dir, 'log', `${day}.jsonl`);
-  if (!existsSync(path)) return [];
-  const lines = readFileSync(path, 'utf8').split('\n');
-  if (lines.at(-1) === '') lines.pop();
-  return lines;
-}
-
 export function material(memory: Memory, day: string): string {
-  const lines = logLines(memory, day);
+  const lines = memory.logLines(day);
   const log = lines.map((line, i) => `log/${day}.jsonl#L${i + 1}\t${describe(line)}`).join('\n');
   const touched = new Set(lines.flatMap((line) => filesOf(line)));
   const facts = memory

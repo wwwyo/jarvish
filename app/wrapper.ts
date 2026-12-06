@@ -4,6 +4,7 @@ import type { IdleMinutes } from '../src/idle.ts';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
+import type { BoardStatus } from '../wrapper/board.ts';
 import type {
   ContextDetail,
   JarvisEvent,
@@ -171,6 +172,32 @@ export async function saveLanguage(connection: Connection, language: Language): 
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+export type BoardView = BoardStatus;
+
+export type BoardChange = { on: boolean } | { team: string | null } | { name: string | null };
+
+export async function readBoard(connection: Connection): Promise<BoardView | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/board`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as BoardView) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveBoard(connection: Connection, change: BoardChange): Promise<BoardView | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/board`, {
+      method: 'PUT',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify(change),
+    });
+    return response.ok ? ((await response.json()) as BoardView) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -395,6 +422,56 @@ async function changeMemory(
 
 export function setMemoryDir(connection: Connection, dir: string): Promise<MemoryChange> {
   return changeMemory(connection, 'PUT', 'dir', { dir });
+}
+
+export interface MemoryNote {
+  text: string;
+  length: number;
+  max: number;
+}
+
+export type FactKind = 'semantic' | 'episodic' | 'procedural';
+
+export interface SessionLine {
+  at: string;
+  speaker: 'user' | 'assistant';
+  text: string;
+}
+
+export interface MemoryFact {
+  name: string;
+  kind: FactKind;
+  text: string;
+  strength: number;
+  lastUsed: string;
+  said: (SessionLine | { document: string })[];
+}
+
+async function readMemoryPart<T>(connection: Connection, path: string): Promise<T | null> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/memory/${path}`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readMemoryNote(connection: Connection): Promise<MemoryNote | null> {
+  return readMemoryPart<MemoryNote>(connection, 'note');
+}
+
+export async function readMemoryFacts(connection: Connection): Promise<MemoryFact[] | null> {
+  return (await readMemoryPart<{ facts: MemoryFact[] }>(connection, 'facts'))?.facts ?? null;
+}
+
+export async function readSessionDays(connection: Connection): Promise<string[] | null> {
+  return (await readMemoryPart<{ days: string[] }>(connection, 'sessions'))?.days ?? null;
+}
+
+export async function readSession(connection: Connection, day: string): Promise<SessionLine[] | null> {
+  return (
+    (await readMemoryPart<{ lines: SessionLine[] }>(connection, `sessions/${encodeURIComponent(day)}`))?.lines ?? null
+  );
 }
 
 export interface AlwaysView {

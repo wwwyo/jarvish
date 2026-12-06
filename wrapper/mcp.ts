@@ -5,6 +5,8 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { z } from 'zod';
 
 import { SHOW_UI_TOOL, showUiInputSchema, type UiBlock } from '../src/ui/blocks.ts';
+import { registerBoardTools } from './board-tools.ts';
+import type { BoardLink } from './board.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
@@ -58,6 +60,7 @@ export interface McpDeps {
   setup?: SetupRouteOptions;
   works?: Works;
   memory?: MemorySetup;
+  board?: BoardLink;
 }
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
@@ -116,6 +119,7 @@ function buildServer(
     setup,
     works,
     memory,
+    board,
   }: McpDeps,
   conversationId: string,
 ): McpServer {
@@ -127,6 +131,7 @@ function buildServer(
         control,
         debugOn ? { repo: debug.settings.repo() } : undefined,
         memory !== undefined,
+        board?.ready() === true,
       ),
     },
   );
@@ -253,6 +258,7 @@ function buildServer(
   );
 
   if (works) registerWorkTools(server, { works, conversationId });
+  if (board?.ready()) registerBoardTools(server, board);
 
   if (memory) registerMemoryTools(server, memory.memory, memory.dreamer);
   registerVocabularyTools(server, vocabulary);

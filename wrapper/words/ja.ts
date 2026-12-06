@@ -113,6 +113,7 @@ export const ja: Words = {
     settings: '設定の窓を開く',
     clear: '会話をクリアする',
     mute: 'マイクをミュートする',
+    board: 'Vercel のボードを使う',
     extensions: '追加した MCP などを見る',
     tune: '設定を整える',
     restart: 'Jarvis を作り直して再起動',
