@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { JudgeRequest } from '../../../wrapper/harness.ts';
 import { MAX_DOCUMENTS } from '../../../wrapper/memory/documents.ts';
-import { DEFAULT_DREAM_HOUR, Dreamer, type Judge } from '../../../wrapper/memory/dreamer.ts';
+import { daysToDream } from '../../../wrapper/memory/dream.ts';
+import { DEFAULT_DREAM_HOUR, Dreamer, fullPath, type Judge, keptMemoryDir } from '../../../wrapper/memory/dreamer.ts';
 import { Memory } from '../../../wrapper/memory/memory.ts';
 import { memoryRoutes } from '../../../wrapper/memory/routes.ts';
 import {
@@ -97,12 +98,14 @@ describe('dreaming in Jarvis', () => {
         return { add: [{ text: "The user's sister is Aya.", kind: 'semantic', source: ['log/2026-12-01.jsonl#L1'] }] };
       },
     });
-    expect(dreamer.status()).toMatchObject({ daysWaiting: 1, importing: 0 });
+    expect(daysToDream(memory)).toHaveLength(1);
+    expect(dreamer.status()).toMatchObject({ importing: 0 });
     await quietly(() => dreamer.dream());
     expect(asked).toHaveLength(1);
     expect(asked[0]?.schema).toMatchObject({ type: 'object' });
     expect(asked[0]?.schema.$schema).toBeUndefined();
-    expect(dreamer.status()).toMatchObject({ daysWaiting: 0, running: false });
+    expect(daysToDream(memory)).toHaveLength(0);
+    expect(dreamer.status()).toMatchObject({ running: false });
     expect(factsIn(memory)).toContain("The user's sister is Aya.");
     await quietly(() => dreamer.dream());
     expect(asked).toHaveLength(1);
@@ -128,7 +131,27 @@ describe('dreaming in Jarvis', () => {
     expect(asked).toHaveLength(2);
     expect(asked[1]).toContain('Your last plan was refused');
     expect(said.join('\n')).toContain('dreaming stopped');
-    expect(dreamer.status()).toMatchObject({ daysWaiting: 1, running: false });
+    expect(daysToDream(memory)).toHaveLength(1);
+    expect(dreamer.status()).toMatchObject({ running: false });
+  });
+
+  it("dreams a document with the user's words on what to keep beside it", async () => {
+    const { memory } = memoryOn('2026-12-01');
+    const asked: string[] = [];
+    const dreamer = new Dreamer({
+      memory,
+      store: store(),
+      judge: async (request) => {
+        asked.push(request.prompt);
+        return teaFact(request);
+      },
+    });
+    await quietly(async () => {
+      dreamer.bringIn(pages(), 'only what is about me');
+      while (dreamer.status().running) await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(asked[0]).toContain('only what is about me');
+    expect(factsIn(memory)).toContain('The user drinks green tea every morning.');
   });
 
   it('brings in the documents of a folder it is given, once each', async () => {
@@ -210,11 +233,13 @@ describe('dreaming in Jarvis', () => {
     dreamer.setHour(null);
     at('2026-12-05T09:00:00');
     dreamer.checkSchedule();
-    expect(dreamer.status()).toMatchObject({ hour: null, daysWaiting: 1, running: false });
+    expect(daysToDream(memory)).toHaveLength(1);
+    expect(dreamer.status()).toMatchObject({ hour: null, running: false });
     dreamer.setHour(8);
     await tick('2026-12-05T09:00:00');
     expect(judged).toBe(3);
-    expect(dreamer.status()).toMatchObject({ hour: 8, daysWaiting: 0 });
+    expect(daysToDream(memory)).toHaveLength(0);
+    expect(dreamer.status()).toMatchObject({ hour: 8 });
     expect(() => dreamer.setHour(24)).toThrow();
   });
 });
@@ -229,7 +254,6 @@ describe('the memory routes', () => {
       judges: true,
       hour: DEFAULT_DREAM_HOUR,
       lastDream: null,
-      daysWaiting: 0,
       importing: 0,
       running: false,
     });
@@ -243,6 +267,56 @@ describe('the memory routes', () => {
     expect(await (await put({ hour: null })).json()).toMatchObject({ hour: null });
     expect((await put({ hour: 24 })).status).toBe(400);
     expect(await (await put({ nope: 1 })).json()).toEqual({ error: 'bad-body' });
+  });
+
+  it('move the memory to another folder the user picks, and keep it there', async () => {
+    const { memory } = memoryOn('2026-12-01');
+    const kept = store();
+    const dreamer = new Dreamer({ memory, store: kept, judge: teaFact });
+    const routes = memoryRoutes({ memory, dreamer });
+    const move = (dir: string) =>
+      routes.request('/dir', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dir }),
+      });
+    const before = memory.dir;
+    memory.log({ kind: 'message', speaker: 'user', text: 'before the move' });
+    const next = join(folder(), 'memory');
+
+    const relative = await move('memory');
+    expect(relative.status).toBe(409);
+    expect(await relative.json()).toEqual({ error: 'not-absolute' });
+    const file = join(folder(), 'a-file');
+    writeFileSync(file, 'x');
+    expect(await (await quietly(async () => move(join(file, 'memory')))).json()).toEqual({ error: 'unusable' });
+    expect(memory.dir).toBe(before);
+    expect(keptMemoryDir(kept)).toBeNull();
+
+    expect(await (await move(` ${next} `)).json()).toMatchObject({ dir: next });
+    expect(memory.dir).toBe(next);
+    expect(keptMemoryDir(kept)).toBe(next);
+    expect(readFileSync(join(next, 'MEMORY.md'), 'utf8')).not.toBe('');
+    memory.log({ kind: 'message', speaker: 'user', text: 'after the move' });
+    expect(readFileSync(join(next, 'log', '2026-12-01.jsonl'), 'utf8')).toContain('after the move');
+    expect(readFileSync(join(before, 'log', '2026-12-01.jsonl'), 'utf8')).not.toContain('after the move');
+    expect(fullPath('~/memory')).toBe(join(homedir(), 'memory'));
+  });
+
+  it('refuse to move the memory while it dreams', async () => {
+    const { memory, at } = memoryOn('2026-12-01');
+    memory.log({ kind: 'message', speaker: 'user', text: 'hello' });
+    at('2026-12-02T09:00:00');
+    let answer: (plan: unknown) => void = () => {};
+    const dreamer = new Dreamer({
+      memory,
+      store: store(),
+      judge: () => new Promise((resolve) => (answer = resolve)),
+    });
+    const dreaming = quietly(() => dreamer.dream());
+    expect(() => dreamer.moveTo(join(folder(), 'memory'))).toThrow(/dreaming/);
+    answer({});
+    await dreaming;
   });
 });
 

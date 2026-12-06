@@ -356,7 +356,6 @@ export interface MemoryView {
   judges: boolean;
   hour: number | null;
   lastDream: string | null;
-  daysWaiting: number;
   importing: number;
   running: boolean;
 }
@@ -381,6 +380,32 @@ export async function setDreamHour(connection: Connection, hour: number | null):
   } catch {
     return null;
   }
+}
+
+export type MemoryRefused = 'not-absolute' | 'dreaming' | 'unusable';
+export type MemoryChange = MemoryView | { error: MemoryRefused } | null;
+
+async function changeMemory(
+  connection: Connection,
+  method: string,
+  path: string,
+  body: unknown,
+): Promise<MemoryChange> {
+  try {
+    const response = await fetch(`${connection.baseUrl}/memory/${path}`, {
+      method,
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (response.status === 409) return (await response.json()) as { error: MemoryRefused };
+    return response.ok ? ((await response.json()) as MemoryView) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setMemoryDir(connection: Connection, dir: string): Promise<MemoryChange> {
+  return changeMemory(connection, 'PUT', 'dir', { dir });
 }
 
 export interface AlwaysView {
