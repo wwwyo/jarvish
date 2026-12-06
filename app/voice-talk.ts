@@ -9,6 +9,9 @@ export interface TalkParts {
   abort(): Promise<void>;
   speak(text: string, started?: (readingMs: number) => void, shown?: string): void;
   hush(): void;
+  pause?(): void;
+  resume?(): void;
+  holds?(): boolean;
   react?(emoji: string): void;
   reading?(turnId: string, now: 'on' | 'ended' | 'off'): void;
   lines: { unreachable: string; answerFailed: string; closedAlready: string };
@@ -69,6 +72,8 @@ export class Talk {
   #continuing: Sent | null = null;
   #spokeAt = Number.NEGATIVE_INFINITY;
   #hearing = false;
+  #ownerTurn = false;
+  #held: { text: string; turnId: string | undefined }[] = [];
   readonly #openedAt: number;
   words: Word[] = [];
 
@@ -85,6 +90,8 @@ export class Talk {
   }
 
   talking(): void {
+    this.#ownerTurn = true;
+    this.#parts.pause?.();
     this.#hearing = true;
     const sent = this.#sent;
     this.#continuing = sent && this.#carriesOn(sent) && this.#now() - sent.at <= CONTINUE_MS ? sent : null;
@@ -94,8 +101,20 @@ export class Talk {
     this.#hearing = false;
   }
 
+  settled(): void {
+    if (!this.#ownerTurn) return;
+    this.#ownerTurn = false;
+    this.#parts.resume?.();
+    for (const { text, turnId } of this.#held.splice(0)) this.#say(text, turnId);
+  }
+
   async heard(text: string, turn: HeardTurn = {}): Promise<void> {
     this.#hearing = false;
+    if (this.#ownerTurn) {
+      this.#ownerTurn = false;
+      if (this.#held.length > 0 || this.#parts.holds?.()) this.cutIn();
+      this.#parts.resume?.();
+    }
     const { closedMs, complete = false } = turn;
     const at = this.#now();
     const words = corrected(text, this.words);
@@ -268,6 +287,7 @@ export class Talk {
   }
 
   cutIn(): void {
+    this.#held.length = 0;
     this.#parts.hush();
     if (this.#open.size > 0) return;
     for (const turn of this.#turns.keys()) {
@@ -282,6 +302,10 @@ export class Talk {
   }
 
   #say(text: string, turnId?: string): void {
+    if (this.#ownerTurn) {
+      this.#held.push({ text, turnId });
+      return;
+    }
     const line = readAloud(text, this.words).trim();
     if (!line) return;
     const shown = text.trim();

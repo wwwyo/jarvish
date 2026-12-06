@@ -29,6 +29,7 @@ pub struct Listener {
     judge: Box<dyn BargeIn>,
     jarvis_speaking: bool,
     talking: bool,
+    talk_ms: u32,
     barge: Barge,
     next_id: u64,
     held: Option<TurnEnd>,
@@ -46,6 +47,7 @@ impl Listener {
             judge,
             jarvis_speaking: false,
             talking: false,
+            talk_ms: 0,
             barge: Barge::None,
             next_id: 0,
             held: None,
@@ -64,10 +66,20 @@ impl Listener {
         self.talking
     }
 
+    pub fn talk_secs(&self) -> f32 {
+        self.talk_ms as f32 / 1000.0
+    }
+
     pub fn set_speaking(&mut self, speaking: bool) {
+        let started = speaking && !self.jarvis_speaking;
         self.jarvis_speaking = speaking;
         if !speaking && matches!(self.barge, Barge::Judging { .. }) {
             self.barge = Barge::None;
+        }
+        if started && self.talking && self.barge == Barge::None {
+            self.barge = Barge::Judging {
+                speech_ms: self.talk_ms,
+            };
         }
     }
 
@@ -79,8 +91,12 @@ impl Listener {
             self.talking = now;
 
             if now && !was {
+                self.talk_ms = (self.vad.params().start_secs * 1000.0) as u32;
                 events.push(Event::Started);
                 self.started_over_jarvis();
+            }
+            if now {
+                self.talk_ms += WINDOW_MS;
             }
             if now && let Barge::Judging { speech_ms } = &mut self.barge {
                 *speech_ms += WINDOW_MS;
@@ -213,6 +229,7 @@ impl Listener {
         self.vad.reset();
         self.turn.clear();
         self.talking = false;
+        self.talk_ms = 0;
         self.barge = Barge::None;
         self.held = None;
     }
@@ -381,6 +398,40 @@ mod tests {
         };
         assert!(l.words(first, "うん").is_empty());
         assert_eq!(kinds(&l.words(second, "うん、うん")), ["backchannel"]);
+    }
+
+    #[test]
+    fn jarvis_starting_while_the_owner_talks_is_judged_like_talk_over_it() {
+        let mut l = listener(Box::new(ByWords::for_language("ja")));
+        assert_eq!(kinds(&l.push(&speech(10)).unwrap()), ["started"]);
+        l.set_speaking(true);
+        let events = l.push(&silence(8)).unwrap();
+        assert_eq!(kinds(&events), ["stopped", "words?"]);
+        let Event::NeedWords { id, .. } = events[1] else {
+            unreachable!()
+        };
+        assert_eq!(kinds(&l.words(id, "あと明日も")), ["interrupt", "phrase"]);
+    }
+
+    #[test]
+    fn jarvis_starting_after_long_owner_talk_is_cut_off_at_once() {
+        let mut l = listener(Box::new(ByWords::for_language("ja")));
+        l.push(&speech(60)).unwrap();
+        assert!(l.talk_secs() > 1.5);
+        l.set_speaking(true);
+        assert_eq!(kinds(&l.push(&speech(1)).unwrap()), ["interrupt"]);
+    }
+
+    #[test]
+    fn jarvis_still_speaking_does_not_judge_the_same_talk_twice() {
+        let mut l = listener(Box::new(ByWords::for_language("ja")));
+        l.set_speaking(true);
+        assert_eq!(
+            kinds(&l.push(&speech(60)).unwrap()),
+            ["started", "interrupt"]
+        );
+        l.set_speaking(true);
+        assert!(l.push(&speech(10)).unwrap().is_empty());
     }
 
     #[test]
