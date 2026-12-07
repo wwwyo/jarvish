@@ -1,5 +1,14 @@
+import type { NeverRun } from '../claude-code/outside-commands.ts';
+
 const spokenList = (labels: readonly string[]) =>
   labels.length > 1 ? `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}` : (labels[0] ?? '');
+
+const NEVER_RUN: Record<NeverRun['what'], string> = {
+  'delete-root-or-home': 'deletes / or the home folder',
+  'erase-disk': 'erases a disk',
+  'write-disk': 'writes over a disk',
+  'format-disk': 'formats a disk',
+};
 
 export const en = {
   ask: (step: string) => `Can I ${step.charAt(0).toLowerCase()}${step.slice(1)}?`,
@@ -8,6 +17,13 @@ export const en = {
   deny: "Don't allow",
   alwaysAllow: 'Always allow',
   outsideSandbox: 'Outside the sandbox the command can read and change any of your files and reach any address.',
+  outsideAlwaysExact: '"Always allow" runs this exact line outside the sandbox from now on without asking.',
+  alwaysAllowCommand: (command: string) => `Always allow "${command} …"`,
+  outsideListFull:
+    'Allowed this once only: the list of commands always allowed is full. Remove one under Settings, Allowed.',
+  neverRun: (what: NeverRun['what']) => `Jarvis never runs a command that ${NEVER_RUN[what]}, whatever is allowed.`,
+  visualReadAlways: (title: string, host: string) =>
+    `"Always allow" lets the visual "${title}" read from ${host} from now on without asking.`,
   spokenPermission: (question: string) => question,
   spokenOptions: (question: string, labels: readonly string[]) => `${question} ${spokenList(labels)}?`,
   spokenForm: (question: string) => `${question} Fill it in on the card.`,
@@ -87,7 +103,7 @@ export const en = {
       bypassPermissions: 'Never ask',
     } as Record<string, string>,
     neverAskWarning: 'Runs anything without asking, deleting files and running commands included.',
-    hostKept: 'It stays allowed until you remove it under Settings, Agent, Network.',
+    hostKept: 'It stays allowed until you remove it under Settings, Allowed.',
   },
 
   label: {

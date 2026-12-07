@@ -51,6 +51,18 @@ describe('reading words as an answer', () => {
     expect(pickOption(MCP_TOOL, words, CALLS)).toBe(choice);
   });
 
+  it.each([
+    ['はい', ALWAYS],
+    ['常に許可', ALWAYS],
+    ['許可しない', DENY],
+  ])('reads %s on a card that offers only 「常に許可」 and 「許可しない」', (words, choice) => {
+    const onlyAlways: ActionRequest = {
+      ...MCP_TOOL,
+      options: alwaysOptions(ja).filter((option) => option.id !== ALLOW),
+    };
+    expect(pickOption(onlyAlways, words, CALLS)).toBe(choice);
+  });
+
   it('never reads 「常に」 on a card that does not offer it', () => {
     expect(pickOption(PERMISSION, '常に許可', CALLS)).toBe(ALLOW);
   });

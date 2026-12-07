@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import { VARIABLE } from '../src/header-value.ts';
-import { FETCH_METHODS } from '../src/ui/visual.ts';
-import { ALLOW, permissionOptions } from './answers.ts';
+import { FETCH_METHODS, HOST } from '../src/ui/visual.ts';
+import { ALLOW, ALWAYS, alwaysOptions, permissionOptions } from './answers.ts';
 import type { ActionRequest } from './events.ts';
 import { passesToServer } from './extensions.ts';
 import type { Words } from './words/index.ts';
@@ -30,10 +30,22 @@ export type VisualFetched =
 
 export interface VisualFetchDeps {
   hosts(conversationId: string, visualId: string): string[] | null;
+  title?(conversationId: string, visualId: string): string | null;
+  reads?: VisualReads;
   action(conversationId: string, request: ActionRequest): Promise<string | null>;
   readVariable(name: string): Promise<string | null>;
   words(): Words;
   fetch?: typeof fetch;
+}
+
+export const MAX_VISUAL_READS = 200;
+
+export const VISUAL_READ = z.object({ title: z.string().min(1).max(80), host: z.string().regex(HOST) }).strict();
+export type VisualRead = z.output<typeof VISUAL_READ>;
+
+export interface VisualReads {
+  has(read: VisualRead): boolean;
+  add(read: VisualRead): unknown;
 }
 
 export class VisualFetch {
@@ -91,7 +103,10 @@ export class VisualFetch {
     const key = `${conversationId}\n${visualId}\n${url.hostname}`;
     const known = this.#reads.get(key);
     if (known) return known;
-    const asked = this.#ask(conversationId, request, url);
+    const title = this.#deps.title?.(conversationId, visualId) ?? null;
+    const read = title === null ? null : { title, host: url.hostname };
+    if (read && this.#deps.reads?.has(read)) return Promise.resolve(true);
+    const asked = this.#ask(conversationId, request, url, read);
     this.#reads.set(key, asked);
     const forget = () => this.#reads.delete(key);
     asked.then((allowed) => {
@@ -100,15 +115,24 @@ export class VisualFetch {
     return asked;
   }
 
-  async #ask(conversationId: string, request: VisualFetchRequest, url: URL): Promise<boolean> {
+  async #ask(
+    conversationId: string,
+    request: VisualFetchRequest,
+    url: URL,
+    read: VisualRead | null = null,
+  ): Promise<boolean> {
     const w = this.#deps.words();
+    const reads = read ? this.#deps.reads : undefined;
     const choice = await this.#deps.action(conversationId, {
       kind: 'permission',
       question: w.ask(w.step.visualFetch(request.method, url.hostname)),
-      options: permissionOptions(w),
-      detail: detailOf(request, url),
+      options: reads ? alwaysOptions(w) : permissionOptions(w),
+      detail: [read && reads ? w.visualReadAlways(read.title, read.host) : '', detailOf(request, url)]
+        .filter(Boolean)
+        .join('\n\n'),
     });
-    return choice === ALLOW;
+    if (read && reads && choice === ALWAYS) reads.add(read);
+    return choice === ALLOW || (reads !== undefined && choice === ALWAYS);
   }
 
   async #fill(
