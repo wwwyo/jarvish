@@ -38,7 +38,7 @@ export interface VisualFetchDeps {
 
 export class VisualFetch {
   readonly #deps: VisualFetchDeps;
-  readonly #allowed = new Map<string, Set<string>>();
+  readonly #reads = new Map<string, Promise<boolean>>();
 
   constructor(deps: VisualFetchDeps) {
     this.#deps = deps;
@@ -61,23 +61,11 @@ export class VisualFetch {
     const filled = await this.#fill(request.headers);
     if ('missing' in filled) return refused(`The variable ${filled.missing} is not set.`);
 
-    const key = `${conversationId}\n${visualId}`;
-    const allowed = this.#allowed.get(key) ?? new Set<string>();
     const reading = READS.has(request.method);
-    if (!reading || !allowed.has(url.hostname)) {
-      const w = this.#deps.words();
-      const choice = await this.#deps.action(conversationId, {
-        kind: 'permission',
-        question: w.ask(w.step.visualFetch(request.method, url.hostname)),
-        options: permissionOptions(w),
-        detail: detailOf(request, url),
-      });
-      if (choice !== ALLOW) return refused('The user did not allow this request.');
-      if (reading) {
-        allowed.add(url.hostname);
-        this.#allowed.set(key, allowed);
-      }
-    }
+    const allowed = reading
+      ? this.#askToRead(conversationId, visualId, request, url)
+      : this.#ask(conversationId, request, url);
+    if (!(await allowed)) return refused('The user did not allow this request.');
 
     try {
       const response = await (this.#deps.fetch ?? fetch)(url, {
@@ -97,6 +85,30 @@ export class VisualFetch {
     } catch (error) {
       return refused(`The request failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500));
     }
+  }
+
+  #askToRead(conversationId: string, visualId: string, request: VisualFetchRequest, url: URL): Promise<boolean> {
+    const key = `${conversationId}\n${visualId}\n${url.hostname}`;
+    const known = this.#reads.get(key);
+    if (known) return known;
+    const asked = this.#ask(conversationId, request, url);
+    this.#reads.set(key, asked);
+    const forget = () => this.#reads.delete(key);
+    asked.then((allowed) => {
+      if (!allowed) forget();
+    }, forget);
+    return asked;
+  }
+
+  async #ask(conversationId: string, request: VisualFetchRequest, url: URL): Promise<boolean> {
+    const w = this.#deps.words();
+    const choice = await this.#deps.action(conversationId, {
+      kind: 'permission',
+      question: w.ask(w.step.visualFetch(request.method, url.hostname)),
+      options: permissionOptions(w),
+      detail: detailOf(request, url),
+    });
+    return choice === ALLOW;
   }
 
   async #fill(
