@@ -317,7 +317,7 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
       `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,
     );
   }
-  void works.resume().then(() => schedules.start());
+  void works.resume().finally(() => schedules.start());
 });
 
 async function shutdown(): Promise<void> {
