@@ -67,6 +67,7 @@ describe('the jarvis MCP server', () => {
       'close_space',
       'close_visual',
       'conversation_clear',
+      'conversation_compact',
       'conversation_react',
       'extensions_list',
       'language_set',
@@ -319,6 +320,84 @@ describe('the jarvis MCP server', () => {
     await waitFor(() => eventsOf(s.store, 'c1').at(-1)?.type === 'cleared');
     await s.conversations.clearAfterTurn('c1');
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'cleared')).toHaveLength(2);
+  });
+
+  it('compacts the conversation once the reply ends, and the next message goes on in the same session', async () => {
+    const { s, harness, context, client } = await started();
+    const said = textOf(await client.callTool({ name: 'conversation_compact', arguments: {} }));
+    expect(said).toContain('compacted');
+    expect(harness.compacted).toBe(0);
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    await waitFor(() => harness.compacted === 1);
+    harness.onSend = null;
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'again', key: 'k2' }),
+    });
+    expect(harness.sent).toEqual(['hi', 'again']);
+    expect(harness.contexts).toHaveLength(1);
+    expect(eventsOf(s.store, 'c1').map((event) => event.type)).not.toContain('cleared');
+    expect(harness.compacted).toBe(1);
+  });
+
+  it('does not compact when the reply that asked is cut off, or stopped by the next words', async () => {
+    const { s, harness, client } = await started();
+    await client.callTool({ name: 'conversation_compact', arguments: {} });
+    await s.app.request('/conversations/c1/abort', { method: 'POST', headers: clientHeaders(), body: '{}' });
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'next', key: 'k2' }),
+    });
+    await client.callTool({ name: 'conversation_compact', arguments: {} });
+    harness.canAdd = false;
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'stop, do this instead', key: 'k3' }),
+    });
+    const last = eventsOf(s.store, 'c1').findLast((event) => event.type === 'turn-start') as { turnId: string };
+    harness.contexts[0]?.emit({ type: 'turn-end', turnId: last.turnId, reason: 'completed' });
+    await waitFor(() => eventsOf(s.store, 'c1').at(-1)?.type === 'turn-end');
+    expect(harness.compacted).toBe(0);
+  });
+
+  it('compacts only in a turn the user spoke in, not one a report started', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Done.' });
+    const s = setup(harness);
+    current = s;
+    expect(await s.conversations.report('c1', { work: 'w1' }, 'The work is done.', () => true)).toBe(true);
+    const context = await waitFor(() => harness.contexts[0]);
+    const client = await connect(s, context.mcp.token);
+    const refused = textOf(await client.callTool({ name: 'conversation_compact', arguments: {} }));
+    expect(refused).toContain('Not compacted');
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'compress it', key: 'k1' }),
+    });
+    expect(harness.added).toEqual(['compress it']);
+    expect(textOf(await client.callTool({ name: 'conversation_compact', arguments: {} }))).not.toContain('Not');
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    await waitFor(() => harness.compacted === 1);
+  });
+
+  it('tells the user when the conversation could not be compacted', async () => {
+    const { s, harness, context, client } = await started();
+    harness.compacts = false;
+    await client.callTool({ name: 'conversation_compact', arguments: {} });
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    await waitFor(() => eventsOf(s.store, 'c1').at(-1)?.type === 'notice');
+    expect(eventsOf(s.store, 'c1').at(-1)).toMatchObject({
+      type: 'notice',
+      kind: 'failed',
+      message: s.conversations.words().notice.couldNotCompact,
+    });
   });
 
   it('shows one subject per space: a reply joins its own space, a named subject has its own', async () => {

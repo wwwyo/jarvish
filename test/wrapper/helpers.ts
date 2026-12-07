@@ -29,6 +29,8 @@ export class FakeHarness implements Harness {
   sent: string[] = [];
   added: string[] = [];
   aborted = 0;
+  compacted = 0;
+  compacts = true;
   canAdd = true;
   onSend: ((context: HarnessContext, turnId: string, text: string) => void) | null = null;
   onAdd: ((context: HarnessContext, turnId: string, text: string) => void) | null = null;
@@ -53,6 +55,10 @@ export class FakeHarness implements Harness {
       },
       abort: async () => {
         this.aborted++;
+      },
+      compact: async () => {
+        this.compacted++;
+        return this.compacts;
       },
       close: async () => {},
     };

@@ -52,6 +52,10 @@ export function piModelId(model: Model<Api>): string {
 export const ASK_OWNER_TOOL = 'ask_owner';
 const MAX_OPTIONS = 4;
 
+export const COMPACT_ASK =
+  "Summarize the conversation so far so it can go on from the summary alone: what the user wants, what was decided, what was done and what came of it, open questions, and what comes next. Keep names, numbers, paths and the user's own words where they matter. Write only the summary.";
+export const COMPACTED = 'The conversation so far was compacted into this summary:';
+
 export class PiHarness {
   readonly name = 'pi';
   readonly models: readonly ModelChoice[];
@@ -84,6 +88,7 @@ class PiSession implements HarnessSession {
   #builtLanguage: string | null = null;
   #carried: AgentMessage[] | null = null;
   #turnId: string | null = null;
+  #compacting: Promise<boolean> | null = null;
   #saidSomething = false;
   #breakBeforeNext = false;
   #closed = false;
@@ -108,6 +113,7 @@ class PiSession implements HarnessSession {
   }
 
   async send(turnId: string, text: string): Promise<void> {
+    await this.#compacting;
     if (
       this.#agent &&
       (this.#extensionsChanged() || this.#picked !== this.#built || this.#told() !== this.#builtLanguage)
@@ -122,6 +128,39 @@ class PiSession implements HarnessSession {
       () => this.#finish(turnId),
       (error: unknown) => this.#fail(turnId, error),
     );
+  }
+
+  compact(): Promise<boolean> {
+    if (this.#closed || this.#turnId !== null) return Promise.resolve(false);
+    this.#compacting ??= this.#summarize().finally(() => {
+      this.#compacting = null;
+    });
+    return this.#compacting;
+  }
+
+  async #summarize(): Promise<boolean> {
+    const agent = await this.#ensureAgent();
+    const messages = agent.state.messages;
+    if (!messages.some((message) => message.role !== 'system')) return false;
+    const model = agent.state.model;
+    const reply = await this.#options.models.completeSimple(model, {
+      messages: [
+        ...(await agent.convertToLlm(messages)),
+        { role: 'user', content: COMPACT_ASK, timestamp: Date.now() },
+      ],
+    });
+    const summary = reply.content
+      .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+      .join('')
+      .trim();
+    if (this.#closed || this.#turnId !== null || reply.stopReason === 'error' || !summary) return false;
+    agent.state.messages = [
+      ...messages.filter((message) => message.role === 'system'),
+      { role: 'user', content: `${COMPACTED}\n\n${summary}`, timestamp: Date.now() },
+    ];
+    this.#save();
+    this.#emit({ type: 'status', model: { id: piModelId(model), name: model.name }, context: null });
+    return true;
   }
 
   async add(turnId: string, text: string): Promise<boolean> {

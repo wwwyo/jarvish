@@ -29,6 +29,8 @@ export const SETTINGS_TOOL = 'settings_open';
 
 export const CLEAR_TOOL = 'conversation_clear';
 
+export const COMPACT_TOOL = 'conversation_compact';
+
 export const MUTE_TOOL = 'microphone_mute';
 
 export const REACT_TOOL = 'conversation_react';
@@ -175,6 +177,29 @@ function buildServer(
       return {
         content: [
           { type: 'text' as const, text: 'The conversation clears when this reply ends. The open spaces stay.' },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    COMPACT_TOOL,
+    {
+      title: 'Compact the conversation',
+      description: 'Compacts the conversation into a summary once this reply ends, and goes on from it.',
+      inputSchema: {},
+    },
+    async () => {
+      const request = await conversations.compactAfterTurn(conversationId);
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text:
+              request === 'after-reply'
+                ? 'The conversation is compacted into a summary when this reply ends; it goes on from there. The open spaces stay.'
+                : 'Not compacted: only a turn in which the user spoke can compact the conversation.',
+          },
         ],
       };
     },
