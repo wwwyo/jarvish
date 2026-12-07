@@ -879,6 +879,8 @@ button.context {
   flex-direction: column;
   gap: 6px;
   width: 440px;
+  max-height: 560px;
+  overflow-y: auto;
   padding-top: 6px;
   color-scheme: dark;
   color: #f5f5f7;
@@ -906,10 +908,6 @@ button.context {
 .snippets .snippet {
   border-color: rgb(255 255 255 / 0.16);
   background: #000;
-}
-
-.said .snippet {
-  margin: 2px 0 6px;
 }
 
 .snippet-text {
