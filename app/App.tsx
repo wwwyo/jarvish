@@ -152,7 +152,10 @@ export function App() {
     [state, copiedSnippets],
   );
   const copiedSnippet = useCallback((key: string) => setCopiedSnippets((was) => new Set(was).add(key)), []);
-  const said = useMemo(() => exchange.filter((item) => item.kind !== 'notice'), [exchange]);
+  const said = useMemo(
+    () => exchange.filter((item): item is Exclude<Item, { kind: 'notice' }> => item.kind !== 'notice'),
+    [exchange],
+  );
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const notices = useMemo(
     () => outsideNotices(state).filter((notice) => !dismissed.has(notice.id)),
@@ -479,7 +482,7 @@ export function App() {
         </div>
       ) : null}
       {notices.length > 0 || (unsent && !busy) ? (
-        <div className="outside">
+        <div className="outside" aria-live="polite">
           {notices.map((notice) => (
             <NoticeCard
               key={notice.id}
@@ -647,7 +650,7 @@ export function ExchangeItem({
   pace = null,
   onGrow,
 }: {
-  item: Item;
+  item: Exclude<Item, { kind: 'notice' }>;
   t: Messages;
   spoken: Spoken | null;
   readTo?: number | undefined;
@@ -664,8 +667,6 @@ export function ExchangeItem({
       ) : (
         <p className="said said-owner">{item.text}</p>
       );
-    case 'notice':
-      return null;
     case 'assistant': {
       const text = answerText(item);
       const pieces = textPieces(text);

@@ -56,6 +56,13 @@ describe('outside the notch', () => {
       at({ type: 'turn-end', turnId: 'o4', reason: 'failed' }),
     ]);
     expect(outsideNotices(told).map((notice) => notice.message)).toEqual(['Claude Code が止まりました']);
+    const unrelated = play([
+      at({ type: 'turn-start', turnId: 'o5', text: 'やって' }),
+      at({ type: 'notice', kind: 'restarted', message: '起動し直しました' }),
+      at({ type: 'text-delta', turnId: 'o5', text: '途中' }),
+      at({ type: 'turn-end', turnId: 'o5', reason: 'failed' }),
+    ]);
+    expect(outsideNotices(unrelated).map((notice) => notice.notice)).toEqual(['restarted', 'failed']);
   });
 });
 
