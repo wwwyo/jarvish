@@ -1,4 +1,5 @@
 import { shownText, textPieces } from '../src/links.ts';
+import { filePaths } from '../src/paths.ts';
 import type { Item, OrbState } from './conversation.ts';
 
 export interface NotchLine {
@@ -123,6 +124,14 @@ function unread(text: string): string {
   for (const piece of textPieces(text)) {
     if (!piece.href || piece.at !== piece.from) continue;
     blanked = blanked.slice(0, piece.from) + ' '.repeat(piece.to - piece.from) + blanked.slice(piece.to);
+  }
+  for (const path of filePaths(blanked)) {
+    blanked =
+      blanked.slice(0, path.from) +
+      ' '.repeat(path.name.from - path.from) +
+      blanked.slice(path.name.from, path.name.to) +
+      ' '.repeat(path.to - path.name.to) +
+      blanked.slice(path.to);
   }
   return blanked;
 }

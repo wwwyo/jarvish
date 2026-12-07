@@ -1,3 +1,4 @@
+import { pathsByName } from '../src/paths.ts';
 import type { NoticeKind } from '../wrapper/events.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import { isLive } from './space-window.ts';
@@ -347,9 +348,9 @@ export class Talk {
       this.#held.push({ text, turnId });
       return;
     }
-    const line = readAloud(text, this.words).trim();
+    const shown = pathsByName(text).trim();
+    const line = readAloud(shown, this.words).trim();
     if (!line) return;
-    const shown = text.trim();
     const sent = this.#sent;
     if (sent && turnId !== undefined && sent.turnId === turnId) sent.spoken = true;
     const clock = turnId === undefined ? undefined : this.#clocks.get(turnId);
