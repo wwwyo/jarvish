@@ -49,6 +49,18 @@ describe('snippets', () => {
     const next = play([...first, at({ type: 'turn-start', turnId: 't2', text: 'ありがとう' })]);
     expect(latestSnippets(next)).toEqual([]);
   });
+
+  it('offers none from before a work report', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 't1', text: 'コピーして' }),
+      at({ type: 'snippet', turnId: 't1', text: 'pbcopy < a.txt' }),
+      at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
+      at({ type: 'turn-start', turnId: 't2', text: '', work: 'w1' }),
+      at({ type: 'text-delta', turnId: 't2', text: '終わりました。' }),
+      at({ type: 'turn-end', turnId: 't2', reason: 'completed' }),
+    ]);
+    expect(latestSnippets(state)).toEqual([]);
+  });
 });
 
 describe('what the panel shows', () => {

@@ -879,6 +879,8 @@ button.context {
   flex-direction: column;
   gap: 6px;
   width: 440px;
+  max-height: 560px;
+  overflow-y: auto;
   padding-top: 6px;
   color-scheme: dark;
   color: #f5f5f7;
