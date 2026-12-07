@@ -54,6 +54,11 @@ export interface InboxStore {
   setSetting(key: string, value: string): void;
 }
 
+export interface Digest {
+  items: InboxItem[];
+  told(): void;
+}
+
 export interface Turn {
   conversationId: string;
   epoch: string;
@@ -114,17 +119,26 @@ export class Inbox {
     const item = this.#items.get(id);
     if (!item) return false;
     const laterUntil = new Date(this.#now() + Math.min(minutes, MAX_LATER_MINUTES) * 60_000).toISOString();
-    this.#keep({ ...item, laterUntil, told: {} });
+    const told = Object.fromEntries(Object.entries(item.told).map(([at, { turnId }]) => [at, { epoch: '', turnId }]));
+    this.#keep({ ...item, laterUntil, told });
     return true;
   }
 
-  digest(turn: Turn, waiting = false): InboxItem[] | null {
-    const digests = this.#digests();
-    if (digests[turn.conversationId] === turn.epoch) return null;
+  digest(turn: Turn, waiting = false): Digest | null {
+    if (this.#digests()[turn.conversationId] === turn.epoch) return null;
     const due = this.#untold(turn).filter((item) => !isLater(item, this.#now()));
     if (due.length === 0 && !waiting) return null;
-    this.#store.setSetting(DIGESTS, JSON.stringify({ ...digests, [turn.conversationId]: turn.epoch }));
-    return this.#tell(due, turn);
+    return {
+      items: due.map(shown),
+      told: () => {
+        this.#store.setSetting(DIGESTS, JSON.stringify({ ...this.#digests(), [turn.conversationId]: turn.epoch }));
+        const ids = new Set(due.map((item) => item.id));
+        this.#tell(
+          this.#untold(turn).filter((item) => ids.has(item.id)),
+          turn,
+        );
+      },
+    };
   }
 
   tellAll(turn: Turn): InboxItem[] {
@@ -138,8 +152,9 @@ export class Inbox {
     return this.get(id);
   }
 
-  toldIn(id: string, turn: Turn): boolean {
-    return this.#items.get(id)?.told[turn.conversationId]?.turnId === turn.turnId;
+  toldBefore(id: string, turn: Turn): boolean {
+    const told = this.#items.get(id)?.told[turn.conversationId];
+    return told !== undefined && told.turnId !== turn.turnId;
   }
 
   #untold(turn: Turn): Kept[] {
@@ -251,8 +266,8 @@ export function registerInboxTools(server: McpServer, deps: InboxToolsDeps): voi
     if (turn === null || deps.userTurn() !== turn.turnId) {
       return 'Only the user closes or puts off inbox items; wait until they react.';
     }
-    if (inbox.toldIn(itemId, turn)) {
-      return `The user heard of ${itemId} only in this turn; close or put it off once they react to it.`;
+    if (!inbox.toldBefore(itemId, turn)) {
+      return `The user has not heard of ${itemId} before this turn; tell them and close or put it off once they react.`;
     }
     return null;
   };
