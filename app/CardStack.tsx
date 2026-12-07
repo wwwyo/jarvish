@@ -34,6 +34,10 @@ export function CardStack({ items }: { items: readonly StackItem[] }) {
     return () => watch.disconnect();
   }, [keys]);
 
+  useEffect(() => {
+    if (!box.current?.contains(document.activeElement)) setFocused(false);
+  }, [keys]);
+
   useEffect(() => () => clearTimeout(closing.current), []);
 
   const open = hovered || focused;

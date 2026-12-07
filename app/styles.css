@@ -896,6 +896,7 @@ button.context {
 }
 
 .card-stack-item[data-behind] {
+  overflow: hidden;
   pointer-events: none;
 }
 
