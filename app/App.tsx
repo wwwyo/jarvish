@@ -41,6 +41,7 @@ import { Onboarding } from './Onboarding.tsx';
 import { SignIn } from './SignIn.tsx';
 import { SnippetCard } from './SnippetCard.tsx';
 import { ContextMeter } from './StatusBar.tsx';
+import { SwipeAway } from './SwipeAway.tsx';
 import { closesOnKey, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
 import { useLinger } from './use-linger.ts';
@@ -146,12 +147,12 @@ export function App() {
   const exchange = useMemo(() => recentExchanges(state).items, [state]);
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
-  const [copiedSnippets, setCopiedSnippets] = useState<ReadonlySet<string>>(() => new Set());
+  const [goneSnippets, setGoneSnippets] = useState<ReadonlySet<string>>(() => new Set());
   const snippets = useMemo(
-    () => latestSnippets(state).filter((snippet) => !copiedSnippets.has(snippet.key)),
-    [state, copiedSnippets],
+    () => latestSnippets(state).filter((snippet) => !goneSnippets.has(snippet.key)),
+    [state, goneSnippets],
   );
-  const copiedSnippet = useCallback((key: string) => setCopiedSnippets((was) => new Set(was).add(key)), []);
+  const snippetGone = useCallback((key: string) => setGoneSnippets((was) => new Set(was).add(key)), []);
   const said = useMemo(
     () => exchange.filter((item): item is Exclude<Item, { kind: 'notice' }> => item.kind !== 'notice'),
     [exchange],
@@ -476,20 +477,23 @@ export function App() {
       {snippets.length > 0 ? (
         <div className="snippets">
           {snippets.map((snippet) => (
-            <SnippetCard key={snippet.key} text={snippet.text} t={t} onCopied={() => copiedSnippet(snippet.key)} />
+            <SwipeAway key={snippet.key} onAway={() => snippetGone(snippet.key)}>
+              <SnippetCard text={snippet.text} t={t} onCopied={() => snippetGone(snippet.key)} />
+            </SwipeAway>
           ))}
         </div>
       ) : null}
       {notices.length > 0 || (unsent && !busy) ? (
         <div className="outside" aria-live="polite">
           {notices.map((notice) => (
-            <NoticeCard
-              key={notice.id}
-              kind={notice.notice}
-              message={notice.message}
-              url={notice.url}
-              onDismiss={() => dismiss(notice.id)}
-            />
+            <SwipeAway key={notice.id} onAway={() => dismiss(notice.id)}>
+              <NoticeCard
+                kind={notice.notice}
+                message={notice.message}
+                url={notice.url}
+                onDismiss={() => dismiss(notice.id)}
+              />
+            </SwipeAway>
           ))}
           {unsent && !busy ? (
             <section className="notice notice-failed unsent">

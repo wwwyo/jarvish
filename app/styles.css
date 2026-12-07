@@ -876,6 +876,7 @@ button.context {
   gap: 6px;
   width: 440px;
   max-height: 560px;
+  overflow-x: clip;
   overflow-y: auto;
   padding-top: 6px;
   color-scheme: dark;
@@ -955,6 +956,17 @@ button.context {
   color: #f5f5f7;
 }
 
+.swipe-away {
+  touch-action: pan-y;
+}
+
+.swipe-away[data-phase="back"],
+.swipe-away[data-phase="away"] {
+  transition:
+    transform 180ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+
 @keyframes snippet-in {
   from {
     opacity: 0;
@@ -1014,6 +1026,10 @@ button.context {
   .snippets,
   .outside {
     animation: none;
+  }
+
+  .swipe-away[data-phase] {
+    transition: none;
   }
 }
 
