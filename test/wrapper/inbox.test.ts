@@ -275,6 +275,25 @@ describe('the inbox', () => {
     expect(harness.sent.at(-1)).toContain(item.id);
   });
 
+  it('tells what waits again when the harness failed to take the turn it was in', async () => {
+    const { harness, inbox, say, end, turns } = holding();
+    const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    let fail = true;
+    harness.onSend = (context, turnId) => {
+      if (fail) throw new Error('harness gone');
+      turns.push({ context, turnId });
+    };
+    await say('おはよう', 'k1');
+    fail = false;
+
+    await say('もう一度', 'k2');
+    end();
+
+    expect(harness.sent).toHaveLength(2);
+    expect(harness.sent[0]).toContain(item.id);
+    expect(harness.sent[1]).toContain(item.id);
+  });
+
   it('lets no turn the user did not speak in close or put off an item', async () => {
     const { s, inbox, say, end, turns } = holding();
     const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
