@@ -118,11 +118,11 @@ export class Inbox {
     return true;
   }
 
-  digest(turn: Turn): InboxItem[] {
+  digest(turn: Turn, waiting = false): InboxItem[] | null {
     const digests = this.#digests();
-    if (digests[turn.conversationId] === turn.epoch) return [];
+    if (digests[turn.conversationId] === turn.epoch) return null;
     const due = this.#untold(turn).filter((item) => !isLater(item, this.#now()));
-    if (due.length === 0) return [];
+    if (due.length === 0 && !waiting) return null;
     this.#store.setSetting(DIGESTS, JSON.stringify({ ...digests, [turn.conversationId]: turn.epoch }));
     return this.#tell(due, turn);
   }

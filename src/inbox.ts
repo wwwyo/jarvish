@@ -21,6 +21,11 @@ export function isLater(item: Pick<InboxItem, 'laterUntil'>, now: number): boole
   return item.laterUntil !== null && Date.parse(item.laterUntil) > now;
 }
 
+export function nextBack(items: readonly Pick<InboxItem, 'laterUntil'>[], now: number): number | null {
+  const later = items.flatMap((item) => (isLater(item, now) ? [Date.parse(item.laterUntil as string)] : []));
+  return later.length === 0 ? null : Math.min(...later);
+}
+
 export function inboxOrder<T extends InboxItem>(items: readonly T[], now: number): T[] {
   return items.toSorted(
     (a, b) =>

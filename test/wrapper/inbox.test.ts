@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { type InboxItem, inboxOrder } from '../../src/inbox.ts';
+import { type InboxItem, inboxOrder, nextBack } from '../../src/inbox.ts';
 import type { HarnessContext } from '../../wrapper/harness.ts';
 import { Inbox } from '../../wrapper/inbox.ts';
 import { Store } from '../../wrapper/store.ts';
@@ -136,6 +136,33 @@ describe('the inbox', () => {
     expect(harness.sent[2]).toContain(later.id);
     const turn = s.store.events('c1', 0).find((event) => event.type === 'turn-start');
     expect(turn).toMatchObject({ text: 'おはよう' });
+  });
+
+  it('wakes the panel when the first item put off comes back', () => {
+    const now = Date.parse('2026-12-07T09:00:00Z');
+    const back = [
+      { laterUntil: '2026-12-07T12:00:00Z' },
+      { laterUntil: '2026-12-07T10:00:00Z' },
+      { laterUntil: '2026-12-07T08:00:00Z' },
+      { laterUntil: null },
+    ];
+    expect(nextBack(back, now)).toBe(Date.parse('2026-12-07T10:00:00Z'));
+    expect(nextBack([{ laterUntil: '2026-12-07T08:00:00Z' }], now)).toBeNull();
+  });
+
+  it('tells the conversation of work stopped on a question even when nothing else waits', async () => {
+    const { s, harness, say } = holding();
+    s.conversations.workToken('c1', 'w1');
+    void s.conversations.actionForWork('c1', 'w1', {
+      kind: 'permission',
+      question: 'メールを送りますか？',
+      options: [{ id: 'allow', label: '許可' }],
+    });
+
+    await say('おはよう', 'k1');
+
+    expect(harness.sent[0]).toContain(NOTE);
+    expect(harness.sent[0]).toContain('Work is stopped until the user answers on the card: "メールを送りますか？"');
   });
 
   it('leaves what was put off out of what it tells', async () => {
