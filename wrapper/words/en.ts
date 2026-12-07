@@ -23,7 +23,7 @@ export const en = {
     'Allowed this once only: the list of commands always allowed is full. Remove one under Settings, Allowed.',
   neverRun: (what: NeverRun['what']) => `Jarvis never runs a command that ${NEVER_RUN[what]}, whatever is allowed.`,
   visualReadAlways: (title: string, host: string) =>
-    `"Always allow" lets the visual "${title}" read from ${host} from now on without asking.`,
+    `"Always allow" lets this visual ("${title}") read from ${host} from now on without asking, after a restart too. A visual drawn anew asks again.`,
   spokenPermission: (question: string) => question,
   spokenOptions: (question: string, labels: readonly string[]) => `${question} ${spokenList(labels)}?`,
   spokenForm: (question: string) => `${question} Fill it in on the card.`,

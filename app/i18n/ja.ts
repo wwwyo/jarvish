@@ -423,7 +423,8 @@ export const ja: Messages = {
   outsideTitle: 'サンドボックスの外のコマンド',
   outsideLead: '聞かずにサンドボックスの外で実行します。「…」は、後に何が続いてもよいという意味です。',
   visualReadsTitle: 'visual の読み取り',
-  visualReadsLead: 'この名前の visual が、この接続先から聞かずに読みます。送信は今まで通り毎回聞きます。',
+  visualReadsLead:
+    'この visual は、この接続先から聞かずに読みます。新しく描いた visual ではまた聞き、送信は今まで通り毎回聞きます。',
   visualRead: (title, host) => `${title} → ${host}`,
   networkTitle: 'ネットワーク',
   networkLead:

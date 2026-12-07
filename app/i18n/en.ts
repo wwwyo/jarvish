@@ -421,7 +421,8 @@ export const en = {
   outsideTitle: 'Commands outside the sandbox',
   outsideLead: 'Run outside the sandbox without asking. "…" means any words may follow.',
   visualReadsTitle: 'Reads by visuals',
-  visualReadsLead: 'A visual with this title reads from this host without asking. Sending still asks every time.',
+  visualReadsLead:
+    'This visual reads from this host without asking. A visual drawn anew asks again, and sending asks every time.',
   visualRead: (title: string, host: string) => `${title} → ${host}`,
   networkTitle: 'Network',
   networkLead:

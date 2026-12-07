@@ -40,11 +40,18 @@ export interface VisualFetchDeps {
 
 export const MAX_VISUAL_READS = 200;
 
-export const VISUAL_READ = z.object({ title: z.string().min(1).max(80), host: z.string().regex(HOST) }).strict();
+export const VISUAL_READ = z
+  .object({
+    conversation: z.string().min(1).max(200),
+    visual: z.string().min(1).max(200),
+    title: z.string().min(1).max(80),
+    host: z.string().regex(HOST),
+  })
+  .strict();
 export type VisualRead = z.output<typeof VISUAL_READ>;
 
 export interface VisualReads {
-  has(read: VisualRead): boolean;
+  items(): VisualRead[];
   add(read: VisualRead): unknown;
 }
 
@@ -104,8 +111,10 @@ export class VisualFetch {
     const known = this.#reads.get(key);
     if (known) return known;
     const title = this.#deps.title?.(conversationId, visualId) ?? null;
-    const read = title === null ? null : { title, host: url.hostname };
-    if (read && this.#deps.reads?.has(read)) return Promise.resolve(true);
+    const read = title === null ? null : { conversation: conversationId, visual: visualId, title, host: url.hostname };
+    const same = (kept: VisualRead) =>
+      kept.conversation === conversationId && kept.visual === visualId && kept.host === url.hostname;
+    if (read && this.#deps.reads?.items().some(same)) return Promise.resolve(true);
     const asked = this.#ask(conversationId, request, url, read);
     this.#reads.set(key, asked);
     const forget = () => this.#reads.delete(key);

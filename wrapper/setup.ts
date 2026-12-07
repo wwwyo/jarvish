@@ -48,7 +48,7 @@ export class Setup implements ClaudeSetup {
     this.#keyKept = options.keyKept;
     this.#hosts = new KeptList(store, NETWORK_HOSTS, NETWORK_HOST, MAX_HOSTS);
     this.#outside = new KeptList(store, OUTSIDE_COMMANDS, OUTSIDE_RULE, MAX_OUTSIDE_COMMANDS);
-    this.visualReads = new KeptList(store, VISUAL_READS, VISUAL_READ, MAX_VISUAL_READS);
+    this.visualReads = new KeptList(store, VISUAL_READS, VISUAL_READ, MAX_VISUAL_READS, 'drop-oldest');
   }
 
   async check(): Promise<void> {

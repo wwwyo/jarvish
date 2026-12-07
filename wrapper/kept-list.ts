@@ -7,16 +7,20 @@ export class KeptList<T> {
   readonly #key: string;
   readonly #item: z.ZodType<T>;
   readonly #max: number;
+  readonly #whenFull: 'refuse' | 'drop-oldest';
 
-  constructor(store: SettingStore, key: string, item: z.ZodType<T>, max: number) {
+  constructor(
+    store: SettingStore,
+    key: string,
+    item: z.ZodType<T>,
+    max: number,
+    whenFull: 'refuse' | 'drop-oldest' = 'refuse',
+  ) {
     this.#store = store;
     this.#key = key;
     this.#item = item;
     this.#max = max;
-  }
-
-  get max(): number {
-    return this.#max;
+    this.#whenFull = whenFull;
   }
 
   items(): T[] {
@@ -45,8 +49,8 @@ export class KeptList<T> {
     const items = this.items();
     const key = JSON.stringify(parsed.data);
     if (items.some((each) => this.#keyOf(each) === key)) return 'already';
-    if (items.length >= this.#max) return 'full';
-    this.#store.setSetting(this.#key, JSON.stringify([...items, parsed.data]));
+    if (items.length >= this.#max && this.#whenFull === 'refuse') return 'full';
+    this.#store.setSetting(this.#key, JSON.stringify([...items, parsed.data].slice(-this.#max)));
     return 'added';
   }
 
