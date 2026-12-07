@@ -7,7 +7,7 @@ import { en } from '../../wrapper/words/index.ts';
 
 const TOKEN = 'cf-token-value-1234';
 
-function setup(options: { answer?: string; response?: () => Response } = {}) {
+function setup(options: { answer?: string | Promise<string>; response?: () => Response } = {}) {
   const asked: ActionRequest[] = [];
   const sent: { url: string; init: RequestInit }[] = [];
   const visualFetch = new VisualFetch({
@@ -24,6 +24,14 @@ function setup(options: { answer?: string; response?: () => Response } = {}) {
     }) as unknown as typeof fetch,
   });
   return { visualFetch, asked, sent };
+}
+
+function held(): { promise: Promise<string>; resolve: (answer: string) => void } {
+  let resolve: (answer: string) => void = () => undefined;
+  const promise = new Promise<string>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 function get(url: string, headers: Record<string, string> = {}): VisualFetchRequest {
@@ -63,6 +71,92 @@ describe('fetch from a visual', () => {
     expect(sent).toHaveLength(2);
     await visualFetch.fetch('c2', 'cf', get('https://api.cloudflare.com/a'));
     expect(asked).toHaveLength(2);
+  });
+
+  it('asks once for reads of a host that come at the same time, and gives every one the answer', async () => {
+    const answer = held();
+    const { visualFetch, asked, sent } = setup({ answer: answer.promise });
+    const reads = [
+      visualFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a')),
+      visualFetch.fetch('c1', 'cf', { url: 'https://api.cloudflare.com/b', method: 'HEAD', headers: {} }),
+      visualFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/c')),
+    ];
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    answer.resolve(ALLOW);
+    expect(await Promise.all(reads)).toMatchObject([{ ok: true }, { ok: true }, { ok: true }]);
+    expect(asked).toHaveLength(1);
+    expect(sent).toHaveLength(3);
+  });
+
+  it('refuses every read waiting on a card the user refused, and asks again for the next one', async () => {
+    const answer = held();
+    const { visualFetch, asked, sent } = setup({ answer: answer.promise });
+    const reads = [
+      visualFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a')),
+      visualFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/b')),
+    ];
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    answer.resolve(DENY);
+    expect(await Promise.all(reads)).toMatchObject([{ ok: false }, { ok: false }]);
+    expect(asked).toHaveLength(1);
+    expect(sent).toHaveLength(0);
+    await visualFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a'));
+    expect(asked).toHaveLength(2);
+  });
+
+  it('asks again for a read after the card failed', async () => {
+    const asked: ActionRequest[] = [];
+    let fail = true;
+    const visualFetch = new VisualFetch({
+      hosts: () => ['api.cloudflare.com'],
+      action: async (_, request) => {
+        asked.push(request);
+        if (fail) throw new Error('no card');
+        return ALLOW;
+      },
+      readVariable: async () => null,
+      words: () => en,
+      fetch: (async () => new Response('ok')) as unknown as typeof fetch,
+    });
+    await expect(visualFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a'))).rejects.toThrow('no card');
+    fail = false;
+    expect(await visualFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a'))).toMatchObject({ ok: true });
+    expect(asked).toHaveLength(2);
+  });
+
+  it('asks separately for reads at the same time from another conversation, visual or host', async () => {
+    const answer = held();
+    const asked: ActionRequest[] = [];
+    const visualFetch = new VisualFetch({
+      hosts: () => ['api.cloudflare.com', 'api.github.com'],
+      action: async (_, request) => {
+        asked.push(request);
+        return answer.promise;
+      },
+      readVariable: async () => null,
+      words: () => en,
+      fetch: (async () => new Response('ok')) as unknown as typeof fetch,
+    });
+    const reads = [
+      visualFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a')),
+      visualFetch.fetch('c2', 'cf', get('https://api.cloudflare.com/a')),
+      visualFetch.fetch('c1', 'other', get('https://api.cloudflare.com/a')),
+      visualFetch.fetch('c1', 'cf', get('https://api.github.com/a')),
+    ];
+    await vi.waitFor(() => expect(asked).toHaveLength(4));
+    answer.resolve(ALLOW);
+    await Promise.all(reads);
+  });
+
+  it('asks for every request that is not a read even when they come at the same time', async () => {
+    const answer = held();
+    const { visualFetch, asked, sent } = setup({ answer: answer.promise });
+    const post: VisualFetchRequest = { url: 'https://api.cloudflare.com/p', method: 'POST', headers: {}, body: '{}' };
+    const posts = [visualFetch.fetch('c1', 'cf', post), visualFetch.fetch('c1', 'cf', post)];
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    answer.resolve(ALLOW);
+    await Promise.all(posts);
+    expect(sent).toHaveLength(2);
   });
 
   it('asks before every request that is not a read, and sends nothing when refused', async () => {
