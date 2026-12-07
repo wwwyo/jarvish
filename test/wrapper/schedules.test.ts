@@ -8,7 +8,7 @@ import { dueTimes, latestDue, nextDue, type ScheduleWhen } from '../../src/sched
 import type { HarnessContext } from '../../wrapper/harness.ts';
 import { Inbox } from '../../wrapper/inbox.ts';
 import { SCHEDULE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
-import { type Schedule, scheduledReport, scheduledTask, Schedules } from '../../wrapper/schedules.ts';
+import { type Schedule, scheduledReport, scheduledTask, scheduleLine, Schedules } from '../../wrapper/schedules.ts';
 import { Store } from '../../wrapper/store.ts';
 import { en } from '../../wrapper/words/index.ts';
 import { SCHEDULE_ACTION_TIMEOUT_MS, WORK_ACTION_TIMEOUT_MS, Works } from '../../wrapper/work.ts';
@@ -146,6 +146,35 @@ describe('the schedules', () => {
     expect(it.runs).toEqual([]);
   });
 
+  it('keeps a run that came due when a save sends the same time again, and lets a past run once be renamed', () => {
+    const it = schedulesAt(local(2026, 12, 7, 6));
+    const briefing = it.schedules.add({ name: 'Briefing', when: WEEKDAYS_7, prompt: 'Brief me.' });
+    const reminder = it.schedules.add({ name: 'Dentist', when: { kind: 'once', at: '2026-12-07T08:00' }, prompt: 'x' });
+
+    it.to(local(2026, 12, 7, 9));
+    it.schedules.change(briefing.id, { name: 'Morning briefing', when: { ...WEEKDAYS_7, days: [5, 4, 3, 2, 1] } });
+    it.schedules.check();
+    const renamed = it.schedules.change(reminder.id, {
+      name: 'Call the dentist',
+      when: { kind: 'once', at: reminder.when.kind === 'once' ? reminder.when.at : '' },
+    });
+
+    expect(it.runs.map((run) => [run.schedule.name, run.due])).toEqual([
+      ['Morning briefing', local(2026, 12, 7, 7)],
+      ['Dentist', local(2026, 12, 7, 8)],
+    ]);
+    expect(renamed).toMatchObject({ name: 'Call the dentist', on: false });
+  });
+
+  it('shows a long prompt short in the list, and whole when read', () => {
+    const view = {
+      ...schedulesAt(local(2026, 12, 7)).schedules.add({ name: 'Long', when: WEEKDAYS_7, prompt: 'p'.repeat(400) }),
+      next: null,
+    };
+    expect(scheduleLine(view)).toContain(`${'p'.repeat(300)}… (schedule_read)`);
+    expect(scheduleLine(view, true)).toContain('p'.repeat(400));
+  });
+
   it('lets the owner add, list, change and remove schedules from the app', async () => {
     current = setup(new FakeHarness());
     const s = current;
@@ -252,6 +281,20 @@ describe('a scheduled run', () => {
     const said = eventsOf(s.store, 'main').filter((event) => event.type === 'turn-start' || event.type === 'turn-add');
     expect(said).toEqual([]);
     expect(works.list('main').every((work) => work.reported)).toBe(true);
+    await works.close();
+  });
+
+  it('says in the inbox that a run was stopped, with what it had so far', async () => {
+    const { inbox, works, held } = running();
+    const work = await works.start('main', 'Morning briefing', 'Brief me.', { schedule: 's-0000abcd' });
+    const last = held[0] as { context: HarnessContext; turnId: string };
+    last.context.emit({ type: 'text-delta', turnId: last.turnId, text: 'Weather: rain.' });
+
+    await works.stop('main', work.id);
+
+    expect(inbox.list()).toMatchObject([
+      { kind: 'report', title: 'Morning briefing', body: 'This run was stopped.\n\nWeather: rain.' },
+    ]);
     await works.close();
   });
 

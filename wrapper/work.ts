@@ -302,7 +302,11 @@ export class Works {
     }
     const report = (running?.text ?? '').trim().slice(-REPORT_KEPT);
     this.#note(conversationId, { type: 'work-end', workId, state, report });
-    if (running?.stopping) return;
+    if (running?.stopping) {
+      const work = this.#works.get(workId);
+      if (work && work.schedule !== null) this.#tellScheduled(conversationId, work);
+      return;
+    }
     void this.#report(conversationId, workId);
   }
 
@@ -318,10 +322,10 @@ export class Works {
   async #report(conversationId: string, workId: string): Promise<void> {
     const work = this.#works.get(workId);
     if (!work || work.state === 'running' || work.reported) return;
-    const scheduled = this.#options.scheduled;
-    if (work.schedule !== null && scheduled) {
-      scheduled(conversationId, work);
-      this.#note(conversationId, { type: 'work-told', workId, ends: work.ends });
+    if (work.schedule !== null && this.#options.scheduled) {
+      if (this.#tellScheduled(conversationId, work)) {
+        this.#note(conversationId, { type: 'work-told', workId, ends: work.ends });
+      }
       return;
     }
     const wanted = () => {
@@ -335,6 +339,16 @@ export class Works {
     } catch (error) {
       console.error(`[jarvis] could not report work ${workId}:`, error);
       if (wanted()) setTimeout(() => void this.#report(conversationId, workId), REPORT_AGAIN_MS).unref();
+    }
+  }
+
+  #tellScheduled(conversationId: string, work: Work): boolean {
+    try {
+      this.#options.scheduled?.(conversationId, work);
+      return true;
+    } catch (error) {
+      console.error(`[jarvis] could not keep the result of the scheduled work ${work.id}:`, error);
+      return false;
     }
   }
 

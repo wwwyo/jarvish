@@ -128,13 +128,14 @@ export class Schedules {
     const before = this.#items.get(id);
     if (!before) return null;
     const now = this.#now();
-    const rearmed = input.when !== undefined || (input.on === true && !before.on);
+    const moved = input.when !== undefined && !sameWhen(input.when, before.when);
+    const rearmed = moved || (input.on === true && !before.on);
     const schedule: Schedule = {
       ...before,
       ...(input.name === undefined ? {} : { name: input.name }),
       ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
       ...(input.on === undefined ? {} : { on: input.on }),
-      ...(input.when === undefined ? {} : { when: this.#when(input.when, now) }),
+      ...(moved && input.when ? { when: this.#when(input.when, now) } : {}),
       ...(rearmed ? { handledUntil: now.toISOString() } : {}),
     };
     this.#keep(schedule);
@@ -187,10 +188,20 @@ export class Schedules {
   }
 }
 
+function sameWhen(input: z.infer<typeof when>, kept: ScheduleWhen): boolean {
+  if (input.kind === 'once' || kept.kind === 'once') {
+    return input.kind === 'once' && kept.kind === 'once' && new Date(input.at).getTime() === Date.parse(kept.at);
+  }
+  const days = [...new Set(input.days)].toSorted((a, b) => a - b);
+  return input.time === kept.time && days.join() === kept.days.join();
+}
+
 export function localStamp(date: Date): string {
   const two = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
 }
+
+const LISTED_PROMPT = 300;
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -200,10 +211,14 @@ function whenWords(schedule: ScheduleWhen): string {
   return `${days} at ${schedule.time}`;
 }
 
-export function scheduleLine(schedule: ScheduleView): string {
+export function scheduleLine(schedule: ScheduleView, whole = false): string {
   const next = schedule.next ? `, next ${localStamp(new Date(schedule.next))}` : '';
   const state = schedule.on ? 'on' : 'off';
-  return `- ${schedule.id} ${JSON.stringify(schedule.name)} (${state}; ${whenWords(schedule.when)}${next}): ${schedule.prompt}`;
+  const prompt =
+    whole || schedule.prompt.length <= LISTED_PROMPT
+      ? schedule.prompt
+      : `${schedule.prompt.slice(0, LISTED_PROMPT)}… (schedule_read)`;
+  return `- ${schedule.id} ${JSON.stringify(schedule.name)} (${state}; ${whenWords(schedule.when)}${next}): ${prompt}`;
 }
 
 export function scheduledTask(schedule: Schedule, due: Date, now: Date): string {
@@ -235,7 +250,22 @@ export function registerScheduleTools(server: McpServer, schedules: Schedules): 
     },
     async () => {
       const all = schedules.list();
-      return text(all.length === 0 ? 'There are no schedules.' : all.map(scheduleLine).join('\n'));
+      return text(
+        all.length === 0 ? 'There are no schedules.' : all.map((schedule) => scheduleLine(schedule)).join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'schedule_read',
+    {
+      title: 'Read one schedule',
+      description: 'Reads one schedule with its whole prompt.',
+      inputSchema: { id },
+    },
+    async ({ id: scheduleId }) => {
+      const view = schedules.list().find((it) => it.id === scheduleId);
+      return view ? text(scheduleLine(view, true)) : text(`There is no schedule ${scheduleId}.`, true);
     },
   );
 
