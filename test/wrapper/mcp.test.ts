@@ -386,6 +386,16 @@ describe('the jarvis MCP server', () => {
     await waitFor(() => harness.compacted === 1);
   });
 
+  it('does not promise to compact when the same reply already clears the conversation', async () => {
+    const { s, harness, context, client } = await started();
+    await client.callTool({ name: 'conversation_clear', arguments: {} });
+    expect(textOf(await client.callTool({ name: 'conversation_compact', arguments: {} }))).toContain('clears');
+    const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
+    context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    await waitFor(() => eventsOf(s.store, 'c1').at(-1)?.type === 'cleared');
+    expect(harness.compacted).toBe(0);
+  });
+
   it('tells the user when the conversation could not be compacted', async () => {
     const { s, harness, context, client } = await started();
     harness.compacts = false;

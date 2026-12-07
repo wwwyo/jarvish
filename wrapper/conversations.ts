@@ -70,7 +70,7 @@ export interface Answered {
   values?: FormValues;
 }
 
-export type CompactRequest = 'after-reply' | 'not-asked';
+export type CompactRequest = 'after-reply' | 'not-asked' | 'clearing';
 
 export type SendResult =
   | { turnId: string; seq: number; added?: true }
@@ -345,6 +345,7 @@ export class Conversations {
   async compactAfterTurn(conversationId: string): Promise<CompactRequest> {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (!live?.turnId || live.heard !== live.turnId) return 'not-asked';
+    if (live.clearAfter !== null) return 'clearing';
     live.compactAfter = live.turnId;
     return 'after-reply';
   }

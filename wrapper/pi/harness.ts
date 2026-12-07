@@ -153,7 +153,7 @@ class PiSession implements HarnessSession {
       .flatMap((part) => (part.type === 'text' ? [part.text] : []))
       .join('')
       .trim();
-    if (this.#closed || this.#turnId !== null || reply.stopReason === 'error' || !summary) return false;
+    if (this.#closed || this.#turnId !== null || reply.stopReason !== 'stop' || !summary) return false;
     agent.state.messages = [
       ...messages.filter((message) => message.role === 'system'),
       { role: 'user', content: `${COMPACTED}\n\n${summary}`, timestamp: Date.now() },

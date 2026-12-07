@@ -425,6 +425,26 @@ describe('Pi as a harness', () => {
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'notice')).toEqual([]);
   });
 
+  it('keeps the talk when the summary was cut off, and says it could not compact', async () => {
+    const { s, faux, transcripts } = start();
+    faux.setResponses([
+      () => {
+        void s.conversations.compactAfterTurn('c1');
+        return fauxAssistantMessage('圧縮します。');
+      },
+      fauxAssistantMessage('合言葉は', { stopReason: 'length' }),
+    ]);
+    await send(s, '合言葉はりんご、会話を圧縮して', 'k1');
+    await waitFor(() => eventsOf(s.store, 'c1').some((event) => event.type === 'notice'));
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'notice')).toEqual([
+      { type: 'notice', kind: 'failed', message: ja.notice.couldNotCompact },
+    ]);
+    const sessionId = s.store.conversation('c1')?.harnessSession as string;
+    const kept = JSON.stringify(transcripts.loadTranscript(sessionId));
+    expect(kept).toContain('合言葉はりんご、会話を圧縮して');
+    expect(kept).not.toContain(COMPACTED);
+  });
+
   it('stops the answer on barge-in, and the next words start a new turn', async () => {
     const { s, faux } = start({ tokensPerSecond: 20 });
     faux.setResponses([fauxAssistantMessage('とても長い返事です。'.repeat(40)), fauxAssistantMessage('はい。')]);
