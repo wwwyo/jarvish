@@ -338,9 +338,7 @@ export function outsideNotices(state: ConversationState): NoticeItem[] {
 }
 
 export function latestSnippets(state: ConversationState): Snippet[] {
-  const items = state.items.slice(state.start);
-  const since = items.findLastIndex((item) => item.kind === 'user');
-  return items.slice(since + 1).flatMap(snippetsOf);
+  return lastExchange(state).flatMap(snippetsOf);
 }
 
 function startedAt(at: string | undefined): number {
