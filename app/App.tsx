@@ -348,6 +348,19 @@ export function App() {
   }
 
   const underNotch: StackItem[] = [
+    ...notices.map((notice) => ({
+      key: `notice-${notice.id}`,
+      node: (
+        <SwipeAway onAway={() => dismiss(notice.id)}>
+          <NoticeCard
+            kind={notice.notice}
+            message={notice.message}
+            url={notice.url}
+            onDismiss={() => dismiss(notice.id)}
+          />
+        </SwipeAway>
+      ),
+    })),
     ...(unsent && !busy
       ? [
           {
@@ -370,19 +383,6 @@ export function App() {
           },
         ]
       : []),
-    ...notices.map((notice) => ({
-      key: `notice-${notice.id}`,
-      node: (
-        <SwipeAway onAway={() => dismiss(notice.id)}>
-          <NoticeCard
-            kind={notice.notice}
-            message={notice.message}
-            url={notice.url}
-            onDismiss={() => dismiss(notice.id)}
-          />
-        </SwipeAway>
-      ),
-    })),
     ...snippets.map((snippet) => ({
       key: `snippet-${snippet.key}`,
       node: (

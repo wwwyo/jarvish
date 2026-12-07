@@ -874,7 +874,10 @@ button.context {
   position: relative;
   box-sizing: content-box;
   width: 440px;
+  max-height: 560px;
   margin-top: 6px;
+  overflow-x: clip;
+  overflow-y: auto;
   color-scheme: dark;
   color: #f5f5f7;
   font-size: 13px;

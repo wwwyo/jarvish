@@ -47,7 +47,6 @@ export function CardStack({ items }: { items: readonly StackItem[] }) {
     <div
       ref={box}
       className="card-stack"
-      data-stacked={stacked ? '' : undefined}
       aria-live="polite"
       style={{ height: layout.height }}
       onPointerEnter={() => {
