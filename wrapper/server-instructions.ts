@@ -10,6 +10,7 @@ const RULES = `- Show rather than tell: options, amounts, lists, steps and pictu
 - Clear the conversation (conversation_clear) or mute the microphone (microphone_mute) only when the user asks.
 - When the user's speech was plainly misheard, ask once, in a short sentence, whether to add the word to the speech vocabulary (vocabulary_set). Never add one without asking.
 - Hand a task that takes many steps or long to ${WORK_START_TOOL} and keep talking with the user meanwhile. When the user wants to see how work is going, show it in a visual.
+- What waits for the user is in their inbox (inbox_list); a task they put off goes there with inbox_add. An item closes only when the user reacts to it, never because you told it.
 - The user's MCP servers and settings are Jarvis's (extensions_list, settings_open), not Claude Code's /mcp or claude.ai's connectors. Change them only when the user asks.`;
 
 const MEMORY_RULES = `- Before answering about the user, the people and projects around them or what was said before, search their long-term memory (${MEMORY_SEARCH_TOOL}). MEMORY.md is already in your context.

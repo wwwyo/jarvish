@@ -74,7 +74,15 @@ export type Self = Pick<Me, 'actor' | 'principal' | 'handle'>;
 export interface Delivery {
   thread: string;
   text: string;
+  user?: ForTheUser;
 }
+
+export interface ForTheUser {
+  title: string;
+  body: string;
+}
+
+export type BoardForTheUser = (thread: string, post: ForTheUser) => void;
 
 export function threadOf(message: Pick<MessageView, 'id' | 're'>): string {
   return message.re ?? message.id;
@@ -92,12 +100,11 @@ export function forJarvis(event: BoardEventView, me: Self, mine: Mine): Delivery
       if (!mentioned && !forTheUser && !mine.followed.has(thread)) return null;
       const where = message.re === null ? `started the thread ${thread}` : `wrote in the thread ${thread}`;
       const head = `${who(message)} ${where} in ${message.channel}`;
+      const words = readable(event.payload.text, me);
       return {
         thread,
-        text: told(
-          forTheUser ? `${head}, mentioning the user (@${ownerHandle(me)})` : head,
-          readable(event.payload.text, me),
-        ),
+        text: told(forTheUser ? `${head}, mentioning the user (@${ownerHandle(me)})` : head, words),
+        ...(forTheUser && !mentioned ? { user: post(message, words) } : {}),
       };
     }
     case 'task.ready': {
@@ -105,12 +112,11 @@ export function forJarvis(event: BoardEventView, me: Self, mine: Mine): Delivery
       if (!message?.task || (assignee !== me.actor && assignee !== me.principal)) return null;
       if (assignee === me.principal && message.task.by === me.principal) return null;
       const forWhom = assignee === me.actor ? 'you' : `the user (@${ownerHandle(me)})`;
+      const words = readable(message.text, me);
       return {
         thread: event.payload.id,
-        text: told(
-          `The task ${event.payload.id} in ${message.channel} is ready for ${forWhom}`,
-          readable(message.text, me),
-        ),
+        text: told(`The task ${event.payload.id} in ${message.channel} is ready for ${forWhom}`, words),
+        ...(assignee === me.principal ? { user: post(message, words) } : {}),
       };
     }
     case 'task.completed':
@@ -148,6 +154,10 @@ function who(message: MessageView, event?: BoardEventView): string {
   return author.name && author.name !== author.handle ? `${author.name} (@${author.handle})` : `@${author.handle}`;
 }
 
+function post(message: MessageView, words: string): ForTheUser {
+  return { title: `${who(message)} · ${message.channel}`, body: words.trim().slice(0, TEXT_KEPT) };
+}
+
 function ownerHandle(me: Self): string {
   const slash = me.handle.lastIndexOf('/');
   return slash > 0 ? me.handle.slice(0, slash) : me.principal;
@@ -174,6 +184,7 @@ export class BoardLink {
   readonly #store: BoardSettingStore;
   readonly #open: OpenBoard;
   readonly #tell: BoardTell;
+  readonly #forTheUser: BoardForTheUser | undefined;
   readonly #defaultTeam: string | null;
   readonly #changed: () => void;
   readonly #retryMs: readonly number[];
@@ -191,6 +202,7 @@ export class BoardLink {
     store: BoardSettingStore;
     open?: OpenBoard;
     tell: BoardTell;
+    forTheUser?: BoardForTheUser;
     defaultTeam?: string | null;
     changed?: () => void;
     retryMs?: readonly number[];
@@ -198,6 +210,7 @@ export class BoardLink {
     this.#store = options.store;
     this.#open = options.open ?? openVercelBoard;
     this.#tell = options.tell;
+    this.#forTheUser = options.forTheUser;
     this.#defaultTeam = options.defaultTeam ?? null;
     this.#changed = options.changed ?? (() => undefined);
     this.#retryMs = options.retryMs ?? RETRY_MS;
@@ -357,11 +370,19 @@ export class BoardLink {
     if (event.type === 'task.expired' || event.type === 'task.canceled') this.#let(event.payload.id);
     const reading = this.#reading;
     this.#telling = this.#telling
-      .then(() => (delivery ? this.#tell(delivery.thread, delivery.text, () => this.on()) : undefined))
+      .then(() => (delivery ? this.#deliver(delivery) : undefined))
       .catch((error: unknown) => console.error('[jarvis] the board could not tell the conversation:', error))
       .then(() => {
         if (reading === this.#reading) this.#store.setSetting(CURSOR, event.cursor);
       });
+  }
+
+  async #deliver(delivery: Delivery): Promise<unknown> {
+    if (delivery.user && this.#forTheUser) {
+      if (this.on()) this.#forTheUser(delivery.thread, delivery.user);
+      return undefined;
+    }
+    return this.#tell(delivery.thread, delivery.text, () => this.on());
   }
 }
 

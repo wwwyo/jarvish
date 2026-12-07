@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { type InboxItem, inboxOrder, isLater } from '../src/inbox.ts';
 import type { PastAction } from '../wrapper/events.ts';
 import { actionStack, freshIds, stillOpen } from './action-stack.ts';
 import { ActionCard } from './ActionCard.tsx';
 import { chime } from './chime.ts';
 import { Edge } from './Edge.tsx';
 import { useMessages } from './i18n/index.ts';
+import { InboxItems } from './InboxItems.tsx';
 import { PastActions } from './PastActions.tsx';
 import { useConversation } from './use-conversation.ts';
-import { focusEdge, releaseEdge } from './wrapper.ts';
+import { focusEdge, InboxClient, releaseEdge } from './wrapper.ts';
 
 const SETTLE_MS = 150;
 const LIST_WIDTH = 400;
@@ -38,11 +40,29 @@ export function Actions() {
     },
     [],
   );
-  const { client, state } = useConversation({
+  const [items, setItems] = useState<InboxItem[]>([]);
+  const [inboxChanged, setInboxChanged] = useState(0);
+  const { client, connection, state } = useConversation({
     onEvent(event, it) {
       if (PAST_EVENTS.has(event.type)) readPast(it);
     },
+    onLive(event) {
+      if (event.type === 'inbox') setInboxChanged((count) => count + 1);
+    },
   });
+  const inbox = useMemo(() => (connection ? new InboxClient(connection) : null), [connection]);
+  useEffect(() => {
+    let current = true;
+    void inbox
+      ?.items()
+      .then((read) => {
+        if (current) setItems(read);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [inbox, inboxChanged]);
   const [shownIds, setShownIds] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(false);
   const keys = useRef(false);
@@ -94,7 +114,9 @@ export function Actions() {
 
   const stack = actionStack(state.actions, shownIds);
   const waiting = stack.length > 0;
-  const shown = waiting || past.length > 0;
+  const now = Date.now();
+  const queued = inboxOrder(items, now);
+  const shown = waiting || queued.length > 0 || past.length > 0;
 
   const waited = useRef(false);
   useEffect(() => {
@@ -117,7 +139,10 @@ export function Actions() {
       label={t.actionsLabel}
       openLabel={t.actionsOpen}
       closeLabel={t.actionsClose}
-      dots={stack.map((action) => action.actionId)}
+      dots={[
+        ...stack.map((action) => action.actionId),
+        ...queued.filter((item) => !isLater(item, now)).map((item) => item.id),
+      ]}
       listWidth={LIST_WIDTH}
       shown={shown}
       open={open}
@@ -139,6 +164,7 @@ export function Actions() {
               />
             ))
           : null}
+        {inbox ? <InboxItems items={queued} onDone={(id) => inbox.done(id)} onLater={(id) => inbox.later(id)} /> : null}
         <PastActions actions={past} />
       </div>
     </Edge>
