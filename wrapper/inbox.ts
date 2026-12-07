@@ -23,7 +23,7 @@ const DIGESTS = 'inbox-digests';
 const TOLD_BODY = 600;
 const MAX_LATER_MINUTES = 7 * 24 * 60;
 
-const told = z.object({ conversationId: z.string(), epoch: z.string(), turnId: z.string() });
+const told = z.record(z.string(), z.object({ epoch: z.string(), turnId: z.string() }));
 const keptItem = z.object({
   id: z.string().regex(INBOX_ID),
   kind: z.enum(INBOX_KINDS),
@@ -33,7 +33,7 @@ const keptItem = z.object({
   laterUntil: z.string().nullable(),
   folded: z.number().int().nonnegative(),
   key: z.string().nullable(),
-  told: told.nullable(),
+  told,
 });
 
 type Kept = z.infer<typeof keptItem>;
@@ -85,7 +85,7 @@ export class Inbox {
     return item ? shown(item) : null;
   }
 
-  put(added: NewInboxItem): InboxItem {
+  put(added: NewInboxItem, from?: Turn): InboxItem {
     const before = added.key === undefined ? undefined : [...this.#items.values()].find((it) => it.key === added.key);
     if (before) this.#close(before, 'folded');
     const item: Kept = {
@@ -97,7 +97,7 @@ export class Inbox {
       laterUntil: null,
       folded: before ? before.folded + 1 : 0,
       key: added.key ?? null,
-      told: null,
+      told: from ? { [from.conversationId]: { epoch: from.epoch, turnId: from.turnId } } : {},
     };
     this.#keep(item);
     return shown(item);
@@ -114,7 +114,7 @@ export class Inbox {
     const item = this.#items.get(id);
     if (!item) return false;
     const laterUntil = new Date(this.#now() + Math.min(minutes, MAX_LATER_MINUTES) * 60_000).toISOString();
-    this.#keep({ ...item, laterUntil, told: null });
+    this.#keep({ ...item, laterUntil, told: {} });
     return true;
   }
 
@@ -132,18 +132,26 @@ export class Inbox {
     return this.list();
   }
 
-  toldIn(id: string, turnId: string): boolean {
-    return this.#items.get(id)?.told?.turnId === turnId;
+  tellOne(id: string, turn: Turn): InboxItem | null {
+    const item = this.#untold(turn).find((it) => it.id === id);
+    if (item) this.#tell([item], turn);
+    return this.get(id);
+  }
+
+  toldIn(id: string, turn: Turn): boolean {
+    return this.#items.get(id)?.told[turn.conversationId]?.turnId === turn.turnId;
   }
 
   #untold(turn: Turn): Kept[] {
     return inboxOrder([...this.#items.values()], this.#now()).filter(
-      (item) => item.told?.conversationId !== turn.conversationId || item.told.epoch !== turn.epoch,
+      (item) => item.told[turn.conversationId]?.epoch !== turn.epoch,
     );
   }
 
   #tell(items: Kept[], turn: Turn): InboxItem[] {
-    for (const item of items) this.#keep({ ...item, told: turn }, false);
+    const { conversationId, epoch, turnId } = turn;
+    for (const item of items)
+      this.#keep({ ...item, told: { ...item.told, [conversationId]: { epoch, turnId } } }, false);
     return items.map(shown);
   }
 
@@ -231,16 +239,19 @@ export function registerInboxTools(server: McpServer, deps: InboxToolsDeps): voi
       inputSchema: { id },
     },
     async ({ id: itemId }) => {
-      const item = inbox.get(itemId);
+      const turn = deps.turn();
+      const item = turn ? inbox.tellOne(itemId, turn) : inbox.get(itemId);
       return item ? text(inboxLine(item, now(), true)) : text(`There is no open inbox item ${itemId}.`, true);
     },
   );
 
   const reacted = (itemId: string): string | null => {
     if (!inbox.get(itemId)) return `There is no open inbox item ${itemId}.`;
-    const turnId = deps.userTurn();
-    if (turnId === null) return 'Only the user closes or puts off inbox items; wait until they react.';
-    if (inbox.toldIn(itemId, turnId)) {
+    const turn = deps.turn();
+    if (turn === null || deps.userTurn() !== turn.turnId) {
+      return 'Only the user closes or puts off inbox items; wait until they react.';
+    }
+    if (inbox.toldIn(itemId, turn)) {
       return `The user heard of ${itemId} only in this turn; close or put it off once they react to it.`;
     }
     return null;
@@ -290,7 +301,7 @@ export function registerInboxTools(server: McpServer, deps: InboxToolsDeps): voi
       },
     },
     async ({ title, body }) => {
-      const item = inbox.put({ kind: 'task', title, body: body ?? '' });
+      const item = inbox.put({ kind: 'task', title, body: body ?? '' }, deps.turn() ?? undefined);
       return text(`Kept it in the inbox as ${item.id}.`);
     },
   );

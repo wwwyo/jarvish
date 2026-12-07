@@ -2528,6 +2528,10 @@ html[data-window="actions"] .edge-dot {
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
 }
 
+html[data-window="actions"] .inbox-item-more button:focus-visible {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.6);
+}
+
 .inbox-item-pick {
   display: flex;
   align-items: center;

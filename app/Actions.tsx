@@ -16,6 +16,7 @@ const SETTLE_MS = 150;
 const LIST_WIDTH = 400;
 const PAST_EVENTS = new Set(['action-closed', 'cleared']);
 const PAST_REFRESH_MS = 120;
+const INBOX_REREAD_MS = 60_000;
 
 export function Actions() {
   const t = useMessages();
@@ -63,6 +64,10 @@ export function Actions() {
       current = false;
     };
   }, [inbox, inboxChanged]);
+  useEffect(() => {
+    const timer = setInterval(() => setInboxChanged((count) => count + 1), INBOX_REREAD_MS);
+    return () => clearInterval(timer);
+  }, []);
   const [woken, setWoken] = useState(0);
   const back = nextBack(items, Date.now());
   useEffect(() => {
