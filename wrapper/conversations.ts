@@ -180,7 +180,8 @@ export class Conversations {
         if (live.turnId && live.clearAfter !== live.turnId && live.session.add) {
           const turnId = live.turnId;
           const added = this.#withInbox(conversationId, turnId, text);
-          if (await live.session.add(turnId, added).catch(() => false)) {
+          if (await live.session.add(turnId, added.text).catch(() => false)) {
+            added.told();
             taken = true;
             live.heard = turnId;
             const { seq } = this.#append(conversationId, { type: 'turn-add', turnId, text });
@@ -249,7 +250,9 @@ export class Conversations {
     });
     this.#timings.start(turnId, conversationId, received, live.session.running === false);
     try {
-      await live.session.send(turnId, source ? text : this.#withInbox(conversationId, turnId, text));
+      const sent = source ? { text, told: () => undefined } : this.#withInbox(conversationId, turnId, text);
+      await live.session.send(turnId, sent.text);
+      sent.told();
       this.#timings.handed(turnId, live.session.resumeId);
       this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
       return { turnId, seq, handed: true };
@@ -259,16 +262,17 @@ export class Conversations {
     }
   }
 
-  #withInbox(conversationId: string, turnId: string, text: string): string {
-    if (!this.#inbox) return text;
+  #withInbox(conversationId: string, turnId: string, text: string): { text: string; told: () => void } {
+    const untouched = { text, told: () => undefined };
+    if (!this.#inbox) return untouched;
     const waits = [...(this.#apartActions.get(conversationId)?.values() ?? [])]
       .filter((action) => action.work !== undefined)
       .map((action) => action.request.question);
     const turn = { conversationId, epoch: this.#epoch(conversationId), turnId };
-    const items = this.#inbox.digest(turn, waits.length > 0);
-    if (items === null) return text;
-    const note = inboxNote(items, waits, this.#now());
-    return note ? `${text}\n\n${note}` : text;
+    const digest = this.#inbox.digest(turn, waits.length > 0);
+    const note = digest ? inboxNote(digest.items, waits, this.#now()) : null;
+    if (!digest || note === null) return untouched;
+    return { text: `${text}\n\n${note}`, told: digest.told };
   }
 
   #epoch(conversationId: string): string {
