@@ -16,6 +16,7 @@ import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
+import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings } from './debug.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
@@ -342,7 +343,13 @@ export function createApp(options: AppOptions): Hono {
         language: () => options.language.language(),
       }),
     );
-    app.route('/debug', debugRoutes(options.debug.settings, { dataDir: options.debug.dataDir }));
+    const { settings } = options.debug;
+    const works = options.works;
+    app.get('/debug/works', (c) => {
+      if (!settings.on()) return c.json({ error: 'off' }, 409);
+      return c.json({ works: debugWorks(works?.all() ?? [], secretValues(process.env)) });
+    });
+    app.route('/debug', debugRoutes(settings, { dataDir: options.debug.dataDir }));
   }
 
   app.use(

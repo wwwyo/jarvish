@@ -9,6 +9,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { isBuildOf } from '../../wrapper/build.ts';
+import { HIDDEN } from '../../wrapper/debug-works.ts';
 import {
   checkRepo,
   debugInstructions,
@@ -26,6 +27,7 @@ import {
 } from '../../wrapper/debug.ts';
 import type { ActionRequest } from '../../wrapper/events.ts';
 import { en } from '../../wrapper/words/index.ts';
+import type { Works } from '../../wrapper/work.ts';
 import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
 const dirs: string[] = [];
@@ -393,7 +395,7 @@ describe("the Debug section's restart button", () => {
 });
 
 describe('debug mode in the wrapper', () => {
-  function started() {
+  function started(options: { works?: boolean } = {}) {
     const harness = new FakeHarness();
     harness.onSend = (context, turnId) => context.emit({ type: 'turn-end', turnId, reason: 'completed' });
     const repo = checkout();
@@ -402,6 +404,7 @@ describe('debug mode in the wrapper', () => {
         settings: new DebugSettings(store, { defaultRepo: repo, changed: () => conversations.refreshTools() }),
         dataDir: dir,
       }),
+      works: options.works ?? false,
     });
     return { s: current, harness, repo };
   }
@@ -490,5 +493,45 @@ describe('debug mode in the wrapper', () => {
     const sets = await s.app.request('/debug/eval/sets', { headers: clientHeaders() });
     expect(await sets.json()).toEqual({ sets: [] });
     expect((await s.app.request('/debug/eval/sets', { headers: { host: HOST } })).status).toBe(401);
+  });
+
+  it('lists the work Jarvis handed on only while it is on, running and ended alike, secrets hidden', async () => {
+    const { s, harness } = started({ works: true });
+    const works = s.works as Works;
+    harness.onSend = (context, turnId, text) => {
+      if (!context.conversationId.startsWith('work-')) return;
+      context.emit({
+        type: 'tool',
+        turnId,
+        phase: 'start',
+        name: 'Bash',
+        label: 'Running `deploy --token abcd1234efgh`',
+      });
+      if (text === 'Watch the logs.') return;
+      context.emit({ type: 'text-delta', turnId, text: 'Deployed. Used API_KEY=secretvalue99.' });
+      context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    };
+    const ended = await works.start('c1', 'Deploy', 'Deploy the site with --token abcd1234efgh.');
+    const running = await works.start('c1', 'Watch', 'Watch the logs.');
+    expect(works.get('c1', running.id)?.state).toBe('running');
+
+    const read = () => s.app.request('/debug/works', { headers: clientHeaders() });
+    const off = await read();
+    expect([off.status, await off.json()]).toEqual([409, { error: 'off' }]);
+
+    await s.app.request('/debug', { method: 'PUT', headers: clientHeaders(), body: '{"on":true}' });
+    const listed = (await (await read()).json()) as { works: Record<string, unknown>[] };
+    const byId = new Map(listed.works.map((work) => [work.id, work]));
+    expect(byId.get(ended.id)).toMatchObject({
+      title: 'Deploy',
+      state: 'done',
+      steps: 1,
+      task: `Deploy the site with --token ${HIDDEN}.`,
+      recentSteps: [`Running \`deploy --token ${HIDDEN}\``],
+      report: `Deployed. Used API_KEY=${HIDDEN}.`,
+    });
+    expect(byId.get(running.id)).toMatchObject({ title: 'Watch', state: 'running', steps: 1 });
+    expect(JSON.stringify(listed)).not.toMatch(/abcd1234efgh|secretvalue99/);
+    expect((await s.app.request('/debug/works', { headers: { host: HOST } })).status).toBe(401);
   });
 });

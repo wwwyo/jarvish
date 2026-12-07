@@ -1,4 +1,5 @@
 import type { Effort } from '../../src/effort.ts';
+import type { WorkKind, WorkState } from '../../src/work.ts';
 import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
 export const en = {
@@ -468,6 +469,18 @@ export const en = {
                 : code === 'no-end'
                   ? 'The restart ended without saying how.'
                   : 'Could not restart.',
+  debugWorks: 'Work',
+  debugWorksNone: 'Jarvis has not handed any work on yet.',
+  debugWorksUnreadable: 'Could not read the work.',
+  debugWorkAsked: 'Asked',
+  debugWorkRecent: 'Last steps',
+  debugWorkReport: 'Report',
+  debugWorkState: (state: WorkState): string =>
+    ({ running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' })[state],
+  debugWorkKind: (kind: WorkKind): string =>
+    ({ session: 'Session', import: 'Bringing in', dreaming: 'Dreaming' })[kind],
+  debugWorkSteps: (steps: number, total: number | null): string =>
+    total === null ? `${steps} ${steps === 1 ? 'step' : 'steps'}` : `${steps} of ${total} steps`,
   evalTitle: 'Transcription test',
   evalSource: 'Sentences from',
   evalFromJarvis: 'Jarvis',
