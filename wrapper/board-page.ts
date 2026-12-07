@@ -36,7 +36,7 @@ export class BoardPage {
   readonly #script: PageScript | null;
   readonly #now: () => number;
   readonly #tickets = new Map<string, number>();
-  #sessions: string[] = [];
+  #sessions: { id: string; board: string }[] = [];
   #handler: { key: string; handle: Promise<InspectorHandler> } | null = null;
 
   constructor(options: {
@@ -66,16 +66,17 @@ export class BoardPage {
     this.#tickets.delete(ticket);
     if (until === undefined || until <= this.#now() || !this.#link.on()) return null;
     const session = secret();
-    this.#sessions = [...this.#sessions, session].slice(-SESSIONS_KEPT);
+    this.#sessions = [...this.#sessions, { id: session, board: this.#board() }].slice(-SESSIONS_KEPT);
     return session;
   }
 
   admits(session: string | undefined): boolean {
     if (!session || !this.#link.on()) return false;
     const given = Buffer.from(session);
+    const board = this.#board();
     return this.#sessions.some((kept) => {
-      const it = Buffer.from(kept);
-      return it.length === given.length && timingSafeEqual(it, given);
+      const it = Buffer.from(kept.id);
+      return it.length === given.length && timingSafeEqual(it, given) && kept.board === board;
     });
   }
 
@@ -104,9 +105,13 @@ export class BoardPage {
     return handle(request);
   }
 
+  #board(): string {
+    return JSON.stringify({ team: this.#link.team(), name: this.#link.name() });
+  }
+
   #handlerNow(): Promise<InspectorHandler> {
     const where = { team: this.#link.team(), name: this.#link.name() };
-    const key = JSON.stringify(where);
+    const key = this.#board();
     if (this.#handler?.key !== key) {
       const handle = this.#open(where);
       this.#handler = { key, handle };
@@ -124,7 +129,7 @@ export function boardPageRoutes(page: BoardPage): Hono {
     const session = page.session(c.req.query('ticket') ?? '');
     if (!session) return c.text('this link to the board has expired: open it again from the list of spaces', 403);
     setCookie(c, BOARD_PAGE_COOKIE, session, { path: BOARD_PAGE_PATH, httpOnly: true, sameSite: 'Strict' });
-    return c.redirect(BOARD_PAGE_PATH, 303);
+    return c.redirect(backTo(c.req.query('then')), 303);
   });
   app.all('*', async (c) => {
     if (!page.admits(getCookie(c, BOARD_PAGE_COOKIE))) {
@@ -133,6 +138,13 @@ export function boardPageRoutes(page: BoardPage): Hono {
     return page.handle(c.req.raw);
   });
   return app;
+}
+
+export function backTo(then: string | undefined): string {
+  if (!then || then.length > 2_000 || /[\\\s]/.test(then)) return BOARD_PAGE_PATH;
+  const path = then.split(/[?#]/)[0] ?? '';
+  const onPage = path === BOARD_PAGE_PATH || path.startsWith(`${BOARD_PAGE_PATH}/`);
+  return onPage && path !== `${BOARD_PAGE_PATH}/open` && !path.includes('/..') ? then : BOARD_PAGE_PATH;
 }
 
 function secret(): string {

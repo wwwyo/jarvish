@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { BOARD_PAGE_COOKIE, BOARD_PAGE_PATH, BoardPage, type OpenBoardPage } from '../../wrapper/board-page.ts';
+import { backTo, BOARD_PAGE_COOKIE, BOARD_PAGE_PATH, BoardPage, type OpenBoardPage } from '../../wrapper/board-page.ts';
 import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
 const PAGE = `http://${HOST}${BOARD_PAGE_PATH}`;
@@ -138,17 +138,47 @@ describe('the board page', () => {
     expect(rebound.status).toBe(403);
   });
 
-  it('opens the board again when the team changes', async () => {
+  it('turns away a page opened on another board, and opens the new board for a page opened on it', async () => {
     const { app, where, switchTeam } = boardPage();
     const cookie = await cookieOf(app);
     await app.request(PAGE, { headers: { host: HOST, cookie } });
     await app.request(PAGE, { headers: { host: HOST, cookie } });
     switchTeam('team_2');
-    await app.request(PAGE, { headers: { host: HOST, cookie } });
+    const old = await app.request(`${PAGE}/board/messages`, {
+      method: 'POST',
+      headers: { host: HOST, cookie, origin: `http://${HOST}` },
+    });
+    expect(old.status).toBe(403);
+    const fresh = await cookieOf(app);
+    const opened = await app.request(PAGE, { headers: { host: HOST, cookie: fresh } });
+    expect(opened.status).toBe(200);
     expect(where).toEqual([
       { team: 'team_1', name: null },
       { team: 'team_2', name: null },
     ]);
+  });
+
+  it('sends the page back to where it was, only on the board page', async () => {
+    const { app } = boardPage();
+    const then = encodeURIComponent(`${BOARD_PAGE_PATH}/tasks?state=ready`);
+    const response = await app.request(`${PAGE}/open?ticket=${await ticketOf(app)}&then=${then}`, {
+      headers: { host: HOST },
+    });
+    expect(response.headers.get('location')).toBe(`${BOARD_PAGE_PATH}/tasks?state=ready`);
+    expect(backTo(`${BOARD_PAGE_PATH}?thread=812`)).toBe(`${BOARD_PAGE_PATH}?thread=812`);
+    for (const away of [
+      undefined,
+      '',
+      '//evil.example/board-page',
+      'https://evil.example/board-page',
+      '/conversations/main',
+      `${BOARD_PAGE_PATH}-other`,
+      `${BOARD_PAGE_PATH}/open?ticket=x`,
+      `${BOARD_PAGE_PATH}/../conversations`,
+      `${BOARD_PAGE_PATH}/\\evil`,
+    ]) {
+      expect(backTo(away), String(away)).toBe(BOARD_PAGE_PATH);
+    }
   });
 
   it('serves the script built into the app when there is one', async () => {

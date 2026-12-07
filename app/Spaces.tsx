@@ -11,6 +11,7 @@ import { focusEdge, openBoardPage, openSpace, readBoard, releaseEdge } from './w
 const REFRESH_MS = 120;
 const RETRIES = 5;
 const RETRY_MS = 1000;
+const BOARD_READ_MS = 30_000;
 
 export function Spaces() {
   const t = useMessages();
@@ -55,16 +56,19 @@ export function Spaces() {
     if (client) refreshWith(client);
   }, [client, refreshWith]);
 
+  const [boardRead, setBoardRead] = useState(0);
   useEffect(() => {
     if (!connection) return;
     let current = true;
     void readBoard(connection).then((board) => {
       if (current && board) setBoardOn(board.on);
     });
+    const again = setTimeout(() => setBoardRead((it) => it + 1), BOARD_READ_MS);
     return () => {
       current = false;
+      clearTimeout(again);
     };
-  }, [connection, open]);
+  }, [connection, open, boardRead]);
 
   useEffect(() => {
     document.title = t.spacesLabel;
@@ -102,7 +106,10 @@ export function Spaces() {
 
   const pickBoard = () => {
     close(false);
-    if (connection) void openBoardPage(connection, t.spacesBoard);
+    if (!connection) return;
+    void openBoardPage(connection, t.spacesBoard).then((opened) => {
+      if (!opened) setBoardRead((it) => it + 1);
+    });
   };
 
   const remove = (row: SpaceRow) => {
