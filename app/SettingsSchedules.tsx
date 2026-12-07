@@ -63,9 +63,9 @@ export function SchedulesSection({ connection, shown }: { connection: Connection
       {schedules.length === 0 ? (
         <p className="settings-empty">{t.schedulesEmpty}</p>
       ) : (
-        <ol className="schedule-week" aria-label={t.schedulesWeek}>
+        <ol className="schedule-week row-list" aria-label={t.schedulesWeek}>
           {weekOf(schedules, now).map(({ day, runs }, index) => {
-            const shown = runsShown(runs.length);
+            const visible = runsShown(runs.length);
             return (
               <li
                 key={day.toISOString()}
@@ -78,21 +78,21 @@ export function SchedulesSection({ connection, shown }: { connection: Connection
                   <span>{day.getDate()}</span>
                 </span>
                 <ul>
-                  {runs.slice(0, shown).map((run) => (
+                  {runs.slice(0, visible).map((run) => (
                     <li key={`${run.id}-${run.at.toISOString()}`} className="schedule-run" title={run.name}>
                       <time dateTime={run.at.toISOString()}>{clock(run.at)}</time>
                       <span>{run.name}</span>
                     </li>
                   ))}
-                  {runs.length > shown ? (
+                  {runs.length > visible ? (
                     <li
                       className="schedule-run schedule-run-more"
                       title={runs
-                        .slice(shown)
+                        .slice(visible)
                         .map((run) => `${clock(run.at)} ${run.name}`)
-                        .join('\n')}
+                        .join(', ')}
                     >
-                      <span>{t.scheduleMoreRuns(runs.length - shown)}</span>
+                      <span>{t.scheduleMoreRuns(runs.length - visible)}</span>
                     </li>
                   ) : null}
                 </ul>
@@ -102,7 +102,7 @@ export function SchedulesSection({ connection, shown }: { connection: Connection
         </ol>
       )}
       {schedules.length === 0 ? null : (
-        <ul className="schedule-list">
+        <ul className="schedule-list row-list">
           {schedules.map((schedule) => (
             <li key={schedule.id} className="schedule-row" data-off={schedule.on ? undefined : ''}>
               <Switch
@@ -229,7 +229,7 @@ function ScheduleEditor({
       </LabeledField>
       <fieldset className="schedule-when">
         <legend>{t.scheduleWhen}</legend>
-        <div className="schedule-kind" role="group">
+        <div className="schedule-kind">
           <Button
             type="button"
             data-variant="ghost"

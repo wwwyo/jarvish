@@ -722,24 +722,6 @@ button.context {
   color: #c62828;
 }
 
-.schedule-week,
-.schedule-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--row-line);
-  border-radius: 12px;
-  background: var(--row-fill);
-  list-style: none;
-}
-
-.schedule-week > * + *,
-.schedule-list > * + * {
-  border-top: 1px solid var(--row-line);
-}
-
 .schedule-day {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);

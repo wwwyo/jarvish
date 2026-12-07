@@ -2,7 +2,7 @@ import { dueTimes, type ScheduleView, type ScheduleWhen, type Weekday } from '..
 
 export const WEEK_DAYS = 7;
 
-export const RUNS_SHOWN = 3;
+const RUNS_SHOWN = 3;
 
 export interface DayRun {
   id: string;
