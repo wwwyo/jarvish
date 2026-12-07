@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { type ScheduleView, type ScheduleWhen, TIME, type Weekday, WEEKDAYS } from '../src/schedule.ts';
 import { LabeledField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
-import { clock, localInput, weekOf, whenText } from './schedule-week.ts';
+import { clock, localInput, runsShown, weekOf, whenText } from './schedule-week.ts';
 import {
   type Connection,
   readSchedules,
@@ -60,62 +60,90 @@ export function SchedulesSection({ connection, shown }: { connection: Connection
   return (
     <>
       <p className="settings-note">{t.schedulesAbout}</p>
-      <ol className="schedule-week" aria-label={t.schedulesWeek}>
-        {weekOf(schedules, now).map(({ day, runs }, index) => (
-          <li key={day.toISOString()} className="schedule-day" data-today={index === 0 ? '' : undefined}>
-            <span className="schedule-day-name">
-              {t.scheduleDayName(day.getDay())} {day.getDate()}
-            </span>
-            <ul>
-              {runs.map((run) => (
-                <li key={`${run.id}-${run.at.toISOString()}`} className="schedule-run" title={run.name}>
-                  <time dateTime={run.at.toISOString()}>{clock(run.at)}</time>
-                  <span>{run.name}</span>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ol>
-      <ul className="schedule-list">
-        {schedules.map((schedule) => (
-          <li key={schedule.id} className="schedule-row">
-            <Switch
-              checked={schedule.on}
-              aria-label={schedule.name}
-              onCheckedChange={(on) => void saveSchedule(connection, schedule.id, { on }).then(reread)}
-            >
-              <SwitchThumb />
-            </Switch>
-            <div className="schedule-row-text">
-              <strong>{schedule.name}</strong>
-              <span>
-                {whenText(schedule.when, words)}
-                {schedule.next ? ` · ${t.scheduleNext(clockAndDay(new Date(schedule.next), now))}` : ''}
-              </span>
-            </div>
-            <Button
-              data-variant="ghost"
-              aria-label={t.scheduleEdit}
-              onClick={() =>
-                setEditing({
-                  id: schedule.id,
-                  draft: { name: schedule.name, when: schedule.when, prompt: schedule.prompt },
-                })
-              }
-            >
-              <Pencil size={14} aria-hidden />
-            </Button>
-            <Button
-              data-variant="ghost"
-              aria-label={t.scheduleRemove}
-              onClick={() => void removeSchedule(connection, schedule.id).then(reread)}
-            >
-              <Trash2 size={14} aria-hidden />
-            </Button>
-          </li>
-        ))}
-      </ul>
+      {schedules.length === 0 ? (
+        <p className="settings-empty">{t.schedulesEmpty}</p>
+      ) : (
+        <ol className="schedule-week" aria-label={t.schedulesWeek}>
+          {weekOf(schedules, now).map(({ day, runs }, index) => {
+            const shown = runsShown(runs.length);
+            return (
+              <li
+                key={day.toISOString()}
+                className="schedule-day"
+                data-today={index === 0 ? '' : undefined}
+                data-empty={runs.length === 0 ? '' : undefined}
+              >
+                <span className="schedule-day-name">
+                  <span>{index === 0 ? t.scheduleToday : t.scheduleDayName(day.getDay())}</span>
+                  <span>{day.getDate()}</span>
+                </span>
+                <ul>
+                  {runs.slice(0, shown).map((run) => (
+                    <li key={`${run.id}-${run.at.toISOString()}`} className="schedule-run" title={run.name}>
+                      <time dateTime={run.at.toISOString()}>{clock(run.at)}</time>
+                      <span>{run.name}</span>
+                    </li>
+                  ))}
+                  {runs.length > shown ? (
+                    <li
+                      className="schedule-run schedule-run-more"
+                      title={runs
+                        .slice(shown)
+                        .map((run) => `${clock(run.at)} ${run.name}`)
+                        .join('\n')}
+                    >
+                      <span>{t.scheduleMoreRuns(runs.length - shown)}</span>
+                    </li>
+                  ) : null}
+                </ul>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {schedules.length === 0 ? null : (
+        <ul className="schedule-list">
+          {schedules.map((schedule) => (
+            <li key={schedule.id} className="schedule-row" data-off={schedule.on ? undefined : ''}>
+              <Switch
+                checked={schedule.on}
+                aria-label={schedule.name}
+                onCheckedChange={(on) => void saveSchedule(connection, schedule.id, { on }).then(reread)}
+              >
+                <SwitchThumb />
+              </Switch>
+              <div className="schedule-row-text">
+                <strong>{schedule.name}</strong>
+                <span>
+                  {whenText(schedule.when, words)}
+                  {schedule.next ? ` · ${t.scheduleNext(clockAndDay(new Date(schedule.next), now))}` : ''}
+                </span>
+              </div>
+              <Button
+                data-variant="ghost"
+                className="icon-button"
+                aria-label={t.scheduleEdit}
+                onClick={() =>
+                  setEditing({
+                    id: schedule.id,
+                    draft: { name: schedule.name, when: schedule.when, prompt: schedule.prompt },
+                  })
+                }
+              >
+                <Pencil size={14} aria-hidden />
+              </Button>
+              <Button
+                data-variant="ghost"
+                className="icon-button"
+                aria-label={t.scheduleRemove}
+                onClick={() => void removeSchedule(connection, schedule.id).then(reread)}
+              >
+                <Trash2 size={14} aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
       {editing ? (
         <ScheduleEditor
           key={editing.id ?? 'new'}
@@ -131,7 +159,11 @@ export function SchedulesSection({ connection, shown }: { connection: Connection
           onCancel={() => setEditing(null)}
         />
       ) : (
-        <Button className="with-icon" data-variant="secondary" onClick={() => setEditing({ id: null, draft: blank() })}>
+        <Button
+          className="with-icon schedule-add"
+          data-variant="ghost"
+          onClick={() => setEditing({ id: null, draft: blank() })}
+        >
           <Plus size={14} aria-hidden />
           {t.scheduleAdd}
         </Button>
@@ -195,63 +227,69 @@ function ScheduleEditor({
           onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })}
         />
       </LabeledField>
-      <div className="schedule-kind" role="group" aria-label={t.scheduleWhen}>
-        <Button
-          type="button"
-          data-variant={when.kind === 'weekly' ? undefined : 'secondary'}
-          aria-pressed={when.kind === 'weekly'}
-          onClick={() => setWhen(when.kind === 'weekly' ? when : blank().when)}
-        >
-          {t.scheduleRepeat}
-        </Button>
-        <Button
-          type="button"
-          data-variant={when.kind === 'once' ? undefined : 'secondary'}
-          aria-pressed={when.kind === 'once'}
-          onClick={() =>
-            setWhen(when.kind === 'once' ? when : { kind: 'once', at: localInput(new Date(Date.now() + 3_600_000)) })
-          }
-        >
-          {t.scheduleOneTime}
-        </Button>
-      </div>
-      {when.kind === 'weekly' ? (
-        <div className="schedule-days">
-          {WEEKDAYS.map((day: Weekday) => {
-            const picked = when.days.includes(day);
-            return (
-              <Button
-                key={day}
-                type="button"
-                data-variant={picked ? undefined : 'secondary'}
-                aria-pressed={picked}
-                onClick={() =>
-                  setWhen({
-                    ...when,
-                    days: picked ? when.days.filter((it) => it !== day) : [...when.days, day].toSorted((a, b) => a - b),
-                  })
-                }
-              >
-                {t.scheduleDayName(day)}
-              </Button>
-            );
-          })}
-          <Input
-            type="time"
-            aria-label={t.scheduleTime}
-            value={when.time}
-            onChange={(event) => setWhen({ ...when, time: event.currentTarget.value })}
-          />
+      <fieldset className="schedule-when">
+        <legend>{t.scheduleWhen}</legend>
+        <div className="schedule-kind" role="group">
+          <Button
+            type="button"
+            data-variant="ghost"
+            aria-pressed={when.kind === 'weekly'}
+            onClick={() => setWhen(when.kind === 'weekly' ? when : blank().when)}
+          >
+            {t.scheduleRepeat}
+          </Button>
+          <Button
+            type="button"
+            data-variant="ghost"
+            aria-pressed={when.kind === 'once'}
+            onClick={() =>
+              setWhen(when.kind === 'once' ? when : { kind: 'once', at: localInput(new Date(Date.now() + 3_600_000)) })
+            }
+          >
+            {t.scheduleOneTime}
+          </Button>
         </div>
-      ) : (
-        <LabeledField label={t.scheduleTime}>
-          <Input
-            type="datetime-local"
-            value={when.at.includes('Z') ? localInput(new Date(when.at)) : when.at}
-            onChange={(event) => setWhen({ kind: 'once', at: event.currentTarget.value })}
-          />
-        </LabeledField>
-      )}
+        {when.kind === 'weekly' ? (
+          <div className="schedule-days">
+            {WEEKDAYS.map((day: Weekday) => {
+              const picked = when.days.includes(day);
+              return (
+                <Button
+                  key={day}
+                  type="button"
+                  data-variant="ghost"
+                  aria-pressed={picked}
+                  aria-label={t.scheduleDayFull(day)}
+                  onClick={() =>
+                    setWhen({
+                      ...when,
+                      days: picked
+                        ? when.days.filter((it) => it !== day)
+                        : [...when.days, day].toSorted((a, b) => a - b),
+                    })
+                  }
+                >
+                  {t.scheduleDayName(day)}
+                </Button>
+              );
+            })}
+            <Input
+              type="time"
+              aria-label={t.scheduleTime}
+              value={when.time}
+              onChange={(event) => setWhen({ ...when, time: event.currentTarget.value })}
+            />
+          </div>
+        ) : (
+          <LabeledField label={t.scheduleTime}>
+            <Input
+              type="datetime-local"
+              value={when.at.includes('Z') ? localInput(new Date(when.at)) : when.at}
+              onChange={(event) => setWhen({ kind: 'once', at: event.currentTarget.value })}
+            />
+          </LabeledField>
+        )}
+      </fieldset>
       <LabeledField label={t.schedulePrompt}>
         <Textarea
           value={draft.prompt}

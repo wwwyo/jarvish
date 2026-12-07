@@ -2,6 +2,8 @@ import { dueTimes, type ScheduleView, type ScheduleWhen, type Weekday } from '..
 
 export const WEEK_DAYS = 7;
 
+export const RUNS_SHOWN = 3;
+
 export interface DayRun {
   id: string;
   name: string;
@@ -33,6 +35,10 @@ export function weekOf(schedules: readonly ScheduleView[], now: Date): WeekDay[]
   }
   for (const day of days) day.runs.sort((a, b) => a.at.getTime() - b.at.getTime());
   return days;
+}
+
+export function runsShown(count: number): number {
+  return count > RUNS_SHOWN + 1 ? RUNS_SHOWN : count;
 }
 
 function dayStart(date: Date): Date {
