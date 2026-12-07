@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
+import { BASE_INSTRUCTIONS, WORK_INSTRUCTIONS } from '../../wrapper/instructions.ts';
 import { serverInstructions } from '../../wrapper/server-instructions.ts';
 
 describe('the built-in instructions', () => {
@@ -28,6 +28,12 @@ describe('the built-in instructions', () => {
 
   it('say each thing once in a turn, not again when a step is done', () => {
     expect(BASE_INSTRUCTIONS).toContain('Say each thing once in a turn');
+  });
+
+  it('tell only news, never the steps or the moment a change takes effect that the user already knows', () => {
+    expect(BASE_INSTRUCTIONS).toContain('Tell the user only news: never\nadd what they already know');
+    expect(BASE_INSTRUCTIONS).toContain('when a change takes effect');
+    expect(WORK_INSTRUCTIONS).toContain('the steps the\nuser always takes next');
   });
 
   it('propose rather than ask: the card asks for a yes, so the text never does', () => {
