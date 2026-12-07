@@ -1,5 +1,5 @@
 import { listen } from '@tauri-apps/api/event';
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { EVENTS } from '../src/desktop.ts';
 import { type EdgeSide, TAB_WIDTH, tabHeight } from './edge.ts';
@@ -10,6 +10,9 @@ import { hideEdge, placeEdge } from './wrapper.ts';
 const OPEN_MAX_HEIGHT = 720;
 const SCREEN_MARGIN = 8;
 const FOLD_MS = 220;
+const PEEK_MS = 180;
+const LEAVE_MS = 400;
+const HALO = 1;
 
 export function Edge({
   side,
@@ -40,6 +43,15 @@ export function Edge({
   const opened = shown && open;
   const unfolded = useLinger(opened, FOLD_MS);
   const height = tabHeight(dots.length);
+  const [pointed, setPointed] = useState(false);
+  const near = useLinger(pointed, LEAVE_MS);
+  const peeking = shown && (open || near);
+  const drawn = useLinger(peeking || unfolded, PEEK_MS);
+
+  useEffect(() => {
+    const stop = listen<boolean>(EVENTS.edgeNear, (event) => setPointed(event.payload === true));
+    return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
+  }, []);
 
   const closeElsewhere = useRef<() => void>(() => undefined);
   closeElsewhere.current = () => {
@@ -52,7 +64,7 @@ export function Edge({
 
   const key = unfolded ? 'open' : `closed-${height}`;
   useLayoutEffect(() => {
-    if (!shown) {
+    if (!drawn) {
       void hideEdge().catch(() => undefined);
       return;
     }
@@ -77,58 +89,60 @@ export function Edge({
       watch.disconnect();
       void moved.then((unlisten) => unlisten()).catch(() => undefined);
     };
-  }, [shown, key]);
+  }, [drawn, key]);
 
-  if (!shown) return null;
+  if (!drawn) return null;
 
   return (
-    <div
-      ref={box}
-      className="edge-frame"
-      data-side={side}
-      data-closed={open ? undefined : ''}
-      style={
-        {
-          '--tab-width': `${TAB_WIDTH}px`,
-          '--tab-height': `${height}px`,
-          '--list-width': `${listWidth}px`,
-          '--list-height': `${Math.min(OPEN_MAX_HEIGHT, window.screen.availHeight - SCREEN_MARGIN)}px`,
-        } as CSSProperties
-      }
-      onClick={open ? undefined : onOpen}
-    >
-      <span className="edge-ear" data-ear="top" aria-hidden />
-      <main
-        className="edge"
-        aria-label={label}
-        data-open={unfolded ? '' : undefined}
-        data-closing={unfolded && !opened ? '' : undefined}
-        onKeyDown={(event) => {
-          if (!closesOnKey(event.key, event.nativeEvent.isComposing || event.keyCode === 229)) return;
-          event.preventDefault();
-          onClose(true);
-        }}
+    <div ref={box} className="edge-halo" data-side={side}>
+      <div
+        className="edge-frame"
+        data-side={side}
+        data-closed={open ? undefined : ''}
+        data-hiding={peeking || unfolded ? undefined : ''}
+        style={
+          {
+            '--tab-width': `${TAB_WIDTH}px`,
+            '--tab-height': `${height}px`,
+            '--list-width': `${listWidth}px`,
+            '--list-height': `${Math.min(OPEN_MAX_HEIGHT, window.screen.availHeight - SCREEN_MARGIN) - 2 * HALO}px`,
+          } as CSSProperties
+        }
+        onClick={open ? undefined : onOpen}
       >
-        <button
-          type="button"
-          className="edge-toggle"
-          aria-expanded={open}
-          aria-label={open ? closeLabel : openLabel}
-          onClick={(event) => {
-            if (!open) return;
-            event.stopPropagation();
+        <span className="edge-ear" data-ear="top" aria-hidden />
+        <main
+          className="edge"
+          aria-label={label}
+          data-open={unfolded ? '' : undefined}
+          data-closing={unfolded && !opened ? '' : undefined}
+          onKeyDown={(event) => {
+            if (!closesOnKey(event.key, event.nativeEvent.isComposing || event.keyCode === 229)) return;
+            event.preventDefault();
             onClose(true);
           }}
         >
-          <span className="edge-dots" aria-hidden>
-            {dots.map((dot) => (
-              <span key={dot} className="edge-dot" />
-            ))}
-          </span>
-        </button>
-        {unfolded ? children : null}
-      </main>
-      <span className="edge-ear" data-ear="bottom" aria-hidden />
+          <button
+            type="button"
+            className="edge-toggle"
+            aria-expanded={open}
+            aria-label={open ? closeLabel : openLabel}
+            onClick={(event) => {
+              if (!open) return;
+              event.stopPropagation();
+              onClose(true);
+            }}
+          >
+            <span className="edge-dots" aria-hidden>
+              {dots.map((dot) => (
+                <span key={dot} className="edge-dot" />
+              ))}
+            </span>
+          </button>
+          {unfolded ? children : null}
+        </main>
+        <span className="edge-ear" data-ear="bottom" aria-hidden />
+      </div>
     </div>
   );
 }

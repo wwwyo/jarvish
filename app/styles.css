@@ -1739,17 +1739,60 @@ html[data-window="actions"] :focus-visible {
   box-shadow: none;
 }
 
+.edge-halo {
+  --edge-line: rgb(255 255 255 / 0.34);
+  width: max-content;
+  padding: 1px 1px 1px 0;
+}
+
+.edge-halo[data-side="right"] {
+  margin-left: auto;
+  padding: 1px 0 1px 1px;
+}
+
 .edge-frame {
-  --ear: 14px;
+  --ear: 10px;
+  --tab-radius: 10px;
   --edge-bg: #000;
   position: relative;
   width: max-content;
   padding: var(--ear) 0;
+  filter: drop-shadow(1px 0 0 var(--edge-line)) drop-shadow(0 1px 0 var(--edge-line))
+    drop-shadow(0 -1px 0 var(--edge-line));
   transition: --ear 220ms var(--ease-out);
+  animation: edge-peek 180ms var(--ease-out) both;
 }
 
 .edge-frame[data-side="right"] {
-  margin-left: auto;
+  filter: drop-shadow(-1px 0 0 var(--edge-line)) drop-shadow(0 1px 0 var(--edge-line))
+    drop-shadow(0 -1px 0 var(--edge-line));
+  animation-name: edge-peek-right;
+}
+
+.edge-frame[data-hiding] {
+  animation: edge-peek 180ms var(--ease-in-out) reverse both;
+}
+
+.edge-frame[data-side="right"][data-hiding] {
+  animation-name: edge-peek-right;
+}
+
+@keyframes edge-peek {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes edge-peek-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
 }
 
 .edge-frame:has(.edge[data-open]):not(:has(.edge[data-closing])) {
@@ -1825,7 +1868,7 @@ html[data-window="actions"] :focus-visible {
 }
 
 .edge {
-  --edge-radius: 14px;
+  --edge-radius: var(--tab-radius);
   color-scheme: dark;
   box-sizing: border-box;
   display: flex;
@@ -1867,8 +1910,8 @@ html[data-window="actions"] :focus-visible {
 @keyframes edge-unfold {
   from {
     clip-path: inset(
-      calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) calc(50% - var(--tab-height) / 2) 0 round 0 14px
-        14px 0
+      calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) calc(50% - var(--tab-height) / 2) 0 round 0
+        var(--tab-radius) var(--tab-radius) 0
     );
   }
   to {
@@ -1882,8 +1925,8 @@ html[data-window="actions"] :focus-visible {
   }
   to {
     clip-path: inset(
-      calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) calc(50% - var(--tab-height) / 2) 0 round 0 14px
-        14px 0
+      calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) calc(50% - var(--tab-height) / 2) 0 round 0
+        var(--tab-radius) var(--tab-radius) 0
     );
   }
 }
@@ -1891,8 +1934,8 @@ html[data-window="actions"] :focus-visible {
 @keyframes edge-unfold-right {
   from {
     clip-path: inset(
-      calc(50% - var(--tab-height) / 2) 0 calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) round 14px 0 0
-        14px
+      calc(50% - var(--tab-height) / 2) 0 calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) round
+        var(--tab-radius) 0 0 var(--tab-radius)
     );
   }
   to {
@@ -1906,8 +1949,8 @@ html[data-window="actions"] :focus-visible {
   }
   to {
     clip-path: inset(
-      calc(50% - var(--tab-height) / 2) 0 calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) round 14px 0 0
-        14px
+      calc(50% - var(--tab-height) / 2) 0 calc(50% - var(--tab-height) / 2) calc(100% - var(--tab-width)) round
+        var(--tab-radius) 0 0 var(--tab-radius)
     );
   }
 }
@@ -1929,12 +1972,12 @@ html[data-window="actions"] :focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
 }
 
 .edge-dot {
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: rgb(255 255 255 / 0.35);
 }
