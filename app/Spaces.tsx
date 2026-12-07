@@ -1,22 +1,24 @@
-import { PanelsTopLeft, Search, Trash2 } from 'lucide-react';
+import { PanelsTopLeft, Search, SquareKanban, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Edge } from './Edge.tsx';
 import { useMessages } from './i18n/index.ts';
-import { LIST_WIDTH, LISTED_CHANGES, matching, type SpaceRow, spaceRows } from './spaces.ts';
+import { LIST_WIDTH, LISTED_CHANGES, matches, matching, type SpaceRow, spaceRows } from './spaces.ts';
 import { useConversation } from './use-conversation.ts';
 import { SPACE_WIDTH } from './use-fit.ts';
-import { focusEdge, openSpace, releaseEdge } from './wrapper.ts';
+import { focusEdge, openBoardPage, openSpace, readBoard, releaseEdge } from './wrapper.ts';
 
 const REFRESH_MS = 120;
 const RETRIES = 5;
 const RETRY_MS = 1000;
+const BOARD_READ_MS = 30_000;
 
 export function Spaces() {
   const t = useMessages();
   const [rows, setRows] = useState<SpaceRow[]>([]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [boardOn, setBoardOn] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(0);
@@ -44,7 +46,7 @@ export function Spaces() {
     [],
   );
 
-  const { client } = useConversation({
+  const { client, connection } = useConversation({
     onEvent(event, it) {
       if (LISTED_CHANGES.has(event.type)) refreshWith(it);
     },
@@ -54,11 +56,25 @@ export function Spaces() {
     if (client) refreshWith(client);
   }, [client, refreshWith]);
 
+  const [boardRead, setBoardRead] = useState(0);
+  useEffect(() => {
+    if (!connection) return;
+    let current = true;
+    void readBoard(connection).then((board) => {
+      if (current && board) setBoardOn(board.on);
+    });
+    const again = setTimeout(() => setBoardRead((it) => it + 1), BOARD_READ_MS);
+    return () => {
+      current = false;
+      clearTimeout(again);
+    };
+  }, [connection, open, boardRead]);
+
   useEffect(() => {
     document.title = t.spacesLabel;
   }, [t]);
 
-  const shown = rows.length > 0;
+  const shown = rows.length > 0 || boardOn;
   const opened = shown && open;
 
   useEffect(() => {
@@ -86,6 +102,14 @@ export function Spaces() {
     close(false);
     void openSpace(row.space, row.title, SPACE_WIDTH).catch(() => undefined);
     if (!row.open) void client?.openSpace(row.space).catch(() => false);
+  };
+
+  const pickBoard = () => {
+    close(false);
+    if (!connection) return;
+    void openBoardPage(connection, t.spacesBoard).then((opened) => {
+      if (!opened) setBoardRead((it) => it + 1);
+    });
   };
 
   const remove = (row: SpaceRow) => {
@@ -120,6 +144,16 @@ export function Spaces() {
           />
         </label>
         <ul className="spaces-rows">
+          {boardOn && matches(t.spacesBoard, query) ? (
+            <li className="spaces-row">
+              <button type="button" className="spaces-pick" onClick={pickBoard}>
+                <span className="spaces-icon" aria-hidden>
+                  <SquareKanban size={14} />
+                </span>
+                <span className="spaces-title">{t.spacesBoard}</span>
+              </button>
+            </li>
+          ) : null}
           {matching(rows, query).map((row) => (
             <li key={row.space} className="spaces-row">
               <button type="button" className="spaces-pick" onClick={() => pick(row)}>

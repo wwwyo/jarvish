@@ -82,6 +82,7 @@ export const en = {
   spacesClose: 'Close spaces',
   spacesSearch: 'Search',
   spacesDelete: 'Delete',
+  spacesBoard: 'Vercel board',
 
   actionsLabel: 'Actions',
   actionsOpen: 'Open actions',

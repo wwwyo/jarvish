@@ -24,10 +24,12 @@ export function spaceRows(listed: unknown): SpaceRow[] {
   });
 }
 
+export function matches(title: string, query: string): boolean {
+  return title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+}
+
 export function matching(rows: readonly SpaceRow[], query: string): SpaceRow[] {
-  const words = query.trim().toLocaleLowerCase();
-  if (!words) return [...rows];
-  return rows.filter((row) => row.title.toLocaleLowerCase().includes(words));
+  return rows.filter((row) => matches(row.title, query));
 }
 
 export const LISTED_CHANGES: ReadonlySet<string> = new Set([

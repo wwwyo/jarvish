@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { BOARD_PAGE_SCRIPT } from '../wrapper/board-page.ts';
 import { SHIPPED_SKILL_NAMES } from '../wrapper/shipped-skills.ts';
 
 const root = join(import.meta.dirname, '..');
@@ -64,7 +65,15 @@ const git = (...args: string[]) => {
 const commit = git('rev-parse', '--short=12', 'HEAD');
 const build = commit && git('status', '--porcelain', '--untracked-files=no') ? `${commit}-dirty` : commit;
 
-const files = ['wrapper/SOUL.md', ...SHIPPED_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`)];
+const boardPage = join(root, BOARD_PAGE_SCRIPT);
+mkdirSync(dirname(boardPage), { recursive: true });
+copyFileSync(join(root, 'node_modules', '@vercel', 'board', 'dist', 'inspect', 'app.js'), boardPage);
+
+const files = [
+  'wrapper/SOUL.md',
+  ...SHIPPED_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`),
+  BOARD_PAGE_SCRIPT,
+];
 execFileSync(
   'bun',
   [
@@ -74,6 +83,7 @@ execFileSync(
     `--target=${target.bun}`,
     '--root=.',
     '--loader=.md:file',
+    '--loader=.txt:file',
     '--asset-naming=[dir]/[name].[ext]',
     `--define=JARVIS_BUILD=${JSON.stringify(build)}`,
     `--outfile=${join(out, `jarvis-wrapper-${host}`)}`,

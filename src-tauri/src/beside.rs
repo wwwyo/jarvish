@@ -12,7 +12,7 @@ use tauri::{
 use crate::line_log::LineLog;
 use crate::{PANEL, bring_forward, data_dir, space_name};
 
-use crate::shared::CONTEXT_WIDTH;
+use crate::shared::{BOARD, CONTEXT_WIDTH};
 pub(crate) use crate::shared::{CONTEXT, SPACE_WIDTH};
 
 const CONTEXT_PAGE: &str = "context.html";
@@ -79,16 +79,7 @@ pub(crate) fn make(
         asked.insert(label.to_string(), Instant::now());
     }
     log(label, "asked for");
-    let monitor = monitor(app, None)?;
-    let scale = monitor.scale_factor();
-    let work = monitor.work_area();
-    let area = (
-        f64::from(work.size.width) / scale,
-        f64::from(work.size.height) / scale,
-    );
-    let origin = (f64::from(work.position.x), f64::from(work.position.y));
-    let size = sized(area, width, FIRST_HEIGHT);
-    let (x, y) = beside(area, &taken(app, label, scale, origin), size);
+    let (size, at) = placed(app, label, width, FIRST_HEIGHT)?;
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
         .title(title)
         .inner_size(size.0, size.1)
@@ -107,14 +98,33 @@ pub(crate) fn make(
         .hidden_title(true);
     let made = builder.build().map_err(|error| error.to_string())?;
     log(label, "made");
-    made.set_position(PhysicalPosition::new(
-        (origin.0 + x * scale).round() as i32,
-        (origin.1 + y * scale).round() as i32,
-    ))
-    .map_err(|error| error.to_string())?;
+    made.set_position(at).map_err(|error| error.to_string())?;
     bring_forward(app, label)?;
     log(label, "shown");
     Ok(made)
+}
+
+pub(crate) fn placed(
+    app: &AppHandle,
+    label: &str,
+    width: f64,
+    height: f64,
+) -> Result<((f64, f64), PhysicalPosition<i32>), String> {
+    let monitor = monitor(app, None)?;
+    let scale = monitor.scale_factor();
+    let work = monitor.work_area();
+    let area = (
+        f64::from(work.size.width) / scale,
+        f64::from(work.size.height) / scale,
+    );
+    let origin = (f64::from(work.position.x), f64::from(work.position.y));
+    let size = sized(area, width, height);
+    let (x, y) = beside(area, &taken(app, label, scale, origin), size);
+    let at = PhysicalPosition::new(
+        (origin.0 + x * scale).round() as i32,
+        (origin.1 + y * scale).round() as i32,
+    );
+    Ok((size, at))
 }
 
 #[tauri::command]
@@ -180,7 +190,7 @@ fn taken(app: &AppHandle, label: &str, scale: f64, origin: (f64, f64)) -> Vec<Re
     app.webview_windows()
         .into_iter()
         .filter(|(other, _)| other != label)
-        .filter(|(other, _)| other == CONTEXT || space_name(other).is_some())
+        .filter(|(other, _)| other == CONTEXT || other == BOARD || space_name(other).is_some())
         .filter(|(_, other)| other.is_visible().unwrap_or(false))
         .filter_map(|(_, other)| {
             let at = other.outer_position().ok()?;
