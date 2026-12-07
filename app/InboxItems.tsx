@@ -34,18 +34,15 @@ export function InboxItems({
   const t = useMessages();
   const [unfolded, setUnfolded] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
+  const [unsent, setUnsent] = useState<string | null>(null);
   if (items.length === 0) return null;
   const now = new Date();
   const send = async (id: string, act: (id: string) => Promise<boolean>) => {
     setSending(id);
-    try {
-      await act(id);
-    } catch {
-      setSending(null);
-      return;
-    }
-    setSending(null);
-    setUnfolded(null);
+    const sent = await act(id).catch(() => false);
+    setSending((now) => (now === id ? null : now));
+    setUnsent(sent ? null : id);
+    if (sent) setUnfolded((now) => (now === id ? null : now));
   };
   return (
     <ul className="inbox-items" aria-label={t.inboxLabel}>
@@ -100,6 +97,7 @@ export function InboxItems({
                     {t.inboxDone}
                   </Button>
                 </div>
+                {unsent === item.id ? <p className="settings-note-failed">{t.answerNotSent}</p> : null}
               </div>
             ) : null}
           </li>

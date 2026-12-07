@@ -179,7 +179,8 @@ export class Conversations {
         }
         if (live.turnId && live.clearAfter !== live.turnId && live.session.add) {
           const turnId = live.turnId;
-          if (await live.session.add(turnId, text).catch(() => false)) {
+          const added = this.#withInbox(conversationId, turnId, text);
+          if (await live.session.add(turnId, added).catch(() => false)) {
             taken = true;
             live.heard = turnId;
             const { seq } = this.#append(conversationId, { type: 'turn-add', turnId, text });

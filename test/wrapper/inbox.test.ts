@@ -192,6 +192,43 @@ describe('the inbox', () => {
     expect(inbox.list()).toEqual([]);
   });
 
+  it('counts an item read whole or just added as told in this turn', async () => {
+    const { s, inbox, say, turns } = holding();
+    await say('おはよう', 'k1');
+    const client = await connect(s, (turns[0] as { context: HarnessContext }).context.mcp.token);
+    const board = inbox.put({ kind: 'board', title: '@ana · design', body: 'Which logo?' });
+
+    await call(client, 'inbox_read', { id: board.id });
+    const readThenDone = await call(client, 'inbox_done', { id: board.id });
+    const added = await call(client, 'inbox_add', { title: '歯医者に電話' });
+    const task = inbox.list().find((item) => item.kind === 'task') as InboxItem;
+    const addedThenDone = await call(client, 'inbox_done', { id: task.id });
+
+    expect(readThenDone.error).toBe(true);
+    expect(added.error).toBe(false);
+    expect(addedThenDone.error).toBe(true);
+    expect(inbox.list()).toHaveLength(2);
+  });
+
+  it('tells what waits when the user first speaks into a turn already running', async () => {
+    const { s, harness, inbox, turns } = holding();
+    const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    void s.conversations.report('c1', { board: 't9' }, 'On the Vercel board, someone wrote.', () => true);
+    await waitFor(() => turns.length === 1);
+
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'ちょっと待って', key: 'k1' }),
+    });
+
+    expect(harness.added[0]).toContain('ちょっと待って');
+    expect(harness.added[0]).toContain(item.id);
+    expect(s.store.events('c1', 0).find((event) => event.type === 'turn-add')).toMatchObject({
+      text: 'ちょっと待って',
+    });
+  });
+
   it('lets no turn the user did not speak in close or put off an item', async () => {
     const { s, inbox, say, end, turns } = holding();
     const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
