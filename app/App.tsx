@@ -18,6 +18,7 @@ import {
 import { EVENTS } from '../src/desktop.ts';
 import { piecesIn, shownText, type TextPiece, textPieces, writtenAfter } from '../src/links.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
+import { CardStack, type StackItem } from './CardStack.tsx';
 import { type Item, latestSnippets, orbState, outsideNotices, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
@@ -346,6 +347,52 @@ export function App() {
     return <SignIn client={signIn.client} state={signIn.state} onState={onSignInState} />;
   }
 
+  const underNotch: StackItem[] = [
+    ...notices.map((notice) => ({
+      key: `notice-${notice.id}`,
+      node: (
+        <SwipeAway onAway={() => dismiss(notice.id)}>
+          <NoticeCard
+            kind={notice.notice}
+            message={notice.message}
+            url={notice.url}
+            onDismiss={() => dismiss(notice.id)}
+          />
+        </SwipeAway>
+      ),
+    })),
+    ...(unsent && !busy
+      ? [
+          {
+            key: `unsent-${unsent.key}`,
+            node: (
+              <section className="notice notice-failed unsent">
+                <AlertCircle size={14} aria-hidden />
+                <p>{t.unsentNote}</p>
+                <Button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t.sendAgain}
+                  title={t.sendAgain}
+                  onClick={() => deliver(unsent)}
+                >
+                  <RotateCw size={14} aria-hidden />
+                </Button>
+              </section>
+            ),
+          },
+        ]
+      : []),
+    ...snippets.map((snippet) => ({
+      key: `snippet-${snippet.key}`,
+      node: (
+        <SwipeAway onAway={() => snippetGone(snippet.key)}>
+          <SnippetCard text={snippet.text} t={t} onCopied={() => snippetGone(snippet.key)} />
+        </SwipeAway>
+      ),
+    })),
+  ];
+
   const signal = signalOf({
     connected: client !== null,
     orb,
@@ -474,44 +521,7 @@ export function App() {
         <span className="notch-ear" data-side="left" aria-hidden />
         <span className="notch-ear" data-side="right" aria-hidden />
       </div>
-      {snippets.length > 0 ? (
-        <div className="snippets">
-          {snippets.map((snippet) => (
-            <SwipeAway key={snippet.key} onAway={() => snippetGone(snippet.key)}>
-              <SnippetCard text={snippet.text} t={t} onCopied={() => snippetGone(snippet.key)} />
-            </SwipeAway>
-          ))}
-        </div>
-      ) : null}
-      {notices.length > 0 || (unsent && !busy) ? (
-        <div className="outside" aria-live="polite">
-          {notices.map((notice) => (
-            <SwipeAway key={notice.id} onAway={() => dismiss(notice.id)}>
-              <NoticeCard
-                kind={notice.notice}
-                message={notice.message}
-                url={notice.url}
-                onDismiss={() => dismiss(notice.id)}
-              />
-            </SwipeAway>
-          ))}
-          {unsent && !busy ? (
-            <section className="notice notice-failed unsent">
-              <AlertCircle size={14} aria-hidden />
-              <p>{t.unsentNote}</p>
-              <Button
-                type="button"
-                className="icon-button"
-                aria-label={t.sendAgain}
-                title={t.sendAgain}
-                onClick={() => deliver(unsent)}
-              >
-                <RotateCw size={14} aria-hidden />
-              </Button>
-            </section>
-          ) : null}
-        </div>
-      ) : null}
+      {underNotch.length > 0 ? <CardStack items={underNotch} /> : null}
     </div>
   );
 }
