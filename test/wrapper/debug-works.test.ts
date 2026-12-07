@@ -53,6 +53,18 @@ describe('hiding secret values from the debug view', () => {
     expect(hidden).toContain(HIDDEN);
   });
 
+  it.each([
+    ['mysql -uroot -phunter2secret fudoki', `mysql -uroot -p${HIDDEN} fudoki`],
+    ['mysqldump -u root -pS3cret! db > out.sql', `mysqldump -u root -p${HIDDEN} db > out.sql`],
+    ['curl -u me:hunter2secret https://example.com', `curl -u me:${HIDDEN} https://example.com`],
+    ['http --user=me:pass example.com', `http --user=me:${HIDDEN} example.com`],
+    ['STRIPE=sk_live_abcdef0123456789 and rk_test_abcdef0123456789', `STRIPE=${HIDDEN} and ${HIDDEN}`],
+    ['find . -path ./x -print; ssh -p2222 host', 'find . -path ./x -print; ssh -p2222 host'],
+    ['./run --no-secret-check build', './run --no-secret-check build'],
+  ])('hides only the value in %j', (text, shown) => {
+    expect(hideSecrets(text)).toBe(shown);
+  });
+
   it('hides a value Jarvis runs with wherever it shows up, and leaves ordinary words alone', () => {
     expect(hideSecrets('pasted plain-looking-value into the form', ['plain-looking-value'])).toBe(
       `pasted ${HIDDEN} into the form`,
