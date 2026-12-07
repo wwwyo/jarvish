@@ -1,3 +1,5 @@
+import { posix } from 'node:path';
+
 import { z } from 'zod';
 
 export const MAX_OUTSIDE_COMMANDS = 200;
@@ -48,7 +50,7 @@ export interface NeverRun {
 
 const DISK_RULES: readonly { what: NeverRun['what']; pattern: RegExp }[] = [
   { what: 'erase-disk', pattern: /\bdiskutil\s+(?:erase\w*|zeroDisk|randomDisk|secureErase|reformat)\b/i },
-  { what: 'write-disk', pattern: /\bdd\b[^;&|\n]*\bof=\/dev\// },
+  { what: 'write-disk', pattern: /\bdd\b[^;&|\n]*\bof=\s*["']?\/dev\// },
   { what: 'format-disk', pattern: /\b(?:mkfs(?:\.\w+)?|newfs_\w+)\b/ },
 ];
 
@@ -59,17 +61,26 @@ export function neverRun(command: string, home: string): NeverRun | null {
 }
 
 function deletesRootOrHome(command: string, home: string): boolean {
-  const homes = new Set(['', '~', '$HOME', '${HOME}', '/Users', trimTarget(home)]);
+  const kept = new Set(['/', posix.normalize(home), '/Users']);
   return command.split(/[;&|\n]+/).some((part) => {
     const words = part.trim().split(/\s+/).map(unquote);
     const at = words.findIndex((word) => word === 'rm' || word.endsWith('/rm'));
     if (at < 0) return false;
-    return words.slice(at + 1).some((word) => word !== '' && !word.startsWith('-') && homes.has(trimTarget(word)));
+    return words.slice(at + 1).some((word) => word !== '' && !word.startsWith('-') && wholeFolder(word, home, kept));
   });
 }
 
-function trimTarget(word: string): string {
-  return word.replace(/\/+\*?$/, '').replace(/\/+$/, '');
+function wholeFolder(word: string, home: string, kept: ReadonlySet<string>): boolean {
+  const user = posix.basename(home);
+  const path = word
+    .replace(/^~(?=\/|$)/, home)
+    .replace(/\$\{?HOME\}?/g, home)
+    .replace(/\$\{?USER\}?/g, user)
+    .replace(/(?:\/\*)+$/, '/')
+    .replace(/^\*$/, '.');
+  const normal = posix.normalize(path);
+  if (!normal.startsWith('/')) return /^\.{1,2}(?:\/\.\.)*\/?$/.test(normal);
+  return kept.has(normal.length > 1 ? normal.replace(/\/+$/, '') : normal);
 }
 
 function unquote(word: string): string {

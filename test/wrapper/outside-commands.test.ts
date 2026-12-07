@@ -75,11 +75,21 @@ describe('commands Jarvis never runs', () => {
       '/bin/rm -rf /Users/owner/',
       'rm -rf /Users',
       'cd build && rm -rf -- /',
+      'rm -rf /Users/$USER',
+      'rm -rf "/Users/${USER}"',
+      'rm -rf ~/..',
+      'rm -rf /Users/owner/..',
+      'rm -rf /Users/owner/Jarvis/../',
+      'rm -rf .',
+      'rm -rf ./*',
+      'rm -rf *',
+      'rm -rf ../..',
     ]) {
       expect(neverRun(command, HOME)).toEqual({ what: 'delete-root-or-home' });
     }
     expect(neverRun('diskutil eraseDisk APFS X disk2', HOME)).toEqual({ what: 'erase-disk' });
     expect(neverRun('sudo dd if=/dev/zero of=/dev/disk2 bs=1m', HOME)).toEqual({ what: 'write-disk' });
+    expect(neverRun('dd if=/dev/zero of="/dev/disk2"', HOME)).toEqual({ what: 'write-disk' });
     expect(neverRun('mkfs.ext4 /dev/sdb1', HOME)).toEqual({ what: 'format-disk' });
   });
 
@@ -87,6 +97,9 @@ describe('commands Jarvis never runs', () => {
     for (const command of [
       'rm -rf ~/Jarvis/build',
       'rm -rf ./dist',
+      'rm -rf ../build',
+      'rm -rf ~/Jarvis/../Jarvis/build',
+      'rm -rf "$HOME/Library/Caches/jarvis"',
       'rm -rf /tmp/scratch',
       'rm ""',
       'git rm --cached file',
