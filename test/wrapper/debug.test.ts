@@ -12,6 +12,7 @@ import { isBuildOf } from '../../wrapper/build.ts';
 import {
   checkRepo,
   debugInstructions,
+  debugReadable,
   debugRoutes,
   DebugSettings,
   type DebugToolDeps,
@@ -114,6 +115,22 @@ describe('debug mode', () => {
     settings.setOn(true);
     settings.setRepo('/other');
     expect([settings.on(), settings.repo(), changes]).toEqual([true, '/other', 2]);
+  });
+
+  it('opens the checkout and the app’s logs to Claude Code’s reading only while it is on', () => {
+    const repo = checkout();
+    const settings = new DebugSettings(new MemoryStore(), { defaultRepo: repo });
+    expect(debugReadable(settings, '/data')).toEqual([]);
+    settings.setOn(true);
+    expect(debugReadable(settings, '/data')).toEqual([
+      repo,
+      '/data/wrapper.log',
+      '/data/voice.log',
+      '/data/windows.log',
+      '/data/speech.log',
+    ]);
+    settings.setRepo(tempDir());
+    expect(debugReadable(settings, '/data')).not.toContain(settings.repo());
   });
 
   it('restarts only after the yes on the card, in the background, one at a time', async () => {

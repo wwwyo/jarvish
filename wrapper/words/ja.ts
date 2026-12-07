@@ -6,12 +6,15 @@ export const ja: Words = {
   allow: '許可',
   deny: '許可しない',
   alwaysAllow: '常に許可',
+  outsideSandbox: 'サンドボックスの外では、コマンドはあなたのどのファイルも読み書きでき、どの接続先にもつながります。',
   spokenPermission: (question) => question,
   spokenOptions: (question, labels) => `${question}${labels.join('、')}、どれにしますか？`,
   spokenForm: (question) => `${question}カードに入力してください。`,
 
   step: {
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),
+    runOutside: (what) =>
+      what ? `サンドボックスの外でコマンドを実行します（${what}）` : 'サンドボックスの外でコマンドを実行します',
     writeFile: (path) => (path ? `ファイル ${path} を書き換えます` : 'ファイルを書き換えます'),
     readPage: (host) => (host ? `${host} のページを読みます` : 'Web のページを読みます'),
     searchWeb: 'Web を検索します',
@@ -30,6 +33,7 @@ export const ja: Words = {
     signIn: (method) => `Claude Code の認証を「${method}」にします`,
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,
+    allowHost: (host) => `Jarvis のコマンドが ${host} につながるようにします`,
     boardDo: (operation) => `Vercel のボードで ${operation} を実行します`,
     visualFetch: (method, host) => `${host} に ${method} を送ります`,
     usePageTool: (tool, doing) => `ページのツール「${tool}」を使います（${doing}）`,
@@ -79,6 +83,7 @@ export const ja: Words = {
       bypassPermissions: '確認しない',
     },
     neverAskWarning: '確認なしで何でも実行します（ファイルの削除やコマンドも）。',
+    hostKept: '設定の「エージェント」の「ネットワーク」で取り消すまで、許可したままになります。',
   },
 
   label: {

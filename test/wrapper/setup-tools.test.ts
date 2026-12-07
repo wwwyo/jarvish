@@ -114,6 +114,8 @@ describe("Jarvis's own setup as tools", () => {
         'sign_in_set',
         'api_key_remove',
         'permission_mode_set',
+        'network_allow',
+        'network_remove',
       ]),
     );
     await current?.cleanup();
@@ -122,6 +124,33 @@ describe("Jarvis's own setup as tools", () => {
     expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'language_set', 'voice_set']));
     expect(piNames).not.toContain('sign_in_set');
     expect(piNames).not.toContain('permission_mode_set');
+    expect(piNames).not.toContain('network_allow');
+  });
+
+  it('asks on the card before letting commands reach a host, and takes it back without one', async () => {
+    const { s, client, owner } = await started();
+    const refused = client.callTool({ name: 'network_allow', arguments: { host: 'registry.npmjs.org' } });
+    const card = await answerCard(s, 1, 'deny');
+    expect(card.question).toContain('registry.npmjs.org');
+    expect(card.detail).toContain('ネットワーク');
+    expect((await refused).isError).toBe(true);
+    expect(owner.networkHosts()).toEqual([]);
+    const allowed = client.callTool({ name: 'network_allow', arguments: { host: 'registry.npmjs.org' } });
+    await answerCard(s, 2, 'allow');
+    expect((await allowed).isError).toBeFalsy();
+    expect(owner.networkHosts()).toEqual(['registry.npmjs.org']);
+    const read = await client.callTool({ name: 'settings_read', arguments: {} });
+    expect(textOf(read)).toContain('Hosts commands in the sandbox may reach: registry.npmjs.org');
+    const again = await client.callTool({ name: 'network_allow', arguments: { host: 'registry.npmjs.org' } });
+    expect(textOf(again)).toContain('already allowed');
+    const wrong = await client.callTool({ name: 'network_allow', arguments: { host: 'https://example.com' } });
+    expect(wrong.isError).toBe(true);
+    const removed = await client.callTool({ name: 'network_remove', arguments: { host: 'registry.npmjs.org' } });
+    expect(removed.isError).toBeFalsy();
+    expect(owner.networkHosts()).toEqual([]);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(2);
+    const missing = await client.callTool({ name: 'network_remove', arguments: { host: 'registry.npmjs.org' } });
+    expect(missing.isError).toBe(true);
   });
 
   it('reads and picks the effort, and refuses one the model does not take', async () => {

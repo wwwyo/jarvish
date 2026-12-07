@@ -48,6 +48,21 @@ export function permissionRequest(toolName: string, toolInput: unknown, w: Words
 
 const MAX_COMMAND = 4000;
 
+export function outsideRequest(toolInput: unknown, w: Words): ActionRequest {
+  const input = (toolInput && typeof toolInput === 'object' ? toolInput : {}) as Record<string, unknown>;
+  const text = (key: string) => (typeof input[key] === 'string' ? shorten(input[key] as string) : null);
+  const command = typeof input.command === 'string' ? input.command.trim() : '';
+  return {
+    kind: 'permission',
+    question: w.ask(w.step.runOutside(text('description') ?? text('command'))),
+    options: permissionOptions(w),
+    detail: [w.outsideSandbox, command.length > MAX_COMMAND ? `${command.slice(0, MAX_COMMAND - 1)}…` : command]
+      .filter(Boolean)
+      .join('\n\n'),
+    say: w.ask(w.step.runOutside(null)),
+  };
+}
+
 export function blockedMessage(toolName: string, toolInput: unknown, w: Words): string {
   return w.blocked(permissionStep(toolName, toolInput, w));
 }

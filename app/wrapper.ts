@@ -842,6 +842,7 @@ export interface SetupView {
   auth: 'subscription' | 'api-key';
   permissionMode: PermissionMode;
   idleMinutes: IdleMinutes;
+  networkHosts: string[];
   apiKey: { available: boolean; stored: boolean };
 }
 
@@ -883,6 +884,14 @@ export class SetupClient {
 
   removeKey(): Promise<SetupView | { error: string } | { status: number }> {
     return this.#send<SetupView>('DELETE', 'api-key');
+  }
+
+  allowHost(host: string): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('POST', 'network-hosts', { host });
+  }
+
+  removeHost(host: string): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('DELETE', `network-hosts/${encodeURIComponent(host)}`);
   }
 
   async accessibility(): Promise<'granted' | 'missing' | 'unknown'> {

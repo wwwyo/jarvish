@@ -64,6 +64,13 @@ describe('the built-in instructions', () => {
     expect(text).toContain('What you only show the user on screen stays yours');
   });
 
+  it('say how the sandbox holds commands and where a blocked host goes only with Claude Code', () => {
+    expect(serverInstructions({ browserMode: 'own' })).not.toContain('network_allow');
+    const text = serverInstructions({ browserMode: 'own' }, undefined, false, false, true);
+    expect(text).toContain('Your commands run in a sandbox');
+    expect(text).toContain('ask for it with network_allow');
+  });
+
   it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {
     expect(BASE_INSTRUCTIONS).toContain('Speak first, then show:');
   });

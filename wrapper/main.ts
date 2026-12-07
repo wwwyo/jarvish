@@ -18,7 +18,7 @@ import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
-import { DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
+import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import { finishExtensionForm } from './extensions.ts';
 import type { Harness } from './harness.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
@@ -95,6 +95,7 @@ const claudeCode =
         actionTimeoutMs: config.actionTimeoutMs,
         permissionMode: config.claudePermissionMode,
         setup,
+        readable: () => debugReadable(debug, config.dataDir),
         extensions: store,
         permissions,
         openUrl: async (url) => (await macOpen(url)).ok,

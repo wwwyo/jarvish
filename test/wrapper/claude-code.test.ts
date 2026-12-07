@@ -44,6 +44,7 @@ class FakeClaude {
   models: (string | undefined)[] = [];
   failSetModel = false;
   efforts: (string | null | undefined)[] = [];
+  flags: Record<string, unknown>[] = [];
   failEffort = false;
   catalog: unknown[] = [];
   usage: unknown = null;
@@ -96,7 +97,8 @@ class FakeClaude {
       },
       applyFlagSettings: async (settings: { effortLevel?: string | null }) => {
         if (this.failEffort) throw new Error('cannot change effort now');
-        this.efforts.push(settings.effortLevel);
+        if ('effortLevel' in settings) this.efforts.push(settings.effortLevel);
+        else this.flags.push(settings);
       },
       supportedModels: async () => this.catalog,
       getContextUsage: async () => this.usage,
@@ -194,6 +196,7 @@ function start(
     models?: ModelChoice[];
     always?: AlwaysContext;
     setup?: ClaudeSetup;
+    readable?: () => readonly string[];
     plugins?: { dirs(): string[] };
     permissions?: ToolPermissions;
     openUrl?: (url: string) => Promise<boolean>;
@@ -223,6 +226,8 @@ function start(
     instructions: 'あなたは Jarvis。',
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
     ...(options.setup ? { setup: options.setup } : {}),
+    ...(options.readable ? { readable: options.readable } : {}),
+    home: '/Users/owner',
     ...(options.model ? { model: options.model } : {}),
     ...(options.models ? { models: options.models } : {}),
     always: options.always,
@@ -321,7 +326,11 @@ describe('Claude Code through the Agent SDK', () => {
     expect(env.PATH).toBe(process.env.PATH);
 
     expect(claude.settings()).toEqual({
-      permissions: { allow: ['mcp__jarvis'] },
+      permissions: {
+        allow: ['mcp__jarvis'],
+        blockReadsOutsideWorkingDirectories: true,
+        blockWritesOutsideWorkingDirectories: true,
+      },
       autoCompactWindow: 233_000,
       env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0', CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' },
       skipAutoPermissionPrompt: true,
@@ -1322,11 +1331,13 @@ describe('the setup the owner chose', () => {
     change: Partial<{
       auth: 'subscription' | 'api-key';
       permissionMode: PermissionMode;
+      hosts: string[];
     }>,
   ) {
     const now = {
       auth: 'subscription' as 'subscription' | 'api-key',
       permissionMode: 'auto' as PermissionMode,
+      hosts: [] as string[],
       ...change,
     };
     return {
@@ -1334,9 +1345,98 @@ describe('the setup the owner chose', () => {
       setup: {
         auth: () => now.auth,
         permissionMode: () => now.permissionMode,
+        networkHosts: () => now.hosts,
       } as ClaudeSetup,
     };
   }
+
+  it('runs every command in a sandbox that reads and writes only the work folder and reaches no network', async () => {
+    vi.stubEnv('GITHUB_TOKEN', 'not-a-real-token');
+    const s = start({ setup: chosen({}).setup });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.options.sandbox).toEqual({
+      enabled: true,
+      failIfUnavailable: true,
+      allowUnsandboxedCommands: true,
+      network: { strictAllowlist: true, allowedDomains: [] },
+      filesystem: {
+        denyRead: ['/Users/owner', s.dir],
+        allowRead: [
+          join(s.dir, 'work'),
+          '/Users/owner/.gitconfig',
+          '/Users/owner/.config/git/config',
+          '/Users/owner/.config/git/ignore',
+          '/Users/owner/.config/git/attributes',
+        ],
+      },
+      credentials: { envVars: expect.arrayContaining([{ name: 'GITHUB_TOKEN', mode: 'deny' }]) },
+    });
+    expect(claude.settings().permissions).toEqual({
+      allow: ['mcp__jarvis'],
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+    });
+  });
+
+  it('lets commands reach a host the owner allows, in the conversation already running', async () => {
+    const { now, setup: picked } = chosen({ hosts: ['registry.npmjs.org'] });
+    const s = start({ setup: picked });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.options.sandbox?.network?.allowedDomains).toEqual(['registry.npmjs.org']);
+    await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'npm view vitest' } });
+    expect(claude.flags).toEqual([]);
+    now.hosts = ['registry.npmjs.org', '*.github.com'];
+    await claude.hook('PreToolUse', { tool_name: 'Read', tool_input: {} });
+    expect(claude.flags).toEqual([]);
+    await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'git ls-remote' } });
+    expect(claude.flags).toHaveLength(1);
+    const applied = claude.flags[0]?.sandbox as NonNullable<Options['sandbox']>;
+    expect(applied.network).toEqual({ strictAllowlist: true, allowedDomains: ['registry.npmjs.org', '*.github.com'] });
+    expect(applied.filesystem).toEqual(claude.options.sandbox?.filesystem);
+    expect(applied.enabled).toBe(true);
+    await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'git ls-remote' } });
+    expect(claude.flags).toHaveLength(1);
+    now.hosts = [];
+    await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'curl example.com' } });
+    expect(claude.flags[1]).toMatchObject({ sandbox: { network: { allowedDomains: [] } } });
+    const { claude: same } = await turn(s, 'next', 'k2');
+    expect(same).toBe(claude);
+    expect(s.claudes).toHaveLength(1);
+  });
+
+  it('asks on the card every time before a command runs outside the sandbox, whatever the permission mode', async () => {
+    for (const mode of ['auto', 'bypassPermissions'] as const) {
+      const s = start({ setup: chosen({ permissionMode: mode }).setup });
+      const { claude } = await sent(s, 'go', 'k1');
+      const outside = { command: 'gh pr list', description: 'List pull requests', dangerouslyDisableSandbox: true };
+      const first = claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: outside });
+      const card = await answer(s, 1, ALLOW);
+      expect(card).toMatchObject({ kind: 'permission', options: permissionOptions(ja) });
+      expect(card.question).toContain('サンドボックスの外');
+      expect(card.question).toContain('List pull requests');
+      expect(card.detail).toContain('gh pr list');
+      expect(await first).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+      const second = claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: outside });
+      await answer(s, 2, DENY);
+      expect(await second).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+      expect(await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } })).toEqual({});
+      await current?.cleanup();
+      current = null;
+    }
+  });
+
+  it('opens the checkout and the logs to reading while debug mode is on, and restarts Claude Code when that changes', async () => {
+    let readable: string[] = [];
+    const s = start({ setup: chosen({}).setup, readable: () => readable });
+    const { claude: first } = await turn(s, 'hi', 'k1');
+    expect(first.settings().permissions).not.toHaveProperty('blockReadsExemptPaths');
+    readable = ['/Users/owner/src/jarvish', '/Users/owner/Library/Application Support/Jarvis/wrapper.log'];
+    const { claude: second } = await turn(s, 'next', 'k2', 1);
+    expect(first.closed).toBe(true);
+    expect(second.options.resume).toBe(first.sessionId);
+    expect(second.settings().permissions).toMatchObject({ blockReadsExemptPaths: readable });
+    expect(second.options.sandbox?.filesystem?.allowRead).toEqual(expect.arrayContaining(readable));
+  });
 
   it('signs in with the owner’s own login unless they picked the API key', async () => {
     const s = start({ setup: chosen({}).setup });

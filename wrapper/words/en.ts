@@ -7,12 +7,15 @@ export const en = {
   allow: 'Allow',
   deny: "Don't allow",
   alwaysAllow: 'Always allow',
+  outsideSandbox: 'Outside the sandbox the command can read and change any of your files and reach any address.',
   spokenPermission: (question: string) => question,
   spokenOptions: (question: string, labels: readonly string[]) => `${question} ${spokenList(labels)}?`,
   spokenForm: (question: string) => `${question} Fill it in on the card.`,
 
   step: {
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),
+    runOutside: (what: string | null) =>
+      what ? `Run a command outside the sandbox (${what})` : 'Run a command outside the sandbox',
     writeFile: (path: string | null) => (path ? `Change the file ${path}` : 'Change a file'),
     readPage: (host: string | null) => (host ? `Read a page on ${host}` : 'Read a web page'),
     searchWeb: 'Search the web',
@@ -67,6 +70,7 @@ export const en = {
     signIn: (method: string) => `Sign Claude Code in with ${method}`,
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
+    allowHost: (host: string) => `Let Jarvis's commands reach ${host}`,
     boardDo: (operation: string) => `Run ${operation} on the Vercel board`,
     visualFetch: (method: string, host: string) => `Send ${method} to ${host}`,
   },
@@ -83,6 +87,7 @@ export const en = {
       bypassPermissions: 'Never ask',
     } as Record<string, string>,
     neverAskWarning: 'Runs anything without asking, deleting files and running commands included.',
+    hostKept: 'It stays allowed until you remove it under Settings, Agent, Network.',
   },
 
   label: {

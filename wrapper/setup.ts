@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import type { ClaudeAuth, ClaudeSetup } from './claude-code/harness.ts';
+import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
 import type { Keychain } from './keychain.ts';
 import { pluginRoutes, type Plugins } from './plugins.ts';
 
@@ -19,6 +20,7 @@ const AUTH = 'claude-auth';
 const ONBOARDED = 'onboarded';
 const PERMISSION_MODE = 'claude-permission-mode';
 const IDLE = 'conversation-idle-minutes';
+const NETWORK_HOSTS = 'claude-network-hosts';
 
 export class Setup implements ClaudeSetup {
   readonly #store: SettingStore;
@@ -70,6 +72,33 @@ export class Setup implements ClaudeSetup {
 
   setIdleMinutes(minutes: IdleMinutes): void {
     this.#store.setSetting(IDLE, String(minutes));
+  }
+
+  networkHosts(): string[] {
+    const kept = this.#store.setting(NETWORK_HOSTS);
+    if (!kept) return [];
+    try {
+      const parsed: unknown = JSON.parse(kept);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter((host): host is string => NETWORK_HOST.safeParse(host).success);
+    } catch {
+      return [];
+    }
+  }
+
+  allowHost(host: string): 'allowed' | 'already' | 'full' {
+    const hosts = this.networkHosts();
+    if (hosts.includes(host)) return 'already';
+    if (hosts.length >= MAX_HOSTS) return 'full';
+    this.#store.setSetting(NETWORK_HOSTS, JSON.stringify([...hosts, host]));
+    return 'allowed';
+  }
+
+  removeHost(host: string): boolean {
+    const hosts = this.networkHosts();
+    if (!hosts.includes(host)) return false;
+    this.#store.setSetting(NETWORK_HOSTS, JSON.stringify(hosts.filter((each) => each !== host)));
+    return true;
   }
 
   onboarded(): boolean {
@@ -126,6 +155,7 @@ const setupBody = z
   .strict();
 
 const keyBody = z.object({ key: z.string().max(400) }).strict();
+const hostBody = z.object({ host: NETWORK_HOST }).strict();
 
 export function setupRoutes(options: SetupRouteOptions): Hono {
   const { setup, keychain } = options;
@@ -141,6 +171,7 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     auth: setup.auth(),
     permissionMode: setup.permissionMode(),
     idleMinutes: setup.idleMinutes(),
+    networkHosts: setup.networkHosts(),
     apiKey: { available: keychain.available, stored: await keychain.stored() },
   });
 
@@ -170,6 +201,20 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     const removed = await keychain.remove();
     if (!removed) return c.json({ error: 'not-removed' }, 500);
     if (setup.auth() === 'api-key') setup.setAuth('subscription');
+    return c.json(await answer());
+  });
+
+  app.post('/network-hosts', async (c) => {
+    const body = hostBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'not-a-host' }, 400);
+    if (setup.allowHost(body.data.host) === 'full') return c.json({ error: 'too-many-hosts' }, 409);
+    return c.json(await answer());
+  });
+
+  app.delete('/network-hosts/:host', async (c) => {
+    const host = NETWORK_HOST.safeParse(c.req.param('host'));
+    if (!host.success) return c.json({ error: 'not-a-host' }, 400);
+    if (!setup.removeHost(host.data)) return c.json({ error: 'no-such-host' }, 404);
     return c.json(await answer());
   });
 
