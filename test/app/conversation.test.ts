@@ -7,6 +7,7 @@ import {
   lastExchange,
   latestSnippets,
   orbState,
+  outsideNotices,
   recentExchanges,
   shownParts,
   spaceParts,
@@ -26,6 +27,44 @@ function at(event: JarvisEvent): StoredEvent {
   seq += 1;
   return { ...event, seq };
 }
+
+describe('outside the notch', () => {
+  it('offers the notices since the owner last spoke, and none after the next words', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'o1', text: 'ログを消して' }),
+      at({ type: 'notice', kind: 'blocked', message: '止められました' }),
+      at({ type: 'text-delta', turnId: 'o1', text: '消せませんでした。' }),
+      at({ type: 'turn-end', turnId: 'o1', reason: 'completed' }),
+    ]);
+    expect(outsideNotices(state).map((notice) => [notice.notice, notice.message])).toEqual([
+      ['blocked', '止められました'],
+    ]);
+    const next = fold(state, at({ type: 'turn-start', turnId: 'o2', text: 'ありがとう' }));
+    expect(outsideNotices(next)).toEqual([]);
+  });
+
+  it('says a turn failed outside when no notice told why', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'o3', text: 'やって' }),
+      at({ type: 'text-delta', turnId: 'o3', text: '途中' }),
+      at({ type: 'turn-end', turnId: 'o3', reason: 'failed' }),
+    ]);
+    expect(outsideNotices(state)).toMatchObject([{ notice: 'failed', message: '' }]);
+    const told = play([
+      at({ type: 'turn-start', turnId: 'o4', text: 'やって' }),
+      at({ type: 'notice', kind: 'failed', message: 'Claude Code が止まりました' }),
+      at({ type: 'turn-end', turnId: 'o4', reason: 'failed' }),
+    ]);
+    expect(outsideNotices(told).map((notice) => notice.message)).toEqual(['Claude Code が止まりました']);
+    const unrelated = play([
+      at({ type: 'turn-start', turnId: 'o5', text: 'やって' }),
+      at({ type: 'notice', kind: 'restarted', message: '起動し直しました' }),
+      at({ type: 'text-delta', turnId: 'o5', text: '途中' }),
+      at({ type: 'turn-end', turnId: 'o5', reason: 'failed' }),
+    ]);
+    expect(outsideNotices(unrelated).map((notice) => notice.notice)).toEqual(['restarted', 'failed']);
+  });
+});
 
 describe('snippets', () => {
   it('keeps a snippet in the answer and offers those since the user last spoke', () => {

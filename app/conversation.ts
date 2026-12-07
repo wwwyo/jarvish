@@ -316,6 +316,27 @@ export function snippetsOf(item: Item): Snippet[] {
   );
 }
 
+export type NoticeItem = Extract<Item, { kind: 'notice' }>;
+
+const SAYS_WHY_IT_FAILED: ReadonlySet<NoticeKind> = new Set([
+  'failed',
+  'blocked',
+  'limit',
+  'stopped',
+  'permission',
+  'sign-in',
+  'not-installed',
+]);
+
+export function outsideNotices(state: ConversationState): NoticeItem[] {
+  const items = state.items.slice(state.start);
+  const since = items.slice(items.findLastIndex((item) => item.kind === 'user') + 1);
+  const notices = since.filter((item): item is NoticeItem => item.kind === 'notice');
+  const failed = since.findLast((item) => item.kind === 'assistant' && item.failed);
+  if (!failed || notices.some((notice) => SAYS_WHY_IT_FAILED.has(notice.notice))) return notices;
+  return [...notices, { kind: 'notice', id: `failed-${failed.id}`, notice: 'failed', message: '' }];
+}
+
 export function latestSnippets(state: ConversationState): Snippet[] {
   return lastExchange(state).flatMap(snippetsOf);
 }

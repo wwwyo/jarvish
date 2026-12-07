@@ -208,10 +208,6 @@ html[data-window="panel"] :focus-visible {
   opacity: 0.6;
 }
 
-.said-note {
-  font-size: 12px;
-}
-
 .space {
   display: flex;
   flex-direction: column;
@@ -887,6 +883,78 @@ button.context {
   animation: snippet-in 220ms var(--ease-out);
 }
 
+.outside {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 440px;
+  padding-top: 6px;
+  color-scheme: dark;
+  color: #f5f5f7;
+  font-size: 13px;
+  animation: snippet-in 220ms var(--ease-out);
+}
+
+.outside .notice {
+  border-color: rgb(255 255 255 / 0.16);
+  border-radius: 12px;
+  background: #000;
+  overflow-wrap: anywhere;
+}
+
+.outside .notice-blocked,
+.outside .notice-failed,
+.outside .notice-stopped,
+.outside .notice-limit {
+  border-color: color-mix(in srgb, #dc2626 60%, transparent);
+}
+
+.outside .notice-warning {
+  border-color: color-mix(in srgb, #d97706 60%, transparent);
+}
+
+.outside .notice > :last-child {
+  margin-bottom: 0;
+}
+
+.outside .notice-title {
+  display: flex;
+  min-height: 24px;
+}
+
+.notice-dismiss {
+  width: 24px;
+  height: 24px;
+  margin: -4px -6px -4px auto;
+  border: 0;
+  background: transparent;
+  color: rgb(245 245 247 / 0.6);
+}
+
+.notice-dismiss:hover {
+  color: #f5f5f7;
+  background: rgb(255 255 255 / 0.08);
+}
+
+.outside .unsent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+  color: #ff8a8a;
+}
+
+.outside .unsent p {
+  flex: 1;
+  margin: 0;
+}
+
+.outside .unsent .icon-button {
+  border: 0;
+  background: transparent;
+  color: #f5f5f7;
+}
+
 @keyframes snippet-in {
   from {
     opacity: 0;
@@ -943,7 +1011,8 @@ button.context {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .snippets {
+  .snippets,
+  .outside {
     animation: none;
   }
 }

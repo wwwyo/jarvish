@@ -58,6 +58,8 @@ interface Clock {
 
 const TOLD_IN_THE_ANSWER: ReadonlySet<NoticeKind> = new Set(['permission']);
 
+const SHOWN_ONLY: ReadonlySet<NoticeKind> = new Set(['blocked']);
+
 const EARLY_KEPT = 200;
 
 export class Talk {
@@ -281,7 +283,7 @@ export class Talk {
         this.#open.delete(event.actionId);
         return;
       case 'notice':
-        if (this.#turns.size === 0) return;
+        if (this.#turns.size === 0 || SHOWN_ONLY.has(event.kind)) return;
         if (!TOLD_IN_THE_ANSWER.has(event.kind)) this.#say(event.message);
         else if (!this.#untold.includes(event.message)) this.#untold.push(event.message);
         return;

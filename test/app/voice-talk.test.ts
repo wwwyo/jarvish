@@ -139,6 +139,20 @@ describe('talking by voice', () => {
     expect(said).toEqual(['まだ許可がないと返ってきます。']);
   });
 
+  it('shows a step stopped by the safety check without reading it, even when the turn fails', async () => {
+    const { talk, said, event } = talking();
+    await talk.heard('ログを消して');
+    event({
+      type: 'notice',
+      kind: 'blocked',
+      message: '「コマンドを実行します」は自動モードの安全確認で止められました。',
+    });
+    event({ type: 'text-delta', turnId: 't1', text: '消せませんでした。' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'failed' });
+    expect(said).not.toContain('「コマンドを実行します」は自動モードの安全確認で止められました。');
+    expect(said[0]).toBe('消せませんでした。');
+  });
+
   it('reads a missing permission after a failed turn, which no answer said', async () => {
     const { talk, said, event } = talking();
     await talk.heard('画面を読んで');

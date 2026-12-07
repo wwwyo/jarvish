@@ -18,7 +18,7 @@ import {
 import { EVENTS } from '../src/desktop.ts';
 import { piecesIn, shownText, type TextPiece, textPieces, writtenAfter } from '../src/links.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
-import { type Item, latestSnippets, orbState, recentExchanges } from './conversation.ts';
+import { type Item, latestSnippets, orbState, outsideNotices, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
 import {
@@ -152,6 +152,16 @@ export function App() {
     [state, copiedSnippets],
   );
   const copiedSnippet = useCallback((key: string) => setCopiedSnippets((was) => new Set(was).add(key)), []);
+  const said = useMemo(
+    () => exchange.filter((item): item is Exclude<Item, { kind: 'notice' }> => item.kind !== 'notice'),
+    [exchange],
+  );
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  const notices = useMemo(
+    () => outsideNotices(state).filter((notice) => !dismissed.has(notice.id)),
+    [state, dismissed],
+  );
+  const dismiss = useCallback((id: string) => setDismissed((was) => new Set(was).add(id)), []);
 
   const deliver = async (pending: { text: string; key: string }) => {
     if (!client) return;
@@ -413,14 +423,13 @@ export function App() {
                 data-reading={spoken ? '' : undefined}
                 onScroll={onExchangeScroll}
               >
-                {exchange.length === 0 && !hearing ? (
+                {said.length === 0 && !hearing ? (
                   <Listening label={t.exchangeEmpty} />
                 ) : (
-                  exchange.map((item) => (
+                  said.map((item) => (
                     <ExchangeItem
                       key={item.id}
                       item={item}
-                      t={t}
                       spoken={spoken?.id === item.id ? spoken : null}
                       readTo={readSoFarNow.get(item.id)}
                       pace={voice.pace}
@@ -434,20 +443,6 @@ export function App() {
                   </p>
                 ) : null}
               </section>
-              {unsent && !busy ? (
-                <div className="error unsent">
-                  <AlertCircle size={14} aria-label={t.unsentNote} />
-                  <Button
-                    type="button"
-                    className="icon-button"
-                    aria-label={t.sendAgain}
-                    title={t.sendAgain}
-                    onClick={() => deliver(unsent)}
-                  >
-                    <RotateCw size={14} aria-hidden />
-                  </Button>
-                </div>
-              ) : null}
               <Textarea
                 className="type-box"
                 controller={typeBox}
@@ -483,6 +478,34 @@ export function App() {
           {snippets.map((snippet) => (
             <SnippetCard key={snippet.key} text={snippet.text} t={t} onCopied={() => copiedSnippet(snippet.key)} />
           ))}
+        </div>
+      ) : null}
+      {notices.length > 0 || (unsent && !busy) ? (
+        <div className="outside" aria-live="polite">
+          {notices.map((notice) => (
+            <NoticeCard
+              key={notice.id}
+              kind={notice.notice}
+              message={notice.message}
+              url={notice.url}
+              onDismiss={() => dismiss(notice.id)}
+            />
+          ))}
+          {unsent && !busy ? (
+            <section className="notice notice-failed unsent">
+              <AlertCircle size={14} aria-hidden />
+              <p>{t.unsentNote}</p>
+              <Button
+                type="button"
+                className="icon-button"
+                aria-label={t.sendAgain}
+                title={t.sendAgain}
+                onClick={() => deliver(unsent)}
+              >
+                <RotateCw size={14} aria-hidden />
+              </Button>
+            </section>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -620,14 +643,12 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
 
 export function ExchangeItem({
   item,
-  t,
   spoken,
   readTo,
   pace = null,
   onGrow,
 }: {
-  item: Item;
-  t: Messages;
+  item: Exclude<Item, { kind: 'notice' }>;
   spoken: Spoken | null;
   readTo?: number | undefined;
   pace?: Pace | null;
@@ -642,12 +663,6 @@ export function ExchangeItem({
         </p>
       ) : (
         <p className="said said-owner">{item.text}</p>
-      );
-    case 'notice':
-      return (
-        <div className="said-notice">
-          <NoticeCard kind={item.notice} message={item.message} url={item.url} />
-        </div>
       );
     case 'assistant': {
       const text = answerText(item);
@@ -674,7 +689,7 @@ export function ExchangeItem({
           </div>
         );
       }
-      if (!text && !item.failed) return null;
+      if (!text) return null;
       return (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
           {text && spoken ? (
@@ -690,7 +705,6 @@ export function ExchangeItem({
               <LinkedText pieces={pieces} />
             </p>
           ) : null}
-          {item.failed ? <p className="said-note">{t.failed}</p> : null}
         </div>
       );
     }

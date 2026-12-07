@@ -107,6 +107,7 @@ export const ja: Messages = {
   noticeFailed: 'うまくいきませんでした',
   noticeBlocked: '安全確認で止まりました',
   noticePermission: 'Mac の許可が必要です',
+  noticeDismiss: '閉じる',
   openInBrowser: 'ブラウザで開く',
 
   spaceEmpty: 'Jarvis が見せるものはここに出ます。',

@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   ShieldX,
   SquareArrowOutUpRight,
+  X,
 } from 'lucide-react';
 
 import type { NoticeKind } from '../wrapper/events.ts';
@@ -44,7 +45,17 @@ const ICONS: Record<NoticeKind, LucideIcon> = {
   restarted: RefreshCw,
 };
 
-export function NoticeCard({ kind, message, url }: { kind: NoticeKind; message: string; url?: string }) {
+export function NoticeCard({
+  kind,
+  message,
+  url,
+  onDismiss,
+}: {
+  kind: NoticeKind;
+  message: string;
+  url?: string | undefined;
+  onDismiss?: () => void;
+}) {
   const t = useMessages();
   const Icon = ICONS[kind];
   return (
@@ -52,8 +63,22 @@ export function NoticeCard({ kind, message, url }: { kind: NoticeKind; message: 
       <p className="notice-title with-icon">
         <Icon size={14} aria-hidden />
         {t[TITLES[kind]] as string}
+        {onDismiss ? (
+          <Button
+            type="button"
+            className="icon-button notice-dismiss"
+            aria-label={t.noticeDismiss}
+            title={t.noticeDismiss}
+            onClick={(event) => {
+              event.stopPropagation();
+              onDismiss();
+            }}
+          >
+            <X size={14} aria-hidden />
+          </Button>
+        ) : null}
       </p>
-      <p>{message}</p>
+      {message ? <p>{message}</p> : null}
       {url ? (
         <Button type="button" className="with-icon" onClick={() => openLink(url)}>
           <SquareArrowOutUpRight size={14} aria-hidden />
