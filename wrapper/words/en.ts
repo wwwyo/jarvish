@@ -301,6 +301,11 @@ export const en = {
     importing: (origin: string) => `Bring ${origin} into memory`,
     dreaming: 'Daily dreaming',
   },
+  scheduled: {
+    failed: 'This run did not finish.',
+    stopped: 'This run was stopped.',
+    noReport: 'It left no report.',
+  },
 };
 
 function verb(what: string, plural: string): string {

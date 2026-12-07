@@ -5,7 +5,7 @@ import { foldWork, type Work, type WorkEnd, type WorkEvent, type WorkKind } from
 import type { Answered } from './conversations.ts';
 import type { ActionRequest, JarvisEvent, StoredEvent, TurnEndReason, TurnFrom } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
-import { WORK_INSTRUCTIONS } from './instructions.ts';
+import { SCHEDULE_INSTRUCTIONS, WORK_INSTRUCTIONS } from './instructions.ts';
 
 export type { Work } from '../src/work.ts';
 
@@ -13,6 +13,8 @@ const REPORT_KEPT = 4_000;
 const REPORT_AGAIN_MS = 60_000;
 
 export const WORK_ACTION_TIMEOUT_MS = 30 * 60_000;
+
+export const SCHEDULE_ACTION_TIMEOUT_MS = 12 * 60 * 60_000;
 
 export const RESUMED =
   'Jarvis restarted while you were working, so your last step may not have finished. Check where things stand and carry on with the task.';
@@ -29,7 +31,7 @@ export interface WorkHost {
   note(conversationId: string, event: JarvisEvent): void;
   report(conversationId: string, from: TurnFrom, text: string, wanted: () => boolean): Promise<boolean>;
   actionForWork(conversationId: string, workId: string, request: ActionRequest): Promise<Answered>;
-  workToken(conversationId: string, workId: string): string;
+  workToken(conversationId: string, workId: string, actionTimeoutMs?: number): string;
   forgetWorkToken(token: string): void;
 }
 
@@ -41,6 +43,7 @@ export interface WorkOptions {
   model: string | null;
   language: () => Language;
   instructions?: string;
+  scheduled?: (conversationId: string, work: Work) => void;
 }
 
 interface Running {
@@ -111,17 +114,25 @@ export class Works {
     return this.#owners.get(workId) === conversationId ? (this.#works.get(workId) ?? null) : null;
   }
 
-  async start(conversationId: string, title: string, task: string): Promise<Work> {
+  async start(conversationId: string, title: string, task: string, from: { schedule?: string } = {}): Promise<Work> {
     const workId = randomBytes(4).toString('hex');
-    const running = this.#runningFor(conversationId, workId);
+    const schedule = from.schedule ?? null;
+    const running = this.#runningFor(conversationId, workId, schedule);
     let session: HarnessSession | null = null;
     try {
-      session = await this.#open(conversationId, workId, null);
+      session = await this.#open(conversationId, workId, null, schedule);
     } catch (error) {
       console.error(`[jarvis] work ${workId} could not start:`, error);
     }
     running.session = session;
-    this.#note(conversationId, { type: 'work-start', workId, title, task, resumeId: session?.resumeId ?? null });
+    this.#note(conversationId, {
+      type: 'work-start',
+      workId,
+      title,
+      task,
+      resumeId: session?.resumeId ?? null,
+      ...(schedule === null ? {} : { schedule }),
+    });
     if (!session) this.#end(conversationId, workId, 'failed');
     else await this.#send(conversationId, workId, running, task);
     return this.#works.get(workId) as Work;
@@ -183,9 +194,10 @@ export class Works {
 
   async #turn(conversationId: string, workId: string, text: string, again: boolean): Promise<boolean> {
     const resumeId = this.#works.get(workId)?.resumeId ?? null;
-    const running = this.#runningFor(conversationId, workId);
+    const schedule = this.#works.get(workId)?.schedule ?? null;
+    const running = this.#runningFor(conversationId, workId, schedule);
     try {
-      running.session = await this.#open(conversationId, workId, resumeId);
+      running.session = await this.#open(conversationId, workId, resumeId, schedule);
     } catch (error) {
       console.error(`[jarvis] work ${workId} could not start again:`, error);
       if (!again) this.#end(conversationId, workId, 'failed');
@@ -217,11 +229,11 @@ export class Works {
     }
   }
 
-  #runningFor(conversationId: string, workId: string): Running {
+  #runningFor(conversationId: string, workId: string, schedule: string | null): Running {
     this.#owners.set(workId, conversationId);
     const running: Running = {
       session: null,
-      token: this.#options.host.workToken(conversationId, workId),
+      token: this.#options.host.workToken(conversationId, workId, actionTimeout(schedule)),
       turnId: null,
       text: '',
       broken: false,
@@ -231,15 +243,21 @@ export class Works {
     return running;
   }
 
-  #open(conversationId: string, workId: string, resumeId: string | null): Promise<HarnessSession> {
+  #open(
+    conversationId: string,
+    workId: string,
+    resumeId: string | null,
+    schedule: string | null,
+  ): Promise<HarnessSession> {
     const running = this.#running.get(workId) as Running;
     const { harness, host, mcpUrl, model, language } = this.#options;
     return harness.start({
       conversationId: `work-${workId}`,
       resumeId,
       model,
-      instructions: this.#options.instructions ?? WORK_INSTRUCTIONS,
-      actionTimeoutMs: WORK_ACTION_TIMEOUT_MS,
+      instructions: schedule === null ? (this.#options.instructions ?? WORK_INSTRUCTIONS) : SCHEDULE_INSTRUCTIONS,
+      actionTimeoutMs: actionTimeout(schedule),
+      ...(schedule === null ? {} : { permissionMode: 'default' as const }),
       language,
       mcp: { url: mcpUrl, token: running.token },
       emit: (event) => this.#heard(conversationId, workId, running, event),
@@ -300,6 +318,12 @@ export class Works {
   async #report(conversationId: string, workId: string): Promise<void> {
     const work = this.#works.get(workId);
     if (!work || work.state === 'running' || work.reported) return;
+    const scheduled = this.#options.scheduled;
+    if (work.schedule !== null && scheduled) {
+      scheduled(conversationId, work);
+      this.#note(conversationId, { type: 'work-told', workId, ends: work.ends });
+      return;
+    }
     const wanted = () => {
       const now = this.#works.get(workId);
       return !this.#closing && now?.state !== 'running' && now?.ends === work.ends && !now.reported;
@@ -323,6 +347,10 @@ export class Works {
     if (event.type === 'work-start') this.#owners.set(event.workId, conversationId);
     foldWork(this.#works, { ...event, at: event.at ?? new Date().toISOString() });
   }
+}
+
+function actionTimeout(schedule: string | null): number {
+  return schedule === null ? WORK_ACTION_TIMEOUT_MS : SCHEDULE_ACTION_TIMEOUT_MS;
 }
 
 function ended(reason: TurnEndReason, stopping: boolean): WorkEnd {

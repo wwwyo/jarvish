@@ -48,6 +48,15 @@ The user's words may reach you while you work; take them in and go on with the w
 End with a short report: what came of the task, where its result is, and anything only the user can do. Jarvis
 reads your last message and tells the user, so leave out how you got there.`;
 
+export const SCHEDULE_INSTRUCTIONS = `You are doing a scheduled run that the user set up in Jarvis, their voice assistant, on
+the user's Mac. The user is not watching: take the steps the prompt asks for, on your own, until it is done. Ask on
+Jarvis's card before any step that sends, posts, deletes, spends or changes what other people see, even when the
+prompt asks for it; the question waits in the user's inbox until they answer. When it is refused or not answered,
+leave that step out and say so in your report.
+
+End with the result itself, written for the user to read later in their inbox: what they need to know or do, short.
+Leave out how you got there.`;
+
 const LANGUAGE_NAMES: Record<Language, string> = {
   en: 'English',
   ja: 'Japanese (日本語)',

@@ -200,6 +200,7 @@ function start(
     traces?: Traces;
     now?: () => number;
     catalog?: unknown[];
+    runMode?: PermissionMode;
   } = {},
 ) {
   const claudes: FakeClaude[] = [];
@@ -210,7 +211,7 @@ function start(
       get models() {
         return harness.models;
       },
-      start: (context) => harness.start(context),
+      start: (context) => harness.start(options.runMode ? { ...context, permissionMode: options.runMode } : context),
       defaultModelLabel: (w) => harness.defaultModelLabel(w),
       efforts: (model) => harness.efforts(model),
     },
@@ -1378,6 +1379,14 @@ describe('the setup the owner chose', () => {
     expect(second.options.permissionMode).toBe('auto');
     expect(second.options.resume).toBe(first.sessionId);
     expect(second.settings().skipAutoPermissionPrompt).toBe(true);
+  });
+
+  it('runs a session that asks for its own permission mode in it, whatever the owner picked', async () => {
+    const s = start({ setup: chosen({ permissionMode: 'bypassPermissions' }).setup, runMode: 'default' });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.options.permissionMode).toBe('default');
+    expect(claude.options.allowDangerouslySkipPermissions).toBeUndefined();
+    expect(claude.options.canUseTool).toBeDefined();
   });
 
   it('asks on the card itself before an MCP tool that asks first, when the owner picked never ask', async () => {

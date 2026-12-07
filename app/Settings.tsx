@@ -3,6 +3,7 @@ import {
   AudioLines,
   Bot,
   Brain,
+  CalendarClock,
   Ear,
   type LucideIcon,
   Plug,
@@ -21,6 +22,7 @@ import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
 import { MemorySection } from './SettingsMemory.tsx';
+import { SchedulesSection } from './SettingsSchedules.tsx';
 import { VocabularySection } from './SettingsVocabulary.tsx';
 import { HearingSection, SpeakingSection } from './SettingsVoice.tsx';
 import { connect, type Connection, SettingsClient } from './wrapper.ts';
@@ -76,6 +78,12 @@ const SECTIONS: Section[] = [
     render: ({ connection, client }, shown, tab) => (
       <ConnectorsSection connection={connection} client={client} shown={shown} asked={tab} />
     ),
+  },
+  {
+    id: 'schedules',
+    icon: CalendarClock,
+    title: 'schedulesTitle',
+    render: ({ connection }, shown) => <SchedulesSection connection={connection} shown={shown} />,
   },
   {
     id: 'board',

@@ -14,6 +14,7 @@ import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harn
 import { Inbox } from '../../wrapper/inbox.ts';
 import type { AnswerReader } from '../../wrapper/jev.ts';
 import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
+import { Schedules } from '../../wrapper/schedules.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
@@ -105,6 +106,7 @@ export function setup(
     finishForm?: FinishForm;
     boardPage?: AppOptions['boardPage'];
     inbox?: boolean;
+    schedules?: boolean;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -149,6 +151,7 @@ export function setup(
     ...(options.mcpSecrets ? { mcpSecrets: options.mcpSecrets } : {}),
     ...(options.boardPage ? { boardPage: options.boardPage } : {}),
     ...(inbox ? { inbox } : {}),
+    ...(options.schedules ? { schedules: new Schedules({ store, run: () => undefined }) } : {}),
     variables: options.variables ?? new VariableSecrets({ available: false }),
   });
   return {

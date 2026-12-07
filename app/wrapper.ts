@@ -5,6 +5,7 @@ import type { IdleMinutes } from '../src/idle.ts';
 import type { InboxItem } from '../src/inbox.ts';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
+import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { BoardStatus } from '../wrapper/board.ts';
 import type {
@@ -189,6 +190,55 @@ export async function saveBoard(connection: Connection, change: BoardChange): Pr
     return response.ok ? ((await response.json()) as BoardView) : null;
   } catch {
     return null;
+  }
+}
+
+export interface ScheduleDraft {
+  name: string;
+  when: ScheduleWhen;
+  prompt: string;
+  on?: boolean;
+}
+
+export type ScheduleSaved = { ok: true } | { ok: false; reason: string | null };
+
+export async function readSchedules(connection: Connection): Promise<ScheduleView[] | null> {
+  try {
+    const response = await wrapperFetch(`${connection.baseUrl}/schedules`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as { schedules: ScheduleView[] }).schedules : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSchedule(
+  connection: Connection,
+  id: string | null,
+  change: Partial<ScheduleDraft>,
+): Promise<ScheduleSaved> {
+  try {
+    const response = await wrapperFetch(`${connection.baseUrl}/schedules${id ? `/${encodeURIComponent(id)}` : ''}`, {
+      method: id ? 'PUT' : 'POST',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify(change),
+    });
+    if (response.ok) return { ok: true };
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    return { ok: false, reason: response.status === 422 && typeof body?.error === 'string' ? body.error : null };
+  } catch {
+    return { ok: false, reason: null };
+  }
+}
+
+export async function removeSchedule(connection: Connection, id: string): Promise<boolean> {
+  try {
+    const response = await wrapperFetch(`${connection.baseUrl}/schedules/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: clientHeaders(connection),
+    });
+    return response.ok;
+  } catch {
+    return false;
   }
 }
 
