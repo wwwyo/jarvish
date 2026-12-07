@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type InboxItem, inboxOrder, isLater } from '../src/inbox.ts';
+import { type InboxItem, inboxOrder, isLater, nextBack } from '../src/inbox.ts';
 import type { PastAction } from '../wrapper/events.ts';
 import { actionStack, freshIds, stillOpen } from './action-stack.ts';
 import { ActionCard } from './ActionCard.tsx';
@@ -63,6 +63,13 @@ export function Actions() {
       current = false;
     };
   }, [inbox, inboxChanged]);
+  const [woken, setWoken] = useState(0);
+  const back = nextBack(items, Date.now());
+  useEffect(() => {
+    if (back === null) return;
+    const timer = setTimeout(() => setWoken((count) => count + 1), back - Date.now() + 50);
+    return () => clearTimeout(timer);
+  }, [back, woken]);
   const [shownIds, setShownIds] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(false);
   const keys = useRef(false);

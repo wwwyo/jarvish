@@ -260,11 +260,12 @@ export class Conversations {
 
   #withInbox(conversationId: string, turnId: string, text: string): string {
     if (!this.#inbox) return text;
-    const items = this.#inbox.digest({ conversationId, epoch: this.#epoch(conversationId), turnId });
-    if (items.length === 0) return text;
     const waits = [...(this.#apartActions.get(conversationId)?.values() ?? [])]
       .filter((action) => action.work !== undefined)
       .map((action) => action.request.question);
+    const turn = { conversationId, epoch: this.#epoch(conversationId), turnId };
+    const items = this.#inbox.digest(turn, waits.length > 0);
+    if (items === null) return text;
     const note = inboxNote(items, waits, this.#now());
     return note ? `${text}\n\n${note}` : text;
   }
