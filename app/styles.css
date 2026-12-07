@@ -908,10 +908,6 @@ button.context {
   background: #000;
 }
 
-.said .snippet {
-  margin: 2px 0 6px;
-}
-
 .snippet-text {
   flex: 1;
   min-width: 0;

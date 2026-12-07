@@ -18,7 +18,7 @@ import {
 import { EVENTS } from '../src/desktop.ts';
 import { piecesIn, shownText, type TextPiece, textPieces, writtenAfter } from '../src/links.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
-import { type Item, latestSnippets, orbState, recentExchanges, snippetsOf } from './conversation.ts';
+import { type Item, latestSnippets, orbState, recentExchanges } from './conversation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
 import {
@@ -145,7 +145,7 @@ export function App() {
 
   const exchange = useMemo(() => recentExchanges(state).items, [state]);
   const last = exchange.at(-1);
-  const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type !== 'visual').length : 0;
+  const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
   const [copiedSnippets, setCopiedSnippets] = useState<ReadonlySet<string>>(() => new Set());
   const snippets = useMemo(
     () => latestSnippets(state).filter((snippet) => !copiedSnippets.has(snippet.key)),
@@ -478,7 +478,7 @@ export function App() {
         <span className="notch-ear" data-side="left" aria-hidden />
         <span className="notch-ear" data-side="right" aria-hidden />
       </div>
-      {!shown && snippets.length > 0 ? (
+      {snippets.length > 0 ? (
         <div className="snippets">
           {snippets.map((snippet) => (
             <SnippetCard key={snippet.key} text={snippet.text} t={t} onCopied={() => copiedSnippet(snippet.key)} />
@@ -652,11 +652,10 @@ export function ExchangeItem({
     case 'assistant': {
       const text = answerText(item);
       const pieces = textPieces(text);
-      const shownCode = snippetsOf(item).map((snippet) => <SnippetCard key={snippet.key} text={snippet.text} t={t} />);
       if (readTo !== undefined) {
         const now = spoken && spoken.end > spoken.start ? spoken : null;
         const beforeEnd = now ? readTo : text.slice(0, readTo).trimEnd().length;
-        if (beforeEnd === 0 && !now && shownCode.length === 0) return null;
+        if (beforeEnd === 0 && !now) return null;
         return (
           <div className="said said-jarvis" data-unfolding="">
             <p>
@@ -672,11 +671,10 @@ export function ExchangeItem({
                 />
               ) : null}
             </p>
-            {shownCode}
           </div>
         );
       }
-      if (!text && !item.failed && shownCode.length === 0) return null;
+      if (!text && !item.failed) return null;
       return (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
           {text && spoken ? (
@@ -692,7 +690,6 @@ export function ExchangeItem({
               <LinkedText pieces={pieces} />
             </p>
           ) : null}
-          {shownCode}
           {item.failed ? <p className="said-note">{t.failed}</p> : null}
         </div>
       );
