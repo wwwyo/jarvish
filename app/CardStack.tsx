@@ -47,6 +47,10 @@ export function CardStack({ items }: { items: readonly StackItem[] }) {
   );
   const stacked = items.length > 1 && !open;
 
+  useLayoutEffect(() => {
+    if (!open && box.current) box.current.scrollTop = 0;
+  }, [open]);
+
   return (
     <div
       ref={box}

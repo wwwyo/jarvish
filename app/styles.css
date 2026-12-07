@@ -884,6 +884,10 @@ button.context {
   animation: snippet-in 220ms var(--ease-out);
 }
 
+.card-stack:has(> [data-behind]) {
+  overflow-y: hidden;
+}
+
 .card-stack-item {
   position: absolute;
   top: 0;
