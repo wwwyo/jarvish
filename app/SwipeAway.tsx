@@ -101,6 +101,11 @@ export function SwipeAway({ onAway, children }: { onAway: () => void; children: 
       onPointerMove={(event) => {
         const current = drag.current;
         if (!current || current.pointer !== event.pointerId) return;
+        if (event.buttons === 0) {
+          drag.current = null;
+          if (current.swipe.horizontal) show('back', 0);
+          return;
+        }
         const elapsed = event.timeStamp - current.at;
         const dx = event.clientX - current.x;
         if (elapsed > 0) current.velocity = dx / elapsed;
@@ -111,6 +116,7 @@ export function SwipeAway({ onAway, children }: { onAway: () => void; children: 
         if (shown === null) return;
         if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
           event.currentTarget.setPointerCapture(event.pointerId);
+          window.getSelection()?.removeAllRanges();
         }
         show('moving', shown);
       }}
@@ -119,6 +125,11 @@ export function SwipeAway({ onAway, children }: { onAway: () => void; children: 
         if (!current || current.pointer !== event.pointerId) return;
         drag.current = null;
         finish(current.swipe, event.timeStamp - current.at > HELD_MS ? 0 : current.velocity);
+      }}
+      onLostPointerCapture={() => {
+        if (!drag.current) return;
+        drag.current = null;
+        show('back', 0);
       }}
       onPointerCancel={() => {
         if (!drag.current) return;

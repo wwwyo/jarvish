@@ -960,6 +960,11 @@ button.context {
   touch-action: pan-y;
 }
 
+.swipe-away[data-phase="moving"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .swipe-away[data-phase="back"],
 .swipe-away[data-phase="away"] {
   transition:
