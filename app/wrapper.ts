@@ -191,6 +191,22 @@ export async function saveBoard(connection: Connection, change: BoardChange): Pr
   }
 }
 
+export async function openBoardPage(connection: Connection, title: string): Promise<boolean> {
+  try {
+    const response = await wrapperFetch(`${connection.baseUrl}/board/page`, {
+      method: 'POST',
+      headers: clientHeaders(connection),
+    });
+    if (!response.ok) return false;
+    const { ticket } = (await response.json()) as { ticket?: unknown };
+    if (typeof ticket !== 'string') return false;
+    await invoke('open_board', { ticket, title });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export interface DebugView {
   on: boolean;
   repo: string | null;

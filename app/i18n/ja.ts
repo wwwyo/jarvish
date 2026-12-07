@@ -83,6 +83,7 @@ export const ja: Messages = {
   spacesClose: 'スペースを閉じる',
   spacesSearch: '探す',
   spacesDelete: '削除',
+  spacesBoard: 'Vercel のボード',
 
   actionsLabel: 'アクション',
   actionsOpen: 'アクションを開く',

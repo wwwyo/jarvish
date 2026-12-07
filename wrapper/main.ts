@@ -7,6 +7,7 @@ import { serve } from '@hono/node-server';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
+import { BoardPage } from './board-page.ts';
 import { asTheOwner, BoardLink, linkedTeam } from './board.ts';
 import { BUILD } from './build.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
@@ -239,6 +240,7 @@ const app = createApp({
   conversations,
   works,
   board,
+  boardPage: new BoardPage({ link: board }),
   traces,
   clientToken,
   port: config.port,

@@ -10,6 +10,7 @@ import { SPACE_NAME } from '../src/ui/visual.ts';
 import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
 import { type AssistantNames, assistantRoutes } from './assistant.ts';
+import { BOARD_PAGE_PATH, type BoardPage, boardPageRoutes } from './board-page.ts';
 import { type BoardLink, boardRoutes } from './board.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -59,6 +60,7 @@ export interface AppOptions {
   debug?: { settings: DebugSettings; dataDir: string; sentences?: SentenceSources };
   works?: Works;
   board?: BoardLink;
+  boardPage?: BoardPage;
 }
 
 const messageBody = z.object({
@@ -109,7 +111,8 @@ export function createApp(options: AppOptions): Hono {
     const host = c.req.header('host');
     if (!host || !hosts.has(host)) return c.text('forbidden host', 403);
     const origin = c.req.header('origin');
-    if (origin !== undefined && !origins.has(origin)) return c.text('forbidden origin', 403);
+    const ownPage = isBoardPage(c.req.path) && origin === `http://${host}`;
+    if (origin !== undefined && !origins.has(origin) && !ownPage) return c.text('forbidden origin', 403);
     await next();
   });
 
@@ -296,6 +299,23 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
   if (options.board) app.route('/board', boardRoutes(options.board));
+
+  app.use(
+    '/board/page',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['POST'],
+      allowHeaders: ['authorization'],
+      maxAge: 600,
+    }),
+  );
+  app.post('/board/page', (c) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    const ticket = options.boardPage?.ticket() ?? null;
+    return ticket ? c.json({ ticket }) : c.text('the board is off', 409);
+  });
+  if (options.boardPage) app.route(BOARD_PAGE_PATH, boardPageRoutes(options.boardPage));
 
   app.use(
     '/debug/*',
@@ -608,4 +628,8 @@ function sameSecret(given: string, expected: string): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function isBoardPage(path: string): boolean {
+  return path === BOARD_PAGE_PATH || path.startsWith(`${BOARD_PAGE_PATH}/`);
 }
