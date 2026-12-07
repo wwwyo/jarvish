@@ -12,6 +12,8 @@ describe('a path read aloud', () => {
     expect(pathsByName('/Users/yuito/.zshrc を直しました')).toBe('zshrc を直しました');
     expect(pathsByName('in app/ and ./build')).toBe('in app and build');
     expect(pathsByName('`src/paths.ts` を足した')).toBe('`paths` を足した');
+    expect(pathsByName('test/app/paths.test.ts を足した')).toBe('paths を足した');
+    expect(pathsByName('dist/app.tar.gz')).toBe('app');
   });
 
   it('leaves words with a slash that are not paths', () => {

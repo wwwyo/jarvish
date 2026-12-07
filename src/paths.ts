@@ -1,5 +1,6 @@
 const PATH_LIKE = /(?<![A-Za-z0-9._~@+\-/\\])[A-Za-z0-9._~@+\-/]*\/[A-Za-z0-9._~@+\-/]*/g;
 const EXTENSION = /\.[A-Za-z][A-Za-z0-9]{0,9}$/;
+const EXTENSIONS = /(?:\.[A-Za-z][A-Za-z0-9]{0,9})+$/;
 const ROOTED = /^(?:\/|~\/|\.{1,2}\/)/;
 
 export interface FilePath {
@@ -26,7 +27,7 @@ export function filePaths(text: string): FilePath[] {
     const from = match.index;
     const lastAt = from + whole.lastIndexOf(last);
     const bare = last.replace(/^\.+/, '');
-    const stem = bare.replace(EXTENSION, '');
+    const stem = bare.replace(EXTENSIONS, '');
     const name = /[A-Za-z0-9]/.test(stem) ? stem : bare;
     const nameFrom = lastAt + (last.length - bare.length);
     found.push({
