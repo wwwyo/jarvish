@@ -664,6 +664,7 @@ fn main() {
                 let _ = handle.emit_to(edge::SPACES, DISPLAY_MOVED, ());
                 let _ = handle.emit_to(edge::ACTIONS, DISPLAY_MOVED, ());
             });
+            edge::watch_edges(app.handle().clone());
             if !listening(port()) {
                 match start_wrapper() {
                     Ok(child) => {

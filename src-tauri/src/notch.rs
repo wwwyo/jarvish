@@ -386,8 +386,13 @@ fn look(moved: &dyn Fn()) {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn chosen_display() -> Option<Frame> {
+    FOLLOW.lock().ok().and_then(|follow| follow.chosen())
+}
+
 #[cfg(target_os = "macos")]
-fn frame_of(screen: &objc2_app_kit::NSScreen) -> Frame {
+pub(crate) fn frame_of(screen: &objc2_app_kit::NSScreen) -> Frame {
     let frame = screen.frame();
     Frame {
         x: frame.origin.x,

@@ -21,6 +21,7 @@
     "spaceClosed": "space-closed",
     "elsewhere": "elsewhere",
     "displayMoved": "display-moved",
+    "edgeNear": "edge-near",
     "voiceChanged": "voice-changed",
     "evalRecorded": "eval-recorded"
   },

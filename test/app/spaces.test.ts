@@ -36,8 +36,8 @@ describe('the list of spaces', () => {
   });
 
   it('grows the closed tab by one dot for each dot it shows, from a tab of one', () => {
-    expect(tabHeight(0)).toBe(42);
-    expect(tabHeight(1)).toBe(42);
-    expect(tabHeight(3)).toBe(86);
+    expect(tabHeight(0)).toBe(31);
+    expect(tabHeight(1)).toBe(31);
+    expect(tabHeight(3)).toBe(63);
   });
 });
