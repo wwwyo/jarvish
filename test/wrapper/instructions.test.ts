@@ -14,9 +14,11 @@ describe('the built-in instructions', () => {
     expect(soul).not.toContain('This is a conversation');
   });
 
-  it('keep a reply to what came of it and the next step, without the story of how', () => {
-    expect(BASE_INSTRUCTIONS).toContain('one or two short sentences: what came of it and what you do next');
-    expect(BASE_INSTRUCTIONS).toContain('Leave out how you got there');
+  it('keep a reply to the conclusion, a short reason when it went wrong and the next step, without the story of how', () => {
+    expect(BASE_INSTRUCTIONS).toContain('one or two short sentences: the conclusion first');
+    expect(BASE_INSTRUCTIONS).toContain("when it didn't go as asked, the reason\nin a few plain words");
+    expect(BASE_INSTRUCTIONS).toContain('Leave\nout how you got there');
+    expect(BASE_INSTRUCTIONS).not.toContain('why a step was stopped');
   });
 
   it('answer one meaning of the words, without what-ifs about another', () => {

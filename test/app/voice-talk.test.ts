@@ -81,6 +81,19 @@ describe('talking by voice', () => {
     expect(written).toEqual(['風土記は古い記録です。']);
   });
 
+  it('says a path by the name of what it points to, in the voice and the notch alike', async () => {
+    const { talk, said, written, event } = talking();
+    await talk.heard('dotfiles を apply して');
+    event({
+      type: 'text-delta',
+      turnId: 't1',
+      text: 'apply できませんでした。Codex アプリが `.codex/config.toml` を書き換えています。',
+    });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    expect(said).toEqual(['apply できませんでした。', 'Codex アプリが config を書き換えています。']);
+    expect(written).toEqual(said);
+  });
+
   it('reads nothing for a turn Jarvis answered with a reaction, and has the notch nod instead', async () => {
     const { talk, said, reactions, event } = talking();
     await talk.heard('ok');

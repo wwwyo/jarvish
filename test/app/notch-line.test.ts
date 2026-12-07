@@ -124,6 +124,13 @@ describe('the sentence being read aloud, found in the card', () => {
     );
   });
 
+  it('finds a sentence that names a path by the name it was read as', () => {
+    const text = 'Codex アプリが `.codex/config.toml` を書き換えています。';
+    expect(mark(text, spokenRange(text, 'Codex アプリが config を書き換えています。'))).toBe(
+      '[Codex アプリが `.codex/config.toml` を書き換えています。]',
+    );
+  });
+
   it('finds a sentence said twice in the place after the last one', () => {
     const text = 'はい。分かりました。はい。';
     expect(spokenRange(text, 'はい。')).toEqual({ start: 0, end: 3 });

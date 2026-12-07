@@ -28,6 +28,7 @@ jarvish/
 ├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Jarvis, open the new one or put the previous one back (Mac); debug_restart runs it with --detach
 ├── src/ui/visual.ts     Shape of visuals (show_visual), shared by wrapper/ and app/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/
+├── src/paths.ts         Paths in what Jarvis reads aloud: said by the name they point to, shared by app/ (the voice and the notch)
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/
 ├── src/idle.ts          The minutes of silence before a new conversation the owner can pick (30 by default, 0 never), shared by wrapper/ and app/
