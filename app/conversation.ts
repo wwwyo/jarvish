@@ -316,6 +316,17 @@ export function snippetsOf(item: Item): Snippet[] {
   );
 }
 
+export type NoticeItem = Extract<Item, { kind: 'notice' }>;
+
+export function outsideNotices(state: ConversationState): NoticeItem[] {
+  const items = state.items.slice(state.start);
+  const since = items.slice(items.findLastIndex((item) => item.kind === 'user') + 1);
+  const notices = since.filter((item): item is NoticeItem => item.kind === 'notice');
+  const failed = since.findLast((item) => item.kind === 'assistant' && item.failed);
+  if (!failed || notices.length > 0) return notices;
+  return [{ kind: 'notice', id: `failed-${failed.id}`, notice: 'failed', message: '' }];
+}
+
 export function latestSnippets(state: ConversationState): Snippet[] {
   const items = state.items.slice(state.start);
   const since = items.findLastIndex((item) => item.kind === 'user');

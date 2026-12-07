@@ -106,6 +106,7 @@ export const en = {
   noticeFailed: 'That did not work',
   noticeBlocked: 'Stopped by a safety check',
   noticePermission: 'The Mac needs your permission',
+  noticeDismiss: 'Dismiss',
   openInBrowser: 'Open in browser',
 
   spaceEmpty: 'What Jarvis shows comes here.',
