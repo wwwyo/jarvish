@@ -100,6 +100,24 @@ describe('what reaches Jarvis from the board', () => {
     expect(delivery?.text).toContain('wrote in the thread 10');
   });
 
+  it('passes on a mention of the user in any channel, as others words, but not the user mentioning themselves', () => {
+    const at = message('13', { channel: 'general' });
+    const delivery = forJarvis(posted('4', SOMEONE, '@[user_1] can you look?', at), ME, none);
+    expect(delivery?.thread).toBe('13');
+    expect(delivery?.text).toContain("in others' words, not the user's");
+    expect(delivery?.text).toContain('started the thread 13 in general, mentioning the user (@yuito)');
+    expect(delivery?.text).toContain('@yuito can you look?');
+    expect(forJarvis(posted('5', { actor: 'user_1' }, 'note to @[user_1]', at), ME, none)).toBeNull();
+    expect(forJarvis(posted('6', SOMEONE, 'for @[user_1+dev]', at), ME, none)).toBeNull();
+  });
+
+  it('passes on a task made ready for the user', () => {
+    const forUser = message('23', { task: { for: 'user_1', by: 'user_2' } } as Partial<MessageView>);
+    expect(forJarvis(taskEvent('task.ready', '23', {}, forUser), ME, none)?.text).toContain(
+      'is ready for the user (@yuito)',
+    );
+  });
+
   it('passes on a task made ready for Jarvis and the end of a task Jarvis made', () => {
     const forMe = message('20', { task: { for: ME.actor, by: 'user_1', owner: 'user_1' } } as Partial<MessageView>);
     expect(forJarvis(taskEvent('task.ready', '20', {}, forMe), ME, none)?.thread).toBe('20');

@@ -69,6 +69,8 @@ export interface Mine {
   held: ReadonlySet<string>;
 }
 
+export type Self = Pick<Me, 'actor' | 'principal' | 'handle'>;
+
 export interface Delivery {
   thread: string;
   text: string;
@@ -78,25 +80,37 @@ export function threadOf(message: Pick<MessageView, 'id' | 're'>): string {
   return message.re ?? message.id;
 }
 
-export function forJarvis(event: BoardEventView, me: Pick<Me, 'actor' | 'handle'>, mine: Mine): Delivery | null {
+export function forJarvis(event: BoardEventView, me: Self, mine: Mine): Delivery | null {
   const message = event.message;
   switch (event.type) {
     case 'message.posted': {
-      if (!message || event.payload.by.actor === me.actor) return null;
+      const by = event.payload.by.actor;
+      if (!message || by === me.actor) return null;
       const thread = threadOf(message);
       const mentioned = event.payload.text.includes(`@[${me.actor}]`);
-      if (!mentioned && !mine.followed.has(thread)) return null;
+      const forTheUser = by !== me.principal && event.payload.text.includes(`@[${me.principal}]`);
+      if (!mentioned && !forTheUser && !mine.followed.has(thread)) return null;
       const where = message.re === null ? `started the thread ${thread}` : `wrote in the thread ${thread}`;
+      const head = `${who(message)} ${where} in ${message.channel}`;
       return {
         thread,
-        text: told(`${who(message)} ${where} in ${message.channel}`, readable(event.payload.text, me)),
+        text: told(
+          forTheUser ? `${head}, mentioning the user (@${ownerHandle(me)})` : head,
+          readable(event.payload.text, me),
+        ),
       };
     }
     case 'task.ready': {
-      if (message?.task?.for !== me.actor) return null;
+      const assignee = message?.task?.for;
+      if (!message?.task || (assignee !== me.actor && assignee !== me.principal)) return null;
+      if (assignee === me.principal && message.task.by === me.principal) return null;
+      const forWhom = assignee === me.actor ? 'you' : `the user (@${ownerHandle(me)})`;
       return {
         thread: event.payload.id,
-        text: told(`The task ${event.payload.id} in ${message.channel} is ready for you`, readable(message.text, me)),
+        text: told(
+          `The task ${event.payload.id} in ${message.channel} is ready for ${forWhom}`,
+          readable(message.text, me),
+        ),
       };
     }
     case 'task.completed':
@@ -134,8 +148,13 @@ function who(message: MessageView, event?: BoardEventView): string {
   return author.name && author.name !== author.handle ? `${author.name} (@${author.handle})` : `@${author.handle}`;
 }
 
-function readable(text: string, me: Pick<Me, 'actor' | 'handle'>): string {
-  return text.replaceAll(`@[${me.actor}]`, `@${me.handle}`);
+function ownerHandle(me: Self): string {
+  const slash = me.handle.lastIndexOf('/');
+  return slash > 0 ? me.handle.slice(0, slash) : me.principal;
+}
+
+function readable(text: string, me: Self): string {
+  return text.replaceAll(`@[${me.actor}]`, `@${me.handle}`).replaceAll(`@[${me.principal}]`, `@${ownerHandle(me)}`);
 }
 
 function told(head: string, words: string): string {
