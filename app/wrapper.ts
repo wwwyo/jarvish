@@ -925,12 +925,25 @@ export class WrapperClient {
   }
 }
 
+export interface OutsideCommand {
+  command: string;
+  more: boolean;
+}
+
+export interface VisualRead {
+  title: string;
+  host: string;
+}
+
 export interface SetupView {
   onboarded: boolean;
   harness: string;
   auth: 'subscription' | 'api-key';
   permissionMode: PermissionMode;
   idleMinutes: IdleMinutes;
+  networkHosts: string[];
+  outsideCommands: OutsideCommand[];
+  visualReads: VisualRead[];
   apiKey: { available: boolean; stored: boolean };
 }
 
@@ -972,6 +985,22 @@ export class SetupClient {
 
   removeKey(): Promise<SetupView | { error: string } | { status: number }> {
     return this.#send<SetupView>('DELETE', 'api-key');
+  }
+
+  allowHost(host: string): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('POST', 'network-hosts', { host });
+  }
+
+  removeHost(host: string): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('DELETE', `network-hosts/${encodeURIComponent(host)}`);
+  }
+
+  removeOutsideCommand(rule: OutsideCommand): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('DELETE', 'outside-commands', rule);
+  }
+
+  removeVisualRead(read: VisualRead): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('DELETE', 'visual-reads', read);
   }
 
   async accessibility(): Promise<'granted' | 'missing' | 'unknown'> {

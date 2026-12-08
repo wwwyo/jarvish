@@ -187,9 +187,111 @@ describe('the inbox', () => {
     const done = await call(client, 'inbox_done', { id: item.id });
 
     expect(early.error).toBe(true);
-    expect(early.text).toContain('only in this turn');
+    expect(early.text).toContain('has not heard of');
     expect(done).toEqual({ text: `Closed ${item.id}.`, error: false });
     expect(inbox.list()).toEqual([]);
+  });
+
+  it('counts an item read whole or just added as told in this turn', async () => {
+    const { s, inbox, say, turns } = holding();
+    await say('おはよう', 'k1');
+    const client = await connect(s, (turns[0] as { context: HarnessContext }).context.mcp.token);
+    const board = inbox.put({ kind: 'board', title: '@ana · design', body: 'Which logo?' });
+
+    await call(client, 'inbox_read', { id: board.id });
+    const readThenDone = await call(client, 'inbox_done', { id: board.id });
+    const added = await call(client, 'inbox_add', { title: '歯医者に電話' });
+    const task = inbox.list().find((item) => item.kind === 'task') as InboxItem;
+    const addedThenDone = await call(client, 'inbox_done', { id: task.id });
+
+    expect(readThenDone.error).toBe(true);
+    expect(added.error).toBe(false);
+    expect(addedThenDone.error).toBe(true);
+    expect(inbox.list()).toHaveLength(2);
+  });
+
+  it('tells what waits when the user first speaks into a turn already running', async () => {
+    const { s, harness, inbox, turns } = holding();
+    const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    void s.conversations.report('c1', { board: 't9' }, 'On the Vercel board, someone wrote.', () => true);
+    await waitFor(() => turns.length === 1);
+
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'ちょっと待って', key: 'k1' }),
+    });
+
+    expect(harness.added[0]).toContain('ちょっと待って');
+    expect(harness.added[0]).toContain(item.id);
+    expect(s.store.events('c1', 0).find((event) => event.type === 'turn-add')).toMatchObject({
+      text: 'ちょっと待って',
+    });
+  });
+
+  it('closes nothing the user was never told of', async () => {
+    const { s, inbox, say, end, turns } = holding();
+    await say('おはよう', 'k1');
+    end();
+    const late = inbox.put({ kind: 'board', title: '@ana · design', body: 'Which logo?' });
+    await say('それは済んだ', 'k2');
+    const client = await connect(s, (turns[1] as { context: HarnessContext }).context.mcp.token);
+
+    const refused = await call(client, 'inbox_done', { id: late.id });
+
+    expect(refused.error).toBe(true);
+    expect(inbox.list().map((item) => item.id)).toEqual([late.id]);
+  });
+
+  it("keeps another conversation's same-turn hold when one puts an item off", () => {
+    const { inbox } = holding();
+    const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    const a = { conversationId: 'a', epoch: '', turnId: 'ta' };
+    const b = { conversationId: 'b', epoch: '', turnId: 'tb' };
+    inbox.tellOne(item.id, a);
+    inbox.tellOne(item.id, b);
+
+    inbox.later(item.id, 30);
+
+    expect(inbox.toldBefore(item.id, a)).toBe(false);
+    expect(inbox.toldBefore(item.id, { ...a, turnId: 'ta2' })).toBe(true);
+    expect(inbox.digest({ ...a, turnId: 'ta3' })).toBeNull();
+  });
+
+  it('tells what waits on the next turn when the harness turned the words down', async () => {
+    const { s, harness, inbox, turns } = holding();
+    const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    void s.conversations.report('c1', { board: 't9' }, 'On the Vercel board, someone wrote.', () => true);
+    await waitFor(() => turns.length === 1);
+    harness.canAdd = false;
+
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'ちょっと待って', key: 'k1' }),
+    });
+
+    expect(harness.sent.at(-1)).toContain('ちょっと待って');
+    expect(harness.sent.at(-1)).toContain(item.id);
+  });
+
+  it('tells what waits again when the harness failed to take the turn it was in', async () => {
+    const { harness, inbox, say, end, turns } = holding();
+    const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    let fail = true;
+    harness.onSend = (context, turnId) => {
+      if (fail) throw new Error('harness gone');
+      turns.push({ context, turnId });
+    };
+    await say('おはよう', 'k1');
+    fail = false;
+
+    await say('もう一度', 'k2');
+    end();
+
+    expect(harness.sent).toHaveLength(2);
+    expect(harness.sent[0]).toContain(item.id);
+    expect(harness.sent[1]).toContain(item.id);
   });
 
   it('lets no turn the user did not speak in close or put off an item', async () => {

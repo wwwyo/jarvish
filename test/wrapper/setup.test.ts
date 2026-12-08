@@ -106,8 +106,85 @@ describe('the setup routes', () => {
       auth: 'subscription',
       permissionMode: 'auto',
       idleMinutes: 30,
+      networkHosts: [],
+      outsideCommands: [],
+      visualReads: [],
       apiKey: { available: true, stored: false },
     });
+  });
+
+  it('keeps the hosts the owner lets commands reach, shows them and takes them back', async () => {
+    const { s, setup: made } = start();
+    const add = (host: string) =>
+      request(s, '/setup/network-hosts', { method: 'POST', body: JSON.stringify({ host }) });
+    expect(await (await add(' Registry.NPMJS.org ')).json()).toMatchObject({ networkHosts: ['registry.npmjs.org'] });
+    expect(await (await add('*.github.com')).json()).toMatchObject({
+      networkHosts: ['registry.npmjs.org', '*.github.com'],
+    });
+    expect(await (await add('registry.npmjs.org')).json()).toMatchObject({
+      networkHosts: ['registry.npmjs.org', '*.github.com'],
+    });
+    for (const wrong of ['https://example.com', 'example.com/path', 'example.com:443', '*', 'localhost', '-a.com']) {
+      expect((await add(wrong)).status).toBe(400);
+    }
+    expect(made().networkHosts()).toEqual(['registry.npmjs.org', '*.github.com']);
+    const removed = await request(s, `/setup/network-hosts/${encodeURIComponent('*.github.com')}`, {
+      method: 'DELETE',
+    });
+    expect(await removed.json()).toMatchObject({ networkHosts: ['registry.npmjs.org'] });
+    const missing = await request(s, '/setup/network-hosts/example.com', { method: 'DELETE' });
+    expect(missing.status).toBe(404);
+  });
+
+  it('lists the commands and visual reads always allowed, and takes each back', async () => {
+    const { s, setup: made } = start();
+    made().allowOutsideCommand({ command: 'gh pr view 199', more: false });
+    made().allowOutsideCommand({ command: 'gh pr', more: true });
+    made().visualReads.add({
+      conversation: 'c1',
+      visual: 'v-0000abcd',
+      title: 'Pull requests',
+      host: 'api.github.com',
+    });
+    expect(await (await request(s, '/setup')).json()).toMatchObject({
+      outsideCommands: [
+        { command: 'gh pr view 199', more: false },
+        { command: 'gh pr', more: true },
+      ],
+      visualReads: [{ conversation: 'c1', visual: 'v-0000abcd', title: 'Pull requests', host: 'api.github.com' }],
+    });
+    const removeCommand = (rule: unknown) =>
+      request(s, '/setup/outside-commands', { method: 'DELETE', body: JSON.stringify(rule) });
+    expect(await (await removeCommand({ command: 'gh pr', more: true })).json()).toMatchObject({
+      outsideCommands: [{ command: 'gh pr view 199', more: false }],
+    });
+    expect((await removeCommand({ command: 'gh pr', more: true })).status).toBe(404);
+    expect((await removeCommand({ command: 'gh', more: 'yes' })).status).toBe(400);
+    const removeRead = (read: unknown) =>
+      request(s, '/setup/visual-reads', { method: 'DELETE', body: JSON.stringify(read) });
+    expect(
+      (await removeRead({ conversation: 'c1', visual: 'v-0000ffff', title: 'Pull requests', host: 'api.github.com' }))
+        .status,
+    ).toBe(404);
+    expect(
+      await (
+        await removeRead({ conversation: 'c1', visual: 'v-0000abcd', title: 'Pull requests', host: 'api.github.com' })
+      ).json(),
+    ).toMatchObject({
+      visualReads: [],
+    });
+    expect(made().outsideCommands()).toEqual([{ command: 'gh pr view 199', more: false }]);
+  });
+
+  it('allows at most 100 hosts', () => {
+    const store = new Map<string, string>();
+    const made = new Setup({
+      setting: (key) => store.get(key) ?? null,
+      setSetting: (key, value) => void store.set(key, value),
+    });
+    for (let i = 0; i < 100; i++) expect(made.allowHost(`h${i}.example.com`)).toBe('added');
+    expect(made.allowHost('one-more.example.com')).toBe('full');
+    expect(made.networkHosts()).toHaveLength(100);
   });
 
   it('keeps the minutes of silence before a new conversation, 30 until picked, 0 for never', async () => {

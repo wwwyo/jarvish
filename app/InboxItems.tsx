@@ -22,6 +22,14 @@ const KIND_LABELS: Record<InboxKind, keyof Messages> = {
   task: 'inboxTask',
 };
 
+function withId(ids: ReadonlySet<string>, id: string, has: boolean): ReadonlySet<string> {
+  if (ids.has(id) === has) return ids;
+  const next = new Set(ids);
+  if (has) next.add(id);
+  else next.delete(id);
+  return next;
+}
+
 export function InboxItems({
   items,
   onDone,
@@ -33,19 +41,16 @@ export function InboxItems({
 }) {
   const t = useMessages();
   const [unfolded, setUnfolded] = useState<string | null>(null);
-  const [sending, setSending] = useState<string | null>(null);
+  const [sending, setSending] = useState<ReadonlySet<string>>(new Set());
+  const [unsent, setUnsent] = useState<ReadonlySet<string>>(new Set());
   if (items.length === 0) return null;
   const now = new Date();
   const send = async (id: string, act: (id: string) => Promise<boolean>) => {
-    setSending(id);
-    try {
-      await act(id);
-    } catch {
-      setSending(null);
-      return;
-    }
-    setSending(null);
-    setUnfolded(null);
+    setSending((now) => withId(now, id, true));
+    const sent = await act(id).catch(() => false);
+    setSending((now) => withId(now, id, false));
+    setUnsent((now) => withId(now, id, !sent));
+    if (sent) setUnfolded((now) => (now === id ? null : now));
   };
   return (
     <ul className="inbox-items" aria-label={t.inboxLabel}>
@@ -93,18 +98,19 @@ export function InboxItems({
                     <Button
                       className="with-icon"
                       data-variant="secondary"
-                      disabled={sending === item.id}
+                      disabled={sending.has(item.id)}
                       onClick={() => send(item.id, onLater)}
                     >
                       <Clock size={14} aria-hidden />
                       {t.inboxLater}
                     </Button>
                   )}
-                  <Button className="with-icon" disabled={sending === item.id} onClick={() => send(item.id, onDone)}>
+                  <Button className="with-icon" disabled={sending.has(item.id)} onClick={() => send(item.id, onDone)}>
                     <Check size={14} aria-hidden />
                     {t.inboxDone}
                   </Button>
                 </div>
+                {unsent.has(item.id) ? <p className="settings-note-failed">{t.answerNotSent}</p> : null}
               </div>
             ) : null}
           </li>
