@@ -28,6 +28,7 @@ function work(id: string, change: Partial<Work> = {}): Work {
     report: '',
     ends: 0,
     reported: false,
+    schedule: null,
     ...change,
   };
 }
