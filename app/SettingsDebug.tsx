@@ -1,9 +1,10 @@
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
-import { AudioLines, FolderGit2, GitCommitHorizontal, RotateCw, Wrench } from 'lucide-react';
+import { AudioLines, FolderGit2, GitCommitHorizontal, ListChecks, RotateCw, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { DebugWorks } from './DebugWorks.tsx';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { KeptText } from './SettingsAssistant.tsx';
 import { WaveLoading } from './WaveLoading.tsx';
@@ -115,6 +116,7 @@ function DebugActions({ connection, shown }: { connection: Connection; shown?: n
   const asked = useRef<string | null>(keptAsked());
   const reads = useRef(0);
   const [problem, setProblem] = useState<string | null>(null);
+  const [worksOpen, setWorksOpen] = useState(false);
 
   const read = useCallback(async () => {
     const begun = reads.current;
@@ -162,7 +164,12 @@ function DebugActions({ connection, shown }: { connection: Connection; shown?: n
           <AudioLines size={14} aria-hidden />
           {t.evalTitle}
         </Button>
+        <Button type="button" aria-expanded={worksOpen} onClick={() => setWorksOpen(!worksOpen)}>
+          <ListChecks size={14} aria-hidden />
+          {t.debugWorks}
+        </Button>
       </div>
+      {worksOpen ? <DebugWorks connection={connection} /> : null}
       {problem ? (
         <p className="settings-note-failed" role="status">
           {problem}

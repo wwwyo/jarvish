@@ -28,6 +28,7 @@ import { blockedMessage, permissionQuestion, permissionRequest } from '../../wra
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
+import { Setup as OwnerSetup } from '../../wrapper/setup.ts';
 import { traceIdOf, type Traces } from '../../wrapper/telemetry.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
@@ -203,6 +204,7 @@ function start(
     traces?: Traces;
     now?: () => number;
     catalog?: unknown[];
+    runMode?: PermissionMode;
   } = {},
 ) {
   const claudes: FakeClaude[] = [];
@@ -213,7 +215,7 @@ function start(
       get models() {
         return harness.models;
       },
-      start: (context) => harness.start(context),
+      start: (context) => harness.start(options.runMode ? { ...context, permissionMode: options.runMode } : context),
       defaultModelLabel: (w) => harness.defaultModelLabel(w),
       efforts: (model) => harness.efforts(model),
     },
@@ -1022,6 +1024,53 @@ describe('what the panel shows', () => {
     ]);
   });
 
+  it('compacts with /compact in the same Claude Code once the reply that asked ends, and goes on there', async () => {
+    const s = start();
+    const { claude } = await sent(s, 'compress the conversation', 'k1');
+    claude.init();
+    expect(await s.conversations.compactAfterTurn('c1')).toBe('after-reply');
+    claude.say('Compacting once I finish.');
+    claude.done();
+    const compact = await waitFor(() => claude.taken.find((message) => message.message.content === '/compact'));
+    claude.usage = { totalTokens: 6_000, maxTokens: 200_000, percentage: 3, model: 'claude-opus-5-5' };
+    claude.emit({ type: 'system', subtype: 'status', status: 'compacting' });
+    claude.emit({
+      type: 'system',
+      subtype: 'compact_boundary',
+      compact_metadata: { trigger: 'manual', pre_tokens: 84_000 },
+    });
+    claude.done({}, compact.uuid);
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'status' && e.context?.used === 6_000));
+    await turn(s, 'again', 'k2');
+    expect(s.claudes).toHaveLength(1);
+    expect(claude.taken.map((message) => message.message.content)).toEqual([
+      'compress the conversation',
+      '/compact',
+      'again',
+    ]);
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'notice')).toEqual([]);
+  });
+
+  it('hands words said while compacting after /compact, and tells the user when no compaction came of it', async () => {
+    const s = start();
+    const { claude } = await sent(s, 'compress it', 'k1');
+    claude.init();
+    await s.conversations.compactAfterTurn('c1');
+    claude.done();
+    const compact = await waitFor(() => claude.taken.find((message) => message.message.content === '/compact'));
+    const { turnId } = await sent(s, 'next', 'k2');
+    claude.done({}, compact.uuid);
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'notice'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'notice')).toEqual([
+      { type: 'notice', kind: 'failed', message: ja.notice.couldNotCompact },
+    ]);
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end')).toHaveLength(1);
+    claude.say('ok');
+    claude.done();
+    await waitFor(() => eventsOf(s.store, 'c1').at(-1)?.type === 'turn-end');
+    expect(eventsOf(s.store, 'c1').at(-1)).toEqual({ type: 'turn-end', turnId, reason: 'completed' });
+  });
+
   it('passes the model on when Claude Code starts, and the context after each answer, only when they change', async () => {
     const s = start();
     const { claude } = await sent(s, 'hi', 'k1');
@@ -1425,6 +1474,91 @@ describe('the setup the owner chose', () => {
     }
   });
 
+  it('runs a command outside the sandbox the owner always allowed without asking, after a restart too', async () => {
+    const kept = new Map<string, string>();
+    const store = {
+      setting: (key: string) => kept.get(key) ?? null,
+      setSetting: (key: string, value: string) => void kept.set(key, value),
+    };
+    const outside = (command: string) => ({
+      tool_name: 'Bash',
+      tool_input: { command, dangerouslyDisableSandbox: true },
+    });
+    const allowed = { hookSpecificOutput: { permissionDecision: 'allow' } };
+
+    const s = start({ setup: new OwnerSetup(store) });
+    const { claude } = await sent(s, 'go', 'k1');
+    const first = claude.hook('PreToolUse', outside('gh pr view 199 --json title'));
+    const card = (await answer(s, 1, 'always-2')) as { options: { id: string; label: string }[]; detail: string };
+    expect(card.options.map((option) => option.id)).toEqual([ALLOW, ALWAYS, 'always-1', 'always-2', 'always-3', DENY]);
+    expect(card.options.map((option) => option.label).slice(2, 5)).toEqual([
+      '「gh pr view …」を常に許可',
+      '「gh pr …」を常に許可',
+      '「gh …」を常に許可',
+    ]);
+    expect(card.detail).toContain('同じ一行');
+    expect(await first).toMatchObject(allowed);
+    const exact = claude.hook('PreToolUse', outside('bun run test 2>&1 | tail -5'));
+    const mixed = (await answer(s, 2, ALWAYS)) as { options: { id: string }[] };
+    expect(mixed.options.map((option) => option.id)).toEqual([ALLOW, ALWAYS, DENY]);
+    expect(await exact).toMatchObject(allowed);
+    await current?.cleanup();
+    current = null;
+
+    const again = start({ setup: new OwnerSetup(store) });
+    const { claude: restarted } = await sent(again, 'go', 'k1');
+    expect(await restarted.hook('PreToolUse', outside('gh pr list --state open'))).toMatchObject(allowed);
+    expect(await restarted.hook('PreToolUse', outside('  gh pr view 7  '))).toMatchObject(allowed);
+    expect(await restarted.hook('PreToolUse', outside('bun run test 2>&1 | tail -5'))).toMatchObject(allowed);
+    expect(eventsOf(again.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
+
+    for (const [nth, command] of [
+      'gh pr list; rm -rf build',
+      'gh pr view $(cat id)',
+      'gh pr list > out.txt',
+      'gh issue list',
+      'bun run test 2>&1 | tail -6',
+    ].entries()) {
+      const asked = restarted.hook('PreToolUse', outside(command));
+      await answer(again, nth + 1, DENY);
+      expect(await asked).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+    }
+  });
+
+  it('never runs a command that deletes / or the home folder, whatever the owner allowed', async () => {
+    const kept = new Map<string, string>();
+    const owner = new OwnerSetup({
+      setting: (key) => kept.get(key) ?? null,
+      setSetting: (key, value) => void kept.set(key, value),
+    });
+    owner.allowOutsideCommand({ command: 'rm', more: true });
+    const s = start({ setup: owner });
+    const { claude } = await sent(s, 'go', 'k1');
+    for (const command of [
+      'rm -rf /',
+      'rm -rf ~',
+      'sudo rm -rf "$HOME"/*',
+      'cd /tmp && rm -rf /Users/owner/',
+      'rm -rf -- /*',
+    ]) {
+      for (const outside of [true, false]) {
+        const input = { command, ...(outside ? { dangerouslyDisableSandbox: true } : {}) };
+        expect(await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: input })).toMatchObject({
+          hookSpecificOutput: { permissionDecision: 'deny' },
+        });
+      }
+    }
+    expect(
+      await claude.hook('PreToolUse', {
+        tool_name: 'Bash',
+        tool_input: { command: 'rm -rf ~/Jarvis/build', dangerouslyDisableSandbox: true },
+      }),
+    ).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
+    const notices = eventsOf(s.store, 'c1').filter((event) => event.type === 'notice');
+    expect(notices.at(-1)).toMatchObject({ kind: 'blocked' });
+  });
+
   it('opens the checkout and the logs to reading while debug mode is on, and restarts Claude Code when that changes', async () => {
     let readable: string[] = [];
     const s = start({ setup: chosen({}).setup, readable: () => readable });
@@ -1478,6 +1612,14 @@ describe('the setup the owner chose', () => {
     expect(second.options.permissionMode).toBe('auto');
     expect(second.options.resume).toBe(first.sessionId);
     expect(second.settings().skipAutoPermissionPrompt).toBe(true);
+  });
+
+  it('runs a session that asks for its own permission mode in it, whatever the owner picked', async () => {
+    const s = start({ setup: chosen({ permissionMode: 'bypassPermissions' }).setup, runMode: 'default' });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(claude.options.permissionMode).toBe('default');
+    expect(claude.options.allowDangerouslySkipPermissions).toBeUndefined();
+    expect(claude.options.canUseTool).toBeDefined();
   });
 
   it('asks on the card itself before an MCP tool that asks first, when the owner picked never ask', async () => {

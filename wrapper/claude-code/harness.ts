@@ -45,7 +45,8 @@ import { ToolPermissions } from '../tool-permissions.ts';
 import { launcherScripts, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
-import { blockedMessage, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
+import { neverRun, type OutsideRule, ruleAllows, rulesFor } from './outside-commands.ts';
+import { blockedMessage, outsideChoices, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
 import {
   fileToolPermissions,
   hostsKey,
@@ -94,6 +95,8 @@ export interface ClaudeSetup {
   auth(): ClaudeAuth;
   permissionMode?(): PermissionMode;
   networkHosts?(): readonly string[];
+  outsideCommands?(): readonly OutsideRule[];
+  allowOutsideCommand?(rule: OutsideRule): 'added' | 'already' | 'full' | 'invalid';
   check?(): Promise<void>;
 }
 
@@ -256,6 +259,14 @@ interface Turn {
   added: { uuid: string; text: string }[];
 }
 
+interface Compaction {
+  uuid: string;
+  bounded: boolean;
+  settle(compacted: boolean): void;
+}
+
+const COMPACT_COMMAND = '/compact';
+
 class ClaudeCodeSession implements HarnessSession {
   readonly #options: ClaudeCodeOptions;
   readonly #context: HarnessContext;
@@ -266,6 +277,7 @@ class ClaudeCodeSession implements HarnessSession {
   #inbox: Inbox | null = null;
   #started = false;
   #turn: Turn | null = null;
+  #compaction: Compaction | null = null;
   #extensionsSeen = '';
   #model: string | null;
   #modelStarted: string | null = null;
@@ -451,6 +463,27 @@ class ClaudeCodeSession implements HarnessSession {
     return this.#query !== null;
   }
 
+  compact(): Promise<boolean> {
+    if (this.#closed || this.#compaction) return Promise.resolve(false);
+    if (!this.#query) this.#start();
+    const uuid = randomUUID();
+    return new Promise((settle) => {
+      this.#compaction = { uuid, bounded: false, settle };
+      this.#inbox?.push({
+        type: 'user',
+        message: { role: 'user', content: COMPACT_COMMAND },
+        parent_tool_use_id: null,
+        uuid: uuid as SDKUserMessage['uuid'],
+      });
+    });
+  }
+
+  #settleCompaction(compacted: boolean): void {
+    const compaction = this.#compaction;
+    this.#compaction = null;
+    compaction?.settle(compacted);
+  }
+
   #hand(turn: Turn): void {
     turn.sent = true;
     if (this.#context.timing) turn.clock = new TurnClock(this.#options.now ?? (() => performance.now()));
@@ -541,7 +574,9 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   #permissionModeNow(): PermissionMode {
-    return this.#options.setup?.permissionMode?.() ?? this.#options.permissionMode ?? 'auto';
+    return (
+      this.#context.permissionMode ?? this.#options.setup?.permissionMode?.() ?? this.#options.permissionMode ?? 'auto'
+    );
   }
 
   #extensionsChanged(): boolean {
@@ -570,6 +605,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#inbox = null;
     inbox?.close();
     q?.close();
+    this.#settleCompaction(false);
   }
 
   async contextDetail(): Promise<ContextDetail | null> {
@@ -628,6 +664,7 @@ class ClaudeCodeSession implements HarnessSession {
               .catch(() => {});
           this.#emit({ type: 'status', model: modelOf(message.model), context: null });
         }
+        if (message.subtype === 'compact_boundary' && this.#compaction) this.#compaction.bounded = true;
         return;
       case 'stream_event': {
         const turn = this.#turn;
@@ -665,9 +702,15 @@ class ClaudeCodeSession implements HarnessSession {
         return;
       }
       case 'result': {
+        const names = [message.user_message_uuid, ...(message.user_message_uuids ?? [])].filter(Boolean);
+        const compaction = this.#compaction;
+        if (compaction && names.includes(compaction.uuid)) {
+          this.#settleCompaction(compaction.bounded);
+          void this.#readContext(q);
+          return;
+        }
         const turn = this.#turn;
         if (!turn?.sent) return;
-        const names = [message.user_message_uuid, ...(message.user_message_uuids ?? [])].filter(Boolean);
         if (names.length > 0 && !names.some((name) => name === turn.uuid || turn.added.some((a) => a.uuid === name))) {
           return;
         }
@@ -700,6 +743,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#inbox?.close();
     this.#query = null;
     this.#inbox = null;
+    this.#settleCompaction(false);
     if (this.#closed) return;
     const turn = this.#turn;
     if (!this.#started && this.#resuming) {
@@ -778,18 +822,37 @@ class ClaudeCodeSession implements HarnessSession {
     }
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
-    if (toolName === BASH) await this.#applyHosts();
-    if (runsOutsideSandbox(toolName, input.tool_input)) {
-      return (await this.#context.action(outsideRequest(input.tool_input, this.#words()))) === ALLOW
-        ? allowNow('The user allowed this command to run outside the sandbox.')
-        : deny('The user did not allow this command to run outside the sandbox.');
+    if (toolName === BASH) {
+      const never = neverRun(commandOf(input.tool_input), this.#options.home ?? homedir());
+      if (never) {
+        this.#notice('blocked', this.#words().neverRun(never.what));
+        return deny('Jarvis never runs this command, whatever the user allowed.');
+      }
+      await this.#applyHosts();
     }
+    if (runsOutsideSandbox(toolName, input.tool_input)) return this.#askOutside(input.tool_input);
     if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
     if (this.#permissions().allows(toolName)) return allowNow();
     if (this.#permissionModeStarted === 'bypassPermissions') {
       return (await this.#askToRun(toolName, input.tool_input)) ? allowNow() : deny('The owner did not allow this.');
     }
     return askFirst();
+  }
+
+  async #askOutside(toolInput: unknown): Promise<HookJSONOutput> {
+    const command = commandOf(toolInput);
+    const setup = this.#options.setup;
+    if (setup?.outsideCommands?.().some((rule) => ruleAllows(rule, command))) {
+      return allowNow('The user always allows this command outside the sandbox.');
+    }
+    const w = this.#words();
+    const choices = setup?.allowOutsideCommand ? outsideChoices(rulesFor(command)) : [];
+    const choice = await this.#context.action(outsideRequest(toolInput, w, choices));
+    const always = choices.find((each) => each.id === choice);
+    if (always && setup?.allowOutsideCommand?.(always.rule) === 'full') this.#notice('failed', w.outsideListFull);
+    return choice === ALLOW || always
+      ? allowNow('The user allowed this command to run outside the sandbox.')
+      : deny('The user did not allow this command to run outside the sandbox.');
   }
 
   async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
@@ -923,6 +986,11 @@ function isMcpTool(toolName: string): boolean {
 
 function isJarvisTool(toolName: string): boolean {
   return toolName === `mcp__${JARVIS_MCP}` || toolName.startsWith(`mcp__${JARVIS_MCP}__`);
+}
+
+function commandOf(toolInput: unknown): string {
+  const command = toolInput && typeof toolInput === 'object' ? (toolInput as Record<string, unknown>).command : null;
+  return typeof command === 'string' ? command : '';
 }
 
 function allowNow(reason = 'The owner lets this tool run without asking.'): HookJSONOutput {

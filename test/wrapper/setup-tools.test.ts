@@ -132,11 +132,12 @@ describe("Jarvis's own setup as tools", () => {
     const refused = client.callTool({ name: 'network_allow', arguments: { host: 'registry.npmjs.org' } });
     const card = await answerCard(s, 1, 'deny');
     expect(card.question).toContain('registry.npmjs.org');
-    expect(card.detail).toContain('ネットワーク');
+    expect(card.detail).toContain('許可リスト');
     expect((await refused).isError).toBe(true);
     expect(owner.networkHosts()).toEqual([]);
     const allowed = client.callTool({ name: 'network_allow', arguments: { host: 'registry.npmjs.org' } });
-    await answerCard(s, 2, 'allow');
+    const always = await answerCard(s, 2, 'always');
+    expect(always.options.map((option) => option.id)).toEqual(['always', 'deny']);
     expect((await allowed).isError).toBeFalsy();
     expect(owner.networkHosts()).toEqual(['registry.npmjs.org']);
     const read = await client.callTool({ name: 'settings_read', arguments: {} });

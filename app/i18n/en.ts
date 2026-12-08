@@ -1,4 +1,5 @@
 import type { Effort } from '../../src/effort.ts';
+import type { WorkKind, WorkState } from '../../src/work.ts';
 import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
 export const en = {
@@ -84,9 +85,18 @@ export const en = {
   spacesDelete: 'Delete',
   spacesBoard: 'Vercel board',
 
-  actionsLabel: 'Actions',
-  actionsOpen: 'Open actions',
-  actionsClose: 'Close actions',
+  actionsLabel: 'Inbox',
+  actionsOpen: 'Open the inbox',
+  actionsClose: 'Close the inbox',
+  inboxLabel: 'Waiting for you',
+  inboxMissed: 'Could not run: nobody answered in time',
+  inboxBoard: 'From the Vercel board',
+  inboxReport: 'Result of a scheduled run',
+  inboxTask: 'A task you put off',
+  inboxDone: 'Done',
+  inboxLater: 'Later',
+  inboxLaterUntil: (time: string) => `Later, ${time}`,
+  inboxFolded: (count: number) => (count === 1 ? '+1 earlier' : `+${count} earlier`),
   actionsPast: 'Answered',
   actionTimedOut: 'Timed out',
   actionCancelled: 'Cancelled',
@@ -414,6 +424,16 @@ export const en = {
   permissionBypassWarning: 'Runs anything without asking, deleting files and running commands included.',
   permissionAcceptEdits: 'Allow file edits',
   setupNotKept: 'That was not kept. Try again.',
+  allowedTitle: 'Allowed',
+  allowedLead: 'What you allowed for good. Remove one and Jarvis asks again next time.',
+  allowedNone: 'Nothing yet.',
+  allowedRemove: (what: string) => `Stop allowing ${what}`,
+  outsideTitle: 'Commands outside the sandbox',
+  outsideLead: 'Run outside the sandbox without asking. "…" means any words may follow.',
+  visualReadsTitle: 'Reads by visuals',
+  visualReadsLead:
+    'This visual reads from this host without asking. A visual drawn anew asks again, and sending asks every time.',
+  visualRead: (title: string, host: string) => `${title} → ${host}`,
   networkTitle: 'Network',
   networkLead:
     'Commands Jarvis runs work in a sandbox: they read and write only its work folder, and reach only the hosts below.',
@@ -430,6 +450,35 @@ export const en = {
   onboardingNameLead: 'Keep Jarvis, or give it a name of your own. You can change it later in settings.',
   onboardingCallingTitle: 'How do you call it?',
   onboardingCallingLead: 'Write it the way you say it, so the voice hears it right.',
+  schedulesTitle: 'Schedules',
+  schedulesAbout:
+    'Jarvis runs each prompt at its time without speaking, and puts the result in the inbox. A run missed while the Mac slept happens when it wakes.',
+  schedulesUnreadable: 'Couldn’t read the schedules.',
+  schedulesWeek: 'The next seven days',
+  scheduleDayName: (day: number) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day] ?? '',
+  schedulesEmpty: 'No schedules yet',
+  scheduleToday: 'Today',
+  scheduleDayFull: (day: number) =>
+    ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day] ?? '',
+  scheduleMoreRuns: (count: number) => `+${count} more`,
+  scheduleEveryDay: 'Every day',
+  scheduleWeekdays: 'Weekdays',
+  scheduleOnce: (date: string) => `Once, ${date}`,
+  scheduleWeekly: (days: string, time: string) => `${days} ${time}`,
+  scheduleNext: (when: string) => `next ${when}`,
+  scheduleAdd: 'Add a schedule',
+  scheduleEdit: 'Edit',
+  scheduleRemove: 'Remove',
+  scheduleName: 'Name',
+  scheduleNameHint: 'Morning briefing',
+  scheduleWhen: 'When',
+  scheduleRepeat: 'Repeat',
+  scheduleOneTime: 'Once',
+  scheduleTime: 'Time',
+  schedulePrompt: 'Prompt',
+  schedulePromptHint: 'Tell me today’s weather, my calendar and the unread mail that matters.',
+  scheduleSave: 'Save',
+  scheduleCancel: 'Cancel',
   boardTitle: 'Board',
   boardOn: 'Take part in the Vercel board',
   boardState: (state: string): string =>
@@ -476,6 +525,18 @@ export const en = {
                 : code === 'no-end'
                   ? 'The restart ended without saying how.'
                   : 'Could not restart.',
+  debugWorks: 'Work',
+  debugWorksNone: 'Jarvis has not handed any work on yet.',
+  debugWorksUnreadable: 'Could not read the work.',
+  debugWorkAsked: 'Asked',
+  debugWorkRecent: 'Last steps',
+  debugWorkReport: 'Report',
+  debugWorkState: (state: WorkState): string =>
+    ({ running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' })[state],
+  debugWorkKind: (kind: WorkKind): string =>
+    ({ session: 'Session', import: 'Bringing in', dreaming: 'Dreaming' })[kind],
+  debugWorkSteps: (steps: number, total: number | null): string =>
+    total === null ? `${steps} ${steps === 1 ? 'step' : 'steps'}` : `${steps} of ${total} steps`,
   evalTitle: 'Transcription test',
   evalSource: 'Sentences from',
   evalFromJarvis: 'Jarvis',

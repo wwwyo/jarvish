@@ -16,14 +16,17 @@ import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
+import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings } from './debug.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
+import { type Inbox, inboxRoutes } from './inbox.ts';
 import { languageRoutes, type LanguageStore } from './language.ts';
 import type { Inspect } from './mcp-inspect.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import { handleMcp } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
+import { scheduleRoutes, type Schedules } from './schedules.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
@@ -61,6 +64,8 @@ export interface AppOptions {
   works?: Works;
   board?: BoardLink;
   boardPage?: BoardPage;
+  inbox?: Inbox;
+  schedules?: Schedules;
 }
 
 const messageBody = z.object({
@@ -101,6 +106,8 @@ export function createApp(options: AppOptions): Hono {
   const voice = new VoiceBridge(conversations);
   const visualFetch = new VisualFetch({
     hosts: (conversationId, visualId) => conversations.visualHosts(conversationId, visualId),
+    title: (conversationId, visualId) => conversations.visualTitle(conversationId, visualId),
+    ...(options.setup ? { reads: options.setup.setup.visualReads } : {}),
     action: (conversationId, request) => conversations.actionApart(conversationId, request),
     readVariable: (name) => (options.variables ?? variableSecrets).read(name),
     words: () => wordsFor(options.language.language()),
@@ -135,6 +142,8 @@ export function createApp(options: AppOptions): Hono {
       ...(options.works ? { works: options.works } : {}),
       ...(options.memory ? { memory: options.memory } : {}),
       ...(options.board ? { board: options.board } : {}),
+      ...(options.inbox ? { inbox: options.inbox } : {}),
+      ...(options.schedules ? { schedules: options.schedules } : {}),
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
@@ -250,6 +259,44 @@ export function createApp(options: AppOptions): Hono {
   }
   if (options.memory) app.route('/memory', memoryRoutes(options.memory));
 
+  for (const path of ['/inbox', '/inbox/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'POST'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      if (!options.inbox) return c.text('not here', 404);
+      await next();
+    });
+  }
+  if (options.inbox) app.route('/inbox', inboxRoutes(options.inbox));
+
+  for (const path of ['/schedules', '/schedules/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'POST', 'PUT', 'DELETE'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      if (!options.schedules) return c.text('not here', 404);
+      await next();
+    });
+  }
+  if (options.schedules) app.route('/schedules', scheduleRoutes(options.schedules));
+
   app.use(
     '/language',
     cors({
@@ -342,7 +389,13 @@ export function createApp(options: AppOptions): Hono {
         language: () => options.language.language(),
       }),
     );
-    app.route('/debug', debugRoutes(options.debug.settings, { dataDir: options.debug.dataDir }));
+    const { settings } = options.debug;
+    const works = options.works;
+    app.get('/debug/works', (c) => {
+      if (!settings.on()) return c.json({ error: 'off' }, 409);
+      return c.json({ works: debugWorks(works?.all() ?? [], secretValues(process.env)) });
+    });
+    app.route('/debug', debugRoutes(settings, { dataDir: options.debug.dataDir }));
   }
 
   app.use(

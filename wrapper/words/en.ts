@@ -1,5 +1,14 @@
+import type { NeverRun } from '../claude-code/outside-commands.ts';
+
 const spokenList = (labels: readonly string[]) =>
   labels.length > 1 ? `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}` : (labels[0] ?? '');
+
+const NEVER_RUN: Record<NeverRun['what'], string> = {
+  'delete-root-or-home': 'deletes / or the home folder',
+  'erase-disk': 'erases a disk',
+  'write-disk': 'writes over a disk',
+  'format-disk': 'formats a disk',
+};
 
 export const en = {
   ask: (step: string) => `Can I ${step.charAt(0).toLowerCase()}${step.slice(1)}?`,
@@ -8,6 +17,13 @@ export const en = {
   deny: "Don't allow",
   alwaysAllow: 'Always allow',
   outsideSandbox: 'Outside the sandbox the command can read and change any of your files and reach any address.',
+  outsideAlwaysExact: '"Always allow" runs this exact line outside the sandbox from now on without asking.',
+  alwaysAllowCommand: (command: string) => `Always allow "${command} …"`,
+  outsideListFull:
+    'Allowed this once only: the list of commands always allowed is full. Remove one under Settings, Allowed.',
+  neverRun: (what: NeverRun['what']) => `Jarvis never runs a command that ${NEVER_RUN[what]}, whatever is allowed.`,
+  visualReadAlways: (title: string, host: string) =>
+    `"Always allow" lets this visual ("${title}") read from ${host} from now on without asking, after a restart too, and whatever it puts in the address reaches ${host}. A visual drawn anew asks again.`,
   spokenPermission: (question: string) => question,
   spokenOptions: (question: string, labels: readonly string[]) => `${question} ${spokenList(labels)}?`,
   spokenForm: (question: string) => `${question} Fill it in on the card.`,
@@ -87,7 +103,7 @@ export const en = {
       bypassPermissions: 'Never ask',
     } as Record<string, string>,
     neverAskWarning: 'Runs anything without asking, deleting files and running commands included.',
-    hostKept: 'It stays allowed until you remove it under Settings, Agent, Network.',
+    hostKept: 'It stays allowed until you remove it under Settings, Allowed.',
   },
 
   label: {
@@ -124,6 +140,7 @@ export const en = {
     vocabulary: 'Sort the words to listen for',
     settings: 'Open the settings window',
     clear: 'Start the conversation over',
+    compact: 'Compact the conversation',
     mute: 'Mute the microphone',
     board: 'Use the Vercel board',
     extensions: 'Look at what was added',
@@ -155,6 +172,7 @@ export const en = {
 
   notice: {
     couldNotStart: "Jarvis couldn't start. Please try again.",
+    couldNotCompact: "Couldn't compact the conversation. It goes on as it was.",
     signInFailed: "Couldn't sign in. Please try again.",
     signInTimedOut: 'The sign-in took too long and was stopped. Please try again.',
     signInUnknown: "Couldn't tell whether Claude Code is signed in.",
@@ -305,6 +323,11 @@ export const en = {
   memoryWork: {
     importing: (origin: string) => `Bring ${origin} into memory`,
     dreaming: 'Daily dreaming',
+  },
+  scheduled: {
+    failed: 'This run did not finish.',
+    stopped: 'This run was stopped.',
+    noReport: 'It left no report.',
   },
 };
 

@@ -6,13 +6,15 @@ import { registerBoardTools } from './board-tools.ts';
 import type { BoardLink } from './board.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
-import type { Conversations } from './conversations.ts';
+import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
+import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
+import { registerScheduleTools, type Schedules } from './schedules.ts';
 import { serverInstructions } from './server-instructions.ts';
 import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
@@ -28,6 +30,15 @@ import type { Works } from './work.ts';
 export const SETTINGS_TOOL = 'settings_open';
 
 export const CLEAR_TOOL = 'conversation_clear';
+
+export const COMPACT_TOOL = 'conversation_compact';
+
+const COMPACT_ANSWERS: Record<CompactRequest, string> = {
+  'after-reply':
+    'The conversation is compacted into a summary when this reply ends; it goes on from there. The open spaces stay.',
+  'not-asked': 'Not compacted: only a turn in which the user spoke can compact the conversation.',
+  clearing: 'Not compacted: the conversation clears when this reply ends.',
+};
 
 export const MUTE_TOOL = 'microphone_mute';
 
@@ -58,6 +69,8 @@ export interface McpDeps {
   works?: Works;
   memory?: MemorySetup;
   board?: BoardLink;
+  inbox?: Inbox;
+  schedules?: Schedules;
 }
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
@@ -117,6 +130,8 @@ function buildServer(
     works,
     memory,
     board,
+    inbox,
+    schedules,
   }: McpDeps,
   conversationId: string,
 ): McpServer {
@@ -182,6 +197,26 @@ function buildServer(
   );
 
   server.registerTool(
+    COMPACT_TOOL,
+    {
+      title: 'Compact the conversation',
+      description: 'Compacts the conversation into a summary once this reply ends, and goes on from it.',
+      inputSchema: {},
+    },
+    async () => {
+      const request = await conversations.compactAfterTurn(conversationId);
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: COMPACT_ANSWERS[request],
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
     MUTE_TOOL,
     {
       title: "Mute the user's microphone",
@@ -234,6 +269,14 @@ function buildServer(
   );
 
   if (works) registerWorkTools(server, { works, conversationId });
+  if (inbox) {
+    registerInboxTools(server, {
+      inbox,
+      turn: () => conversations.turnNow(conversationId),
+      userTurn: () => conversations.userTurn(conversationId),
+    });
+  }
+  if (schedules) registerScheduleTools(server, schedules);
   if (board?.ready()) {
     registerBoardTools(server, board, {
       action: (request) => conversations.actionFromTool(conversationId, request),

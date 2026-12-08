@@ -722,6 +722,248 @@ button.context {
   color: #c62828;
 }
 
+.schedule-day {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 8px 14px;
+  line-height: 20px;
+}
+
+.schedule-day[data-empty] {
+  padding-block: 4px;
+}
+
+.schedule-day-name {
+  display: flex;
+  gap: 4px;
+  color: var(--row-quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-day[data-empty]:not([data-today]) .schedule-day-name {
+  opacity: 0.6;
+}
+
+.schedule-day[data-today] .schedule-day-name {
+  color: var(--settings-text);
+  font-weight: 600;
+}
+
+.schedule-day ul {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schedule-run {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 13px;
+}
+
+.schedule-run time {
+  color: var(--row-quiet);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.schedule-run-more span {
+  grid-column: 2;
+  color: var(--row-quiet);
+  font-size: 12px;
+}
+
+.schedule-run span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 8px 8px 14px;
+  box-sizing: border-box;
+}
+
+.schedule-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.schedule-row-text strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-row[data-off] .schedule-row-text strong {
+  color: var(--row-quiet);
+}
+
+.schedule-row-text span {
+  overflow: hidden;
+  color: var(--row-quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-row .icon-button,
+.schedule-add {
+  border-color: transparent;
+  background: transparent;
+  color: var(--row-quiet);
+  transition:
+    color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+
+.schedule-row .icon-button:hover,
+.schedule-add:hover {
+  background: var(--row-hover);
+  color: var(--settings-text);
+}
+
+.schedule-row .icon-button:focus-visible,
+.schedule-add:focus-visible {
+  box-shadow: 0 0 0 2px var(--ui-ring-border);
+}
+
+.schedule-row .icon-button + .icon-button {
+  margin-inline-start: -10px;
+}
+
+.schedule-add {
+  align-self: flex-start;
+  margin-inline-start: -10px;
+  padding-inline: 10px;
+}
+
+.schedule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--row-line);
+  border-radius: 12px;
+  background: var(--row-fill);
+}
+
+.schedule-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.schedule-when > legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: calc(var(--ui-font-size) - 0.0625rem);
+  font-weight: 500;
+}
+
+.schedule-when > .form-field {
+  align-self: stretch;
+}
+
+.schedule-kind {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--settings-fill-strong);
+}
+
+.schedule-kind [data-slot="button"] {
+  height: 24px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--row-quiet);
+  font-size: 12px;
+  transition:
+    color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+
+.schedule-kind [data-slot="button"]:hover {
+  color: var(--settings-text);
+}
+
+.schedule-kind [data-slot="button"][aria-pressed="true"] {
+  background: rgb(255 255 255 / 0.16);
+  color: var(--settings-text);
+}
+
+.schedule-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.schedule-days [data-slot="button"] {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--row-line);
+  border-radius: 50%;
+  color: var(--row-quiet);
+  font-size: 12px;
+  transition:
+    color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out);
+}
+
+.schedule-days [data-slot="button"]:hover {
+  color: var(--settings-text);
+}
+
+.schedule-days [data-slot="button"][aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--settings-text);
+  color: var(--accent-ink);
+}
+
+.schedule-days input {
+  width: auto;
+  margin-inline-start: 8px;
+}
+
+.schedule-kind [data-slot="button"]:focus-visible,
+.schedule-days [data-slot="button"]:focus-visible {
+  box-shadow: 0 0 0 2px var(--ui-ring-border);
+}
+
+.schedule-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .settings-warning {
   color: #b26a00;
 }
@@ -2376,6 +2618,128 @@ html[data-window="actions"] .edge-dot {
 .past-action-more .action-detail {
   margin: 0;
   background: rgb(0 0 0 / 0.45);
+}
+
+.inbox-items {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--notch-line);
+  border-radius: 18px;
+  background: #141416;
+  list-style: none;
+}
+
+.inbox-items + .past-actions {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--notch-line);
+}
+
+.inbox-item + .inbox-item {
+  border-top: 1px solid var(--notch-line);
+}
+
+.inbox-item {
+  transition: background-color 160ms var(--ease-out);
+}
+
+.inbox-item:hover,
+.inbox-item[data-open] {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.inbox-item:has(.inbox-item-pick:focus-visible) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
+}
+
+html[data-window="actions"] .inbox-item-more button:focus-visible {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.6);
+}
+
+.inbox-item-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--notch-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inbox-item[data-later] :is(.inbox-item-pick, .inbox-item-more) {
+  color: var(--notch-quiet);
+}
+
+.inbox-item[data-later] .past-action-kind {
+  opacity: 0.6;
+}
+
+.inbox-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.inbox-item-title,
+.inbox-item-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-item[data-open] .inbox-item-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.inbox-item-meta,
+.inbox-item-at {
+  color: var(--notch-quiet);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.inbox-item-at {
+  flex: none;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-item-more {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 12px 12px 44px;
+  -webkit-user-select: text;
+  user-select: text;
+  animation: rise-in 200ms var(--ease-out) both;
+}
+
+.inbox-item-more .action-options {
+  justify-content: flex-end;
+}
+
+.inbox-item-body {
+  max-height: 320px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--notch-quiet);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 @keyframes action-in {
@@ -4549,6 +4913,93 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
 
 .debug-actions .wave-loading-small {
   color: currentColor;
+}
+
+.debug-works {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.debug-work {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  user-select: text;
+}
+
+.debug-work-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.debug-work-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.debug-work-state {
+  flex: none;
+  opacity: 0.72;
+}
+
+.debug-work[data-state="running"] .debug-work-state {
+  opacity: 1;
+  color: #2e7d32;
+}
+
+.debug-work[data-state="failed"] .debug-work-state {
+  opacity: 1;
+  color: #c62828;
+}
+
+.debug-work-meta {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  opacity: 0.6;
+}
+
+.debug-work-parts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 0;
+}
+
+.debug-work-parts dt {
+  opacity: 0.6;
+}
+
+.debug-work-parts dd {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.debug-work-parts dd:has(> .debug-work-steps) {
+  display: block;
+}
+
+.debug-work-steps {
+  margin: 0;
+  padding-left: 16px;
 }
 
 .eval-window {

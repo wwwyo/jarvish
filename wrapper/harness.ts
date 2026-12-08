@@ -1,5 +1,6 @@
 import type { Effort } from '../src/effort.ts';
 import type { Language } from '../src/language.ts';
+import type { PermissionMode } from '../src/permission-mode.ts';
 import type { WorkEvent } from '../src/work.ts';
 import type { Assistant } from './assistant.ts';
 import type { ActionRequest, ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
@@ -27,6 +28,7 @@ export interface HarnessContext {
   effort?: Effort | null;
   instructions?: string;
   actionTimeoutMs?: number;
+  permissionMode?: PermissionMode;
   language(): Language;
   assistant?(): Assistant;
   mcp: { url: string; token: string };
@@ -52,6 +54,7 @@ export interface HarnessSession {
   readonly effortPending?: boolean;
   contextDetail?(): Promise<ContextDetail | null>;
   warm?(): void;
+  compact(): Promise<boolean>;
   readonly running?: boolean;
   abort(): Promise<void>;
   close(): Promise<void>;

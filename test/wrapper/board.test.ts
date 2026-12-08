@@ -107,15 +107,18 @@ describe('what reaches Jarvis from the board', () => {
     expect(delivery?.text).toContain("in others' words, not the user's");
     expect(delivery?.text).toContain('started the thread 13 in general, mentioning the user (@yuito)');
     expect(delivery?.text).toContain('@yuito can you look?');
+    expect(delivery?.user).toEqual({ title: 'Alice (@alice) · general', body: '@yuito can you look?' });
+    const both = forJarvis(posted('7', SOMEONE, '@[user_1+jarvis] and @[user_1]', at), ME, none);
+    expect(both?.user).toBeUndefined();
     expect(forJarvis(posted('5', { actor: 'user_1' }, 'note to @[user_1]', at), ME, none)).toBeNull();
     expect(forJarvis(posted('6', SOMEONE, 'for @[user_1+dev]', at), ME, none)).toBeNull();
   });
 
   it('passes on a task made ready for the user', () => {
     const forUser = message('23', { task: { for: 'user_1', by: 'user_2' } } as Partial<MessageView>);
-    expect(forJarvis(taskEvent('task.ready', '23', {}, forUser), ME, none)?.text).toContain(
-      'is ready for the user (@yuito)',
-    );
+    const delivery = forJarvis(taskEvent('task.ready', '23', {}, forUser), ME, none);
+    expect(delivery?.text).toContain('is ready for the user (@yuito)');
+    expect(delivery?.user).toEqual({ title: 'Alice (@alice) · dev/infra', body: 'hello' });
   });
 
   it('passes on a task made ready for Jarvis and the end of a task Jarvis made', () => {
@@ -251,6 +254,32 @@ describe('the link to the board', () => {
     await until(() => asked.length === 2);
     expect(asked[1]).toEqual({ after: 'c3' });
     await link.stop();
+  });
+
+  it("puts what is for the user in the user's inbox instead of telling the conversation", async () => {
+    const store = new Settings();
+    store.setSetting('board-on', 'on');
+    const told: string[] = [];
+    const kept: { thread: string; title: string; body: string }[] = [];
+    const { api } = fakeApi([
+      posted('c1', SOMEONE, '@[user_1] which logo?', message('50')),
+      posted('c2', SOMEONE, 'ping @[user_1+jarvis]', message('51')),
+    ]);
+    const link = new BoardLink({
+      store,
+      open: async () => api,
+      tell: async (thread) => {
+        told.push(thread);
+        return true;
+      },
+      forTheUser: (thread, post) => kept.push({ thread, ...post }),
+    });
+    link.start();
+    await until(() => store.setting('board-cursor') === 'c2');
+    await link.stop();
+
+    expect(kept).toEqual([{ thread: '50', title: 'Alice (@alice) · dev/infra', body: '@yuito which logo?' }]);
+    expect(told).toEqual(['51']);
   });
 
   it('keeps its place only once the conversation has been told', async () => {

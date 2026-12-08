@@ -1,4 +1,12 @@
+import type { NeverRun } from '../claude-code/outside-commands.ts';
 import type { Words } from './en.ts';
+
+const NEVER_RUN: Record<NeverRun['what'], string> = {
+  'delete-root-or-home': '/ やホームフォルダを消す',
+  'erase-disk': 'ディスクを消去する',
+  'write-disk': 'ディスクを上書きする',
+  'format-disk': 'ディスクをフォーマットする',
+};
 
 export const ja: Words = {
   ask: (step) => `${step}が、いいですか？`,
@@ -7,6 +15,13 @@ export const ja: Words = {
   deny: '許可しない',
   alwaysAllow: '常に許可',
   outsideSandbox: 'サンドボックスの外では、コマンドはあなたのどのファイルも読み書きでき、どの接続先にもつながります。',
+  outsideAlwaysExact: '「常に許可」にすると、これと同じ一行は、次からサンドボックスの外で聞かずに実行します。',
+  alwaysAllowCommand: (command) => `「${command} …」を常に許可`,
+  outsideListFull:
+    '今回だけ許可しました。常に許可するコマンドの一覧がいっぱいです。設定の「許可リスト」で一つ取り消してください。',
+  neverRun: (what) => `${NEVER_RUN[what]}コマンドは、何を許可していても Jarvis は実行しません。`,
+  visualReadAlways: (title, host) =>
+    `「常に許可」にすると、この visual（${title}）からの ${host} の読み取りは、再起動の後も聞かずに通します。アドレスに載せた内容は ${host} に届きます。新しく描いた visual では、また聞きます。`,
   spokenPermission: (question) => question,
   spokenOptions: (question, labels) => `${question}${labels.join('、')}、どれにしますか？`,
   spokenForm: (question) => `${question}カードに入力してください。`,
@@ -83,7 +98,7 @@ export const ja: Words = {
       bypassPermissions: '確認しない',
     },
     neverAskWarning: '確認なしで何でも実行します（ファイルの削除やコマンドも）。',
-    hostKept: '設定の「エージェント」の「ネットワーク」で取り消すまで、許可したままになります。',
+    hostKept: '設定の「許可リスト」で取り消すまで、許可したままになります。',
   },
 
   label: {
@@ -120,6 +135,7 @@ export const ja: Words = {
     vocabulary: '聞き取る言葉を整理',
     settings: '設定の窓を開く',
     clear: '会話をクリアする',
+    compact: '会話を圧縮する',
     mute: 'マイクをミュートする',
     board: 'Vercel のボードを使う',
     extensions: '追加した MCP などを見る',
@@ -151,6 +167,7 @@ export const ja: Words = {
 
   notice: {
     couldNotStart: 'Jarvis を起動できませんでした。もう一度試してください。',
+    couldNotCompact: '会話を圧縮できませんでした。会話はそのまま続きます。',
     signInFailed: 'サインインできませんでした。もう一度試してください。',
     signInTimedOut: 'サインインが終わらないまま時間が過ぎました。もう一度試してください。',
     signInUnknown: 'Claude Code にサインインしているか確かめられませんでした。',
@@ -290,5 +307,10 @@ export const ja: Words = {
   memoryWork: {
     importing: (origin) => `${origin} をメモリに取り込む`,
     dreaming: '毎日の取り込み',
+  },
+  scheduled: {
+    failed: 'この回は最後まで実行できませんでした。',
+    stopped: 'この回は止められました。',
+    noReport: '報告はありませんでした。',
   },
 };
