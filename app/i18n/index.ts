@@ -13,6 +13,7 @@ import { en, type Messages } from './en.ts';
 import { ja } from './ja.ts';
 
 export type { Language, Messages };
+export type Word = { [K in keyof Messages]: Messages[K] extends string ? K : never }[keyof Messages];
 export { DEFAULT_LANGUAGE, LANGUAGES };
 
 const CATALOGS: Record<Language, Messages> = { en, ja };

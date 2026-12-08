@@ -1,25 +1,18 @@
 import { Pin } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import type { EdgeCard } from '../src/edge-card.ts';
 import { type InboxItem, inboxOrder, isLater, nextBack } from '../src/inbox.ts';
 import type { PastAction } from '../wrapper/events.ts';
-import {
-  actionStack,
-  afterAnswered,
-  BESIDE_CARD_ID,
-  besideCard,
-  freshIds,
-  pickCard,
-  stillOpen,
-} from './action-stack.ts';
+import { actionStack, BESIDE_CARD_ID, besideCard, freshIds, stillOpen } from './action-stack.ts';
 import { ActionCard, ActionRows } from './ActionCard.tsx';
 import { chime } from './chime.ts';
+import { edgeState, firstEdgeState, keepPinned, readPinned } from './edge-state.ts';
 import { Edge } from './Edge.tsx';
 import { useMessages } from './i18n/index.ts';
-import { closes, keepPinned, readPinned } from './inbox-pin.ts';
 import { InboxCard, InboxItems } from './InboxItems.tsx';
 import { PastActions, PastCard } from './PastActions.tsx';
+import { Toggle } from './Toggle.tsx';
 import { useConversation } from './use-conversation.ts';
 import { focusEdge, InboxClient, releaseEdge, showCard } from './wrapper.ts';
 
@@ -87,9 +80,8 @@ export function Actions() {
     return () => clearTimeout(timer);
   }, [back, woken]);
   const [shownIds, setShownIds] = useState<ReadonlySet<string>>(new Set());
-  const [open, setOpen] = useState(false);
-  const [pinned, setPinned] = useState(readPinned);
-  const [picked, setPicked] = useState<EdgeCard | null>(null);
+  const [edge, dispatch] = useReducer(edgeState, undefined, () => firstEdgeState(readPinned()));
+  const { panel, pinned } = edge;
   const keys = useRef(false);
 
   useEffect(() => {
@@ -133,8 +125,7 @@ export function Actions() {
     const newest = freshIds(heard.current, [...shownIds]).at(-1);
     if (newest !== undefined) {
       chime();
-      setOpen(true);
-      setPicked({ kind: 'action', id: newest });
+      dispatch({ type: 'asked', id: newest });
     }
     heard.current = shownIds;
   }, [shownIds]);
@@ -147,14 +138,11 @@ export function Actions() {
 
   const waitingKey = stack.map((action) => action.actionId).join(' ');
   useEffect(() => {
-    setPicked((now) => afterAnswered(now, waitingKey ? waitingKey.split(' ') : []));
+    dispatch({ type: 'answered', waiting: waitingKey ? waitingKey.split(' ') : [] });
   }, [waitingKey]);
-  useEffect(() => {
-    if (!open) setPicked(null);
-  }, [open]);
   const card =
-    shown && open
-      ? besideCard(picked, {
+    shown && panel.open
+      ? besideCard(panel.card, {
           action: stack.map((action) => action.actionId),
           inbox: queued.map((item) => item.id),
           past: past.map((action) => action.actionId),
@@ -164,7 +152,7 @@ export function Actions() {
     void showCard(card).catch(() => undefined);
     if (card?.kind === 'inbox') void client?.seen(card.id).catch(() => undefined);
   }, [card, client]);
-  const pick = (next: EdgeCard) => setPicked((now) => pickCard(now, next));
+  const pick = (card: EdgeCard) => dispatch({ type: 'pick', card });
   const workOf = (action: { workId?: string }) => (action.workId ? state.works.get(action.workId)?.title : undefined);
   const besideAction = card?.kind === 'action' ? stack.find((action) => action.actionId === card.id) : undefined;
   const besideItem = card?.kind === 'inbox' ? queued.find((item) => item.id === card.id) : undefined;
@@ -194,37 +182,34 @@ export function Actions() {
     const answered = waited.current && !waiting;
     waited.current = waiting;
     if (waiting || (!answered && shown)) return;
-    if (closes(shown ? 'answered' : 'emptied', pinned)) setOpen(false);
+    dispatch({ type: 'close', why: shown ? 'answered' : 'emptied' });
     giveKeysBack();
   }, [waiting, shown, pinned]);
 
   const close = (giveBack: boolean) => {
-    if (closes(giveBack ? 'asked' : 'elsewhere', pinned)) setOpen(false);
+    dispatch({ type: 'close', why: giveBack ? 'asked' : 'elsewhere' });
     if (giveBack) giveKeysBack();
     else keys.current = false;
   };
 
   const pin = () => {
-    const next = !pinned;
-    setPinned(next);
-    keepPinned(next);
+    keepPinned(!pinned);
+    dispatch({ type: 'pin' });
   };
 
   return (
     <Edge
       side="right"
-      label={t.actionsLabel}
-      openLabel={t.actionsOpen}
-      closeLabel={t.actionsClose}
+      name="actionsLabel"
       dots={[
         ...stack.map((action) => action.actionId),
         ...queued.filter((item) => !isLater(item, now)).map((item) => item.id),
       ]}
       listWidth={LIST_WIDTH}
       shown={shown}
-      open={open}
+      open={panel.open}
       onOpen={() => {
-        setOpen(true);
+        dispatch({ type: 'open' });
         takeKeys();
       }}
       onClose={close}
@@ -235,20 +220,11 @@ export function Actions() {
           </div>
         ) : null
       }
-      onBesideClose={() => setPicked(null)}
+      onBesideClose={() => dispatch({ type: 'unpick' })}
     >
       <div className="actions-card">
         <div className="actions-head">
-          <button
-            type="button"
-            className="actions-pin"
-            aria-pressed={pinned}
-            aria-label={pinned ? t.actionsUnpin : t.actionsPin}
-            title={pinned ? t.actionsUnpin : t.actionsPin}
-            onClick={pin}
-          >
-            <Pin size={14} aria-hidden />
-          </button>
+          <Toggle className="actions-pin" name="actionsPin" icon={Pin} pressed={pinned} onPress={pin} />
         </div>
         <ActionRows
           actions={stack}

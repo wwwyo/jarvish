@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef,
 
 import { EVENTS } from '../src/desktop.ts';
 import { type EdgeSide, TAB_WIDTH, tabHeight } from './edge.ts';
+import { useMessages, type Word } from './i18n/index.ts';
 import { closesOnKey } from './type-box.ts';
 import { useLinger } from './use-linger.ts';
 import { hideEdge, placeEdge } from './wrapper.ts';
@@ -16,9 +17,7 @@ const HALO = 1;
 
 export function Edge({
   side,
-  label,
-  openLabel,
-  closeLabel,
+  name,
   dots,
   listWidth,
   shown,
@@ -30,9 +29,7 @@ export function Edge({
   children,
 }: {
   side: EdgeSide;
-  label: string;
-  openLabel: string;
-  closeLabel: string;
+  name: Word;
   dots: readonly string[];
   listWidth: number;
   shown: boolean;
@@ -43,6 +40,7 @@ export function Edge({
   onBesideClose?: () => void;
   children: ReactNode;
 }) {
+  const t = useMessages();
   const box = useRef<HTMLDivElement>(null);
   const opened = shown && open;
   const unfolded = useLinger(opened, FOLD_MS);
@@ -128,7 +126,7 @@ export function Edge({
         <span className="edge-ear" data-ear="top" aria-hidden />
         <main
           className="edge"
-          aria-label={label}
+          aria-label={t[name]}
           data-open={unfolded ? '' : undefined}
           data-closing={unfolded && !opened ? '' : undefined}
         >
@@ -136,7 +134,7 @@ export function Edge({
             type="button"
             className="edge-toggle"
             aria-expanded={open}
-            aria-label={open ? closeLabel : openLabel}
+            aria-label={t[name]}
             onClick={(event) => {
               if (!open) return;
               event.stopPropagation();

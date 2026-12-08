@@ -4,9 +4,10 @@ import { useState } from 'react';
 
 import { type InboxItem, type InboxKind, isLater } from '../src/inbox.ts';
 import { textPieces } from '../src/links.ts';
-import { BESIDE_CARD_ID, pastTime } from './action-stack.ts';
+import { pastTime } from './action-stack.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
+import { Row, Rows } from './Row.tsx';
 
 const KIND_ICONS: Record<InboxKind, LucideIcon> = {
   missed: TimerOff,
@@ -39,41 +40,27 @@ export function InboxItems({
   if (items.length === 0) return null;
   const now = new Date();
   return (
-    <ul className="inbox-items" aria-label={t.inboxLabel}>
+    <Rows name="inboxLabel" look="boxed">
       {items.map((item) => {
-        const Kind = KIND_ICONS[item.kind];
-        const shown = picked === item.id;
         const later = isLater(item, now.getTime());
         return (
-          <li
+          <Row
             key={item.id}
-            className="inbox-item"
-            data-kind={item.kind}
-            data-shown={shown ? '' : undefined}
-            data-later={later ? '' : undefined}
-          >
-            <button
-              type="button"
-              className="inbox-item-pick"
-              aria-expanded={shown}
-              aria-controls={shown ? BESIDE_CARD_ID : undefined}
-              onClick={() => onPick(item.id)}
-            >
-              <span className="past-action-kind" aria-hidden>
-                <Kind size={14} />
-              </span>
-              <span className="inbox-item-text">
-                <span className="inbox-item-title">{item.title}</span>
-                <span className="inbox-item-meta">{kindLine(t, item)}</span>
-              </span>
-              <time className="inbox-item-at" dateTime={item.at}>
-                {later && item.laterUntil ? t.inboxLaterUntil(pastTime(item.laterUntil, now)) : pastTime(item.at, now)}
-              </time>
-            </button>
-          </li>
+            icon={KIND_ICONS[item.kind]}
+            title={item.title}
+            meta={kindLine(t, item)}
+            end={{
+              text:
+                later && item.laterUntil ? t.inboxLaterUntil(pastTime(item.laterUntil, now)) : pastTime(item.at, now),
+              at: item.at,
+            }}
+            quiet={later}
+            shown={picked === item.id}
+            onPick={() => onPick(item.id)}
+          />
         );
       })}
-    </ul>
+    </Rows>
   );
 }
 
@@ -98,7 +85,7 @@ export function InboxCard({
     setUnsent(!sent);
   };
   return (
-    <section className="action inbox-card" data-kind={item.kind} aria-label={t.inboxLabel}>
+    <section className="action inbox-card" data-kind={item.kind} aria-label={item.title}>
       <p className="action-work">{kindLine(t, item)}</p>
       <div className="action-head">
         <span className="action-kind" aria-hidden>
