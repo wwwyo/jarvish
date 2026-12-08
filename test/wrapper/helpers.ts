@@ -11,8 +11,10 @@ import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import type { FinishForm } from '../../wrapper/forms.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
+import { Inbox } from '../../wrapper/inbox.ts';
 import type { AnswerReader } from '../../wrapper/jev.ts';
 import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
+import { Schedules } from '../../wrapper/schedules.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
@@ -65,6 +67,7 @@ export interface Setup {
   store: Store;
   dir: string;
   works: Works | null;
+  inbox: Inbox | null;
   cleanup(): Promise<void>;
 }
 
@@ -102,13 +105,18 @@ export function setup(
     works?: boolean;
     finishForm?: FinishForm;
     boardPage?: AppOptions['boardPage'];
+    inbox?: boolean;
+    schedules?: boolean;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
   const store = new Store(join(dir, 'jarvis.sqlite'));
   const language = options.language === undefined ? 'ja' : options.language;
   if (language) store.setLanguage(language);
-  const conversations = new Conversations({
+  const inbox = options.inbox
+    ? new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) })
+    : null;
+  const conversations: Conversations = new Conversations({
     store,
     harness,
     mcpUrl: `http://${HOST}/mcp`,
@@ -118,6 +126,7 @@ export function setup(
     now: options.now,
     traces: options.traces,
     finishForm: options.finishForm,
+    ...(inbox ? { inbox } : {}),
   });
   const always = options.always?.(dir, store);
   const works = options.works ? worksFor(harness, conversations, store) : null;
@@ -141,6 +150,8 @@ export function setup(
     ...(options.debug ? { debug: options.debug(dir, store, conversations) } : {}),
     ...(options.mcpSecrets ? { mcpSecrets: options.mcpSecrets } : {}),
     ...(options.boardPage ? { boardPage: options.boardPage } : {}),
+    ...(inbox ? { inbox } : {}),
+    ...(options.schedules ? { schedules: new Schedules({ store, run: () => undefined }) } : {}),
     variables: options.variables ?? new VariableSecrets({ available: false }),
   });
   return {
@@ -149,6 +160,7 @@ export function setup(
     store,
     dir,
     works,
+    inbox,
     cleanup: async () => {
       await works?.close();
       await conversations.close();

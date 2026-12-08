@@ -28,6 +28,7 @@ function work(id: string, title: string): Work {
     report: 'report',
     ends: 0,
     reported: false,
+    schedule: null,
   };
 }
 
