@@ -1,3 +1,4 @@
+import { Pin } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type InboxItem, inboxOrder, isLater, nextBack } from '../src/inbox.ts';
@@ -7,6 +8,7 @@ import { ActionCard } from './ActionCard.tsx';
 import { chime } from './chime.ts';
 import { Edge } from './Edge.tsx';
 import { useMessages } from './i18n/index.ts';
+import { closes, keepPinned, readPinned } from './inbox-pin.ts';
 import { InboxItems } from './InboxItems.tsx';
 import { PastActions } from './PastActions.tsx';
 import { useConversation } from './use-conversation.ts';
@@ -76,7 +78,8 @@ export function Actions() {
     return () => clearTimeout(timer);
   }, [back, woken]);
   const [shownIds, setShownIds] = useState<ReadonlySet<string>>(new Set());
-  const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(readPinned);
+  const [open, setOpen] = useState(pinned);
   const keys = useRef(false);
 
   useEffect(() => {
@@ -135,14 +138,20 @@ export function Actions() {
     const answered = waited.current && !waiting;
     waited.current = waiting;
     if (waiting || (!answered && shown)) return;
-    setOpen(false);
+    if (closes(shown ? 'answered' : 'emptied', pinned)) setOpen(false);
     giveKeysBack();
-  }, [waiting, shown]);
+  }, [waiting, shown, pinned]);
 
   const close = (giveBack: boolean) => {
-    setOpen(false);
+    if (closes(giveBack ? 'asked' : 'elsewhere', pinned)) setOpen(false);
     if (giveBack) giveKeysBack();
     else keys.current = false;
+  };
+
+  const pin = () => {
+    const next = !pinned;
+    setPinned(next);
+    keepPinned(next);
   };
 
   return (
@@ -165,6 +174,18 @@ export function Actions() {
       onClose={close}
     >
       <div className="actions-card">
+        <div className="actions-head">
+          <button
+            type="button"
+            className="actions-pin"
+            aria-pressed={pinned}
+            aria-label={pinned ? t.actionsUnpin : t.actionsPin}
+            title={pinned ? t.actionsUnpin : t.actionsPin}
+            onClick={pin}
+          >
+            <Pin size={14} aria-hidden />
+          </button>
+        </div>
         {client
           ? stack.map((action) => (
               <ActionCard
