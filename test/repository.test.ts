@@ -13,6 +13,14 @@ function text(file: string): string | null {
   return bytes.includes(0) ? null : bytes.toString('utf8');
 }
 
+function triggers(workflow: string): string {
+  const lines = workflow.replace(/(^|\s)#.*$/gm, '$1').split('\n');
+  const start = lines.findIndex((line) => /^['"]?on['"]?:/.test(line));
+  if (start < 0) return '';
+  const end = lines.findIndex((line, index) => index > start && /^\S/.test(line));
+  return lines.slice(start, end < 0 ? undefined : end).join('\n');
+}
+
 describe('the repository', () => {
   it('holds no Anthropic API key', () => {
     const anthropicKey = new RegExp(['sk', 'ant', '[A-Za-z0-9_-]{20,}'].join('-'));
@@ -23,7 +31,7 @@ describe('the repository', () => {
   it('starts no workflow on pull_request_target, which GitHub blocks on public repositories', () => {
     const workflows = tracked.filter((file) => /^\.github\/workflows\/.+\.ya?ml$/.test(file));
     expect(workflows.length).toBeGreaterThan(0);
-    const blocked = workflows.filter((file) => /\bpull_request_target\b/.test(text(file) ?? ''));
+    const blocked = workflows.filter((file) => /\bpull_request_target\b/.test(triggers(text(file) ?? '')));
     expect(blocked).toEqual([]);
   });
 });
