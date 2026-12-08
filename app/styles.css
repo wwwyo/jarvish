@@ -1505,6 +1505,22 @@ button.context {
   display: block;
 }
 
+.notch-into {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 26px;
+  color: #4da3ff;
+}
+
+.notch-into[data-into="secure"] {
+  color: var(--notch-quiet);
+}
+
+.notch-into svg {
+  display: block;
+}
+
 .notch-controls .context {
   display: inline-grid;
   place-items: center;
@@ -1696,6 +1712,17 @@ button.context {
 .notch-signal[data-state="waiting"] .notch-bar {
   --signal: #ffb340;
   animation: signal-beat 1.6s ease-out infinite;
+}
+
+.notch-signal[data-into="field"] .notch-bar {
+  --signal: #4da3ff;
+}
+
+.notch-signal[data-into="secure"] .notch-bar {
+  --rest: 0.1;
+  --signal: #8e8e93;
+  opacity: 0.4;
+  animation: none;
 }
 
 .notch-signal[data-ring] {

@@ -113,6 +113,7 @@ export function setup(
     boardPage?: AppOptions['boardPage'];
     inbox?: boolean;
     schedules?: boolean;
+    dictation?: AppOptions['dictation'];
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -158,6 +159,7 @@ export function setup(
     ...(options.boardPage ? { boardPage: options.boardPage } : {}),
     ...(inbox ? { inbox } : {}),
     ...(options.schedules ? { schedules: new Schedules({ store, run: () => undefined }) } : {}),
+    ...(options.dictation ? { dictation: options.dictation } : {}),
     variables: options.variables ?? new VariableSecrets({ available: false }),
   });
   return {

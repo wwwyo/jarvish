@@ -21,6 +21,11 @@ export const ja: Messages = {
   notchVoiceUnsupported: 'このコンピュータでは声が使えません',
   mute: 'マイクをミュート',
   signalMuted: 'マイクはミュート中',
+  dictationInto: (app: string) => `言葉は ${app} の入力欄に入ります`,
+  dictationSecure: (app: string) => `${app} のパスワード欄が前にあるので聞いていません`,
+  dictationOn: '話した言葉を前面の入力欄に入れる',
+  dictationNote:
+    'ほかのアプリの入力欄にフォーカスがあるとき、言葉は Jarvis ではなくその欄に入ります（整えてから入れます）。「送信」とだけ言うと Return を押します。パスワード欄にフォーカスがある間は、何も聞きません。',
   signalHeard: '聞き取りました',
   signalReacted: '受け取りました',
   unmute: 'ミュートを解除',

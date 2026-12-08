@@ -19,6 +19,7 @@ import { readPolicy } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
 import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
+import { Dictation } from './dictation.ts';
 import { finishExtensionForm } from './extensions.ts';
 import type { Harness } from './harness.ts';
 import { Inbox } from './inbox.ts';
@@ -268,6 +269,11 @@ const app = createApp({
   language: store,
   extensions: store,
   assistant: new AssistantNames(store),
+  dictation: new Dictation({
+    complete: (system, prompt, signal) => harness.tidy?.({ system, prompt, signal }) ?? Promise.resolve(null),
+    warm: (system) => harness.warmTidy?.(system),
+    vocabulary: () => store.words(),
+  }),
   debug: {
     settings: debug,
     dataDir: config.dataDir,

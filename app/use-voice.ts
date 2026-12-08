@@ -4,6 +4,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../src/language.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { muteTone, reactTone } from './chime.ts';
+import {
+  type Destination,
+  DESTINATION_EVERY_MS,
+  dictate,
+  dictationDestination,
+  dictationFieldContext,
+  dictationPressReturn,
+  dictationType,
+  JARVIS,
+  readDictationOn,
+  sameDestination,
+  turnGoes,
+} from './dictation.ts';
 import type { Messages } from './i18n/index.ts';
 import { MuteAfterReply } from './mute-after.ts';
 import { type Pace, turnsReading } from './notch-line.ts';
@@ -14,7 +27,7 @@ import { Talk } from './voice-talk.ts';
 import { recognitionHint, vocabularyFrom } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
-import type { Connection, StoredEvent, WrapperClient } from './wrapper.ts';
+import { type Connection, type StoredEvent, tidyDictation, warmDictation, type WrapperClient } from './wrapper.ts';
 
 export type VoiceNote =
   'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined' | 'voiceDownloadFailed' | 'voiceUnsupported';
@@ -36,6 +49,7 @@ export interface Voice {
   saying: string | null;
   pace: Pace | null;
   reading: readonly string[];
+  into: Destination;
 }
 
 const VOCABULARY_EVERY_MS = 30_000;
@@ -72,8 +86,11 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     saying: null,
     pace: null,
     reading: [],
+    into: JARVIS,
   });
   const turns = useRef(0);
+  const intoNow = useRef<Destination>(JARVIS);
+  const startedInto = useRef<Promise<Destination> | null>(null);
   const wordsAt = useRef(0);
   const stoppedAt = useRef<number | null>(null);
   const latest = useRef(inputs);
@@ -209,6 +226,50 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
 
   const on = inputs.enabled && !voice.muted;
   useEffect(() => {
+    if (!on) return;
+    let stopped = false;
+    let asking = false;
+    const ask = async () => {
+      if (asking) return;
+      asking = true;
+      const next = await destinationNow();
+      asking = false;
+      if (stopped) return;
+      const connection = latest.current.connection;
+      if (next.kind === 'field' && intoNow.current.kind !== 'field' && connection) {
+        void warmDictation(connection).catch(() => undefined);
+      }
+      intoNow.current = next;
+      link.current?.close(next.kind === 'secure');
+      setVoice((now) => (sameDestination(now.into, next) ? now : { ...now, into: next }));
+    };
+    void ask();
+    const timer = setInterval(ask, DESTINATION_EVERY_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      intoNow.current = JARVIS;
+      link.current?.close(false);
+      setVoice((now) => (now.into.kind === 'jarvis' ? now : { ...now, into: JARVIS }));
+    };
+  }, [on]);
+
+  const typeHeard = async (text: string, started: Promise<Destination> | null): Promise<boolean> => {
+    const into = started ? await started : intoNow.current;
+    const goes = turnGoes(into, intoNow.current, readDictationOn());
+    if (goes !== 'field' || into.kind !== 'field') return goes === 'nowhere';
+    const connection = latest.current.connection;
+    await dictate(text, into, talk.current?.words ?? [], {
+      context: dictationFieldContext,
+      tidy: (fixed, context) =>
+        connection ? tidyDictation(connection, { text: fixed, context }) : Promise.resolve(fixed),
+      type: dictationType,
+      pressReturn: dictationPressReturn,
+    });
+    return true;
+  };
+
+  useEffect(() => {
     if (!on) {
       setVoice((now) =>
         now.muted ? { ...now, state: 'muted', note: null, progress: null, hearing: null, talking: false } : now,
@@ -282,6 +343,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           onHeard: (heard) => {
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
             if (heard.type === 'started') {
+              startedInto.current = destinationNow();
               clearTimeout(ownerTimer.current);
               talk.current?.warm();
               talk.current?.talking();
@@ -330,11 +392,17 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               const turn = ++turns.current;
               const closed = stoppedAt.current === null ? undefined : performance.now() - stoppedAt.current;
               stoppedAt.current = null;
-              void (
-                talk.current?.heard(heard.text, { closedMs: closed, complete: heard.complete }) ?? Promise.resolve()
-              ).finally(() => {
-                if (wordsAt.current < turn) heardAll();
-              });
+              const started = startedInto.current;
+              startedInto.current = null;
+              void typeHeard(heard.text, started)
+                .catch(() => true)
+                .then((typed) => {
+                  if (typed) return ownerDone();
+                  return talk.current?.heard(heard.text, { closedMs: closed, complete: heard.complete });
+                })
+                .finally(() => {
+                  if (wordsAt.current < turn) heardAll();
+                });
             } else if (heard.type === 'interrupt') {
               muteAfter.current?.cutIn();
               talk.current?.cutIn();
@@ -361,6 +429,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         }
         mine = joined;
         link.current = joined;
+        joined.close(intoNow.current.kind === 'secure');
         failures = 0;
         if (latest.current.language !== language) joined.setLanguage(latest.current.language);
         const hintNow = hintOf();
@@ -444,6 +513,11 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     },
   }).current;
   return { ...voice, level, onEvent, onLive, ...controls };
+}
+
+async function destinationNow(): Promise<Destination> {
+  if (!readDictationOn()) return JARVIS;
+  return dictationDestination().catch(() => JARVIS);
 }
 
 const MUTED_KEY = 'jarvis-muted';

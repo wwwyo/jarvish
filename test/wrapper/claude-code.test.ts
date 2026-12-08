@@ -1845,6 +1845,29 @@ describe('an MCP server’s request for input', () => {
   });
 });
 
+describe('tidying dictated words', () => {
+  it("uses a Claude Code of its own, with no tools, settings or Claude's sign-in variables", async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'not-a-real-key');
+    const s = start();
+    const before = s.claudes.length;
+    const answer = s.harness.tidy({ system: 'Tidy.', prompt: 'Dictated: はい', signal: new AbortController().signal });
+    const claude = await waitFor(() => (s.claudes.length > before ? s.claudes.at(-1) : undefined));
+    await waitFor(() => claude.taken.length > 0);
+    expect(claude.taken[0]?.message.content).toBe('Dictated: はい');
+    claude.emit({ type: 'result', subtype: 'success', result: 'はい。' });
+    expect(await answer).toBe('はい。');
+    expect(claude.options).toMatchObject({
+      tools: [],
+      settingSources: [],
+      systemPrompt: 'Tidy.',
+      model: 'claude-haiku-5-5',
+    });
+    expect(claude.options.env?.ANTHROPIC_API_KEY).toBeUndefined();
+    s.harness.warmTidy('Tidy.');
+    expect(s.claudes.length).toBe(before + 1);
+  });
+});
+
 describe('a judgement for dreaming', () => {
   it("asks Claude Code with no tools, settings or session of its own, and answers with the plan's object", async () => {
     const s = start({ setup: { auth: () => 'api-key' } });

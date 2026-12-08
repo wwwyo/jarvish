@@ -20,6 +20,7 @@ use tauri::{
 mod app_menu;
 mod beside;
 mod board;
+mod dictation;
 mod edge;
 mod eval;
 mod glass;
@@ -627,7 +628,11 @@ fn main() {
             edge::place_edge,
             edge::hide_edge,
             edge::focus_edge,
-            edge::release_edge
+            edge::release_edge,
+            dictation::dictation_destination,
+            dictation::dictation_context,
+            dictation::dictation_type,
+            dictation::dictation_press_return
         ])
         .on_window_event(|window, event| {
             let WindowEvent::CloseRequested { api, .. } = event else {

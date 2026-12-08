@@ -9,6 +9,7 @@ import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { BoardStatus } from '../wrapper/board.ts';
 import type { DebugWork } from '../wrapper/debug-works.ts';
+import type { DictationRequest, Tidied } from '../wrapper/dictation.ts';
 import type {
   ContextDetail,
   JarvisEvent,
@@ -587,6 +588,21 @@ export async function saveSoul(
 
 function clientHeaders(connection: Connection): Record<string, string> {
   return { authorization: `Bearer ${connection.token}` };
+}
+
+export async function warmDictation(connection: Connection): Promise<void> {
+  await wrapperFetch(`${connection.baseUrl}/dictation/warm`, { method: 'POST', headers: clientHeaders(connection) });
+}
+
+export async function tidyDictation(connection: Connection, request: DictationRequest): Promise<string> {
+  const response = await wrapperFetch(`${connection.baseUrl}/dictation`, {
+    method: 'POST',
+    headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  if (!response.ok) throw new Error(`the wrapper answered ${response.status}`);
+  const tidied = (await response.json()) as Tidied;
+  return tidied.text;
 }
 
 export type ServerSource = 'added' | 'plugin';
