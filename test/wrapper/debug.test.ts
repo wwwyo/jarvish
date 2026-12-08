@@ -305,6 +305,7 @@ describe('debug mode', () => {
     expect(isBuildOf('3aaf391abc12', '3aaf391abc12ffff')).toBe(true);
     expect(isBuildOf('3aaf391', 'fdbd8df')).toBe(false);
     expect(debugInstructions('/r', 'abc1234def56')).toContain('built from commit abc1234def56');
+    expect(debugInstructions('/r')).toContain('Run debug_restart only when the user asks for it');
     expect(restartNotice({ ...built, notPulled: 'changes' }, en, '3aaf391abc12')).toEqual({
       kind: 'restarted',
       message: en.notice.restartedNotPulled('3aaf391', 'changes'),
