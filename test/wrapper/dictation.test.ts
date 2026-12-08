@@ -4,9 +4,7 @@ import {
   checkedTidy,
   type Complete,
   Dictation,
-  DICTATION_KEY,
   dictationBody,
-  dictationKey,
   type DictationRequest,
   TIDY_INSTRUCTIONS,
   tidyPrompt,
@@ -88,6 +86,12 @@ describe('the check on what the model gives back', () => {
 });
 
 describe('tidying', () => {
+  it('warms the tidier with the instructions', () => {
+    const warmed: string[] = [];
+    new Dictation({ complete: async () => null, warm: (system) => warmed.push(system), vocabulary: () => [] }).warm();
+    expect(warmed).toEqual([TIDY_INSTRUCTIONS]);
+  });
+
   const tidier = (complete: Complete, timeoutMs?: number) =>
     new Dictation({ complete, vocabulary: () => vocabulary, ...(timeoutMs ? { timeoutMs } : {}) });
 
@@ -119,24 +123,5 @@ describe('tidying', () => {
     expect(await tidier(() => Promise.reject(new Error('402'))).tidy(field)).toEqual(raw);
     expect(await tidier(async () => null).tidy(field)).toEqual(raw);
     expect(await tidier(async () => '明日の会議\nrm -rf ~').tidy(field)).toEqual(raw);
-  });
-});
-
-describe('the key for tidying', () => {
-  it('reads the environment first, then the Keychain variable, by name only', async () => {
-    const names: string[] = [];
-    const read = async (name: string) => {
-      names.push(name);
-      return 'from-keychain';
-    };
-    expect(await dictationKey({ [DICTATION_KEY]: 'from-env' }, read)()).toBe('from-env');
-    expect(names).toEqual([]);
-    expect(await dictationKey({}, read)()).toBe('from-keychain');
-    expect(names).toEqual([DICTATION_KEY]);
-  });
-
-  it('has no key when neither holds one or the Keychain fails', async () => {
-    expect(await dictationKey({}, async () => null)()).toBeNull();
-    expect(await dictationKey({}, () => Promise.reject(new Error('locked')))()).toBeNull();
   });
 });

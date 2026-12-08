@@ -67,7 +67,7 @@ export interface AppOptions {
   boardPage?: BoardPage;
   inbox?: Inbox;
   schedules?: Schedules;
-  dictation?: Pick<Dictation, 'tidy'>;
+  dictation?: Pick<Dictation, 'tidy' | 'warm'>;
 }
 
 const messageBody = z.object({
@@ -401,7 +401,7 @@ export function createApp(options: AppOptions): Hono {
   }
 
   app.use(
-    '/dictation',
+    '/dictation/*',
     cors({
       origin: (origin) => (origins.has(origin) ? origin : null),
       allowMethods: ['POST'],
@@ -409,10 +409,14 @@ export function createApp(options: AppOptions): Hono {
       maxAge: 600,
     }),
   );
-  app.use('/dictation', async (c, next) => {
+  app.use('/dictation/*', async (c, next) => {
     const token = bearerOf(c.req.header('authorization'));
     if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
     await next();
+  });
+  app.post('/dictation/warm', (c) => {
+    options.dictation?.warm();
+    return c.body(null, 204);
   });
   app.post('/dictation', async (c) => {
     const body = dictationBody.safeParse(await c.req.json().catch(() => null));

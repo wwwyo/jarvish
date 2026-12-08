@@ -27,7 +27,7 @@ import { Talk } from './voice-talk.ts';
 import { recognitionHint, vocabularyFrom } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
-import { type Connection, type StoredEvent, tidyDictation, type WrapperClient } from './wrapper.ts';
+import { type Connection, type StoredEvent, tidyDictation, warmDictation, type WrapperClient } from './wrapper.ts';
 
 export type VoiceNote =
   'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined' | 'voiceDownloadFailed' | 'voiceUnsupported';
@@ -235,6 +235,10 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       const next = await destinationNow();
       asking = false;
       if (stopped) return;
+      const connection = latest.current.connection;
+      if (next.kind === 'field' && intoNow.current.kind !== 'field' && connection) {
+        void warmDictation(connection).catch(() => undefined);
+      }
       intoNow.current = next;
       link.current?.close(next.kind === 'secure');
       setVoice((now) => (sameDestination(now.into, next) ? now : { ...now, into: next }));

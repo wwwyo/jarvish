@@ -66,9 +66,17 @@ export interface JudgeRequest {
   schema: Record<string, unknown>;
 }
 
+export interface TidyRequest {
+  system: string;
+  prompt: string;
+  signal: AbortSignal;
+}
+
 export interface Harness {
   readonly name: string;
   judge?(request: JudgeRequest): Promise<unknown>;
+  tidy?(request: TidyRequest): Promise<string | null>;
+  warmTidy?(system: string): void;
   readonly models?: readonly ModelChoice[];
   defaultModelLabel?(w: Words): string;
   efforts?(model: string | null): readonly Effort[];

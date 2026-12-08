@@ -1,12 +1,7 @@
-import { randomUUID } from 'node:crypto';
-
-import type { Models } from '@earendil-works/pi-ai';
 import { z } from 'zod';
 
 import type { VocabularyWord } from './vocabulary.ts';
 
-export const DICTATION_MODEL = { provider: 'opencode-go', id: 'glm-5.3-flash' } as const;
-export const DICTATION_KEY = 'OPENCODE_API_KEY';
 export const TIDY_TIMEOUT_MS = 2_500;
 const MAX_TEXT = 2_000;
 const MAX_LABEL = 200;
@@ -85,6 +80,7 @@ export type Complete = (instructions: string, prompt: string, signal: AbortSigna
 
 export interface DictationOptions {
   complete: Complete;
+  warm?: (instructions: string) => void;
   vocabulary: () => readonly VocabularyWord[];
   timeoutMs?: number;
 }
@@ -94,6 +90,10 @@ export class Dictation {
 
   constructor(options: DictationOptions) {
     this.#options = options;
+  }
+
+  warm(): void {
+    this.#options.warm?.(TIDY_INSTRUCTIONS);
   }
 
   async tidy(request: DictationRequest): Promise<Tidied> {
@@ -115,33 +115,6 @@ export class Dictation {
       stop.abort();
     }
   }
-}
-
-export function opencodeComplete(key: () => Promise<string | null>): Complete {
-  const session = randomUUID();
-  let models: Promise<Models> | null = null;
-  return async (instructions, prompt, signal) => {
-    const apiKey = await key();
-    if (!apiKey || signal.aborted) return null;
-    models ??= import('@earendil-works/pi-ai/providers/all').then(({ builtinModels }) => builtinModels());
-    const all = await models;
-    const model = all.getModel(DICTATION_MODEL.provider, DICTATION_MODEL.id);
-    if (!model) return null;
-    const reply = await all.completeSimple(
-      model,
-      { systemPrompt: instructions, messages: [{ role: 'user', content: prompt, timestamp: Date.now() }] },
-      { apiKey, signal, reasoning: 'minimal', sessionId: session },
-    );
-    if (reply.stopReason !== 'stop') return null;
-    return reply.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
-  };
-}
-
-export function dictationKey(
-  environment: Record<string, string | undefined>,
-  read: (name: string) => Promise<string | null>,
-): () => Promise<string | null> {
-  return async () => environment[DICTATION_KEY] || (await read(DICTATION_KEY).catch(() => null)) || null;
 }
 
 function oneLine(text: string): string {

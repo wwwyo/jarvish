@@ -590,6 +590,10 @@ function clientHeaders(connection: Connection): Record<string, string> {
   return { authorization: `Bearer ${connection.token}` };
 }
 
+export async function warmDictation(connection: Connection): Promise<void> {
+  await wrapperFetch(`${connection.baseUrl}/dictation/warm`, { method: 'POST', headers: clientHeaders(connection) });
+}
+
 export async function tidyDictation(connection: Connection, request: DictationRequest): Promise<string> {
   const response = await wrapperFetch(`${connection.baseUrl}/dictation`, {
     method: 'POST',

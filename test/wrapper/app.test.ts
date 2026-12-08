@@ -704,6 +704,7 @@ describe('dictation from the panel', () => {
           seen.push(request);
           return { text: '明日の会議。', tidied: true };
         },
+        warm: () => undefined,
       },
     });
     expect((await tidyAsk(current, asked, { host: HOST, 'content-type': 'application/json' })).status).toBe(401);
@@ -713,6 +714,24 @@ describe('dictation from the panel', () => {
     const ok = await tidyAsk(current, asked);
     expect(await ok.json()).toEqual({ text: '明日の会議。', tidied: true });
     expect(seen).toEqual([asked]);
+  });
+
+  it('warms the tidier when a field gets the focus, with the client token only', async () => {
+    let warmed = 0;
+    current = setup(new FakeHarness(), {
+      dictation: {
+        tidy: async (request) => ({ text: request.text, tidied: false }),
+        warm: () => {
+          warmed += 1;
+        },
+      },
+    });
+    const warm = (headers: Record<string, string>) =>
+      current?.app.request('/dictation/warm', { method: 'POST', headers });
+    expect((await warm({ host: HOST }))?.status).toBe(401);
+    expect(warmed).toBe(0);
+    expect((await warm(clientHeaders()))?.status).toBe(204);
+    expect(warmed).toBe(1);
   });
 
   it('gives the words back as they are without a tidier', async () => {
