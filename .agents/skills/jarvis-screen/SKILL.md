@@ -34,3 +34,4 @@ description: How to show things in Jarvis's spaces with show_visual and the visu
 - "This space" is the one last added to, redrawn or moved into: `list_spaces` lists it last, and `read_space` and `move_to_space` take it when no space is named.
 - `move_to_space` moves one piece (its place in `list_spaces`, from 0) or, with no piece, everything, which merges two spaces. A new name pulls a piece out into a space of its own; a space left empty closes.
 - `close_space` closes a space with everything in it; `close_visual` removes one visual.
+- The screen shows what these steps did, so do them without words: no "Closed" or "Moved it". Say something only when one fails.

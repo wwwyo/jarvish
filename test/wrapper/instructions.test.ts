@@ -57,6 +57,12 @@ describe('the built-in instructions', () => {
     expect(serverInstructions()).toContain('One space holds one subject');
   });
 
+  it('leave a step the screen shows without words, unless it fails', () => {
+    const text = serverInstructions();
+    expect(text).toContain('A step whose result shows on screen');
+    expect(text).toContain('Say something only when it fails');
+  });
+
   it('name the memory and its rules only when the memory is there', () => {
     expect(serverInstructions({ browserMode: 'own' })).not.toContain('memory_search');
     const text = serverInstructions({ browserMode: 'own' }, undefined, true);
