@@ -44,7 +44,6 @@ export const ja: Words = {
     ownTab: '持ち主の Chrome の Jarvis のタブ',
     ownBrowser: 'Jarvis 専用のブラウザ',
     quitApp: (app) => `${app} を終了します`,
-    restartPulled: 'main を取り込んで Jarvis を作り直し、起動し直します',
     signIn: (method) => `Claude Code の認証を「${method}」にします`,
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,

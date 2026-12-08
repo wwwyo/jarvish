@@ -82,7 +82,6 @@ export const en = {
     rewriteSkill: (name: string) => `Rewrite the skill "${name}"`,
     keepVariable: (name: string) => `Keep the variable ${name}`,
     changeVariable: (name: string) => `Change the value of the variable ${name}`,
-    restartPulled: 'Pull main, rebuild Jarvis and restart it',
     signIn: (method: string) => `Sign Claude Code in with ${method}`,
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,

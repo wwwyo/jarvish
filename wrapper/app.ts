@@ -17,7 +17,7 @@ import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import { debugWorks, secretValues } from './debug-works.ts';
-import { debugRoutes, type DebugSettings } from './debug.ts';
+import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
 import { type Dictation, dictationBody } from './dictation.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
@@ -61,7 +61,7 @@ export interface AppOptions {
   pluginServers?: PluginServerRoutes;
   traces?: Traces | null;
   assistant?: AssistantNames;
-  debug?: { settings: DebugSettings; dataDir: string; sentences?: SentenceSources };
+  debug?: RestartPlace & { settings: DebugSettings; sentences?: SentenceSources };
   works?: Works;
   board?: BoardLink;
   boardPage?: BoardPage;
@@ -398,7 +398,7 @@ export function createApp(options: AppOptions): Hono {
       if (!settings.on()) return c.json({ error: 'off' }, 409);
       return c.json({ works: debugWorks(works?.all() ?? [], secretValues(process.env)) });
     });
-    app.route('/debug', debugRoutes(settings, { dataDir: options.debug.dataDir }));
+    app.route('/debug', debugRoutes(settings, options.debug));
   }
 
   app.use(
