@@ -9,6 +9,7 @@ export interface MemoryLine {
 
 export interface MemoryLogOptions {
   write: (line: MemoryLine) => void;
+  cleared?: (conversation: string) => void;
 }
 
 interface Reply {
@@ -19,10 +20,12 @@ interface Reply {
 
 export class MemoryLog {
   readonly #write: MemoryLogOptions['write'];
+  readonly #cleared: MemoryLogOptions['cleared'];
   readonly #replies = new Map<string, Reply>();
 
   constructor(options: MemoryLogOptions) {
     this.#write = options.write;
+    this.#cleared = options.cleared;
   }
 
   observe(conversationId: string, event: JarvisEvent): void {
@@ -65,18 +68,25 @@ export class MemoryLog {
         if (reply) this.#add('assistant', reply.text, reply.conversation);
         break;
       }
+      case 'cleared':
+        this.#keep(() => this.#cleared?.(conversationId));
+        break;
       default:
         break;
+    }
+  }
+
+  #keep(write: () => void): void {
+    try {
+      write();
+    } catch (error) {
+      console.error(`[jarvis] memory log: a line was not kept: ${(error as Error).message}`);
     }
   }
 
   #add(speaker: MemoryLine['speaker'], text: string, conversation: string): void {
     const words = (speaker === 'assistant' ? linksSpelledOut(text) : text).trim();
     if (words === '') return;
-    try {
-      this.#write({ speaker, text: words, conversation });
-    } catch (error) {
-      console.error(`[jarvis] memory log: a line was not kept: ${(error as Error).message}`);
-    }
+    this.#keep(() => this.#write({ speaker, text: words, conversation }));
   }
 }

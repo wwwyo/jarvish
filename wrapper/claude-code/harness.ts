@@ -802,7 +802,7 @@ class ClaudeCodeSession implements HarnessSession {
   async #sessionStart(): Promise<HookJSONOutput> {
     const always = this.#options.always;
     if (!always) return {};
-    const loaded = await always.load().catch((error: unknown): AlwaysLoaded => ({
+    const loaded = await always.load(this.#context.conversationId).catch((error: unknown): AlwaysLoaded => ({
       text: '',
       failed: [{ why: { kind: 'error', message: String(error) } }],
     }));

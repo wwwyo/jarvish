@@ -69,7 +69,7 @@ describe('what Jarvis always loads', () => {
   it('loads the MCP resources the owner picked, in their order', async () => {
     const { always } = start([MEMORY, { ...MEMORY, name: 'notes' }]);
     always.list.write([{ server: 'memory', uri: 'memory:///USER.md' }]);
-    const loaded = await always.load();
+    const loaded = await always.load('main');
     expect(loaded.failed).toEqual([]);
     expect(loaded.text).toContain('<always source="memory:///USER.md（memory）">\n- 猫の名前はモチ\n</always>');
   });
@@ -87,7 +87,7 @@ describe('what Jarvis always loads', () => {
     const long = 'あ'.repeat(50_000);
     const { always } = start([MEMORY], long);
     always.list.write([{ server: 'memory', uri: 'memory:///USER.md' }]);
-    expect((await always.load()).text).toContain(long);
+    expect((await always.load('main')).text).toContain(long);
   });
 
   it('leaves out what it cannot read, names it, and goes on with the rest', async () => {
@@ -97,7 +97,7 @@ describe('what Jarvis always loads', () => {
       { server: 'memory', uri: 'memory:///NOPE.md' },
       { server: 'memory', uri: 'memory:///USER.md' },
     ]);
-    const loaded = await always.load();
+    const loaded = await always.load('main');
     expect(loaded.text).toContain('猫の名前はモチ');
     expect(loaded.failed).toHaveLength(2);
     expect(loaded.failed[0]).toEqual({
@@ -118,7 +118,7 @@ describe('what Jarvis always loads', () => {
   it('says so when always.json is broken', async () => {
     const { s, always } = start();
     writeFileSync(join(s.dir, 'always.json'), '{"items": "USER.md"}');
-    const loaded = await always.load();
+    const loaded = await always.load('main');
     expect(loaded).toEqual({ text: '', failed: [{ why: { kind: 'list-broken' } }] });
     expect(alwaysWarning(loaded.failed, en)).toBe(
       "Couldn't read always.json (it isn't in the right shape) from what Jarvis always loads. Going on with the rest.",
@@ -189,11 +189,11 @@ describe("the user's long-term memory", () => {
   it('comes first in what Jarvis always loads, and a note that cannot be read is said', async () => {
     const { s } = start([]);
     const withNote = new Always({ dataDir: s.dir, servers: () => [], memory: () => '- Aya is my sister\n' });
-    const loaded = await withNote.load();
+    const loaded = await withNote.load('main');
     expect(loaded.text).toContain("The user's long-term memory, MEMORY.md");
     expect(loaded.text).toContain('- Aya is my sister');
     expect(loaded.failed).toEqual([]);
-    const empty = await new Always({ dataDir: s.dir, servers: () => [], memory: () => '  ' }).load();
+    const empty = await new Always({ dataDir: s.dir, servers: () => [], memory: () => '  ' }).load('main');
     expect(empty.text).not.toContain('MEMORY.md');
     const broken = await new Always({
       dataDir: s.dir,
@@ -201,7 +201,35 @@ describe("the user's long-term memory", () => {
       memory: () => {
         throw new Error('locked');
       },
-    }).load();
+    }).load('main');
     expect(broken.failed).toEqual([{ why: { kind: 'error', message: 'locked' } }]);
+  });
+
+  it("brings this conversation's last conversations, oldest first, after MEMORY.md", async () => {
+    const { s } = start([]);
+    const asked: string[] = [];
+    const always = new Always({
+      dataDir: s.dir,
+      servers: () => [],
+      memory: () => '- Aya is my sister',
+      recent: (conversationId) => {
+        asked.push(conversationId);
+        return [
+          [
+            { at: '2026-12-07T21:00:00.000Z', speaker: 'user', text: 'PR を開いて' },
+            { at: '2026-12-07T21:01:00.000Z', speaker: 'assistant', text: '開きました。' },
+          ],
+          [{ at: '2026-12-08T08:00:00.000Z', speaker: 'user', text: 'おはよう' }],
+        ];
+      },
+    });
+    const { text } = await always.load('main');
+    expect(asked).toEqual(['main']);
+    expect(text.indexOf('MEMORY.md')).toBeLessThan(text.indexOf('Your last 2 conversations'));
+    expect(text).toContain(
+      '<conversation started="2026-12-07T21:00:00.000Z">\nuser: PR を開いて\nyou: 開きました。\n</conversation>\n\n<conversation started="2026-12-08T08:00:00.000Z">',
+    );
+    const none = await new Always({ dataDir: s.dir, servers: () => [], recent: () => [] }).load('main');
+    expect(none.text).not.toContain('conversations');
   });
 });

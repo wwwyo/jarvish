@@ -106,4 +106,11 @@ describe('what goes in the raw log', () => {
       console.error = original;
     }
   });
+
+  it('marks where a conversation was cleared', () => {
+    const cleared: string[] = [];
+    const log = new MemoryLog({ write: () => undefined, cleared: (conversation) => void cleared.push(conversation) });
+    log.observe('main', { type: 'cleared' } as JarvisEvent);
+    expect(cleared).toEqual(['main']);
+  });
 });

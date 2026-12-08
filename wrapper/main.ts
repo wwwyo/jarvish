@@ -44,6 +44,7 @@ import { wordsFor } from './words/index.ts';
 import { Works } from './work.ts';
 
 const MAIN = 'main';
+const RECENT_CONVERSATIONS = 3;
 
 asTheOwner();
 const config = readConfig();
@@ -73,6 +74,7 @@ const always = new Always({
   dataDir: config.dataDir,
   servers: () => store.extensions().mcpServers,
   memory: () => memory.note('MEMORY.md'),
+  recent: (conversationId) => memory.recentConversations(conversationId, RECENT_CONVERSATIONS),
 });
 const keychain = new Keychain();
 const setup = new Setup(store, {
@@ -155,6 +157,7 @@ const conversations = new Conversations({
   memoryLog: new MemoryLog({
     write: ({ speaker, text, conversation }) =>
       memory.log({ kind: 'message', speaker, text, client: 'jarvis', conversation }),
+    cleared: (conversation) => memory.log({ kind: 'cleared', conversation }),
   }),
   idleMinutes: () => setup.idleMinutes(),
   inbox,

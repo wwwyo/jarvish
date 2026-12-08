@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { ROOT } from './bundled.ts';
 import type { McpServerEntry } from './extensions.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
+import type { SaidLine } from './memory/memory.ts';
 import type { Words } from './words/index.ts';
 
 export interface AlwaysItem {
@@ -175,7 +176,7 @@ export interface AlwaysLoaded {
 export interface AlwaysContext {
   soul(): string;
   fingerprint(): string;
-  load(): Promise<AlwaysLoaded>;
+  load(conversationId: string): Promise<AlwaysLoaded>;
 }
 
 export interface AlwaysOptions {
@@ -186,6 +187,7 @@ export interface AlwaysOptions {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
   memory?: () => string;
+  recent?: (conversationId: string) => SaidLine[][];
 }
 
 export class Always implements AlwaysContext {
@@ -224,7 +226,7 @@ export class Always implements AlwaysContext {
     return JSON.stringify([this.list.read().items, readText(this.soulPath) ?? '']);
   }
 
-  async load(): Promise<AlwaysLoaded> {
+  async load(conversationId: string): Promise<AlwaysLoaded> {
     const { items, broken } = this.list.read();
     const failed: Unread[] = broken ? [{ why: broken }] : [];
     const timeout = this.#options.timeoutMs ?? READ_TIMEOUT_MS;
@@ -244,6 +246,12 @@ export class Always implements AlwaysContext {
     } catch (error) {
       failed.push({ why: { kind: 'error', message: (error as Error).message } });
     }
+    let recent: SaidLine[][] = [];
+    try {
+      recent = this.#options.recent?.(conversationId) ?? [];
+    } catch (error) {
+      failed.push({ why: { kind: 'error', message: (error as Error).message } });
+    }
     results.forEach((result, index) => {
       const item = items[index];
       if (!item) return;
@@ -255,6 +263,9 @@ export class Always implements AlwaysContext {
     });
     const text = [
       memory ? `The user's long-term memory, MEMORY.md, read at the start of every conversation:\n\n${memory}` : '',
+      recent.length > 0
+        ? `Your last ${recent.length} conversations with the user before this one, from the raw log, oldest first:\n\n${recent.map(conversationText).join('\n\n')}`
+        : '',
       parts.length > 0
         ? `What the user chose to always load, read at the start of every conversation:\n\n${parts.join('\n\n')}`
         : '',
@@ -263,6 +274,11 @@ export class Always implements AlwaysContext {
       .join('\n\n');
     return { text, failed };
   }
+}
+
+function conversationText(lines: SaidLine[]): string {
+  const said = lines.map((line) => `${line.speaker === 'user' ? 'user' : 'you'}: ${line.text}`).join('\n');
+  return `<conversation started="${lines[0]?.at ?? ''}">\n${said}\n</conversation>`;
 }
 
 function whyOf(reason: unknown): UnreadWhy {
