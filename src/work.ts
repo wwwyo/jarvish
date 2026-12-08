@@ -13,6 +13,7 @@ export type WorkEvent =
       resumeId: string | null;
       kind?: WorkKind;
       total?: number;
+      schedule?: string;
     }
   | { type: 'work-step'; workId: string; label: string }
   | { type: 'work-resume'; workId: string; resumeId: string | null }
@@ -34,6 +35,7 @@ export interface Work {
   report: string;
   ends: number;
   reported: boolean;
+  schedule: string | null;
 }
 
 export type WorkFolded = (WorkEvent & { at?: string }) | { type: string; at?: string };
@@ -57,6 +59,7 @@ export function foldWork(works: Map<string, Work>, event: WorkFolded): void {
       report: '',
       ends: 0,
       reported: false,
+      schedule: event.schedule ?? null,
     });
     return;
   }

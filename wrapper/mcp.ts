@@ -9,10 +9,12 @@ import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
+import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
+import { registerScheduleTools, type Schedules } from './schedules.ts';
 import { serverInstructions } from './server-instructions.ts';
 import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
@@ -67,6 +69,8 @@ export interface McpDeps {
   works?: Works;
   memory?: MemorySetup;
   board?: BoardLink;
+  inbox?: Inbox;
+  schedules?: Schedules;
 }
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
@@ -126,6 +130,8 @@ function buildServer(
     works,
     memory,
     board,
+    inbox,
+    schedules,
   }: McpDeps,
   conversationId: string,
 ): McpServer {
@@ -138,6 +144,7 @@ function buildServer(
         debugOn ? { repo: debug.settings.repo() } : undefined,
         memory !== undefined,
         board?.ready() === true,
+        setup?.harness === 'claude-code',
       ),
     },
   );
@@ -262,6 +269,14 @@ function buildServer(
   );
 
   if (works) registerWorkTools(server, { works, conversationId });
+  if (inbox) {
+    registerInboxTools(server, {
+      inbox,
+      turn: () => conversations.turnNow(conversationId),
+      userTurn: () => conversations.userTurn(conversationId),
+    });
+  }
+  if (schedules) registerScheduleTools(server, schedules);
   if (board?.ready()) {
     registerBoardTools(server, board, {
       action: (request) => conversations.actionFromTool(conversationId, request),

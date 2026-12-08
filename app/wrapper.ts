@@ -2,8 +2,10 @@ import { invoke } from '@tauri-apps/api/core';
 
 import type { Effort } from '../src/effort.ts';
 import type { IdleMinutes } from '../src/idle.ts';
+import type { InboxItem } from '../src/inbox.ts';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
+import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { BoardStatus } from '../wrapper/board.ts';
 import type {
@@ -188,6 +190,55 @@ export async function saveBoard(connection: Connection, change: BoardChange): Pr
     return response.ok ? ((await response.json()) as BoardView) : null;
   } catch {
     return null;
+  }
+}
+
+export interface ScheduleDraft {
+  name: string;
+  when: ScheduleWhen;
+  prompt: string;
+  on?: boolean;
+}
+
+export type ScheduleSaved = { ok: true } | { ok: false; reason: string | null };
+
+export async function readSchedules(connection: Connection): Promise<ScheduleView[] | null> {
+  try {
+    const response = await wrapperFetch(`${connection.baseUrl}/schedules`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as { schedules: ScheduleView[] }).schedules : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSchedule(
+  connection: Connection,
+  id: string | null,
+  change: Partial<ScheduleDraft>,
+): Promise<ScheduleSaved> {
+  try {
+    const response = await wrapperFetch(`${connection.baseUrl}/schedules${id ? `/${encodeURIComponent(id)}` : ''}`, {
+      method: id ? 'PUT' : 'POST',
+      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
+      body: JSON.stringify(change),
+    });
+    if (response.ok) return { ok: true };
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    return { ok: false, reason: response.status === 422 && typeof body?.error === 'string' ? body.error : null };
+  } catch {
+    return { ok: false, reason: null };
+  }
+}
+
+export async function removeSchedule(connection: Connection, id: string): Promise<boolean> {
+  try {
+    const response = await wrapperFetch(`${connection.baseUrl}/schedules/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: clientHeaders(connection),
+    });
+    return response.ok;
+  } catch {
+    return false;
   }
 }
 
@@ -642,6 +693,44 @@ export type SendResult =
   | { duplicate: true }
   | { ignored: true };
 
+export class InboxClient {
+  readonly #connection: Connection;
+
+  constructor(connection: Connection) {
+    this.#connection = connection;
+  }
+
+  async items(): Promise<InboxItem[]> {
+    const response = await wrapperFetch(this.#url(''), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`inbox: HTTP ${response.status}`);
+    return ((await response.json()) as { items: InboxItem[] }).items;
+  }
+
+  async done(id: string): Promise<boolean> {
+    return (await this.#post(`${encodeURIComponent(id)}/done`, {})).ok;
+  }
+
+  async later(id: string): Promise<boolean> {
+    return (await this.#post(`${encodeURIComponent(id)}/later`, {})).ok;
+  }
+
+  #post(path: string, body: unknown): Promise<Response> {
+    return wrapperFetch(this.#url(path), {
+      method: 'POST',
+      headers: { ...this.#headers(), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  #url(path: string): string {
+    return `${this.#connection.baseUrl}/inbox${path ? `/${path}` : ''}`;
+  }
+
+  #headers(): Record<string, string> {
+    return { authorization: `Bearer ${this.#connection.token}` };
+  }
+}
+
 export class SignInClient {
   readonly #connection: Connection;
 
@@ -836,12 +925,25 @@ export class WrapperClient {
   }
 }
 
+export interface OutsideCommand {
+  command: string;
+  more: boolean;
+}
+
+export interface VisualRead {
+  title: string;
+  host: string;
+}
+
 export interface SetupView {
   onboarded: boolean;
   harness: string;
   auth: 'subscription' | 'api-key';
   permissionMode: PermissionMode;
   idleMinutes: IdleMinutes;
+  networkHosts: string[];
+  outsideCommands: OutsideCommand[];
+  visualReads: VisualRead[];
   apiKey: { available: boolean; stored: boolean };
 }
 
@@ -883,6 +985,22 @@ export class SetupClient {
 
   removeKey(): Promise<SetupView | { error: string } | { status: number }> {
     return this.#send<SetupView>('DELETE', 'api-key');
+  }
+
+  allowHost(host: string): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('POST', 'network-hosts', { host });
+  }
+
+  removeHost(host: string): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('DELETE', `network-hosts/${encodeURIComponent(host)}`);
+  }
+
+  removeOutsideCommand(rule: OutsideCommand): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('DELETE', 'outside-commands', rule);
+  }
+
+  removeVisualRead(read: VisualRead): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('DELETE', 'visual-reads', read);
   }
 
   async accessibility(): Promise<'granted' | 'missing' | 'unknown'> {

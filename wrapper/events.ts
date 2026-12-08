@@ -145,7 +145,8 @@ export type LiveEvent =
   | { type: 'close-space'; space: string }
   | { type: 'mute'; turnId: string | null }
   | ({ type: 'voice-call'; callId: string } & VoiceCall)
-  | { type: 'language'; language: Language };
+  | { type: 'language'; language: Language }
+  | { type: 'inbox' };
 
 export interface AddedServer {
   name: string;

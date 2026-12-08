@@ -75,19 +75,13 @@ export function ChipCell({
   return (
     <div className="chip-cell">
       {chips.map((chip) => (
-        <span key={chip.text} className="phrase-chip">
-          <span className="phrase-chip-text">{chip.text}</span>
-          <Button
-            type="button"
-            className="chip-remove"
-            aria-label={removeLabel(chip.text)}
-            title={removeLabel(chip.text)}
-            disabled={disabled}
-            onClick={() => onRemove(chip.text)}
-          >
-            <X size={11} aria-hidden />
-          </Button>
-        </span>
+        <RemovableChip
+          key={chip.text}
+          text={chip.text}
+          removeLabel={removeLabel(chip.text)}
+          disabled={disabled}
+          onRemove={() => onRemove(chip.text)}
+        />
       ))}
       <span className="chip-add">
         <Input
@@ -111,5 +105,33 @@ export function ChipCell({
         </Button>
       </span>
     </div>
+  );
+}
+
+export function RemovableChip({
+  text,
+  removeLabel,
+  disabled,
+  onRemove,
+}: {
+  text: string;
+  removeLabel: string;
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  return (
+    <span className="phrase-chip">
+      <span className="phrase-chip-text">{text}</span>
+      <Button
+        type="button"
+        className="chip-remove"
+        aria-label={removeLabel}
+        title={removeLabel}
+        disabled={disabled}
+        onClick={onRemove}
+      >
+        <X size={11} aria-hidden />
+      </Button>
+    </span>
   );
 }

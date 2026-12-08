@@ -18,9 +18,10 @@ import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
-import { DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
+import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import { finishExtensionForm } from './extensions.ts';
 import type { Harness } from './harness.ts';
+import { Inbox } from './inbox.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
@@ -30,6 +31,7 @@ import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
+import { scheduledReport, scheduledTask, Schedules } from './schedules.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
@@ -95,6 +97,7 @@ const claudeCode =
         actionTimeoutMs: config.actionTimeoutMs,
         permissionMode: config.claudePermissionMode,
         setup,
+        readable: () => debugReadable(debug, config.dataDir),
         extensions: store,
         permissions,
         openUrl: async (url) => (await macOpen(url)).ok,
@@ -138,6 +141,7 @@ async function startPi(): Promise<Harness> {
     extensions: store,
   });
 }
+const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) });
 const traceTo = traceConfig(process.env, BUILD ?? undefined);
 const traces = traceTo ? new Traces(traceTo) : null;
 if (traces) console.error(`[jarvis] sending each turn's trace to ${traces.origin}`);
@@ -153,6 +157,7 @@ const conversations = new Conversations({
       memory.log({ kind: 'message', speaker, text, client: 'jarvis', conversation }),
   }),
   idleMinutes: () => setup.idleMinutes(),
+  inbox,
   finishForm: async (after, typed, w) => {
     if (after.kind !== 'api-key') {
       return finishExtensionForm({ store, variables: variableSecrets, secrets: mcpSecrets }, after, typed, w);
@@ -167,6 +172,18 @@ const works = new Works({
   mcpUrl: `${base}/mcp`,
   model: claudeCode ? config.workModel : null,
   language: () => store.language(),
+  scheduled: (_conversationId, work) =>
+    inbox.put({
+      kind: 'report',
+      key: `schedule:${work.schedule}`,
+      title: work.title,
+      body: scheduledReport(work, wordsFor(store.language()).scheduled),
+    }),
+});
+const schedules = new Schedules({
+  store,
+  run: (schedule, due, now) =>
+    void works.start(MAIN, schedule.name, scheduledTask(schedule, due, now), { schedule: schedule.id }),
 });
 const dreamer = new Dreamer({
   memory,
@@ -184,6 +201,7 @@ const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: ()
 const board = new BoardLink({
   store,
   tell: (thread, text, wanted) => conversations.report(MAIN, { board: thread }, text, wanted),
+  forTheUser: (thread, post) => inbox.put({ kind: 'board', key: `board:${thread}`, ...post }),
   defaultTeam: linkedTeam(ownCheckout()),
   changed: () => conversations.refreshTools(),
 });
@@ -241,6 +259,8 @@ const app = createApp({
   works,
   board,
   boardPage: new BoardPage({ link: board }),
+  inbox,
+  schedules,
   traces,
   clientToken,
   port: config.port,
@@ -298,13 +318,14 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
       `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,
     );
   }
-  void works.resume();
+  void works.resume().finally(() => schedules.start());
 });
 
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   restartWatch.stop();
+  schedules.stop();
   dreamer.stop();
   await board.stop();
   server.close();

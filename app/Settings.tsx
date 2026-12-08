@@ -3,7 +3,9 @@ import {
   AudioLines,
   Bot,
   Brain,
+  CalendarClock,
   Ear,
+  ListChecks,
   type LucideIcon,
   Plug,
   SlidersHorizontal,
@@ -16,11 +18,13 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { takeAskedSection } from './settings-open.ts';
 import { AgentSection } from './SettingsAgent.tsx';
+import { AllowedSection } from './SettingsAllowed.tsx';
 import { BoardSection } from './SettingsBoard.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
 import { MemorySection } from './SettingsMemory.tsx';
+import { SchedulesSection } from './SettingsSchedules.tsx';
 import { VocabularySection } from './SettingsVocabulary.tsx';
 import { HearingSection, SpeakingSection } from './SettingsVoice.tsx';
 import { connect, type Connection, SettingsClient } from './wrapper.ts';
@@ -44,6 +48,12 @@ const SECTIONS: Section[] = [
     icon: Bot,
     title: 'agentTitle',
     render: ({ connection }, shown) => <AgentSection connection={connection} shown={shown} />,
+  },
+  {
+    id: 'allowed',
+    icon: ListChecks,
+    title: 'allowedTitle',
+    render: ({ connection }, shown) => <AllowedSection connection={connection} shown={shown} />,
   },
   {
     id: 'memory',
@@ -76,6 +86,12 @@ const SECTIONS: Section[] = [
     render: ({ connection, client }, shown, tab) => (
       <ConnectorsSection connection={connection} client={client} shown={shown} asked={tab} />
     ),
+  },
+  {
+    id: 'schedules',
+    icon: CalendarClock,
+    title: 'schedulesTitle',
+    render: ({ connection }, shown) => <SchedulesSection connection={connection} shown={shown} />,
   },
   {
     id: 'board',
