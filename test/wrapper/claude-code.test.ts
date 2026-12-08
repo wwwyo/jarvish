@@ -1408,14 +1408,16 @@ describe('the setup the owner chose', () => {
   it('gives the conversation no tool that runs commands, and leaves them to work sessions', async () => {
     const conversation = await turn(start(), 'hi', 'k1');
     expect(conversation.claude.options.disallowedTools).toEqual(['Bash', 'Monitor', 'PowerShell']);
+    expect(conversation.claude.options.sandbox).toBeUndefined();
     await current?.cleanup();
     const work = await turn(start({ commands: true }), 'hi', 'k1');
     expect(work.claude.options.disallowedTools).toBeUndefined();
+    expect(work.claude.options.sandbox?.enabled).toBe(true);
   });
 
   it('runs every command in a sandbox that reads and writes only the work folder and reaches no network', async () => {
     vi.stubEnv('GITHUB_TOKEN', 'not-a-real-token');
-    const s = start({ setup: chosen({}).setup });
+    const s = start({ setup: chosen({}).setup, commands: true });
     const { claude } = await turn(s, 'hi', 'k1');
     expect(claude.options.sandbox).toEqual({
       enabled: true,
@@ -1441,9 +1443,9 @@ describe('the setup the owner chose', () => {
     });
   });
 
-  it('lets commands reach a host the owner allows, in the conversation already running', async () => {
+  it('lets commands reach a host the owner allows, in a work session already running', async () => {
     const { now, setup: picked } = chosen({ hosts: ['registry.npmjs.org'] });
-    const s = start({ setup: picked });
+    const s = start({ setup: picked, commands: true });
     const { claude } = await turn(s, 'hi', 'k1');
     expect(claude.options.sandbox?.network?.allowedDomains).toEqual(['registry.npmjs.org']);
     await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'npm view vitest' } });
@@ -1469,7 +1471,7 @@ describe('the setup the owner chose', () => {
 
   it('asks on the card every time before a command runs outside the sandbox, whatever the permission mode', async () => {
     for (const mode of ['auto', 'bypassPermissions'] as const) {
-      const s = start({ setup: chosen({ permissionMode: mode }).setup });
+      const s = start({ setup: chosen({ permissionMode: mode }).setup, commands: true });
       const { claude } = await sent(s, 'go', 'k1');
       const outside = { command: 'gh pr list', description: 'List pull requests', dangerouslyDisableSandbox: true };
       const first = claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: outside });
@@ -1500,7 +1502,7 @@ describe('the setup the owner chose', () => {
     });
     const allowed = { hookSpecificOutput: { permissionDecision: 'allow' } };
 
-    const s = start({ setup: new OwnerSetup(store) });
+    const s = start({ setup: new OwnerSetup(store), commands: true });
     const { claude } = await sent(s, 'go', 'k1');
     const first = claude.hook('PreToolUse', outside('gh pr view 199 --json title'));
     const card = (await answer(s, 1, 'always-2')) as { options: { id: string; label: string }[]; detail: string };
@@ -1519,7 +1521,7 @@ describe('the setup the owner chose', () => {
     await current?.cleanup();
     current = null;
 
-    const again = start({ setup: new OwnerSetup(store) });
+    const again = start({ setup: new OwnerSetup(store), commands: true });
     const { claude: restarted } = await sent(again, 'go', 'k1');
     expect(await restarted.hook('PreToolUse', outside('gh pr list --state open'))).toMatchObject(allowed);
     expect(await restarted.hook('PreToolUse', outside('  gh pr view 7  '))).toMatchObject(allowed);
@@ -1546,7 +1548,7 @@ describe('the setup the owner chose', () => {
       setSetting: (key, value) => void kept.set(key, value),
     });
     owner.allowOutsideCommand({ command: 'rm', more: true });
-    const s = start({ setup: owner });
+    const s = start({ setup: owner, commands: true });
     const { claude } = await sent(s, 'go', 'k1');
     for (const command of [
       'rm -rf /',
@@ -1575,7 +1577,7 @@ describe('the setup the owner chose', () => {
 
   it('opens the checkout and the logs to reading while debug mode is on, and restarts Claude Code when that changes', async () => {
     let readable: string[] = [];
-    const s = start({ setup: chosen({}).setup, readable: () => readable });
+    const s = start({ setup: chosen({}).setup, readable: () => readable, commands: true });
     const { claude: first } = await turn(s, 'hi', 'k1');
     expect(first.settings().permissions).not.toHaveProperty('blockReadsExemptPaths');
     readable = ['/Users/owner/src/jarvish', '/Users/owner/Library/Application Support/Jarvis/wrapper.log'];

@@ -138,7 +138,9 @@ describe("Jarvis's own setup as tools", () => {
     const allowed = client.callTool({ name: 'network_allow', arguments: { host: 'registry.npmjs.org' } });
     const always = await answerCard(s, 2, 'always');
     expect(always.options.map((option) => option.id)).toEqual(['always', 'deny']);
-    expect((await allowed).isError).toBeFalsy();
+    const granted = await allowed;
+    expect(granted.isError).toBeFalsy();
+    expect(textOf(granted)).toContain('in work already running too');
     expect(owner.networkHosts()).toEqual(['registry.npmjs.org']);
     const read = await client.callTool({ name: 'settings_read', arguments: {} });
     expect(textOf(read)).toContain('Hosts commands in the sandbox may reach: registry.npmjs.org');
