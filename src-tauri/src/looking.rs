@@ -55,7 +55,7 @@ fn in_sight(window: &WebviewWindow) -> bool {
     use objc2_app_kit::{NSWindow, NSWindowOcclusionState};
 
     if MainThreadMarker::new().is_none() {
-        return shown(window);
+        return false;
     }
     let Ok(pointer) = window.ns_window() else {
         return false;
@@ -72,10 +72,6 @@ fn in_sight(window: &WebviewWindow) -> bool {
 
 #[cfg(not(target_os = "macos"))]
 fn in_sight(window: &WebviewWindow) -> bool {
-    shown(window)
-}
-
-fn shown(window: &WebviewWindow) -> bool {
     window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true)
 }
 
