@@ -28,6 +28,7 @@ mod line_log;
 mod link;
 mod listen;
 mod login;
+mod looking;
 mod notch;
 mod speak;
 mod voice;
@@ -585,6 +586,7 @@ fn main() {
         .manage(listen::KitDownload::default())
         .manage(speak::Mouth::default())
         .manage(link::Link::default())
+        .manage(looking::Clicked::default())
         .invoke_handler(tauri::generate_handler![
             connection,
             link::wrapper_fetch,
@@ -598,6 +600,7 @@ fn main() {
             beside::fit_beside,
             close_space,
             space_open,
+            looking::looking_space,
             show_settings,
             place_panel,
             lower_panel,
@@ -635,8 +638,17 @@ fn main() {
             dictation::dictation_press_return
         ])
         .on_window_event(|window, event| {
-            let WindowEvent::CloseRequested { api, .. } = event else {
-                return;
+            let api = match event {
+                WindowEvent::CloseRequested { api, .. } => api,
+                WindowEvent::Focused(true) if space_name(window.label()).is_some() => {
+                    window.state::<looking::Clicked>().note(window.label());
+                    return;
+                }
+                WindowEvent::Destroyed => {
+                    window.state::<looking::Clicked>().forget(window.label());
+                    return;
+                }
+                _ => return,
             };
             if let Some(name) = space_name(window.label()) {
                 let _ = window
