@@ -18,8 +18,6 @@ What it does today:
 - **Runs on a schedule ⏰**: give Jarvis a prompt to run once or on chosen weekdays at a time (a morning briefing, say), by asking it or in the settings window, where the next seven days show as a small calendar. At the time it runs on its own without speaking and puts the result in the inbox; the newest result of a schedule replaces the one before. A run missed while the Mac slept or Jarvis was off happens once when it is back. Anything that sends, posts, deletes or spends waits in the inbox for your yes (up to 12 hours, then it is kept as missed) and never goes ahead on its own.
 - **Talks 🎙️**: the app hears you and reads answers aloud, always listening, with no button ([the voice in the panel](#the-desktop-app-tauri)).
 
-Not yet: connections to outside MCP servers.
-
 > Jarvis answers in the language you pick in the settings window (English and Japanese for now), whatever language you write or speak in. Until you pick one it uses your Mac's language: the first of the preferred languages in System Settings (Language & Region) that Jarvis has, or English when it has none of them. The wrapper reads them once when it starts (`defaults read -g AppleLanguages`), so a change there counts from the next start. The app's words follow the same language, and so does the voice that hears and reads aloud, and so do the words the wrapper itself writes: the questions on the cards, notices, the steps shown while Jarvis works, and what a change in the settings window came to. Jarvis's built-in instructions and everything else the model reads are in English.
 
 ```bash
