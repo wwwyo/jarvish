@@ -1,10 +1,13 @@
 import { Button } from '@ui-sdk/react/button';
+import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
-import { Check, Download, type LucideIcon, Target, Zap } from 'lucide-react';
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
+import { Check, Download, type LucideIcon, Target, TextCursorInput, Zap } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { LANGUAGES } from '../src/language.ts';
+import { keepDictationOn, readDictationOn } from './dictation.ts';
 import { SelectField } from './form-parts.tsx';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { keepSpeed, nearestSpeed, readSpeed, speedLabel, SPEEDS } from './speech-speed.ts';
@@ -94,6 +97,7 @@ export function HearingSection() {
   if (!settings) return <Failed text={failed} />;
   return (
     <>
+      <DictationField t={t} />
       <RadioGroup
         className="settings-list"
         aria-label={t.transcription}
@@ -148,6 +152,29 @@ export function SpeakingSection() {
         />
       ) : null}
       <Failed text={failed} />
+    </>
+  );
+}
+
+function DictationField({ t }: { t: Messages }) {
+  const [on, setOn] = useState(readDictationOn);
+  return (
+    <>
+      <Field className="form-field form-toggle">
+        <Switch
+          checked={on}
+          onCheckedChange={(next) => {
+            if (keepDictationOn(next)) setOn(next);
+          }}
+        >
+          <SwitchThumb />
+        </Switch>
+        <FieldLabel>
+          <TextCursorInput size={14} aria-hidden />
+          {t.dictationOn}
+        </FieldLabel>
+      </Field>
+      <p className="settings-note">{t.dictationNote}</p>
     </>
   );
 }

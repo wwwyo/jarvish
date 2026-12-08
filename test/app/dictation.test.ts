@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  type Destination,
+  dictate,
+  dictationContext,
+  type DictationParts,
+  type FieldDestination,
+  heardGoes,
+  isSendCommand,
+  JARVIS,
+  sameDestination,
+  turnGoes,
+} from '../../app/dictation.ts';
+
+const slack: FieldDestination = { kind: 'field', app: 'Slack', pid: 41, terminal: false };
+const ghostty: FieldDestination = { kind: 'field', app: 'Ghostty', pid: 42, terminal: true };
+const password: Destination = { kind: 'secure', app: 'Safari' };
+
+function fakeParts(tidied?: (text: string) => string) {
+  const typed: [number, string][] = [];
+  const returns: number[] = [];
+  const contexts: number[] = [];
+  const tidyAsked: [string, unknown][] = [];
+  const parts: DictationParts = {
+    context: async (pid) => {
+      contexts.push(pid);
+      return { window: '#dev', label: null, before: 'hi' };
+    },
+    tidy: async (text, context) => {
+      tidyAsked.push([text, context]);
+      return tidied ? tidied(text) : text;
+    },
+    type: async (pid, text) => {
+      typed.push([pid, text]);
+      return true;
+    },
+    pressReturn: async (pid) => {
+      returns.push(pid);
+      return true;
+    },
+  };
+  return { parts, typed, returns, contexts, tidyAsked };
+}
+
+describe('"送信" as a voice command', () => {
+  it('is the whole utterance only', () => {
+    expect(isSendCommand('送信')).toBe(true);
+    expect(isSendCommand(' 送信。')).toBe(true);
+    expect(isSendCommand('Send.')).toBe(true);
+    expect(isSendCommand('メールを送信して')).toBe(false);
+    expect(isSendCommand('送信します')).toBe(false);
+    expect(isSendCommand('')).toBe(false);
+  });
+
+  it('presses Return and types nothing when "送信" is all that was said, in a terminal too', async () => {
+    for (const into of [slack, ghostty]) {
+      const fake = fakeParts();
+      expect(await dictate('送信。', into, [], fake.parts)).toBe('sent');
+      expect(fake.returns).toEqual([into.pid]);
+      expect(fake.typed).toEqual([]);
+      expect(fake.tidyAsked).toEqual([]);
+    }
+  });
+
+  it('types "送信" inside a sentence as words, without Return', async () => {
+    const fake = fakeParts();
+    expect(await dictate('このメールを送信して', slack, [], fake.parts)).toBe('typed');
+    expect(fake.typed).toEqual([[41, 'このメールを送信して']]);
+    expect(fake.returns).toEqual([]);
+  });
+
+  it('never presses Return for anything else', async () => {
+    for (const said of ['明日の会議', 'enter', 'リターン', '改行', 'git push']) {
+      const fake = fakeParts();
+      await dictate(said, ghostty, [], fake.parts);
+      expect(fake.returns).toEqual([]);
+      expect(fake.typed).toEqual([[42, said]]);
+    }
+  });
+});
+
+describe('typing into a field', () => {
+  it('fixes the vocabulary, asks the field, tidies and types', async () => {
+    const fake = fakeParts((text) => `${text}。`);
+    const words = [{ word: '風土記', readings: [], mistakes: ['風土期'] }];
+    expect(await dictate('風土期の件', slack, words, fake.parts)).toBe('typed');
+    expect(fake.contexts).toEqual([41]);
+    expect(fake.tidyAsked).toEqual([['風土記の件', { app: 'Slack', terminal: false, window: '#dev', before: 'hi' }]]);
+    expect(fake.typed).toEqual([[41, '風土記の件。']]);
+  });
+
+  it('never reads a terminal and tells the tidier only its name', async () => {
+    const fake = fakeParts();
+    await dictate('ls', ghostty, [], fake.parts);
+    expect(fake.contexts).toEqual([]);
+    expect(fake.tidyAsked).toEqual([['ls', { app: 'Ghostty', terminal: true }]]);
+  });
+
+  it('types the fixed words when tidying fails, and says when typing missed', async () => {
+    const fake = fakeParts();
+    fake.parts.tidy = () => Promise.reject(new Error('offline'));
+    expect(await dictate('こんにちは', slack, [], fake.parts)).toBe('typed');
+    expect(fake.typed).toEqual([[41, 'こんにちは']]);
+    fake.parts.type = async () => false;
+    expect(await dictate('こんにちは', slack, [], fake.parts)).toBe('missed');
+  });
+
+  it('builds the context without empty parts', () => {
+    expect(dictationContext(slack, { window: '', label: 'To', before: null })).toEqual({
+      app: 'Slack',
+      terminal: false,
+      label: 'To',
+    });
+    expect(dictationContext(ghostty, { window: 'w', label: 'l', before: 'b' })).toEqual({
+      app: 'Ghostty',
+      terminal: true,
+    });
+  });
+});
+
+describe('where a turn goes', () => {
+  it('goes to Jarvis when dictation is off or nothing takes words', () => {
+    expect(heardGoes(slack, false)).toBe('jarvis');
+    expect(heardGoes(JARVIS, true)).toBe('jarvis');
+    expect(heardGoes(slack, true)).toBe('field');
+    expect(heardGoes(password, true)).toBe('nowhere');
+  });
+
+  it('goes nowhere when a password field is in front now, whatever was in front at the start', () => {
+    expect(turnGoes(slack, password, true)).toBe('nowhere');
+    expect(turnGoes(JARVIS, password, true)).toBe('nowhere');
+    expect(turnGoes(password, JARVIS, true)).toBe('nowhere');
+    expect(turnGoes(slack, JARVIS, true)).toBe('field');
+  });
+
+  it('tells destinations apart by kind, app and process', () => {
+    expect(sameDestination(JARVIS, { kind: 'jarvis' })).toBe(true);
+    expect(sameDestination(slack, { ...slack })).toBe(true);
+    expect(sameDestination(slack, { ...slack, pid: 7 })).toBe(false);
+    expect(sameDestination(password, { kind: 'secure', app: 'Chrome' })).toBe(false);
+    expect(sameDestination(password, JARVIS)).toBe(false);
+  });
+});

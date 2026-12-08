@@ -54,6 +54,7 @@ export interface VoiceLink {
   setLanguage(language: Language): void;
   warm(): void;
   setHint(hint: string): void;
+  close(closed: boolean): void;
   stop(): void;
 }
 
@@ -161,9 +162,11 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
     });
     let heardLevel = 0;
     let freshLevel: number | null = null;
+    let closed = false;
     node.port.onmessage = (event: MessageEvent<Float32Array>) => {
-      freshLevel = Math.max(freshLevel ?? 0, pieceLoudness(event.data));
-      pieces.push(down.push(event.data));
+      const heard = closed ? new Float32Array(event.data.length) : event.data;
+      freshLevel = Math.max(freshLevel ?? 0, pieceLoudness(heard));
+      pieces.push(down.push(heard));
     };
     const owner = () => {
       if (freshLevel !== null) {
@@ -201,6 +204,9 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
       warm,
       setHint: (hint) => {
         void invoke('voice_vocabulary', { vocabulary: hint }).catch(() => undefined);
+      },
+      close: (shut) => {
+        closed = shut;
       },
       stop: () => {
         end();

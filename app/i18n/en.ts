@@ -21,6 +21,11 @@ export const en = {
   notchVoiceUnsupported: 'No voice on this computer',
   mute: 'Mute the microphone',
   signalMuted: 'The microphone is muted',
+  dictationInto: (app: string) => `Your words go into the field in ${app}`,
+  dictationSecure: (app: string) => `Not listening: a password field in ${app} is in front`,
+  dictationOn: 'Type what you say into the field in front',
+  dictationNote:
+    'When a field in another app has the focus, your words go there instead of to Jarvis, tidied up first. Say only “send” to press Return. While a password field has the focus, Jarvis hears nothing.',
   signalHeard: 'Heard you',
   signalReacted: 'Got it',
   unmute: 'Unmute the microphone',

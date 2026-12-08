@@ -18,6 +18,7 @@ import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings } from './debug.ts';
+import { type Dictation, dictationBody } from './dictation.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
 import { type Inbox, inboxRoutes } from './inbox.ts';
@@ -66,6 +67,7 @@ export interface AppOptions {
   boardPage?: BoardPage;
   inbox?: Inbox;
   schedules?: Schedules;
+  dictation?: Pick<Dictation, 'tidy'>;
 }
 
 const messageBody = z.object({
@@ -397,6 +399,28 @@ export function createApp(options: AppOptions): Hono {
     });
     app.route('/debug', debugRoutes(settings, { dataDir: options.debug.dataDir }));
   }
+
+  app.use(
+    '/dictation',
+    cors({
+      origin: (origin) => (origins.has(origin) ? origin : null),
+      allowMethods: ['POST'],
+      allowHeaders: ['authorization', 'content-type'],
+      maxAge: 600,
+    }),
+  );
+  app.use('/dictation', async (c, next) => {
+    const token = bearerOf(c.req.header('authorization'));
+    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+    await next();
+  });
+  app.post('/dictation', async (c) => {
+    const body = dictationBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'bad-dictation' }, 400);
+    return c.json(
+      options.dictation ? await options.dictation.tidy(body.data) : { text: body.data.text, tidied: false },
+    );
+  });
 
   app.use(
     '/vocabulary',

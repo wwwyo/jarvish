@@ -690,3 +690,34 @@ describe('short words heard by the voice', () => {
     expect(await answer.json()).not.toEqual({ ignored: true });
   });
 });
+
+describe('dictation from the panel', () => {
+  const tidyAsk = (s: Setup, body: unknown, headers = clientHeaders()) =>
+    s.app.request('/dictation', { method: 'POST', headers, body: JSON.stringify(body) });
+  const asked = { text: 'えーと明日の会議', context: { app: 'Slack', terminal: false } };
+
+  it('tidies with the client token only and refuses a malformed body', async () => {
+    const seen: unknown[] = [];
+    current = setup(new FakeHarness(), {
+      dictation: {
+        tidy: async (request) => {
+          seen.push(request);
+          return { text: '明日の会議。', tidied: true };
+        },
+      },
+    });
+    expect((await tidyAsk(current, asked, { host: HOST, 'content-type': 'application/json' })).status).toBe(401);
+    expect(seen).toEqual([]);
+    expect((await tidyAsk(current, { text: '', context: { app: 'Slack', terminal: false } })).status).toBe(400);
+    expect((await tidyAsk(current, { text: 'a' })).status).toBe(400);
+    const ok = await tidyAsk(current, asked);
+    expect(await ok.json()).toEqual({ text: '明日の会議。', tidied: true });
+    expect(seen).toEqual([asked]);
+  });
+
+  it('gives the words back as they are without a tidier', async () => {
+    current = setup(new FakeHarness());
+    const ok = await tidyAsk(current, asked);
+    expect(await ok.json()).toEqual({ text: asked.text, tidied: false });
+  });
+});

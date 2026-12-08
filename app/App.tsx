@@ -1,7 +1,7 @@
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@ui-sdk/react/button';
 import { createInputController, Textarea } from '@ui-sdk/react/textarea';
-import { AlertCircle, Mic, MicOff, RotateCw } from 'lucide-react';
+import { AlertCircle, Lock, Mic, MicOff, RotateCw, TextCursorInput } from 'lucide-react';
 import {
   type CSSProperties,
   type MouseEvent,
@@ -20,6 +20,7 @@ import { piecesIn, shownText, type TextPiece, textPieces, writtenAfter } from '.
 import type { LiveEvent } from '../wrapper/events.ts';
 import { CardStack, type StackItem } from './CardStack.tsx';
 import { type Item, latestSnippets, orbState, outsideNotices, recentExchanges } from './conversation.ts';
+import type { Destination } from './dictation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
 import {
@@ -442,7 +443,12 @@ export function App() {
                 closeCard();
               }}
             >
-              <NotchSignal state={signal} level={voice.level} label={signalLabel(t, signal, voice)} />
+              <NotchSignal
+                state={signal}
+                level={voice.level}
+                label={signalLabel(t, signal, voice)}
+                into={voice.into.kind}
+              />
               {!cutout && !shown && line ? <LineOfTalk line={line} /> : null}
             </button>
             {cutout ? <span className="notch-cutout" aria-hidden /> : null}
@@ -527,6 +533,18 @@ export function App() {
 }
 
 function signalLabel(t: Messages, signal: SignalState, voice: Voice): string {
+  const said = signalWords(t, signal, voice);
+  const into = intoLabel(t, voice.into);
+  return into ? `${said}. ${into}` : said;
+}
+
+function intoLabel(t: Messages, into: Destination): string | null {
+  if (into.kind === 'field') return t.dictationInto(into.app);
+  if (into.kind === 'secure') return t.dictationSecure(into.app);
+  return null;
+}
+
+function signalWords(t: Messages, signal: SignalState, voice: Voice): string {
   const note = voice.note ? ` ${t[voice.note] as string}` : '';
   switch (signal) {
     case 'offline':
@@ -633,9 +651,20 @@ export function LineOfTalk({ line }: { line: NotchLine }) {
 
 const CAPTION = 'caption';
 
+function IntoMark({ t, into }: { t: Messages; into: Destination }) {
+  const label = intoLabel(t, into);
+  if (!label) return null;
+  return (
+    <span className="notch-into" data-into={into.kind} role="img" aria-label={label} title={label}>
+      {into.kind === 'secure' ? <Lock size={15} aria-hidden /> : <TextCursorInput size={16} aria-hidden />}
+    </span>
+  );
+}
+
 function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t: Messages; children?: ReactNode }) {
   return (
     <div className="notch-controls">
+      <IntoMark t={t} into={voice.into} />
       <button
         type="button"
         className="notch-control"
