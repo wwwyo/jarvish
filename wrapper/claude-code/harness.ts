@@ -75,6 +75,8 @@ const ASK_USER_QUESTION = 'AskUserQuestion';
 
 const BASH = 'Bash';
 
+export const COMMAND_TOOLS = [BASH, 'Monitor', 'PowerShell'];
+
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
 
 export interface ClaudeCodeOptions {
@@ -397,6 +399,7 @@ class ClaudeCodeSession implements HarnessSession {
       settings: claudeSettings(auth, permissionMode, readable) as Options['settings'],
       sandbox: sandboxSettings(this.#places),
       strictMcpConfig: true,
+      ...(this.#context.commands ? {} : { disallowedTools: COMMAND_TOOLS }),
       extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
       ...(permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),

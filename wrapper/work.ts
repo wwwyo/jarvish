@@ -261,6 +261,7 @@ export class Works {
       model,
       instructions: schedule === null ? (this.#options.instructions ?? WORK_INSTRUCTIONS) : SCHEDULE_INSTRUCTIONS,
       actionTimeoutMs: actionTimeout(schedule),
+      commands: true,
       ...(schedule === null ? {} : { permissionMode: 'default' as const }),
       language,
       mcp: { url: mcpUrl, token: running.token },

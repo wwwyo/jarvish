@@ -9,6 +9,7 @@ description: How to work on the user's Mac and in web pages with the desktop_ an
 
 ## Apps and windows (desktop_)
 
+- To open an app the user names in their own words ("カレンダー", "the chat app"), find it in `desktop_list` `installed` (`name`, and `shown`, the name the Mac shows) and pass its `name` to `desktop_open`.
 - To show a page or a local server ("show me localhost:3000"), open it with `desktop_open` (url, and app for a browser other than the default), then arrange the windows with `desktop_window` if needed.
 - `desktop_window` places a window in an area of a display (`place`, display 0 is the main one), or focuses, minimizes, maximizes, restores, moves or resizes it. Choose the window by app, by windowId from `desktop_list`, or by title.
 - To work inside an app: `desktop_read` it, pass a returned @ref to `desktop_act`, then `desktop_read` again to check what happened. Refs go stale when the screen changes.

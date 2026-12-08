@@ -205,6 +205,7 @@ function start(
     now?: () => number;
     catalog?: unknown[];
     runMode?: PermissionMode;
+    commands?: boolean;
   } = {},
 ) {
   const claudes: FakeClaude[] = [];
@@ -215,7 +216,12 @@ function start(
       get models() {
         return harness.models;
       },
-      start: (context) => harness.start(options.runMode ? { ...context, permissionMode: options.runMode } : context),
+      start: (context) =>
+        harness.start({
+          ...context,
+          ...(options.runMode ? { permissionMode: options.runMode } : {}),
+          ...(options.commands ? { commands: true } : {}),
+        }),
       defaultModelLabel: (w) => harness.defaultModelLabel(w),
       efforts: (model) => harness.efforts(model),
     },
@@ -1398,6 +1404,14 @@ describe('the setup the owner chose', () => {
       } as ClaudeSetup,
     };
   }
+
+  it('gives the conversation no tool that runs commands, and leaves them to work sessions', async () => {
+    const conversation = await turn(start(), 'hi', 'k1');
+    expect(conversation.claude.options.disallowedTools).toEqual(['Bash', 'Monitor', 'PowerShell']);
+    await current?.cleanup();
+    const work = await turn(start({ commands: true }), 'hi', 'k1');
+    expect(work.claude.options.disallowedTools).toBeUndefined();
+  });
 
   it('runs every command in a sandbox that reads and writes only the work folder and reaches no network', async () => {
     vi.stubEnv('GITHUB_TOKEN', 'not-a-real-token');

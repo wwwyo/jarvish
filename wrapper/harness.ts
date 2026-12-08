@@ -29,6 +29,7 @@ export interface HarnessContext {
   instructions?: string;
   actionTimeoutMs?: number;
   permissionMode?: PermissionMode;
+  commands?: boolean;
   language(): Language;
   assistant?(): Assistant;
   mcp: { url: string; token: string };

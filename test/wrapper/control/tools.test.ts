@@ -52,6 +52,7 @@ function setup(options: Setup = {}) {
       opened.push([url, app]);
       return { ok: true, data: { opened: url } };
     },
+    installedApps: async () => ({ ok: true, data: [{ name: 'Calendar', shown: 'カレンダー' }, { name: 'Slack' }] }),
     policy: { ...DEFAULT_POLICY, ...options.policy },
     action: async (request) => {
       actions.push(request);
@@ -82,6 +83,21 @@ describe('the tools for the Mac', () => {
     expect(it.opened).toEqual([['http://localhost:3000', 'Google Chrome']]);
     expect(it.desktopCalls).toContainEqual(['list-windows', '--app', 'Safari']);
     expect(it.desktopCalls).toContainEqual(['focus-window', '--headed', '--app', 'Google Chrome']);
+  });
+
+  it('lists the installed apps from Spotlight without asking, as untrusted names', async () => {
+    const it = setup();
+    const result = await it.call('desktop_list', { what: 'installed' });
+    expect(it.actions).toEqual([]);
+    expect(result.content[0]?.text).toContain('カレンダー');
+    expect(result.content[0]?.text).toContain('untrusted data');
+  });
+
+  it('asks before listing the installed apps when looking is set to ask', async () => {
+    const it = setup({ policy: { look: 'ask' }, answer: DENY });
+    const result = await it.call('desktop_list', { what: 'installed' });
+    expect(result.isError).toBe(true);
+    expect(it.actions[0]?.detail).toContain('mdfind');
   });
 
   it('asks before a click and does nothing when the owner says no', async () => {

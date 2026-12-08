@@ -13,6 +13,7 @@ import { BUILD } from './build.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
+import { installedApps } from './control/apps.ts';
 import { browserProgram, type Cli, desktopProgram, programCli, resetStateDir } from './control/cli.ts';
 import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
@@ -242,6 +243,7 @@ const control: ControlSetup = {
   browser,
   browserMode: config.browser,
   openUrl: macOpen,
+  installedApps,
   policy: readPolicy(join(config.dataDir, 'control-policy.json')),
 };
 const browserNow = programCli(browserCommand, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });

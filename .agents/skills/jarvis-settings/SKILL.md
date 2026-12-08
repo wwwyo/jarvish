@@ -1,6 +1,6 @@
 ---
 name: jarvis-settings
-description: How to add, change or remove what the user keeps in Jarvis (MCP servers and their keys and variables, which of their tools run without asking, Claude Code plugins, skills), the speech vocabulary, the hosts Jarvis's commands may reach, and Jarvis's own language, voice, effort, sign-in and permission mode. Read it before changing any of them.
+description: How to add, change or remove what the user keeps in Jarvis (MCP servers and their keys and variables, which of their tools run without asking, Claude Code plugins, skills), the speech vocabulary, the hosts work sessions' commands may reach, and Jarvis's own language, voice, effort, sign-in and permission mode. Read it before changing any of them.
 ---
 
 # What the user keeps in Jarvis
@@ -28,12 +28,12 @@ The user's MCP servers are the ones in Jarvis (`extensions_list`, or the setting
 - `sign_in_set` switches Claude Code between the subscription and an API key; the card takes the key, hidden, when none is kept. `api_key_remove` lets the key go. Never ask for the key in the conversation.
 - `permission_mode_set`: `auto`, `default` (ask each time), `acceptEdits` or `bypassPermissions` (never ask; MCP tools set to ask still ask).
 
-## The network of Jarvis's commands
+## The network of work sessions' commands
 
-- Commands run in a sandbox that reaches no host until the user allows it. `settings_read` lists the hosts allowed.
-- `network_allow` asks the user on the card to allow one host (`registry.npmjs.org`), or `*.example.com` for every name under it. Ask for the one host the command needs, never a wide one such as `*.com`. It holds from the next command, in this conversation too, until the user removes it.
+- Jarvis runs no commands itself; work sessions do. Their commands run in a sandbox that reaches no host until the user allows it. `settings_read` lists the hosts allowed.
+- `network_allow` asks the user on the card to allow one host (`registry.npmjs.org`), or `*.example.com` for every name under it. Ask for the one host the command needs, never a wide one such as `*.com`. It holds from the next command, in running work too, until the user removes it.
 - `network_remove` takes a host back without a card. The user also sees and removes them in the settings window (Allowed).
-- A command outside the sandbox asks on the card unless the user always allowed it: that exact line, or its leading words (`gh pr …`). Write a command the same way to run it without asking again; `settings_read` lists them. Commands that delete `/` or the home folder, or erase a disk, never run.
+- A command outside the sandbox asks on the card unless the user always allowed it: that exact line, or its leading words (`gh pr …`); `settings_read` lists them. Commands that delete `/` or the home folder, or erase a disk, never run.
 
 ## Speech vocabulary
 
