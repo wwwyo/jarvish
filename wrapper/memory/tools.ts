@@ -38,7 +38,7 @@ export function registerMemoryTools(
       description: 'Reads MEMORY.md, a fact (facts/<name>.md) or a day of the raw log (log/<day>.jsonl).',
       inputSchema: {
         path: z.string().min(1).max(300),
-        offset: z.number().int().min(1).optional().describe('first line, from 1'),
+        offset: z.number().int().optional().describe('first line, from 1; negative counts from the end'),
         limit: z.number().int().min(1).max(2_000).optional(),
       },
     },

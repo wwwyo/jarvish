@@ -128,6 +128,48 @@ test('a lock left by a stopped process is taken over', () => {
   expect(existsSync(join(dir, '.lock'))).toBe(false);
 });
 
+test('recentConversations gives the conversations before the current one, split where each was cleared', () => {
+  const { memory, clock } = memoryAt('2026-12-07');
+  const say = (text: string, conversation = 'main') =>
+    memory.log({ kind: 'message', speaker: 'user', text, conversation });
+  say('一つ目');
+  memory.log({ kind: 'cleared', conversation: 'main' });
+  say('二つ目');
+  memory.log({ kind: 'message', speaker: 'assistant', text: 'はい', conversation: 'main' });
+  say('別の会話', 'other');
+  memory.log({ kind: 'cleared', conversation: 'other' });
+  memory.log({ kind: 'tool', tool: 'read', args: {} });
+  clock.now = new Date('2026-12-08T09:00:00');
+  memory.log({ kind: 'cleared', conversation: 'main' });
+  say('三つ目');
+  memory.log({ kind: 'cleared', conversation: 'main' });
+  say('なぜ？');
+  const texts = (count: number) =>
+    memory.recentConversations('main', count).map((lines) => lines.map((line) => `${line.speaker}:${line.text}`));
+  expect(texts(3)).toEqual([['user:一つ目'], ['user:二つ目', 'assistant:はい'], ['user:三つ目']]);
+  expect(texts(2)).toEqual([['user:二つ目', 'assistant:はい'], ['user:三つ目']]);
+  expect(memory.recentConversations('other', 3).map((lines) => lines.map((line) => line.text))).toEqual([['別の会話']]);
+  expect(memory.recentConversations('none', 3)).toEqual([]);
+});
+
+test('recentConversations keeps the end of a long conversation', () => {
+  const { memory } = memoryAt('2026-12-07');
+  for (let n = 1; n <= 30; n++) memory.log({ kind: 'message', speaker: 'user', text: `${n}`, conversation: 'main' });
+  memory.log({ kind: 'message', speaker: 'user', text: 'x'.repeat(1_000), conversation: 'main' });
+  memory.log({ kind: 'cleared', conversation: 'main' });
+  const [lines] = memory.recentConversations('main', 3);
+  expect(lines).toHaveLength(20);
+  expect(lines?.[0]?.text).toBe('12');
+  expect(lines?.at(-1)?.text).toHaveLength(600);
+});
+
+test('read counts a negative offset from the end', () => {
+  const { memory } = memoryAt('2026-12-02');
+  for (const text of ['一', '二', '三']) memory.log({ kind: 'message', speaker: 'user', text });
+  expect(memory.read('log/2026-12-02.jsonl', -2)).toMatch(/^2\t.*"text":"二".*\n3\t.*"text":"三"/);
+  expect(memory.read('log/2026-12-02.jsonl', -9).split('\n')).toHaveLength(3);
+});
+
 test('read numbers lines and stays inside the memory', () => {
   const { memory } = memoryAt('2026-12-02');
   const at = memory.log({ kind: 'message', speaker: 'user', text: 'トマトに水' });

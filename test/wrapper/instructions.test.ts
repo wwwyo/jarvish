@@ -71,6 +71,12 @@ describe('the built-in instructions', () => {
     expect(text).toContain('memory_search');
   });
 
+  it('read the raw log before asking what words that point back mean', () => {
+    expect(serverInstructions(undefined, undefined, true)).toContain(
+      'read the end of the raw log (memory_read with a negative offset',
+    );
+  });
+
   it('name the board, its skill and where specialist work goes only when the board is on', () => {
     expect(serverInstructions({ browserMode: 'own' })).not.toContain('jarvis-board');
     const text = serverInstructions({ browserMode: 'own' }, undefined, false, true);

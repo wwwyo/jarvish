@@ -174,6 +174,7 @@ function describe(line: string): string {
       const where = [entry.client, entry.conversation].filter((v) => typeof v === 'string').join(' ');
       return `${entry.at} ${where ? `[${where}] ` : ''}${entry.speaker}: ${entry.text}`;
     }
+    if (entry.kind === 'cleared') return `${entry.at} [${entry.conversation}] a new conversation starts`;
     return `${entry.at} ${entry.tool} ${JSON.stringify(entry.args)}${filesOf(line).length ? ` -> ${filesOf(line).join(', ')}` : ''}`;
   } catch {
     return line;

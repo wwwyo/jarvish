@@ -37,7 +37,17 @@ export class PlanRefused extends MemoryError {}
 
 export type LogEntry =
   | { kind: 'message'; speaker: string; text: string; client?: string; conversation?: string }
-  | { kind: 'tool'; tool: string; args: unknown; files?: string[] };
+  | { kind: 'tool'; tool: string; args: unknown; files?: string[] }
+  | { kind: 'cleared'; conversation: string };
+
+export interface SaidLine {
+  at: string;
+  speaker: 'user' | 'assistant';
+  text: string;
+}
+
+const RECENT_LINES = 20;
+const RECENT_LINE_CHARS = 600;
 
 export interface MemoryOptions {
   now?: () => Date;
@@ -121,6 +131,26 @@ export class Memory {
     return lines;
   }
 
+  recentConversations(conversation: string, count: number): SaidLine[][] {
+    const found: SaidLine[][] = [];
+    let kept: SaidLine[] | null = null;
+    for (const day of this.logDays()) {
+      for (const line of this.logLines(day).reverse()) {
+        const entry = parseEntry(line);
+        if (entry?.conversation !== conversation) continue;
+        if (entry.kind === 'cleared') {
+          if (kept?.length) found.push(kept.reverse());
+          if (found.length === count) return found.reverse();
+          kept = [];
+        } else if (kept && kept.length < RECENT_LINES) {
+          kept.push({ at: entry.at, speaker: entry.speaker, text: entry.text.slice(0, RECENT_LINE_CHARS) });
+        }
+      }
+    }
+    if (kept?.length) found.push(kept.reverse());
+    return found.reverse();
+  }
+
   rg(args: readonly string[]): RgResult {
     const options = parseRgArgs(args);
     const wanted = options.paths.map((p) => p.replace(/^\.\//, '').replace(/\/+$/, ''));
@@ -161,7 +191,7 @@ export class Memory {
     }
     const lines = readFileSync(full, 'utf8').split('\n');
     if (lines.at(-1) === '') lines.pop();
-    const start = Math.max(1, offset);
+    const start = Math.max(1, offset < 0 ? lines.length + offset + 1 : offset);
     return lines
       .slice(start - 1, start - 1 + limit)
       .map((line, i) => `${start + i}\t${line}`)
@@ -291,6 +321,28 @@ export class Memory {
 }
 
 const SLEEP = new Int32Array(new SharedArrayBuffer(4));
+
+type ConversationEntry =
+  ({ kind: 'message'; conversation: string } & SaidLine) | { kind: 'cleared'; conversation: string; at: string };
+
+function parseEntry(line: string): ConversationEntry | null {
+  try {
+    const entry = JSON.parse(line) as Record<string, unknown>;
+    if (typeof entry.at !== 'string' || typeof entry.conversation !== 'string') return null;
+    if (entry.kind === 'cleared') return { kind: 'cleared', conversation: entry.conversation, at: entry.at };
+    if (entry.kind !== 'message' || typeof entry.text !== 'string') return null;
+    if (entry.speaker !== 'user' && entry.speaker !== 'assistant') return null;
+    return {
+      kind: 'message',
+      conversation: entry.conversation,
+      at: entry.at,
+      speaker: entry.speaker,
+      text: entry.text,
+    };
+  } catch {
+    return null;
+  }
+}
 
 function isMessage(line: string): boolean {
   try {
