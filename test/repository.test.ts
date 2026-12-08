@@ -20,17 +20,10 @@ describe('the repository', () => {
     expect(holding).toEqual([]);
   });
 
-  it("runs no package's install script on a pull request's own files", () => {
+  it('starts no workflow on pull_request_target, which GitHub blocks on public repositories', () => {
     const workflows = tracked.filter((file) => /^\.github\/workflows\/.+\.ya?ml$/.test(file));
     expect(workflows.length).toBeGreaterThan(0);
-    const unguarded = workflows.flatMap((file) => {
-      const workflow = text(file) ?? '';
-      if (!/^\s+pull_request_target:/m.test(workflow)) return [];
-      return [...workflow.matchAll(/\bbun (?:install|i|add)\b[^\n]*/g)]
-        .map((match) => match[0])
-        .filter((command) => !command.includes('--ignore-scripts'))
-        .map((command) => `${file}: ${command}`);
-    });
-    expect(unguarded).toEqual([]);
+    const blocked = workflows.filter((file) => /\bpull_request_target\b/.test(text(file) ?? ''));
+    expect(blocked).toEqual([]);
   });
 });
