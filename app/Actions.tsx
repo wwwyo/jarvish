@@ -1,18 +1,19 @@
 import { Pin } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { EdgeCard } from '../src/edge-card.ts';
 import { type InboxItem, inboxOrder, isLater, nextBack } from '../src/inbox.ts';
 import type { PastAction } from '../wrapper/events.ts';
-import { actionStack, freshIds, stillOpen } from './action-stack.ts';
-import { ActionCard } from './ActionCard.tsx';
+import { actionStack, afterAnswered, besideCard, freshIds, pickCard, stillOpen } from './action-stack.ts';
+import { ActionCard, ActionRows } from './ActionCard.tsx';
 import { chime } from './chime.ts';
 import { Edge } from './Edge.tsx';
 import { useMessages } from './i18n/index.ts';
 import { closes, keepPinned, readPinned } from './inbox-pin.ts';
-import { InboxItems } from './InboxItems.tsx';
-import { PastActions } from './PastActions.tsx';
+import { InboxCard, InboxItems } from './InboxItems.tsx';
+import { PastActions, PastCard } from './PastActions.tsx';
 import { useConversation } from './use-conversation.ts';
-import { focusEdge, InboxClient, releaseEdge } from './wrapper.ts';
+import { focusEdge, InboxClient, releaseEdge, showCard } from './wrapper.ts';
 
 const SETTLE_MS = 150;
 const LIST_WIDTH = 400;
@@ -80,6 +81,7 @@ export function Actions() {
   const [shownIds, setShownIds] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(readPinned);
+  const [picked, setPicked] = useState<EdgeCard | null>(null);
   const keys = useRef(false);
 
   useEffect(() => {
@@ -120,9 +122,11 @@ export function Actions() {
 
   const heard = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    if (freshIds(heard.current, [...shownIds]).length > 0) {
+    const newest = freshIds(heard.current, [...shownIds]).at(-1);
+    if (newest !== undefined) {
       chime();
       setOpen(true);
+      setPicked({ kind: 'action', id: newest });
     }
     heard.current = shownIds;
   }, [shownIds]);
@@ -132,6 +136,50 @@ export function Actions() {
   const now = Date.now();
   const queued = inboxOrder(items, now);
   const shown = waiting || queued.length > 0 || past.length > 0;
+
+  const waitingKey = stack.map((action) => action.actionId).join(' ');
+  useEffect(() => {
+    setPicked((now) => afterAnswered(now, waitingKey ? waitingKey.split(' ') : []));
+  }, [waitingKey]);
+  useEffect(() => {
+    if (!open) setPicked(null);
+  }, [open]);
+  const card =
+    shown && open
+      ? besideCard(picked, {
+          action: stack.map((action) => action.actionId),
+          inbox: queued.map((item) => item.id),
+          past: past.map((action) => action.actionId),
+        })
+      : null;
+  useEffect(() => {
+    void showCard(card).catch(() => undefined);
+    if (card?.kind === 'inbox') void client?.seen(card.id).catch(() => undefined);
+  }, [card, client]);
+  const pick = (next: EdgeCard) => setPicked((now) => pickCard(now, next));
+  const workOf = (action: { workId?: string }) => (action.workId ? state.works.get(action.workId)?.title : undefined);
+  const besideAction = card?.kind === 'action' ? stack.find((action) => action.actionId === card.id) : undefined;
+  const besideItem = card?.kind === 'inbox' ? queued.find((item) => item.id === card.id) : undefined;
+  const besidePast = card?.kind === 'past' ? past.find((action) => action.actionId === card.id) : undefined;
+  const beside =
+    client && besideAction ? (
+      <ActionCard
+        key={besideAction.actionId}
+        action={besideAction}
+        work={workOf(besideAction)}
+        onAnswer={(choice, values) => client.answer(besideAction.actionId, choice, values)}
+        onTyping={takeKeys}
+      />
+    ) : inbox && besideItem ? (
+      <InboxCard
+        key={besideItem.id}
+        item={besideItem}
+        onDone={(id) => inbox.done(id)}
+        onLater={(id) => inbox.later(id)}
+      />
+    ) : besidePast ? (
+      <PastCard key={besidePast.actionId} action={besidePast} />
+    ) : null;
 
   const waited = useRef(false);
   useEffect(() => {
@@ -172,6 +220,8 @@ export function Actions() {
         takeKeys();
       }}
       onClose={close}
+      beside={beside ? <div className="actions-card actions-beside">{beside}</div> : null}
+      onBesideClose={() => setPicked(null)}
     >
       <div className="actions-card">
         <div className="actions-head">
@@ -186,19 +236,22 @@ export function Actions() {
             <Pin size={14} aria-hidden />
           </button>
         </div>
-        {client
-          ? stack.map((action) => (
-              <ActionCard
-                key={action.actionId}
-                action={action}
-                work={action.workId ? state.works.get(action.workId)?.title : undefined}
-                onAnswer={(choice, values) => client.answer(action.actionId, choice, values)}
-                onTyping={takeKeys}
-              />
-            ))
-          : null}
-        {inbox ? <InboxItems items={queued} onDone={(id) => inbox.done(id)} onLater={(id) => inbox.later(id)} /> : null}
-        <PastActions actions={past} />
+        <ActionRows
+          actions={stack}
+          works={workOf}
+          picked={card?.kind === 'action' ? card.id : null}
+          onPick={(id) => pick({ kind: 'action', id })}
+        />
+        <InboxItems
+          items={queued}
+          picked={card?.kind === 'inbox' ? card.id : null}
+          onPick={(id) => pick({ kind: 'inbox', id })}
+        />
+        <PastActions
+          actions={past}
+          picked={card?.kind === 'past' ? card.id : null}
+          onPick={(id) => pick({ kind: 'past', id })}
+        />
       </div>
     </Edge>
   );

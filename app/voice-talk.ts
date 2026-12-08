@@ -1,3 +1,4 @@
+import { type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import { pathsByName } from '../src/paths.ts';
 import type { NoticeKind } from '../wrapper/events.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
@@ -6,8 +7,8 @@ import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
 export interface TalkParts {
-  send(text: string, looking: string | null): Promise<SendResult>;
-  look?(): Promise<string | null>;
+  send(text: string, looking: Looking): Promise<SendResult>;
+  look?(): Promise<Looking>;
   abort(): Promise<void>;
   speak(text: string, started?: (readingMs: number) => void, shown?: string): void;
   hush(): void;
@@ -25,7 +26,7 @@ export interface TalkParts {
 
 interface Sent {
   text: string;
-  looking: Promise<string | null>;
+  looking: Promise<Looking>;
   at: number;
   turnId: string | null;
   dropped: boolean;
@@ -39,7 +40,7 @@ interface Sent {
 export interface HeardTurn {
   closedMs?: number;
   complete?: boolean;
-  looking?: Promise<string | null> | null;
+  looking?: Promise<Looking> | null;
 }
 
 export function joined(before: string, after: string): string {
@@ -80,7 +81,7 @@ export class Talk {
   #continuing: Sent | null = null;
   #hearing = false;
   #ownerTurn = false;
-  #looking: Promise<string | null> | null = null;
+  #looking: Promise<Looking> | null = null;
   #held: { text: string; turnId: string | undefined }[] = [];
   readonly #openedAt: number;
   words: Word[] = [];
@@ -117,7 +118,7 @@ export class Talk {
     for (const { text, turnId } of this.#held.splice(0)) this.#say(text, turnId);
   }
 
-  took(): Promise<string | null> | null {
+  took(): Promise<Looking> | null {
     const looking = this.#looking;
     this.#looking = null;
     return looking;
@@ -399,7 +400,7 @@ export class Talk {
     return this.#parts.now?.() ?? performance.now();
   }
 
-  #look(): Promise<string | null> {
-    return this.#parts.look?.() ?? Promise.resolve(null);
+  #look(): Promise<Looking> {
+    return this.#parts.look?.() ?? Promise.resolve(LOOKING_AT_NOTHING);
   }
 }

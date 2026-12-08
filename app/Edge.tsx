@@ -25,6 +25,8 @@ export function Edge({
   open,
   onOpen,
   onClose,
+  beside,
+  onBesideClose,
   children,
 }: {
   side: EdgeSide;
@@ -37,6 +39,8 @@ export function Edge({
   open: boolean;
   onOpen: () => void;
   onClose: (giveBack: boolean) => void;
+  beside?: ReactNode;
+  onBesideClose?: () => void;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -94,20 +98,31 @@ export function Edge({
   if (!drawn) return null;
 
   return (
-    <div ref={box} className="edge-halo" data-side={side}>
+    <div
+      ref={box}
+      className="edge-halo"
+      data-side={side}
+      style={
+        {
+          '--tab-width': `${TAB_WIDTH}px`,
+          '--tab-height': `${height}px`,
+          '--list-width': `${listWidth}px`,
+          '--list-height': `${Math.min(OPEN_MAX_HEIGHT, window.screen.availHeight - SCREEN_MARGIN) - 2 * HALO}px`,
+        } as CSSProperties
+      }
+      onKeyDown={(event) => {
+        if (!closesOnKey(event.key, event.nativeEvent.isComposing || event.keyCode === 229)) return;
+        event.preventDefault();
+        if (beside && onBesideClose) onBesideClose();
+        else onClose(true);
+      }}
+    >
+      {unfolded && opened && beside ? <div className="edge-beside">{beside}</div> : null}
       <div
         className="edge-frame"
         data-side={side}
         data-closed={open ? undefined : ''}
         data-hiding={peeking || unfolded ? undefined : ''}
-        style={
-          {
-            '--tab-width': `${TAB_WIDTH}px`,
-            '--tab-height': `${height}px`,
-            '--list-width': `${listWidth}px`,
-            '--list-height': `${Math.min(OPEN_MAX_HEIGHT, window.screen.availHeight - SCREEN_MARGIN) - 2 * HALO}px`,
-          } as CSSProperties
-        }
         onClick={open ? undefined : onOpen}
       >
         <span className="edge-ear" data-ear="top" aria-hidden />
@@ -116,11 +131,6 @@ export function Edge({
           aria-label={label}
           data-open={unfolded ? '' : undefined}
           data-closing={unfolded && !opened ? '' : undefined}
-          onKeyDown={(event) => {
-            if (!closesOnKey(event.key, event.nativeEvent.isComposing || event.keyCode === 229)) return;
-            event.preventDefault();
-            onClose(true);
-          }}
         >
           <button
             type="button"

@@ -95,6 +95,7 @@ export const ja: Messages = {
   actionsClose: 'インボックスを閉じる',
   actionsPin: 'インボックスを開いたままにする',
   actionsUnpin: '開いたままにするのをやめる',
+  actionsAsking: 'あなたへの確認',
   inboxLabel: 'あなた待ちのもの',
   inboxMissed: '返事がなく実行できなかったもの',
   inboxBoard: 'Vercel のボードから',

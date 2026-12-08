@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
+import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
 import type { IdleMinutes } from '../src/idle.ts';
 import type { InboxItem } from '../src/inbox.ts';
@@ -77,8 +78,12 @@ export function spaceOpen(space: string): Promise<boolean> {
   return invoke<boolean>('space_open', { space });
 }
 
-export function lookingSpace(): Promise<string | null> {
-  return invoke<string | null>('looking_space').catch(() => null);
+export function looking(): Promise<Looking> {
+  return invoke<Looking>('looking').catch(() => LOOKING_AT_NOTHING);
+}
+
+export function showCard(card: EdgeCard | null): Promise<void> {
+  return invoke('show_card', { card });
 }
 
 export interface ScreenTop {
@@ -812,8 +817,15 @@ export class WrapperClient {
     this.#conversation = conversation;
   }
 
-  send(text: string, key: string, from: { voice?: boolean; looking?: string | null } = {}): Promise<SendResult> {
-    return this.#post('messages', { text, key, ...from }).then((response) => response.json() as Promise<SendResult>);
+  send(text: string, key: string, from: { voice?: boolean; looking?: Looking } = {}): Promise<SendResult> {
+    const { voice, looking } = from;
+    const body = { text, key, voice, looking: looking?.space, card: looking?.card };
+    return this.#post('messages', body).then((response) => response.json() as Promise<SendResult>);
+  }
+
+  async seen(inboxId: string): Promise<boolean> {
+    const response = await this.#post('seen', { inbox: inboxId }, [404]);
+    return response.status === 204;
   }
 
   async answer(actionId: string, choice: string, values?: Record<string, string>): Promise<boolean> {

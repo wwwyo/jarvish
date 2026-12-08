@@ -16,6 +16,7 @@ import {
 } from 'react';
 
 import { EVENTS } from '../src/desktop.ts';
+import type { Looking } from '../src/edge-card.ts';
 import { piecesIn, shownText, type TextPiece, textPieces, writtenAfter } from '../src/links.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { CardStack, type StackItem } from './CardStack.tsx';
@@ -52,7 +53,7 @@ import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
 import { Listening } from './VoiceMarks.tsx';
 import {
   focusPanel,
-  lookingSpace,
+  looking,
   openContext,
   placePanel,
   releasePanel,
@@ -68,7 +69,7 @@ import {
 interface Unsent {
   text: string;
   key: string;
-  looking: string | null;
+  looking: Looking;
 }
 
 const SIGN_IN_CHECKS = 5;
@@ -208,7 +209,7 @@ export function App() {
     const text = typedText(value, hearing);
     if (!text || !client) return;
     setDraft('');
-    void lookingSpace().then((looking) => deliver({ text, key: crypto.randomUUID(), looking }));
+    void looking().then((seen) => deliver({ text, key: crypto.randomUUID(), looking: seen }));
   };
   const talking = voice.talking || hearing !== null;
   const shown = useLinger(open, CLOSE_MS);

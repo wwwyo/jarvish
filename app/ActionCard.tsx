@@ -124,6 +124,50 @@ export function ActionCard({
   );
 }
 
+export function ActionRows({
+  actions,
+  works,
+  picked,
+  onPick,
+}: {
+  actions: readonly OpenAction[];
+  works: (action: OpenAction) => string | undefined;
+  picked: string | null;
+  onPick: (actionId: string) => void;
+}) {
+  const t = useMessages();
+  if (actions.length === 0) return null;
+  return (
+    <ul className="inbox-items action-rows" aria-label={t.actionsAsking}>
+      {actions.map((action) => {
+        const permission = action.kind === 'permission';
+        const Kind = permission ? ShieldQuestion : Sparkles;
+        const shown = picked === action.actionId;
+        return (
+          <li key={action.actionId} className="inbox-item" data-shown={shown ? '' : undefined}>
+            <button
+              type="button"
+              className="inbox-item-pick"
+              aria-pressed={shown}
+              onClick={() => onPick(action.actionId)}
+            >
+              <span className="past-action-kind" aria-hidden>
+                <Kind size={14} />
+              </span>
+              <span className="inbox-item-text">
+                <span className="inbox-item-title">{action.question}</span>
+                <span className="inbox-item-meta">
+                  {works(action) ?? (permission ? t.actionPermission : t.actionQuestion)}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function ActionFieldInput({
   field,
   value,

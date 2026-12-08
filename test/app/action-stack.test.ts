@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { actionStack, freshIds, pastAnswer, pastTime, stillOpen } from '../../app/action-stack.ts';
+import {
+  actionStack,
+  afterAnswered,
+  besideCard,
+  freshIds,
+  pastAnswer,
+  pastTime,
+  pickCard,
+  stillOpen,
+} from '../../app/action-stack.ts';
 import type { OpenAction } from '../../app/conversation.ts';
 import { en } from '../../app/i18n/en.ts';
 import type { PastAction } from '../../wrapper/events.ts';
@@ -73,5 +82,31 @@ describe('the actions answered before', () => {
     expect(pastTime(at, new Date(2026, 11, 7, 8, 0))).toBe('12/6 9:05');
     expect(pastTime(at, new Date(2027, 0, 2, 8, 0))).toBe('2026/12/6 9:05');
     expect(pastTime('later', new Date())).toBe('');
+  });
+});
+
+describe('the card beside the list', () => {
+  const here = { action: ['a1', 'a2'], inbox: ['i-0000000a'], past: ['p1'] };
+
+  it('shows the row picked while it is still listed, and only that kind of row', () => {
+    expect(besideCard({ kind: 'inbox', id: 'i-0000000a' }, here)).toEqual({ kind: 'inbox', id: 'i-0000000a' });
+    expect(besideCard({ kind: 'action', id: 'a3' }, here)).toBeNull();
+    expect(besideCard({ kind: 'past', id: 'a1' }, here)).toBeNull();
+    expect(besideCard(null, here)).toBeNull();
+  });
+
+  it('puts the row picked in place of the one shown, and takes it away when the same row is picked again', () => {
+    const shown = { kind: 'action', id: 'a1' } as const;
+    expect(pickCard(null, shown)).toEqual(shown);
+    expect(pickCard(shown, { kind: 'action', id: 'a1' })).toBeNull();
+    expect(pickCard(shown, { kind: 'past', id: 'a1' })).toEqual({ kind: 'past', id: 'a1' });
+  });
+
+  it('shows the newest question still waiting once the one shown is answered, and leaves other cards as they are', () => {
+    expect(afterAnswered({ kind: 'action', id: 'a3' }, ['a2', 'a1'])).toEqual({ kind: 'action', id: 'a2' });
+    expect(afterAnswered({ kind: 'action', id: 'a3' }, [])).toBeNull();
+    expect(afterAnswered({ kind: 'action', id: 'a1' }, ['a2', 'a1'])).toEqual({ kind: 'action', id: 'a1' });
+    expect(afterAnswered({ kind: 'inbox', id: 'i-0000000a' }, [])).toEqual({ kind: 'inbox', id: 'i-0000000a' });
+    expect(afterAnswered(null, ['a2'])).toBeNull();
   });
 });
