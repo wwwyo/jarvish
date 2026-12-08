@@ -4,6 +4,8 @@ export type WorkEnd = Exclude<WorkState, 'running'>;
 
 export type WorkKind = 'session' | 'import' | 'dreaming';
 
+export const RECENT_STEPS = 5;
+
 export type WorkEvent =
   | {
       type: 'work-start';
@@ -30,6 +32,7 @@ export interface Work {
   steps: number;
   total: number | null;
   lastStep: string | null;
+  recentSteps: string[];
   startedAt: string | null;
   endedAt: string | null;
   report: string;
@@ -54,6 +57,7 @@ export function foldWork(works: Map<string, Work>, event: WorkFolded): void {
       steps: 0,
       total: event.total ?? null,
       lastStep: null,
+      recentSteps: [],
       startedAt: at,
       endedAt: null,
       report: '',
@@ -67,7 +71,12 @@ export function foldWork(works: Map<string, Work>, event: WorkFolded): void {
   if (!work) return;
   switch (event.type) {
     case 'work-step':
-      works.set(work.id, { ...work, steps: work.steps + 1, lastStep: event.label });
+      works.set(work.id, {
+        ...work,
+        steps: work.steps + 1,
+        lastStep: event.label,
+        recentSteps: [...work.recentSteps, event.label].slice(-RECENT_STEPS),
+      });
       return;
     case 'work-resume':
       works.set(work.id, {

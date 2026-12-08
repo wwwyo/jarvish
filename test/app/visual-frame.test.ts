@@ -22,6 +22,7 @@ function work(id: string, title: string): Work {
     steps: 2,
     total: 5,
     lastStep: '読んでいる',
+    recentSteps: ['読んでいる'],
     startedAt: null,
     endedAt: null,
     report: 'report',

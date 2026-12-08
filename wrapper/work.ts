@@ -106,6 +106,10 @@ export class Works {
     }
   }
 
+  all(): Work[] {
+    return [...this.#works.values()];
+  }
+
   list(conversationId: string): Work[] {
     return [...this.#works.values()].filter((work) => this.#owners.get(work.id) === conversationId);
   }

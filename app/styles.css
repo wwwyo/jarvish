@@ -4915,6 +4915,93 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   color: currentColor;
 }
 
+.debug-works {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.debug-work {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  user-select: text;
+}
+
+.debug-work-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.debug-work-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.debug-work-state {
+  flex: none;
+  opacity: 0.72;
+}
+
+.debug-work[data-state="running"] .debug-work-state {
+  opacity: 1;
+  color: #2e7d32;
+}
+
+.debug-work[data-state="failed"] .debug-work-state {
+  opacity: 1;
+  color: #c62828;
+}
+
+.debug-work-meta {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  opacity: 0.6;
+}
+
+.debug-work-parts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 0;
+}
+
+.debug-work-parts dt {
+  opacity: 0.6;
+}
+
+.debug-work-parts dd {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.debug-work-parts dd:has(> .debug-work-steps) {
+  display: block;
+}
+
+.debug-work-steps {
+  margin: 0;
+  padding-left: 16px;
+}
+
 .eval-window {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

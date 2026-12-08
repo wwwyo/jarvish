@@ -8,6 +8,7 @@ import type { PermissionMode } from '../src/permission-mode.ts';
 import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { BoardStatus } from '../wrapper/board.ts';
+import type { DebugWork } from '../wrapper/debug-works.ts';
 import type {
   ContextDetail,
   JarvisEvent,
@@ -286,6 +287,17 @@ export async function saveDebug(
     });
     const body = (await response.json()) as DebugView | { error: string };
     return response.ok || 'error' in body ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+export type { DebugWork };
+
+export async function readWorks(connection: Connection): Promise<DebugWork[] | null> {
+  try {
+    const response = await wrapperFetch(`${connection.baseUrl}/debug/works`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as { works: DebugWork[] }).works : null;
   } catch {
     return null;
   }

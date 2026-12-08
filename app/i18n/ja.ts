@@ -526,6 +526,16 @@ export const ja: Messages = {
                 : code === 'no-end'
                   ? '再起動がどう終わったか分かりませんでした。'
                   : '再起動できませんでした。',
+  debugWorks: 'ワーク',
+  debugWorksNone: 'Jarvis が任せたワークはまだありません。',
+  debugWorksUnreadable: 'ワークを読めませんでした。',
+  debugWorkAsked: '頼んだこと',
+  debugWorkRecent: '直近の手順',
+  debugWorkReport: '報告',
+  debugWorkState: (state) => ({ running: '実行中', done: '完了', failed: '失敗', stopped: '停止' })[state],
+  debugWorkKind: (kind) => ({ session: 'セッション', import: '取り込み', dreaming: 'ドリーミング' })[kind],
+  debugWorkSteps: (steps: number, total: number | null) =>
+    total === null ? `${steps} 手順` : `${steps} / ${total} 手順`,
   evalTitle: '文字起こしテスト',
   evalSource: '文の出どころ',
   evalFromJarvis: 'Jarvis',
