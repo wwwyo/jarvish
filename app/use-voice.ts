@@ -29,7 +29,7 @@ import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } f
 import { wrapperFetch } from './wrapper-link.ts';
 import {
   type Connection,
-  lookingSpace,
+  looking,
   type StoredEvent,
   tidyDictation,
   warmDictation,
@@ -136,7 +136,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       if (!client) return Promise.reject(new Error('Jarvis is not connected'));
       return client.send(text, crypto.randomUUID(), { voice: true, looking });
     },
-    look: lookingSpace,
+    look: looking,
     abort: async () => {
       await latest.current.client?.abort();
     },

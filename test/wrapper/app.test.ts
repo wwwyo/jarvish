@@ -464,6 +464,39 @@ describe('a conversation', () => {
     expect(answers).toEqual([DENY]);
   });
 
+  it('takes words as the answer to the card shown beside the list, and answers no card while another kind is shown', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context, _turnId, text) => {
+      if (text !== 'go') return;
+      void context.action(CITIES);
+      void context.action(DELETE);
+    };
+    current = setup(harness);
+    const s = current;
+    await post(s, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const [cities, del] = await waitFor(() => {
+      const asked = eventsOf(s.store, 'c1').flatMap((e) => (e.type === 'action' ? [e.actionId] : []));
+      return asked.length === 2 ? asked : undefined;
+    });
+    const say = async (text: string, key: string, card?: unknown) =>
+      (await post(s, '/conversations/c1/messages', { text, key, card })).json();
+
+    expect(await say('許可', 'k2', { kind: 'inbox', id: 'i-0000000a' })).toMatchObject({ added: true });
+    expect(await say('明日の天気は？', 'k3', { kind: 'action', id: cities })).toMatchObject({ added: true });
+    expect(harness.added.at(-1)).toBe(
+      '明日の天気は？\n\n[Jarvis] The user has open beside the list the card waiting for their answer: "どこに泊まりますか？" ("東京", "大阪"). Their words did not pick an option; it is answered on the card.',
+    );
+    expect(await say('大阪', 'k4', { kind: 'action', id: cities })).toEqual({ answered: cities, choice: 'osaka' });
+    expect(await say('東京', 'k5', { kind: 'past', id: cities })).toMatchObject({ added: true });
+    expect(harness.added.at(-1)).toMatch(
+      /^東京\n\n\[Jarvis\] The user has open beside the list a card they answered "大阪" at /,
+    );
+    expect(await say('許可', 'k6')).toEqual({ answered: del, choice: ALLOW });
+    expect(
+      (await post(s, '/conversations/c1/messages', { text: 'x', key: 'k8', card: { kind: 'space', id: 'a' } })).status,
+    ).toBe(400);
+  });
+
   it('lets Jev read words the word lists cannot, and leaves the question open when Jev is unsure', async () => {
     const harness = new FakeHarness();
     const answers: (string | null)[] = [];

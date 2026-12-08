@@ -1,3 +1,4 @@
+import { type EdgeCard, type EdgeCardKind, sameCard } from '../src/edge-card.ts';
 import { DENY } from '../wrapper/answers.ts';
 import type { PastAction } from '../wrapper/events.ts';
 import type { OpenAction } from './conversation.ts';
@@ -13,6 +14,24 @@ export function stillOpen(shown: ReadonlySet<string>, openIds: readonly string[]
 
 export function freshIds(seen: ReadonlySet<string>, ids: readonly string[]): string[] {
   return ids.filter((id) => !seen.has(id));
+}
+
+export const BESIDE_CARD_ID = 'beside-card';
+
+export type CardsHere = Record<EdgeCardKind, readonly string[]>;
+
+export function besideCard(picked: EdgeCard | null, here: CardsHere): EdgeCard | null {
+  return picked && here[picked.kind].includes(picked.id) ? picked : null;
+}
+
+export function pickCard(picked: EdgeCard | null, card: EdgeCard): EdgeCard | null {
+  return sameCard(picked, card) ? null : card;
+}
+
+export function afterAnswered(picked: EdgeCard | null, waiting: readonly string[]): EdgeCard | null {
+  if (picked?.kind !== 'action' || waiting.includes(picked.id)) return picked;
+  const next = waiting[0];
+  return next === undefined ? null : { kind: 'action', id: next };
 }
 
 export interface AnswerWords {

@@ -7,6 +7,7 @@ import { useState } from 'react';
 
 import { DENY, formValues } from '../wrapper/answers.ts';
 import type { ActionField } from '../wrapper/events.ts';
+import { BESIDE_CARD_ID } from './action-stack.ts';
 import type { OpenAction } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';
 
@@ -121,6 +122,51 @@ export function ActionCard({
         </p>
       ) : null}
     </section>
+  );
+}
+
+export function ActionRows({
+  actions,
+  works,
+  picked,
+  onPick,
+}: {
+  actions: readonly OpenAction[];
+  works: (action: OpenAction) => string | undefined;
+  picked: string | null;
+  onPick: (actionId: string) => void;
+}) {
+  const t = useMessages();
+  if (actions.length === 0) return null;
+  return (
+    <ul className="inbox-items action-rows" aria-label={t.actionsAsking}>
+      {actions.map((action) => {
+        const permission = action.kind === 'permission';
+        const Kind = permission ? ShieldQuestion : Sparkles;
+        const shown = picked === action.actionId;
+        return (
+          <li key={action.actionId} className="inbox-item" data-shown={shown ? '' : undefined}>
+            <button
+              type="button"
+              className="inbox-item-pick"
+              aria-expanded={shown}
+              aria-controls={shown ? BESIDE_CARD_ID : undefined}
+              onClick={() => onPick(action.actionId)}
+            >
+              <span className="past-action-kind" aria-hidden>
+                <Kind size={14} />
+              </span>
+              <span className="inbox-item-text">
+                <span className="inbox-item-title">{action.question}</span>
+                <span className="inbox-item-meta">
+                  {works(action) ?? (permission ? t.actionPermission : t.actionQuestion)}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { type InboxItem, type InboxKind, isLater } from '../src/inbox.ts';
 import { textPieces } from '../src/links.ts';
-import { pastTime } from './action-stack.ts';
+import { BESIDE_CARD_ID, pastTime } from './action-stack.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
 
@@ -22,100 +22,108 @@ const KIND_LABELS: Record<InboxKind, keyof Messages> = {
   task: 'inboxTask',
 };
 
-function withId(ids: ReadonlySet<string>, id: string, has: boolean): ReadonlySet<string> {
-  if (ids.has(id) === has) return ids;
-  const next = new Set(ids);
-  if (has) next.add(id);
-  else next.delete(id);
-  return next;
+function kindLine(t: Messages, item: InboxItem): string {
+  return `${t[KIND_LABELS[item.kind]] as string}${item.folded > 0 ? ` · ${t.inboxFolded(item.folded)}` : ''}`;
 }
 
 export function InboxItems({
   items,
-  onDone,
-  onLater,
+  picked,
+  onPick,
 }: {
   items: readonly InboxItem[];
-  onDone: (id: string) => Promise<boolean>;
-  onLater: (id: string) => Promise<boolean>;
+  picked: string | null;
+  onPick: (id: string) => void;
 }) {
   const t = useMessages();
-  const [unfolded, setUnfolded] = useState<string | null>(null);
-  const [sending, setSending] = useState<ReadonlySet<string>>(new Set());
-  const [unsent, setUnsent] = useState<ReadonlySet<string>>(new Set());
   if (items.length === 0) return null;
   const now = new Date();
-  const send = async (id: string, act: (id: string) => Promise<boolean>) => {
-    setSending((now) => withId(now, id, true));
-    const sent = await act(id).catch(() => false);
-    setSending((now) => withId(now, id, false));
-    setUnsent((now) => withId(now, id, !sent));
-    if (sent) setUnfolded((now) => (now === id ? null : now));
-  };
   return (
     <ul className="inbox-items" aria-label={t.inboxLabel}>
       {items.map((item) => {
         const Kind = KIND_ICONS[item.kind];
-        const open = unfolded === item.id;
+        const shown = picked === item.id;
         const later = isLater(item, now.getTime());
         return (
           <li
             key={item.id}
             className="inbox-item"
             data-kind={item.kind}
-            data-open={open ? '' : undefined}
+            data-shown={shown ? '' : undefined}
             data-later={later ? '' : undefined}
           >
             <button
               type="button"
               className="inbox-item-pick"
-              aria-expanded={open}
-              onClick={() => setUnfolded(open ? null : item.id)}
+              aria-expanded={shown}
+              aria-controls={shown ? BESIDE_CARD_ID : undefined}
+              onClick={() => onPick(item.id)}
             >
               <span className="past-action-kind" aria-hidden>
                 <Kind size={14} />
               </span>
               <span className="inbox-item-text">
                 <span className="inbox-item-title">{item.title}</span>
-                <span className="inbox-item-meta">
-                  {t[KIND_LABELS[item.kind]] as string}
-                  {item.folded > 0 ? ` · ${t.inboxFolded(item.folded)}` : ''}
-                </span>
+                <span className="inbox-item-meta">{kindLine(t, item)}</span>
               </span>
               <time className="inbox-item-at" dateTime={item.at}>
                 {later && item.laterUntil ? t.inboxLaterUntil(pastTime(item.laterUntil, now)) : pastTime(item.at, now)}
               </time>
             </button>
-            {open ? (
-              <div className="inbox-item-more">
-                {item.body ? (
-                  <p className="inbox-item-body">
-                    <LinkedText pieces={textPieces(item.body)} />
-                  </p>
-                ) : null}
-                <div className="action-options">
-                  {later ? null : (
-                    <Button
-                      className="with-icon"
-                      data-variant="secondary"
-                      disabled={sending.has(item.id)}
-                      onClick={() => send(item.id, onLater)}
-                    >
-                      <Clock size={14} aria-hidden />
-                      {t.inboxLater}
-                    </Button>
-                  )}
-                  <Button className="with-icon" disabled={sending.has(item.id)} onClick={() => send(item.id, onDone)}>
-                    <Check size={14} aria-hidden />
-                    {t.inboxDone}
-                  </Button>
-                </div>
-                {unsent.has(item.id) ? <p className="settings-note-failed">{t.answerNotSent}</p> : null}
-              </div>
-            ) : null}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+export function InboxCard({
+  item,
+  onDone,
+  onLater,
+}: {
+  item: InboxItem;
+  onDone: (id: string) => Promise<boolean>;
+  onLater: (id: string) => Promise<boolean>;
+}) {
+  const t = useMessages();
+  const [sending, setSending] = useState(false);
+  const [unsent, setUnsent] = useState(false);
+  const Kind = KIND_ICONS[item.kind];
+  const later = isLater(item, Date.now());
+  const send = async (act: (id: string) => Promise<boolean>) => {
+    setSending(true);
+    const sent = await act(item.id).catch(() => false);
+    setSending(false);
+    setUnsent(!sent);
+  };
+  return (
+    <section className="action inbox-card" data-kind={item.kind} aria-label={t.inboxLabel}>
+      <p className="action-work">{kindLine(t, item)}</p>
+      <div className="action-head">
+        <span className="action-kind" aria-hidden>
+          <Kind size={16} />
+        </span>
+        <p className="action-question">{item.title}</p>
+      </div>
+      {item.body ? (
+        <p className="inbox-item-body">
+          <LinkedText pieces={textPieces(item.body)} />
+        </p>
+      ) : null}
+      <div className="action-options">
+        {later ? null : (
+          <Button className="with-icon" data-variant="secondary" disabled={sending} onClick={() => send(onLater)}>
+            <Clock size={14} aria-hidden />
+            {t.inboxLater}
+          </Button>
+        )}
+        <Button className="with-icon" disabled={sending} onClick={() => send(onDone)}>
+          <Check size={14} aria-hidden />
+          {t.inboxDone}
+        </Button>
+      </div>
+      {unsent ? <p className="settings-note-failed">{t.answerNotSent}</p> : null}
+    </section>
   );
 }

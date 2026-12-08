@@ -28,6 +28,7 @@ jarvish/
 ├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Jarvis, open the new one or put the previous one back (Mac); debug_restart runs it with --detach
 ├── src/ui/visual.ts     Shape of visuals (show_visual), shared by wrapper/ and app/
 ├── src/inbox.ts         The inbox's items and their order (what waits for the owner), shared by wrapper/ and app/
+├── src/edge-card.ts     The card shown beside the right edge's list, and what the owner looks at when they speak (that card and the space in sight), shared by wrapper/ and app/
 ├── src/schedule.ts      Schedules (once or on weekdays at a time) and when they come due, shared by wrapper/ and app/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/
 ├── src/paths.ts         Paths in what Jarvis reads aloud: said by the name they point to, shared by app/ (the voice and the notch)

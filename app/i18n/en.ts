@@ -95,6 +95,7 @@ export const en = {
   actionsClose: 'Close the inbox',
   actionsPin: 'Keep the inbox open',
   actionsUnpin: 'Stop keeping the inbox open',
+  actionsAsking: 'Asking you',
   inboxLabel: 'Waiting for you',
   inboxMissed: 'Could not run: nobody answered in time',
   inboxBoard: 'From the Vercel board',

@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
+import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
 import { DENY, type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
@@ -15,7 +16,7 @@ import type {
 } from './events.ts';
 import { type AfterForm, type FinishForm, readStandingForms, STANDING_FORMS, type StandingForm } from './forms.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
-import { type Inbox, inboxNote, type Turn } from './inbox.ts';
+import { type Inbox, inboxCardNote, inboxNote, type Turn } from './inbox.ts';
 import type { AnswerReader } from './jev.ts';
 import { PlainReplies } from './plain-text.ts';
 import { shortWords } from './short-words.ts';
@@ -166,7 +167,7 @@ export class Conversations {
     conversationId: string,
     text: string,
     key: string,
-    from: { voice?: boolean; looking?: string | null } = {},
+    from: { voice?: boolean; looking?: string | null; card?: EdgeCard | null } = {},
   ): Promise<SendResult> {
     if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
     const received = this.#timings.now();
@@ -178,9 +179,9 @@ export class Conversations {
           return { ignored: true };
         }
         await this.#clearIfIdle(conversationId);
-        const looking = from.looking ?? null;
+        const looking: Looking = { space: from.looking ?? null, card: from.card ?? null };
         let live = await this.#ensureLive(conversationId);
-        const open = this.#newestAction(conversationId, live);
+        const open = this.#answering(conversationId, live, looking.card);
         if (open) {
           const answer = await this.#answerWithWords(conversationId, live, open[0], open[1], text);
           if (answer) {
@@ -190,6 +191,7 @@ export class Conversations {
         }
         if (live.turnId && live.clearAfter !== live.turnId && live.session.add) {
           const turnId = live.turnId;
+          this.#sawCard(conversationId, looking.card);
           const added = this.#withInbox(conversationId, turnId, this.#withLooking(conversationId, text, looking));
           if (await live.session.add(turnId, added.text).catch(() => false)) {
             added.told();
@@ -243,7 +245,7 @@ export class Conversations {
     text: string,
     received: number,
     source?: TurnFrom,
-    looking: string | null = null,
+    looking: Looking = LOOKING_AT_NOTHING,
   ): Promise<{ turnId: string; seq: number; handed: boolean }> {
     let live = from;
     if (live.clearAfter !== null || live.clearOwed) {
@@ -277,17 +279,52 @@ export class Conversations {
     }
   }
 
-  #lookingFrom(conversationId: string, turnId: string, text: string, looking: string | null): string {
-    if (looking !== null && this.spaceOpen(conversationId, looking)) {
-      this.#looking.set(conversationId, { turnId, space: looking });
+  #lookingFrom(conversationId: string, turnId: string, text: string, looking: Looking): string {
+    const { space } = looking;
+    if (space !== null && this.spaceOpen(conversationId, space)) {
+      this.#looking.set(conversationId, { turnId, space });
     } else this.#looking.delete(conversationId);
+    this.#sawCard(conversationId, looking.card);
     return this.#withLooking(conversationId, text, looking);
   }
 
-  #withLooking(conversationId: string, text: string, looking: string | null): string {
-    if (looking === null || !this.spaceOpen(conversationId, looking)) return text;
-    const title = this.spaces(conversationId).find((it) => it.space === looking)?.title ?? null;
-    return `${text}\n\n${lookingNote(looking, title)}`;
+  #withLooking(conversationId: string, text: string, looking: Looking): string {
+    const notes = [this.#spaceNote(conversationId, looking.space), this.#cardNote(conversationId, looking.card)];
+    return [text, ...notes.filter((note) => note !== null)].join('\n\n');
+  }
+
+  #spaceNote(conversationId: string, space: string | null): string | null {
+    if (space === null || !this.spaceOpen(conversationId, space)) return null;
+    const title = this.spaces(conversationId).find((it) => it.space === space)?.title ?? null;
+    return lookingNote(space, title);
+  }
+
+  #sawCard(conversationId: string, card: EdgeCard | null): void {
+    if (card?.kind === 'inbox') this.seenInbox(conversationId, card.id);
+  }
+
+  #cardNote(conversationId: string, card: EdgeCard | null): string | null {
+    switch (card?.kind) {
+      case undefined:
+        return null;
+      case 'action': {
+        const live = this.#lives.get(conversationId);
+        const open = live && this.#openActions(conversationId, live).find(([actionId]) => actionId === card.id);
+        return open ? actionCardNote(open[1].request) : null;
+      }
+      case 'inbox': {
+        const item = this.#inbox?.get(card.id);
+        return item ? inboxCardNote(item, this.#now()) : null;
+      }
+      case 'past': {
+        const past = this.pastActions(conversationId).find((action) => action.actionId === card.id);
+        return past ? pastCardNote(past) : null;
+      }
+    }
+  }
+
+  seenInbox(conversationId: string, itemId: string): boolean {
+    return this.#inbox?.seen(itemId, { conversationId, epoch: this.#epoch(conversationId) }) != null;
   }
 
   lookingSpace(conversationId: string): string | null {
@@ -999,7 +1036,7 @@ export class Conversations {
       });
       answered(values ? { choice, values } : { choice });
       if (by === 'timeout' && work !== undefined) {
-        this.#inbox?.put({ kind: 'missed', title: request.question, body: request.detail ?? '' });
+        this.#inbox?.put({ kind: 'missed', title: request.question, body: request.detail ?? '', key: `work:${work}` });
       }
       return true;
     };
@@ -1017,7 +1054,13 @@ export class Conversations {
     return answer;
   }
 
-  #newestAction(conversationId: string, live: Live): [string, Answering] | null {
+  #answering(conversationId: string, live: Live, card: EdgeCard | null): [string, Answering] | null {
+    const open = this.#openActions(conversationId, live);
+    if (card === null) return open.at(-1) ?? null;
+    return card.kind === 'action' ? (open.find(([actionId]) => actionId === card.id) ?? null) : null;
+  }
+
+  #openActions(conversationId: string, live: Live): [string, Answering][] {
     const waiting = [...this.#standing.values()].flatMap((form): [string, Answering][] => {
       const open = form.waiting ? this.#standingIn(conversationId, form.actionId) : undefined;
       return open ? [[form.actionId, open]] : [];
@@ -1027,7 +1070,7 @@ export class Conversations {
       ...(this.#apartActions.get(conversationId)?.entries() ?? []),
       ...waiting,
     ];
-    return open.toSorted(([, a], [, b]) => a.order - b.order).at(-1) ?? null;
+    return open.toSorted(([, a], [, b]) => a.order - b.order);
   }
 
   async #answerWithWords(
@@ -1225,6 +1268,17 @@ function placedIn(shown: Shown, space: string, seq: number): Placed[] {
   shown.spaces.set(space, placed);
   shown.listed.set(space, { seq, kept: [] });
   return placed;
+}
+
+function actionCardNote(request: ActionRequest): string {
+  const options = request.options.map((option) => JSON.stringify(option.label)).join(', ');
+  return `[Jarvis] The user has open beside the list the card waiting for their answer: ${JSON.stringify(request.question)} (${options}). Their words did not pick an option; it is answered on the card.`;
+}
+
+function pastCardNote(action: PastAction): string {
+  const label = action.options.find((option) => option.id === action.choice)?.label ?? action.choice;
+  const answer = label === null ? `left unanswered (${action.by})` : `answered ${JSON.stringify(label)}`;
+  return `[Jarvis] The user has open beside the list a card they ${answer} at ${action.at}: ${JSON.stringify(action.question)}.`;
 }
 
 function lookingNote(space: string, title: string | null): string {

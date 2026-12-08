@@ -13,6 +13,8 @@ import {
   isLater,
   LATER_MINUTES,
 } from '../src/inbox.ts';
+import { BOARD_POST_TOOL } from './board-operations.ts';
+import { WORK_SEND_TOOL } from './work-tools.ts';
 
 export type { InboxItem, InboxKind } from '../src/inbox.ts';
 
@@ -21,6 +23,7 @@ export const INBOX_LATER_TOOL = 'inbox_later';
 
 const DIGESTS = 'inbox-digests';
 const TOLD_BODY = 600;
+const SEEN_ON_THE_CARD = 'card';
 const MAX_LATER_MINUTES = 7 * 24 * 60;
 
 const told = z.record(z.string(), z.object({ epoch: z.string(), turnId: z.string() }));
@@ -152,6 +155,14 @@ export class Inbox {
     return this.get(id);
   }
 
+  seen(id: string, at: Omit<Turn, 'turnId'>): InboxItem | null {
+    const item = this.#items.get(id);
+    if (!item) return null;
+    const told = { epoch: at.epoch, turnId: SEEN_ON_THE_CARD };
+    this.#keep({ ...item, told: { ...item.told, [at.conversationId]: told } }, false);
+    return shown(item);
+  }
+
   toldBefore(id: string, turn: Turn): boolean {
     const told = this.#items.get(id)?.told[turn.conversationId];
     return told !== undefined && told.turnId !== turn.turnId;
@@ -218,6 +229,22 @@ export function inboxNote(items: readonly InboxItem[], waits: readonly string[],
     ...items.map((item) => inboxLine(item, now)),
   ];
   return `[Jarvis] Waiting in the user's inbox. Tell the user in a sentence or two along with your answer, the most pressing first. An item closes only when the user reacts to it (${INBOX_DONE_TOOL}, or ${INBOX_LATER_TOOL} when they put it off), never because you told it.\n${lines.join('\n')}`;
+}
+
+export function inboxCardNote(item: InboxItem, now: number): string {
+  return `[Jarvis] The user has this inbox item open beside the list, so their words may answer it:\n${inboxLine(item, now, true)}\n${replyGoes(item)} Decide from what they say whether they answer it, and never ask where it goes; words about something else are ordinary conversation. When they react to it, close it or put it off (${INBOX_DONE_TOOL}, ${INBOX_LATER_TOOL}).`;
+}
+
+function replyGoes(item: InboxItem): string {
+  const thread = keyed(item, 'board', 'board:');
+  if (thread) return `A reply goes to the board thread ${thread}: write it there with ${BOARD_POST_TOOL}.`;
+  const work = keyed(item, 'missed', 'work:');
+  if (work) return `An answer goes to the work ${work} with ${WORK_SEND_TOOL}; an ended work takes it up again.`;
+  return 'Nothing waits for a reply to it: talk about it with the user.';
+}
+
+function keyed(item: InboxItem, kind: InboxKind, prefix: string): string | null {
+  return item.kind === kind && item.key?.startsWith(prefix) ? item.key.slice(prefix.length) || null : null;
 }
 
 export interface InboxToolsDeps {
