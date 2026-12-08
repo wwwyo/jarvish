@@ -5,6 +5,7 @@ import type { Work } from '../src/work.ts';
 import type { Works } from './work.ts';
 
 export const WORK_START_TOOL = 'work_start';
+export const WORK_SEND_TOOL = 'work_send';
 
 const workId = z.string().regex(/^[0-9a-f]{8}$/);
 
@@ -58,7 +59,7 @@ export function registerWorkTools(server: McpServer, deps: { works: Works; conve
   );
 
   server.registerTool(
-    'work_send',
+    WORK_SEND_TOOL,
     {
       title: "Pass the user's words to a work session",
       description: 'Passes words to a session work; an ended one takes them up again.',

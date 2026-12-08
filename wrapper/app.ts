@@ -5,7 +5,9 @@ import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
+import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
+import { INBOX_ID } from '../src/inbox.ts';
 import { SPACE_NAME, spaceNameSchema } from '../src/ui/visual.ts';
 import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
@@ -70,12 +72,15 @@ export interface AppOptions {
   dictation?: Pick<Dictation, 'tidy' | 'warm'>;
 }
 
+const edgeCardSchema = z.object({ kind: z.enum(EDGE_CARD_KINDS), id: z.string().min(1).max(100) });
 const messageBody = z.object({
   text: z.string().trim().min(1).max(20_000),
   key: z.string().min(1).max(200),
   voice: z.boolean().optional(),
   looking: spaceNameSchema.nullable().optional(),
+  card: edgeCardSchema.nullable().optional(),
 });
+const seenBody = z.object({ inbox: z.string().regex(INBOX_ID) });
 const modelBody = z.object({ model: z.string().min(1).max(200).nullable() });
 const effortBody = z.object({ effort: z.enum(EFFORTS).nullable() });
 const answerBody = z.object({
@@ -511,8 +516,8 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/messages', async (c) => {
     const parsed = messageBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
-    const { text, key, voice, looking } = parsed.data;
-    const result = await conversations.send(c.req.param('id'), text, key, { voice, looking });
+    const { text, key, voice, looking, card } = parsed.data;
+    const result = await conversations.send(c.req.param('id'), text, key, { voice, looking, card });
     return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 
@@ -628,6 +633,14 @@ export function createApp(options: AppOptions): Hono {
     if (!conversations.spaceOpen(id, space)) return c.text('no such space', 404);
     for (const visualId of conversations.closeSpace(id, space)) visuals.forget(id, visualId);
     return c.body(null, 204);
+  });
+
+  app.post('/conversations/:id/seen', async (c) => {
+    const parsed = seenBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.text('bad item', 400);
+    return conversations.seenInbox(c.req.param('id'), parsed.data.inbox)
+      ? c.body(null, 204)
+      : c.text('no such item', 404);
   });
 
   app.get('/conversations/:id/past-actions', (c) => c.json({ actions: conversations.pastActions(c.req.param('id')) }));

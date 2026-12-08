@@ -29,11 +29,11 @@ function holding() {
   current = setup(harness, { inbox: true });
   const s = current;
   const inbox = s.inbox as Inbox;
-  const say = async (text: string, key: string) => {
+  const say = async (text: string, key: string, more: Record<string, unknown> = {}) => {
     const response = await s.app.request('/conversations/c1/messages', {
       method: 'POST',
       headers: clientHeaders(),
-      body: JSON.stringify({ text, key }),
+      body: JSON.stringify({ text, key, ...more }),
     });
     expect(response.status).toBe(202);
   };
@@ -340,8 +340,53 @@ describe('the inbox', () => {
 
     expect(await asked).toEqual({ choice: null });
     expect(inbox.list()).toMatchObject([
-      { kind: 'missed', title: 'メールを送りますか？', body: 'to: ana@example.com' },
+      { kind: 'missed', title: 'メールを送りますか？', body: 'to: ana@example.com', key: 'work:w1' },
     ]);
+  });
+
+  it('gives Jarvis the item shown beside the list with the words, and where a reply to it goes', async () => {
+    const { harness, inbox, say, end } = holding();
+    const board = inbox.put({ kind: 'board', title: '@ana · design', body: 'Which logo?', key: 'board:msg_t1' });
+    const missed = inbox.put({ kind: 'missed', title: 'Send it?', body: '', key: 'work:0a1b2c3d' });
+    const task = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+
+    await say('Bにして', 'k1', { card: { kind: 'inbox', id: board.id } });
+    end();
+    await say('送っていいよ', 'k2', { card: { kind: 'inbox', id: missed.id } });
+    end();
+    await say('明日やる', 'k3', { card: { kind: 'inbox', id: task.id } });
+    end();
+    await say('ありがとう', 'k4', { card: null });
+
+    const [first, second, third, fourth] = harness.sent;
+    expect(first).toMatch(/^Bにして\n\n\[Jarvis\] The user has this inbox item open beside the list/);
+    expect(first).toContain('Which logo?');
+    expect(first).toContain('A reply goes to the board thread msg_t1: write it there with board_post.');
+    expect(second).toContain('An answer goes to the work 0a1b2c3d with work_send');
+    expect(third).toContain('Nothing waits for a reply to it');
+    expect(fourth).toBe('ありがとう');
+  });
+
+  it('counts an item shown beside the list as told, so the user can close it in the turn they speak', async () => {
+    const { s, inbox, say, turns, harness } = holding();
+    const shown = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    const spoken = inbox.put({ kind: 'task', title: 'Pay the rent', body: '' });
+    const seen = (id: string) =>
+      s.app.request('/conversations/c1/seen', {
+        method: 'POST',
+        headers: clientHeaders(),
+        body: JSON.stringify({ inbox: id }),
+      });
+
+    expect((await seen(shown.id)).status).toBe(204);
+    expect((await seen('i-00000000')).status).toBe(404);
+    expect((await seen('nope')).status).toBe(400);
+    await say('歯医者は済んだ', 'k1', { card: { kind: 'inbox', id: spoken.id } });
+    const client = await connect(s, (turns[0] as { context: HarnessContext }).context.mcp.token);
+
+    expect(harness.sent[0]).not.toContain(NOTE);
+    expect(await call(client, 'inbox_done', { id: shown.id })).toEqual({ text: `Closed ${shown.id}.`, error: false });
+    expect(await call(client, 'inbox_done', { id: spoken.id })).toEqual({ text: `Closed ${spoken.id}.`, error: false });
   });
 
   it('lets the owner close and put off items from the app', async () => {
