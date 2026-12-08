@@ -7,6 +7,7 @@ import { useState } from 'react';
 
 import { DENY, formValues } from '../wrapper/answers.ts';
 import type { ActionField } from '../wrapper/events.ts';
+import { BESIDE_CARD_ID } from './action-stack.ts';
 import type { OpenAction } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';
 
@@ -148,7 +149,8 @@ export function ActionRows({
             <button
               type="button"
               className="inbox-item-pick"
-              aria-pressed={shown}
+              aria-expanded={shown}
+              aria-controls={shown ? BESIDE_CARD_ID : undefined}
               onClick={() => onPick(action.actionId)}
             >
               <span className="past-action-kind" aria-hidden>

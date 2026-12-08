@@ -4,7 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EdgeCard } from '../src/edge-card.ts';
 import { type InboxItem, inboxOrder, isLater, nextBack } from '../src/inbox.ts';
 import type { PastAction } from '../wrapper/events.ts';
-import { actionStack, afterAnswered, besideCard, freshIds, pickCard, stillOpen } from './action-stack.ts';
+import {
+  actionStack,
+  afterAnswered,
+  BESIDE_CARD_ID,
+  besideCard,
+  freshIds,
+  pickCard,
+  stillOpen,
+} from './action-stack.ts';
 import { ActionCard, ActionRows } from './ActionCard.tsx';
 import { chime } from './chime.ts';
 import { Edge } from './Edge.tsx';
@@ -220,7 +228,13 @@ export function Actions() {
         takeKeys();
       }}
       onClose={close}
-      beside={beside ? <div className="actions-card actions-beside">{beside}</div> : null}
+      beside={
+        beside ? (
+          <div id={BESIDE_CARD_ID} className="actions-card actions-beside">
+            {beside}
+          </div>
+        ) : null
+      }
       onBesideClose={() => setPicked(null)}
     >
       <div className="actions-card">

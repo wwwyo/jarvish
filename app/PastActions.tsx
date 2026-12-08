@@ -2,7 +2,7 @@ import { ShieldQuestion, Sparkles } from 'lucide-react';
 
 import { DENY } from '../wrapper/answers.ts';
 import type { PastAction } from '../wrapper/events.ts';
-import { pastAnswer, pastTime } from './action-stack.ts';
+import { BESIDE_CARD_ID, pastAnswer, pastTime } from './action-stack.ts';
 import { useMessages } from './i18n/index.ts';
 
 function declined(action: PastAction): boolean {
@@ -31,7 +31,8 @@ export function PastActions({
             <button
               type="button"
               className="past-action-pick"
-              aria-pressed={shown}
+              aria-expanded={shown}
+              aria-controls={shown ? BESIDE_CARD_ID : undefined}
               onClick={() => onPick(action.actionId)}
             >
               <span

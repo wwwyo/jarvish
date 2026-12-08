@@ -16,6 +16,8 @@ export function freshIds(seen: ReadonlySet<string>, ids: readonly string[]): str
   return ids.filter((id) => !seen.has(id));
 }
 
+export const BESIDE_CARD_ID = 'beside-card';
+
 export type CardsHere = Record<EdgeCardKind, readonly string[]>;
 
 export function besideCard(picked: EdgeCard | null, here: CardsHere): EdgeCard | null {

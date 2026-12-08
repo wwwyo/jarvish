@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { type InboxItem, type InboxKind, isLater } from '../src/inbox.ts';
 import { textPieces } from '../src/links.ts';
-import { pastTime } from './action-stack.ts';
+import { BESIDE_CARD_ID, pastTime } from './action-stack.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
 
@@ -52,7 +52,13 @@ export function InboxItems({
             data-shown={shown ? '' : undefined}
             data-later={later ? '' : undefined}
           >
-            <button type="button" className="inbox-item-pick" aria-pressed={shown} onClick={() => onPick(item.id)}>
+            <button
+              type="button"
+              className="inbox-item-pick"
+              aria-expanded={shown}
+              aria-controls={shown ? BESIDE_CARD_ID : undefined}
+              onClick={() => onPick(item.id)}
+            >
               <span className="past-action-kind" aria-hidden>
                 <Kind size={14} />
               </span>
