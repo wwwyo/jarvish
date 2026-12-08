@@ -114,7 +114,7 @@ export class Conversations {
   readonly #lives = new Map<string, Live>();
   readonly #byMcpToken = new Map<string, string>();
   #closed = false;
-  readonly #workTokens = new Map<string, { conversationId: string; workId: string }>();
+  readonly #workTokens = new Map<string, { conversationId: string; workId: string; actionTimeoutMs: number }>();
   readonly #apartActions = new Map<string, Map<string, OpenAction>>();
   readonly #standing = new Map<string, Standing>();
   readonly #finishForm: FinishForm | undefined;
@@ -301,9 +301,9 @@ export class Conversations {
     this.#append(conversationId, event);
   }
 
-  workToken(conversationId: string, workId: string): string {
+  workToken(conversationId: string, workId: string, actionTimeoutMs = WORK_ACTION_TIMEOUT_MS): string {
     const token = randomBytes(32).toString('base64url');
-    this.#workTokens.set(token, { conversationId, workId });
+    this.#workTokens.set(token, { conversationId, workId, actionTimeoutMs });
     return token;
   }
 
@@ -312,13 +312,15 @@ export class Conversations {
   }
 
   workForMcpToken(token: string): { conversationId: string; workId: string } | null {
-    return this.#workTokens.get(token) ?? null;
+    const work = this.#workTokens.get(token);
+    return work ? { conversationId: work.conversationId, workId: work.workId } : null;
   }
 
   actionForWork(conversationId: string, workId: string, request: ActionRequest): Promise<Answered> {
-    const working = [...this.#workTokens.values()].some((it) => it.workId === workId);
+    const working = [...this.#workTokens.values()].find((it) => it.workId === workId);
     if (this.#closed || !working) return Promise.resolve({ choice: null });
-    return this.#action(conversationId, this.#apart(conversationId), null, request, workId);
+    const actions = this.#apart(conversationId);
+    return this.#action(conversationId, actions, null, request, { id: workId, timeoutMs: working.actionTimeoutMs });
   }
 
   async actionApart(conversationId: string, request: ActionRequest): Promise<string | null> {
@@ -909,8 +911,9 @@ export class Conversations {
     actions: Map<string, OpenAction>,
     turnId: string | null,
     request: ActionRequest,
-    work?: string,
+    from?: { id: string; timeoutMs: number },
   ): Promise<Answered> {
+    const work = from?.id;
     const same = sameAction(request);
     for (const open of actions.values()) {
       if (open.turnId === turnId && open.work === work && open.same === same) return open.answer;
@@ -920,10 +923,7 @@ export class Conversations {
     const answer = new Promise<Answered>((resolve) => {
       answered = resolve;
     });
-    const timer = setTimeout(
-      () => settle(null, 'timeout'),
-      work === undefined ? this.#actionTimeoutMs : WORK_ACTION_TIMEOUT_MS,
-    );
+    const timer = setTimeout(() => settle(null, 'timeout'), from?.timeoutMs ?? this.#actionTimeoutMs);
     const settle = (choice: string | null, by: ActionClosedBy, heard?: string, values?: FormValues): boolean => {
       if (!actions.delete(actionId)) return false;
       clearTimeout(timer);

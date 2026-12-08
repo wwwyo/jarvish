@@ -15,7 +15,7 @@ Core actions:
 
 ```
 jarvish/
-├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for visuals (a window each), the list of spaces at the left edge (the Vercel board's page first, in a window of its own), the inbox (what waits for you: questions, missed questions, board posts, tasks put off) at the right edge, the settings window and debug mode's transcription test; talks to wrapper/
+├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for visuals (a window each), the list of spaces at the left edge (the Vercel board's page first, in a window of its own), the inbox (what waits for you: questions, missed questions, board posts, tasks put off) at the right edge, the settings window (with the schedules' week) and debug mode's transcription test; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's voice (hearing/ and speaking/)
 ├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, visuals and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in
@@ -28,6 +28,7 @@ jarvish/
 ├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Jarvis, open the new one or put the previous one back (Mac); debug_restart runs it with --detach
 ├── src/ui/visual.ts     Shape of visuals (show_visual), shared by wrapper/ and app/
 ├── src/inbox.ts         The inbox's items and their order (what waits for the owner), shared by wrapper/ and app/
+├── src/schedule.ts      Schedules (once or on weekdays at a time) and when they come due, shared by wrapper/ and app/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/
 ├── src/paths.ts         Paths in what Jarvis reads aloud: said by the name they point to, shared by app/ (the voice and the notch)
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/

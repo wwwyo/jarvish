@@ -306,4 +306,9 @@ export const ja: Words = {
     importing: (origin) => `${origin} をメモリに取り込む`,
     dreaming: '毎日の取り込み',
   },
+  scheduled: {
+    failed: 'この回は最後まで実行できませんでした。',
+    stopped: 'この回は止められました。',
+    noReport: '報告はありませんでした。',
+  },
 };

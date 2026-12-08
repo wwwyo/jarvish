@@ -544,7 +544,9 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   #permissionModeNow(): PermissionMode {
-    return this.#options.setup?.permissionMode?.() ?? this.#options.permissionMode ?? 'auto';
+    return (
+      this.#context.permissionMode ?? this.#options.setup?.permissionMode?.() ?? this.#options.permissionMode ?? 'auto'
+    );
   }
 
   #extensionsChanged(): boolean {

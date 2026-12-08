@@ -31,6 +31,7 @@ import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
+import { scheduledReport, scheduledTask, Schedules } from './schedules.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
@@ -171,6 +172,18 @@ const works = new Works({
   mcpUrl: `${base}/mcp`,
   model: claudeCode ? config.workModel : null,
   language: () => store.language(),
+  scheduled: (_conversationId, work) =>
+    inbox.put({
+      kind: 'report',
+      key: `schedule:${work.schedule}`,
+      title: work.title,
+      body: scheduledReport(work, wordsFor(store.language()).scheduled),
+    }),
+});
+const schedules = new Schedules({
+  store,
+  run: (schedule, due, now) =>
+    void works.start(MAIN, schedule.name, scheduledTask(schedule, due, now), { schedule: schedule.id }),
 });
 const dreamer = new Dreamer({
   memory,
@@ -247,6 +260,7 @@ const app = createApp({
   board,
   boardPage: new BoardPage({ link: board }),
   inbox,
+  schedules,
   traces,
   clientToken,
   port: config.port,
@@ -304,13 +318,14 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
       `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,
     );
   }
-  void works.resume();
+  void works.resume().finally(() => schedules.start());
 });
 
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   restartWatch.stop();
+  schedules.stop();
   dreamer.stop();
   await board.stop();
   server.close();

@@ -25,6 +25,7 @@ import type { Inspect } from './mcp-inspect.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import { handleMcp } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
+import { scheduleRoutes, type Schedules } from './schedules.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
@@ -63,6 +64,7 @@ export interface AppOptions {
   board?: BoardLink;
   boardPage?: BoardPage;
   inbox?: Inbox;
+  schedules?: Schedules;
 }
 
 const messageBody = z.object({
@@ -140,6 +142,7 @@ export function createApp(options: AppOptions): Hono {
       ...(options.memory ? { memory: options.memory } : {}),
       ...(options.board ? { board: options.board } : {}),
       ...(options.inbox ? { inbox: options.inbox } : {}),
+      ...(options.schedules ? { schedules: options.schedules } : {}),
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
@@ -273,6 +276,25 @@ export function createApp(options: AppOptions): Hono {
     });
   }
   if (options.inbox) app.route('/inbox', inboxRoutes(options.inbox));
+
+  for (const path of ['/schedules', '/schedules/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'POST', 'PUT', 'DELETE'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      if (!options.schedules) return c.text('not here', 404);
+      await next();
+    });
+  }
+  if (options.schedules) app.route('/schedules', scheduleRoutes(options.schedules));
 
   app.use(
     '/language',
