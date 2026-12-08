@@ -1856,7 +1856,12 @@ describe('tidying dictated words', () => {
     expect(claude.taken[0]?.message.content).toBe('Dictated: はい');
     claude.emit({ type: 'result', subtype: 'success', result: 'はい。' });
     expect(await answer).toBe('はい。');
-    expect(claude.options).toMatchObject({ tools: [], settingSources: [], systemPrompt: 'Tidy.', model: 'sonnet' });
+    expect(claude.options).toMatchObject({
+      tools: [],
+      settingSources: [],
+      systemPrompt: 'Tidy.',
+      model: 'claude-haiku-5-5',
+    });
     expect(claude.options.env?.ANTHROPIC_API_KEY).toBeUndefined();
     s.harness.warmTidy('Tidy.');
     expect(s.claudes.length).toBe(before + 1);

@@ -7,7 +7,7 @@ import type { TidyRequest } from '../harness.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
 import type { ClaudeAuth } from './harness.ts';
 
-export const TIDY_MODEL = 'sonnet';
+export const TIDY_MODEL = 'claude-haiku-5-5';
 export const TIDIER_IDLE_MS = 10 * 60_000;
 export const CLEAR_COMMAND = '/clear';
 export const CLEAR_WAIT_MS = 5_000;
