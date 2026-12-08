@@ -19,6 +19,7 @@ import { type Conversations, isConversationId } from './conversations.ts';
 import { debugRoutes, type DebugSettings } from './debug.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
+import { type Inbox, inboxRoutes } from './inbox.ts';
 import { languageRoutes, type LanguageStore } from './language.ts';
 import type { Inspect } from './mcp-inspect.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
@@ -61,6 +62,7 @@ export interface AppOptions {
   works?: Works;
   board?: BoardLink;
   boardPage?: BoardPage;
+  inbox?: Inbox;
 }
 
 const messageBody = z.object({
@@ -137,6 +139,7 @@ export function createApp(options: AppOptions): Hono {
       ...(options.works ? { works: options.works } : {}),
       ...(options.memory ? { memory: options.memory } : {}),
       ...(options.board ? { board: options.board } : {}),
+      ...(options.inbox ? { inbox: options.inbox } : {}),
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
@@ -251,6 +254,25 @@ export function createApp(options: AppOptions): Hono {
     });
   }
   if (options.memory) app.route('/memory', memoryRoutes(options.memory));
+
+  for (const path of ['/inbox', '/inbox/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'POST'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      if (!options.inbox) return c.text('not here', 404);
+      await next();
+    });
+  }
+  if (options.inbox) app.route('/inbox', inboxRoutes(options.inbox));
 
   app.use(
     '/language',

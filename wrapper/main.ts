@@ -21,6 +21,7 @@ import { Conversations } from './conversations.ts';
 import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import { finishExtensionForm } from './extensions.ts';
 import type { Harness } from './harness.ts';
+import { Inbox } from './inbox.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
@@ -139,6 +140,7 @@ async function startPi(): Promise<Harness> {
     extensions: store,
   });
 }
+const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) });
 const traceTo = traceConfig(process.env, BUILD ?? undefined);
 const traces = traceTo ? new Traces(traceTo) : null;
 if (traces) console.error(`[jarvis] sending each turn's trace to ${traces.origin}`);
@@ -154,6 +156,7 @@ const conversations = new Conversations({
       memory.log({ kind: 'message', speaker, text, client: 'jarvis', conversation }),
   }),
   idleMinutes: () => setup.idleMinutes(),
+  inbox,
   finishForm: async (after, typed, w) => {
     if (after.kind !== 'api-key') {
       return finishExtensionForm({ store, variables: variableSecrets, secrets: mcpSecrets }, after, typed, w);
@@ -185,6 +188,7 @@ const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: ()
 const board = new BoardLink({
   store,
   tell: (thread, text, wanted) => conversations.report(MAIN, { board: thread }, text, wanted),
+  forTheUser: (thread, post) => inbox.put({ kind: 'board', key: `board:${thread}`, ...post }),
   defaultTeam: linkedTeam(ownCheckout()),
   changed: () => conversations.refreshTools(),
 });
@@ -242,6 +246,7 @@ const app = createApp({
   works,
   board,
   boardPage: new BoardPage({ link: board }),
+  inbox,
   traces,
   clientToken,
   port: config.port,

@@ -133,6 +133,7 @@ describe('the jarvis MCP server', () => {
         return { settings, dataDir: dir };
       },
       works: true,
+      inbox: true,
     });
     const { tools } = await client.listTools();
     expect(tools.some((tool) => tool.name === 'desktop_act')).toBe(true);

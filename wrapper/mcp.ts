@@ -9,6 +9,7 @@ import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
+import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import type { MemorySetup } from './memory/routes.ts';
@@ -58,6 +59,7 @@ export interface McpDeps {
   works?: Works;
   memory?: MemorySetup;
   board?: BoardLink;
+  inbox?: Inbox;
 }
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
@@ -117,6 +119,7 @@ function buildServer(
     works,
     memory,
     board,
+    inbox,
   }: McpDeps,
   conversationId: string,
 ): McpServer {
@@ -234,6 +237,13 @@ function buildServer(
   );
 
   if (works) registerWorkTools(server, { works, conversationId });
+  if (inbox) {
+    registerInboxTools(server, {
+      inbox,
+      turn: () => conversations.turnNow(conversationId),
+      userTurn: () => conversations.userTurn(conversationId),
+    });
+  }
   if (board?.ready()) {
     registerBoardTools(server, board, {
       action: (request) => conversations.actionFromTool(conversationId, request),

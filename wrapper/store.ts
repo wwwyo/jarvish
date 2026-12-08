@@ -98,6 +98,12 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         data TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS inbox (
+        id TEXT PRIMARY KEY,
+        data TEXT NOT NULL,
+        open INTEGER NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
     this.#splitVocabulary();
     this.#migrate();
@@ -265,6 +271,22 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         'INSERT INTO transcripts (id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
       )
       .run(id, JSON.stringify(messages), new Date().toISOString());
+  }
+
+  openInboxItems(): unknown[] {
+    const rows = this.#db.prepare('SELECT data FROM inbox WHERE open = 1 ORDER BY rowid').all() as { data: string }[];
+    return rows.flatMap((row) => {
+      const item = parsed(row.data);
+      return item === null ? [] : [item];
+    });
+  }
+
+  keepInboxItem(id: string, item: unknown, open: boolean): void {
+    this.#db
+      .prepare(
+        'INSERT INTO inbox (id, data, open, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, open = excluded.open, updated_at = excluded.updated_at',
+      )
+      .run(id, JSON.stringify(item), open ? 1 : 0, new Date().toISOString());
   }
 
   words(): VocabularyWord[] {

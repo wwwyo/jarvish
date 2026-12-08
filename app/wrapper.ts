@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 import type { Effort } from '../src/effort.ts';
 import type { IdleMinutes } from '../src/idle.ts';
+import type { InboxItem } from '../src/inbox.ts';
 import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
@@ -641,6 +642,44 @@ export type SendResult =
   | { closed: string }
   | { duplicate: true }
   | { ignored: true };
+
+export class InboxClient {
+  readonly #connection: Connection;
+
+  constructor(connection: Connection) {
+    this.#connection = connection;
+  }
+
+  async items(): Promise<InboxItem[]> {
+    const response = await wrapperFetch(this.#url(''), { headers: this.#headers() });
+    if (!response.ok) throw new Error(`inbox: HTTP ${response.status}`);
+    return ((await response.json()) as { items: InboxItem[] }).items;
+  }
+
+  async done(id: string): Promise<boolean> {
+    return (await this.#post(`${encodeURIComponent(id)}/done`, {})).ok;
+  }
+
+  async later(id: string): Promise<boolean> {
+    return (await this.#post(`${encodeURIComponent(id)}/later`, {})).ok;
+  }
+
+  #post(path: string, body: unknown): Promise<Response> {
+    return wrapperFetch(this.#url(path), {
+      method: 'POST',
+      headers: { ...this.#headers(), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  #url(path: string): string {
+    return `${this.#connection.baseUrl}/inbox${path ? `/${path}` : ''}`;
+  }
+
+  #headers(): Record<string, string> {
+    return { authorization: `Bearer ${this.#connection.token}` };
+  }
+}
 
 export class SignInClient {
   readonly #connection: Connection;
