@@ -39,6 +39,7 @@ interface Sent {
 export interface HeardTurn {
   closedMs?: number;
   complete?: boolean;
+  looking?: Promise<string | null> | null;
 }
 
 export function joined(before: string, after: string): string {
@@ -97,7 +98,7 @@ export class Talk {
   }
 
   talking(): void {
-    if (!this.#ownerTurn) this.#looking = this.#look();
+    this.#looking ??= this.#look();
     this.#ownerTurn = true;
     this.#parts.pause?.();
     this.#hearing = true;
@@ -112,9 +113,14 @@ export class Talk {
   settled(): void {
     if (!this.#ownerTurn) return;
     this.#ownerTurn = false;
-    this.#looking = null;
     this.#parts.resume?.();
     for (const { text, turnId } of this.#held.splice(0)) this.#say(text, turnId);
+  }
+
+  took(): Promise<string | null> | null {
+    const looking = this.#looking;
+    this.#looking = null;
+    return looking;
   }
 
   async heard(text: string, turn: HeardTurn = {}): Promise<void> {
@@ -129,8 +135,7 @@ export class Talk {
     const words = corrected(text, this.words);
     const from = this.#continuing;
     this.#continuing = null;
-    let looking = this.#looking ?? this.#look();
-    this.#looking = null;
+    let looking = turn.looking ?? this.#look();
     let full = words;
     if (from && from === this.#sent && this.#carriesOn(from)) {
       looking = from.looking;

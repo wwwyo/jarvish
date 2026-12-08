@@ -381,6 +381,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               heard.type === 'missed' ||
               (heard.type === 'words' && heard.text === '')
             ) {
+              talk.current?.took();
               ownerDone();
             }
             if (heard.type === 'turn') {
@@ -402,11 +403,12 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               stoppedAt.current = null;
               const started = startedInto.current;
               startedInto.current = null;
+              const looking = talk.current?.took() ?? null;
               void typeHeard(heard.text, started)
                 .catch(() => true)
                 .then((typed) => {
                   if (typed) return ownerDone();
-                  return talk.current?.heard(heard.text, { closedMs: closed, complete: heard.complete });
+                  return talk.current?.heard(heard.text, { closedMs: closed, complete: heard.complete, looking });
                 })
                 .finally(() => {
                   if (wordsAt.current < turn) heardAll();
