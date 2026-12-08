@@ -7,7 +7,7 @@ import type { BoardLink } from './board.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
-import { type DebugSettings, registerDebugTools } from './debug.ts';
+import { type DebugSettings, registerDebugTools, type RestartPlace } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
@@ -62,7 +62,7 @@ export interface McpDeps {
   mcpSecrets?: McpSecrets;
   variables?: VariableSecrets | undefined;
   control?: ControlSetup;
-  debug?: { settings: DebugSettings; dataDir: string };
+  debug?: RestartPlace & { settings: DebugSettings };
   language?: LanguageStore;
   voice?: VoiceBridge;
   setup?: SetupRouteOptions;
@@ -325,9 +325,9 @@ function buildServer(
     registerDebugTools(server, {
       settings: debug.settings,
       dataDir: debug.dataDir,
+      platform: debug.platform,
+      run: debug.run,
       conversationId,
-      action: (request) => conversations.actionFromTool(conversationId, request),
-      words: () => conversations.words(),
     });
     registerTranscriptionTool(server, new EvalFolder(debug.dataDir));
   }

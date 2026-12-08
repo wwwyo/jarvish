@@ -9,6 +9,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { isBuildOf } from '../../wrapper/build.ts';
+import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { HIDDEN } from '../../wrapper/debug-works.ts';
 import {
   checkRepo,
@@ -23,13 +24,13 @@ import {
   restartNotice,
   restartRunning,
   RestartWatch,
+  type RunCheck,
   shortBuild,
   tail,
 } from '../../wrapper/debug.ts';
-import type { ActionRequest } from '../../wrapper/events.ts';
 import { en } from '../../wrapper/words/index.ts';
 import type { Works } from '../../wrapper/work.ts';
-import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
+import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 const dirs: string[] = [];
 let current: Setup | null = null;
@@ -69,17 +70,11 @@ function textOf(result: unknown): string {
 }
 
 async function tools(deps: Partial<DebugToolDeps> & { settings: DebugSettings; dataDir: string }) {
-  const asked: ActionRequest[] = [];
   const started: { command: string; args: readonly string[]; cwd: string }[] = [];
   const server = new McpServer({ name: 'jarvis', version: '0' });
   registerDebugTools(server, {
     conversationId: 'c1',
-    words: () => en,
     platform: 'darwin',
-    action: async (request) => {
-      asked.push(request);
-      return 'allow';
-    },
     run: async (command, args, cwd) => {
       started.push({ command, args, cwd });
       return { code: 0, output: 'desktop:restart: started: started in the background' };
@@ -90,7 +85,7 @@ async function tools(deps: Partial<DebugToolDeps> & { settings: DebugSettings; d
   await server.connect(serverSide);
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(clientSide);
-  return { client, asked, started };
+  return { client, started };
 }
 
 describe('debug mode', () => {
@@ -135,20 +130,14 @@ describe('debug mode', () => {
     expect(debugReadable(settings, '/data')).not.toContain(settings.repo());
   });
 
-  it('restarts only after the yes on the card, in the background, one at a time', async () => {
+  it('restarts in the background, one at a time', async () => {
     const repo = checkout();
     const dataDir = tempDir();
     const settings = new DebugSettings(new MemoryStore(), { defaultRepo: repo });
-    const { client, asked, started } = await tools({ settings, dataDir });
+    const { client, started } = await tools({ settings, dataDir });
 
     const result = await client.callTool({ name: 'debug_restart', arguments: {} });
     expect(result.isError).toBeFalsy();
-    expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatchObject({
-      kind: 'permission',
-      question: 'Can I pull main, rebuild Jarvis and restart it?',
-      detail: `cd ${repo} && bun run desktop:restart --detach`,
-    });
     expect(started).toEqual([{ command: 'bun', args: ['run', 'desktop:restart', '--detach'], cwd: repo }]);
     expect(JSON.parse(readFileSync(join(dataDir, 'restart.json'), 'utf8'))).toMatchObject({
       conversationId: 'c1',
@@ -158,7 +147,7 @@ describe('debug mode', () => {
     const again = await client.callTool({ name: 'debug_restart', arguments: {} });
     expect(again.isError).toBe(true);
     expect(textOf(again)).toContain('already under way');
-    expect(asked).toHaveLength(1);
+    expect(started).toHaveLength(1);
   });
 
   it('says so when the restart does not start, and lets another be asked for', async () => {
@@ -177,23 +166,15 @@ describe('debug mode', () => {
     expect(() => readFileSync(join(dataDir, 'restart.json'))).toThrow();
   });
 
-  it('does not restart without the yes, off a Mac, or with no checkout', async () => {
+  it('does not restart off a Mac or with no checkout', async () => {
     const dataDir = tempDir();
     const settings = new DebugSettings(new MemoryStore(), { defaultRepo: checkout() });
-    const refused = await tools({ settings, dataDir, action: async () => 'deny' });
-    const denied = await refused.client.callTool({ name: 'debug_restart', arguments: {} });
-    expect(textOf(denied)).toBe('The user did not allow it.');
-    expect(refused.started).toEqual([]);
-    expect(textOf(await refused.client.callTool({ name: 'debug_check', arguments: { script: 'check' } }))).toContain(
-      'bun run check passed',
-    );
-
     const linux = await tools({ settings, dataDir, platform: 'linux' });
     expect(textOf(await linux.client.callTool({ name: 'debug_restart', arguments: {} }))).toContain('only on a Mac');
 
     const none = await tools({ settings: new DebugSettings(new MemoryStore()), dataDir });
     expect(textOf(await none.client.callTool({ name: 'debug_restart', arguments: {} }))).toContain('No jarvish');
-    expect(none.asked).toEqual([]);
+    expect([...linux.started, ...none.started]).toEqual([]);
   });
 
   it('runs only the repository checks it names, and answers how they ended as data', async () => {
@@ -324,6 +305,7 @@ describe('debug mode', () => {
     expect(isBuildOf('3aaf391abc12', '3aaf391abc12ffff')).toBe(true);
     expect(isBuildOf('3aaf391', 'fdbd8df')).toBe(false);
     expect(debugInstructions('/r', 'abc1234def56')).toContain('built from commit abc1234def56');
+    expect(debugInstructions('/r')).toContain('Run debug_restart only when the user asks for it');
     expect(restartNotice({ ...built, notPulled: 'changes' }, en, '3aaf391abc12')).toEqual({
       kind: 'restarted',
       message: en.notice.restartedNotPulled('3aaf391', 'changes'),
@@ -412,7 +394,7 @@ describe("the Debug section's restart button", () => {
 });
 
 describe('debug mode in the wrapper', () => {
-  function started(options: { works?: boolean } = {}) {
+  function started(options: { works?: boolean; control?: ControlSetup; run?: RunCheck } = {}) {
     const harness = new FakeHarness();
     harness.onSend = (context, turnId) => context.emit({ type: 'turn-end', turnId, reason: 'completed' });
     const repo = checkout();
@@ -420,13 +402,16 @@ describe('debug mode in the wrapper', () => {
       debug: (dir, store, conversations) => ({
         settings: new DebugSettings(store, { defaultRepo: repo, changed: () => conversations.refreshTools() }),
         dataDir: dir,
+        platform: 'darwin',
+        ...(options.run ? { run: options.run } : {}),
       }),
       works: options.works ?? false,
+      ...(options.control ? { control: options.control } : {}),
     });
     return { s: current, harness, repo };
   }
 
-  async function toolNames(s: Setup, token: string): Promise<string[]> {
+  async function connect(s: Setup, token: string): Promise<Client> {
     const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
       requestInit: { headers: { authorization: `Bearer ${token}` } },
       fetch: async (input, init) => {
@@ -437,6 +422,11 @@ describe('debug mode in the wrapper', () => {
     });
     const client = new Client({ name: 'test', version: '0' });
     await client.connect(transport);
+    return client;
+  }
+
+  async function toolNames(s: Setup, token: string): Promise<string[]> {
+    const client = await connect(s, token);
     const names = (await client.listTools()).tools.map((tool) => tool.name);
     await client.close();
     return names;
@@ -482,6 +472,62 @@ describe('debug mode in the wrapper', () => {
 
     await say(s, 'k3');
     expect(harness.contexts).toHaveLength(2);
+  });
+
+  it('restarts without a card, while operating the Mac still asks on it', async () => {
+    const ran: string[][] = [];
+    const desktop: string[][] = [];
+    const { s, harness, repo } = started({
+      run: async (command, args, cwd) => {
+        ran.push([command, ...args, cwd]);
+        return { code: 0, output: '' };
+      },
+      control: {
+        desktop: async (args) => {
+          desktop.push(args);
+          return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
+        },
+        browser: async () => ({ ok: true, data: null }),
+        browserMode: 'own',
+        openUrl: async () => ({ ok: true, data: null }),
+        installedApps: async () => ({ ok: true, data: [] }),
+        policy: {
+          look: 'allow',
+          open: 'allow',
+          visit: 'ask',
+          arrange: 'allow',
+          operate: 'ask',
+          quit: 'ask',
+          panel: 'allow',
+        },
+      },
+    });
+    await s.app.request('/debug', { method: 'PUT', headers: clientHeaders(), body: '{"on":true}' });
+    await say(s, 'k1');
+    const client = await connect(s, harness.contexts[0]?.mcp.token ?? '');
+    const actions = () => eventsOf(s.store, 'c1').filter((event) => event.type === 'action');
+
+    const restart = await client.callTool({ name: 'debug_restart', arguments: {} });
+    expect(restart.isError).toBeFalsy();
+    expect(ran).toEqual([['bun', 'run', 'desktop:restart', '--detach', repo]]);
+    expect(actions()).toEqual([]);
+
+    const click = client.callTool({
+      name: 'desktop_act',
+      arguments: { action: 'click', ref: '@abc:e1', what: 'Save' },
+    });
+    const action = await waitFor(() => actions()[0]);
+    expect(action.type === 'action' && action.question).toContain('Save');
+    expect(desktop.some((args) => args[0] === 'click')).toBe(false);
+    if (action.type !== 'action') throw new Error('no action');
+    await s.app.request(`/conversations/c1/answers/${action.actionId}`, {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ choice: 'allow' }),
+    });
+    expect((await click).isError).toBeFalsy();
+    expect(desktop).toContainEqual(['click', '@abc:e1']);
+    await client.close();
   });
 
   it('keeps only a jarvish checkout, and needs the install token', async () => {
