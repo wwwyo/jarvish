@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const STYLES = new URL('../../app/styles.css', import.meta.url);
 const HEX = /#[0-9a-fA-F]{3,8}\b/;
+const PALETTE_TOKEN = /var\((--(?:black|white|gray-\d+|red-\d+|clay-\d+|orange-\d+|green-\d+|blue-\d+))\)/g;
 
 interface Declaration {
   rule: string;
@@ -39,6 +40,16 @@ describe('the app styles', () => {
       .filter((it) => it.rule !== ':root' && HEX.test(it.text))
       .map((it) => `${it.line}: ${it.rule} { ${it.text} }`);
     expect(outside).toEqual([]);
+  });
+
+  it('uses only the color tokens that :root names', () => {
+    const named = new Set(
+      declarations(css)
+        .filter((it) => it.rule === ':root')
+        .map((it) => it.text.split(':')[0]?.trim()),
+    );
+    const unnamed = [...css.matchAll(PALETTE_TOKEN)].map((match) => match[1]).filter((token) => !named.has(token));
+    expect([...new Set(unnamed)]).toEqual([]);
   });
 
   it('finds a hex color written outside :root', () => {
