@@ -619,6 +619,27 @@ describe('a turn the board starts', () => {
     }
   });
 
+  it('answered with a reaction, shows and reads aloud nothing written after it', async () => {
+    const harness = new FakeHarness();
+    const s = setup(harness);
+    harness.onSend = async (context, turnId) => {
+      expect(await s.conversations.react('main', '👍')).toBe(true);
+      context.emit({ type: 'text-delta', turnId, text: 'Nothing needs you.' });
+      context.emit({ type: 'text-end', turnId });
+      context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    };
+    try {
+      expect(await s.conversations.report('main', { board: '40' }, 'On the Vercel board…', () => true)).toBe(true);
+      await vi.waitFor(() => expect(eventsOf(s.store, 'main').some((event) => event.type === 'turn-end')).toBe(true));
+      const types = eventsOf(s.store, 'main').map((event) => event.type);
+      expect(types).toContain('reaction');
+      expect(types).not.toContain('text-delta');
+      expect(types).not.toContain('text-end');
+    } finally {
+      await s.cleanup();
+    }
+  });
+
   it('is no word of the user in the memory', () => {
     const lines: string[] = [];
     const log = new MemoryLog({ write: (line) => void lines.push(`${line.speaker}: ${line.text}`) });
