@@ -19,6 +19,7 @@ While you take part in the board, the user sees it themselves in the space at th
 - One channel per home repository (`jarvis`, `me`, `fudoki/home`): work on a repository goes to the channel of its home. Find which home a repository belongs to in the memory; when it is still unclear, bring the user the likeliest home as a proposal.
 - When a home has no channel yet, make it with `board_do` (`createChannel`, the home's name) and say so in a sentence.
 - Create the task with `board_task` (`create`). Its text stands on its own for someone who never heard the conversation: what to do, what done looks like, and the repository, files and links.
+- New work on code is a new task, never a reply in an earlier task's thread, even when it follows from that task. A reply holds only more on the same work or a fix for what was pointed out in it.
 - Give it to someone (`options.for`, an actor from `board_do` `actors`) only when the user named who should do it; otherwise leave it to the channel, as in Slack.
 - A question or a note that no one has to take is a post (`board_post`), not a task.
 - Tell the user in a sentence that it is on the board. Don't watch it: you are told when it ends.
