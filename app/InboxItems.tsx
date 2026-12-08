@@ -72,11 +72,16 @@ export function InboxItems({
               aria-expanded={open}
               onClick={() => setUnfolded(open ? null : item.id)}
             >
-              <span className="past-action-kind" role="img" aria-label={t[KIND_LABELS[item.kind]] as string}>
-                <Kind size={14} aria-hidden />
+              <span className="past-action-kind" aria-hidden>
+                <Kind size={14} />
               </span>
-              <span className="inbox-item-title">{item.title}</span>
-              {item.folded > 0 ? <span className="inbox-item-folded">{t.inboxFolded(item.folded)}</span> : null}
+              <span className="inbox-item-text">
+                <span className="inbox-item-title">{item.title}</span>
+                <span className="inbox-item-meta">
+                  {t[KIND_LABELS[item.kind]] as string}
+                  {item.folded > 0 ? ` · ${t.inboxFolded(item.folded)}` : ''}
+                </span>
+              </span>
               <time className="inbox-item-at" dateTime={item.at}>
                 {later && item.laterUntil ? t.inboxLaterUntil(pastTime(item.laterUntil, now)) : pastTime(item.at, now)}
               </time>

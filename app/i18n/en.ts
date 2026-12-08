@@ -455,6 +455,11 @@ export const en = {
   schedulesUnreadable: 'Couldn’t read the schedules.',
   schedulesWeek: 'The next seven days',
   scheduleDayName: (day: number) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day] ?? '',
+  schedulesEmpty: 'No schedules yet',
+  scheduleToday: 'Today',
+  scheduleDayFull: (day: number) =>
+    ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day] ?? '',
+  scheduleMoreRuns: (count: number) => `+${count} more`,
   scheduleEveryDay: 'Every day',
   scheduleWeekdays: 'Weekdays',
   scheduleOnce: (date: string) => `Once, ${date}`,
