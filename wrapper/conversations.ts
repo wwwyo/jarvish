@@ -93,6 +93,7 @@ interface Live {
   compactAfter: string | null;
   said: string | null;
   reacted: string | null;
+  board: string | null;
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
@@ -245,6 +246,7 @@ export class Conversations {
     const turnId = randomUUID();
     live.turnId = turnId;
     if (!source) live.heard = turnId;
+    live.board = source?.board === undefined ? null : turnId;
     const { seq } = this.#append(conversationId, {
       type: 'turn-start',
       turnId,
@@ -781,9 +783,17 @@ export class Conversations {
   async react(conversationId: string, emoji: string): Promise<boolean> {
     const live = await this.#live.get(conversationId);
     const turnId = live?.turnId ?? null;
-    if (turnId === null) return false;
+    if (!live || turnId === null || live.heard !== turnId) return false;
     this.#append(conversationId, { type: 'reaction', turnId, emoji });
-    if (live) live.reacted = turnId;
+    live.reacted = turnId;
+    return true;
+  }
+
+  async reactedOnBoard(conversationId: string): Promise<boolean> {
+    const live = await this.#live.get(conversationId);
+    const turnId = live?.turnId ?? null;
+    if (!live || turnId === null || live.board !== turnId || live.heard === turnId) return false;
+    live.reacted = turnId;
     return true;
   }
 
@@ -860,6 +870,7 @@ export class Conversations {
       compactAfter: null,
       said: null,
       reacted: null,
+      board: null,
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);

@@ -15,7 +15,7 @@ import {
   HELD_TASK_TOOL,
   SDK_ELSEWHERE,
 } from '../../wrapper/board-operations.ts';
-import { registerBoardTools } from '../../wrapper/board-tools.ts';
+import { QUIET_AFTER_REACTING, registerBoardTools } from '../../wrapper/board-tools.ts';
 import {
   asTheOwner,
   type BoardApi,
@@ -97,7 +97,7 @@ describe('what reaches Jarvis from the board', () => {
     const reply = message('12', { re: '10' });
     const delivery = forJarvis(posted('3', SOMEONE, 'done?', reply), ME, { ...none, followed: new Set(['10']) });
     expect(delivery?.thread).toBe('10');
-    expect(delivery?.text).toContain('wrote in the thread 10');
+    expect(delivery?.text).toContain('wrote 12 in the thread 10');
   });
 
   it('passes on a mention of the user in any channel, as others words, but not the user mentioning themselves', () => {
@@ -350,7 +350,7 @@ describe('the link to the board', () => {
   });
 });
 
-async function toolsOver(api: BoardApi, answer: string | null = ALLOW) {
+async function toolsOver(api: BoardApi, answer: string | null = ALLOW, reacted = async () => false) {
   const store = new Settings();
   store.setSetting('board-on', 'on');
   const link = new BoardLink({ store, open: async () => api, tell: async () => true });
@@ -364,6 +364,7 @@ async function toolsOver(api: BoardApi, answer: string | null = ALLOW) {
       return answer;
     },
     words: () => en,
+    reacted,
   });
   const [mine, theirs] = InMemoryTransport.createLinkedPair();
   await server.connect(theirs);
@@ -523,6 +524,24 @@ describe('everything the board SDK does', () => {
 });
 
 describe('board_do', () => {
+  it('reacts to a post, and says the words after it are let go only in a turn the board started', async () => {
+    const react = vi.fn(async () => ({ ok: true }));
+    const { api } = fakeApi([], { react } as unknown as Partial<BoardApi>);
+    let quiet = true;
+    const { call, asked, link } = await toolsOver(api, ALLOW, async () => quiet);
+
+    const inReport = await call('board_do', { operation: 'react', args: { id: '12', emoji: '👍' } });
+    expect(inReport.error).toBe(false);
+    expect(react).toHaveBeenLastCalledWith('12', '👍');
+    expect(inReport.text).toContain(QUIET_AFTER_REACTING);
+    expect(asked).toEqual([]);
+
+    quiet = false;
+    const inUserTurn = await call('board_do', { operation: 'react', args: { id: '12', emoji: '👍' } });
+    expect(inUserTurn.text).not.toContain(QUIET_AFTER_REACTING);
+    await link.stop();
+  });
+
   it('makes a channel at once, and asks first for a private one', async () => {
     const createChannel = vi.fn(async (path: string) => ({ channel: { path }, created: true }));
     const { api } = fakeApi([], { createChannel } as unknown as Partial<BoardApi>);
@@ -643,6 +662,45 @@ describe('a turn the board starts', () => {
         board: '40',
       });
       expect(await s.conversations.report('main', { board: '41' }, 'later', () => false)).toBe(false);
+    } finally {
+      await s.cleanup();
+    }
+  });
+
+  it('reacted to on the board, shows and reads aloud nothing written after it, and draws no reaction', async () => {
+    const harness = new FakeHarness();
+    const s = setup(harness);
+    harness.onSend = async (context, turnId) => {
+      expect(await s.conversations.react('main', '👍')).toBe(false);
+      expect(await s.conversations.reactedOnBoard('main')).toBe(true);
+      context.emit({ type: 'text-delta', turnId, text: 'Nothing needs you.' });
+      context.emit({ type: 'text-end', turnId });
+      context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    };
+    try {
+      expect(await s.conversations.report('main', { board: '40' }, 'On the Vercel board…', () => true)).toBe(true);
+      await vi.waitFor(() => expect(eventsOf(s.store, 'main').some((event) => event.type === 'turn-end')).toBe(true));
+      const types = eventsOf(s.store, 'main').map((event) => event.type);
+      expect(types).not.toContain('reaction');
+      expect(types).not.toContain('text-delta');
+      expect(types).not.toContain('text-end');
+    } finally {
+      await s.cleanup();
+    }
+  });
+
+  it('keeps the words of a turn the user started when Jarvis reacts on the board', async () => {
+    const harness = new FakeHarness();
+    const s = setup(harness);
+    harness.onSend = async (context, turnId) => {
+      expect(await s.conversations.reactedOnBoard('main')).toBe(false);
+      context.emit({ type: 'text-delta', turnId, text: 'Reacted.' });
+      context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    };
+    try {
+      await s.conversations.send('main', 'react to it', 'k1');
+      await vi.waitFor(() => expect(eventsOf(s.store, 'main').some((event) => event.type === 'turn-end')).toBe(true));
+      expect(eventsOf(s.store, 'main').map((event) => event.type)).toContain('text-delta');
     } finally {
       await s.cleanup();
     }

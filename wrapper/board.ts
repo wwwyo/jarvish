@@ -98,7 +98,8 @@ export function forJarvis(event: BoardEventView, me: Self, mine: Mine): Delivery
       const mentioned = event.payload.text.includes(`@[${me.actor}]`);
       const forTheUser = by !== me.principal && event.payload.text.includes(`@[${me.principal}]`);
       if (!mentioned && !forTheUser && !mine.followed.has(thread)) return null;
-      const where = message.re === null ? `started the thread ${thread}` : `wrote in the thread ${thread}`;
+      const where =
+        message.re === null ? `started the thread ${thread}` : `wrote ${message.id} in the thread ${thread}`;
       const head = `${who(message)} ${where} in ${message.channel}`;
       const words = readable(event.payload.text, me);
       return {

@@ -53,6 +53,16 @@ describe('the built-in instructions', () => {
     expect(text).not.toContain('Steps on the Mac');
   });
 
+  it('keep each space to one subject without the skill being read', () => {
+    expect(serverInstructions()).toContain('One space holds one subject');
+  });
+
+  it('leave a step the screen shows without words, unless it fails', () => {
+    const text = serverInstructions();
+    expect(text).toContain('A step whose result shows on screen');
+    expect(text).toContain('Say something only when it fails');
+  });
+
   it('name the memory and its rules only when the memory is there', () => {
     expect(serverInstructions({ browserMode: 'own' })).not.toContain('memory_search');
     const text = serverInstructions({ browserMode: 'own' }, undefined, true);
@@ -67,6 +77,9 @@ describe('the built-in instructions', () => {
     expect(text).toContain('the Vercel board');
     expect(text).toContain('jarvis-board');
     expect(text).toContain('go on the Vercel board, never to work_start, however long they take: this comes before');
+    expect(text).toContain(
+      'One that needs nothing from the user gets only a reaction on that post (board_do react), no words.',
+    );
     expect(text).toContain('What you only show the user on screen stays yours');
   });
 
