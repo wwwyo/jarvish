@@ -6,7 +6,7 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
 import { EFFORTS } from '../src/effort.ts';
-import { SPACE_NAME } from '../src/ui/visual.ts';
+import { SPACE_NAME, spaceNameSchema } from '../src/ui/visual.ts';
 import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
 import { type AssistantNames, assistantRoutes } from './assistant.ts';
@@ -74,6 +74,7 @@ const messageBody = z.object({
   text: z.string().trim().min(1).max(20_000),
   key: z.string().min(1).max(200),
   voice: z.boolean().optional(),
+  looking: spaceNameSchema.nullable().optional(),
 });
 const modelBody = z.object({ model: z.string().min(1).max(200).nullable() });
 const effortBody = z.object({ effort: z.enum(EFFORTS).nullable() });
@@ -510,8 +511,8 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/messages', async (c) => {
     const parsed = messageBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
-    const { text, key, voice } = parsed.data;
-    const result = await conversations.send(c.req.param('id'), text, key, { voice });
+    const { text, key, voice, looking } = parsed.data;
+    const result = await conversations.send(c.req.param('id'), text, key, { voice, looking });
     return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 

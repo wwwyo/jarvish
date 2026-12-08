@@ -27,7 +27,14 @@ import { Talk } from './voice-talk.ts';
 import { recognitionHint, vocabularyFrom } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
-import { type Connection, type StoredEvent, tidyDictation, warmDictation, type WrapperClient } from './wrapper.ts';
+import {
+  type Connection,
+  lookingSpace,
+  type StoredEvent,
+  tidyDictation,
+  warmDictation,
+  type WrapperClient,
+} from './wrapper.ts';
 
 export type VoiceNote =
   'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined' | 'voiceDownloadFailed' | 'voiceUnsupported';
@@ -124,11 +131,12 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const hinted = useRef('');
   const hintOf = () => hinted.current || recognitionHint(talk.current?.words ?? []);
   talk.current ??= new Talk({
-    send: (text) => {
+    send: (text, looking) => {
       const client = latest.current.client;
       if (!client) return Promise.reject(new Error('Jarvis is not connected'));
-      return client.send(text, crypto.randomUUID(), { voice: true });
+      return client.send(text, crypto.randomUUID(), { voice: true, looking });
     },
+    look: lookingSpace,
     abort: async () => {
       await latest.current.client?.abort();
     },
@@ -373,6 +381,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               heard.type === 'missed' ||
               (heard.type === 'words' && heard.text === '')
             ) {
+              talk.current?.took();
               ownerDone();
             }
             if (heard.type === 'turn') {
@@ -394,11 +403,12 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               stoppedAt.current = null;
               const started = startedInto.current;
               startedInto.current = null;
+              const looking = talk.current?.took() ?? null;
               void typeHeard(heard.text, started)
                 .catch(() => true)
                 .then((typed) => {
                   if (typed) return ownerDone();
-                  return talk.current?.heard(heard.text, { closedMs: closed, complete: heard.complete });
+                  return talk.current?.heard(heard.text, { closedMs: closed, complete: heard.complete, looking });
                 })
                 .finally(() => {
                   if (wordsAt.current < turn) heardAll();

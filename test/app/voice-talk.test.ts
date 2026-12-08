@@ -7,6 +7,8 @@ function talking(answers: (SendResult | Error)[] = []) {
   const said: string[] = [];
   const written: string[] = [];
   const sent: string[] = [];
+  const looked: (string | null)[] = [];
+  const sight: { space: string | null } = { space: null };
   const done = { aborts: 0, hushes: 0 };
   const reactions: string[] = [];
   const reading: string[] = [];
@@ -15,8 +17,10 @@ function talking(answers: (SendResult | Error)[] = []) {
   const talk = new Talk({
     now: () => clock.now,
     speaks: () => voice.speaks,
-    send: async (text) => {
+    look: async () => sight.space,
+    send: async (text, looking) => {
       sent.push(text);
+      looked.push(looking);
       const answer = answers.shift() ?? { turnId: 't1', seq: 1 };
       if (answer instanceof Error) throw answer;
       return answer;
@@ -44,7 +48,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     seq += 1;
     talk.event({ ...e, seq } as StoredEvent);
   };
-  return { talk, said, written, sent, done, event, clock, reactions, reading, voice };
+  return { talk, said, written, sent, looked, sight, done, event, clock, reactions, reading, voice };
 }
 
 describe('talking by voice', () => {
@@ -897,5 +901,58 @@ describe('not talking over the owner', () => {
     talk.settled();
     expect(done.hushes).toBe(1);
     expect(said).toEqual([]);
+  });
+});
+
+describe('the space the owner looks at', () => {
+  it('goes with the words as it was when the owner began to talk, and stays with words joined to them', async () => {
+    const { talk, sent, looked, sight, event, clock } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    sight.space = 'weather';
+    talk.talking();
+    sight.space = 'budget';
+    talk.quiet();
+    talk.talking();
+    await talk.heard('今日の予定は', { complete: false, looking: talk.took() });
+    event({ type: 'turn-start', turnId: 't1', text: '今日の予定は' });
+    clock.now += 1_500;
+    talk.talking();
+    sight.space = null;
+    clock.now += 1_000;
+    await talk.heard('何がある？', { looking: talk.took() });
+    expect(sent).toEqual(['今日の予定は', '今日の予定は何がある？']);
+    expect(looked).toEqual(['weather', 'weather']);
+  });
+
+  it('keeps each talk to the space at its own start, even while the one before is still being typed elsewhere', async () => {
+    const { talk, looked, sight } = talking();
+    sight.space = 'weather';
+    talk.talking();
+    const first = talk.took();
+    sight.space = 'budget';
+    talk.talking();
+    talk.settled();
+    sight.space = 'todo';
+    await talk.heard('これを消して', { looking: talk.took() });
+    expect(await first).toBe('weather');
+    expect(looked).toEqual(['budget']);
+  });
+
+  it('looks again once a talk came to nothing, and when the words come with no start of talk seen', async () => {
+    const { talk, looked, sight } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    sight.space = 'weather';
+    talk.talking();
+    talk.took();
+    sight.space = 'budget';
+    talk.talking();
+    sight.space = 'todo';
+    await talk.heard('これを消して', { looking: talk.took() });
+    await talk.heard('ありがとう');
+    expect(looked).toEqual(['budget', 'todo']);
   });
 });

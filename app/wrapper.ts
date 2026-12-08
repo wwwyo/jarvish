@@ -77,6 +77,10 @@ export function spaceOpen(space: string): Promise<boolean> {
   return invoke<boolean>('space_open', { space });
 }
 
+export function lookingSpace(): Promise<string | null> {
+  return invoke<string | null>('looking_space').catch(() => null);
+}
+
 export interface ScreenTop {
   bar: number;
   notch: number;
@@ -808,7 +812,7 @@ export class WrapperClient {
     this.#conversation = conversation;
   }
 
-  send(text: string, key: string, from: { voice?: boolean } = {}): Promise<SendResult> {
+  send(text: string, key: string, from: { voice?: boolean; looking?: string | null } = {}): Promise<SendResult> {
     return this.#post('messages', { text, key, ...from }).then((response) => response.json() as Promise<SendResult>);
   }
 
