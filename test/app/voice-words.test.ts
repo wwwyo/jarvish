@@ -76,7 +76,9 @@ describe('the vocabulary', () => {
     expect(readAloud('完了です👍🏽', [])).toBe('完了です');
     expect(readAloud('👨‍👩‍👧 家族と🇯🇵へ', [])).toBe(' 家族とへ');
     expect(readAloud('❤️ ありがとう', [])).toBe(' ありがとう');
-    expect(readAloud('1️⃣ 最初に', [])).toBe('1 最初に');
+    expect(readAloud('1️⃣ 最初に', [])).toBe(' 最初に');
+    expect(readAloud('🏴󠁧󠁢󠁥󠁮󠁧󠁿', [])).toBe('');
+    expect(readAloud('☺︎', [])).toBe('');
     expect(readAloud('いいね👍', [{ word: '👍', readings: ['グッド'], mistakes: [] }])).toBe('いいねグッド');
   });
 });

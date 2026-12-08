@@ -422,6 +422,21 @@ describe('talking by voice', () => {
     expect(sent).toEqual(['ペット開いて', 'ペット開いて\n設定']);
   });
 
+  it('sends the next words on their own after an answer of only an emoji, which the voice skips', async () => {
+    const { talk, said, sent, event } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    await talk.heard('これ見て');
+    event({ type: 'turn-start', turnId: 't1', text: 'これ見て' });
+    event({ type: 'text-delta', turnId: 't1', text: '👍' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    talk.talking();
+    await talk.heard('じゃあ次は');
+    expect(said).toEqual([]);
+    expect(sent).toEqual(['これ見て', 'じゃあ次は']);
+  });
+
   it('joins even when the owner goes on before the first words were taken', async () => {
     const { talk, said, sent, event, clock } = talking([
       { turnId: 't1', seq: 1 },
