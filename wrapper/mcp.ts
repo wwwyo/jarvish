@@ -129,6 +129,7 @@ function buildServer(
         debugOn ? { repo: debug.settings.repo() } : undefined,
         memory !== undefined,
         board?.ready() === true,
+        setup?.harness === 'claude-code',
       ),
     },
   );

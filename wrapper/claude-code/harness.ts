@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -45,7 +45,15 @@ import { ToolPermissions } from '../tool-permissions.ts';
 import { launcherScripts, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
-import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
+import { blockedMessage, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
+import {
+  fileToolPermissions,
+  hostsKey,
+  runsOutsideSandbox,
+  type SandboxPlaces,
+  sandboxSettings,
+  secretVariables,
+} from './sandbox.ts';
 import { type ResultTiming, TurnClock } from './turn-clock.ts';
 
 export function skillsFolder(workDir: string): string {
@@ -55,6 +63,8 @@ export function skillsFolder(workDir: string): string {
 const MAX_QUESTIONS = 4;
 
 const ASK_USER_QUESTION = 'AskUserQuestion';
+
+const BASH = 'Bash';
 
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
 
@@ -74,6 +84,8 @@ export interface ClaudeCodeOptions {
   actionTimeoutMs: number;
   permissionMode?: PermissionMode;
   setup?: ClaudeSetup;
+  readable?: () => readonly string[];
+  home?: string;
   query?: QueryFn;
   now?: () => number;
 }
@@ -81,6 +93,7 @@ export interface ClaudeCodeOptions {
 export interface ClaudeSetup {
   auth(): ClaudeAuth;
   permissionMode?(): PermissionMode;
+  networkHosts?(): readonly string[];
   check?(): Promise<void>;
 }
 
@@ -261,6 +274,9 @@ class ClaudeCodeSession implements HarnessSession {
   readonly #efforts: EffortCatalog;
   #setupStarted = '';
   #permissionModeStarted: PermissionMode = 'auto';
+  #places: SandboxPlaces | null = null;
+  #hostsApplied = '';
+  #readableStarted = '';
   #closed = false;
 
   constructor(options: ClaudeCodeOptions, context: HarnessContext, efforts: EffortCatalog) {
@@ -320,16 +336,31 @@ class ClaudeCodeSession implements HarnessSession {
     this.#effortStarted = this.#effort;
     const model = this.#model ?? options.model;
     const inbox = new Inbox();
+    const env = {
+      ...claudeEnv(variables),
+      ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
+    };
+    const readableNow = this.#readableNow();
+    this.#readableStarted = JSON.stringify(readableNow);
+    const readable = [...readableNow, ...pluginDirs];
+    const hosts = this.#hostsNow();
+    this.#hostsApplied = hostsKey(hosts);
+    this.#places = {
+      home: options.home ?? homedir(),
+      workDir: options.workDir,
+      hidden: [options.dataDir],
+      readable,
+      hosts,
+      secretVariables: secretVariables(env, variables),
+    };
 
     const sdkOptions: Options = {
       pathToClaudeCodeExecutable: options.claudeBin,
       cwd: options.workDir,
-      env: {
-        ...claudeEnv(variables),
-        ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
-      },
+      env,
       settingSources: ['project'],
-      settings: claudeSettings(auth, permissionMode) as Options['settings'],
+      settings: claudeSettings(auth, permissionMode, readable) as Options['settings'],
+      sandbox: sandboxSettings(this.#places),
       strictMcpConfig: true,
       extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
@@ -476,8 +507,33 @@ class ClaudeCodeSession implements HarnessSession {
       this.#extensionsChanged() ||
       this.#model !== this.#modelStarted ||
       this.#effort !== this.#effortStarted ||
-      this.#setupNow() !== this.#setupStarted
+      this.#setupNow() !== this.#setupStarted ||
+      JSON.stringify(this.#readableNow()) !== this.#readableStarted
     );
+  }
+
+  #readableNow(): readonly string[] {
+    return this.#options.readable?.() ?? [];
+  }
+
+  #hostsNow(): readonly string[] {
+    return this.#options.setup?.networkHosts?.() ?? [];
+  }
+
+  async #applyHosts(): Promise<void> {
+    const q = this.#query;
+    const places = this.#places;
+    if (!q || !places) return;
+    const hosts = this.#hostsNow();
+    const key = hostsKey(hosts);
+    if (key === this.#hostsApplied) return;
+    const next = { ...places, hosts };
+    try {
+      await q.applyFlagSettings({ sandbox: sandboxSettings(next) } as Parameters<Query['applyFlagSettings']>[0]);
+      if (this.#query !== q) return;
+      this.#places = next;
+      this.#hostsApplied = key;
+    } catch {}
   }
 
   #setupNow(): string {
@@ -722,6 +778,12 @@ class ClaudeCodeSession implements HarnessSession {
     }
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
+    if (toolName === BASH) await this.#applyHosts();
+    if (runsOutsideSandbox(toolName, input.tool_input)) {
+      return (await this.#context.action(outsideRequest(input.tool_input, this.#words()))) === ALLOW
+        ? allowNow('The user allowed this command to run outside the sandbox.')
+        : deny('The user did not allow this command to run outside the sandbox.');
+    }
     if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
     if (this.#permissions().allows(toolName)) return allowNow();
     if (this.#permissionModeStarted === 'bypassPermissions') {
@@ -841,9 +903,10 @@ class ClaudeCodeSession implements HarnessSession {
 export function claudeSettings(
   auth: ClaudeAuth = 'subscription',
   permissionMode: PermissionMode = 'auto',
+  readable: readonly string[] = [],
 ): Record<string, unknown> {
   return {
-    permissions: { allow: [`mcp__${JARVIS_MCP}`] },
+    permissions: { allow: [`mcp__${JARVIS_MCP}`], ...fileToolPermissions(readable) },
     autoCompactWindow: AUTO_COMPACT_WINDOW,
     env: {
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
@@ -862,12 +925,12 @@ function isJarvisTool(toolName: string): boolean {
   return toolName === `mcp__${JARVIS_MCP}` || toolName.startsWith(`mcp__${JARVIS_MCP}__`);
 }
 
-function allowNow(): HookJSONOutput {
+function allowNow(reason = 'The owner lets this tool run without asking.'): HookJSONOutput {
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow',
-      permissionDecisionReason: 'The owner lets this tool run without asking.',
+      permissionDecisionReason: reason,
     },
   };
 }

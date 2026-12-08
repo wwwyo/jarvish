@@ -5,6 +5,7 @@ import { type Effort, EFFORTS } from '../src/effort.ts';
 import { isLanguage, type Language, LANGUAGES } from '../src/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
+import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
 import type { ModelChoices } from './conversations.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
@@ -55,6 +56,7 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
         lines.push(
           `Sign-in: ${claude.setup.auth()} (choices: ${METHODS.join(', ')}; an API key is ${stored ? '' : 'not '}kept)`,
           `Permission mode: ${claude.setup.permissionMode()} (choices: ${PERMISSION_MODES.join(', ')})`,
+          hostsLine(claude.setup.networkHosts()),
         );
       }
       return text(lines.join('\n'));
@@ -193,6 +195,42 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       return text(`The permission mode is ${mode} ${APPLIED}`);
     },
   );
+
+  server.registerTool(
+    'network_allow',
+    {
+      title: "Let Jarvis's commands reach a host",
+      description: 'Asks the user to let commands in the sandbox reach a host.',
+      inputSchema: { host: NETWORK_HOST.describe('A domain, or *.domain for every name under it') },
+    },
+    async ({ host }) => {
+      if (chosen.networkHosts().includes(host)) return text(`${host} is already allowed.`);
+      if (chosen.networkHosts().length >= MAX_HOSTS) {
+        return failed(`${MAX_HOSTS} hosts are allowed already; the user can remove one in the settings window.`);
+      }
+      const w = deps.words();
+      if (!(await confirm(w.step.allowHost(host), w.setup.hostKept))) return notAllowed();
+      chosen.allowHost(host);
+      return text(`Commands in the sandbox can reach ${host} from the next command on, in this conversation too.`);
+    },
+  );
+
+  server.registerTool(
+    'network_remove',
+    {
+      title: "Stop Jarvis's commands reaching a host",
+      description: 'Takes a host out of those commands in the sandbox may reach.',
+      inputSchema: { host: NETWORK_HOST },
+    },
+    async ({ host }) => {
+      if (!chosen.removeHost(host)) return failed(`${host} is not allowed. ${hostsLine(chosen.networkHosts())}`);
+      return text(`Commands in the sandbox can no longer reach ${host}, from the next command on.`);
+    },
+  );
+}
+
+function hostsLine(hosts: readonly string[]): string {
+  return `Hosts commands in the sandbox may reach: ${hosts.join(', ') || 'none'}`;
 }
 
 const APPLIED = 'from the next message (Claude Code restarts and the conversation carries on).';

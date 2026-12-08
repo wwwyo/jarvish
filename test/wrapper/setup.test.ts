@@ -106,8 +106,43 @@ describe('the setup routes', () => {
       auth: 'subscription',
       permissionMode: 'auto',
       idleMinutes: 30,
+      networkHosts: [],
       apiKey: { available: true, stored: false },
     });
+  });
+
+  it('keeps the hosts the owner lets commands reach, shows them and takes them back', async () => {
+    const { s, setup: made } = start();
+    const add = (host: string) =>
+      request(s, '/setup/network-hosts', { method: 'POST', body: JSON.stringify({ host }) });
+    expect(await (await add(' Registry.NPMJS.org ')).json()).toMatchObject({ networkHosts: ['registry.npmjs.org'] });
+    expect(await (await add('*.github.com')).json()).toMatchObject({
+      networkHosts: ['registry.npmjs.org', '*.github.com'],
+    });
+    expect(await (await add('registry.npmjs.org')).json()).toMatchObject({
+      networkHosts: ['registry.npmjs.org', '*.github.com'],
+    });
+    for (const wrong of ['https://example.com', 'example.com/path', 'example.com:443', '*', 'localhost', '-a.com']) {
+      expect((await add(wrong)).status).toBe(400);
+    }
+    expect(made().networkHosts()).toEqual(['registry.npmjs.org', '*.github.com']);
+    const removed = await request(s, `/setup/network-hosts/${encodeURIComponent('*.github.com')}`, {
+      method: 'DELETE',
+    });
+    expect(await removed.json()).toMatchObject({ networkHosts: ['registry.npmjs.org'] });
+    const missing = await request(s, '/setup/network-hosts/example.com', { method: 'DELETE' });
+    expect(missing.status).toBe(404);
+  });
+
+  it('allows at most 100 hosts', () => {
+    const store = new Map<string, string>();
+    const made = new Setup({
+      setting: (key) => store.get(key) ?? null,
+      setSetting: (key, value) => void store.set(key, value),
+    });
+    for (let i = 0; i < 100; i++) expect(made.allowHost(`h${i}.example.com`)).toBe('allowed');
+    expect(made.allowHost('one-more.example.com')).toBe('full');
+    expect(made.networkHosts()).toHaveLength(100);
   });
 
   it('keeps the minutes of silence before a new conversation, 30 until picked, 0 for never', async () => {

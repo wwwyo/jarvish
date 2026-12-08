@@ -1,9 +1,10 @@
 import { Button } from '@ui-sdk/react/button';
 import { Textarea } from '@ui-sdk/react/textarea';
-import { Bot, ScrollText, ShieldCheck } from 'lucide-react';
+import { Bot, Globe, ScrollText, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AgentAuth } from './AgentAuth.tsx';
+import { AgentNetwork } from './AgentNetwork.tsx';
 import { AgentPermissions } from './AgentPermissions.tsx';
 import { useMessages } from './i18n/index.ts';
 import { ModelField } from './ModelField.tsx';
@@ -60,6 +61,13 @@ export function AgentSection({ connection, shown }: { connection: Connection; sh
           {t.permissionTitle}
         </h3>
         <AgentPermissions connection={connection} setup={setup} onSetup={changed} t={t} />
+      </div>
+      <div className="settings-group">
+        <h3 className="with-icon">
+          <Globe size={15} aria-hidden />
+          {t.networkTitle}
+        </h3>
+        <AgentNetwork connection={connection} setup={setup} onSetup={changed} t={t} />
       </div>
       {soul ? (
         <div className="settings-group">
