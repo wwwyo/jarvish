@@ -948,6 +948,7 @@ export class Conversations {
         resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
         model: this.#pickedModel(conversationId),
         effort: this.#pickedEffort(conversationId),
+        commands: false,
         language: () => this.#store.language(),
         assistant: () => this.#names.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },

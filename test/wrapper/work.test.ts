@@ -108,7 +108,7 @@ describe('work handed to its own session', () => {
     await s.conversations.send('c1', 'hi', 'k1');
     const turnId = (of(s, 'turn-start')[0] as { turnId: string }).turnId;
     const conversation = harness.contexts.find((context) => !isWork(context)) as HarnessContext;
-    expect(conversation.commands).toBeUndefined();
+    expect(conversation.commands).toBe(false);
     const job = await works.start('c1', 'Tidy', 'Tidy the folder.');
     work.context().emit({ type: 'turn-end', turnId: work.turn(), reason: 'completed' });
     await new Promise((done) => setTimeout(done, 50));

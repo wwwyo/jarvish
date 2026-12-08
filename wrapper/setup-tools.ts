@@ -226,7 +226,7 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       });
       if (choice !== ALWAYS) return notAllowed();
       chosen.allowHost(host);
-      return text(`Commands in the sandbox can reach ${host} from the next command on, in this conversation too.`);
+      return text(`Commands in the sandbox can reach ${host} from the next command on, in work already running too.`);
     },
   );
 

@@ -28,6 +28,28 @@ export interface SandboxPlaces {
   secretVariables: readonly string[];
 }
 
+export class CommandSandbox {
+  readonly #places: Omit<SandboxPlaces, 'hosts'>;
+  readonly #hosts: () => readonly string[];
+  #applied: readonly string[];
+
+  constructor(places: Omit<SandboxPlaces, 'hosts'>, hosts: () => readonly string[]) {
+    this.#places = places;
+    this.#hosts = hosts;
+    this.#applied = hosts();
+  }
+
+  settings(): SandboxSettings {
+    return sandboxSettings({ ...this.#places, hosts: this.#applied });
+  }
+
+  async followHosts(apply: (settings: SandboxSettings) => Promise<boolean>): Promise<void> {
+    const hosts = this.#hosts();
+    if (hostsKey(hosts) === hostsKey(this.#applied)) return;
+    if (await apply(sandboxSettings({ ...this.#places, hosts }))) this.#applied = hosts;
+  }
+}
+
 export function sandboxSettings(
   places: SandboxPlaces,
   realPath: (path: string) => string | null = existingRealPath,
