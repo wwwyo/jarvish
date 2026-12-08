@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { type Effort, EFFORTS } from '../src/effort.ts';
 import { isLanguage, type Language, LANGUAGES } from '../src/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
-import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
+import { ALLOW, ALWAYS, DENY, type FormValues, permissionOptions } from './answers.ts';
 import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
 import type { ModelChoices } from './conversations.ts';
 import type { ActionField, ActionRequest } from './events.ts';
@@ -57,6 +57,12 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
           `Sign-in: ${claude.setup.auth()} (choices: ${METHODS.join(', ')}; an API key is ${stored ? '' : 'not '}kept)`,
           `Permission mode: ${claude.setup.permissionMode()} (choices: ${PERMISSION_MODES.join(', ')})`,
           hostsLine(claude.setup.networkHosts()),
+          `Commands always allowed outside the sandbox: ${
+            claude.setup
+              .outsideCommands()
+              .map((rule) => (rule.more ? `${rule.command} …` : rule.command))
+              .join(', ') || 'none'
+          }`,
         );
       }
       return text(lines.join('\n'));
@@ -209,7 +215,16 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
         return failed(`${MAX_HOSTS} hosts are allowed already; the user can remove one in the settings window.`);
       }
       const w = deps.words();
-      if (!(await confirm(w.step.allowHost(host), w.setup.hostKept))) return notAllowed();
+      const choice = await deps.action({
+        kind: 'permission',
+        question: w.ask(w.step.allowHost(host)),
+        options: [
+          { id: ALWAYS, label: w.alwaysAllow },
+          { id: DENY, label: w.deny },
+        ],
+        detail: w.setup.hostKept,
+      });
+      if (choice !== ALWAYS) return notAllowed();
       chosen.allowHost(host);
       return text(`Commands in the sandbox can reach ${host} from the next command on, in this conversation too.`);
     },

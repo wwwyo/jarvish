@@ -416,6 +416,16 @@ export const ja: Messages = {
   permissionBypass: '確認しない',
   permissionBypassWarning: '確認なしで何でも実行します（ファイルの削除やコマンドも）。',
   permissionAcceptEdits: 'ファイル編集は許可',
+  allowedTitle: '許可リスト',
+  allowedLead: '「常に許可」したものです。取り消すと、次からまた聞きます。',
+  allowedNone: 'まだありません。',
+  allowedRemove: (what) => `${what} の許可を取り消す`,
+  outsideTitle: 'サンドボックスの外のコマンド',
+  outsideLead: '聞かずにサンドボックスの外で実行します。「…」は、後に何が続いてもよいという意味です。',
+  visualReadsTitle: 'visual の読み取り',
+  visualReadsLead:
+    'この visual は、この接続先から聞かずに読みます。新しく描いた visual ではまた聞き、送信は今まで通り毎回聞きます。',
+  visualRead: (title, host) => `${title} → ${host}`,
   networkTitle: 'ネットワーク',
   networkLead:
     'Jarvis が実行するコマンドはサンドボックスの中で動きます。読み書きできるのは作業フォルダだけで、つながるのは下の接続先だけです。',

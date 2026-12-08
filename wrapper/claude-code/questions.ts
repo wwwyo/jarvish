@@ -1,6 +1,7 @@
-import { permissionOptions } from '../answers.ts';
+import { ALLOW, ALWAYS, DENY, permissionOptions } from '../answers.ts';
 import type { ActionRequest } from '../events.ts';
 import type { Words } from '../words/index.ts';
+import type { OutsideRule } from './outside-commands.ts';
 
 const MAX = 120;
 
@@ -48,15 +49,37 @@ export function permissionRequest(toolName: string, toolInput: unknown, w: Words
 
 const MAX_COMMAND = 4000;
 
-export function outsideRequest(toolInput: unknown, w: Words): ActionRequest {
+export interface OutsideChoice {
+  id: string;
+  rule: OutsideRule;
+}
+
+export function outsideChoices(rules: readonly OutsideRule[]): OutsideChoice[] {
+  let wider = 0;
+  return rules.map((rule) => ({ id: rule.more ? `${ALWAYS}-${(wider += 1)}` : ALWAYS, rule }));
+}
+
+export function outsideRequest(toolInput: unknown, w: Words, choices: readonly OutsideChoice[] = []): ActionRequest {
   const input = (toolInput && typeof toolInput === 'object' ? toolInput : {}) as Record<string, unknown>;
   const text = (key: string) => (typeof input[key] === 'string' ? shorten(input[key] as string) : null);
   const command = typeof input.command === 'string' ? input.command.trim() : '';
+  const exact = choices.some((choice) => !choice.rule.more);
   return {
     kind: 'permission',
     question: w.ask(w.step.runOutside(text('description') ?? text('command'))),
-    options: permissionOptions(w),
-    detail: [w.outsideSandbox, command.length > MAX_COMMAND ? `${command.slice(0, MAX_COMMAND - 1)}…` : command]
+    options: [
+      { id: ALLOW, label: w.allow },
+      ...choices.map((choice) => ({
+        id: choice.id,
+        label: choice.rule.more ? w.alwaysAllowCommand(choice.rule.command) : w.alwaysAllow,
+      })),
+      { id: DENY, label: w.deny },
+    ],
+    detail: [
+      w.outsideSandbox,
+      exact ? w.outsideAlwaysExact : '',
+      command.length > MAX_COMMAND ? `${command.slice(0, MAX_COMMAND - 1)}…` : command,
+    ]
       .filter(Boolean)
       .join('\n\n'),
     say: w.ask(w.step.runOutside(null)),

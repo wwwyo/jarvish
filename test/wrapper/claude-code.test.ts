@@ -28,6 +28,7 @@ import { blockedMessage, permissionQuestion, permissionRequest } from '../../wra
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
+import { Setup as OwnerSetup } from '../../wrapper/setup.ts';
 import { traceIdOf, type Traces } from '../../wrapper/telemetry.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
@@ -1423,6 +1424,91 @@ describe('the setup the owner chose', () => {
       await current?.cleanup();
       current = null;
     }
+  });
+
+  it('runs a command outside the sandbox the owner always allowed without asking, after a restart too', async () => {
+    const kept = new Map<string, string>();
+    const store = {
+      setting: (key: string) => kept.get(key) ?? null,
+      setSetting: (key: string, value: string) => void kept.set(key, value),
+    };
+    const outside = (command: string) => ({
+      tool_name: 'Bash',
+      tool_input: { command, dangerouslyDisableSandbox: true },
+    });
+    const allowed = { hookSpecificOutput: { permissionDecision: 'allow' } };
+
+    const s = start({ setup: new OwnerSetup(store) });
+    const { claude } = await sent(s, 'go', 'k1');
+    const first = claude.hook('PreToolUse', outside('gh pr view 199 --json title'));
+    const card = (await answer(s, 1, 'always-2')) as { options: { id: string; label: string }[]; detail: string };
+    expect(card.options.map((option) => option.id)).toEqual([ALLOW, ALWAYS, 'always-1', 'always-2', 'always-3', DENY]);
+    expect(card.options.map((option) => option.label).slice(2, 5)).toEqual([
+      '「gh pr view …」を常に許可',
+      '「gh pr …」を常に許可',
+      '「gh …」を常に許可',
+    ]);
+    expect(card.detail).toContain('同じ一行');
+    expect(await first).toMatchObject(allowed);
+    const exact = claude.hook('PreToolUse', outside('bun run test 2>&1 | tail -5'));
+    const mixed = (await answer(s, 2, ALWAYS)) as { options: { id: string }[] };
+    expect(mixed.options.map((option) => option.id)).toEqual([ALLOW, ALWAYS, DENY]);
+    expect(await exact).toMatchObject(allowed);
+    await current?.cleanup();
+    current = null;
+
+    const again = start({ setup: new OwnerSetup(store) });
+    const { claude: restarted } = await sent(again, 'go', 'k1');
+    expect(await restarted.hook('PreToolUse', outside('gh pr list --state open'))).toMatchObject(allowed);
+    expect(await restarted.hook('PreToolUse', outside('  gh pr view 7  '))).toMatchObject(allowed);
+    expect(await restarted.hook('PreToolUse', outside('bun run test 2>&1 | tail -5'))).toMatchObject(allowed);
+    expect(eventsOf(again.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
+
+    for (const [nth, command] of [
+      'gh pr list; rm -rf build',
+      'gh pr view $(cat id)',
+      'gh pr list > out.txt',
+      'gh issue list',
+      'bun run test 2>&1 | tail -6',
+    ].entries()) {
+      const asked = restarted.hook('PreToolUse', outside(command));
+      await answer(again, nth + 1, DENY);
+      expect(await asked).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+    }
+  });
+
+  it('never runs a command that deletes / or the home folder, whatever the owner allowed', async () => {
+    const kept = new Map<string, string>();
+    const owner = new OwnerSetup({
+      setting: (key) => kept.get(key) ?? null,
+      setSetting: (key, value) => void kept.set(key, value),
+    });
+    owner.allowOutsideCommand({ command: 'rm', more: true });
+    const s = start({ setup: owner });
+    const { claude } = await sent(s, 'go', 'k1');
+    for (const command of [
+      'rm -rf /',
+      'rm -rf ~',
+      'sudo rm -rf "$HOME"/*',
+      'cd /tmp && rm -rf /Users/owner/',
+      'rm -rf -- /*',
+    ]) {
+      for (const outside of [true, false]) {
+        const input = { command, ...(outside ? { dangerouslyDisableSandbox: true } : {}) };
+        expect(await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: input })).toMatchObject({
+          hookSpecificOutput: { permissionDecision: 'deny' },
+        });
+      }
+    }
+    expect(
+      await claude.hook('PreToolUse', {
+        tool_name: 'Bash',
+        tool_input: { command: 'rm -rf ~/Jarvis/build', dangerouslyDisableSandbox: true },
+      }),
+    ).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
+    const notices = eventsOf(s.store, 'c1').filter((event) => event.type === 'notice');
+    expect(notices.at(-1)).toMatchObject({ kind: 'blocked' });
   });
 
   it('opens the checkout and the logs to reading while debug mode is on, and restarts Claude Code when that changes', async () => {

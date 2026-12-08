@@ -109,9 +109,11 @@ export function pickOption(request: ActionRequest, words: string, calls: readonl
 
   if (request.kind === 'permission') {
     const offersAlways = request.options.some((option) => option.id === ALWAYS);
-    const answer = offersAlways
+    const onlyAlways = offersAlways && !request.options.some((option) => option.id === ALLOW);
+    const picked = offersAlways
       ? (always(text) ?? permission(text))
       : (permission(text) ?? (always(text) === ALWAYS ? ALLOW : null));
+    const answer = onlyAlways && picked === ALLOW ? ALWAYS : picked;
     return answer !== DENY && answer !== null && NO_WORDS.some((word) => said.includes(normalize(word)))
       ? null
       : answer;
