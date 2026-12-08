@@ -2482,10 +2482,14 @@ html[data-window="actions"] .edge-dot {
 }
 
 .actions-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex: none;
   justify-content: flex-end;
   margin-bottom: -4px;
+  pointer-events: none;
 }
 
 .actions-pin {
@@ -2497,18 +2501,18 @@ html[data-window="actions"] .edge-dot {
   padding: 0;
   border: 0;
   border-radius: 8px;
-  background: none;
+  background: #141416;
   color: var(--notch-quiet);
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .actions-pin:hover {
-  background: var(--notch-fill);
+  background: #232326;
   color: var(--notch-text);
 }
 
 .actions-pin[aria-pressed="true"] {
-  background: var(--accent-soft);
   color: #ffb340;
 }
 

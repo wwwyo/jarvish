@@ -78,8 +78,8 @@ export function Actions() {
     return () => clearTimeout(timer);
   }, [back, woken]);
   const [shownIds, setShownIds] = useState<ReadonlySet<string>>(new Set());
+  const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(readPinned);
-  const [open, setOpen] = useState(pinned);
   const keys = useRef(false);
 
   useEffect(() => {
