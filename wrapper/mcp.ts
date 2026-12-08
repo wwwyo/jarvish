@@ -15,7 +15,7 @@ import type { McpSecrets } from './mcp-secrets.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
 import { registerScheduleTools, type Schedules } from './schedules.ts';
-import { serverInstructions } from './server-instructions.ts';
+import { serverInstructions, workServerInstructions } from './server-instructions.ts';
 import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
@@ -93,15 +93,11 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
 }
 
 function buildWorkServer(
-  { conversations, control }: McpDeps,
+  { conversations, control, setup }: McpDeps,
   { conversationId, workId }: { conversationId: string; workId: string },
 ): McpServer {
-  const server = new McpServer(
-    { name: 'jarvis', version: '0.2.0' },
-    control
-      ? { instructions: "Jarvis's tools for the user's Mac and web pages. How to use them: the skill jarvis-mac." }
-      : {},
-  );
+  const instructions = workServerInstructions(control !== undefined, setup?.harness === 'claude-code');
+  const server = new McpServer({ name: 'jarvis', version: '0.2.0' }, instructions ? { instructions } : {});
   if (control) {
     registerControlTools(server, {
       ...control,
@@ -144,7 +140,6 @@ function buildServer(
         debugOn ? { repo: debug.settings.repo() } : undefined,
         memory !== undefined,
         board?.ready() === true,
-        setup?.harness === 'claude-code',
       ),
     },
   );

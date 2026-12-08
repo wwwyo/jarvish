@@ -118,6 +118,7 @@ describe('the jarvis MCP server', () => {
         browser: async () => ({ ok: true, data: null }),
         browserMode: 'separate',
         openUrl: async () => ({ ok: true, data: null }),
+        installedApps: async () => ({ ok: true, data: [] }),
         policy: {
           look: 'allow',
           open: 'allow',
@@ -960,6 +961,7 @@ describe('the jarvis MCP server', () => {
         browser: async () => ({ ok: true, data: null }),
         browserMode: 'own',
         openUrl: async () => ({ ok: true, data: null }),
+        installedApps: async () => ({ ok: true, data: [] }),
         policy: {
           look: 'allow',
           open: 'allow',
@@ -1014,6 +1016,7 @@ describe('the jarvis MCP server', () => {
         browser: async () => ({ ok: true, data: null }),
         browserMode: 'own',
         openUrl: async () => ({ ok: true, data: null }),
+        installedApps: async () => ({ ok: true, data: [] }),
         policy: {
           look: 'allow',
           open: 'allow',

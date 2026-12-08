@@ -72,6 +72,7 @@ describe('work handed to its own session', () => {
     expect(context.instructions).toBe(WORK_INSTRUCTIONS);
     expect(context.model).toBe(WORK_MODEL);
     expect(context.actionTimeoutMs).toBe(WORK_ACTION_TIMEOUT_MS);
+    expect(context.commands).toBe(true);
     expect(harness.sent[0]).toBe('Run every test in ~/code/app.');
     expect(of(s, 'work-step')).toEqual([{ type: 'work-step', workId: work.id, label: 'Running the tests' }]);
     expect(of(s, 'work-end')).toEqual([
@@ -107,6 +108,7 @@ describe('work handed to its own session', () => {
     await s.conversations.send('c1', 'hi', 'k1');
     const turnId = (of(s, 'turn-start')[0] as { turnId: string }).turnId;
     const conversation = harness.contexts.find((context) => !isWork(context)) as HarnessContext;
+    expect(conversation.commands).toBeUndefined();
     const job = await works.start('c1', 'Tidy', 'Tidy the folder.');
     work.context().emit({ type: 'turn-end', turnId: work.turn(), reason: 'completed' });
     await new Promise((done) => setTimeout(done, 50));

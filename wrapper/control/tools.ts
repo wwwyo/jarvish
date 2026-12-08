@@ -5,6 +5,7 @@ import { APP_ID, APP_NAME } from '../../src/desktop.ts';
 import { ALLOW, permissionOptions } from '../answers.ts';
 import type { ActionRequest, NoticeKind } from '../events.ts';
 import type { Words } from '../words/index.ts';
+import { SPOTLIGHT_ARGS } from './apps.ts';
 import { type Cli, type CliResult, NO_ANSWER } from './cli.ts';
 import type { ActionKind, Policy } from './policy.ts';
 import { type Area, areaOf, displayRects } from './screen.ts';
@@ -14,6 +15,7 @@ export interface ControlSetup {
   browser: Cli;
   browserMode: 'own' | 'separate';
   openUrl(url: string, app?: string): Promise<CliResult>;
+  installedApps(): Promise<CliResult>;
   policy: Policy;
 }
 
@@ -67,11 +69,16 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'desktop_list',
     {
       title: "See the Mac's apps, windows and displays",
-      description: 'Lists the running apps, the open windows or the displays (the main one first).',
-      inputSchema: { what: z.enum(['apps', 'windows', 'displays']), app: z.string().min(1).optional() },
+      description: 'Lists the running apps, the installed apps, the open windows or the displays (the main one first).',
+      inputSchema: {
+        what: z.enum(['apps', 'installed', 'windows', 'displays']),
+        app: z.string().min(1).optional(),
+      },
     },
     ({ what: kind, app }) =>
-      control.desktop('look', null, [`list-${kind}`, ...(app && kind !== 'displays' ? ['--app', app] : [])]),
+      kind === 'installed'
+        ? control.installed()
+        : control.desktop('look', null, [`list-${kind}`, ...(app && kind !== 'displays' ? ['--app', app] : [])]),
   );
 
   server.registerTool(
@@ -335,6 +342,12 @@ class Control {
     const result = await this.#deps.desktop(args);
     if (!result.ok && result.code === NO_ANSWER) return this.#broken(result.message);
     return this.answer(result, kind === 'look');
+  }
+
+  async installed(): Promise<ToolResult> {
+    const refusal = await this.gate('look', null, commandLine('mdfind', SPOTLIGHT_ARGS));
+    if (refusal) return failure(refusal);
+    return this.answer(await this.#deps.installedApps(), true);
   }
 
   async browser(kind: ActionKind, step: string | null, args: string[]): Promise<ToolResult> {

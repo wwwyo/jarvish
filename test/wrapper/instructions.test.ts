@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { BASE_INSTRUCTIONS, WORK_INSTRUCTIONS } from '../../wrapper/instructions.ts';
-import { serverInstructions } from '../../wrapper/server-instructions.ts';
+import { serverInstructions, workServerInstructions } from '../../wrapper/server-instructions.ts';
 
 describe('the built-in instructions', () => {
   it('keep replies the length of a spoken conversation, which SOUL.md cannot change', () => {
@@ -89,11 +89,13 @@ describe('the built-in instructions', () => {
     expect(text).toContain('What you only show the user on screen stays yours');
   });
 
-  it('say how the sandbox holds commands and where a blocked host goes only with Claude Code', () => {
-    expect(serverInstructions({ browserMode: 'own' })).not.toContain('network_allow');
-    const text = serverInstructions({ browserMode: 'own' }, undefined, false, false, true);
-    expect(text).toContain('Your commands run in a sandbox');
-    expect(text).toContain('ask for it with network_allow');
+  it('tell the conversation it runs no commands, and only work sessions how the sandbox holds theirs', () => {
+    const text = serverInstructions({ browserMode: 'own' });
+    expect(text).toContain('You run no commands. Hand a task that needs one');
+    expect(text).not.toContain('sandbox');
+    expect(workServerInstructions(true, false)).not.toContain('sandbox');
+    expect(workServerInstructions(true, true)).toContain('Your commands run in a sandbox');
+    expect(workServerInstructions(false, false)).toBe('');
   });
 
   it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {
