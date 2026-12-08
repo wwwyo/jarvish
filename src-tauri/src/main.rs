@@ -587,6 +587,7 @@ fn main() {
         .manage(speak::Mouth::default())
         .manage(link::Link::default())
         .manage(looking::Clicked::default())
+        .manage(looking::Shown::default())
         .invoke_handler(tauri::generate_handler![
             connection,
             link::wrapper_fetch,
@@ -600,7 +601,8 @@ fn main() {
             beside::fit_beside,
             close_space,
             space_open,
-            looking::looking_space,
+            looking::looking,
+            looking::show_card,
             show_settings,
             place_panel,
             lower_panel,

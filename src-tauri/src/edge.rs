@@ -7,7 +7,7 @@ use crate::shared::EDGE_NEAR;
 pub(crate) use crate::shared::{ACTIONS, SPACES};
 
 const EDGE_MIN: (f64, f64) = (12.0, 24.0);
-const EDGE_MAX: (f64, f64) = (420.0, 720.0);
+const EDGE_MAX: (f64, f64) = (840.0, 720.0);
 const REACH: f64 = 2.0;
 const BAND: f64 = 0.25;
 
