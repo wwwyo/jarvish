@@ -6,7 +6,7 @@ import { registerBoardTools } from './board-tools.ts';
 import type { BoardLink } from './board.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
-import type { Conversations } from './conversations.ts';
+import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import { type Inbox, registerInboxTools } from './inbox.ts';
@@ -30,6 +30,15 @@ import type { Works } from './work.ts';
 export const SETTINGS_TOOL = 'settings_open';
 
 export const CLEAR_TOOL = 'conversation_clear';
+
+export const COMPACT_TOOL = 'conversation_compact';
+
+const COMPACT_ANSWERS: Record<CompactRequest, string> = {
+  'after-reply':
+    'The conversation is compacted into a summary when this reply ends; it goes on from there. The open spaces stay.',
+  'not-asked': 'Not compacted: only a turn in which the user spoke can compact the conversation.',
+  clearing: 'Not compacted: the conversation clears when this reply ends.',
+};
 
 export const MUTE_TOOL = 'microphone_mute';
 
@@ -182,6 +191,26 @@ function buildServer(
       return {
         content: [
           { type: 'text' as const, text: 'The conversation clears when this reply ends. The open spaces stay.' },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    COMPACT_TOOL,
+    {
+      title: 'Compact the conversation',
+      description: 'Compacts the conversation into a summary once this reply ends, and goes on from it.',
+      inputSchema: {},
+    },
+    async () => {
+      const request = await conversations.compactAfterTurn(conversationId);
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: COMPACT_ANSWERS[request],
+          },
         ],
       };
     },

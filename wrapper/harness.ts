@@ -54,6 +54,7 @@ export interface HarnessSession {
   readonly effortPending?: boolean;
   contextDetail?(): Promise<ContextDetail | null>;
   warm?(): void;
+  compact(): Promise<boolean>;
   readonly running?: boolean;
   abort(): Promise<void>;
   close(): Promise<void>;

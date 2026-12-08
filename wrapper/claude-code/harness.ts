@@ -259,6 +259,14 @@ interface Turn {
   added: { uuid: string; text: string }[];
 }
 
+interface Compaction {
+  uuid: string;
+  bounded: boolean;
+  settle(compacted: boolean): void;
+}
+
+const COMPACT_COMMAND = '/compact';
+
 class ClaudeCodeSession implements HarnessSession {
   readonly #options: ClaudeCodeOptions;
   readonly #context: HarnessContext;
@@ -269,6 +277,7 @@ class ClaudeCodeSession implements HarnessSession {
   #inbox: Inbox | null = null;
   #started = false;
   #turn: Turn | null = null;
+  #compaction: Compaction | null = null;
   #extensionsSeen = '';
   #model: string | null;
   #modelStarted: string | null = null;
@@ -454,6 +463,27 @@ class ClaudeCodeSession implements HarnessSession {
     return this.#query !== null;
   }
 
+  compact(): Promise<boolean> {
+    if (this.#closed || this.#compaction) return Promise.resolve(false);
+    if (!this.#query) this.#start();
+    const uuid = randomUUID();
+    return new Promise((settle) => {
+      this.#compaction = { uuid, bounded: false, settle };
+      this.#inbox?.push({
+        type: 'user',
+        message: { role: 'user', content: COMPACT_COMMAND },
+        parent_tool_use_id: null,
+        uuid: uuid as SDKUserMessage['uuid'],
+      });
+    });
+  }
+
+  #settleCompaction(compacted: boolean): void {
+    const compaction = this.#compaction;
+    this.#compaction = null;
+    compaction?.settle(compacted);
+  }
+
   #hand(turn: Turn): void {
     turn.sent = true;
     if (this.#context.timing) turn.clock = new TurnClock(this.#options.now ?? (() => performance.now()));
@@ -575,6 +605,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#inbox = null;
     inbox?.close();
     q?.close();
+    this.#settleCompaction(false);
   }
 
   async contextDetail(): Promise<ContextDetail | null> {
@@ -633,6 +664,7 @@ class ClaudeCodeSession implements HarnessSession {
               .catch(() => {});
           this.#emit({ type: 'status', model: modelOf(message.model), context: null });
         }
+        if (message.subtype === 'compact_boundary' && this.#compaction) this.#compaction.bounded = true;
         return;
       case 'stream_event': {
         const turn = this.#turn;
@@ -670,9 +702,15 @@ class ClaudeCodeSession implements HarnessSession {
         return;
       }
       case 'result': {
+        const names = [message.user_message_uuid, ...(message.user_message_uuids ?? [])].filter(Boolean);
+        const compaction = this.#compaction;
+        if (compaction && names.includes(compaction.uuid)) {
+          this.#settleCompaction(compaction.bounded);
+          void this.#readContext(q);
+          return;
+        }
         const turn = this.#turn;
         if (!turn?.sent) return;
-        const names = [message.user_message_uuid, ...(message.user_message_uuids ?? [])].filter(Boolean);
         if (names.length > 0 && !names.some((name) => name === turn.uuid || turn.added.some((a) => a.uuid === name))) {
           return;
         }
@@ -705,6 +743,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#inbox?.close();
     this.#query = null;
     this.#inbox = null;
+    this.#settleCompaction(false);
     if (this.#closed) return;
     const turn = this.#turn;
     if (!this.#started && this.#resuming) {

@@ -140,6 +140,7 @@ export const en = {
     vocabulary: 'Sort the words to listen for',
     settings: 'Open the settings window',
     clear: 'Start the conversation over',
+    compact: 'Compact the conversation',
     mute: 'Mute the microphone',
     board: 'Use the Vercel board',
     extensions: 'Look at what was added',
@@ -171,6 +172,7 @@ export const en = {
 
   notice: {
     couldNotStart: "Jarvis couldn't start. Please try again.",
+    couldNotCompact: "Couldn't compact the conversation. It goes on as it was.",
     signInFailed: "Couldn't sign in. Please try again.",
     signInTimedOut: 'The sign-in took too long and was stopped. Please try again.',
     signInUnknown: "Couldn't tell whether Claude Code is signed in.",

@@ -72,6 +72,8 @@ export interface Answered {
   values?: FormValues;
 }
 
+export type CompactRequest = 'after-reply' | 'not-asked' | 'clearing';
+
 export type SendResult =
   | { turnId: string; seq: number; added?: true }
   | { answered: string; choice: string }
@@ -87,9 +89,10 @@ interface Live {
   actions: Map<string, OpenAction>;
   clearAfter: string | null;
   clearOwed: boolean;
+  heard: string | null;
+  compactAfter: string | null;
   said: string | null;
   reacted: string | null;
-  heard: string | null;
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
@@ -378,6 +381,20 @@ export class Conversations {
     const live = await this.#live.get(conversationId)?.catch(() => null);
     if (live?.turnId) live.clearAfter = live.turnId;
     else await this.clear(conversationId);
+  }
+
+  async compactAfterTurn(conversationId: string): Promise<CompactRequest> {
+    const live = await this.#live.get(conversationId)?.catch(() => null);
+    if (!live?.turnId || live.heard !== live.turnId) return 'not-asked';
+    if (live.clearAfter !== null) return 'clearing';
+    live.compactAfter = live.turnId;
+    return 'after-reply';
+  }
+
+  async #compact(conversationId: string, live: Live): Promise<void> {
+    if (await live.session.compact().catch(() => false)) return;
+    if (this.#lives.get(conversationId) !== live) return;
+    this.#append(conversationId, { type: 'notice', kind: 'failed', message: this.words().notice.couldNotCompact });
   }
 
   #owe(conversationId: string, live: Live): Promise<void> {
@@ -839,9 +856,10 @@ export class Conversations {
       actions: new Map(),
       clearAfter: null,
       clearOwed: false,
+      heard: null,
+      compactAfter: null,
       said: null,
       reacted: null,
-      heard: null,
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);
@@ -887,9 +905,12 @@ export class Conversations {
     if (event.type === 'text-delta' && /\S/.test(event.text)) live.said = event.turnId;
     if (event.type === 'text-delta') this.#timings.words(event.turnId);
     else if (event.type === 'tool' && event.phase === 'start') this.#timings.step(event.turnId);
+    let compact = false;
     if (event.type === 'turn-end') {
       if (event.turnId !== live.turnId) return;
       live.turnId = null;
+      compact = live.compactAfter === event.turnId && event.reason === 'completed' && live.clearAfter === null;
+      live.compactAfter = null;
       this.#closeActions(live, 'abort');
       this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
     }
@@ -904,6 +925,7 @@ export class Conversations {
       this.#statuses.set(conversationId, key);
     }
     this.#append(conversationId, event);
+    if (compact) void this.#compact(conversationId, live);
   }
 
   #action(

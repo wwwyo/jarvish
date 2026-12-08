@@ -135,6 +135,7 @@ export const ja: Words = {
     vocabulary: '聞き取る言葉を整理',
     settings: '設定の窓を開く',
     clear: '会話をクリアする',
+    compact: '会話を圧縮する',
     mute: 'マイクをミュートする',
     board: 'Vercel のボードを使う',
     extensions: '追加した MCP などを見る',
@@ -166,6 +167,7 @@ export const ja: Words = {
 
   notice: {
     couldNotStart: 'Jarvis を起動できませんでした。もう一度試してください。',
+    couldNotCompact: '会話を圧縮できませんでした。会話はそのまま続きます。',
     signInFailed: 'サインインできませんでした。もう一度試してください。',
     signInTimedOut: 'サインインが終わらないまま時間が過ぎました。もう一度試してください。',
     signInUnknown: 'Claude Code にサインインしているか確かめられませんでした。',

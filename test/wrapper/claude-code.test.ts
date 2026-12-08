@@ -1024,6 +1024,53 @@ describe('what the panel shows', () => {
     ]);
   });
 
+  it('compacts with /compact in the same Claude Code once the reply that asked ends, and goes on there', async () => {
+    const s = start();
+    const { claude } = await sent(s, 'compress the conversation', 'k1');
+    claude.init();
+    expect(await s.conversations.compactAfterTurn('c1')).toBe('after-reply');
+    claude.say('Compacting once I finish.');
+    claude.done();
+    const compact = await waitFor(() => claude.taken.find((message) => message.message.content === '/compact'));
+    claude.usage = { totalTokens: 6_000, maxTokens: 200_000, percentage: 3, model: 'claude-opus-5-5' };
+    claude.emit({ type: 'system', subtype: 'status', status: 'compacting' });
+    claude.emit({
+      type: 'system',
+      subtype: 'compact_boundary',
+      compact_metadata: { trigger: 'manual', pre_tokens: 84_000 },
+    });
+    claude.done({}, compact.uuid);
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'status' && e.context?.used === 6_000));
+    await turn(s, 'again', 'k2');
+    expect(s.claudes).toHaveLength(1);
+    expect(claude.taken.map((message) => message.message.content)).toEqual([
+      'compress the conversation',
+      '/compact',
+      'again',
+    ]);
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'notice')).toEqual([]);
+  });
+
+  it('hands words said while compacting after /compact, and tells the user when no compaction came of it', async () => {
+    const s = start();
+    const { claude } = await sent(s, 'compress it', 'k1');
+    claude.init();
+    await s.conversations.compactAfterTurn('c1');
+    claude.done();
+    const compact = await waitFor(() => claude.taken.find((message) => message.message.content === '/compact'));
+    const { turnId } = await sent(s, 'next', 'k2');
+    claude.done({}, compact.uuid);
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'notice'));
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'notice')).toEqual([
+      { type: 'notice', kind: 'failed', message: ja.notice.couldNotCompact },
+    ]);
+    expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end')).toHaveLength(1);
+    claude.say('ok');
+    claude.done();
+    await waitFor(() => eventsOf(s.store, 'c1').at(-1)?.type === 'turn-end');
+    expect(eventsOf(s.store, 'c1').at(-1)).toEqual({ type: 'turn-end', turnId, reason: 'completed' });
+  });
+
   it('passes the model on when Claude Code starts, and the context after each answer, only when they change', async () => {
     const s = start();
     const { claude } = await sent(s, 'hi', 'k1');
