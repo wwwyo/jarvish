@@ -5,6 +5,7 @@ import {
   Brain,
   CalendarClock,
   Ear,
+  ListChecks,
   type LucideIcon,
   Plug,
   SlidersHorizontal,
@@ -17,6 +18,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { takeAskedSection } from './settings-open.ts';
 import { AgentSection } from './SettingsAgent.tsx';
+import { AllowedSection } from './SettingsAllowed.tsx';
 import { BoardSection } from './SettingsBoard.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
@@ -46,6 +48,12 @@ const SECTIONS: Section[] = [
     icon: Bot,
     title: 'agentTitle',
     render: ({ connection }, shown) => <AgentSection connection={connection} shown={shown} />,
+  },
+  {
+    id: 'allowed',
+    icon: ListChecks,
+    title: 'allowedTitle',
+    render: ({ connection }, shown) => <AllowedSection connection={connection} shown={shown} />,
   },
   {
     id: 'memory',

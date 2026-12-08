@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
+import { BASE_INSTRUCTIONS, WORK_INSTRUCTIONS } from '../../wrapper/instructions.ts';
 import { serverInstructions } from '../../wrapper/server-instructions.ts';
 
 describe('the built-in instructions', () => {
@@ -28,6 +28,12 @@ describe('the built-in instructions', () => {
 
   it('say each thing once in a turn, not again when a step is done', () => {
     expect(BASE_INSTRUCTIONS).toContain('Say each thing once in a turn');
+  });
+
+  it('tell only news, never the steps or the moment a change takes effect that the user already knows', () => {
+    expect(BASE_INSTRUCTIONS).toContain('Tell the user only news: never\nadd what they already know');
+    expect(BASE_INSTRUCTIONS).toContain('when a change takes effect');
+    expect(WORK_INSTRUCTIONS).toContain('the steps the\nuser always takes next');
   });
 
   it('propose rather than ask: the card asks for a yes, so the text never does', () => {
@@ -62,6 +68,13 @@ describe('the built-in instructions', () => {
     expect(text).toContain('jarvis-board');
     expect(text).toContain('go on the Vercel board, never to work_start, however long they take: this comes before');
     expect(text).toContain('What you only show the user on screen stays yours');
+  });
+
+  it('say how the sandbox holds commands and where a blocked host goes only with Claude Code', () => {
+    expect(serverInstructions({ browserMode: 'own' })).not.toContain('network_allow');
+    const text = serverInstructions({ browserMode: 'own' }, undefined, false, false, true);
+    expect(text).toContain('Your commands run in a sandbox');
+    expect(text).toContain('ask for it with network_allow');
   });
 
   it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {

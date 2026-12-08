@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ALLOW, DENY } from '../../wrapper/answers.ts';
+import { ALLOW, ALWAYS, DENY } from '../../wrapper/answers.ts';
 import type { ActionRequest } from '../../wrapper/events.ts';
-import { VisualFetch, type VisualFetchRequest } from '../../wrapper/visual-fetch.ts';
+import { KeptList } from '../../wrapper/kept-list.ts';
+import { VISUAL_READ, VisualFetch, type VisualFetchRequest } from '../../wrapper/visual-fetch.ts';
 import { en } from '../../wrapper/words/index.ts';
 
 const TOKEN = 'cf-token-value-1234';
@@ -206,5 +207,65 @@ describe('fetch from a visual', () => {
   it('refuses a response that is too large', async () => {
     const { visualFetch } = setup({ response: () => new Response('x'.repeat(1_000_001)) });
     expect(await visualFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a'))).toMatchObject({ ok: false });
+  });
+
+  it('keeps a read always allowed for that visual and host, after a restart too, and still asks before sending', async () => {
+    const kept = new Map<string, string>();
+    const store = {
+      setting: (key: string) => kept.get(key) ?? null,
+      setSetting: (key: string, value: string) => void kept.set(key, value),
+    };
+    const titles: Record<string, string> = { 'v-0000000a': 'Cloudflare zones', 'v-0000000b': 'Cloudflare zones' };
+    const started = (answer: string) => {
+      const asked: ActionRequest[] = [];
+      const visualFetch = new VisualFetch({
+        hosts: (_, visualId) => (visualId in titles ? ['api.cloudflare.com'] : null),
+        title: (_, visualId) => titles[visualId] ?? null,
+        reads: new KeptList(store, 'visual-reads', VISUAL_READ, 200, 'drop-oldest'),
+        action: async (_, request) => {
+          asked.push(request);
+          return answer;
+        },
+        readVariable: async () => null,
+        words: () => en,
+        fetch: vi.fn(async () => new Response('{}')) as unknown as typeof fetch,
+      });
+      return { visualFetch, asked };
+    };
+    const zones = get('https://api.cloudflare.com/zones');
+    const send = (method: 'POST' | 'DELETE') => ({ url: 'https://api.cloudflare.com/zones', method, headers: {} });
+
+    const first = started(ALWAYS);
+    expect(await first.visualFetch.fetch('c1', 'v-0000000a', zones)).toMatchObject({ ok: true });
+    expect(first.asked[0]?.options.map((option) => option.id)).toEqual([ALLOW, ALWAYS, DENY]);
+    expect(first.asked[0]?.detail).toContain('Cloudflare zones');
+    await first.visualFetch.fetch('c1', 'v-0000000a', send('POST'));
+    expect(first.asked[1]?.options.map((option) => option.id)).toEqual([ALLOW, DENY]);
+
+    const restarted = started(DENY);
+    titles['v-0000000a'] = 'Cloudflare zones, renamed';
+    expect(
+      await restarted.visualFetch.fetch('c1', 'v-0000000a', get('https://api.cloudflare.com/other')),
+    ).toMatchObject({ ok: true });
+    expect(restarted.asked).toHaveLength(0);
+    expect(await restarted.visualFetch.fetch('c1', 'v-0000000b', zones)).toMatchObject({ ok: false });
+    expect(await restarted.visualFetch.fetch('c2', 'v-0000000a', zones)).toMatchObject({ ok: false });
+    expect(await restarted.visualFetch.fetch('c1', 'v-0000000a', send('DELETE'))).toMatchObject({ ok: false });
+    expect(restarted.asked).toHaveLength(3);
+  });
+
+  it('keeps the latest reads always allowed when the list is full', () => {
+    const kept = new Map<string, string>();
+    const reads = new KeptList(
+      { setting: (key) => kept.get(key) ?? null, setSetting: (key, value) => void kept.set(key, value) },
+      'visual-reads',
+      VISUAL_READ,
+      2,
+      'drop-oldest',
+    );
+    for (const visual of ['v-00000001', 'v-00000002', 'v-00000003']) {
+      expect(reads.add({ conversation: 'c1', visual, title: 'Zones', host: 'api.cloudflare.com' })).toBe('added');
+    }
+    expect(reads.items().map((read) => read.visual)).toEqual(['v-00000002', 'v-00000003']);
   });
 });
