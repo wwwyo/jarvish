@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { closesOnKey, refocusesOnClick, startsTyping, typedText } from '../../app/type-box.ts';
+import { closesOnKey, inTypeBox, refocusesOnClick, startsTyping, typedText } from '../../app/type-box.ts';
 
 function element(...parts: string[]) {
   return { closest: (selector: string) => (selector.split(', ').some((part) => parts.includes(part)) ? {} : null) };
@@ -16,16 +16,28 @@ describe('the box in the open card', () => {
   });
 
   it('sends a pasted link as it is, without the spaces and blank lines around it', () => {
-    expect(typedText('  https://example.com/a?b=1#c \n')).toBe('https://example.com/a?b=1#c');
+    expect(typedText('  https://example.com/a?b=1#c \n', null)).toBe('https://example.com/a?b=1#c');
   });
 
   it('keeps the lines inside what was typed', () => {
-    expect(typedText('look at this\nhttps://example.com\n\n')).toBe('look at this\nhttps://example.com');
+    expect(typedText('look at this\nhttps://example.com\n\n', null)).toBe('look at this\nhttps://example.com');
   });
 
   it('sends nothing for an empty box or only spaces', () => {
-    expect(typedText('')).toBeNull();
-    expect(typedText(' \n\t ')).toBeNull();
+    expect(typedText('', null)).toBeNull();
+    expect(typedText(' \n\t ', null)).toBeNull();
+  });
+
+  it('shows the words being heard in the box while the owner speaks, and what was typed again after', () => {
+    expect(inTypeBox('', 'open the calendar')).toBe('open the calendar');
+    expect(inTypeBox('half a sentence', 'open the calendar')).toBe('open the calendar');
+    expect(inTypeBox('half a sentence', null)).toBe('half a sentence');
+    expect(inTypeBox('', null)).toBe('');
+  });
+
+  it('leaves sending the words being heard to the voice, so Enter does not send them a second time', () => {
+    expect(typedText('open the calendar', 'open the calendar')).toBeNull();
+    expect(typedText('open the calendar', null)).toBe('open the calendar');
   });
 
   it('closes the card on Escape, but not when Escape only ends a Japanese conversion', () => {

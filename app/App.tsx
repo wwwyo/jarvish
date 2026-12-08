@@ -43,7 +43,7 @@ import { SignIn } from './SignIn.tsx';
 import { SnippetCard } from './SnippetCard.tsx';
 import { ContextMeter } from './StatusBar.tsx';
 import { SwipeAway } from './SwipeAway.tsx';
-import { closesOnKey, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
+import { closesOnKey, inTypeBox, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
 import { useLinger } from './use-linger.ts';
 import { useSpaces } from './use-spaces.ts';
@@ -195,13 +195,13 @@ export function App() {
     setOpen(false);
     void releasePanel().catch(() => undefined);
   };
+  const hearing = voice.hearing;
   const sendTyped = (value: string) => {
-    const text = typedText(value);
+    const text = typedText(value, hearing);
     if (!text || !client) return;
     setDraft('');
     void deliver({ text, key: crypto.randomUUID() });
   };
-  const hearing = voice.hearing;
   const talking = voice.talking || hearing !== null;
   const shown = useLinger(open, CLOSE_MS);
   const line = useHeld(
@@ -238,14 +238,14 @@ export function App() {
       lastTop.current = 0;
       return;
     }
-    if (atFoot.current || !scrolledOnce.current || last?.kind === 'user' || hearing) {
+    if (atFoot.current || !scrolledOnce.current || last?.kind === 'user') {
       const smooth = scrolledOnce.current && !matchMedia('(prefers-reduced-motion: reduce)').matches;
       box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
       atFoot.current = true;
     }
     scrolledOnce.current = true;
     markEdges(box);
-  }, [shown, exchange.length, lastText, last, hearing, voice.reading]);
+  }, [shown, exchange.length, lastText, last, voice.reading]);
   const follow = useCallback(() => {
     const box = exchangeBox.current;
     if (!box || !scrolledOnce.current || !atFoot.current) return;
@@ -471,7 +471,7 @@ export function App() {
                 data-reading={spoken ? '' : undefined}
                 onScroll={onExchangeScroll}
               >
-                {said.length === 0 && !hearing ? (
+                {said.length === 0 ? (
                   <Listening label={t.exchangeEmpty} />
                 ) : (
                   said.map((item) => (
@@ -485,17 +485,14 @@ export function App() {
                     />
                   ))
                 )}
-                {hearing ? (
-                  <p className="said said-owner said-hearing" aria-label={t.hearingLabel}>
-                    {hearing}
-                  </p>
-                ) : null}
               </section>
               <Textarea
                 className="type-box"
                 controller={typeBox}
-                aria-label={t.typeLabel}
-                value={draft}
+                aria-label={hearing === null ? t.typeLabel : t.hearingLabel}
+                data-hearing={hearing === null ? undefined : ''}
+                readOnly={hearing !== null}
+                value={inTypeBox(draft, hearing)}
                 onValueChange={(value) => {
                   if (startsTyping(draft, value)) void client?.warm().catch(() => undefined);
                   setDraft(value);
