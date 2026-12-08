@@ -351,10 +351,11 @@ export class Talk {
       return;
     }
     const shown = pathsByName(text).trim();
-    const line = readAloud(shown, this.words).trim();
-    if (!line) return;
+    if (!shown) return;
     const sent = this.#sent;
     if (sent && turnId !== undefined && sent.turnId === turnId) sent.spoken = true;
+    const line = readAloud(shown, this.words).trim();
+    if (!line) return;
     const clock = turnId === undefined ? undefined : this.#clocks.get(turnId);
     if (!clock || clock.spoke) {
       this.#parts.speak(line, undefined, shown);

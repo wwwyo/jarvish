@@ -422,6 +422,21 @@ describe('talking by voice', () => {
     expect(sent).toEqual(['ペット開いて', 'ペット開いて\n設定']);
   });
 
+  it('sends the next words on their own after an answer of only an emoji, which the voice skips', async () => {
+    const { talk, said, sent, event } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    await talk.heard('これ見て');
+    event({ type: 'turn-start', turnId: 't1', text: 'これ見て' });
+    event({ type: 'text-delta', turnId: 't1', text: '👍' });
+    event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
+    talk.talking();
+    await talk.heard('じゃあ次は');
+    expect(said).toEqual([]);
+    expect(sent).toEqual(['これ見て', 'じゃあ次は']);
+  });
+
   it('joins even when the owner goes on before the first words were taken', async () => {
     const { talk, said, sent, event, clock } = talking([
       { turnId: 't1', seq: 1 },
@@ -615,6 +630,21 @@ describe('starting to speak sooner', () => {
     event({ type: 'turn-end', turnId: 'w1', reason: 'completed' });
     expect(said).toEqual(['テストは全部通りました。']);
     expect(reading).toEqual(['w1 on', 'w1 ended']);
+  });
+
+  it('reads nothing of a board report answered with a bare emoji, and the words around an emoji without it', () => {
+    const { said, written, reading, event } = talking();
+    const at = new Date().toISOString();
+    event({ type: 'turn-start', turnId: 'b1', text: 'On the Vercel board: done.', board: 'msg_1', at });
+    event({ type: 'text-delta', turnId: 'b1', text: '👍' });
+    event({ type: 'text-end', turnId: 'b1' });
+    event({ type: 'turn-end', turnId: 'b1', reason: 'completed' });
+    event({ type: 'turn-start', turnId: 'b2', text: 'On the Vercel board: merged.', board: 'msg_2', at });
+    event({ type: 'text-delta', turnId: 'b2', text: '取り込みました 🎉。' });
+    event({ type: 'turn-end', turnId: 'b2', reason: 'completed' });
+    expect(said).toEqual(['取り込みました 。']);
+    expect(written).toEqual(['取り込みました 🎉。']);
+    expect(reading).toEqual(['b1 on', 'b1 ended', 'b2 on', 'b2 ended']);
   });
 
   it('reads aloud the answer to typed words and the report added to it, as for spoken words', () => {

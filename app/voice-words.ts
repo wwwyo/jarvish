@@ -35,6 +35,9 @@ export function recognitionHint(words: Word[]): string {
   return hint;
 }
 
+const EMOJI =
+  /\p{Regional_Indicator}+|[#*0-9]?\uFE0F?\u20E3|\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0E\uFE0F\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0E\uFE0F]*)*/gu;
+
 export function readAloud(text: string, words: Word[]): string {
   const spoken = words
     .flatMap((entry) => {
@@ -44,7 +47,7 @@ export function readAloud(text: string, words: Word[]): string {
     .sort((a, b) => b.word.length - a.word.length);
   let out = text;
   for (const { word, reading } of spoken) out = out.split(word).join(reading);
-  return out;
+  return out.replace(EMOJI, '');
 }
 
 export function plain(line: string): string {

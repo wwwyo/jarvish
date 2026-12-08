@@ -70,6 +70,17 @@ describe('the vocabulary', () => {
     );
     expect(readAloud('不動機', [{ word: '風土記', readings: [], mistakes: ['不動機'] }])).toBe('不動機');
   });
+
+  it('never reads an emoji, unless the vocabulary gives it a reading', () => {
+    expect(readAloud('👍', [])).toBe('');
+    expect(readAloud('完了です👍🏽', [])).toBe('完了です');
+    expect(readAloud('👨‍👩‍👧 家族と🇯🇵へ', [])).toBe(' 家族とへ');
+    expect(readAloud('❤️ ありがとう', [])).toBe(' ありがとう');
+    expect(readAloud('1️⃣ 最初に', [])).toBe(' 最初に');
+    expect(readAloud('🏴󠁧󠁢󠁥󠁮󠁧󠁿', [])).toBe('');
+    expect(readAloud('☺︎', [])).toBe('');
+    expect(readAloud('いいね👍', [{ word: '👍', readings: ['グッド'], mistakes: [] }])).toBe('いいねグッド');
+  });
 });
 
 describe('reading an answer aloud', () => {
