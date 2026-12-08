@@ -80,7 +80,7 @@ export function Space() {
   }, [parts.length, client]);
 
   const send = (text: string) => {
-    void client?.send(text, crypto.randomUUID()).catch(() => undefined);
+    void client?.send(text, crypto.randomUUID(), { looking: SPACE || null }).catch(() => undefined);
   };
 
   return (

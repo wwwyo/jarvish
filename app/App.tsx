@@ -52,6 +52,7 @@ import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
 import { Listening } from './VoiceMarks.tsx';
 import {
   focusPanel,
+  lookingSpace,
   openContext,
   placePanel,
   releasePanel,
@@ -63,6 +64,12 @@ import {
   type SignInState,
   type StoredEvent,
 } from './wrapper.ts';
+
+interface Unsent {
+  text: string;
+  key: string;
+  looking: string | null;
+}
 
 const SIGN_IN_CHECKS = 5;
 
@@ -86,7 +93,7 @@ export function App() {
     },
   });
   spaces.follow(client, state);
-  const [unsent, setUnsent] = useState<{ text: string; key: string } | null>(null);
+  const [unsent, setUnsent] = useState<Unsent | null>(null);
   const exchangeBox = useRef<HTMLElement>(null);
   const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
   const onSignInState = useCallback(
@@ -166,11 +173,11 @@ export function App() {
   );
   const dismiss = useCallback((id: string) => setDismissed((was) => new Set(was).add(id)), []);
 
-  const deliver = async (pending: { text: string; key: string }) => {
+  const deliver = async (pending: Unsent) => {
     if (!client) return;
     setUnsent(pending);
     try {
-      await client.send(pending.text, pending.key);
+      await client.send(pending.text, pending.key, { looking: pending.looking });
       setUnsent(null);
     } catch {}
   };
@@ -201,7 +208,7 @@ export function App() {
     const text = typedText(value, hearing);
     if (!text || !client) return;
     setDraft('');
-    void deliver({ text, key: crypto.randomUUID() });
+    void lookingSpace().then((looking) => deliver({ text, key: crypto.randomUUID(), looking }));
   };
   const talking = voice.talking || hearing !== null;
   const shown = useLinger(open, CLOSE_MS);

@@ -6,7 +6,8 @@ import { corrected, readAloud, Sentences, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
 export interface TalkParts {
-  send(text: string): Promise<SendResult>;
+  send(text: string, looking: string | null): Promise<SendResult>;
+  look?(): Promise<string | null>;
   abort(): Promise<void>;
   speak(text: string, started?: (readingMs: number) => void, shown?: string): void;
   hush(): void;
@@ -24,6 +25,7 @@ export interface TalkParts {
 
 interface Sent {
   text: string;
+  looking: Promise<string | null>;
   at: number;
   turnId: string | null;
   dropped: boolean;
@@ -77,6 +79,7 @@ export class Talk {
   #continuing: Sent | null = null;
   #hearing = false;
   #ownerTurn = false;
+  #looking: Promise<string | null> | null = null;
   #held: { text: string; turnId: string | undefined }[] = [];
   readonly #openedAt: number;
   words: Word[] = [];
@@ -94,6 +97,7 @@ export class Talk {
   }
 
   talking(): void {
+    if (!this.#ownerTurn) this.#looking = this.#look();
     this.#ownerTurn = true;
     this.#parts.pause?.();
     this.#hearing = true;
@@ -108,6 +112,7 @@ export class Talk {
   settled(): void {
     if (!this.#ownerTurn) return;
     this.#ownerTurn = false;
+    this.#looking = null;
     this.#parts.resume?.();
     for (const { text, turnId } of this.#held.splice(0)) this.#say(text, turnId);
   }
@@ -124,8 +129,11 @@ export class Talk {
     const words = corrected(text, this.words);
     const from = this.#continuing;
     this.#continuing = null;
+    let looking = this.#looking ?? this.#look();
+    this.#looking = null;
     let full = words;
     if (from && from === this.#sent && this.#carriesOn(from)) {
+      looking = from.looking;
       from.dropped = true;
       full = from.complete || from.begun ? `${from.text.trimEnd()}\n${words.trimStart()}` : joined(from.text, words);
       this.#parts.hush();
@@ -135,6 +143,7 @@ export class Talk {
     }
     const sent: Sent = {
       text: full,
+      looking,
       at,
       turnId: null,
       dropped: false,
@@ -148,7 +157,7 @@ export class Talk {
     this.#voiced.push(sent);
     let result: SendResult;
     try {
-      result = await this.#parts.send(full);
+      result = await this.#parts.send(full, await looking);
     } catch (error) {
       console.warn('[jarvis] voice: could not send the words:', error);
       if (!sent.dropped) this.#forget(sent);
@@ -383,5 +392,9 @@ export class Talk {
 
   #now(): number {
     return this.#parts.now?.() ?? performance.now();
+  }
+
+  #look(): Promise<string | null> {
+    return this.#parts.look?.() ?? Promise.resolve(null);
   }
 }
