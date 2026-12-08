@@ -88,6 +88,8 @@ export const ja: Messages = {
   actionsLabel: 'インボックス',
   actionsOpen: 'インボックスを開く',
   actionsClose: 'インボックスを閉じる',
+  actionsPin: 'インボックスを開いたままにする',
+  actionsUnpin: '開いたままにするのをやめる',
   inboxLabel: 'あなた待ちのもの',
   inboxMissed: '返事がなく実行できなかったもの',
   inboxBoard: 'Vercel のボードから',

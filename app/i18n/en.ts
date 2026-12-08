@@ -88,6 +88,8 @@ export const en = {
   actionsLabel: 'Inbox',
   actionsOpen: 'Open the inbox',
   actionsClose: 'Close the inbox',
+  actionsPin: 'Keep the inbox open',
+  actionsUnpin: 'Stop keeping the inbox open',
   inboxLabel: 'Waiting for you',
   inboxMissed: 'Could not run: nobody answered in time',
   inboxBoard: 'From the Vercel board',
