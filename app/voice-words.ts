@@ -36,7 +36,7 @@ export function recognitionHint(words: Word[]): string {
 }
 
 const EMOJI =
-  /\p{Regional_Indicator}+|\uFE0F?\u20E3|\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0F]*(?:\u200D\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0F]*)*/gu;
+  /\p{Regional_Indicator}+|[#*0-9]?\uFE0F?\u20E3|\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0E\uFE0F\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0E\uFE0F]*)*/gu;
 
 export function readAloud(text: string, words: Word[]): string {
   const spoken = words
