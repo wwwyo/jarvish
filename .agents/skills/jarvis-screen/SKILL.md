@@ -30,6 +30,7 @@ description: How to show things in Jarvis's spaces with show_visual and the visu
 ## Spaces
 
 - One space per subject. `space` is a short lowercase name such as `tokyo-weather`; things shown under the same name share one space, and a new name opens a new space beside the others. Left out, a piece joins the space this reply already showed something in.
+- A space keeps to its subject. A visual on another subject or for another purpose goes in a new space under its own name, even in the same reply and even when it came up there.
 - "This space" is the one last added to, redrawn or moved into: `list_spaces` lists it last, and `read_space` and `move_to_space` take it when no space is named.
 - `move_to_space` moves one piece (its place in `list_spaces`, from 0) or, with no piece, everything, which merges two spaces. A new name pulls a piece out into a space of its own; a space left empty closes.
 - `close_space` closes a space with everything in it; `close_visual` removes one visual.

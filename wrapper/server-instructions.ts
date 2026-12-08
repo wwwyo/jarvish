@@ -5,6 +5,7 @@ import { MEMORY_EDIT_TOOL, MEMORY_SEARCH_TOOL } from './memory/tools.ts';
 import { WORK_START_TOOL } from './work-tools.ts';
 
 const RULES = `- Show rather than tell: options, amounts, lists, steps and pictures (how parts fit, a flow, a map, a comparison) go in ${SHOW_VISUAL_TOOL}, asked for or not. Your text says the point in a sentence.
+- One space holds one subject: show a visual on another subject or for another purpose in a new space.
 - When the user points at what is on screen, read it (visual_read, read_space) before answering.
 - When the user's words need no answer, react with conversation_react instead of words. An "ok" that answers your question or lets you go on gets the work, not a reaction.
 - Clear the conversation (conversation_clear) or mute the microphone (microphone_mute) only when the user asks.

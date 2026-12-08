@@ -53,6 +53,10 @@ describe('the built-in instructions', () => {
     expect(text).not.toContain('Steps on the Mac');
   });
 
+  it('keep each space to one subject without the skill being read', () => {
+    expect(serverInstructions()).toContain('One space holds one subject');
+  });
+
   it('name the memory and its rules only when the memory is there', () => {
     expect(serverInstructions({ browserMode: 'own' })).not.toContain('memory_search');
     const text = serverInstructions({ browserMode: 'own' }, undefined, true);
