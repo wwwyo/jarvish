@@ -128,6 +128,13 @@ test('a lock left by a stopped process is taken over', () => {
   expect(existsSync(join(dir, '.lock'))).toBe(false);
 });
 
+test('read counts a negative offset from the end', () => {
+  const { memory } = memoryAt('2026-12-02');
+  for (const text of ['一', '二', '三']) memory.log({ kind: 'message', speaker: 'user', text });
+  expect(memory.read('log/2026-12-02.jsonl', -2)).toMatch(/^2\t.*"text":"二".*\n3\t.*"text":"三"/);
+  expect(memory.read('log/2026-12-02.jsonl', -9).split('\n')).toHaveLength(3);
+});
+
 test('read numbers lines and stays inside the memory', () => {
   const { memory } = memoryAt('2026-12-02');
   const at = memory.log({ kind: 'message', speaker: 'user', text: 'トマトに水' });

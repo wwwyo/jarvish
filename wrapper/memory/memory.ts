@@ -161,7 +161,7 @@ export class Memory {
     }
     const lines = readFileSync(full, 'utf8').split('\n');
     if (lines.at(-1) === '') lines.pop();
-    const start = Math.max(1, offset);
+    const start = Math.max(1, offset < 0 ? lines.length + offset + 1 : offset);
     return lines
       .slice(start - 1, start - 1 + limit)
       .map((line, i) => `${start + i}\t${line}`)
