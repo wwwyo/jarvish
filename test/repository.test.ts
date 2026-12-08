@@ -13,6 +13,14 @@ function text(file: string): string | null {
   return bytes.includes(0) ? null : bytes.toString('utf8');
 }
 
+function triggers(workflow: string): string {
+  const lines = workflow.replace(/(^|\s)#.*$/gm, '$1').split('\n');
+  const start = lines.findIndex((line) => /^['"]?on['"]?:/.test(line));
+  if (start < 0) return '';
+  const end = lines.findIndex((line, index) => index > start && /^\S/.test(line));
+  return lines.slice(start, end < 0 ? undefined : end).join('\n');
+}
+
 describe('the repository', () => {
   it('holds no Anthropic API key', () => {
     const anthropicKey = new RegExp(['sk', 'ant', '[A-Za-z0-9_-]{20,}'].join('-'));
@@ -20,17 +28,10 @@ describe('the repository', () => {
     expect(holding).toEqual([]);
   });
 
-  it("runs no package's install script on a pull request's own files", () => {
+  it('starts no workflow on pull_request_target, which GitHub blocks on public repositories', () => {
     const workflows = tracked.filter((file) => /^\.github\/workflows\/.+\.ya?ml$/.test(file));
     expect(workflows.length).toBeGreaterThan(0);
-    const unguarded = workflows.flatMap((file) => {
-      const workflow = text(file) ?? '';
-      if (!/^\s+pull_request_target:/m.test(workflow)) return [];
-      return [...workflow.matchAll(/\bbun (?:install|i|add)\b[^\n]*/g)]
-        .map((match) => match[0])
-        .filter((command) => !command.includes('--ignore-scripts'))
-        .map((command) => `${file}: ${command}`);
-    });
-    expect(unguarded).toEqual([]);
+    const blocked = workflows.filter((file) => /\bpull_request_target\b/.test(triggers(text(file) ?? '')));
+    expect(blocked).toEqual([]);
   });
 });
