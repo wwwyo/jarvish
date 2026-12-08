@@ -25,20 +25,32 @@ export function appFolders(home: string = homedir()): string[] {
   ];
 }
 
+const FINDER = '/System/Library/CoreServices/Finder.app';
+
+export function appRoots(home: string = homedir()): string[] {
+  return [
+    '/Applications',
+    '/System/Applications',
+    '/System/Library/CoreServices/Applications',
+    join(home, 'Applications'),
+  ];
+}
+
 export async function installedApps(): Promise<CliResult> {
   if (process.platform !== 'darwin') {
     return { ok: false, code: 'PLATFORM_NOT_SUPPORTED', message: 'Installed apps can only be listed on macOS.' };
   }
-  const found = appsFromSpotlight(await spotlight());
+  const found = appsFromSpotlight(await spotlight(), appRoots());
   return { ok: true, data: found.length > 0 ? found : appsInFolders(appFolders()) };
 }
 
-export function appsFromSpotlight(output: string): InstalledApp[] {
+export function appsFromSpotlight(output: string, roots: readonly string[]): InstalledApp[] {
+  const isApp = (path: string) => path === FINDER || roots.some((root) => path.startsWith(`${root}/`));
   const apps = output.split('\n').flatMap((line): InstalledApp[] => {
     const match = SPOTLIGHT_LINE.exec(line.trim());
     if (!match) return [];
     const [, path, shown] = match as unknown as [string, string, string | undefined];
-    if (path.slice(0, -'.app'.length).includes('.app/') || path.includes('/.')) return [];
+    if (!isApp(path) || path.slice(0, -'.app'.length).includes('.app/') || path.includes('/.')) return [];
     return [app(path, shown)];
   });
   return sorted(apps);

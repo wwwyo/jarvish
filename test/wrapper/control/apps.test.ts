@@ -1,20 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
-import { appFolders, appsFromSpotlight, appsInFolders } from '../../../wrapper/control/apps.ts';
+import { appFolders, appRoots, appsFromSpotlight, appsInFolders } from '../../../wrapper/control/apps.ts';
 
 describe('the installed apps', () => {
-  it('reads names and shown names from Spotlight, leaving out apps inside apps and hidden ones', () => {
+  it('reads names and shown names from Spotlight, keeping only the app folders and Finder', () => {
     const output = [
       '/System/Applications/Calendar.app   kMDItemDisplayName = カレンダー',
       '/Applications/Slack.app   kMDItemDisplayName = Slack.app',
       '/Applications/Xcode.app/Contents/Applications/Simulator.app   kMDItemDisplayName = Simulator',
-      '/Users/owner/.cache/Tool.app   kMDItemDisplayName = Tool',
+      '/Users/owner/Applications/.cache/Tool.app   kMDItemDisplayName = Tool',
+      '/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app   kMDItemDisplayName = Adobe Photoshop 2026',
+      '/System/Library/CoreServices/Finder.app   kMDItemDisplayName = Finder',
+      '/System/Library/CoreServices/Dock.app   kMDItemDisplayName = Dock',
+      '/System/Library/Input Methods/50onPaletteServer.app   kMDItemDisplayName = 50onPaletteServer',
       '/Applications/Odd.app   kMDItemDisplayName = (null)',
       '/Applications/Slack.app   kMDItemDisplayName = Slack',
       '',
     ].join('\n');
-    expect(appsFromSpotlight(output)).toEqual([
+    expect(appsFromSpotlight(output, appRoots('/Users/owner'))).toEqual([
+      { name: 'Adobe Photoshop 2026' },
       { name: 'Calendar', shown: 'カレンダー' },
+      { name: 'Finder' },
       { name: 'Odd' },
       { name: 'Slack' },
     ]);
