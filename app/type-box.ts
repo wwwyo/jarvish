@@ -1,4 +1,9 @@
-export function typedText(value: string): string | null {
+export function inTypeBox(draft: string, hearing: string | null): string {
+  return hearing ?? draft;
+}
+
+export function typedText(value: string, hearing: string | null): string | null {
+  if (hearing !== null) return null;
   const text = value.trim();
   return text === '' ? null : text;
 }

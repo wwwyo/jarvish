@@ -2004,10 +2004,8 @@ button.context {
   animation: reaction-pop 360ms var(--ease-out) both;
 }
 
-.notch .said-hearing {
-  background: rgb(255 255 255 / 0.08);
+.notch .type-box[data-hearing] {
   color: var(--notch-quiet);
-  animation: fade-in 200ms var(--ease-out) both;
 }
 
 html[data-window="spaces"],
@@ -4911,10 +4909,6 @@ html[data-window="settings"] .settings .sub-page-title {
 
 html[data-window="settings"] .settings-section:not([hidden]) > * {
   animation: rise-in 260ms var(--ease-out) both;
-}
-
-.said-hearing {
-  opacity: 0.75;
 }
 
 @keyframes rise-in {
