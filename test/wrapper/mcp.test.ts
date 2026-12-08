@@ -612,7 +612,7 @@ describe('the jarvis MCP server', () => {
     ]);
   });
 
-  it('tells Jarvis the space the user is looking at, as "this space" for that turn only', async () => {
+  it('tells Jarvis the space the user is looking at, as "this space" for the turn their words began', async () => {
     const { s, harness, context, client } = await started();
     await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
     await client.callTool({ name: 'show_visual', arguments: { title: '家賃', html: '<p>家賃</p>', space: 'budget' } });
@@ -659,7 +659,7 @@ describe('the jarvis MCP server', () => {
       body: JSON.stringify({ text: 'これも', key: 'k7', looking: 'budget' }),
     });
     expect(harness.added.at(-1)).toContain('これも\n\n[Jarvis] The user is looking at the space "budget"');
-    expect(await note()).toContain('The user is looking at the space "budget"');
+    expect(await note()).toContain('the one you last added to, redrew or moved something into last');
   });
 
   it('refuses a bare control, and keeps the hosts a visual may fetch from', async () => {

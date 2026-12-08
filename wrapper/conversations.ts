@@ -190,7 +190,7 @@ export class Conversations {
         }
         if (live.turnId && live.clearAfter !== live.turnId && live.session.add) {
           const turnId = live.turnId;
-          const added = this.#withInbox(conversationId, turnId, this.#lookingAt(conversationId, turnId, text, looking));
+          const added = this.#withInbox(conversationId, turnId, this.#withLooking(conversationId, text, looking));
           if (await live.session.add(turnId, added.text).catch(() => false)) {
             added.told();
             taken = true;
@@ -265,7 +265,7 @@ export class Conversations {
     try {
       const sent = source
         ? { text, told: () => undefined }
-        : this.#withInbox(conversationId, turnId, this.#lookingAt(conversationId, turnId, text, looking));
+        : this.#withInbox(conversationId, turnId, this.#lookingFrom(conversationId, turnId, text, looking));
       await live.session.send(turnId, sent.text);
       sent.told();
       this.#timings.handed(turnId, live.session.resumeId);
@@ -277,12 +277,15 @@ export class Conversations {
     }
   }
 
-  #lookingAt(conversationId: string, turnId: string, text: string, looking: string | null): string {
-    if (looking === null || !this.spaceOpen(conversationId, looking)) {
-      this.#looking.delete(conversationId);
-      return text;
-    }
-    this.#looking.set(conversationId, { turnId, space: looking });
+  #lookingFrom(conversationId: string, turnId: string, text: string, looking: string | null): string {
+    if (looking !== null && this.spaceOpen(conversationId, looking)) {
+      this.#looking.set(conversationId, { turnId, space: looking });
+    } else this.#looking.delete(conversationId);
+    return this.#withLooking(conversationId, text, looking);
+  }
+
+  #withLooking(conversationId: string, text: string, looking: string | null): string {
+    if (looking === null || !this.spaceOpen(conversationId, looking)) return text;
     const title = this.spaces(conversationId).find((it) => it.space === looking)?.title ?? null;
     return `${text}\n\n${lookingNote(looking, title)}`;
   }
