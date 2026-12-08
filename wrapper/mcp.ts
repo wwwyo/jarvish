@@ -238,6 +238,7 @@ function buildServer(
     registerBoardTools(server, board, {
       action: (request) => conversations.actionFromTool(conversationId, request),
       words: () => conversations.words(),
+      reacted: () => conversations.reactedOnBoard(conversationId),
     });
   }
 

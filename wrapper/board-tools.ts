@@ -24,7 +24,10 @@ export { BOARD_DO_TOOL, BOARD_POST_TOOL, BOARD_READ_TOOL, BOARD_TASK_TOOL };
 export interface BoardToolDeps {
   action(request: ActionRequest): Promise<string | null>;
   words(): Words;
+  reacted(): Promise<boolean>;
 }
+
+export const QUIET_AFTER_REACTING = 'Words written after this are not shown or read aloud.';
 
 const LISTED = 20;
 const REPLIES = 30;
@@ -201,7 +204,8 @@ export function registerBoardTools(server: McpServer, link: BoardLink, deps: Boa
       if (reason && !(await allowed(deps, operation, args, reason))) return text('The user did not allow it.', true);
       try {
         const answer = await runOperation(operation, api, args, link);
-        return text(`${OTHERS_WORDS}\n${shown(answer)}`);
+        const quiet = operation === 'react' && (await deps.reacted());
+        return text(`${OTHERS_WORDS}\n${shown(answer)}${quiet ? `\n\n${QUIET_AFTER_REACTING}` : ''}`);
       } catch (error) {
         return failed(error);
       }

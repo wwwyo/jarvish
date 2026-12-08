@@ -3,15 +3,16 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Effort } from '../src/effort.ts';
 import { DENY, type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
-import type {
-  ActionClosedBy,
-  ActionRequest,
-  ContextDetail,
-  JarvisEvent,
-  LiveEvent,
-  PastAction,
-  StoredEvent,
-  TurnFrom,
+import {
+  type ActionClosedBy,
+  type ActionRequest,
+  type ContextDetail,
+  type JarvisEvent,
+  type LiveEvent,
+  type PastAction,
+  saidByUser,
+  type StoredEvent,
+  type TurnFrom,
 } from './events.ts';
 import { type AfterForm, type FinishForm, readStandingForms, STANDING_FORMS, type StandingForm } from './forms.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
@@ -87,6 +88,7 @@ interface Live {
   clearOwed: boolean;
   said: string | null;
   reacted: string | null;
+  from: Partial<TurnFrom>;
 }
 
 type Listener = (event: StoredEvent | LiveEvent) => void;
@@ -176,6 +178,7 @@ export class Conversations {
           const turnId = live.turnId;
           if (await live.session.add(turnId, text).catch(() => false)) {
             taken = true;
+            live.from = {};
             const { seq } = this.#append(conversationId, { type: 'turn-add', turnId, text });
             return { turnId, seq, added: true };
           }
@@ -233,6 +236,7 @@ export class Conversations {
     if (live.tools !== this.#tools) live = await this.#restart(conversationId, live);
     const turnId = randomUUID();
     live.turnId = turnId;
+    live.from = source ?? {};
     const { seq } = this.#append(conversationId, {
       type: 'turn-start',
       turnId,
@@ -720,9 +724,17 @@ export class Conversations {
   async react(conversationId: string, emoji: string): Promise<boolean> {
     const live = await this.#live.get(conversationId);
     const turnId = live?.turnId ?? null;
-    if (turnId === null) return false;
+    if (!live || turnId === null || !saidByUser(live.from)) return false;
     this.#append(conversationId, { type: 'reaction', turnId, emoji });
-    if (live) live.reacted = turnId;
+    live.reacted = turnId;
+    return true;
+  }
+
+  async reactedOnBoard(conversationId: string): Promise<boolean> {
+    const live = await this.#live.get(conversationId);
+    const turnId = live?.turnId ?? null;
+    if (!live || turnId === null || live.from.board === undefined) return false;
+    live.reacted = turnId;
     return true;
   }
 
@@ -797,6 +809,7 @@ export class Conversations {
       clearOwed: false,
       said: null,
       reacted: null,
+      from: {},
     };
     this.#lives.set(conversationId, live);
     this.#byMcpToken.set(mcpToken, conversationId);

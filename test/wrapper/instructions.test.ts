@@ -77,7 +77,9 @@ describe('the built-in instructions', () => {
     expect(text).toContain('the Vercel board');
     expect(text).toContain('jarvis-board');
     expect(text).toContain('go on the Vercel board, never to work_start, however long they take: this comes before');
-    expect(text).toContain('One that needs nothing from the user gets conversation_react and no words.');
+    expect(text).toContain(
+      'One that needs nothing from the user gets only a reaction on that post (board_do react), no words.',
+    );
     expect(text).toContain('What you only show the user on screen stays yours');
   });
 
