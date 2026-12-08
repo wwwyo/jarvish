@@ -122,9 +122,7 @@ export function Spaces() {
   return (
     <Edge
       side="left"
-      label={t.spacesLabel}
-      openLabel={t.spacesOpen}
-      closeLabel={t.spacesClose}
+      name="spacesLabel"
       dots={rows.filter((row) => row.open).map((row) => row.space)}
       listWidth={LIST_WIDTH}
       shown={shown}

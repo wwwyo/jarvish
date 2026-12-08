@@ -139,7 +139,7 @@ export function ActionRows({
   const t = useMessages();
   if (actions.length === 0) return null;
   return (
-    <Rows label={t.actionsAsking} look="boxed" tone="asking">
+    <Rows name="actionsAsking" look="boxed" tone="asking">
       {actions.map((action) => {
         const permission = action.kind === 'permission';
         return (

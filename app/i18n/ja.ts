@@ -84,17 +84,12 @@ export const ja: Messages = {
   contextGroup: (group) => ({ mcp: 'MCP', memory: 'メモリ', skill: 'スキル', agent: 'エージェント' })[group],
 
   spacesLabel: 'スペース',
-  spacesOpen: 'スペースを開く',
-  spacesClose: 'スペースを閉じる',
   spacesSearch: '探す',
   spacesDelete: '削除',
   spacesBoard: 'Vercel のボード',
 
   actionsLabel: 'インボックス',
-  actionsOpen: 'インボックスを開く',
-  actionsClose: 'インボックスを閉じる',
-  actionsPin: 'インボックスを開いたままにする',
-  actionsUnpin: '開いたままにするのをやめる',
+  actionsPin: '開いたままにする',
   actionsAsking: 'あなたへの確認',
   inboxLabel: 'あなた待ちのもの',
   inboxMissed: '返事がなく実行できなかったもの',

@@ -40,7 +40,7 @@ export function InboxItems({
   if (items.length === 0) return null;
   const now = new Date();
   return (
-    <Rows label={t.inboxLabel} look="boxed">
+    <Rows name="inboxLabel" look="boxed">
       {items.map((item) => {
         const later = isLater(item, now.getTime());
         return (
@@ -50,7 +50,8 @@ export function InboxItems({
             title={item.title}
             meta={kindLine(t, item)}
             end={{
-              text: later && item.laterUntil ? t.inboxLaterUntil(pastTime(item.laterUntil, now)) : pastTime(item.at, now),
+              text:
+                later && item.laterUntil ? t.inboxLaterUntil(pastTime(item.laterUntil, now)) : pastTime(item.at, now),
               at: item.at,
             }}
             quiet={later}

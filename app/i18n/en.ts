@@ -84,17 +84,12 @@ export const en = {
     ({ mcp: 'MCP', memory: 'Memory', skill: 'Skill', agent: 'Agent' })[group],
 
   spacesLabel: 'Spaces',
-  spacesOpen: 'Open spaces',
-  spacesClose: 'Close spaces',
   spacesSearch: 'Search',
   spacesDelete: 'Delete',
   spacesBoard: 'Vercel board',
 
   actionsLabel: 'Inbox',
-  actionsOpen: 'Open the inbox',
-  actionsClose: 'Close the inbox',
-  actionsPin: 'Keep the inbox open',
-  actionsUnpin: 'Stop keeping the inbox open',
+  actionsPin: 'Keep open',
   actionsAsking: 'Asking you',
   inboxLabel: 'Waiting for you',
   inboxMissed: 'Could not run: nobody answered in time',

@@ -22,14 +22,14 @@ export function PastActions({
   const t = useMessages();
   if (actions.length === 0) return null;
   return (
-    <Rows label={t.actionsPast} look="plain">
+    <Rows name="actionsPast" look="plain">
       {actions.map((action) => {
         const permission = action.kind === 'permission';
         return (
           <Row
             key={action.actionId}
             icon={permission ? ShieldQuestion : Sparkles}
-            iconName={permission ? t.actionPermission : t.actionQuestion}
+            iconName={permission ? 'actionPermission' : 'actionQuestion'}
             title={action.question}
             end={{ text: pastAnswer(action, t), quiet: declined(action) }}
             shown={picked === action.actionId}
