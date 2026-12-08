@@ -229,6 +229,20 @@ describe('the inbox', () => {
     });
   });
 
+  it('gives the card shown with words added to a running turn, and counts it as told there', async () => {
+    const { s, harness, inbox, say, turns } = holding();
+    const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    await say('おはよう', 'k1');
+    await say('それは済んだ', 'k2', { card: { kind: 'inbox', id: item.id } });
+    const client = await connect(s, (turns[0] as { context: HarnessContext }).context.mcp.token);
+
+    expect(turns).toHaveLength(1);
+    expect(harness.added.at(-1)).toMatch(
+      /^それは済んだ\n\n\[Jarvis\] The user has this inbox item open beside the list/,
+    );
+    expect(await call(client, 'inbox_done', { id: item.id })).toEqual({ text: `Closed ${item.id}.`, error: false });
+  });
+
   it('closes nothing the user was never told of', async () => {
     const { s, inbox, say, end, turns } = holding();
     await say('おはよう', 'k1');
