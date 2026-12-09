@@ -427,18 +427,12 @@ export const en = {
   permissionAcceptEdits: 'Allow file edits',
   setupNotKept: 'That was not kept. Try again.',
   allowedTitle: 'Allowed',
-  allowedLead: 'What you allowed for good. Remove one and Jarvis asks again next time.',
   allowedNone: 'Nothing yet.',
   allowedRemove: (what: string) => `Stop allowing ${what}`,
   outsideTitle: 'Commands outside the sandbox',
-  outsideLead: 'Run outside the sandbox without asking. "…" means any words may follow.',
   visualReadsTitle: 'Reads by visuals',
-  visualReadsLead:
-    'This visual reads from this host without asking. A visual drawn anew asks again, and sending asks every time.',
   visualRead: (title: string, host: string) => `${title} → ${host}`,
   networkTitle: 'Network',
-  networkLead:
-    'Commands Jarvis runs work in a sandbox: they read and write only its work folder, and reach only the hosts below.',
   networkPlaceholder: 'example.com or *.example.com',
   networkAdd: 'Allow a host',
   networkRemove: (host: string) => `Stop allowing ${host}`,
@@ -453,8 +447,6 @@ export const en = {
   onboardingCallingTitle: 'How do you call it?',
   onboardingCallingLead: 'Write it the way you say it, so the voice hears it right.',
   schedulesTitle: 'Schedules',
-  schedulesAbout:
-    'Jarvis runs each prompt at its time without speaking, and puts the result in the inbox. A run missed while the Mac slept happens when it wakes.',
   schedulesUnreadable: 'Couldn’t read the schedules.',
   schedulesWeek: 'The next seven days',
   scheduleDayName: (day: number) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day] ?? '',

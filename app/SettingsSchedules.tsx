@@ -59,7 +59,6 @@ export function SchedulesSection({ connection, shown }: { connection: Connection
 
   return (
     <>
-      <p className="settings-note">{t.schedulesAbout}</p>
       {schedules.length === 0 ? (
         <p className="settings-empty">{t.schedulesEmpty}</p>
       ) : (
