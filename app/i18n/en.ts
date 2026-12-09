@@ -89,6 +89,7 @@ export const en = {
   spacesBoard: 'Vercel board',
 
   actionsLabel: 'Inbox',
+  actionsPin: 'Keep open',
   actionsAsking: 'Asking you',
   inboxLabel: 'Waiting for you',
   inboxMissed: 'Could not run: nobody answered in time',
