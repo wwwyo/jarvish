@@ -22,6 +22,7 @@ jarvish/
 │   ├── memory/          The memory: MEMORY.md, facts, the raw log, dreaming (each day at the hour the owner picks, and the files or folders the owner asks Jarvis to bring in), its MCP tools and /memory routes
 │   ├── pi/              The Pi harness (JARVIS_HARNESS=pi): pi-agent-core in process, the wrapper's MCP tools
 │   └── control/         Tools for the Mac: agent-desktop, agent-browser (WebMCP), `open`, and the allow/ask/deny policy
+├── design.md            The app's tokens (colors, type, spacing, glass): app/styles.css opens with its CSS blocks word for word, and every other color in it is one of them (test/app/styles.test.ts)
 ├── .agents/skills/      Skills for agents working here; those Jarvis ships go in with the owner's skills (wrapper/shipped-skills.ts)
 ├── scripts/sidecars.ts  What Jarvis.app ships beside its program (src-tauri/binaries/): the wrapper as one executable (bun build --compile), agent-desktop and agent-browser
 ├── scripts/signing.ts   bun run signing:setup: a certificate of the owner's own in the login keychain (run on the Mac by the owner), so scripts/desktop-build.ts signs every build the same way and macOS keeps Accessibility and the microphone
