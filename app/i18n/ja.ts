@@ -89,7 +89,6 @@ export const ja: Messages = {
   spacesBoard: 'Vercel のボード',
 
   actionsLabel: 'インボックス',
-  actionsPin: '開いたままにする',
   actionsAsking: 'あなたへの確認',
   inboxLabel: 'あなた待ちのもの',
   inboxMissed: '返事がなく実行できなかったもの',

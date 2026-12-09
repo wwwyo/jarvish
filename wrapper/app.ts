@@ -7,7 +7,6 @@ import { z } from 'zod';
 
 import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
-import { INBOX_ID } from '../src/inbox.ts';
 import { SPACE_NAME, spaceNameSchema } from '../src/ui/visual.ts';
 import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
@@ -80,7 +79,6 @@ const messageBody = z.object({
   looking: spaceNameSchema.nullable().optional(),
   card: edgeCardSchema.nullable().optional(),
 });
-const seenBody = z.object({ inbox: z.string().regex(INBOX_ID) });
 const modelBody = z.object({ model: z.string().min(1).max(200).nullable() });
 const effortBody = z.object({ effort: z.enum(EFFORTS).nullable() });
 const answerBody = z.object({
@@ -633,14 +631,6 @@ export function createApp(options: AppOptions): Hono {
     if (!conversations.spaceOpen(id, space)) return c.text('no such space', 404);
     for (const visualId of conversations.closeSpace(id, space)) visuals.forget(id, visualId);
     return c.body(null, 204);
-  });
-
-  app.post('/conversations/:id/seen', async (c) => {
-    const parsed = seenBody.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.text('bad item', 400);
-    return conversations.seenInbox(c.req.param('id'), parsed.data.inbox)
-      ? c.body(null, 204)
-      : c.text('no such item', 404);
   });
 
   app.get('/conversations/:id/past-actions', (c) => c.json({ actions: conversations.pastActions(c.req.param('id')) }));

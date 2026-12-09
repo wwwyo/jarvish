@@ -823,11 +823,6 @@ export class WrapperClient {
     return this.#post('messages', body).then((response) => response.json() as Promise<SendResult>);
   }
 
-  async seen(inboxId: string): Promise<boolean> {
-    const response = await this.#post('seen', { inbox: inboxId }, [404]);
-    return response.status === 204;
-  }
-
   async answer(actionId: string, choice: string, values?: Record<string, string>): Promise<boolean> {
     const body = values ? { choice, values } : { choice };
     const response = await this.#post(`answers/${encodeURIComponent(actionId)}`, body, [404], ANSWER_TIMEOUT_MS);
