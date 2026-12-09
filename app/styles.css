@@ -2548,46 +2548,6 @@ html[data-window="actions"] .edge-dot {
   animation: card-out 160ms var(--ease-in-out) both;
 }
 
-.actions-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  flex: none;
-  justify-content: flex-end;
-  margin-bottom: -4px;
-  pointer-events: none;
-}
-
-.actions-pin {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: var(--gray-082);
-  color: var(--notch-quiet);
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.actions-pin:hover {
-  background: var(--gray-143);
-  color: var(--notch-text);
-}
-
-.actions-pin[aria-pressed="true"] {
-  color: var(--orange-625);
-}
-
-.actions-pin:focus-visible {
-  outline: 2px solid var(--notch-text);
-  outline-offset: 1px;
-}
-
 .actions-card .action {
   flex: none;
   margin: 0;

@@ -1,4 +1,3 @@
-import { Pin } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import type { EdgeCard } from '../src/edge-card.ts';
@@ -7,12 +6,11 @@ import type { PastAction } from '../wrapper/events.ts';
 import { actionStack, BESIDE_CARD_ID, besideCard, freshIds, stillOpen } from './action-stack.ts';
 import { ActionCard, ActionRows } from './ActionCard.tsx';
 import { chime } from './chime.ts';
-import { edgeState, firstEdgeState, keepPinned, readPinned } from './edge-state.ts';
+import { CLOSED_EDGE, edgeState } from './edge-state.ts';
 import { Edge } from './Edge.tsx';
 import { useMessages } from './i18n/index.ts';
 import { InboxCard, InboxItems } from './InboxItems.tsx';
 import { PastActions, PastCard } from './PastActions.tsx';
-import { Toggle } from './Toggle.tsx';
 import { useConversation } from './use-conversation.ts';
 import { focusEdge, InboxClient, releaseEdge, showCard } from './wrapper.ts';
 
@@ -80,8 +78,7 @@ export function Actions() {
     return () => clearTimeout(timer);
   }, [back, woken]);
   const [shownIds, setShownIds] = useState<ReadonlySet<string>>(new Set());
-  const [edge, dispatch] = useReducer(edgeState, undefined, () => firstEdgeState(readPinned()));
-  const { panel, pinned } = edge;
+  const [panel, dispatch] = useReducer(edgeState, CLOSED_EDGE);
   const keys = useRef(false);
 
   useEffect(() => {
@@ -150,8 +147,7 @@ export function Actions() {
       : null;
   useEffect(() => {
     void showCard(card).catch(() => undefined);
-    if (card?.kind === 'inbox') void client?.seen(card.id).catch(() => undefined);
-  }, [card, client]);
+  }, [card]);
   const pick = (card: EdgeCard) => dispatch({ type: 'pick', card });
   const workOf = (action: { workId?: string }) => (action.workId ? state.works.get(action.workId)?.title : undefined);
   const besideAction = card?.kind === 'action' ? stack.find((action) => action.actionId === card.id) : undefined;
@@ -182,19 +178,14 @@ export function Actions() {
     const answered = waited.current && !waiting;
     waited.current = waiting;
     if (waiting || (!answered && shown)) return;
-    dispatch({ type: 'close', why: shown ? 'answered' : 'emptied' });
+    dispatch({ type: 'close' });
     giveKeysBack();
-  }, [waiting, shown, pinned]);
+  }, [waiting, shown]);
 
   const close = (giveBack: boolean) => {
-    dispatch({ type: 'close', why: giveBack ? 'asked' : 'elsewhere' });
+    dispatch({ type: 'close' });
     if (giveBack) giveKeysBack();
     else keys.current = false;
-  };
-
-  const pin = () => {
-    keepPinned(!pinned);
-    dispatch({ type: 'pin' });
   };
 
   return (
@@ -223,9 +214,6 @@ export function Actions() {
       onBesideClose={() => dispatch({ type: 'unpick' })}
     >
       <div className="actions-card">
-        <div className="actions-head">
-          <Toggle className="actions-pin" name="actionsPin" icon={Pin} pressed={pinned} onPress={pin} />
-        </div>
         <ActionRows
           actions={stack}
           works={workOf}

@@ -300,7 +300,7 @@ export class Conversations {
   }
 
   #sawCard(conversationId: string, card: EdgeCard | null): void {
-    if (card?.kind === 'inbox') this.seenInbox(conversationId, card.id);
+    if (card?.kind === 'inbox') this.#inbox?.seen(card.id, { conversationId, epoch: this.#epoch(conversationId) });
   }
 
   #cardNote(conversationId: string, card: EdgeCard | null): string | null {
@@ -321,10 +321,6 @@ export class Conversations {
         return past ? pastCardNote(past) : null;
       }
     }
-  }
-
-  seenInbox(conversationId: string, itemId: string): boolean {
-    return this.#inbox?.seen(itemId, { conversationId, epoch: this.#epoch(conversationId) }) != null;
   }
 
   lookingSpace(conversationId: string): string | null {

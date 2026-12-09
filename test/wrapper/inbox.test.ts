@@ -381,25 +381,22 @@ describe('the inbox', () => {
     expect(fourth).toBe('ありがとう');
   });
 
-  it('counts an item shown beside the list as told, so the user can close it in the turn they speak', async () => {
+  it('counts an item as told only when its card goes with the words, not when the card is opened', async () => {
     const { s, inbox, say, turns, harness } = holding();
-    const shown = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    const opened = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
     const spoken = inbox.put({ kind: 'task', title: 'Pay the rent', body: '' });
-    const seen = (id: string) =>
-      s.app.request('/conversations/c1/seen', {
-        method: 'POST',
-        headers: clientHeaders(),
-        body: JSON.stringify({ inbox: id }),
-      });
+    const seen = await s.app.request('/conversations/c1/seen', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ inbox: opened.id }),
+    });
 
-    expect((await seen(shown.id)).status).toBe(204);
-    expect((await seen('i-00000000')).status).toBe(404);
-    expect((await seen('nope')).status).toBe(400);
-    await say('歯医者は済んだ', 'k1', { card: { kind: 'inbox', id: spoken.id } });
+    expect(seen.status).toBe(404);
+    await say('家賃は払った', 'k1', { card: { kind: 'inbox', id: spoken.id } });
     const client = await connect(s, (turns[0] as { context: HarnessContext }).context.mcp.token);
 
-    expect(harness.sent[0]).not.toContain(NOTE);
-    expect(await call(client, 'inbox_done', { id: shown.id })).toEqual({ text: `Closed ${shown.id}.`, error: false });
+    expect(harness.sent[0]).toContain(NOTE);
+    expect((await call(client, 'inbox_done', { id: opened.id })).error).toBe(true);
     expect(await call(client, 'inbox_done', { id: spoken.id })).toEqual({ text: `Closed ${spoken.id}.`, error: false });
   });
 
