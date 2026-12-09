@@ -9,7 +9,7 @@
 
 jarvish runs Jarvis, a personal AI for one owner, on the owner's Mac. Say or type whatever comes to mind, hands free, and Jarvis answers aloud and with visuals you can press, then does the work on your Mac.
 
-> **Early.** It runs on a Mac (macOS 13 or later), for one person, on your own Claude subscription. You build it from this repository.
+> **Early.** It runs on an Apple silicon Mac (macOS 13 or later), for one person, on your own Claude subscription or Anthropic API key. You build it from this repository.
 
 Say "every weekday at 8, give me a morning briefing". Jarvis keeps it as a schedule. At 8 it runs on its own and puts the result in the inbox at the right edge of the screen. Anything that would send, post, delete or spend waits there for your yes.
 
@@ -20,11 +20,11 @@ Say "every weekday at 8, give me a morning briefing". Jarvis keeps it as a sched
 - **Asks before it acts 🙋**: when a step needs your yes, a card shows at the right edge, and you answer by click or by voice.
 - **Works your Mac 🖥️**: it opens apps and pages, arranges windows and operates apps and web pages, each step under an allow, ask or deny policy.
 - **Remembers you 🧠**: what you say goes to a memory of Markdown files in Git, and Jarvis recalls it in later conversations.
-- **Types what you say ⌨️**: your words go into the focused field of any other app.
+- **Types what you say ⌨️**: your words go into another app's text field.
 
 ## QuickStart
 
-You need a Mac, a Claude subscription, [mise](https://mise.jdx.dev/) and Rust ([rustup](https://rustup.rs/)). Build and open the app:
+You need an Apple silicon Mac with the Xcode Command Line Tools (`xcode-select --install`), a Claude subscription or an Anthropic API key, [mise](https://mise.jdx.dev/) and Rust ([rustup](https://rustup.rs/)). Build and open the app:
 
 ```bash
 git clone https://github.com/wwwyo/jarvish.git
@@ -35,7 +35,7 @@ bun run desktop:build
 open src-tauri/target/release/bundle/macos/Jarvis.app
 ```
 
-The first-run steps ask for the language, the sign-in to Claude Code, and macOS's microphone and Accessibility permissions. When the black panel hangs from the notch, say something to it.
+The first-run steps ask for the language, the Claude sign-in or API key, and macOS's microphone and Accessibility permissions. When the black panel hangs from the notch, say something to it.
 
 To keep Accessibility allowed across builds, run `bun run signing:setup` once. To update later, run `bun run desktop:restart`: it pulls `main`, builds, and opens the new Jarvis.
 
@@ -43,7 +43,7 @@ To keep Accessibility allowed across builds, run `bun run signing:setup` once. T
 
 - **Claude**: Jarvis signs in as your own Claude Code does. If you pick an Anthropic API key instead, it is kept only in the macOS Keychain.
 - **MCP servers you add**: their settings name a variable as `${NAME}`, and its value is kept in the Keychain.
-- **Optional services**: Jev, Pi and OpenTelemetry take their keys from environment variables you set (`TYPESAFE_API_KEY`, the model provider's own variable, `OTEL_EXPORTER_OTLP_HEADERS`).
+- **Optional services**: Jev, Pi and OpenTelemetry take their keys from environment variables (`TYPESAFE_API_KEY`, the model provider's own variable, `OTEL_EXPORTER_OTLP_HEADERS`). Jarvis reads the OpenTelemetry ones from your login shell. It gets the other two only when you open it from a shell that exports them, not from the Finder or at login.
 
 ## License
 
