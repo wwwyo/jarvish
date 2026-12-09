@@ -56,14 +56,12 @@ export function AllowedSection({ connection, shown }: { connection: Connection; 
 
   return (
     <>
-      <p className="settings-sub">{t.allowedLead}</p>
       {claudeCode ? (
         <div className="settings-group">
           <h3 className="with-icon">
             <Globe size={15} aria-hidden />
             {t.networkTitle}
           </h3>
-          <p className="settings-sub">{t.networkLead}</p>
           <ChipCell
             chips={setup.networkHosts.map((host) => ({ text: host }))}
             placeholder={t.networkPlaceholder}
@@ -85,7 +83,6 @@ export function AllowedSection({ connection, shown }: { connection: Connection; 
             <SquareTerminal size={15} aria-hidden />
             {t.outsideTitle}
           </h3>
-          <p className="settings-sub">{t.outsideLead}</p>
           <div className="chip-cell">
             {setup.outsideCommands.map((rule) => (
               <RemovableChip
@@ -105,7 +102,6 @@ export function AllowedSection({ connection, shown }: { connection: Connection; 
           <PanelsTopLeft size={15} aria-hidden />
           {t.visualReadsTitle}
         </h3>
-        <p className="settings-sub">{t.visualReadsLead}</p>
         <div className="chip-cell">
           {setup.visualReads.map((read) => (
             <RemovableChip

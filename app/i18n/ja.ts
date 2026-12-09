@@ -428,18 +428,12 @@ export const ja: Messages = {
   permissionBypassWarning: '確認なしで何でも実行します（ファイルの削除やコマンドも）。',
   permissionAcceptEdits: 'ファイル編集は許可',
   allowedTitle: '許可リスト',
-  allowedLead: '「常に許可」したものです。取り消すと、次からまた聞きます。',
   allowedNone: 'まだありません。',
   allowedRemove: (what) => `${what} の許可を取り消す`,
   outsideTitle: 'サンドボックスの外のコマンド',
-  outsideLead: '聞かずにサンドボックスの外で実行します。「…」は、後に何が続いてもよいという意味です。',
   visualReadsTitle: 'visual の読み取り',
-  visualReadsLead:
-    'この visual は、この接続先から聞かずに読みます。新しく描いた visual ではまた聞き、送信は今まで通り毎回聞きます。',
   visualRead: (title, host) => `${title} → ${host}`,
   networkTitle: 'ネットワーク',
-  networkLead:
-    'Jarvis が実行するコマンドはサンドボックスの中で動きます。読み書きできるのは作業フォルダだけで、つながるのは下の接続先だけです。',
   networkPlaceholder: 'example.com か *.example.com',
   networkAdd: '接続先を許可',
   networkRemove: (host) => `${host} の許可を取り消す`,
@@ -455,8 +449,6 @@ export const ja: Messages = {
   onboardingCallingTitle: '呼び方',
   onboardingCallingLead: '声で呼ぶときの言い方を、言うとおりに書いてください。',
   schedulesTitle: 'スケジュール',
-  schedulesAbout:
-    '時間になると Jarvis が声を出さずにプロンプトを実行し、結果をインボックスに入れます。Mac のスリープ中に逃した回は、起きた時に実行します。',
   schedulesUnreadable: 'スケジュールを読めませんでした。',
   schedulesWeek: 'これから 7 日間',
   scheduleDayName: (day: number) => ['日', '月', '火', '水', '木', '金', '土'][day] ?? '',
