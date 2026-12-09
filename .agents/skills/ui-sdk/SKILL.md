@@ -1,13 +1,13 @@
 ---
 name: ui-sdk
-description: How to build with UI SDK (@ui-sdk/web, @ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.17), the component library Jarvis draws with. Use it before drawing a visual with ui-* elements, before building a web app for the user with UI SDK, and when changing app/ code that uses @ui-sdk/*. Covers which components exist, how their parts nest, their attributes and events, styling, and how to make what you build readable and operable by an agent.
+description: How to build with UI SDK (@ui-sdk/web, @ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.19), the component library Jarvis draws with. Use it before drawing a visual with ui-* elements, before building a web app for the user with UI SDK, and when changing app/ code that uses @ui-sdk/*. Covers which components exist, how their parts nest, their attributes and events, styling, and how to make what you build readable and operable by an agent.
 ---
 
 # UI SDK
 
 UI SDK (from vercel-labs/ui) is a library of UI behaviors: keyboard navigation, focus, selection, popups and the ARIA they need. `@ui-sdk/core` holds the behaviors; `@ui-sdk/web` renders them as custom elements (`<ui-switch>`), `@ui-sdk/react` as React components. They render no styles of their own; `@ui-sdk/core/web.css` gives them a default look. Every component can also be read and operated by an agent through UI SDK's agent bridge (`createAgent`), which is why Jarvis builds with it: what it draws, it can read and work.
 
-This skill is written for version **0.1.0-beta.17** of these packages. The library is in beta and changes between versions: where the installed types or docs disagree with this page, they win.
+This skill is written for version **0.1.0-beta.19** of these packages. The library is in beta and changes between versions: where the installed types or docs disagree with this page, they win.
 
 ## Where you use it
 
