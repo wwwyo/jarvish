@@ -25,6 +25,7 @@ import {
   tracingEnv,
 } from '../../wrapper/claude-code/harness.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
+import { CommandSandbox } from '../../wrapper/claude-code/sandbox.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
@@ -220,7 +221,7 @@ function start(
         harness.start({
           ...context,
           ...(options.runMode ? { permissionMode: options.runMode } : {}),
-          ...(options.commands ? { commands: true } : {}),
+          ...(options.commands ? { commands: new CommandSandbox() } : {}),
         }),
       defaultModelLabel: (w) => harness.defaultModelLabel(w),
       efforts: (model) => harness.efforts(model),
