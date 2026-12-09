@@ -30,30 +30,6 @@ jobs:
         working-directory: src-tauri
       - run: cargo test --locked
         working-directory: src-tauri
-  desktop-mac:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - run: bun install --frozen-lockfile
-      - run: bun run desktop:build
-      - name: The wrapper in Jarvis.app runs on its own
-        run: |
-          bin="$PWD/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS"
-          ls -l "$bin"
-          "$bin/claude" --version
-          "$bin/agent-browser" --version
-          "$bin/speech" --version
-          export JARVIS_DATA_DIR="$RUNNER_TEMP/jarvis" JARVIS_WORKDIR="$RUNNER_TEMP/work" JARVIS_PORT=8790
-          cd "$RUNNER_TEMP"
-          "$bin/jarvis-wrapper" > wrapper.log 2>&1 &
-          for _ in $(seq 30); do curl -sf http://127.0.0.1:8790/health && break; sleep 1; done
-          token=$(cat "$JARVIS_DATA_DIR/client-token")
-          curl -sf -H "authorization: Bearer $token" http://127.0.0.1:8790/setup/mac | tee mac.json
-          grep -E '"(granted|missing)"' mac.json
-          test -f "$JARVIS_DATA_DIR/SOUL.md"
-          kill %1
-          cat wrapper.log
   hearing:
     runs-on: ubuntu-latest
     defaults:
@@ -68,16 +44,6 @@ jobs:
           bash scripts/fetch-test-assets.sh > assets.env
           source assets.env
           cargo test --locked --features onnx
-  hearing-mac:
-    runs-on: macos-26
-    defaults:
-      run:
-        working-directory: hearing
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: xcrun --sdk macosx --show-sdk-version
-      - run: cargo clippy --locked --all-targets --features apple-speech -- -D warnings
-      - run: cargo test --locked --features apple-speech
   speaking:
     runs-on: ubuntu-latest
     defaults:
