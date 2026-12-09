@@ -54,7 +54,7 @@ import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
 import { neverRun, type OutsideRule, ruleAllows, rulesFor } from './outside-commands.ts';
 import { blockedMessage, outsideChoices, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
-import { CommandSandbox, fileToolPermissions, runsOutsideSandbox, secretVariables } from './sandbox.ts';
+import { type CommandSandbox, fileToolPermissions, runsOutsideSandbox, secretVariables } from './sandbox.ts';
 import { ClaudeTidier, type TidierQuery } from './tidier.ts';
 import { type ResultTiming, TurnClock } from './turn-clock.ts';
 
@@ -304,7 +304,6 @@ class ClaudeCodeSession implements HarnessSession {
   readonly #efforts: EffortCatalog;
   #setupStarted = '';
   #permissionModeStarted: PermissionMode = 'auto';
-  #sandbox: CommandSandbox | null = null;
   #readableStarted = '';
   #closed = false;
 
@@ -372,18 +371,19 @@ class ClaudeCodeSession implements HarnessSession {
     const readableNow = this.#readableNow();
     this.#readableStarted = JSON.stringify(readableNow);
     const readable = [...readableNow, ...pluginDirs];
-    this.#sandbox = this.#context.commands
-      ? new CommandSandbox(
-          {
+    const sandbox = this.#context.commands;
+    const commands = sandbox
+      ? {
+          sandbox: sandbox.start({
             home: options.home ?? homedir(),
             workDir: options.workDir,
             hidden: [options.dataDir],
             readable,
+            hosts: this.#networkHosts(),
             secretVariables: secretVariables(env, variables),
-          },
-          () => options.setup?.networkHosts?.() ?? [],
-        )
-      : null;
+          }),
+        }
+      : { disallowedTools: COMMAND_TOOLS };
 
     const sdkOptions: Options = {
       pathToClaudeCodeExecutable: options.claudeBin,
@@ -392,7 +392,7 @@ class ClaudeCodeSession implements HarnessSession {
       settingSources: ['project'],
       settings: claudeSettings(auth, permissionMode, readable) as Options['settings'],
       strictMcpConfig: true,
-      ...(this.#sandbox ? { sandbox: this.#sandbox.settings() } : { disallowedTools: COMMAND_TOOLS }),
+      ...commands,
       extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
       ...(permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
@@ -571,7 +571,7 @@ class ClaudeCodeSession implements HarnessSession {
   async #applyHosts(sandbox: CommandSandbox): Promise<void> {
     const q = this.#query;
     if (!q) return;
-    await sandbox.followHosts(async (settings) => {
+    await sandbox.followHosts(this.#networkHosts(), async (settings) => {
       try {
         await q.applyFlagSettings({ sandbox: settings } as Parameters<Query['applyFlagSettings']>[0]);
         return true;
@@ -579,6 +579,10 @@ class ClaudeCodeSession implements HarnessSession {
         return false;
       }
     });
+  }
+
+  #networkHosts(): readonly string[] {
+    return this.#options.setup?.networkHosts?.() ?? [];
   }
 
   #setupNow(): string {
@@ -834,13 +838,14 @@ class ClaudeCodeSession implements HarnessSession {
     }
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
-    if (toolName === BASH && this.#sandbox) {
+    const sandbox = this.#context.commands;
+    if (toolName === BASH && sandbox) {
       const never = neverRun(commandOf(input.tool_input), this.#options.home ?? homedir());
       if (never) {
         this.#notice('blocked', this.#words().neverRun(never.what));
         return deny('Jarvis never runs this command, whatever the user allowed.');
       }
-      await this.#applyHosts(this.#sandbox);
+      await this.#applyHosts(sandbox);
       if (runsOutsideSandbox(toolName, input.tool_input)) return this.#askOutside(input.tool_input);
     }
     if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};

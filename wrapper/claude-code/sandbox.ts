@@ -29,24 +29,18 @@ export interface SandboxPlaces {
 }
 
 export class CommandSandbox {
-  readonly #places: Omit<SandboxPlaces, 'hosts'>;
-  readonly #hosts: () => readonly string[];
-  #applied: readonly string[];
+  #started: { places: Omit<SandboxPlaces, 'hosts'>; applied: readonly string[] } | null = null;
 
-  constructor(places: Omit<SandboxPlaces, 'hosts'>, hosts: () => readonly string[]) {
-    this.#places = places;
-    this.#hosts = hosts;
-    this.#applied = hosts();
+  start(places: SandboxPlaces): SandboxSettings {
+    const { hosts, ...rest } = places;
+    this.#started = { places: rest, applied: hosts };
+    return sandboxSettings(places);
   }
 
-  settings(): SandboxSettings {
-    return sandboxSettings({ ...this.#places, hosts: this.#applied });
-  }
-
-  async followHosts(apply: (settings: SandboxSettings) => Promise<boolean>): Promise<void> {
-    const hosts = this.#hosts();
-    if (hostsKey(hosts) === hostsKey(this.#applied)) return;
-    if (await apply(sandboxSettings({ ...this.#places, hosts }))) this.#applied = hosts;
+  async followHosts(hosts: readonly string[], apply: (settings: SandboxSettings) => Promise<boolean>): Promise<void> {
+    const started = this.#started;
+    if (!started || hostsKey(hosts) === hostsKey(started.applied)) return;
+    if (await apply(sandboxSettings({ ...started.places, hosts }))) started.applied = hosts;
   }
 }
 

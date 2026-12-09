@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { CommandSandbox } from '../../wrapper/claude-code/sandbox.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import type { HarnessContext } from '../../wrapper/harness.ts';
@@ -72,7 +73,7 @@ describe('work handed to its own session', () => {
     expect(context.instructions).toBe(WORK_INSTRUCTIONS);
     expect(context.model).toBe(WORK_MODEL);
     expect(context.actionTimeoutMs).toBe(WORK_ACTION_TIMEOUT_MS);
-    expect(context.commands).toBe(true);
+    expect(context.commands).toBeInstanceOf(CommandSandbox);
     expect(harness.sent[0]).toBe('Run every test in ~/code/app.');
     expect(of(s, 'work-step')).toEqual([{ type: 'work-step', workId: work.id, label: 'Running the tests' }]);
     expect(of(s, 'work-end')).toEqual([

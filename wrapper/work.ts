@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { Language } from '../src/language.ts';
 import { foldWork, type Work, type WorkEnd, type WorkEvent, type WorkKind } from '../src/work.ts';
+import { CommandSandbox } from './claude-code/sandbox.ts';
 import type { Answered } from './conversations.ts';
 import type { ActionRequest, JarvisEvent, StoredEvent, TurnEndReason, TurnFrom } from './events.ts';
 import type { Harness, HarnessEvent, HarnessSession } from './harness.ts';
@@ -261,7 +262,7 @@ export class Works {
       model,
       instructions: schedule === null ? (this.#options.instructions ?? WORK_INSTRUCTIONS) : SCHEDULE_INSTRUCTIONS,
       actionTimeoutMs: actionTimeout(schedule),
-      commands: true,
+      commands: new CommandSandbox(),
       ...(schedule === null ? {} : { permissionMode: 'default' as const }),
       language,
       mcp: { url: mcpUrl, token: running.token },
