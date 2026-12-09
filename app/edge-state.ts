@@ -9,7 +9,7 @@ const HELD_BY_PIN: Record<InboxClose, boolean> = {
   asked: false,
   elsewhere: true,
   answered: true,
-  emptied: true,
+  emptied: false,
 };
 
 export function closes(why: InboxClose, pinned: boolean): boolean {

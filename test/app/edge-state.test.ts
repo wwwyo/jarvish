@@ -27,14 +27,14 @@ describe('the inbox pin', () => {
     for (const why of EVERY_CLOSE) expect(closes(why, false)).toBe(true);
   });
 
-  it('keeps a pinned inbox open when the owner turns to another app, answers the last question or it empties', () => {
+  it('keeps a pinned inbox open when the owner turns to another app or answers the last question', () => {
     expect(closes('elsewhere', true)).toBe(false);
     expect(closes('answered', true)).toBe(false);
-    expect(closes('emptied', true)).toBe(false);
   });
 
-  it('still closes a pinned inbox when the owner closes it', () => {
+  it('still closes a pinned inbox when the owner closes it or nothing is left to show', () => {
     expect(closes('asked', true)).toBe(true);
+    expect(closes('emptied', true)).toBe(true);
   });
 
   it('is kept across a restart of the app', () => {
