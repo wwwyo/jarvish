@@ -7,12 +7,12 @@ rust-version = "1.85"
 publish = false
 
 [build-dependencies]
-tauri-build = { version = "=2.7.6", features = [] }
+tauri-build = { version = "=2.8.0", features = [] }
 serde_json = "=1.0.154"
 
 [dependencies]
 # macos-private-api: the panel's window is clear, so only the notch and its card are seen.
-tauri = { version = "=2.12.7", features = ["macos-private-api"] }
+tauri = { version = "=2.13.0", features = ["macos-private-api"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 hearing = { path = "../hearing", features = ["onnx", "speech-cpp"] }
