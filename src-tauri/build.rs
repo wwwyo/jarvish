@@ -67,8 +67,6 @@ parent.postMessage({{{ready}:true}},'*')</script>",
         ("CONTEXT", text(&shared, "windows.context")),
         ("EVAL", text(&shared, "windows.eval")),
         ("SPACES", text(&shared, "windows.spaces")),
-        ("BOARD", text(&shared, "windows.board")),
-        ("BOARD_PATH", text(&shared, "board.path")),
         ("SPACE_PREFIX", text(&shared, "windows.spacePrefix")),
         ("SPACE_CLOSED", text(&shared, "events.spaceClosed")),
         ("ELSEWHERE", text(&shared, "events.elsewhere")),
@@ -93,8 +91,6 @@ parent.postMessage({{{ready}:true}},'*')</script>",
     let widths = [
         ("CONTEXT_WIDTH", number(&shared, "windows.contextWidth")),
         ("SPACE_WIDTH", number(&shared, "windows.spaceWidth")),
-        ("BOARD_WIDTH", number(&shared, "board.width")),
-        ("BOARD_HEIGHT", number(&shared, "board.height")),
     ];
     let port = u16::try_from(number(&shared, "port")).expect("port is not a port");
     let mut out = format!("pub(crate) const DEFAULT_PORT: u16 = {port};\n");

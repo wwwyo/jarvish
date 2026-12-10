@@ -45,7 +45,6 @@ export const ja: Words = {
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,
     allowHost: (host) => `Jarvis のコマンドが ${host} につながるようにします`,
-    boardDo: (operation) => `Vercel のボードで ${operation} を実行します`,
     visualFetch: (method, host) => `${host} に ${method} を送ります`,
     usePageTool: (tool, doing) => `ページのツール「${tool}」を使います（${doing}）`,
     window: 'ウィンドウ',
@@ -133,21 +132,11 @@ export const ja: Words = {
     clear: '会話をクリアする',
     compact: '会話を圧縮する',
     mute: 'マイクをミュートする',
-    board: 'Vercel のボードを使う',
     extensions: '追加した MCP などを見る',
     tune: '設定を整える',
     restart: 'Jarvis を作り直して再起動',
     logs: 'Jarvis のログを読む',
     check: (script) => `${script} のチェックを実行`,
-  },
-
-  boardWhy: {
-    removes: 'ボードから消します。',
-    access: 'ボードで誰が何をできるかを変えます。',
-    sync: 'ボードとほかのサービスの間で行き来するものを変えます。',
-    'for-good': '後から変えたり取り消したりできません。',
-    'local-file': 'Mac のファイルをボードに送ります。',
-    leases: '片付くのを待っているものを、答えるまで預かります。',
   },
 
   elicit: {

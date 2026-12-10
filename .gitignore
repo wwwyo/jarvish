@@ -18,6 +18,3 @@ hearing/assets.env
 src-tauri/gen/
 # bun run sidecars
 src-tauri/binaries/
-
-# Vercel CLI
-.vercel/

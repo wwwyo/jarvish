@@ -363,7 +363,7 @@ describe('work that runs in Jarvis itself', () => {
     expect(told.text).toContain('Brought in 3 of 3 documents.');
   });
 
-  it('stops by asking its owner to, and leaves daily dreaming on the board without a report', async () => {
+  it('stops by asking its owner to, and leaves daily dreaming in the list of work without a report', async () => {
     const { s, works } = answering();
     let stops = 0;
     const tracked = works.track('c1', {

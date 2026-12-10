@@ -12,7 +12,6 @@
     "context": "context",
     "eval": "eval",
     "spaces": "spaces",
-    "board": "board",
     "spacePrefix": "space-",
     "spaceNameMax": 40,
     "contextWidth": 400,
@@ -25,11 +24,6 @@
     "edgeNear": "edge-near",
     "voiceChanged": "voice-changed",
     "evalRecorded": "eval-recorded"
-  },
-  "board": {
-    "path": "/board-page",
-    "width": 1100,
-    "height": 760
   },
   "visual": {
     "csp": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'; webrtc 'block'",

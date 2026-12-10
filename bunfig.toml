@@ -1,4 +1,4 @@
-# The repository's .env files (vercel link writes one) are not read by Bun's runs: nothing here needs them.
+# The repository's .env files are not read by Bun's runs: nothing here needs them.
 env = false
 
 [install]

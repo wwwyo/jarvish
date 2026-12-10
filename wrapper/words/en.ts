@@ -80,7 +80,6 @@ export const en = {
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
     allowHost: (host: string) => `Let Jarvis's commands reach ${host}`,
-    boardDo: (operation: string) => `Run ${operation} on the Vercel board`,
     visualFetch: (method: string, host: string) => `Send ${method} to ${host}`,
   },
 
@@ -135,21 +134,11 @@ export const en = {
     clear: 'Start the conversation over',
     compact: 'Compact the conversation',
     mute: 'Mute the microphone',
-    board: 'Use the Vercel board',
     extensions: 'Look at what was added',
     tune: 'Adjust the settings',
     restart: 'Rebuild and restart Jarvis',
     logs: "Read Jarvis's logs",
     check: (script: string) => `Run the ${script} check`,
-  },
-
-  boardWhy: {
-    removes: 'It removes something from the board.',
-    access: 'It changes who may do what on the board.',
-    sync: 'It changes what goes between the board and other services.',
-    'for-good': 'It cannot be changed or undone.',
-    'local-file': 'It sends a file from the Mac to the board.',
-    leases: 'It takes items that wait to be done, until they are answered.',
   },
 
   elicit: {

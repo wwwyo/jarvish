@@ -2,8 +2,6 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 
-import { registerBoardTools } from './board-tools.ts';
-import type { BoardLink } from './board.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
@@ -66,7 +64,6 @@ export interface McpDeps {
   setup?: SetupRouteOptions;
   works?: Works;
   memory?: MemorySetup;
-  board?: BoardLink;
   inbox?: Inbox;
   schedules?: Schedules;
 }
@@ -122,7 +119,6 @@ function buildServer(
     setup,
     works,
     memory,
-    board,
     inbox,
     schedules,
   }: McpDeps,
@@ -136,7 +132,6 @@ function buildServer(
         control,
         debugOn ? { repo: debug.settings.repo() } : undefined,
         memory !== undefined,
-        board?.ready() === true,
       ),
     },
   );
@@ -269,13 +264,6 @@ function buildServer(
     });
   }
   if (schedules) registerScheduleTools(server, schedules);
-  if (board?.ready()) {
-    registerBoardTools(server, board, {
-      action: (request) => conversations.actionFromTool(conversationId, request),
-      words: () => conversations.words(),
-      reacted: () => conversations.reactedOnBoard(conversationId),
-    });
-  }
 
   if (memory) registerMemoryTools(server, memory.memory, memory.dreamer, conversationId);
   registerVocabularyTools(server, vocabulary);
