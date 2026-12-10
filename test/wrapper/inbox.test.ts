@@ -100,13 +100,11 @@ describe('the inbox', () => {
       item('old-report', 'report', '2026-12-06T07:00:00Z'),
       item('later-missed', 'missed', '2026-12-07T08:30:00Z', '2026-12-07T12:00:00Z'),
       item('report', 'report', '2026-12-07T07:00:00Z'),
-      item('board', 'board', '2026-12-05T07:00:00Z'),
       item('missed', 'missed', '2026-12-04T07:00:00Z'),
       item('back-again', 'task', '2026-12-07T08:40:00Z', '2026-12-07T08:50:00Z'),
     ];
     expect(inboxOrder(items, now).map((it) => it.id)).toEqual([
       'missed',
-      'board',
       'report',
       'old-report',
       'back-again',
@@ -177,7 +175,7 @@ describe('the inbox', () => {
 
   it('closes an item only once the user has reacted to it in a later turn, never in the turn it was told', async () => {
     const { s, inbox, say, end, turns } = holding();
-    const item = inbox.put({ kind: 'board', title: '@ana · design', body: 'Which logo?', key: 'board:t1' });
+    const item = inbox.put({ kind: 'report', title: 'Weekly report', body: 'Three PRs merged.' });
 
     await say('おはよう', 'k1');
     const client = await connect(s, (turns[0] as { context: HarnessContext }).context.mcp.token);
@@ -196,10 +194,10 @@ describe('the inbox', () => {
     const { s, inbox, say, turns } = holding();
     await say('おはよう', 'k1');
     const client = await connect(s, (turns[0] as { context: HarnessContext }).context.mcp.token);
-    const board = inbox.put({ kind: 'board', title: '@ana · design', body: 'Which logo?' });
+    const report = inbox.put({ kind: 'report', title: 'Weekly report', body: 'Three PRs merged.' });
 
-    await call(client, 'inbox_read', { id: board.id });
-    const readThenDone = await call(client, 'inbox_done', { id: board.id });
+    await call(client, 'inbox_read', { id: report.id });
+    const readThenDone = await call(client, 'inbox_done', { id: report.id });
     const added = await call(client, 'inbox_add', { title: '歯医者に電話' });
     const task = inbox.list().find((item) => item.kind === 'task') as InboxItem;
     const addedThenDone = await call(client, 'inbox_done', { id: task.id });
@@ -213,7 +211,7 @@ describe('the inbox', () => {
   it('tells what waits when the user first speaks into a turn already running', async () => {
     const { s, harness, inbox, turns } = holding();
     const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
-    void s.conversations.report('c1', { board: 't9' }, 'On the Vercel board, someone wrote.', () => true);
+    void s.conversations.report('c1', { work: 'w9' }, 'The work w9 finished.', () => true);
     await waitFor(() => turns.length === 1);
 
     await s.app.request('/conversations/c1/messages', {
@@ -247,7 +245,7 @@ describe('the inbox', () => {
     const { s, inbox, say, end, turns } = holding();
     await say('おはよう', 'k1');
     end();
-    const late = inbox.put({ kind: 'board', title: '@ana · design', body: 'Which logo?' });
+    const late = inbox.put({ kind: 'report', title: 'Weekly report', body: 'Three PRs merged.' });
     await say('それは済んだ', 'k2');
     const client = await connect(s, (turns[1] as { context: HarnessContext }).context.mcp.token);
 
@@ -275,7 +273,7 @@ describe('the inbox', () => {
   it('tells what waits on the next turn when the harness turned the words down', async () => {
     const { s, harness, inbox, turns } = holding();
     const item = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
-    void s.conversations.report('c1', { board: 't9' }, 'On the Vercel board, someone wrote.', () => true);
+    void s.conversations.report('c1', { work: 'w9' }, 'The work w9 finished.', () => true);
     await waitFor(() => turns.length === 1);
     harness.canAdd = false;
 
@@ -314,7 +312,7 @@ describe('the inbox', () => {
     await say('おはよう', 'k1');
     end();
 
-    void s.conversations.report('c1', { board: 't9' }, 'On the Vercel board, someone wrote.', () => true);
+    void s.conversations.report('c1', { work: 'w9' }, 'The work w9 finished.', () => true);
     await waitFor(() => turns.length === 2);
     const client = await connect(s, (turns[0] as { context: HarnessContext }).context.mcp.token);
     const refused = await call(client, 'inbox_later', { id: item.id });
@@ -360,25 +358,21 @@ describe('the inbox', () => {
 
   it('gives Jarvis the item shown beside the list with the words, and where a reply to it goes', async () => {
     const { harness, inbox, say, end } = holding();
-    const board = inbox.put({ kind: 'board', title: '@ana · design', body: 'Which logo?', key: 'board:msg_t1' });
-    const missed = inbox.put({ kind: 'missed', title: 'Send it?', body: '', key: 'work:0a1b2c3d' });
+    const missed = inbox.put({ kind: 'missed', title: 'Send it?', body: 'to: ana@example.com', key: 'work:0a1b2c3d' });
     const task = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
 
-    await say('Bにして', 'k1', { card: { kind: 'inbox', id: board.id } });
+    await say('送っていいよ', 'k1', { card: { kind: 'inbox', id: missed.id } });
     end();
-    await say('送っていいよ', 'k2', { card: { kind: 'inbox', id: missed.id } });
+    await say('明日やる', 'k2', { card: { kind: 'inbox', id: task.id } });
     end();
-    await say('明日やる', 'k3', { card: { kind: 'inbox', id: task.id } });
-    end();
-    await say('ありがとう', 'k4', { card: null });
+    await say('ありがとう', 'k3', { card: null });
 
-    const [first, second, third, fourth] = harness.sent;
-    expect(first).toMatch(/^Bにして\n\n\[Jarvis\] The user has this inbox item open beside the list/);
-    expect(first).toContain('Which logo?');
-    expect(first).toContain('A reply goes to the board thread msg_t1: write it there with board_post.');
-    expect(second).toContain('An answer goes to the work 0a1b2c3d with work_send');
-    expect(third).toContain('Nothing waits for a reply to it');
-    expect(fourth).toBe('ありがとう');
+    const [first, second, third] = harness.sent;
+    expect(first).toMatch(/^送っていいよ\n\n\[Jarvis\] The user has this inbox item open beside the list/);
+    expect(first).toContain('to: ana@example.com');
+    expect(first).toContain('An answer goes to the work 0a1b2c3d with work_send');
+    expect(second).toContain('Nothing waits for a reply to it');
+    expect(third).toBe('ありがとう');
   });
 
   it('counts an item as told only when its card goes with the words, not when the card is opened', async () => {

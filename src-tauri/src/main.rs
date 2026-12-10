@@ -19,7 +19,6 @@ use tauri::{
 
 mod app_menu;
 mod beside;
-mod board;
 mod dictation;
 mod edge;
 mod eval;
@@ -131,17 +130,13 @@ fn open_web_link(url: String) -> Result<(), String> {
     if !web_link_allowed(&url) {
         return Err("this link is not opened from the panel".into());
     }
-    open_in_browser(&url)
-}
-
-fn open_in_browser(url: &str) -> Result<(), String> {
     let opener = if cfg!(target_os = "macos") {
         "open"
     } else {
         "xdg-open"
     };
     Command::new(opener)
-        .arg(url)
+        .arg(&url)
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -597,7 +592,6 @@ fn main() {
             open_web_link,
             open_space,
             beside::open_context,
-            board::open_board,
             beside::fit_beside,
             close_space,
             space_open,
@@ -658,7 +652,7 @@ fn main() {
                     .emit_to(PANEL, SPACE_CLOSED, name.to_string());
                 return;
             }
-            if window.label() == beside::CONTEXT || window.label() == board::BOARD {
+            if window.label() == beside::CONTEXT {
                 return;
             }
             if window.label() == eval::EVAL {

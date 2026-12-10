@@ -637,14 +637,14 @@ describe('starting to speak sooner', () => {
     expect(reading).toEqual(['w1 on', 'w1 ended']);
   });
 
-  it('reads nothing of a board report answered with a bare emoji, and the words around an emoji without it', () => {
+  it('reads nothing of a work report answered with a bare emoji, and the words around an emoji without it', () => {
     const { said, written, reading, event } = talking();
     const at = new Date().toISOString();
-    event({ type: 'turn-start', turnId: 'b1', text: 'On the Vercel board: done.', board: 'msg_1', at });
+    event({ type: 'turn-start', turnId: 'b1', text: '[Jarvis] The work ended.', work: 'aaaaaaaa', at });
     event({ type: 'text-delta', turnId: 'b1', text: '👍' });
     event({ type: 'text-end', turnId: 'b1' });
     event({ type: 'turn-end', turnId: 'b1', reason: 'completed' });
-    event({ type: 'turn-start', turnId: 'b2', text: 'On the Vercel board: merged.', board: 'msg_2', at });
+    event({ type: 'turn-start', turnId: 'b2', text: '[Jarvis] The work ended.', work: 'bbbbbbbb', at });
     event({ type: 'text-delta', turnId: 'b2', text: '取り込みました 🎉。' });
     event({ type: 'turn-end', turnId: 'b2', reason: 'completed' });
     expect(said).toEqual(['取り込みました 。']);

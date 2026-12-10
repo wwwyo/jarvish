@@ -534,6 +534,7 @@ describe('Pi with what the owner added', () => {
     placeShippedSkills({
       extensions: () => kept,
       setSkill: (skill) => kept.skills.push(skill),
+      removeSkill: () => false,
       setting: (key) => settings.get(key) ?? null,
       setSetting: (key, value) => settings.set(key, value),
     });

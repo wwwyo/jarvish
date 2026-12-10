@@ -10,7 +10,6 @@ import {
   Plug,
   SlidersHorizontal,
   SpellCheck,
-  SquareKanban,
   Wrench,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -19,7 +18,6 @@ import { type Messages, useMessages } from './i18n/index.ts';
 import { takeAskedSection } from './settings-open.ts';
 import { AgentSection } from './SettingsAgent.tsx';
 import { AllowedSection } from './SettingsAllowed.tsx';
-import { BoardSection } from './SettingsBoard.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
@@ -92,12 +90,6 @@ const SECTIONS: Section[] = [
     icon: CalendarClock,
     title: 'schedulesTitle',
     render: ({ connection }, shown) => <SchedulesSection connection={connection} shown={shown} />,
-  },
-  {
-    id: 'board',
-    icon: SquareKanban,
-    title: 'boardTitle',
-    render: ({ connection }, shown) => <BoardSection connection={connection} shown={shown} />,
   },
   {
     id: 'debug',

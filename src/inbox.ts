@@ -1,4 +1,4 @@
-export const INBOX_KINDS = ['missed', 'board', 'report', 'task'] as const;
+export const INBOX_KINDS = ['missed', 'report', 'task'] as const;
 
 export type InboxKind = (typeof INBOX_KINDS)[number];
 

@@ -85,7 +85,6 @@ function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): stri
   if (tool === 'conversation_clear') return l.clear;
   if (tool === 'conversation_compact') return l.compact;
   if (tool === 'microphone_mute') return l.mute;
-  if (tool.startsWith('board_')) return l.board;
   if (tool === 'extensions_list') return l.extensions;
   if (tool === 'debug_restart') return l.restart;
   if (tool === 'debug_logs') return l.logs;
