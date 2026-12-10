@@ -110,7 +110,6 @@ export function setup(
     traces?: Traces | null;
     works?: boolean;
     finishForm?: FinishForm;
-    boardPage?: AppOptions['boardPage'];
     inbox?: boolean;
     schedules?: boolean;
     dictation?: AppOptions['dictation'];
@@ -156,7 +155,6 @@ export function setup(
     ...(options.setup ? { setup: options.setup(dir, store) } : {}),
     ...(options.debug ? { debug: options.debug(dir, store, conversations) } : {}),
     ...(options.mcpSecrets ? { mcpSecrets: options.mcpSecrets } : {}),
-    ...(options.boardPage ? { boardPage: options.boardPage } : {}),
     ...(inbox ? { inbox } : {}),
     ...(options.schedules ? { schedules: new Schedules({ store, run: () => undefined }) } : {}),
     ...(options.dictation ? { dictation: options.dictation } : {}),

@@ -12,7 +12,7 @@ use tauri::{
 use crate::line_log::LineLog;
 use crate::{PANEL, bring_forward, data_dir, space_name};
 
-use crate::shared::{BOARD, CONTEXT_WIDTH};
+use crate::shared::CONTEXT_WIDTH;
 pub(crate) use crate::shared::{CONTEXT, SPACE_WIDTH};
 
 const CONTEXT_PAGE: &str = "context.html";
@@ -104,7 +104,7 @@ pub(crate) fn make(
     Ok(made)
 }
 
-pub(crate) fn placed(
+fn placed(
     app: &AppHandle,
     label: &str,
     width: f64,
@@ -190,7 +190,7 @@ fn taken(app: &AppHandle, label: &str, scale: f64, origin: (f64, f64)) -> Vec<Re
     app.webview_windows()
         .into_iter()
         .filter(|(other, _)| other != label)
-        .filter(|(other, _)| other == CONTEXT || other == BOARD || space_name(other).is_some())
+        .filter(|(other, _)| other == CONTEXT || space_name(other).is_some())
         .filter(|(_, other)| other.is_visible().unwrap_or(false))
         .filter_map(|(_, other)| {
             let at = other.outer_position().ok()?;

@@ -7,6 +7,5 @@ export const WINDOWS = desktop.windows;
 export const EVENTS = desktop.events;
 export const VISUAL = desktop.visual;
 export const EVAL_FILES = desktop.eval;
-export const BOARD_PAGE = desktop.board;
 export const APP_NAME = tauri.productName;
 export const APP_ID = tauri.identifier;

@@ -8,7 +8,6 @@ import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
-import type { BoardStatus } from '../wrapper/board.ts';
 import type { DebugWork } from '../wrapper/debug-works.ts';
 import type { DictationRequest, Tidied } from '../wrapper/dictation.ts';
 import type {
@@ -178,32 +177,6 @@ export async function saveLanguage(connection: Connection, language: Language): 
   }
 }
 
-export type BoardView = BoardStatus;
-
-export type BoardChange = { on: boolean } | { team: string | null } | { name: string | null };
-
-export async function readBoard(connection: Connection): Promise<BoardView | null> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/board`, { headers: clientHeaders(connection) });
-    return response.ok ? ((await response.json()) as BoardView) : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function saveBoard(connection: Connection, change: BoardChange): Promise<BoardView | null> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/board`, {
-      method: 'PUT',
-      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify(change),
-    });
-    return response.ok ? ((await response.json()) as BoardView) : null;
-  } catch {
-    return null;
-  }
-}
-
 export interface ScheduleDraft {
   name: string;
   when: ScheduleWhen;
@@ -248,22 +221,6 @@ export async function removeSchedule(connection: Connection, id: string): Promis
       headers: clientHeaders(connection),
     });
     return response.ok;
-  } catch {
-    return false;
-  }
-}
-
-export async function openBoardPage(connection: Connection, title: string): Promise<boolean> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/board/page`, {
-      method: 'POST',
-      headers: clientHeaders(connection),
-    });
-    if (!response.ok) return false;
-    const { ticket } = (await response.json()) as { ticket?: unknown };
-    if (typeof ticket !== 'string') return false;
-    await invoke('open_board', { ticket, title });
-    return true;
   } catch {
     return false;
   }

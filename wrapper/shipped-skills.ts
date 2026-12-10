@@ -11,7 +11,6 @@ export const SHIPPED_SKILL_NAMES: readonly string[] = [
   'jarvis-mac',
   'jarvis-memory',
   'jarvis-settings',
-  'jarvis-board',
 ];
 
 const SKILLS_DIR = join(ROOT, '.agents', 'skills');
@@ -63,6 +62,7 @@ export function shippedSkills(dir: string = SKILLS_DIR): Skill[] {
 export interface ShippedSkillsStore {
   extensions(): { skills: Skill[] };
   setSkill(skill: Skill): void;
+  removeSkill(name: string): boolean;
   setting(key: string): string | null;
   setSetting(key: string, value: string): void;
 }
@@ -80,7 +80,11 @@ function placed(store: ShippedSkillsStore): Record<string, string> {
   }
 }
 
-export function placeShippedSkills(store: ShippedSkillsStore, shipped: readonly Skill[] = shippedSkills()): void {
+export function placeShippedSkills(
+  store: ShippedSkillsStore,
+  shipped: readonly Skill[] = shippedSkills(),
+  declared: readonly string[] = SHIPPED_SKILL_NAMES,
+): void {
   const record = placed(store);
   const kept = new Map(store.extensions().skills.map((skill) => [skill.name, skill]));
   let changed = false;
@@ -97,6 +101,14 @@ export function placeShippedSkills(store: ShippedSkillsStore, shipped: readonly 
       record[skill.name] = now;
       changed = true;
     }
+  }
+  const stillShipped = new Set([...declared, ...shipped.map((skill) => skill.name)]);
+  for (const [name, before] of Object.entries(record)) {
+    if (stillShipped.has(name)) continue;
+    const current = kept.get(name);
+    if (current && digest(current) === before) store.removeSkill(name);
+    delete record[name];
+    changed = true;
   }
   if (changed) store.setSetting(PLACED_KEY, JSON.stringify(record));
 }

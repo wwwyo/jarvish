@@ -7,8 +7,6 @@ import { serve } from '@hono/node-server';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
-import { BoardPage } from './board-page.ts';
-import { asTheOwner, BoardLink, linkedTeam } from './board.ts';
 import { BUILD } from './build.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -48,7 +46,6 @@ import { Works } from './work.ts';
 const MAIN = 'main';
 const RECENT_CONVERSATIONS = 3;
 
-asTheOwner();
 const config = readConfig();
 ensureDir(config.dataDir);
 const clientToken = ensureClientToken(config.clientTokenPath);
@@ -203,14 +200,6 @@ const dreamer = new Dreamer({
 });
 dreamer.start();
 const debug = new DebugSettings(store, { defaultRepo: ownCheckout(), changed: () => conversations.refreshTools() });
-const board = new BoardLink({
-  store,
-  tell: (thread, text, wanted) => conversations.report(MAIN, { board: thread }, text, wanted),
-  forTheUser: (thread, post) => inbox.put({ kind: 'board', key: `board:${thread}`, ...post }),
-  defaultTeam: linkedTeam(ownCheckout()),
-  changed: () => conversations.refreshTools(),
-});
-board.start();
 const restartWatch = new RestartWatch({
   dataDir: config.dataDir,
   notice: (conversationId, kind, message) =>
@@ -263,8 +252,6 @@ resetStateDir(controlDir);
 const app = createApp({
   conversations,
   works,
-  board,
-  boardPage: new BoardPage({ link: board }),
   inbox,
   schedules,
   traces,
@@ -338,7 +325,6 @@ async function shutdown(): Promise<void> {
   restartWatch.stop();
   schedules.stop();
   dreamer.stop();
-  await board.stop();
   server.close();
   await Promise.race([Promise.allSettled(browserSteps), new Promise((done) => setTimeout(done, 5_000))]);
   stopBrowserSteps.abort();
