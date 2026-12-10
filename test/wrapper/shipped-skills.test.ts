@@ -117,10 +117,20 @@ describe('shipped skills', () => {
   it('takes away a skill no longer shipped while the owner has not rewritten it', () => {
     const s = store();
     placeShippedSkills(s, [v1]);
-    placeShippedSkills(s, []);
+    placeShippedSkills(s, [], []);
     expect(s.extensions().skills).toEqual([]);
     placeShippedSkills(s, [v1]);
     expect(s.extensions().skills).toEqual([v1]);
+  });
+
+  it('keeps a skill still shipped when its copy could not be read', () => {
+    const s = store();
+    placeShippedSkills(s, [v1]);
+    placeShippedSkills(s, []);
+    expect(s.extensions().skills).toEqual([v1]);
+    expect(s.removeSkill('ui-sdk')).toBe(true);
+    placeShippedSkills(s, [v1]);
+    expect(s.extensions().skills).toEqual([]);
   });
 
   it('keeps the owner’s rewrite of a skill no longer shipped', () => {
@@ -128,7 +138,7 @@ describe('shipped skills', () => {
     placeShippedSkills(s, [v1]);
     const mine = { name: 'ui-sdk', description: 'mine', body: 'my own' };
     s.setSkill(mine);
-    placeShippedSkills(s, []);
+    placeShippedSkills(s, [], []);
     expect(s.extensions().skills).toEqual([mine]);
   });
 

@@ -83,6 +83,18 @@ describe('the inbox', () => {
     expect(again.get(first.id)).toBeNull();
   });
 
+  it('closes a kept item of a kind it no longer has', () => {
+    const { s, inbox } = holding();
+    const task = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    const store = new Store(join(s.dir, 'jarvis.sqlite'));
+    store.keepInboxItem('i-0badc0de', { ...inbox.get(task.id), id: 'i-0badc0de', kind: 'board', told: {} }, true);
+
+    const again = new Inbox({ store });
+
+    expect(again.list().map((item) => item.id)).toEqual([task.id]);
+    expect(store.openInboxItems().map((row) => (row as { id: string }).id)).toEqual([task.id]);
+  });
+
   it('puts what is put off last, then orders by kind and newest first', () => {
     const now = Date.parse('2026-12-07T09:00:00Z');
     const item = (id: string, kind: InboxItem['kind'], at: string, laterUntil: string | null = null): InboxItem => ({

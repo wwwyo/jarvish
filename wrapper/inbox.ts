@@ -80,6 +80,7 @@ export class Inbox {
     for (const row of this.#store.openInboxItems()) {
       const item = keptItem.safeParse(row);
       if (item.success) this.#items.set(item.data.id, item.data);
+      else this.#closeUnreadable(row);
     }
   }
 
@@ -192,6 +193,11 @@ export class Inbox {
     this.#items.delete(item.id);
     this.#store.keepInboxItem(item.id, { ...item, closed: { by, at: new Date(this.#now()).toISOString() } }, false);
     this.#changed();
+  }
+
+  #closeUnreadable(row: unknown): void {
+    const unreadable = z.object({ id: z.string().regex(INBOX_ID) }).safeParse(row);
+    if (unreadable.success) this.#store.keepInboxItem(unreadable.data.id, row, false);
   }
 
   #keep(item: Kept, changed = true): void {

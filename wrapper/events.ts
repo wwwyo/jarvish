@@ -72,8 +72,10 @@ export interface ContextUse {
 
 export type TurnFrom = { work: string; visual?: never } | { visual: string; work?: never };
 
-export function saidByUser(event: Partial<TurnFrom>): boolean {
-  return event.work === undefined && event.visual === undefined;
+type StoredTurnFrom = Partial<TurnFrom> & { board?: string };
+
+export function saidByUser(event: StoredTurnFrom): boolean {
+  return event.work === undefined && event.visual === undefined && event.board === undefined;
 }
 
 export type ActionClosedBy = 'person' | 'words' | 'timeout' | 'abort';

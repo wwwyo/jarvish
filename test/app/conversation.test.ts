@@ -541,6 +541,12 @@ describe('what the panel shows', () => {
     expect(lastExchange(after)).toEqual([after.items.at(-1)]);
   });
 
+  it('does not take a kept board turn for the owner’s words', () => {
+    const stored = { type: 'turn-start', turnId: 't2', text: '[Jarvis] A board post…', board: 'b1' } as JarvisEvent;
+    const state = play([at({ type: 'turn-start', turnId: 't1', text: 'テストを回して' }), at(stored)]);
+    expect(state.items.filter((item) => item.kind === 'user').map((item) => item.text)).toEqual(['テストを回して']);
+  });
+
   it('keeps the report of work that ended after a clear in sight', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 't1', text: 'テストを回して' }),

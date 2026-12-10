@@ -80,7 +80,11 @@ function placed(store: ShippedSkillsStore): Record<string, string> {
   }
 }
 
-export function placeShippedSkills(store: ShippedSkillsStore, shipped: readonly Skill[] = shippedSkills()): void {
+export function placeShippedSkills(
+  store: ShippedSkillsStore,
+  shipped: readonly Skill[] = shippedSkills(),
+  declared: readonly string[] = SHIPPED_SKILL_NAMES,
+): void {
   const record = placed(store);
   const kept = new Map(store.extensions().skills.map((skill) => [skill.name, skill]));
   let changed = false;
@@ -98,9 +102,9 @@ export function placeShippedSkills(store: ShippedSkillsStore, shipped: readonly 
       changed = true;
     }
   }
-  const shippedNames = new Set(shipped.map((skill) => skill.name));
+  const stillShipped = new Set([...declared, ...shipped.map((skill) => skill.name)]);
   for (const [name, before] of Object.entries(record)) {
-    if (shippedNames.has(name)) continue;
+    if (stillShipped.has(name)) continue;
     const current = kept.get(name);
     if (current && digest(current) === before) store.removeSkill(name);
     delete record[name];
