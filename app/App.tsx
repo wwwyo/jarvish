@@ -17,26 +17,14 @@ import {
 
 import { EVENTS } from '../src/desktop.ts';
 import type { Looking } from '../src/edge-card.ts';
-import { piecesIn, shownText, type TextPiece, textPieces, writtenAfter } from '../src/links.ts';
+import { textPieces } from '../src/links.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { CardStack, type StackItem } from './CardStack.tsx';
 import { type Item, latestSnippets, orbState, outsideNotices, recentExchanges } from './conversation.ts';
 import type { Destination } from './dictation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
 import { LinkedText } from './LinkedText.tsx';
-import {
-  answerText,
-  captionFrames,
-  captionShift,
-  LINE_HOLD_MS,
-  type NotchLine,
-  notchLine,
-  type Pace,
-  readSoFar,
-  type Spoken,
-  spokenIn,
-  unfolded,
-} from './notch-line.ts';
+import { answerText, LINE_HOLD_MS, type NotchLine, notchLine } from './notch-line.ts';
 import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
@@ -186,7 +174,13 @@ export function App() {
   const busy = state.turnId !== null;
   const orb = orbState(state, client !== null);
   const sheet = onboarding !== null || signIn !== null;
-  const voice = useVoice({ enabled: setupRead !== null && !sheet, client, connection, language, words: t });
+  const voice = useVoice({
+    enabled: setupRead !== null && !sheet,
+    client,
+    connection,
+    language,
+    onUnsent: (text, seen) => setUnsent({ text, key: crypto.randomUUID(), looking: seen }),
+  });
   voiceEvent.current = voice.onEvent;
   voiceLive.current = voice.onLive;
 
@@ -213,25 +207,7 @@ export function App() {
   };
   const talking = voice.talking || hearing !== null;
   const shown = useLinger(open, CLOSE_MS);
-  const line = useHeld(
-    notchLine({ hearing, saying: voice.saying, pace: voice.pace, orb, items: exchange, reacted: voice.reacted }),
-    LINE_HOLD_MS,
-  );
-  const lastSpoken = useRef<Spoken | null>(null);
-  const spoken = useMemo(() => spokenIn(exchange, voice.saying, lastSpoken.current), [exchange, voice.saying]);
-  useEffect(() => {
-    if (spoken) lastSpoken.current = spoken;
-  }, [spoken]);
-  const reached = useRef(new Map<string, number>());
-  useEffect(() => {
-    if (!spoken) return;
-    reached.current.set(spoken.id, Math.max(reached.current.get(spoken.id) ?? 0, spoken.end));
-    for (const id of reached.current.keys()) if (!exchange.some((item) => item.id === id)) reached.current.delete(id);
-  }, [spoken, exchange]);
-  const readSoFarNow = useMemo(
-    () => readSoFar(exchange, voice.reading, reached.current, spoken),
-    [exchange, voice.reading, spoken],
-  );
+  const line = useHeld(notchLine({ hearing, orb, items: exchange, reacted: voice.reacted }), LINE_HOLD_MS);
   /* oxlint-disable jarvish/no-comments */
   // scrollIntoView would also scroll the panel's page while the window is still smaller than the card that just
   // grew, which cut off the card's top left until the next scroll.
@@ -254,15 +230,7 @@ export function App() {
     }
     scrolledOnce.current = true;
     markEdges(box);
-  }, [shown, exchange.length, lastText, last, voice.reading]);
-  const follow = useCallback(() => {
-    const box = exchangeBox.current;
-    if (!box || !scrolledOnce.current || !atFoot.current) return;
-    if (box.scrollHeight - box.clientHeight - box.scrollTop < 1) return;
-    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
-    markEdges(box);
-  }, []);
+  }, [shown, exchange.length, lastText, last]);
   const onExchangeScroll = (event: UIEvent<HTMLElement>) => {
     const box = event.currentTarget;
     const top = box.scrollTop;
@@ -409,7 +377,6 @@ export function App() {
     muted: voice.muted,
     hearing: talking,
     heard: voice.heard,
-    speaking: voice.speaking,
     reacted: voice.reacted,
   });
 
@@ -482,22 +449,12 @@ export function App() {
                 className="exchange"
                 aria-live="polite"
                 aria-label={t.exchangeLabel}
-                data-reading={spoken ? '' : undefined}
                 onScroll={onExchangeScroll}
               >
                 {said.length === 0 ? (
                   <Listening label={t.exchangeEmpty} />
                 ) : (
-                  said.map((item) => (
-                    <ExchangeItem
-                      key={item.id}
-                      item={item}
-                      spoken={spoken?.id === item.id ? spoken : null}
-                      readTo={readSoFarNow.get(item.id)}
-                      pace={voice.pace}
-                      onGrow={follow}
-                    />
-                  ))
+                  said.map((item) => <ExchangeItem key={item.id} item={item} />)
                 )}
               </section>
               <Textarea
@@ -616,34 +573,12 @@ function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
 
 export function LineOfTalk({ line }: { line: NotchLine }) {
   const box = useRef<HTMLSpanElement>(null);
-  const pace = line.pace;
   useLayoutEffect(() => {
     const element = box.current;
-    if (!element) return;
-    const words = element.firstElementChild as HTMLElement | null;
-    if (!words) return;
-    for (const running of words.getAnimations()) if (running.id === CAPTION) running.cancel();
-    const width = element.clientWidth;
-    const length = words.scrollWidth;
-    const overflow = length > width + 1;
-    const caption = overflow && pace !== undefined;
-    element.toggleAttribute('data-overflow', overflow && !caption);
-    element.toggleAttribute('data-caption', caption);
-    if (!caption) return;
-    const shifts = captionFrames(width, length, pace.from, pace.to);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      words.style.transform = `translateX(${captionShift(width, length, (pace.from + pace.to) / 2)}px)`;
-      return () => {
-        words.style.transform = '';
-      };
-    }
-    const sliding = words.animate(
-      shifts.map((shift) => ({ transform: `translateX(${shift}px)` })),
-      { id: CAPTION, duration: Math.max(1, pace.ms), easing: 'linear', fill: 'forwards' },
-    );
-    sliding.currentTime = Math.min(Math.max(0, performance.now() - pace.at), pace.ms);
-    return () => sliding.cancel();
-  }, [line.text, line.active, pace]);
+    const words = element?.firstElementChild;
+    if (!element || !words) return;
+    element.toggleAttribute('data-overflow', words.scrollWidth > element.clientWidth + 1);
+  }, [line.text, line.active]);
   return (
     <span ref={box} className="notch-line" data-who={line.who} data-active={line.active ? '' : undefined} aria-hidden>
       <span key={line.who === 'jarvis' ? `jarvis ${line.text}` : 'owner'} className="notch-line-words">
@@ -653,8 +588,6 @@ export function LineOfTalk({ line }: { line: NotchLine }) {
     </span>
   );
 }
-
-const CAPTION = 'caption';
 
 function IntoMark({ t, into }: { t: Messages; into: Destination }) {
   const label = intoLabel(t, into);
@@ -689,19 +622,7 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
   );
 }
 
-export function ExchangeItem({
-  item,
-  spoken,
-  readTo,
-  pace = null,
-  onGrow,
-}: {
-  item: Exclude<Item, { kind: 'notice' }>;
-  spoken: Spoken | null;
-  readTo?: number | undefined;
-  pace?: Pace | null;
-  onGrow?: () => void;
-}) {
+export function ExchangeItem({ item }: { item: Exclude<Item, { kind: 'notice' }> }) {
   switch (item.kind) {
     case 'user':
       return item.reaction ? (
@@ -714,80 +635,14 @@ export function ExchangeItem({
       );
     case 'assistant': {
       const text = answerText(item);
-      const pieces = textPieces(text);
-      if (readTo !== undefined) {
-        const now = spoken && spoken.end > spoken.start ? spoken : null;
-        const beforeEnd = now ? readTo : text.slice(0, readTo).trimEnd().length;
-        if (beforeEnd === 0 && !now) return null;
-        return (
-          <div className="said said-jarvis" data-unfolding="">
-            <p>
-              <LinkedText pieces={piecesIn(pieces, 0, beforeEnd)} />
-              {now ? (
-                <Unfolding
-                  key={`${now.start}`}
-                  pieces={pieces}
-                  start={now.start}
-                  end={now.end}
-                  pace={pace}
-                  onGrow={onGrow}
-                />
-              ) : null}
-            </p>
-          </div>
-        );
-      }
       if (!text) return null;
       return (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
-          {text && spoken ? (
-            <p>
-              <LinkedText pieces={piecesIn(pieces, 0, spoken.start)} />
-              <span className="said-now">
-                <LinkedText pieces={piecesIn(pieces, spoken.start, spoken.end)} />
-              </span>
-              <LinkedText pieces={piecesIn(pieces, spoken.end, text.length)} />
-            </p>
-          ) : text ? (
-            <p>
-              <LinkedText pieces={pieces} />
-            </p>
-          ) : null}
+          <p>
+            <LinkedText pieces={textPieces(text)} />
+          </p>
         </div>
       );
     }
   }
-}
-
-function Unfolding({
-  pieces,
-  start,
-  end,
-  pace,
-  onGrow,
-}: {
-  pieces: TextPiece[];
-  start: number;
-  end: number;
-  pace: Pace | null;
-  onGrow?: (() => void) | undefined;
-}) {
-  const sentence = useMemo(() => shownText(piecesIn(pieces, start, end)), [pieces, start, end]);
-  const [count, setCount] = useState(() => unfolded(sentence, pace, performance.now()));
-  useEffect(() => {
-    let frame = 0;
-    const tick = () => {
-      const now = performance.now();
-      setCount((shown) => Math.max(shown, unfolded(sentence, pace, now)));
-      if (pace && now < pace.at + pace.ms) frame = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(frame);
-  }, [sentence, pace]);
-  useLayoutEffect(() => onGrow?.(), [count, onGrow]);
-  return (
-    <span className="said-now">
-      <LinkedText pieces={piecesIn(pieces, start, Math.min(end, writtenAfter(pieces, start, count)))} />
-    </span>
-  );
 }

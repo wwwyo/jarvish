@@ -95,7 +95,6 @@ describe('the jarvis MCP server', () => {
       'vocabulary_list',
       'vocabulary_remove',
       'vocabulary_set',
-      'voice_set',
     ]);
   });
 
@@ -161,7 +160,7 @@ describe('the jarvis MCP server', () => {
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'reaction', turnId, emoji: '👍' });
   });
 
-  it('lets go of the words written after a reaction, so nothing is shown or read aloud', async () => {
+  it('lets go of the words written after a reaction, so nothing is shown', async () => {
     const { s, context, client } = await started();
     const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
     await client.callTool({ name: 'conversation_react', arguments: { emoji: '🙏' } });
@@ -171,7 +170,7 @@ describe('the jarvis MCP server', () => {
     expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain('どういたしまして');
   });
 
-  it('opens a space only after words about it, so the sentence is read while the space fills', async () => {
+  it('opens a space only after words about it, so the sentence shows while the space fills', async () => {
     const harness = new FakeHarness();
     let turn = '';
     harness.onSend = (_context, turnId) => {
@@ -190,7 +189,7 @@ describe('the jarvis MCP server', () => {
     const visual = { title: '室温', html: '<p>x</p>' };
     const refused = await client.callTool({ name: 'show_visual', arguments: visual });
     expect(refused.isError).toBe(true);
-    expect(textOf(refused)).toContain('say your sentence about it first');
+    expect(textOf(refused)).toContain('write your sentence about it first');
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'visual')).toBe(false);
     context.emit({ type: 'text-delta', turnId: turn, text: ' ' });
     expect((await client.callTool({ name: 'show_visual', arguments: visual })).isError).toBe(true);
@@ -216,7 +215,7 @@ describe('the jarvis MCP server', () => {
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'reaction')).toHaveLength(1);
   });
 
-  it('asks the panel listening to mute once this reply has been read, never stored, and says so when none listens', async () => {
+  it('asks the panel listening to mute once this reply ends, never stored, and says so when none listens', async () => {
     const { s, client } = await started();
     const none = await client.callTool({ name: 'microphone_mute', arguments: {} });
     expect(textOf(none)).toContain('Could not mute');
@@ -226,7 +225,7 @@ describe('the jarvis MCP server', () => {
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => heard.push(event));
     try {
       const muted = await client.callTool({ name: 'microphone_mute', arguments: {} });
-      expect(textOf(muted)).toContain('mutes once this reply has been read aloud');
+      expect(textOf(muted)).toContain('mutes once this reply ends');
       const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
       expect(heard).toEqual([{ type: 'mute', turnId }]);
     } finally {

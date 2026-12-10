@@ -1497,7 +1497,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "speaking",
  "tauri",
  "tauri-build",
 ]
@@ -2869,14 +2868,6 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 7.0.8",
-]
-
-[[package]]
-name = "speaking"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "sha2",
 ]
 
 [[package]]

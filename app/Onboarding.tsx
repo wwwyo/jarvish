@@ -6,13 +6,11 @@ import { Toggle } from '@ui-sdk/react/toggle';
 import {
   ArrowUp,
   AtSign,
-  AudioLines,
   Blocks,
   Bot,
   CalendarDays,
   Check,
   ChevronLeft,
-  ChevronRight,
   Cpu,
   FileSearch,
   FolderOpen,
@@ -51,7 +49,6 @@ import {
 import { ModelField } from './ModelField.tsx';
 import { keepDefaults, PluginPicker } from './PluginPicker.tsx';
 import { openSettingsAt } from './settings-open.ts';
-import { SpeakingSection } from './SettingsVoice.tsx';
 import { setupMusic } from './setup-music.ts';
 import {
   type AssistantView,
@@ -68,9 +65,9 @@ import {
   startAtLogin,
 } from './wrapper.ts';
 
-const STEPS = ['language', 'name', 'calling', 'agent', 'plugins', 'access', 'voice', 'mcp'] as const;
+const STEPS = ['language', 'name', 'calling', 'agent', 'plugins', 'access', 'mcp'] as const;
 type Step = (typeof STEPS)[number];
-const QUIET: ReadonlySet<Step> = new Set(['access', 'voice']);
+const QUIET: ReadonlySet<Step> = new Set(['access']);
 
 export function Onboarding({
   connection,
@@ -227,7 +224,6 @@ export function Onboarding({
             </>
           ) : null}
           {step === 'access' ? <AccessStep connection={connection} t={t} /> : null}
-          {step === 'voice' ? <VoiceStep t={t} /> : null}
           {step === 'mcp' ? <McpStep t={t} /> : null}
         </div>
         {failed ? (
@@ -743,23 +739,6 @@ function AccessGuide({ kind, t }: { kind: AccessKind; t: Messages }) {
         <span className="guide-pointer" />
       </div>
     </div>
-  );
-}
-
-function VoiceStep({ t }: { t: Messages }) {
-  return (
-    <>
-      <StepTitle icon={AudioLines} lead={t.onboardingVoiceLead}>
-        {t.onboardingVoiceTitle}
-      </StepTitle>
-      <div className="voice-step">
-        <SpeakingSection />
-      </div>
-      <button type="button" className="link with-icon step-link" onClick={() => void openSettingsFromSetup('hearing')}>
-        {t.onboardingVoiceOpen}
-        <ChevronRight size={14} aria-hidden />
-      </button>
-    </>
   );
 }
 

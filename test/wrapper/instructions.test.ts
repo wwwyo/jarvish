@@ -7,8 +7,9 @@ import { BASE_INSTRUCTIONS, WORK_INSTRUCTIONS } from '../../wrapper/instructions
 import { serverInstructions, workServerInstructions } from '../../wrapper/server-instructions.ts';
 
 describe('the built-in instructions', () => {
-  it('keep replies the length of a spoken conversation, which SOUL.md cannot change', () => {
-    expect(BASE_INSTRUCTIONS).toContain('Every reply is read aloud');
+  it('keep replies plain text the length of a conversation, which SOUL.md cannot change', () => {
+    expect(BASE_INSTRUCTIONS).toContain('Every reply is shown as plain text');
+    expect(BASE_INSTRUCTIONS).not.toContain('aloud');
     expect(BASE_INSTRUCTIONS).toContain('Give the long version');
     const soul = readFileSync(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'), 'utf8');
     expect(soul).not.toContain('This is a conversation');
@@ -98,7 +99,7 @@ describe('the built-in instructions', () => {
     expect(workServerInstructions(false, false)).toBe('');
   });
 
-  it('say the sentence about a window before the tool that shows it, so it is read while the window fills', () => {
-    expect(BASE_INSTRUCTIONS).toContain('Speak first, then show:');
+  it('write the sentence about a window before the tool that shows it, so it shows while the window fills', () => {
+    expect(BASE_INSTRUCTIONS).toContain('Write first, then show:');
   });
 });

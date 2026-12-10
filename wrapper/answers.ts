@@ -147,16 +147,6 @@ function byLabel(options: readonly ActionOption[], text: string): string | null 
   return part.length === 1 ? (part[0]?.id ?? null) : null;
 }
 
-export function spokenQuestion(request: ActionRequest, w: Words): string {
-  const question = request.say ?? request.question;
-  if (request.fields?.length) return w.spokenForm(question);
-  if (request.kind === 'permission') return w.spokenPermission(question);
-  return w.spokenOptions(
-    question,
-    request.options.map((option) => option.label),
-  );
-}
-
 function always(text: string): string | null {
   if (NO_WORDS.some((word) => text.includes(normalize(word)))) return null;
   let rest = text;

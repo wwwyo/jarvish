@@ -27,7 +27,7 @@ export interface BoardToolDeps {
   reacted(): Promise<boolean>;
 }
 
-export const QUIET_AFTER_REACTING = 'Words written after this are not shown or read aloud.';
+export const QUIET_AFTER_REACTING = 'Words written after this are not shown.';
 
 const LISTED = 20;
 const REPLIES = 30;

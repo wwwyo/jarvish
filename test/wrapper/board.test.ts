@@ -667,7 +667,7 @@ describe('a turn the board starts', () => {
     }
   });
 
-  it('reacted to on the board, shows and reads aloud nothing written after it, and draws no reaction', async () => {
+  it('reacted to on the board, shows nothing written after it, and draws no reaction', async () => {
     const harness = new FakeHarness();
     const s = setup(harness);
     harness.onSend = async (context, turnId) => {

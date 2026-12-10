@@ -3,40 +3,25 @@ import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from '@ui-sdk/react/progress';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
-import { Check, Download, type LucideIcon, Target, TextCursorInput, Zap } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Download, type LucideIcon, Target, TextCursorInput, Zap } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
-import { LANGUAGES } from '../src/language.ts';
 import { keepDictationOn, readDictationOn } from './dictation.ts';
-import { SelectField } from './form-parts.tsx';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
-import { keepSpeed, nearestSpeed, readSpeed, speedLabel, SPEEDS } from './speech-speed.ts';
 import {
   cancelDownload,
   downloadModel,
-  engineFor,
-  type EngineModel,
   forLanguage,
-  listVoices,
-  picks,
   pickVoice,
   readVoiceSettings,
   removeModel,
-  sampleVoice,
-  type SpeakingEngine,
-  type SpeakingVoice,
   type VoiceModel,
   type VoicePicks,
   type VoiceSettings,
 } from './voice-choices.ts';
-import { WaveLoading } from './WaveLoading.tsx';
 
 const DOWNLOAD_POLL_MS = 1_000;
 const MB = 1_000_000;
-
-function languageName(code: string): string {
-  return (LANGUAGES as Record<string, string>)[code] ?? code;
-}
 
 function why(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -60,10 +45,7 @@ function useVoiceSettings() {
     void load();
   }, [load]);
 
-  const downloading =
-    (settings?.models.some((m) => m.downloaded !== null) ||
-      settings?.engines.some((e) => e.model?.downloaded != null)) ??
-    false;
+  const downloading = settings?.models.some((m) => m.downloaded !== null) ?? false;
   useEffect(() => {
     if (!downloading) return;
     const timer = setInterval(() => void load(), DOWNLOAD_POLL_MS);
@@ -80,7 +62,7 @@ function useVoiceSettings() {
     await load();
   };
 
-  const pick = (choice: VoicePicks) => settings && change(() => pickVoice(picks(settings, choice)));
+  const pick = (choice: VoicePicks) => change(() => pickVoice(choice));
   return { t, language, settings, failed, change, pick };
 }
 
@@ -126,36 +108,6 @@ export function HearingSection() {
   );
 }
 
-export function SpeakingSection() {
-  const { t, language, settings, failed, change, pick } = useVoiceSettings();
-  if (!settings) return <Failed text={failed} />;
-  const engine = engineFor(settings, language);
-  return (
-    <>
-      <SpeedField t={t} />
-      {engine ? (
-        <Speaking
-          settings={settings}
-          engine={engine}
-          language={language}
-          t={t}
-          onPick={pick}
-          onModel={(act, id) =>
-            change(() =>
-              act === 'download'
-                ? downloadModel(id)
-                : act === 'cancel'
-                  ? cancelDownload(id)
-                  : removeModel(id, language),
-            )
-          }
-        />
-      ) : null}
-      <Failed text={failed} />
-    </>
-  );
-}
-
 function DictationField({ t }: { t: Messages }) {
   const [on, setOn] = useState(readDictationOn);
   return (
@@ -176,24 +128,6 @@ function DictationField({ t }: { t: Messages }) {
       </Field>
       <p className="settings-note">{t.dictationNote}</p>
     </>
-  );
-}
-
-function SpeedField({ t }: { t: Messages }) {
-  const [speed, setSpeed] = useState(readSpeed);
-  return (
-    <SelectField
-      label={t.speechSpeed}
-      value={String(speed)}
-      choices={SPEEDS.map((choice) => ({
-        value: String(choice),
-        label: choice === 1 ? `${speedLabel(choice)} (${t.speechSpeedNormal})` : speedLabel(choice),
-      }))}
-      onPick={(picked) => {
-        const next = nearestSpeed(Number(picked));
-        if (keepSpeed(next)) setSpeed(next);
-      }}
-    />
   );
 }
 
@@ -243,37 +177,6 @@ function ModelCard({
   );
 }
 
-function EngineCard({
-  engine,
-  chosen,
-  t,
-  onAct,
-}: {
-  engine: SpeakingEngine;
-  chosen: boolean;
-  t: Messages;
-  onAct: (act: ModelAct) => void;
-}) {
-  const model = engine.model;
-  return (
-    <ChoiceCard
-      id={engine.id}
-      name={engine.name}
-      sub={model ? t.modelSize(model.downloadMb) : t.modelBuiltIn}
-      chosen={chosen}
-      ready={model?.installed ?? true}
-      t={t}
-    >
-      {model ? (
-        <>
-          <span className="settings-sub">{model.license}</span>
-          <ModelDownload model={model} chosen={chosen} t={t} onAct={onAct} />
-        </>
-      ) : null}
-    </ChoiceCard>
-  );
-}
-
 function ChoiceCard({
   id,
   name,
@@ -313,7 +216,7 @@ function ModelDownload({
   t,
   onAct,
 }: {
-  model: EngineModel;
+  model: VoiceModel;
   chosen: boolean;
   t: Messages;
   onAct: (act: ModelAct) => void;
@@ -357,154 +260,6 @@ function ModelDownload({
         </div>
       )}
       {model.error ? <span className="settings-note settings-note-failed">{t.modelFailed(model.error)}</span> : null}
-    </>
-  );
-}
-
-function Speaking({
-  settings,
-  engine,
-  language,
-  t,
-  onPick,
-  onModel,
-}: {
-  settings: VoiceSettings;
-  engine: SpeakingEngine;
-  language: string;
-  t: Messages;
-  onPick: (choice: VoicePicks) => void;
-  onModel: (act: ModelAct, id: string) => void;
-}) {
-  const waiting = engine.model !== null && !engine.model.installed;
-  const [voices, setVoices] = useState<SpeakingVoice[] | null>(null);
-  const [unreachable, setUnreachable] = useState(false);
-  const [sampleFailed, setSampleFailed] = useState(false);
-  const [sampling, setSampling] = useState<string | null>(null);
-  const playing = useRef<HTMLAudioElement | null>(null);
-  const asked = useRef(0);
-  const sampleNext = useRef(false);
-
-  const loadVoices = useCallback(async () => {
-    setVoices(null);
-    setUnreachable(false);
-    if (waiting) return;
-    try {
-      setVoices(await listVoices(engine.id));
-    } catch {
-      setUnreachable(true);
-    }
-  }, [engine.id, waiting]);
-
-  useEffect(() => {
-    void loadVoices();
-  }, [loadVoices]);
-
-  useEffect(() => () => playing.current?.pause(), []);
-
-  const ofLanguage = voices?.filter((v) => v.language === language) ?? [];
-  const voice = ofLanguage.find((v) => v.id === settings.voice) ?? ofLanguage[0];
-
-  const listen = useCallback(
-    async (id: string) => {
-      const mine = ++asked.current;
-      setSampleFailed(false);
-      setSampling(id);
-      playing.current?.pause();
-      try {
-        const wav = await sampleVoice(engine.id, id, t.speakingSample);
-        if (asked.current !== mine) return;
-        const url = URL.createObjectURL(wav);
-        const audio = new Audio(url);
-        audio.onended = () => URL.revokeObjectURL(url);
-        playing.current = audio;
-        await audio.play();
-      } catch {
-        if (asked.current === mine) setSampleFailed(true);
-      } finally {
-        if (asked.current === mine) setSampling(null);
-      }
-    },
-    [engine.id, t.speakingSample],
-  );
-
-  const voiceId = voice?.id;
-  useEffect(() => {
-    if (!sampleNext.current || !voices || !voiceId) return;
-    sampleNext.current = false;
-    void listen(voiceId);
-  }, [voices, voiceId, listen]);
-
-  return (
-    <>
-      <div className="voice-field">
-        <span className="voice-field-label">{t.speakingEngine}</span>
-        <RadioGroup
-          className="settings-list"
-          aria-label={t.speakingEngine}
-          value={engine.id}
-          onValueChange={(picked) => {
-            if (!picked || picked === engine.id) return;
-            sampleNext.current = true;
-            onPick({ engine: picked, voice: undefined });
-          }}
-        >
-          {forLanguage(settings.engines, language).map((e) => (
-            <EngineCard
-              key={e.id}
-              engine={e}
-              chosen={e.id === engine.id}
-              t={t}
-              onAct={(act) => onModel(act, e.model!.id)}
-            />
-          ))}
-        </RadioGroup>
-      </div>
-      {waiting ? null : unreachable ? (
-        <div className="settings-row">
-          <span className="settings-note settings-note-failed">{t.speakingUnreachable(engine.name)}</span>
-          <Button type="button" onClick={() => void loadVoices()}>
-            {t.speakingTryAgain}
-          </Button>
-        </div>
-      ) : voices && ofLanguage.length === 0 ? (
-        <p className="settings-note">{t.speakingNoVoices(engine.name, languageName(language))}</p>
-      ) : voices && voice ? (
-        <div className="voice-field">
-          <span className="voice-field-label">{t.speakingVoice}</span>
-          <div className="row-list voice-list" role="radiogroup" aria-label={t.speakingVoice}>
-            {ofLanguage.map((v) => {
-              const chosen = v.id === voice.id;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={chosen}
-                  className="list-row voice-row"
-                  data-picked={chosen ? '' : undefined}
-                  onClick={() => {
-                    if (!chosen) onPick({ voice: v.id });
-                    void listen(v.id);
-                  }}
-                >
-                  <span className="list-row-text">
-                    <strong>{v.name}</strong>
-                  </span>
-                  <span className="list-row-check">
-                    {sampling === v.id ? (
-                      <WaveLoading label={t.speakingSampleLoading} small />
-                    ) : chosen ? (
-                      <Check size={16} strokeWidth={2.5} aria-hidden />
-                    ) : null}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {sampleFailed ? <span className="settings-note settings-note-failed">{t.speakingSampleFailed}</span> : null}
-        </div>
-      ) : null}
     </>
   );
 }

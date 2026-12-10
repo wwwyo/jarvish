@@ -4,7 +4,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use hearing::{BargeIn, ByWords, Event, Listener, ModelInfo, ModelStore, Transcribe};
+use hearing::{Event, Listener, ModelInfo, ModelStore, Transcribe};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeBody, Request};
 use tauri::{State, WebviewWindow};
@@ -24,8 +24,6 @@ pub enum Heard {
     Started,
     Stopped,
     Words { text: String },
-    Interrupt,
-    Backchannel,
     Turn { text: String, complete: bool },
     Missed { message: String },
     Failed { message: String },
@@ -33,7 +31,6 @@ pub enum Heard {
 
 enum Message {
     Audio(Vec<f32>),
-    Speaking(bool),
     Language(String),
     Vocabulary(String),
 }
@@ -303,16 +300,6 @@ pub fn voice_hear(
 }
 
 #[tauri::command]
-pub fn voice_speaking(
-    window: WebviewWindow,
-    ear: State<'_, Ear>,
-    speaking: bool,
-) -> Result<(), String> {
-    from_panel(&window)?;
-    tell(&ear, Message::Speaking(speaking))
-}
-
-#[tauri::command]
 pub fn voice_language(
     window: WebviewWindow,
     ear: State<'_, Ear>,
@@ -390,7 +377,7 @@ fn open(
     model: &str,
     language: &str,
 ) -> Result<(Listener, Box<dyn Transcribe>), String> {
-    let listener = open_listener(kit, language)?;
+    let listener = open_listener(kit)?;
     let options = hearing::models::OpenOptions {
         speech_program: crate::voice::speech_program(),
     };
@@ -400,7 +387,7 @@ fn open(
     Ok((listener, transcriber))
 }
 
-fn open_listener(kit: &Kit, language: &str) -> Result<Listener, String> {
+fn open_listener(kit: &Kit) -> Result<Listener, String> {
     use hearing::onnx::{Provider, SileroVad, SmartTurn, load_runtime};
     use hearing::{TurnDetector, Vad, VadParams};
 
@@ -419,16 +406,11 @@ fn open_listener(kit: &Kit, language: &str) -> Result<Listener, String> {
     Ok(Listener::new(
         Vad::new(Box::new(vad), VadParams::default()),
         TurnDetector::new(Box::new(turn), turn_params()),
-        judge(language),
     ))
 }
 
 fn turn_params() -> hearing::TurnParams {
     hearing::TurnParams::default()
-}
-
-fn judge(language: &str) -> Box<dyn BargeIn> {
-    Box::new(ByWords::for_language(language))
 }
 
 const LEAD_IN: usize = hearing::SAMPLE_RATE / 2;
@@ -439,7 +421,6 @@ struct Session {
     vocabulary: String,
     phrases: Vec<String>,
     missed: bool,
-    judged: Option<(Vec<f32>, String)>,
     live: LiveTurn,
     log: LineLog,
     recording: Arc<Mutex<Option<Recording>>>,
@@ -452,8 +433,6 @@ struct LiveTurn {
     shown: String,
     over: bool,
     before: VecDeque<f32>,
-    jarvis_speaking: bool,
-    held: bool,
 }
 
 impl Session {
@@ -464,7 +443,6 @@ impl Session {
             vocabulary,
             phrases: Vec::new(),
             missed: false,
-            judged: None,
             live: LiveTurn::default(),
             log: LineLog::default(),
             recording: Arc::default(),
@@ -512,26 +490,11 @@ impl Session {
                 }
                 Ok(heard)
             }
-            Message::Speaking(speaking) => {
-                if speaking && !self.live.jarvis_speaking && self.listener.talking() {
-                    self.log.line(&format!(
-                        "Jarvis has words while the owner talks ({:.1} s): it waits",
-                        self.listener.talk_secs()
-                    ));
-                }
-                self.listener.set_speaking(speaking);
-                self.live.jarvis_speaking = speaking;
-                Ok(Vec::new())
-            }
             Message::Language(language) => {
                 self.transcriber
                     .set_language(&language)
                     .map_err(|error| error.to_string())?;
-                self.live = LiveTurn {
-                    jarvis_speaking: self.live.jarvis_speaking,
-                    ..LiveTurn::default()
-                };
-                self.listener.set_judge(judge(&language));
+                self.live = LiveTurn::default();
                 Ok(Vec::new())
             }
             Message::Vocabulary(vocabulary) => {
@@ -553,20 +516,16 @@ impl Session {
         if !turn.on {
             turn.on = true;
             turn.broken = false;
-            turn.held = turn.jarvis_speaking;
             let before: Vec<f32> = turn.before.drain(..).collect();
             if live.hear(&before).is_err() {
                 turn.broken = true;
             }
         }
-        if events.iter().any(|e| matches!(e, Event::Interrupt)) {
-            turn.held = false;
-        }
         if turn.broken {
             return None;
         }
         match live.hear(samples) {
-            Ok(text) if !turn.held && !text.is_empty() && text != turn.shown => {
+            Ok(text) if !text.is_empty() && text != turn.shown => {
                 turn.shown.clone_from(&text);
                 Some(Heard::Words { text })
             }
@@ -595,9 +554,8 @@ impl Session {
     }
 
     fn answer(&mut self, events: Vec<Event>) -> Vec<Heard> {
-        let mut queue = VecDeque::from(events);
         let mut heard = Vec::new();
-        while let Some(event) = queue.pop_front() {
+        for event in events {
             self.note(&event);
             match event {
                 Event::Started => heard.push(Heard::Started),
@@ -610,20 +568,6 @@ impl Session {
                             text: self.words_so_far(),
                         });
                     }
-                }
-                Event::Interrupt => heard.push(Heard::Interrupt),
-                Event::Backchannel => {
-                    self.live.over = true;
-                    self.forget();
-                    heard.push(Heard::Backchannel);
-                }
-                Event::NeedWords { id, audio } => {
-                    let text = self
-                        .transcriber
-                        .transcribe(&audio, &self.vocabulary)
-                        .unwrap_or_default();
-                    self.judged = Some((audio, text.clone()));
-                    queue.extend(self.listener.words(id, &text));
                 }
                 Event::TurnEnded(end) => {
                     self.live.over = true;
@@ -672,9 +616,6 @@ impl Session {
     fn note(&self, event: &Event) {
         let threshold = turn_params().threshold;
         let line = match event {
-            Event::Started if self.live.jarvis_speaking => {
-                "talk started over Jarvis: Jarvis pauses until the words are judged".to_string()
-            }
             Event::Started => "talk started".to_string(),
             Event::Stopped => "talk stopped".to_string(),
             Event::Unfinished {
@@ -696,9 +637,7 @@ impl Session {
                     ),
                 }
             }
-            Event::Interrupt => "cut Jarvis off".to_string(),
-            Event::Backchannel => "a backchannel: Jarvis goes on".to_string(),
-            Event::Phrase { .. } | Event::NeedWords { .. } => return,
+            Event::Phrase { .. } => return,
         };
         self.log.line(&line);
     }
@@ -719,20 +658,13 @@ impl Session {
     }
 
     fn phrase(&mut self, audio: &[f32]) -> bool {
-        let known = self
-            .judged
-            .take()
-            .and_then(|(judged, text)| audio.starts_with(&judged).then_some(text));
-        let text = match known {
-            Some(text) => text,
-            None => match self.transcriber.transcribe(audio, &self.vocabulary) {
-                Ok(text) => text,
-                Err(error) => {
-                    eprintln!("[jarvis] voice: a phrase was not transcribed: {error}");
-                    self.missed = true;
-                    return false;
-                }
-            },
+        let text = match self.transcriber.transcribe(audio, &self.vocabulary) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("[jarvis] voice: a phrase was not transcribed: {error}");
+                self.missed = true;
+                return false;
+            }
         };
         let text = text.trim();
         if text.is_empty() {
@@ -754,7 +686,6 @@ impl Session {
     fn forget(&mut self) {
         self.phrases.clear();
         self.missed = false;
-        self.judged = None;
     }
 }
 
@@ -853,7 +784,6 @@ mod tests {
         let listener = Listener::new(
             Vad::new(Box::new(Sign), VadParams::default()),
             TurnDetector::new(Box::new(LongEnough), TurnParams::default()),
-            judge("ja"),
         );
         let mut session = Session::new(
             listener,
@@ -926,7 +856,6 @@ mod tests {
         let listener = Listener::new(
             Vad::new(Box::new(Sign), VadParams::default()),
             TurnDetector::new(Box::new(LongEnough), TurnParams::default()),
-            judge("ja"),
         );
         let mut session = Session::new(
             listener,
@@ -1010,7 +939,6 @@ mod tests {
         let listener = Listener::new(
             Vad::new(Box::new(Sign), VadParams::default()),
             TurnDetector::new(Box::new(LongEnough), TurnParams::default()),
-            judge("ja"),
         );
         let mut session = Session::new(
             listener,
@@ -1076,44 +1004,6 @@ mod tests {
     }
 
     #[test]
-    fn a_backchannel_keeps_jarvis_reading() {
-        let (mut session, _) = session("うんうん");
-        session.take(Message::Speaking(true)).unwrap();
-        let heard = session
-            .take(audio([speech(10), silence(26)].concat()))
-            .unwrap();
-        assert_eq!(heard, [Heard::Started, Heard::Stopped, Heard::Backchannel]);
-    }
-
-    #[test]
-    fn stop_words_cut_jarvis_off() {
-        let (mut session, _) = session("ちょっと待って");
-        session.take(Message::Speaking(true)).unwrap();
-        let heard = session
-            .take(audio([speech(12), silence(26)].concat()))
-            .unwrap();
-        assert_eq!(
-            heard,
-            [
-                Heard::Started,
-                Heard::Stopped,
-                Heard::Interrupt,
-                Heard::Words {
-                    text: "ちょっと待って".into()
-                }
-            ]
-        );
-        let heard = session.take(audio(silence(100))).unwrap();
-        assert_eq!(
-            heard,
-            [Heard::Turn {
-                text: "ちょっと待って".into(),
-                complete: false,
-            }]
-        );
-    }
-
-    #[test]
     fn silence_alone_says_nothing_and_empty_words_are_dropped() {
         let (mut session, _) = session("  ");
         assert!(session.take(audio(silence(50))).unwrap().is_empty());
@@ -1152,7 +1042,6 @@ mod tests {
         let listener = Listener::new(
             Vad::new(Box::new(Sign), VadParams::default()),
             TurnDetector::new(Box::new(LongEnough), TurnParams::default()),
-            judge(language),
         );
         let mut session = Session::new(
             listener,
@@ -1173,39 +1062,6 @@ mod tests {
 
     fn words(text: &str) -> Heard {
         Heard::Words { text: text.into() }
-    }
-
-    #[test]
-    fn the_voice_log_tells_when_jarvis_waits_for_the_owner_and_pauses_for_them() {
-        let dir = std::env::temp_dir().join(format!("jarvis-listen-wait-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let (mut session, _) = session_saying(&[Some("あと明日も")], "ja");
-        session.log = LineLog::at(&dir, "voice.log");
-        session.take(audio(speech(10))).unwrap();
-        session.take(Message::Speaking(true)).unwrap();
-        session.take(audio(silence(8))).unwrap();
-        session.take(Message::Speaking(false)).unwrap();
-        session.take(audio(silence(100))).unwrap();
-        session.take(Message::Speaking(true)).unwrap();
-        session.take(audio(speech(10))).unwrap();
-        let log = fs::read_to_string(dir.join("voice.log")).unwrap();
-        let lines: Vec<&str> = log
-            .lines()
-            .map(|line| line.split_once(' ').unwrap().1)
-            .collect();
-        assert_eq!(lines[0], "talk started", "{log}");
-        assert!(
-            lines[1].starts_with("Jarvis has words while the owner talks (")
-                && lines[1].ends_with(" s): it waits"),
-            "{log}"
-        );
-        assert!(lines.contains(&"cut Jarvis off"), "{log}");
-        assert_eq!(
-            lines.last(),
-            Some(&"talk started over Jarvis: Jarvis pauses until the words are judged"),
-            "{log}"
-        );
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1333,45 +1189,6 @@ mod tests {
     }
 
     #[test]
-    fn talk_over_jarvis_is_transcribed_once() {
-        let (mut session, calls) = session_saying(&[Some("ちょっと待って")], "ja");
-        session.take(Message::Speaking(true)).unwrap();
-        session
-            .take(audio([speech(12), silence(26)].concat()))
-            .unwrap();
-        let heard = session.take(audio(silence(100))).unwrap();
-        assert_eq!(
-            heard,
-            [Heard::Turn {
-                text: "ちょっと待って".into(),
-                complete: false,
-            }]
-        );
-        assert_eq!(*calls.lock().unwrap(), 1);
-    }
-
-    #[test]
-    fn a_backchannel_leaves_no_words_behind() {
-        let (mut session, _) = session_saying(&[Some("うん"), Some("それで？")], "ja");
-        session.take(Message::Speaking(true)).unwrap();
-        let heard = session
-            .take(audio([speech(10), silence(26)].concat()))
-            .unwrap();
-        assert_eq!(heard, [Heard::Started, Heard::Stopped, Heard::Backchannel]);
-        session.take(Message::Speaking(false)).unwrap();
-        let heard = session
-            .take(audio([speech(50), silence(26)].concat()))
-            .unwrap();
-        assert_eq!(
-            heard.last(),
-            Some(&Heard::Turn {
-                text: "それで？".into(),
-                complete: true,
-            })
-        );
-    }
-
-    #[test]
     fn a_language_the_model_does_not_know_stops_the_listener() {
         let (mut session, _) = session("x");
         assert!(session.take(Message::Language("en".into())).is_ok());
@@ -1398,7 +1215,7 @@ mod tests {
         let wheels = voice_kit::wheels().expect("a kit for this machine");
         kit.install(&wheels, &mut crate::voice::Curl, &mut Unzip, &mut |_| true)
             .unwrap();
-        let mut listener = open_listener(&kit, "ja").unwrap();
+        let mut listener = open_listener(&kit).unwrap();
         assert!(listener.push(&silence(100)).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

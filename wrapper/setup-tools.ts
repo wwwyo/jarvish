@@ -11,7 +11,6 @@ import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
 import type { LanguageStore } from './language.ts';
 import type { SetupRouteOptions } from './setup.ts';
-import type { VoiceAnswer, VoiceCall } from './voice-calls.ts';
 import type { Words } from './words/index.ts';
 
 export const API_KEY_FIELD = 'api-key';
@@ -22,7 +21,6 @@ const DEFAULT_EFFORT = 'default';
 
 export interface SetupToolsDeps {
   language: LanguageStore;
-  voice(call: VoiceCall): Promise<VoiceAnswer>;
   languageChanged(language: Language): void;
   setup?: SetupRouteOptions;
   models?: { read(): ModelChoices; setEffort(effort: Effort | null): Promise<boolean> };
@@ -42,14 +40,12 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
     'settings_read',
     {
       title: "Read Jarvis's own settings",
-      description: "Reads Jarvis's language, voice, effort, sign-in and permission mode, with the choices for each.",
+      description: "Reads Jarvis's language, effort, sign-in and permission mode, with the choices for each.",
       inputSchema: {},
     },
     async () => {
       const now = language.language();
       const lines = [`Language: ${now} (choices: ${Object.keys(LANGUAGES).join(', ')})`];
-      const voice = await deps.voice({ method: 'read', language: now });
-      lines.push(...(voice.ok ? voiceLines(voice.result) : [`Voice: unknown (${voice.message})`]));
       if (models) lines.push(effortLine(models.read()));
       if (claude) {
         const stored = await claude.keychain.stored();
@@ -73,7 +69,7 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
     'language_set',
     {
       title: 'Change the language',
-      description: 'Changes the language Jarvis speaks and shows.',
+      description: "Changes the language of Jarvis's replies and screens.",
       inputSchema: { language: z.enum(Object.keys(LANGUAGES) as [Language, ...Language[]]) },
     },
     async ({ language: picked }) => {
@@ -81,26 +77,6 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       language.setLanguage(picked);
       deps.languageChanged(picked);
       return text(`The language is ${picked} from now on.`);
-    },
-  );
-
-  server.registerTool(
-    'voice_set',
-    {
-      title: 'Change the speaking voice',
-      description: 'Changes the engine or voice Jarvis speaks with.',
-      inputSchema: { engine: z.string().optional(), voice: z.string().optional() },
-    },
-    async ({ engine, voice }) => {
-      if (!engine && !voice) return failed('Pass an engine, a voice or both, as settings_read lists them.');
-      const answer = await deps.voice({
-        method: 'pick',
-        language: language.language(),
-        ...(engine ? { engine } : {}),
-        ...(voice ? { voice } : {}),
-      });
-      if (!answer.ok) return failed(answer.message);
-      return text(['Changed. Jarvis speaks with it from the next sentence.', ...voiceLines(answer.result)].join('\n'));
     },
   );
 
@@ -249,21 +225,6 @@ function hostsLine(hosts: readonly string[]): string {
 }
 
 const APPLIED = 'from the next message (Claude Code restarts and the conversation carries on).';
-
-function voiceLines(now: {
-  engine: string;
-  voice: string | null;
-  engines: { id: string; name: string; ready: boolean }[];
-  voices: { id: string; name: string }[];
-}): string[] {
-  const engines = now.engines.map((engine) => `${engine.id} (${engine.name}${engine.ready ? '' : ', not downloaded'})`);
-  const voices = now.voices.map((voice) => (voice.id === voice.name ? voice.id : `${voice.id} (${voice.name})`));
-  return [
-    `Voice: engine ${now.engine}, voice ${now.voice ?? 'the default'}`,
-    `Engines: ${engines.join(', ') || 'none'}`,
-    `Voices of ${now.engine}: ${voices.join(', ') || 'none'}`,
-  ];
-}
 
 function effortLine(now: ModelChoices): string {
   if (now.efforts.length === 0) return 'Effort: the model has none to pick';

@@ -48,7 +48,6 @@ export interface SignalInputs {
   muted: boolean;
   hearing: boolean;
   heard?: boolean;
-  speaking?: boolean;
   reacted?: boolean;
 }
 
@@ -58,10 +57,9 @@ export const REACTED_HOLD_MS = 900;
 
 export function signalOf(inputs: SignalInputs): SignalState {
   if (!inputs.connected || inputs.orb === 'offline') return 'offline';
-  if (inputs.reacted && inputs.orb !== 'waiting' && !inputs.speaking && !inputs.hearing) return 'reacted';
+  if (inputs.reacted && inputs.orb !== 'waiting' && !inputs.hearing) return 'reacted';
   if (inputs.heard && inputs.orb !== 'waiting' && inputs.orb !== 'answering') return 'heard';
   if (inputs.orb === 'waiting') return 'waiting';
-  if (inputs.speaking) return 'answering';
   if (inputs.orb !== 'idle') return inputs.orb;
   if (inputs.muted || inputs.voice === 'muted') return 'muted';
   if (inputs.voice === 'preparing' || inputs.voice === 'joining') return 'starting';

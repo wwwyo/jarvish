@@ -9,7 +9,6 @@ import {
   permissionOptions,
   pickedByWords,
   pickOption,
-  spokenQuestion,
 } from '../../wrapper/answers.ts';
 import type { ActionRequest } from '../../wrapper/events.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
@@ -146,15 +145,8 @@ describe('reading words as an answer', () => {
     expect(pickOption(CITIES, '名古屋')).toBeNull();
   });
 
-  it('asks as a person would, reading a choice by the words on its buttons', () => {
-    expect(spokenQuestion(PERMISSION, ja)).toBe('ファイルを消します。いいですか？');
-    expect(spokenQuestion(CITIES, ja)).toBe('どこに泊まりますか？東京、大阪、東京と大阪、どれにしますか？');
-    expect(spokenQuestion(CITIES, en)).toBe('どこに泊まりますか？ 東京, 大阪 or 東京と大阪?');
-  });
-
-  it('says it in English when the owner picked English', () => {
-    const english = { ...PERMISSION, question: en.ask('Delete a file') };
-    expect(spokenQuestion(english, en)).toBe('Can I delete a file?');
+  it('asks in English when the owner picked English', () => {
+    expect(en.ask('Delete a file')).toBe('Can I delete a file?');
     expect(permissionOptions(en).map((option) => option.label)).toEqual(['Allow', "Don't allow"]);
   });
 
@@ -204,11 +196,9 @@ describe('a form on the card', () => {
     expect(formValues(FORM, DENY, {})).toEqual({});
   });
 
-  it('lets words only turn it down, and says to fill it in on the card', () => {
+  it('lets words only turn it down', () => {
     expect(pickedByWords(FORM, 'send')).toBe(false);
     expect(pickedByWords(FORM, DENY)).toBe(true);
     expect(pickedByWords(PERMISSION, ALLOW)).toBe(true);
-    expect(spokenQuestion(FORM, ja)).toBe('Notion の鍵を入れてください。カードに入力してください。');
-    expect(spokenQuestion(FORM, en)).toContain('Fill it in on the card.');
   });
 });

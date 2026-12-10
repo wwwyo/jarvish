@@ -373,7 +373,7 @@ function failure(message: string): ToolResult {
 }
 
 export const SAY_FIRST =
-  'Nothing was shown: say your sentence about it first (it is read aloud while the space opens), then call this again.';
+  'Nothing was shown: write your sentence about it first (it shows while the space opens), then call this again.';
 
 export function sayFirst(): ToolResult {
   return failure(SAY_FIRST);

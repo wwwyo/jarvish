@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  isWebAddress,
-  keptLink,
-  linksSpelledOut,
-  piecesIn,
-  shownText,
-  textPieces,
-  withoutAddresses,
-  writtenAfter,
-} from '../src/links.ts';
+import { isWebAddress, keptLink, linksSpelledOut, shownText, textPieces } from '../src/links.ts';
 
 describe('links in an answer', () => {
   it('takes only web addresses, with a host', () => {
@@ -40,7 +31,7 @@ describe('links in an answer', () => {
       ['。', null],
     ]);
     expect(shownText(pieces)).toBe('詳しくはドキュメント、または https://example.com/a?b=1。');
-    expect(text.slice(pieces[1]?.at, (pieces[1]?.at ?? 0) + 6)).toBe('ドキュメント');
+    expect(text.slice(pieces[1]?.from, pieces[1]?.to)).toBe('[ドキュメント](https://example.com/docs)');
   });
 
   it('leaves the stop and the bracket after a bare address out of it', () => {
@@ -51,25 +42,6 @@ describe('links in an answer', () => {
       'https://x.org/w_(c)',
     ]);
     expect(hrefs('https://example.comを開いて')).toEqual(['https://example.com']);
-  });
-
-  it('cuts the pieces to a part of the text as written, never into a link’s marks', () => {
-    const text = 'Read [the docs](https://example.com/d) now.';
-    const pieces = textPieces(text);
-    const part = (from: number, to: number) =>
-      piecesIn(pieces, from, to).map((piece) => (piece.href ? `<${piece.text}>` : piece.text));
-    expect(part(0, text.length)).toEqual(['Read ', '<the docs>', ' now.']);
-    expect(part(0, 6)).toEqual(['Read ']);
-    expect(part(0, 7)).toEqual(['Read ', '<t>']);
-    expect(part(0, text.indexOf(']') + 3)).toEqual(['Read ', '<the docs>']);
-    expect(part(text.indexOf(')') + 1, text.length)).toEqual([' now.']);
-    expect(writtenAfter(pieces, 0, 'Read the'.length)).toBe(text.indexOf(' docs'));
-  });
-
-  it('reads a link by its words and never an address', () => {
-    expect(withoutAddresses('Read [the docs](https://example.com/d) or https://example.com/e now.')).toBe(
-      'Read the docs or  now.',
-    );
   });
 
   it('spells a link out as words and address for the log', () => {

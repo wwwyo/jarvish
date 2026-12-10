@@ -15,7 +15,6 @@ dist/
 src-tauri/target/
 hearing/target/
 hearing/assets.env
-speaking/target/
 src-tauri/gen/
 # bun run sidecars
 src-tauri/binaries/

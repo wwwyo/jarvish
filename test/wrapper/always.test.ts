@@ -51,20 +51,25 @@ describe('what Jarvis always loads', () => {
     expect(always.fingerprint()).toContain('落ち着いて');
   });
 
-  it.each(['former-soul.md', 'former-soul-2.md', 'former-soul-3.md', 'former-soul-4.md', 'former-soul-5.md'])(
-    'brings a SOUL.md the owner never edited (%s) up to the new starter',
-    (former) => {
-      const { s } = start();
-      const path = join(s.dir, 'SOUL.md');
-      writeFileSync(path, readFileSync(join(import.meta.dirname, 'fixtures', former), 'utf8'));
-      new Always({ dataDir: s.dir, servers: () => [] });
-      expect(readFileSync(path, 'utf8')).toBe(
-        readFileSync(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'), 'utf8'),
-      );
-      expect(readFileSync(path, 'utf8')).not.toContain('Shall I restart Jarvis?');
-      expect(readFileSync(path, 'utf8')).not.toContain('Short when short will do');
-    },
-  );
+  it.each([
+    'former-soul.md',
+    'former-soul-2.md',
+    'former-soul-3.md',
+    'former-soul-4.md',
+    'former-soul-5.md',
+    'former-soul-6.md',
+  ])('brings a SOUL.md the owner never edited (%s) up to the new starter', (former) => {
+    const { s } = start();
+    const path = join(s.dir, 'SOUL.md');
+    writeFileSync(path, readFileSync(join(import.meta.dirname, 'fixtures', former), 'utf8'));
+    new Always({ dataDir: s.dir, servers: () => [] });
+    expect(readFileSync(path, 'utf8')).toBe(
+      readFileSync(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'), 'utf8'),
+    );
+    expect(readFileSync(path, 'utf8')).not.toContain('Shall I restart Jarvis?');
+    expect(readFileSync(path, 'utf8')).not.toContain('Short when short will do');
+    expect(readFileSync(path, 'utf8')).not.toContain('said aloud');
+  });
 
   it('loads the MCP resources the owner picked, in their order', async () => {
     const { always } = start([MEMORY, { ...MEMORY, name: 'notes' }]);

@@ -7,7 +7,6 @@ import { type ConversationState, EMPTY, shownParts, spaceOf } from './conversati
 import { showLanguage } from './i18n/index.ts';
 import { isLive, toReopen } from './space-window.ts';
 import { SPACE_WIDTH } from './use-fit.ts';
-import { answerVoice } from './voice-call.ts';
 import { closeSpace, openSpace, spaceOpen, type StoredEvent, type WrapperClient } from './wrapper.ts';
 
 export function useSpaces() {
@@ -32,8 +31,6 @@ export function useSpaces() {
       if (event.type === 'close-space') void closeSpace(event.space).catch(() => undefined);
       else if (event.type === 'visual-call') void answerUnheld(event, client, latest.current.state);
       else if (event.type === 'language') showLanguage(event.language);
-      else if (event.type === 'voice-call')
-        void answerVoice(event).then((answer) => client.answerVoiceCall(event.callId, answer).catch(() => false));
     },
     follow(client: WrapperClient | null, state: ConversationState) {
       latest.current = { client, state };

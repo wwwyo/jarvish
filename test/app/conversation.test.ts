@@ -167,7 +167,7 @@ describe('what the panel shows', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'r2', text: 'ビルドして' }),
       at({ type: 'text-delta', turnId: 'r2', text: '始めます。' }),
-      at({ type: 'action', turnId: 'r2', actionId: 'q9', kind: 'permission', question: 'q', spoken: 'q', options: [] }),
+      at({ type: 'action', turnId: 'r2', actionId: 'q9', kind: 'permission', question: 'q', options: [] }),
       at({ type: 'action-closed', actionId: 'q9', choice: null, by: 'words', heard: 'ありがとう' }),
       at({ type: 'reaction', turnId: 'r2', emoji: '🙏' }),
     ]);
@@ -220,7 +220,6 @@ describe('what the panel shows', () => {
         actionId: 'q1',
         kind: 'permission',
         question: 'ファイルを消します。いいですか？',
-        spoken: 'ファイルを消します。いいですか？',
         options: [
           { id: 'allow', label: '許可' },
           { id: 'deny', label: '許可しない' },
@@ -244,7 +243,7 @@ describe('what the panel shows', () => {
         actionId: 'q3',
         kind: 'permission',
         question: 'q',
-        spoken: 'q',
+
         options: [{ id: 'allow', label: '許可' }],
         fields,
       }),
@@ -262,7 +261,7 @@ describe('what the panel shows', () => {
         actionId: 'q2',
         kind: 'permission',
         question: 'q',
-        spoken: 'q',
+
         options: [],
       }),
       at({ type: 'action-closed', actionId: 'q2', choice: null, by: 'words', heard: '今何時？' }),
@@ -565,8 +564,8 @@ describe('what the panel shows', () => {
   it('keeps a card that stays until it is answered through a clear', () => {
     const card = { kind: 'permission' as const, question: 'Q', options: [{ id: 'allow', label: 'OK' }] };
     const state = play([
-      at({ type: 'action', turnId: null, actionId: 'a1', spoken: 'Q', stays: true, ...card }),
-      at({ type: 'action', turnId: null, actionId: 'a2', spoken: 'Q', ...card }),
+      at({ type: 'action', turnId: null, actionId: 'a1', stays: true, ...card }),
+      at({ type: 'action', turnId: null, actionId: 'a2', ...card }),
       at({ type: 'cleared' }),
     ]);
     expect(state.actions.map((action) => action.actionId)).toEqual(['a1']);

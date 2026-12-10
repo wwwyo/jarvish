@@ -112,9 +112,6 @@ describe('turn timings', () => {
       closed: 700,
       sent: 40,
       firstWords: 1_500,
-      firstSentence: 1_600,
-      firstSound: 2_100,
-      reading: 400,
       complete: false,
     });
     await Promise.resolve();
@@ -124,7 +121,7 @@ describe('turn timings', () => {
       traceId: traceIdOf('turn-1'),
       parentSpanId: spanIdOf('turn-1', 'jarvis.turn'),
       start: closed - 700,
-      end: closed + 2_100,
+      end: closed + 1_500,
       attributes: { 'jarvis.voice.complete': false, 'jarvis.voice.closed_ms': 700 },
     });
     expect(spans().find((span) => span.name === 'jarvis.voice.end of turn')).toMatchObject({
@@ -132,10 +129,7 @@ describe('turn timings', () => {
       start: closed - 700,
       end: closed,
     });
-    expect(spans().find((span) => span.name === 'jarvis.voice.reading')).toMatchObject({
-      start: closed + 1_700,
-      end: closed + 2_100,
-    });
+    expect(spans().map((span) => span.name)).not.toContain('jarvis.voice.reading');
   });
 
   it('measures and sends nothing while no collector is set, nor for a turn it does not know', async () => {

@@ -10,22 +10,14 @@ use std::thread;
 use hearing::models::{Engine, Languages, ModelInfo};
 use hearing::{CATALOG, Fetch, ModelStore, default_model};
 use serde::{Deserialize, Serialize};
-use speaking::speech_cpp;
-use speaking::{DEFAULT_ENGINE, ENGINES, EngineInfo};
-use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use crate::{PANEL, SETTINGS, data_dir};
-
-const VOICE_ID_MAX: usize = 200;
-const SAMPLE_MAX: usize = 200;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Choices {
     pub model: Option<String>,
-    pub engine: Option<String>,
-    pub voice: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -49,40 +41,9 @@ pub struct ModelView {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct EngineView {
-    id: &'static str,
-    name: &'static str,
-    languages: Option<&'static [&'static str]>,
-    model: Option<EngineModelView>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EngineModelView {
-    id: &'static str,
-    download_mb: u32,
-    license: &'static str,
-    installed: bool,
-    downloaded: Option<u64>,
-    error: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct VoiceSettings {
     models: Vec<ModelView>,
-    engines: Vec<EngineView>,
     model: String,
-    engine: String,
-    voice: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VoiceView {
-    id: String,
-    name: String,
-    language: String,
 }
 
 #[derive(Debug, Default)]
@@ -120,13 +81,6 @@ pub(crate) fn speech_program() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-pub(crate) fn set_speech_places() {
-    speech_cpp::set_places(speech_cpp::Places {
-        program: speech_program().unwrap_or_else(|| "speech".into()),
-        models: models_dir(&data_dir()),
-    });
-}
-
 pub(crate) fn chosen_model(dir: &Path, language: &str) -> String {
     read_choices(dir)
         .model
@@ -159,16 +113,6 @@ fn check_choices(choices: &Choices) -> Result<(), String> {
     {
         return Err(format!("no model {model:?}"));
     }
-    if let Some(engine) = &choices.engine
-        && EngineInfo::get(engine).is_none()
-    {
-        return Err(format!("no engine {engine:?}"));
-    }
-    if let Some(voice) = &choices.voice
-        && (voice.is_empty() || voice.len() > VOICE_ID_MAX || voice.chars().any(char::is_control))
-    {
-        return Err("not a voice".into());
-    }
     Ok(())
 }
 
@@ -177,20 +121,12 @@ fn languages(languages: Languages) -> Option<&'static [&'static str]> {
     Some(codes)
 }
 
-fn speaking_languages(languages: speaking::Languages) -> Option<&'static [&'static str]> {
-    match languages {
-        speaking::Languages::Many => None,
-        speaking::Languages::Only(codes) => Some(codes),
-    }
-}
-
 fn settings_view(
     dir: &Path,
     downloads: &HashMap<String, Download>,
     language: &str,
 ) -> VoiceSettings {
     let store = ModelStore::new(models_dir(dir));
-    let choices = read_choices(dir);
     let models = store
         .list()
         .into_iter()
@@ -218,32 +154,9 @@ fn settings_view(
             }
         })
         .collect();
-    let speech_store = speech_cpp::Store::new(models_dir(dir));
-    let engines = ENGINES
-        .iter()
-        .map(|engine| EngineView {
-            id: engine.id,
-            name: engine.name,
-            languages: speaking_languages(engine.languages),
-            model: speech_cpp::model(engine.id).map(|model| {
-                let download = downloads.get(model.id);
-                EngineModelView {
-                    id: model.id,
-                    download_mb: model.download_mb,
-                    license: model.license,
-                    installed: speech_store.is_installed(model),
-                    downloaded: download.filter(|d| d.running).map(|d| d.bytes),
-                    error: download.and_then(|d| d.error.clone()),
-                }
-            }),
-        })
-        .collect();
     VoiceSettings {
         models,
-        engines,
         model: chosen_model(dir, language),
-        engine: choices.engine.unwrap_or_else(|| DEFAULT_ENGINE.into()),
-        voice: choices.voice,
     }
 }
 
@@ -294,51 +207,6 @@ pub fn voice_pick(app: AppHandle, window: WebviewWindow, choices: Choices) -> Re
 pub(crate) use crate::shared::VOICE_CHANGED;
 
 #[tauri::command]
-pub async fn voice_voices(window: WebviewWindow, engine: String) -> Result<Vec<VoiceView>, String> {
-    from_picker(&window)?;
-    let info = EngineInfo::get(&engine).ok_or_else(|| format!("no engine {engine:?}"))?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let voices = info.open()?.voices()?;
-        Ok::<_, speaking::Error>(
-            voices
-                .into_iter()
-                .map(|voice| VoiceView {
-                    id: voice.id,
-                    name: voice.name,
-                    language: voice.language,
-                })
-                .collect(),
-        )
-    })
-    .await
-    .map_err(|error| error.to_string())?
-    .map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-pub async fn voice_sample(
-    app: AppHandle,
-    window: WebviewWindow,
-    engine: String,
-    voice: String,
-    text: String,
-) -> Result<Response, String> {
-    from_picker(&window)?;
-    let info = EngineInfo::get(&engine).ok_or_else(|| format!("no engine {engine:?}"))?;
-    let text: String = text
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(SAMPLE_MAX)
-        .collect();
-    let wav = crate::speak::sample(app, info, voice, text).await?;
-    Ok(Response::new(wav))
-}
-
-fn speech_model(id: &str) -> Option<&'static speech_cpp::Model> {
-    speech_cpp::MODELS.iter().find(|m| m.id == id)
-}
-
-#[tauri::command]
 pub fn voice_download(
     window: WebviewWindow,
     downloads: State<'_, Downloads>,
@@ -353,7 +221,7 @@ pub(crate) fn start_download(
     id: &str,
 ) -> Result<(), String> {
     let id = id.to_string();
-    if !CATALOG.iter().any(|m| m.id == id) && speech_model(&id).is_none() {
+    if !CATALOG.iter().any(|m| m.id == id) {
         return Err(format!("no model {id:?}"));
     }
     let cancel = Arc::new(AtomicBool::new(false));
@@ -386,16 +254,11 @@ pub(crate) fn start_download(
             }
             !cancel.load(Ordering::Relaxed)
         };
-        let result = match speech_model(&id) {
-            Some(model) => speech_cpp::Store::new(dir)
-                .download(model, &mut Curl, &mut |bytes, _| progress(bytes))
-                .map_err(|error| error.to_string()),
-            None => ModelStore::new(dir)
-                .download(&id, &mut Curl, &mut |p: hearing::Progress| {
-                    progress(p.bytes)
-                })
-                .map_err(|error| error.to_string()),
-        };
+        let result = ModelStore::new(dir)
+            .download(&id, &mut Curl, &mut |p: hearing::Progress| {
+                progress(p.bytes)
+            })
+            .map_err(|error| error.to_string());
         if let Ok(mut all) = downloads.lock() {
             match result {
                 Ok(()) => {
@@ -439,16 +302,6 @@ pub fn voice_remove(
 ) -> Result<(), String> {
     from_settings(&window)?;
     let dir = data_dir();
-    if let Some(model) = speech_model(&id) {
-        let mut all = downloads.0.lock().map_err(|error| error.to_string())?;
-        if all.get(&id).is_some_and(|d| d.running) {
-            return Err("the model is downloading".into());
-        }
-        all.remove(&id);
-        return speech_cpp::Store::new(models_dir(&dir))
-            .remove(model)
-            .map_err(|error| error.to_string());
-    }
     let chosen = chosen_model(&dir, &language);
     if chosen == id {
         return Err("the chosen model is kept".into());
@@ -473,17 +326,6 @@ impl Fetch for Curl {
         progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
     ) -> Result<(), hearing::Error> {
         curl(url, out, progress).map_err(hearing::Error)
-    }
-}
-
-impl speech_cpp::Fetch for Curl {
-    fn fetch(
-        &mut self,
-        url: &str,
-        out: &mut dyn Write,
-        progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
-    ) -> Result<(), speaking::Error> {
-        curl(url, out, progress).map_err(speaking::Error)
     }
 }
 
@@ -568,8 +410,6 @@ mod tests {
         let dir = temp_dir("choices");
         let view = settings_view(&dir, &HashMap::new(), "ja");
         assert_eq!(view.model, default_model("ja"));
-        assert_eq!(view.engine, DEFAULT_ENGINE);
-        assert_eq!(view.voice, None);
         assert!(
             view.models
                 .iter()
@@ -578,15 +418,10 @@ mod tests {
         );
 
         let choices = Choices {
-            model: None,
-            engine: Some("irodori-tts".into()),
-            voice: Some("3".into()),
+            model: Some("haas-ja-v1.0-dialogue".into()),
         };
         write_choices(&dir, &choices).unwrap();
         assert_eq!(read_choices(&dir), choices);
-        let view = settings_view(&dir, &HashMap::new(), "ja");
-        assert_eq!(view.engine, "irodori-tts");
-        assert_eq!(view.voice.as_deref(), Some("3"));
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -600,25 +435,29 @@ mod tests {
     }
 
     #[test]
-    fn keeps_only_known_models_and_engines() {
-        let pick = |model: Option<&str>, engine: Option<&str>, voice: Option<&str>| Choices {
+    fn keeps_only_known_models() {
+        let pick = |model: Option<&str>| Choices {
             model: model.map(Into::into),
-            engine: engine.map(Into::into),
-            voice: voice.map(Into::into),
         };
-        assert!(
-            check_choices(&pick(
-                Some(default_model("ja")),
-                Some("say"),
-                Some("Samantha")
-            ))
-            .is_ok()
+        assert!(check_choices(&pick(Some(default_model("ja")))).is_ok());
+        assert!(check_choices(&pick(None)).is_ok());
+        assert!(check_choices(&pick(Some("nope"))).is_err());
+    }
+
+    #[test]
+    fn a_file_with_the_old_voice_choices_keeps_the_model() {
+        let dir = temp_dir("old");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            voice_file(&dir),
+            r#"{"model":"haas-ja-v1.0-dialogue","engine":"say","voice":"Kyoko"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            read_choices(&dir).model.as_deref(),
+            Some("haas-ja-v1.0-dialogue")
         );
-        assert!(check_choices(&pick(Some("nope"), None, None)).is_err());
-        assert!(check_choices(&pick(None, Some("nope"), None)).is_err());
-        assert!(check_choices(&pick(None, None, Some(""))).is_err());
-        assert!(check_choices(&pick(None, None, Some("a\nb"))).is_err());
-        assert!(check_choices(&pick(None, None, Some(&"x".repeat(VOICE_ID_MAX + 1)))).is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -687,7 +526,6 @@ mod tests {
                 &dir,
                 &Choices {
                     model: Some(model.into()),
-                    ..Choices::default()
                 },
             )
             .unwrap();
@@ -705,54 +543,12 @@ mod tests {
             &dir,
             &Choices {
                 model: Some(id.into()),
-                ..Choices::default()
             },
         )
         .unwrap();
         let usable = ModelInfo::get(id).unwrap().unavailable().is_none();
         let expected = if usable { id } else { default_model("ja") };
         assert_eq!(chosen_model(&dir, "ja"), expected);
-    }
-
-    #[test]
-    fn speech_cpp_engines_show_their_model() {
-        let dir = temp_dir("speech-cpp");
-        let mut downloads = HashMap::new();
-        downloads.insert(
-            "qwen3-tts-0.6b".to_string(),
-            Download {
-                bytes: 7,
-                running: true,
-                ..Default::default()
-            },
-        );
-        let view = settings_view(&dir, &downloads, "ja");
-        let engine = |id: &str| view.engines.iter().find(|e| e.id == id).unwrap();
-        assert!(engine("say").model.is_none());
-        let qwen = engine("qwen3-tts").model.as_ref().unwrap();
-        assert!(!qwen.installed);
-        assert_eq!(qwen.downloaded, Some(7));
-        let irodori = engine("irodori-tts").model.as_ref().unwrap();
-        assert_eq!(irodori.id, "irodori-tts-mf");
-        assert_eq!(irodori.downloaded, None);
-        assert!(
-            view.models
-                .iter()
-                .filter(|m| m.engine == "speech-cpp")
-                .count()
-                >= 3
-        );
-        assert!(speech_model("irodori-tts-mf").is_some());
-        assert!(speech_model("irodori-tts").is_none());
-    }
-
-    #[test]
-    fn the_two_copies_of_the_speech_worker_are_the_same() {
-        assert_eq!(
-            include_str!("../../hearing/src/speech_worker.rs"),
-            include_str!("../../speaking/src/speech_worker.rs"),
-            "hearing/src/speech_worker.rs and speaking/src/speech_worker.rs are kept the same"
-        );
     }
 
     #[test]

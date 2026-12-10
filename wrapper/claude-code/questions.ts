@@ -42,7 +42,6 @@ export function permissionRequest(toolName: string, toolInput: unknown, w: Words
   if (toolName === 'Bash' && typeof input.command === 'string' && input.command.trim()) {
     const command = input.command.trim();
     request.detail = command.length > MAX_COMMAND ? `${command.slice(0, MAX_COMMAND - 1)}…` : command;
-    request.say = w.ask(w.step.runCommand(null));
   }
   return request;
 }
@@ -82,7 +81,6 @@ export function outsideRequest(toolInput: unknown, w: Words, choices: readonly O
     ]
       .filter(Boolean)
       .join('\n\n'),
-    say: w.ask(w.step.runOutside(null)),
   };
 }
 

@@ -349,7 +349,7 @@ class PiSession implements HarnessSession {
     return {
       name: ASK_OWNER_TOOL,
       label: 'Ask the user',
-      description: `Asks the user to pick one of the options. It shows on the screen and is read aloud. Give 2 to ${MAX_OPTIONS} short options. Returns the words of the option picked, or "No answer" when there is none.`,
+      description: `Asks the user to pick one of the options on the screen. Give 2 to ${MAX_OPTIONS} short options. Returns the words of the option picked, or "No answer" when there is none.`,
       parameters: {
         type: 'object',
         properties: {

@@ -1,6 +1,7 @@
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import type { Looking } from '../src/edge-card.ts';
 import type { Language } from '../src/language.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { muteTone, reactTone } from './chime.ts';
@@ -17,12 +18,8 @@ import {
   sameDestination,
   turnGoes,
 } from './dictation.ts';
-import type { Messages } from './i18n/index.ts';
 import { MuteAfterReply } from './mute-after.ts';
-import { type Pace, turnsReading } from './notch-line.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
-import { readSpeed } from './speech-speed.ts';
-import { ORB_FOLLOWS } from './voice-level.ts';
 import { Talk } from './voice-talk.ts';
 import { recognitionHint, vocabularyFrom } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
@@ -52,10 +49,6 @@ export interface Voice {
   talking: boolean;
   heard: boolean;
   reacted: boolean;
-  speaking: boolean;
-  saying: string | null;
-  pace: Pace | null;
-  reading: readonly string[];
   into: Destination;
 }
 
@@ -69,7 +62,7 @@ export interface VoiceInputs {
   client: WrapperClient | null;
   connection: Connection | null;
   language: Language;
-  words: Messages;
+  onUnsent: (text: string, looking: Looking) => void;
 }
 
 export interface VoiceControls {
@@ -89,10 +82,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     talking: false,
     heard: false,
     reacted: false,
-    speaking: false,
-    saying: null,
-    pace: null,
-    reading: [],
     into: JARVIS,
   });
   const turns = useRef(0);
@@ -113,11 +102,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     talk.current?.settled();
   };
   const reactedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const readTurns = useRef(new Map<string, boolean>());
-  const withReading = <T extends Pick<Voice, 'speaking' | 'reading'>>(now: T): T => {
-    const reading = turnsReading(readTurns.current, now.speaking);
-    return sameList(reading, now.reading) ? now : { ...now, reading };
-  };
   const setTalking = (talking: boolean) => setVoice((now) => (now.talking === talking ? now : { ...now, talking }));
   useEffect(
     () => () => {
@@ -140,20 +124,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     abort: async () => {
       await latest.current.client?.abort();
     },
-    speak: (text, started, shown) => link.current?.speak(text, started, shown),
-    hush: () => link.current?.hush(),
-    speaks: () => link.current !== null,
-    pause: () => link.current?.pause(),
-    resume: () => link.current?.resume(),
-    holds: () => link.current?.holds() ?? false,
-    reading: (turnId, now) => {
-      const turns = readTurns.current;
-      if (now === 'off') turns.delete(turnId);
-      else if (now === 'ended') {
-        if (turns.has(turnId)) turns.set(turnId, true);
-      } else if (!turns.has(turnId)) turns.set(turnId, false);
-      setVoice(withReading);
-    },
+    unsent: (text, looking) => latest.current.onUnsent(text, looking),
+    listening: () => link.current !== null,
     react: () => {
       reactTone();
       clearTimeout(reactedTimer.current);
@@ -165,10 +137,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     },
     warm: () => void latest.current.client?.warm().catch(() => undefined),
     timing: (timing) => void latest.current.client?.timing(timing).catch(() => undefined),
-    get lines() {
-      const t = latest.current.words;
-      return { unreachable: t.voiceUnreachable, answerFailed: t.voiceAnswerFailed, closedAlready: t.voiceActionClosed };
-    },
   });
   const muteAfter = useRef<MuteAfterReply | null>(null);
   muteAfter.current ??= new MuteAfterReply({ mute: () => controls.setMuted(true) });
@@ -291,25 +259,11 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
     const giveUp = new AbortController();
-    const turnsRead = readTurns.current;
 
     const again = (note: VoiceNote) => {
       if (stopped) return;
       ownerDone();
-      readTurns.current.clear();
-      setVoice((now) => ({
-        ...now,
-        link: null,
-        state: 'away',
-        note,
-        progress: null,
-        hearing: null,
-        talking: false,
-        speaking: false,
-        saying: null,
-        pace: null,
-        reading: [],
-      }));
+      setVoice((now) => ({ ...now, link: null, state: 'away', note, progress: null, hearing: null, talking: false }));
       clearTimeout(timer);
       timer = setTimeout(join, retryDelay(failures));
       failures += 1;
@@ -345,9 +299,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         const joined = await startVoice({
           language,
           hint,
-          speed: readSpeed,
           modelName: readiness.modelName,
-          follows: ORB_FOLLOWS,
           onHeard: (heard) => {
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
             if (heard.type === 'started') {
@@ -360,7 +312,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               clearTimeout(heardTimer.current);
               setVoice((now) => (now.heard ? { ...now, heard: false } : now));
             } else if (heard.type === 'stopped') {
-              talk.current?.quiet();
               clearTimeout(ownerTimer.current);
               ownerTimer.current = setTimeout(ownerDone, OWNER_DONE_MS);
               stoppedAt.current = performance.now();
@@ -413,19 +364,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
                 .finally(() => {
                   if (wordsAt.current < turn) heardAll();
                 });
-            } else if (heard.type === 'interrupt') {
-              muteAfter.current?.cutIn();
-              talk.current?.cutIn();
             } else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
           },
-          onSpeaking: (speaking) => {
-            muteAfter.current?.speaking(speaking);
-            setVoice((now) => withReading(now.speaking === speaking ? now : { ...now, speaking }));
-          },
-          onSaying: (saying, pace) =>
-            setVoice((now) =>
-              now.saying === saying && now.pace === (pace ?? null) ? now : { ...now, saying, pace: pace ?? null },
-            ),
           onEnd: () => {
             if (mine === null || link.current !== mine) return;
             link.current = null;
@@ -487,7 +427,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         restart();
         return true;
       }
-      if (link.current === now) now.warm();
       return false;
     };
     languageChanged.current = changed;
@@ -506,8 +445,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       void unlisten.then((stop) => stop?.()).catch(() => undefined);
       link.current?.stop();
       link.current = null;
-      turnsRead.clear();
-      setVoice((now) => (now.reading.length === 0 ? now : { ...now, reading: [] }));
     };
   }, [on]);
 
@@ -543,8 +480,4 @@ function keep(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
   } catch {}
-}
-
-function sameList(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((value, index) => value === b[index]);
 }
