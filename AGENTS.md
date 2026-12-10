@@ -1,6 +1,6 @@
 # jarvish
 
-jarvish runs Jarvis, a personal AI for one owner. How it works and where secrets go: [README.md](README.md).
+jarvish runs Jarvis, a personal AI for one owner. What it does, how to try it and where keys go: [README.md](README.md).
 
 ## Story
 
