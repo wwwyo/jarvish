@@ -487,6 +487,7 @@ export function App() {
             reply={reply}
             answering={busy && reply.turnId === state.turnId}
             t={t}
+            onOpen={() => setOpen(true)}
             onOpenSpace={showSpace}
             onDismiss={() => setGoneReply(reply.id)}
           />

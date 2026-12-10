@@ -4314,7 +4314,7 @@ button.grouped-row:disabled {
   gap: 4px;
 }
 
-:is(.list-row-mark, .grouped-mark) {
+.grouped-mark {
   display: grid;
   flex: none;
   place-items: center;
