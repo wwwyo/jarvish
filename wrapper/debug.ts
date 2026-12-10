@@ -348,8 +348,6 @@ const LOG_ABOUT = {
     "The voice log: what the app's hearing decided about the user's talk (when they started and stopped, Smart Turn's probability for each pause against the threshold, the silence so far, how each turn ended); times in UTC; no audio or words.",
   windows:
     'The windows log: how long each window beside the notch took from being asked for to being made, shown and sized, in milliseconds.',
-  speech:
-    "The speech log: how long each voice engine took to load and to read a sentence or a sample, in milliseconds, which speech.cpp engine was closed for another, and why one failed or stopped (then macOS's say reads for a while); no words.",
   restart: "The restart log: the last debug_restart's build and restart.",
 } as const;
 
@@ -417,7 +415,7 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
       title: "Read Jarvis's logs",
       description: "Reads the end of one of Jarvis's logs.",
       inputSchema: {
-        which: z.enum(['wrapper', 'voice', 'windows', 'speech', 'restart']),
+        which: z.enum(['wrapper', 'voice', 'windows', 'restart']),
         lines: z.number().int().min(1).max(500).default(100),
       },
     },
@@ -442,9 +440,7 @@ export function registerDebugTools(server: McpServer, deps: DebugToolDeps): void
               ? 'There is no voice log yet: the app writes it once it hears the user.'
               : which === 'windows'
                 ? 'There is no windows log yet: the app writes it once a window beside the notch is opened.'
-                : which === 'speech'
-                  ? 'There is no speech log yet: the app writes it once Jarvis reads aloud or a voice sample is played.'
-                  : 'There is no restart log yet.',
+                : 'There is no restart log yet.',
         );
       }
       const last = tail(

@@ -1,7 +1,7 @@
 [package]
 name = "hearing"
 version = "0.1.0"
-description = "Hears when the owner starts talking, when they have finished, whether they mean to cut in, and what they said"
+description = "Hears when the owner starts talking, when they have finished, and what they said"
 edition = "2024"
 rust-version = "1.92"
 license = "MIT"

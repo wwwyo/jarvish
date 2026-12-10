@@ -47,14 +47,16 @@ describe('the app’s languages', () => {
     const words = named(ja, 'Friday');
     expect(words.panelTitle).toBe('Friday');
     expect(words.settingsTitle).toBe('Friday の設定');
-    expect(words.speakingSample).toBe('こんにちは、Friday です。こんな声で話します。');
+    expect(words.typeLabel).toBe('Friday に打つ・貼る');
     expect(words.guideMicPrompt).toBe(ja.guideMicPrompt);
     expect(words.accessLoginFailed).toBe(ja.accessLoginFailed);
     expect(named(en, 'Friday').onboardingAgentOther('Pi')).toBe(
       'Friday runs on Pi here, which is set up outside the app.',
     );
     expect(named(en, 'Jarvis')).toBe(en);
-    expect(words.voiceUnreachable).toBe('Fridayにつながりませんでした。');
+    expect(named({ ...ja, unsentNote: 'ジャービスに届きませんでした。' }, 'Friday').unsentNote).toBe(
+      'Fridayに届きませんでした。',
+    );
     expect(named(en, 'Friday').vocabularyRemove('Jarvis')).toBe('Remove “Jarvis”');
     expect(named(en, 'A$&B').panelTitle).toBe('A$&B');
     expect(storedName(kept('Friday'))).toBe('Friday');

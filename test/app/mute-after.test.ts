@@ -19,50 +19,29 @@ function muting() {
 }
 
 describe('muting because Jarvis was asked to', () => {
-  it('waits for the turn to end and its reply to be read aloud', () => {
-    const { after, end, mutes } = muting();
-    after.speaking(true);
-    after.owe('t1');
-    end('t1');
-    expect(mutes()).toBe(0);
-    after.speaking(false);
-    expect(mutes()).toBe(1);
-    after.speaking(true);
-    after.speaking(false);
-    expect(mutes()).toBe(1);
-  });
-
-  it('mutes when the turn ends with nothing left to read, as for typed words', () => {
+  it('mutes as soon as the turn that asked ends, once', () => {
     const { after, end, mutes } = muting();
     after.owe('t1');
-    after.speaking(false);
     expect(mutes()).toBe(0);
     end('t2');
     expect(mutes()).toBe(0);
     end('t1');
     expect(mutes()).toBe(1);
+    end('t1');
+    expect(mutes()).toBe(1);
   });
 
-  it('mutes at once when no turn runs and nothing is read', () => {
+  it('mutes at once when no turn runs', () => {
     const { after, mutes } = muting();
     after.owe(null);
     expect(mutes()).toBe(1);
   });
 
-  it('drops the mute when the owner cuts in, or the turn fails or is stopped', () => {
-    const cut = muting();
-    cut.after.speaking(true);
-    cut.after.owe('t1');
-    cut.end('t1');
-    cut.after.cutIn();
-    cut.after.speaking(false);
-    expect(cut.mutes()).toBe(0);
-
+  it('drops the mute when the turn fails or is stopped', () => {
     for (const reason of ['failed', 'aborted']) {
       const stopped = muting();
       stopped.after.owe('t1');
       stopped.end('t1', reason);
-      stopped.after.speaking(false);
       expect(stopped.mutes()).toBe(0);
     }
   });

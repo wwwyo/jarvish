@@ -21,13 +21,11 @@ function speechCpp(manifest: string): string | undefined {
 
 describe('versions pinned in more than one place', () => {
   const hearing = read('hearing', 'Cargo.toml');
-  const speaking = read('speaking', 'Cargo.toml');
   const desktop = read('src-tauri', 'Cargo.toml');
 
   it('checks downloads with the sha2 the hearing crate uses', () => {
     const version = pinned(hearing, 'sha2');
     expect(version).toBeDefined();
-    expect(pinned(speaking, 'sha2')).toBe(version);
     expect(pinned(desktop, 'sha2')).toBe(version);
   });
 
@@ -44,7 +42,6 @@ describe('versions pinned in more than one place', () => {
   it('ships the speech.cpp program whose catalog the models follow', () => {
     const version = speechCpp(hearing);
     expect(version).toBeDefined();
-    expect(speechCpp(speaking)).toBe(version);
     expect(/^const SPEECH_VERSION = '([^']+)';$/m.exec(read('scripts', 'sidecars.ts'))?.[1]).toBe(version);
   });
 

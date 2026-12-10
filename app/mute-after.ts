@@ -6,41 +6,20 @@ export interface MuteParts {
 
 export class MuteAfterReply {
   readonly #parts: MuteParts;
-  #owed: { turnId: string | null; ended: boolean } | null = null;
-  #speaking = false;
+  #owed: string | null = null;
 
   constructor(parts: MuteParts) {
     this.#parts = parts;
   }
 
   owe(turnId: string | null): void {
-    this.#owed = { turnId, ended: turnId === null };
-    this.#check();
+    this.#owed = turnId;
+    if (turnId === null) this.#parts.mute();
   }
 
   event(event: StoredEvent): void {
-    const owed = this.#owed;
-    if (event.type !== 'turn-end' || owed === null || owed.turnId !== event.turnId) return;
-    if (event.reason !== 'completed') {
-      this.#owed = null;
-      return;
-    }
-    owed.ended = true;
-    this.#check();
-  }
-
-  speaking(speaking: boolean): void {
-    this.#speaking = speaking;
-    this.#check();
-  }
-
-  cutIn(): void {
+    if (event.type !== 'turn-end' || this.#owed === null || this.#owed !== event.turnId) return;
     this.#owed = null;
-  }
-
-  #check(): void {
-    if (!this.#owed?.ended || this.#speaking) return;
-    this.#owed = null;
-    this.#parts.mute();
+    if (event.reason === 'completed') this.#parts.mute();
   }
 }

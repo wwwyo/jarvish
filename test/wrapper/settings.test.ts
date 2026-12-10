@@ -316,7 +316,7 @@ describe('the language', () => {
     expect(await label()).toBe('Default');
   });
 
-  it('is English until the owner picks another, and is kept for the voice to read', async () => {
+  it('is English until the owner picks another, and is kept for the app to read', async () => {
     current = setup(new FakeHarness(), { language: null });
     const s = current;
     expect((await call(s, 'GET', '/language', undefined, { host: HOST })).status).toBe(401);

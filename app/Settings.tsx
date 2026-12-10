@@ -1,6 +1,5 @@
 import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from '@ui-sdk/react/tabs';
 import {
-  AudioLines,
   Bot,
   Brain,
   CalendarClock,
@@ -24,7 +23,7 @@ import { GeneralSection } from './SettingsGeneral.tsx';
 import { MemorySection } from './SettingsMemory.tsx';
 import { SchedulesSection } from './SettingsSchedules.tsx';
 import { VocabularySection } from './SettingsVocabulary.tsx';
-import { HearingSection, SpeakingSection } from './SettingsVoice.tsx';
+import { HearingSection } from './SettingsVoice.tsx';
 import { connect, type Connection, SettingsClient } from './wrapper.ts';
 
 interface Section {
@@ -64,12 +63,6 @@ const SECTIONS: Section[] = [
     icon: Ear,
     title: 'hearingTitle',
     render: () => <HearingSection />,
-  },
-  {
-    id: 'voice',
-    icon: AudioLines,
-    title: 'voiceTitle',
-    render: () => <SpeakingSection />,
   },
   {
     id: 'vocabulary',

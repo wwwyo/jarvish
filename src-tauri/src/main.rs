@@ -29,7 +29,6 @@ mod listen;
 mod login;
 mod looking;
 mod notch;
-mod speak;
 mod voice;
 mod voice_kit;
 
@@ -579,7 +578,6 @@ fn main() {
         .manage(listen::Ear::default())
         .manage(eval::EvalRuns::default())
         .manage(listen::KitDownload::default())
-        .manage(speak::Mouth::default())
         .manage(link::Link::default())
         .manage(looking::Clicked::default())
         .manage(looking::Shown::default())
@@ -606,20 +604,15 @@ fn main() {
             login::set_start_at_login,
             voice::voice_settings,
             voice::voice_pick,
-            voice::voice_voices,
-            voice::voice_sample,
             voice::voice_download,
             voice::voice_cancel,
             voice::voice_remove,
             listen::voice_prepare,
             listen::voice_listen,
             listen::voice_hear,
-            listen::voice_speaking,
             listen::voice_language,
             listen::voice_vocabulary,
             listen::voice_unlisten,
-            speak::voice_speak,
-            speak::voice_speak_ready,
             eval::open_eval,
             eval::eval_record,
             eval::eval_run,
@@ -670,7 +663,6 @@ fn main() {
             window.app_handle().exit(0);
         })
         .setup(|app| {
-            voice::set_speech_places();
             let handle = app.handle().clone();
             notch::watch_elsewhere(move || {
                 let _ = handle.emit_to(PANEL, ELSEWHERE, ());

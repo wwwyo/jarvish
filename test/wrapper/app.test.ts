@@ -565,7 +565,6 @@ describe('a conversation', () => {
       type: 'action',
       turnId: 'old-turn',
       actionId: 'old-action',
-      spoken: '再起動しますか？',
       ...DELETE,
     });
     await post(current, '/conversations/c1/messages', { text: '聞こえてる？', key: 'k1' });
@@ -585,10 +584,9 @@ describe('a conversation', () => {
       type: 'action',
       turnId: null,
       actionId: 'old-action',
-      spoken: '再起動しますか？',
       ...DELETE,
     });
-    current.store.append('c1', { type: 'action', turnId: null, actionId: 'answered', spoken: '?', ...DELETE });
+    current.store.append('c1', { type: 'action', turnId: null, actionId: 'answered', ...DELETE });
     current.store.append('c1', { type: 'action-closed', actionId: 'answered', choice: ALLOW, by: 'person' });
     const follow = async () => {
       const res = await current!.app.request('/conversations/c1/events?after=0', { headers: clientHeaders() });

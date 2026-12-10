@@ -1,8 +1,5 @@
 import type { NeverRun } from '../claude-code/outside-commands.ts';
 
-const spokenList = (labels: readonly string[]) =>
-  labels.length > 1 ? `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}` : (labels[0] ?? '');
-
 const NEVER_RUN: Record<NeverRun['what'], string> = {
   'delete-root-or-home': 'deletes / or the home folder',
   'erase-disk': 'erases a disk',
@@ -24,9 +21,6 @@ export const en = {
   neverRun: (what: NeverRun['what']) => `Jarvis never runs a command that ${NEVER_RUN[what]}, whatever is allowed.`,
   visualReadAlways: (title: string, host: string) =>
     `"Always allow" lets this visual ("${title}") read from ${host} from now on without asking, after a restart too, and whatever it puts in the address reaches ${host}. A visual drawn anew asks again.`,
-  spokenPermission: (question: string) => question,
-  spokenOptions: (question: string, labels: readonly string[]) => `${question} ${spokenList(labels)}?`,
-  spokenForm: (question: string) => `${question} Fill it in on the card.`,
 
   step: {
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),

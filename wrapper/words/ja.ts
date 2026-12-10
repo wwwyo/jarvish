@@ -22,9 +22,6 @@ export const ja: Words = {
   neverRun: (what) => `${NEVER_RUN[what]}コマンドは、何を許可していても Jarvis は実行しません。`,
   visualReadAlways: (title, host) =>
     `「常に許可」にすると、この visual（${title}）からの ${host} の読み取りは、再起動の後も聞かずに通します。アドレスに載せた内容は ${host} に届きます。新しく描いた visual では、また聞きます。`,
-  spokenPermission: (question) => question,
-  spokenOptions: (question, labels) => `${question}${labels.join('、')}、どれにしますか？`,
-  spokenForm: (question) => `${question}カードに入力してください。`,
 
   step: {
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),

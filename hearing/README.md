@@ -1,12 +1,11 @@
 # hearing
 
-Hearing for Jarvis's voice, in Rust: when the owner starts talking, when they have finished, whether talking over Jarvis means "stop" or is only 「うん」, and what they said. It is a library with no dependency on the rest of this repository, so the desktop app can use it and it could live on its own.
+Hearing for Jarvis's voice, in Rust: when the owner starts talking, when they have finished, and what they said. It is a library with no dependency on the rest of this repository, so the desktop app can use it and it could live on its own.
 
 ```
 microphone (16 kHz) ─▶ VAD (Silero) ─▶ turn model (Smart Turn v3.2) ─▶ TurnEnded ─▶ Transcribe the whole turn, sent
                             │
-                            ├─ while the owner talks: Live (Haas, Parakeet or SpeechAnalyzer), shown as it hears
-                            └─ while Jarvis talks: barge-in judge ─▶ Interrupt / Backchannel
+                            └─ while the owner talks: Live (Haas, Parakeet or SpeechAnalyzer), shown as it hears
 ```
 
 It does what Pipecat does, with the same models and settings, and checks itself against Pipecat's Python code number for number.
@@ -15,14 +14,13 @@ It does what Pipecat does, with the same models and settings, and checks itself 
 
 - `vad`: Silero VAD every 32 ms, with Pipecat's start and stop timing (0.2 s each) and its volume gate (`volume`, BS.1770 loudness).
 - `turn`: collects the turn, cuts it into phrases at each pause, asks Smart Turn whether it is finished once the owner has been quiet for 0.8 s (Pipecat's speech timeout), ends it when Smart Turn is more than 0.7 sure, and ends it anyway after 3 s of silence. Each answer below 0.7 comes out as `TurnStep::Unfinished`, with the probability and the silence, so a client can log it. Smart Turn sees the last 8 s as Whisper features (`mel`).
-- `barge_in`: while Jarvis reads aloud. `ByWords` (default) transcribes a short utterance and lets it pass only when it is backchannel words of the owner's language (「うん」「なるほど」, "yeah", "uh-huh"); stop words (「待って」「ストップ」, "wait", "hold on") or anything else stop Jarvis, and so does talking for more than 1.5 s. `ByLength` decides by length alone, with no words. Japanese and English rules are built in; `WordRules::new` adds a language.
-- `listener`: puts them together and emits `Started`, `Stopped`, `Phrase`, `Unfinished`, `Interrupt`, `Backchannel`, `NeedWords` and `TurnEnded`. Like Pipecat's segmented speech-to-text, each pause (0.2 s) gives a `Phrase`, the talk since the last one, to transcribe at once, so the words show while the owner goes on; the turn's words are its phrases' words, and `TurnEnd::rest` holds any talk not yet given as one.
+- `listener`: puts them together and emits `Started`, `Stopped`, `Phrase`, `Unfinished` and `TurnEnded`. Like Pipecat's segmented speech-to-text, each pause (0.2 s) gives a `Phrase`, the talk since the last one, to transcribe at once, so the words show while the owner goes on; the turn's words are its phrases' words, and `TurnEnd::rest` holds any talk not yet given as one.
 - `transcribe`, `speech_cpp`, `speech_analyzer`: the speech-to-text engines behind one trait. Each also hears while the owner talks and gives a `Live` (`Transcribe::live`): the words so far, shown as they talk in place of the phrases' words. An engine that says so (`Transcribe::whole_turns`, all of them now) has the turn's words from the whole turn, transcribed once when it ends, and its phrases are not transcribed: cut at a pause of 0.2 s, a phrase is often a word or two, heard with nothing around it.
 - `models`: the menu of transcription models, their downloads and opening the chosen one.
 
 ## Language
 
-The language is given from outside (the owner's choice, or the Mac's language until they make one); nothing detects it from speech. English (`en`) is used when none is given (`DEFAULT_LANGUAGE`). The same choice goes to transcription (`Transcribe::set_language`), to the barge-in words (`ByWords::for_language`, swapped with `Listener::set_judge`) and to the voice that reads aloud (the `speaking` crate).
+The language is given from outside (the owner's choice, or the Mac's language until they make one); nothing detects it from speech. English (`en`) is used when none is given (`DEFAULT_LANGUAGE`). The same choice goes to transcription (`Transcribe::set_language`).
 
 ## Transcription models
 

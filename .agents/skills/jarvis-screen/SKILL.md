@@ -8,7 +8,7 @@ description: How to show things in Jarvis's spaces with show_visual and the visu
 ## What goes on screen
 
 - `show_visual` draws HTML in a space: options, amounts, lists, steps, a diagram, a flow, a map, a comparison, a table, anything with layout or motion.
-- The screen draws it, so your text says the point in a sentence and does not repeat what it holds. When the user is talking by voice only, say what matters in words too.
+- The screen draws it, so your text says the point in a sentence and does not repeat what it holds.
 
 ## Writing a visual
 

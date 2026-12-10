@@ -2,7 +2,7 @@ import { type CSSProperties, useEffect, useRef } from 'react';
 
 import type { Destination } from './dictation.ts';
 import type { SignalState } from './notch.ts';
-import { jarvisBar, ownerBar } from './voice-level.ts';
+import { ownerBar } from './voice-level.ts';
 
 const BARS = [0.45, 0.75, 1, 0.75, 0.45];
 
@@ -11,7 +11,7 @@ export function ringed(state: SignalState): boolean {
 }
 
 function following(state: SignalState): boolean {
-  return state === 'listening' || state === 'hearing' || state === 'answering';
+  return state === 'listening' || state === 'hearing';
 }
 
 export function NotchSignal({
@@ -28,7 +28,7 @@ export function NotchSignal({
   const shape = useRef<HTMLSpanElement>(null);
   const follow = following(state);
   const owner = state === 'hearing';
-  const perBar = owner ? ownerBar : state === 'answering' ? jarvisBar : null;
+  const perBar = owner ? ownerBar : null;
 
   useEffect(() => {
     const element = shape.current;

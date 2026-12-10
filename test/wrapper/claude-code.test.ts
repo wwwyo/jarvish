@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
-import { ALLOW, ALWAYS, alwaysOptions, DENY, permissionOptions, spokenQuestion } from '../../wrapper/answers.ts';
+import { ALLOW, ALWAYS, alwaysOptions, DENY, permissionOptions } from '../../wrapper/answers.ts';
 import { SEND } from '../../wrapper/claude-code/elicitation.ts';
 import {
   ClaudeCodeHarness,
@@ -387,7 +387,7 @@ describe('Claude Code through the Agent SDK', () => {
     expect(s.claudes).toHaveLength(1);
   });
 
-  it('says where the text stops before a step, so the voice reads it without waiting for the step', async () => {
+  it('says where the text stops before a step', async () => {
     const s = start();
     const { claude, turnId } = await sent(s, '天気は', 'k1');
     claude.init();
@@ -572,7 +572,8 @@ describe('Claude Code through the Agent SDK', () => {
         headers: clientHeaders(),
         body: JSON.stringify(body),
       });
-    expect((await timing({ turnId: 't1', sent: 10, firstSound: 900 })).status).toBe(204);
+    expect((await timing({ turnId: 't1', sent: 10, firstWords: 900 })).status).toBe(204);
+    expect((await timing({ turnId: 't1', firstSound: 900 })).status).toBe(400);
     expect((await timing({ turnId: 't1', said: 'hello' })).status).toBe(400);
   });
 
@@ -603,7 +604,6 @@ describe('Claude Code through the Agent SDK', () => {
       question: 'コマンドを実行します（build フォルダを消す）が、いいですか？',
       options: permissionOptions(ja),
       detail: 'rm -rf build',
-      spoken: 'コマンドを実行しますが、いいですか？',
     });
     expect(await deciding).toEqual({ behavior: 'allow', updatedInput: input });
   });
@@ -1701,7 +1701,7 @@ describe('permission questions', () => {
     expect(blockedMessage('WebSearch', {}, en)).toBe("Auto mode's safety check stopped this: Search the web.");
   });
 
-  it('shows a command as itself on the card, and the voice says only that a command will run', () => {
+  it('shows a command as itself on the card', () => {
     const request = permissionRequest(
       'Bash',
       { command: 'ls node_modules/agent-desktop', description: 'Check whether the agent-desktop package is installed' },
@@ -1712,9 +1712,7 @@ describe('permission questions', () => {
       question: 'コマンドを実行します（Check whether the agent-desktop package is installed）が、いいですか？',
       options: permissionOptions(ja),
       detail: 'ls node_modules/agent-desktop',
-      say: 'コマンドを実行しますが、いいですか？',
     });
-    expect(spokenQuestion(request, ja)).toBe('コマンドを実行しますが、いいですか？');
     expect(permissionRequest('Edit', { file_path: '/a.md' }, ja)).not.toHaveProperty('detail');
   });
 });

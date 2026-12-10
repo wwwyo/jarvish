@@ -535,7 +535,7 @@ class Control {
       return null;
     }
     await this.#deps.notice('permission', this.#deps.words().notice.accessibility);
-    return "Operating the Mac needs accessibility permission, which the user has not given Jarvis yet: they turn Jarvis on in System Settings > Privacy & Security > Accessibility. A card shows them how, but it is not read aloud, so say where to turn it on in the reply. Until then the Mac's screen cannot be read.";
+    return "Operating the Mac needs accessibility permission, which the user has not given Jarvis yet: they turn Jarvis on in System Settings > Privacy & Security > Accessibility. A card shows them how. Until then the Mac's screen cannot be read.";
   }
 }
 

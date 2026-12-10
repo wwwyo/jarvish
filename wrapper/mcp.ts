@@ -21,7 +21,6 @@ import type { VariableSecrets } from './variables.ts';
 import { registerVisualTools } from './visual-tools.ts';
 import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
-import type { VoiceBridge } from './voice-calls.ts';
 import { registerWorkTools } from './work-tools.ts';
 import type { Works } from './work.ts';
 
@@ -42,7 +41,7 @@ export const MUTE_TOOL = 'microphone_mute';
 
 export const REACT_TOOL = 'conversation_react';
 
-export const REACTED = 'Reacted. Words written after this are not shown or read aloud.';
+export const REACTED = 'Reacted. Words written after this are not shown.';
 
 export const DEFAULT_REACTION = '👍';
 
@@ -62,7 +61,6 @@ export interface McpDeps {
   control?: ControlSetup;
   debug?: RestartPlace & { settings: DebugSettings };
   language?: LanguageStore;
-  voice?: VoiceBridge;
   setup?: SetupRouteOptions;
   works?: Works;
   memory?: MemorySetup;
@@ -118,7 +116,6 @@ function buildServer(
     control,
     debug,
     language,
-    voice,
     setup,
     works,
     memory,
@@ -210,7 +207,7 @@ function buildServer(
     MUTE_TOOL,
     {
       title: "Mute the user's microphone",
-      description: "Mutes the user's microphone once this reply has been read aloud.",
+      description: "Mutes the user's microphone once this reply ends.",
       inputSchema: {},
     },
     async () => {
@@ -221,7 +218,7 @@ function buildServer(
             type: 'text' as const,
             text:
               listening > 0
-                ? 'The microphone mutes once this reply has been read aloud. Only the user can unmute it, with the microphone button.'
+                ? 'The microphone mutes once this reply ends. Only the user can unmute it, with the microphone button.'
                 : 'Could not mute: no screen is connected.',
           },
         ],
@@ -233,7 +230,7 @@ function buildServer(
   server.registerTool(
     REACT_TOOL,
     {
-      title: "React to the user's words without speaking",
+      title: "React to the user's words without replying",
       description: "Answers the user's last words with one emoji instead of words.",
       inputSchema: { emoji: z.string().optional() },
     },
@@ -280,10 +277,9 @@ function buildServer(
     ...(variables ? { variables } : {}),
   });
 
-  if (language && voice) {
+  if (language) {
     registerSetupTools(server, {
       language,
-      voice: (call) => voice.call(conversationId, call),
       languageChanged: (picked) => conversations.broadcast(conversationId, { type: 'language', language: picked }),
       ...(setup ? { setup } : {}),
       ...(conversations.offersEffort()

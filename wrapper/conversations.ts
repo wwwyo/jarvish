@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
-import { DENY, type FormValues, formValues, pickedByWords, pickOption, spokenQuestion } from './answers.ts';
+import { DENY, type FormValues, formValues, pickedByWords, pickOption } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
 import type {
   ActionClosedBy,
@@ -780,7 +780,6 @@ export class Conversations {
       type: 'action',
       turnId,
       actionId: form.actionId,
-      spoken: spokenQuestion(request, this.words()),
       stays: true,
       ...request,
     });
@@ -1033,7 +1032,6 @@ export class Conversations {
       type: 'action',
       turnId,
       actionId,
-      spoken: spokenQuestion(request, this.words()),
       ...request,
       ...(work === undefined ? {} : { workId: work }),
     });

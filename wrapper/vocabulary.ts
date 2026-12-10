@@ -95,7 +95,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
       description: 'Adds a word speech-to-text should get right, or replaces the entry for it.',
       inputSchema: {
         word: z.string().describe('The right spelling'),
-        readings: z.array(z.string()).optional().describe('How it is said; the voice reads the first'),
+        readings: z.array(z.string()).optional().describe('How it is said'),
         mistakes: z.array(z.string()).optional().describe('What speech-to-text writes instead'),
       },
     },

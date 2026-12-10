@@ -7,7 +7,6 @@ import type { LiveEvent } from '../../wrapper/events.ts';
 import { Keychain } from '../../wrapper/keychain.ts';
 import { API_KEY_FIELD } from '../../wrapper/setup-tools.ts';
 import { Setup as OwnerSetup } from '../../wrapper/setup.ts';
-import type { VoiceNow } from '../../wrapper/voice-calls.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 const FAKE_KEY = ['sk', 'ant', 'test', 'y'.repeat(40)].join('-');
@@ -92,16 +91,6 @@ async function answerCard(s: Setup, nth: number, choice: string, values?: Record
   return action;
 }
 
-const NOW: VoiceNow = {
-  engine: 'say',
-  voice: 'Kyoko',
-  engines: [
-    { id: 'say', name: 'macOS', ready: true },
-    { id: 'qwen3-tts', name: 'Qwen3-TTS', ready: false },
-  ],
-  voices: [{ id: 'Kyoko', name: 'Kyoko' }],
-};
-
 describe("Jarvis's own setup as tools", () => {
   it('lists every setting with its choices, and the sign-in tools only with Claude Code', async () => {
     const { client } = await started();
@@ -110,7 +99,6 @@ describe("Jarvis's own setup as tools", () => {
       expect.arrayContaining([
         'settings_read',
         'language_set',
-        'voice_set',
         'sign_in_set',
         'api_key_remove',
         'permission_mode_set',
@@ -121,8 +109,9 @@ describe("Jarvis's own setup as tools", () => {
     await current?.cleanup();
     const pi = await started('pi');
     const piNames = (await pi.client.listTools()).tools.map((tool) => tool.name);
-    expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'language_set', 'voice_set']));
+    expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'language_set']));
     expect(piNames).not.toContain('sign_in_set');
+    expect(names).not.toContain('voice_set');
     expect(piNames).not.toContain('permission_mode_set');
     expect(piNames).not.toContain('network_allow');
   });
@@ -193,30 +182,13 @@ describe("Jarvis's own setup as tools", () => {
     stop();
   });
 
-  it('reads and picks the voice through the panel', async () => {
-    const { s, client } = await started();
-    const calls: LiveEvent[] = [];
-    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type !== 'voice-call') return;
-      calls.push(event);
-      void s.app.request(`/conversations/c1/voice-calls/${event.callId}`, {
-        method: 'POST',
-        headers: clientHeaders(),
-        body: JSON.stringify(event.method === 'pick' ? { error: 'Qwen3-TTS is not downloaded.' } : { result: NOW }),
-      });
-    });
+  it('reads the settings with no voice among them', async () => {
+    const { client } = await started();
     const read = await client.callTool({ name: 'settings_read', arguments: {} });
     expect(textOf(read)).toContain('Language: ja');
-    expect(textOf(read)).toContain('engine say, voice Kyoko');
-    expect(textOf(read)).toContain('qwen3-tts (Qwen3-TTS, not downloaded)');
     expect(textOf(read)).toContain('Sign-in: subscription');
     expect(textOf(read)).toContain('Permission mode: auto');
-    const picked = await client.callTool({ name: 'voice_set', arguments: { engine: 'qwen3-tts' } });
-    expect(picked.isError).toBe(true);
-    expect(textOf(picked)).toBe('Qwen3-TTS is not downloaded.');
-    expect(calls.at(-1)).toMatchObject({ method: 'pick', language: 'ja', engine: 'qwen3-tts' });
-    stop();
-    expect(eventsOf(s.store, 'c1').some((event) => (event.type as string) === 'voice-call')).toBe(false);
+    expect(textOf(read)).not.toContain('Voice');
   });
 
   it('asks on the card before changing the permission mode, with the warning for never ask', async () => {

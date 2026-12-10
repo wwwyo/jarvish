@@ -1,4 +1,3 @@
-pub mod barge_in;
 pub mod listener;
 pub mod mel;
 pub mod models;
@@ -15,7 +14,6 @@ pub mod speech_cpp;
 #[cfg(feature = "speech-cpp")]
 mod speech_worker;
 
-pub use barge_in::{BargeIn, ByLength, ByWords, Verdict, WordRules};
 pub use listener::{Event, Listener};
 pub use models::{CATALOG, Fetch, ModelInfo, ModelStatus, ModelStore, Progress, default_model};
 pub use transcribe::{Live, Transcribe};

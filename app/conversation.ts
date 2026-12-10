@@ -304,18 +304,6 @@ export function shownParts(state: ConversationState): Shown[] {
   );
 }
 
-export interface Snippet {
-  key: string;
-  text: string;
-}
-
-export function snippetsOf(item: Item): Snippet[] {
-  if (item.kind !== 'assistant') return [];
-  return item.parts.flatMap((part, index) =>
-    part.type === 'snippet' ? [{ key: `${item.id}-${index}`, text: part.text }] : [],
-  );
-}
-
 export type NoticeItem = Extract<Item, { kind: 'notice' }>;
 
 const SAYS_WHY_IT_FAILED: ReadonlySet<NoticeKind> = new Set([
@@ -337,8 +325,12 @@ export function outsideNotices(state: ConversationState): NoticeItem[] {
   return [...notices, { kind: 'notice', id: `failed-${failed.id}`, notice: 'failed', message: '' }];
 }
 
-export function latestSnippets(state: ConversationState): Snippet[] {
-  return lastExchange(state).flatMap(snippetsOf);
+export type Reply = Extract<Item, { kind: 'assistant' }>;
+
+export function latestReply(state: ConversationState): Reply | null {
+  return (
+    lastExchange(state).findLast((item): item is Reply => item.kind === 'assistant' && item.parts.length > 0) ?? null
+  );
 }
 
 function startedAt(at: string | undefined): number {

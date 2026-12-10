@@ -38,9 +38,6 @@ export const panelTimingBody = z
     closed: z.number().min(0).max(600_000).optional(),
     sent: z.number().min(0).max(600_000).optional(),
     firstWords: z.number().min(0).max(600_000).optional(),
-    firstSentence: z.number().min(0).max(600_000).optional(),
-    firstSound: z.number().min(0).max(600_000).optional(),
-    reading: z.number().min(0).max(600_000).optional(),
     complete: z.boolean().optional(),
   })
   .strict();
@@ -180,15 +177,10 @@ export function voiceSpans(timing: PanelTiming, received: number): Span[] {
   const traceId = traceIdOf(timing.turnId);
   const closed = received - (timing.sent ?? 0);
   const lastSound = closed - (timing.closed ?? 0);
-  const marks = [timing.firstWords, timing.firstSentence, timing.firstSound].filter((ms) => ms !== undefined);
-  const end = closed + Math.max(timing.sent ?? 0, ...marks);
+  const end = closed + Math.max(timing.sent ?? 0, timing.firstWords ?? 0);
   const voice = spanIdOf(timing.turnId, 'jarvis.voice');
   const events: SpanEvent[] = [];
   if (timing.firstWords !== undefined) events.push({ name: 'first words shown', at: closed + timing.firstWords });
-  if (timing.firstSentence !== undefined) {
-    events.push({ name: 'first piece to the voice', at: closed + timing.firstSentence });
-  }
-  if (timing.firstSound !== undefined) events.push({ name: 'first sound', at: closed + timing.firstSound });
   const spans: Span[] = [
     {
       traceId,
@@ -202,9 +194,6 @@ export function voiceSpans(timing: PanelTiming, received: number): Span[] {
         'jarvis.voice.closed_ms': whole(timing.closed),
         'jarvis.voice.sent_ms': whole(timing.sent),
         'jarvis.voice.first_words_ms': whole(timing.firstWords),
-        'jarvis.voice.first_piece_ms': whole(timing.firstSentence),
-        'jarvis.voice.first_sound_ms': whole(timing.firstSound),
-        'jarvis.voice.reading_ms': whole(timing.reading),
       },
       events,
     },
@@ -224,9 +213,6 @@ export function voiceSpans(timing: PanelTiming, received: number): Span[] {
     child('jarvis.voice.end of turn', lastSound, closed, { 'jarvis.voice.complete': timing.complete });
   }
   if (timing.sent !== undefined) child('jarvis.voice.to the wrapper', closed, received);
-  if (timing.firstSound !== undefined && timing.reading !== undefined) {
-    child('jarvis.voice.reading', closed + timing.firstSound - timing.reading, closed + timing.firstSound);
-  }
   return spans;
 }
 

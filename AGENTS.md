@@ -16,7 +16,7 @@ Core actions:
 ```
 jarvish/
 ├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for visuals (a window each), the list of spaces at the left edge, the inbox (what waits for you: questions, missed questions, tasks put off) at the right edge, the settings window (with the schedules' week) and debug mode's transcription test and list of work; talks to wrapper/
-├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's voice (hearing/ and speaking/), typing what the owner says into the focused field of another app (dictation.rs)
+├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's listening (hearing/), typing what the owner says into the focused field of another app (dictation.rs)
 ├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, visuals and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in
 │   ├── memory/          The memory: MEMORY.md, facts, the raw log, dreaming (each day at the hour the owner picks, and the files or folders the owner asks Jarvis to bring in), its MCP tools and /memory routes
@@ -32,14 +32,12 @@ jarvish/
 ├── src/edge-card.ts     The card shown beside the right edge's list, and what the owner looks at when they speak (that card and the space in sight), shared by wrapper/ and app/
 ├── src/schedule.ts      Schedules (once or on weekdays at a time) and when they come due, shared by wrapper/ and app/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/
-├── src/paths.ts         Paths in what Jarvis reads aloud: said by the name they point to, shared by app/ (the voice and the notch)
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/
 ├── src/idle.ts          The minutes of silence before a new conversation the owner can pick (30 by default, 0 never), shared by wrapper/ and app/
 ├── lint/                oxlint's own rules for this repository (jarvish/no-comments)
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
-├── hearing/             Rust library: VAD, end of turn, barge-in, transcription engines and their model downloads (no dependency on the rest)
-├── speaking/            Rust library: text to speech from macOS say or speech.cpp's models (Qwen3-TTS, Irodori-TTS) (no dependency on the rest)
+├── hearing/             Rust library: VAD, end of turn, transcription engines and their model downloads (no dependency on the rest)
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 
@@ -64,7 +62,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - Bun is the package manager and runs the scripts; the wrapper and the tests run on Node. Always `bun run test` and `bun run build`: `bun test` and `bun build` are Bun's own runner and bundler.
 - `wrapper/` runs on plain Node with type stripping (`bun run wrapper`, no build) and has its own `tsconfig.wrapper.json` (erasable syntax only). The app ships it as one executable built with Bun (`bun run sidecars`, [scripts/sidecars.ts](scripts/sidecars.ts)), so the wrapper's code runs on both: anything Node-only (a native add-on such as node-pty) gets a Bun path too (`wrapper/claude-code/pty.ts`), files it reads from the repository go through `ROOT` in `wrapper/bundled.ts` and are listed in the build, and a program it runs beside it ships as a sidecar (Claude Code from the Agent SDK's package, `wrapper/claude-code/program.ts`). Check a change there with `bun run sidecars` and the executable in `src-tauri/binaries/` (it builds on Linux too). Its tests fake the Agent SDK's `query` and the terminal; they never start a real `claude`. `@lydell/node-pty` ships prebuilt binaries, so it needs no install script.
 - `app/` builds with `bun run app:build` (the visual runtime first, then the page into `dist/app`) and has its own `tsconfig.app.json`. `src-tauri/` needs Rust (`cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` in `src-tauri/`); its crates are exact-pinned with the same 7-day cooldown. On Linux it also needs WebKitGTK (see the `desktop` job in `.github/workflows/ci.yml`).
-- `hearing/` and `speaking/` are standalone Rust crates: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` in each (`hearing/` also with `--features onnx,coreml,speech-cpp` for clippy and, after `scripts/fetch-test-assets.sh`, `cargo test --features onnx`). Same exact pins and 7-day cooldown.
+- `hearing/` is a standalone Rust crate: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (also with `--features onnx,coreml,speech-cpp` for clippy and, after `scripts/fetch-test-assets.sh`, `cargo test --features onnx`). Same exact pins and 7-day cooldown.
 - Dependencies are exact-pinned with a 7-day cooldown (`exact`, `minimumReleaseAge` in `bunfig.toml`).
 - Only esbuild (`trustedDependencies` in `package.json`) may run install scripts.
 - No comments in code: `jarvish/no-comments` ([lint/no-comments.ts](lint/no-comments.ts)) warns on each one, and warnings fail `bun run lint`. Say it with a name, a type, a test or a lint rule; the rare comment code cannot replace (a quirk of something outside this repository) stays, with `// oxlint-disable-next-line jarvish/no-comments` above it (`/* oxlint-disable jarvish/no-comments */` and `/* oxlint-enable jarvish/no-comments */` around several lines). Rust, CSS and YAML are not linted for it.
@@ -90,7 +88,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - Wrapper: Node 26 (`node:sqlite`, type stripping), in the app Bun's `--compile` (Bun's own terminal for signing Claude Code in), Hono with `@hono/node-server`, `@lydell/node-pty`, the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, its own Claude Code program, hook callbacks, `canUseTool`), Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
 - Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, `@ui-sdk/web` (web components) in visuals
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the visuals' shape too)
-- Voice in Rust: ONNX Runtime through `ort` (loaded at run time), speech.cpp's `speech worker` as a separate process (Haas, Parakeet, Qwen3-TTS, Irodori-TTS), realfft
+- Voice in Rust: ONNX Runtime through `ort` (loaded at run time), speech.cpp's `speech worker` as a separate process (Haas, Parakeet), realfft
 - oxlint (lint), `bun fmt` (format), Vitest (unit)
 
 ## Skills
