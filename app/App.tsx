@@ -17,24 +17,23 @@ import {
 
 import { EVENTS } from '../src/desktop.ts';
 import type { Looking } from '../src/edge-card.ts';
-import { textPieces } from '../src/links.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { CardStack, type StackItem } from './CardStack.tsx';
-import { type Item, latestSnippets, orbState, outsideNotices, recentExchanges } from './conversation.ts';
+import { type Item, latestReply, orbState, outsideNotices, recentExchanges } from './conversation.ts';
 import type { Destination } from './dictation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
-import { LinkedText } from './LinkedText.tsx';
 import { answerText, LINE_HOLD_MS, type NotchLine, notchLine } from './notch-line.ts';
 import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
+import { ReplyCard, ReplyParts, type ReplySpace } from './ReplyCard.tsx';
 import { SignIn } from './SignIn.tsx';
-import { SnippetCard } from './SnippetCard.tsx';
 import { ContextMeter } from './StatusBar.tsx';
 import { SwipeAway } from './SwipeAway.tsx';
 import { closesOnKey, inTypeBox, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
+import { SPACE_WIDTH } from './use-fit.ts';
 import { useLinger } from './use-linger.ts';
 import { useSpaces } from './use-spaces.ts';
 import { useVoice, type Voice, type VoiceControls } from './use-voice.ts';
@@ -43,6 +42,7 @@ import {
   focusPanel,
   looking,
   openContext,
+  openSpace,
   placePanel,
   releasePanel,
   type ScreenTop,
@@ -145,12 +145,8 @@ export function App() {
   const exchange = useMemo(() => recentExchanges(state).items, [state]);
   const last = exchange.at(-1);
   const lastText = last?.kind === 'assistant' ? last.parts.filter((part) => part.type === 'text').length : 0;
-  const [goneSnippets, setGoneSnippets] = useState<ReadonlySet<string>>(() => new Set());
-  const snippets = useMemo(
-    () => latestSnippets(state).filter((snippet) => !goneSnippets.has(snippet.key)),
-    [state, goneSnippets],
-  );
-  const snippetGone = useCallback((key: string) => setGoneSnippets((was) => new Set(was).add(key)), []);
+  const reply = useMemo(() => latestReply(state), [state]);
+  const [goneReply, setGoneReply] = useState<string | null>(null);
   const said = useMemo(
     () => exchange.filter((item): item is Exclude<Item, { kind: 'notice' }> => item.kind !== 'notice'),
     [exchange],
@@ -172,6 +168,10 @@ export function App() {
   };
 
   const busy = state.turnId !== null;
+  const showSpace = ({ space, title }: ReplySpace) => {
+    void openSpace(space, title, SPACE_WIDTH).catch(() => undefined);
+    void client?.openSpace(space).catch(() => false);
+  };
   const orb = orbState(state, client !== null);
   const sheet = onboarding !== null || signIn !== null;
   const voice = useVoice({
@@ -360,14 +360,6 @@ export function App() {
           },
         ]
       : []),
-    ...snippets.map((snippet) => ({
-      key: `snippet-${snippet.key}`,
-      node: (
-        <SwipeAway onAway={() => snippetGone(snippet.key)}>
-          <SnippetCard text={snippet.text} t={t} onCopied={() => snippetGone(snippet.key)} />
-        </SwipeAway>
-      ),
-    })),
   ];
 
   const signal = signalOf({
@@ -489,6 +481,17 @@ export function App() {
         <span className="notch-ear" data-side="left" aria-hidden />
         <span className="notch-ear" data-side="right" aria-hidden />
       </div>
+      {reply && !shown && reply.id !== goneReply ? (
+        <SwipeAway key={reply.id} onAway={() => setGoneReply(reply.id)}>
+          <ReplyCard
+            reply={reply}
+            answering={busy && reply.turnId === state.turnId}
+            t={t}
+            onOpenSpace={showSpace}
+            onDismiss={() => setGoneReply(reply.id)}
+          />
+        </SwipeAway>
+      ) : null}
       {underNotch.length > 0 ? <CardStack items={underNotch} /> : null}
     </div>
   );
@@ -553,21 +556,20 @@ function markEdges(box: HTMLElement) {
 
 function useHeld(line: NotchLine | null, ms: number): NotchLine | null {
   const [held, setHeld] = useState<NotchLine | null>(line);
-  const who = line?.who;
   const text = line?.text;
   const reaction = line?.reaction;
   useEffect(() => {
-    if (who !== undefined && text !== undefined) {
+    if (text !== undefined) {
       setHeld((was) =>
-        was?.who === who && was.text === text && was.reaction === reaction
+        was?.text === text && was.reaction === reaction
           ? was
-          : { who, text, active: false, ...(reaction ? { reaction } : {}) },
+          : { text, active: false, ...(reaction ? { reaction } : {}) },
       );
       return;
     }
     const timer = setTimeout(() => setHeld(null), ms);
     return () => clearTimeout(timer);
-  }, [who, text, reaction, ms]);
+  }, [text, reaction, ms]);
   return line ?? held;
 }
 
@@ -580,8 +582,8 @@ export function LineOfTalk({ line }: { line: NotchLine }) {
     element.toggleAttribute('data-overflow', words.scrollWidth > element.clientWidth + 1);
   }, [line.text, line.active]);
   return (
-    <span ref={box} className="notch-line" data-who={line.who} data-active={line.active ? '' : undefined} aria-hidden>
-      <span key={line.who === 'jarvis' ? `jarvis ${line.text}` : 'owner'} className="notch-line-words">
+    <span ref={box} className="notch-line" data-active={line.active ? '' : undefined} aria-hidden>
+      <span className="notch-line-words">
         {line.text}
         {line.reaction ? <span className="notch-line-reaction">{line.reaction}</span> : null}
       </span>
@@ -623,6 +625,7 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
 }
 
 export function ExchangeItem({ item }: { item: Exclude<Item, { kind: 'notice' }> }) {
+  const t = useMessages();
   switch (item.kind) {
     case 'user':
       return item.reaction ? (
@@ -633,16 +636,11 @@ export function ExchangeItem({ item }: { item: Exclude<Item, { kind: 'notice' }>
       ) : (
         <p className="said said-owner">{item.text}</p>
       );
-    case 'assistant': {
-      const text = answerText(item);
-      if (!text) return null;
-      return (
+    case 'assistant':
+      return item.parts.some((part) => part.type === 'snippet') || answerText(item) ? (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
-          <p>
-            <LinkedText pieces={textPieces(text)} />
-          </p>
+          <ReplyParts reply={item} t={t} />
         </div>
-      );
-    }
+      ) : null;
   }
 }

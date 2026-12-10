@@ -5,7 +5,7 @@ import {
   EMPTY,
   fold,
   lastExchange,
-  latestSnippets,
+  latestReply,
   orbState,
   outsideNotices,
   recentExchanges,
@@ -67,7 +67,7 @@ describe('outside the notch', () => {
 });
 
 describe('snippets', () => {
-  it('keeps a snippet in the answer and offers those since the user last spoke', () => {
+  it('keeps a snippet in the answer and offers the answer since the user last spoke', () => {
     const first = [
       at({ type: 'turn-start', turnId: 't1', text: 'コピーして' }),
       at({ type: 'text-delta', turnId: 't1', text: 'これです。' }),
@@ -84,12 +84,12 @@ describe('snippets', () => {
         { type: 'text', text: '貼ってください。' },
       ],
     });
-    expect(latestSnippets(state).map((snippet) => snippet.text)).toEqual(['pbcopy < a.txt']);
+    expect(latestReply(state)?.parts.map((part) => part.type)).toEqual(['text', 'snippet', 'text']);
     const next = play([...first, at({ type: 'turn-start', turnId: 't2', text: 'ありがとう' })]);
-    expect(latestSnippets(next)).toEqual([]);
+    expect(latestReply(next)).toBeNull();
   });
 
-  it('offers none from before a work report', () => {
+  it('offers a work report in place of the answer before it', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 't1', text: 'コピーして' }),
       at({ type: 'snippet', turnId: 't1', text: 'pbcopy < a.txt' }),
@@ -98,7 +98,7 @@ describe('snippets', () => {
       at({ type: 'text-delta', turnId: 't2', text: '終わりました。' }),
       at({ type: 'turn-end', turnId: 't2', reason: 'completed' }),
     ]);
-    expect(latestSnippets(state)).toEqual([]);
+    expect(latestReply(state)?.parts).toEqual([{ type: 'text', text: '終わりました。' }]);
   });
 });
 

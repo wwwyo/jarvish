@@ -8,6 +8,7 @@ export const en = {
   settingsTitle: 'Jarvis settings',
 
   exchangeLabel: 'Latest exchange',
+  replyLabel: 'Reply',
   exchangeEmpty: 'Just talk. Jarvis is listening.',
   unsentNote: 'Could not confirm it was sent.',
   sendAgain: 'Send again',

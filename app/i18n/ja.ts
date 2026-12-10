@@ -8,6 +8,7 @@ export const ja: Messages = {
   settingsTitle: 'Jarvis の設定',
 
   exchangeLabel: '直近のやりとり',
+  replyLabel: '返事',
   exchangeEmpty: 'そのまま話しかけてください。いつも聞いています。',
   unsentNote: '送れたか確かめられませんでした。',
   sendAgain: '送り直す',
