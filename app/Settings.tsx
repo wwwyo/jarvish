@@ -63,7 +63,7 @@ const SECTIONS: Section[] = [
     id: 'hearing',
     icon: Ear,
     title: 'hearingTitle',
-    render: () => <HearingSection />,
+    render: ({ connection }, shown) => <HearingSection connection={connection} shown={shown} />,
   },
   {
     id: 'vocabulary',

@@ -23,6 +23,7 @@ const AUTH = 'claude-auth';
 const ONBOARDED = 'onboarded';
 const PERMISSION_MODE = 'claude-permission-mode';
 const IDLE = 'conversation-idle-minutes';
+const DICTATION = 'dictation';
 const NETWORK_HOSTS = 'claude-network-hosts';
 const OUTSIDE_COMMANDS = 'claude-outside-commands';
 const VISUAL_READS = 'visual-reads';
@@ -83,6 +84,14 @@ export class Setup implements ClaudeSetup {
 
   setIdleMinutes(minutes: IdleMinutes): void {
     this.#store.setSetting(IDLE, String(minutes));
+  }
+
+  dictation(): boolean {
+    return this.#store.setting(DICTATION) !== 'off';
+  }
+
+  setDictation(on: boolean): void {
+    this.#store.setSetting(DICTATION, on ? 'on' : 'off');
   }
 
   networkHosts(): string[] {

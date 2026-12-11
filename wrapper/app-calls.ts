@@ -23,7 +23,7 @@ const MODEL_ID = z.string().min(1).max(200);
 export const appAnswerBody = z.union([
   z.object({
     now: z.object({
-      values: z.object({ transcription_model: MODEL_ID, dictation: z.boolean(), start_at_login: z.boolean() }),
+      values: z.object({ transcription_model: MODEL_ID, start_at_login: z.boolean() }),
       models: z.array(z.object({ id: MODEL_ID, name: z.string().max(200), installed: z.boolean() })).max(100),
     }),
   }),
@@ -48,11 +48,6 @@ export const APP_ENTRIES: { [K in AppSettingKey]: AppEntry<K> } = {
         missing.length > 0 ? `; downloaded first by the user in the settings window: ${missing.join(', ')}` : '',
       ].join('');
     },
-    applied: 'from the next time the user speaks.',
-  },
-  dictation: {
-    value: z.boolean(),
-    choices: () => "true (what the user says while another app's field is in front is typed there) or false",
     applied: 'from the next time the user speaks.',
   },
   start_at_login: {

@@ -201,6 +201,15 @@ describe('the setup routes', () => {
     expect(old.status).toBe(400);
   });
 
+  it('keeps dictation on until the owner turns it off', async () => {
+    const { s, setup: made } = start();
+    expect(made().dictation()).toBe(true);
+    const off = await request(s, '/settings/dictation', { method: 'PUT', body: JSON.stringify({ value: false }) });
+    expect(await off.json()).toEqual({ value: false });
+    expect(made().dictation()).toBe(false);
+    expect(await (await request(s, '/settings')).json()).toMatchObject({ dictation: false });
+  });
+
   it('takes no memory pick: Jarvis’s memory is its plugin, picked with the plugins', async () => {
     const { s } = start();
     const refused = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ memory: 'claude-code' }) });

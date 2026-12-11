@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  carryDictation,
   type Destination,
   dictate,
   dictationContext,
@@ -140,5 +141,39 @@ describe('where a turn goes', () => {
     expect(sameDestination(slack, { ...slack, pid: 7 })).toBe(false);
     expect(sameDestination(password, { kind: 'secure', app: 'Chrome' })).toBe(false);
     expect(sameDestination(password, JARVIS)).toBe(false);
+  });
+});
+
+describe('the dictation choice kept in the app before it moved to the wrapper', () => {
+  function storage(value: string | null) {
+    const kept = new Map<string, string>(value === null ? [] : [['jarvis-dictation', value]]);
+    return {
+      kept,
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, next: string) => void kept.set(key, next),
+      removeItem: (key: string) => void kept.delete(key),
+    };
+  }
+
+  it('carries an off to the wrapper, then forgets it', async () => {
+    const saved: boolean[] = [];
+    const kept = storage('off');
+    await carryDictation(async (on) => (saved.push(on), true), kept);
+    expect(saved).toEqual([false]);
+    expect(kept.kept.size).toBe(0);
+  });
+
+  it('keeps the off for the next try when the wrapper did not take it', async () => {
+    const kept = storage('off');
+    await carryDictation(async () => false, kept);
+    expect(kept.kept.get('jarvis-dictation')).toBe('off');
+  });
+
+  it('forgets an on without asking the wrapper, which is on by default', async () => {
+    const saved: boolean[] = [];
+    const kept = storage('on');
+    await carryDictation(async (on) => (saved.push(on), true), kept);
+    expect(saved).toEqual([]);
+    expect(kept.kept.size).toBe(0);
   });
 });

@@ -4,7 +4,7 @@ import type { AppSettingsNow } from '../../src/app-settings.ts';
 import { AppBridge, NO_SCREEN, PANEL_SILENT } from '../../wrapper/app-calls.ts';
 
 const NOW: AppSettingsNow = {
-  values: { transcription_model: 'parakeet', dictation: true, start_at_login: false },
+  values: { transcription_model: 'parakeet', start_at_login: false },
   models: [{ id: 'parakeet', name: 'Parakeet', installed: true }],
 };
 

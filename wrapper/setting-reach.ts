@@ -131,7 +131,9 @@ export const STORED: Record<StorageKey, Reach> = {
   'jarvis.setting-changed': { notSetting: 'telling the other windows that a setting changed' },
   'jarvis.settings-section': { notSetting: 'the section the settings window opens on' },
   'jarvis.restart-asked': { notSetting: 'when the user last asked for a restart, to show how it ended' },
-  'jarvis-dictation': { setting: 'dictation' },
+  'jarvis-dictation': {
+    notSetting: 'the dictation choice from before it moved to the wrapper, carried there once and removed',
+  },
   'jarvis-inbox-pinned': { notSetting: 'the inbox held open by its pin, pressed on the inbox itself' },
   'jarvis-muted': { tools: ['microphone_mute'] },
 };

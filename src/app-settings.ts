@@ -1,10 +1,9 @@
-export const APP_SETTING_KEYS = ['transcription_model', 'dictation', 'start_at_login'] as const;
+export const APP_SETTING_KEYS = ['transcription_model', 'start_at_login'] as const;
 
 export type AppSettingKey = (typeof APP_SETTING_KEYS)[number];
 
 export interface AppSettingValues {
   transcription_model: string;
-  dictation: boolean;
   start_at_login: boolean;
 }
 
