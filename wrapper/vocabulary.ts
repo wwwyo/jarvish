@@ -97,10 +97,14 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
         word: z.string().describe('The right spelling'),
         readings: z.array(z.string()).optional().describe('How it is said'),
         mistakes: z.array(z.string()).optional().describe('What speech-to-text writes instead'),
+        was: z.string().optional().describe('The word it replaces, to rename one'),
       },
     },
     async (input) => {
-      const kept = keepWord(store, input);
+      const kept = input.was === undefined ? keepWord(store, input) : renameWord(store, input);
+      if (kept === 'no-such-word') return failed(`"${input.was?.trim()}" is not in the vocabulary.`);
+      if (kept === 'taken') return failed(`"${input.word.trim()}" is in the vocabulary already.`);
+      if (kept === 'renamed') return text(`Renamed "${input.was?.trim()}" to "${input.word.trim()}".`);
       if (kept === 'bad-word') {
         return failed(
           `Give the word and each reading and mistake as one line of 1 to ${MAX_WORD} characters, and at most ${MAX_WAYS} readings and ${MAX_WAYS} mistakes.`,

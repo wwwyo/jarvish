@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 
+import type { Always } from './always.ts';
+import type { AssistantNames } from './assistant.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
@@ -14,6 +16,8 @@ import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
 import { registerScheduleTools, type Schedules } from './schedules.ts';
 import { serverInstructions, workServerInstructions } from './server-instructions.ts';
+import { ledger } from './setting-ledger.ts';
+import type { PluginServerRoutes } from './settings.ts';
 import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
@@ -61,6 +65,9 @@ export interface McpDeps {
   control?: ControlSetup;
   debug?: RestartPlace & { settings: DebugSettings };
   language?: LanguageStore;
+  assistant?: AssistantNames;
+  always?: Always;
+  pluginServers?: PluginServerRoutes;
   setup?: SetupRouteOptions;
   works?: Works;
   memory?: MemorySetup;
@@ -116,6 +123,9 @@ function buildServer(
     control,
     debug,
     language,
+    assistant,
+    always,
+    pluginServers,
     setup,
     works,
     memory,
@@ -275,21 +285,27 @@ function buildServer(
     skillsFolder,
     ...(mcpSecrets ? { secrets: mcpSecrets } : {}),
     ...(variables ? { variables } : {}),
+    ...(pluginServers ? { pluginServers } : {}),
   });
 
   if (language) {
     registerSetupTools(server, {
-      language,
-      languageChanged: (picked) => conversations.broadcast(conversationId, { type: 'language', language: picked }),
+      settings: ledger({
+        language,
+        ...(assistant ? { assistant } : {}),
+        ...(setup ? { setup } : {}),
+        ...(always ? { always } : {}),
+        ...(memory ? { memory } : {}),
+        ...(debug ? { debug: debug.settings } : {}),
+        models: {
+          read: () => conversations.models(conversationId),
+          setModel: (model) => conversations.setModel(conversationId, model),
+          setEffort: (effort) => conversations.setEffort(conversationId, effort),
+          offersEffort: conversations.offersEffort(),
+        },
+      }),
+      changed: (key) => conversations.broadcastAll({ type: 'setting', key }),
       ...(setup ? { setup } : {}),
-      ...(conversations.offersEffort()
-        ? {
-            models: {
-              read: () => conversations.models(conversationId),
-              setEffort: (effort) => conversations.setEffort(conversationId, effort),
-            },
-          }
-        : {}),
       action: (request) => conversations.actionFromTool(conversationId, request),
       actionForm: (request, after) => conversations.actionFormFromTool(conversationId, request, after),
       words: () => conversations.words(),
