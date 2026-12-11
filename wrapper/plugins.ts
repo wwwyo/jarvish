@@ -199,6 +199,8 @@ export function pluginServers(dir: string): PluginServer[] {
   }));
 }
 
+export const PLUGIN_SERVER_NAME = /^plugin_[A-Za-z0-9_-]+$/;
+
 function pluginServerName(plugin: string, server: string): string {
   return `plugin_${claudeCodeSafeName(plugin)}_${claudeCodeSafeName(server)}`;
 }

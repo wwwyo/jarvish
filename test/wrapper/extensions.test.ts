@@ -316,7 +316,36 @@ describe('what the owner adds to Jarvis', () => {
     );
     expect(allowed()).toEqual([]);
     expect((await call('mcp_tool_allow', { server: 'plugin_other_x', tool: 'rg' })).isError).toBe(true);
+
+    const every = call('mcp_tool_allow', { server: 'plugin_notes_notes', tool: '*' });
+    await answer(s, 'allow', 3);
+    expect((await every).isError).toBeFalsy();
+    const one = await call('mcp_tool_ask', { server: 'plugin_notes_notes', tool: 'rg' });
+    expect(one.isError).toBe(true);
+    expect(textOf(one)).toContain('lets all its tools run without asking');
+    expect(allowed()).toEqual(['*']);
+    expect(textOf(await call('mcp_tool_ask', { server: 'plugin_notes_notes' }))).toContain('ask each time again');
+    expect(allowed()).toEqual([]);
     rmSync(plugin, { recursive: true, force: true });
+  });
+
+  it('treats an added server named like a plugin’s as an added one, so a change while asking is refused', async () => {
+    let permissions!: ToolPermissions;
+    const { s, client } = await started({
+      pluginServers: (_dir, store) => {
+        permissions = new ToolPermissions({ extensions: store, settings: store, pluginDirs: () => [] });
+        return { permissions, entry: () => null };
+      },
+    });
+    const named = { name: 'plugin_notes_notes', type: 'http' as const, url: 'https://notes.example/mcp', headers: {} };
+    s.store.setMcpServer(named);
+    const asking = client.callTool({ name: 'mcp_tool_allow', arguments: { server: named.name, tool: 'rg' } });
+    await waitFor(() => s.store.events('c1', 0).find((event) => event.type === 'action') ?? null);
+    s.store.setMcpServer({ ...named, url: 'https://other.example/mcp' });
+    await answer(s, 'allow');
+    expect((await asking).isError).toBe(true);
+    expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
+    expect(permissions.allows('mcp__plugin_notes_notes__rg')).toBe(false);
   });
 
   it('keeps the values the owner typed only while Jarvis’s change keeps the server where it was', async () => {

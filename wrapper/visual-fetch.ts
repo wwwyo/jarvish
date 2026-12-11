@@ -119,7 +119,7 @@ export class VisualFetch {
     this.#reads.set(key, asked);
     const forget = () => this.#reads.delete(key);
     asked.then((allowed) => {
-      if (!allowed) forget();
+      if (!allowed || this.#deps.reads?.items().some(same)) forget();
     }, forget);
     return asked;
   }

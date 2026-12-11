@@ -9,6 +9,7 @@ import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
+import { PLUGIN_SERVER_NAME } from './plugins.ts';
 import type { PluginServerRoutes } from './settings.ts';
 import {
   dropVariable,
@@ -616,7 +617,9 @@ export function registerExtensionTools(
   );
 
   const pluginServer = (name: string) =>
-    PLUGIN_SERVER.test(name) ? pluginServers?.permissions.servers().find((each) => each.name === name) : undefined;
+    PLUGIN_SERVER_NAME.test(name)
+      ? pluginServers?.permissions.servers().find((each) => each.source === 'plugin' && each.name === name)
+      : undefined;
 
   server.registerTool(
     'mcp_tool_allow',
@@ -673,6 +676,9 @@ export function registerExtensionTools(
       if (plugin && pluginServers) {
         const tool = toolName.optional().safeParse((bare as { tool?: unknown }).tool);
         if (!tool.success) return failed("Pass the tool's name as tool, or leave it out for all.");
+        if (tool.data !== undefined && tool.data !== ALL_TOOLS && plugin.allowed.includes(ALL_TOOLS)) {
+          return failed(en.extensions.allToolsSet(plugin.name, ALL_TOOLS));
+        }
         pluginServers.permissions.askAgain(plugin.name, tool.data);
         return text(en.extensions.asksNow(plugin.name, toolWordsEn(tool.data ?? ALL_TOOLS)));
       }
@@ -778,8 +784,6 @@ export function registerExtensionTools(
     },
   );
 }
-
-const PLUGIN_SERVER = /^plugin_[A-Za-z0-9_-]{1,200}$/;
 
 function toolWordsEn(tool: string): string {
   return tool === ALL_TOOLS ? en.extensions.allTools : en.extensions.tool(tool);

@@ -49,7 +49,7 @@ export const ja: Words = {
     rewriteSoul: 'SOUL.md を書き換えます',
     alwaysLoad: 'Jarvis が常に読むものを変えます',
     carryPlugins: 'Jarvis に持ち込む Claude Code のプラグインを変えます',
-    moveMemory: (dir) => `メモリを ${dir} に移します`,
+    moveMemory: (dir) => `メモリの置き場所を ${dir} にします`,
     debug: (on, repo) =>
       [
         repo === undefined ? null : `Debug で開くリポジトリを ${repo} にし`,
@@ -108,9 +108,10 @@ export const ja: Words = {
     hostKept: '設定の「許可リスト」で取り消すまで、許可したままになります。',
     nothing: '（なし）',
     pluginsCarry: 'プラグインの hook と MCP サーバーが Jarvis の Claude Code に入ります。',
-    memoryMoves: 'メモリのフォルダをそこへ移し、これからはそこに置きます。',
+    memoryMoves: 'これからはそのフォルダにメモリを置きます。いまのフォルダの中身はそのまま残り、移されません。',
     debugOn: 'Jarvis が自分のログを読み、リポジトリのチェックを走らせ、確認なしで再起動できるようになります。',
     debugOff: 'Jarvis は自分のログを読まず、リポジトリのチェックも走らせなくなります。',
+    debugRepo: 'Debug モードはそのままで、開くリポジトリだけが変わります。',
   },
 
   label: {

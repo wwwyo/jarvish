@@ -32,9 +32,13 @@ export function AgentPermissions({
     setChanging(true);
     try {
       const saved = await saveSetting(connection, 'permission_mode', next);
-      const answer = saved && 'value' in saved ? await new SetupClient(connection).read().catch(() => null) : null;
+      if (!saved || !('value' in saved)) {
+        setNote(t.setupNotKept);
+        return;
+      }
+      onSetup({ ...setup, permissionMode: saved.value });
+      const answer = await new SetupClient(connection).read().catch(() => null);
       if (answer) onSetup(answer);
-      else setNote(t.setupNotKept);
     } finally {
       setChanging(false);
     }

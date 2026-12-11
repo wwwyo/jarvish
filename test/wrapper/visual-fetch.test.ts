@@ -254,6 +254,38 @@ describe('fetch from a visual', () => {
     expect(restarted.asked).toHaveLength(3);
   });
 
+  it('asks again once a read always allowed is taken back, without a restart', async () => {
+    const kept = new Map<string, string>();
+    const store = {
+      setting: (key: string) => kept.get(key) ?? null,
+      setSetting: (key: string, value: string) => void kept.set(key, value),
+    };
+    const reads = new KeptList(store, 'visual-reads', VISUAL_READ, 200, 'drop-oldest');
+    const answers = [ALWAYS, DENY];
+    const asked: ActionRequest[] = [];
+    const visualFetch = new VisualFetch({
+      hosts: () => ['api.cloudflare.com'],
+      title: () => 'Cloudflare zones',
+      reads,
+      action: async (_, request) => {
+        asked.push(request);
+        return answers.shift() ?? DENY;
+      },
+      readVariable: async () => null,
+      words: () => en,
+      fetch: vi.fn(async () => new Response('{}')) as unknown as typeof fetch,
+    });
+    const zones = get('https://api.cloudflare.com/zones');
+    expect(await visualFetch.fetch('c1', 'v-0000000a', zones)).toMatchObject({ ok: true });
+    expect(await visualFetch.fetch('c1', 'v-0000000a', zones)).toMatchObject({ ok: true });
+    expect(asked).toHaveLength(1);
+    const [read] = reads.items();
+    if (!read) throw new Error('not kept');
+    reads.remove(read);
+    expect(await visualFetch.fetch('c1', 'v-0000000a', zones)).toMatchObject({ ok: false });
+    expect(asked).toHaveLength(2);
+  });
+
   it('keeps the latest reads always allowed when the list is full', () => {
     const kept = new Map<string, string>();
     const reads = new KeptList(

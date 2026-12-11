@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { Always, alwaysWarning, checkAlwaysList } from '../../wrapper/always.ts';
 import type { McpServerEntry } from '../../wrapper/extensions.ts';
+import { ledger, settingLines } from '../../wrapper/setting-ledger.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
@@ -190,6 +191,23 @@ describe('what Jarvis always loads', () => {
       body: JSON.stringify({ value: 'x' }),
     });
     expect(refused.status).toBe(401);
+  });
+});
+
+describe('SOUL.md and the always-load list as settings_read shows them', () => {
+  it('shows them whole, so a change passed back with setting_set keeps every character', () => {
+    const { s, always } = start();
+    const soul = `# SOUL\n${'落ち着いて、率直に話す。'.repeat(400)}\n`;
+    writeFileSync(join(s.dir, 'SOUL.md'), soul);
+    const items = Array.from({ length: 30 }, (_, n) => ({ server: 'memory', uri: `memory:///${'x'.repeat(90)}${n}` }));
+    always.list.write(items);
+    const lines = settingLines(ledger({ language: s.store, always }));
+    const shown = (key: string) => {
+      const line = lines.find((each) => each.startsWith(`${key}: `)) ?? '';
+      return JSON.parse(line.slice(key.length + 2, line.lastIndexOf(' (choices: '))) as unknown;
+    };
+    expect(shown('soul')).toBe(soul);
+    expect(shown('always_load')).toEqual(items);
   });
 });
 

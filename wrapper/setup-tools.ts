@@ -219,7 +219,8 @@ async function changeSetting(
   const parsed = parseSetting(entry, input, en);
   if (!parsed.ok) return failed(`${parsed.refusal.error} for ${key}. Its choices: ${entry.choices}`);
   const before = JSON.stringify(entry.read());
-  if (before === JSON.stringify(parsed.value)) return text(`${key} is already ${before}.`);
+  const same = before === JSON.stringify(parsed.value);
+  if (same && entry.ask) return text(`${key} is already ${before}.`);
   if (entry.ask) {
     const w = deps.words();
     const { step, detail } = entry.ask(parsed.value, w);
@@ -228,6 +229,7 @@ async function changeSetting(
   }
   const refused = await writeSetting(entry, parsed.value, en);
   if (refused) return failed(`${key} did not change: ${refused.error}`);
+  if (same) return text(`${key} is already ${before}.`);
   deps.changed(key);
   return text(`${key} is ${JSON.stringify(entry.read())} ${entry.applied ?? 'from now on.'}`);
 }
@@ -252,10 +254,10 @@ async function removeAllowed(
     return text(`Commands in the sandbox can no longer reach ${host.data}, from the next command on.`);
   }
   const rules = setup.outsideCommands();
-  const rule = rules.find((each) => commandShown(each) === input.command?.trim());
-  if (!rule) return failed(`That command is not always allowed. ${commandsLine(rules)}`);
-  setup.removeOutsideCommand(rule);
-  return text(`"${commandShown(rule)}" asks again before it runs outside the sandbox.`);
+  const matching = rules.filter((each) => commandShown(each) === input.command?.trim());
+  if (matching.length === 0) return failed(`That command is not always allowed. ${commandsLine(rules)}`);
+  for (const rule of matching) setup.removeOutsideCommand(rule);
+  return text(`"${input.command?.trim()}" asks again before it runs outside the sandbox.`);
 }
 
 function text(message: string) {

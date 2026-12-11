@@ -307,7 +307,7 @@ export function ledger(deps: LedgerDeps): Ledger {
           },
           ask: (change, w) => ({
             step: w.step.debug(change.on, change.repo),
-            detail: change.on === false ? w.setup.debugOff : w.setup.debugOn,
+            detail: change.on === undefined ? w.setup.debugRepo : change.on ? w.setup.debugOn : w.setup.debugOff,
           }),
           applied: 'from the next message.',
         }
@@ -337,14 +337,9 @@ export function settingValues(settings: Ledger): Partial<SettingValues> {
 }
 
 export function settingLines(settings: Ledger): string[] {
-  return present(settings).map(({ key, entry }) => `${key}: ${shown(entry.read())} (choices: ${entry.choices})`);
-}
-
-const SHOWN_MAX = 2_000;
-
-function shown(value: unknown): string {
-  const json = JSON.stringify(value);
-  return json.length > SHOWN_MAX ? `${json.slice(0, SHOWN_MAX)}… (${json.length} characters in all)` : json;
+  return present(settings).map(
+    ({ key, entry }) => `${key}: ${JSON.stringify(entry.read())} (choices: ${entry.choices})`,
+  );
 }
 
 export type Parsed<K extends SettingKey> =

@@ -4,7 +4,14 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { claudePluginsDir, ownedPlugins, pluginMcpServers, Plugins } from '../../wrapper/plugins.ts';
+import {
+  claudePluginsDir,
+  ownedPlugins,
+  PLUGIN_SERVER_NAME,
+  pluginMcpServers,
+  Plugins,
+  pluginServers,
+} from '../../wrapper/plugins.ts';
 import { ledger, ledgerRoutes } from '../../wrapper/setting-ledger.ts';
 import { Setup } from '../../wrapper/setup.ts';
 import { wordsFor } from '../../wrapper/words/index.ts';
@@ -186,6 +193,15 @@ describe("a plugin's MCP servers", () => {
       plugin_both_a: { command: 'from-default' },
       plugin_both_b: { command: 'declared-b' },
     });
+  });
+
+  it('keep a name the permission tools take, however long the plugin and server names are', () => {
+    const dir = folder();
+    const long = 'n'.repeat(150);
+    write(join(dir, '.claude-plugin', 'plugin.json'), { name: long, mcpServers: { [long]: { command: 'notes' } } });
+    const [name] = pluginServers(dir).map((server) => server.name);
+    expect(name).toBe(`plugin_${long}_${long}`);
+    expect(PLUGIN_SERVER_NAME.test(name ?? '')).toBe(true);
   });
 
   it('are none for a folder without them', () => {

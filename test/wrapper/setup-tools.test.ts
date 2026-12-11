@@ -37,13 +37,14 @@ function fakeSecurity() {
   return { run, inputs };
 }
 
-async function started(harnessName = 'claude-code', efforts?: readonly Effort[]) {
+async function started(harnessName = 'claude-code', efforts?: readonly Effort[], language?: null) {
   const harness = new FakeHarness();
   if (efforts) Object.assign(harness, { efforts: () => efforts });
   harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Here.' });
   const security = fakeSecurity();
   let owner: OwnerSetup | null = null;
   current = setup(harness, {
+    ...(language === null ? { language: null } : {}),
     setup: (_dir, store) => {
       owner = new OwnerSetup(store);
       return { setup: owner, keychain: new Keychain({ available: true, run: security.run }), harness: harnessName };
@@ -192,6 +193,18 @@ describe("Jarvis's own setup as tools", () => {
     expect(missing.isError).toBe(true);
   });
 
+  it('takes back every command rule that reads the same, so a leading-words rule never stays behind', async () => {
+    const { client, owner } = await started();
+    owner.allowOutsideCommand({ command: 'echo …', more: false });
+    owner.allowOutsideCommand({ command: 'echo', more: true });
+    const removed = await client.callTool({
+      name: 'allowed_remove',
+      arguments: { kind: 'command', command: 'echo …' },
+    });
+    expect(removed.isError).toBeFalsy();
+    expect(owner.outsideCommands()).toEqual([]);
+  });
+
   it('reads and picks the effort, and refuses one the model does not take', async () => {
     const { s, client } = await started('claude-code', ['low', 'high']);
     const read = async () => textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
@@ -230,6 +243,18 @@ describe("Jarvis's own setup as tools", () => {
     expect(s.store.language()).toBe('en');
     expect(live).toEqual([{ type: 'setting', key: 'language' }]);
     stop();
+  });
+
+  it('keeps a language picked with setting_set even when it is the one the Mac gave', async () => {
+    const { s, client } = await started('claude-code', undefined, null);
+    const shown = s.store.language();
+    expect(s.store.setting('language')).toBeNull();
+    const picked = await client.callTool({
+      name: 'setting_set',
+      arguments: { setting: { key: 'language', value: shown } },
+    });
+    expect(picked.isError).toBeFalsy();
+    expect(s.store.setting('language')).toBe(shown);
   });
 
   it('reads the settings with no voice among them', async () => {

@@ -21,7 +21,7 @@ export function picksOf(view: PluginsView): string[] {
 export async function keepDefaults(connection: Connection): Promise<boolean> {
   const view = await new SetupClient(connection).plugins().catch(() => null);
   if (!view) return false;
-  if (view.chosen) return true;
+  if (view.chosen || view.harness !== 'claude-code') return true;
   const saved = await saveSetting(connection, 'carried_plugins', picksOf(view));
   return saved !== null && 'value' in saved;
 }
@@ -65,14 +65,17 @@ export function PluginPicker({
       setSaving(true);
       setProblem(null);
       const saved = await saveSetting(connection, 'carried_plugins', carried);
-      const answer = saved && 'value' in saved ? await client.plugins().catch(() => null) : null;
-      setSaving(false);
-      if (answer) {
-        setView(answer);
-      } else {
+      if (!saved || !('value' in saved)) {
+        setSaving(false);
         setView(before);
         setProblem(t.setupNotKept);
+        return;
       }
+      const kept = saved.value;
+      setView({ ...before, owned: before.owned.map((plugin) => ({ ...plugin, on: kept.includes(plugin.id) })) });
+      const answer = await client.plugins().catch(() => null);
+      setSaving(false);
+      if (answer) setView(answer);
     },
     [client, connection, view, saving, t],
   );

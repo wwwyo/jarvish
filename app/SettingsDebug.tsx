@@ -64,13 +64,12 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
 
   const change = async (next: { on: boolean } | { repo: string }) => {
     const saved = await saveSetting(connection, 'debug', next);
-    const kept = saved && 'value' in saved ? await readDebug(connection) : null;
-    if (saved && 'error' in saved) setRefused(t.debugRepoProblem(saved.error));
-    else if (kept === null) setRefused(t.setupNotKept);
-    else {
-      setRefused(null);
-      setView(kept);
-    }
+    if (!saved) return setRefused(t.setupNotKept);
+    if ('error' in saved) return setRefused(t.debugRepoProblem(saved.error));
+    setRefused(null);
+    setView({ ...view, ...saved.value });
+    const kept = await readDebug(connection);
+    if (kept) setView(kept);
   };
   const problem = view.repoProblem && view.repoProblem !== 'none' ? t.debugRepoProblem(view.repoProblem) : null;
 

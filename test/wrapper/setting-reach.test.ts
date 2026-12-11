@@ -12,10 +12,11 @@ import { Keychain } from '../../wrapper/keychain.ts';
 import { Dreamer } from '../../wrapper/memory/dreamer.ts';
 import { Memory } from '../../wrapper/memory/memory.ts';
 import { Plugins } from '../../wrapper/plugins.ts';
-import { SETTING_KEYS } from '../../wrapper/setting-ledger.ts';
+import { ledger, SETTING_KEYS } from '../../wrapper/setting-ledger.ts';
 import { ROUTES } from '../../wrapper/setting-reach.ts';
 import { Setup as SetupState } from '../../wrapper/setup.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
+import { en } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, FakeHarness, fakeSecrets, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 class ModelHarness extends FakeHarness {
@@ -234,5 +235,21 @@ describe('what Jarvis can reach of what the owner can change', () => {
     expect((await allowed).isError).toBeFalsy();
     expect(await values()).toMatchObject({ debug: { on: false } });
     await client.close();
+  });
+
+  it('says on the card what a debug change gives, and nothing for a change of the checkout alone', () => {
+    const kept = new Map<string, string>();
+    const store = {
+      setting: (key: string) => kept.get(key) ?? null,
+      setSetting: (key: string, value: string) => void kept.set(key, value),
+    };
+    const debug = ledger({
+      language: { language: () => 'en', setLanguage: () => undefined },
+      debug: new DebugSettings(store),
+    }).debug;
+    if (debug === 'absent' || !debug.ask) throw new Error('no debug setting');
+    expect(debug.ask({ repo: '/Users/me/jarvish' }, en).detail).toBe(en.setup.debugRepo);
+    expect(debug.ask({ on: true, repo: '/Users/me/jarvish' }, en).detail).toBe(en.setup.debugOn);
+    expect(debug.ask({ on: false }, en).detail).toBe(en.setup.debugOff);
   });
 });

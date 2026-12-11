@@ -30,6 +30,12 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
       if (changes.current === at) setView(found ?? 'failed');
     });
   }, [connection]);
+  const refresh = useCallback(() => {
+    const at = changes.current;
+    void readMemory(connection).then((found) => {
+      if (found && changes.current === at) setView(found);
+    });
+  }, [connection]);
   useEffect(() => {
     void shown;
     reread();
@@ -47,31 +53,29 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
   const pick = async (picked: string) => {
     setSaving(true);
     const saved = await saveSetting(connection, 'dream_hour', picked === OFF ? null : Number(picked));
-    const answer = saved && 'value' in saved ? await readMemory(connection) : null;
     setSaving(false);
     changes.current += 1;
-    if (answer) {
-      setView(answer);
-      setNotKept(false);
-    } else {
+    if (!saved || !('value' in saved)) {
       setNotKept(true);
       reread();
+      return;
     }
+    setNotKept(false);
+    setView({ ...view, hour: saved.value });
+    refresh();
   };
 
   const move = async (dir: string) => {
     const saved = await saveSetting(connection, 'memory_folder', dir);
-    const answer = saved && 'value' in saved ? await readMemory(connection) : null;
     changes.current += 1;
-    if (saved && 'error' in saved)
-      setDirProblem(isRefused(saved.error) ? t.memoryRefused(saved.error) : t.setupNotKept);
-    else if (answer) {
-      setDirProblem(null);
-      setView(answer);
-    } else {
-      setDirProblem(t.setupNotKept);
+    if (!saved || !('value' in saved)) {
+      setDirProblem(saved && isRefused(saved.error) ? t.memoryRefused(saved.error) : t.setupNotKept);
       reread();
+      return;
     }
+    setDirProblem(null);
+    setView({ ...view, dir: saved.value });
+    refresh();
   };
 
   const choices = [
