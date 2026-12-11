@@ -11,6 +11,14 @@ pub(crate) struct Pane {
     pub radius: f64,
 }
 
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Panes {
+    #[serde(default)]
+    pub notch: Option<Pane>,
+    #[serde(default)]
+    pub reply: Option<Pane>,
+}
+
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn frame_in(
     size: (f64, f64),
@@ -49,56 +57,82 @@ const TINT: f64 = 0.35;
 const NAME: &str = "dev.wwwyo.jarvis.glass";
 
 #[cfg(target_os = "macos")]
-pub(crate) fn place(window: &WebviewWindow, pane: Option<Pane>) -> bool {
+fn name_of(index: usize) -> String {
+    format!("{NAME}.{index}")
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn place(window: &WebviewWindow, panes: &[Option<Pane>]) -> Vec<bool> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSUserInterfaceItemIdentification, NSWindow, NSWindowOrderingMode};
     use objc2_foundation::{NSPoint, NSRect, NSSize};
 
+    let nothing = vec![false; panes.len()];
     let Some(mtm) = MainThreadMarker::new() else {
-        return false;
+        return nothing;
     };
     let Ok(pointer) = window.ns_window() else {
-        return false;
+        return nothing;
     };
     // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
     let ns_window: &NSWindow = unsafe { &*pointer.cast() };
     let Some(content) = ns_window.contentView() else {
-        return false;
+        return nothing;
     };
-    let existing = content.subviews().iter().find(|view| {
-        view.identifier()
-            .is_some_and(|name| name.to_string() == NAME)
-    });
     let bounds = content.bounds();
-    let frame = pane.and_then(|pane| {
-        frame_in(
-            (bounds.size.width, bounds.size.height),
-            content.isFlipped(),
-            pane,
-        )
-    });
-    let Some((x, y, width, height, radius)) = frame else {
-        if let Some(view) = existing {
+    let names: Vec<String> = (0..panes.len()).map(name_of).collect();
+    for view in content.subviews().iter() {
+        let stale = view.identifier().is_some_and(|name| {
+            let name = name.to_string();
+            name.starts_with(NAME) && !names.contains(&name)
+        });
+        if stale {
             view.removeFromSuperview();
         }
-        return false;
-    };
-    let view = match existing {
-        Some(view) => view,
-        None => {
-            let view = make(mtm);
-            content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
-            view
-        }
-    };
-    view.setFrame(NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)));
-    round(&view, radius);
-    true
+    }
+    panes
+        .iter()
+        .zip(&names)
+        .map(|(pane, name)| {
+            let existing = content.subviews().iter().find(|view| {
+                view.identifier()
+                    .is_some_and(|found| found.to_string() == *name)
+            });
+            let frame = pane.and_then(|pane| {
+                frame_in(
+                    (bounds.size.width, bounds.size.height),
+                    content.isFlipped(),
+                    pane,
+                )
+            });
+            let Some((x, y, width, height, radius)) = frame else {
+                if let Some(view) = existing {
+                    view.removeFromSuperview();
+                }
+                return false;
+            };
+            let view = match existing {
+                Some(view) => view,
+                None => {
+                    let view = make(mtm, name);
+                    content.addSubview_positioned_relativeTo(
+                        &view,
+                        NSWindowOrderingMode::Below,
+                        None,
+                    );
+                    view
+                }
+            };
+            view.setFrame(NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)));
+            round(&view, radius);
+            true
+        })
+        .collect()
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn place(_window: &WebviewWindow, _pane: Option<Pane>) -> bool {
-    false
+pub(crate) fn place(_window: &WebviewWindow, panes: &[Option<Pane>]) -> Vec<bool> {
+    vec![false; panes.len()]
 }
 
 /// How much of the blurred desktop shows behind the first-run steps: macOS's blur cannot be made softer, so it is
@@ -164,7 +198,7 @@ fn liquid() -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn make(mtm: objc2::MainThreadMarker) -> objc2::rc::Retained<objc2_app_kit::NSView> {
+fn make(mtm: objc2::MainThreadMarker, name: &str) -> objc2::rc::Retained<objc2_app_kit::NSView> {
     use objc2::rc::Retained;
     use objc2_app_kit::{
         NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSColor,
@@ -187,7 +221,7 @@ fn make(mtm: objc2::MainThreadMarker) -> objc2::rc::Retained<objc2_app_kit::NSVi
         blur.setWantsLayer(true);
         Retained::into_super(blur)
     };
-    view.setIdentifier(Some(&NSString::from_str(NAME)));
+    view.setIdentifier(Some(&NSString::from_str(name)));
     view.setWantsLayer(true);
     if let Some(layer) = view.layer() {
         layer.setShadowOpacity(0.0);
@@ -216,7 +250,7 @@ fn round(view: &objc2_app_kit::NSView, radius: f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pane, frame_in};
+    use super::{Pane, Panes, frame_in};
 
     fn pane(x: f64, y: f64, width: f64, height: f64, radius: f64) -> Pane {
         Pane {
@@ -263,5 +297,17 @@ mod tests {
             frame_in((300.0, 100.0), false, pane(f64::NAN, 0.0, 50.0, 50.0, 4.0)),
             None
         );
+    }
+
+    #[test]
+    fn reads_the_notch_and_reply_panes_either_of_which_may_be_missing() {
+        let both: Panes = serde_json::from_str(
+            r#"{"notch":{"x":1,"y":2,"width":3,"height":4,"radius":5},"reply":null}"#,
+        )
+        .unwrap();
+        assert_eq!(both.notch, Some(pane(1.0, 2.0, 3.0, 4.0, 5.0)));
+        assert_eq!(both.reply, None);
+        let empty: Panes = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty, Panes::default());
     }
 }

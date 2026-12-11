@@ -64,6 +64,8 @@ const SIGN_IN_CHECKS = 5;
 
 const FIRST_TOP: ScreenTop = { bar: 24, notch: 0 };
 
+const REPLY_IN_SIGHT = '.swipe-away:not([data-phase="away"]) > .reply';
+
 export function App() {
   const t = useMessages();
   const language = useLanguage();
@@ -271,23 +273,42 @@ export function App() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const box = element.getBoundingClientRect();
+        const within = (shape: DOMRect) => ({
+          x: shape.left - box.left,
+          y: shape.top - box.top,
+          width: shape.width,
+          height: shape.height,
+        });
         const card = element.querySelector<HTMLElement>('.notch[data-open]');
-        const shape = card?.getBoundingClientRect();
-        const glass =
-          card && shape
+        const reply = element.querySelector<HTMLElement>(REPLY_IN_SIGHT);
+        const glass = {
+          notch: card
             ? glassPane(
-                { x: shape.left - box.left, y: shape.top - box.top, width: shape.width, height: shape.height },
+                within(card.getBoundingClientRect()),
                 card.querySelector('.notch-bar-row')?.getBoundingClientRect().height ?? 0,
                 Number.parseFloat(getComputedStyle(card).getPropertyValue('--notch-radius')),
               )
-            : null;
+            : null,
+          reply: reply
+            ? glassPane(
+                within(reply.getBoundingClientRect()),
+                0,
+                Number.parseFloat(getComputedStyle(reply).borderTopLeftRadius),
+              )
+            : null,
+        };
         const key = `${Math.ceil(box.width)}x${Math.ceil(box.height)} ${JSON.stringify(glass)}`;
         if (key === placed) return;
         placed = key;
         placePanel('notch', Math.ceil(box.width), Math.ceil(box.height), glass).then(
           (now) =>
             setTop((was) =>
-              was.bar === now.bar && was.notch === now.notch && Boolean(was.glass) === Boolean(now.glass) ? was : now,
+              was.bar === now.bar &&
+              was.notch === now.notch &&
+              Boolean(was.glass) === Boolean(now.glass) &&
+              Boolean(was.replyGlass) === Boolean(now.replyGlass)
+                ? was
+                : now,
             ),
           () => undefined,
         );
@@ -295,6 +316,10 @@ export function App() {
     };
     const watch = new ResizeObserver(place);
     watch.observe(element);
+    const swiped = new MutationObserver((changes) => {
+      if (changes.some((change) => change.target instanceof Element && change.target.matches('.swipe-away'))) place();
+    });
+    swiped.observe(element, { subtree: true, attributeFilter: ['style', 'data-phase'] });
     place();
     const moved = listen(EVENTS.displayMoved, () => {
       placed = '';
@@ -303,6 +328,7 @@ export function App() {
     return () => {
       cancelAnimationFrame(frame);
       watch.disconnect();
+      swiped.disconnect();
       void moved.then((unlisten) => unlisten()).catch(() => undefined);
     };
   }, [sheet]);
@@ -383,7 +409,7 @@ export function App() {
   );
 
   return (
-    <div ref={stage} className="notch-stage">
+    <div ref={stage} className="notch-stage" data-reply-glass={top.replyGlass ? '' : undefined}>
       <div
         className="notch-frame"
         data-glass={top.glass ? '' : undefined}

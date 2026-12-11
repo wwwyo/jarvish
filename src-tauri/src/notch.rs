@@ -5,10 +5,12 @@ use serde::Serialize;
 use tauri::WebviewWindow;
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Top {
     pub bar: f64,
     pub notch: f64,
     pub glass: bool,
+    pub reply_glass: bool,
 }
 
 #[cfg(target_os = "macos")]
@@ -46,6 +48,7 @@ pub(crate) fn lift(window: &WebviewWindow, over: bool) -> Option<Top> {
         bar: top,
         notch: width.max(0.0),
         glass: false,
+        reply_glass: false,
     })
 }
 

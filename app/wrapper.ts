@@ -89,6 +89,7 @@ export interface ScreenTop {
   bar: number;
   notch: number;
   glass?: boolean;
+  replyGlass?: boolean;
 }
 
 export interface GlassPane {
@@ -99,11 +100,16 @@ export interface GlassPane {
   radius: number;
 }
 
+export interface GlassPanes {
+  notch: GlassPane | null;
+  reply: GlassPane | null;
+}
+
 export function placePanel(
   placement: 'notch' | 'screen',
   width: number,
   height: number,
-  glass: GlassPane | null = null,
+  glass: GlassPanes | null = null,
 ): Promise<ScreenTop> {
   return invoke<ScreenTop>('place_panel', { placement, width, height, glass });
 }

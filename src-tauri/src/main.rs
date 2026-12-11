@@ -214,7 +214,7 @@ fn place_panel(
     placement: Placement,
     width: f64,
     height: f64,
-    glass: Option<glass::Pane>,
+    glass: Option<glass::Panes>,
 ) -> Result<notch::Top, String> {
     if window.label() != PANEL {
         return Err("only the panel is placed".into());
@@ -264,14 +264,22 @@ fn place_panel(
     let scale = monitor.scale_factor();
     let menu_bar = f64::from(monitor.work_area().position.y - monitor.position().y) / scale;
     let top = notch::lift(&window, placement == Placement::Notch);
-    let glass = glass::place(&window, glass.filter(|_| placement == Placement::Notch));
+    let panes = glass
+        .filter(|_| placement == Placement::Notch)
+        .unwrap_or_default();
+    let placed = glass::place(&window, &[panes.notch, panes.reply]);
     window.show().map_err(|error| error.to_string())?;
     let top = top.unwrap_or(notch::Top {
         bar: if menu_bar > 0.0 { menu_bar } else { MENU_BAR },
         notch: 0.0,
         glass: false,
+        reply_glass: false,
     });
-    Ok(notch::Top { glass, ..top })
+    Ok(notch::Top {
+        glass: placed.first().copied().unwrap_or(false),
+        reply_glass: placed.get(1).copied().unwrap_or(false),
+        ..top
+    })
 }
 
 #[tauri::command]
