@@ -9,6 +9,12 @@ pub(crate) struct Pane {
     pub width: f64,
     pub height: f64,
     pub radius: f64,
+    #[serde(default = "opaque")]
+    pub alpha: f64,
+}
+
+fn opaque() -> f64 {
+    1.0
 }
 
 #[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq)]
@@ -124,6 +130,7 @@ pub(crate) fn place(window: &WebviewWindow, panes: &[Option<Pane>]) -> Vec<bool>
                 }
             };
             view.setFrame(NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)));
+            view.setAlphaValue(pane.map_or(1.0, |pane| pane.alpha.clamp(0.0, 1.0)));
             round(&view, radius);
             true
         })
@@ -259,6 +266,7 @@ mod tests {
             width,
             height,
             radius,
+            alpha: 1.0,
         }
     }
 
@@ -307,6 +315,11 @@ mod tests {
         .unwrap();
         assert_eq!(both.notch, Some(pane(1.0, 2.0, 3.0, 4.0, 5.0)));
         assert_eq!(both.reply, None);
+        let faded: Panes = serde_json::from_str(
+            r#"{"reply":{"x":1,"y":2,"width":3,"height":4,"radius":5,"alpha":0.4}}"#,
+        )
+        .unwrap();
+        assert_eq!(faded.reply.map(|pane| pane.alpha), Some(0.4));
         let empty: Panes = serde_json::from_str("{}").unwrap();
         assert_eq!(empty, Panes::default());
     }

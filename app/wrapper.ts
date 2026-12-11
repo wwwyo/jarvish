@@ -98,6 +98,7 @@ export interface GlassPane {
   width: number;
   height: number;
   radius: number;
+  alpha?: number;
 }
 
 export interface GlassPanes {
