@@ -20,6 +20,7 @@ export const SETTING_KEYS = [
   'assistant',
   'language',
   'idle_minutes',
+  'dictation',
   'model',
   'effort',
   'permission_mode',
@@ -46,6 +47,7 @@ export interface SettingValues {
   assistant: Assistant;
   language: Language;
   idle_minutes: IdleMinutes;
+  dictation: boolean;
   model: string | null;
   effort: Effort | null;
   permission_mode: PermissionMode;
@@ -61,6 +63,7 @@ export interface SettingChanges {
   assistant: Partial<Assistant>;
   language: Language;
   idle_minutes: IdleMinutes;
+  dictation: boolean;
   model: string | null;
   effort: Effort | null;
   permission_mode: PermissionMode;
@@ -156,6 +159,18 @@ export function ledger(deps: LedgerDeps): Ledger {
             setup.setup.setIdleMinutes(minutes);
             return null;
           },
+        }
+      : 'absent',
+    dictation: setup
+      ? {
+          value: z.boolean(),
+          choices: "true (what the user says while another app's field is in front is typed there) or false",
+          read: () => setup.setup.dictation(),
+          write: (on) => {
+            setup.setup.setDictation(on);
+            return null;
+          },
+          applied: 'from the next time the user speaks.',
         }
       : 'absent',
     model:

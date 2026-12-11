@@ -44,7 +44,7 @@ function nativeCommands(): string[] {
 }
 
 const PANEL_NOW: AppSettingsNow = {
-  values: { transcription_model: 'parakeet', dictation: true, start_at_login: false },
+  values: { transcription_model: 'parakeet', start_at_login: false },
   models: [
     { id: 'parakeet', name: 'Parakeet', installed: true },
     { id: 'haas', name: 'Haas', installed: false },
@@ -298,10 +298,10 @@ describe('what Jarvis can reach of what the owner can change', () => {
     expect(text).toContain(`${APP_SETTING_KEYS.join(', ')}: unavailable, they live in the app (${NO_SCREEN})`);
     const set = await client.callTool({
       name: 'setting_set',
-      arguments: { setting: { key: 'dictation', value: false } },
+      arguments: { setting: { key: 'transcription_model', value: 'parakeet' } },
     });
     expect(set.isError).toBe(true);
-    expect(textOf(set)).toBe(`dictation did not change: ${NO_SCREEN}`);
+    expect(textOf(set)).toBe(`transcription_model did not change: ${NO_SCREEN}`);
     await client.close();
   });
 
@@ -311,17 +311,18 @@ describe('what Jarvis can reach of what the owner can change', () => {
     let now = structuredClone(PANEL_NOW);
     const stop = answerAsPanel(s, (call) => {
       calls.push(call);
-      const set = (call as { method: string; setting?: { key: 'dictation' | 'start_at_login'; value: boolean } })
-        .setting;
+      const set = (
+        call as { method: string; setting?: { key: 'transcription_model' | 'start_at_login'; value: unknown } }
+      ).setting;
       if (set) now = { ...now, values: { ...now.values, [set.key]: set.value } };
       return { now };
     });
-    const dictation = await client.callTool({
+    const model = await client.callTool({
       name: 'setting_set',
-      arguments: { setting: { key: 'dictation', value: false } },
+      arguments: { setting: { key: 'transcription_model', value: 'parakeet' } },
     });
-    expect(textOf(dictation)).toBe('dictation is false from the next time the user speaks.');
-    expect(calls).toEqual([{ method: 'set', setting: { key: 'dictation', value: false } }]);
+    expect(textOf(model)).toBe('transcription_model is "parakeet" from the next time the user speaks.');
+    expect(calls).toEqual([{ method: 'set', setting: { key: 'transcription_model', value: 'parakeet' } }]);
 
     const denied = client.callTool({
       name: 'setting_set',

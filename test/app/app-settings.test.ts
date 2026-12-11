@@ -6,7 +6,6 @@ import type { AppSettingValues } from '../../src/app-settings.ts';
 function fakeSide(start: Partial<AppSettingValues> = {}) {
   const values: AppSettingValues = {
     transcription_model: 'parakeet',
-    dictation: true,
     start_at_login: false,
     ...start,
   };
@@ -22,7 +21,6 @@ function fakeSide(start: Partial<AppSettingValues> = {}) {
   const side: AppSide = {
     settings: {
       transcription_model: kept('transcription_model'),
-      dictation: kept('dictation'),
       start_at_login: kept('start_at_login'),
     },
     models: async (language) =>
@@ -43,7 +41,7 @@ describe("the panel's answer to Jarvis about the settings kept in the app", () =
     const { side } = fakeSide();
     expect(await answerAppSetting(side, 'ja')).toEqual({
       now: {
-        values: { transcription_model: 'parakeet', dictation: true, start_at_login: false },
+        values: { transcription_model: 'parakeet', start_at_login: false },
         models: [
           { id: 'parakeet', name: 'Parakeet', installed: true },
           { id: 'haas', name: 'Haas', installed: false },
@@ -54,8 +52,8 @@ describe("the panel's answer to Jarvis about the settings kept in the app", () =
 
   it('changes a setting, tells the other windows, and answers with what is kept now', async () => {
     const { side, seen } = fakeSide();
-    const answer = await answerAppSetting(side, 'ja', { key: 'dictation', value: false });
-    expect(answer).toMatchObject({ now: { values: { dictation: false } } });
+    const answer = await answerAppSetting(side, 'ja', { key: 'start_at_login', value: true });
+    expect(answer).toMatchObject({ now: { values: { start_at_login: true } } });
     expect(seen.changed).toBe(1);
   });
 

@@ -6,7 +6,6 @@ import {
   type AppSettingsNow,
   type AppSettingValues,
 } from '../src/app-settings.ts';
-import { keepDictationOn, readDictationOn } from './dictation.ts';
 import { openSettingsAt } from './settings-open.ts';
 import { onStored, store } from './storage.ts';
 import { forLanguage, pickVoice, readVoiceSettings } from './voice-choices.ts';
@@ -22,12 +21,6 @@ export const APP_SETTINGS: AppSettings = {
   transcription_model: {
     read: async (language) => (await readVoiceSettings(language)).model,
     write: (model) => pickVoice({ model }),
-  },
-  dictation: {
-    read: async () => readDictationOn(),
-    write: async (on) => {
-      if (!keepDictationOn(on)) throw new Error('the choice could not be kept');
-    },
   },
   start_at_login: {
     read: () => invoke<boolean>('start_at_login'),
@@ -71,20 +64,17 @@ export interface AppSide {
 }
 
 async function readAll(side: AppSide, language: string): Promise<AppSettingsNow> {
-  const [transcription_model, dictation, start_at_login, models] = await Promise.all([
+  const [transcription_model, start_at_login, models] = await Promise.all([
     side.settings.transcription_model.read(language),
-    side.settings.dictation.read(language),
     side.settings.start_at_login.read(language),
     side.models(language),
   ]);
-  return { values: { transcription_model, dictation, start_at_login }, models };
+  return { values: { transcription_model, start_at_login }, models };
 }
 
 async function writeChange(side: AppSide, change: AppSettingChange, language: string): Promise<void> {
   switch (change.key) {
     case 'transcription_model':
-      return writeAppSetting(change.key, change.value, language, side);
-    case 'dictation':
       return writeAppSetting(change.key, change.value, language, side);
     case 'start_at_login':
       return writeAppSetting(change.key, change.value, language, side);

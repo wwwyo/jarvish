@@ -7,7 +7,7 @@ import { Download, type LucideIcon, Target, TextCursorInput, Zap } from 'lucide-
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
-import { APP_SETTINGS, onSettingsChanged, writeAppSetting } from './settings.ts';
+import { onSettingsChanged, writeAppSetting } from './settings.ts';
 import {
   cancelDownload,
   downloadModel,
@@ -18,6 +18,7 @@ import {
   type VoicePicks,
   type VoiceSettings,
 } from './voice-choices.ts';
+import { type Connection, readSettings, saveSetting } from './wrapper.ts';
 
 const DOWNLOAD_POLL_MS = 1_000;
 const MB = 1_000_000;
@@ -77,12 +78,12 @@ function Failed({ text }: { text: string | null }) {
   ) : null;
 }
 
-export function HearingSection() {
+export function HearingSection({ connection, shown }: { connection: Connection; shown: number }) {
   const { t, language, settings, failed, change, pick } = useVoiceSettings();
   if (!settings) return <Failed text={failed} />;
   return (
     <>
-      <DictationField t={t} />
+      <DictationField t={t} connection={connection} shown={shown} />
       <RadioGroup
         className="settings-list"
         aria-label={t.transcription}
@@ -111,16 +112,15 @@ export function HearingSection() {
   );
 }
 
-function DictationField({ t }: { t: Messages }) {
-  const language = useLanguage();
+function DictationField({ t, connection, shown }: { t: Messages; connection: Connection; shown: number }) {
   const [on, setOn] = useState<boolean | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
-    const read = () => void APP_SETTINGS.dictation.read(language).then(setOn, () => setOn(null));
+    const read = () => void readSettings(connection).then((settings) => setOn(settings?.dictation ?? null));
     read();
     return onSettingsChanged(read);
-  }, [language]);
+  }, [connection, shown]);
 
   return (
     <>
@@ -129,10 +129,11 @@ function DictationField({ t }: { t: Messages }) {
           checked={on === true}
           disabled={on === null}
           onCheckedChange={async (next) => {
-            setFailed(null);
-            await writeAppSetting('dictation', next, language).catch((error: unknown) =>
-              setFailed(t.voiceChangeFailed(why(error))),
-            );
+            const saved = await saveSetting(connection, 'dictation', next);
+            if (saved && 'value' in saved) {
+              setOn(saved.value);
+              setFailed(null);
+            } else setFailed(saved?.error ?? t.setupNotKept);
           }}
         >
           <SwitchThumb />

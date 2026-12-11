@@ -296,6 +296,17 @@ describe("Jarvis's own setup as tools", () => {
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
   });
 
+  it('turns dictation off without a card or a screen', async () => {
+    const { s, client, owner } = await started();
+    const changed = await client.callTool({
+      name: 'setting_set',
+      arguments: { setting: { key: 'dictation', value: false } },
+    });
+    expect(changed.isError).toBeFalsy();
+    expect(owner.dictation()).toBe(false);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
+  });
+
   it('takes the API key on a hidden field of the card and keeps it only in the Keychain', async () => {
     const { s, client, owner, security } = await started();
     const bad = client.callTool({ name: 'sign_in_set', arguments: { method: 'api-key' } });

@@ -6,6 +6,7 @@ import type { Language } from '../src/language.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { muteTone, reactTone } from './chime.ts';
 import {
+  carryDictation,
   type Destination,
   DESTINATION_EVERY_MS,
   dictate,
@@ -14,7 +15,6 @@ import {
   dictationPressReturn,
   dictationType,
   JARVIS,
-  readDictationOn,
   sameDestination,
   turnGoes,
 } from './dictation.ts';
@@ -28,6 +28,7 @@ import { wrapperFetch } from './wrapper-link.ts';
 import {
   type Connection,
   looking,
+  saveSetting,
   type StoredEvent,
   tidyDictation,
   warmDictation,
@@ -145,8 +146,11 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     talk.current?.event(event);
     muteAfter.current?.event(event);
   }).current;
+  const dictationOn = useRef(true);
+  const readHeardNow = useRef<(() => Promise<void>) | null>(null);
   const onLive = useRef((event: LiveEvent) => {
     if (event.type === 'mute') muteAfter.current?.owe(event.turnId);
+    if (event.type === 'setting' && event.key === 'dictation') void readHeardNow.current?.();
   }).current;
 
   const connection = inputs.connection;
@@ -161,7 +165,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           wrapperFetch(`${connection.baseUrl}${route}`, { headers }).catch(() => null),
         );
         if (!heard || stopped || !talk.current) return;
-        const { words, hint } = heard;
+        const { words, hint, dictation } = heard;
+        dictationOn.current = dictation;
         talk.current.words = words;
         hinted.current = hint;
         if (hint !== last) {
@@ -170,10 +175,15 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         }
       } catch {}
     };
-    void read();
+    readHeardNow.current = read;
+    void carryDictation(async (on) => {
+      const saved = await saveSetting(connection, 'dictation', on);
+      return saved !== null && 'value' in saved;
+    }).then(read);
     const timer = setInterval(read, VOCABULARY_EVERY_MS);
     return () => {
       stopped = true;
+      readHeardNow.current = null;
       clearInterval(timer);
     };
   }, [connection]);
@@ -199,7 +209,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     const ask = async () => {
       if (asking) return;
       asking = true;
-      const next = await destinationNow();
+      const next = await destinationNow(dictationOn.current);
       asking = false;
       if (stopped) return;
       const connection = latest.current.connection;
@@ -223,7 +233,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
 
   const typeHeard = async (text: string, started: Promise<Destination> | null): Promise<boolean> => {
     const into = started ? await started : intoNow.current;
-    const goes = turnGoes(into, intoNow.current, readDictationOn());
+    const goes = turnGoes(into, intoNow.current, dictationOn.current);
     if (goes !== 'field' || into.kind !== 'field') return goes === 'nowhere';
     const connection = latest.current.connection;
     await dictate(text, into, talk.current?.words ?? [], {
@@ -294,7 +304,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           onHeard: (heard) => {
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
             if (heard.type === 'started') {
-              startedInto.current = destinationNow();
+              startedInto.current = destinationNow(dictationOn.current);
               clearTimeout(ownerTimer.current);
               talk.current?.warm();
               talk.current?.talking();
@@ -453,8 +463,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   return { ...voice, level, onEvent, onLive, ...controls };
 }
 
-async function destinationNow(): Promise<Destination> {
-  if (!readDictationOn()) return JARVIS;
+async function destinationNow(on: boolean): Promise<Destination> {
+  if (!on) return JARVIS;
   return dictationDestination().catch(() => JARVIS);
 }
 

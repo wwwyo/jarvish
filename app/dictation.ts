@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 import type { DictationRequest } from '../wrapper/dictation.ts';
-import { store, stored } from './storage.ts';
+import { browserStorage, type KeptStorage, store, stored } from './storage.ts';
 import { corrected, type Word } from './voice-words.ts';
 
 export type Destination =
@@ -81,12 +81,14 @@ export async function dictate(
   return (await parts.type(destination.pid, tidied).catch(() => false)) ? 'typed' : 'missed';
 }
 
-export function readDictationOn(): boolean {
-  return stored('jarvis-dictation') !== 'off';
-}
-
-export function keepDictationOn(on: boolean): boolean {
-  return store('jarvis-dictation', on ? 'on' : 'off');
+export async function carryDictation(
+  save: (on: boolean) => Promise<boolean>,
+  storage: KeptStorage | undefined = browserStorage(),
+): Promise<void> {
+  const kept = stored('jarvis-dictation', storage);
+  if (kept === null) return;
+  if (kept === 'off' && !(await save(false))) return;
+  store('jarvis-dictation', null, storage);
 }
 
 export function dictationDestination(): Promise<Destination> {
