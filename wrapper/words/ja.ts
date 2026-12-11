@@ -50,6 +50,8 @@ export const ja: Words = {
     alwaysLoad: 'Jarvis が常に読むものを変えます',
     carryPlugins: 'Jarvis に持ち込む Claude Code のプラグインを変えます',
     moveMemory: (dir) => `メモリの置き場所を ${dir} にします`,
+    startAtLogin: (on) =>
+      on ? 'ログインしたときに Jarvis を開くようにします' : 'ログインしたときに Jarvis を開かないようにします',
     debug: (on, repo) =>
       [
         repo === undefined ? null : `Debug で開くリポジトリを ${repo} にし`,
@@ -112,6 +114,8 @@ export const ja: Words = {
     debugOn: 'Jarvis が自分のログを読み、リポジトリのチェックを走らせ、確認なしで再起動できるようになります。',
     debugOff: 'Jarvis は自分のログを読まず、リポジトリのチェックも走らせなくなります。',
     debugRepo: 'Debug モードはそのままで、開くリポジトリだけが変わります。',
+    loginOn: 'この Mac にログインするたびに、Jarvis がひとりでに開きます。',
+    loginOff: 'ログインしても、Jarvis はひとりでに開かなくなります。',
   },
 
   label: {

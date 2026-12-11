@@ -1,7 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import { APP_SETTING_KEYS, type AppSettingChange, type AppSettingKey } from '../src/app-settings.ts';
 import { ALLOW, ALWAYS, DENY, type FormValues, permissionOptions } from './answers.ts';
+import { APP_ENTRIES, type AppEntry, appSettingLines, type CallApp } from './app-calls.ts';
 import type { OutsideRule } from './claude-code/outside-commands.ts';
 import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
 import type { ActionField, ActionRequest } from './events.ts';
@@ -28,6 +30,7 @@ const ALLOWED_KINDS = ['host', 'command', 'visual_read'] as const;
 export interface SetupToolsDeps {
   settings: Ledger;
   changed(key: SettingKey): void;
+  app?: CallApp;
   setup?: SetupRouteOptions;
   action(request: ActionRequest): Promise<string | null>;
   actionForm(
@@ -51,6 +54,7 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
     },
     async () => {
       const lines = settingLines(settings);
+      if (deps.app) lines.push(...(await appLines(deps.app)));
       if (claude) {
         const stored = await claude.keychain.stored();
         lines.push(
@@ -64,9 +68,11 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
     },
   );
 
-  const [first, ...rest] = entries.map(({ key, entry }) =>
-    z.object({ key: z.literal(key), value: entry.value as z.ZodType }),
-  );
+  const appKeys: readonly AppSettingKey[] = deps.app ? APP_SETTING_KEYS : [];
+  const [first, ...rest] = [
+    ...entries.map(({ key, entry }) => z.object({ key: z.literal(key), value: entry.value as z.ZodType })),
+    ...appKeys.map((key) => z.object({ key: z.literal(key), value: APP_ENTRIES[key].value as z.ZodType })),
+  ];
   if (first) {
     server.registerTool(
       'setting_set',
@@ -77,8 +83,10 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       },
       async ({ setting }) => {
         const found = entries.find(({ key }) => key === setting.key);
-        if (!found) return failed(`There is no setting "${setting.key}".`);
-        return changeSetting(found, setting.value, deps);
+        if (found) return changeSetting(found, setting.value, deps);
+        const appKey = appKeys.find((key) => key === setting.key);
+        if (appKey && deps.app) return changeAppSetting(appKey, setting.value, deps.app, deps);
+        return failed(`There is no setting "${setting.key}".`);
       },
     );
   }
@@ -232,6 +240,34 @@ async function changeSetting(
   if (same) return text(`${key} is already ${before}.`);
   deps.changed(key);
   return text(`${key} is ${JSON.stringify(entry.read())} ${entry.applied ?? 'from now on.'}`);
+}
+
+async function appLines(app: CallApp): Promise<string[]> {
+  const reply = await app({ method: 'read' });
+  if (reply.ok) return appSettingLines(reply.now);
+  return [`${APP_SETTING_KEYS.join(', ')}: unavailable, they live in the app (${reply.message})`];
+}
+
+async function changeAppSetting(key: AppSettingKey, input: unknown, app: CallApp, deps: SetupToolsDeps) {
+  const entry: AppEntry<AppSettingKey> = APP_ENTRIES[key];
+  const parsed = entry.value.safeParse(input);
+  if (!parsed.success)
+    return failed(
+      `bad-value for ${key}. Its value is ${key === 'transcription_model' ? 'a model id' : 'true or false'}; settings_read shows its choices.`,
+    );
+  const setting = { key, value: parsed.data } as AppSettingChange;
+  if (entry.ask) {
+    const before = await app({ method: 'read' });
+    if (!before.ok) return failed(`${key} did not change: ${before.message}`);
+    if (before.now.values[key] === setting.value) return text(`${key} is already ${JSON.stringify(setting.value)}.`);
+    const w = deps.words();
+    const { step, detail } = entry.ask(setting.value as never, w);
+    const request: ActionRequest = { kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail };
+    if ((await deps.action(request)) !== ALLOW) return notAllowed();
+  }
+  const reply = await app({ method: 'set', setting });
+  if (!reply.ok) return failed(`${key} did not change: ${reply.message}`);
+  return text(`${key} is ${JSON.stringify(reply.now.values[key])} ${entry.applied}`);
 }
 
 async function removeAllowed(

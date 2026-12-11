@@ -10,6 +10,7 @@ import { EFFORTS } from '../src/effort.ts';
 import { SPACE_NAME, spaceNameSchema } from '../src/ui/visual.ts';
 import { type Always, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
+import { appAnswerBody, AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
@@ -94,6 +95,7 @@ export function createApp(options: AppOptions): Hono {
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const origins = new Set(options.allowedOrigins);
   const visuals = new VisualBridge(conversations);
+  const appCalls = new AppBridge(conversations);
   const visualFetch = new VisualFetch({
     hosts: (conversationId, visualId) => conversations.visualHosts(conversationId, visualId),
     title: (conversationId, visualId) => conversations.visualTitle(conversationId, visualId),
@@ -118,6 +120,7 @@ export function createApp(options: AppOptions): Hono {
     handleMcp(c.req.raw, {
       conversations,
       visuals,
+      appCalls,
       vocabulary: options.vocabulary,
       extensions: options.extensions,
       skillsFolder: options.skillsFolder,
@@ -500,6 +503,17 @@ export function createApp(options: AppOptions): Hono {
         ? { ok: false as const, message: `It failed inside the visual: ${parsed.data.error}` }
         : { ok: true as const, result: parsed.data.result };
     const taken = visuals.answer(c.req.param('id'), c.req.param('callId'), answer);
+    return taken ? c.body(null, 204) : c.text('no such call', 404);
+  });
+
+  app.post('/conversations/:id/app-calls/:callId', async (c) => {
+    const parsed = appAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+    if (!parsed.success) return c.text('bad answer', 400);
+    const reply =
+      'error' in parsed.data
+        ? { ok: false as const, message: parsed.data.error }
+        : { ok: true as const, now: parsed.data.now };
+    const taken = appCalls.answer(c.req.param('id'), c.req.param('callId'), reply);
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 

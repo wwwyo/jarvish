@@ -3,6 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { z } from 'zod';
 
 import type { Always } from './always.ts';
+import type { AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
@@ -57,6 +58,7 @@ export function isEmoji(text: string): boolean {
 export interface McpDeps {
   conversations: Conversations;
   visuals: VisualBridge;
+  appCalls?: AppBridge;
   vocabulary: VocabularyStore;
   extensions: ExtensionsStore;
   skillsFolder?: string;
@@ -115,6 +117,7 @@ function buildServer(
   {
     conversations,
     visuals,
+    appCalls,
     vocabulary,
     extensions,
     skillsFolder,
@@ -305,6 +308,7 @@ function buildServer(
         },
       }),
       changed: (key) => conversations.broadcastAll({ type: 'setting', key }),
+      ...(appCalls ? { app: (call) => appCalls.call(conversationId, call) } : {}),
       ...(setup ? { setup } : {}),
       action: (request) => conversations.actionFromTool(conversationId, request),
       actionForm: (request, after) => conversations.actionFormFromTool(conversationId, request, after),

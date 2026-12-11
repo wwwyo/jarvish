@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
 import { IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import { SelectField } from './form-parts.tsx';
 import { followWrapper, type Language, LANGUAGES, pickLanguage, useLanguage, useMessages } from './i18n/index.ts';
+import { APP_SETTINGS, onSettingsChanged, writeAppSetting } from './settings.ts';
 import { AssistantFields } from './SettingsAssistant.tsx';
-import { type Connection, saveSetting, setStartAtLogin, SetupClient, startAtLogin } from './wrapper.ts';
+import { type Connection, saveSetting, SetupClient } from './wrapper.ts';
 
 export function GeneralSection({ connection, shown }: { connection: Connection; shown?: number }) {
   const t = useMessages();
@@ -20,12 +21,17 @@ export function GeneralSection({ connection, shown }: { connection: Connection; 
 
   useEffect(() => {
     void followWrapper(connection);
-    startAtLogin().then(setLogin, () => setLogin(null));
     new SetupClient(connection).read().then(
       (setup) => setIdle(setup?.idleMinutes ?? null),
       () => setIdle(null),
     );
   }, [connection, shown]);
+
+  useEffect(() => {
+    const read = () => void APP_SETTINGS.start_at_login.read(language).then(setLogin, () => setLogin(null));
+    read();
+    return onSettingsChanged(read);
+  }, [language, shown]);
 
   return (
     <>
@@ -70,9 +76,12 @@ export function GeneralSection({ connection, shown }: { connection: Connection; 
           checked={login === true}
           disabled={login === null}
           onCheckedChange={async (on) => {
-            const now = await setStartAtLogin(on).catch(() => null);
-            setLoginFailed(now === null);
-            if (now !== null) setLogin(now);
+            const kept = await writeAppSetting('start_at_login', on, language).then(
+              () => true,
+              () => false,
+            );
+            setLoginFailed(!kept);
+            if (!kept) setLogin(await APP_SETTINGS.start_at_login.read(language).catch(() => null));
           }}
         >
           <SwitchThumb />

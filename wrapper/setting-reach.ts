@@ -1,6 +1,8 @@
+import type { AppSettingKey } from '../src/app-settings.ts';
+import type { StorageKey } from '../src/storage-keys.ts';
 import type { SettingKey } from './setting-ledger.ts';
 
-export type Reach = { tools: readonly string[] } | { setting: SettingKey } | { notSetting: string };
+export type Reach = { tools: readonly string[] } | { setting: SettingKey | AppSettingKey } | { notSetting: string };
 
 type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'ALL';
 
@@ -11,6 +13,12 @@ const SIGN_IN = 'signing Claude Code in, which the user does in the browser; sig
 const MAC = "a macOS prompt that only the user answers on the Mac's own sheet";
 const INBOX = 'the user marking what waits for them, not a setting';
 const DICTATION = "typing what the user says into another app's field, not a setting";
+const WINDOW = 'where a window of the app sits and whether it has focus, not a setting';
+const LINE = "the app's line to the wrapper, not a setting";
+const LISTENING = 'listening to the user, which follows the language and vocabulary settings, not a setting';
+const EVAL = "the transcription test in debug mode, the user's own act";
+const MODEL_FILE =
+  "downloading or deleting a transcription model of up to a few GB, the user's act in the settings window";
 
 export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /mcp': { notSetting: "Jarvis's own MCP endpoint" },
@@ -61,6 +69,7 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/abort': { notSetting: CONVERSATION },
   'POST /conversations/:id/model': { setting: 'model' },
   'POST /conversations/:id/effort': { setting: 'effort' },
+  'POST /conversations/:id/app-calls/:callId': { notSetting: 'the panel answering settings_read or setting_set' },
   'POST /conversations/:id/visual-calls/:callId': { notSetting: VISUAL },
   'POST /conversations/:id/visuals/:visualId/changes': { notSetting: VISUAL },
   'POST /conversations/:id/visuals/:visualId/errors': { notSetting: VISUAL },
@@ -68,4 +77,61 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/spaces/:space/close': { notSetting: SPACE },
   'POST /conversations/:id/spaces/:space/open': { notSetting: SPACE },
   'POST /conversations/:id/spaces/:space/delete': { notSetting: SPACE },
+};
+
+export const NATIVE: Record<string, Reach> = {
+  connection: { notSetting: LINE },
+  wrapper_fetch: { notSetting: LINE },
+  follow_wrapper: { notSetting: LINE },
+  unfollow_wrapper: { notSetting: LINE },
+  open_link: { notSetting: 'opening a link the user clicked, not a setting' },
+  open_web_link: { notSetting: 'opening a link the user clicked, not a setting' },
+  open_space: { notSetting: SPACE },
+  close_space: { notSetting: SPACE },
+  space_open: { notSetting: SPACE },
+  open_context: { notSetting: SPACE },
+  fit_beside: { notSetting: WINDOW },
+  looking: { notSetting: SPACE },
+  show_card: { notSetting: SPACE },
+  show_settings: { tools: ['settings_open'] },
+  place_panel: { notSetting: WINDOW },
+  lower_panel: { notSetting: WINDOW },
+  focus_panel: { notSetting: WINDOW },
+  release_panel: { notSetting: WINDOW },
+  start_at_login: { setting: 'start_at_login' },
+  set_start_at_login: { setting: 'start_at_login' },
+  voice_settings: { setting: 'transcription_model' },
+  voice_pick: { setting: 'transcription_model' },
+  voice_download: { notSetting: MODEL_FILE },
+  voice_cancel: { notSetting: MODEL_FILE },
+  voice_remove: { notSetting: MODEL_FILE },
+  voice_prepare: { notSetting: LISTENING },
+  voice_listen: { notSetting: LISTENING },
+  voice_hear: { notSetting: LISTENING },
+  voice_language: { notSetting: LISTENING },
+  voice_vocabulary: { notSetting: LISTENING },
+  voice_unlisten: { notSetting: LISTENING },
+  open_eval: { notSetting: EVAL },
+  eval_record: { notSetting: EVAL },
+  eval_run: { notSetting: EVAL },
+  eval_progress: { notSetting: EVAL },
+  place_edge: { notSetting: WINDOW },
+  hide_edge: { notSetting: WINDOW },
+  focus_edge: { notSetting: WINDOW },
+  release_edge: { notSetting: WINDOW },
+  dictation_destination: { notSetting: DICTATION },
+  dictation_context: { notSetting: DICTATION },
+  dictation_type: { notSetting: DICTATION },
+  dictation_press_return: { notSetting: DICTATION },
+};
+
+export const STORED: Record<StorageKey, Reach> = {
+  'jarvis.language': { setting: 'language' },
+  'jarvis.assistant-name': { setting: 'assistant' },
+  'jarvis.setting-changed': { notSetting: 'telling the other windows that a setting changed' },
+  'jarvis.settings-section': { notSetting: 'the section the settings window opens on' },
+  'jarvis.restart-asked': { notSetting: 'when the user last asked for a restart, to show how it ended' },
+  'jarvis-dictation': { setting: 'dictation' },
+  'jarvis-inbox-pinned': { notSetting: 'the inbox held open by its pin, pressed on the inbox itself' },
+  'jarvis-muted': { tools: ['microphone_mute'] },
 };

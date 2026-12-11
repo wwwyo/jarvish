@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { DEFAULT_LANGUAGE, firstLanguage, isLanguage, type Language, LANGUAGES } from '../../src/language.ts';
+import { settingsChanged } from '../settings.ts';
 import { browserStorage, onStored, store, stored } from '../storage.ts';
 import { type AssistantView, type Connection, readSettings, saveSetting } from '../wrapper.ts';
 import { en, type Messages } from './en.ts';
@@ -44,7 +45,7 @@ export async function followWrapper(connection: Connection): Promise<void> {
 
 export async function settingChanged(connection: Connection): Promise<void> {
   await followWrapper(connection);
-  store('jarvis.setting-changed', String(Date.now()));
+  settingsChanged();
 }
 
 export async function pickLanguage(connection: Connection, language: Language): Promise<boolean> {

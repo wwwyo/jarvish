@@ -85,6 +85,7 @@ export const en = {
     alwaysLoad: 'Change what Jarvis always reads',
     carryPlugins: 'Change which of your Claude Code plugins Jarvis carries',
     moveMemory: (dir: string) => `Keep the memory in ${dir}`,
+    startAtLogin: (on: boolean): string => (on ? 'Open Jarvis when you log in' : 'Stop opening Jarvis when you log in'),
     debug: (on: boolean | undefined, repo: string | undefined) =>
       [
         on === undefined ? null : on ? 'Turn debug mode on' : 'Turn debug mode off',
@@ -114,6 +115,8 @@ export const en = {
     debugOn: "Jarvis can then read its own logs, run the checkout's checks and restart itself without asking.",
     debugOff: "Jarvis no longer reads its own logs or runs the checkout's checks.",
     debugRepo: 'Debug mode stays as it is; only the checkout it opens changes.',
+    loginOn: 'Jarvis opens by itself each time you log in to this Mac.',
+    loginOff: 'Jarvis no longer opens by itself when you log in.',
   },
 
   label: {

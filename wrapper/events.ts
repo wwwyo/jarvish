@@ -1,3 +1,4 @@
+import type { AppCall } from '../src/app-settings.ts';
 import type { WorkEvent } from '../src/work.ts';
 import type { SettingKey } from './setting-ledger.ts';
 
@@ -141,6 +142,7 @@ export type LiveEvent =
   | { type: 'close-space'; space: string }
   | { type: 'mute'; turnId: string | null }
   | { type: 'setting'; key: SettingKey }
+  | { type: 'app-call'; callId: string; call: AppCall }
   | { type: 'inbox' };
 
 export interface AddedServer {
