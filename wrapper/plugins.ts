@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
-import { Hono } from 'hono';
 import { z } from 'zod';
 
 import type { SettingStore } from './setup.ts';
@@ -27,8 +26,8 @@ export interface PluginsChange {
 }
 
 const CARRIED_KEY = 'plugins-carried';
-const MAX_CARRIED = 30;
-const PLUGIN_ID = /^[A-Za-z0-9._-]{1,100}@[A-Za-z0-9._-]{1,100}$/;
+export const MAX_CARRIED = 30;
+export const PLUGIN_ID = /^[A-Za-z0-9._-]{1,100}@[A-Za-z0-9._-]{1,100}$/;
 
 export function claudePluginsDir(env: NodeJS.ProcessEnv = process.env): string {
   return env.CLAUDE_CODE_PLUGIN_CACHE_DIR || join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins');
@@ -150,20 +149,6 @@ function readPluginJson(path: string): z.infer<typeof pluginJson> | null {
   } catch {
     return null;
   }
-}
-
-const changeBody = z.object({ carried: z.array(z.string().regex(PLUGIN_ID)).max(100) }).strict();
-
-export function pluginRoutes(plugins: Plugins): Hono {
-  const app = new Hono();
-  app.get('/', (c) => c.json(plugins.view()));
-  app.put('/', async (c) => {
-    const body = changeBody.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'bad plugins' }, 400);
-    plugins.set(body.data);
-    return c.json(plugins.view());
-  });
-  return app;
 }
 
 const mcpFile = z.record(z.string(), z.unknown());

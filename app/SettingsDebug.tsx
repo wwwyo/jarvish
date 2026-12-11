@@ -15,7 +15,7 @@ import {
   readDebug,
   readRestart,
   type RestartEnd,
-  saveDebug,
+  saveSetting,
   startRestart,
 } from './wrapper.ts';
 
@@ -63,9 +63,10 @@ export function DebugSection({ connection, shown }: { connection: Connection; sh
   if (view === 'failed') return <p className="error">{t.debugUnreadable}</p>;
 
   const change = async (next: { on: boolean } | { repo: string }) => {
-    const kept = await saveDebug(connection, next);
-    if (kept === null) setRefused(t.setupNotKept);
-    else if ('error' in kept) setRefused(t.debugRepoProblem(kept.error));
+    const saved = await saveSetting(connection, 'debug', next);
+    const kept = saved && 'value' in saved ? await readDebug(connection) : null;
+    if (saved && 'error' in saved) setRefused(t.debugRepoProblem(saved.error));
+    else if (kept === null) setRefused(t.setupNotKept);
     else {
       setRefused(null);
       setView(kept);

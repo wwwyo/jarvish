@@ -8,9 +8,9 @@ import { z } from 'zod';
 import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
 import { SPACE_NAME, spaceNameSchema } from '../src/ui/visual.ts';
-import { type Always, checkAlwaysList, MAX_SOUL, unreadText } from './always.ts';
+import { type Always, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
-import { type AssistantNames, assistantRoutes } from './assistant.ts';
+import type { AssistantNames } from './assistant.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
 import type { ControlSetup } from './control/tools.ts';
@@ -21,12 +21,13 @@ import { type Dictation, dictationBody } from './dictation.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
 import { type Inbox, inboxRoutes } from './inbox.ts';
-import { languageRoutes, type LanguageStore } from './language.ts';
+import type { LanguageStore } from './language.ts';
 import type { Inspect } from './mcp-inspect.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import { handleMcp } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
 import { scheduleRoutes, type Schedules } from './schedules.ts';
+import { ledger, type LedgerDeps, ledgerRoutes } from './setting-ledger.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
@@ -125,6 +126,9 @@ export function createApp(options: AppOptions): Hono {
       control: options.control,
       debug: options.debug,
       language: options.language,
+      ...(options.assistant ? { assistant: options.assistant } : {}),
+      ...(options.always ? { always: options.always } : {}),
+      ...(options.pluginServers ? { pluginServers: options.pluginServers } : {}),
       ...(options.setup ? { setup: options.setup } : {}),
       ...(options.works ? { works: options.works } : {}),
       ...(options.memory ? { memory: options.memory } : {}),
@@ -283,38 +287,30 @@ export function createApp(options: AppOptions): Hono {
   }
   if (options.schedules) app.route('/schedules', scheduleRoutes(options.schedules));
 
-  app.use(
-    '/language',
-    cors({
-      origin: (origin) => (origins.has(origin) ? origin : null),
-      allowMethods: ['GET', 'PUT'],
-      allowHeaders: ['authorization', 'content-type'],
-      maxAge: 600,
+  for (const path of ['/settings', '/settings/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'PUT'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      await next();
+    });
+  }
+  app.route(
+    '/settings',
+    ledgerRoutes({
+      ledger: () => ledger(ledgerDeps(options)),
+      words: () => wordsFor(options.language.language()),
+      changed: (key) => conversations.broadcastAll({ type: 'setting', key }),
     }),
   );
-  app.use('/language', async (c, next) => {
-    const token = bearerOf(c.req.header('authorization'));
-    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
-    await next();
-  });
-  app.route('/language', languageRoutes(options.language));
-
-  app.use(
-    '/assistant',
-    cors({
-      origin: (origin) => (origins.has(origin) ? origin : null),
-      allowMethods: ['GET', 'PUT'],
-      allowHeaders: ['authorization', 'content-type'],
-      maxAge: 600,
-    }),
-  );
-  app.use('/assistant', async (c, next) => {
-    const token = bearerOf(c.req.header('authorization'));
-    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
-    if (!options.assistant) return c.text('not here', 404);
-    await next();
-  });
-  if (options.assistant) app.route('/assistant', assistantRoutes(options.assistant));
 
   app.use(
     '/debug/*',
@@ -415,7 +411,7 @@ export function createApp(options: AppOptions): Hono {
       path,
       cors({
         origin: (origin) => (origins.has(origin) ? origin : null),
-        allowMethods: ['GET', 'PUT'],
+        allowMethods: ['GET'],
         allowHeaders: ['authorization', 'content-type'],
         maxAge: 600,
       }),
@@ -438,25 +434,6 @@ export function createApp(options: AppOptions): Hono {
       servers: options.extensions.extensions().mcpServers.map((server) => server.name),
     });
   });
-  app.put('/always', async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { items?: unknown } | null;
-    const items = checkAlwaysList(body?.items, wordsFor(options.language.language()));
-    if (typeof items === 'string') return c.json({ error: items }, 400);
-    (options.always as Always).list.write(items);
-    return c.json({ items });
-  });
-  app.put('/always/soul', async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { text?: unknown } | null;
-    const text = body?.text;
-    if (typeof text !== 'string' || text.length > MAX_SOUL) {
-      return c.json({ error: wordsFor(options.language.language()).always.soulTooLong(MAX_SOUL) }, 400);
-    }
-    const always = options.always as Always;
-    if (!always.writeSoul(text))
-      return c.json({ error: wordsFor(options.language.language()).always.soulNotKept }, 500);
-    return c.json({ soulText: always.soulText() });
-  });
-
   app.post('/conversations/:id/messages', async (c) => {
     const parsed = messageBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
@@ -648,4 +625,15 @@ function sameSecret(given: string, expected: string): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function ledgerDeps(options: AppOptions): LedgerDeps {
+  return {
+    language: options.language,
+    ...(options.assistant ? { assistant: options.assistant } : {}),
+    ...(options.setup ? { setup: options.setup } : {}),
+    ...(options.always ? { always: options.always } : {}),
+    ...(options.memory ? { memory: options.memory } : {}),
+    ...(options.debug ? { debug: options.debug.settings } : {}),
+  };
 }

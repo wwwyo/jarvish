@@ -88,11 +88,6 @@ export class DebugSettings {
   }
 }
 
-const debugBody = z
-  .object({ on: z.boolean(), repo: z.string().trim().min(1).max(1_000) })
-  .partial()
-  .strict();
-
 export interface RestartPlace {
   dataDir: string;
   platform?: NodeJS.Platform;
@@ -108,17 +103,6 @@ export function debugRoutes(settings: DebugSettings, place?: RestartPlace, build
     return { on: settings.on(), repo, repoProblem: repo === null ? 'none' : checkRepo(repo), build };
   };
   app.get('/', (c) => c.json(answer()));
-  app.put('/', async (c) => {
-    const body = debugBody.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'bad debug setting' }, 400);
-    if (body.data.repo !== undefined) {
-      const problem = checkRepo(body.data.repo);
-      if (problem) return c.json({ error: problem }, 400);
-      settings.setRepo(body.data.repo);
-    }
-    if (body.data.on !== undefined) settings.setOn(body.data.on);
-    return c.json(answer());
-  });
   if (!place) return app;
   app.get('/restart', (c) => {
     const asked = readAsked(join(place.dataDir, 'restart.json'));

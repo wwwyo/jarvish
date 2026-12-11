@@ -15,7 +15,7 @@ const view: PluginsView = {
 
 describe('the plugin picks', () => {
   it('are the carried plugins the view shows on', () => {
-    expect(picksOf(view)).toEqual({ carried: ['notes@tools'] });
+    expect(picksOf(view)).toEqual(['notes@tools']);
   });
 });
 

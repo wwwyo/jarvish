@@ -6,7 +6,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 
 import type { Messages } from './i18n/index.ts';
 import { WaveLoading } from './WaveLoading.tsx';
-import { type Connection, type PluginsChange, type PluginsView, SetupClient } from './wrapper.ts';
+import { type Connection, type PluginsView, saveSetting, SetupClient } from './wrapper.ts';
 
 type Owned = PluginsView['owned'][number];
 
@@ -14,16 +14,16 @@ export function flatList(view: PluginsView): Owned[] {
   return [...view.owned].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function picksOf(view: PluginsView): PluginsChange {
-  return { carried: view.owned.filter((plugin) => plugin.on).map((plugin) => plugin.id) };
+export function picksOf(view: PluginsView): string[] {
+  return view.owned.filter((plugin) => plugin.on).map((plugin) => plugin.id);
 }
 
-export async function keepDefaults(client: SetupClient): Promise<boolean> {
-  const view = await client.plugins().catch(() => null);
+export async function keepDefaults(connection: Connection): Promise<boolean> {
+  const view = await new SetupClient(connection).plugins().catch(() => null);
   if (!view) return false;
   if (view.chosen) return true;
-  const answer = await client.setPlugins(picksOf(view)).catch(() => ({ status: 0 }));
-  return 'owned' in answer;
+  const saved = await saveSetting(connection, 'carried_plugins', picksOf(view));
+  return saved !== null && 'value' in saved;
 }
 
 export function PluginPicker({
@@ -64,16 +64,17 @@ export function PluginPicker({
       setView({ ...view, owned: view.owned.map((plugin) => ({ ...plugin, on: carried.includes(plugin.id) })) });
       setSaving(true);
       setProblem(null);
-      const answer = await client.setPlugins({ carried }).catch(() => ({ status: 0 }));
+      const saved = await saveSetting(connection, 'carried_plugins', carried);
+      const answer = saved && 'value' in saved ? await client.plugins().catch(() => null) : null;
       setSaving(false);
-      if ('owned' in answer) {
+      if (answer) {
         setView(answer);
       } else {
         setView(before);
         setProblem(t.setupNotKept);
       }
     },
-    [client, view, saving, t],
+    [client, connection, view, saving, t],
   );
 
   if (view === null) return <WaveLoading label={t.loading} />;

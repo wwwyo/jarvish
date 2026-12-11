@@ -189,12 +189,16 @@ describe('the setup routes', () => {
 
   it('keeps the minutes of silence before a new conversation, 30 until picked, 0 for never', async () => {
     const { s, setup: made } = start();
-    const picked = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ idleMinutes: 0 }) });
-    expect(await picked.json()).toMatchObject({ idleMinutes: 0 });
+    expect(made().idleMinutes()).toBe(30);
+    const picked = await request(s, '/settings/idle_minutes', { method: 'PUT', body: JSON.stringify({ value: 0 }) });
+    expect(await picked.json()).toEqual({ value: 0 });
     expect(made().idleMinutes()).toBe(0);
-    const wrong = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ idleMinutes: 7 }) });
+    expect(await (await request(s, '/setup')).json()).toMatchObject({ idleMinutes: 0 });
+    const wrong = await request(s, '/settings/idle_minutes', { method: 'PUT', body: JSON.stringify({ value: 7 }) });
     expect(wrong.status).toBe(400);
     expect(made().idleMinutes()).toBe(0);
+    const old = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ idleMinutes: 10 }) });
+    expect(old.status).toBe(400);
   });
 
   it('takes no memory pick: Jarvis’s memory is its plugin, picked with the plugins', async () => {
@@ -206,20 +210,13 @@ describe('the setup routes', () => {
   it('keeps the permission mode the owner picks, auto until then', async () => {
     const { s, setup: made } = start();
     expect(made().permissionMode()).toBe('auto');
-    const picked = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ permissionMode: 'default' }) });
-    expect(await picked.json()).toMatchObject({ permissionMode: 'default' });
+    const put = (value: string) =>
+      request(s, '/settings/permission_mode', { method: 'PUT', body: JSON.stringify({ value }) });
+    expect(await (await put('default')).json()).toEqual({ value: 'default' });
     expect(made().permissionMode()).toBe('default');
-    const wrong = await request(s, '/setup', {
-      method: 'PUT',
-      body: JSON.stringify({ permissionMode: 'dontAsk' }),
-    });
-    expect(wrong.status).toBe(400);
+    expect((await put('dontAsk')).status).toBe(400);
     expect(made().permissionMode()).toBe('default');
-    const never = await request(s, '/setup', {
-      method: 'PUT',
-      body: JSON.stringify({ permissionMode: 'bypassPermissions' }),
-    });
-    expect(await never.json()).toMatchObject({ permissionMode: 'bypassPermissions' });
+    expect(await (await put('bypassPermissions')).json()).toEqual({ value: 'bypassPermissions' });
   });
 
   it('starts in the wrapper’s permission mode until the owner picks one', () => {

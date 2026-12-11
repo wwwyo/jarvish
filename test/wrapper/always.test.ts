@@ -146,12 +146,15 @@ describe('what Jarvis always loads', () => {
     const unauthorized = await s.app.request('/always', { headers: { host: HOST } });
     expect(unauthorized.status).toBe(401);
 
-    const put = await s.app.request('/always', {
+    const put = await s.app.request('/settings/always_load', {
       method: 'PUT',
       headers: clientHeaders(),
-      body: JSON.stringify({ items: [{ server: 'memory', uri: 'memory:///USER.md' }] }),
+      body: JSON.stringify({ value: [{ server: 'memory', uri: 'memory:///USER.md' }] }),
     });
     expect(put.status).toBe(200);
+    expect(
+      (await s.app.request('/settings/always_load', { method: 'PUT', headers: { host: HOST }, body: '{}' })).status,
+    ).toBe(401);
     const got = await (await s.app.request('/always', { headers: clientHeaders() })).json();
     expect(got).toEqual({
       items: [{ server: 'memory', uri: 'memory:///USER.md' }],
@@ -161,10 +164,10 @@ describe('what Jarvis always loads', () => {
     });
     expect(existsSync(join(s.dir, 'always.json'))).toBe(true);
 
-    const bad = await s.app.request('/always', {
+    const bad = await s.app.request('/settings/always_load', {
       method: 'PUT',
       headers: clientHeaders(),
-      body: JSON.stringify({ items: [{ server: 'memory', uri: '' }] }),
+      body: JSON.stringify({ value: [{ server: 'memory', uri: '' }] }),
     });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toHaveProperty('error');
@@ -173,18 +176,18 @@ describe('what Jarvis always loads', () => {
   it('keeps SOUL.md as the owner rewrites it in the settings window', async () => {
     const { s } = start();
     const put = (body: unknown) =>
-      s.app.request('/always/soul', { method: 'PUT', headers: clientHeaders(), body: JSON.stringify(body) });
-    const kept = await put({ text: '人となり: 静かに話す。\n' });
+      s.app.request('/settings/soul', { method: 'PUT', headers: clientHeaders(), body: JSON.stringify(body) });
+    const kept = await put({ value: '人となり: 静かに話す。\n' });
     expect(kept.status).toBe(200);
-    expect(await kept.json()).toEqual({ soulText: '人となり: 静かに話す。\n' });
+    expect(await kept.json()).toEqual({ value: '人となり: 静かに話す。\n' });
     expect(readFileSync(join(s.dir, 'SOUL.md'), 'utf8')).toBe('人となり: 静かに話す。\n');
-    expect((await put({ text: 'x'.repeat(50_001) })).status).toBe(400);
+    expect((await put({ value: 'x'.repeat(50_001) })).status).toBe(400);
     expect((await put({})).status).toBe(400);
     expect(readFileSync(join(s.dir, 'SOUL.md'), 'utf8')).toBe('人となり: 静かに話す。\n');
-    const refused = await s.app.request('/always/soul', {
+    const refused = await s.app.request('/settings/soul', {
       method: 'PUT',
       headers: { host: HOST },
-      body: JSON.stringify({ text: 'x' }),
+      body: JSON.stringify({ value: 'x' }),
     });
     expect(refused.status).toBe(401);
   });

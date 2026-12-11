@@ -81,6 +81,17 @@ export const en = {
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
     allowHost: (host: string) => `Let Jarvis's commands reach ${host}`,
     visualFetch: (method: string, host: string) => `Send ${method} to ${host}`,
+    rewriteSoul: 'Rewrite SOUL.md',
+    alwaysLoad: 'Change what Jarvis always reads',
+    carryPlugins: 'Change which of your Claude Code plugins Jarvis carries',
+    moveMemory: (dir: string) => `Move the memory to ${dir}`,
+    debug: (on: boolean | undefined, repo: string | undefined) =>
+      [
+        on === undefined ? null : on ? 'Turn debug mode on' : 'Turn debug mode off',
+        repo === undefined ? null : `${on === undefined ? 'Debug' : 'debug'} the checkout at ${repo}`,
+      ]
+        .filter(Boolean)
+        .join(' and '),
   },
 
   setup: {
@@ -96,6 +107,11 @@ export const en = {
     } as Record<string, string>,
     neverAskWarning: 'Runs anything without asking, deleting files and running commands included.',
     hostKept: 'It stays allowed until you remove it under Settings, Allowed.',
+    nothing: '(none)',
+    pluginsCarry: "Their hooks and MCP servers come into Jarvis's Claude Code.",
+    memoryMoves: 'The memory folder is moved there and kept there from now on.',
+    debugOn: "Jarvis can then read its own logs, run the checkout's checks and restart itself without asking.",
+    debugOff: "Jarvis no longer reads its own logs or runs the checkout's checks.",
   },
 
   label: {

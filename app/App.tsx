@@ -21,7 +21,7 @@ import type { LiveEvent } from '../wrapper/events.ts';
 import { CardStack, type StackItem } from './CardStack.tsx';
 import { type Item, latestReply, orbState, outsideNotices, recentExchanges } from './conversation.ts';
 import type { Destination } from './dictation.ts';
-import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
+import { type Messages, settingChanged, useLanguage, useMessages } from './i18n/index.ts';
 import { answerText, LINE_HOLD_MS, type NotchLine, notchLine } from './notch-line.ts';
 import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
@@ -77,6 +77,7 @@ export function App() {
     },
     onLive: (event, it) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
+      else if (event.type === 'setting' && connection) void settingChanged(connection);
       voiceLive.current?.(event);
       spaces.onLive(event, it);
     },

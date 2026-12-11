@@ -118,7 +118,7 @@ export function Onboarding({
     }
     if (step === 'plugins') {
       setKeeping(true);
-      const kept = await keepDefaults(new SetupClient(connection));
+      const kept = await keepDefaults(connection);
       setKeeping(false);
       if (!kept) {
         setFailed(true);

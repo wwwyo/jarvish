@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import type { Messages } from './i18n/index.ts';
-import { type Connection, SetupClient, type SetupView } from './wrapper.ts';
+import { type Connection, saveSetting, SetupClient, type SetupView } from './wrapper.ts';
 
 export function AgentPermissions({
   connection,
@@ -31,8 +31,9 @@ export function AgentPermissions({
     setNote(null);
     setChanging(true);
     try {
-      const answer = await new SetupClient(connection).change({ permissionMode: next }).catch(() => ({ status: 0 }));
-      if ('auth' in answer) onSetup(answer);
+      const saved = await saveSetting(connection, 'permission_mode', next);
+      const answer = saved && 'value' in saved ? await new SetupClient(connection).read().catch(() => null) : null;
+      if (answer) onSetup(answer);
       else setNote(t.setupNotKept);
     } finally {
       setChanging(false);

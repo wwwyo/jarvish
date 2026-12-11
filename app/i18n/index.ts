@@ -1,14 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { DEFAULT_LANGUAGE, firstLanguage, isLanguage, type Language, LANGUAGES } from '../../src/language.ts';
-import {
-  type AssistantView,
-  type Connection,
-  readAssistant,
-  readLanguage,
-  saveAssistant,
-  saveLanguage,
-} from '../wrapper.ts';
+import { type AssistantView, type Connection, readSettings, saveSetting } from '../wrapper.ts';
 import { en, type Messages } from './en.ts';
 import { ja } from './ja.ts';
 
@@ -47,14 +40,26 @@ export function showLanguage(language: Language): void {
 }
 
 export async function followWrapper(connection: Connection): Promise<void> {
-  const [language, assistant] = await Promise.all([readLanguage(connection), readAssistant(connection)]);
-  if (language && language !== storedLanguage()) showLanguage(language);
-  if (assistant && assistant.name !== storedName()) showName(assistant.name);
+  const settings = await readSettings(connection);
+  const language = settings?.language;
+  if (isLanguage(language) && language !== storedLanguage()) showLanguage(language);
+  const name = settings?.assistant?.name;
+  if (name && name !== storedName()) showName(name);
+}
+
+const SETTING_CHANGED = 'jarvis.setting-changed';
+
+export async function settingChanged(connection: Connection): Promise<void> {
+  await followWrapper(connection);
+  try {
+    localStorage.setItem(SETTING_CHANGED, String(Date.now()));
+  } catch {}
 }
 
 export async function pickLanguage(connection: Connection, language: Language): Promise<boolean> {
-  if (!(await saveLanguage(connection, language))) return false;
-  showLanguage(language);
+  const saved = await saveSetting(connection, 'language', language);
+  if (!saved || !('value' in saved)) return false;
+  showLanguage(saved.value);
   return true;
 }
 
@@ -116,9 +121,10 @@ export async function changeAssistant(
   connection: Connection,
   change: Partial<AssistantView>,
 ): Promise<AssistantView | null> {
-  const kept = await saveAssistant(connection, change);
-  if (kept) showName(kept.name);
-  return kept;
+  const saved = await saveSetting(connection, 'assistant', change);
+  if (!saved || !('value' in saved)) return null;
+  showName(saved.value.name);
+  return saved.value;
 }
 
 const ASSISTANT_NAME = /\bJarvis\b|ジャービス/g;

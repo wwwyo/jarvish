@@ -14,6 +14,7 @@ import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harn
 import { Inbox } from '../../wrapper/inbox.ts';
 import type { AnswerReader } from '../../wrapper/jev.ts';
 import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
+import type { MemorySetup } from '../../wrapper/memory/routes.ts';
 import { Schedules } from '../../wrapper/schedules.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
@@ -99,6 +100,7 @@ export function setup(
     language?: Language | null;
     signIn?: AppOptions['signIn'];
     always?: (dir: string, store: Store) => Always;
+    memory?: (dir: string, store: Store) => MemorySetup;
     setup?: (dir: string, store: Store) => SetupRouteOptions;
     inspect?: AppOptions['inspect'];
     pluginServers?: (dir: string, store: Store) => AppOptions['pluginServers'];
@@ -153,6 +155,7 @@ export function setup(
     ...(options.inspect ? { inspect: options.inspect } : {}),
     ...(options.pluginServers ? { pluginServers: options.pluginServers(dir, store) } : {}),
     ...(options.setup ? { setup: options.setup(dir, store) } : {}),
+    ...(options.memory ? { memory: options.memory(dir, store) } : {}),
     ...(options.debug ? { debug: options.debug(dir, store, conversations) } : {}),
     ...(options.mcpSecrets ? { mcpSecrets: options.mcpSecrets } : {}),
     ...(inbox ? { inbox } : {}),

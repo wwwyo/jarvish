@@ -5,11 +5,16 @@ import { SelectField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
 import { MemoryContents } from './MemoryContents.tsx';
 import { KeptText } from './SettingsAssistant.tsx';
-import { type Connection, type MemoryView, readMemory, setDreamHour, setMemoryDir } from './wrapper.ts';
+import { type Connection, type MemoryRefused, type MemoryView, readMemory, saveSetting } from './wrapper.ts';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const OFF = 'off';
 const RUNNING_READ_MS = 3000;
+const REFUSALS: readonly MemoryRefused[] = ['not-absolute', 'dreaming', 'unusable'];
+
+function isRefused(error: string): error is MemoryRefused {
+  return REFUSALS.some((refusal) => refusal === error);
+}
 
 export function MemorySection({ connection, shown }: { connection: Connection; shown: number }) {
   const t = useMessages();
@@ -41,7 +46,8 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
 
   const pick = async (picked: string) => {
     setSaving(true);
-    const answer = await setDreamHour(connection, picked === OFF ? null : Number(picked));
+    const saved = await saveSetting(connection, 'dream_hour', picked === OFF ? null : Number(picked));
+    const answer = saved && 'value' in saved ? await readMemory(connection) : null;
     setSaving(false);
     changes.current += 1;
     if (answer) {
@@ -54,9 +60,11 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
   };
 
   const move = async (dir: string) => {
-    const answer = await setMemoryDir(connection, dir);
+    const saved = await saveSetting(connection, 'memory_folder', dir);
+    const answer = saved && 'value' in saved ? await readMemory(connection) : null;
     changes.current += 1;
-    if (answer && 'error' in answer) setDirProblem(t.memoryRefused(answer.error));
+    if (saved && 'error' in saved)
+      setDirProblem(isRefused(saved.error) ? t.memoryRefused(saved.error) : t.setupNotKept);
     else if (answer) {
       setDirProblem(null);
       setView(answer);

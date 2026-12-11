@@ -1,5 +1,5 @@
-import type { Language } from '../src/language.ts';
 import type { WorkEvent } from '../src/work.ts';
+import type { SettingKey } from './setting-ledger.ts';
 
 export type TurnEndReason = 'completed' | 'failed' | 'aborted';
 
@@ -140,7 +140,7 @@ export type LiveEvent =
   | { type: 'open-settings' }
   | { type: 'close-space'; space: string }
   | { type: 'mute'; turnId: string | null }
-  | { type: 'language'; language: Language }
+  | { type: 'setting'; key: SettingKey }
   | { type: 'inbox' };
 
 export interface AddedServer {

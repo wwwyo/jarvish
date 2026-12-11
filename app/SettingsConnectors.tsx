@@ -34,7 +34,7 @@ import { WaveLoading } from './WaveLoading.tsx';
 import {
   type Connection,
   readAlways,
-  saveAlways,
+  saveSetting,
   type ServerInside,
   type ServerSource,
   type SettingsChange,
@@ -611,10 +611,10 @@ function ServerPage({
     const next = on ? [...rest, { server: name, uri }] : rest;
     setBusy(true);
     setAlwaysFailed(null);
-    const answer = await saveAlways(connection, next).catch(() => ({ status: 0 }));
+    const saved = await saveSetting(connection, 'always_load', next);
     setBusy(false);
-    if ('items' in answer) setAlways(answer.items);
-    else setAlwaysFailed('error' in answer ? answer.error : t.changeFailed(answer.status));
+    if (saved && 'value' in saved) setAlways(saved.value);
+    else setAlwaysFailed(saved?.error ?? t.setupNotKept);
   };
 
   const tools =
