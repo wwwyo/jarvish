@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { DEFAULT_LANGUAGE, firstLanguage, isLanguage, type Language, LANGUAGES } from '../../src/language.ts';
+import { browserStorage, onStored, store, stored } from '../storage.ts';
 import { type AssistantView, type Connection, readSettings, saveSetting } from '../wrapper.ts';
 import { en, type Messages } from './en.ts';
 import { ja } from './ja.ts';
@@ -10,7 +11,6 @@ export type Word = { [K in keyof Messages]: Messages[K] extends string ? K : nev
 export { DEFAULT_LANGUAGE, LANGUAGES };
 
 const CATALOGS: Record<Language, Messages> = { en, ja };
-const KEY = 'jarvis.language';
 const CHANGED_IN_THIS_WINDOW = 'jarvis-language';
 
 export function messagesFor(language: Language): Messages {
@@ -22,20 +22,15 @@ function viewLanguages(): readonly string[] {
 }
 
 export function storedLanguage(
-  storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage,
+  storage: Pick<Storage, 'getItem'> | undefined = browserStorage(),
   languages: readonly string[] = viewLanguages(),
 ): Language {
-  try {
-    const kept = storage?.getItem(KEY);
-    if (isLanguage(kept)) return kept;
-  } catch {}
-  return firstLanguage(languages);
+  const kept = stored('jarvis.language', storage);
+  return isLanguage(kept) ? kept : firstLanguage(languages);
 }
 
 export function showLanguage(language: Language): void {
-  try {
-    localStorage.setItem(KEY, language);
-  } catch {}
+  store('jarvis.language', language);
   window.dispatchEvent(new CustomEvent(CHANGED_IN_THIS_WINDOW, { detail: language }));
 }
 
@@ -47,13 +42,9 @@ export async function followWrapper(connection: Connection): Promise<void> {
   if (name && name !== storedName()) showName(name);
 }
 
-const SETTING_CHANGED = 'jarvis.setting-changed';
-
 export async function settingChanged(connection: Connection): Promise<void> {
   await followWrapper(connection);
-  try {
-    localStorage.setItem(SETTING_CHANGED, String(Date.now()));
-  } catch {}
+  store('jarvis.setting-changed', String(Date.now()));
 }
 
 export async function pickLanguage(connection: Connection, language: Language): Promise<boolean> {
@@ -66,16 +57,15 @@ export async function pickLanguage(connection: Connection, language: Language): 
 export function useLanguage(): Language {
   const [language, setCurrent] = useState(storedLanguage);
   useEffect(() => {
-    const follow = (event: Event) => {
-      if (event instanceof StorageEvent && event.key !== null && event.key !== KEY) return;
+    const follow = (event?: Event) => {
       const picked = event instanceof CustomEvent ? event.detail : storedLanguage();
       setCurrent(isLanguage(picked) ? picked : storedLanguage());
     };
-    window.addEventListener('storage', follow);
+    const unstored = onStored(['jarvis.language'], follow);
     window.addEventListener(CHANGED_IN_THIS_WINDOW, follow);
     setCurrent(storedLanguage());
     return () => {
-      window.removeEventListener('storage', follow);
+      unstored();
       window.removeEventListener(CHANGED_IN_THIS_WINDOW, follow);
     };
   }, []);
@@ -85,7 +75,6 @@ export function useLanguage(): Language {
   return language;
 }
 
-const NAME_KEY = 'jarvis.assistant-name';
 const NAME_CHANGED = 'jarvis-assistant-name';
 export const APP_NAME = 'Jarvis';
 
@@ -102,18 +91,12 @@ const ABOUT_THE_APP: ReadonlySet<keyof Messages> = new Set<keyof Messages>([
   'accessFoldersUnknown',
 ]);
 
-export function storedName(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): string {
-  try {
-    const kept = storage?.getItem(NAME_KEY);
-    if (kept) return kept;
-  } catch {}
-  return APP_NAME;
+export function storedName(storage: Pick<Storage, 'getItem'> | undefined = browserStorage()): string {
+  return stored('jarvis.assistant-name', storage) || APP_NAME;
 }
 
 function showName(name: string): void {
-  try {
-    localStorage.setItem(NAME_KEY, name);
-  } catch {}
+  store('jarvis.assistant-name', name);
   window.dispatchEvent(new CustomEvent(NAME_CHANGED, { detail: name }));
 }
 
@@ -164,15 +147,14 @@ export function named(messages: Messages, name: string): Messages {
 export function useAssistantName(): string {
   const [name, setName] = useState(storedName);
   useEffect(() => {
-    const follow = (event: Event) => {
-      if (event instanceof StorageEvent && event.key !== null && event.key !== NAME_KEY) return;
+    const follow = (event?: Event) => {
       setName(event instanceof CustomEvent && typeof event.detail === 'string' ? event.detail : storedName());
     };
-    window.addEventListener('storage', follow);
+    const unstored = onStored(['jarvis.assistant-name'], follow);
     window.addEventListener(NAME_CHANGED, follow);
     setName(storedName());
     return () => {
-      window.removeEventListener('storage', follow);
+      unstored();
       window.removeEventListener(NAME_CHANGED, follow);
     };
   }, []);

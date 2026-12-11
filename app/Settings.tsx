@@ -24,6 +24,7 @@ import { MemorySection } from './SettingsMemory.tsx';
 import { SchedulesSection } from './SettingsSchedules.tsx';
 import { VocabularySection } from './SettingsVocabulary.tsx';
 import { HearingSection } from './SettingsVoice.tsx';
+import { onStored } from './storage.ts';
 import { connect, type Connection, SettingsClient } from './wrapper.ts';
 
 interface Section {
@@ -152,11 +153,11 @@ export function Settings() {
     };
     again();
     window.addEventListener('focus', again);
-    window.addEventListener('storage', again);
+    const unstored = onStored(['jarvis.settings-section', 'jarvis.setting-changed'], again);
     document.addEventListener('visibilitychange', again);
     return () => {
       window.removeEventListener('focus', again);
-      window.removeEventListener('storage', again);
+      unstored();
       document.removeEventListener('visibilitychange', again);
     };
   }, []);

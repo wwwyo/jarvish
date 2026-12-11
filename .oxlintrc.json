@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "react"],
-  "jsPlugins": ["./lint/no-comments.ts"],
+  "jsPlugins": ["./lint/jarvish.ts"],
   "categories": {
     "correctness": "error"
   },
@@ -11,5 +11,11 @@
     "react/purity": "off",
     "jarvish/no-comments": "warn"
   },
+  "overrides": [
+    {
+      "files": ["app/**"],
+      "rules": { "jarvish/local-storage": "error" }
+    }
+  ],
   "ignorePatterns": ["dist/**", "**/target/**"]
 }

@@ -1,20 +1,13 @@
+import { store, stored } from './storage.ts';
 import { showSettings } from './wrapper.ts';
 
-const KEY = 'jarvis.settings-section';
-
 export async function openSettingsAt(section: string): Promise<void> {
-  try {
-    localStorage.setItem(KEY, section);
-  } catch {}
+  store('jarvis.settings-section', section);
   await showSettings().catch(() => undefined);
 }
 
 export function takeAskedSection(): string | null {
-  try {
-    const asked = localStorage.getItem(KEY);
-    if (asked !== null) localStorage.removeItem(KEY);
-    return asked;
-  } catch {
-    return null;
-  }
+  const asked = stored('jarvis.settings-section');
+  if (asked !== null) store('jarvis.settings-section', null);
+  return asked;
 }

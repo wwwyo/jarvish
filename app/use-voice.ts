@@ -20,6 +20,7 @@ import {
 } from './dictation.ts';
 import { MuteAfterReply } from './mute-after.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
+import { store, stored } from './storage.ts';
 import { Talk } from './voice-talk.ts';
 import { readHeard, recognitionHint } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
@@ -445,7 +446,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       if (mutedNow.current === muted) return;
       mutedNow.current = muted;
       muteTone(muted);
-      keep(MUTED_KEY, muted ? 'yes' : 'no');
+      store('jarvis-muted', muted ? 'yes' : 'no');
       setVoice((now) => ({ ...now, muted, ...(muted ? {} : { state: 'joining' as const }) }));
     },
   }).current;
@@ -457,17 +458,6 @@ async function destinationNow(): Promise<Destination> {
   return dictationDestination().catch(() => JARVIS);
 }
 
-const MUTED_KEY = 'jarvis-muted';
 function readMuted(): boolean {
-  try {
-    return localStorage.getItem(MUTED_KEY) === 'yes';
-  } catch {
-    return false;
-  }
-}
-
-function keep(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {}
+  return stored('jarvis-muted') === 'yes';
 }
