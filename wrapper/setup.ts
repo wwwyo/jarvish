@@ -11,7 +11,7 @@ import { MAX_OUTSIDE_COMMANDS, OUTSIDE_RULE, type OutsideRule } from './claude-c
 import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
 import { KeptList } from './kept-list.ts';
 import type { Keychain } from './keychain.ts';
-import { pluginRoutes, type Plugins } from './plugins.ts';
+import type { Plugins } from './plugins.ts';
 import { MAX_VISUAL_READS, VISUAL_READ, type VisualRead } from './visual-fetch.ts';
 
 export interface SettingStore {
@@ -156,8 +156,6 @@ const setupBody = z
   .object({
     onboarded: z.boolean(),
     auth: z.enum(['subscription', 'api-key']),
-    permissionMode: z.enum(PERMISSION_MODES),
-    idleMinutes: z.literal(IDLE_MINUTES),
   })
   .partial()
   .strict();
@@ -193,8 +191,6 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     const change = body.data;
     if (change.auth === 'api-key' && !(await keychain.stored())) return c.json({ error: 'no-api-key' }, 409);
     if (change.auth) setup.setAuth(change.auth);
-    if (change.permissionMode) setup.setPermissionMode(change.permissionMode);
-    if (change.idleMinutes !== undefined) setup.setIdleMinutes(change.idleMinutes);
     if (change.onboarded !== undefined) setup.setOnboarded(change.onboarded);
     return c.json(await answer());
   });
@@ -252,7 +248,8 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     return c.json({ folders: await options.mac.folders() });
   });
 
-  if (options.plugins) app.route('/plugins', pluginRoutes(options.plugins));
+  const plugins = options.plugins;
+  if (plugins) app.get('/plugins', (c) => c.json(plugins.view()));
 
   return app;
 }

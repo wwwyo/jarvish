@@ -4,7 +4,6 @@ import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-car
 import type { Effort } from '../src/effort.ts';
 import type { IdleMinutes } from '../src/idle.ts';
 import type { InboxItem } from '../src/inbox.ts';
-import { isLanguage, type Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
@@ -21,6 +20,7 @@ import type {
 } from '../wrapper/events.ts';
 import type { Skill } from '../wrapper/extensions.ts';
 import type { ServerInside } from '../wrapper/mcp-inspect.ts';
+import type { SettingChanges, SettingKey, SettingValues } from '../wrapper/setting-ledger.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import type { SetSummary, SetView } from '../wrapper/transcription-eval.ts';
 import type { VisualFetched, VisualFetchRequest } from '../wrapper/visual-fetch.ts';
@@ -153,26 +153,34 @@ export function openEval(title: string): Promise<void> {
 
 export type SettingsChange = { message: string } | { error: string } | { status: number };
 
-export async function readLanguage(connection: Connection): Promise<Language | null> {
+export type Settings = Partial<SettingValues>;
+
+export async function readSettings(connection: Connection): Promise<Settings | null> {
   try {
-    const response = await wrapperFetch(`${connection.baseUrl}/language`, { headers: clientHeaders(connection) });
-    const body = (await response.json()) as { language?: unknown };
-    return response.ok && isLanguage(body.language) ? body.language : null;
+    const response = await wrapperFetch(`${connection.baseUrl}/settings`, { headers: clientHeaders(connection) });
+    return response.ok ? ((await response.json()) as Settings) : null;
   } catch {
     return null;
   }
 }
 
-export async function saveLanguage(connection: Connection, language: Language): Promise<boolean> {
+export type SettingSaved<K extends SettingKey> = { value: SettingValues[K] } | { error: string } | null;
+
+export async function saveSetting<K extends SettingKey>(
+  connection: Connection,
+  key: K,
+  value: SettingChanges[K],
+): Promise<SettingSaved<K>> {
   try {
-    const response = await wrapperFetch(`${connection.baseUrl}/language`, {
+    const response = await wrapperFetch(`${connection.baseUrl}/settings/${key}`, {
       method: 'PUT',
       headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify({ language }),
+      body: JSON.stringify({ value }),
     });
-    return response.ok;
+    const body = (await response.json().catch(() => null)) as SettingSaved<K>;
+    return body && (response.ok ? 'value' in body : 'error' in body) ? body : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -236,23 +244,6 @@ export async function readDebug(connection: Connection): Promise<DebugView | nul
   try {
     const response = await wrapperFetch(`${connection.baseUrl}/debug`, { headers: clientHeaders(connection) });
     return response.ok ? ((await response.json()) as DebugView) : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function saveDebug(
-  connection: Connection,
-  change: { on: boolean } | { repo: string },
-): Promise<DebugView | { error: string } | null> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/debug`, {
-      method: 'PUT',
-      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify(change),
-    });
-    const body = (await response.json()) as DebugView | { error: string };
-    return response.ok || 'error' in body ? body : null;
   } catch {
     return null;
   }
@@ -343,28 +334,7 @@ export interface AssistantView {
 }
 
 export async function readAssistant(connection: Connection): Promise<AssistantView | null> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/assistant`, { headers: clientHeaders(connection) });
-    return response.ok ? ((await response.json()) as AssistantView) : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function saveAssistant(
-  connection: Connection,
-  change: Partial<AssistantView>,
-): Promise<AssistantView | null> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/assistant`, {
-      method: 'PUT',
-      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify(change),
-    });
-    return response.ok ? ((await response.json()) as AssistantView) : null;
-  } catch {
-    return null;
-  }
+  return (await readSettings(connection))?.assistant ?? null;
 }
 
 export interface VocabularyWord {
@@ -422,45 +392,7 @@ export async function readMemory(connection: Connection): Promise<MemoryView | n
   }
 }
 
-export async function setDreamHour(connection: Connection, hour: number | null): Promise<MemoryView | null> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/memory/schedule`, {
-      method: 'PUT',
-      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify({ hour }),
-    });
-    return response.ok ? ((await response.json()) as MemoryView) : null;
-  } catch {
-    return null;
-  }
-}
-
 export type MemoryRefused = 'not-absolute' | 'dreaming' | 'unusable';
-export type MemoryChange = MemoryView | { error: MemoryRefused } | null;
-
-async function changeMemory(
-  connection: Connection,
-  method: string,
-  path: string,
-  body: unknown,
-): Promise<MemoryChange> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/memory/${path}`, {
-      method,
-      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (response.status === 409) return (await response.json()) as { error: MemoryRefused };
-    return response.ok ? ((await response.json()) as MemoryView) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function setMemoryDir(connection: Connection, dir: string): Promise<MemoryChange> {
-  return changeMemory(connection, 'PUT', 'dir', { dir });
-}
-
 export interface MemoryNote {
   text: string;
   length: number;
@@ -523,32 +455,6 @@ export async function readAlways(connection: Connection): Promise<AlwaysView> {
   const response = await wrapperFetch(`${connection.baseUrl}/always`, { headers: clientHeaders(connection) });
   if (!response.ok) throw new Error(`always: HTTP ${response.status}`);
   return (await response.json()) as AlwaysView;
-}
-
-export async function saveAlways(
-  connection: Connection,
-  items: AlwaysItem[],
-): Promise<{ items: AlwaysItem[] } | { error: string } | { status: number }> {
-  const response = await wrapperFetch(`${connection.baseUrl}/always`, {
-    method: 'PUT',
-    headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-    body: JSON.stringify({ items }),
-  });
-  const answer = (await response.json().catch(() => null)) as { items: AlwaysItem[] } | { error: string } | null;
-  return answer ?? { status: response.status };
-}
-
-export async function saveSoul(
-  connection: Connection,
-  text: string,
-): Promise<{ soulText: string | null } | { error: string } | { status: number }> {
-  const response = await wrapperFetch(`${connection.baseUrl}/always/soul`, {
-    method: 'PUT',
-    headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-    body: JSON.stringify({ text }),
-  });
-  const answer = (await response.json().catch(() => null)) as { soulText: string | null } | { error: string } | null;
-  return answer ?? { status: response.status };
 }
 
 function clientHeaders(connection: Connection): Record<string, string> {
@@ -937,16 +843,12 @@ export interface SetupView {
   apiKey: { available: boolean; stored: boolean };
 }
 
-export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth' | 'permissionMode' | 'idleMinutes'>>;
+export type SetupChange = Partial<Pick<SetupView, 'onboarded' | 'auth'>>;
 
 export interface PluginsView {
   harness: string;
   chosen: boolean;
   owned: { id: string; name: string; marketplace: string; version?: string; description?: string; on: boolean }[];
-}
-
-export interface PluginsChange {
-  carried: string[];
 }
 
 export type FolderAccess = Record<'desktop' | 'documents' | 'downloads', 'granted' | 'denied' | 'missing'>;
@@ -1021,10 +923,6 @@ export class SetupClient {
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`plugins: HTTP ${response.status}`);
     return (await response.json()) as PluginsView;
-  }
-
-  setPlugins(change: PluginsChange): Promise<PluginsView | { error: string } | { status: number }> {
-    return this.#send<PluginsView>('PUT', 'plugins', change);
   }
 
   async #send<T>(method: string, path: string, body?: unknown): Promise<T | { error: string } | { status: number }> {

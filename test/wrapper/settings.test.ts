@@ -319,15 +319,12 @@ describe('the language', () => {
   it('is English until the owner picks another, and is kept for the app to read', async () => {
     current = setup(new FakeHarness(), { language: null });
     const s = current;
-    expect((await call(s, 'GET', '/language', undefined, { host: HOST })).status).toBe(401);
-    expect(await (await call(s, 'GET', '/language')).json()).toEqual({
-      language: 'en',
-      languages: { en: 'English', ja: '日本語' },
-    });
-    expect((await call(s, 'PUT', '/language', { language: 'fr' })).status).toBe(400);
-    expect((await call(s, 'PUT', '/language', { language: 'ja' })).status).toBe(200);
+    expect((await call(s, 'GET', '/settings', undefined, { host: HOST })).status).toBe(401);
+    expect(await (await call(s, 'GET', '/settings')).json()).toMatchObject({ language: 'en' });
+    expect((await call(s, 'PUT', '/settings/language', { value: 'fr' })).status).toBe(400);
+    expect(await (await call(s, 'PUT', '/settings/language', { value: 'ja' })).json()).toEqual({ value: 'ja' });
     expect(s.store.language()).toBe('ja');
-    expect(((await (await call(s, 'GET', '/language')).json()) as { language: string }).language).toBe('ja');
+    expect(await (await call(s, 'GET', '/settings')).json()).toMatchObject({ language: 'ja' });
   });
 
   it('reads what an added server offers for its page, and says when it cannot be reached', async () => {

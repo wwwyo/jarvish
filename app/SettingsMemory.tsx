@@ -5,11 +5,16 @@ import { SelectField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
 import { MemoryContents } from './MemoryContents.tsx';
 import { KeptText } from './SettingsAssistant.tsx';
-import { type Connection, type MemoryView, readMemory, setDreamHour, setMemoryDir } from './wrapper.ts';
+import { type Connection, type MemoryRefused, type MemoryView, readMemory, saveSetting } from './wrapper.ts';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const OFF = 'off';
 const RUNNING_READ_MS = 3000;
+const REFUSALS: readonly MemoryRefused[] = ['not-absolute', 'dreaming', 'unusable'];
+
+function isRefused(error: string): error is MemoryRefused {
+  return REFUSALS.some((refusal) => refusal === error);
+}
 
 export function MemorySection({ connection, shown }: { connection: Connection; shown: number }) {
   const t = useMessages();
@@ -23,6 +28,12 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
     const at = changes.current;
     void readMemory(connection).then((found) => {
       if (changes.current === at) setView(found ?? 'failed');
+    });
+  }, [connection]);
+  const refresh = useCallback(() => {
+    const at = changes.current;
+    void readMemory(connection).then((found) => {
+      if (found && changes.current === at) setView(found);
     });
   }, [connection]);
   useEffect(() => {
@@ -41,29 +52,30 @@ export function MemorySection({ connection, shown }: { connection: Connection; s
 
   const pick = async (picked: string) => {
     setSaving(true);
-    const answer = await setDreamHour(connection, picked === OFF ? null : Number(picked));
+    const saved = await saveSetting(connection, 'dream_hour', picked === OFF ? null : Number(picked));
     setSaving(false);
     changes.current += 1;
-    if (answer) {
-      setView(answer);
-      setNotKept(false);
-    } else {
+    if (!saved || !('value' in saved)) {
       setNotKept(true);
       reread();
+      return;
     }
+    setNotKept(false);
+    setView({ ...view, hour: saved.value });
+    refresh();
   };
 
   const move = async (dir: string) => {
-    const answer = await setMemoryDir(connection, dir);
+    const saved = await saveSetting(connection, 'memory_folder', dir);
     changes.current += 1;
-    if (answer && 'error' in answer) setDirProblem(t.memoryRefused(answer.error));
-    else if (answer) {
-      setDirProblem(null);
-      setView(answer);
-    } else {
-      setDirProblem(t.setupNotKept);
+    if (!saved || !('value' in saved)) {
+      setDirProblem(saved && isRefused(saved.error) ? t.memoryRefused(saved.error) : t.setupNotKept);
       reread();
+      return;
     }
+    setDirProblem(null);
+    setView({ ...view, dir: saved.value });
+    refresh();
   };
 
   const choices = [

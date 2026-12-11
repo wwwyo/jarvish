@@ -4,6 +4,7 @@ import {
   corrected,
   katakana,
   MAX_HINT_CHARS,
+  readHeard,
   recognitionHint,
   vocabularyFrom,
   type Word,
@@ -56,5 +57,27 @@ describe('the vocabulary', () => {
     const hint = recognitionHint(many);
     expect(hint.length).toBeLessThanOrEqual(MAX_HINT_CHARS);
     expect(hint.split('\n').at(-1)).toMatch(/^word\d+$/);
+  });
+});
+
+describe('what speech is told to listen for', () => {
+  it('puts the calling from the settings before the vocabulary', async () => {
+    const asked: string[] = [];
+    const heard = await readHeard(async (route) => {
+      asked.push(route);
+      if (route === '/vocabulary') return Response.json({ words: [] });
+      return Response.json({ assistant: { name: 'Nova', calling: 'Nova' }, language: 'en' });
+    });
+    expect(asked.sort()).toEqual(['/settings', '/vocabulary']);
+    expect(heard).toEqual({ words: [], hint: 'Nova' });
+  });
+
+  it('keeps the vocabulary when the settings cannot be read, and nothing when the vocabulary cannot', async () => {
+    const vocabulary = { words: [{ word: '風土記', readings: ['ふどき'], mistakes: [] }] };
+    expect(await readHeard(async (route) => (route === '/vocabulary' ? Response.json(vocabulary) : null))).toEqual({
+      words: vocabulary.words,
+      hint: '風土記=ふどき',
+    });
+    expect(await readHeard(async () => null)).toBeNull();
   });
 });

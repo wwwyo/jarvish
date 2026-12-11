@@ -1,6 +1,6 @@
 ---
 name: jarvis-settings
-description: How to add, change or remove what the user keeps in Jarvis (MCP servers and their keys and variables, which of their tools run without asking, Claude Code plugins, skills), the speech vocabulary, the hosts work sessions' commands may reach, and Jarvis's own language, effort, sign-in and permission mode. Read it before changing any of them.
+description: How to add, change or remove what the user keeps in Jarvis (MCP servers and their keys and variables, which of their tools run without asking, Claude Code plugins, skills), the speech vocabulary, what is always allowed, and Jarvis's own settings (its name, language, model, effort, permission mode, SOUL.md, memory, debug mode, sign-in). Read it before changing any of them.
 ---
 
 # What the user keeps in Jarvis
@@ -13,29 +13,31 @@ The user's MCP servers are the ones in Jarvis (`extensions_list`, or the setting
 - http and sse take `url` and `headers`; stdio takes `command`, `args` and `env` (the names of environment variables to pass).
 - Never write a key or token itself. Write `${VARIABLE_NAME}` in a header or an arg, for example `{"Authorization": "Bearer ${NOTION_TOKEN}"}`. A header value that is not secret (a team id, a version) is written as it is. A variable can't go in the url.
 - `${NAME}` is filled from the variables kept in Jarvis (`extensions_list` names them; the values stay in the Keychain and you never see them), or else from the environment. When a `${NAME}` has no value yet, `mcp_server_set`'s card asks the user to type it, hidden. `variable_set` asks for one on its own, and `variable_remove` lets one go once no server names it. Never ask for a key's value in the conversation, typed or said, and never send the user to the settings window for it.
-- `mcp_tool_allow` lets one tool, or `*` for all of them, run without asking; `mcp_tool_ask` undoes it. Changing a server makes its tools ask again.
+- `mcp_tool_allow` lets one tool, or `*` for all of them, run without asking; `mcp_tool_ask` undoes it. Both take an added server's name or a plugin's server (`plugin_…`, as `extensions_list` names it). Changing a server makes its tools ask again.
 
 ## Plugins and skills
 
-- `plugin_add` takes the absolute path of a Claude Code plugin folder on the Mac. Plugins work only with Claude Code.
+- `plugin_add` takes the absolute path of a Claude Code plugin folder on the Mac. With `from`, the path of a plugin already added, it moves that one to the new folder. Plugins work only with Claude Code.
+- The user's own installed Claude Code plugins are carried with the setting `carried_plugins` (below), not with `plugin_add`.
 - `skill_set` takes a name (lowercase letters, digits and -), a one-line description of when to use it, and the steps in Markdown. It replaces a skill with the same name.
 
-## Language, effort, sign-in and permission mode
+## Jarvis's settings
 
-- `settings_read` shows each one now and its choices. Change one only when the user asks.
-- `language_set` changes it at once.
-- `effort_set` takes `default` or one of the levels `settings_read` lists for the model now, and holds from the next message.
+- `settings_read` shows every setting with its value now and its choices, then the sign-in and what is always allowed. Change one only when the user asks.
+- `setting_set` takes `{ "setting": { "key": …, "value": … } }`, one setting at a time. The schema lists each key's values.
+- `assistant` takes `name` and `calling` (how speech hears the name); `soul` is the whole text of SOUL.md, so read it first and pass all of it; `always_load` and `carried_plugins` are whole lists, so pass every item again.
+- `permission_mode` (`auto`, `default` to ask each time, `acceptEdits`, `bypassPermissions` never to ask; MCP tools set to ask still ask), `debug`, `memory_folder`, `soul`, `carried_plugins` and `always_load` ask the user on the card every time, either way. The others change at once.
+- `model` and `effort` are this conversation's, from the next message. `language` changes what the user reads and how Jarvis answers at once.
 - `sign_in_set` switches Claude Code between the subscription and an API key; the card takes the key, hidden, when none is kept. `api_key_remove` lets the key go. Never ask for the key in the conversation.
-- `permission_mode_set`: `auto`, `default` (ask each time), `acceptEdits` or `bypassPermissions` (never ask; MCP tools set to ask still ask).
 
 ## The network of work sessions' commands
 
 - Jarvis runs no commands itself; work sessions do. Their commands run in a sandbox that reaches no host until the user allows it. `settings_read` lists the hosts allowed.
 - `network_allow` asks the user on the card to allow one host (`registry.npmjs.org`), or `*.example.com` for every name under it. Ask for the one host the command needs, never a wide one such as `*.com`. It holds from the next command, in running work too, until the user removes it.
-- `network_remove` takes a host back without a card. The user also sees and removes them in the settings window (Allowed).
+- `allowed_remove` takes back, without a card, a host (`kind: "host"`), a command allowed outside the sandbox (`kind: "command"`, the line as `settings_read` lists it) or a visual's read (`kind: "visual_read"`, with `visual` and `host`). The user also sees and removes them in the settings window (Allowed).
 - A command outside the sandbox asks on the card unless the user always allowed it: that exact line, or its leading words (`gh pr …`); `settings_read` lists them. Commands that delete `/` or the home folder, or erase a disk, never run.
 
 ## Speech vocabulary
 
 - `word` is the right spelling (風土記, Jarvis). `readings` is how it is said in the user's language (ふどき, ジャービス). `mistakes` is what speech-to-text writes instead (不動機, Jervis). Any reading or mistake heard is replaced by the word.
-- `vocabulary_set` replaces an entry already there, so pass every reading and mistake again when fixing one.
+- `vocabulary_set` replaces an entry already there, so pass every reading and mistake again when fixing one. To rename an entry, pass the old word as `was`.

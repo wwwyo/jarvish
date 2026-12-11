@@ -17,6 +17,7 @@ import {
 } from '../../wrapper/extensions.ts';
 import { type FinishForm, STANDING, STANDING_FORMS } from '../../wrapper/forms.ts';
 import { fillVariables } from '../../wrapper/pi/added.ts';
+import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en } from '../../wrapper/words/index.ts';
 import {
   clientHeaders,
@@ -285,6 +286,68 @@ describe('what the owner adds to Jarvis', () => {
     expect(s.store.extensions().mcpServers[0]).toEqual({ ...notes, url: 'https://other.example/mcp' });
   });
 
+  it("lets a plugin's MCP tool run without asking only on the owner's yes, and ask again", async () => {
+    const plugin = mkdtempSync(join(tmpdir(), 'plugin-'));
+    mkdirSync(join(plugin, '.claude-plugin'));
+    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'notes' }));
+    writeFileSync(join(plugin, '.mcp.json'), JSON.stringify({ mcpServers: { notes: { command: 'node' } } }));
+    let permissions!: ToolPermissions;
+    const { s, client } = await started({
+      pluginServers: (_dir, store) => {
+        permissions = new ToolPermissions({ extensions: store, settings: store, pluginDirs: () => [plugin] });
+        return { permissions, entry: () => null };
+      },
+    });
+    const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+    const allowed = () => permissions.servers().find((each) => each.name === 'plugin_notes_notes')?.allowed;
+
+    const denied = call('mcp_tool_allow', { server: 'plugin_notes_notes', tool: 'rg' });
+    await answer(s, 'deny');
+    expect((await denied).isError).toBe(true);
+    expect(allowed()).toEqual([]);
+
+    const yes = call('mcp_tool_allow', { server: 'plugin_notes_notes', tool: 'rg' });
+    await answer(s, 'allow', 2);
+    expect((await yes).isError).toBeFalsy();
+    expect(allowed()).toEqual(['rg']);
+
+    expect(textOf(await call('mcp_tool_ask', { server: 'plugin_notes_notes', tool: 'rg' }))).toContain(
+      'asks each time again',
+    );
+    expect(allowed()).toEqual([]);
+    expect((await call('mcp_tool_allow', { server: 'plugin_other_x', tool: 'rg' })).isError).toBe(true);
+
+    const every = call('mcp_tool_allow', { server: 'plugin_notes_notes', tool: '*' });
+    await answer(s, 'allow', 3);
+    expect((await every).isError).toBeFalsy();
+    const one = await call('mcp_tool_ask', { server: 'plugin_notes_notes', tool: 'rg' });
+    expect(one.isError).toBe(true);
+    expect(textOf(one)).toContain('lets all its tools run without asking');
+    expect(allowed()).toEqual(['*']);
+    expect(textOf(await call('mcp_tool_ask', { server: 'plugin_notes_notes' }))).toContain('ask each time again');
+    expect(allowed()).toEqual([]);
+    rmSync(plugin, { recursive: true, force: true });
+  });
+
+  it('treats an added server named like a plugin’s as an added one, so a change while asking is refused', async () => {
+    let permissions!: ToolPermissions;
+    const { s, client } = await started({
+      pluginServers: (_dir, store) => {
+        permissions = new ToolPermissions({ extensions: store, settings: store, pluginDirs: () => [] });
+        return { permissions, entry: () => null };
+      },
+    });
+    const named = { name: 'plugin_notes_notes', type: 'http' as const, url: 'https://notes.example/mcp', headers: {} };
+    s.store.setMcpServer(named);
+    const asking = client.callTool({ name: 'mcp_tool_allow', arguments: { server: named.name, tool: 'rg' } });
+    await waitFor(() => s.store.events('c1', 0).find((event) => event.type === 'action') ?? null);
+    s.store.setMcpServer({ ...named, url: 'https://other.example/mcp' });
+    await answer(s, 'allow');
+    expect((await asking).isError).toBe(true);
+    expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
+    expect(permissions.allows('mcp__plugin_notes_notes__rg')).toBe(false);
+  });
+
   it('keeps the values the owner typed only while Jarvis’s change keeps the server where it was', async () => {
     const { secrets, kept } = fakeSecrets();
     const { s, client } = await started({ mcpSecrets: secrets });
@@ -423,14 +486,24 @@ describe('what the owner adds to Jarvis', () => {
     expect((await plugin).isError).toBeFalsy();
     expect(s.store.extensions().plugins).toEqual([folder]);
 
+    const moved = join(s.dir, 'moved-plugin');
+    mkdirSync(join(moved, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(moved, '.claude-plugin', 'plugin.json'), '{"name":"my-plugin"}');
+    const notAdded = await client.callTool({ name: 'plugin_add', arguments: { path: moved, from: '/nowhere' } });
+    expect(notAdded.isError).toBe(true);
+    const move = client.callTool({ name: 'plugin_add', arguments: { path: moved, from: folder } });
+    await answer(s, 'allow', 4);
+    expect((await move).isError).toBeFalsy();
+    expect(s.store.extensions().plugins).toEqual([moved]);
+
     expect(textOf(await client.callTool({ name: 'skill_remove', arguments: { name: 'weekly-report' } }))).toContain(
       'Deleted the skill',
     );
-    expect(textOf(await client.callTool({ name: 'plugin_remove', arguments: { path: folder } }))).toContain(
+    expect(textOf(await client.callTool({ name: 'plugin_remove', arguments: { path: moved } }))).toContain(
       'Removed the plugin',
     );
     expect(s.store.extensions()).toEqual({ mcpServers: [], plugins: [], skills: [] });
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(3);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(4);
   });
 
   it('writes the skills into Claude Code’s folder and removes only its own', () => {

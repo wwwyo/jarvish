@@ -28,6 +28,8 @@ import {
   MEMORY_SEARCH_TOOL,
   registerMemoryTools,
 } from '../../../wrapper/memory/tools.ts';
+import { ledger, ledgerRoutes } from '../../../wrapper/setting-ledger.ts';
+import { wordsFor } from '../../../wrapper/words/index.ts';
 
 const folders: string[] = [];
 afterEach(() => {
@@ -380,6 +382,15 @@ describe('dreaming as work the user can follow', () => {
   });
 });
 
+function settingRoutes(memory: Parameters<typeof memoryRoutes>[0]) {
+  const language = { language: () => 'en' as const, setLanguage: () => undefined };
+  return ledgerRoutes({
+    ledger: () => ledger({ language, memory }),
+    words: () => wordsFor('en'),
+    changed: () => undefined,
+  });
+}
+
 describe('the memory routes', () => {
   it('show the memory and its schedule, and change the hour', async () => {
     const { memory } = memoryOn('2026-12-01');
@@ -393,28 +404,30 @@ describe('the memory routes', () => {
       importing: 0,
       running: false,
     });
+    const settings = settingRoutes({ memory, dreamer });
     const put = (body: unknown) =>
-      routes.request('/schedule', {
+      settings.request('/dream_hour', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
-    expect(await (await put({ hour: 22 })).json()).toMatchObject({ hour: 22 });
-    expect(await (await put({ hour: null })).json()).toMatchObject({ hour: null });
-    expect((await put({ hour: 24 })).status).toBe(400);
-    expect(await (await put({ nope: 1 })).json()).toEqual({ error: 'bad-body' });
+    expect(await (await put({ value: 22 })).json()).toEqual({ value: 22 });
+    expect(await (await routes.request('/')).json()).toMatchObject({ hour: 22 });
+    expect(await (await put({ value: null })).json()).toEqual({ value: null });
+    expect((await put({ value: 24 })).status).toBe(400);
+    expect(await (await put({ nope: 1 })).json()).toEqual({ error: 'bad-value' });
   });
 
   it('move the memory to another folder the user picks, and keep it there', async () => {
     const { memory } = memoryOn('2026-12-01');
     const kept = store();
     const dreamer = new Dreamer({ memory, store: kept, judge: teaFact });
-    const routes = memoryRoutes({ memory, dreamer });
+    const settings = settingRoutes({ memory, dreamer });
     const move = (dir: string) =>
-      routes.request('/dir', {
+      settings.request('/memory_folder', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ dir }),
+        body: JSON.stringify({ value: dir }),
       });
     const before = memory.dir;
     memory.log({ kind: 'message', speaker: 'user', text: 'before the move' });
@@ -429,7 +442,7 @@ describe('the memory routes', () => {
     expect(memory.dir).toBe(before);
     expect(keptMemoryDir(kept)).toBeNull();
 
-    expect(await (await move(` ${next} `)).json()).toMatchObject({ dir: next });
+    expect(await (await move(` ${next} `)).json()).toEqual({ value: next });
     expect(memory.dir).toBe(next);
     expect(keptMemoryDir(kept)).toBe(next);
     expect(readFileSync(join(next, 'MEMORY.md'), 'utf8')).not.toBe('');

@@ -31,6 +31,7 @@ import {
 import type { LanguageStore } from './language.ts';
 import { type Inspect, inspectServer } from './mcp-inspect.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
+import { PLUGIN_SERVER_NAME } from './plugins.ts';
 import type { ToolPermissions } from './tool-permissions.ts';
 import {
   dropVariable,
@@ -44,7 +45,7 @@ import { wordsFor } from './words/index.ts';
 
 const toolBody = z.object({ tool: TOOL_NAME });
 const pluginFrom = z.object({ from: z.string().min(1).max(1000) });
-const PLUGIN_SERVER = z.string().regex(/^plugin_[A-Za-z0-9_-]{1,200}$/);
+const PLUGIN_SERVER = z.string().regex(PLUGIN_SERVER_NAME);
 
 export interface PluginServerRoutes {
   permissions: ToolPermissions;

@@ -1,4 +1,3 @@
-import { Hono } from 'hono';
 import { z } from 'zod';
 
 import type { Language } from '../src/language.ts';
@@ -14,18 +13,14 @@ const DEFAULT_CALLING: Record<Language, string> = { en: 'Jarvis', ja: 'ジャー
 
 const DEFAULT_CALLS = ['ジャービス', 'ジャーヴィス', 'じゃーびす', 'Jarvis'];
 
-const MAX_NAME = 30;
+export const MAX_NAME = 30;
 
-const name = z
+export const ASSISTANT_NAME = z
   .string()
   .trim()
   .min(1)
   .max(MAX_NAME)
   .refine((text) => /[\p{L}\p{N}]/u.test(text));
-
-const assistantBody = z
-  .object({ name: name.optional(), calling: name.optional() })
-  .refine((body) => body.name !== undefined || body.calling !== undefined);
 
 export interface AssistantKeeper {
   language(): Language;
@@ -68,17 +63,4 @@ export class AssistantNames {
 
 function callingOf(name: string, keep: AssistantKeeper): string {
   return name === DEFAULT_NAME ? DEFAULT_CALLING[keep.language()] : name;
-}
-
-export function assistantRoutes(names: AssistantNames): Hono {
-  const app = new Hono();
-  app.get('/', (c) => c.json(names.assistant()));
-  app.put('/', async (c) => {
-    const body = assistantBody.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'bad-assistant' }, 400);
-    const { name, calling } = body.data;
-    names.rename({ ...(name !== undefined ? { name } : {}), ...(calling !== undefined ? { calling } : {}) });
-    return c.json(names.assistant());
-  });
-  return app;
 }

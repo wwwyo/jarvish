@@ -33,3 +33,17 @@ export function recognitionHint(words: Word[]): string {
   }
   return hint;
 }
+
+export type HeardRoute = '/vocabulary' | '/settings';
+
+export async function readHeard(
+  get: (route: HeardRoute) => Promise<Response | null>,
+): Promise<{ words: Word[]; hint: string } | null> {
+  const [vocabulary, settings] = await Promise.all([get('/vocabulary'), get('/settings')]);
+  if (!vocabulary?.ok) return null;
+  const words = vocabularyFrom(await vocabulary.json());
+  const saved: unknown = settings?.ok ? await settings.json().catch(() => null) : null;
+  const calling = (saved as { assistant?: { calling?: unknown } } | null)?.assistant?.calling;
+  const named = typeof calling === 'string' && calling !== '';
+  return { words, hint: recognitionHint(named ? [{ word: calling, readings: [], mistakes: [] }, ...words] : words) };
+}

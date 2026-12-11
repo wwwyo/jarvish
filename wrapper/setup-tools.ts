@@ -1,29 +1,34 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { type Effort, EFFORTS } from '../src/effort.ts';
-import { isLanguage, type Language, LANGUAGES } from '../src/language.ts';
-import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import { ALLOW, ALWAYS, DENY, type FormValues, permissionOptions } from './answers.ts';
+import type { OutsideRule } from './claude-code/outside-commands.ts';
 import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
-import type { ModelChoices } from './conversations.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
-import type { LanguageStore } from './language.ts';
+import {
+  type Ledger,
+  parseSetting,
+  present,
+  type SettingEntry,
+  type SettingKey,
+  settingLines,
+  writeSetting,
+} from './setting-ledger.ts';
 import type { SetupRouteOptions } from './setup.ts';
-import type { Words } from './words/index.ts';
+import type { VisualRead } from './visual-fetch.ts';
+import { en, type Words } from './words/index.ts';
 
 export const API_KEY_FIELD = 'api-key';
 
 const METHODS = ['subscription', 'api-key'] as const;
 
-const DEFAULT_EFFORT = 'default';
+const ALLOWED_KINDS = ['host', 'command', 'visual_read'] as const;
 
 export interface SetupToolsDeps {
-  language: LanguageStore;
-  languageChanged(language: Language): void;
+  settings: Ledger;
+  changed(key: SettingKey): void;
   setup?: SetupRouteOptions;
-  models?: { read(): ModelChoices; setEffort(effort: Effort | null): Promise<boolean> };
   action(request: ActionRequest): Promise<string | null>;
   actionForm(
     request: ActionRequest,
@@ -33,68 +38,65 @@ export interface SetupToolsDeps {
 }
 
 export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): void {
-  const { language, setup, models } = deps;
+  const { settings, setup } = deps;
   const claude = setup?.harness === 'claude-code' ? setup : undefined;
+  const entries = present(settings);
 
   server.registerTool(
     'settings_read',
     {
       title: "Read Jarvis's own settings",
-      description: "Reads Jarvis's language, effort, sign-in and permission mode, with the choices for each.",
+      description: "Reads each of Jarvis's settings with its value and choices, and what is always allowed.",
       inputSchema: {},
     },
     async () => {
-      const now = language.language();
-      const lines = [`Language: ${now} (choices: ${Object.keys(LANGUAGES).join(', ')})`];
-      if (models) lines.push(effortLine(models.read()));
+      const lines = settingLines(settings);
       if (claude) {
         const stored = await claude.keychain.stored();
         lines.push(
           `Sign-in: ${claude.setup.auth()} (choices: ${METHODS.join(', ')}; an API key is ${stored ? '' : 'not '}kept)`,
-          `Permission mode: ${claude.setup.permissionMode()} (choices: ${PERMISSION_MODES.join(', ')})`,
           hostsLine(claude.setup.networkHosts()),
-          `Commands always allowed outside the sandbox: ${
-            claude.setup
-              .outsideCommands()
-              .map((rule) => (rule.more ? `${rule.command} …` : rule.command))
-              .join(', ') || 'none'
-          }`,
+          commandsLine(claude.setup.outsideCommands()),
         );
       }
+      if (setup) lines.push(readsLine(setup.setup.visualReads.items()));
       return text(lines.join('\n'));
     },
   );
 
-  server.registerTool(
-    'language_set',
-    {
-      title: 'Change the language',
-      description: "Changes the language of Jarvis's replies and screens.",
-      inputSchema: { language: z.enum(Object.keys(LANGUAGES) as [Language, ...Language[]]) },
-    },
-    async ({ language: picked }) => {
-      if (!isLanguage(picked)) return failed(`Pass one of ${Object.keys(LANGUAGES).join(', ')}.`);
-      language.setLanguage(picked);
-      deps.languageChanged(picked);
-      return text(`The language is ${picked} from now on.`);
-    },
+  const [first, ...rest] = entries.map(({ key, entry }) =>
+    z.object({ key: z.literal(key), value: entry.value as z.ZodType }),
   );
-
-  if (models) {
+  if (first) {
     server.registerTool(
-      'effort_set',
+      'setting_set',
       {
-        title: 'Change the effort',
-        description: 'Changes how hard the model Jarvis talks with thinks before it answers.',
-        inputSchema: { effort: z.enum([DEFAULT_EFFORT, ...EFFORTS]) },
+        title: "Change one of Jarvis's settings",
+        description: "Changes one of Jarvis's settings; settings_read shows each with its choices.",
+        inputSchema: { setting: z.discriminatedUnion('key', [first, ...rest]) },
       },
-      async ({ effort }) => {
-        const picked = effort === DEFAULT_EFFORT ? null : effort;
-        if (!(await models.setEffort(picked))) {
-          return failed(`This model does not take that effort. ${effortLine(models.read())}`);
-        }
-        return text(`The effort is ${effort} from the next message.`);
+      async ({ setting }) => {
+        const found = entries.find(({ key }) => key === setting.key);
+        if (!found) return failed(`There is no setting "${setting.key}".`);
+        return changeSetting(found, setting.value, deps);
       },
+    );
+  }
+
+  if (setup) {
+    server.registerTool(
+      'allowed_remove',
+      {
+        title: 'Take something out of what is always allowed',
+        description: 'Takes a host, a command or a visual read out of what is always allowed.',
+        inputSchema: {
+          kind: z.enum(ALLOWED_KINDS),
+          host: z.string().optional().describe('For host and visual_read'),
+          command: z.string().optional().describe('For command, as settings_read shows it'),
+          visual: z.string().optional().describe("For visual_read, the visual's id"),
+        },
+      },
+      async (input) => removeAllowed(setup, input),
     );
   }
 
@@ -161,24 +163,6 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
   );
 
   server.registerTool(
-    'permission_mode_set',
-    {
-      title: "Change Claude Code's permission mode",
-      description: 'Changes when Claude Code asks before a step.',
-      inputSchema: { mode: z.enum(PERMISSION_MODES) },
-    },
-    async ({ mode }) => {
-      if (chosen.permissionMode() === mode) return text(`The permission mode is already ${mode}.`);
-      const w = deps.words();
-      const name = w.setup.modes[mode] ?? mode;
-      const detail = mode === 'bypassPermissions' ? w.setup.neverAskWarning : name;
-      if (!(await confirm(w.step.permissionMode(name), detail))) return notAllowed();
-      chosen.setPermissionMode(mode as PermissionMode);
-      return text(`The permission mode is ${mode} ${APPLIED}`);
-    },
-  );
-
-  server.registerTool(
     'network_allow',
     {
       title: "Let Jarvis's commands reach a host",
@@ -205,19 +189,6 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       return text(`Commands in the sandbox can reach ${host} from the next command on, in work already running too.`);
     },
   );
-
-  server.registerTool(
-    'network_remove',
-    {
-      title: "Stop Jarvis's commands reaching a host",
-      description: 'Takes a host out of those commands in the sandbox may reach.',
-      inputSchema: { host: NETWORK_HOST },
-    },
-    async ({ host }) => {
-      if (!chosen.removeHost(host)) return failed(`${host} is not allowed. ${hostsLine(chosen.networkHosts())}`);
-      return text(`Commands in the sandbox can no longer reach ${host}, from the next command on.`);
-    },
-  );
 }
 
 function hostsLine(hosts: readonly string[]): string {
@@ -226,10 +197,67 @@ function hostsLine(hosts: readonly string[]): string {
 
 const APPLIED = 'from the next message (Claude Code restarts and the conversation carries on).';
 
-function effortLine(now: ModelChoices): string {
-  if (now.efforts.length === 0) return 'Effort: the model has none to pick';
-  const model = now.choices.find((choice) => choice.id === now.selected)?.label ?? now.defaultLabel;
-  return `Effort: ${now.effort ?? DEFAULT_EFFORT} for ${model} (choices: ${[DEFAULT_EFFORT, ...now.efforts].join(', ')})`;
+function commandsLine(rules: readonly OutsideRule[]): string {
+  return `Commands always allowed outside the sandbox: ${rules.map(commandShown).join(', ') || 'none'}`;
+}
+
+function commandShown(rule: OutsideRule): string {
+  return rule.more ? `${rule.command} …` : rule.command;
+}
+
+function readsLine(reads: readonly VisualRead[]): string {
+  return `Visuals always allowed to read: ${
+    reads.map((read) => `"${read.title}" (visual ${read.visual}) from ${read.host}`).join(', ') || 'none'
+  }`;
+}
+
+async function changeSetting(
+  { key, entry }: { key: SettingKey; entry: SettingEntry<SettingKey> },
+  input: unknown,
+  deps: SetupToolsDeps,
+) {
+  const parsed = parseSetting(entry, input, en);
+  if (!parsed.ok) return failed(`${parsed.refusal.error} for ${key}. Its choices: ${entry.choices}`);
+  const before = JSON.stringify(entry.read());
+  const same = before === JSON.stringify(parsed.value);
+  if (same && entry.ask) return text(`${key} is already ${before}.`);
+  if (entry.ask) {
+    const w = deps.words();
+    const { step, detail } = entry.ask(parsed.value, w);
+    const request: ActionRequest = { kind: 'permission', question: w.ask(step), options: permissionOptions(w), detail };
+    if ((await deps.action(request)) !== ALLOW) return notAllowed();
+  }
+  const refused = await writeSetting(entry, parsed.value, en);
+  if (refused) return failed(`${key} did not change: ${refused.error}`);
+  if (same) return text(`${key} is already ${before}.`);
+  deps.changed(key);
+  return text(`${key} is ${JSON.stringify(entry.read())} ${entry.applied ?? 'from now on.'}`);
+}
+
+async function removeAllowed(
+  { setup, harness }: SetupRouteOptions,
+  input: { kind: (typeof ALLOWED_KINDS)[number]; host?: string; command?: string; visual?: string },
+) {
+  if (input.kind === 'visual_read') {
+    const reads = setup.visualReads.items();
+    const read = reads.find((each) => each.visual === input.visual && each.host === input.host);
+    if (!read) return failed(`No such visual read is always allowed. ${readsLine(reads)}`);
+    setup.visualReads.remove(read);
+    return text(`"${read.title}" asks again before it reads from ${read.host}.`);
+  }
+  if (harness !== 'claude-code') return failed('Only Claude Code runs commands, so there is nothing of that kind.');
+  if (input.kind === 'host') {
+    const host = NETWORK_HOST.safeParse(input.host);
+    if (!host.success || !setup.removeHost(host.data)) {
+      return failed(`${input.host ?? 'That'} is not allowed. ${hostsLine(setup.networkHosts())}`);
+    }
+    return text(`Commands in the sandbox can no longer reach ${host.data}, from the next command on.`);
+  }
+  const rules = setup.outsideCommands();
+  const matching = rules.filter((each) => commandShown(each) === input.command?.trim());
+  if (matching.length === 0) return failed(`That command is not always allowed. ${commandsLine(rules)}`);
+  for (const rule of matching) setup.removeOutsideCommand(rule);
+  return text(`"${input.command?.trim()}" asks again before it runs outside the sandbox.`);
 }
 
 function text(message: string) {

@@ -440,8 +440,12 @@ describe('debug mode in the wrapper', () => {
     const first = harness.contexts[0]?.mcp.token ?? '';
     expect((await toolNames(s, first)).filter((name) => name.startsWith('debug_'))).toEqual([]);
 
-    const on = await s.app.request('/debug', { method: 'PUT', headers: clientHeaders(), body: '{"on":true}' });
-    expect(await on.json()).toMatchObject({ on: true });
+    const on = await s.app.request('/settings/debug', {
+      method: 'PUT',
+      headers: clientHeaders(),
+      body: '{"value":{"on":true}}',
+    });
+    expect(await on.json()).toMatchObject({ value: { on: true } });
     await say(s, 'k2');
     expect(harness.contexts).toHaveLength(2);
     expect(harness.contexts[1]?.resumeId).toBe('fake-c1');
@@ -491,7 +495,7 @@ describe('debug mode in the wrapper', () => {
         },
       },
     });
-    await s.app.request('/debug', { method: 'PUT', headers: clientHeaders(), body: '{"on":true}' });
+    await s.app.request('/settings/debug', { method: 'PUT', headers: clientHeaders(), body: '{"value":{"on":true}}' });
     await say(s, 'k1');
     const client = await connect(s, harness.contexts[0]?.mcp.token ?? '');
     const actions = () => eventsOf(s.store, 'c1').filter((event) => event.type === 'action');
@@ -521,19 +525,23 @@ describe('debug mode in the wrapper', () => {
 
   it('keeps only a jarvish checkout, and needs the install token', async () => {
     const { s } = started();
-    const bad = await s.app.request('/debug', {
+    const bad = await s.app.request('/settings/debug', {
       method: 'PUT',
       headers: clientHeaders(),
-      body: JSON.stringify({ repo: tempDir() }),
+      body: JSON.stringify({ value: { repo: tempDir() } }),
     });
     expect([bad.status, await bad.json()]).toEqual([400, { error: 'not-jarvish' }]);
     const other = checkout();
-    const good = await s.app.request('/debug', {
+    const good = await s.app.request('/settings/debug', {
       method: 'PUT',
       headers: clientHeaders(),
-      body: JSON.stringify({ repo: other }),
+      body: JSON.stringify({ value: { repo: other } }),
     });
-    expect(await good.json()).toMatchObject({ repo: other, repoProblem: null });
+    expect(await good.json()).toEqual({ value: { on: false, repo: other } });
+    expect(await (await s.app.request('/debug', { headers: clientHeaders() })).json()).toMatchObject({
+      repo: other,
+      repoProblem: null,
+    });
     const anonymous = await s.app.request('/debug', { headers: { host: HOST } });
     expect(anonymous.status).toBe(401);
   });
@@ -541,7 +549,7 @@ describe('debug mode in the wrapper', () => {
   it("serves the transcription test's sets only while it is on, with the install token", async () => {
     const { s } = started();
     expect((await s.app.request('/debug/eval/sets', { headers: clientHeaders() })).status).toBe(409);
-    await s.app.request('/debug', { method: 'PUT', headers: clientHeaders(), body: '{"on":true}' });
+    await s.app.request('/settings/debug', { method: 'PUT', headers: clientHeaders(), body: '{"value":{"on":true}}' });
     const sets = await s.app.request('/debug/eval/sets', { headers: clientHeaders() });
     expect(await sets.json()).toEqual({ sets: [] });
     expect((await s.app.request('/debug/eval/sets', { headers: { host: HOST } })).status).toBe(401);
@@ -571,7 +579,7 @@ describe('debug mode in the wrapper', () => {
     const off = await read();
     expect([off.status, await off.json()]).toEqual([409, { error: 'off' }]);
 
-    await s.app.request('/debug', { method: 'PUT', headers: clientHeaders(), body: '{"on":true}' });
+    await s.app.request('/settings/debug', { method: 'PUT', headers: clientHeaders(), body: '{"value":{"on":true}}' });
     const listed = (await (await read()).json()) as { works: Record<string, unknown>[] };
     const byId = new Map(listed.works.map((work) => [work.id, work]));
     expect(byId.get(ended.id)).toMatchObject({

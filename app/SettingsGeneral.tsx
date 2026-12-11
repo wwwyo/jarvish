@@ -7,7 +7,7 @@ import { IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import { SelectField } from './form-parts.tsx';
 import { followWrapper, type Language, LANGUAGES, pickLanguage, useLanguage, useMessages } from './i18n/index.ts';
 import { AssistantFields } from './SettingsAssistant.tsx';
-import { type Connection, setStartAtLogin, SetupClient, startAtLogin } from './wrapper.ts';
+import { type Connection, saveSetting, setStartAtLogin, SetupClient, startAtLogin } from './wrapper.ts';
 
 export function GeneralSection({ connection, shown }: { connection: Connection; shown?: number }) {
   const t = useMessages();
@@ -56,13 +56,11 @@ export function GeneralSection({ connection, shown }: { connection: Connection; 
           value={String(idle)}
           choices={IDLE_MINUTES.map((minutes) => ({ value: String(minutes), label: t.idleChoice(minutes) }))}
           onPick={async (picked) => {
-            const answer = await new SetupClient(connection)
-              .change({ idleMinutes: Number(picked) as IdleMinutes })
-              .catch(() => ({ status: 0 }));
-            if ('idleMinutes' in answer) {
-              setIdle(answer.idleMinutes);
+            const saved = await saveSetting(connection, 'idle_minutes', Number(picked) as IdleMinutes);
+            if (saved && 'value' in saved) {
+              setIdle(saved.value);
               setIdleFailed(null);
-            } else setIdleFailed('error' in answer ? answer.error : t.changeFailed(answer.status));
+            } else setIdleFailed(saved?.error ?? t.setupNotKept);
           }}
           description={idleFailed ? <span className="settings-note-failed">{idleFailed}</span> : undefined}
         />

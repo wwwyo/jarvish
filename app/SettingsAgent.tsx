@@ -7,7 +7,7 @@ import { AgentAuth } from './AgentAuth.tsx';
 import { AgentPermissions } from './AgentPermissions.tsx';
 import { useMessages } from './i18n/index.ts';
 import { ModelField } from './ModelField.tsx';
-import { type Connection, readAlways, saveSoul, SetupClient, type SetupView } from './wrapper.ts';
+import { type Connection, readAlways, saveSetting, SetupClient, type SetupView } from './wrapper.ts';
 
 export function AgentSection({ connection, shown }: { connection: Connection; shown: number }) {
   const t = useMessages();
@@ -102,10 +102,10 @@ function SoulEditor({
   const save = async () => {
     setSaving(true);
     setFailure(null);
-    const answer = await saveSoul(connection, draft).catch(() => ({ status: 0 }));
+    const saved = await saveSetting(connection, 'soul', draft);
     setSaving(false);
-    if ('soulText' in answer) onKept(answer.soulText ?? draft);
-    else setFailure('error' in answer ? answer.error : t.changeFailed(answer.status));
+    if (saved && 'value' in saved) onKept(saved.value ?? draft);
+    else setFailure(saved?.error ?? t.setupNotKept);
   };
   return (
     <form

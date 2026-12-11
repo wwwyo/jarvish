@@ -66,38 +66,45 @@ describe('the assistant', () => {
   });
 });
 
-describe('the assistant route', () => {
+describe('the assistant setting', () => {
   let current: Setup | null = null;
   afterEach(async () => {
     await current?.cleanup();
     current = null;
   });
 
-  const call = (s: Setup, method: string, body?: unknown, headers = clientHeaders()) =>
-    s.app.request('/assistant', { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const read = async (s: Setup, headers = clientHeaders()) => s.app.request('/settings', { headers });
+  const put = (s: Setup, value: unknown, headers = clientHeaders()) =>
+    s.app.request('/settings/assistant', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(value === undefined ? {} : { value }),
+    });
+  const shown = async (s: Setup) => ((await (await read(s)).json()) as { assistant: unknown }).assistant;
 
   it('needs the install token', async () => {
     current = setup(new FakeHarness());
-    expect((await call(current, 'GET', undefined, { host: HOST })).status).toBe(401);
-    expect((await call(current, 'GET', undefined, clientHeaders({ host: 'evil.example' }))).status).toBe(403);
+    expect((await read(current, { host: HOST })).status).toBe(401);
+    expect((await read(current, clientHeaders({ host: 'evil.example' }))).status).toBe(403);
+    expect((await put(current, { name: 'Friday' }, { host: HOST })).status).toBe(401);
   });
 
   it('answers and changes the name and the calling, and refuses what is not one', async () => {
     current = setup(new FakeHarness());
-    expect(await (await call(current, 'GET')).json()).toEqual({ name: 'Jarvis', calling: 'ジャービス' });
-    const renamed = await call(current, 'PUT', { name: 'Friday', calling: 'フライデー' });
-    expect(await renamed.json()).toEqual({ name: 'Friday', calling: 'フライデー' });
-    expect((await call(current, 'PUT', {})).status).toBe(400);
-    expect((await call(current, 'PUT', { name: '   ' })).status).toBe(400);
-    expect((await call(current, 'PUT', { name: '、、' })).status).toBe(400);
-    expect((await call(current, 'PUT', { calling: 'x'.repeat(31) })).status).toBe(400);
-    expect(await (await call(current, 'GET')).json()).toEqual({ name: 'Friday', calling: 'フライデー' });
+    expect(await shown(current)).toEqual({ name: 'Jarvis', calling: 'ジャービス' });
+    const renamed = await put(current, { name: 'Friday', calling: 'フライデー' });
+    expect(await renamed.json()).toEqual({ value: { name: 'Friday', calling: 'フライデー' } });
+    expect((await put(current, undefined)).status).toBe(400);
+    expect((await put(current, { name: '   ' })).status).toBe(400);
+    expect((await put(current, { name: '、、' })).status).toBe(400);
+    expect((await put(current, { calling: 'x'.repeat(31) })).status).toBe(400);
+    expect(await shown(current)).toEqual({ name: 'Friday', calling: 'フライデー' });
   });
 
   it('gives the harness the new name and answers a question called by it', async () => {
     const harness = new FakeHarness();
     current = setup(harness);
-    await call(current, 'PUT', { name: 'Friday', calling: 'フライデー' });
+    await put(current, { name: 'Friday', calling: 'フライデー' });
     const answers: (string | null)[] = [];
     let askedYet = false;
     harness.onSend = (context) => {

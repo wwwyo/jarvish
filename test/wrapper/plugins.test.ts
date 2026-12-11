@@ -4,7 +4,17 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { claudePluginsDir, ownedPlugins, pluginMcpServers, pluginRoutes, Plugins } from '../../wrapper/plugins.ts';
+import {
+  claudePluginsDir,
+  ownedPlugins,
+  PLUGIN_SERVER_NAME,
+  pluginMcpServers,
+  Plugins,
+  pluginServers,
+} from '../../wrapper/plugins.ts';
+import { ledger, ledgerRoutes } from '../../wrapper/setting-ledger.ts';
+import { Setup } from '../../wrapper/setup.ts';
+import { wordsFor } from '../../wrapper/words/index.ts';
 
 const folders: string[] = [];
 afterEach(() => {
@@ -185,6 +195,15 @@ describe("a plugin's MCP servers", () => {
     });
   });
 
+  it('keep a name the permission tools take, however long the plugin and server names are', () => {
+    const dir = folder();
+    const long = 'n'.repeat(150);
+    write(join(dir, '.claude-plugin', 'plugin.json'), { name: long, mcpServers: { [long]: { command: 'notes' } } });
+    const [name] = pluginServers(dir).map((server) => server.name);
+    expect(name).toBe(`plugin_${long}_${long}`);
+    expect(PLUGIN_SERVER_NAME.test(name ?? '')).toBe(true);
+  });
+
   it('are none for a folder without them', () => {
     const dir = folder();
     write(join(dir, '.claude-plugin', 'plugin.json'), { name: 'quiet' });
@@ -193,19 +212,34 @@ describe("a plugin's MCP servers", () => {
   });
 });
 
-describe('the plugin routes', () => {
-  it('answer the picks and keep a change', async () => {
-    const { made } = plugins();
-    const app = pluginRoutes(made);
-    const view = await (await app.request('/')).json();
-    expect(view).toMatchObject({ harness: 'claude-code', chosen: false });
-    const changed = await app.request('/', {
+function carriedRoute(made: Plugins, store: ReturnType<typeof memoryStore>) {
+  const changed: string[] = [];
+  const setup = new Setup(store, { keyKept: async () => 'absent' });
+  const language = { language: () => 'en' as const, setLanguage: () => undefined };
+  const app = ledgerRoutes({
+    ledger: () => ledger({ language, setup: { setup, harness: 'claude-code', plugins: made } }),
+    words: () => wordsFor('en'),
+    changed: (key) => changed.push(key),
+  });
+  const put = (body: unknown) =>
+    app.request('/carried_plugins', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ carried: ['formatter@tools'] }),
+      body: JSON.stringify(body),
     });
-    expect(changed.status).toBe(200);
-    expect(await changed.json()).toMatchObject({
+  return { app, put, changed };
+}
+
+describe('the carried plugins setting', () => {
+  it('answers the picks and keeps a change', async () => {
+    const { made, store } = plugins();
+    const { app, put, changed } = carriedRoute(made, store);
+    expect(await (await app.request('/')).json()).toMatchObject({ carried_plugins: [] });
+    const response = await put({ value: ['formatter@tools'] });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ value: ['formatter@tools'] });
+    expect(changed).toEqual(['carried_plugins']);
+    expect(made.view()).toMatchObject({
       chosen: true,
       owned: [
         { id: 'formatter@tools', on: true },
@@ -214,16 +248,12 @@ describe('the plugin routes', () => {
     });
   });
 
-  it('refuse a change that is not one', async () => {
-    const { made } = plugins();
-    const app = pluginRoutes(made);
-    for (const body of [{}, { offered: ['memory'], carried: [] }, { carried: ['../../etc'] }, { x: 1 }]) {
-      const response = await app.request('/', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      expect(response.status).toBe(400);
+  it('refuses a change that is not one', async () => {
+    const { made, store } = plugins();
+    const { put, changed } = carriedRoute(made, store);
+    for (const body of [{}, { value: ['memory'] }, { value: ['../../etc'] }, { value: 'formatter@tools' }, { x: 1 }]) {
+      expect((await put(body)).status).toBe(400);
     }
+    expect(changed).toEqual([]);
   });
 });

@@ -46,6 +46,18 @@ export const ja: Words = {
     permissionMode: (mode) => `許可を「${mode}」にします`,
     allowHost: (host) => `Jarvis のコマンドが ${host} につながるようにします`,
     visualFetch: (method, host) => `${host} に ${method} を送ります`,
+    rewriteSoul: 'SOUL.md を書き換えます',
+    alwaysLoad: 'Jarvis が常に読むものを変えます',
+    carryPlugins: 'Jarvis に持ち込む Claude Code のプラグインを変えます',
+    moveMemory: (dir) => `メモリの置き場所を ${dir} にします`,
+    debug: (on, repo) =>
+      [
+        repo === undefined ? null : `Debug で開くリポジトリを ${repo} にし`,
+        on === undefined ? null : on ? 'Debug モードをオンにします' : 'Debug モードをオフにします',
+      ]
+        .filter(Boolean)
+        .join('、')
+        .replace(/し$/, 'します'),
     usePageTool: (tool, doing) => `ページのツール「${tool}」を使います（${doing}）`,
     window: 'ウィンドウ',
     focusWindow: (name) => `${name} を前に出します`,
@@ -94,6 +106,12 @@ export const ja: Words = {
     },
     neverAskWarning: '確認なしで何でも実行します（ファイルの削除やコマンドも）。',
     hostKept: '設定の「許可リスト」で取り消すまで、許可したままになります。',
+    nothing: '（なし）',
+    pluginsCarry: 'プラグインの hook と MCP サーバーが Jarvis の Claude Code に入ります。',
+    memoryMoves: 'これからはそのフォルダにメモリを置きます。いまのフォルダの中身はそのまま残り、移されません。',
+    debugOn: 'Jarvis が自分のログを読み、リポジトリのチェックを走らせ、確認なしで再起動できるようになります。',
+    debugOff: 'Jarvis は自分のログを読まず、リポジトリのチェックも走らせなくなります。',
+    debugRepo: 'Debug モードはそのままで、開くリポジトリだけが変わります。',
   },
 
   label: {

@@ -21,7 +21,7 @@ import {
 import { MuteAfterReply } from './mute-after.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
 import { Talk } from './voice-talk.ts';
-import { recognitionHint, vocabularyFrom } from './voice-words.ts';
+import { readHeard, recognitionHint } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
 import {
@@ -156,22 +156,12 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     const read = async () => {
       try {
         const headers = { authorization: `Bearer ${connection.token}` };
-        const [response, assistant] = await Promise.all([
-          wrapperFetch(`${connection.baseUrl}/vocabulary`, { headers }),
-          wrapperFetch(`${connection.baseUrl}/assistant`, { headers }).catch(() => null),
-        ]);
-        if (!response.ok || stopped || !talk.current) return;
-        const body: unknown = await response.json();
-        const named: unknown = assistant?.ok ? await assistant.json().catch(() => null) : null;
-        if (stopped) return;
-        const words = vocabularyFrom(body);
-        talk.current.words = words;
-        const calling = (named as { calling?: unknown } | null)?.calling;
-        const hint = recognitionHint(
-          typeof calling === 'string' && calling !== ''
-            ? [{ word: calling, readings: [], mistakes: [] }, ...words]
-            : words,
+        const heard = await readHeard((route) =>
+          wrapperFetch(`${connection.baseUrl}${route}`, { headers }).catch(() => null),
         );
+        if (!heard || stopped || !talk.current) return;
+        const { words, hint } = heard;
+        talk.current.words = words;
         hinted.current = hint;
         if (hint !== last) {
           last = hint;

@@ -9,6 +9,8 @@ import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
+import { PLUGIN_SERVER_NAME } from './plugins.ts';
+import type { PluginServerRoutes } from './settings.ts';
 import {
   dropVariable,
   keepVariable,
@@ -430,6 +432,7 @@ export interface ExtensionToolsDeps {
   words(): Words;
   skillsFolder?: string;
   secrets?: McpSecrets;
+  pluginServers?: PluginServerRoutes;
 }
 
 export function registerExtensionTools(
@@ -443,6 +446,7 @@ export function registerExtensionTools(
     secrets = mcpSecrets,
     variables: keychain = variableSecrets,
     inEnvironment = (name) => process.env[name] !== undefined,
+    pluginServers,
   }: ExtensionToolsDeps,
 ): void {
   const w = words();
@@ -612,15 +616,36 @@ export function registerExtensionTools(
     },
   );
 
+  const pluginServer = (name: string) =>
+    PLUGIN_SERVER_NAME.test(name)
+      ? pluginServers?.permissions.servers().find((each) => each.source === 'plugin' && each.name === name)
+      : undefined;
+
   server.registerTool(
     'mcp_tool_allow',
     {
-      title: "Let an added server's tools run without asking",
-      description: "Lets an added server's tool run without asking.",
+      title: "Let a server's tools run without asking",
+      description: "Lets an added or a plugin's MCP server's tool run without asking.",
       inputSchema: { server: z.string(), tool: z.string().describe(`${ALL_TOOLS} for every tool`) },
     },
     async (input) => {
-      const parsed = toolInput.safeParse(bareTool(input));
+      const bare = bareTool(input);
+      const plugin = pluginServer(String((bare as { server?: unknown }).server ?? '').trim());
+      if (plugin && pluginServers) {
+        const tool = toolName.safeParse((bare as { tool?: unknown }).tool);
+        if (!tool.success) return failed("Pass the tool's name as tool (* for every tool).");
+        if (plugin.allowed.includes(ALL_TOOLS) || plugin.allowed.includes(tool.data)) {
+          return text(`Tool "${tool.data}" of "${plugin.name}" already runs without asking.`);
+        }
+        const what = tool.data === ALL_TOOLS ? w.extensions.allTools : w.extensions.tool(tool.data);
+        if (!(await confirm(w.step.allowTools(plugin.name, what), plugin.label))) {
+          return failed('The user did not allow it, so it still asks every time.');
+        }
+        return pluginServers.permissions.allow(plugin.name, tool.data)
+          ? text(en.extensions.allowedNow(plugin.name, toolWordsEn(tool.data)))
+          : failed(`Up to ${MAX_ALLOWED} tools of one server can run without asking.`);
+      }
+      const parsed = toolInput.safeParse(bare);
       if (!parsed.success)
         return failed("Pass the server's name as server and the tool's name as tool (* for every tool).");
       const { server: name, tool } = parsed.data;
@@ -641,12 +666,23 @@ export function registerExtensionTools(
   server.registerTool(
     'mcp_tool_ask',
     {
-      title: "Make an added server's tools ask every time again",
-      description: "Makes an added server's tools ask every time again.",
+      title: "Make a server's tools ask every time again",
+      description: "Makes an added or a plugin's MCP server's tools ask every time again.",
       inputSchema: { server: z.string(), tool: z.string().optional().describe('All when left out') },
     },
     async (input) => {
-      const parsed = z.object({ server: serverName, tool: toolName.optional() }).safeParse(bareTool(input));
+      const bare = bareTool(input);
+      const plugin = pluginServer(String((bare as { server?: unknown }).server ?? '').trim());
+      if (plugin && pluginServers) {
+        const tool = toolName.optional().safeParse((bare as { tool?: unknown }).tool);
+        if (!tool.success) return failed("Pass the tool's name as tool, or leave it out for all.");
+        if (tool.data !== undefined && tool.data !== ALL_TOOLS && plugin.allowed.includes(ALL_TOOLS)) {
+          return failed(en.extensions.allToolsSet(plugin.name, ALL_TOOLS));
+        }
+        pluginServers.permissions.askAgain(plugin.name, tool.data);
+        return text(en.extensions.asksNow(plugin.name, toolWordsEn(tool.data ?? ALL_TOOLS)));
+      }
+      const parsed = z.object({ server: serverName, tool: toolName.optional() }).safeParse(bare);
       if (!parsed.success) return failed("Pass the server's name as server.");
       return answered(askAgain(store, parsed.data.server, en, parsed.data.tool));
     },
@@ -655,15 +691,25 @@ export function registerExtensionTools(
   server.registerTool(
     'plugin_add',
     {
-      title: 'Add a Claude Code plugin',
-      description: 'Adds a Claude Code plugin folder.',
-      inputSchema: { path: z.string() },
+      title: 'Add or move a Claude Code plugin',
+      description: 'Adds a Claude Code plugin folder, or moves an added one to another folder.',
+      inputSchema: {
+        path: z.string(),
+        from: z.string().optional().describe('The folder it was added from, to move it'),
+      },
     },
-    async (input) => {
-      const checked = checkPlugin(input, en);
+    async ({ path: given, from }) => {
+      const checked = checkPlugin({ path: given }, en);
       if (typeof checked === 'string') return failed(checked);
       const { path } = checked;
       const plugins = store.extensions().plugins;
+      if (from !== undefined) {
+        if (!plugins.includes(from)) return failed(en.extensions.pluginNotAdded(from));
+        if (!(await confirm(w.step.addPlugin, `${from} → ${path}`))) {
+          return failed('The user did not allow it, so nothing was saved.');
+        }
+        return answered(replacePlugin(store, from, path, en));
+      }
       if (plugins.includes(path)) return text(`${path} is already added.`);
       if (plugins.length >= MAX_PLUGINS) return failed(`Up to ${MAX_PLUGINS} plugins can be added.`);
       if (!(await confirm(w.step.addPlugin, path))) {
@@ -737,6 +783,10 @@ export function registerExtensionTools(
       return answered(removeSkill(store, parsed.data.name, en));
     },
   );
+}
+
+function toolWordsEn(tool: string): string {
+  return tool === ALL_TOOLS ? en.extensions.allTools : en.extensions.tool(tool);
 }
 
 function bareTool(input: unknown): unknown {

@@ -37,13 +37,14 @@ function fakeSecurity() {
   return { run, inputs };
 }
 
-async function started(harnessName = 'claude-code', efforts?: readonly Effort[]) {
+async function started(harnessName = 'claude-code', efforts?: readonly Effort[], language?: null) {
   const harness = new FakeHarness();
   if (efforts) Object.assign(harness, { efforts: () => efforts });
   harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Here.' });
   const security = fakeSecurity();
   let owner: OwnerSetup | null = null;
   current = setup(harness, {
+    ...(language === null ? { language: null } : {}),
     setup: (_dir, store) => {
       owner = new OwnerSetup(store);
       return { setup: owner, keychain: new Keychain({ available: true, run: security.run }), harness: harnessName };
@@ -98,22 +99,39 @@ describe("Jarvis's own setup as tools", () => {
     expect(names).toEqual(
       expect.arrayContaining([
         'settings_read',
-        'language_set',
+        'setting_set',
         'sign_in_set',
         'api_key_remove',
-        'permission_mode_set',
         'network_allow',
-        'network_remove',
+        'allowed_remove',
       ]),
     );
+    for (const gone of ['language_set', 'effort_set', 'permission_mode_set', 'network_remove']) {
+      expect(names).not.toContain(gone);
+    }
     await current?.cleanup();
     const pi = await started('pi');
     const piNames = (await pi.client.listTools()).tools.map((tool) => tool.name);
-    expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'language_set']));
+    expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'setting_set', 'allowed_remove']));
     expect(piNames).not.toContain('sign_in_set');
-    expect(names).not.toContain('voice_set');
-    expect(piNames).not.toContain('permission_mode_set');
     expect(piNames).not.toContain('network_allow');
+    const read = textOf(await pi.client.callTool({ name: 'settings_read', arguments: {} }));
+    expect(read).toContain('language: "ja"');
+    expect(read).not.toContain('permission_mode');
+  });
+
+  it("shows each setting's choices in the schema of setting_set", async () => {
+    const { client } = await started();
+    const tool = (await client.listTools()).tools.find((each) => each.name === 'setting_set');
+    const schema = JSON.stringify(tool?.inputSchema);
+    expect(schema).toContain('"idle_minutes"');
+    expect(schema).toContain('bypassPermissions');
+    expect(schema).toContain('180');
+    const bad = await client.callTool({
+      name: 'setting_set',
+      arguments: { setting: { key: 'idle_minutes', value: 7 } },
+    });
+    expect(bad.isError).toBe(true);
   });
 
   it('asks on the card before letting commands reach a host, and takes it back without one', async () => {
@@ -137,72 +155,145 @@ describe("Jarvis's own setup as tools", () => {
     expect(textOf(again)).toContain('already allowed');
     const wrong = await client.callTool({ name: 'network_allow', arguments: { host: 'https://example.com' } });
     expect(wrong.isError).toBe(true);
-    const removed = await client.callTool({ name: 'network_remove', arguments: { host: 'registry.npmjs.org' } });
+    const removed = await client.callTool({
+      name: 'allowed_remove',
+      arguments: { kind: 'host', host: 'registry.npmjs.org' },
+    });
     expect(removed.isError).toBeFalsy();
     expect(owner.networkHosts()).toEqual([]);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(2);
-    const missing = await client.callTool({ name: 'network_remove', arguments: { host: 'registry.npmjs.org' } });
+    const missing = await client.callTool({
+      name: 'allowed_remove',
+      arguments: { kind: 'host', host: 'registry.npmjs.org' },
+    });
     expect(missing.isError).toBe(true);
+  });
+
+  it('takes a command or a visual read out of what is always allowed', async () => {
+    const { client, owner } = await started();
+    owner.allowOutsideCommand({ command: 'git push', more: true });
+    owner.allowOutsideCommand({ command: 'make', more: false });
+    owner.visualReads.add({ conversation: 'c1', visual: 'v-0000abcd', title: 'Weather', host: 'api.example.com' });
+    const read = textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
+    expect(read).toContain('Commands always allowed outside the sandbox: git push …, make');
+    expect(read).toContain('"Weather" (visual v-0000abcd) from api.example.com');
+    const command = await client.callTool({
+      name: 'allowed_remove',
+      arguments: { kind: 'command', command: 'git push …' },
+    });
+    expect(command.isError).toBeFalsy();
+    expect(owner.outsideCommands()).toEqual([{ command: 'make', more: false }]);
+    const visual = await client.callTool({
+      name: 'allowed_remove',
+      arguments: { kind: 'visual_read', visual: 'v-0000abcd', host: 'api.example.com' },
+    });
+    expect(visual.isError).toBeFalsy();
+    expect(owner.visualReads.items()).toEqual([]);
+    const missing = await client.callTool({ name: 'allowed_remove', arguments: { kind: 'command', command: 'ls' } });
+    expect(missing.isError).toBe(true);
+  });
+
+  it('takes back every command rule that reads the same, so a leading-words rule never stays behind', async () => {
+    const { client, owner } = await started();
+    owner.allowOutsideCommand({ command: 'echo …', more: false });
+    owner.allowOutsideCommand({ command: 'echo', more: true });
+    const removed = await client.callTool({
+      name: 'allowed_remove',
+      arguments: { kind: 'command', command: 'echo …' },
+    });
+    expect(removed.isError).toBeFalsy();
+    expect(owner.outsideCommands()).toEqual([]);
   });
 
   it('reads and picks the effort, and refuses one the model does not take', async () => {
     const { s, client } = await started('claude-code', ['low', 'high']);
     const read = async () => textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
-    expect(await read()).toContain('Effort: default for');
-    expect(await read()).toContain('(choices: default, low, high)');
+    expect(await read()).toContain('effort: null (choices: null for the default, low, high)');
 
-    const picked = await client.callTool({ name: 'effort_set', arguments: { effort: 'high' } });
+    const set = (value: unknown) =>
+      client.callTool({ name: 'setting_set', arguments: { setting: { key: 'effort', value } } });
+    const picked = await set('high');
     expect(picked.isError).toBeFalsy();
     expect(s.conversations.models('c1')).toMatchObject({ effort: 'high' });
-    expect(await read()).toContain('Effort: high for');
+    expect(await read()).toContain('effort: "high"');
 
-    const refused = await client.callTool({ name: 'effort_set', arguments: { effort: 'max' } });
+    const refused = await set('max');
     expect(refused.isError).toBe(true);
     expect(s.conversations.models('c1')).toMatchObject({ effort: 'high' });
 
-    await client.callTool({ name: 'effort_set', arguments: { effort: 'default' } });
+    await set(null);
     expect(s.conversations.models('c1')).toMatchObject({ effort: null });
 
     await current?.cleanup();
     const none = await started();
-    const names = (await none.client.listTools()).tools.map((tool) => tool.name);
-    expect(names).not.toContain('effort_set');
+    expect(textOf(await none.client.callTool({ name: 'settings_read', arguments: {} }))).not.toContain('effort:');
   });
 
   it('changes the language at once and tells the windows', async () => {
     const { s, client } = await started();
     const live: LiveEvent[] = [];
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type === 'language') live.push(event);
+      if (event.type === 'setting') live.push(event);
     });
-    const changed = await client.callTool({ name: 'language_set', arguments: { language: 'en' } });
+    const changed = await client.callTool({
+      name: 'setting_set',
+      arguments: { setting: { key: 'language', value: 'en' } },
+    });
     expect(changed.isError).toBeFalsy();
     expect(s.store.language()).toBe('en');
-    expect(live).toEqual([{ type: 'language', language: 'en' }]);
+    expect(live).toEqual([{ type: 'setting', key: 'language' }]);
     stop();
+  });
+
+  it('keeps a language picked with setting_set even when it is the one the Mac gave', async () => {
+    const { s, client } = await started('claude-code', undefined, null);
+    const shown = s.store.language();
+    expect(s.store.setting('language')).toBeNull();
+    const picked = await client.callTool({
+      name: 'setting_set',
+      arguments: { setting: { key: 'language', value: shown } },
+    });
+    expect(picked.isError).toBeFalsy();
+    expect(s.store.setting('language')).toBe(shown);
   });
 
   it('reads the settings with no voice among them', async () => {
     const { client } = await started();
     const read = await client.callTool({ name: 'settings_read', arguments: {} });
-    expect(textOf(read)).toContain('Language: ja');
+    expect(textOf(read)).toContain('language: "ja"');
     expect(textOf(read)).toContain('Sign-in: subscription');
-    expect(textOf(read)).toContain('Permission mode: auto');
+    expect(textOf(read)).toContain('permission_mode: "auto"');
     expect(textOf(read)).not.toContain('Voice');
   });
 
   it('asks on the card before changing the permission mode, with the warning for never ask', async () => {
     const { s, client, owner } = await started();
-    const refused = client.callTool({ name: 'permission_mode_set', arguments: { mode: 'bypassPermissions' } });
+    const set = () =>
+      client.callTool({
+        name: 'setting_set',
+        arguments: { setting: { key: 'permission_mode', value: 'bypassPermissions' } },
+      });
+    const refused = set();
     const card = await answerCard(s, 1, 'deny');
     expect(card.question).toContain('確認しない');
     expect(card.detail).toContain('確認なしで何でも実行します');
     expect((await refused).isError).toBe(true);
     expect(owner.permissionMode()).toBe('auto');
-    const allowed = client.callTool({ name: 'permission_mode_set', arguments: { mode: 'bypassPermissions' } });
+    const allowed = set();
     await answerCard(s, 2, 'allow');
     expect((await allowed).isError).toBeFalsy();
     expect(owner.permissionMode()).toBe('bypassPermissions');
+  });
+
+  it('changes the minutes of silence without a card', async () => {
+    const { s, client, owner } = await started();
+    const changed = await client.callTool({
+      name: 'setting_set',
+      arguments: { setting: { key: 'idle_minutes', value: 0 } },
+    });
+    expect(changed.isError).toBeFalsy();
+    expect(owner.idleMinutes()).toBe(0);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
   });
 
   it('takes the API key on a hidden field of the card and keeps it only in the Keychain', async () => {
