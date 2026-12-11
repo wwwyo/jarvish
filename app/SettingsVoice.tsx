@@ -6,13 +6,12 @@ import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { Download, type LucideIcon, Target, TextCursorInput, Zap } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
-import { keepDictationOn, readDictationOn } from './dictation.ts';
 import { type Messages, useLanguage, useMessages } from './i18n/index.ts';
+import { APP_SETTINGS, onSettingsChanged, writeAppSetting } from './settings.ts';
 import {
   cancelDownload,
   downloadModel,
   forLanguage,
-  pickVoice,
   readVoiceSettings,
   removeModel,
   type VoiceModel,
@@ -43,6 +42,7 @@ function useVoiceSettings() {
 
   useEffect(() => {
     void load();
+    return onSettingsChanged(() => void load());
   }, [load]);
 
   const downloading = settings?.models.some((m) => m.downloaded !== null) ?? false;
@@ -62,7 +62,10 @@ function useVoiceSettings() {
     await load();
   };
 
-  const pick = (choice: VoicePicks) => change(() => pickVoice(choice));
+  const pick = ({ model }: VoicePicks) =>
+    change(async () => {
+      if (model) await writeAppSetting('transcription_model', model, language);
+    });
   return { t, language, settings, failed, change, pick };
 }
 
@@ -109,14 +112,27 @@ export function HearingSection() {
 }
 
 function DictationField({ t }: { t: Messages }) {
-  const [on, setOn] = useState(readDictationOn);
+  const language = useLanguage();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  useEffect(() => {
+    const read = () => void APP_SETTINGS.dictation.read(language).then(setOn, () => setOn(null));
+    read();
+    return onSettingsChanged(read);
+  }, [language]);
+
   return (
     <>
       <Field className="form-field form-toggle">
         <Switch
-          checked={on}
-          onCheckedChange={(next) => {
-            if (keepDictationOn(next)) setOn(next);
+          checked={on === true}
+          disabled={on === null}
+          onCheckedChange={async (next) => {
+            setFailed(null);
+            await writeAppSetting('dictation', next, language).catch((error: unknown) =>
+              setFailed(t.voiceChangeFailed(why(error))),
+            );
           }}
         >
           <SwitchThumb />
@@ -127,6 +143,7 @@ function DictationField({ t }: { t: Messages }) {
         </FieldLabel>
       </Field>
       <p className="settings-note">{t.dictationNote}</p>
+      <Failed text={failed} />
     </>
   );
 }

@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react';
 import { EVENTS } from '../src/desktop.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { type ConversationState, EMPTY, shownParts, spaceOf } from './conversation.ts';
+import { storedLanguage } from './i18n/index.ts';
+import { answerAppSetting, NATIVE_SIDE } from './settings.ts';
 import { isLive, toReopen } from './space-window.ts';
 import { SPACE_WIDTH } from './use-fit.ts';
 import { closeSpace, openSpace, spaceOpen, type StoredEvent, type WrapperClient } from './wrapper.ts';
@@ -29,6 +31,12 @@ export function useSpaces() {
     onLive(event: LiveEvent, client: WrapperClient) {
       if (event.type === 'close-space') void closeSpace(event.space).catch(() => undefined);
       else if (event.type === 'visual-call') void answerUnheld(event, client, latest.current.state);
+      else if (event.type === 'app-call') {
+        const change = event.call.method === 'set' ? event.call.setting : undefined;
+        void answerAppSetting(NATIVE_SIDE, storedLanguage(), change).then((answer) =>
+          client.answerAppCall(event.callId, answer).catch(() => false),
+        );
+      }
     },
     follow(client: WrapperClient | null, state: ConversationState) {
       latest.current = { client, state };

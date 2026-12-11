@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
+import type { AppAnswer } from '../src/app-settings.ts';
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
 import type { IdleMinutes } from '../src/idle.ts';
@@ -117,14 +118,6 @@ export function focusPanel(): Promise<void> {
 
 export function releasePanel(): Promise<void> {
   return invoke<void>('release_panel');
-}
-
-export function startAtLogin(): Promise<boolean> {
-  return invoke<boolean>('start_at_login');
-}
-
-export function setStartAtLogin(on: boolean): Promise<boolean> {
-  return invoke<boolean>('set_start_at_login', { on });
 }
 
 export function placeEdge(width: number, height: number): Promise<void> {
@@ -717,6 +710,11 @@ export class WrapperClient {
 
   async timing(timing: PanelTiming): Promise<void> {
     await this.#post('timings', timing);
+  }
+
+  async answerAppCall(callId: string, answer: AppAnswer): Promise<boolean> {
+    const response = await this.#post(`app-calls/${encodeURIComponent(callId)}`, answer, [404]);
+    return response.status === 204;
   }
 
   async answerVisualCall(callId: string, answer: { result: unknown } | { error: string }): Promise<boolean> {

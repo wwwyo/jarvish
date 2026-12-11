@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 import type { DictationRequest } from '../wrapper/dictation.ts';
+import { store, stored } from './storage.ts';
 import { corrected, type Word } from './voice-words.ts';
 
 export type Destination =
@@ -21,7 +22,6 @@ export type Dictated = 'sent' | 'typed' | 'missed';
 export const JARVIS: Destination = { kind: 'jarvis' };
 export const DESTINATION_EVERY_MS = 500;
 
-const DICTATION_KEY = 'jarvis-dictation';
 const SEND_WORDS = new Set(['送信', 'send']);
 
 export function isSendCommand(text: string): boolean {
@@ -82,20 +82,11 @@ export async function dictate(
 }
 
 export function readDictationOn(): boolean {
-  try {
-    return localStorage.getItem(DICTATION_KEY) !== 'off';
-  } catch {
-    return true;
-  }
+  return stored('jarvis-dictation') !== 'off';
 }
 
 export function keepDictationOn(on: boolean): boolean {
-  try {
-    localStorage.setItem(DICTATION_KEY, on ? 'on' : 'off');
-    return true;
-  } catch {
-    return false;
-  }
+  return store('jarvis-dictation', on ? 'on' : 'off');
 }
 
 export function dictationDestination(): Promise<Destination> {

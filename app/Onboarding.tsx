@@ -49,6 +49,7 @@ import {
 import { ModelField } from './ModelField.tsx';
 import { keepDefaults, PluginPicker } from './PluginPicker.tsx';
 import { openSettingsAt } from './settings-open.ts';
+import { APP_SETTINGS, writeAppSetting } from './settings.ts';
 import { setupMusic } from './setup-music.ts';
 import {
   type AssistantView,
@@ -57,12 +58,10 @@ import {
   lowerPanel,
   placePanel,
   readAssistant,
-  setStartAtLogin,
   SetupClient,
   type SetupView,
   SignInClient,
   type SignInState,
-  startAtLogin,
 } from './wrapper.ts';
 
 const STEPS = ['language', 'name', 'calling', 'agent', 'plugins', 'access', 'mcp'] as const;
@@ -488,6 +487,7 @@ type AccessKind = 'mic' | 'folders' | 'mac' | 'login';
 const ACCESS_ORDER: readonly AccessKind[] = ['mic', 'folders', 'mac', 'login'];
 
 function AccessStep({ connection, t }: { connection: Connection; t: Messages }) {
+  const language = useLanguage();
   const setup = useMemo(() => new SetupClient(connection), [connection]);
   const [mic, setMic] = useState<MicState | null>(null);
   const [folders, setFolders] = useState<FolderAccess | 'unknown' | null>(null);
@@ -504,11 +504,14 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
   useEffect(() => {
     void micState().then(setMic);
     void lookMac();
-    startAtLogin().then(setLogin, () => setLogin(false));
     const back = () => void lookMac();
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, [lookMac]);
+
+  useEffect(() => {
+    APP_SETTINGS.start_at_login.read(language).then(setLogin, () => setLogin(false));
+  }, [language]);
 
   const folderNames = { desktop: t.folderDesktop, documents: t.folderDocuments, downloads: t.folderDownloads };
   const refused =
@@ -550,9 +553,12 @@ function AccessStep({ connection, t }: { connection: Connection; t: Messages }) 
     }
     if (kind === 'login') {
       setLoginFailed(false);
-      const now = await setStartAtLogin(!login).catch(() => null);
-      if (now === null) setLoginFailed(true);
-      else setLogin(now);
+      const kept = await writeAppSetting('start_at_login', !login, language).then(
+        () => true,
+        () => false,
+      );
+      setLoginFailed(!kept);
+      setLogin(await APP_SETTINGS.start_at_login.read(language).catch(() => false));
     }
   };
 

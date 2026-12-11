@@ -5,5 +5,12 @@
     "types": ["node"],
     "erasableSyntaxOnly": true
   },
-  "include": ["wrapper/**/*.ts", "test/wrapper/**/*.ts", "test/scripts/**/*.ts", "scripts/**/*.ts", "lint/**/*.ts"]
+  "include": [
+    "wrapper/**/*.ts",
+    "test/wrapper/**/*.ts",
+    "test/scripts/**/*.ts",
+    "scripts/**/*.ts",
+    "lint/**/*.ts",
+    "test/lint/**/*.ts"
+  ]
 }

@@ -1,7 +1,6 @@
 import type { EdgeCard } from '../src/edge-card.ts';
 import { afterAnswered, pickCard } from './action-stack.ts';
-
-const PINNED_KEY = 'jarvis-inbox-pinned';
+import { browserStorage, store, stored } from './storage.ts';
 
 export type InboxClose = 'asked' | 'elsewhere' | 'answered' | 'emptied';
 
@@ -16,26 +15,15 @@ export function closes(why: InboxClose, pinned: boolean): boolean {
   return !(pinned && HELD_BY_PIN[why]);
 }
 
-export function readPinned(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): boolean {
-  try {
-    return storage?.getItem(PINNED_KEY) === 'yes';
-  } catch {
-    return false;
-  }
+export function readPinned(storage: Pick<Storage, 'getItem'> | undefined = browserStorage()): boolean {
+  return stored('jarvis-inbox-pinned', storage) === 'yes';
 }
 
 export function keepPinned(
   pinned: boolean,
-  storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined = globalThis.localStorage,
+  storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined = browserStorage(),
 ): boolean {
-  try {
-    if (!storage) return false;
-    if (pinned) storage.setItem(PINNED_KEY, 'yes');
-    else storage.removeItem(PINNED_KEY);
-    return true;
-  } catch {
-    return false;
-  }
+  return store('jarvis-inbox-pinned', pinned ? 'yes' : null, storage);
 }
 
 export type EdgePanel = { open: false } | { open: true; card: EdgeCard | null };

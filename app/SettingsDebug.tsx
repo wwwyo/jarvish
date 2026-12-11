@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DebugWorks } from './DebugWorks.tsx';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { KeptText } from './SettingsAssistant.tsx';
+import { store, stored } from './storage.ts';
 import { WaveLoading } from './WaveLoading.tsx';
 import {
   type Connection,
@@ -28,21 +29,12 @@ export function restartProblem(t: Messages, code: string): string {
     : t.debugRestartProblem(code);
 }
 
-const ASKED_KEY = 'jarvis.restart-asked';
-
 function keepAsked(at: string | null): void {
-  try {
-    if (at === null) localStorage.removeItem(ASKED_KEY);
-    else localStorage.setItem(ASKED_KEY, at);
-  } catch {}
+  store('jarvis.restart-asked', at);
 }
 
 function keptAsked(): string | null {
-  try {
-    return localStorage.getItem(ASKED_KEY);
-  } catch {
-    return null;
-  }
+  return stored('jarvis.restart-asked');
 }
 
 export function restartEnd(last: RestartEnd | null, asked: string): string | null {
