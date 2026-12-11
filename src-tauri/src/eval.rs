@@ -165,8 +165,10 @@ pub fn read_wav(path: &Path) -> Result<Vec<f32>, String> {
                 return Err("not 16 kHz mono 16-bit PCM".into());
             }
             return Ok(bytes[body..end]
-                .chunks_exact(2)
-                .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / i16::MAX as f32)
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| f32::from(i16::from_le_bytes(*b)) / i16::MAX as f32)
                 .collect());
         }
         at = end + size % 2;

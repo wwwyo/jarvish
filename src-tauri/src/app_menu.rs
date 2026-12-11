@@ -19,9 +19,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 }
 
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
-    if event.id() == SETTINGS_ITEM {
-        if let Err(error) = crate::bring_forward(app, crate::SETTINGS) {
-            eprintln!("[jarvis] could not open the settings: {error}");
-        }
+    if event.id() == SETTINGS_ITEM
+        && let Err(error) = crate::bring_forward(app, crate::SETTINGS)
+    {
+        eprintln!("[jarvis] could not open the settings: {error}");
     }
 }

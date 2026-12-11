@@ -687,11 +687,11 @@ fn main() {
             let handle = app.handle().clone();
             thread::spawn(move || {
                 thread::sleep(Duration::from_secs(4));
-                if let Some(panel) = handle.get_webview_window(PANEL) {
-                    if !panel.is_visible().unwrap_or(true) {
-                        let _ = panel.center();
-                        let _ = panel.show();
-                    }
+                if let Some(panel) = handle.get_webview_window(PANEL)
+                    && !panel.is_visible().unwrap_or(true)
+                {
+                    let _ = panel.center();
+                    let _ = panel.show();
                 }
             });
             Ok(())
@@ -700,16 +700,15 @@ fn main() {
         .expect("the panel could not start");
 
     app.run(|handle, event| {
-        if let RunEvent::Exit = event {
-            if let Some(mut child) = handle
+        if let RunEvent::Exit = event
+            && let Some(mut child) = handle
                 .state::<Wrapper>()
                 .0
                 .lock()
                 .expect("wrapper lock")
                 .take()
-            {
-                let _ = child.kill();
-            }
+        {
+            let _ = child.kill();
         }
     });
 }

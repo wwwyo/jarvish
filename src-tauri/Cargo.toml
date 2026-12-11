@@ -3,7 +3,7 @@ name = "jarvis"
 version = "0.1.0"
 description = "Jarvis's panel on the owner's Mac"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.92"
 publish = false
 
 [build-dependencies]
