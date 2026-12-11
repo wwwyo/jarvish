@@ -65,10 +65,10 @@ impl Recording {
 
 impl Ear {
     pub fn record(&self, recording: Option<Recording>) {
-        if let Ok(line) = self.0.lock() {
-            if let Ok(mut slot) = line.recording.lock() {
-                *slot = recording;
-            }
+        if let Ok(line) = self.0.lock()
+            && let Ok(mut slot) = line.recording.lock()
+        {
+            *slot = recording;
         }
     }
 
@@ -345,12 +345,14 @@ fn tell(ear: &Ear, message: Message) -> Result<(), String> {
 }
 
 fn samples(bytes: &[u8]) -> Result<Vec<f32>, String> {
-    if bytes.len() % 4 != 0 || bytes.len() > CHUNK_MAX {
+    if !bytes.len().is_multiple_of(4) || bytes.len() > CHUNK_MAX {
         return Err("not a chunk of 32-bit samples".into());
     }
     Ok(bytes
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
         .map(|s| {
             if s.is_finite() {
                 s.clamp(-1.0, 1.0)
