@@ -1,57 +1,71 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { spaceParts, spaceTitle } from './conversation.ts';
 import { FrameBridge } from './frame-bridge.ts';
 import { iframeWorks } from './frame-iframe.ts';
 import { Frame } from './Frame.tsx';
 import { useMessages } from './i18n/index.ts';
-import { isLive, spaceOfLabel } from './space-window.ts';
+import { spaceOfLabel } from './space-window.ts';
+import { type ShownSpace, shownSpace } from './spaces.ts';
 import { useConversation } from './use-conversation.ts';
 import { SPACE_WIDTH, useFit } from './use-fit.ts';
 import { WaveLoading } from './WaveLoading.tsx';
 import { closeSpace, type WrapperClient } from './wrapper.ts';
 
-const WAIT_MS = 3_000;
-
 const SPACE = spaceOfLabel(getCurrentWindow().label) ?? '';
+
+type Loaded = { state: 'loading' } | { state: 'shown'; space: ShownSpace } | { state: 'gone' };
 
 export function Space() {
   const t = useMessages();
-  const shown = useRef(new Set<string>());
-  const emptiedLive = useRef(false);
+  const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
+  const hadFrames = useRef(false);
+  const latest = useRef(0);
   const bridges = useRef(new WeakMap<WrapperClient, FrameBridge>());
   const bridgeFor = (client: WrapperClient) => {
     let bridge = bridges.current.get(client);
     if (!bridge) {
-      bridge = new FrameBridge(client, (frameId) => shown.current.has(frameId));
+      bridge = new FrameBridge(client, SPACE);
       bridges.current.set(client, bridge);
     }
     return bridge;
   };
+
+  const load = useCallback((client: WrapperClient) => {
+    const request = ++latest.current;
+    void client
+      .space(SPACE)
+      .then((read) => {
+        if (request !== latest.current) return;
+        const space = shownSpace(read);
+        if (space === null) {
+          setLoaded({ state: 'gone' });
+          return;
+        }
+        setLoaded({ state: 'shown', space });
+        for (const call of space.calls) void bridgeFor(client).handle(call);
+      })
+      .catch(() => undefined);
+  }, []);
+
   const { client, state } = useConversation({
-    onEvent: (event) => {
-      if ((event.type === 'frame-closed' || event.type === 'space-closed' || event.type === 'moved') && isLive(event)) {
-        emptiedLive.current = true;
-      }
+    onLive: (event, it) => {
+      if (event.type === 'space-changed' && event.space === SPACE) load(it);
+      else if (event.type === 'frame-call') void bridgeFor(it).handle(event);
     },
-    onLive: (event, it) => void bridgeFor(it).handle(event),
   });
+
+  useEffect(() => {
+    if (client) load(client);
+  }, [client, load]);
+
   const bridge = useMemo(() => (client ? bridgeFor(client) : null), [client]);
-  const parts = spaceParts(state, SPACE);
-  shown.current = new Set(parts.map(({ part }) => part.frameId));
+  const frames = loaded.state === 'shown' ? loaded.space.frames : [];
   const works = useMemo(() => iframeWorks(state.works), [state.works]);
-  const title = spaceTitle(parts) ?? t.spaceTitle;
+  const title = (loaded.state === 'shown' ? loaded.space.title : null) ?? t.spaceTitle;
   const bottom = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLElement>(null);
   useFit(content, SPACE_WIDTH);
-  const hadParts = useRef(false);
-  const [waited, setWaited] = useState(false);
-  useEffect(() => {
-    if (!client) return;
-    const timer = setTimeout(() => setWaited(true), WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [client]);
 
   useEffect(() => {
     document.title = title;
@@ -62,19 +76,17 @@ export function Space() {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
-  }, [parts.length]);
+  }, [frames.length]);
 
   useEffect(() => {
-    if (parts.length > 0) {
-      hadParts.current = true;
+    if (frames.length > 0) {
+      hadFrames.current = true;
       return;
     }
-    if (!hadParts.current || !emptiedLive.current || !client) return;
-    void client
-      .closeSpace(SPACE)
-      .catch(() => undefined)
-      .finally(() => void closeSpace(SPACE).catch(() => undefined));
-  }, [parts.length, client]);
+    if (loaded.state === 'gone' || (loaded.state === 'shown' && hadFrames.current)) {
+      void closeSpace(SPACE).catch(() => undefined);
+    }
+  }, [frames.length, loaded.state]);
 
   const send = (text: string) => {
     void client
@@ -85,17 +97,17 @@ export function Space() {
   return (
     <main ref={content} className="space">
       <div className="space-drag" data-tauri-drag-region aria-hidden />
-      {parts.length === 0 && !waited && !hadParts.current ? (
+      {loaded.state === 'loading' ? (
         <WaveLoading label={t.loading} />
-      ) : parts.length === 0 ? (
+      ) : frames.length === 0 ? (
         <p className="space-empty">{t.spaceEmpty}</p>
       ) : (
-        parts.map(({ key, part }) => (
+        frames.map((frame) => (
           <Frame
-            key={key}
-            frameId={part.frameId}
-            title={part.title}
-            html={part.html}
+            key={frame.id}
+            frameId={frame.id}
+            title={frame.title}
+            html={frame.html}
             bridge={bridge}
             works={works}
             onSay={send}

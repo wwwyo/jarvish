@@ -29,9 +29,8 @@ description: How to show things in Jarvis's spaces with frame_add and the frame_
 
 ## Spaces
 
-- One space per subject. `space` is a short lowercase name such as `tokyo-weather`; things shown under the same name share one space, and a new name opens a new space beside the others. Left out, a piece joins the space this reply already showed something in.
+- One space per subject. `space` is a short lowercase name such as `tokyo-weather`; things shown under the same name share one space, and a new name opens a new space beside the others. Spaces are kept until the user deletes one, across conversations: before a new name, check `space_list` for a space on the same subject.
 - A space keeps to its subject. A frame on another subject or for another purpose goes in a new space under its own name, even in the same reply and even when it came up there.
-- "This space" is the one the user is looking at, when their message says so (`[Jarvis] The user is looking at the space …`); otherwise the one last added to, redrawn or moved into, which `space_list` lists last. `space_read` and `frame_move` take it when no space is named.
-- `frame_move` moves one piece (its place in `space_list`, from 0) or, with no piece, everything, which merges two spaces. A new name pulls a piece out into a space of its own; a space left empty closes.
-- `space_close` closes a space with everything in it; `frame_remove` removes one frame.
-- The screen shows what these steps did, so do them without words: no "Closed" or "Moved it". Say something only when one fails.
+- "This space" is the one the user is looking at, when their message says so (`[Jarvis] The user is looking at the space …`); otherwise the one changed last, which `space_list` lists first. `space_read` takes it when no space is named.
+- `frame_remove` removes one frame. Only the user deletes a space.
+- The screen shows what these steps did, so do them without words: no "Removed it". Say something only when one fails.

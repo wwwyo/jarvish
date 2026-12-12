@@ -189,6 +189,7 @@ describe('the schedules', () => {
       extensions: s.store,
       allowedOrigins: [`http://${HOST}`],
       schedules,
+      spaces: s.spaces,
     });
 
     const added = await app.request('/schedules', {

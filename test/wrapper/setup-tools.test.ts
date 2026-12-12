@@ -173,10 +173,10 @@ describe("Jarvis's own setup as tools", () => {
     const { client, owner } = await started();
     owner.allowOutsideCommand({ command: 'git push', more: true });
     owner.allowOutsideCommand({ command: 'make', more: false });
-    owner.frameReads.add({ conversation: 'c1', frame: 'v-0000abcd', title: 'Weather', host: 'api.example.com' });
+    owner.frameReads.add({ frame: 'f-0000abcd', title: 'Weather', host: 'api.example.com' });
     const read = textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
     expect(read).toContain('Commands always allowed outside the sandbox: git push …, make');
-    expect(read).toContain('"Weather" (frame v-0000abcd) from api.example.com');
+    expect(read).toContain('"Weather" (frame f-0000abcd) from api.example.com');
     const command = await client.callTool({
       name: 'allowed_remove',
       arguments: { kind: 'command', command: 'git push …' },
@@ -185,7 +185,7 @@ describe("Jarvis's own setup as tools", () => {
     expect(owner.outsideCommands()).toEqual([{ command: 'make', more: false }]);
     const frame = await client.callTool({
       name: 'allowed_remove',
-      arguments: { kind: 'frame_read', frame: 'v-0000abcd', host: 'api.example.com' },
+      arguments: { kind: 'frame_read', frame: 'f-0000abcd', host: 'api.example.com' },
     });
     expect(frame.isError).toBeFalsy();
     expect(owner.frameReads.items()).toEqual([]);

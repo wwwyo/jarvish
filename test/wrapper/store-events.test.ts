@@ -10,8 +10,8 @@ import { Store } from '../../wrapper/store.ts';
 
 it('writes all the events of a replay or none of them', () => {
   const store = new Store(join(mkdtempSync(join(tmpdir(), 'jarvis-events-')), 'jarvis.sqlite'));
-  const first: JarvisEvent = { type: 'space-closed', space: 'a' };
-  const broken = { type: 'space-closed', space: 1n } as unknown as JarvisEvent;
+  const first: JarvisEvent = { type: 'snippet', turnId: 't', text: 'a' };
+  const broken = { type: 'snippet', turnId: 't', text: 1n } as unknown as JarvisEvent;
   expect(() => store.appendAll('c', [first, broken])).toThrow();
   expect(store.events('c', 0)).toEqual([]);
   expect(store.appendAll('c', [first, first]).map((event) => event.seq)).toEqual([1, 2]);
@@ -33,12 +33,7 @@ it('names the spaces of events kept before they were called spaces', () => {
   old.forEach((event, index) => add.run('c', index + 1, 'now', JSON.stringify(event)));
   db.close();
   const kept = new Store(path).events('c', 0).map(({ seq: _seq, at: _at, ...event }) => event);
-  expect(kept).toEqual([
-    { type: 'ui', turnId: 't', blocks: [], space: 'weather' },
-    { type: 'space-closed', space: 'weather' },
-    { type: 'space-deleted', space: 'weather' },
-    { type: 'moved', from: 'a', to: 'b' },
-  ]);
+  expect(kept).toEqual([{ type: 'ui', turnId: 't', blocks: [], space: 'weather' }]);
 });
 
 it('names the actions of events kept while they were called asks', () => {
@@ -62,7 +57,7 @@ it('names the actions of events kept while they were called asks', () => {
   ]);
 });
 
-it('names the frames of events kept while they were called visuals', () => {
+it('drops the frames and space events kept while spaces lived in conversations, and keeps the turns', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'jarvis-events-')), 'jarvis.sqlite');
   new Store(path);
   const db = new DatabaseSync(path);
@@ -79,10 +74,8 @@ it('names the frames of events kept while they were called visuals', () => {
   db.close();
   const kept = new Store(path).events('c', 0).map(({ seq: _seq, at: _at, ...event }) => event);
   expect(kept).toEqual([
-    { type: 'frame', turnId: 't', frameId: 'v', title: 'Weather', html: '<p>sun</p>', space: 'weather' },
     { type: 'turn-start', turnId: 't2', text: 'pressed', frame: 'v' },
     { type: 'turn-add', turnId: 't2', text: 'again', frame: 'v' },
     { type: 'turn-start', turnId: 't3', text: 'hi' },
-    { type: 'frame-closed', frameId: 'v' },
   ]);
 });

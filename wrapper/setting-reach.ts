@@ -70,13 +70,11 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/model': { setting: 'model' },
   'POST /conversations/:id/effort': { setting: 'effort' },
   'POST /conversations/:id/app-calls/:callId': { notSetting: 'the panel answering settings_read or setting_set' },
-  'POST /conversations/:id/frame-calls/:callId': { notSetting: FRAME },
-  'POST /conversations/:id/frames/:frameId/changes': { notSetting: FRAME },
-  'POST /conversations/:id/frames/:frameId/errors': { notSetting: FRAME },
-  'POST /conversations/:id/frames/:frameId/fetch': { notSetting: FRAME },
-  'POST /conversations/:id/spaces/:space/close': { notSetting: SPACE },
-  'POST /conversations/:id/spaces/:space/open': { notSetting: SPACE },
-  'POST /conversations/:id/spaces/:space/delete': { notSetting: SPACE },
+  'POST /frame-calls/:callId': { notSetting: FRAME },
+  'POST /spaces/:space/frames/:frameId/changes': { notSetting: FRAME },
+  'POST /spaces/:space/frames/:frameId/errors': { notSetting: FRAME },
+  'POST /spaces/:space/frames/:frameId/fetch': { notSetting: FRAME },
+  'DELETE /spaces/:space': { notSetting: SPACE },
 };
 
 export const NATIVE: Record<string, Reach> = {

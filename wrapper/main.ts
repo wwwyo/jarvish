@@ -35,6 +35,7 @@ import { scheduledReport, scheduledTask, Schedules } from './schedules.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
+import { Spaces } from './spaces.ts';
 import { Store } from './store.ts';
 import { traceConfig, Traces } from './telemetry.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
@@ -146,8 +147,10 @@ const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ typ
 const traceTo = traceConfig(process.env, BUILD ?? undefined);
 const traces = traceTo ? new Traces(traceTo) : null;
 if (traces) console.error(`[jarvis] sending each turn's trace to ${traces.origin}`);
+const spaces = new Spaces(store, (change) => conversations.broadcastAll({ type: 'space-changed', ...change }));
 const conversations = new Conversations({
   store,
+  spaces,
   harness,
   mcpUrl: `${base}/mcp`,
   actionTimeoutMs: config.actionTimeoutMs,
@@ -251,6 +254,7 @@ resetStateDir(controlDir);
 
 const app = createApp({
   conversations,
+  spaces,
   works,
   inbox,
   schedules,

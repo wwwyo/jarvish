@@ -234,7 +234,7 @@ describe('Pi as a harness', () => {
 
   it('calls frame_add through the wrapper, then answers on a new paragraph', async () => {
     const { s, faux } = start();
-    const frame = { title: '選択', html: '<p>はい</p>' };
+    const frame = { title: '選択', html: '<p>はい</p>', space: 'choice' };
     faux.setResponses([
       fauxAssistantMessage([fauxText('出します。'), fauxToolCall('mcp__jarvis__frame_add', frame)], {
         stopReason: 'toolUse',
@@ -244,7 +244,9 @@ describe('Pi as a harness', () => {
     await send(s, '選ばせて', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
     const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
-    expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'frame', turnId, ...frame }));
+    expect(eventsOf(s.store, 'c1')).toContainEqual(
+      expect.objectContaining({ type: 'frame', turnId, title: frame.title, space: frame.space }),
+    );
     expect(answerText(s)).toBe('出します。\n\n選んでください。');
     expect(turnEnds(s)[0]).toMatchObject({ reason: 'completed' });
   });

@@ -1,36 +1,15 @@
-import { listen } from '@tauri-apps/api/event';
-import { useEffect, useRef } from 'react';
-
-import { EVENTS } from '../src/desktop.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
-import { type ConversationState, EMPTY, shownParts, spaceOf } from './conversation.ts';
 import { storedLanguage } from './i18n/index.ts';
 import { answerAppSetting, NATIVE_SIDE } from './settings.ts';
-import { isLive, toReopen } from './space-window.ts';
 import { SPACE_WIDTH } from './use-fit.ts';
-import { closeSpace, openSpace, spaceOpen, type StoredEvent, type WrapperClient } from './wrapper.ts';
+import { openSpace, spaceOpen, type WrapperClient } from './wrapper.ts';
 
 export function useSpaces() {
-  const latest = useRef<{ client: WrapperClient | null; state: ConversationState }>({ client: null, state: EMPTY });
-  const reopened = useRef<WrapperClient | null>(null);
-
-  useEffect(() => {
-    const stop = listen<string>(EVENTS.spaceClosed, (event) => {
-      if (typeof event.payload !== 'string') return;
-      void latest.current.client?.closeSpace(event.payload).catch(() => undefined);
-    });
-    return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
-  }, []);
-
   return {
-    onEvent(event: StoredEvent) {
-      if (!isLive(event)) return;
-      if (event.type === 'moved') void openSpace(event.to, null, SPACE_WIDTH).catch(() => undefined);
-      else if (event.type === 'frame') void openSpace(spaceOf(event), event.title, SPACE_WIDTH).catch(() => undefined);
-    },
     onLive(event: LiveEvent, client: WrapperClient) {
-      if (event.type === 'close-space') void closeSpace(event.space).catch(() => undefined);
-      else if (event.type === 'frame-call') void answerUnheld(event, client, latest.current.state);
+      if (event.type === 'space-changed' && event.frame !== undefined) {
+        void openSpace(event.space, null, SPACE_WIDTH).catch(() => undefined);
+      } else if (event.type === 'frame-call') void openToAnswer(event.space);
       else if (event.type === 'app-call') {
         const change = event.call.method === 'set' ? event.call.setting : undefined;
         void answerAppSetting(NATIVE_SIDE, storedLanguage(), change).then((answer) =>
@@ -38,30 +17,10 @@ export function useSpaces() {
         );
       }
     },
-    follow(client: WrapperClient | null, state: ConversationState) {
-      latest.current = { client, state };
-      if (client && reopened.current !== client) {
-        reopened.current = client;
-        void reopen(client);
-      }
-    },
   };
 }
 
-async function reopen(client: WrapperClient): Promise<void> {
-  const spaces = toReopen(await client.spaces().catch(() => null));
-  for (const { space, title } of spaces) await openSpace(space, title, SPACE_WIDTH).catch(() => undefined);
-}
-
-async function answerUnheld(
-  event: Extract<LiveEvent, { type: 'frame-call' }>,
-  client: WrapperClient,
-  state: ConversationState,
-): Promise<void> {
-  const shown = shownParts(state).find(({ part }) => part.frameId === event.frameId);
-  if (shown && (await spaceOpen(shown.part.space).catch(() => true))) return;
-  const error = shown
-    ? `The space "${shown.part.space}" this frame was in is not open, so it cannot be reached. Show it again with frame_add to use it.`
-    : 'This frame is not shown in any space.';
-  await client.answerFrameCall(event.callId, { error }).catch(() => false);
+async function openToAnswer(space: string): Promise<void> {
+  if (await spaceOpen(space).catch(() => true)) return;
+  await openSpace(space, null, SPACE_WIDTH).catch(() => undefined);
 }

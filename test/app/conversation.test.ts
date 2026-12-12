@@ -9,11 +9,8 @@ import {
   orbState,
   outsideNotices,
   recentExchanges,
-  shownParts,
-  spaceParts,
-  spaceTitle,
 } from '../../app/conversation.ts';
-import { isLive, REOPEN_MAX, spaceOfLabel, toReopen } from '../../app/space-window.ts';
+import { isLive, spaceOfLabel } from '../../app/space-window.ts';
 import { tokens } from '../../app/StatusBar.tsx';
 import type { StoredEvent } from '../../app/wrapper.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
@@ -123,7 +120,7 @@ describe('what the panel shows', () => {
       at({ type: 'text-delta', turnId: 't1', text: '晴れ' }),
       at({ type: 'text-delta', turnId: 't1', text: 'です。' }),
       at({ type: 'tool', turnId: 't1', phase: 'end', name: 'WebFetch' }),
-      at({ type: 'frame', turnId: 't1', frameId: 'v-00000001', title: '気温', html: '<p>20℃</p>' }),
+      at({ type: 'frame', turnId: 't1', frameId: 'f-00000001', title: '気温', space: 'weather' }),
       at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
     ]);
     expect(state.items).toEqual([
@@ -135,7 +132,7 @@ describe('what the panel shows', () => {
         failed: false,
         parts: [
           { type: 'text', text: '晴れです。' },
-          { type: 'frame', frameId: 'v-00000001', title: '気温', html: '<p>20℃</p>', space: 'v-00000001' },
+          { type: 'frame', frameId: 'f-00000001', title: '気温', space: 'weather' },
         ],
       },
     ]);
@@ -190,39 +187,21 @@ describe('what the panel shows', () => {
     ]);
   });
 
-  it('redraws a frame where it was first shown, and takes it away when closed', () => {
+  it('redraws a frame where it was first shown, under its new title', () => {
     const shown = play([
       at({ type: 'turn-start', turnId: 't2', text: '図で' }),
-      at({ type: 'frame', turnId: 't2', frameId: 'v-00000002', title: '円', html: '<p>1</p>' }),
+      at({ type: 'frame', turnId: 't2', frameId: 'f-00000002', title: '円', space: 'shapes' }),
       at({ type: 'text-delta', turnId: 't2', text: 'どうぞ' }),
       at({ type: 'turn-end', turnId: 't2', reason: 'completed' }),
       at({ type: 'turn-start', turnId: 't3', text: '大きく' }),
-      at({ type: 'frame', turnId: 't3', frameId: 'v-00000002', title: '円', html: '<p>2</p>' }),
+      at({ type: 'frame', turnId: 't3', frameId: 'f-00000002', title: '大きな円', space: 'shapes' }),
     ]);
     const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't2');
     expect(answer?.kind === 'assistant' && answer.parts).toEqual([
-      { type: 'frame', frameId: 'v-00000002', title: '円', html: '<p>2</p>', space: 'v-00000002' },
+      { type: 'frame', frameId: 'f-00000002', title: '大きな円', space: 'shapes' },
       { type: 'text', text: 'どうぞ' },
     ]);
     expect(shown.items.some((item) => item.kind === 'assistant' && item.turnId === 't3')).toBe(false);
-    const closed = [at({ type: 'frame-closed', frameId: 'v-00000002' })].reduce(fold, shown);
-    const after = closed.items.find((item) => item.kind === 'assistant' && item.turnId === 't2');
-    expect(after?.kind === 'assistant' && after.parts).toEqual([{ type: 'text', text: 'どうぞ' }]);
-  });
-
-  it('keeps each frame stored before frames had ids', () => {
-    const legacy = (html: string) =>
-      at({ type: 'frame', turnId: 't9', title: '古い図', html } as unknown as JarvisEvent);
-    const shown = play([
-      at({ type: 'turn-start', turnId: 't9', text: '前の会話' }),
-      legacy('<p>1</p>'),
-      legacy('<p>2</p>'),
-    ]);
-    const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't9');
-    expect(answer?.kind === 'assistant' && answer.parts.map((part) => part.type === 'frame' && part.html)).toEqual([
-      '<p>1</p>',
-      '<p>2</p>',
-    ]);
   });
 
   it('keeps open questions until they close, with the last words that did not answer', () => {
@@ -410,92 +389,18 @@ describe('what the panel shows', () => {
     expect(recentExchanges(EMPTY)).toEqual({ items: [], from: 0 });
   });
 
-  it('starts the panel over once the conversation is cleared, and keeps the spaces', () => {
+  it('starts the panel over once the conversation is cleared', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'c1', text: '図で' }),
-      at({ type: 'frame', turnId: 'c1', frameId: 'v-000000c1', title: '図', html: '<p>図</p>' }),
+      at({ type: 'frame', turnId: 'c1', frameId: 'f-000000c1', title: '図', space: 'chart' }),
       at({ type: 'turn-end', turnId: 'c1', reason: 'completed' }),
       at({ type: 'cleared' }),
     ]);
     expect(lastExchange(state)).toEqual([]);
     expect(recentExchanges(state)).toEqual({ items: [], from: 0 });
-    expect(spaceParts(state, 'v-000000c1')).not.toHaveLength(0);
   });
 
-  it('keeps only the last exchange for the panel, and the frames for their own space', () => {
-    const state = play([
-      at({ type: 'turn-start', turnId: 'x1', text: 'はじめ' }),
-      at({ type: 'text-delta', turnId: 'x1', text: '前の答え' }),
-      at({ type: 'frame', turnId: 'x1', frameId: 'v1', title: '図', html: '<p>1</p>' }),
-      at({ type: 'turn-end', turnId: 'x1', reason: 'completed' }),
-      at({ type: 'turn-start', turnId: 'x2', text: 'つぎ' }),
-      at({ type: 'text-delta', turnId: 'x2', text: '今の答え' }),
-      at({ type: 'frame', turnId: 'x2', frameId: '', title: '選択', html: '<p>はい</p>' }),
-      { ...at({ type: 'turn-add', turnId: 'x2', text: '' }), type: 'ui', blocks: [] } as unknown as StoredEvent,
-    ]);
-    expect(lastExchange(state).map((item) => item.kind)).toEqual(['user', 'assistant']);
-    expect(lastExchange(state)[0]).toMatchObject({ text: 'つぎ' });
-    expect(shownParts(state).map(({ key, part }) => [key, part.type])).toEqual([
-      ['v-v1', 'frame'],
-      ['a-x2-1', 'frame'],
-    ]);
-  });
-
-  it('puts each subject in its own space, keeps a redrawn frame in its space, and lets a closed space go', () => {
-    const before = [
-      at({ type: 'turn-start', turnId: 'w1', text: '天気と予算' }),
-      at({
-        type: 'frame',
-        turnId: 'w1',
-        frameId: 'v-0000000a',
-        title: '東京の天気',
-        html: '<p>晴</p>',
-        space: 'weather',
-      }),
-      at({ type: 'frame', turnId: 'w1', frameId: 'v-0000000d', title: '降水', html: '<p>10%</p>', space: 'weather' }),
-      at({
-        type: 'frame',
-        turnId: 'w1',
-        frameId: 'v-0000000b',
-        title: '3月の予算',
-        html: '<p>表</p>',
-        space: 'budget',
-      }),
-      at({ type: 'frame', turnId: 'w1', frameId: 'v-0000000a', title: '東京の天気', html: '<p>雨</p>' }),
-    ];
-    const old = { ...at({ type: 'text-end', turnId: 'w1' }), type: 'ui', blocks: [], space: 'weather' };
-    const state = play([...before, old as unknown as StoredEvent]);
-    const ids = (shown: ReturnType<typeof spaceParts>) => shown.map(({ part }) => part.frameId);
-    expect(ids(spaceParts(state, 'weather'))).toEqual(['v-0000000a', 'v-0000000d']);
-    expect(spaceParts(state, 'weather')[0]?.part).toMatchObject({ html: '<p>雨</p>', space: 'weather' });
-    expect(spaceTitle(spaceParts(state, 'weather'))).toBe('降水');
-    expect(ids(spaceParts(state, 'budget'))).toEqual(['v-0000000b']);
-
-    const moved = [at({ type: 'moved', from: 'weather', to: 'budget', piece: 1 })].reduce(fold, state);
-    expect(ids(spaceParts(moved, 'weather'))).toEqual(['v-0000000a']);
-    expect(ids(spaceParts(moved, 'budget'))).toEqual(['v-0000000d', 'v-0000000b']);
-    const together = [at({ type: 'moved', from: 'budget', to: 'weather' })].reduce(fold, moved);
-    expect(spaceParts(together, 'budget')).toEqual([]);
-    expect(ids(spaceParts(together, 'weather'))).toEqual(['v-0000000a', 'v-0000000d', 'v-0000000b']);
-    expect(spaceTitle(spaceParts(together, 'weather'))).toBe('3月の予算');
-
-    const closed = [at({ type: 'space-closed', space: 'weather' })].reduce(fold, state);
-    expect(spaceParts(closed, 'weather')).toEqual([]);
-    expect(spaceParts(closed, 'budget')).toHaveLength(1);
-    const again = [
-      at({
-        type: 'frame',
-        turnId: 'w2',
-        frameId: 'v-0000000c',
-        title: '明日の天気',
-        html: '<p>曇</p>',
-        space: 'weather',
-      }),
-    ].reduce(fold, closed);
-    expect(spaceParts(again, 'weather').map(({ part }) => part.frameId)).toEqual(['v-0000000c']);
-  });
-
-  it('opens and closes spaces only for what happens while the page is open', () => {
+  it("takes only what happens while the page is open as live, and reads a space window's label", () => {
     const opened = Date.parse('2026-12-03T00:00:00Z');
     expect(isLive({ at: '2026-12-03T00:00:05Z' }, opened)).toBe(true);
     expect(isLive({ at: '2026-12-02T23:59:59Z' }, opened)).toBe(true);
@@ -505,22 +410,6 @@ describe('what the panel shows', () => {
     expect(spaceOfLabel('main')).toBeNull();
     expect(spaceOfLabel('spaces')).toBeNull();
     expect(spaceOfLabel('space-Weather')).toBeNull();
-  });
-
-  it('opens again, at start, the newest spaces still open in the record, the newest last', () => {
-    const listed = {
-      spaces: [
-        { space: 'old', title: null },
-        { space: 'Bad Name', title: 'x' },
-        ...Array.from({ length: REOPEN_MAX }, (_, n) => ({ space: `w-${n}`, title: n === 0 ? '天気' : ' ' })),
-      ],
-    };
-    const reopened = toReopen(listed);
-    expect(reopened).toHaveLength(REOPEN_MAX);
-    expect(reopened[0]).toEqual({ space: 'w-0', title: '天気' });
-    expect(reopened.at(-1)).toEqual({ space: `w-${REOPEN_MAX - 1}`, title: null });
-    expect(toReopen(null)).toEqual([]);
-    expect(toReopen({ spaces: 'no' })).toEqual([]);
   });
 
   it('writes token counts short', () => {

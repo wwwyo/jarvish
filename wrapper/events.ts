@@ -69,9 +69,9 @@ export interface ContextUse {
   percent: number;
 }
 
-export type TurnFrom = { work: string; frame?: never } | { frame: string; work?: never };
+export type TurnFrom = { work: string };
 
-type StoredTurnFrom = Partial<TurnFrom> & { board?: string };
+type StoredTurnFrom = Partial<TurnFrom> & { board?: string; frame?: string };
 
 export function saidByUser(event: StoredTurnFrom): boolean {
   return event.work === undefined && event.frame === undefined && event.board === undefined;
@@ -96,19 +96,7 @@ export type JarvisEvent =
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'text-end'; turnId: string }
   | { type: 'snippet'; turnId: string; text: string }
-  | {
-      type: 'frame';
-      turnId: string | null;
-      frameId: string;
-      title: string;
-      html: string;
-      space?: string;
-      hosts?: string[];
-    }
-  | { type: 'frame-closed'; frameId: string }
-  | { type: 'space-closed'; space: string }
-  | { type: 'space-deleted'; space: string }
-  | { type: 'moved'; from: string; to: string; piece?: number }
+  | { type: 'frame'; turnId: string | null; frameId: string; title: string; space: string }
   | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
   | { type: 'reaction'; turnId: string; emoji: string }
   | { type: 'status'; model: ModelInfo | null; context: ContextUse | null }
@@ -134,12 +122,13 @@ export type LiveEvent =
   | {
       type: 'frame-call';
       callId: string;
+      space: string;
       frameId: string;
       method: FrameMethod;
       input: unknown;
     }
   | { type: 'open-settings' }
-  | { type: 'close-space'; space: string }
+  | { type: 'space-changed'; space: string; frame?: string }
   | { type: 'mute'; turnId: string | null }
   | { type: 'setting'; key: SettingKey }
   | { type: 'app-call'; callId: string; call: AppCall }

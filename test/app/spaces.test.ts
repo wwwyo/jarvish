@@ -1,22 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
 import { tabHeight } from '../../app/edge.ts';
-import { matching, spaceRows } from '../../app/spaces.ts';
+import { matching, shownSpace, spaceRows } from '../../app/spaces.ts';
 
 describe('the list of spaces', () => {
   it('takes the spaces the wrapper lists, naming one without a title by its space name', () => {
     expect(
       spaceRows({
         spaces: [
-          { space: 'weather', title: '東京の天気', open: true },
-          { space: 'todo', title: null, open: false },
-          { space: 'Bad Name', title: 'x', open: true },
+          { name: 'weather', title: '東京の天気' },
+          { name: 'todo', title: null },
+          { name: 'Bad Name', title: 'x' },
           null,
         ],
       }),
     ).toEqual([
-      { space: 'weather', title: '東京の天気', open: true },
-      { space: 'todo', title: 'todo', open: false },
+      { space: 'weather', title: '東京の天気' },
+      { space: 'todo', title: 'todo' },
     ]);
     expect(spaceRows(null)).toEqual([]);
     expect(spaceRows({ spaces: 'no' })).toEqual([]);
@@ -26,13 +26,36 @@ describe('the list of spaces', () => {
   it('finds spaces by their title, whatever the case', () => {
     const rows = spaceRows({
       spaces: [
-        { space: 'weather', title: '東京の天気', open: true },
-        { space: 'servers', title: 'MCP servers', open: false },
+        { name: 'weather', title: '東京の天気' },
+        { name: 'servers', title: 'MCP servers' },
       ],
     });
     expect(matching(rows, ' mcp ').map((row) => row.space)).toEqual(['servers']);
     expect(matching(rows, '天気').map((row) => row.space)).toEqual(['weather']);
     expect(matching(rows, '')).toEqual(rows);
+  });
+
+  it("reads a space's frames and the calls waiting for them, leaving out what does not fit", () => {
+    const call = { callId: 'k1', space: 'weather', frameId: 'f-0000000a', method: 'snapshot', input: {} };
+    expect(
+      shownSpace({
+        name: 'weather',
+        title: '天気',
+        frames: [
+          { id: 'f-0000000a', title: '天気', html: '<p>晴</p>' },
+          { id: 'v-0000000b', title: '古い', html: '<p>x</p>' },
+          { id: 'f-0000000c', title: 1, html: '<p>x</p>' },
+        ],
+        calls: [call, { ...call, space: 'budget' }, { ...call, method: 'run' }],
+      }),
+    ).toEqual({
+      space: 'weather',
+      title: '天気',
+      frames: [{ id: 'f-0000000a', title: '天気', html: '<p>晴</p>' }],
+      calls: [{ type: 'frame-call', ...call }],
+    });
+    expect(shownSpace({ name: 'Bad Name', frames: [] })).toBeNull();
+    expect(shownSpace(null)).toBeNull();
   });
 
   it('grows the closed tab by one dot for each dot it shows, from a tab of one', () => {

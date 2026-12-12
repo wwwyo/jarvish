@@ -671,6 +671,10 @@ export class SignInClient {
 
 const ANSWER_TIMEOUT_MS = 10_000;
 
+function framePath(space: string, frameId: string): string {
+  return `spaces/${encodeURIComponent(space)}/frames/${encodeURIComponent(frameId)}`;
+}
+
 export class WrapperClient {
   readonly #connection: Connection;
   readonly #conversation: string;
@@ -739,21 +743,22 @@ export class WrapperClient {
   }
 
   async answerFrameCall(callId: string, answer: { result: unknown } | { error: string }): Promise<boolean> {
-    const response = await this.#post(`frame-calls/${encodeURIComponent(callId)}`, answer, [404]);
+    const response = await this.#postAt(this.#root(`frame-calls/${encodeURIComponent(callId)}`), answer, [404]);
     return response.status === 204;
   }
 
-  async frameFetch(frameId: string, request: FrameFetchRequest): Promise<FrameFetched | null> {
-    const response = await this.#post(`frames/${encodeURIComponent(frameId)}/fetch`, request, [404]);
+  async frameFetch(space: string, frameId: string, request: FrameFetchRequest): Promise<FrameFetched | null> {
+    const at = `${framePath(space, frameId)}/fetch?c=${encodeURIComponent(this.#conversation)}`;
+    const response = await this.#postAt(this.#root(at), request, [404]);
     return response.status === 404 ? null : ((await response.json()) as FrameFetched);
   }
 
-  async frameChanges(frameId: string, changes: unknown[]): Promise<void> {
-    await this.#post(`frames/${encodeURIComponent(frameId)}/changes`, { changes }, [404]);
+  async frameChanges(space: string, frameId: string, changes: unknown[]): Promise<void> {
+    await this.#postAt(this.#root(`${framePath(space, frameId)}/changes`), { changes }, [404]);
   }
 
-  async frameErrors(frameId: string, errors: string[]): Promise<void> {
-    await this.#post(`frames/${encodeURIComponent(frameId)}/errors`, { errors }, [404]);
+  async frameErrors(space: string, frameId: string, errors: string[]): Promise<void> {
+    await this.#postAt(this.#root(`${framePath(space, frameId)}/errors`), { errors }, [404]);
   }
 
   async context(): Promise<ContextDetail | null> {
@@ -763,33 +768,33 @@ export class WrapperClient {
   }
 
   async spaces(): Promise<unknown> {
-    const response = await wrapperFetch(this.#url('spaces'), { headers: this.#headers() });
+    const response = await wrapperFetch(this.#root('spaces'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`spaces: HTTP ${response.status}`);
     return await response.json();
   }
 
-  async closeSpace(space: string): Promise<void> {
-    await this.#post(`spaces/${encodeURIComponent(space)}/close`, {}, [404]);
+  async space(space: string): Promise<unknown> {
+    const response = await wrapperFetch(this.#root(`spaces/${encodeURIComponent(space)}`), {
+      headers: this.#headers(),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`space: HTTP ${response.status}`);
+    return await response.json();
+  }
+
+  async deleteSpace(space: string): Promise<boolean> {
+    const response = await wrapperFetch(this.#root(`spaces/${encodeURIComponent(space)}`), {
+      method: 'DELETE',
+      headers: this.#headers(),
+    });
+    if (!response.ok && response.status !== 404) throw new Error(`delete space: HTTP ${response.status}`);
+    return response.status === 204;
   }
 
   async pastActions(): Promise<PastAction[]> {
     const response = await wrapperFetch(this.#url('past-actions'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`past-actions: HTTP ${response.status}`);
     return ((await response.json()) as { actions: PastAction[] }).actions;
-  }
-
-  async listedSpaces(): Promise<unknown> {
-    const response = await wrapperFetch(this.#url('listed-spaces'), { headers: this.#headers() });
-    if (!response.ok) throw new Error(`listed-spaces: HTTP ${response.status}`);
-    return await response.json();
-  }
-
-  async openSpace(space: string): Promise<boolean> {
-    return (await this.#post(`spaces/${encodeURIComponent(space)}/open`, {}, [404])).status === 204;
-  }
-
-  async deleteSpace(space: string): Promise<boolean> {
-    return (await this.#post(`spaces/${encodeURIComponent(space)}/delete`, {}, [404])).status === 204;
   }
 
   async follow(
@@ -820,19 +825,28 @@ export class WrapperClient {
     }
   }
 
-  async #post(path: string, body: unknown, ok: number[] = [], timeoutMs?: number): Promise<Response> {
-    const response = await wrapperFetch(this.#url(path), {
+  #post(path: string, body: unknown, ok: number[] = [], timeoutMs?: number): Promise<Response> {
+    return this.#postAt(this.#url(path), body, ok, timeoutMs);
+  }
+
+  async #postAt(url: string, body: unknown, ok: number[] = [], timeoutMs?: number): Promise<Response> {
+    const response = await wrapperFetch(url, {
       method: 'POST',
       headers: { ...this.#headers(), 'content-type': 'application/json' },
       body: JSON.stringify(body),
       ...(timeoutMs ? { timeoutMs } : {}),
     });
-    if (!response.ok && !ok.includes(response.status)) throw new Error(`${path}: HTTP ${response.status}`);
+    if (!response.ok && !ok.includes(response.status))
+      throw new Error(`${new URL(url).pathname}: HTTP ${response.status}`);
     return response;
   }
 
   #url(path: string): string {
-    return `${this.#connection.baseUrl}/conversations/${encodeURIComponent(this.#conversation)}/${path}`;
+    return this.#root(`conversations/${encodeURIComponent(this.#conversation)}/${path}`);
+  }
+
+  #root(path: string): string {
+    return `${this.#connection.baseUrl}/${path}`;
   }
 
   #headers(): Record<string, string> {

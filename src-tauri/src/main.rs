@@ -656,9 +656,7 @@ fn main() {
                 _ => return,
             };
             if let Some(name) = space_name(window.label()) {
-                let _ = window
-                    .app_handle()
-                    .emit_to(PANEL, SPACE_CLOSED, name.to_string());
+                let _ = window.app_handle().emit(SPACE_CLOSED, name.to_string());
                 return;
             }
             if window.label() == beside::CONTEXT {

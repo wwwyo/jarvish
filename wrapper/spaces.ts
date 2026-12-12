@@ -1,0 +1,151 @@
+import { randomBytes } from 'node:crypto';
+
+import { z } from 'zod';
+
+import { HOST } from '../src/ui/frame.ts';
+import type { FrameRow, SpaceRow } from './store.ts';
+
+export interface SpacesStore {
+  spaceRows(): SpaceRow[];
+  keepSpace(name: string, updatedAt: string): void;
+  removeSpace(name: string): boolean;
+  frameRows(space: string): FrameRow[];
+  frameRow(id: string): FrameRow | null;
+  keepFrame(id: string, space: string, data: unknown, updatedAt: string): void;
+  removeFrame(id: string): boolean;
+}
+
+export interface Frame {
+  id: string;
+  space: string;
+  title: string;
+  html: string;
+  hosts: string[];
+}
+
+export interface SpaceSummary {
+  name: string;
+  title: string | null;
+  updatedAt: string;
+}
+
+export interface SpaceContents extends SpaceSummary {
+  frames: Frame[];
+}
+
+export type SpaceChange = { space: string; frame?: string };
+
+const FRAME_DATA = z.object({
+  title: z.string().min(1),
+  html: z.string(),
+  hosts: z.array(z.string().regex(HOST)).default([]),
+});
+
+export class Spaces {
+  readonly #store: SpacesStore;
+  readonly #changed: (change: SpaceChange) => void;
+  readonly #now: () => Date;
+
+  constructor(store: SpacesStore, changed: (change: SpaceChange) => void = () => undefined, now = () => new Date()) {
+    this.#store = store;
+    this.#changed = changed;
+    this.#now = now;
+  }
+
+  list(limit = Number.POSITIVE_INFINITY): SpaceSummary[] {
+    return this.#store
+      .spaceRows()
+      .slice(0, limit)
+      .map((row) => ({ name: row.name, title: titleOf(this.#frames(row.name)), updatedAt: row.updatedAt }));
+  }
+
+  get(name: string): SpaceContents | null {
+    const row = this.#store.spaceRows().find((it) => it.name === name);
+    if (!row) return null;
+    const frames = this.#frames(name);
+    return { name, title: titleOf(frames), updatedAt: row.updatedAt, frames: frames.map(({ frame }) => frame) };
+  }
+
+  has(name: string): boolean {
+    return this.#store.spaceRows().some((it) => it.name === name);
+  }
+
+  frame(id: string): Frame | null {
+    const row = this.#store.frameRow(id);
+    return row ? (frameOf(row)?.frame ?? null) : null;
+  }
+
+  add(space: string, drawn: { title: string; html: string; hosts?: string[] }): Frame {
+    const frame: Frame = {
+      id: `f-${randomBytes(4).toString('hex')}`,
+      space,
+      title: drawn.title,
+      html: drawn.html,
+      hosts: drawn.hosts ?? [],
+    };
+    this.#keep(frame);
+    this.#changed({ space, frame: frame.id });
+    return frame;
+  }
+
+  change(id: string, drawn: { html: string; title?: string; hosts?: string[] }): Frame | null {
+    const kept = this.frame(id);
+    if (!kept) return null;
+    const frame: Frame = {
+      ...kept,
+      html: drawn.html,
+      title: drawn.title ?? kept.title,
+      hosts: drawn.hosts ?? kept.hosts,
+    };
+    this.#keep(frame);
+    this.#changed({ space: frame.space, frame: id });
+    return frame;
+  }
+
+  remove(id: string): Frame | null {
+    const kept = this.frame(id);
+    if (!kept || !this.#store.removeFrame(id)) return null;
+    this.#store.keepSpace(kept.space, this.#now().toISOString());
+    this.#changed({ space: kept.space });
+    return kept;
+  }
+
+  delete(name: string): Frame[] | null {
+    const frames = this.#frames(name).map(({ frame }) => frame);
+    if (!this.#store.removeSpace(name)) return null;
+    this.#changed({ space: name });
+    return frames;
+  }
+
+  #keep(frame: Frame): void {
+    const at = this.#now().toISOString();
+    const { id, space, ...data } = frame;
+    this.#store.keepFrame(id, space, data, at);
+    this.#store.keepSpace(space, at);
+  }
+
+  #frames(space: string): { frame: Frame; updatedAt: string }[] {
+    return this.#store.frameRows(space).flatMap((row) => {
+      const read = frameOf(row);
+      return read ? [read] : [];
+    });
+  }
+}
+
+function frameOf(row: FrameRow): { frame: Frame; updatedAt: string } | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(row.data);
+  } catch {
+    return null;
+  }
+  const parsed = FRAME_DATA.safeParse(data);
+  if (!parsed.success) return null;
+  return { frame: { id: row.id, space: row.space, ...parsed.data }, updatedAt: row.updatedAt };
+}
+
+function titleOf(frames: readonly { frame: Frame; updatedAt: string }[]): string | null {
+  let latest: { frame: Frame; updatedAt: string } | null = null;
+  for (const it of frames) if (latest === null || it.updatedAt >= latest.updatedAt) latest = it;
+  return latest?.frame.title ?? null;
+}
