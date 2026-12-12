@@ -505,6 +505,7 @@ export class Conversations {
       this.#live.delete(conversationId);
       this.#byMcpToken.delete(live.mcpToken);
       await live.session.close().catch(() => undefined);
+      await live.session.forget?.().catch(() => undefined);
     }
     for (const action of Array.from(this.#apartActions.get(conversationId)?.values() ?? []))
       action.settle(null, 'abort');

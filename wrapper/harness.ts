@@ -61,6 +61,7 @@ export interface HarnessSession {
   readonly running?: boolean;
   abort(): Promise<void>;
   close(): Promise<void>;
+  forget?(): Promise<void>;
 }
 
 export interface JudgeRequest {

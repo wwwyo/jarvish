@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type {
@@ -23,7 +23,6 @@ import {
   type ClaudeSetup,
   skillsFolder,
   tracingEnv,
-  userContent,
 } from '../../wrapper/claude-code/harness.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
 import { CommandSandbox } from '../../wrapper/claude-code/sandbox.ts';
@@ -285,12 +284,32 @@ async function turn(s: ReturnType<typeof start>, text: string, key: string, inde
 }
 
 describe('images the owner hands over', () => {
-  it('puts the images before the words, and leaves out empty words', () => {
-    const image = { type: 'image/png', data: 'iVBORw0KGgo=' } as const;
-    const block = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } };
-    expect(userContent('これ何？', [image])).toEqual([block, { type: 'text', text: 'これ何？' }]);
-    expect(userContent('', [image])).toEqual([block]);
-    expect(userContent('hi', [])).toBe('hi');
+  it('saves them in the work folder, names them after the words, and forgets them when the conversation is cleared', async () => {
+    const s = start();
+    const response = await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({
+        text: 'これ何？',
+        key: 'k1',
+        images: [{ type: 'image/png', data: 'iVBORw0KGgo=', thumb: '/9j/4AAQ' }],
+      }),
+    });
+    expect(response.status).toBe(202);
+    const claude = await waitFor(() => s.claudes[0]);
+    const content = await waitFor(() => claude.taken[0]?.message.content);
+    expect(typeof content).toBe('string');
+    const folder = join(s.dir, 'work', 'images', 'c1');
+    const path = String(content).match(/^- (.+\.png)$/m)?.[1] ?? '';
+    expect(String(content).startsWith('これ何？\n\nImages attached (open with Read):\n- ')).toBe(true);
+    expect(path.startsWith(folder)).toBe(true);
+    expect(readFileSync(path).toString('base64')).toBe('iVBORw0KGgo=');
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    claude.init();
+    claude.done();
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    await s.conversations.clear('c1');
+    expect(existsSync(folder)).toBe(false);
   });
 });
 

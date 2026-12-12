@@ -53,6 +53,7 @@ import { ToolPermissions } from '../tool-permissions.ts';
 import { launcherScripts, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
+import { forgetImages, imagesFolder, saveImages, withImagePaths } from './images.ts';
 import { neverRun, type OutsideRule, ruleAllows, rulesFor } from './outside-commands.ts';
 import { blockedMessage, outsideChoices, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
 import { type CommandSandbox, fileToolPermissions, runsOutsideSandbox, secretVariables } from './sandbox.ts';
@@ -221,19 +222,6 @@ export class ClaudeCodeHarness {
   }
 }
 
-type UserContent = SDKUserMessage['message']['content'];
-
-export function userContent(text: string, images: readonly PromptImage[]): UserContent {
-  if (images.length === 0) return text;
-  return [
-    ...images.map((image) => ({
-      type: 'image' as const,
-      source: { type: 'base64' as const, media_type: image.type, data: image.data },
-    })),
-    ...(text === '' ? [] : [{ type: 'text' as const, text }]),
-  ];
-}
-
 async function* once(message: SDKUserMessage): AsyncIterable<SDKUserMessage> {
   yield message;
 }
@@ -282,14 +270,13 @@ interface Turn {
   id: string;
   uuid: string;
   text: string;
-  images: readonly PromptImage[];
   sent: boolean;
   spoke: boolean;
   newAnswer: boolean;
   textBlocks: Set<number>;
   noticed: boolean;
   clock?: TurnClock;
-  added: { uuid: string; text: string; images: readonly PromptImage[] }[];
+  added: { uuid: string; text: string }[];
 }
 
 interface Compaction {
@@ -454,7 +441,6 @@ class ClaudeCodeSession implements HarnessSession {
       id: turnId,
       uuid: randomUUID(),
       text,
-      images,
       sent: false,
       spoke: false,
       newAnswer: false,
@@ -463,6 +449,7 @@ class ClaudeCodeSession implements HarnessSession {
       added: [],
     };
     this.#turn = turn;
+    turn.text = withImagePaths(text, await this.#saveImages(images));
     await this.#options.setup?.check?.();
     if (this.#turn !== turn) throw new Error(STOPPED);
     if (this.#query && this.#changedSinceStart()) {
@@ -473,15 +460,16 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   async add(turnId: string, text: string, images: readonly PromptImage[] = []): Promise<boolean> {
+    if (this.#closed || this.#turn?.id !== turnId) return false;
+    const words = withImagePaths(text, await this.#saveImages(images));
     const turn = this.#turn;
     if (this.#closed || !turn || turn.id !== turnId) return false;
     if (!turn.sent) {
-      turn.text = [turn.text, text].filter((part) => part !== '').join('\n\n');
-      turn.images = [...turn.images, ...images];
+      turn.text = [turn.text, words].filter((part) => part !== '').join('\n\n');
       return true;
     }
     if (!this.#inbox) return false;
-    const added = { uuid: randomUUID(), text, images };
+    const added = { uuid: randomUUID(), text: words };
     turn.added.push(added);
     this.#handAdded(added);
     return true;
@@ -525,16 +513,16 @@ class ClaudeCodeSession implements HarnessSession {
     if (this.#context.timing) turn.clock = new TurnClock(this.#options.now ?? (() => performance.now()));
     this.#inbox?.push({
       type: 'user',
-      message: { role: 'user', content: userContent(turn.text, turn.images) },
+      message: { role: 'user', content: turn.text },
       parent_tool_use_id: null,
       uuid: turn.uuid as SDKUserMessage['uuid'],
     });
   }
 
-  #handAdded(added: { uuid: string; text: string; images: readonly PromptImage[] }): void {
+  #handAdded(added: { uuid: string; text: string }): void {
     this.#inbox?.push({
       type: 'user',
-      message: { role: 'user', content: userContent(added.text, added.images) },
+      message: { role: 'user', content: added.text },
       parent_tool_use_id: null,
       uuid: added.uuid as SDKUserMessage['uuid'],
       priority: 'next',
@@ -670,6 +658,18 @@ class ClaudeCodeSession implements HarnessSession {
   async close(): Promise<void> {
     this.#closed = true;
     this.#stopClaude();
+  }
+
+  async forget(): Promise<void> {
+    await forgetImages(this.#imagesFolder());
+  }
+
+  #imagesFolder(): string {
+    return imagesFolder(this.#options.workDir, this.#context.conversationId);
+  }
+
+  #saveImages(images: readonly PromptImage[]): Promise<string[]> {
+    return saveImages(this.#imagesFolder(), images);
   }
 
   async #read(q: Query): Promise<void> {
