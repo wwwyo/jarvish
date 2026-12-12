@@ -1,5 +1,6 @@
 import {
   IMAGE_EDGE,
+  IMAGE_TYPES,
   type ImageType,
   MAX_IMAGE_BASE64,
   MAX_IMAGES,
@@ -26,8 +27,10 @@ export function carriesFiles(transfer: Pick<DataTransfer, 'types'> | null): bool
   return transfer !== null && [...transfer.types].includes('Files');
 }
 
+const READABLE_TYPES: readonly string[] = [...IMAGE_TYPES, 'image/heic', 'image/heif'];
+
 export function imageFiles(files: Iterable<Pick<File, 'type'>> | null | undefined): File[] {
-  return [...(files ?? [])].filter((file): file is File => file.type.startsWith('image/'));
+  return [...(files ?? [])].filter((file): file is File => READABLE_TYPES.includes(file.type));
 }
 
 export function fitWithin(size: Size, edge: number): Size {

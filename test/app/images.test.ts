@@ -18,7 +18,12 @@ function attached(key: string): Attached {
 
 describe('images the owner pastes or drops', () => {
   it('takes only images, and only a drag that carries files', () => {
-    const files = [{ type: 'image/png' }, { type: 'text/plain' }, { type: 'image/heic' }] as File[];
+    const files = [
+      { type: 'image/png' },
+      { type: 'text/plain' },
+      { type: 'image/heic' },
+      { type: 'image/tiff' },
+    ] as File[];
     expect(imageFiles(files).map((file) => file.type)).toEqual(['image/png', 'image/heic']);
     expect(carriesFiles({ types: ['Files'] })).toBe(true);
     expect(carriesFiles({ types: ['text/plain'] })).toBe(false);

@@ -21,10 +21,6 @@ export interface SentImage extends PromptImage {
   thumb: string;
 }
 
-export function isImageType(type: string): type is ImageType {
-  return (IMAGE_TYPES as readonly string[]).includes(type);
-}
-
 export function thumbUrl(thumb: string): string {
   return `data:image/jpeg;base64,${thumb}`;
 }

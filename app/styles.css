@@ -1997,6 +1997,7 @@ button.context {
 }
 
 .notch-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2169,10 +2170,6 @@ button.context {
   color: var(--notch-quiet);
 }
 
-.notch-card {
-  position: relative;
-}
-
 .notch .attached {
   display: flex;
   gap: 6px;
@@ -2200,6 +2197,20 @@ button.context {
   border-radius: 10px;
   object-fit: cover;
   box-shadow: inset 0 0 0 1px var(--notch-line);
+}
+
+.notch .attached-reading {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  background: var(--notch-fill);
+  animation: reading-pulse 1.2s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes reading-pulse {
+  to {
+    opacity: 0.4;
+  }
 }
 
 .notch .attached-remove {
@@ -2265,7 +2276,8 @@ button.context {
 @media (prefers-reduced-motion: reduce) {
   .notch .attached-image,
   .notch .said-images,
-  .notch .drop-here {
+  .notch .drop-here,
+  .notch .attached-reading {
     animation: none;
   }
 }

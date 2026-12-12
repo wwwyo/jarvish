@@ -171,11 +171,23 @@ export function App() {
   const [attached, setAttached] = useState<readonly Attached[]>([]);
   const attachedNow = useRef(attached);
   attachedNow.current = attached;
+  const [reading, setReading] = useState(0);
+  const readingNow = useRef(0);
+  const allRead = useRef<Promise<void>>(Promise.resolve());
   const attach = (files: readonly File[]) => {
-    const images = imageFiles(files);
-    if (images.length === 0) return;
-    void readImages(images, roomFor(attachedNow.current)).then((read) => setAttached((now) => withAttached(now, read)));
+    const images = imageFiles(files).slice(0, roomFor(attachedNow.current) - readingNow.current);
+    if (images.length <= 0) return;
+    readingNow.current += images.length;
+    setReading(readingNow.current);
+    allRead.current = allRead.current.then(async () => {
+      const read = await readImages(images, roomFor(attachedNow.current)).catch(() => []);
+      attachedNow.current = withAttached(attachedNow.current, read);
+      setAttached(attachedNow.current);
+      readingNow.current -= images.length;
+      setReading(readingNow.current);
+    });
   };
+  const readAttached = () => allRead.current.then(() => attachedNow.current);
   const imagesSent = (images: readonly SentImage[]) => setAttached((now) => withoutSent(now, images));
 
   const deliver = async (pending: Unsent) => {
@@ -201,7 +213,7 @@ export function App() {
     connection,
     language,
     onUnsent: (text, seen) => setUnsent({ text, key: crypto.randomUUID(), looking: seen, images: [] }),
-    images: () => attachedNow.current,
+    images: readAttached,
     onImagesSent: imagesSent,
   });
   voiceEvent.current = voice.onEvent;
@@ -223,11 +235,14 @@ export function App() {
   };
   const hearing = voice.hearing;
   const sendTyped = (value: string) => {
-    const images = attachedNow.current;
-    const text = typedText(value, hearing, images.length);
+    const text = typedText(value, hearing, attachedNow.current.length + readingNow.current);
     if (text === null || !client) return;
     setDraft('');
-    void looking().then((seen) => deliver({ text, key: crypto.randomUUID(), looking: seen, images }));
+    void readAttached().then(async (images) => {
+      if (text === '' && images.length === 0) return;
+      const seen = await looking();
+      await deliver({ text, key: crypto.randomUUID(), looking: seen, images });
+    });
   };
   const [dropping, setDropping] = useState(false);
   const dragOpened = useRef(false);
@@ -549,7 +564,6 @@ export function App() {
           {shown ? (
             <div
               className="notch-card"
-              data-dropping={dropping ? '' : undefined}
               onClick={(event) => {
                 const target = event.target instanceof Element ? event.target : null;
                 if (refocusesOnClick(target, window.getSelection()?.toString() ?? '')) typeBox.focus();
@@ -568,7 +582,7 @@ export function App() {
                   said.map((item) => <ExchangeItem key={item.id} item={item} />)
                 )}
               </section>
-              {attached.length > 0 ? (
+              {attached.length + reading > 0 ? (
                 <ul className="attached" aria-label={t.attachedLabel}>
                   {attached.map((image) => (
                     <li key={image.key} className="attached-image">
@@ -587,6 +601,9 @@ export function App() {
                         <X size={11} aria-hidden />
                       </button>
                     </li>
+                  ))}
+                  {Array.from({ length: reading }, (_, index) => (
+                    <li key={`reading-${index}`} className="attached-image attached-reading" aria-hidden />
                   ))}
                 </ul>
               ) : null}
