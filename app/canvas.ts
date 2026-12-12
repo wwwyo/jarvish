@@ -151,6 +151,10 @@ export class Placements {
     return new Map(frames.map((frame) => [frame.id, this.#pending.get(frame.id) ?? frame.box]));
   }
 
+  settle(): void {
+    this.#later(0);
+  }
+
   flush(): void {
     this.#stop();
     for (const [id, box] of this.#pending) {

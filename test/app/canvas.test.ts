@@ -107,6 +107,13 @@ describe('placing frames', () => {
     ).toEqual(box(900));
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
     expect(sent).toEqual([['b', 900]]);
+    placements.put('a', box(30));
+    placements.settle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual([
+      ['b', 900],
+      ['a', 30],
+    ]);
     expect(placements.stored([{ id: 'b', box: box(700) }]).get('b')).toEqual(box(700));
   });
 

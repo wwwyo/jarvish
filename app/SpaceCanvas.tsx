@@ -140,7 +140,14 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
     api?.setActiveTool({ type: drawingToolOf(tool) });
   }, [api, tool]);
 
-  useEffect(() => () => placements.close(), [placements]);
+  useEffect(() => {
+    const close = () => placements.close();
+    window.addEventListener('pagehide', close);
+    return () => {
+      window.removeEventListener('pagehide', close);
+      close();
+    };
+  }, [placements]);
 
   const onChange = useCallback(
     (elements: readonly SceneElement[], appState: AppState) => {
@@ -234,6 +241,7 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
             excalidrawAPI={setApi}
             initialData={INITIAL_DATA}
             onChange={onChange}
+            onPointerUp={() => placements.settle()}
             onScrollChange={onScrollChange}
             UIOptions={UI_OPTIONS}
             handleKeyboardGlobally={false}
