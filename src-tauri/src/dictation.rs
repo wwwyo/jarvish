@@ -127,8 +127,9 @@ pub fn pieces(text: &str) -> Vec<Vec<u16>> {
     all
 }
 
+/// Chromium, Electron and other fields insert a key event's text on the key up as well, so only the key down carries it.
 pub fn carried(down: bool, piece: Option<&[u16]>) -> Option<&[u16]> {
-    piece
+    piece.filter(|_| down)
 }
 
 pub fn tail(text: &str, chars: usize) -> String {
