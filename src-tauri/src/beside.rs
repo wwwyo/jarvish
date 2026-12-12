@@ -10,6 +10,7 @@ use tauri::{
 };
 
 use crate::line_log::LineLog;
+use crate::one_window::{Opened, open_once};
 use crate::{PANEL, bring_forward, data_dir, space_name};
 
 use crate::shared::CONTEXT_WIDTH;
@@ -129,10 +130,14 @@ fn placed(
 
 #[tauri::command]
 pub(crate) async fn open_context(app: AppHandle, title: String) -> Result<(), String> {
-    if app.get_webview_window(CONTEXT).is_some() {
-        return bring_forward(&app, CONTEXT);
+    let opened = open_once(
+        || app.get_webview_window(CONTEXT).is_some(),
+        || make(&app, CONTEXT, CONTEXT_PAGE, &title, CONTEXT_WIDTH).map(|_| ()),
+    )?;
+    match opened {
+        Opened::Made => Ok(()),
+        Opened::AlreadyOpen => bring_forward(&app, CONTEXT),
     }
-    make(&app, CONTEXT, CONTEXT_PAGE, &title, CONTEXT_WIDTH).map(|_| ())
 }
 
 #[tauri::command]

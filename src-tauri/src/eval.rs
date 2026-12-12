@@ -13,6 +13,7 @@ use tauri::window::{Effect, EffectState};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::listen::{Ear, Recording};
+use crate::one_window::{Opened, open_once};
 use crate::voice::{models_dir, speech_program};
 use crate::{SETTINGS, bring_forward, data_dir};
 
@@ -39,27 +40,35 @@ pub async fn open_eval(app: AppHandle, window: WebviewWindow, title: String) -> 
     if window.label() != SETTINGS {
         return Err("only the settings window opens the transcription test".into());
     }
-    if app.get_webview_window(EVAL).is_some() {
-        return bring_forward(&app, EVAL);
+    let opened = open_once(
+        || app.get_webview_window(EVAL).is_some(),
+        || {
+            let builder = WebviewWindowBuilder::new(&app, EVAL, WebviewUrl::App(EVAL_PAGE.into()))
+                .title(title)
+                .inner_size(EVAL_SIZE.0, EVAL_SIZE.1)
+                .min_inner_size(EVAL_MIN.0, EVAL_MIN.1)
+                .center()
+                .transparent(true)
+                .theme(Some(tauri::Theme::Dark))
+                .effects(WindowEffectsConfig {
+                    effects: vec![Effect::LiquidGlassRegular, Effect::HudWindow],
+                    state: Some(EffectState::Active),
+                    ..Default::default()
+                });
+            #[cfg(target_os = "macos")]
+            let builder = builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true);
+            builder
+                .build()
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        },
+    )?;
+    match opened {
+        Opened::Made => Ok(()),
+        Opened::AlreadyOpen => bring_forward(&app, EVAL),
     }
-    let builder = WebviewWindowBuilder::new(&app, EVAL, WebviewUrl::App(EVAL_PAGE.into()))
-        .title(title)
-        .inner_size(EVAL_SIZE.0, EVAL_SIZE.1)
-        .min_inner_size(EVAL_MIN.0, EVAL_MIN.1)
-        .center()
-        .transparent(true)
-        .theme(Some(tauri::Theme::Dark))
-        .effects(WindowEffectsConfig {
-            effects: vec![Effect::LiquidGlassRegular, Effect::HudWindow],
-            state: Some(EffectState::Active),
-            ..Default::default()
-        });
-    #[cfg(target_os = "macos")]
-    let builder = builder
-        .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true);
-    builder.build().map_err(|error| error.to_string())?;
-    Ok(())
 }
 
 pub fn valid_id(id: &str) -> bool {
