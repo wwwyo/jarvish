@@ -23,6 +23,7 @@ import { ledger } from './setting-ledger.ts';
 import type { PluginServerRoutes } from './settings.ts';
 import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
+import type { Spaces } from './spaces.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
 import type { VariableSecrets } from './variables.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
@@ -57,6 +58,7 @@ export function isEmoji(text: string): boolean {
 
 export interface McpDeps {
   conversations: Conversations;
+  spaces: Spaces;
   frames: FrameBridge;
   appCalls?: AppBridge;
   vocabulary: VocabularyStore;
@@ -116,6 +118,7 @@ function buildWorkServer(
 function buildServer(
   {
     conversations,
+    spaces,
     frames,
     appCalls,
     vocabulary,
@@ -151,6 +154,7 @@ function buildServer(
 
   registerFrameTools(server, {
     conversations,
+    spaces,
     frames,
     conversationId,
     policy: control?.policy ?? DEFAULT_POLICY,

@@ -12,7 +12,7 @@ function setup(options: { answer?: string | Promise<string>; response?: () => Re
   const asked: ActionRequest[] = [];
   const sent: { url: string; init: RequestInit }[] = [];
   const frameFetch = new FrameFetch({
-    hosts: (_, frameId) => (frameId === 'cf' ? ['api.cloudflare.com'] : null),
+    frame: (frameId) => (frameId === 'cf' ? { title: 'Cloudflare', hosts: ['api.cloudflare.com'] } : null),
     action: async (_, request) => {
       asked.push(request);
       return options.answer ?? ALLOW;
@@ -59,7 +59,7 @@ describe('fetch from a frame', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('asks the first time a host is read, then reads it without asking', async () => {
+  it('asks the first time a host is read, then reads it without asking, from any conversation', async () => {
     const { frameFetch, asked, sent } = setup();
     expect(await frameFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a'))).toMatchObject({
       ok: true,
@@ -71,7 +71,7 @@ describe('fetch from a frame', () => {
     expect(asked[0]?.question).toContain('api.cloudflare.com');
     expect(sent).toHaveLength(2);
     await frameFetch.fetch('c2', 'cf', get('https://api.cloudflare.com/a'));
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(1);
   });
 
   it('asks once for reads of a host that come at the same time, and gives every one the answer', async () => {
@@ -109,7 +109,7 @@ describe('fetch from a frame', () => {
     const asked: ActionRequest[] = [];
     let fail = true;
     const frameFetch = new FrameFetch({
-      hosts: () => ['api.cloudflare.com'],
+      frame: () => ({ title: 'Cloudflare', hosts: ['api.cloudflare.com'] }),
       action: async (_, request) => {
         asked.push(request);
         if (fail) throw new Error('no card');
@@ -125,11 +125,11 @@ describe('fetch from a frame', () => {
     expect(asked).toHaveLength(2);
   });
 
-  it('asks separately for reads at the same time from another conversation, frame or host', async () => {
+  it('asks separately for reads at the same time from another frame or host', async () => {
     const answer = held();
     const asked: ActionRequest[] = [];
     const frameFetch = new FrameFetch({
-      hosts: () => ['api.cloudflare.com', 'api.github.com'],
+      frame: () => ({ title: 'Cloudflare', hosts: ['api.cloudflare.com', 'api.github.com'] }),
       action: async (_, request) => {
         asked.push(request);
         return answer.promise;
@@ -144,7 +144,7 @@ describe('fetch from a frame', () => {
       frameFetch.fetch('c1', 'other', get('https://api.cloudflare.com/a')),
       frameFetch.fetch('c1', 'cf', get('https://api.github.com/a')),
     ];
-    await vi.waitFor(() => expect(asked).toHaveLength(4));
+    await vi.waitFor(() => expect(asked).toHaveLength(3));
     answer.resolve(ALLOW);
     await Promise.all(reads);
   });
@@ -209,18 +209,20 @@ describe('fetch from a frame', () => {
     expect(await frameFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a'))).toMatchObject({ ok: false });
   });
 
-  it('keeps a read always allowed for that frame and host, after a restart too, and still asks before sending', async () => {
+  it('keeps a read always allowed for that frame and host, from any conversation and after a restart, and still asks before sending', async () => {
     const kept = new Map<string, string>();
     const store = {
       setting: (key: string) => kept.get(key) ?? null,
       setSetting: (key: string, value: string) => void kept.set(key, value),
     };
-    const titles: Record<string, string> = { 'v-0000000a': 'Cloudflare zones', 'v-0000000b': 'Cloudflare zones' };
+    const titles: Record<string, string> = { 'f-0000000a': 'Cloudflare zones', 'f-0000000b': 'Cloudflare zones' };
     const started = (answer: string) => {
       const asked: ActionRequest[] = [];
       const frameFetch = new FrameFetch({
-        hosts: (_, frameId) => (frameId in titles ? ['api.cloudflare.com'] : null),
-        title: (_, frameId) => titles[frameId] ?? null,
+        frame: (frameId) => {
+          const title = titles[frameId];
+          return title === undefined ? null : { title, hosts: ['api.cloudflare.com'] };
+        },
         reads: new KeptList(store, 'frame-reads', FRAME_READ, 200, 'drop-oldest'),
         action: async (_, request) => {
           asked.push(request);
@@ -236,22 +238,22 @@ describe('fetch from a frame', () => {
     const send = (method: 'POST' | 'DELETE') => ({ url: 'https://api.cloudflare.com/zones', method, headers: {} });
 
     const first = started(ALWAYS);
-    expect(await first.frameFetch.fetch('c1', 'v-0000000a', zones)).toMatchObject({ ok: true });
+    expect(await first.frameFetch.fetch('c1', 'f-0000000a', zones)).toMatchObject({ ok: true });
     expect(first.asked[0]?.options.map((option) => option.id)).toEqual([ALLOW, ALWAYS, DENY]);
     expect(first.asked[0]?.detail).toContain('Cloudflare zones');
-    await first.frameFetch.fetch('c1', 'v-0000000a', send('POST'));
+    await first.frameFetch.fetch('c1', 'f-0000000a', send('POST'));
     expect(first.asked[1]?.options.map((option) => option.id)).toEqual([ALLOW, DENY]);
 
     const restarted = started(DENY);
-    titles['v-0000000a'] = 'Cloudflare zones, renamed';
-    expect(await restarted.frameFetch.fetch('c1', 'v-0000000a', get('https://api.cloudflare.com/other'))).toMatchObject(
+    titles['f-0000000a'] = 'Cloudflare zones, renamed';
+    expect(await restarted.frameFetch.fetch('c1', 'f-0000000a', get('https://api.cloudflare.com/other'))).toMatchObject(
       { ok: true },
     );
     expect(restarted.asked).toHaveLength(0);
-    expect(await restarted.frameFetch.fetch('c1', 'v-0000000b', zones)).toMatchObject({ ok: false });
-    expect(await restarted.frameFetch.fetch('c2', 'v-0000000a', zones)).toMatchObject({ ok: false });
-    expect(await restarted.frameFetch.fetch('c1', 'v-0000000a', send('DELETE'))).toMatchObject({ ok: false });
-    expect(restarted.asked).toHaveLength(3);
+    expect(await restarted.frameFetch.fetch('c1', 'f-0000000b', zones)).toMatchObject({ ok: false });
+    expect(await restarted.frameFetch.fetch('c2', 'f-0000000a', zones)).toMatchObject({ ok: true });
+    expect(await restarted.frameFetch.fetch('c1', 'f-0000000a', send('DELETE'))).toMatchObject({ ok: false });
+    expect(restarted.asked).toHaveLength(2);
   });
 
   it('asks again once a read always allowed is taken back, without a restart', async () => {
@@ -264,8 +266,7 @@ describe('fetch from a frame', () => {
     const answers = [ALWAYS, DENY];
     const asked: ActionRequest[] = [];
     const frameFetch = new FrameFetch({
-      hosts: () => ['api.cloudflare.com'],
-      title: () => 'Cloudflare zones',
+      frame: () => ({ title: 'Cloudflare zones', hosts: ['api.cloudflare.com'] }),
       reads,
       action: async (_, request) => {
         asked.push(request);
@@ -276,13 +277,13 @@ describe('fetch from a frame', () => {
       fetch: vi.fn(async () => new Response('{}')) as unknown as typeof fetch,
     });
     const zones = get('https://api.cloudflare.com/zones');
-    expect(await frameFetch.fetch('c1', 'v-0000000a', zones)).toMatchObject({ ok: true });
-    expect(await frameFetch.fetch('c1', 'v-0000000a', zones)).toMatchObject({ ok: true });
+    expect(await frameFetch.fetch('c1', 'f-0000000a', zones)).toMatchObject({ ok: true });
+    expect(await frameFetch.fetch('c1', 'f-0000000a', zones)).toMatchObject({ ok: true });
     expect(asked).toHaveLength(1);
     const [read] = reads.items();
     if (!read) throw new Error('not kept');
     reads.remove(read);
-    expect(await frameFetch.fetch('c1', 'v-0000000a', zones)).toMatchObject({ ok: false });
+    expect(await frameFetch.fetch('c1', 'f-0000000a', zones)).toMatchObject({ ok: false });
     expect(asked).toHaveLength(2);
   });
 
@@ -295,9 +296,9 @@ describe('fetch from a frame', () => {
       2,
       'drop-oldest',
     );
-    for (const frame of ['v-00000001', 'v-00000002', 'v-00000003']) {
-      expect(reads.add({ conversation: 'c1', frame, title: 'Zones', host: 'api.cloudflare.com' })).toBe('added');
+    for (const frame of ['f-00000001', 'f-00000002', 'f-00000003']) {
+      expect(reads.add({ frame, title: 'Zones', host: 'api.cloudflare.com' })).toBe('added');
     }
-    expect(reads.items().map((read) => read.frame)).toEqual(['v-00000002', 'v-00000003']);
+    expect(reads.items().map((read) => read.frame)).toEqual(['f-00000002', 'f-00000003']);
   });
 });

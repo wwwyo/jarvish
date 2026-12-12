@@ -49,9 +49,9 @@ export function Frame({ frameId, title, html, bridge, works, onSay }: Props) {
     const call = (method: FrameMethod, input: unknown) =>
       new Promise<IframeAnswer>((resolve) => {
         const target = iframe.current?.contentWindow;
-        if (!target) return resolve({ error: 'この図はパネルに描かれていません。' });
+        if (!target) return resolve({ error: 'This frame is not drawn in its space.' });
         const id = crypto.randomUUID();
-        const timer = setTimeout(() => settle({ error: '図が答えませんでした。' }), CALL_TIMEOUT_MS);
+        const timer = setTimeout(() => settle({ error: 'The frame did not answer.' }), CALL_TIMEOUT_MS);
         const settle = (answer: IframeAnswer) => {
           if (!pending.delete(id)) return;
           clearTimeout(timer);
@@ -109,7 +109,7 @@ export function Frame({ frameId, title, html, bridge, works, onSay }: Props) {
       window.removeEventListener('message', onMessage);
       unregister?.();
       // oxlint-disable-next-line unicorn/no-useless-spread -- Each one removes itself from the map while settling.
-      for (const settle of [...pending.values()]) settle({ error: 'この図は描き直されたか、閉じられました。' });
+      for (const settle of [...pending.values()]) settle({ error: 'This frame was redrawn or removed.' });
     };
   }, [doc, frameId, bridge]);
 

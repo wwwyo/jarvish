@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { VARIABLE } from '../src/header-value.ts';
-import { FETCH_METHODS, HOST } from '../src/ui/frame.ts';
+import { FETCH_METHODS, FRAME_ID, HOST } from '../src/ui/frame.ts';
 import { ALLOW, ALWAYS, alwaysOptions, permissionOptions } from './answers.ts';
 import type { ActionRequest } from './events.ts';
 import { passesToServer } from './extensions.ts';
@@ -29,8 +29,7 @@ export type FrameFetched =
   | { ok: false; message: string };
 
 export interface FrameFetchDeps {
-  hosts(conversationId: string, frameId: string): string[] | null;
-  title?(conversationId: string, frameId: string): string | null;
+  frame(frameId: string): { title: string; hosts: readonly string[] } | null;
   reads?: FrameReads;
   action(conversationId: string, request: ActionRequest): Promise<string | null>;
   readVariable(name: string): Promise<string | null>;
@@ -42,8 +41,7 @@ export const MAX_FRAME_READS = 200;
 
 export const FRAME_READ = z
   .object({
-    conversation: z.string().min(1).max(200),
-    frame: z.string().min(1).max(200),
+    frame: z.string().regex(FRAME_ID),
     title: z.string().min(1).max(80),
     host: z.string().regex(HOST),
   })
@@ -64,8 +62,8 @@ export class FrameFetch {
   }
 
   async fetch(conversationId: string, frameId: string, request: FrameFetchRequest): Promise<FrameFetched | null> {
-    const hosts = this.#deps.hosts(conversationId, frameId);
-    if (hosts === null) return null;
+    const frame = this.#deps.frame(frameId);
+    if (frame === null) return null;
     let url: URL;
     try {
       url = new URL(request.url);
@@ -74,7 +72,7 @@ export class FrameFetch {
     }
     if (url.protocol !== 'https:') return refused('Only https is reached.');
     if (url.username || url.password || url.port) return refused('The URL may not carry a user, password or port.');
-    if (!hosts.includes(url.hostname)) {
+    if (!frame.hosts.includes(url.hostname)) {
       return refused(`${url.hostname} is not among this frame's hosts. Declare it in hosts.`);
     }
     const filled = await this.#fill(request.headers);
@@ -82,7 +80,7 @@ export class FrameFetch {
 
     const reading = READS.has(request.method);
     const allowed = reading
-      ? this.#askToRead(conversationId, frameId, request, url)
+      ? this.#askToRead(conversationId, { id: frameId, title: frame.title }, request, url)
       : this.#ask(conversationId, request, url);
     if (!(await allowed)) return refused('The user did not allow this request.');
 
@@ -106,15 +104,18 @@ export class FrameFetch {
     }
   }
 
-  #askToRead(conversationId: string, frameId: string, request: FrameFetchRequest, url: URL): Promise<boolean> {
-    const key = `${conversationId}\n${frameId}\n${url.hostname}`;
+  #askToRead(
+    conversationId: string,
+    frame: { id: string; title: string },
+    request: FrameFetchRequest,
+    url: URL,
+  ): Promise<boolean> {
+    const key = `${frame.id}\n${url.hostname}`;
     const known = this.#reads.get(key);
     if (known) return known;
-    const title = this.#deps.title?.(conversationId, frameId) ?? null;
-    const read = title === null ? null : { conversation: conversationId, frame: frameId, title, host: url.hostname };
-    const same = (kept: FrameRead) =>
-      kept.conversation === conversationId && kept.frame === frameId && kept.host === url.hostname;
-    if (read && this.#deps.reads?.items().some(same)) return Promise.resolve(true);
+    const read = { frame: frame.id, title: frame.title, host: url.hostname };
+    const same = (kept: FrameRead) => kept.frame === frame.id && kept.host === url.hostname;
+    if (this.#deps.reads?.items().some(same)) return Promise.resolve(true);
     const asked = this.#ask(conversationId, request, url, read);
     this.#reads.set(key, asked);
     const forget = () => this.#reads.delete(key);

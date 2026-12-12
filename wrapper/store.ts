@@ -28,7 +28,20 @@ const MIGRATIONS: readonly string[] = [
      WHERE json_extract(data, '$.type') IN ('visual', 'visual-closed');
    UPDATE events SET data = json_set(json_remove(data, '$.visual'), '$.frame', json_extract(data, '$.visual'))
      WHERE json_extract(data, '$.type') IN ('turn-start', 'turn-add') AND json_type(data, '$.visual') IS NOT NULL;`,
+  `DELETE FROM events WHERE json_extract(data, '$.type') IN ('frame', 'frame-closed', 'space-closed', 'space-deleted', 'moved');`,
 ];
+
+export interface SpaceRow {
+  name: string;
+  updatedAt: string;
+}
+
+export interface FrameRow {
+  id: string;
+  space: string;
+  data: string;
+  updatedAt: string;
+}
 
 export interface ConversationRow {
   id: string;
@@ -110,6 +123,17 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         data TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS spaces (
+        name TEXT PRIMARY KEY,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS frames (
+        id TEXT PRIMARY KEY,
+        space TEXT NOT NULL,
+        data TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS frames_by_space ON frames (space);
       CREATE TABLE IF NOT EXISTS inbox (
         id TEXT PRIMARY KEY,
         data TEXT NOT NULL,
@@ -303,6 +327,50 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
 
   removeSchedule(id: string): boolean {
     return this.#db.prepare('DELETE FROM schedules WHERE id = ?').run(id).changes > 0;
+  }
+
+  spaceRows(): SpaceRow[] {
+    return this.#db
+      .prepare('SELECT name, updated_at AS updatedAt FROM spaces ORDER BY updated_at DESC, rowid DESC')
+      .all() as unknown as SpaceRow[];
+  }
+
+  keepSpace(name: string, updatedAt: string): void {
+    this.#db
+      .prepare(
+        'INSERT INTO spaces (name, updated_at) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET updated_at = excluded.updated_at',
+      )
+      .run(name, updatedAt);
+  }
+
+  removeSpace(name: string): boolean {
+    this.#db.prepare('DELETE FROM frames WHERE space = ?').run(name);
+    return this.#db.prepare('DELETE FROM spaces WHERE name = ?').run(name).changes > 0;
+  }
+
+  frameRows(space: string): FrameRow[] {
+    return this.#db
+      .prepare('SELECT id, space, data, updated_at AS updatedAt FROM frames WHERE space = ? ORDER BY rowid')
+      .all(space) as unknown as FrameRow[];
+  }
+
+  frameRow(id: string): FrameRow | null {
+    return (
+      (this.#db.prepare('SELECT id, space, data, updated_at AS updatedAt FROM frames WHERE id = ?').get(id) as
+        FrameRow | undefined) ?? null
+    );
+  }
+
+  keepFrame(id: string, space: string, data: unknown, updatedAt: string): void {
+    this.#db
+      .prepare(
+        'INSERT INTO frames (id, space, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+      )
+      .run(id, space, JSON.stringify(data), updatedAt);
+  }
+
+  removeFrame(id: string): boolean {
+    return this.#db.prepare('DELETE FROM frames WHERE id = ?').run(id).changes > 0;
   }
 
   openInboxItems(): unknown[] {

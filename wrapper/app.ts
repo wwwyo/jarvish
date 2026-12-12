@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
 import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '../src/images.ts';
-import { SPACE_NAME, spaceNameSchema } from '../src/ui/frame.ts';
+import { FRAME_ID, SPACE_NAME, spaceNameSchema } from '../src/ui/frame.ts';
 import { type Always, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
 import { appAnswerBody, AppBridge } from './app-calls.ts';
@@ -34,6 +34,7 @@ import { scheduleRoutes, type Schedules } from './schedules.ts';
 import { ledger, type LedgerDeps, ledgerRoutes } from './setting-ledger.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
+import type { Spaces } from './spaces.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
@@ -44,6 +45,7 @@ import type { Works } from './work.ts';
 
 export interface AppOptions {
   conversations: Conversations;
+  spaces: Spaces;
   clientToken: string;
   port: number;
   allowedOrigins: readonly string[];
@@ -101,25 +103,25 @@ const codeBody = z.object({ code: z.string().min(1).max(512) });
 const frameAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ error: z.string().max(2_000) })]);
 const frameChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
 const frameErrorsBody = z.object({ errors: z.array(z.string().min(1).max(1_000)).min(1).max(10) });
-const FRAME_ID = /^v-[0-9a-f]{8}$/;
 const MAX_FRAME_BODY = 256_000;
 const MAX_TRACE_BODY = 4_000_000;
 
 export function createApp(options: AppOptions): Hono {
-  const { conversations, clientToken, port } = options;
+  const { conversations, spaces, clientToken, port } = options;
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const origins = new Set(options.allowedOrigins);
-  const frames = new FrameBridge(conversations);
+  const frames = new FrameBridge((event) => conversations.broadcastAll(event));
   const appCalls = new AppBridge(conversations);
   const frameFetch = new FrameFetch({
-    hosts: (conversationId, frameId) => conversations.frameHosts(conversationId, frameId),
-    title: (conversationId, frameId) => conversations.frameTitle(conversationId, frameId),
+    frame: (frameId) => spaces.frame(frameId),
     ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
     action: (conversationId, request) => conversations.actionApart(conversationId, request),
     readVariable: (name) => (options.variables ?? variableSecrets).read(name),
     words: () => wordsFor(options.language.language()),
   });
   const app = new Hono();
+  const inSpace = (space: string, frameId: string): string | null =>
+    FRAME_ID.test(frameId) && spaces.frame(frameId)?.space === space ? frameId : null;
 
   app.use(async (c, next) => {
     const host = c.req.header('host');
@@ -134,6 +136,7 @@ export function createApp(options: AppOptions): Hono {
   app.post('/mcp', (c) =>
     handleMcp(c.req.raw, {
       conversations,
+      spaces,
       frames,
       appCalls,
       vocabulary: options.vocabulary,
@@ -509,7 +512,7 @@ export function createApp(options: AppOptions): Hono {
     return taken ? c.body(null, 204) : c.text('no such open question', 404);
   });
 
-  app.post('/conversations/:id/frame-calls/:callId', async (c) => {
+  app.post('/frame-calls/:callId', async (c) => {
     const body = await boundedJson(c.req.raw, MAX_FRAME_BODY);
     const parsed = frameAnswerBody.safeParse(body);
     if (!parsed.success) return c.text('bad answer', 400);
@@ -517,8 +520,7 @@ export function createApp(options: AppOptions): Hono {
       'error' in parsed.data
         ? { ok: false as const, message: `It failed inside the frame: ${parsed.data.error}` }
         : { ok: true as const, result: parsed.data.result };
-    const taken = frames.answer(c.req.param('id'), c.req.param('callId'), answer);
-    return taken ? c.body(null, 204) : c.text('no such call', 404);
+    return frames.answer(c.req.param('callId'), answer) ? c.body(null, 204) : c.text('no such call', 404);
   });
 
   app.post('/conversations/:id/app-calls/:callId', async (c) => {
@@ -532,68 +534,59 @@ export function createApp(options: AppOptions): Hono {
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 
-  app.post('/conversations/:id/frames/:frameId/changes', async (c) => {
-    const frameId = c.req.param('frameId');
-    if (!FRAME_ID.test(frameId)) return c.text('bad frame id', 400);
+  app.get('/spaces', (c) => c.json({ spaces: spaces.list().map(({ name, title }) => ({ name, title })) }));
+
+  app.get('/spaces/:space', (c) => {
+    const space = c.req.param('space');
+    if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
+    const found = spaces.get(space);
+    if (found === null) return c.text('no such space', 404);
+    return c.json({
+      name: found.name,
+      title: found.title,
+      frames: found.frames.map(({ id, title, html }) => ({ id, title, html })),
+      calls: frames.waiting(space),
+    });
+  });
+
+  app.delete('/spaces/:space', (c) => {
+    const space = c.req.param('space');
+    if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
+    const deleted = spaces.delete(space);
+    if (deleted === null) return c.text('no such space', 404);
+    for (const frame of deleted) frames.forget(frame.id);
+    return c.body(null, 204);
+  });
+
+  app.post('/spaces/:space/frames/:frameId/changes', async (c) => {
+    const frameId = inSpace(c.req.param('space'), c.req.param('frameId'));
+    if (frameId === null) return c.text('no such frame', 404);
     const parsed = frameChangesBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
     if (!parsed.success) return c.text('bad changes', 400);
-    if (conversations.frameTitle(c.req.param('id'), frameId) === null) return c.text('no such frame', 404);
-    frames.record(c.req.param('id'), frameId, parsed.data.changes);
+    frames.record(frameId, parsed.data.changes);
     return c.body(null, 204);
   });
 
-  app.post('/conversations/:id/frames/:frameId/errors', async (c) => {
-    const frameId = c.req.param('frameId');
-    if (!FRAME_ID.test(frameId)) return c.text('bad frame id', 400);
+  app.post('/spaces/:space/frames/:frameId/errors', async (c) => {
+    const frameId = inSpace(c.req.param('space'), c.req.param('frameId'));
+    if (frameId === null) return c.text('no such frame', 404);
     const parsed = frameErrorsBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
     if (!parsed.success) return c.text('bad errors', 400);
-    if (conversations.frameTitle(c.req.param('id'), frameId) === null) return c.text('no such frame', 404);
-    frames.failed(c.req.param('id'), frameId, parsed.data.errors);
+    frames.failed(frameId, parsed.data.errors);
     return c.body(null, 204);
   });
 
-  app.post('/conversations/:id/frames/:frameId/fetch', async (c) => {
-    const frameId = c.req.param('frameId');
-    if (!FRAME_ID.test(frameId)) return c.text('bad frame id', 400);
+  app.post('/spaces/:space/frames/:frameId/fetch', async (c) => {
+    const frameId = inSpace(c.req.param('space'), c.req.param('frameId'));
+    if (frameId === null) return c.text('no such frame', 404);
+    const conversationId = c.req.query('c') ?? 'main';
     const parsed = frameFetchBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
     if (!parsed.success) return c.text('bad request', 400);
-    const fetched = await frameFetch.fetch(c.req.param('id'), frameId, parsed.data);
+    const fetched = await frameFetch.fetch(conversationId, frameId, parsed.data);
     return fetched === null ? c.text('no such frame', 404) : c.json(fetched);
   });
 
-  app.get('/conversations/:id/spaces', (c) =>
-    c.json({ spaces: conversations.spaces(c.req.param('id')).map(({ space, title }) => ({ space, title })) }),
-  );
-
-  app.post('/conversations/:id/spaces/:space/close', (c) => {
-    const id = c.req.param('id');
-    const space = c.req.param('space');
-    if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
-    if (!conversations.spaceOpen(id, space)) return c.text('no such space', 404);
-    for (const frameId of conversations.closeSpace(id, space)) frames.forget(id, frameId);
-    return c.body(null, 204);
-  });
-
   app.get('/conversations/:id/past-actions', (c) => c.json({ actions: conversations.pastActions(c.req.param('id')) }));
-
-  app.get('/conversations/:id/listed-spaces', (c) => c.json({ spaces: conversations.listedSpaces(c.req.param('id')) }));
-
-  app.post('/conversations/:id/spaces/:space/open', (c) => {
-    const space = c.req.param('space');
-    if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
-    return conversations.reopenSpace(c.req.param('id'), space) ? c.body(null, 204) : c.text('no such space', 404);
-  });
-
-  app.post('/conversations/:id/spaces/:space/delete', (c) => {
-    const id = c.req.param('id');
-    const space = c.req.param('space');
-    if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
-    const deleted = conversations.deleteSpace(id, space);
-    if (deleted === null) return c.text('no such space', 404);
-    for (const frameId of deleted.closed) frames.forget(id, frameId);
-    if (deleted.wasOpen) conversations.broadcast(id, { type: 'close-space', space });
-    return c.body(null, 204);
-  });
 
   app.get('/conversations/:id/models', (c) => c.json(conversations.models(c.req.param('id'))));
 

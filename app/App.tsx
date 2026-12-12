@@ -80,10 +80,7 @@ export function App() {
   const voiceEvent = useRef<((event: StoredEvent) => void) | null>(null);
   const voiceLive = useRef<((event: LiveEvent) => void) | null>(null);
   const { client, connection, state } = useConversation({
-    onEvent: (event) => {
-      spaces.onEvent(event);
-      voiceEvent.current?.(event);
-    },
+    onEvent: (event) => voiceEvent.current?.(event),
     onLive: (event, it) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
       else if (event.type === 'setting' && connection) void settingChanged(connection);
@@ -91,7 +88,6 @@ export function App() {
       spaces.onLive(event, it);
     },
   });
-  spaces.follow(client, state);
   const [unsent, setUnsent] = useState<Unsent | null>(null);
   const exchangeBox = useRef<HTMLElement>(null);
   const [signIn, setSignIn] = useState<{ client: SignInClient; state: SignInState } | null>(null);
@@ -214,7 +210,6 @@ export function App() {
   const busy = state.turnId !== null;
   const showSpace = ({ space, title }: ReplySpace) => {
     void openSpace(space, title, SPACE_WIDTH).catch(() => undefined);
-    void client?.openSpace(space).catch(() => false);
   };
   const orb = orbState(state, client !== null);
   const sheet = onboarding !== null || signIn !== null;

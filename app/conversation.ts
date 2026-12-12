@@ -5,7 +5,7 @@ import type { StoredEvent } from './wrapper.ts';
 export type Part =
   | { type: 'text'; text: string }
   | { type: 'snippet'; text: string }
-  | { type: 'frame'; frameId: string; title: string; html: string; space: string };
+  | { type: 'frame'; frameId: string; title: string; space: string };
 
 export type Item =
   | { kind: 'user'; id: string; text: string; images?: string[]; reaction?: string }
@@ -100,19 +100,10 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
     case 'snippet':
       return { ...next, items: addPart(state.items, event.turnId, { type: 'snippet', text: event.text }) };
     case 'frame': {
-      const space = spaceOf(event);
-      const part: Part = { type: 'frame', frameId: event.frameId, title: event.title, html: event.html, space };
-      const redrawn = event.frameId
-        ? mapFrame(state.items, event.frameId, (old) => ({ ...part, space: old.space }))
-        : null;
+      const part: Part = { type: 'frame', frameId: event.frameId, title: event.title, space: event.space };
+      const redrawn = mapFrame(state.items, event.frameId, () => part);
       return { ...next, items: redrawn ?? addPart(state.items, event.turnId, part, event.seq) };
     }
-    case 'frame-closed':
-      return { ...next, items: mapFrame(state.items, event.frameId, () => null) ?? state.items };
-    case 'space-closed':
-      return { ...next, items: withoutSpace(state.items, event.space) };
-    case 'moved':
-      return { ...next, items: moveParts(state.items, event.from, event.to, event.piece) };
     case 'tool': {
       if (event.turnId !== state.turnId) return next;
       if (event.phase === 'start') {
@@ -245,10 +236,6 @@ function repeatedNotice(items: Item[], from: number, event: Extract<StoredEvent,
     );
 }
 
-export function spaceOf(event: Extract<StoredEvent, { type: 'frame' }>): string {
-  return event.space || event.frameId || `p-${event.seq}`;
-}
-
 export type OrbState = 'offline' | 'idle' | 'thinking' | 'working' | 'answering' | 'waiting';
 
 export function orbState(state: ConversationState, connected: boolean): OrbState {
@@ -282,29 +269,6 @@ export function recentExchanges(
   if (last === undefined) return { items: lastExchange(state), from: 0 };
   const first = owners[Math.max(0, owners.length - 1 - Math.max(0, earlier))] ?? last;
   return { items: items.slice(first), from: last - first };
-}
-
-export interface Shown {
-  key: string;
-  part: FramePart;
-}
-
-export function spaceParts(state: ConversationState, space: string): Shown[] {
-  return shownParts(state).filter(({ part }) => part.space === space);
-}
-
-export function spaceTitle(shown: Shown[]): string | null {
-  return shown.at(-1)?.part.title ?? null;
-}
-
-export function shownParts(state: ConversationState): Shown[] {
-  return state.items.flatMap((item) =>
-    item.kind === 'assistant'
-      ? item.parts.flatMap((part, index): Shown[] =>
-          part.type !== 'frame' ? [] : [{ key: part.frameId ? `v-${part.frameId}` : `${item.id}-${index}`, part }],
-        )
-      : [],
-  );
 }
 
 export type NoticeItem = Extract<Item, { kind: 'notice' }>;
@@ -360,44 +324,16 @@ function addPart(items: Item[], turnId: string | null, part: Part, seq?: number)
   return [...items, { kind: 'assistant', id, turnId, parts: [part], failed: false }];
 }
 
-function withoutSpace(items: Item[], space: string): Item[] {
-  return items.map((item) =>
-    item.kind === 'assistant' && item.parts.some((part) => part.type === 'frame' && part.space === space)
-      ? { ...item, parts: item.parts.filter((part) => part.type !== 'frame' || part.space !== space) }
-      : item,
-  );
-}
-
-function moveParts(items: Item[], from: string, to: string, piece?: number): Item[] {
-  let at = -1;
-  return items.map((item) => {
-    if (item.kind !== 'assistant') return item;
-    let changed = false;
-    const parts = item.parts.map((part) => {
-      if (part.type !== 'frame' || part.space !== from) return part;
-      at += 1;
-      if (piece !== undefined && at !== piece) return part;
-      changed = true;
-      return { ...part, space: to };
-    });
-    return changed ? { ...item, parts } : item;
-  });
-}
-
 export type FramePart = Extract<Part, { type: 'frame' }>;
 
-function mapFrame(items: Item[], frameId: string, change: (part: FramePart) => Part | null): Item[] | null {
+function mapFrame(items: Item[], frameId: string, change: (part: FramePart) => Part): Item[] | null {
   let found = false;
   const next = items.map((item) => {
     if (item.kind !== 'assistant' || !item.parts.some((p) => p.type === 'frame' && p.frameId === frameId)) {
       return item;
     }
     found = true;
-    const parts = item.parts.flatMap((p) => {
-      if (p.type !== 'frame' || p.frameId !== frameId) return [p];
-      const changed = change(p);
-      return changed ? [changed] : [];
-    });
+    const parts = item.parts.map((p) => (p.type === 'frame' && p.frameId === frameId ? change(p) : p));
     return { ...item, parts };
   });
   return found ? next : null;

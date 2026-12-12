@@ -2,7 +2,7 @@ import type { Words } from './words/index.ts';
 
 export const JARVIS_MCP = 'jarvis';
 
-const DRAWS = new Set(['frame_add', 'frame_change', 'frame_remove', 'space_close', 'frame_move', 'conversation_react']);
+const DRAWS = new Set(['frame_add', 'frame_change', 'frame_remove', 'conversation_react']);
 
 export function drawsOnPanel(name: string): boolean {
   const prefix = `mcp__${JARVIS_MCP}__`;

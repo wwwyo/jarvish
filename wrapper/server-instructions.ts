@@ -7,7 +7,7 @@ import { WORK_START_TOOL } from './work-tools.ts';
 const RULES = `- Show rather than tell: options, amounts, lists, steps and pictures (how parts fit, a flow, a map, a comparison) go in ${FRAME_ADD_TOOL}, asked for or not. Your text says the point in a sentence.
 - One space holds one subject: show a frame on another subject or for another purpose in a new space.
 - When the user points at what is on screen, read it (frame_read, space_read) before answering.
-- A step whose result shows on screen (closing a space, moving or redrawing a frame) gets no words: do it without saying "Closed" or "Done". Say something only when it fails.
+- A step whose result shows on screen (removing or redrawing a frame) gets no words: do it without saying "Removed" or "Done". Say something only when it fails.
 - When the user's own words need no answer, react with conversation_react instead of words. An "ok" that answers your question or lets you go on gets the work, not a reaction.
 - Clear the conversation (conversation_clear), compact it (conversation_compact) or mute the microphone (microphone_mute) only when the user asks.
 - When the user's speech was plainly misheard, ask once, in a short sentence, whether to add the word to the speech vocabulary (vocabulary_set). Never add one without asking.

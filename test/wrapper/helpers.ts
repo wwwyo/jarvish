@@ -18,6 +18,7 @@ import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
 import type { MemorySetup } from '../../wrapper/memory/routes.ts';
 import { Schedules } from '../../wrapper/schedules.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
+import { Spaces } from '../../wrapper/spaces.ts';
 import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
 import { VariableSecrets } from '../../wrapper/variables.ts';
@@ -75,6 +76,7 @@ export class FakeHarness implements Harness {
 export interface Setup {
   app: ReturnType<typeof createApp>;
   conversations: Conversations;
+  spaces: Spaces;
   store: Store;
   dir: string;
   works: Works | null;
@@ -128,8 +130,10 @@ export function setup(
   const inbox = options.inbox
     ? new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) })
     : null;
+  const spaces = new Spaces(store, (change) => conversations.broadcastAll({ type: 'space-changed', ...change }));
   const conversations: Conversations = new Conversations({
     store,
+    spaces,
     harness,
     mcpUrl: `http://${HOST}/mcp`,
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
@@ -144,6 +148,7 @@ export function setup(
   const works = options.works ? worksFor(harness, conversations, store) : null;
   const app = createApp({
     conversations,
+    spaces,
     ...(works ? { works } : {}),
     traces: options.traces ?? null,
     always,
@@ -170,6 +175,7 @@ export function setup(
   return {
     app,
     conversations,
+    spaces,
     store,
     dir,
     works,
