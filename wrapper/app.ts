@@ -208,7 +208,7 @@ export function createApp(options: AppOptions): Hono {
       path,
       cors({
         origin: (origin) => (origins.has(origin) ? origin : null),
-        allowMethods: ['GET', 'POST', 'DELETE'],
+        allowMethods: ['GET', 'POST', 'PATCH', 'DELETE'],
         allowHeaders: ['authorization', 'content-type'],
         maxAge: 600,
       }),
