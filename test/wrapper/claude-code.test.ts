@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type {
@@ -225,6 +225,7 @@ function start(
         }),
       defaultModelLabel: (w) => harness.defaultModelLabel(w),
       efforts: (model) => harness.efforts(model),
+      forget: (conversationId) => harness.forget(conversationId),
     },
     { actionTimeoutMs: options.actionTimeoutMs, ...(options.traces ? { traces: options.traces } : {}) },
   );
@@ -282,6 +283,45 @@ async function turn(s: ReturnType<typeof start>, text: string, key: string, inde
   await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end').length > ends);
   return { claude, turnId };
 }
+
+describe('images the owner hands over', () => {
+  it('saves them in the work folder, names them after the words, and forgets them when the conversation is cleared', async () => {
+    const s = start();
+    const response = await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({
+        text: 'これ何？',
+        key: 'k1',
+        images: [{ type: 'image/png', data: 'iVBORw0KGgo=', thumb: '/9j/4AAQ' }],
+      }),
+    });
+    expect(response.status).toBe(202);
+    const claude = await waitFor(() => s.claudes[0]);
+    const content = await waitFor(() => claude.taken[0]?.message.content);
+    expect(typeof content).toBe('string');
+    const folder = join(s.dir, 'work', 'images', 'c1');
+    const path = String(content).match(/^- (.+\.png)$/m)?.[1] ?? '';
+    expect(String(content).startsWith('これ何？\n\nImages attached (open with Read):\n- ')).toBe(true);
+    expect(path.startsWith(folder)).toBe(true);
+    expect(readFileSync(path).toString('base64')).toBe('iVBORw0KGgo=');
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    claude.init();
+    claude.done();
+    await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
+    await s.conversations.clear('c1');
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  it('forgets them on a clear after a restart, when no session is open', async () => {
+    const s = start();
+    const folder = join(s.dir, 'work', 'images', 'c2');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'left.png'), 'x');
+    await s.conversations.clear('c2');
+    expect(existsSync(folder)).toBe(false);
+  });
+});
 
 describe('Claude Code through the Agent SDK', () => {
   it('leaves every provider key out of Claude Code’s environment', async () => {

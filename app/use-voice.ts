@@ -2,6 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Looking } from '../src/edge-card.ts';
+import type { SentImage } from '../src/images.ts';
 import type { Language } from '../src/language.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { muteTone, reactTone } from './chime.ts';
@@ -64,7 +65,9 @@ export interface VoiceInputs {
   client: WrapperClient | null;
   connection: Connection | null;
   language: Language;
-  onUnsent: (text: string, looking: Looking) => void;
+  onUnsent: (text: string, looking: Looking, images: readonly SentImage[]) => void;
+  images?: () => Promise<readonly SentImage[]>;
+  onImagesBack?: (images: readonly SentImage[]) => void;
 }
 
 export interface VoiceControls {
@@ -114,19 +117,29 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     },
     [],
   );
+  const unsentImages = useRef<readonly SentImage[]>([]);
   const hinted = useRef('');
   const hintOf = () => hinted.current || recognitionHint(talk.current?.words ?? []);
   talk.current ??= new Talk({
-    send: (text, looking) => {
+    send: async (text, looking) => {
       const client = latest.current.client;
-      if (!client) return Promise.reject(new Error('Jarvis is not connected'));
-      return client.send(text, crypto.randomUUID(), { voice: true, looking });
+      if (!client) throw new Error('Jarvis is not connected');
+      const images = (await latest.current.images?.()) ?? [];
+      unsentImages.current = images;
+      const result = await client.send(text, crypto.randomUUID(), { voice: true, looking, images });
+      unsentImages.current = [];
+      if (images.length > 0 && !('turnId' in result)) latest.current.onImagesBack?.(images);
+      return result;
     },
     look: looking,
     abort: async () => {
       await latest.current.client?.abort();
     },
-    unsent: (text, looking) => latest.current.onUnsent(text, looking),
+    unsent: (text, looking) => {
+      const images = unsentImages.current;
+      unsentImages.current = [];
+      latest.current.onUnsent(text, looking, images);
+    },
     listening: () => link.current !== null,
     react: () => {
       reactTone();

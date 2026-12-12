@@ -4,6 +4,7 @@ import type { AppAnswer } from '../src/app-settings.ts';
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
 import type { IdleMinutes } from '../src/idle.ts';
+import type { SentImage } from '../src/images.ts';
 import type { InboxItem } from '../src/inbox.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
@@ -679,9 +680,22 @@ export class WrapperClient {
     this.#conversation = conversation;
   }
 
-  send(text: string, key: string, from: { voice?: boolean; looking?: Looking } = {}): Promise<SendResult> {
-    const { voice, looking } = from;
-    const body = { text, key, voice, looking: looking?.space, card: looking?.card };
+  send(
+    text: string,
+    key: string,
+    from: { voice?: boolean; looking?: Looking; images?: readonly SentImage[] } = {},
+  ): Promise<SendResult> {
+    const { voice, looking, images } = from;
+    const body = {
+      text,
+      key,
+      voice,
+      looking: looking?.space,
+      card: looking?.card,
+      ...(images && images.length > 0
+        ? { images: images.map(({ type, data, thumb }) => ({ type, data, thumb })) }
+        : {}),
+    };
     return this.#post('messages', body).then((response) => response.json() as Promise<SendResult>);
   }
 

@@ -21,6 +21,7 @@ import {
 
 import { type Effort, EFFORTS, isEffort } from '../../src/effort.ts';
 import { VARIABLE } from '../../src/header-value.ts';
+import type { PromptImage } from '../../src/images.ts';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
@@ -52,6 +53,7 @@ import { ToolPermissions } from '../tool-permissions.ts';
 import { launcherScripts, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
+import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } from './images.ts';
 import { neverRun, type OutsideRule, ruleAllows, rulesFor } from './outside-commands.ts';
 import { blockedMessage, outsideChoices, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
 import { type CommandSandbox, fileToolPermissions, runsOutsideSandbox, secretVariables } from './sandbox.ts';
@@ -175,6 +177,10 @@ export class ClaudeCodeHarness {
 
   async start(context: HarnessContext): Promise<HarnessSession> {
     return new ClaudeCodeSession(this.#options, context, this.#efforts);
+  }
+
+  forget(conversationId: string): Promise<void> {
+    return forgetImages(this.#options.workDir, conversationId);
   }
 
   async judge({ system, prompt, schema }: JudgeRequest): Promise<unknown> {
@@ -434,7 +440,7 @@ class ClaudeCodeSession implements HarnessSession {
     return append;
   }
 
-  async send(turnId: string, text: string): Promise<void> {
+  async send(turnId: string, text: string, images: readonly PromptImage[] = []): Promise<void> {
     const turn: Turn = {
       id: turnId,
       uuid: randomUUID(),
@@ -447,6 +453,7 @@ class ClaudeCodeSession implements HarnessSession {
       added: [],
     };
     this.#turn = turn;
+    turn.text = withImagePaths(text, await this.#saveImages(images));
     await this.#options.setup?.check?.();
     if (this.#turn !== turn) throw new Error(STOPPED);
     if (this.#query && this.#changedSinceStart()) {
@@ -456,15 +463,21 @@ class ClaudeCodeSession implements HarnessSession {
     this.#hand(turn);
   }
 
-  async add(turnId: string, text: string): Promise<boolean> {
+  async add(turnId: string, text: string, images: readonly PromptImage[] = []): Promise<boolean> {
+    if (this.#closed || this.#turn?.id !== turnId) return false;
+    const paths = await this.#saveImages(images);
+    const words = withImagePaths(text, paths);
     const turn = this.#turn;
-    if (this.#closed || !turn || turn.id !== turnId) return false;
+    if (this.#closed || !turn || turn.id !== turnId) {
+      await removeImages(paths);
+      return false;
+    }
     if (!turn.sent) {
-      turn.text = `${turn.text}\n\n${text}`;
+      turn.text = [turn.text, words].filter((part) => part !== '').join('\n\n');
       return true;
     }
     if (!this.#inbox) return false;
-    const added = { uuid: randomUUID(), text };
+    const added = { uuid: randomUUID(), text: words };
     turn.added.push(added);
     this.#handAdded(added);
     return true;
@@ -653,6 +666,14 @@ class ClaudeCodeSession implements HarnessSession {
   async close(): Promise<void> {
     this.#closed = true;
     this.#stopClaude();
+  }
+
+  #imagesFolder(): string {
+    return imagesFolder(this.#options.workDir, this.#context.conversationId);
+  }
+
+  #saveImages(images: readonly PromptImage[]): Promise<string[]> {
+    return saveImages(this.#imagesFolder(), images);
   }
 
   async #read(q: Query): Promise<void> {

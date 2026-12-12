@@ -1,4 +1,5 @@
 import type { Effort } from '../src/effort.ts';
+import type { PromptImage } from '../src/images.ts';
 import type { Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { WorkEvent } from '../src/work.ts';
@@ -48,8 +49,8 @@ export interface ActionAnswer {
 
 export interface HarnessSession {
   readonly resumeId: string;
-  send(turnId: string, text: string): Promise<void>;
-  add?(turnId: string, text: string): Promise<boolean>;
+  send(turnId: string, text: string, images?: readonly PromptImage[]): Promise<void>;
+  add?(turnId: string, text: string, images?: readonly PromptImage[]): Promise<boolean>;
   setModel?(model: string | null): void;
   readonly modelPending?: boolean;
   setEffort?(effort: Effort | null): void;
@@ -83,4 +84,5 @@ export interface Harness {
   defaultModelLabel?(w: Words): string;
   efforts?(model: string | null): readonly Effort[];
   start(context: HarnessContext): Promise<HarnessSession>;
+  forget?(conversationId: string): Promise<void>;
 }

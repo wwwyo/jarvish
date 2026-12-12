@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { closesOnKey, inTypeBox, refocusesOnClick, startsTyping, typedText } from '../../app/type-box.ts';
+import {
+  closesOnKey,
+  dropsLastImage,
+  inTypeBox,
+  refocusesOnClick,
+  startsTyping,
+  typedText,
+} from '../../app/type-box.ts';
 
 function element(...parts: string[]) {
   return { closest: (selector: string) => (selector.split(', ').some((part) => parts.includes(part)) ? {} : null) };
@@ -26,6 +33,17 @@ describe('the box in the open card', () => {
   it('sends nothing for an empty box or only spaces', () => {
     expect(typedText('', null)).toBeNull();
     expect(typedText(' \n\t ', null)).toBeNull();
+  });
+
+  it('takes off the last image with Backspace only in an empty box', () => {
+    expect(dropsLastImage('Backspace', '', 2)).toBe(true);
+    expect(dropsLastImage('Backspace', 'a', 2)).toBe(false);
+    expect(dropsLastImage('Backspace', '', 0)).toBe(false);
+  });
+
+  it('sends an empty box when images are attached', () => {
+    expect(typedText(' ', null, 1)).toBe('');
+    expect(typedText('', 'heard', 1)).toBeNull();
   });
 
   it('shows the words being heard in the box while the owner speaks, and what was typed again after', () => {

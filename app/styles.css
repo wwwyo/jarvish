@@ -1997,6 +1997,7 @@ button.context {
 }
 
 .notch-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2167,6 +2168,116 @@ button.context {
 
 .notch .type-box[data-hearing] {
   color: var(--notch-quiet);
+}
+
+.notch .attached {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.notch .attached::-webkit-scrollbar {
+  display: none;
+}
+
+.notch .attached-image {
+  position: relative;
+  flex: none;
+  animation: rise-in 200ms var(--ease-out) both;
+}
+
+.notch .attached-image img {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  object-fit: cover;
+  object-position: top;
+  outline: 1px solid var(--notch-line);
+  outline-offset: -1px;
+}
+
+.notch .attached-reading {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: var(--notch-fill);
+}
+
+.notch .attached-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--black) 72%, transparent);
+  color: var(--notch-text);
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out);
+}
+
+.notch .attached-image:hover .attached-remove,
+.notch .attached-remove:focus-visible {
+  opacity: 1;
+}
+
+.notch .said-images {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 4px;
+  overflow: hidden;
+  align-self: flex-end;
+  max-width: 85%;
+  animation: rise-in 240ms var(--ease-out) both;
+}
+
+.notch .said-images img {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: top;
+  outline: 1px solid var(--notch-line);
+  outline-offset: -1px;
+}
+
+.notch .drop-here {
+  position: absolute;
+  inset: 8px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: linear-gradient(var(--notch-fill), var(--notch-fill)), var(--notch-bg);
+  color: var(--notch-quiet);
+  pointer-events: none;
+  animation: drop-in 140ms var(--ease-out) both;
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch .attached-image,
+  .notch .said-images,
+  .notch .drop-here {
+    animation: none;
+  }
 }
 
 html[data-window="spaces"],

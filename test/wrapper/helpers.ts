@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { PromptImage } from '../../src/images.ts';
 import type { Language } from '../../src/language.ts';
 import type { Always } from '../../wrapper/always.ts';
 import { type AppOptions, createApp } from '../../wrapper/app.ts';
@@ -31,6 +32,7 @@ export class FakeHarness implements Harness {
   contexts: HarnessContext[] = [];
   sent: string[] = [];
   added: string[] = [];
+  images: (readonly PromptImage[])[] = [];
   aborted = 0;
   compacted = 0;
   compacts = true;
@@ -44,15 +46,17 @@ export class FakeHarness implements Harness {
     this.contexts.push(context);
     return {
       resumeId: `fake-${context.conversationId}`,
-      send: async (turnId, text) => {
+      send: async (turnId, text, images = []) => {
         this.sent.push(text);
+        this.images.push(images);
         if (this.onSend) return this.onSend(context, turnId, text);
         context.emit({ type: 'text-delta', turnId, text: `echo: ${text}` });
         context.emit({ type: 'turn-end', turnId, reason: 'completed' });
       },
-      add: async (turnId, text) => {
+      add: async (turnId, text, images = []) => {
         if (!this.canAdd) return false;
         this.added.push(text);
+        this.images.push(images);
         this.onAdd?.(context, turnId, text);
         return true;
       },

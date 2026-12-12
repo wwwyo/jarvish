@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
+import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '../src/images.ts';
 import { SPACE_NAME, spaceNameSchema } from '../src/ui/visual.ts';
 import { type Always, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
@@ -69,13 +70,27 @@ export interface AppOptions {
 }
 
 const edgeCardSchema = z.object({ kind: z.enum(EDGE_CARD_KINDS), id: z.string().min(1).max(100) });
-const messageBody = z.object({
-  text: z.string().trim().min(1).max(20_000),
-  key: z.string().min(1).max(200),
-  voice: z.boolean().optional(),
-  looking: spaceNameSchema.nullable().optional(),
-  card: edgeCardSchema.nullable().optional(),
+const base64 = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/);
+const sentImageSchema = z.object({
+  type: z.enum(IMAGE_TYPES),
+  data: base64(MAX_IMAGE_BASE64),
+  thumb: base64(MAX_THUMB_BASE64),
 });
+const messageBody = z
+  .object({
+    text: z.string().trim().max(20_000),
+    key: z.string().min(1).max(200),
+    voice: z.boolean().optional(),
+    looking: spaceNameSchema.nullable().optional(),
+    card: edgeCardSchema.nullable().optional(),
+    images: z.array(sentImageSchema).max(MAX_IMAGES).optional(),
+  })
+  .refine((body) => body.text !== '' || (body.images?.length ?? 0) > 0);
 const modelBody = z.object({ model: z.string().min(1).max(200).nullable() });
 const effortBody = z.object({ effort: z.enum(EFFORTS).nullable() });
 const answerBody = z.object({
@@ -440,8 +455,8 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/messages', async (c) => {
     const parsed = messageBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
-    const { text, key, voice, looking, card } = parsed.data;
-    const result = await conversations.send(c.req.param('id'), text, key, { voice, looking, card });
+    const { text, key, voice, looking, card, images } = parsed.data;
+    const result = await conversations.send(c.req.param('id'), text, key, { voice, looking, card, images });
     return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 

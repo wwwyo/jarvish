@@ -15,6 +15,9 @@ export const ja: Messages = {
   copy: 'コピー',
   copied: 'コピーしました',
   typeLabel: 'Jarvis に打つ・貼る',
+  attachedLabel: '送る画像',
+  removeImage: '画像を外す',
+  sentImage: '送った画像',
   hearingLabel: '話している言葉',
   notchVoiceJoining: '声を起こしています…',
   notchVoicePreparing: (progress) =>
