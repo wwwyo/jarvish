@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "bun run app:build",
-    "app:build": "vite build -c vite.visual.config.ts && vite build -c vite.app.config.ts",
-    "app:dev": "vite build -c vite.visual.config.ts && vite dev -c vite.app.config.ts",
+    "app:build": "vite build -c vite.frame.config.ts && vite build -c vite.app.config.ts",
+    "app:dev": "vite build -c vite.frame.config.ts && vite dev -c vite.app.config.ts",
     "desktop": "tauri dev",
     "desktop:build": "bun run sidecars && bun scripts/desktop-build.ts",
     "desktop:restart": "bun scripts/desktop-restart.ts",

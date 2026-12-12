@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { VARIABLE } from '../src/header-value.ts';
-import { FETCH_METHODS, HOST } from '../src/ui/visual.ts';
+import { FETCH_METHODS, HOST } from '../src/ui/frame.ts';
 import { ALLOW, ALWAYS, alwaysOptions, permissionOptions } from './answers.ts';
 import type { ActionRequest } from './events.ts';
 import { passesToServer } from './extensions.ts';
@@ -14,7 +14,7 @@ const TIMEOUT_MS = 20_000;
 const DETAIL_BODY = 1_000;
 const HIDDEN_RESPONSE_HEADERS = new Set(['set-cookie', 'set-cookie2']);
 
-export const visualFetchBody = z.object({
+export const frameFetchBody = z.object({
   url: z.string().min(1).max(4_000),
   method: z.enum(FETCH_METHODS),
   headers: z
@@ -22,49 +22,49 @@ export const visualFetchBody = z.object({
     .refine((headers) => Object.keys(headers).length <= MAX_HEADERS),
   body: z.string().max(200_000).optional(),
 });
-export type VisualFetchRequest = z.output<typeof visualFetchBody>;
+export type FrameFetchRequest = z.output<typeof frameFetchBody>;
 
-export type VisualFetched =
+export type FrameFetched =
   | { ok: true; status: number; statusText: string; headers: Record<string, string>; body: string }
   | { ok: false; message: string };
 
-export interface VisualFetchDeps {
-  hosts(conversationId: string, visualId: string): string[] | null;
-  title?(conversationId: string, visualId: string): string | null;
-  reads?: VisualReads;
+export interface FrameFetchDeps {
+  hosts(conversationId: string, frameId: string): string[] | null;
+  title?(conversationId: string, frameId: string): string | null;
+  reads?: FrameReads;
   action(conversationId: string, request: ActionRequest): Promise<string | null>;
   readVariable(name: string): Promise<string | null>;
   words(): Words;
   fetch?: typeof fetch;
 }
 
-export const MAX_VISUAL_READS = 200;
+export const MAX_FRAME_READS = 200;
 
-export const VISUAL_READ = z
+export const FRAME_READ = z
   .object({
     conversation: z.string().min(1).max(200),
-    visual: z.string().min(1).max(200),
+    frame: z.string().min(1).max(200),
     title: z.string().min(1).max(80),
     host: z.string().regex(HOST),
   })
   .strict();
-export type VisualRead = z.output<typeof VISUAL_READ>;
+export type FrameRead = z.output<typeof FRAME_READ>;
 
-export interface VisualReads {
-  items(): VisualRead[];
-  add(read: VisualRead): unknown;
+export interface FrameReads {
+  items(): FrameRead[];
+  add(read: FrameRead): unknown;
 }
 
-export class VisualFetch {
-  readonly #deps: VisualFetchDeps;
+export class FrameFetch {
+  readonly #deps: FrameFetchDeps;
   readonly #reads = new Map<string, Promise<boolean>>();
 
-  constructor(deps: VisualFetchDeps) {
+  constructor(deps: FrameFetchDeps) {
     this.#deps = deps;
   }
 
-  async fetch(conversationId: string, visualId: string, request: VisualFetchRequest): Promise<VisualFetched | null> {
-    const hosts = this.#deps.hosts(conversationId, visualId);
+  async fetch(conversationId: string, frameId: string, request: FrameFetchRequest): Promise<FrameFetched | null> {
+    const hosts = this.#deps.hosts(conversationId, frameId);
     if (hosts === null) return null;
     let url: URL;
     try {
@@ -75,14 +75,14 @@ export class VisualFetch {
     if (url.protocol !== 'https:') return refused('Only https is reached.');
     if (url.username || url.password || url.port) return refused('The URL may not carry a user, password or port.');
     if (!hosts.includes(url.hostname)) {
-      return refused(`${url.hostname} is not among this visual's hosts. Declare it in hosts.`);
+      return refused(`${url.hostname} is not among this frame's hosts. Declare it in hosts.`);
     }
     const filled = await this.#fill(request.headers);
     if ('missing' in filled) return refused(`The variable ${filled.missing} is not set.`);
 
     const reading = READS.has(request.method);
     const allowed = reading
-      ? this.#askToRead(conversationId, visualId, request, url)
+      ? this.#askToRead(conversationId, frameId, request, url)
       : this.#ask(conversationId, request, url);
     if (!(await allowed)) return refused('The user did not allow this request.');
 
@@ -106,14 +106,14 @@ export class VisualFetch {
     }
   }
 
-  #askToRead(conversationId: string, visualId: string, request: VisualFetchRequest, url: URL): Promise<boolean> {
-    const key = `${conversationId}\n${visualId}\n${url.hostname}`;
+  #askToRead(conversationId: string, frameId: string, request: FrameFetchRequest, url: URL): Promise<boolean> {
+    const key = `${conversationId}\n${frameId}\n${url.hostname}`;
     const known = this.#reads.get(key);
     if (known) return known;
-    const title = this.#deps.title?.(conversationId, visualId) ?? null;
-    const read = title === null ? null : { conversation: conversationId, visual: visualId, title, host: url.hostname };
-    const same = (kept: VisualRead) =>
-      kept.conversation === conversationId && kept.visual === visualId && kept.host === url.hostname;
+    const title = this.#deps.title?.(conversationId, frameId) ?? null;
+    const read = title === null ? null : { conversation: conversationId, frame: frameId, title, host: url.hostname };
+    const same = (kept: FrameRead) =>
+      kept.conversation === conversationId && kept.frame === frameId && kept.host === url.hostname;
     if (read && this.#deps.reads?.items().some(same)) return Promise.resolve(true);
     const asked = this.#ask(conversationId, request, url, read);
     this.#reads.set(key, asked);
@@ -126,17 +126,17 @@ export class VisualFetch {
 
   async #ask(
     conversationId: string,
-    request: VisualFetchRequest,
+    request: FrameFetchRequest,
     url: URL,
-    read: VisualRead | null = null,
+    read: FrameRead | null = null,
   ): Promise<boolean> {
     const w = this.#deps.words();
     const reads = read ? this.#deps.reads : undefined;
     const choice = await this.#deps.action(conversationId, {
       kind: 'permission',
-      question: w.ask(w.step.visualFetch(request.method, url.hostname)),
+      question: w.ask(w.step.frameFetch(request.method, url.hostname)),
       options: reads ? alwaysOptions(w) : permissionOptions(w),
-      detail: [read && reads ? w.visualReadAlways(read.title, read.host) : '', detailOf(request, url)]
+      detail: [read && reads ? w.frameReadAlways(read.title, read.host) : '', detailOf(request, url)]
         .filter(Boolean)
         .join('\n\n'),
     });
@@ -171,11 +171,11 @@ export class VisualFetch {
   }
 }
 
-function refused(message: string): VisualFetched {
+function refused(message: string): FrameFetched {
   return { ok: false, message };
 }
 
-function detailOf(request: VisualFetchRequest, url: URL): string {
+function detailOf(request: FrameFetchRequest, url: URL): string {
   const lines = [`${request.method} ${url.href}`];
   for (const [name, value] of Object.entries(request.headers)) lines.push(`${name}: ${value}`);
   if (request.body !== undefined && !READS.has(request.method)) {

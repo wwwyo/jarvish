@@ -2,14 +2,7 @@ import type { Words } from './words/index.ts';
 
 export const JARVIS_MCP = 'jarvis';
 
-const DRAWS = new Set([
-  'show_visual',
-  'update_visual',
-  'close_visual',
-  'close_space',
-  'move_to_space',
-  'conversation_react',
-]);
+const DRAWS = new Set(['frame_add', 'frame_change', 'frame_remove', 'space_close', 'frame_move', 'conversation_react']);
 
 export function drawsOnPanel(name: string): boolean {
   const prefix = `mcp__${JARVIS_MCP}__`;
@@ -78,8 +71,8 @@ function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): stri
   if (tool === 'browser_open') return l.open(hostOf(raw('url')) || l.aPage);
   if (tool.startsWith('desktop_')) return l.mac;
   if (tool.startsWith('browser_')) return l.browser;
-  if (tool.startsWith('visual_')) return l.visual;
-  if (tool === 'list_spaces' || tool === 'read_space') return l.spaces;
+  if (tool.startsWith('frame_')) return l.frame;
+  if (tool === 'space_list' || tool === 'space_read') return l.spaces;
   if (tool.startsWith('vocabulary_')) return l.vocabulary;
   if (tool === 'settings_open') return l.settings;
   if (tool === 'conversation_clear') return l.clear;

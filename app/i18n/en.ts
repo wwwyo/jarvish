@@ -4,7 +4,7 @@ import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
 export const en = {
   panelTitle: 'Jarvis',
-  spaceTitle: 'Jarvis: visuals',
+  spaceTitle: 'Jarvis: frames',
   settingsTitle: 'Jarvis settings',
 
   exchangeLabel: 'Latest exchange',
@@ -414,8 +414,8 @@ export const en = {
   allowedNone: 'Nothing yet.',
   allowedRemove: (what: string) => `Stop allowing ${what}`,
   outsideTitle: 'Commands outside the sandbox',
-  visualReadsTitle: 'Reads by visuals',
-  visualRead: (title: string, host: string) => `${title} → ${host}`,
+  frameReadsTitle: 'Reads by frames',
+  frameRead: (title: string, host: string) => `${title} → ${host}`,
   networkTitle: 'Network',
   networkPlaceholder: 'example.com or *.example.com',
   networkAdd: 'Allow a host',

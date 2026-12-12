@@ -408,7 +408,7 @@ describe('Claude Code through the Agent SDK', () => {
     claude.say('答えです。');
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'text-delta'));
     await claude.hook('PreToolUse', { tool_name: 'Read', tool_input: {} });
-    await claude.hook('PreToolUse', { tool_name: 'mcp__jarvis__show_visual', tool_input: {} });
+    await claude.hook('PreToolUse', { tool_name: 'mcp__jarvis__frame_add', tool_input: {} });
     claude.say('subagent', 'tool-1');
     await claude.hook('PostToolUse', { tool_name: 'Read', tool_input: {} });
     claude.say('続きです。');
@@ -1008,7 +1008,7 @@ describe('what the owner adds', () => {
     const allowed = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
     expect(await call('mcp__notion__search')).toMatchObject(allowed);
     expect(await call('mcp__files__read')).toMatchObject(allowed);
-    expect(await call('mcp__jarvis__show_visual')).toEqual({});
+    expect(await call('mcp__jarvis__frame_add')).toEqual({});
     expect(await call('Bash')).toEqual({});
     expect(again.env().NOTION_API_KEY).toBe('not-a-real-key');
     expect(again.env().OTHER_API_KEY).toBeUndefined();
@@ -1060,7 +1060,7 @@ describe('what the panel shows', () => {
     const s = start();
     const { claude, turnId } = await sent(s, 'go', 'k1');
     await claude.hook('PreToolUse', { tool_name: 'WebSearch', tool_input: { query: '東京 天気' } });
-    await claude.hook('PreToolUse', { tool_name: 'mcp__jarvis__show_visual', tool_input: {} });
+    await claude.hook('PreToolUse', { tool_name: 'mcp__jarvis__frame_add', tool_input: {} });
     await claude.hook('PreToolUse', {
       tool_name: 'mcp__jarvis__browser_open',
       tool_input: { url: 'https://example.com/a?b=c' },
@@ -1158,8 +1158,8 @@ describe('what the panel shows', () => {
         { id: 'skills', name: 'Skills', tokens: 0, kind: 'used', color: 'x' },
       ],
       mcpTools: [
-        { name: 'update_visual', serverName: 'jarvis', tokens: 800 },
-        { name: 'show_visual', serverName: 'jarvis', tokens: 1_200 },
+        { name: 'frame_change', serverName: 'jarvis', tokens: 800 },
+        { name: 'frame_add', serverName: 'jarvis', tokens: 1_200 },
         { name: 'later', serverName: 'other', tokens: 500, isLoaded: false },
       ],
       memoryFiles: [{ path: '/work/MEMORY.md', type: 'Project', tokens: 400 }],

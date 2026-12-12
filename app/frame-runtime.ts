@@ -24,8 +24,8 @@ import '@ui-sdk/web/timeline';
 import '@ui-sdk/web/toggle';
 import '@ui-sdk/web/tooltip';
 
-import { FRAME, type FrameFetched, type FrameWork, MAX_FRAME_ERROR, MAX_FRAME_ERRORS } from './visual-frame.ts';
-import { guardCallbacks } from './visual-guard.ts';
+import { guardCallbacks } from './frame-guard.ts';
+import { IFRAME, type IframeFetched, type IframeWork, MAX_IFRAME_ERROR, MAX_IFRAME_ERRORS } from './frame-iframe.ts';
 
 const ERRORS_AFTER_MS = 200;
 const MAX_ERRORS_SENT = 50;
@@ -34,13 +34,13 @@ let sent = 0;
 
 function failed(text: string): void {
   if (sent + failures.length >= MAX_ERRORS_SENT || failures.includes(text)) return;
-  failures.push(text.slice(0, MAX_FRAME_ERROR));
+  failures.push(text.slice(0, MAX_IFRAME_ERROR));
   if (failures.length > 1) return;
   setTimeout(() => {
-    const errors = failures.slice(0, MAX_FRAME_ERRORS);
+    const errors = failures.slice(0, MAX_IFRAME_ERRORS);
     failures = [];
     sent += errors.length;
-    parent.postMessage({ [FRAME.errors]: errors }, '*');
+    parent.postMessage({ [IFRAME.errors]: errors }, '*');
   }, ERRORS_AFTER_MS);
 }
 
@@ -55,7 +55,7 @@ function reasonOf(reason: unknown): string {
 
 const HIDDEN_AFTER_CAUGHT_MS = 100;
 const HIDDEN_ERROR =
-  'A script in the visual threw, and the frame hides its message. Check the code that runs as the page loads.';
+  'A script in the frame threw, and the iframe hides its message. Check the code that runs as the page loads.';
 let caughtAt = -Infinity;
 let lastCaught: unknown;
 
@@ -88,45 +88,45 @@ addEventListener(
 );
 addEventListener('unhandledrejection', (event) => failed(`Unhandled rejection: ${reasonOf(event.reason)}`));
 addEventListener('securitypolicyviolation', (event) =>
-  failed(`The frame blocked ${event.effectiveDirective}: ${event.blockedURI || 'inline'}`),
+  failed(`The iframe blocked ${event.effectiveDirective}: ${event.blockedURI || 'inline'}`),
 );
 
-let works: FrameWork[] = [];
-const watchers = new Set<(works: FrameWork[]) => void>();
+let works: IframeWork[] = [];
+const watchers = new Set<(works: IframeWork[]) => void>();
 
-function onWorks(watch: (works: FrameWork[]) => void): () => void {
+function onWorks(watch: (works: IframeWork[]) => void): () => void {
   watchers.add(watch);
   watch(works);
   return () => void watchers.delete(watch);
 }
 
 const jarvis = {
-  say: (text: string) => parent.postMessage({ [FRAME.say]: String(text) }, '*'),
+  say: (text: string) => parent.postMessage({ [IFRAME.say]: String(text) }, '*'),
   works: () => works,
   onWorks,
 };
 
 addEventListener('message', (event) => {
   if (event.source !== parent) return;
-  const given = (event.data as Record<string, unknown> | null)?.[FRAME.works];
+  const given = (event.data as Record<string, unknown> | null)?.[IFRAME.works];
   if (!Array.isArray(given)) return;
-  works = given as FrameWork[];
+  works = given as IframeWork[];
   for (const watch of watchers) watch(works);
 });
 
 const NULL_BODY = new Set([101, 103, 204, 205, 304]);
-const fetching = new Map<string, (answer: FrameFetched) => void>();
+const fetching = new Map<string, (answer: IframeFetched) => void>();
 
-async function frameFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+async function iframeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const request = new Request(input, init);
   const reading = request.method === 'GET' || request.method === 'HEAD';
   const body = reading ? undefined : await request.text();
   const id = crypto.randomUUID();
-  const answer = await new Promise<FrameFetched>((resolve) => {
+  const answer = await new Promise<IframeFetched>((resolve) => {
     fetching.set(id, resolve);
     parent.postMessage(
       {
-        [FRAME.fetch]: {
+        [IFRAME.fetch]: {
           id,
           url: request.url,
           method: request.method,
@@ -152,13 +152,13 @@ async function frameFetch(input: RequestInfo | URL, init?: RequestInit): Promise
 
 addEventListener('message', (event) => {
   if (event.source !== parent) return;
-  const answer = (event.data as Record<string, unknown> | null)?.[FRAME.fetched] as FrameFetched | undefined;
+  const answer = (event.data as Record<string, unknown> | null)?.[IFRAME.fetched] as IframeFetched | undefined;
   if (!answer || typeof answer.id !== 'string') return;
   fetching.get(answer.id)?.(answer);
   fetching.delete(answer.id);
 });
 
-Object.assign(globalThis, { jarvis, fetch: frameFetch });
+Object.assign(globalThis, { jarvis, fetch: iframeFetch });
 
 const agent = createAgent({ allow: (step) => !step.confirm, timeout: 10_000 });
 const MAX_CHANGES = 50;

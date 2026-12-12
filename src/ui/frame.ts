@@ -15,12 +15,12 @@ export const hostsSchema = z
   .max(MAX_HOSTS)
   .describe('Hosts its fetch may reach, e.g. "api.cloudflare.com"');
 
-export const showVisualInputSchema = z.object({
+export const frameAddInputSchema = z.object({
   title: z.string().min(1).max(80),
   html: z.string().min(1).max(200_000),
   space: spaceNameSchema.optional(),
   hosts: hostsSchema.optional(),
 });
-export type ShowVisualInput = z.output<typeof showVisualInputSchema>;
+export type FrameAddInput = z.output<typeof frameAddInputSchema>;
 
-export const SHOW_VISUAL_TOOL = 'show_visual';
+export const FRAME_ADD_TOOL = 'frame_add';

@@ -499,16 +499,16 @@ button.context {
   gap: 8px;
 }
 
-.visual {
+.frame {
   margin: 0;
 }
 
-.visual + .visual {
+.frame + .frame {
   border-top: 1px solid var(--line);
   padding-top: 16px;
 }
 
-.visual iframe {
+.frame iframe {
   display: block;
   width: 100%;
   border: 0;

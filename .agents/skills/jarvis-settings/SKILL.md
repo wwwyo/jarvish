@@ -35,7 +35,7 @@ The user's MCP servers are the ones in Jarvis (`extensions_list`, or the setting
 
 - Jarvis runs no commands itself; work sessions do. Their commands run in a sandbox that reaches no host until the user allows it. `settings_read` lists the hosts allowed.
 - `network_allow` asks the user on the card to allow one host (`registry.npmjs.org`), or `*.example.com` for every name under it. Ask for the one host the command needs, never a wide one such as `*.com`. It holds from the next command, in running work too, until the user removes it.
-- `allowed_remove` takes back, without a card, a host (`kind: "host"`), a command allowed outside the sandbox (`kind: "command"`, the line as `settings_read` lists it) or a visual's read (`kind: "visual_read"`, with `visual` and `host`). The user also sees and removes them in the settings window (Allowed).
+- `allowed_remove` takes back, without a card, a host (`kind: "host"`), a command allowed outside the sandbox (`kind: "command"`, the line as `settings_read` lists it) or a frame's read (`kind: "frame_read"`, with `frame` and `host`). The user also sees and removes them in the settings window (Allowed).
 - A command outside the sandbox asks on the card unless the user always allowed it: that exact line, or its leading words (`gh pr …`); `settings_read` lists them. Commands that delete `/` or the home folder, or erase a disk, never run.
 
 ## Speech vocabulary

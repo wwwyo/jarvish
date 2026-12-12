@@ -18,7 +18,7 @@ on:
       - 'bunfig.toml'
       - 'mise.toml'
       - 'vite.app.config.ts'
-      - 'vite.visual.config.ts'
+      - 'vite.frame.config.ts'
       - 'tsconfig*.json'
   pull_request:
     paths:
@@ -37,7 +37,7 @@ on:
       - 'bunfig.toml'
       - 'mise.toml'
       - 'vite.app.config.ts'
-      - 'vite.visual.config.ts'
+      - 'vite.frame.config.ts'
       - 'tsconfig*.json'
 permissions:
   contents: read

@@ -210,7 +210,7 @@ describe('Pi as a harness', () => {
     ]);
     await send(s, 'hi', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
-    expect(names).toEqual(expect.arrayContaining(['mcp__jarvis__show_visual', 'ask_owner']));
+    expect(names).toEqual(expect.arrayContaining(['mcp__jarvis__frame_add', 'ask_owner']));
   });
 
   it('answers in the language picked in the settings window, a new pick from the next message on', async () => {
@@ -232,11 +232,11 @@ describe('Pi as a harness', () => {
     expect(prompts[1]).not.toContain('English');
   });
 
-  it('calls show_visual through the wrapper, then answers on a new paragraph', async () => {
+  it('calls frame_add through the wrapper, then answers on a new paragraph', async () => {
     const { s, faux } = start();
-    const visual = { title: '選択', html: '<p>はい</p>' };
+    const frame = { title: '選択', html: '<p>はい</p>' };
     faux.setResponses([
-      fauxAssistantMessage([fauxText('出します。'), fauxToolCall('mcp__jarvis__show_visual', visual)], {
+      fauxAssistantMessage([fauxText('出します。'), fauxToolCall('mcp__jarvis__frame_add', frame)], {
         stopReason: 'toolUse',
       }),
       fauxAssistantMessage('選んでください。'),
@@ -244,7 +244,7 @@ describe('Pi as a harness', () => {
     await send(s, '選ばせて', 'k1');
     await waitFor(() => turnEnds(s).length === 1);
     const turnId = (eventsOf(s.store, 'c1')[0] as { turnId: string }).turnId;
-    expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'visual', turnId, ...visual }));
+    expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'frame', turnId, ...frame }));
     expect(answerText(s)).toBe('出します。\n\n選んでください。');
     expect(turnEnds(s)[0]).toMatchObject({ reason: 'completed' });
   });
@@ -522,7 +522,7 @@ describe('Pi with what the owner added', () => {
       body: JSON.stringify({ choice: 'allow' }),
     });
     await waitFor(() => turnEnds(s).length === 1);
-    expect(names).toEqual(expect.arrayContaining(['mcp__notes__add', 'read_skill', 'mcp__jarvis__show_visual']));
+    expect(names).toEqual(expect.arrayContaining(['mcp__notes__add', 'read_skill', 'mcp__jarvis__frame_add']));
     expect(prompt).toContain('weekly-report: 週報を書くとき');
     expect(skillBody).toContain('予定を読んでまとめる');
     expect(noted).toEqual(['牛乳']);

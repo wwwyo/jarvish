@@ -48,13 +48,13 @@ fn joined(value: &Value, path: &str) -> String {
 fn shared_consts() -> String {
     let shared = read(SHARED);
     let tauri = read(TAURI);
-    let visual_frame = format!(
+    let frame_iframe = format!(
         "<!doctype html><meta charset=\"utf-8\"><script>\
 addEventListener('message',function f(e){{if(e.source!==parent||!e.data||typeof e.data.{document}!=='string')return;\
 removeEventListener('message',f);document.open();document.write(e.data.{document});document.close()}});\
 parent.postMessage({{{ready}:true}},'*')</script>",
-        document = text(&shared, "visual.documentKey"),
-        ready = text(&shared, "visual.readyKey"),
+        document = text(&shared, "frame.documentKey"),
+        ready = text(&shared, "frame.readyKey"),
     );
     let texts = [
         ("APP_ID", text(&tauri, "identifier")),
@@ -74,8 +74,8 @@ parent.postMessage({{{ready}:true}},'*')</script>",
         ("EDGE_NEAR", text(&shared, "events.edgeNear")),
         ("VOICE_CHANGED", text(&shared, "events.voiceChanged")),
         ("EVAL_RECORDED", text(&shared, "events.evalRecorded")),
-        ("VISUAL_CSP", text(&shared, "visual.csp")),
-        ("VISUAL_FRAME", visual_frame),
+        ("FRAME_CSP", text(&shared, "frame.csp")),
+        ("FRAME_IFRAME", frame_iframe),
         ("EVAL_FOLDER", text(&shared, "eval.folder")),
         ("EVAL_SET", text(&shared, "eval.set")),
         ("EVAL_RUNS", text(&shared, "eval.runs")),

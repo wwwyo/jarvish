@@ -26,11 +26,11 @@ export function useSpaces() {
     onEvent(event: StoredEvent) {
       if (!isLive(event)) return;
       if (event.type === 'moved') void openSpace(event.to, null, SPACE_WIDTH).catch(() => undefined);
-      else if (event.type === 'visual') void openSpace(spaceOf(event), event.title, SPACE_WIDTH).catch(() => undefined);
+      else if (event.type === 'frame') void openSpace(spaceOf(event), event.title, SPACE_WIDTH).catch(() => undefined);
     },
     onLive(event: LiveEvent, client: WrapperClient) {
       if (event.type === 'close-space') void closeSpace(event.space).catch(() => undefined);
-      else if (event.type === 'visual-call') void answerUnheld(event, client, latest.current.state);
+      else if (event.type === 'frame-call') void answerUnheld(event, client, latest.current.state);
       else if (event.type === 'app-call') {
         const change = event.call.method === 'set' ? event.call.setting : undefined;
         void answerAppSetting(NATIVE_SIDE, storedLanguage(), change).then((answer) =>
@@ -54,14 +54,14 @@ async function reopen(client: WrapperClient): Promise<void> {
 }
 
 async function answerUnheld(
-  event: Extract<LiveEvent, { type: 'visual-call' }>,
+  event: Extract<LiveEvent, { type: 'frame-call' }>,
   client: WrapperClient,
   state: ConversationState,
 ): Promise<void> {
-  const shown = shownParts(state).find(({ part }) => part.visualId === event.visualId);
+  const shown = shownParts(state).find(({ part }) => part.frameId === event.frameId);
   if (shown && (await spaceOpen(shown.part.space).catch(() => true))) return;
   const error = shown
-    ? `The space "${shown.part.space}" this visual was in is not open, so it cannot be reached. Show it again with show_visual to use it.`
-    : 'This visual is not shown in any space.';
-  await client.answerVisualCall(event.callId, { error }).catch(() => false);
+    ? `The space "${shown.part.space}" this frame was in is not open, so it cannot be reached. Show it again with frame_add to use it.`
+    : 'This frame is not shown in any space.';
+  await client.answerFrameCall(event.callId, { error }).catch(() => false);
 }

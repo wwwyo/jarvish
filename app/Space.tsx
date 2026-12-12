@@ -2,13 +2,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { spaceParts, spaceTitle } from './conversation.ts';
+import { FrameBridge } from './frame-bridge.ts';
+import { iframeWorks } from './frame-iframe.ts';
+import { Frame } from './Frame.tsx';
 import { useMessages } from './i18n/index.ts';
 import { isLive, spaceOfLabel } from './space-window.ts';
 import { useConversation } from './use-conversation.ts';
 import { SPACE_WIDTH, useFit } from './use-fit.ts';
-import { VisualBridge } from './visual-bridge.ts';
-import { frameWorks } from './visual-frame.ts';
-import { Visual } from './Visual.tsx';
 import { WaveLoading } from './WaveLoading.tsx';
 import { closeSpace, type WrapperClient } from './wrapper.ts';
 
@@ -20,21 +20,18 @@ export function Space() {
   const t = useMessages();
   const shown = useRef(new Set<string>());
   const emptiedLive = useRef(false);
-  const bridges = useRef(new WeakMap<WrapperClient, VisualBridge>());
+  const bridges = useRef(new WeakMap<WrapperClient, FrameBridge>());
   const bridgeFor = (client: WrapperClient) => {
     let bridge = bridges.current.get(client);
     if (!bridge) {
-      bridge = new VisualBridge(client, (visualId) => shown.current.has(visualId));
+      bridge = new FrameBridge(client, (frameId) => shown.current.has(frameId));
       bridges.current.set(client, bridge);
     }
     return bridge;
   };
   const { client, state } = useConversation({
     onEvent: (event) => {
-      if (
-        (event.type === 'visual-closed' || event.type === 'space-closed' || event.type === 'moved') &&
-        isLive(event)
-      ) {
+      if ((event.type === 'frame-closed' || event.type === 'space-closed' || event.type === 'moved') && isLive(event)) {
         emptiedLive.current = true;
       }
     },
@@ -42,8 +39,8 @@ export function Space() {
   });
   const bridge = useMemo(() => (client ? bridgeFor(client) : null), [client]);
   const parts = spaceParts(state, SPACE);
-  shown.current = new Set(parts.map(({ part }) => part.visualId));
-  const works = useMemo(() => frameWorks(state.works), [state.works]);
+  shown.current = new Set(parts.map(({ part }) => part.frameId));
+  const works = useMemo(() => iframeWorks(state.works), [state.works]);
   const title = spaceTitle(parts) ?? t.spaceTitle;
   const bottom = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLElement>(null);
@@ -94,9 +91,9 @@ export function Space() {
         <p className="space-empty">{t.spaceEmpty}</p>
       ) : (
         parts.map(({ key, part }) => (
-          <Visual
+          <Frame
             key={key}
-            visualId={part.visualId}
+            frameId={part.frameId}
             title={part.title}
             html={part.html}
             bridge={bridge}

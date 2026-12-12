@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { VisualBridge } from '../../app/visual-bridge.ts';
+import { FrameBridge } from '../../app/frame-bridge.ts';
 import type { WrapperClient } from '../../app/wrapper.ts';
 
 function fakeClient() {
   const answers: { callId: string; answer: unknown }[] = [];
   const client = {
-    answerVisualCall: async (callId: string, answer: unknown) => {
+    answerFrameCall: async (callId: string, answer: unknown) => {
       answers.push({ callId, answer });
       return true;
     },
@@ -14,13 +14,13 @@ function fakeClient() {
   return { client, answers };
 }
 
-const call = (callId: string, visualId: string) =>
-  ({ type: 'visual-call', callId, visualId, method: 'snapshot', input: {} }) as const;
+const call = (callId: string, frameId: string) =>
+  ({ type: 'frame-call', callId, frameId, method: 'snapshot', input: {} }) as const;
 
-describe("a window's line to its visuals", () => {
-  it('answers for its own visuals and leaves the other windows to answer for theirs', async () => {
+describe("a window's line to its frames", () => {
+  it('answers for its own frames and leaves the other windows to answer for theirs', async () => {
     const { client, answers } = fakeClient();
-    const bridge = new VisualBridge(client, (visualId) => visualId === 'v-0000000a' || visualId === 'v-0000000b');
+    const bridge = new FrameBridge(client, (frameId) => frameId === 'v-0000000a' || frameId === 'v-0000000b');
     bridge.register('v-0000000a', async () => ({ result: { components: [] } }));
     await bridge.handle(call('c1', 'v-0000000a'));
     await bridge.handle(call('c2', 'v-0000000b'));

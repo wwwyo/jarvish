@@ -7,7 +7,7 @@
 
 [![CI](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml/badge.svg)](https://github.com/wwwyo/jarvish/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-jarvish runs Jarvis, a personal AI for one owner, on the owner's Mac. Say or type whatever comes to mind, hands free, and Jarvis answers in text and with visuals you can press, then does the work on your Mac.
+jarvish runs Jarvis, a personal AI for one owner, on the owner's Mac. Say or type whatever comes to mind, hands free, and Jarvis answers in text and with frames you can press, then does the work on your Mac.
 
 > **Early.** It runs on an Apple silicon Mac (macOS 13 or later), for one person, on your own Claude subscription or Anthropic API key. You build it from this repository.
 
@@ -16,7 +16,7 @@ Say "every weekday at 8, give me a morning briefing". Jarvis keeps it as a sched
 ## Features
 
 - **Hands free 🎙️**: the panel at the camera notch always listens.
-- **Answers you can press 💬**: Jarvis draws visuals with choice buttons, lists and diagrams, one window per subject. A press is your reply.
+- **Answers you can press 💬**: Jarvis draws frames with choice buttons, lists and diagrams, one window per subject. A press is your reply.
 - **Asks before it acts 🙋**: when a step needs your yes, a card shows at the right edge, and you answer by click or by voice.
 - **Works your Mac 🖥️**: it opens apps and pages, arranges windows and operates apps and web pages, each step under an allow, ask or deny policy.
 - **Remembers you 🧠**: what you say goes to a memory of Markdown files in Git, and Jarvis recalls it in later conversations.

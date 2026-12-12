@@ -40,7 +40,7 @@ function textOf(result: unknown): string {
 
 function idOf(result: unknown): string {
   const id = /v-[0-9a-f]{8}/.exec(textOf(result))?.[0];
-  if (!id) throw new Error(`no visual id in ${textOf(result)}`);
+  if (!id) throw new Error(`no frame id in ${textOf(result)}`);
   return id;
 }
 
@@ -59,39 +59,39 @@ describe('the jarvis MCP server', () => {
     return { s: current, harness, context, client: await connect(current, context.mcp.token) };
   }
 
-  it('lists the visual tools, and no show_ui', async () => {
+  it('lists the frame tools, and no show_ui', async () => {
     const { client } = await started();
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name).sort();
     expect(names).toEqual([
-      'close_space',
-      'close_visual',
       'conversation_clear',
       'conversation_compact',
       'conversation_react',
       'extensions_list',
-      'list_spaces',
+      'frame_act',
+      'frame_add',
+      'frame_change',
+      'frame_move',
+      'frame_query',
+      'frame_read',
+      'frame_remove',
       'mcp_server_remove',
       'mcp_server_set',
       'mcp_tool_allow',
       'mcp_tool_ask',
       'microphone_mute',
-      'move_to_space',
       'plugin_add',
       'plugin_remove',
-      'read_space',
       'setting_set',
       'settings_open',
       'settings_read',
-      'show_visual',
       'skill_remove',
       'skill_set',
-      'update_visual',
+      'space_close',
+      'space_list',
+      'space_read',
       'variable_remove',
       'variable_set',
-      'visual_act',
-      'visual_query',
-      'visual_read',
       'vocabulary_list',
       'vocabulary_remove',
       'vocabulary_set',
@@ -101,7 +101,7 @@ describe('the jarvis MCP server', () => {
   it('tells the model what its tools are and which skill says how to use them, and leaves out the Mac when it has no Mac tools', async () => {
     const { client } = await started();
     const instructions = client.getInstructions() ?? '';
-    for (const word of ['show_visual', 'conversation_react', 'visual_read', 'vocabulary_set', 'extensions_list']) {
+    for (const word of ['frame_add', 'conversation_react', 'frame_read', 'vocabulary_set', 'extensions_list']) {
       expect(instructions).toContain(word);
     }
     expect(instructions).toContain('jarvis-screen');
@@ -186,15 +186,15 @@ describe('the jarvis MCP server', () => {
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
     const client = await connect(s, context.mcp.token);
-    const visual = { title: '室温', html: '<p>x</p>' };
-    const refused = await client.callTool({ name: 'show_visual', arguments: visual });
+    const frame = { title: '室温', html: '<p>x</p>' };
+    const refused = await client.callTool({ name: 'frame_add', arguments: frame });
     expect(refused.isError).toBe(true);
     expect(textOf(refused)).toContain('write your sentence about it first');
-    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'visual')).toBe(false);
+    expect(eventsOf(s.store, 'c1').some((event) => event.type === 'frame')).toBe(false);
     context.emit({ type: 'text-delta', turnId: turn, text: ' ' });
-    expect((await client.callTool({ name: 'show_visual', arguments: visual })).isError).toBe(true);
+    expect((await client.callTool({ name: 'frame_add', arguments: frame })).isError).toBe(true);
     context.emit({ type: 'text-delta', turnId: turn, text: 'どうしますか？' });
-    expect((await client.callTool({ name: 'show_visual', arguments: visual })).isError).toBeFalsy();
+    expect((await client.callTool({ name: 'frame_add', arguments: frame })).isError).toBeFalsy();
   });
 
   it('takes one emoji only, and refuses a reaction with no turn to put it on', async () => {
@@ -414,31 +414,31 @@ describe('the jarvis MCP server', () => {
 
   it('shows one subject per space: a reply joins its own space, a named subject has its own', async () => {
     const { s, client } = await started();
-    const first = await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>' } });
+    const first = await client.callTool({ name: 'frame_add', arguments: { title: '天気', html: '<p>晴</p>' } });
     const id = idOf(first);
     expect(textOf(first)).toContain(`space "${id}"`);
     const joined = await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: { title: '傘', html: '<p>傘</p>' },
     });
     expect(textOf(joined)).toContain(`space "${id}"`);
     const budget = await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: { title: '家賃', html: '<p>家賃</p>', space: 'march-budget' },
     });
     expect(textOf(budget)).toContain('space "march-budget"');
     const next = await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: { title: '食費', html: '<p>食費</p>' },
     });
     expect(textOf(next)).toContain('space "march-budget"');
     const bad = await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: { title: 'x', html: '<p>x</p>', space: 'Not A Name' },
     });
     expect(bad.isError).toBe(true);
-    await client.callTool({ name: 'update_visual', arguments: { id, html: '<p>雨</p>' } });
-    const spaces = eventsOf(s.store, 'c1').flatMap((event) => (event.type === 'visual' ? [event.space] : []));
+    await client.callTool({ name: 'frame_change', arguments: { id, html: '<p>雨</p>' } });
+    const spaces = eventsOf(s.store, 'c1').flatMap((event) => (event.type === 'frame' ? [event.space] : []));
     expect(spaces).toEqual([id, id, 'march-budget', 'march-budget', id]);
   });
 
@@ -450,21 +450,21 @@ describe('the jarvis MCP server', () => {
     });
     const id = idOf(
       await client.callTool({
-        name: 'show_visual',
+        name: 'frame_add',
         arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' },
       }),
     );
-    const closed = await client.callTool({ name: 'close_space', arguments: { space: 'weather' } });
+    const closed = await client.callTool({ name: 'space_close', arguments: { space: 'weather' } });
     expect(textOf(closed)).toBe('Closed.');
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'space-closed', space: 'weather' });
     expect(live).toEqual([{ type: 'close-space', space: 'weather' }]);
-    expect((await client.callTool({ name: 'visual_read', arguments: { id } })).isError).toBe(true);
-    expect(textOf(await client.callTool({ name: 'close_space', arguments: { space: 'weather' } }))).toContain(
+    expect((await client.callTool({ name: 'frame_read', arguments: { id } })).isError).toBe(true);
+    expect(textOf(await client.callTool({ name: 'space_close', arguments: { space: 'weather' } }))).toContain(
       'no longer open',
     );
 
     await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: { title: '家賃', html: '<p>家賃</p>', space: 'budget' },
     });
     const close = (space: string) =>
@@ -473,29 +473,29 @@ describe('the jarvis MCP server', () => {
     expect((await close('budget')).status).toBe(404);
     expect((await close('Bad_Name')).status).toBe(400);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'space-closed')).toHaveLength(2);
-    const after = await client.callTool({ name: 'show_visual', arguments: { title: 'x', html: '<p>x</p>' } });
+    const after = await client.callTool({ name: 'frame_add', arguments: { title: 'x', html: '<p>x</p>' } });
     expect(textOf(after)).toMatch(/space "v-[0-9a-f]{8}"/);
     stop();
   });
 
   it('lists the spaces and reads one, from what the conversation showed, the last changed one as "this"', async () => {
     const { s, client } = await started();
-    expect(textOf(await client.callTool({ name: 'list_spaces', arguments: {} }))).toBe('No space shows anything.');
-    expect((await client.callTool({ name: 'read_space', arguments: {} })).isError).toBe(true);
+    expect(textOf(await client.callTool({ name: 'space_list', arguments: {} }))).toBe('No space shows anything.');
+    expect((await client.callTool({ name: 'space_read', arguments: {} })).isError).toBe(true);
     const weather = idOf(
       await client.callTool({
-        name: 'show_visual',
+        name: 'frame_add',
         arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' },
       }),
     );
     const budget = idOf(
       await client.callTool({
-        name: 'show_visual',
+        name: 'frame_add',
         arguments: { title: '家賃', html: '<p>家賃</p>', space: 'budget' },
       }),
     );
     const spacesNow = async () => {
-      const answer = textOf(await client.callTool({ name: 'list_spaces', arguments: {} }));
+      const answer = textOf(await client.callTool({ name: 'space_list', arguments: {} }));
       return (
         JSON.parse(answer.slice(answer.indexOf('{'))) as {
           spaces: { space: string; title: unknown; pieces: unknown[] }[];
@@ -507,7 +507,7 @@ describe('the jarvis MCP server', () => {
       { space: 'budget', title: '家賃', pieces: [{ id: budget, title: '家賃' }] },
     ]);
     await client.callTool({
-      name: 'update_visual',
+      name: 'frame_change',
       arguments: { id: weather, html: '<p>雨</p>', title: '明日の天気' },
     });
     expect((await spacesNow()).map((it) => [it.space, it.title])).toEqual([
@@ -516,15 +516,15 @@ describe('the jarvis MCP server', () => {
     ]);
 
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type !== 'visual-call') return;
-      void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
+      if (event.type !== 'frame-call') return;
+      void s.app.request(`/conversations/c1/frame-calls/${event.callId}`, {
         method: 'POST',
         headers: clientHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({ result: [{ ref: 'c1', component: 'meter', label: '降水確率', value: 80 }] }),
       });
     });
     const read = async (space?: string) => {
-      const answer = textOf(await client.callTool({ name: 'read_space', arguments: space ? { space } : {} }));
+      const answer = textOf(await client.callTool({ name: 'space_read', arguments: space ? { space } : {} }));
       return JSON.parse(answer.slice(answer.indexOf('{'))) as unknown;
     };
     expect(await read()).toEqual({
@@ -552,12 +552,12 @@ describe('the jarvis MCP server', () => {
       ],
     });
     stop();
-    const missing = await client.callTool({ name: 'read_space', arguments: { space: 'nothing-here' } });
+    const missing = await client.callTool({ name: 'space_read', arguments: { space: 'nothing-here' } });
     expect(missing.isError).toBe(true);
 
-    await client.callTool({ name: 'close_visual', arguments: { id: weather } });
+    await client.callTool({ name: 'frame_remove', arguments: { id: weather } });
     expect((await spacesNow()).find((it) => it.space === 'weather')?.pieces).toEqual([]);
-    await client.callTool({ name: 'close_space', arguments: { space: 'weather' } });
+    await client.callTool({ name: 'space_close', arguments: { space: 'weather' } });
     expect((await spacesNow()).map((it) => it.space)).toEqual(['budget']);
   });
 
@@ -565,21 +565,21 @@ describe('the jarvis MCP server', () => {
     const { s, client } = await started();
     const weather = idOf(
       await client.callTool({
-        name: 'show_visual',
+        name: 'frame_add',
         arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' },
       }),
     );
     await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: { title: '傘', html: '<p>傘</p>', space: 'todo' },
     });
     await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: { title: '洗濯', html: '<p>洗濯</p>', space: 'weather' },
     });
     const spacesNow = () =>
       s.conversations.spaces('c1').map((it) => [it.space, it.title, it.pieces.map((piece) => piece.title)]);
-    const move = async (args: Record<string, unknown>) => client.callTool({ name: 'move_to_space', arguments: args });
+    const move = async (args: Record<string, unknown>) => client.callTool({ name: 'frame_move', arguments: args });
 
     expect(textOf(await move({ to: 'laundry', piece: 1 }))).toBe('Moved to the space "laundry".');
     expect(spacesNow()).toEqual([
@@ -593,8 +593,8 @@ describe('the jarvis MCP server', () => {
       ['weather', '傘', ['天気', '傘']],
     ]);
     await move({ from: 'weather', to: 'laundry', piece: 0 });
-    await client.callTool({ name: 'update_visual', arguments: { id: weather, html: '<p>雨</p>' } });
-    expect(s.conversations.visualSpace('c1', weather)).toBe('laundry');
+    await client.callTool({ name: 'frame_change', arguments: { id: weather, html: '<p>雨</p>' } });
+    expect(s.conversations.frameSpace('c1', weather)).toBe('laundry');
     expect(spacesNow()).toEqual([
       ['weather', '傘', ['傘']],
       ['laundry', '洗濯', ['天気', '洗濯']],
@@ -614,8 +614,8 @@ describe('the jarvis MCP server', () => {
 
   it('tells Jarvis the space the user is looking at, as "this space" for the turn their words began', async () => {
     const { s, harness, context, client } = await started();
-    await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
-    await client.callTool({ name: 'show_visual', arguments: { title: '家賃', html: '<p>家賃</p>', space: 'budget' } });
+    await client.callTool({ name: 'frame_add', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
+    await client.callTool({ name: 'frame_add', arguments: { title: '家賃', html: '<p>家賃</p>', space: 'budget' } });
     const say = async (text: string, key: string, looking?: unknown) => {
       const turnId = s.conversations.turnNow('c1')?.turnId;
       if (turnId) context.emit({ type: 'turn-end', turnId, reason: 'completed' });
@@ -627,7 +627,7 @@ describe('the jarvis MCP server', () => {
       return response.status;
     };
     const note = async () => {
-      const answer = textOf(await client.callTool({ name: 'list_spaces', arguments: {} }));
+      const answer = textOf(await client.callTool({ name: 'space_list', arguments: {} }));
       return answer.slice(0, answer.indexOf('{'));
     };
 
@@ -643,7 +643,7 @@ describe('the jarvis MCP server', () => {
       text: 'これを後で見る',
     });
     expect(await note()).toContain('The user is looking at the space "weather"');
-    await client.callTool({ name: 'move_to_space', arguments: { to: 'later' } });
+    await client.callTool({ name: 'frame_move', arguments: { to: 'later' } });
     expect(s.conversations.spaces('c1').map((it) => it.space)).toEqual(['budget', 'later']);
 
     expect(await say('ありがとう', 'k3', 'gone')).toBe(202);
@@ -662,16 +662,16 @@ describe('the jarvis MCP server', () => {
     expect(await note()).toContain('the one you last added to, redrew or moved something into last');
   });
 
-  it('refuses a bare control, and keeps the hosts a visual may fetch from', async () => {
+  it('refuses a bare control, and keeps the hosts a frame may fetch from', async () => {
     const { s, client } = await started();
     const bare = await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: { title: 'x', html: '<label>Go <button>Go</button></label>' },
     });
     expect(bare.isError).toBe(true);
     expect(textOf(bare)).toContain('<button>');
     const shown = await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: {
         title: 'Cloudflare',
         html: '<ui-button><button>Reload</button></ui-button>',
@@ -680,16 +680,16 @@ describe('the jarvis MCP server', () => {
     });
     expect(shown.isError).toBeFalsy();
     const id = idOf(shown);
-    expect(s.conversations.visualHosts('c1', id)).toEqual(['api.cloudflare.com']);
-    await client.callTool({ name: 'update_visual', arguments: { id, html: '<p>again</p>' } });
-    expect(s.conversations.visualHosts('c1', id)).toEqual(['api.cloudflare.com']);
-    const unknown = await s.app.request(`/conversations/c1/visuals/v-00000000/fetch`, {
+    expect(s.conversations.frameHosts('c1', id)).toEqual(['api.cloudflare.com']);
+    await client.callTool({ name: 'frame_change', arguments: { id, html: '<p>again</p>' } });
+    expect(s.conversations.frameHosts('c1', id)).toEqual(['api.cloudflare.com']);
+    const unknown = await s.app.request(`/conversations/c1/frames/v-00000000/fetch`, {
       method: 'POST',
       headers: { ...clientHeaders(), 'content-type': 'application/json' },
       body: JSON.stringify({ url: 'https://api.cloudflare.com/x', method: 'GET', headers: {} }),
     });
     expect(unknown.status).toBe(404);
-    const elsewhere = await s.app.request(`/conversations/c1/visuals/${id}/fetch`, {
+    const elsewhere = await s.app.request(`/conversations/c1/frames/${id}/fetch`, {
       method: 'POST',
       headers: { ...clientHeaders(), 'content-type': 'application/json' },
       body: JSON.stringify({ url: 'https://example.com/x', method: 'GET', headers: {} }),
@@ -697,10 +697,10 @@ describe('the jarvis MCP server', () => {
     expect(await elsewhere.json()).toMatchObject({ ok: false });
   });
 
-  it('asks about a visual’s fetch on a card of its own, after the turn has ended', async () => {
+  it('asks about a frame’s fetch on a card of its own, after the turn has ended', async () => {
     const { s, client, context } = await started();
     const shown = await client.callTool({
-      name: 'show_visual',
+      name: 'frame_add',
       arguments: { title: 'API', html: '<p>x</p>', hosts: ['api.example.com'] },
     });
     const id = idOf(shown);
@@ -708,7 +708,7 @@ describe('the jarvis MCP server', () => {
     if (!turn || !('turnId' in turn) || typeof turn.turnId !== 'string') throw new Error('no turn');
     context.emit({ type: 'turn-end', turnId: turn.turnId, reason: 'completed' });
     await waitFor(() => eventsOf(s.store, 'c1').some((event) => event.type === 'turn-end'));
-    const fetched = s.app.request(`/conversations/c1/visuals/${id}/fetch`, {
+    const fetched = s.app.request(`/conversations/c1/frames/${id}/fetch`, {
       method: 'POST',
       headers: { ...clientHeaders(), 'content-type': 'application/json' },
       body: JSON.stringify({ url: 'https://api.example.com/graphql', method: 'POST', headers: {}, body: '{}' }),
@@ -717,7 +717,7 @@ describe('the jarvis MCP server', () => {
       eventsOf(s.store, 'c1').find((event) => event.type === 'action' && event.turnId === null),
     );
     if (asked.type !== 'action') throw new Error('not an action');
-    expect(asked.question).not.toMatch(/図|visual/);
+    expect(asked.question).not.toMatch(/図|frame/);
     const answered = await s.app.request(`/conversations/c1/answers/${asked.actionId}`, {
       method: 'POST',
       headers: clientHeaders(),
@@ -729,8 +729,8 @@ describe('the jarvis MCP server', () => {
 
   it('reads the spaces back from the record after a restart', async () => {
     const { s, client } = await started();
-    await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
-    await client.callTool({ name: 'show_visual', arguments: { title: 'a', html: '<p>a</p>', space: 'todo' } });
+    await client.callTool({ name: 'frame_add', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
+    await client.callTool({ name: 'frame_add', arguments: { title: 'a', html: '<p>a</p>', space: 'todo' } });
     const fresh = new Conversations({
       store: s.store,
       harness: new FakeHarness(),
@@ -758,10 +758,10 @@ describe('the jarvis MCP server', () => {
     const request = (path: string, method = 'POST') =>
       s.app.request(`/conversations/c1${path}`, { method, headers: clientHeaders() });
     const listed = async () => ((await (await request('/listed-spaces', 'GET')).json()) as { spaces: unknown }).spaces;
-    await client.callTool({ name: 'show_visual', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
-    await client.callTool({ name: 'show_visual', arguments: { title: 'a', html: '<p>a</p>', space: 'todo' } });
-    await client.callTool({ name: 'show_visual', arguments: { title: 'b', html: '<p>b</p>', space: 'gone' } });
-    await client.callTool({ name: 'move_to_space', arguments: { from: 'gone', to: 'todo' } });
+    await client.callTool({ name: 'frame_add', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
+    await client.callTool({ name: 'frame_add', arguments: { title: 'a', html: '<p>a</p>', space: 'todo' } });
+    await client.callTool({ name: 'frame_add', arguments: { title: 'b', html: '<p>b</p>', space: 'gone' } });
+    await client.callTool({ name: 'frame_move', arguments: { from: 'gone', to: 'todo' } });
     expect((await request('/spaces/weather/close')).status).toBe(204);
     expect(await listed()).toEqual([
       { space: 'todo', title: 'b', open: true },
@@ -770,18 +770,18 @@ describe('the jarvis MCP server', () => {
 
     expect((await request('/spaces/weather/open')).status).toBe(204);
     expect(eventsOf(s.store, 'c1').at(-1)).toEqual(
-      expect.objectContaining({ type: 'visual', turnId: null, title: '天気', html: '<p>晴</p>', space: 'weather' }),
+      expect.objectContaining({ type: 'frame', turnId: null, title: '天気', html: '<p>晴</p>', space: 'weather' }),
     );
     expect(s.conversations.spaceOpen('c1', 'weather')).toBe(true);
     expect((await request('/spaces/weather/open')).status).toBe(204);
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'visual')).toHaveLength(4);
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'frame')).toHaveLength(4);
     expect((await request('/spaces/gone/open')).status).toBe(404);
     expect((await request('/spaces/Bad_Name/open')).status).toBe(400);
 
     expect((await request('/spaces/weather/delete')).status).toBe(204);
     expect(live).toEqual([{ type: 'close-space', space: 'weather' }]);
     expect(s.conversations.spaceOpen('c1', 'weather')).toBe(false);
-    await client.callTool({ name: 'close_space', arguments: { space: 'todo' } });
+    await client.callTool({ name: 'space_close', arguments: { space: 'todo' } });
     expect((await request('/spaces/todo/delete')).status).toBe(204);
     expect(live).toHaveLength(2);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'space-deleted')).toEqual([
@@ -793,72 +793,72 @@ describe('the jarvis MCP server', () => {
     expect((await request('/spaces/todo/open')).status).toBe(404);
     stop();
 
-    await client.callTool({ name: 'show_visual', arguments: { title: 'c', html: '<p>c</p>', space: 'todo' } });
+    await client.callTool({ name: 'frame_add', arguments: { title: 'c', html: '<p>c</p>', space: 'todo' } });
     const fresh = new Conversations({ store: s.store, harness: new FakeHarness(), mcpUrl: 'http://127.0.0.1/mcp' });
     expect(fresh.listedSpaces('c1')).toEqual([{ space: 'todo', title: 'c', open: true }]);
   });
 
-  it('turns show_visual into a visual event', async () => {
+  it('turns frame_add into a frame event', async () => {
     const { s, client } = await started();
     const html = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
-    const result = await client.callTool({ name: 'show_visual', arguments: { title: '円', html } });
+    const result = await client.callTool({ name: 'frame_add', arguments: { title: '円', html } });
     expect(result.isError).toBeFalsy();
-    expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'visual', title: '円', html }));
-    const empty = await client.callTool({ name: 'show_visual', arguments: { title: '空', html: '' } });
+    expect(eventsOf(s.store, 'c1')).toContainEqual(expect.objectContaining({ type: 'frame', title: '円', html }));
+    const empty = await client.callTool({ name: 'frame_add', arguments: { title: '空', html: '' } });
     expect(empty.isError).toBe(true);
   });
 
-  it('redraws and closes a visual by its id, and refuses ids it never showed', async () => {
+  it('redraws and closes a frame by its id, and refuses ids it never showed', async () => {
     const { s, client } = await started();
-    const shown = await client.callTool({ name: 'show_visual', arguments: { title: '円', html: '<p>1</p>' } });
+    const shown = await client.callTool({ name: 'frame_add', arguments: { title: '円', html: '<p>1</p>' } });
     const id = idOf(shown);
-    const updated = await client.callTool({ name: 'update_visual', arguments: { id, html: '<p>2</p>' } });
+    const updated = await client.callTool({ name: 'frame_change', arguments: { id, html: '<p>2</p>' } });
     expect(updated.isError).toBeFalsy();
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'visual')).toEqual([
-      expect.objectContaining({ visualId: id, title: '円', html: '<p>1</p>' }),
-      expect.objectContaining({ visualId: id, title: '円', html: '<p>2</p>' }),
+    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'frame')).toEqual([
+      expect.objectContaining({ frameId: id, title: '円', html: '<p>1</p>' }),
+      expect.objectContaining({ frameId: id, title: '円', html: '<p>2</p>' }),
     ]);
-    await client.callTool({ name: 'close_visual', arguments: { id } });
-    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'visual-closed', visualId: id });
-    const late = await client.callTool({ name: 'update_visual', arguments: { id, html: '<p>3</p>' } });
+    await client.callTool({ name: 'frame_remove', arguments: { id } });
+    expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'frame-closed', frameId: id });
+    const late = await client.callTool({ name: 'frame_change', arguments: { id, html: '<p>3</p>' } });
     expect(late.isError).toBe(true);
-    const unknown = await client.callTool({ name: 'visual_read', arguments: { id: 'v-00000000' } });
+    const unknown = await client.callTool({ name: 'frame_read', arguments: { id: 'v-00000000' } });
     expect(unknown.isError).toBe(true);
   });
 
-  it("reads and works a visual through the panel, with the owner's changes since the last read", async () => {
+  it("reads and works a frame through the panel, with the owner's changes since the last read", async () => {
     const { s, client } = await started();
-    const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
+    const id = idOf(await client.callTool({ name: 'frame_add', arguments: { title: '室温', html: '<p>x</p>' } }));
     const calls: { callId: string; method: string; input: unknown }[] = [];
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type !== 'visual-call' || event.visualId !== id) return;
+      if (event.type !== 'frame-call' || event.frameId !== id) return;
       calls.push(event);
       const result =
         event.method === 'snapshot'
           ? [{ ref: 'c1', component: 'slider', label: '温度', value: 22, actions: ['setValue'] }]
           : { ok: true, steps: [{ step: 0, ref: 'c1' }], values: { 温度: 25 }, appeared: [] };
-      void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
+      void s.app.request(`/conversations/c1/frame-calls/${event.callId}`, {
         method: 'POST',
         headers: clientHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({ result }),
       });
     });
-    const posted = await s.app.request(`/conversations/c1/visuals/${id}/changes`, {
+    const posted = await s.app.request(`/conversations/c1/frames/${id}/changes`, {
       method: 'POST',
       headers: clientHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ changes: [{ ref: 'c1', key: 'value', value: 23, source: 'mouse' }] }),
     });
     expect(posted.status).toBe(204);
 
-    const read = await client.callTool({ name: 'visual_read', arguments: { id } });
+    const read = await client.callTool({ name: 'frame_read', arguments: { id } });
     expect(read.isError).toBeFalsy();
     expect(textOf(read)).toContain('"label":"温度"');
     expect(textOf(read)).toContain('"value":23');
-    const again = await client.callTool({ name: 'visual_read', arguments: { id } });
+    const again = await client.callTool({ name: 'frame_read', arguments: { id } });
     expect(textOf(again)).toContain('"changes":[]');
 
     const acted = await client.callTool({
-      name: 'visual_act',
+      name: 'frame_act',
       arguments: { id, steps: [{ ref: 'c1', action: 'setValue', args: [25] }] },
     });
     expect(acted.isError).toBeFalsy();
@@ -867,22 +867,22 @@ describe('the jarvis MCP server', () => {
       input: { steps: [{ ref: 'c1', action: 'setValue', args: [25] }] },
     });
     stop();
-    expect(eventsOf(s.store, 'c1').some((event) => (event.type as string) === 'visual-call')).toBe(false);
+    expect(eventsOf(s.store, 'c1').some((event) => (event.type as string) === 'frame-call')).toBe(false);
   });
 
   it('hands over many large changes across reads without losing any', async () => {
     const { s, client } = await started();
-    const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
+    const id = idOf(await client.callTool({ name: 'frame_add', arguments: { title: '室温', html: '<p>x</p>' } }));
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type !== 'visual-call') return;
-      void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
+      if (event.type !== 'frame-call') return;
+      void s.app.request(`/conversations/c1/frame-calls/${event.callId}`, {
         method: 'POST',
         headers: clientHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({ result: [{ ref: 'c1', component: 'text', value: 'y'.repeat(30_000) }] }),
       });
     });
     const sent = Array.from({ length: 30 }, (_, n) => ({ ref: 'c1', n, value: 'x'.repeat(2_000) }));
-    const posted = await s.app.request(`/conversations/c1/visuals/${id}/changes`, {
+    const posted = await s.app.request(`/conversations/c1/frames/${id}/changes`, {
       method: 'POST',
       headers: clientHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ changes: sent }),
@@ -891,7 +891,7 @@ describe('the jarvis MCP server', () => {
 
     const seen: number[] = [];
     for (let read = 0; read < 10; read += 1) {
-      const answer = textOf(await client.callTool({ name: 'visual_read', arguments: { id } }));
+      const answer = textOf(await client.callTool({ name: 'frame_read', arguments: { id } }));
       const found = [...answer.matchAll(/"n":(\d+)/g)].map((match) => Number(match[1]));
       seen.push(...found);
       if (!answer.includes('"moreChanges"')) break;
@@ -904,10 +904,10 @@ describe('the jarvis MCP server', () => {
 
   it('hands over a change too large for any read as a note naming its part, then the rest', async () => {
     const { s, client } = await started();
-    const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
+    const id = idOf(await client.callTool({ name: 'frame_add', arguments: { title: '室温', html: '<p>x</p>' } }));
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type !== 'visual-call') return;
-      void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
+      if (event.type !== 'frame-call') return;
+      void s.app.request(`/conversations/c1/frame-calls/${event.callId}`, {
         method: 'POST',
         headers: clientHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({ result: [] }),
@@ -917,12 +917,12 @@ describe('the jarvis MCP server', () => {
       { ref: 'memo', value: 'x'.repeat(25_000) },
       { ref: 'c1', value: 23 },
     ];
-    await s.app.request(`/conversations/c1/visuals/${id}/changes`, {
+    await s.app.request(`/conversations/c1/frames/${id}/changes`, {
       method: 'POST',
       headers: clientHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ changes }),
     });
-    const read = textOf(await client.callTool({ name: 'visual_read', arguments: { id } }));
+    const read = textOf(await client.callTool({ name: 'frame_read', arguments: { id } }));
     stop();
     expect(read).toContain('"ref":"memo"');
     expect(read).not.toContain('x'.repeat(100));
@@ -932,21 +932,21 @@ describe('the jarvis MCP server', () => {
 
   it('tells Jarvis when no panel answers, and when the frame refuses a step', async () => {
     const { s, client } = await started();
-    const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
-    const nobody = await client.callTool({ name: 'visual_read', arguments: { id } });
+    const id = idOf(await client.callTool({ name: 'frame_add', arguments: { title: '室温', html: '<p>x</p>' } }));
+    const nobody = await client.callTool({ name: 'frame_read', arguments: { id } });
     expect(nobody.isError).toBe(true);
     expect(textOf(nobody)).toContain('panel is not open');
 
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type !== 'visual-call') return;
-      void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
+      if (event.type !== 'frame-call') return;
+      void s.app.request(`/conversations/c1/frame-calls/${event.callId}`, {
         method: 'POST',
         headers: clientHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({ result: { ok: false, error: { step: 0, message: 'needs a person' } } }),
       });
     });
     const refused = await client.callTool({
-      name: 'visual_act',
+      name: 'frame_act',
       arguments: { id, steps: [{ ref: '削除', action: 'press' }] },
     });
     stop();
@@ -954,11 +954,11 @@ describe('the jarvis MCP server', () => {
     expect(textOf(refused)).toContain('needs a person');
   });
 
-  it("keeps a visual's errors for its reads, and takes none for a visual never shown", async () => {
+  it("keeps a frame's errors for its reads, and takes none for a frame never shown", async () => {
     const { s, client } = await started();
-    const id = idOf(await client.callTool({ name: 'show_visual', arguments: { title: '室温', html: '<p>x</p>' } }));
-    const post = (visualId: string, body: unknown) =>
-      s.app.request(`/conversations/c1/visuals/${visualId}/errors`, {
+    const id = idOf(await client.callTool({ name: 'frame_add', arguments: { title: '室温', html: '<p>x</p>' } }));
+    const post = (frameId: string, body: unknown) =>
+      s.app.request(`/conversations/c1/frames/${frameId}/errors`, {
         method: 'POST',
         headers: clientHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify(body),
@@ -967,29 +967,29 @@ describe('the jarvis MCP server', () => {
     expect((await post(id, { errors: [] })).status).toBe(400);
     expect((await post('v-12345678', { errors: ['x'] })).status).toBe(404);
     const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-      if (event.type !== 'visual-call') return;
-      void s.app.request(`/conversations/c1/visual-calls/${event.callId}`, {
+      if (event.type !== 'frame-call') return;
+      void s.app.request(`/conversations/c1/frame-calls/${event.callId}`, {
         method: 'POST',
         headers: clientHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({ result: [] }),
       });
     });
-    const read = await client.callTool({ name: 'visual_read', arguments: { id } });
+    const read = await client.callTool({ name: 'frame_read', arguments: { id } });
     expect(textOf(read)).toContain('"errors":["render is not defined (line 2)"]');
-    const space = await client.callTool({ name: 'read_space', arguments: {} });
+    const space = await client.callTool({ name: 'space_read', arguments: {} });
     expect(textOf(space)).toContain('render is not defined (line 2)');
     stop();
   });
 
-  it('takes no answer for a call that is not waiting, and no changes for a visual never shown', async () => {
+  it('takes no answer for a call that is not waiting, and no changes for a frame never shown', async () => {
     const { s } = await started();
-    const answer = await s.app.request('/conversations/c1/visual-calls/nope', {
+    const answer = await s.app.request('/conversations/c1/frame-calls/nope', {
       method: 'POST',
       headers: clientHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ result: 1 }),
     });
     expect(answer.status).toBe(404);
-    const changes = await s.app.request('/conversations/c1/visuals/v-12345678/changes', {
+    const changes = await s.app.request('/conversations/c1/frames/v-12345678/changes', {
       method: 'POST',
       headers: clientHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ changes: [] }),

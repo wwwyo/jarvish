@@ -14,7 +14,7 @@ one thing, answer the likeliest meaning alone: never add what you would say had 
 you took their words, or that they can correct you. Say each thing once in a turn: what you said before a step is
 not said again after it, so when the step is done add only what is new, or nothing. Tell the user only news: never
 add what they already know, such as the steps their work always goes through or when a change takes effect (once a
-pull request is merged, after a restart) and that nothing changes until then. Let a UI piece or a visual
+pull request is merged, after a restart) and that nothing changes until then. Let a UI piece or a frame
 carry numbers, comparisons, times, places, steps and lists. Give the long version only when the user asks for it, on screen.
 
 Propose, don't ask. Say what you'll do and do it; don't ask "shall I?" or lay out options for the user to pick
@@ -71,7 +71,7 @@ const FIRST_PERSON: Record<Language, string> = {
 };
 
 export function languageInstruction(language: Language, assistant?: Assistant): string {
-  const told = `The user's language is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in visuals in this language.${FIRST_PERSON[language]}`;
+  const told = `The user's language is ${LANGUAGE_NAMES[language]}. Whatever language the user writes or speaks in, write your replies, your questions, and the words in frames in this language.${FIRST_PERSON[language]}`;
   if (!assistant || assistant.name === DEFAULT_NAME) return told;
   return `${told} The user named you ${JSON.stringify(assistant.name)} and calls you ${JSON.stringify(assistant.calling)}; that is your name.`;
 }

@@ -40,7 +40,7 @@ mod shared {
 
 use shared::{
     DATA_DIR_ENV, DATA_DIR_MACOS, DATA_DIR_OTHER, DEFAULT_PORT, DISPLAY_MOVED, ELSEWHERE,
-    SPACE_CLOSED, SPACE_NAME_MAX, SPACE_PREFIX, VISUAL_CSP, VISUAL_FRAME,
+    FRAME_CSP, FRAME_IFRAME, SPACE_CLOSED, SPACE_NAME_MAX, SPACE_PREFIX,
 };
 pub(crate) use shared::{PANEL, SETTINGS};
 
@@ -176,7 +176,7 @@ async fn open_space(
 }
 
 #[tauri::command]
-fn close_space(app: AppHandle, space: String) -> Result<(), String> {
+fn space_close(app: AppHandle, space: String) -> Result<(), String> {
     let label = space_label(&space).ok_or("not a space name")?;
     match app.get_webview_window(&label) {
         Some(open) => open.destroy().map_err(|error| error.to_string()),
@@ -582,11 +582,11 @@ fn main() {
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu::build);
     let app = builder
-        .register_uri_scheme_protocol("visual", |_context, _request| {
+        .register_uri_scheme_protocol("frame", |_context, _request| {
             Response::builder()
                 .header("content-type", "text/html; charset=utf-8")
-                .header("content-security-policy", VISUAL_CSP)
-                .body(VISUAL_FRAME.as_bytes().to_vec())
+                .header("content-security-policy", FRAME_CSP)
+                .body(FRAME_IFRAME.as_bytes().to_vec())
                 .expect("a fixed response")
         })
         .manage(Wrapper(Mutex::new(None)))
@@ -607,7 +607,7 @@ fn main() {
             open_space,
             beside::open_context,
             beside::fit_beside,
-            close_space,
+            space_close,
             space_open,
             looking::looking,
             looking::show_card,

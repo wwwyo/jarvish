@@ -21,11 +21,11 @@ import type {
   SignInState,
 } from '../wrapper/events.ts';
 import type { Skill } from '../wrapper/extensions.ts';
+import type { FrameFetched, FrameFetchRequest } from '../wrapper/frame-fetch.ts';
 import type { ServerInside } from '../wrapper/mcp-inspect.ts';
 import type { SettingChanges, SettingKey, SettingValues } from '../wrapper/setting-ledger.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import type { SetSummary, SetView } from '../wrapper/transcription-eval.ts';
-import type { VisualFetched, VisualFetchRequest } from '../wrapper/visual-fetch.ts';
 import { followWrapper, wrapperFetch } from './wrapper-link.ts';
 
 export type { ServerInside, SignInState };
@@ -71,7 +71,7 @@ export function openContext(title: string): Promise<void> {
 }
 
 export function closeSpace(space: string): Promise<void> {
-  return invoke('close_space', { space });
+  return invoke('space_close', { space });
 }
 
 export function spaceOpen(space: string): Promise<boolean> {
@@ -738,22 +738,22 @@ export class WrapperClient {
     return response.status === 204;
   }
 
-  async answerVisualCall(callId: string, answer: { result: unknown } | { error: string }): Promise<boolean> {
-    const response = await this.#post(`visual-calls/${encodeURIComponent(callId)}`, answer, [404]);
+  async answerFrameCall(callId: string, answer: { result: unknown } | { error: string }): Promise<boolean> {
+    const response = await this.#post(`frame-calls/${encodeURIComponent(callId)}`, answer, [404]);
     return response.status === 204;
   }
 
-  async visualFetch(visualId: string, request: VisualFetchRequest): Promise<VisualFetched | null> {
-    const response = await this.#post(`visuals/${encodeURIComponent(visualId)}/fetch`, request, [404]);
-    return response.status === 404 ? null : ((await response.json()) as VisualFetched);
+  async frameFetch(frameId: string, request: FrameFetchRequest): Promise<FrameFetched | null> {
+    const response = await this.#post(`frames/${encodeURIComponent(frameId)}/fetch`, request, [404]);
+    return response.status === 404 ? null : ((await response.json()) as FrameFetched);
   }
 
-  async visualChanges(visualId: string, changes: unknown[]): Promise<void> {
-    await this.#post(`visuals/${encodeURIComponent(visualId)}/changes`, { changes }, [404]);
+  async frameChanges(frameId: string, changes: unknown[]): Promise<void> {
+    await this.#post(`frames/${encodeURIComponent(frameId)}/changes`, { changes }, [404]);
   }
 
-  async visualErrors(visualId: string, errors: string[]): Promise<void> {
-    await this.#post(`visuals/${encodeURIComponent(visualId)}/errors`, { errors }, [404]);
+  async frameErrors(frameId: string, errors: string[]): Promise<void> {
+    await this.#post(`frames/${encodeURIComponent(frameId)}/errors`, { errors }, [404]);
   }
 
   async context(): Promise<ContextDetail | null> {
@@ -845,7 +845,7 @@ export interface OutsideCommand {
   more: boolean;
 }
 
-export interface VisualRead {
+export interface FrameRead {
   title: string;
   host: string;
 }
@@ -858,7 +858,7 @@ export interface SetupView {
   idleMinutes: IdleMinutes;
   networkHosts: string[];
   outsideCommands: OutsideCommand[];
-  visualReads: VisualRead[];
+  frameReads: FrameRead[];
   apiKey: { available: boolean; stored: boolean };
 }
 
@@ -910,8 +910,8 @@ export class SetupClient {
     return this.#send<SetupView>('DELETE', 'outside-commands', rule);
   }
 
-  removeVisualRead(read: VisualRead): Promise<SetupView | { error: string } | { status: number }> {
-    return this.#send<SetupView>('DELETE', 'visual-reads', read);
+  removeFrameRead(read: FrameRead): Promise<SetupView | { error: string } | { status: number }> {
+    return this.#send<SetupView>('DELETE', 'frame-reads', read);
   }
 
   async accessibility(): Promise<'granted' | 'missing' | 'unknown'> {

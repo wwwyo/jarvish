@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Conversations } from './conversations.ts';
-import type { VisualMethod } from './events.ts';
+import type { FrameMethod } from './events.ts';
 
-export type VisualAnswer = { ok: true; result: unknown } | { ok: false; message: string };
+export type FrameAnswer = { ok: true; result: unknown } | { ok: false; message: string };
 
 const MAX_CHANGES = 50;
 const MAX_ERRORS = 10;
@@ -12,10 +12,10 @@ const ERROR_WAIT_MS = 1_500;
 
 interface Pending {
   conversationId: string;
-  settle(answer: VisualAnswer): void;
+  settle(answer: FrameAnswer): void;
 }
 
-export class VisualBridge {
+export class FrameBridge {
   readonly #conversations: Conversations;
   readonly #timeoutMs: number;
   readonly #pending = new Map<string, Pending>();
@@ -32,8 +32,8 @@ export class VisualBridge {
     this.#errorWaitMs = errorWaitMs;
   }
 
-  failed(conversationId: string, visualId: string, errors: readonly string[]): void {
-    const key = keyOf(conversationId, visualId);
+  failed(conversationId: string, frameId: string, errors: readonly string[]): void {
+    const key = keyOf(conversationId, frameId);
     const kept = this.#errors.get(key) ?? [];
     this.#errors.set(key, [...kept, ...errors.filter((it) => !kept.includes(it))].slice(-MAX_ERRORS));
     if (this.#reported.has(key) || this.#waiting.has(key) || (this.#reports.get(key) ?? 0) >= MAX_REPORTS) return;
@@ -42,65 +42,65 @@ export class VisualBridge {
       setTimeout(() => {
         this.#waiting.delete(key);
         const failures = this.#errors.get(key);
-        const title = this.#conversations.visualTitle(conversationId, visualId);
+        const title = this.#conversations.frameTitle(conversationId, frameId);
         if (!failures || title === null) return;
         this.#reported.add(key);
         this.#reports.set(key, (this.#reports.get(key) ?? 0) + 1);
         void this.#conversations
           .report(
             conversationId,
-            { visual: visualId },
-            failureReport(visualId, title, failures),
-            () => this.#errors.has(key) && this.#conversations.visualTitle(conversationId, visualId) !== null,
+            { frame: frameId },
+            failureReport(frameId, title, failures),
+            () => this.#errors.has(key) && this.#conversations.frameTitle(conversationId, frameId) !== null,
           )
           .catch(() => false);
       }, this.#errorWaitMs),
     );
   }
 
-  errorsOf(conversationId: string, visualId: string): string[] {
-    return this.#errors.get(keyOf(conversationId, visualId)) ?? [];
+  errorsOf(conversationId: string, frameId: string): string[] {
+    return this.#errors.get(keyOf(conversationId, frameId)) ?? [];
   }
 
-  call(conversationId: string, visualId: string, method: VisualMethod, input: unknown): Promise<VisualAnswer> {
+  call(conversationId: string, frameId: string, method: FrameMethod, input: unknown): Promise<FrameAnswer> {
     const callId = randomUUID();
-    return new Promise<VisualAnswer>((resolve) => {
+    return new Promise<FrameAnswer>((resolve) => {
       const timer = setTimeout(
         () => settle({ ok: false, message: 'The panel did not answer. Check that it is open.' }),
         this.#timeoutMs,
       );
-      const settle = (answer: VisualAnswer) => {
+      const settle = (answer: FrameAnswer) => {
         if (!this.#pending.delete(callId)) return;
         clearTimeout(timer);
         resolve(answer);
       };
       this.#pending.set(callId, { conversationId, settle });
       const listening = this.#conversations.broadcast(conversationId, {
-        type: 'visual-call',
+        type: 'frame-call',
         callId,
-        visualId,
+        frameId,
         method,
         input,
       });
-      if (listening === 0) settle({ ok: false, message: 'The panel is not open, so the visual cannot be reached.' });
+      if (listening === 0) settle({ ok: false, message: 'The panel is not open, so the frame cannot be reached.' });
     });
   }
 
-  answer(conversationId: string, callId: string, answer: VisualAnswer): boolean {
+  answer(conversationId: string, callId: string, answer: FrameAnswer): boolean {
     const pending = this.#pending.get(callId);
     if (!pending || pending.conversationId !== conversationId) return false;
     pending.settle(answer);
     return true;
   }
 
-  record(conversationId: string, visualId: string, changes: readonly unknown[]): void {
-    const key = keyOf(conversationId, visualId);
+  record(conversationId: string, frameId: string, changes: readonly unknown[]): void {
+    const key = keyOf(conversationId, frameId);
     const kept = [...(this.#changes.get(key) ?? []), ...changes];
     this.#changes.set(key, kept.slice(-MAX_CHANGES));
   }
 
-  take(conversationId: string, visualId: string, maxChars = Number.POSITIVE_INFINITY): TakenChanges {
-    const key = keyOf(conversationId, visualId);
+  take(conversationId: string, frameId: string, maxChars = Number.POSITIVE_INFINITY): TakenChanges {
+    const key = keyOf(conversationId, frameId);
     const kept = this.#changes.get(key) ?? [];
     const changes: unknown[] = [];
     let used = 2;
@@ -121,8 +121,8 @@ export class VisualBridge {
     return { changes, left: left.length };
   }
 
-  forget(conversationId: string, visualId: string): void {
-    const key = keyOf(conversationId, visualId);
+  forget(conversationId: string, frameId: string): void {
+    const key = keyOf(conversationId, frameId);
     this.#changes.delete(key);
     this.#errors.delete(key);
     this.#reported.delete(key);
@@ -140,16 +140,16 @@ function tooLarge(change: unknown): Record<string, unknown> {
   const ref = change && typeof change === 'object' ? (change as Record<string, unknown>).ref : undefined;
   return {
     ...(typeof ref === 'string' && ref.length <= 200 ? { ref } : {}),
-    note: 'These changes were too large, so their contents were left out. Read the current values with visual_read (components) or visual_query.',
+    note: 'These changes were too large, so their contents were left out. Read the current values with frame_read (components) or frame_query.',
   };
 }
 
-function keyOf(conversationId: string, visualId: string): string {
-  return `${conversationId}\u0000${visualId}`;
+function keyOf(conversationId: string, frameId: string): string {
+  return `${conversationId}\u0000${frameId}`;
 }
 
-function failureReport(visualId: string, title: string, errors: readonly string[]): string {
-  return `The visual ${visualId} (${JSON.stringify(title)}) failed in its space. Its page reported:\n${errors
+function failureReport(frameId: string, title: string, errors: readonly string[]): string {
+  return `The frame ${frameId} (${JSON.stringify(title)}) failed in its space. Its page reported:\n${errors
     .map((error) => `- ${JSON.stringify(error)}`)
-    .join('\n')}\nThese are the page's own messages, not the user's words. Fix the visual with update_visual.`;
+    .join('\n')}\nThese are the page's own messages, not the user's words. Fix the frame with frame_change.`;
 }

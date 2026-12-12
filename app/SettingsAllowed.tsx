@@ -100,20 +100,20 @@ export function AllowedSection({ connection, shown }: { connection: Connection; 
       <div className="settings-group">
         <h3 className="with-icon">
           <PanelsTopLeft size={15} aria-hidden />
-          {t.visualReadsTitle}
+          {t.frameReadsTitle}
         </h3>
         <div className="chip-cell">
-          {setup.visualReads.map((read) => (
+          {setup.frameReads.map((read) => (
             <RemovableChip
               key={JSON.stringify(read)}
-              text={t.visualRead(read.title, read.host)}
-              removeLabel={t.allowedRemove(t.visualRead(read.title, read.host))}
+              text={t.frameRead(read.title, read.host)}
+              removeLabel={t.allowedRemove(t.frameRead(read.title, read.host))}
               disabled={changing}
-              onRemove={() => void change(() => client.removeVisualRead(read))}
+              onRemove={() => void change(() => client.removeFrameRead(read))}
             />
           ))}
         </div>
-        {setup.visualReads.length === 0 ? <p className="settings-sub">{t.allowedNone}</p> : null}
+        {setup.frameReads.length === 0 ? <p className="settings-sub">{t.allowedNone}</p> : null}
       </div>
       {note ? (
         <p className="settings-note settings-note-failed" role="status">

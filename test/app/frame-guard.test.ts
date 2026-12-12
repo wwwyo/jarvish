@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { guardCallbacks } from '../../app/visual-guard.ts';
+import { guardCallbacks } from '../../app/frame-guard.ts';
 
 class Target extends EventTarget {}
 
@@ -15,7 +15,7 @@ function guardedScope() {
   return { scope, errors, ran };
 }
 
-describe('callbacks in a visual', () => {
+describe('callbacks in a frame', () => {
   it('reports what a timer callback throws, with its message, and still throws it', () => {
     const { scope, errors, ran } = guardedScope();
     (scope.setTimeout as (callback: () => void, ms: number) => void)(() => {

@@ -16,7 +16,7 @@ export interface ReplySpace {
 export function replySpaces(reply: Reply): ReplySpace[] {
   const seen = new Map<string, ReplySpace>();
   for (const part of reply.parts)
-    if (part.type === 'visual') seen.set(part.space, { space: part.space, title: part.title });
+    if (part.type === 'frame') seen.set(part.space, { space: part.space, title: part.title });
   return [...seen.values()];
 }
 

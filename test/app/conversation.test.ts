@@ -116,14 +116,14 @@ describe('snippets', () => {
 });
 
 describe('what the panel shows', () => {
-  it('shows a turn: the words, the streamed answer joined, a visual, then idle', () => {
+  it('shows a turn: the words, the streamed answer joined, a frame, then idle', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 't1', text: '天気は？' }),
       at({ type: 'tool', turnId: 't1', phase: 'start', name: 'WebFetch' }),
       at({ type: 'text-delta', turnId: 't1', text: '晴れ' }),
       at({ type: 'text-delta', turnId: 't1', text: 'です。' }),
       at({ type: 'tool', turnId: 't1', phase: 'end', name: 'WebFetch' }),
-      at({ type: 'visual', turnId: 't1', visualId: 'v-00000001', title: '気温', html: '<p>20℃</p>' }),
+      at({ type: 'frame', turnId: 't1', frameId: 'v-00000001', title: '気温', html: '<p>20℃</p>' }),
       at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
     ]);
     expect(state.items).toEqual([
@@ -135,7 +135,7 @@ describe('what the panel shows', () => {
         failed: false,
         parts: [
           { type: 'text', text: '晴れです。' },
-          { type: 'visual', visualId: 'v-00000001', title: '気温', html: '<p>20℃</p>', space: 'v-00000001' },
+          { type: 'frame', frameId: 'v-00000001', title: '気温', html: '<p>20℃</p>', space: 'v-00000001' },
         ],
       },
     ]);
@@ -190,36 +190,36 @@ describe('what the panel shows', () => {
     ]);
   });
 
-  it('redraws a visual where it was first shown, and takes it away when closed', () => {
+  it('redraws a frame where it was first shown, and takes it away when closed', () => {
     const shown = play([
       at({ type: 'turn-start', turnId: 't2', text: '図で' }),
-      at({ type: 'visual', turnId: 't2', visualId: 'v-00000002', title: '円', html: '<p>1</p>' }),
+      at({ type: 'frame', turnId: 't2', frameId: 'v-00000002', title: '円', html: '<p>1</p>' }),
       at({ type: 'text-delta', turnId: 't2', text: 'どうぞ' }),
       at({ type: 'turn-end', turnId: 't2', reason: 'completed' }),
       at({ type: 'turn-start', turnId: 't3', text: '大きく' }),
-      at({ type: 'visual', turnId: 't3', visualId: 'v-00000002', title: '円', html: '<p>2</p>' }),
+      at({ type: 'frame', turnId: 't3', frameId: 'v-00000002', title: '円', html: '<p>2</p>' }),
     ]);
     const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't2');
     expect(answer?.kind === 'assistant' && answer.parts).toEqual([
-      { type: 'visual', visualId: 'v-00000002', title: '円', html: '<p>2</p>', space: 'v-00000002' },
+      { type: 'frame', frameId: 'v-00000002', title: '円', html: '<p>2</p>', space: 'v-00000002' },
       { type: 'text', text: 'どうぞ' },
     ]);
     expect(shown.items.some((item) => item.kind === 'assistant' && item.turnId === 't3')).toBe(false);
-    const closed = [at({ type: 'visual-closed', visualId: 'v-00000002' })].reduce(fold, shown);
+    const closed = [at({ type: 'frame-closed', frameId: 'v-00000002' })].reduce(fold, shown);
     const after = closed.items.find((item) => item.kind === 'assistant' && item.turnId === 't2');
     expect(after?.kind === 'assistant' && after.parts).toEqual([{ type: 'text', text: 'どうぞ' }]);
   });
 
-  it('keeps each visual stored before visuals had ids', () => {
+  it('keeps each frame stored before frames had ids', () => {
     const legacy = (html: string) =>
-      at({ type: 'visual', turnId: 't9', title: '古い図', html } as unknown as JarvisEvent);
+      at({ type: 'frame', turnId: 't9', title: '古い図', html } as unknown as JarvisEvent);
     const shown = play([
       at({ type: 'turn-start', turnId: 't9', text: '前の会話' }),
       legacy('<p>1</p>'),
       legacy('<p>2</p>'),
     ]);
     const answer = shown.items.find((item) => item.kind === 'assistant' && item.turnId === 't9');
-    expect(answer?.kind === 'assistant' && answer.parts.map((part) => part.type === 'visual' && part.html)).toEqual([
+    expect(answer?.kind === 'assistant' && answer.parts.map((part) => part.type === 'frame' && part.html)).toEqual([
       '<p>1</p>',
       '<p>2</p>',
     ]);
@@ -413,7 +413,7 @@ describe('what the panel shows', () => {
   it('starts the panel over once the conversation is cleared, and keeps the spaces', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'c1', text: '図で' }),
-      at({ type: 'visual', turnId: 'c1', visualId: 'v-000000c1', title: '図', html: '<p>図</p>' }),
+      at({ type: 'frame', turnId: 'c1', frameId: 'v-000000c1', title: '図', html: '<p>図</p>' }),
       at({ type: 'turn-end', turnId: 'c1', reason: 'completed' }),
       at({ type: 'cleared' }),
     ]);
@@ -422,50 +422,50 @@ describe('what the panel shows', () => {
     expect(spaceParts(state, 'v-000000c1')).not.toHaveLength(0);
   });
 
-  it('keeps only the last exchange for the panel, and the visuals for their own space', () => {
+  it('keeps only the last exchange for the panel, and the frames for their own space', () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'x1', text: 'はじめ' }),
       at({ type: 'text-delta', turnId: 'x1', text: '前の答え' }),
-      at({ type: 'visual', turnId: 'x1', visualId: 'v1', title: '図', html: '<p>1</p>' }),
+      at({ type: 'frame', turnId: 'x1', frameId: 'v1', title: '図', html: '<p>1</p>' }),
       at({ type: 'turn-end', turnId: 'x1', reason: 'completed' }),
       at({ type: 'turn-start', turnId: 'x2', text: 'つぎ' }),
       at({ type: 'text-delta', turnId: 'x2', text: '今の答え' }),
-      at({ type: 'visual', turnId: 'x2', visualId: '', title: '選択', html: '<p>はい</p>' }),
+      at({ type: 'frame', turnId: 'x2', frameId: '', title: '選択', html: '<p>はい</p>' }),
       { ...at({ type: 'turn-add', turnId: 'x2', text: '' }), type: 'ui', blocks: [] } as unknown as StoredEvent,
     ]);
     expect(lastExchange(state).map((item) => item.kind)).toEqual(['user', 'assistant']);
     expect(lastExchange(state)[0]).toMatchObject({ text: 'つぎ' });
     expect(shownParts(state).map(({ key, part }) => [key, part.type])).toEqual([
-      ['v-v1', 'visual'],
-      ['a-x2-1', 'visual'],
+      ['v-v1', 'frame'],
+      ['a-x2-1', 'frame'],
     ]);
   });
 
-  it('puts each subject in its own space, keeps a redrawn visual in its space, and lets a closed space go', () => {
+  it('puts each subject in its own space, keeps a redrawn frame in its space, and lets a closed space go', () => {
     const before = [
       at({ type: 'turn-start', turnId: 'w1', text: '天気と予算' }),
       at({
-        type: 'visual',
+        type: 'frame',
         turnId: 'w1',
-        visualId: 'v-0000000a',
+        frameId: 'v-0000000a',
         title: '東京の天気',
         html: '<p>晴</p>',
         space: 'weather',
       }),
-      at({ type: 'visual', turnId: 'w1', visualId: 'v-0000000d', title: '降水', html: '<p>10%</p>', space: 'weather' }),
+      at({ type: 'frame', turnId: 'w1', frameId: 'v-0000000d', title: '降水', html: '<p>10%</p>', space: 'weather' }),
       at({
-        type: 'visual',
+        type: 'frame',
         turnId: 'w1',
-        visualId: 'v-0000000b',
+        frameId: 'v-0000000b',
         title: '3月の予算',
         html: '<p>表</p>',
         space: 'budget',
       }),
-      at({ type: 'visual', turnId: 'w1', visualId: 'v-0000000a', title: '東京の天気', html: '<p>雨</p>' }),
+      at({ type: 'frame', turnId: 'w1', frameId: 'v-0000000a', title: '東京の天気', html: '<p>雨</p>' }),
     ];
     const old = { ...at({ type: 'text-end', turnId: 'w1' }), type: 'ui', blocks: [], space: 'weather' };
     const state = play([...before, old as unknown as StoredEvent]);
-    const ids = (shown: ReturnType<typeof spaceParts>) => shown.map(({ part }) => part.visualId);
+    const ids = (shown: ReturnType<typeof spaceParts>) => shown.map(({ part }) => part.frameId);
     expect(ids(spaceParts(state, 'weather'))).toEqual(['v-0000000a', 'v-0000000d']);
     expect(spaceParts(state, 'weather')[0]?.part).toMatchObject({ html: '<p>雨</p>', space: 'weather' });
     expect(spaceTitle(spaceParts(state, 'weather'))).toBe('降水');
@@ -484,15 +484,15 @@ describe('what the panel shows', () => {
     expect(spaceParts(closed, 'budget')).toHaveLength(1);
     const again = [
       at({
-        type: 'visual',
+        type: 'frame',
         turnId: 'w2',
-        visualId: 'v-0000000c',
+        frameId: 'v-0000000c',
         title: '明日の天気',
         html: '<p>曇</p>',
         space: 'weather',
       }),
     ].reduce(fold, closed);
-    expect(spaceParts(again, 'weather').map(({ part }) => part.visualId)).toEqual(['v-0000000c']);
+    expect(spaceParts(again, 'weather').map(({ part }) => part.frameId)).toEqual(['v-0000000c']);
   });
 
   it('opens and closes spaces only for what happens while the page is open', () => {

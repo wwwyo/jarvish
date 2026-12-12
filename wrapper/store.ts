@@ -21,6 +21,13 @@ const MIGRATIONS: readonly string[] = [
        '$.type', CASE json_extract(data, '$.type') WHEN 'ask' THEN 'action' WHEN 'ask-retry' THEN 'action-retry' ELSE 'action-closed' END,
        '$.actionId', json_extract(data, '$.askId'))
      WHERE json_extract(data, '$.type') IN ('ask', 'ask-retry', 'ask-closed');`,
+  `UPDATE events SET data = json_set(
+       json_remove(data, '$.visualId'),
+       '$.type', CASE json_extract(data, '$.type') WHEN 'visual' THEN 'frame' ELSE 'frame-closed' END,
+       '$.frameId', json_extract(data, '$.visualId'))
+     WHERE json_extract(data, '$.type') IN ('visual', 'visual-closed');
+   UPDATE events SET data = json_set(json_remove(data, '$.visual'), '$.frame', json_extract(data, '$.visual'))
+     WHERE json_extract(data, '$.type') IN ('turn-start', 'turn-add') AND json_type(data, '$.visual') IS NOT NULL;`,
 ];
 
 export interface ConversationRow {

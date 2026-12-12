@@ -43,7 +43,7 @@ describe('shipped skills', () => {
     }
   });
 
-  it('keeps the ui-sdk skill on the installed version and on every component a visual has', () => {
+  it('keeps the ui-sdk skill on the installed version and on every component a frame has', () => {
     const ui = shippedSkills().find((skill) => skill.name === 'ui-sdk');
     if (!ui) throw new Error('no ui-sdk skill');
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
@@ -55,7 +55,7 @@ describe('shipped skills', () => {
     expect(ui.description).toContain(`version ${version}`);
     expect(ui.body).toContain(`**${version}**`);
 
-    const runtime = readFileSync(join(root, 'app', 'visual-runtime.ts'), 'utf8');
+    const runtime = readFileSync(join(root, 'app', 'frame-runtime.ts'), 'utf8');
     const entries = [...runtime.matchAll(/import '@ui-sdk\/web\/([a-z-]+)'/g)].map((match) => match[1]);
     expect(entries.length).toBeGreaterThan(10);
     for (const entry of entries) expect(ui.body).toContain(`\`@ui-sdk/web/${entry}\``);
