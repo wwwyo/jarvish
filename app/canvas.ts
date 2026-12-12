@@ -1,4 +1,4 @@
-import { FRAME_SIZE, type FrameBox } from '../src/ui/frame.ts';
+import { FRAME_SIZE, type FrameBox, PLACE_LIMIT } from '../src/ui/frame.ts';
 
 export const CANVAS_TOOLS = ['operate', 'selection', 'hand'] as const;
 export type CanvasTool = (typeof CANVAS_TOOLS)[number];
@@ -72,12 +72,18 @@ export function readScene(
       continue;
     }
     const w = Math.min(FRAME_SIZE.maxWidth, Math.max(FRAME_SIZE.minWidth, element.width));
+    const x = within(element.x);
+    const y = within(element.y);
     const height = heights.get(element.id);
     const off = Math.abs(element.width - w) >= 1 || (height !== undefined && Math.abs(element.height - height) >= 1);
-    if (element.angle !== 0 || (off && !resizing)) stray = true;
-    places.set(element.id, { x: element.x, y: element.y, w });
+    if (element.angle !== 0 || x !== element.x || y !== element.y || (off && !resizing)) stray = true;
+    places.set(element.id, { x, y, w });
   }
   return { places, removed, stray };
+}
+
+function within(at: number): number {
+  return Math.min(PLACE_LIMIT, Math.max(-PLACE_LIMIT, at));
 }
 
 export function samePlace(a: Place, b: Place): boolean {
@@ -114,4 +120,73 @@ export function wheeled(view: View, wheel: Wheel): View {
 
 export function framesTransform(view: View): string {
   return `scale(${view.zoom}) translate(${view.scrollX}px, ${view.scrollY}px)`;
+}
+
+export const SAVE_AFTER_MS = 400;
+export const RETRY_AFTER_MS = 2_000;
+
+type Placed = { readonly id: string; readonly box: FrameBox };
+
+export class Placements {
+  readonly #send: (id: string, box: FrameBox) => Promise<void>;
+  readonly #pending = new Map<string, FrameBox>();
+  readonly #saved = new Map<string, FrameBox>();
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  #closed = false;
+
+  constructor(send: (id: string, box: FrameBox) => Promise<void>) {
+    this.#send = send;
+  }
+
+  put(id: string, box: FrameBox): void {
+    this.#pending.set(id, box);
+    this.#later(SAVE_AFTER_MS);
+  }
+
+  stored(frames: readonly Placed[]): Map<string, FrameBox> {
+    const ids = new Set(frames.map((frame) => frame.id));
+    for (const id of this.#pending.keys()) if (!ids.has(id)) this.#pending.delete(id);
+    this.#saved.clear();
+    for (const frame of frames) this.#saved.set(frame.id, frame.box);
+    return new Map(frames.map((frame) => [frame.id, this.#pending.get(frame.id) ?? frame.box]));
+  }
+
+  flush(): void {
+    this.#stop();
+    for (const [id, box] of this.#pending) {
+      const before = this.#saved.get(id);
+      if (before && sameBox(before, box)) {
+        this.#pending.delete(id);
+        continue;
+      }
+      this.#send(id, box).then(
+        () => {
+          this.#saved.set(id, box);
+          if (this.#pending.get(id) === box) this.#pending.delete(id);
+        },
+        () => {
+          if (!this.#closed && this.#timer === null) this.#later(RETRY_AFTER_MS);
+        },
+      );
+    }
+  }
+
+  close(): void {
+    this.#closed = true;
+    this.flush();
+  }
+
+  #later(ms: number): void {
+    this.#stop();
+    this.#timer = setTimeout(() => this.flush(), ms);
+  }
+
+  #stop(): void {
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+  }
+}
+
+function sameBox(a: FrameBox, b: FrameBox): boolean {
+  return samePlace(a, b) && Math.abs(a.h - b.h) < 0.5;
 }

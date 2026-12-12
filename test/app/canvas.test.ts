@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   drawingToolOf,
   frameRect,
   framesTransform,
+  Placements,
   readScene,
+  RETRY_AFTER_MS,
+  SAVE_AFTER_MS,
   type SceneElement,
   START_VIEW,
   wheeled,
@@ -53,6 +56,9 @@ describe('the canvas of a space', () => {
     expect(readScene([element('f-00000001')], known, tall).stray).toBe(true);
     expect(readScene([element('f-00000001', { height: 500 })], known, tall).stray).toBe(false);
     expect(readScene([element('f-00000001')], known, tall, true).stray).toBe(false);
+    const far = readScene([element('f-00000001', { x: 1_000_001, y: -1_000_001 })], known);
+    expect(far.places.get('f-00000001')).toMatchObject({ x: 1_000_000, y: -1_000_000 });
+    expect(far.stray).toBe(true);
   });
 
   it('pans with the wheel and zooms around the pointer with the wheel and control', () => {
@@ -72,5 +78,54 @@ describe('the canvas of a space', () => {
     expect(framesTransform({ scrollX: -30, scrollY: 40, zoom: 2 })).toBe('scale(2) translate(-30px, 40px)');
     expect(drawingToolOf('operate')).toBe('hand');
     expect(drawingToolOf('selection')).toBe('selection');
+  });
+});
+
+describe('placing frames', () => {
+  const box = (x: number) => ({ x, y: 0, w: 640, h: 240 });
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('saves a move after a pause and keeps it over a refresh until the save lands', async () => {
+    const sent: [string, number][] = [];
+    const placements = new Placements(async (id, at) => {
+      sent.push([id, at.x]);
+    });
+    placements.stored([
+      { id: 'a', box: box(0) },
+      { id: 'b', box: box(700) },
+    ]);
+    placements.put('b', box(900));
+    expect(
+      placements
+        .stored([
+          { id: 'a', box: box(10) },
+          { id: 'b', box: box(700) },
+        ])
+        .get('b'),
+    ).toEqual(box(900));
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    expect(sent).toEqual([['b', 900]]);
+    expect(placements.stored([{ id: 'b', box: box(700) }]).get('b')).toEqual(box(700));
+  });
+
+  it('tries a failed save again and saves what is waiting when closed', async () => {
+    let fail = true;
+    const sent: number[] = [];
+    const placements = new Placements(async (_id, at) => {
+      sent.push(at.x);
+      if (fail) throw new Error('down');
+    });
+    placements.stored([{ id: 'a', box: box(0) }]);
+    placements.put('a', box(50));
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
+    fail = false;
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS);
+    expect(sent).toEqual([50, 50]);
+    placements.put('a', box(80));
+    placements.close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual([50, 50, 80]);
   });
 });

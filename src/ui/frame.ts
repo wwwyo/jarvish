@@ -28,7 +28,7 @@ export const FRAME_ADD_TOOL = 'frame_add';
 
 export const FRAME_SIZE = { minWidth: 160, maxWidth: 2_000, width: 640, minHeight: 48, maxHeight: 20_000, height: 240 };
 export const FRAME_GAP = 48;
-const PLACE_LIMIT = 1_000_000;
+export const PLACE_LIMIT = 1_000_000;
 
 export const frameBoxSchema = z.object({
   x: z.number().min(-PLACE_LIMIT).max(PLACE_LIMIT),

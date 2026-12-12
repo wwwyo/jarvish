@@ -12,6 +12,7 @@ import {
   frameRect,
   framesTransform,
   type Place,
+  Placements,
   readScene,
   samePlace,
   type SceneElement,
@@ -28,7 +29,6 @@ import type { WrapperClient } from './wrapper.ts';
 
 const library = () => import('@excalidraw/excalidraw');
 const Excalidraw = lazy(() => library().then((it) => ({ default: it.Excalidraw })));
-const SAVE_AFTER_MS = 400;
 const TOOL_ICONS = { operate: MousePointerClick, selection: MousePointer2, hand: Hand } as const;
 
 const UI_OPTIONS = {
@@ -76,13 +76,18 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
   const [places, setPlaces] = useState<ReadonlyMap<string, Place>>(new Map());
   const placesNow = useRef<ReadonlyMap<string, Place>>(places);
   const heights = useRef(new Map<string, number>());
-  const saved = useRef(new Map<string, FrameBox>());
   const removing = useRef(new Set<string>());
-  const unsaved = useRef(new Set<string>());
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focused = useRef(-1);
+  const storedFrames = useRef<readonly ShownFrame[] | null>(null);
   const latest = useRef({ client, space, tool, frames });
   latest.current = { client, space, tool, frames };
+  const [placements] = useState(
+    () =>
+      new Placements((id, box) => {
+        const { client: it, space: at } = latest.current;
+        return it ? it.placeFrame(at, id, box) : Promise.reject(new Error('no wrapper'));
+      }),
+  );
 
   const known = useMemo(() => new Set(frames.map((frame) => frame.id)), [frames]);
 
@@ -91,32 +96,12 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
     return { x: place.x, y: place.y, w: place.w, h: heights.current.get(frame.id) ?? frame.box.h };
   };
 
-  const saveSoon = useCallback(
-    (id: string) => {
-      unsaved.current.add(id);
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => {
-        saveTimer.current = null;
-        const { client: it, space: at } = latest.current;
-        const scene = api?.getSceneElements() ?? [];
-        for (const each of unsaved.current) {
-          const element = scene.find((el) => el.id === each);
-          if (!element) continue;
-          const box = {
-            x: element.x,
-            y: element.y,
-            w: readScene([element], new Set([each])).places.get(each)?.w ?? element.width,
-            h: heights.current.get(each) ?? element.height,
-          };
-          const before = saved.current.get(each);
-          if (before && samePlace(before, box) && before.h === box.h) continue;
-          saved.current.set(each, box);
-          void it?.placeFrame(at, each, box).catch(() => undefined);
-        }
-        unsaved.current.clear();
-      }, SAVE_AFTER_MS);
+  const placeSoon = useCallback(
+    (id: string, place: Place) => {
+      const frame = latest.current.frames.find((each) => each.id === id);
+      if (frame) placements.put(id, { ...place, h: heights.current.get(id) ?? frame.box.h });
     },
-    [api],
+    [placements],
   );
 
   const drawScene = useCallback(
@@ -139,30 +124,23 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
   );
 
   useEffect(() => {
-    for (const frame of frames) saved.current.set(frame.id, frame.box);
-    placesNow.current = new Map(frames.map((frame) => [frame.id, frame.box]));
-    setPlaces(placesNow.current);
-  }, [frames]);
-
-  useEffect(() => {
-    const placed = new Map(frames.map((frame) => [frame.id, frame.box]));
+    if (storedFrames.current !== frames) {
+      storedFrames.current = frames;
+      placesNow.current = placements.stored(frames);
+      setPlaces(placesNow.current);
+    }
     const fresh = focus !== null && focus.seq !== focused.current;
     const target = fresh ? focus.frame : focused.current < 0 ? (frames.at(-1)?.id ?? null) : null;
-    void drawScene(placed, target).then((shown) => {
+    void drawScene(placesNow.current, target).then((shown) => {
       if (shown) focused.current = focus?.seq ?? 0;
     });
-  }, [frames, focus, drawScene]);
+  }, [frames, focus, drawScene, placements]);
 
   useEffect(() => {
     api?.setActiveTool({ type: drawingToolOf(tool) });
   }, [api, tool]);
 
-  useEffect(
-    () => () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-    },
-    [],
-  );
+  useEffect(() => () => placements.close(), [placements]);
 
   const onChange = useCallback(
     (elements: readonly SceneElement[], appState: AppState) => {
@@ -172,7 +150,11 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
       for (const id of read.removed) {
         if (removing.current.has(id)) continue;
         removing.current.add(id);
-        void latest.current.client?.removeFrame(latest.current.space, id).catch(() => undefined);
+        const { client: it, space: at } = latest.current;
+        void (it ? it.removeFrame(at, id) : Promise.reject(new Error('no wrapper'))).catch(() => {
+          removing.current.delete(id);
+          void drawScene(placesNow.current);
+        });
       }
       if (read.stray) void drawScene(read.places);
       const before = placesNow.current;
@@ -181,13 +163,13 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
         const was = before.get(id);
         if (was && samePlace(was, place)) continue;
         moved = true;
-        saveSoon(id);
+        placeSoon(id, place);
       }
       if (!moved) return;
       placesNow.current = read.places;
       setPlaces(read.places);
     },
-    [api, known, drawScene, saveSoon],
+    [api, known, drawScene, placeSoon],
   );
 
   const onScrollChange = useCallback((scrollX: number, scrollY: number, zoom: AppState['zoom']) => {
@@ -204,10 +186,11 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
           .getSceneElementsIncludingDeleted()
           .map((element) => (element.id === id ? it.newElementWith(element, { height }) : element));
         api.updateScene({ elements, captureUpdate: it.CaptureUpdateAction.NEVER });
-        saveSoon(id);
+        const place = placesNow.current.get(id);
+        if (place) placeSoon(id, place);
       });
     },
-    [api, saveSoon],
+    [api, placeSoon],
   );
 
   const onWheel = (event: WheelEvent<HTMLDivElement>) => {

@@ -96,3 +96,21 @@ it('places the frames kept before frames had a place one after another', () => {
     h: 240,
   });
 });
+
+it('keeps an old frame where it was when the one before it moves or goes', () => {
+  const { path } = started();
+  const store = new Store(path);
+  for (const [id, at] of [
+    ['f-00000001', '00'],
+    ['f-00000002', '01'],
+    ['f-00000003', '02'],
+  ] as const) {
+    store.keepFrame(id, 'old', { title: id, html: '<p>x</p>' }, `2026-12-12T00:${at}:00.000Z`);
+  }
+  store.keepSpace('old', '2026-12-12T00:02:00.000Z');
+  const spaces = new Spaces(store);
+  spaces.place('f-00000001', { x: 2_000, y: 0, w: 640, h: 240 });
+  expect(spaces.frame('f-00000002')?.box).toEqual({ x: 688, y: 0, w: 640, h: 240 });
+  spaces.remove('f-00000002');
+  expect(spaces.frame('f-00000003')?.box).toEqual({ x: 1_376, y: 0, w: 640, h: 240 });
+});

@@ -43,7 +43,7 @@ const FRAME_DATA = z.object({
   box: frameBoxSchema.optional(),
 });
 
-type Kept = { frame: Frame; updatedAt: string };
+type Kept = { frame: Frame; updatedAt: string; derived: boolean };
 
 export class Spaces {
   readonly #store: SpacesStore;
@@ -111,6 +111,7 @@ export class Spaces {
     const row = this.#store.frameRow(id);
     const kept = this.frame(id);
     if (!row || !kept) return null;
+    this.#settle(row.space);
     const { title, html, hosts, space } = kept;
     this.#store.keepFrame(id, space, { title, html, hosts, box }, row.updatedAt);
     return { ...kept, box };
@@ -118,7 +119,9 @@ export class Spaces {
 
   remove(id: string): Frame | null {
     const kept = this.frame(id);
-    if (!kept || !this.#store.removeFrame(id)) return null;
+    if (!kept) return null;
+    this.#settle(kept.space);
+    if (!this.#store.removeFrame(id)) return null;
     this.#store.keepSpace(kept.space, this.#now().toISOString());
     this.#changed({ space: kept.space });
     return kept;
@@ -136,6 +139,14 @@ export class Spaces {
     const { id, space, ...data } = frame;
     this.#store.keepFrame(id, space, data, at);
     this.#store.keepSpace(space, at);
+  }
+
+  #settle(space: string): void {
+    for (const { frame, updatedAt, derived } of this.#frames(space)) {
+      if (!derived) continue;
+      const { id, title, html, hosts, box } = frame;
+      this.#store.keepFrame(id, space, { title, html, hosts, box }, updatedAt);
+    }
   }
 
   #frames(space: string): Kept[] {
@@ -158,7 +169,11 @@ function frameOf(row: FrameRow, before: FrameBox | null): Kept | null {
   const parsed = FRAME_DATA.safeParse(data);
   if (!parsed.success) return null;
   const { box, ...rest } = parsed.data;
-  return { frame: { id: row.id, space: row.space, ...rest, box: box ?? besideBox(before) }, updatedAt: row.updatedAt };
+  return {
+    frame: { id: row.id, space: row.space, ...rest, box: box ?? besideBox(before) },
+    updatedAt: row.updatedAt,
+    derived: box === undefined,
+  };
 }
 
 function latestOf(frames: readonly Kept[]): Kept | null {
