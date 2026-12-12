@@ -1,13 +1,13 @@
 ---
 name: ui-sdk
-description: How to build with UI SDK (@ui-sdk/web, @ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.19), the component library Jarvis draws with. Use it before drawing a visual with ui-* elements, before building a web app for the user with UI SDK, and when changing app/ code that uses @ui-sdk/*. Covers which components exist, how their parts nest, their attributes and events, styling, and how to make what you build readable and operable by an agent.
+description: How to build with UI SDK (@ui-sdk/web, @ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.24), the component library Jarvis draws with. Use it before drawing a visual with ui-* elements, before building a web app for the user with UI SDK, and when changing app/ code that uses @ui-sdk/*. Covers which components exist, how their parts nest, their attributes and events, styling, and how to make what you build readable and operable by an agent.
 ---
 
 # UI SDK
 
 UI SDK (from vercel-labs/ui) is a library of UI behaviors: keyboard navigation, focus, selection, popups and the ARIA they need. `@ui-sdk/core` holds the behaviors; `@ui-sdk/web` renders them as custom elements (`<ui-switch>`), `@ui-sdk/react` as React components. They render no styles of their own; `@ui-sdk/core/web.css` gives them a default look. Every component can also be read and operated by an agent through UI SDK's agent bridge (`createAgent`), which is why Jarvis builds with it: what it draws, it can read and work.
 
-This skill is written for version **0.1.0-beta.19** of these packages. The library is in beta and changes between versions: where the installed types or docs disagree with this page, they win.
+This skill is written for version **0.1.0-beta.24** of these packages. The library is in beta and changes between versions: where the installed types or docs disagree with this page, they win.
 
 ## Where you use it
 
@@ -59,7 +59,7 @@ A visual runs in an isolated frame with no imports and no bundler. The web eleme
 Use `@ui-sdk/web` for plain HTML pages and `@ui-sdk/react` in a React app, each with `@ui-sdk/core` at the same version, installed with the project's package manager.
 
 - Import each component from its own entry: `import "@ui-sdk/web/select"` registers its elements; `import { Select, SelectTrigger } from "@ui-sdk/react/select"` in React. Never from the package root, never `@ui-sdk/core/internal/*`.
-- For the default look, import `@ui-sdk/core/web.css` once, and put `@layer ui-sdk;` at the top of the global stylesheet (above `@import "tailwindcss"` if there is one).
+- For the default look, import `@ui-sdk/core/web.css` once, and put `@import "@ui-sdk/core/layer.css";` at the top of the global stylesheet. With Tailwind, import web.css in that stylesheet after Tailwind instead, so Tailwind's base doesn't reset it: `@import "@ui-sdk/core/layer.css";`, then `@import "tailwindcss";`, then `@import "@ui-sdk/core/web.css" layer(components);`.
 - The installed docs are the full reference for every component: `node_modules/@ui-sdk/web/docs/llms.txt` (or `@ui-sdk/react/docs/llms.txt`) is the index; read only the component pages you need (`docs/components/<name>.md`). `docs/core.md` is long: search it by heading, never read it whole. The `.d.ts` files are the API; don't read compiled `dist/*.js`.
 - Make it operable by Jarvis: create the bridge once, before the page renders, from the same package as the components, and expose it as WebMCP tools, so that browser_tools and browser_call_tool can work the app:
 
@@ -72,6 +72,7 @@ Use `@ui-sdk/web` for plain HTML pages and `@ui-sdk/react` in a React app, each 
 
   `agent.snapshot()` lists the components with their state and actions, `agent.query({ text, within, kind })` finds components and list items, and `agent.act({ steps })` runs steps like `{ ref: "Project name", action: "setValue", args: ["Atlas"] }`. `allow` refuses the steps on `data-agent-confirm` elements, which need the user.
 - Mark what needs a person: `data-agent-confirm="<what it does, for the person asked>"` on delete, pay or send (on the confirming button, not the trigger that opens a dialog), `data-agent-secret` on a field an agent may fill but never read, `data-agent-hidden` on a region an agent must not see.
+- A plain `<a href>` or a router link is not a component, so the agent can't find or press it: render a link the agent should follow through a button (the Links section of the Button page).
 - Keep app state in the change events (`valuechange`, `checkedchange` and the others; `onValueChange` and the others in React), not in click or key listeners: an agent's change calls the component's API and never fires `click` or `keydown`. `detail.source === "agent"` tells an agent's change apart.
 
 ### 3. Jarvis's own app (when working on its repository)
@@ -574,6 +575,7 @@ ui-select
 | `querychange` event | `ui-select` | `detail: { value: query, reason, event, source, composing }`, `composing` true while an input method composes |
 | `loadmore` event | `ui-select` | When the last item is reached |
 | `dismissattempt` event | `ui-select` | `detail: { reason, event }`, when a dismissal was refused |
+| `ui-select-scroll-up-arrow`, `ui-select-scroll-down-arrow` | `ui-select-content` | First and last in the content, around a `ui-select-list` that holds the items: resting the pointer scrolls a long list; each hides while the list can't scroll further |
 | `for` attribute | `ui-select-trigger` | The `id` of a select the trigger opens from outside it |
 
 ### Separator: `@ui-sdk/web/separator`
@@ -616,6 +618,7 @@ ui-slider
 | Member | On | Description |
 | --- | --- | --- |
 | `value` property, attribute | `ui-slider` | The value. The attribute sets it as text, like `"40"` or `"20/80"` |
+| `thumb-alignment` attribute | `ui-slider` | `center` (the default) or `edge`, which keeps the thumb inside the track at the ends |
 | `format` property | `ui-slider` | `Intl.NumberFormat` options or a function, for the value's text |
 | `api` property | `ui-slider` | The controller (`.api`) |
 | `valuechange` event | `ui-slider` | `detail: { value, reason, thumb, event, source }`, on every step |
