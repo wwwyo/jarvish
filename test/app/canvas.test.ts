@@ -135,4 +135,25 @@ describe('placing frames', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(sent).toEqual([50, 50, 80]);
   });
+
+  it('sends one save of a frame at a time, so a move back is saved after the move', async () => {
+    const sent: number[] = [];
+    const landed: (() => void)[] = [];
+    const placements = new Placements(
+      (_id, at) =>
+        new Promise((done) => {
+          sent.push(at.x);
+          landed.push(done);
+        }),
+    );
+    placements.stored([{ id: 'a', box: box(0) }]);
+    placements.put('a', box(900));
+    placements.flush();
+    placements.put('a', box(0));
+    placements.flush();
+    expect(sent).toEqual([900]);
+    landed.shift()?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual([900, 0]);
+  });
 });

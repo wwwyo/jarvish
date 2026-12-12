@@ -131,6 +131,7 @@ export class Placements {
   readonly #send: (id: string, box: FrameBox) => Promise<void>;
   readonly #pending = new Map<string, FrameBox>();
   readonly #saved = new Map<string, FrameBox>();
+  readonly #sending = new Set<string>();
   #timer: ReturnType<typeof setTimeout> | null = null;
   #closed = false;
 
@@ -158,17 +159,22 @@ export class Placements {
   flush(): void {
     this.#stop();
     for (const [id, box] of this.#pending) {
+      if (this.#sending.has(id)) continue;
       const before = this.#saved.get(id);
       if (before && sameBox(before, box)) {
         this.#pending.delete(id);
         continue;
       }
+      this.#sending.add(id);
       this.#send(id, box).then(
         () => {
+          this.#sending.delete(id);
           this.#saved.set(id, box);
           if (this.#pending.get(id) === box) this.#pending.delete(id);
+          else if (this.#pending.has(id)) this.#later(0);
         },
         () => {
+          this.#sending.delete(id);
           if (!this.#closed && this.#timer === null) this.#later(RETRY_AFTER_MS);
         },
       );
