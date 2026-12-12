@@ -2,13 +2,13 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 
 import { FRAME } from '../src/desktop.ts';
+import { FRAME_SIZE } from '../src/ui/frame.ts';
 import type { FrameMethod } from '../wrapper/events.ts';
+import { clampHeight } from './canvas.ts';
 import type { FrameBridge, IframeAnswer } from './frame-bridge.ts';
 import { iframeDocument, loadRuntime } from './frame-document.ts';
 import { errorsInIframe, fetchInIframe, IFRAME, type IframeWork, saidInIframe } from './frame-iframe.ts';
 
-const MIN_HEIGHT = 48;
-const MAX_HEIGHT = 20_000;
 const IFRAME_URL = convertFileSrc('iframe', 'frame');
 const CALL_TIMEOUT_MS = 12_000;
 const MAX_CHANGES = 50;
@@ -21,14 +21,15 @@ interface Props {
   bridge: FrameBridge | null;
   works: IframeWork[];
   onSay: (text: string) => void;
+  onHeight: (height: number) => void;
 }
 
-export function Frame({ frameId, title, html, bridge, works, onSay }: Props) {
+export function Frame({ frameId, title, html, bridge, works, onSay, onHeight }: Props) {
   const iframe = useRef<HTMLIFrameElement>(null);
-  const latest = useRef({ works, onSay });
-  latest.current = { works, onSay };
+  const latest = useRef({ works, onSay, onHeight });
+  latest.current = { works, onSay, onHeight };
   const [doc, setDoc] = useState<string | null>(null);
-  const [height, setHeight] = useState(240);
+  const [height, setHeight] = useState<number>(FRAME_SIZE.height);
 
   useEffect(() => {
     let live = true;
@@ -76,7 +77,9 @@ export function Frame({ frameId, title, html, bridge, works, onSay }: Props) {
       }
       const value = data.jarvisFrameHeight;
       if (typeof value === 'number' && Number.isFinite(value)) {
-        setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(value))));
+        const measured = clampHeight(value);
+        setHeight(measured);
+        latest.current.onHeight(measured);
       }
       const result = data.jarvisAgentResult as { id?: unknown; result?: unknown; error?: unknown } | undefined;
       if (result && typeof result === 'object' && typeof result.id === 'string') {

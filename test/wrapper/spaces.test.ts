@@ -62,3 +62,28 @@ it('reads the spaces back after a restart', () => {
   expect(new Spaces(new Store(path)).frame(kept.id)).toEqual(kept);
   expect(spaces.change('f-00000000', { html: '<p>x</p>' })).toBeNull();
 });
+
+it('puts a new frame to the right of the frame changed last, and keeps a moved frame where it was put', () => {
+  const { spaces } = started();
+  const one = spaces.add('room', { title: 'a', html: '<p>a</p>' });
+  const two = spaces.add('room', { title: 'b', html: '<p>b</p>' });
+  expect(two.box).toEqual({ x: 688, y: 0, w: 640, h: 240 });
+  expect(spaces.place(one.id, { x: 2_000, y: 500, w: 320, h: 900 })?.box).toEqual({ x: 2_000, y: 500, w: 320, h: 900 });
+  expect(spaces.get('room')?.title).toBe('b');
+  spaces.change(one.id, { html: '<p>A</p>' });
+  expect(spaces.frame(one.id)?.box).toEqual({ x: 2_000, y: 500, w: 320, h: 900 });
+  expect(spaces.add('room', { title: 'c', html: '<p>c</p>' }).box).toEqual({ x: 2_368, y: 500, w: 640, h: 240 });
+  expect(spaces.place('f-00000000', { x: 0, y: 0, w: 320, h: 240 })).toBeNull();
+});
+
+it('places the frames kept before frames had a place one after another', () => {
+  const { path } = started();
+  const store = new Store(path);
+  store.keepFrame('f-00000001', 'old', { title: 'a', html: '<p>a</p>' }, '2026-12-12T00:00:00.000Z');
+  store.keepFrame('f-00000002', 'old', { title: 'b', html: '<p>b</p>' }, '2026-12-12T00:01:00.000Z');
+  store.keepSpace('old', '2026-12-12T00:01:00.000Z');
+  expect(new Spaces(store).get('old')?.frames.map((frame) => frame.box)).toEqual([
+    { x: 0, y: 0, w: 640, h: 240 },
+    { x: 688, y: 0, w: 640, h: 240 },
+  ]);
+});

@@ -1,5 +1,6 @@
 import type { Effort } from '../../src/effort.ts';
 import type { WorkKind, WorkState } from '../../src/work.ts';
+import type { CanvasTool } from '../canvas.ts';
 import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
 export const en = {
@@ -120,6 +121,8 @@ export const en = {
   noticeDismiss: 'Dismiss',
   openInBrowser: 'Open in browser',
 
+  canvasTools: 'Tools',
+  canvasTool: (tool: CanvasTool) => ({ operate: 'Operate', selection: 'Select', hand: 'Pan' })[tool],
   spaceEmpty: 'What Jarvis shows comes here.',
 
   settingsSections: 'Settings sections',

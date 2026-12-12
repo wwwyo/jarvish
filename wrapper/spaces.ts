@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { z } from 'zod';
 
-import { HOST } from '../src/ui/frame.ts';
+import { besideBox, type FrameBox, frameBoxSchema, HOST } from '../src/ui/frame.ts';
 import type { FrameRow, SpaceRow } from './store.ts';
 
 export interface SpacesStore {
@@ -21,6 +21,7 @@ export interface Frame {
   title: string;
   html: string;
   hosts: string[];
+  box: FrameBox;
 }
 
 export interface SpaceSummary {
@@ -39,7 +40,10 @@ const FRAME_DATA = z.object({
   title: z.string().min(1),
   html: z.string(),
   hosts: z.array(z.string().regex(HOST)).default([]),
+  box: frameBoxSchema.optional(),
 });
+
+type Kept = { frame: Frame; updatedAt: string };
 
 export class Spaces {
   readonly #store: SpacesStore;
@@ -82,6 +86,7 @@ export class Spaces {
       title: drawn.title,
       html: drawn.html,
       hosts: drawn.hosts ?? [],
+      box: besideBox(latestOf(this.#frames(space))?.frame.box ?? null),
     };
     this.#keep(frame);
     this.#changed({ space, frame: frame.id });
@@ -100,6 +105,15 @@ export class Spaces {
     this.#keep(frame);
     this.#changed({ space: frame.space, frame: id });
     return frame;
+  }
+
+  place(id: string, box: FrameBox): Frame | null {
+    const row = this.#store.frameRow(id);
+    const kept = row ? frameOf(row) : null;
+    if (!row || !kept) return null;
+    const { title, html, hosts, space } = kept.frame;
+    this.#store.keepFrame(id, space, { title, html, hosts, box }, row.updatedAt);
+    return { ...kept.frame, box };
   }
 
   remove(id: string): Frame | null {
@@ -124,15 +138,17 @@ export class Spaces {
     this.#store.keepSpace(space, at);
   }
 
-  #frames(space: string): { frame: Frame; updatedAt: string }[] {
-    return this.#store.frameRows(space).flatMap((row) => {
-      const read = frameOf(row);
-      return read ? [read] : [];
-    });
+  #frames(space: string): Kept[] {
+    const kept: Kept[] = [];
+    for (const row of this.#store.frameRows(space)) {
+      const read = frameOf(row, kept.at(-1)?.frame.box ?? null);
+      if (read) kept.push(read);
+    }
+    return kept;
   }
 }
 
-function frameOf(row: FrameRow): { frame: Frame; updatedAt: string } | null {
+function frameOf(row: FrameRow, before: FrameBox | null = null): Kept | null {
   let data: unknown;
   try {
     data = JSON.parse(row.data);
@@ -141,11 +157,16 @@ function frameOf(row: FrameRow): { frame: Frame; updatedAt: string } | null {
   }
   const parsed = FRAME_DATA.safeParse(data);
   if (!parsed.success) return null;
-  return { frame: { id: row.id, space: row.space, ...parsed.data }, updatedAt: row.updatedAt };
+  const { box, ...rest } = parsed.data;
+  return { frame: { id: row.id, space: row.space, ...rest, box: box ?? besideBox(before) }, updatedAt: row.updatedAt };
 }
 
-function titleOf(frames: readonly { frame: Frame; updatedAt: string }[]): string | null {
-  let latest: { frame: Frame; updatedAt: string } | null = null;
+function latestOf(frames: readonly Kept[]): Kept | null {
+  let latest: Kept | null = null;
   for (const it of frames) if (latest === null || it.updatedAt >= latest.updatedAt) latest = it;
-  return latest?.frame.title ?? null;
+  return latest;
+}
+
+function titleOf(frames: readonly Kept[]): string | null {
+  return latestOf(frames)?.frame.title ?? null;
 }

@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
 import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '../src/images.ts';
-import { FRAME_ID, SPACE_NAME, spaceNameSchema } from '../src/ui/frame.ts';
+import { FRAME_ID, frameBoxSchema, SPACE_NAME, spaceNameSchema } from '../src/ui/frame.ts';
 import { type Always, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
 import { appAnswerBody, AppBridge } from './app-calls.ts';
@@ -561,7 +561,7 @@ export function createApp(options: AppOptions): Hono {
     return c.json({
       name: found.name,
       title: found.title,
-      frames: found.frames.map(({ id, title, html }) => ({ id, title, html })),
+      frames: found.frames.map(({ id, title, html, box }) => ({ id, title, html, box })),
       calls: frames.waiting(space),
     });
   });
@@ -572,6 +572,21 @@ export function createApp(options: AppOptions): Hono {
     const deleted = spaces.delete(space);
     if (deleted === null) return c.text('no such space', 404);
     for (const frame of deleted) frames.forget(frame.id);
+    return c.body(null, 204);
+  });
+
+  app.patch('/spaces/:space/frames/:frameId', async (c) => {
+    const frameId = inSpace(c.req.param('space'), c.req.param('frameId'));
+    if (frameId === null) return c.text('no such frame', 404);
+    const parsed = frameBoxSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.text('bad place', 400);
+    return spaces.place(frameId, parsed.data) ? c.body(null, 204) : c.text('no such frame', 404);
+  });
+
+  app.delete('/spaces/:space/frames/:frameId', (c) => {
+    const frameId = inSpace(c.req.param('space'), c.req.param('frameId'));
+    if (frameId === null || !spaces.remove(frameId)) return c.text('no such frame', 404);
+    frames.forget(frameId);
     return c.body(null, 204);
   });
 

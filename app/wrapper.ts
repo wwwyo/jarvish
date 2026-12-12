@@ -8,6 +8,7 @@ import type { SentImage } from '../src/images.ts';
 import type { InboxItem } from '../src/inbox.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
+import type { FrameBox } from '../src/ui/frame.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { DebugWork } from '../wrapper/debug-works.ts';
 import type { DictationRequest, Tidied } from '../wrapper/dictation.ts';
@@ -789,6 +790,23 @@ export class WrapperClient {
     });
     if (!response.ok && response.status !== 404) throw new Error(`delete space: HTTP ${response.status}`);
     return response.status === 204;
+  }
+
+  async placeFrame(space: string, frameId: string, box: FrameBox): Promise<void> {
+    const response = await wrapperFetch(this.#root(framePath(space, frameId)), {
+      method: 'PATCH',
+      headers: { ...this.#headers(), 'content-type': 'application/json' },
+      body: JSON.stringify(box),
+    });
+    if (!response.ok && response.status !== 404) throw new Error(`place frame: HTTP ${response.status}`);
+  }
+
+  async removeFrame(space: string, frameId: string): Promise<void> {
+    const response = await wrapperFetch(this.#root(framePath(space, frameId)), {
+      method: 'DELETE',
+      headers: this.#headers(),
+    });
+    if (!response.ok && response.status !== 404) throw new Error(`remove frame: HTTP ${response.status}`);
   }
 
   async pastActions(): Promise<PastAction[]> {

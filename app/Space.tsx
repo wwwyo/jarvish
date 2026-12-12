@@ -3,22 +3,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { FrameBridge } from './frame-bridge.ts';
 import { iframeWorks } from './frame-iframe.ts';
-import { Frame } from './Frame.tsx';
 import { useMessages } from './i18n/index.ts';
 import { spaceOfLabel } from './space-window.ts';
+import { type Focus, SpaceCanvas } from './SpaceCanvas.tsx';
 import { type ShownSpace, shownSpace } from './spaces.ts';
 import { useConversation } from './use-conversation.ts';
-import { SPACE_WIDTH, useFit } from './use-fit.ts';
+import { SPACE_WIDTH } from './use-fit.ts';
 import { WaveLoading } from './WaveLoading.tsx';
-import { closeSpace, type WrapperClient } from './wrapper.ts';
+import { closeSpace, fitBeside, type WrapperClient } from './wrapper.ts';
 
 const SPACE = spaceOfLabel(getCurrentWindow().label) ?? '';
+const CANVAS_HEIGHT = 720;
 
 type Loaded = { state: 'loading' } | { state: 'shown'; space: ShownSpace } | { state: 'gone' };
 
 export function Space() {
   const t = useMessages();
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
+  const [focus, setFocus] = useState<Focus | null>(null);
   const hadFrames = useRef(false);
   const latest = useRef(0);
   const bridges = useRef(new WeakMap<WrapperClient, FrameBridge>());
@@ -50,8 +52,11 @@ export function Space() {
 
   const { client, state } = useConversation({
     onLive: (event, it) => {
-      if (event.type === 'space-changed' && event.space === SPACE) load(it);
-      else if (event.type === 'frame-call') void bridgeFor(it).handle(event);
+      if (event.type === 'space-changed' && event.space === SPACE) {
+        const frame = event.frame;
+        if (frame) setFocus((before) => ({ frame, seq: (before?.seq ?? 0) + 1 }));
+        load(it);
+      } else if (event.type === 'frame-call') void bridgeFor(it).handle(event);
     },
   });
 
@@ -63,9 +68,10 @@ export function Space() {
   const frames = loaded.state === 'shown' ? loaded.space.frames : [];
   const works = useMemo(() => iframeWorks(state.works), [state.works]);
   const title = (loaded.state === 'shown' ? loaded.space.title : null) ?? t.spaceTitle;
-  const bottom = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLElement>(null);
-  useFit(content, SPACE_WIDTH);
+
+  useEffect(() => {
+    void fitBeside(SPACE_WIDTH, CANVAS_HEIGHT).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     document.title = title;
@@ -73,10 +79,6 @@ export function Space() {
       .setTitle(title)
       .catch(() => undefined);
   }, [title]);
-
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' });
-  }, [frames.length]);
 
   useEffect(() => {
     if (frames.length > 0) {
@@ -95,26 +97,23 @@ export function Space() {
   };
 
   return (
-    <main ref={content} className="space">
+    <main className="space">
       <div className="space-drag" data-tauri-drag-region aria-hidden />
       {loaded.state === 'loading' ? (
         <WaveLoading label={t.loading} />
       ) : frames.length === 0 ? (
         <p className="space-empty">{t.spaceEmpty}</p>
       ) : (
-        frames.map((frame) => (
-          <Frame
-            key={frame.id}
-            frameId={frame.id}
-            title={frame.title}
-            html={frame.html}
-            bridge={bridge}
-            works={works}
-            onSay={send}
-          />
-        ))
+        <SpaceCanvas
+          space={SPACE}
+          frames={frames}
+          focus={focus}
+          client={client}
+          bridge={bridge}
+          works={works}
+          onSay={send}
+        />
       )}
-      <div ref={bottom} aria-hidden />
     </main>
   );
 }
