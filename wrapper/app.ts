@@ -203,6 +203,23 @@ export function createApp(options: AppOptions): Hono {
     await next();
   });
 
+  for (const path of ['/spaces', '/spaces/*', '/frame-calls/*']) {
+    app.use(
+      path,
+      cors({
+        origin: (origin) => (origins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'POST', 'DELETE'],
+        allowHeaders: ['authorization', 'content-type'],
+        maxAge: 600,
+      }),
+    );
+    app.use(path, async (c, next) => {
+      const token = bearerOf(c.req.header('authorization'));
+      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
+      await next();
+    });
+  }
+
   for (const path of ['/extensions', '/extensions/*']) {
     app.use(
       path,

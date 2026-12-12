@@ -471,6 +471,15 @@ describe('the jarvis MCP server', () => {
     expect(s.spaces.get('weather')?.frames.map((frame) => frame.title)).toEqual(['天気']);
   });
 
+  it('lists every space, with the frames of the newest 20', async () => {
+    const { s, client } = await started();
+    for (let n = 0; n < 25; n++) s.spaces.add(`s${n}`, { title: `t${n}`, html: '<p>x</p>', hosts: [] });
+    const answer = textOf(await client.callTool({ name: 'space_list', arguments: {} }));
+    const { spaces } = JSON.parse(answer.slice(answer.indexOf('{'))) as { spaces: { frames?: unknown[] }[] };
+    expect(spaces).toHaveLength(25);
+    expect(spaces.filter((space) => space.frames !== undefined)).toHaveLength(20);
+  });
+
   it('lists the spaces newest first and reads one, the looked-at or last changed one as "this"', async () => {
     const { s, client } = await started();
     expect(textOf(await client.callTool({ name: 'space_list', arguments: {} }))).toBe('There are no spaces yet.');

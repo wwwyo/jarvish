@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { ALLOW, DENY, permissionOptions } from '../../wrapper/answers.ts';
 import type { ActionRequest } from '../../wrapper/events.ts';
+import { OTEL_RELAY_PATH } from '../../wrapper/telemetry.ts';
 import { ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -803,5 +804,23 @@ describe('dictation from the panel', () => {
     current = setup(new FakeHarness());
     const ok = await tidyAsk(current, asked);
     expect(await ok.json()).toEqual({ text: asked.text, tidied: false });
+  });
+});
+
+describe('every route needs the client token', () => {
+  const open = new Set(['/health', '/mcp', OTEL_RELAY_PATH]);
+
+  it('refuses each route that is not open to all without the token', async () => {
+    current = setup(new FakeHarness());
+    const routes = current.app.routes.filter((route) => route.method !== 'ALL' && !open.has(route.path));
+    expect(routes.length).toBeGreaterThan(20);
+    const answered = await Promise.all(
+      routes.map(async ({ method, path }) => {
+        const filled = path.replace(/:id\b/g, 'c1').replace(/:[A-Za-z]+/g, 'x');
+        const res = await current!.app.request(filled, { method, headers: { host: HOST } });
+        return `${method} ${path} ${res.status}`;
+      }),
+    );
+    expect(answered.filter((line) => !line.endsWith(' 401'))).toEqual([]);
   });
 });
