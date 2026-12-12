@@ -56,6 +56,7 @@ export function readScene(
   elements: readonly SceneElement[],
   known: ReadonlySet<string>,
   heights: ReadonlyMap<string, number> = new Map(),
+  resizing = false,
 ): ReadScene {
   const places = new Map<string, Place>();
   const removed: string[] = [];
@@ -70,13 +71,11 @@ export function readScene(
       stray = true;
       continue;
     }
+    const w = Math.min(FRAME_SIZE.maxWidth, Math.max(FRAME_SIZE.minWidth, element.width));
     const height = heights.get(element.id);
-    if (element.angle !== 0 || (height !== undefined && Math.abs(element.height - height) >= 1)) stray = true;
-    places.set(element.id, {
-      x: element.x,
-      y: element.y,
-      w: Math.min(FRAME_SIZE.maxWidth, Math.max(FRAME_SIZE.minWidth, element.width)),
-    });
+    const off = Math.abs(element.width - w) >= 1 || (height !== undefined && Math.abs(element.height - height) >= 1);
+    if (element.angle !== 0 || (off && !resizing)) stray = true;
+    places.set(element.id, { x: element.x, y: element.y, w });
   }
   return { places, removed, stray };
 }

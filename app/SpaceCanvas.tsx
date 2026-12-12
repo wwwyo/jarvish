@@ -168,7 +168,7 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
     (elements: readonly SceneElement[], appState: AppState) => {
       const allowed = drawingToolOf(latest.current.tool);
       if (appState.activeTool.type !== allowed) api?.setActiveTool({ type: allowed });
-      const read = readScene(elements, known, appState.resizingElement ? new Map() : heights.current);
+      const read = readScene(elements, known, heights.current, appState.resizingElement !== null);
       for (const id of read.removed) {
         if (removing.current.has(id)) continue;
         removing.current.add(id);

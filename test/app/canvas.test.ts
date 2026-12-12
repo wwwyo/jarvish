@@ -42,7 +42,9 @@ describe('the canvas of a space', () => {
     const read = readScene([element('f-00000001', { width: 50 }), element('f-00000002', { isDeleted: true })], known);
     expect([...read.places]).toEqual([['f-00000001', { x: 10, y: 20, w: 160 }]]);
     expect(read.removed).toEqual(['f-00000002']);
-    expect(read.stray).toBe(false);
+    expect(read.stray).toBe(true);
+    expect(readScene([element('f-00000001', { width: 50 })], known, new Map(), true).stray).toBe(false);
+    expect(readScene([element('f-00000001')], known).stray).toBe(false);
     expect(readScene([element('drawn', { customData: undefined })], known).stray).toBe(true);
     expect(readScene([element('f-00000001', { angle: 1 })], known).stray).toBe(true);
     expect(readScene([element('copy', { customData: { frame: 'f-00000001' } })], known).stray).toBe(true);
@@ -50,6 +52,7 @@ describe('the canvas of a space', () => {
     const tall = new Map([['f-00000001', 500]]);
     expect(readScene([element('f-00000001')], known, tall).stray).toBe(true);
     expect(readScene([element('f-00000001', { height: 500 })], known, tall).stray).toBe(false);
+    expect(readScene([element('f-00000001')], known, tall, true).stray).toBe(false);
   });
 
   it('pans with the wheel and zooms around the pointer with the wheel and control', () => {

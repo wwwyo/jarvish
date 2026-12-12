@@ -76,7 +76,7 @@ export class Spaces {
 
   frame(id: string): Frame | null {
     const row = this.#store.frameRow(id);
-    return row ? (frameOf(row)?.frame ?? null) : null;
+    return row ? (this.#frames(row.space).find((kept) => kept.frame.id === id)?.frame ?? null) : null;
   }
 
   add(space: string, drawn: { title: string; html: string; hosts?: string[] }): Frame {
@@ -109,11 +109,11 @@ export class Spaces {
 
   place(id: string, box: FrameBox): Frame | null {
     const row = this.#store.frameRow(id);
-    const kept = row ? frameOf(row) : null;
+    const kept = this.frame(id);
     if (!row || !kept) return null;
-    const { title, html, hosts, space } = kept.frame;
+    const { title, html, hosts, space } = kept;
     this.#store.keepFrame(id, space, { title, html, hosts, box }, row.updatedAt);
-    return { ...kept.frame, box };
+    return { ...kept, box };
   }
 
   remove(id: string): Frame | null {
@@ -148,7 +148,7 @@ export class Spaces {
   }
 }
 
-function frameOf(row: FrameRow, before: FrameBox | null = null): Kept | null {
+function frameOf(row: FrameRow, before: FrameBox | null): Kept | null {
   let data: unknown;
   try {
     data = JSON.parse(row.data);

@@ -8,12 +8,11 @@ import { spaceOfLabel } from './space-window.ts';
 import { type Focus, SpaceCanvas } from './SpaceCanvas.tsx';
 import { type ShownSpace, shownSpace } from './spaces.ts';
 import { useConversation } from './use-conversation.ts';
-import { SPACE_WIDTH } from './use-fit.ts';
+import { SPACE_HEIGHT, SPACE_WIDTH } from './use-fit.ts';
 import { WaveLoading } from './WaveLoading.tsx';
 import { closeSpace, fitBeside, type WrapperClient } from './wrapper.ts';
 
 const SPACE = spaceOfLabel(getCurrentWindow().label) ?? '';
-const CANVAS_HEIGHT = 720;
 
 type Loaded = { state: 'loading' } | { state: 'shown'; space: ShownSpace } | { state: 'gone' };
 
@@ -70,7 +69,7 @@ export function Space() {
   const title = (loaded.state === 'shown' ? loaded.space.title : null) ?? t.spaceTitle;
 
   useEffect(() => {
-    void fitBeside(SPACE_WIDTH, CANVAS_HEIGHT).catch(() => undefined);
+    void fitBeside(SPACE_WIDTH, SPACE_HEIGHT).catch(() => undefined);
   }, []);
 
   useEffect(() => {

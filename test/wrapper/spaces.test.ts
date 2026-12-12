@@ -86,4 +86,13 @@ it('places the frames kept before frames had a place one after another', () => {
     { x: 0, y: 0, w: 640, h: 240 },
     { x: 688, y: 0, w: 640, h: 240 },
   ]);
+  const spaces = new Spaces(store);
+  expect(spaces.frame('f-00000002')?.box).toEqual({ x: 688, y: 0, w: 640, h: 240 });
+  expect(spaces.change('f-00000002', { html: '<p>c</p>' })?.box).toEqual({ x: 688, y: 0, w: 640, h: 240 });
+  expect(spaces.get('old')?.frames.find((frame) => frame.id === 'f-00000002')?.box).toEqual({
+    x: 688,
+    y: 0,
+    w: 640,
+    h: 240,
+  });
 });
