@@ -1,4 +1,4 @@
-import { FRAME_ID } from '../src/ui/frame.ts';
+import { besideBox, FRAME_ID, type FrameBox, frameBoxSchema } from '../src/ui/frame.ts';
 import { SPACE_NAME } from '../src/ui/space-name.ts';
 import type { FrameMethod, LiveEvent } from '../wrapper/events.ts';
 
@@ -11,6 +11,7 @@ export interface ShownFrame {
   id: string;
   title: string;
   html: string;
+  box: FrameBox;
 }
 
 export type FrameCallEvent = Extract<LiveEvent, { type: 'frame-call' }>;
@@ -42,12 +43,7 @@ export function shownSpace(read: unknown): ShownSpace | null {
   return {
     space: name,
     title: typeof title === 'string' && title.trim() ? title.trim() : null,
-    frames: (Array.isArray(frames) ? frames : []).flatMap((it): ShownFrame[] => {
-      const frame = (it ?? {}) as Record<string, unknown>;
-      if (typeof frame.id !== 'string' || !FRAME_ID.test(frame.id)) return [];
-      if (typeof frame.title !== 'string' || typeof frame.html !== 'string') return [];
-      return [{ id: frame.id, title: frame.title, html: frame.html }];
-    }),
+    frames: shownFrames(Array.isArray(frames) ? frames : []),
     calls: (Array.isArray(calls) ? calls : []).flatMap((it): FrameCallEvent[] => {
       const call = (it ?? {}) as Record<string, unknown>;
       if (typeof call.callId !== 'string' || call.space !== name) return [];
@@ -64,6 +60,23 @@ export function shownSpace(read: unknown): ShownSpace | null {
       ];
     }),
   };
+}
+
+function shownFrames(listed: readonly unknown[]): ShownFrame[] {
+  const shown: ShownFrame[] = [];
+  for (const it of listed) {
+    const frame = (it ?? {}) as Record<string, unknown>;
+    if (typeof frame.id !== 'string' || !FRAME_ID.test(frame.id)) continue;
+    if (typeof frame.title !== 'string' || typeof frame.html !== 'string') continue;
+    const box = frameBoxSchema.safeParse(frame.box);
+    shown.push({
+      id: frame.id,
+      title: frame.title,
+      html: frame.html,
+      box: box.success ? box.data : besideBox(shown.at(-1)?.box ?? null),
+    });
+  }
+  return shown;
 }
 
 export function matches(title: string, query: string): boolean {

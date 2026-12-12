@@ -261,9 +261,55 @@ html[data-window="panel"] :focus-visible {
 .space {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px;
+  height: 100vh;
   box-sizing: border-box;
+}
+
+.space-canvas {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.space-canvas-frames {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.space-canvas-frame {
+  position: absolute;
+  outline: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.space-canvas-draw {
+  position: absolute;
+  inset: 0;
+}
+
+.space-canvas--operate .space-canvas-draw,
+.space-canvas--operate .space-canvas-draw * {
+  pointer-events: none !important;
+}
+
+.space-canvas .excalidraw {
+  background: transparent;
+}
+
+.space-canvas .excalidraw .layer-ui__wrapper {
+  display: none;
+}
+
+.space-canvas-tools {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
 }
 
 html[data-window="space"] .space {
@@ -501,11 +547,6 @@ button.context {
 
 .frame {
   margin: 0;
-}
-
-.frame + .frame {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
 }
 
 .frame iframe {

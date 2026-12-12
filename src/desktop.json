@@ -15,7 +15,8 @@
     "spacePrefix": "space-",
     "spaceNameMax": 40,
     "contextWidth": 400,
-    "spaceWidth": 680
+    "spaceWidth": 680,
+    "spaceHeight": 720
   },
   "events": {
     "spaceClosed": "space-closed",

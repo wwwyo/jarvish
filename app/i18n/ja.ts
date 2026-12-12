@@ -1,4 +1,5 @@
 import type { Effort } from '../../src/effort.ts';
+import type { CanvasTool } from '../canvas.ts';
 import type { FactKind } from '../wrapper.ts';
 import type { Messages } from './en.ts';
 
@@ -120,6 +121,8 @@ export const ja: Messages = {
   noticeDismiss: '閉じる',
   openInBrowser: 'ブラウザで開く',
 
+  canvasTools: '道具',
+  canvasTool: (tool: CanvasTool) => ({ operate: '操作', selection: '選択', hand: '手のひら' })[tool],
   spaceEmpty: 'Jarvis が見せるものはここに出ます。',
 
   settingsSections: '設定の項目',
