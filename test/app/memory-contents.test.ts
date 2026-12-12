@@ -7,13 +7,12 @@ const fact = (name: string, kind: MemoryFact['kind'], text: string): MemoryFact 
   name,
   kind,
   text,
-  strength: 1,
-  lastUsed: '2026-12-06',
+  date: '2026-12-06',
   said: [],
 });
 
 describe('the memory contents in the settings window', () => {
-  it('counts the days since a fact was last used, and none for a fact without a day', () => {
+  it('counts the days since the day a fact was learned, and none for a fact without a day', () => {
     const now = new Date('2026-12-06T08:00:00');
     expect(daysAgo('2026-12-06', now)).toBe(0);
     expect(daysAgo('2026-12-03', now)).toBe(3);

@@ -85,14 +85,13 @@ test('dream: each past day once, oldest first, judged by the client; today waits
         source: ['log/2026-12-02.jsonl#L1'],
       },
     ],
-    add: [{ text: "The owner's sister is Aya.", kind: 'semantic', source: ['log/2026-12-02.jsonl#L2'], keep: true }],
+    add: [{ text: "The owner's sister is Aya.", kind: 'semantic', source: ['log/2026-12-02.jsonl#L2'] }],
     memory: '# MEMORY\n\nSister: Aya.',
   });
 
   const tomatoes = parseFact('2026-12-01-001.md', readFileSync(join(dir, 'facts/2026-12-01-001.md'), 'utf8'));
   expect(tomatoes).toMatchObject({
     date: '2026-12-01',
-    lastUsed: '2026-12-02',
     text: 'The owner waters the tomatoes in the evening.',
     source: ['log/2026-12-01.jsonl#L1', 'log/2026-12-02.jsonl#L1'],
   });
@@ -108,7 +107,7 @@ test('dream: a refused plan changes nothing and the dream stays held until the c
     { add: [{ text: 'made up', kind: 'semantic' as const, source: ['log/2026-12-02.jsonl#L9'] }] },
     { add: [{ text: 'made up', kind: 'semantic' as const, source: ['log/2026-12-01.jsonl#L1'] }] },
     { add: [{ text: 'hello', kind: 'self' as 'semantic', source: ['log/2026-12-02.jsonl#L1'] }] },
-    { used: ['no-such-fact.md'] },
+    { overwrite: [{ name: 'no-such-fact.md', text: 'x' }] },
   ]) {
     expect(() => applyDream(memory, token, plan)).toThrow();
   }
@@ -155,41 +154,6 @@ test('dream: the lock never goes into the memory history', () => {
   const tracked = execFileSync('git', ['ls-files'], { cwd: dir, encoding: 'utf8' });
   expect(tracked).toContain('night.json');
   expect(tracked).not.toContain('.night');
-});
-
-test('use: a search is not a use, a read is a weak one (Hard), a reply relying on it is a strong one (Good)', () => {
-  const { dir, memory, at } = memoryWithLog('2026-12-03', {});
-  for (const name of ['searched.md', 'read.md', 'relied.md']) {
-    memory.writeFact({
-      name,
-      s: 5,
-      d: 5,
-      kind: 'semantic',
-      date: '2026-11-01',
-      source: [],
-      lastUsed: '2026-11-01',
-      text: name,
-    });
-  }
-  at('2026-12-02T10:00:00');
-  memory.log({
-    kind: 'tool',
-    tool: 'rg',
-    args: ['x'],
-    files: ['facts/searched.md', 'facts/read.md', 'facts/relied.md'],
-  });
-  memory.log({ kind: 'tool', tool: 'read', args: { path: './facts/read.md' }, files: ['./facts/read.md'] });
-  memory.log({ kind: 'tool', tool: 'read', args: { path: 'facts/relied.md' }, files: ['facts/relied.md'] });
-  memory.log({ kind: 'message', speaker: 'assistant', text: 'relied' });
-  at('2026-12-03T03:00:00');
-
-  expect(applyDream(memory, beginDream(memory).token, { used: ['relied.md'] }).graded).toBe(2);
-  const fact = (name: string) => parseFact(name, readFileSync(join(dir, 'facts', name), 'utf8'));
-  expect(fact('searched.md')).toMatchObject({ s: 5, lastUsed: '2026-11-01' });
-  expect(fact('read.md').lastUsed).toBe('2026-12-02');
-  expect(fact('relied.md').lastUsed).toBe('2026-12-02');
-  expect(fact('read.md').s).toBeGreaterThan(5);
-  expect(fact('relied.md').s).toBeGreaterThan(fact('read.md').s);
 });
 
 test('dream: a plan that fails while writing puts back what it wrote, and the same dream can apply it again', () => {
@@ -320,7 +284,6 @@ test('import: documents of a file or folder are dreamed one at a time into datel
     { add: [{ text: 'x', kind: 'semantic' as const, source: ['log/2026-12-02.jsonl#L1'] }] },
     { add: [{ text: 'x', kind: 'semantic' as const, source: ['import:notes/other.md'] }] },
     { add: [{ text: 'x', kind: 'episodic' as const, source: cites }] },
-    { used: ['2026-12-02-001.md'] },
     { overwrite: [{ name: '2026-12-02-001.md', text: 'The owner drinks coffee with milk.', source: cites }] },
   ]) {
     expect(() => applyDream(memory, doc.token, plan)).toThrow();
@@ -336,7 +299,7 @@ test('import: documents of a file or folder are dreamed one at a time into datel
   expect(() => memory.read('import/notes/life/me.md')).toThrow('no such file');
   const head = readFileSync(join(dir, 'facts/notes-001.md'), 'utf8');
   expect(head).not.toContain('date:');
-  expect(parseFact('notes-001.md', head)).toMatchObject({ date: '', source: cites, lastUsed: '2026-12-03' });
+  expect(parseFact('notes-001.md', head)).toMatchObject({ date: '', source: cites });
   expect(dreamStatus(memory, [source]).documents_waiting).toEqual(['notes/tea.txt']);
   applyDream(memory, beginDream(memory, [source]).token, {});
   expect(dreamStatus(memory, [source]).documents_waiting).toEqual([]);

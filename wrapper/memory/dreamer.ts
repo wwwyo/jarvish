@@ -369,9 +369,7 @@ export class Dreamer {
           const plan = Plan.safeParse(answer);
           if (!plan.success) throw new PlanRefused(`the plan is refused:\n${z.prettifyError(plan.error)}`);
           const done = applyDream(memory, start.token, plan.data);
-          console.log(
-            `[jarvis] memory: dreamed ${what}: ${done.added.length} added, ${done.overwritten} overwritten, ${done.graded} graded`,
-          );
+          console.log(`[jarvis] memory: dreamed ${what}: ${done.added.length} added, ${done.overwritten} overwritten`);
           return { added: done.added.length, overwritten: done.overwritten };
         } catch (error) {
           if (!(error instanceof PlanRefused) || attempt > 0) throw error;

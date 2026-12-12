@@ -221,8 +221,7 @@ export const ja: Messages = {
   memoryKinds: 'ファクトの種類',
   memoryKind: (kind: FactKind | null) =>
     kind === null ? 'すべて' : { semantic: '事柄', episodic: '出来事', procedural: 'やり方' }[kind],
-  memoryStrength: (strength: number) => `覚えている強さ ${Math.round(strength * 100)}%`,
-  memoryUsed: (daysAgo: number) => new Intl.RelativeTimeFormat('ja-JP', { numeric: 'auto' }).format(-daysAgo, 'day'),
+  memoryDate: (daysAgo: number) => new Intl.RelativeTimeFormat('ja-JP', { numeric: 'auto' }).format(-daysAgo, 'day'),
   memorySaid: '元になった言葉',
   memoryNoFacts: 'まだありません。',
   memoryNoMatch: '当てはまるファクトはありません。',

@@ -9,7 +9,7 @@ The memory is a folder of Markdown files: MEMORY.md (always in your context), fa
 
 ## Searching
 
-- `memory_search` takes ripgrep's arguments and prints ripgrep's output: facts first, most-retrievable first, then the raw log, newest day first. Only what was said is searched in the raw log.
+- `memory_search` takes ripgrep's arguments and prints ripgrep's output: facts first, newest first, then the raw log, newest day first. Only what was said is searched in the raw log.
 - The path says what a line is: `facts/<name>.md` is a fact, `log/<day>.jsonl` is what was said that day.
 - Facts have no tags: search for names and words in their text. Rephrase and search again before saying the memory holds nothing.
 

@@ -221,8 +221,7 @@ export const en = {
   memoryKinds: 'Kinds of fact',
   memoryKind: (kind: FactKind | null) =>
     kind === null ? 'All' : { semantic: 'Fact', episodic: 'Event', procedural: 'How-to' }[kind],
-  memoryStrength: (strength: number) => `Strength ${Math.round(strength * 100)}%`,
-  memoryUsed: (daysAgo: number) => new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' }).format(-daysAgo, 'day'),
+  memoryDate: (daysAgo: number) => new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' }).format(-daysAgo, 'day'),
   memorySaid: 'Where it came from',
   memoryNoFacts: 'No facts yet.',
   memoryNoMatch: 'No fact matches.',
