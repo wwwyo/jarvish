@@ -127,6 +127,10 @@ pub fn pieces(text: &str) -> Vec<Vec<u16>> {
     all
 }
 
+pub fn carried(down: bool, piece: Option<&[u16]>) -> Option<&[u16]> {
+    piece
+}
+
 pub fn tail(text: &str, chars: usize) -> String {
     let count = text.chars().count();
     text.chars().skip(count.saturating_sub(chars)).collect()
@@ -200,7 +204,7 @@ mod mac {
 
     use super::{
         BEFORE_CHARS, Destination, FieldContext, Focused, Kind, LABEL_CHARS, LONGEST_VALUE,
-        kind_of, pieces, short, tail,
+        carried, kind_of, pieces, short, tail,
     };
 
     const TIMEOUT_SECONDS: f32 = 0.3;
@@ -361,7 +365,7 @@ mod mac {
                 return false;
             };
             CGEvent::set_flags(Some(&event), CGEventFlags::empty());
-            if let Some(piece) = piece {
+            if let Some(piece) = carried(down, piece) {
                 unsafe {
                     CGEvent::keyboard_set_unicode_string(
                         Some(&event),
@@ -516,6 +520,14 @@ mod tests {
             assert!(String::from_utf16(piece).is_ok());
         }
         assert!(pieces("").is_empty());
+    }
+
+    #[test]
+    fn the_typed_text_rides_the_key_down_only() {
+        let piece: &[u16] = &[0x3042, 0x3044];
+        assert_eq!(carried(true, Some(piece)), Some(piece));
+        assert_eq!(carried(false, Some(piece)), None);
+        assert_eq!(carried(true, None), None);
     }
 
     #[test]
