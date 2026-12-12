@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   root: 'app',
-  publicDir: '../dist/visual-runtime',
+  publicDir: '../dist/frame-runtime',
   plugins: [react()],
   build: {
     outDir: '../dist/app',

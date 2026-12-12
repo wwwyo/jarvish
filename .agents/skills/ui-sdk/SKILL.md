@@ -1,6 +1,6 @@
 ---
 name: ui-sdk
-description: How to build with UI SDK (@ui-sdk/web, @ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.24), the component library Jarvis draws with. Use it before drawing a visual with ui-* elements, before building a web app for the user with UI SDK, and when changing app/ code that uses @ui-sdk/*. Covers which components exist, how their parts nest, their attributes and events, styling, and how to make what you build readable and operable by an agent.
+description: How to build with UI SDK (@ui-sdk/web, @ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.24), the component library Jarvis draws with. Use it before drawing a frame with ui-* elements, before building a web app for the user with UI SDK, and when changing app/ code that uses @ui-sdk/*. Covers which components exist, how their parts nest, their attributes and events, styling, and how to make what you build readable and operable by an agent.
 ---
 
 # UI SDK
@@ -11,9 +11,9 @@ This skill is written for version **0.1.0-beta.24** of these packages. The libra
 
 ## Where you use it
 
-### 1. A visual (show_visual)
+### 1. A frame (frame_add)
 
-A visual runs in an isolated frame with no imports and no bundler. The web elements listed under "Components in a visual" below are already registered, web.css is applied, and the agent bridge is running. Write plain HTML, CSS and scripts:
+A frame runs in an isolated frame with no imports and no bundler. The web elements listed under "Components in a frame" below are already registered, web.css is applied, and the agent bridge is running. Write plain HTML, CSS and scripts:
 
 ```html
 <ui-tabs default-value="disk">
@@ -49,10 +49,10 @@ A visual runs in an isolated frame with no imports and no bundler. The web eleme
 ```
 
 - A part that acts on a press wraps a native element (`<ui-tabs-tab><button>`); the composition under each component shows which.
-- Name every control (a label part or `aria-label`): visual_read, visual_query and visual_act find components by that name, and the values the user changes reach you under it.
-- Every `button`, `input`, `select` and `textarea` sits inside its UI SDK element. A bare one is invisible to the agent bridge, and show_visual refuses it.
-- `data-agent-confirm="<what it does>"` on an element means Jarvis can never change it through visual_act (there is nobody in the frame to ask), so use it only for what the user must do by hand.
-- A visual has no `ui-input` or text field. For text entry, ask in your reply instead.
+- Name every control (a label part or `aria-label`): frame_read, frame_query and frame_act find components by that name, and the values the user changes reach you under it.
+- Every `button`, `input`, `select` and `textarea` sits inside its UI SDK element. A bare one is invisible to the agent bridge, and frame_add refuses it.
+- `data-agent-confirm="<what it does>"` on an element means Jarvis can never change it through frame_act (there is nobody in the frame to ask), so use it only for what the user must do by hand.
+- A frame has no `ui-input` or text field. For text entry, ask in your reply instead.
 
 ### 2. A web app built for the user
 
@@ -77,7 +77,7 @@ Use `@ui-sdk/web` for plain HTML pages and `@ui-sdk/react` in a React app, each 
 
 ### 3. Jarvis's own app (when working on its repository)
 
-In that repository, `app/` uses `@ui-sdk/react` with web.css. `app/visual-runtime.ts` decides which `@ui-sdk/web` elements a visual has: a component added there must also be added to "Components in a visual" below. The type definitions are in `node_modules/@ui-sdk/web/`, `node_modules/@ui-sdk/react/` and `node_modules/@ui-sdk/core/`.
+In that repository, `app/` uses `@ui-sdk/react` with web.css. `app/frame-runtime.ts` decides which `@ui-sdk/web` elements a frame has: a component added there must also be added to "Components in a frame" below. The type definitions are in `node_modules/@ui-sdk/web/`, `node_modules/@ui-sdk/react/` and `node_modules/@ui-sdk/core/`.
 
 ## Rules for every use
 
@@ -91,9 +91,9 @@ In that repository, `app/` uses `@ui-sdk/react` with web.css. `app/visual-runtim
 - **Check color**: text 4.5:1 against what's behind it; control edges, focus rings and state fills 3:1.
 - **Don't hand-roll what UI SDK has.** A `div` with `role="listbox"`, `"tablist"`, `"switch"`, `"slider"`, `"radiogroup"`, `"dialog"` or `"menu"` beside UI SDK is almost always a mistake.
 
-## Components in a visual
+## Components in a frame
 
-These are the elements a visual has, and the most used ones in an app. For each: what it is for, its entry, how its parts nest, an example, and its live properties and events (each component page in the installed docs has every attribute).
+These are the elements a frame has, and the most used ones in an app. For each: what it is for, its entry, how its parts nest, an example, and its live properties and events (each component page in the installed docs has every attribute).
 
 ### Accordion: `@ui-sdk/web/accordion`
 
@@ -773,7 +773,7 @@ ui-tooltip
 
 ## More components in an app
 
-A web app can import these too (not in a visual), each from `@ui-sdk/web/<name>` or `@ui-sdk/react/<name>`; read its page in the installed `docs/components/` before using it:
+A web app can import these too (not in a frame), each from `@ui-sdk/web/<name>` or `@ui-sdk/react/<name>`; read its page in the installed `docs/components/` before using it:
 
 - **Forms**: `input`, `textarea`, `label`, `number-input` (for money, a step of 0.01), `password-input`, `otp-input`, `file-input`, `date-input`, `date-picker`, `time-input`, `calendar`, `color-picker`, `token-input`.
 - **Choosing and searching**: `combobox` (search a list and choose), `autocomplete` (free text with suggestions), `command` (search and run commands), `trigger-menu` (suggestions after @, / or #), `tree`.

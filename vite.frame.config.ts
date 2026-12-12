@@ -3,15 +3,15 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   publicDir: false,
   build: {
-    outDir: 'dist/visual-runtime',
+    outDir: 'dist/frame-runtime',
     minify: true,
     emptyOutDir: true,
     lib: {
-      entry: 'app/visual-runtime.ts',
+      entry: 'app/frame-runtime.ts',
       formats: ['iife'],
-      name: 'JarvisVisualRuntime',
-      fileName: () => 'visual-runtime.js',
-      cssFileName: 'visual-runtime',
+      name: 'JarvisFrameRuntime',
+      fileName: () => 'frame-runtime.js',
+      cssFileName: 'frame-runtime',
     },
   },
 });

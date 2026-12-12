@@ -9,10 +9,10 @@ import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts
 import type { ClaudeAuth, ClaudeSetup } from './claude-code/harness.ts';
 import { MAX_OUTSIDE_COMMANDS, OUTSIDE_RULE, type OutsideRule } from './claude-code/outside-commands.ts';
 import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
+import { FRAME_READ, type FrameRead, MAX_FRAME_READS } from './frame-fetch.ts';
 import { KeptList } from './kept-list.ts';
 import type { Keychain } from './keychain.ts';
 import type { Plugins } from './plugins.ts';
-import { MAX_VISUAL_READS, VISUAL_READ, type VisualRead } from './visual-fetch.ts';
 
 export interface SettingStore {
   setting(key: string): string | null;
@@ -26,7 +26,7 @@ const IDLE = 'conversation-idle-minutes';
 const DICTATION = 'dictation';
 const NETWORK_HOSTS = 'claude-network-hosts';
 const OUTSIDE_COMMANDS = 'claude-outside-commands';
-const VISUAL_READS = 'visual-reads';
+const FRAME_READS = 'frame-reads';
 
 export class Setup implements ClaudeSetup {
   readonly #store: SettingStore;
@@ -34,7 +34,7 @@ export class Setup implements ClaudeSetup {
   readonly #keyKept?: () => Promise<'kept' | 'absent' | 'unknown'>;
   readonly #hosts: KeptList<string>;
   readonly #outside: KeptList<OutsideRule>;
-  readonly visualReads: KeptList<VisualRead>;
+  readonly frameReads: KeptList<FrameRead>;
   #authChanges = 0;
 
   constructor(
@@ -49,7 +49,7 @@ export class Setup implements ClaudeSetup {
     this.#keyKept = options.keyKept;
     this.#hosts = new KeptList(store, NETWORK_HOSTS, NETWORK_HOST, MAX_HOSTS);
     this.#outside = new KeptList(store, OUTSIDE_COMMANDS, OUTSIDE_RULE, MAX_OUTSIDE_COMMANDS);
-    this.visualReads = new KeptList(store, VISUAL_READS, VISUAL_READ, MAX_VISUAL_READS, 'drop-oldest');
+    this.frameReads = new KeptList(store, FRAME_READS, FRAME_READ, MAX_FRAME_READS, 'drop-oldest');
   }
 
   async check(): Promise<void> {
@@ -188,7 +188,7 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     idleMinutes: setup.idleMinutes(),
     networkHosts: setup.networkHosts(),
     outsideCommands: setup.outsideCommands(),
-    visualReads: setup.visualReads.items(),
+    frameReads: setup.frameReads.items(),
     apiKey: { available: keychain.available, stored: await keychain.stored() },
   });
 
@@ -240,10 +240,10 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     return c.json(await answer());
   });
 
-  app.delete('/visual-reads', async (c) => {
-    const read = VISUAL_READ.safeParse(await c.req.json().catch(() => null));
+  app.delete('/frame-reads', async (c) => {
+    const read = FRAME_READ.safeParse(await c.req.json().catch(() => null));
     if (!read.success) return c.json({ error: 'not-a-read' }, 400);
-    if (!setup.visualReads.remove(read.data)) return c.json({ error: 'no-such-read' }, 404);
+    if (!setup.frameReads.remove(read.data)) return c.json({ error: 'no-such-read' }, 404);
     return c.json(await answer());
   });
 

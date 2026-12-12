@@ -33,8 +33,8 @@ export function matching(rows: readonly SpaceRow[], query: string): SpaceRow[] {
 }
 
 export const LISTED_CHANGES: ReadonlySet<string> = new Set([
-  'visual',
-  'visual-closed',
+  'frame',
+  'frame-closed',
   'space-closed',
   'space-deleted',
   'moved',

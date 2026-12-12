@@ -69,12 +69,12 @@ export interface ContextUse {
   percent: number;
 }
 
-export type TurnFrom = { work: string; visual?: never } | { visual: string; work?: never };
+export type TurnFrom = { work: string; frame?: never } | { frame: string; work?: never };
 
 type StoredTurnFrom = Partial<TurnFrom> & { board?: string };
 
 export function saidByUser(event: StoredTurnFrom): boolean {
-  return event.work === undefined && event.visual === undefined && event.board === undefined;
+  return event.work === undefined && event.frame === undefined && event.board === undefined;
 }
 
 export type ActionClosedBy = 'person' | 'words' | 'timeout' | 'abort';
@@ -97,15 +97,15 @@ export type JarvisEvent =
   | { type: 'text-end'; turnId: string }
   | { type: 'snippet'; turnId: string; text: string }
   | {
-      type: 'visual';
+      type: 'frame';
       turnId: string | null;
-      visualId: string;
+      frameId: string;
       title: string;
       html: string;
       space?: string;
       hosts?: string[];
     }
-  | { type: 'visual-closed'; visualId: string }
+  | { type: 'frame-closed'; frameId: string }
   | { type: 'space-closed'; space: string }
   | { type: 'space-deleted'; space: string }
   | { type: 'moved'; from: string; to: string; piece?: number }
@@ -128,14 +128,14 @@ export type JarvisEvent =
 
 export type StoredEvent = JarvisEvent & { seq: number; at: string };
 
-export type VisualMethod = 'snapshot' | 'query' | 'act';
+export type FrameMethod = 'snapshot' | 'query' | 'act';
 
 export type LiveEvent =
   | {
-      type: 'visual-call';
+      type: 'frame-call';
       callId: string;
-      visualId: string;
-      method: VisualMethod;
+      frameId: string;
+      method: FrameMethod;
       input: unknown;
     }
   | { type: 'open-settings' }

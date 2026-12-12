@@ -1,30 +1,30 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 
-import { VISUAL } from '../src/desktop.ts';
-import type { VisualMethod } from '../wrapper/events.ts';
-import type { FrameAnswer, VisualBridge } from './visual-bridge.ts';
-import { frameDocument, loadRuntime } from './visual-document.ts';
-import { errorsInFrame, fetchInFrame, FRAME, type FrameWork, saidInFrame } from './visual-frame.ts';
+import { FRAME } from '../src/desktop.ts';
+import type { FrameMethod } from '../wrapper/events.ts';
+import type { FrameBridge, IframeAnswer } from './frame-bridge.ts';
+import { iframeDocument, loadRuntime } from './frame-document.ts';
+import { errorsInIframe, fetchInIframe, IFRAME, type IframeWork, saidInIframe } from './frame-iframe.ts';
 
 const MIN_HEIGHT = 48;
 const MAX_HEIGHT = 20_000;
-const FRAME_URL = convertFileSrc('frame', 'visual');
+const IFRAME_URL = convertFileSrc('iframe', 'frame');
 const CALL_TIMEOUT_MS = 12_000;
 const MAX_CHANGES = 50;
 const MAX_FETCHING = 8;
 
 interface Props {
-  visualId: string;
+  frameId: string;
   title: string;
   html: string;
-  bridge: VisualBridge | null;
-  works: FrameWork[];
+  bridge: FrameBridge | null;
+  works: IframeWork[];
   onSay: (text: string) => void;
 }
 
-export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
-  const frame = useRef<HTMLIFrameElement>(null);
+export function Frame({ frameId, title, html, bridge, works, onSay }: Props) {
+  const iframe = useRef<HTMLIFrameElement>(null);
   const latest = useRef({ works, onSay });
   latest.current = { works, onSay };
   const [doc, setDoc] = useState<string | null>(null);
@@ -33,8 +33,8 @@ export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
   useEffect(() => {
     let live = true;
     loadRuntime()
-      .then(({ js, css }) => live && setDoc(frameDocument(html, js, css)))
-      .catch(() => live && setDoc(frameDocument(html, '', '')));
+      .then(({ js, css }) => live && setDoc(iframeDocument(html, js, css)))
+      .catch(() => live && setDoc(iframeDocument(html, '', '')));
     return () => {
       live = false;
     };
@@ -42,17 +42,17 @@ export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
 
   useEffect(() => {
     if (doc === null) return;
-    const pending = new Map<string, (answer: FrameAnswer) => void>();
+    const pending = new Map<string, (answer: IframeAnswer) => void>();
     let fetching = 0;
     let unregister: (() => void) | null = null;
 
-    const call = (method: VisualMethod, input: unknown) =>
-      new Promise<FrameAnswer>((resolve) => {
-        const target = frame.current?.contentWindow;
+    const call = (method: FrameMethod, input: unknown) =>
+      new Promise<IframeAnswer>((resolve) => {
+        const target = iframe.current?.contentWindow;
         if (!target) return resolve({ error: 'この図はパネルに描かれていません。' });
         const id = crypto.randomUUID();
         const timer = setTimeout(() => settle({ error: '図が答えませんでした。' }), CALL_TIMEOUT_MS);
-        const settle = (answer: FrameAnswer) => {
+        const settle = (answer: IframeAnswer) => {
           if (!pending.delete(id)) return;
           clearTimeout(timer);
           resolve(answer);
@@ -62,19 +62,19 @@ export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
       });
 
     const onMessage = (event: MessageEvent) => {
-      const target = frame.current?.contentWindow;
+      const target = iframe.current?.contentWindow;
       if (!target || event.source !== target) return;
       const data = event.data as Record<string, unknown> | null;
       if (!data || typeof data !== 'object') return;
       // oxlint-disable-next-line jarvish/no-comments
-      // The frame is sandboxed with an opaque origin, so its messages can only be addressed to '*'.
-      if (data[VISUAL.readyKey] === true) {
-        target.postMessage({ [VISUAL.documentKey]: doc }, '*');
-        target.postMessage({ [FRAME.works]: latest.current.works }, '*');
+      // The iframe is sandboxed with an opaque origin, so its messages can only be addressed to '*'.
+      if (data[FRAME.readyKey] === true) {
+        target.postMessage({ [FRAME.documentKey]: doc }, '*');
+        target.postMessage({ [IFRAME.works]: latest.current.works }, '*');
         unregister?.();
-        unregister = bridge?.register(visualId, call) ?? null;
+        unregister = bridge?.register(frameId, call) ?? null;
       }
-      const value = data.jarvisVisualHeight;
+      const value = data.jarvisFrameHeight;
       if (typeof value === 'number' && Number.isFinite(value)) {
         setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(value))));
       }
@@ -84,25 +84,25 @@ export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
           typeof result.error === 'string' ? { error: result.error.slice(0, 1_000) } : { result: result.result },
         );
       }
-      const asked = fetchInFrame(data);
+      const asked = fetchInIframe(data);
       if (asked !== null) {
-        const answer = (fetched: unknown) => target.postMessage({ [FRAME.fetched]: fetched }, '*');
-        if (!bridge) answer({ id: asked.id, error: 'This visual cannot reach Jarvis.' });
+        const answer = (fetched: unknown) => target.postMessage({ [IFRAME.fetched]: fetched }, '*');
+        if (!bridge) answer({ id: asked.id, error: 'This frame cannot reach Jarvis.' });
         else if (fetching >= MAX_FETCHING) answer({ id: asked.id, error: 'Too many requests at once.' });
         else {
           fetching += 1;
-          void bridge.fetch(visualId, asked).then((fetched) => {
+          void bridge.fetch(frameId, asked).then((fetched) => {
             fetching -= 1;
-            frame.current?.contentWindow?.postMessage({ [FRAME.fetched]: fetched }, '*');
+            iframe.current?.contentWindow?.postMessage({ [IFRAME.fetched]: fetched }, '*');
           });
         }
       }
-      const said = saidInFrame(data, navigator.userActivation?.isActive === true);
+      const said = saidInIframe(data, navigator.userActivation?.isActive === true);
       if (said !== null) latest.current.onSay(said);
-      const errors = errorsInFrame(data);
-      if (errors !== null) bridge?.errors(visualId, errors);
+      const errors = errorsInIframe(data);
+      if (errors !== null) bridge?.errors(frameId, errors);
       const changes = data.jarvisAgentChanges;
-      if (Array.isArray(changes) && changes.length > 0) bridge?.changes(visualId, changes.slice(-MAX_CHANGES));
+      if (Array.isArray(changes) && changes.length > 0) bridge?.changes(frameId, changes.slice(-MAX_CHANGES));
     };
     window.addEventListener('message', onMessage);
     return () => {
@@ -111,25 +111,25 @@ export function Visual({ visualId, title, html, bridge, works, onSay }: Props) {
       // oxlint-disable-next-line unicorn/no-useless-spread -- Each one removes itself from the map while settling.
       for (const settle of [...pending.values()]) settle({ error: 'この図は描き直されたか、閉じられました。' });
     };
-  }, [doc, visualId, bridge]);
+  }, [doc, frameId, bridge]);
 
   useEffect(() => {
-    frame.current?.contentWindow?.postMessage({ [FRAME.works]: works }, '*');
+    iframe.current?.contentWindow?.postMessage({ [IFRAME.works]: works }, '*');
   }, [works]);
 
   return (
-    <figure className="visual">
+    <figure className="frame">
       {/* oxlint-disable-next-line jarvish/no-comments */}
-      {/* The web view grants the microphone and camera to any page that asks, so the frame is told plainly it has
+      {/* The web view grants the microphone and camera to any page that asks, so the iframe is told plainly it has
           neither. */}
       {doc ? (
         <iframe
           key={doc}
-          ref={frame}
+          ref={iframe}
           title={title}
           sandbox="allow-scripts"
           allow="microphone 'none'; camera 'none'; display-capture 'none'"
-          src={FRAME_URL}
+          src={IFRAME_URL}
           style={{ height }}
         />
       ) : null}

@@ -258,7 +258,7 @@ describe('talking by voice', () => {
     ]);
     await acted.talk.heard('ペット開いて');
     acted.event({ type: 'turn-start', turnId: 't1', text: 'ペット開いて' });
-    acted.event({ type: 'tool', turnId: 't1', phase: 'start', name: 'show_visual' });
+    acted.event({ type: 'tool', turnId: 't1', phase: 'start', name: 'frame_add' });
     acted.talk.talking();
     await acted.talk.heard('大きく');
     expect(acted.sent).toEqual(['ペット開いて', '大きく']);

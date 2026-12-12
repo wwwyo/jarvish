@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
 import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '../src/images.ts';
-import { SPACE_NAME, spaceNameSchema } from '../src/ui/visual.ts';
+import { SPACE_NAME, spaceNameSchema } from '../src/ui/frame.ts';
 import { type Always, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
 import { appAnswerBody, AppBridge } from './app-calls.ts';
@@ -22,6 +22,8 @@ import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
 import { type Dictation, dictationBody } from './dictation.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
+import { FrameFetch, frameFetchBody } from './frame-fetch.ts';
+import { FrameBridge } from './frames.ts';
 import { type Inbox, inboxRoutes } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
 import type { Inspect } from './mcp-inspect.ts';
@@ -36,8 +38,6 @@ import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts'
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
 import { type VariableSecrets, variableSecrets } from './variables.ts';
-import { VisualFetch, visualFetchBody } from './visual-fetch.ts';
-import { VisualBridge } from './visuals.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
 import { wordsFor } from './words/index.ts';
 import type { Works } from './work.ts';
@@ -98,23 +98,23 @@ const answerBody = z.object({
   values: z.record(z.string().min(1).max(100), z.string().max(MAX_FIELD_VALUE)).optional(),
 });
 const codeBody = z.object({ code: z.string().min(1).max(512) });
-const visualAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ error: z.string().max(2_000) })]);
-const visualChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
-const visualErrorsBody = z.object({ errors: z.array(z.string().min(1).max(1_000)).min(1).max(10) });
-const VISUAL_ID = /^v-[0-9a-f]{8}$/;
-const MAX_VISUAL_BODY = 256_000;
+const frameAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ error: z.string().max(2_000) })]);
+const frameChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
+const frameErrorsBody = z.object({ errors: z.array(z.string().min(1).max(1_000)).min(1).max(10) });
+const FRAME_ID = /^v-[0-9a-f]{8}$/;
+const MAX_FRAME_BODY = 256_000;
 const MAX_TRACE_BODY = 4_000_000;
 
 export function createApp(options: AppOptions): Hono {
   const { conversations, clientToken, port } = options;
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const origins = new Set(options.allowedOrigins);
-  const visuals = new VisualBridge(conversations);
+  const frames = new FrameBridge(conversations);
   const appCalls = new AppBridge(conversations);
-  const visualFetch = new VisualFetch({
-    hosts: (conversationId, visualId) => conversations.visualHosts(conversationId, visualId),
-    title: (conversationId, visualId) => conversations.visualTitle(conversationId, visualId),
-    ...(options.setup ? { reads: options.setup.setup.visualReads } : {}),
+  const frameFetch = new FrameFetch({
+    hosts: (conversationId, frameId) => conversations.frameHosts(conversationId, frameId),
+    title: (conversationId, frameId) => conversations.frameTitle(conversationId, frameId),
+    ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
     action: (conversationId, request) => conversations.actionApart(conversationId, request),
     readVariable: (name) => (options.variables ?? variableSecrets).read(name),
     words: () => wordsFor(options.language.language()),
@@ -134,7 +134,7 @@ export function createApp(options: AppOptions): Hono {
   app.post('/mcp', (c) =>
     handleMcp(c.req.raw, {
       conversations,
-      visuals,
+      frames,
       appCalls,
       vocabulary: options.vocabulary,
       extensions: options.extensions,
@@ -509,20 +509,20 @@ export function createApp(options: AppOptions): Hono {
     return taken ? c.body(null, 204) : c.text('no such open question', 404);
   });
 
-  app.post('/conversations/:id/visual-calls/:callId', async (c) => {
-    const body = await boundedJson(c.req.raw, MAX_VISUAL_BODY);
-    const parsed = visualAnswerBody.safeParse(body);
+  app.post('/conversations/:id/frame-calls/:callId', async (c) => {
+    const body = await boundedJson(c.req.raw, MAX_FRAME_BODY);
+    const parsed = frameAnswerBody.safeParse(body);
     if (!parsed.success) return c.text('bad answer', 400);
     const answer =
       'error' in parsed.data
-        ? { ok: false as const, message: `It failed inside the visual: ${parsed.data.error}` }
+        ? { ok: false as const, message: `It failed inside the frame: ${parsed.data.error}` }
         : { ok: true as const, result: parsed.data.result };
-    const taken = visuals.answer(c.req.param('id'), c.req.param('callId'), answer);
+    const taken = frames.answer(c.req.param('id'), c.req.param('callId'), answer);
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 
   app.post('/conversations/:id/app-calls/:callId', async (c) => {
-    const parsed = appAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+    const parsed = appAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
     if (!parsed.success) return c.text('bad answer', 400);
     const reply =
       'error' in parsed.data
@@ -532,33 +532,33 @@ export function createApp(options: AppOptions): Hono {
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 
-  app.post('/conversations/:id/visuals/:visualId/changes', async (c) => {
-    const visualId = c.req.param('visualId');
-    if (!VISUAL_ID.test(visualId)) return c.text('bad visual id', 400);
-    const parsed = visualChangesBody.safeParse(await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+  app.post('/conversations/:id/frames/:frameId/changes', async (c) => {
+    const frameId = c.req.param('frameId');
+    if (!FRAME_ID.test(frameId)) return c.text('bad frame id', 400);
+    const parsed = frameChangesBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
     if (!parsed.success) return c.text('bad changes', 400);
-    if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
-    visuals.record(c.req.param('id'), visualId, parsed.data.changes);
+    if (conversations.frameTitle(c.req.param('id'), frameId) === null) return c.text('no such frame', 404);
+    frames.record(c.req.param('id'), frameId, parsed.data.changes);
     return c.body(null, 204);
   });
 
-  app.post('/conversations/:id/visuals/:visualId/errors', async (c) => {
-    const visualId = c.req.param('visualId');
-    if (!VISUAL_ID.test(visualId)) return c.text('bad visual id', 400);
-    const parsed = visualErrorsBody.safeParse(await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+  app.post('/conversations/:id/frames/:frameId/errors', async (c) => {
+    const frameId = c.req.param('frameId');
+    if (!FRAME_ID.test(frameId)) return c.text('bad frame id', 400);
+    const parsed = frameErrorsBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
     if (!parsed.success) return c.text('bad errors', 400);
-    if (conversations.visualTitle(c.req.param('id'), visualId) === null) return c.text('no such visual', 404);
-    visuals.failed(c.req.param('id'), visualId, parsed.data.errors);
+    if (conversations.frameTitle(c.req.param('id'), frameId) === null) return c.text('no such frame', 404);
+    frames.failed(c.req.param('id'), frameId, parsed.data.errors);
     return c.body(null, 204);
   });
 
-  app.post('/conversations/:id/visuals/:visualId/fetch', async (c) => {
-    const visualId = c.req.param('visualId');
-    if (!VISUAL_ID.test(visualId)) return c.text('bad visual id', 400);
-    const parsed = visualFetchBody.safeParse(await boundedJson(c.req.raw, MAX_VISUAL_BODY));
+  app.post('/conversations/:id/frames/:frameId/fetch', async (c) => {
+    const frameId = c.req.param('frameId');
+    if (!FRAME_ID.test(frameId)) return c.text('bad frame id', 400);
+    const parsed = frameFetchBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
     if (!parsed.success) return c.text('bad request', 400);
-    const fetched = await visualFetch.fetch(c.req.param('id'), visualId, parsed.data);
-    return fetched === null ? c.text('no such visual', 404) : c.json(fetched);
+    const fetched = await frameFetch.fetch(c.req.param('id'), frameId, parsed.data);
+    return fetched === null ? c.text('no such frame', 404) : c.json(fetched);
   });
 
   app.get('/conversations/:id/spaces', (c) =>
@@ -570,7 +570,7 @@ export function createApp(options: AppOptions): Hono {
     const space = c.req.param('space');
     if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
     if (!conversations.spaceOpen(id, space)) return c.text('no such space', 404);
-    for (const visualId of conversations.closeSpace(id, space)) visuals.forget(id, visualId);
+    for (const frameId of conversations.closeSpace(id, space)) frames.forget(id, frameId);
     return c.body(null, 204);
   });
 
@@ -590,7 +590,7 @@ export function createApp(options: AppOptions): Hono {
     if (!SPACE_NAME.test(space)) return c.text('bad space name', 400);
     const deleted = conversations.deleteSpace(id, space);
     if (deleted === null) return c.text('no such space', 404);
-    for (const visualId of deleted.closed) visuals.forget(id, visualId);
+    for (const frameId of deleted.closed) frames.forget(id, frameId);
     if (deleted.wasOpen) conversations.broadcast(id, { type: 'close-space', space });
     return c.body(null, 204);
   });

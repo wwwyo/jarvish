@@ -208,7 +208,7 @@ export class Talk {
         if (!this.#ownerTurn) last.shown = true;
       }
       if (event.type === 'reaction') last.shown = true;
-      if (event.type === 'action' || event.type === 'visual' || (event.type === 'tool' && event.phase === 'start')) {
+      if (event.type === 'action' || event.type === 'frame' || (event.type === 'tool' && event.phase === 'start')) {
         last.acted = true;
       }
     }

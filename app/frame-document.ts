@@ -1,6 +1,6 @@
-import { VISUAL } from '../src/desktop.ts';
+import { FRAME } from '../src/desktop.ts';
 
-const CSP = VISUAL.csp;
+const CSP = FRAME.csp;
 
 const LOCKDOWN = `(()=>{const off=(o,k,d)=>{try{Object.defineProperty(o,k,{...d,configurable:false})}catch{}};
 for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','RTCRtpSender','RTCRtpReceiver','RTCRtpTransceiver'])off(window,k,{value:undefined,writable:false});
@@ -12,13 +12,13 @@ let runtime: Promise<{ js: string; css: string }> | null = null;
 
 export function loadRuntime(): Promise<{ js: string; css: string }> {
   runtime ??= Promise.all([
-    fetch('/visual-runtime.js').then((r) => (r.ok ? r.text() : '')),
-    fetch('/visual-runtime.css').then((r) => (r.ok ? r.text() : '')),
+    fetch('/frame-runtime.js').then((r) => (r.ok ? r.text() : '')),
+    fetch('/frame-runtime.css').then((r) => (r.ok ? r.text() : '')),
   ]).then(([js, css]) => ({ js, css }));
   return runtime;
 }
 
-export function frameDocument(html: string, js: string, css: string): string {
+export function iframeDocument(html: string, js: string, css: string): string {
   const inline = (text: string, tag: string) => text.replace(new RegExp(`</${tag}`, 'gi'), `<\\/${tag}`);
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${CSP}">
@@ -27,6 +27,6 @@ export function frameDocument(html: string, js: string, css: string): string {
 <style>${inline(css, 'style')}</style>
 <style>:root{color-scheme:light;color:#1d1d1f;font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif}html{overflow-y:hidden}body{margin:0;padding:2px}h2,h3,h4{font-size:1em;margin:1.2em 0 .5em}</style>
 <script>${inline(js, 'script')}</script>
-<script>addEventListener('DOMContentLoaded',()=>{const b=document.body,m=getComputedStyle(b),tell=()=>parent.postMessage({jarvisVisualHeight:b.scrollHeight+parseFloat(m.marginTop)+parseFloat(m.marginBottom)},'*');new ResizeObserver(tell).observe(b);tell()})</script>
+<script>addEventListener('DOMContentLoaded',()=>{const b=document.body,m=getComputedStyle(b),tell=()=>parent.postMessage({jarvisFrameHeight:b.scrollHeight+parseFloat(m.marginTop)+parseFloat(m.marginBottom)},'*');new ResizeObserver(tell).observe(b);tell()})</script>
 </head><body>${html}</body></html>`;
 }

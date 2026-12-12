@@ -19,8 +19,8 @@ export const en = {
   outsideListFull:
     'Allowed this once only: the list of commands always allowed is full. Remove one under Settings, Allowed.',
   neverRun: (what: NeverRun['what']) => `Jarvis never runs a command that ${NEVER_RUN[what]}, whatever is allowed.`,
-  visualReadAlways: (title: string, host: string) =>
-    `"Always allow" lets this visual ("${title}") read from ${host} from now on without asking, after a restart too, and whatever it puts in the address reaches ${host}. A visual drawn anew asks again.`,
+  frameReadAlways: (title: string, host: string) =>
+    `"Always allow" lets this frame ("${title}") read from ${host} from now on without asking, after a restart too, and whatever it puts in the address reaches ${host}. A frame drawn anew asks again.`,
 
   step: {
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),
@@ -66,7 +66,7 @@ export const en = {
       focus: 'Select',
       scroll: 'Scroll',
     } as Record<string, string>,
-    actVisual: (title: string) => `Move the parts of the visual "${title}"`,
+    actFrame: (title: string) => `Move the parts of the frame "${title}"`,
     connectServer: (name: string) => `Connect the MCP server "${name}"`,
     changeServer: (name: string) => `Change the MCP server "${name}"`,
     allowTools: (name: string, what: string) =>
@@ -80,7 +80,7 @@ export const en = {
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
     allowHost: (host: string) => `Let Jarvis's commands reach ${host}`,
-    visualFetch: (method: string, host: string) => `Send ${method} to ${host}`,
+    frameFetch: (method: string, host: string) => `Send ${method} to ${host}`,
     rewriteSoul: 'Rewrite SOUL.md',
     alwaysLoad: 'Change what Jarvis always reads',
     carryPlugins: 'Change which of your Claude Code plugins Jarvis carries',
@@ -148,7 +148,7 @@ export const en = {
     anApp: 'an app',
     mac: 'Use the Mac',
     browser: 'Use the browser',
-    visual: 'Check the visual',
+    frame: 'Check the frame',
     spaces: 'Look over the spaces',
     vocabulary: 'Sort the words to listen for',
     settings: 'Open the settings window',

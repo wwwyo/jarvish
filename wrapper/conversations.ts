@@ -622,16 +622,16 @@ export class Conversations {
     return effort !== null && this.#efforts(conversationId).includes(effort) ? effort : null;
   }
 
-  visualTitle(conversationId: string, visualId: string): string | null {
-    return this.#shownIn(conversationId).visuals.get(visualId)?.title ?? null;
+  frameTitle(conversationId: string, frameId: string): string | null {
+    return this.#shownIn(conversationId).frames.get(frameId)?.title ?? null;
   }
 
-  visualSpace(conversationId: string, visualId: string): string | null {
-    return this.#shownIn(conversationId).visuals.get(visualId)?.space ?? null;
+  frameSpace(conversationId: string, frameId: string): string | null {
+    return this.#shownIn(conversationId).frames.get(frameId)?.space ?? null;
   }
 
-  visualHosts(conversationId: string, visualId: string): string[] | null {
-    return this.#shownIn(conversationId).visuals.get(visualId)?.hosts ?? null;
+  frameHosts(conversationId: string, frameId: string): string[] | null {
+    return this.#shownIn(conversationId).frames.get(frameId)?.hosts ?? null;
   }
 
   spaces(conversationId: string): SpaceView[] {
@@ -659,9 +659,9 @@ export class Conversations {
   }
 
   closeSpace(conversationId: string, space: string): string[] {
-    const closed = [...this.#shownIn(conversationId).visuals]
-      .filter(([, visual]) => visual.space === space)
-      .map(([visualId]) => visualId);
+    const closed = [...this.#shownIn(conversationId).frames]
+      .filter(([, frame]) => frame.space === space)
+      .map(([frameId]) => frameId);
     this.#append(conversationId, { type: 'space-closed', space });
     const last = this.#turnSpaces.get(conversationId);
     if (last?.space === space) this.#turnSpaces.delete(conversationId);
@@ -692,9 +692,9 @@ export class Conversations {
     if ((shown.spaces.get(space)?.length ?? 0) > 0) return true;
     if (listed.kept.length === 0) return false;
     const replay = listed.kept.map(({ piece, html }): JarvisEvent => ({
-      type: 'visual',
+      type: 'frame',
       turnId: null,
-      visualId: piece.visualId,
+      frameId: piece.frameId,
       title: piece.title,
       html: html ?? '',
       space,
@@ -714,7 +714,7 @@ export class Conversations {
   #shownIn(conversationId: string): Shown {
     let shown = this.#shown.get(conversationId);
     if (!shown) {
-      shown = { visuals: new Map(), spaces: new Map(), listed: new Map() };
+      shown = { frames: new Map(), spaces: new Map(), listed: new Map() };
       for (const event of this.#store.events(conversationId, 0)) track(shown, event);
       this.#shown.set(conversationId, shown);
     }
@@ -1163,7 +1163,7 @@ export class Conversations {
   #took(conversationId: string, stored: StoredEvent): void {
     const shown = this.#shown.get(conversationId);
     if (shown) track(shown, stored);
-    if (stored.type === 'visual' && stored.turnId !== null && stored.space) {
+    if (stored.type === 'frame' && stored.turnId !== null && stored.space) {
       this.#turnSpaces.set(conversationId, { turnId: stored.turnId, space: stored.space });
     }
     for (const listener of this.#listeners.get(conversationId) ?? []) listener(stored);
@@ -1176,7 +1176,7 @@ export class Conversations {
 }
 
 export interface SpacePiece {
-  visualId: string;
+  frameId: string;
   title: string;
 }
 
@@ -1193,7 +1193,7 @@ export interface ListedSpace {
 }
 
 interface Shown {
-  visuals: Map<string, { title: string; space: string; hosts: string[] }>;
+  frames: Map<string, { title: string; space: string; hosts: string[] }>;
   spaces: Map<string, Placed[]>;
   listed: Map<string, Listed>;
 }
@@ -1210,27 +1210,27 @@ interface Listed {
 }
 
 function track(shown: Shown, event: StoredEvent): void {
-  if (event.type === 'visual') {
-    const space = shown.visuals.get(event.visualId)?.space ?? event.space ?? event.visualId;
-    shown.visuals.set(event.visualId, { title: event.title, space, hosts: event.hosts ?? [] });
+  if (event.type === 'frame') {
+    const space = shown.frames.get(event.frameId)?.space ?? event.space ?? event.frameId;
+    shown.frames.set(event.frameId, { title: event.title, space, hosts: event.hosts ?? [] });
     const placed = placedIn(shown, space, event.seq);
-    const piece = { visualId: event.visualId, title: event.title };
-    const at = placed.findIndex(({ piece: it }) => it.visualId === event.visualId);
+    const piece = { frameId: event.frameId, title: event.title };
+    const at = placed.findIndex(({ piece: it }) => it.frameId === event.frameId);
     if (at >= 0) placed[at] = { seq: (placed[at] as Placed).seq, piece, html: event.html };
     else placed.push({ seq: event.seq, piece, html: event.html });
-  } else if (event.type === 'visual-closed') {
-    const space = shown.visuals.get(event.visualId)?.space;
-    shown.visuals.delete(event.visualId);
+  } else if (event.type === 'frame-closed') {
+    const space = shown.frames.get(event.frameId)?.space;
+    shown.frames.delete(event.frameId);
     const placed = space === undefined ? undefined : shown.spaces.get(space);
     if (placed) {
-      const at = placed.findIndex(({ piece }) => piece.visualId === event.visualId);
+      const at = placed.findIndex(({ piece }) => piece.frameId === event.frameId);
       if (at >= 0) placed.splice(at, 1);
     }
   } else if (event.type === 'space-closed') {
     const listed = shown.listed.get(event.space);
     if (listed) listed.kept = shown.spaces.get(event.space) ?? [];
     shown.spaces.delete(event.space);
-    for (const [visualId, visual] of shown.visuals) if (visual.space === event.space) shown.visuals.delete(visualId);
+    for (const [frameId, frame] of shown.frames) if (frame.space === event.space) shown.frames.delete(frameId);
   } else if (event.type === 'space-deleted') shown.listed.delete(event.space);
   else if (event.type === 'moved') {
     const from = shown.spaces.get(event.from);
@@ -1245,8 +1245,8 @@ function track(shown: Shown, event: StoredEvent): void {
     to.push(...moving);
     to.sort((a, b) => a.seq - b.seq);
     for (const { piece } of moving) {
-      const visual = shown.visuals.get(piece.visualId);
-      if (visual) visual.space = event.to;
+      const frame = shown.frames.get(piece.frameId);
+      if (frame) frame.space = event.to;
     }
   }
 }

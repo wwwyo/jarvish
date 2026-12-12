@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { bareControl, scriptSyntaxError, titleInVisual } from '../../wrapper/visual-check.ts';
+import { bareControl, scriptSyntaxError, titleInFrame } from '../../wrapper/frame-check.ts';
 
-describe('controls in a visual', () => {
+describe('controls in a frame', () => {
   it('takes controls inside UI SDK elements, and plain text, tables and pictures', () => {
     expect(bareControl('<ui-button><button>Save</button></ui-button>')).toBeNull();
     expect(bareControl('<ui-tabs-tab value="a"\n  ><button type="button">A</button></ui-tabs-tab\n>')).toBeNull();
@@ -20,16 +20,16 @@ describe('controls in a visual', () => {
   });
 });
 
-describe('a title in a visual', () => {
+describe('a title in a frame', () => {
   it('finds an h1, also one a script makes, and nothing else', () => {
-    expect(titleInVisual('<H1 class="t">Cloudflare</H1><p>x</p>')).toBe(true);
-    expect(titleInVisual('<script>root.innerHTML = `<h1>x</h1>`</script>')).toBe(true);
-    expect(titleInVisual('<script>document.createElement("h1")</script>')).toBe(true);
-    expect(titleInVisual('<!-- <h1>old</h1> --><h2>Usage</h2><p>h1</p><h10>x</h10>')).toBe(false);
+    expect(titleInFrame('<H1 class="t">Cloudflare</H1><p>x</p>')).toBe(true);
+    expect(titleInFrame('<script>root.innerHTML = `<h1>x</h1>`</script>')).toBe(true);
+    expect(titleInFrame('<script>document.createElement("h1")</script>')).toBe(true);
+    expect(titleInFrame('<!-- <h1>old</h1> --><h2>Usage</h2><p>h1</p><h10>x</h10>')).toBe(false);
   });
 });
 
-describe('scripts in a visual', () => {
+describe('scripts in a frame', () => {
   it('names the script and line that does not parse', () => {
     expect(scriptSyntaxError('<p>x</p><script>const a = 1;\nconst b = ;</script>')).toMatch(
       /<script> number 1 does not parse \(line 2\)/,

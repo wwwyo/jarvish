@@ -4,20 +4,20 @@ jarvish runs Jarvis, a personal AI for one owner. What it does, how to try it an
 
 ## Story
 
-The owner says whatever comes to mind to Jarvis on their Mac, by typing or by voice, and decides the next step from the answer and the visuals it returns.
+The owner says whatever comes to mind to Jarvis on their Mac, by typing or by voice, and decides the next step from the answer and the frames it returns.
 
 Core actions:
 
-- Write or talk to Jarvis and get back text and visuals — daily, many times
+- Write or talk to Jarvis and get back text and frames — daily, many times
 - Answer Jarvis's questions (allow a step, pick an option) by click or by voice — whenever it asks
 
 ## Directory structure
 
 ```
 jarvish/
-├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for visuals (a window each), the list of spaces at the left edge, the inbox (what waits for you: questions, missed questions, tasks put off) at the right edge, the settings window (with the schedules' week) and debug mode's transcription test and list of work; talks to wrapper/
+├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for frames (a window each), the list of spaces at the left edge, the inbox (what waits for you: questions, missed questions, tasks put off) at the right edge, the settings window (with the schedules' week) and debug mode's transcription test and list of work; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's listening (hearing/), typing what the owner says into the focused field of another app (dictation.rs)
-├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, visuals and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
+├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, frames and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in
 │   ├── memory/          The memory: MEMORY.md, facts, the raw log, dreaming (each day at the hour the owner picks, and the files or folders the owner asks Jarvis to bring in), its MCP tools and /memory routes
 │   ├── pi/              The Pi harness (JARVIS_HARNESS=pi): pi-agent-core in process, the wrapper's MCP tools
@@ -27,7 +27,7 @@ jarvish/
 ├── scripts/sidecars.ts  What Jarvis.app ships beside its program (src-tauri/binaries/): the wrapper as one executable (bun build --compile), agent-desktop and agent-browser
 ├── scripts/signing.ts   bun run signing:setup: a certificate of the owner's own in the login keychain (run on the Mac by the owner), so scripts/desktop-build.ts signs every build the same way and macOS keeps Accessibility and the microphone
 ├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Jarvis, open the new one or put the previous one back (Mac); debug_restart runs it with --detach
-├── src/ui/visual.ts     Shape of visuals (show_visual), shared by wrapper/ and app/
+├── src/ui/frame.ts     Shape of frames (frame_add), shared by wrapper/ and app/
 ├── src/inbox.ts         The inbox's items and their order (what waits for the owner), shared by wrapper/ and app/
 ├── src/edge-card.ts     The card shown beside the right edge's list, and what the owner looks at when they speak (that card and the space in sight), shared by wrapper/ and app/
 ├── src/schedule.ts      Schedules (once or on weekdays at a time) and when they come due, shared by wrapper/ and app/
@@ -64,7 +64,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 
 - Bun is the package manager and runs the scripts; the wrapper and the tests run on Node. Always `bun run test` and `bun run build`: `bun test` and `bun build` are Bun's own runner and bundler.
 - `wrapper/` runs on plain Node with type stripping (`bun run wrapper`, no build) and has its own `tsconfig.wrapper.json` (erasable syntax only). The app ships it as one executable built with Bun (`bun run sidecars`, [scripts/sidecars.ts](scripts/sidecars.ts)), so the wrapper's code runs on both: anything Node-only (a native add-on such as node-pty) gets a Bun path too (`wrapper/claude-code/pty.ts`), files it reads from the repository go through `ROOT` in `wrapper/bundled.ts` and are listed in the build, and a program it runs beside it ships as a sidecar (Claude Code from the Agent SDK's package, `wrapper/claude-code/program.ts`). Check a change there with `bun run sidecars` and the executable in `src-tauri/binaries/` (it builds on Linux too). Its tests fake the Agent SDK's `query` and the terminal; they never start a real `claude`. `@lydell/node-pty` ships prebuilt binaries, so it needs no install script.
-- `app/` builds with `bun run app:build` (the visual runtime first, then the page into `dist/app`) and has its own `tsconfig.app.json`. `src-tauri/` needs Rust (`cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` in `src-tauri/`); its crates are exact-pinned with the same 7-day cooldown. On Linux it also needs WebKitGTK (see the `desktop` job in `.github/workflows/ci.yml`).
+- `app/` builds with `bun run app:build` (the frame runtime first, then the page into `dist/app`) and has its own `tsconfig.app.json`. `src-tauri/` needs Rust (`cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` in `src-tauri/`); its crates are exact-pinned with the same 7-day cooldown. On Linux it also needs WebKitGTK (see the `desktop` job in `.github/workflows/ci.yml`).
 - `hearing/` is a standalone Rust crate: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (also with `--features onnx,coreml,speech-cpp` for clippy and, after `scripts/fetch-test-assets.sh`, `cargo test --features onnx`). Same exact pins and 7-day cooldown.
 - Dependencies are exact-pinned with a 7-day cooldown (`exact`, `minimumReleaseAge` in `bunfig.toml`).
 - Only esbuild (`trustedDependencies` in `package.json`) may run install scripts.
@@ -84,15 +84,15 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - **The app keeps what it stores in one place.** Only `app/storage.ts` touches `localStorage`, under the keys of `src/storage-keys.ts`; `jarvish/local-storage` ([lint/local-storage.ts](lint/local-storage.ts)) fails anywhere else in `app/`.
 - **Every step on the Mac passes the policy.** Desktop and browser tools go through `Control.gate` in `wrapper/control/tools.ts` (allow, ask on the card, or deny); a page's or tool's own hints never skip it. No screenshots, no traces or logs from the CLIs, and their versions stay pinned. Debug mode's tools (`wrapper/debug.ts`) exist only while the owner has switched it on in the settings window, or allowed it on the card when Jarvis's `setting_set` asks, and that switch is their permission to read Jarvis's logs, run the checkout's `bun run` checks and run `debug_restart` without a card, as the Debug section's Restart button does.
 - **Keep the wrapper's checks.** It listens on `127.0.0.1` only and checks the Host, the Origin and a token on every request.
-- **Keep visuals isolated.** A visual Jarvis draws runs in the app's sandboxed `visual:` frame with no network, connections, frames or forms, and never reaches the page, the token or the wrapper. Its only line out is `postMessage` to the page, whose messages the page checks for shape and passes on as data (UI SDK agent calls and changes, `jarvis.say`, and `fetch`, which the wrapper sends only to the visual's declared hosts over https, after the card (a read the owner always allowed for that visual and host skips it), with `${NAME}` filled in and its value kept out of the answer).
+- **Keep frames isolated.** A frame Jarvis draws runs in the app's sandboxed `frame:` iframe with no network, connections, nested frames or forms, and never reaches the page, the token or the wrapper. Its only line out is `postMessage` to the page, whose messages the page checks for shape and passes on as data (UI SDK agent calls and changes, `jarvis.say`, and `fetch`, which the wrapper sends only to the frame's declared hosts over https, after the card (a read the owner always allowed for that frame and host skips it), with `${NAME}` filled in and its value kept out of the answer).
 - **Where what the model reads goes.** What code can check is checked by the tool (its schema, its error and result words), never asked in words. A tool's description says what it does in a phrase, and an argument's only what its name leaves out (`test/wrapper/mcp.test.ts` caps both). The jarvis MCP server's instructions (`wrapper/server-instructions.ts`) say what the server is and the few rules that must fire without being looked up (when to show, react, read the screen, ask about a word). How to use a group of tools goes in a shipped skill (jarvis-screen, jarvis-mac, jarvis-memory, jarvis-settings), read only when needed. What holds whatever tools Jarvis has goes in `wrapper/instructions.ts`.
 - Docs are in English, and so is everything the model reads: Jarvis's built-in instructions (`wrapper/instructions.ts`), the jarvis MCP server's instructions (`wrapper/server-instructions.ts`), tool descriptions and results, and the SOUL.md starter. They call the person "the user". What the owner reads follows the language picked in the settings window (English or Japanese; until the owner picks one, the Mac's language, English when it is neither): the app's words live in `app/i18n/`, the words the wrapper writes for the owner (cards, notices, step labels, settings answers) in `wrapper/words/`, and Jarvis replies in that language, never one guessed from what the owner says.
 
 ## Tech stack
 
 - Wrapper: Node 26 (`node:sqlite`, type stripping), in the app Bun's `--compile` (Bun's own terminal for signing Claude Code in), Hono with `@hono/node-server`, `@lydell/node-pty`, the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, its own Claude Code program, hook callbacks, `canUseTool`), Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
-- Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, `@ui-sdk/web` (web components) in visuals
-- MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the visuals' shape too)
+- Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, `@ui-sdk/web` (web components) in frames
+- MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the frames' shape too)
 - Voice in Rust: ONNX Runtime through `ort` (loaded at run time), speech.cpp's `speech worker` as a separate process (Haas, Parakeet), realfft
 - oxlint (lint), `bun fmt` (format), Vitest (unit)
 
@@ -101,4 +101,4 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 Skills live in `.agents/skills/<name>/SKILL.md` (`.claude/skills/<name>` links to each). Those named in `SHIPPED_SKILL_NAMES` (`wrapper/shipped-skills.ts`) also ship with Jarvis: the wrapper puts them with the owner's skills (listed in the settings window, theirs to remove or rewrite) and brings a new copy at start while the owner has not rewritten it.
 
 - jarvis-screen, jarvis-mac, jarvis-memory, jarvis-settings: how Jarvis uses its own tools (the screen and its spaces; the Mac and web pages; the long-term memory; MCP servers, plugins, skills, the speech vocabulary and the hosts commands may reach). Shipped.
-- ui-sdk: UI SDK (`@ui-sdk/web` for visuals, `@ui-sdk/react` for app/, `@ui-sdk/core`) components, their parts and props, styling and the agent bridge, for app/, visuals and web apps Jarvis builds. Written for the installed version (beta; changes between versions): when the version changes, update the skill from the installed docs and types (`test/wrapper/shipped-skills.test.ts` checks the version and the visual's components). Shipped.
+- ui-sdk: UI SDK (`@ui-sdk/web` for frames, `@ui-sdk/react` for app/, `@ui-sdk/core`) components, their parts and props, styling and the agent bridge, for app/, frames and web apps Jarvis builds. Written for the installed version (beta; changes between versions): when the version changes, update the skill from the installed docs and types (`test/wrapper/shipped-skills.test.ts` checks the version and the frame's components). Shipped.

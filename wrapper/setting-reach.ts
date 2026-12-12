@@ -7,7 +7,7 @@ export type Reach = { tools: readonly string[] } | { setting: SettingKey | AppSe
 type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'ALL';
 
 const CONVERSATION = 'a turn of the conversation, not a setting';
-const VISUAL = "a visual's own line out, checked by the page, not a setting";
+const FRAME = "a frame's own line out, checked by the page, not a setting";
 const SPACE = 'what the user looks at, not a setting';
 const SIGN_IN = 'signing Claude Code in, which the user does in the browser; sign_in_set changes the method';
 const MAC = "a macOS prompt that only the user answers on the Mac's own sheet";
@@ -33,7 +33,7 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /setup/network-hosts': { tools: ['network_allow'] },
   'DELETE /setup/network-hosts/:host': { tools: ['allowed_remove'] },
   'DELETE /setup/outside-commands': { tools: ['allowed_remove'] },
-  'DELETE /setup/visual-reads': { tools: ['allowed_remove'] },
+  'DELETE /setup/frame-reads': { tools: ['allowed_remove'] },
   'POST /setup/mac/guide': { notSetting: MAC },
   'POST /setup/mac/folders': { notSetting: MAC },
   'POST /extensions/mcp-servers': { tools: ['mcp_server_set'] },
@@ -70,10 +70,10 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/model': { setting: 'model' },
   'POST /conversations/:id/effort': { setting: 'effort' },
   'POST /conversations/:id/app-calls/:callId': { notSetting: 'the panel answering settings_read or setting_set' },
-  'POST /conversations/:id/visual-calls/:callId': { notSetting: VISUAL },
-  'POST /conversations/:id/visuals/:visualId/changes': { notSetting: VISUAL },
-  'POST /conversations/:id/visuals/:visualId/errors': { notSetting: VISUAL },
-  'POST /conversations/:id/visuals/:visualId/fetch': { notSetting: VISUAL },
+  'POST /conversations/:id/frame-calls/:callId': { notSetting: FRAME },
+  'POST /conversations/:id/frames/:frameId/changes': { notSetting: FRAME },
+  'POST /conversations/:id/frames/:frameId/errors': { notSetting: FRAME },
+  'POST /conversations/:id/frames/:frameId/fetch': { notSetting: FRAME },
   'POST /conversations/:id/spaces/:space/close': { notSetting: SPACE },
   'POST /conversations/:id/spaces/:space/open': { notSetting: SPACE },
   'POST /conversations/:id/spaces/:space/delete': { notSetting: SPACE },
@@ -87,7 +87,7 @@ export const NATIVE: Record<string, Reach> = {
   open_link: { notSetting: 'opening a link the user clicked, not a setting' },
   open_web_link: { notSetting: 'opening a link the user clicked, not a setting' },
   open_space: { notSetting: SPACE },
-  close_space: { notSetting: SPACE },
+  space_close: { notSetting: SPACE },
   space_open: { notSetting: SPACE },
   open_context: { notSetting: SPACE },
   fit_beside: { notSetting: WINDOW },

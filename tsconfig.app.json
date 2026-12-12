@@ -15,7 +15,7 @@
     "src/transcription-eval.ts",
     "wrapper/events.ts",
     "vite.app.config.ts",
-    "vite.visual.config.ts",
+    "vite.frame.config.ts",
     "test/app/**/*.ts"
   ]
 }

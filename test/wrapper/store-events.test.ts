@@ -61,3 +61,28 @@ it('names the actions of events kept while they were called asks', () => {
     { type: 'action-closed', actionId: 'a', choice: null, by: 'timeout' },
   ]);
 });
+
+it('names the frames of events kept while they were called visuals', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'jarvis-events-')), 'jarvis.sqlite');
+  new Store(path);
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA user_version = 2');
+  const add = db.prepare('INSERT INTO events (conversation_id, seq, at, data) VALUES (?, ?, ?, ?)');
+  const old = [
+    { type: 'visual', turnId: 't', visualId: 'v', title: 'Weather', html: '<p>sun</p>', space: 'weather' },
+    { type: 'turn-start', turnId: 't2', text: 'pressed', visual: 'v' },
+    { type: 'turn-add', turnId: 't2', text: 'again', visual: 'v' },
+    { type: 'turn-start', turnId: 't3', text: 'hi' },
+    { type: 'visual-closed', visualId: 'v' },
+  ];
+  old.forEach((event, index) => add.run('c', index + 1, 'now', JSON.stringify(event)));
+  db.close();
+  const kept = new Store(path).events('c', 0).map(({ seq: _seq, at: _at, ...event }) => event);
+  expect(kept).toEqual([
+    { type: 'frame', turnId: 't', frameId: 'v', title: 'Weather', html: '<p>sun</p>', space: 'weather' },
+    { type: 'turn-start', turnId: 't2', text: 'pressed', frame: 'v' },
+    { type: 'turn-add', turnId: 't2', text: 'again', frame: 'v' },
+    { type: 'turn-start', turnId: 't3', text: 'hi' },
+    { type: 'frame-closed', frameId: 'v' },
+  ]);
+});

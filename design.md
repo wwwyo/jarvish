@@ -155,4 +155,4 @@ Palette tokens are named by hue and HSL lightness × 1000 (`--gray-965` is `#f5f
 - The top of `app/styles.css` (the Tokens and Components blocks above). The test checks it.
 
 ## Notes
-- Extracted from `app/styles.css` on 2026-12-09. Visuals Jarvis draws (`visual:` frames) choose their own colors and are not bound by this file.
+- Extracted from `app/styles.css` on 2026-12-09. Frames Jarvis draws (served from `frame:`) choose their own colors and are not bound by this file.

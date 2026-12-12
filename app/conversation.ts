@@ -5,7 +5,7 @@ import type { StoredEvent } from './wrapper.ts';
 export type Part =
   | { type: 'text'; text: string }
   | { type: 'snippet'; text: string }
-  | { type: 'visual'; visualId: string; title: string; html: string; space: string };
+  | { type: 'frame'; frameId: string; title: string; html: string; space: string };
 
 export type Item =
   | { kind: 'user'; id: string; text: string; images?: string[]; reaction?: string }
@@ -99,16 +99,16 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       };
     case 'snippet':
       return { ...next, items: addPart(state.items, event.turnId, { type: 'snippet', text: event.text }) };
-    case 'visual': {
+    case 'frame': {
       const space = spaceOf(event);
-      const part: Part = { type: 'visual', visualId: event.visualId, title: event.title, html: event.html, space };
-      const redrawn = event.visualId
-        ? mapVisual(state.items, event.visualId, (old) => ({ ...part, space: old.space }))
+      const part: Part = { type: 'frame', frameId: event.frameId, title: event.title, html: event.html, space };
+      const redrawn = event.frameId
+        ? mapFrame(state.items, event.frameId, (old) => ({ ...part, space: old.space }))
         : null;
       return { ...next, items: redrawn ?? addPart(state.items, event.turnId, part, event.seq) };
     }
-    case 'visual-closed':
-      return { ...next, items: mapVisual(state.items, event.visualId, () => null) ?? state.items };
+    case 'frame-closed':
+      return { ...next, items: mapFrame(state.items, event.frameId, () => null) ?? state.items };
     case 'space-closed':
       return { ...next, items: withoutSpace(state.items, event.space) };
     case 'moved':
@@ -245,8 +245,8 @@ function repeatedNotice(items: Item[], from: number, event: Extract<StoredEvent,
     );
 }
 
-export function spaceOf(event: Extract<StoredEvent, { type: 'visual' }>): string {
-  return event.space || event.visualId || `p-${event.seq}`;
+export function spaceOf(event: Extract<StoredEvent, { type: 'frame' }>): string {
+  return event.space || event.frameId || `p-${event.seq}`;
 }
 
 export type OrbState = 'offline' | 'idle' | 'thinking' | 'working' | 'answering' | 'waiting';
@@ -286,7 +286,7 @@ export function recentExchanges(
 
 export interface Shown {
   key: string;
-  part: VisualPart;
+  part: FramePart;
 }
 
 export function spaceParts(state: ConversationState, space: string): Shown[] {
@@ -301,7 +301,7 @@ export function shownParts(state: ConversationState): Shown[] {
   return state.items.flatMap((item) =>
     item.kind === 'assistant'
       ? item.parts.flatMap((part, index): Shown[] =>
-          part.type !== 'visual' ? [] : [{ key: part.visualId ? `v-${part.visualId}` : `${item.id}-${index}`, part }],
+          part.type !== 'frame' ? [] : [{ key: part.frameId ? `v-${part.frameId}` : `${item.id}-${index}`, part }],
         )
       : [],
   );
@@ -362,8 +362,8 @@ function addPart(items: Item[], turnId: string | null, part: Part, seq?: number)
 
 function withoutSpace(items: Item[], space: string): Item[] {
   return items.map((item) =>
-    item.kind === 'assistant' && item.parts.some((part) => part.type === 'visual' && part.space === space)
-      ? { ...item, parts: item.parts.filter((part) => part.type !== 'visual' || part.space !== space) }
+    item.kind === 'assistant' && item.parts.some((part) => part.type === 'frame' && part.space === space)
+      ? { ...item, parts: item.parts.filter((part) => part.type !== 'frame' || part.space !== space) }
       : item,
   );
 }
@@ -374,7 +374,7 @@ function moveParts(items: Item[], from: string, to: string, piece?: number): Ite
     if (item.kind !== 'assistant') return item;
     let changed = false;
     const parts = item.parts.map((part) => {
-      if (part.type !== 'visual' || part.space !== from) return part;
+      if (part.type !== 'frame' || part.space !== from) return part;
       at += 1;
       if (piece !== undefined && at !== piece) return part;
       changed = true;
@@ -384,17 +384,17 @@ function moveParts(items: Item[], from: string, to: string, piece?: number): Ite
   });
 }
 
-export type VisualPart = Extract<Part, { type: 'visual' }>;
+export type FramePart = Extract<Part, { type: 'frame' }>;
 
-function mapVisual(items: Item[], visualId: string, change: (part: VisualPart) => Part | null): Item[] | null {
+function mapFrame(items: Item[], frameId: string, change: (part: FramePart) => Part | null): Item[] | null {
   let found = false;
   const next = items.map((item) => {
-    if (item.kind !== 'assistant' || !item.parts.some((p) => p.type === 'visual' && p.visualId === visualId)) {
+    if (item.kind !== 'assistant' || !item.parts.some((p) => p.type === 'frame' && p.frameId === frameId)) {
       return item;
     }
     found = true;
     const parts = item.parts.flatMap((p) => {
-      if (p.type !== 'visual' || p.visualId !== visualId) return [p];
+      if (p.type !== 'frame' || p.frameId !== frameId) return [p];
       const changed = change(p);
       return changed ? [changed] : [];
     });

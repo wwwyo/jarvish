@@ -4,7 +4,7 @@ import type { Messages } from './en.ts';
 
 export const ja: Messages = {
   panelTitle: 'Jarvis',
-  spaceTitle: 'Jarvis の図',
+  spaceTitle: 'Jarvis のフレーム',
   settingsTitle: 'Jarvis の設定',
 
   exchangeLabel: '直近のやりとり',
@@ -416,8 +416,8 @@ export const ja: Messages = {
   allowedNone: 'まだありません。',
   allowedRemove: (what) => `${what} の許可を取り消す`,
   outsideTitle: 'サンドボックスの外のコマンド',
-  visualReadsTitle: 'visual の読み取り',
-  visualRead: (title, host) => `${title} → ${host}`,
+  frameReadsTitle: 'フレームの読み取り',
+  frameRead: (title, host) => `${title} → ${host}`,
   networkTitle: 'ネットワーク',
   networkPlaceholder: 'example.com か *.example.com',
   networkAdd: '接続先を許可',

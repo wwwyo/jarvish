@@ -20,8 +20,8 @@ export const ja: Words = {
   outsideListFull:
     '今回だけ許可しました。常に許可するコマンドの一覧がいっぱいです。設定の「許可リスト」で一つ取り消してください。',
   neverRun: (what) => `${NEVER_RUN[what]}コマンドは、何を許可していても Jarvis は実行しません。`,
-  visualReadAlways: (title, host) =>
-    `「常に許可」にすると、この visual（${title}）からの ${host} の読み取りは、再起動の後も聞かずに通します。アドレスに載せた内容は ${host} に届きます。新しく描いた visual では、また聞きます。`,
+  frameReadAlways: (title, host) =>
+    `「常に許可」にすると、このフレーム（${title}）からの ${host} の読み取りは、再起動の後も聞かずに通します。アドレスに載せた内容は ${host} に届きます。新しく描いたフレームでは、また聞きます。`,
 
   step: {
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),
@@ -45,7 +45,7 @@ export const ja: Words = {
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,
     allowHost: (host) => `Jarvis のコマンドが ${host} につながるようにします`,
-    visualFetch: (method, host) => `${host} に ${method} を送ります`,
+    frameFetch: (method, host) => `${host} に ${method} を送ります`,
     rewriteSoul: 'SOUL.md を書き換えます',
     alwaysLoad: 'Jarvis が常に読むものを変えます',
     carryPlugins: 'Jarvis に持ち込む Claude Code のプラグインを変えます',
@@ -84,7 +84,7 @@ export const ja: Words = {
       focus: '選択する',
       scroll: 'スクロールする',
     },
-    actVisual: (title) => `図「${title}」の部品を動かします`,
+    actFrame: (title) => `フレーム「${title}」の部品を動かします`,
     connectServer: (name) => `MCP サーバー「${name}」をつなぎます`,
     changeServer: (name) => `MCP サーバー「${name}」を直します`,
     allowTools: (name, what) => `MCP サーバー「${name}」の${what}を、今後は確認なしで使えるようにします`,
@@ -147,7 +147,7 @@ export const ja: Words = {
     anApp: 'アプリ',
     mac: 'Mac を操作',
     browser: 'ブラウザを操作',
-    visual: '図を確かめる',
+    frame: 'フレームを確かめる',
     spaces: 'スペースを見る',
     vocabulary: '聞き取る言葉を整理',
     settings: '設定の窓を開く',

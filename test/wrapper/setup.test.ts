@@ -108,7 +108,7 @@ describe('the setup routes', () => {
       idleMinutes: 30,
       networkHosts: [],
       outsideCommands: [],
-      visualReads: [],
+      frameReads: [],
       apiKey: { available: true, stored: false },
     });
   });
@@ -136,13 +136,13 @@ describe('the setup routes', () => {
     expect(missing.status).toBe(404);
   });
 
-  it('lists the commands and visual reads always allowed, and takes each back', async () => {
+  it('lists the commands and frame reads always allowed, and takes each back', async () => {
     const { s, setup: made } = start();
     made().allowOutsideCommand({ command: 'gh pr view 199', more: false });
     made().allowOutsideCommand({ command: 'gh pr', more: true });
-    made().visualReads.add({
+    made().frameReads.add({
       conversation: 'c1',
-      visual: 'v-0000abcd',
+      frame: 'v-0000abcd',
       title: 'Pull requests',
       host: 'api.github.com',
     });
@@ -151,7 +151,7 @@ describe('the setup routes', () => {
         { command: 'gh pr view 199', more: false },
         { command: 'gh pr', more: true },
       ],
-      visualReads: [{ conversation: 'c1', visual: 'v-0000abcd', title: 'Pull requests', host: 'api.github.com' }],
+      frameReads: [{ conversation: 'c1', frame: 'v-0000abcd', title: 'Pull requests', host: 'api.github.com' }],
     });
     const removeCommand = (rule: unknown) =>
       request(s, '/setup/outside-commands', { method: 'DELETE', body: JSON.stringify(rule) });
@@ -161,17 +161,17 @@ describe('the setup routes', () => {
     expect((await removeCommand({ command: 'gh pr', more: true })).status).toBe(404);
     expect((await removeCommand({ command: 'gh', more: 'yes' })).status).toBe(400);
     const removeRead = (read: unknown) =>
-      request(s, '/setup/visual-reads', { method: 'DELETE', body: JSON.stringify(read) });
+      request(s, '/setup/frame-reads', { method: 'DELETE', body: JSON.stringify(read) });
     expect(
-      (await removeRead({ conversation: 'c1', visual: 'v-0000ffff', title: 'Pull requests', host: 'api.github.com' }))
+      (await removeRead({ conversation: 'c1', frame: 'v-0000ffff', title: 'Pull requests', host: 'api.github.com' }))
         .status,
     ).toBe(404);
     expect(
       await (
-        await removeRead({ conversation: 'c1', visual: 'v-0000abcd', title: 'Pull requests', host: 'api.github.com' })
+        await removeRead({ conversation: 'c1', frame: 'v-0000abcd', title: 'Pull requests', host: 'api.github.com' })
       ).json(),
     ).toMatchObject({
-      visualReads: [],
+      frameReads: [],
     });
     expect(made().outsideCommands()).toEqual([{ command: 'gh pr view 199', more: false }]);
   });

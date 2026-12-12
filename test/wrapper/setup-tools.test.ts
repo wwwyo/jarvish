@@ -169,26 +169,26 @@ describe("Jarvis's own setup as tools", () => {
     expect(missing.isError).toBe(true);
   });
 
-  it('takes a command or a visual read out of what is always allowed', async () => {
+  it('takes a command or a frame read out of what is always allowed', async () => {
     const { client, owner } = await started();
     owner.allowOutsideCommand({ command: 'git push', more: true });
     owner.allowOutsideCommand({ command: 'make', more: false });
-    owner.visualReads.add({ conversation: 'c1', visual: 'v-0000abcd', title: 'Weather', host: 'api.example.com' });
+    owner.frameReads.add({ conversation: 'c1', frame: 'v-0000abcd', title: 'Weather', host: 'api.example.com' });
     const read = textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
     expect(read).toContain('Commands always allowed outside the sandbox: git push …, make');
-    expect(read).toContain('"Weather" (visual v-0000abcd) from api.example.com');
+    expect(read).toContain('"Weather" (frame v-0000abcd) from api.example.com');
     const command = await client.callTool({
       name: 'allowed_remove',
       arguments: { kind: 'command', command: 'git push …' },
     });
     expect(command.isError).toBeFalsy();
     expect(owner.outsideCommands()).toEqual([{ command: 'make', more: false }]);
-    const visual = await client.callTool({
+    const frame = await client.callTool({
       name: 'allowed_remove',
-      arguments: { kind: 'visual_read', visual: 'v-0000abcd', host: 'api.example.com' },
+      arguments: { kind: 'frame_read', frame: 'v-0000abcd', host: 'api.example.com' },
     });
-    expect(visual.isError).toBeFalsy();
-    expect(owner.visualReads.items()).toEqual([]);
+    expect(frame.isError).toBeFalsy();
+    expect(owner.frameReads.items()).toEqual([]);
     const missing = await client.callTool({ name: 'allowed_remove', arguments: { kind: 'command', command: 'ls' } });
     expect(missing.isError).toBe(true);
   });

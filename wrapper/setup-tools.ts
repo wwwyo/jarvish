@@ -8,6 +8,7 @@ import type { OutsideRule } from './claude-code/outside-commands.ts';
 import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
+import type { FrameRead } from './frame-fetch.ts';
 import {
   type Ledger,
   parseSetting,
@@ -18,14 +19,13 @@ import {
   writeSetting,
 } from './setting-ledger.ts';
 import type { SetupRouteOptions } from './setup.ts';
-import type { VisualRead } from './visual-fetch.ts';
 import { en, type Words } from './words/index.ts';
 
 export const API_KEY_FIELD = 'api-key';
 
 const METHODS = ['subscription', 'api-key'] as const;
 
-const ALLOWED_KINDS = ['host', 'command', 'visual_read'] as const;
+const ALLOWED_KINDS = ['host', 'command', 'frame_read'] as const;
 
 export interface SetupToolsDeps {
   settings: Ledger;
@@ -63,7 +63,7 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
           commandsLine(claude.setup.outsideCommands()),
         );
       }
-      if (setup) lines.push(readsLine(setup.setup.visualReads.items()));
+      if (setup) lines.push(readsLine(setup.setup.frameReads.items()));
       return text(lines.join('\n'));
     },
   );
@@ -96,12 +96,12 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       'allowed_remove',
       {
         title: 'Take something out of what is always allowed',
-        description: 'Takes a host, a command or a visual read out of what is always allowed.',
+        description: 'Takes a host, a command or a frame read out of what is always allowed.',
         inputSchema: {
           kind: z.enum(ALLOWED_KINDS),
-          host: z.string().optional().describe('For host and visual_read'),
+          host: z.string().optional().describe('For host and frame_read'),
           command: z.string().optional().describe('For command, as settings_read shows it'),
-          visual: z.string().optional().describe("For visual_read, the visual's id"),
+          frame: z.string().optional().describe("For frame_read, the frame's id"),
         },
       },
       async (input) => removeAllowed(setup, input),
@@ -213,9 +213,9 @@ function commandShown(rule: OutsideRule): string {
   return rule.more ? `${rule.command} …` : rule.command;
 }
 
-function readsLine(reads: readonly VisualRead[]): string {
-  return `Visuals always allowed to read: ${
-    reads.map((read) => `"${read.title}" (visual ${read.visual}) from ${read.host}`).join(', ') || 'none'
+function readsLine(reads: readonly FrameRead[]): string {
+  return `Frames always allowed to read: ${
+    reads.map((read) => `"${read.title}" (frame ${read.frame}) from ${read.host}`).join(', ') || 'none'
   }`;
 }
 
@@ -272,13 +272,13 @@ async function changeAppSetting(key: AppSettingKey, input: unknown, app: CallApp
 
 async function removeAllowed(
   { setup, harness }: SetupRouteOptions,
-  input: { kind: (typeof ALLOWED_KINDS)[number]; host?: string; command?: string; visual?: string },
+  input: { kind: (typeof ALLOWED_KINDS)[number]; host?: string; command?: string; frame?: string },
 ) {
-  if (input.kind === 'visual_read') {
-    const reads = setup.visualReads.items();
-    const read = reads.find((each) => each.visual === input.visual && each.host === input.host);
-    if (!read) return failed(`No such visual read is always allowed. ${readsLine(reads)}`);
-    setup.visualReads.remove(read);
+  if (input.kind === 'frame_read') {
+    const reads = setup.frameReads.items();
+    const read = reads.find((each) => each.frame === input.frame && each.host === input.host);
+    if (!read) return failed(`No such frame read is always allowed. ${readsLine(reads)}`);
+    setup.frameReads.remove(read);
     return text(`"${read.title}" asks again before it reads from ${read.host}.`);
   }
   if (harness !== 'claude-code') return failed('Only Claude Code runs commands, so there is nothing of that kind.');

@@ -10,6 +10,8 @@ import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools, type RestartPlace } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
+import { registerFrameTools } from './frame-tools.ts';
+import type { FrameBridge } from './frames.ts';
 import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
@@ -23,8 +25,6 @@ import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
 import type { VariableSecrets } from './variables.ts';
-import { registerVisualTools } from './visual-tools.ts';
-import type { VisualBridge } from './visuals.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 import { registerWorkTools } from './work-tools.ts';
 import type { Works } from './work.ts';
@@ -57,7 +57,7 @@ export function isEmoji(text: string): boolean {
 
 export interface McpDeps {
   conversations: Conversations;
-  visuals: VisualBridge;
+  frames: FrameBridge;
   appCalls?: AppBridge;
   vocabulary: VocabularyStore;
   extensions: ExtensionsStore;
@@ -116,7 +116,7 @@ function buildWorkServer(
 function buildServer(
   {
     conversations,
-    visuals,
+    frames,
     appCalls,
     vocabulary,
     extensions,
@@ -149,9 +149,9 @@ function buildServer(
     },
   );
 
-  registerVisualTools(server, {
+  registerFrameTools(server, {
     conversations,
-    visuals,
+    frames,
     conversationId,
     policy: control?.policy ?? DEFAULT_POLICY,
   });
