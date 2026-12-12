@@ -15,6 +15,9 @@ export const en = {
   copy: 'Copy',
   copied: 'Copied',
   typeLabel: 'Type or paste for Jarvis',
+  attachedLabel: 'Images to send',
+  removeImage: 'Remove image',
+  sentImage: 'Image you sent',
   hearingLabel: 'What you are saying',
   notchVoiceJoining: 'Starting the voice…',
   notchVoicePreparing: (progress: number | null) =>

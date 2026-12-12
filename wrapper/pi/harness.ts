@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 import { Agent, type AgentMessage, type AgentTool, type ThinkingLevel } from '@earendil-works/pi-agent-core';
-import type { Api, Model, Models, Usage } from '@earendil-works/pi-ai';
+import type { Api, ImageContent, Model, Models, Usage } from '@earendil-works/pi-ai';
 
+import type { PromptImage } from '../../src/images.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import type { ContextUse, NoticeKind } from '../events.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
@@ -122,7 +123,7 @@ class PiSession implements HarnessSession {
     return this.#options.choices?.find((choice) => choice.id === this.#picked)?.model ?? this.#options.model;
   }
 
-  async send(turnId: string, text: string): Promise<void> {
+  async send(turnId: string, text: string, images: readonly PromptImage[] = []): Promise<void> {
     await this.#compacting;
     if (
       this.#agent &&
@@ -134,7 +135,7 @@ class PiSession implements HarnessSession {
     this.#turnId = turnId;
     this.#saidSomething = false;
     this.#breakBeforeNext = false;
-    void agent.prompt(text).then(
+    void agent.prompt(text, piImages(images)).then(
       () => this.#finish(turnId),
       (error: unknown) => this.#fail(turnId, error),
     );
@@ -173,10 +174,12 @@ class PiSession implements HarnessSession {
     return true;
   }
 
-  async add(turnId: string, text: string): Promise<boolean> {
+  async add(turnId: string, text: string, images: readonly PromptImage[] = []): Promise<boolean> {
     const agent = this.#agent;
     if (this.#closed || !agent || this.#turnId !== turnId) return false;
-    agent.steer({ role: 'user', content: text, timestamp: Date.now() });
+    const content =
+      images.length === 0 ? text : [...piImages(images), ...(text === '' ? [] : [{ type: 'text' as const, text }])];
+    agent.steer({ role: 'user', content, timestamp: Date.now() });
     return true;
   }
 
@@ -498,4 +501,8 @@ async function within(promise: Promise<unknown>, ms: number): Promise<boolean> {
 function jarvisInstructions(text: string): string {
   if (!text) return '';
   return `\n\nHow to use Jarvis's own tools (named ${JARVIS_TOOL_PREFIX}<tool> here):\n${text}`;
+}
+
+function piImages(images: readonly PromptImage[]): ImageContent[] {
+  return images.map((image) => ({ type: 'image', data: image.data, mimeType: image.type }));
 }

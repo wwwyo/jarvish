@@ -21,6 +21,7 @@ import {
 
 import { type Effort, EFFORTS, isEffort } from '../../src/effort.ts';
 import { VARIABLE } from '../../src/header-value.ts';
+import type { PromptImage } from '../../src/images.ts';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
@@ -220,6 +221,19 @@ export class ClaudeCodeHarness {
   }
 }
 
+type UserContent = SDKUserMessage['message']['content'];
+
+export function userContent(text: string, images: readonly PromptImage[]): UserContent {
+  if (images.length === 0) return text;
+  return [
+    ...images.map((image) => ({
+      type: 'image' as const,
+      source: { type: 'base64' as const, media_type: image.type, data: image.data },
+    })),
+    ...(text === '' ? [] : [{ type: 'text' as const, text }]),
+  ];
+}
+
 async function* once(message: SDKUserMessage): AsyncIterable<SDKUserMessage> {
   yield message;
 }
@@ -268,13 +282,14 @@ interface Turn {
   id: string;
   uuid: string;
   text: string;
+  images: readonly PromptImage[];
   sent: boolean;
   spoke: boolean;
   newAnswer: boolean;
   textBlocks: Set<number>;
   noticed: boolean;
   clock?: TurnClock;
-  added: { uuid: string; text: string }[];
+  added: { uuid: string; text: string; images: readonly PromptImage[] }[];
 }
 
 interface Compaction {
@@ -434,11 +449,12 @@ class ClaudeCodeSession implements HarnessSession {
     return append;
   }
 
-  async send(turnId: string, text: string): Promise<void> {
+  async send(turnId: string, text: string, images: readonly PromptImage[] = []): Promise<void> {
     const turn: Turn = {
       id: turnId,
       uuid: randomUUID(),
       text,
+      images,
       sent: false,
       spoke: false,
       newAnswer: false,
@@ -456,15 +472,16 @@ class ClaudeCodeSession implements HarnessSession {
     this.#hand(turn);
   }
 
-  async add(turnId: string, text: string): Promise<boolean> {
+  async add(turnId: string, text: string, images: readonly PromptImage[] = []): Promise<boolean> {
     const turn = this.#turn;
     if (this.#closed || !turn || turn.id !== turnId) return false;
     if (!turn.sent) {
-      turn.text = `${turn.text}\n\n${text}`;
+      turn.text = [turn.text, text].filter((part) => part !== '').join('\n\n');
+      turn.images = [...turn.images, ...images];
       return true;
     }
     if (!this.#inbox) return false;
-    const added = { uuid: randomUUID(), text };
+    const added = { uuid: randomUUID(), text, images };
     turn.added.push(added);
     this.#handAdded(added);
     return true;
@@ -508,16 +525,16 @@ class ClaudeCodeSession implements HarnessSession {
     if (this.#context.timing) turn.clock = new TurnClock(this.#options.now ?? (() => performance.now()));
     this.#inbox?.push({
       type: 'user',
-      message: { role: 'user', content: turn.text },
+      message: { role: 'user', content: userContent(turn.text, turn.images) },
       parent_tool_use_id: null,
       uuid: turn.uuid as SDKUserMessage['uuid'],
     });
   }
 
-  #handAdded(added: { uuid: string; text: string }): void {
+  #handAdded(added: { uuid: string; text: string; images: readonly PromptImage[] }): void {
     this.#inbox?.push({
       type: 'user',
-      message: { role: 'user', content: added.text },
+      message: { role: 'user', content: userContent(added.text, added.images) },
       parent_tool_use_id: null,
       uuid: added.uuid as SDKUserMessage['uuid'],
       priority: 'next',

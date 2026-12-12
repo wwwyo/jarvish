@@ -28,6 +28,19 @@ function at(event: JarvisEvent): StoredEvent {
   return { ...event, seq };
 }
 
+describe('images the owner sent', () => {
+  it('shows their thumbnails with the words, after a reload too', () => {
+    const state = play([
+      at({ type: 'turn-start', turnId: 'i1', text: '', images: ['/9j/4AAQ'] }),
+      at({ type: 'turn-add', turnId: 'i1', text: 'これも', images: ['/9j/4BBQ'] }),
+    ]);
+    expect(state.items).toMatchObject([
+      { kind: 'user', text: '', images: ['/9j/4AAQ'] },
+      { kind: 'user', text: 'これも', images: ['/9j/4BBQ'] },
+    ]);
+  });
+});
+
 describe('outside the notch', () => {
   it('offers the notices since the owner last spoke, and none after the next words', () => {
     const state = play([

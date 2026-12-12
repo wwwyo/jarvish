@@ -31,6 +31,7 @@ jarvish/
 ├── src/inbox.ts         The inbox's items and their order (what waits for the owner), shared by wrapper/ and app/
 ├── src/edge-card.ts     The card shown beside the right edge's list, and what the owner looks at when they speak (that card and the space in sight), shared by wrapper/ and app/
 ├── src/schedule.ts      Schedules (once or on weekdays at a time) and when they come due, shared by wrapper/ and app/
+├── src/images.ts        Images the owner pastes or drops into the panel (kinds, sizes, the thumbnail kept in the conversation), shared by wrapper/ and app/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/
 ├── src/permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default), shared by wrapper/ and app/

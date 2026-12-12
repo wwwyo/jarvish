@@ -23,6 +23,7 @@ import {
   type ClaudeSetup,
   skillsFolder,
   tracingEnv,
+  userContent,
 } from '../../wrapper/claude-code/harness.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
 import { CommandSandbox } from '../../wrapper/claude-code/sandbox.ts';
@@ -282,6 +283,16 @@ async function turn(s: ReturnType<typeof start>, text: string, key: string, inde
   await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end').length > ends);
   return { claude, turnId };
 }
+
+describe('images the owner hands over', () => {
+  it('puts the images before the words, and leaves out empty words', () => {
+    const image = { type: 'image/png', data: 'iVBORw0KGgo=' } as const;
+    const block = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } };
+    expect(userContent('これ何？', [image])).toEqual([block, { type: 'text', text: 'これ何？' }]);
+    expect(userContent('', [image])).toEqual([block]);
+    expect(userContent('hi', [])).toBe('hi');
+  });
+});
 
 describe('Claude Code through the Agent SDK', () => {
   it('leaves every provider key out of Claude Code’s environment', async () => {

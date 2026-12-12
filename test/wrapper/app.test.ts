@@ -102,6 +102,40 @@ describe('who may call', () => {
 });
 
 describe('a conversation', () => {
+  const PIXEL = { type: 'image/png', data: 'iVBORw0KGgo=', thumb: '/9j/4AAQ' } as const;
+
+  it('hands pasted images to Claude and keeps only their thumbnails in the conversation', async () => {
+    const harness = new FakeHarness();
+    current = setup(harness);
+    const res = await post(current, '/conversations/c1/messages', { text: 'これ何？', key: 'k1', images: [PIXEL] });
+    expect(res.status).toBe(202);
+    const { turnId } = (await res.json()) as { turnId: string };
+    expect(harness.images).toEqual([[{ type: 'image/png', data: 'iVBORw0KGgo=' }]]);
+    expect(eventsOf(current.store, 'c1')[0]).toEqual({
+      type: 'turn-start',
+      turnId,
+      text: 'これ何？',
+      images: ['/9j/4AAQ'],
+    });
+  });
+
+  it('sends images alone, without words', async () => {
+    const harness = new FakeHarness();
+    current = setup(harness);
+    const res = await post(current, '/conversations/c1/messages', { text: '', key: 'k1', images: [PIXEL] });
+    expect(res.status).toBe(202);
+    expect(harness.images).toHaveLength(1);
+  });
+
+  it('refuses a message with neither words nor images, and an image of another kind', async () => {
+    current = setup(new FakeHarness());
+    expect((await post(current, '/conversations/c1/messages', { text: ' ', key: 'k1' })).status).toBe(400);
+    const svg = { ...PIXEL, type: 'image/svg+xml' };
+    expect((await post(current, '/conversations/c1/messages', { text: 'x', key: 'k2', images: [svg] })).status).toBe(
+      400,
+    );
+  });
+
   it('answers a message with a turn the clients can follow', async () => {
     current = setup(new FakeHarness());
     const res = await post(current, '/conversations/c1/messages', { text: 'こんにちは', key: 'k1' });

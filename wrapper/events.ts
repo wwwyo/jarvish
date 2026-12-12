@@ -91,8 +91,8 @@ export interface PastAction {
 }
 
 export type JarvisEvent =
-  | ({ type: 'turn-start'; turnId: string; text: string } & Partial<TurnFrom>)
-  | ({ type: 'turn-add'; turnId: string; text: string } & Partial<TurnFrom>)
+  | ({ type: 'turn-start'; turnId: string; text: string; images?: string[] } & Partial<TurnFrom>)
+  | ({ type: 'turn-add'; turnId: string; text: string; images?: string[] } & Partial<TurnFrom>)
   | { type: 'text-delta'; turnId: string; text: string }
   | { type: 'text-end'; turnId: string }
   | { type: 'snippet'; turnId: string; text: string }

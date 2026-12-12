@@ -8,7 +8,7 @@ export type Part =
   | { type: 'visual'; visualId: string; title: string; html: string; space: string };
 
 export type Item =
-  | { kind: 'user'; id: string; text: string; reaction?: string }
+  | { kind: 'user'; id: string; text: string; images?: string[]; reaction?: string }
   | { kind: 'assistant'; id: string; turnId: string | null; parts: Part[]; failed: boolean }
   | { kind: 'notice'; id: string; notice: NoticeKind; message: string; url?: string };
 
@@ -76,7 +76,7 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
         ...next,
         items: !saidByUser(event)
           ? state.items
-          : [...state.items, { kind: 'user', id: `u-${event.turnId}`, text: event.text }],
+          : [...state.items, { kind: 'user', id: `u-${event.turnId}`, text: event.text, ...withImages(event.images) }],
         reports: !saidByUser(event) ? new Set(state.reports).add(event.turnId) : state.reports,
         ...IDLE,
         turnId: event.turnId,
@@ -86,7 +86,10 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
       if (!saidByUser(event)) return next;
       return {
         ...next,
-        items: [...state.items, { kind: 'user', id: `u-add-${event.seq}`, text: event.text }],
+        items: [
+          ...state.items,
+          { kind: 'user', id: `u-add-${event.seq}`, text: event.text, ...withImages(event.images) },
+        ],
       };
     case 'text-delta':
       return {
@@ -405,4 +408,8 @@ function withPart(parts: Part[], part: Part): Part[] {
   if (part.type === 'text' && last?.type === 'text')
     return [...parts.slice(0, -1), { type: 'text', text: last.text + part.text }];
   return [...parts, part];
+}
+
+function withImages(images: readonly string[] | undefined): { images?: string[] } {
+  return images && images.length > 0 ? { images: [...images] } : {};
 }

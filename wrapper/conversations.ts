@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
+import type { PromptImage, SentImage } from '../src/images.ts';
 import { DENY, type FormValues, formValues, pickedByWords, pickOption } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
 import type {
@@ -166,21 +167,22 @@ export class Conversations {
     conversationId: string,
     text: string,
     key: string,
-    from: { voice?: boolean; looking?: string | null; card?: EdgeCard | null } = {},
+    from: { voice?: boolean; looking?: string | null; card?: EdgeCard | null; images?: readonly SentImage[] } = {},
   ): Promise<SendResult> {
     if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
     const received = this.#timings.now();
+    const images = from.images ?? [];
     return this.#enqueue(conversationId, async (): Promise<SendResult> => {
       let taken = false;
       try {
-        if (from.voice && this.#ignored(conversationId, text)) {
+        if (from.voice && images.length === 0 && this.#ignored(conversationId, text)) {
           taken = true;
           return { ignored: true };
         }
         await this.#clearIfIdle(conversationId);
         const looking: Looking = { space: from.looking ?? null, card: from.card ?? null };
         let live = await this.#ensureLive(conversationId);
-        const open = this.#answering(conversationId, live, looking.card);
+        const open = images.length === 0 ? this.#answering(conversationId, live, looking.card) : null;
         if (open) {
           const answer = await this.#answerWithWords(conversationId, live, open[0], open[1], text);
           if (answer) {
@@ -192,16 +194,16 @@ export class Conversations {
           const turnId = live.turnId;
           this.#sawCard(conversationId, looking.card);
           const added = this.#withInbox(conversationId, turnId, this.#withLooking(conversationId, text, looking));
-          if (await live.session.add(turnId, added.text).catch(() => false)) {
+          if (await live.session.add(turnId, added.text, promptImages(images)).catch(() => false)) {
             added.told();
             taken = true;
             live.heard = turnId;
-            const { seq } = this.#append(conversationId, { type: 'turn-add', turnId, text });
+            const { seq } = this.#append(conversationId, { type: 'turn-add', turnId, text, ...thumbs(images) });
             return { turnId, seq, added: true };
           }
         }
         if (live.turnId) await this.#stop(conversationId, live);
-        const begun = await this.#begin(conversationId, live, text, received, undefined, looking);
+        const begun = await this.#begin(conversationId, live, text, received, undefined, looking, images);
         taken = begun.handed;
         return { turnId: begun.turnId, seq: begun.seq };
       } finally {
@@ -245,6 +247,7 @@ export class Conversations {
     received: number,
     source?: TurnFrom,
     looking: Looking = LOOKING_AT_NOTHING,
+    images: readonly SentImage[] = [],
   ): Promise<{ turnId: string; seq: number; handed: boolean }> {
     let live = from;
     if (live.clearAfter !== null || live.clearOwed) {
@@ -259,6 +262,7 @@ export class Conversations {
       type: 'turn-start',
       turnId,
       text,
+      ...thumbs(images),
       ...source,
     });
     this.#timings.start(turnId, conversationId, received, live.session.running === false);
@@ -266,7 +270,7 @@ export class Conversations {
       const sent = source
         ? { text, told: () => undefined }
         : this.#withInbox(conversationId, turnId, this.#lookingFrom(conversationId, turnId, text, looking));
-      await live.session.send(turnId, sent.text);
+      await live.session.send(turnId, sent.text, promptImages(images));
       sent.told();
       this.#timings.handed(turnId, live.session.resumeId);
       this.#store.setHarnessSession(conversationId, this.#harness.name, live.session.resumeId);
@@ -288,7 +292,7 @@ export class Conversations {
 
   #withLooking(conversationId: string, text: string, looking: Looking): string {
     const notes = [this.#spaceNote(conversationId, looking.space), this.#cardNote(conversationId, looking.card)];
-    return [text, ...notes.filter((note) => note !== null)].join('\n\n');
+    return [text, ...notes].filter((part) => part !== null && part !== '').join('\n\n');
   }
 
   #spaceNote(conversationId: string, space: string | null): string | null {
@@ -338,7 +342,7 @@ export class Conversations {
     const digest = this.#inbox.digest(turn, waits.length > 0);
     const note = digest ? inboxNote(digest.items, waits, this.#now()) : null;
     if (!digest || note === null) return untouched;
-    return { text: `${text}\n\n${note}`, told: digest.told };
+    return { text: text === '' ? note : `${text}\n\n${note}`, told: digest.told };
   }
 
   #epoch(conversationId: string): string {
@@ -1277,4 +1281,12 @@ function spaceTitle(pieces: SpacePiece[]): string | null {
 function sameAction(request: ActionRequest): string {
   const options = request.options.map((option) => [option.id, option.label]);
   return JSON.stringify([request.kind, request.question, options, request.detail ?? null, request.fields ?? null]);
+}
+
+function promptImages(images: readonly SentImage[]): PromptImage[] {
+  return images.map(({ type, data }) => ({ type, data }));
+}
+
+function thumbs(images: readonly SentImage[]): { images?: string[] } {
+  return images.length === 0 ? {} : { images: images.map((image) => image.thumb) };
 }

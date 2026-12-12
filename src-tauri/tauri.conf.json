@@ -23,7 +23,8 @@
         "transparent": true,
         "shadow": false,
         "alwaysOnTop": true,
-        "visibleOnAllWorkspaces": true
+        "visibleOnAllWorkspaces": true,
+        "dragDropEnabled": false
       },
       {
         "label": "actions",

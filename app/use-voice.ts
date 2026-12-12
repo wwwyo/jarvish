@@ -2,6 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Looking } from '../src/edge-card.ts';
+import type { SentImage } from '../src/images.ts';
 import type { Language } from '../src/language.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { muteTone, reactTone } from './chime.ts';
@@ -65,6 +66,8 @@ export interface VoiceInputs {
   connection: Connection | null;
   language: Language;
   onUnsent: (text: string, looking: Looking) => void;
+  images?: () => readonly SentImage[];
+  onImagesSent?: (images: readonly SentImage[]) => void;
 }
 
 export interface VoiceControls {
@@ -120,7 +123,11 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     send: (text, looking) => {
       const client = latest.current.client;
       if (!client) return Promise.reject(new Error('Jarvis is not connected'));
-      return client.send(text, crypto.randomUUID(), { voice: true, looking });
+      const images = latest.current.images?.() ?? [];
+      return client.send(text, crypto.randomUUID(), { voice: true, looking, images }).then((result) => {
+        if (images.length > 0 && 'turnId' in result) latest.current.onImagesSent?.(images);
+        return result;
+      });
     },
     look: looking,
     abort: async () => {

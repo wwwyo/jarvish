@@ -1,9 +1,10 @@
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@ui-sdk/react/button';
 import { createInputController, Textarea } from '@ui-sdk/react/textarea';
-import { AlertCircle, Lock, Mic, MicOff, RotateCw, TextCursorInput } from 'lucide-react';
+import { AlertCircle, ImagePlus, Lock, Mic, MicOff, RotateCw, TextCursorInput, X } from 'lucide-react';
 import {
   type CSSProperties,
+  type DragEvent,
   type MouseEvent,
   type ReactNode,
   type UIEvent,
@@ -17,11 +18,13 @@ import {
 
 import { EVENTS } from '../src/desktop.ts';
 import type { Looking } from '../src/edge-card.ts';
+import { type SentImage, thumbUrl } from '../src/images.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { CardStack, type StackItem } from './CardStack.tsx';
 import { type Item, latestReply, orbState, outsideNotices, recentExchanges } from './conversation.ts';
 import type { Destination } from './dictation.ts';
 import { type Messages, settingChanged, useLanguage, useMessages } from './i18n/index.ts';
+import { type Attached, carriesFiles, imageFiles, readImages, roomFor, withAttached, withoutSent } from './images.ts';
 import { answerText, LINE_HOLD_MS, type NotchLine, notchLine } from './notch-line.ts';
 import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
@@ -31,7 +34,7 @@ import { ReplyCard, ReplyParts, type ReplySpace } from './ReplyCard.tsx';
 import { SignIn } from './SignIn.tsx';
 import { ContextMeter } from './StatusBar.tsx';
 import { SwipeAway } from './SwipeAway.tsx';
-import { closesOnKey, inTypeBox, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
+import { closesOnKey, dropsLastImage, inTypeBox, refocusesOnClick, startsTyping, typedText } from './type-box.ts';
 import { useConversation } from './use-conversation.ts';
 import { SPACE_WIDTH } from './use-fit.ts';
 import { useLinger } from './use-linger.ts';
@@ -58,7 +61,10 @@ interface Unsent {
   text: string;
   key: string;
   looking: Looking;
+  images: readonly SentImage[];
 }
+
+const DRAG_GONE_MS = 200;
 
 const SIGN_IN_CHECKS = 5;
 
@@ -162,12 +168,23 @@ export function App() {
   );
   const dismiss = useCallback((id: string) => setDismissed((was) => new Set(was).add(id)), []);
 
+  const [attached, setAttached] = useState<readonly Attached[]>([]);
+  const attachedNow = useRef(attached);
+  attachedNow.current = attached;
+  const attach = (files: readonly File[]) => {
+    const images = imageFiles(files);
+    if (images.length === 0) return;
+    void readImages(images, roomFor(attachedNow.current)).then((read) => setAttached((now) => withAttached(now, read)));
+  };
+  const imagesSent = (images: readonly SentImage[]) => setAttached((now) => withoutSent(now, images));
+
   const deliver = async (pending: Unsent) => {
     if (!client) return;
     setUnsent(pending);
     try {
-      await client.send(pending.text, pending.key, { looking: pending.looking });
+      await client.send(pending.text, pending.key, { looking: pending.looking, images: pending.images });
       setUnsent(null);
+      imagesSent(pending.images);
     } catch {}
   };
 
@@ -183,7 +200,9 @@ export function App() {
     client,
     connection,
     language,
-    onUnsent: (text, seen) => setUnsent({ text, key: crypto.randomUUID(), looking: seen }),
+    onUnsent: (text, seen) => setUnsent({ text, key: crypto.randomUUID(), looking: seen, images: [] }),
+    images: () => attachedNow.current,
+    onImagesSent: imagesSent,
   });
   voiceEvent.current = voice.onEvent;
   voiceLive.current = voice.onLive;
@@ -204,11 +223,51 @@ export function App() {
   };
   const hearing = voice.hearing;
   const sendTyped = (value: string) => {
-    const text = typedText(value, hearing);
-    if (!text || !client) return;
+    const images = attachedNow.current;
+    const text = typedText(value, hearing, images.length);
+    if (text === null || !client) return;
     setDraft('');
-    void looking().then((seen) => deliver({ text, key: crypto.randomUUID(), looking: seen }));
+    void looking().then((seen) => deliver({ text, key: crypto.randomUUID(), looking: seen, images }));
   };
+  const [dropping, setDropping] = useState(false);
+  const dragOpened = useRef(false);
+  const dragGone = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(dragGone.current), []);
+  const endDrag = (dropped: boolean) => {
+    clearTimeout(dragGone.current);
+    setDropping(false);
+    if (dragOpened.current && !dropped) setOpen(false);
+    dragOpened.current = false;
+  };
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setDropping(true);
+    if (!open && !sheet) {
+      dragOpened.current = true;
+      setOpen(true);
+    }
+    clearTimeout(dragGone.current);
+    dragGone.current = setTimeout(() => endDrag(false), DRAG_GONE_MS);
+  };
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    endDrag(true);
+    attach([...event.dataTransfer.files]);
+  };
+  useEffect(() => {
+    const hold = (event: globalThis.DragEvent) => {
+      if (event.dataTransfer && carriesFiles(event.dataTransfer)) event.preventDefault();
+    };
+    document.addEventListener('dragover', hold);
+    document.addEventListener('drop', hold);
+    return () => {
+      document.removeEventListener('dragover', hold);
+      document.removeEventListener('drop', hold);
+    };
+  }, []);
   const talking = voice.talking || hearing !== null;
   const shown = useLinger(open, CLOSE_MS);
   const line = useHeld(notchLine({ hearing, orb, items: exchange, reacted: voice.reacted }), LINE_HOLD_MS);
@@ -445,6 +504,9 @@ export function App() {
         data-closed={open ? undefined : ''}
         style={{ '--bar': `${top.bar}px`, '--cutout': `${top.notch}px` } as CSSProperties}
         onClick={openFromAnywhere}
+        onDragEnter={onDragOver}
+        onDragOver={onDragOver}
+        onDrop={onDrop}
       >
         <main
           className="notch"
@@ -487,6 +549,7 @@ export function App() {
           {shown ? (
             <div
               className="notch-card"
+              data-dropping={dropping ? '' : undefined}
               onClick={(event) => {
                 const target = event.target instanceof Element ? event.target : null;
                 if (refocusesOnClick(target, window.getSelection()?.toString() ?? '')) typeBox.focus();
@@ -505,6 +568,28 @@ export function App() {
                   said.map((item) => <ExchangeItem key={item.id} item={item} />)
                 )}
               </section>
+              {attached.length > 0 ? (
+                <ul className="attached" aria-label={t.attachedLabel}>
+                  {attached.map((image) => (
+                    <li key={image.key} className="attached-image">
+                      <img src={image.preview} alt="" />
+                      <button
+                        type="button"
+                        className="attached-remove"
+                        aria-label={t.removeImage}
+                        title={t.removeImage}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setAttached((now) => now.filter((one) => one.key !== image.key));
+                          typeBox.focus();
+                        }}
+                      >
+                        <X size={11} aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               <Textarea
                 className="type-box"
                 controller={typeBox}
@@ -520,7 +605,17 @@ export function App() {
                 rows={1}
                 submitShortcut="enter"
                 onSubmit={sendTyped}
+                onPaste={(event) => {
+                  if (imageFiles([...event.clipboardData.files]).length === 0) return;
+                  event.preventDefault();
+                  attach([...event.clipboardData.files]);
+                }}
                 onKeyDown={(event) => {
+                  if (dropsLastImage(event.key, draft, attached.length)) {
+                    event.preventDefault();
+                    setAttached((now) => now.slice(0, -1));
+                    return;
+                  }
                   if (!closesOnKey(event.key, event.nativeEvent.isComposing || event.keyCode === 229)) return;
                   event.preventDefault();
                   closeCard();
@@ -531,6 +626,11 @@ export function App() {
                 spellCheck={false}
                 enterKeyHint="send"
               />
+              {dropping ? (
+                <div className="drop-here" aria-hidden>
+                  <ImagePlus size={24} />
+                </div>
+              ) : null}
             </div>
           ) : null}
         </main>
@@ -684,15 +784,27 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
 export function ExchangeItem({ item }: { item: Exclude<Item, { kind: 'notice' }> }) {
   const t = useMessages();
   switch (item.kind) {
-    case 'user':
-      return item.reaction ? (
+    case 'user': {
+      const words = item.reaction ? (
         <p className="said said-owner" data-reacted="">
           {item.text}
           <span className="said-reaction">{item.reaction}</span>
         </p>
-      ) : (
+      ) : item.text === '' ? null : (
         <p className="said said-owner">{item.text}</p>
       );
+      if (!item.images?.length) return words;
+      return (
+        <>
+          <div className="said-images">
+            {item.images.map((thumb, index) => (
+              <img key={index} src={thumbUrl(thumb)} alt={t.sentImage} />
+            ))}
+          </div>
+          {words}
+        </>
+      );
+    }
     case 'assistant':
       return item.parts.some((part) => part.type === 'snippet') || answerText(item) ? (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
