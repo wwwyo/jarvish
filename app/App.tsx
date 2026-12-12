@@ -645,7 +645,7 @@ export function App() {
               />
               {dropping ? (
                 <div className="drop-here" aria-hidden>
-                  <ImagePlus size={24} />
+                  <ImagePlus size={20} />
                 </div>
               ) : null}
             </div>
@@ -813,12 +813,12 @@ export function ExchangeItem({ item }: { item: Exclude<Item, { kind: 'notice' }>
       if (!item.images?.length) return words;
       return (
         <>
+          {words}
           <div className="said-images">
             {item.images.map((thumb, index) => (
               <img key={index} src={thumbUrl(thumb)} alt={t.sentImage} />
             ))}
           </div>
-          {words}
         </>
       );
     }

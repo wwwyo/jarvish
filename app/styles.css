@@ -2194,23 +2194,18 @@ button.context {
   display: block;
   width: 56px;
   height: 56px;
-  border-radius: 10px;
+  border-radius: 12px;
   object-fit: cover;
-  box-shadow: inset 0 0 0 1px var(--notch-line);
+  object-position: top;
+  outline: 1px solid var(--notch-line);
+  outline-offset: -1px;
 }
 
 .notch .attached-reading {
   width: 56px;
   height: 56px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--notch-fill);
-  animation: reading-pulse 1.2s var(--ease-in-out) infinite alternate;
-}
-
-@keyframes reading-pulse {
-  to {
-    opacity: 0.4;
-  }
 }
 
 .notch .attached-remove {
@@ -2237,9 +2232,10 @@ button.context {
 
 .notch .said-images {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   justify-content: flex-end;
   gap: 4px;
+  overflow: hidden;
   align-self: flex-end;
   max-width: 85%;
   animation: rise-in 240ms var(--ease-out) both;
@@ -2247,10 +2243,14 @@ button.context {
 
 .notch .said-images img {
   display: block;
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   object-fit: cover;
+  object-position: top;
+  outline: 1px solid var(--notch-line);
+  outline-offset: -1px;
 }
 
 .notch .drop-here {
@@ -2259,10 +2259,9 @@ button.context {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--notch-line);
   border-radius: 12px;
-  background: var(--notch-bg);
-  color: var(--notch-text);
+  background: linear-gradient(var(--notch-fill), var(--notch-fill)), var(--notch-bg);
+  color: var(--notch-quiet);
   pointer-events: none;
   animation: drop-in 140ms var(--ease-out) both;
 }
@@ -2276,8 +2275,7 @@ button.context {
 @media (prefers-reduced-motion: reduce) {
   .notch .attached-image,
   .notch .said-images,
-  .notch .drop-here,
-  .notch .attached-reading {
+  .notch .drop-here {
     animation: none;
   }
 }
