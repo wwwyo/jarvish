@@ -160,7 +160,7 @@ function factsMaterial(facts: Fact[]): string {
     used += entry.length;
   }
   const omitted = facts.length - shown.length;
-  return `## Facts (${facts.length}${omitted ? `, ${omitted} oldest not shown` : ''})\n${shown.join('\n\n') || '(none yet)'}`;
+  return `## Facts (${facts.length}${omitted ? `, ${omitted} not shown` : ''})\n${shown.join('\n\n') || '(none yet)'}`;
 }
 
 function describe(line: string): string {
