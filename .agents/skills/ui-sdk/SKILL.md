@@ -59,7 +59,7 @@ A visual runs in an isolated frame with no imports and no bundler. The web eleme
 Use `@ui-sdk/web` for plain HTML pages and `@ui-sdk/react` in a React app, each with `@ui-sdk/core` at the same version, installed with the project's package manager.
 
 - Import each component from its own entry: `import "@ui-sdk/web/select"` registers its elements; `import { Select, SelectTrigger } from "@ui-sdk/react/select"` in React. Never from the package root, never `@ui-sdk/core/internal/*`.
-- For the default look, import `@ui-sdk/core/web.css` once, and put `@import "@ui-sdk/core/layer.css";` at the top of the global stylesheet (above `@import "tailwindcss"` if there is one).
+- For the default look, import `@ui-sdk/core/web.css` once, and put `@import "@ui-sdk/core/layer.css";` at the top of the global stylesheet. With Tailwind, import web.css in that stylesheet after Tailwind instead, so Tailwind's base doesn't reset it: `@import "@ui-sdk/core/layer.css";`, then `@import "tailwindcss";`, then `@import "@ui-sdk/core/web.css" layer(components);`.
 - The installed docs are the full reference for every component: `node_modules/@ui-sdk/web/docs/llms.txt` (or `@ui-sdk/react/docs/llms.txt`) is the index; read only the component pages you need (`docs/components/<name>.md`). `docs/core.md` is long: search it by heading, never read it whole. The `.d.ts` files are the API; don't read compiled `dist/*.js`.
 - Make it operable by Jarvis: create the bridge once, before the page renders, from the same package as the components, and expose it as WebMCP tools, so that browser_tools and browser_call_tool can work the app:
 
@@ -575,7 +575,7 @@ ui-select
 | `querychange` event | `ui-select` | `detail: { value: query, reason, event, source, composing }`, `composing` true while an input method composes |
 | `loadmore` event | `ui-select` | When the last item is reached |
 | `dismissattempt` event | `ui-select` | `detail: { reason, event }`, when a dismissal was refused |
-| `ui-select-scroll-up-arrow`, `ui-select-scroll-down-arrow` | `ui-select-content` | First and last in the content, around the items: resting the pointer scrolls a long list; each hides while the list can't scroll further |
+| `ui-select-scroll-up-arrow`, `ui-select-scroll-down-arrow` | `ui-select-content` | First and last in the content, around a `ui-select-list` that holds the items: resting the pointer scrolls a long list; each hides while the list can't scroll further |
 | `for` attribute | `ui-select-trigger` | The `id` of a select the trigger opens from outside it |
 
 ### Separator: `@ui-sdk/web/separator`
