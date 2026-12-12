@@ -53,7 +53,7 @@ import { ToolPermissions } from '../tool-permissions.ts';
 import { launcherScripts, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
-import { forgetImages, imagesFolder, saveImages, withImagePaths } from './images.ts';
+import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } from './images.ts';
 import { neverRun, type OutsideRule, ruleAllows, rulesFor } from './outside-commands.ts';
 import { blockedMessage, outsideChoices, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
 import { type CommandSandbox, fileToolPermissions, runsOutsideSandbox, secretVariables } from './sandbox.ts';
@@ -177,6 +177,10 @@ export class ClaudeCodeHarness {
 
   async start(context: HarnessContext): Promise<HarnessSession> {
     return new ClaudeCodeSession(this.#options, context, this.#efforts);
+  }
+
+  forget(conversationId: string): Promise<void> {
+    return forgetImages(this.#options.workDir, conversationId);
   }
 
   async judge({ system, prompt, schema }: JudgeRequest): Promise<unknown> {
@@ -461,9 +465,13 @@ class ClaudeCodeSession implements HarnessSession {
 
   async add(turnId: string, text: string, images: readonly PromptImage[] = []): Promise<boolean> {
     if (this.#closed || this.#turn?.id !== turnId) return false;
-    const words = withImagePaths(text, await this.#saveImages(images));
+    const paths = await this.#saveImages(images);
+    const words = withImagePaths(text, paths);
     const turn = this.#turn;
-    if (this.#closed || !turn || turn.id !== turnId) return false;
+    if (this.#closed || !turn || turn.id !== turnId) {
+      await removeImages(paths);
+      return false;
+    }
     if (!turn.sent) {
       turn.text = [turn.text, words].filter((part) => part !== '').join('\n\n');
       return true;
@@ -658,10 +666,6 @@ class ClaudeCodeSession implements HarnessSession {
   async close(): Promise<void> {
     this.#closed = true;
     this.#stopClaude();
-  }
-
-  async forget(): Promise<void> {
-    await forgetImages(this.#imagesFolder());
   }
 
   #imagesFolder(): string {

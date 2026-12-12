@@ -24,7 +24,7 @@ import { CardStack, type StackItem } from './CardStack.tsx';
 import { type Item, latestReply, orbState, outsideNotices, recentExchanges } from './conversation.ts';
 import type { Destination } from './dictation.ts';
 import { type Messages, settingChanged, useLanguage, useMessages } from './i18n/index.ts';
-import { type Attached, carriesFiles, imageFiles, readImages, roomFor, withAttached, withoutSent } from './images.ts';
+import { type Attached, carriesFiles, imageFiles, readImages, roomFor, withAttached } from './images.ts';
 import { answerText, LINE_HOLD_MS, type NotchLine, notchLine } from './notch-line.ts';
 import { glassPane, opensOnClick, signalOf, type SignalState } from './notch.ts';
 import { NotchSignal } from './Notch.tsx';
@@ -187,8 +187,20 @@ export function App() {
       setReading(readingNow.current);
     });
   };
-  const readAttached = () => allRead.current.then(() => attachedNow.current);
-  const imagesSent = (images: readonly SentImage[]) => setAttached((now) => withoutSent(now, images));
+  const keepAttached = (images: readonly Attached[]) => {
+    attachedNow.current = images;
+    setAttached(images);
+  };
+  const takeAttached = () =>
+    allRead.current.then(() => {
+      const images = attachedNow.current;
+      if (images.length > 0) keepAttached([]);
+      return images;
+    });
+  const giveBack = (images: readonly SentImage[]) => {
+    const back = images.filter((image): image is Attached => 'key' in image);
+    if (back.length > 0) keepAttached(withAttached(back, attachedNow.current));
+  };
 
   const deliver = async (pending: Unsent) => {
     if (!client) return;
@@ -196,7 +208,6 @@ export function App() {
     try {
       await client.send(pending.text, pending.key, { looking: pending.looking, images: pending.images });
       setUnsent(null);
-      imagesSent(pending.images);
     } catch {}
   };
 
@@ -212,9 +223,9 @@ export function App() {
     client,
     connection,
     language,
-    onUnsent: (text, seen) => setUnsent({ text, key: crypto.randomUUID(), looking: seen, images: [] }),
-    images: readAttached,
-    onImagesSent: imagesSent,
+    onUnsent: (text, seen, images) => setUnsent({ text, key: crypto.randomUUID(), looking: seen, images }),
+    images: takeAttached,
+    onImagesBack: giveBack,
   });
   voiceEvent.current = voice.onEvent;
   voiceLive.current = voice.onLive;
@@ -238,7 +249,7 @@ export function App() {
     const text = typedText(value, hearing, attachedNow.current.length + readingNow.current);
     if (text === null || !client) return;
     setDraft('');
-    void readAttached().then(async (images) => {
+    void takeAttached().then(async (images) => {
       if (text === '' && images.length === 0) return;
       const seen = await looking();
       await deliver({ text, key: crypto.randomUUID(), looking: seen, images });
@@ -251,7 +262,7 @@ export function App() {
   const endDrag = (dropped: boolean) => {
     clearTimeout(dragGone.current);
     setDropping(false);
-    if (dragOpened.current && !dropped) setOpen(false);
+    if (dragOpened.current && !dropped) closeCard();
     dragOpened.current = false;
   };
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {

@@ -61,7 +61,6 @@ export interface HarnessSession {
   readonly running?: boolean;
   abort(): Promise<void>;
   close(): Promise<void>;
-  forget?(): Promise<void>;
 }
 
 export interface JudgeRequest {
@@ -85,4 +84,5 @@ export interface Harness {
   defaultModelLabel?(w: Words): string;
   efforts?(model: string | null): readonly Effort[];
   start(context: HarnessContext): Promise<HarnessSession>;
+  forget?(conversationId: string): Promise<void>;
 }

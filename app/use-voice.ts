@@ -65,9 +65,9 @@ export interface VoiceInputs {
   client: WrapperClient | null;
   connection: Connection | null;
   language: Language;
-  onUnsent: (text: string, looking: Looking) => void;
+  onUnsent: (text: string, looking: Looking, images: readonly SentImage[]) => void;
   images?: () => Promise<readonly SentImage[]>;
-  onImagesSent?: (images: readonly SentImage[]) => void;
+  onImagesBack?: (images: readonly SentImage[]) => void;
 }
 
 export interface VoiceControls {
@@ -117,6 +117,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     },
     [],
   );
+  const unsentImages = useRef<readonly SentImage[]>([]);
   const hinted = useRef('');
   const hintOf = () => hinted.current || recognitionHint(talk.current?.words ?? []);
   talk.current ??= new Talk({
@@ -124,15 +125,21 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       const client = latest.current.client;
       if (!client) throw new Error('Jarvis is not connected');
       const images = (await latest.current.images?.()) ?? [];
+      unsentImages.current = images;
       const result = await client.send(text, crypto.randomUUID(), { voice: true, looking, images });
-      if (images.length > 0 && 'turnId' in result) latest.current.onImagesSent?.(images);
+      unsentImages.current = [];
+      if (images.length > 0 && !('turnId' in result)) latest.current.onImagesBack?.(images);
       return result;
     },
     look: looking,
     abort: async () => {
       await latest.current.client?.abort();
     },
-    unsent: (text, looking) => latest.current.onUnsent(text, looking),
+    unsent: (text, looking) => {
+      const images = unsentImages.current;
+      unsentImages.current = [];
+      latest.current.onUnsent(text, looking, images);
+    },
     listening: () => link.current !== null,
     react: () => {
       reactTone();

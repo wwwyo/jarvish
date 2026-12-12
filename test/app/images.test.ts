@@ -8,7 +8,6 @@ import {
   imageFiles,
   roomFor,
   withAttached,
-  withoutSent,
 } from '../../app/images.ts';
 import { MAX_IMAGES } from '../../src/images.ts';
 
@@ -41,11 +40,10 @@ describe('images the owner pastes or drops', () => {
     expect(encodedType('image/heic')).toBe('image/png');
   });
 
-  it('holds at most a few images and drops those already sent', () => {
+  it('holds at most a few images', () => {
     const many = Array.from({ length: MAX_IMAGES + 2 }, (_, index) => attached(`k${index}`));
     const held = withAttached([], many);
     expect(held).toHaveLength(MAX_IMAGES);
     expect(roomFor(held)).toBe(0);
-    expect(withoutSent(held, held.slice(0, 2)).map((image) => image.key)).toEqual(held.slice(2).map((i) => i.key));
   });
 });

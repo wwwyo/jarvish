@@ -33,6 +33,10 @@ export function withImagePaths(text: string, paths: readonly string[]): string {
   return text === '' ? note : `${text}\n\n${note}`;
 }
 
-export async function forgetImages(folder: string): Promise<void> {
-  await rm(folder, { recursive: true, force: true });
+export async function removeImages(paths: readonly string[]): Promise<void> {
+  await Promise.all(paths.map((path) => rm(path, { force: true })));
+}
+
+export async function forgetImages(workDir: string, conversationId: string): Promise<void> {
+  await rm(imagesFolder(workDir, conversationId), { recursive: true, force: true });
 }

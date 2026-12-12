@@ -225,6 +225,7 @@ function start(
         }),
       defaultModelLabel: (w) => harness.defaultModelLabel(w),
       efforts: (model) => harness.efforts(model),
+      forget: (conversationId) => harness.forget(conversationId),
     },
     { actionTimeoutMs: options.actionTimeoutMs, ...(options.traces ? { traces: options.traces } : {}) },
   );
@@ -309,6 +310,15 @@ describe('images the owner hands over', () => {
     claude.done();
     await waitFor(() => eventsOf(s.store, 'c1').some((e) => e.type === 'turn-end'));
     await s.conversations.clear('c1');
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  it('forgets them on a clear after a restart, when no session is open', async () => {
+    const s = start();
+    const folder = join(s.dir, 'work', 'images', 'c2');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'left.png'), 'x');
+    await s.conversations.clear('c2');
     expect(existsSync(folder)).toBe(false);
   });
 });

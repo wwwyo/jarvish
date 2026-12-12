@@ -112,8 +112,3 @@ async function base64Of(blob: Blob): Promise<string> {
   });
   return url.slice(url.indexOf(',') + 1);
 }
-
-export function withoutSent(now: readonly Attached[], sent: readonly SentImage[]): Attached[] {
-  const gone = new Set<SentImage>(sent);
-  return now.filter((image) => !gone.has(image));
-}
