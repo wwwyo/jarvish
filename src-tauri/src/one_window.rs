@@ -1,3 +1,7 @@
+use std::sync::{Mutex, PoisonError};
+
+static OPENING: Mutex<()> = Mutex::new(());
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Opened {
     AlreadyOpen,
@@ -8,6 +12,7 @@ pub(crate) fn open_once(
     is_open: impl FnOnce() -> bool,
     make: impl FnOnce() -> Result<(), String>,
 ) -> Result<Opened, String> {
+    let _opening = OPENING.lock().unwrap_or_else(PoisonError::into_inner);
     if is_open() {
         return Ok(Opened::AlreadyOpen);
     }

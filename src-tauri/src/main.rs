@@ -44,6 +44,8 @@ use shared::{
 };
 pub(crate) use shared::{PANEL, SETTINGS};
 
+use one_window::{Opened, open_once};
+
 const SPACE_PAGE: &str = "space.html";
 const MENU_BAR: f64 = 24.0;
 const PANEL_MIN: (f64, f64) = (120.0, 32.0);
@@ -151,21 +153,26 @@ async fn open_space(
 ) -> Result<(), String> {
     let label = space_label(&space).ok_or("not a space name")?;
     let title = title.filter(|title| !title.trim().is_empty());
-    if let Some(open) = app.get_webview_window(&label) {
-        if let Some(title) = &title {
-            open.set_title(title).map_err(|error| error.to_string())?;
-        }
-        return bring_forward(&app, &label);
+    let opened = open_once(
+        || app.get_webview_window(&label).is_some(),
+        || {
+            beside::make(
+                &app,
+                &label,
+                SPACE_PAGE,
+                title.as_deref().unwrap_or("Jarvis"),
+                width.unwrap_or(beside::SPACE_WIDTH),
+            )
+            .map(|_| ())
+        },
+    )?;
+    if opened == Opened::Made {
+        return Ok(());
     }
-    let title = title.unwrap_or_else(|| "Jarvis".into());
-    beside::make(
-        &app,
-        &label,
-        SPACE_PAGE,
-        &title,
-        width.unwrap_or(beside::SPACE_WIDTH),
-    )
-    .map(|_| ())
+    if let (Some(title), Some(open)) = (&title, app.get_webview_window(&label)) {
+        open.set_title(title).map_err(|error| error.to_string())?;
+    }
+    bring_forward(&app, &label)
 }
 
 #[tauri::command]
