@@ -13,7 +13,7 @@ This skill is written for version **0.1.0-beta.24** of these packages. The libra
 
 ### 1. A frame (frame_add)
 
-A frame runs in an isolated frame with no imports and no bundler. The web elements listed under "Components in a frame" below are already registered, web.css is applied, and the agent bridge is running. Write plain HTML, CSS and scripts:
+A frame runs in an isolated iframe with no imports and no bundler. The web elements listed under "Components in a frame" below are already registered, web.css is applied, and the agent bridge is running. Write plain HTML, CSS and scripts:
 
 ```html
 <ui-tabs default-value="disk">
@@ -51,7 +51,7 @@ A frame runs in an isolated frame with no imports and no bundler. The web elemen
 - A part that acts on a press wraps a native element (`<ui-tabs-tab><button>`); the composition under each component shows which.
 - Name every control (a label part or `aria-label`): frame_read, frame_query and frame_act find components by that name, and the values the user changes reach you under it.
 - Every `button`, `input`, `select` and `textarea` sits inside its UI SDK element. A bare one is invisible to the agent bridge, and frame_add refuses it.
-- `data-agent-confirm="<what it does>"` on an element means Jarvis can never change it through frame_act (there is nobody in the frame to ask), so use it only for what the user must do by hand.
+- `data-agent-confirm="<what it does>"` on an element means Jarvis can never change it through frame_act (there is nobody inside it to ask), so use it only for what the user must do by hand.
 - A frame has no `ui-input` or text field. For text entry, ask in your reply instead.
 
 ### 2. A web app built for the user
