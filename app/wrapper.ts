@@ -412,8 +412,7 @@ export interface MemoryFact {
   name: string;
   kind: FactKind;
   text: string;
-  strength: number;
-  lastUsed: string;
+  date: string;
   said: (SessionLine | { document: string })[];
 }
 

@@ -4888,7 +4888,7 @@ html[data-window="settings"] .memory-contents {
   font-size: 11px;
 }
 
-.memory-used {
+.memory-date {
   flex-shrink: 0;
   width: 64px;
   color: var(--settings-quiet);
