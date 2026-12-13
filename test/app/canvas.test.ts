@@ -5,10 +5,13 @@ import {
   frameAtPoint,
   frameRect,
   framesTransform,
-  Placements,
+  markElement,
+  markOf,
   readScene,
   RETRY_AFTER_MS,
+  sameBox,
   SAVE_AFTER_MS,
+  Saves,
   type SceneElement,
   START_VIEW,
   wheeled,
@@ -16,6 +19,7 @@ import {
 
 const element = (id: string, over: Partial<SceneElement> = {}): SceneElement => ({
   id,
+  type: 'rectangle',
   x: 10,
   y: 20,
   width: 400,
@@ -49,7 +53,7 @@ describe('the canvas of a space', () => {
     expect(read.stray).toBe(true);
     expect(readScene([element('f-00000001', { width: 50 })], known, new Map(), true).stray).toBe(false);
     expect(readScene([element('f-00000001')], known).stray).toBe(false);
-    expect(readScene([element('drawn', { customData: undefined })], known).stray).toBe(true);
+    expect(readScene([element('drawn', { type: 'line', customData: undefined })], known).stray).toBe(true);
     expect(readScene([element('f-00000001', { angle: 1 })], known).stray).toBe(true);
     expect(readScene([element('copy', { customData: { frame: 'f-00000001' } })], known).stray).toBe(true);
     expect(readScene([element('gone', { isDeleted: true })], known)).toMatchObject({ removed: [], stray: false });
@@ -79,30 +83,35 @@ describe('the canvas of a space', () => {
     expect(framesTransform({ scrollX: -30, scrollY: 40, zoom: 2 })).toBe('scale(2) translate(-30px, 40px)');
     expect(drawingToolOf('operate')).toBe('hand');
     expect(drawingToolOf('selection')).toBe('selection');
+    expect(drawingToolOf('pen')).toBe('freedraw');
+    expect(drawingToolOf('rect')).toBe('rectangle');
   });
 });
 
 describe('placing frames', () => {
   const box = (x: number) => ({ x, y: 0, w: 640, h: 240 });
+  type Box = ReturnType<typeof box>;
+  const placing = (send: (id: string, at: Box) => Promise<void>) =>
+    new Saves<Box>((id, at) => (at === null ? Promise.resolve() : send(id, at)), sameBox);
 
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
   it('saves a move after a pause and keeps it over a refresh until the save lands', async () => {
     const sent: [string, number][] = [];
-    const placements = new Placements(async (id, at) => {
+    const placements = placing(async (id, at) => {
       sent.push([id, at.x]);
     });
     placements.stored([
-      { id: 'a', box: box(0) },
-      { id: 'b', box: box(700) },
+      ['a', box(0)],
+      ['b', box(700)],
     ]);
     placements.put('b', box(900));
     expect(
       placements
         .stored([
-          { id: 'a', box: box(10) },
-          { id: 'b', box: box(700) },
+          ['a', box(10)],
+          ['b', box(700)],
         ])
         .get('b'),
     ).toEqual(box(900));
@@ -115,17 +124,17 @@ describe('placing frames', () => {
       ['b', 900],
       ['a', 30],
     ]);
-    expect(placements.stored([{ id: 'b', box: box(700) }]).get('b')).toEqual(box(700));
+    expect(placements.stored([['b', box(700)]]).get('b')).toEqual(box(700));
   });
 
   it('tries a failed save again and saves what is waiting when closed', async () => {
     let fail = true;
     const sent: number[] = [];
-    const placements = new Placements(async (_id, at) => {
+    const placements = placing(async (_id, at) => {
       sent.push(at.x);
       if (fail) throw new Error('down');
     });
-    placements.stored([{ id: 'a', box: box(0) }]);
+    placements.stored([['a', box(0)]]);
     placements.put('a', box(50));
     await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS);
     fail = false;
@@ -140,14 +149,14 @@ describe('placing frames', () => {
   it('sends one save of a frame at a time, so a move back is saved after the move', async () => {
     const sent: number[] = [];
     const landed: (() => void)[] = [];
-    const placements = new Placements(
+    const placements = placing(
       (_id, at) =>
-        new Promise((done) => {
+        new Promise<void>((done) => {
           sent.push(at.x);
           landed.push(done);
         }),
     );
-    placements.stored([{ id: 'a', box: box(0) }]);
+    placements.stored([['a', box(0)]]);
     placements.put('a', box(900));
     placements.flush();
     placements.put('a', box(0));
@@ -184,5 +193,118 @@ describe('frameAtPoint', () => {
     const canvas = { left: 0, top: 36, right: 800, bottom: 600 };
     expect(frameAtPoint(frames, 150, 20, canvas)).toBeNull();
     expect(frameAtPoint(frames, 150, 40, canvas)).toEqual({ frame: 'f-aaaaaaaa', x: 50, y: 104 });
+  });
+});
+
+describe('what the owner draws', () => {
+  const drawn = (id: string, over: Partial<SceneElement>) => element(id, { customData: undefined, ...over });
+
+  it('reads each shape the owner drew as a mark, with its points where they are on the canvas', () => {
+    const read = readScene(
+      [
+        drawn('pen1', {
+          type: 'freedraw',
+          points: [
+            [0, 0],
+            [5, 6],
+          ],
+        }),
+        drawn('box1', { type: 'rectangle' }),
+        drawn('note', { type: 'text', text: 'ここ' }),
+        drawn('gone', { type: 'ellipse', isDeleted: true }),
+      ],
+      new Set(),
+    );
+    expect(read.stray).toBe(false);
+    expect([...read.marks.values()]).toEqual([
+      {
+        id: 'pen1',
+        kind: 'pen',
+        x: 10,
+        y: 20,
+        w: 400,
+        h: 300,
+        points: [
+          [10, 20],
+          [15, 26],
+        ],
+      },
+      { id: 'box1', kind: 'rect', x: 10, y: 20, w: 400, h: 300 },
+      { id: 'note', kind: 'text', x: 10, y: 20, w: 400, h: 300, text: 'ここ' },
+    ]);
+  });
+
+  it('leaves a text being written unsaved, and takes away what marks cannot be', () => {
+    expect(markOf(drawn('note', { type: 'text', text: ' ' }))).toBe('unfinished');
+    expect(readScene([drawn('note', { type: 'text', text: '' })], new Set()).stray).toBe(false);
+    expect(markOf(drawn('tilted', { type: 'ellipse', angle: 1 }))).toBe('stray');
+    expect(markOf(drawn('picture', { type: 'image' }))).toBe('stray');
+    expect(markOf(drawn('f-00000009', { type: 'rectangle' }))).toBe('stray');
+  });
+
+  it('keeps a long stroke to the most points a mark holds, from its first to its last', () => {
+    const points = Array.from({ length: 5_000 }, (_, index): [number, number] => [index, 0]);
+    const read = markOf(drawn('long', { type: 'freedraw', x: 0, y: 0, points }));
+    if (typeof read === 'string') throw new Error(read);
+    expect(read.points).toHaveLength(2_000);
+    expect(read.points?.[0]).toEqual([0, 0]);
+    expect(read.points?.at(-1)).toEqual([4_999, 0]);
+  });
+
+  it('draws a kept mark back with its points beside it again', () => {
+    expect(
+      markElement({
+        id: 'a1',
+        kind: 'arrow',
+        x: 10,
+        y: 20,
+        w: 5,
+        h: 6,
+        points: [
+          [10, 20],
+          [15, 26],
+        ],
+      }),
+    ).toMatchObject({
+      type: 'arrow',
+      id: 'a1',
+      x: 10,
+      y: 20,
+      points: [
+        [0, 0],
+        [5, 6],
+      ],
+    });
+    expect(markElement({ id: 't1', kind: 'text', x: 0, y: 0, w: 40, h: 50, text: 'a\nb' })).toMatchObject({
+      type: 'text',
+      text: 'a\nb',
+      fontSize: 20,
+    });
+  });
+});
+
+describe('saving marks', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('removes a mark the owner erased, and sends nothing for one never saved', async () => {
+    const sent: [string, string | null][] = [];
+    const saves = new Saves<{ kind: string }>(
+      async (id, mark) => {
+        sent.push([id, mark?.kind ?? null]);
+      },
+      (a, b) => a.kind === b.kind,
+    );
+    saves.stored([['kept', { kind: 'rect' }]]);
+    saves.put('kept', null);
+    saves.put('fresh', { kind: 'pen' });
+    saves.put('fresh', null);
+    saves.put('other', { kind: 'pen' });
+    saves.settle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual([
+      ['kept', null],
+      ['other', 'pen'],
+    ]);
   });
 });

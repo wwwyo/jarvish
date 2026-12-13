@@ -122,7 +122,18 @@ export const en = {
   openInBrowser: 'Open in browser',
 
   canvasTools: 'Tools',
-  canvasTool: (tool: CanvasTool) => ({ operate: 'Operate', selection: 'Select', hand: 'Pan' })[tool],
+  canvasTool: (tool: CanvasTool) =>
+    ({
+      operate: 'Operate',
+      selection: 'Select',
+      hand: 'Pan',
+      pen: 'Pen',
+      rect: 'Rectangle',
+      ellipse: 'Ellipse',
+      diamond: 'Diamond',
+      arrow: 'Arrow',
+      text: 'Text',
+    })[tool],
   spaceEmpty: 'What Jarvis shows comes here.',
 
   settingsSections: 'Settings sections',

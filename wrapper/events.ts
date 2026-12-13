@@ -116,7 +116,7 @@ export type JarvisEvent =
 
 export type StoredEvent = JarvisEvent & { seq: number; at: string };
 
-export type FrameMethod = 'snapshot' | 'query' | 'act';
+export type FrameMethod = 'snapshot' | 'query' | 'act' | 'within';
 
 export type LiveEvent =
   | {

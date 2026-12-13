@@ -10,6 +10,7 @@ import { EFFORTS } from '../src/effort.ts';
 import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '../src/images.ts';
 import { pointedSchema } from '../src/pointed.ts';
 import { FRAME_ID, frameBoxSchema, SPACE_NAME, spaceNameSchema } from '../src/ui/frame.ts';
+import { MARK_ID, markBodySchema } from '../src/ui/mark.ts';
 import { type Always, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
 import { appAnswerBody, AppBridge } from './app-calls.ts';
@@ -564,6 +565,7 @@ export function createApp(options: AppOptions): Hono {
       name: found.name,
       title: found.title,
       frames: found.frames.map(({ id, title, html, box }) => ({ id, title, html, box })),
+      marks: found.marks.map(({ id, kind, x, y, w, h, points, text }) => ({ id, kind, x, y, w, h, points, text })),
       calls: frames.waiting(space),
     });
   });
@@ -590,6 +592,23 @@ export function createApp(options: AppOptions): Hono {
     if (frameId === null || !spaces.remove(frameId)) return c.text('no such frame', 404);
     frames.forget(frameId);
     return c.body(null, 204);
+  });
+
+  app.put('/spaces/:space/marks/:markId', async (c) => {
+    const space = c.req.param('space');
+    const markId = c.req.param('markId');
+    if (!SPACE_NAME.test(space) || !MARK_ID.test(markId)) return c.text('no such mark', 404);
+    const parsed = markBodySchema.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
+    if (!parsed.success) return c.text('bad mark', 400);
+    const kept = spaces.keepMark(space, markId, parsed.data);
+    if (kept === 'no-space') return c.text('no such space', 404);
+    if (kept === 'full' || kept === 'elsewhere') return c.text(kept, 409);
+    return c.body(null, 204);
+  });
+
+  app.delete('/spaces/:space/marks/:markId', (c) => {
+    const removed = spaces.removeMark(c.req.param('space'), c.req.param('markId'));
+    return removed ? c.body(null, 204) : c.text('no such mark', 404);
   });
 
   app.post('/spaces/:space/frames/:frameId/changes', async (c) => {

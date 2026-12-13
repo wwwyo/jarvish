@@ -1,4 +1,5 @@
 import { besideBox, FRAME_ID, type FrameBox, frameBoxSchema } from '../src/ui/frame.ts';
+import { type Mark, markSchema } from '../src/ui/mark.ts';
 import { SPACE_NAME } from '../src/ui/space-name.ts';
 import type { FrameMethod, LiveEvent } from '../wrapper/events.ts';
 
@@ -20,12 +21,13 @@ export interface ShownSpace {
   space: string;
   title: string | null;
   frames: ShownFrame[];
+  marks: Mark[];
   calls: FrameCallEvent[];
 }
 
 export const LIST_WIDTH = 300;
 
-const METHODS: ReadonlySet<string> = new Set<FrameMethod>(['snapshot', 'query', 'act']);
+const METHODS: ReadonlySet<string> = new Set<FrameMethod>(['snapshot', 'query', 'act', 'within']);
 
 export function spaceRows(listed: unknown): SpaceRow[] {
   const spaces = (listed as { spaces?: unknown } | null)?.spaces;
@@ -38,12 +40,16 @@ export function spaceRows(listed: unknown): SpaceRow[] {
 }
 
 export function shownSpace(read: unknown): ShownSpace | null {
-  const { name, title, frames, calls } = (read ?? {}) as Record<string, unknown>;
+  const { name, title, frames, marks, calls } = (read ?? {}) as Record<string, unknown>;
   if (typeof name !== 'string' || !SPACE_NAME.test(name)) return null;
   return {
     space: name,
     title: typeof title === 'string' && title.trim() ? title.trim() : null,
     frames: shownFrames(Array.isArray(frames) ? frames : []),
+    marks: (Array.isArray(marks) ? marks : []).flatMap((it): Mark[] => {
+      const mark = markSchema.safeParse(it);
+      return mark.success ? [mark.data] : [];
+    }),
     calls: (Array.isArray(calls) ? calls : []).flatMap((it): FrameCallEvent[] => {
       const call = (it ?? {}) as Record<string, unknown>;
       if (typeof call.callId !== 'string' || call.space !== name) return [];

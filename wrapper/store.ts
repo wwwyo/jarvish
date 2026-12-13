@@ -43,6 +43,13 @@ export interface FrameRow {
   updatedAt: string;
 }
 
+export interface MarkRow {
+  id: string;
+  space: string;
+  data: string;
+  unread: boolean;
+}
+
 export interface ConversationRow {
   id: string;
   harness: string;
@@ -134,6 +141,13 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         updated_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS frames_by_space ON frames (space);
+      CREATE TABLE IF NOT EXISTS marks (
+        id TEXT PRIMARY KEY,
+        space TEXT NOT NULL,
+        data TEXT NOT NULL,
+        unread INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS marks_by_space ON marks (space);
       CREATE TABLE IF NOT EXISTS inbox (
         id TEXT PRIMARY KEY,
         data TEXT NOT NULL,
@@ -345,6 +359,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
 
   removeSpace(name: string): boolean {
     this.#db.prepare('DELETE FROM frames WHERE space = ?').run(name);
+    this.#db.prepare('DELETE FROM marks WHERE space = ?').run(name);
     return this.#db.prepare('DELETE FROM spaces WHERE name = ?').run(name).changes > 0;
   }
 
@@ -371,6 +386,35 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
 
   removeFrame(id: string): boolean {
     return this.#db.prepare('DELETE FROM frames WHERE id = ?').run(id).changes > 0;
+  }
+
+  markRows(space: string): MarkRow[] {
+    const rows = this.#db
+      .prepare('SELECT id, space, data, unread FROM marks WHERE space = ? ORDER BY rowid')
+      .all(space) as { id: string; space: string; data: string; unread: number }[];
+    return rows.map((row) => ({ ...row, unread: row.unread === 1 }));
+  }
+
+  markRow(id: string): MarkRow | null {
+    const row = this.#db.prepare('SELECT id, space, data, unread FROM marks WHERE id = ?').get(id) as
+      { id: string; space: string; data: string; unread: number } | undefined;
+    return row ? { ...row, unread: row.unread === 1 } : null;
+  }
+
+  keepMark(id: string, space: string, data: unknown): void {
+    this.#db
+      .prepare(
+        'INSERT INTO marks (id, space, data, unread) VALUES (?, ?, ?, 1) ON CONFLICT(id) DO UPDATE SET data = excluded.data, unread = 1',
+      )
+      .run(id, space, JSON.stringify(data));
+  }
+
+  removeMark(id: string): boolean {
+    return this.#db.prepare('DELETE FROM marks WHERE id = ?').run(id).changes > 0;
+  }
+
+  readMarks(space: string): void {
+    this.#db.prepare('UPDATE marks SET unread = 0 WHERE space = ?').run(space);
   }
 
   openInboxItems(): unknown[] {

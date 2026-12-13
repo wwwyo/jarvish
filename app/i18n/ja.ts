@@ -122,7 +122,18 @@ export const ja: Messages = {
   openInBrowser: 'ブラウザで開く',
 
   canvasTools: '道具',
-  canvasTool: (tool: CanvasTool) => ({ operate: '操作', selection: '選択', hand: '手のひら' })[tool],
+  canvasTool: (tool: CanvasTool) =>
+    ({
+      operate: '操作',
+      selection: '選択',
+      hand: '手のひら',
+      pen: 'ペン',
+      rect: '四角',
+      ellipse: '丸',
+      diamond: 'ひし形',
+      arrow: '矢印',
+      text: '文字',
+    })[tool],
   spaceEmpty: 'Jarvis が見せるものはここに出ます。',
 
   settingsSections: '設定の項目',

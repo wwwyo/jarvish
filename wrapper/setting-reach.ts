@@ -9,6 +9,7 @@ type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'ALL';
 const CONVERSATION = 'a turn of the conversation, not a setting';
 const FRAME = "a frame's own line out, checked by the page, not a setting";
 const SPACE = 'what the user looks at, not a setting';
+const MARK = 'what the user draws in a space, not a setting';
 const SIGN_IN = 'signing Claude Code in, which the user does in the browser; sign_in_set changes the method';
 const MAC = "a macOS prompt that only the user answers on the Mac's own sheet";
 const INBOX = 'the user marking what waits for them, not a setting';
@@ -77,6 +78,8 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'DELETE /spaces/:space': { notSetting: SPACE },
   'PATCH /spaces/:space/frames/:frameId': { notSetting: SPACE },
   'DELETE /spaces/:space/frames/:frameId': { notSetting: SPACE },
+  'PUT /spaces/:space/marks/:markId': { notSetting: MARK },
+  'DELETE /spaces/:space/marks/:markId': { notSetting: MARK },
 };
 
 export const NATIVE: Record<string, Reach> = {
