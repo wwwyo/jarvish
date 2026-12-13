@@ -2,7 +2,6 @@ import { type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import type { Pointed } from '../src/pointed.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import { isLive } from './space-window.ts';
-import { corrected, type Word } from './voice-words.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
 export interface TalkParts {
@@ -70,7 +69,6 @@ export class Talk {
   #looking: Promise<Looking> | null = null;
   #pointed: Promise<Pointed | null> | null = null;
   readonly #openedAt: number;
-  words: Word[] = [];
 
   constructor(parts: TalkParts) {
     this.#parts = parts;
@@ -115,12 +113,11 @@ export class Talk {
     return looking;
   }
 
-  async heard(text: string, turn: HeardTurn = {}): Promise<void> {
+  async heard(words: string, turn: HeardTurn = {}): Promise<void> {
     this.#ownerTurn = false;
     const { closedMs, complete = false } = turn;
     const at = this.#now();
     const pointing = turn.pointed ?? this.#parts.point?.() ?? Promise.resolve(null);
-    const words = corrected(text, this.words);
     const from = this.#continuing;
     this.#continuing = null;
     let seenAtStart = turn.looking ?? this.#look();

@@ -1,7 +1,6 @@
 export interface Word {
   word: string;
   readings: string[];
-  mistakes: string[];
 }
 
 export const EVAL_SOURCES = ['jarvis', 'claude-code'] as const;
@@ -33,49 +32,6 @@ export interface EvalRun {
 
 export function katakana(text: string): string {
   return text.replace(/[ぁ-ゖ]/gu, (c) => String.fromCodePoint((c.codePointAt(0) ?? 0) + 0x60));
-}
-
-export function corrected(text: string, words: Word[]): string {
-  const swaps = new Map<string, string>();
-  for (const entry of words) {
-    for (const way of [...entry.readings, ...entry.mistakes]) {
-      for (const spelling of [way, katakana(way)]) {
-        if (spelling && spelling !== entry.word && !swaps.has(spelling)) swaps.set(spelling, entry.word);
-      }
-    }
-  }
-  if (swaps.size === 0) return text;
-  const ordered = [...swaps.keys()].sort((a, b) => b.length - a.length);
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    const found = ordered.find((spelling) => text.startsWith(spelling, i));
-    if (found) {
-      out += swaps.get(found);
-      i += found.length;
-    } else {
-      out += text[i];
-      i += 1;
-    }
-  }
-  return out;
-}
-
-export function wordsFromHint(hint: string): Word[] {
-  return hint.split('\n').flatMap((line) => {
-    const [word = '', ways = ''] = line.split('=', 2);
-    if (word.trim() === '') return [];
-    return [
-      {
-        word: word.trim(),
-        readings: [],
-        mistakes: ways
-          .split(',')
-          .map((w) => w.trim())
-          .filter(Boolean),
-      },
-    ];
-  });
 }
 
 export function byCharacters(language: string): boolean {
@@ -301,7 +257,6 @@ export interface ScoredResult {
 }
 
 export function scoreRun(set: EvalSet, run: EvalRun): ScoredResult[] {
-  const words = wordsFromHint(run.hint);
   const scored = run.results.map((result) => {
     const items: ScoredItem[] = [];
     let failed = 0;
@@ -314,7 +269,7 @@ export function scoreRun(set: EvalSet, run: EvalRun): ScoredResult[] {
         missed += units(sentence, set.language).length;
         continue;
       }
-      const heard = result.vocabulary ? corrected(item.text, words) : item.text;
+      const heard = item.text;
       const said = units(sentence, set.language);
       items.push({
         index: item.index,
