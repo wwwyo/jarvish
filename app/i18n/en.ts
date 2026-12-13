@@ -30,7 +30,7 @@ export const en = {
   dictationSecure: (app: string) => `Not listening: a password field in ${app} is in front`,
   dictationOn: 'Dictation',
   dictationNote:
-    'When a field in another app has the focus, your words go there as you said them instead of to Jarvis. Say only “send” to press Return. With a TypeSafe key, each turn goes to TypeSafe to check whether you said it to Jarvis; if so, Jarvis marks it and fixes the field. While a password field has the focus, Jarvis hears nothing.',
+    'When a field in another app has the focus, your words go there as you said them instead of to Jarvis. With a TypeSafe key, each turn goes to TypeSafe to check it: words that match a command in the Commands section run its step, and words said to Jarvis get a mark and Jarvis fixes the field. While a password field has the focus, Jarvis hears nothing.',
   signalHeard: 'Heard you',
   signalReacted: 'Got it',
   unmute: 'Unmute the microphone',

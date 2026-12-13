@@ -30,7 +30,7 @@ export const ja: Messages = {
   dictationSecure: (app: string) => `${app} のパスワード欄が前にあるので聞いていません`,
   dictationOn: 'ディクテーション',
   dictationNote:
-    'ほかのアプリの入力欄にフォーカスがあるとき、話した言葉は Jarvis ではなくその欄にそのまま入ります。「送信」とだけ言うと Return を押します。TypeSafe のキーがあると、Jarvis への指示かどうかを確かめるため一言ずつ TypeSafe に送り、指示なら印を付けて Jarvis が欄を直します。パスワード欄にフォーカスがある間は、何も聞きません。',
+    'ほかのアプリの入力欄にフォーカスがあるとき、話した言葉は Jarvis ではなくその欄にそのまま入ります。TypeSafe のキーがあると一言ずつ TypeSafe に送って確かめ、「コマンド」にあるコマンドに合う言葉ならその操作をし、Jarvis への指示なら印を付けて Jarvis が欄を直します。パスワード欄にフォーカスがある間は、何も聞きません。',
   signalHeard: '聞き取りました',
   signalReacted: '受け取りました',
   unmute: 'ミュートを解除',
