@@ -6,23 +6,41 @@ import type { CheckAnswer } from '../../wrapper/dictation-check.ts';
 
 const MARKER = ' ⟦Jarvis⟧';
 const slack: FieldDestination = { kind: 'field', app: 'Slack', pid: 41, terminal: false };
+const mail: FieldDestination = { kind: 'field', app: 'Mail', pid: 43, terminal: false };
 const ghostty: FieldDestination = { kind: 'field', app: 'Ghostty', pid: 42, terminal: true };
 
-function fakeField(options: { said?: (turn: string) => number | null; turnEnd?: Promise<void> } = {}) {
+function fakeField(
+  options: {
+    said?: (turn: string) => number | null;
+    turnEnd?: Promise<void>;
+    tell?: (marked: Marked) => Promise<string | null>;
+    front?: () => number;
+  } = {},
+) {
   const steps: string[] = [];
-  let field = '';
+  const fields = new Map<number, string>();
   const told: Marked[] = [];
+  const text = (pid = slack.pid) => fields.get(pid) ?? '';
   const parts: LineParts = {
-    type: async (pid, text) => {
-      steps.push(`type ${text}`);
-      field += text;
-      return pid === slack.pid || pid === ghostty.pid;
+    type: async (pid, words) => {
+      steps.push(`type ${words}`);
+      fields.set(pid, text(pid) + words);
+      return true;
     },
     pressReturn: async () => {
       steps.push('return');
       return true;
     },
-    read: async () => ({ app: 'Slack', pid: 41, text: field }),
+    read: async () => {
+      const pid = options.front?.() ?? slack.pid;
+      return { app: pid === slack.pid ? 'Slack' : 'Mail', pid, text: text(pid) };
+    },
+    replace: async (pid, expected, next) => {
+      if (text(pid) !== expected) return 'changed';
+      steps.push(`replace ${next}`);
+      fields.set(pid, next);
+      return 'replaced';
+    },
     check: async (_app, turn): Promise<CheckAnswer> => {
       steps.push(`check ${turn}`);
       const p = options.said?.(turn) ?? null;
@@ -31,7 +49,7 @@ function fakeField(options: { said?: (turn: string) => number | null; turnEnd?: 
     tell: async (marked) => {
       steps.push('tell');
       told.push(marked);
-      return 'turn-1';
+      return options.tell ? options.tell(marked) : 'turn-1';
     },
     ended: async () => {
       await options.turnEnd;
@@ -39,7 +57,15 @@ function fakeField(options: { said?: (turn: string) => number | null; turnEnd?: 
     },
     wait: async () => undefined,
   };
-  return { parts, steps, told, text: () => field };
+  return { parts, steps, told, text };
+}
+
+function turnEnd() {
+  let end = () => {};
+  const ended = new Promise<void>((resolve) => {
+    end = resolve;
+  });
+  return { ended, end };
 }
 
 describe('dictating with the check', () => {
@@ -47,7 +73,7 @@ describe('dictating with the check', () => {
     const fake = fakeField({ said: () => null });
     const line = new DictationLine(fake.parts);
     expect(await line.dictate('明日行きます', slack)).toBe('typed');
-    expect(fake.steps).toEqual(['type 明日行きます', 'check 明日行きます']);
+    await vi.waitFor(() => expect(fake.steps).toEqual(['type 明日行きます', 'check 明日行きます']));
     expect(fake.told).toEqual([]);
   });
 
@@ -56,6 +82,7 @@ describe('dictating with the check', () => {
     const line = new DictationLine(fake.parts);
     await line.dictate('あした行けます。', slack);
     await line.dictate('短くして', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('ended'));
     expect(fake.text()).toBe(`あした行けます。短くして${MARKER}`);
     expect(fake.told).toEqual([
       { app: 'Slack', pid: 41, field: `あした行けます。短くして${MARKER}`, turn: '短くして', p: 0.62 },
@@ -68,32 +95,51 @@ describe('dictating with the check', () => {
     const line = new DictationLine(fake.parts);
     await line.dictate('make it shorter', ghostty);
     await line.dictate('送信', slack);
+    await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fake.steps).toEqual(['type make it shorter', 'return']);
   });
 
-  it('holds the next turns while Jarvis works on a marked one and types them in order once its turn ends', async () => {
-    let end = () => {};
-    const turnEnd = new Promise<void>((resolve) => {
-      end = resolve;
+  it('never waits for a check before typing the next turn', async () => {
+    let answer: (answer: CheckAnswer) => void = () => {};
+    const fake = fakeField();
+    const line = new DictationLine({
+      ...fake.parts,
+      check: () =>
+        new Promise<CheckAnswer>((resolve) => {
+          answer = resolve;
+        }),
     });
-    const fake = fakeField({ said: (turn) => (turn === '丁寧にして' ? 0.9 : null), turnEnd });
+    await line.dictate('短くして', slack);
+    await line.dictate('次の文', slack);
+    expect(fake.text()).toBe('短くして次の文');
+    answer({ marker: null });
+  });
+
+  it('holds the next turns in that field while Jarvis works on a marked one, and types them in order once its turn ends', async () => {
+    const { ended, end } = turnEnd();
+    const fake = fakeField({ said: (turn) => (turn === '丁寧にして' ? 0.9 : null), turnEnd: ended });
     const line = new DictationLine(fake.parts);
-    const first = line.dictate('丁寧にして', slack);
+    await line.dictate('丁寧にして', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('tell'));
     const second = line.dictate('それと', slack);
     const third = line.dictate('来週も', slack);
-    await vi.waitFor(() => expect(fake.steps).toContain('tell'));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fake.steps).not.toContain('type それと');
     end();
-    await Promise.all([first, second, third]);
-    expect(fake.steps.slice(fake.steps.indexOf('tell'))).toEqual([
-      'tell',
-      'ended',
-      'type それと',
-      'check それと',
-      'type 来週も',
-      'check 来週も',
-    ]);
+    await Promise.all([second, third]);
+    const after = fake.steps.slice(fake.steps.indexOf('tell')).filter((step) => !step.startsWith('check'));
+    expect(after).toEqual(['tell', 'ended', 'type それと', 'type 来週も']);
+  });
+
+  it('keeps typing into another app while one field waits on Jarvis', async () => {
+    const { ended, end } = turnEnd();
+    const fake = fakeField({ said: (turn) => (turn === '丁寧にして' ? 0.9 : null), turnEnd: ended });
+    const line = new DictationLine(fake.parts);
+    await line.dictate('丁寧にして', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('tell'));
+    expect(await line.dictate('了解です', mail)).toBe('typed');
+    expect(fake.text(mail.pid)).toBe('了解です');
+    end();
   });
 
   it('types the turn as said and goes on when the check fails', async () => {
@@ -110,10 +156,43 @@ describe('dictating with the check', () => {
     expect(fake.told).toEqual([]);
   });
 
-  it('sends nothing to Jarvis when the field moved to another app before the marker was read', async () => {
-    const fake = fakeField({ said: () => 0.9 });
-    const line = new DictationLine({ ...fake.parts, read: async () => ({ app: 'Mail', pid: 99, text: 'other' }) });
+  it('types no marker when the field moved to another app before it', async () => {
+    const fake = fakeField({ said: () => 0.9, front: () => mail.pid });
+    const line = new DictationLine(fake.parts);
     await line.dictate('短くして', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('check 短くして'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(fake.text()).toBe('短くして');
+    expect(fake.told).toEqual([]);
+  });
+
+  it('takes the marker out again when Jarvis could not be told', async () => {
+    const fake = fakeField({ said: () => 0.9, tell: async () => null });
+    const line = new DictationLine(fake.parts);
+    await line.dictate('短くして', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('replace 短くして'));
+    expect(fake.text()).toBe('短くして');
+  });
+
+  it('takes the marker out again when telling Jarvis fails', async () => {
+    const fake = fakeField({
+      said: () => 0.9,
+      tell: async () => {
+        throw new Error('offline');
+      },
+    });
+    const line = new DictationLine(fake.parts);
+    await line.dictate('短くして', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('replace 短くして'));
+    expect(fake.text()).toBe('短くして');
+  });
+
+  it('tells Jarvis nothing when the marker never shows in the field', async () => {
+    const fake = fakeField({ said: () => 0.9 });
+    const line = new DictationLine({ ...fake.parts, read: async () => ({ app: 'Slack', pid: 41, text: '短くして' }) });
+    await line.dictate('短くして', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain(`type ${MARKER}`));
+    await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fake.told).toEqual([]);
   });
 });

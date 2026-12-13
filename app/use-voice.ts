@@ -154,6 +154,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     type: dictationType,
     pressReturn: dictationPressReturn,
     read: NATIVE_FIELD.read,
+    replace: NATIVE_FIELD.replace,
     check: async (app, turn) => (await latest.current.client?.checkDictated(app, turn)) ?? { marker: null },
     tell: async (marked) => {
       const client = latest.current.client;

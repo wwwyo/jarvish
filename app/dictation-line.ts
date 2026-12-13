@@ -1,4 +1,4 @@
-import type { FieldText } from '../src/field.ts';
+import type { FieldReplaced, FieldText } from '../src/field.ts';
 import type { CheckAnswer, MarkedTurn } from '../wrapper/dictation-check.ts';
 import {
   type Destination,
@@ -18,6 +18,7 @@ export type Marked = Omit<MarkedTurn, 'key'>;
 
 export interface LineParts extends DictationParts {
   read(): Promise<FieldText | null>;
+  replace(pid: number, expected: string, text: string): Promise<FieldReplaced>;
   check(app: string, turn: string): Promise<CheckAnswer>;
   tell(marked: Marked): Promise<string | null>;
   ended(turnId: string): Promise<void>;
@@ -26,53 +27,78 @@ export interface LineParts extends DictationParts {
 
 export class DictationLine {
   readonly #parts: LineParts;
-  #last: Promise<unknown> = Promise.resolve();
+  readonly #fields = new Map<number, Promise<unknown>>();
 
   constructor(parts: LineParts) {
     this.#parts = parts;
   }
 
   dictate(text: string, into: FieldDestination): Promise<Dictated> {
-    const run = this.#last.then(() => this.#run(text, into));
-    this.#last = run.catch(() => undefined);
+    return this.#queue(into, async () => {
+      let typed: string | null = null;
+      const done = await dictate(text, into, {
+        pressReturn: (pid) => this.#parts.pressReturn(pid),
+        type: async (pid, words) => {
+          const ok = await this.#parts.type(pid, words);
+          if (ok) typed = words;
+          return ok;
+        },
+      });
+      if (done === 'typed' && typed !== null && !into.terminal) void this.#check(typed, into).catch(() => undefined);
+      return done;
+    });
+  }
+
+  #queue<T>(into: FieldDestination, step: () => Promise<T>): Promise<T> {
+    const key = into.pid;
+    const run = (this.#fields.get(key) ?? Promise.resolve()).then(step);
+    const settled = run.catch(() => undefined);
+    this.#fields.set(key, settled);
+    void settled.then(() => {
+      if (this.#fields.get(key) === settled) this.#fields.delete(key);
+    });
     return run;
   }
 
-  async #run(text: string, into: FieldDestination): Promise<Dictated> {
-    let typed: string | null = null;
-    const done = await dictate(text, into, {
-      pressReturn: (pid) => this.#parts.pressReturn(pid),
-      type: async (pid, words) => {
-        const ok = await this.#parts.type(pid, words);
-        if (ok) typed = words;
-        return ok;
-      },
-    });
-    if (done === 'typed' && typed !== null && !into.terminal) await this.#check(typed, into).catch(() => undefined);
-    return done;
+  async #check(turn: string, into: FieldDestination): Promise<void> {
+    const answer = await this.#parts.check(into.app, turn);
+    if (answer.marker === null) return;
+    const marker = answer.marker;
+    await this.#queue(into, () => this.#mark(turn, into, marker, answer.p));
   }
 
-  async #check(turn: string, into: FieldDestination): Promise<void> {
+  async #mark(turn: string, into: FieldDestination, marker: string, p: number): Promise<void> {
     const parts = this.#parts;
-    const answer = await parts.check(into.app, turn);
-    if (answer.marker === null) return;
-    if (!(await parts.type(into.pid, answer.marker))) return;
-    const field = await this.#readMarked(into.pid, answer.marker.trim());
-    if (!field) return;
-    const turnId = await parts.tell({ app: field.app, pid: field.pid, field: field.text, turn, p: answer.p });
-    if (turnId !== null) await parts.ended(turnId);
+    const before = await parts.read();
+    if (!before || before.pid !== into.pid) return;
+    if (!(await parts.type(into.pid, marker))) return;
+    const field = await this.#readMarked(into.pid, marker.trim());
+    const turnId = field
+      ? await parts.tell({ app: field.app, pid: field.pid, field: field.text, turn, p }).catch(() => null)
+      : null;
+    if (turnId === null) return this.#unmark(into.pid, marker);
+    await parts.ended(turnId);
   }
 
   async #readMarked(pid: number, marker: string): Promise<FieldText | null> {
     const wait = this.#parts.wait ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
-    let read: FieldText | null = null;
     for (let tries = 0; tries < READ_TRIES; tries += 1) {
-      read = await this.#parts.read();
+      const read = await this.#parts.read();
       if (!read || read.pid !== pid) return null;
       if (read.text.includes(marker)) return read;
       await wait(READ_EVERY_MS);
     }
-    return read;
+    return null;
+  }
+
+  async #unmark(pid: number, marker: string): Promise<void> {
+    const read = await this.#parts.read().catch(() => null);
+    if (!read || read.pid !== pid) return;
+    const at = read.text.lastIndexOf(marker);
+    if (at < 0) return;
+    await this.#parts
+      .replace(pid, read.text, read.text.slice(0, at) + read.text.slice(at + marker.length))
+      .catch(() => undefined);
   }
 }
 
