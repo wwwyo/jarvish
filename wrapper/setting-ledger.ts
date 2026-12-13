@@ -9,6 +9,7 @@ import {
   CUSTOM_KINDS,
   MAX_COMMANDS,
   SEND_ID,
+  SEND_KEY_LABELS,
   SEND_KEYS,
 } from '../src/commands.ts';
 import { type Effort, EFFORTS } from '../src/effort.ts';
@@ -368,7 +369,7 @@ function commandLines(commands: Command[], w: Words): string {
   return commands
     .map((command) => {
       const target =
-        command.action.kind === 'send' ? w.commands.keys[command.action.key] : commandTarget(command.action);
+        command.action.kind === 'send' ? SEND_KEY_LABELS[command.action.key] : commandTarget(command.action);
       const line = w.commands.entry(command.name, shortened(target ?? '', 80));
       return command.on ? line : w.commands.off(line);
     })

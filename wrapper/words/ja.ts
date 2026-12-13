@@ -343,7 +343,6 @@ export const ja: Words = {
   },
   commands: {
     send: { name: '送信', description: '入力欄の文を送る。送信ボタンを押すのと同じ' },
-    keys: { return: 'Enter', 'command-return': '⌘Enter' },
     off: (line) => `${line}（オフ）`,
     entry: (name, target) => `${name}: ${target}`,
     problems: {

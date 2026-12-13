@@ -974,7 +974,7 @@ button.context {
   font-weight: 500;
 }
 
-.schedule-when > .form-field {
+.schedule-when > :is(.form-field, .command-value) {
   align-self: stretch;
 }
 

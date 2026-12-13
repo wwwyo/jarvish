@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const SEND_KEYS = ['return', 'command-return'] as const;
 export type SendKey = (typeof SEND_KEYS)[number];
 export const DEFAULT_SEND_KEY: SendKey = 'return';
+export const SEND_KEY_LABELS: Record<SendKey, string> = { return: 'Enter', 'command-return': '⌘Enter' };
 
 export const SEND_ID = 'send';
 export const MAX_COMMANDS = 30;

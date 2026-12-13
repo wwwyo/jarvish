@@ -4,7 +4,6 @@ import {
   MAX_COMMAND_NAME,
   MAX_COMMAND_SNIPPET,
   MAX_COMMANDS,
-  type SendKey,
 } from '../../src/commands.ts';
 import type { NeverRun } from '../claude-code/outside-commands.ts';
 import type { Refusal } from '../mcp-oauth.ts';
@@ -362,7 +361,6 @@ export const en = {
   },
   commands: {
     send: { name: 'Send', description: 'Send what is in the field, like pressing its send button' },
-    keys: { return: 'Enter', 'command-return': '⌘Enter' } as Record<SendKey, string>,
     off: (line: string) => `${line} (off)`,
     entry: (name: string, target: string) => `${name}: ${target}`,
     problems: {
