@@ -79,6 +79,17 @@ pub fn kind_of(bundle: &str, focused: &Focused) -> Kind {
     }
 }
 
+pub fn seen(bundle: &str, focused: &Focused, kind: Kind) -> String {
+    let role = match &focused.subrole {
+        Some(subrole) => format!("{}/{subrole}", focused.role),
+        None => focused.role.clone(),
+    };
+    format!(
+        "dictation: {bundle} {role} settable={} editable={} -> {kind:?}",
+        focused.settable, focused.editable
+    )
+}
+
 pub fn destination(app: &str, pid: i32, kind: Kind) -> Destination {
     match kind {
         Kind::Elsewhere => Destination::Jarvis,
@@ -198,21 +209,23 @@ mod mac {
     use std::ptr::NonNull;
     use std::sync::Mutex;
 
-    use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+    use objc2_app_kit::NSRunningApplication;
     use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement};
     use objc2_core_foundation::{CFBoolean, CFNumber, CFRetained, CFString, CFType};
     use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventTapLocation};
 
     use super::{
         BEFORE_CHARS, Destination, FieldContext, Focused, Kind, LABEL_CHARS, LONGEST_VALUE,
-        carried, kind_of, pieces, short, tail,
+        carried, kind_of, pieces, seen, short, tail,
     };
+    use crate::line_log::LineLog;
 
     const TIMEOUT_SECONDS: f32 = 0.3;
     const TYPED_KEY: u16 = 0;
     const RETURN_KEY: u16 = 0x24;
 
     static OPENED: Mutex<Option<HashSet<i32>>> = Mutex::new(None);
+    static LAST_SEEN: Mutex<String> = Mutex::new(String::new());
 
     struct Front {
         pid: i32,
@@ -220,12 +233,20 @@ mod mac {
         bundle: String,
     }
 
+    /// The app with the keyboard focus, which is not the active app while a panel that does not activate its app
+    /// (a launcher, an assistant's input bar) holds it.
     fn front() -> Option<Front> {
-        let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
-        let pid = app.processIdentifier();
-        if pid == NSRunningApplication::currentApplication().processIdentifier() {
+        let system = unsafe { AXUIElement::new_system_wide() };
+        let focused = attribute(&system, "AXFocusedApplication")?
+            .downcast::<AXUIElement>()
+            .ok()?;
+        let mut pid = 0;
+        if unsafe { focused.pid(NonNull::from(&mut pid)) } != AXError::Success
+            || pid == NSRunningApplication::currentApplication().processIdentifier()
+        {
             return None;
         }
+        let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
         Some(Front {
             pid,
             app: app
@@ -293,6 +314,7 @@ mod mac {
         let element = match focused_element(&app) {
             Some(element) => element,
             None => {
+                note(format!("dictation: {} no focused element", front.bundle));
                 open_web_accessibility(front.pid, &app);
                 return None;
             }
@@ -304,7 +326,18 @@ mod mac {
             editable: attribute(&element, "AXEditableAncestor").is_some(),
         };
         let kind = kind_of(&front.bundle, &focused);
+        note(seen(&front.bundle, &focused, kind));
         Some((element, kind))
+    }
+
+    fn note(line: String) {
+        let mut last = LAST_SEEN
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if *last != line {
+            LineLog::at(&crate::data_dir(), "voice.log").line(&line);
+            *last = line;
+        }
     }
 
     pub fn current() -> Destination {
@@ -495,6 +528,24 @@ mod tests {
         assert_eq!(
             json,
             serde_json::json!({ "kind": "field", "app": "Chrome", "pid": 7, "terminal": false })
+        );
+    }
+
+    #[test]
+    fn the_voice_log_says_what_the_focus_was_and_never_its_text() {
+        let mut group = focused("AXGroup", None, false);
+        group.editable = true;
+        assert_eq!(
+            seen("com.example.Chat", &group, Kind::Elsewhere),
+            "dictation: com.example.Chat AXGroup settable=false editable=true -> Elsewhere"
+        );
+        assert_eq!(
+            seen(
+                "com.google.Chrome",
+                &focused("AXTextField", Some("AXSecureTextField"), true),
+                Kind::Secure
+            ),
+            "dictation: com.google.Chrome AXTextField/AXSecureTextField settable=true editable=false -> Secure"
         );
     }
 
