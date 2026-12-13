@@ -10,6 +10,7 @@ import { AssistantNames } from '../../wrapper/assistant.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
+import { Fields } from '../../wrapper/field.ts';
 import type { FinishForm } from '../../wrapper/forms.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
 import { Inbox } from '../../wrapper/inbox.ts';
@@ -79,6 +80,7 @@ export interface Setup {
   app: ReturnType<typeof createApp>;
   conversations: Conversations;
   spaces: Spaces;
+  fields: Fields;
   store: Store;
   dir: string;
   works: Works | null;
@@ -148,10 +150,12 @@ export function setup(
     readsFrames: options.control?.policy.panel !== 'deny',
   });
   const always = options.always?.(dir, store);
+  const fields = new Fields(conversations);
   const works = options.works ? worksFor(harness, conversations, store) : null;
   const app = createApp({
     conversations,
     spaces,
+    fields,
     ...(works ? { works } : {}),
     traces: options.traces ?? null,
     always,
@@ -179,6 +183,7 @@ export function setup(
     app,
     conversations,
     spaces,
+    fields,
     store,
     dir,
     works,

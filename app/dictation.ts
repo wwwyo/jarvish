@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
+import type { FieldAnswer, FieldCall, FieldReplaced, FieldText } from '../src/field.ts';
 import { browserStorage, type KeptStorage, store, stored } from './storage.ts';
 import { corrected, type Word } from './voice-words.ts';
 
@@ -86,4 +87,34 @@ export function dictationType(pid: number, text: string): Promise<boolean> {
 
 export function dictationPressReturn(pid: number): Promise<boolean> {
   return invoke<boolean>('dictation_press_return', { pid });
+}
+
+export const NO_FIELD = 'No text field of another app has the keyboard focus.';
+export const SECURE_FIELD = 'A password field has the keyboard focus. It is never read or written.';
+export const TERMINAL_FIELD = 'A terminal has the keyboard focus, not a text field.';
+
+export interface FieldParts {
+  destination(): Promise<Destination>;
+  read(): Promise<FieldText | null>;
+  replace(pid: number, expected: string, text: string): Promise<FieldReplaced>;
+}
+
+export const NATIVE_FIELD: FieldParts = {
+  destination: dictationDestination,
+  read: () => invoke<FieldText | null>('dictation_field_read'),
+  replace: (pid, expected, text) => invoke<FieldReplaced>('dictation_field_replace', { pid, expected, text }),
+};
+
+export async function answerFieldCall(call: FieldCall, parts: FieldParts = NATIVE_FIELD): Promise<FieldAnswer> {
+  try {
+    if (call.method === 'replace') return { replaced: await parts.replace(call.pid, call.expected, call.text) };
+    const destination = await parts.destination();
+    if (destination.kind === 'secure') return { error: SECURE_FIELD };
+    if (destination.kind !== 'field') return { error: NO_FIELD };
+    if (destination.terminal) return { error: TERMINAL_FIELD };
+    const read = await parts.read();
+    return read ? { read } : { error: NO_FIELD };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
 }

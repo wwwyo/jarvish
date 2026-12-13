@@ -1,4 +1,5 @@
 import type { AppCall } from '../src/app-settings.ts';
+import type { FieldCall } from '../src/field.ts';
 import type { WorkEvent } from '../src/work.ts';
 import type { SettingKey } from './setting-ledger.ts';
 
@@ -132,6 +133,7 @@ export type LiveEvent =
   | { type: 'mute'; turnId: string | null }
   | { type: 'setting'; key: SettingKey }
   | { type: 'app-call'; callId: string; call: AppCall }
+  | { type: 'field-call'; callId: string; call: FieldCall }
   | { type: 'inbox' }
   | { type: 'extensions' };
 

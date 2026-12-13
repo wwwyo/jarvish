@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AppAnswer } from '../src/app-settings.ts';
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
+import type { FieldAnswer } from '../src/field.ts';
 import type { IdleMinutes } from '../src/idle.ts';
 import type { SentImage } from '../src/images.ts';
 import type { InboxItem } from '../src/inbox.ts';
@@ -751,6 +752,11 @@ export class WrapperClient {
 
   async answerAppCall(callId: string, answer: AppAnswer): Promise<boolean> {
     const response = await this.#post(`app-calls/${encodeURIComponent(callId)}`, answer, [404]);
+    return response.status === 204;
+  }
+
+  async answerFieldCall(callId: string, answer: FieldAnswer): Promise<boolean> {
+    const response = await this.#post(`field-calls/${encodeURIComponent(callId)}`, answer, [404]);
     return response.status === 204;
   }
 

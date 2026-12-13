@@ -492,6 +492,7 @@ describe('debug mode in the wrapper', () => {
           operate: 'ask',
           quit: 'ask',
           panel: 'allow',
+          rewrite: 'allow',
         },
       },
     });

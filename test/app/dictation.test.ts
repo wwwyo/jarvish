@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  answerFieldCall,
   carryDictation,
   type Destination,
   dictate,
   type DictationParts,
   type FieldDestination,
+  type FieldParts,
   heardGoes,
   isSendCommand,
   JARVIS,
+  NO_FIELD,
   sameDestination,
+  SECURE_FIELD,
+  TERMINAL_FIELD,
   turnGoes,
   withoutFillers,
 } from '../../app/dictation.ts';
@@ -149,5 +154,46 @@ describe('the dictation choice kept in the app before it moved to the wrapper', 
     await carryDictation(async (on) => (saved.push(on), true), kept);
     expect(saved).toEqual([]);
     expect(kept.kept.size).toBe(0);
+  });
+});
+
+describe("the panel's answer when Jarvis reads or rewrites the field", () => {
+  function parts(destination: Destination, calls: string[] = []): FieldParts {
+    return {
+      destination: async () => destination,
+      read: async () => {
+        calls.push('read');
+        return { app: 'Slack', pid: 41, text: '下書き' };
+      },
+      replace: async (pid, expected, text) => {
+        calls.push(`replace ${pid} ${expected} ${text}`);
+        return 'changed';
+      },
+    };
+  }
+
+  it('reads only a field, never a password field, a terminal or Jarvis', async () => {
+    const calls: string[] = [];
+    expect(await answerFieldCall({ method: 'read' }, parts(password, calls))).toEqual({ error: SECURE_FIELD });
+    expect(await answerFieldCall({ method: 'read' }, parts(ghostty, calls))).toEqual({ error: TERMINAL_FIELD });
+    expect(await answerFieldCall({ method: 'read' }, parts(JARVIS, calls))).toEqual({ error: NO_FIELD });
+    expect(calls).toEqual([]);
+    expect(await answerFieldCall({ method: 'read' }, parts(slack))).toEqual({
+      read: { app: 'Slack', pid: 41, text: '下書き' },
+    });
+  });
+
+  it('passes the rewrite to the native side and answers with its word, or with its error', async () => {
+    const calls: string[] = [];
+    const call = { method: 'replace', pid: 41, expected: '下書き', text: '清書' } as const;
+    expect(await answerFieldCall(call, parts(slack, calls))).toEqual({ replaced: 'changed' });
+    expect(calls).toEqual(['replace 41 下書き 清書']);
+    const failing: FieldParts = {
+      ...parts(slack),
+      read: () => Promise.reject('The field holds more than 200000 characters.'),
+    };
+    expect(await answerFieldCall({ method: 'read' }, failing)).toEqual({
+      error: 'The field holds more than 200000 characters.',
+    });
   });
 });

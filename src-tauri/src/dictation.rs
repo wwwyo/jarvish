@@ -1,5 +1,6 @@
 //! Where the owner's voice goes: into the text field another app has focused (dictation), or to Jarvis. Read through
 //! the Accessibility API; the words go in as typed keys, never with Return, a line break or another control character.
+//! Jarvis may also read a field's whole text and set it anew, as a value, never as keys.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use serde::Serialize;
@@ -20,6 +21,7 @@ const TERMINALS: &[&str] = &[
 const TEXT_ROLES: &[&str] = &["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
 const SECURE: &str = "AXSecureTextField";
 const PIECE_UNITS: usize = 16;
+pub const MAX_FIELD_CHARACTERS: usize = 200_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -49,6 +51,22 @@ pub enum Kind {
     Secure,
     Field,
     Terminal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FieldText {
+    pub app: String,
+    pub pid: i32,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Rewrite {
+    Replaced,
+    Changed,
+    Gone,
+    Unsupported,
 }
 
 pub fn kind_of(bundle: &str, focused: &Focused) -> Kind {
@@ -107,6 +125,42 @@ pub fn typeable(text: &str) -> String {
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Whether a field this long may be read whole, counted in UTF-16 units as Accessibility counts characters.
+pub fn too_long(characters: usize) -> bool {
+    characters > MAX_FIELD_CHARACTERS
+}
+
+pub fn units(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// Fields store line breaks their own way (`\r\n`, `\r`), so text is compared with every break as `\n`.
+pub fn same_text(a: &str, b: &str) -> bool {
+    a.replace("\r\n", "\n").replace('\r', "\n") == b.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// The new whole text of a field: line breaks and tabs stay, as `\n`; every other control character goes.
+pub fn settable(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
+        .filter(|c| matches!(c, '\n' | '\t') || !c.is_control())
+        .collect()
+}
+
+/// Whether the field may be rewritten: it is still a field and still holds the text that was read.
+pub fn before_write(kind: Kind, now: Option<&str>, expected: &str) -> Option<Rewrite> {
+    match (kind, now) {
+        (Kind::Field, Some(now)) if same_text(now, expected) => None,
+        (Kind::Field, Some(_)) => Some(Rewrite::Changed),
+        _ => Some(Rewrite::Gone),
+    }
+}
+
+pub fn took(read_back: Option<&str>, text: &str) -> bool {
+    read_back.is_some_and(|now| same_text(now, text))
 }
 
 /// The text in pieces of at most `PIECE_UNITS` UTF-16 units, one key event each, never splitting a surrogate pair.
@@ -170,18 +224,52 @@ pub async fn dictation_press_return(window: WebviewWindow, pid: i32) -> Result<b
         .map_err(|error| error.to_string())
 }
 
+/// The whole text of the field another app has focused. Never a terminal or a password field.
+#[tauri::command]
+pub async fn dictation_field_read(window: WebviewWindow) -> Result<Option<FieldText>, String> {
+    from_panel(&window)?;
+    tauri::async_runtime::spawn_blocking(mac::read_field)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Sets the whole text of the field of the app `pid` to `text`, only while it still holds `expected`. It sets the
+/// value and sends no key, so a line break in `text` submits nothing.
+#[tauri::command]
+pub async fn dictation_field_replace(
+    window: WebviewWindow,
+    pid: i32,
+    expected: String,
+    text: String,
+) -> Result<Rewrite, String> {
+    from_panel(&window)?;
+    let text = settable(&text);
+    tauri::async_runtime::spawn_blocking(move || mac::replace_field(pid, &expected, &text))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::collections::HashSet;
     use std::ptr::NonNull;
     use std::sync::Mutex;
 
+    use std::ffi::c_void;
+
     use objc2_app_kit::NSRunningApplication;
-    use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement};
-    use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CFType};
+    use objc2_application_services::{
+        AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType,
+    };
+    use objc2_core_foundation::{
+        CFBoolean, CFIndex, CFNumber, CFRange, CFRetained, CFString, CFType,
+    };
     use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventTapLocation};
 
-    use super::{Destination, Focused, Kind, carried, kind_of, pieces, seen};
+    use super::{
+        Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, before_write,
+        carried, kind_of, pieces, seen, too_long, took, units,
+    };
     use crate::line_log::LineLog;
 
     const TIMEOUT_SECONDS: f32 = 0.3;
@@ -349,11 +437,91 @@ mod mac {
     pub fn press_return(pid: i32) -> bool {
         still_in_field(pid) && key(RETURN_KEY, None)
     }
+
+    fn characters(element: &AXUIElement) -> Option<usize> {
+        attribute(element, "AXNumberOfCharacters")?
+            .downcast_ref::<CFNumber>()?
+            .as_i64()
+            .and_then(|count| usize::try_from(count).ok())
+    }
+
+    fn set(element: &AXUIElement, name: &str, value: &CFType) -> bool {
+        let name = CFString::from_str(name);
+        unsafe { element.set_attribute_value(&name, value) == AXError::Success }
+    }
+
+    fn select_all(element: &AXUIElement, length: usize) -> bool {
+        let Ok(length) = CFIndex::try_from(length) else {
+            return false;
+        };
+        let mut range = CFRange {
+            location: 0,
+            length,
+        };
+        let pointer = NonNull::from(&mut range).cast::<c_void>();
+        match unsafe { AXValue::new(AXValueType::CFRange, pointer) } {
+            Some(value) => set(element, "AXSelectedTextRange", &value),
+            None => false,
+        }
+    }
+
+    pub fn read_field() -> Result<Option<FieldText>, String> {
+        let Some(front) = front() else {
+            return Ok(None);
+        };
+        let Some((element, Kind::Field)) = focused_in(&front) else {
+            return Ok(None);
+        };
+        let too_long_now = || {
+            Err(format!(
+                "The field holds more than {MAX_FIELD_CHARACTERS} characters."
+            ))
+        };
+        if characters(&element).is_some_and(too_long) {
+            return too_long_now();
+        }
+        let Some(value) = text(&element, "AXValue") else {
+            return Ok(None);
+        };
+        if too_long(units(&value)) {
+            return too_long_now();
+        }
+        Ok(Some(FieldText {
+            app: front.app,
+            pid: front.pid,
+            text: value,
+        }))
+    }
+
+    pub fn replace_field(pid: i32, expected: &str, new: &str) -> Rewrite {
+        let Some(front) = front().filter(|front| front.pid == pid) else {
+            return Rewrite::Gone;
+        };
+        let Some((element, kind)) = focused_in(&front) else {
+            return Rewrite::Gone;
+        };
+        if let Some(stop) = before_write(kind, text(&element, "AXValue").as_deref(), expected) {
+            return stop;
+        }
+        let value = CFString::from_str(new);
+        if set(&element, "AXValue", &value) && took(text(&element, "AXValue").as_deref(), new) {
+            return Rewrite::Replaced;
+        }
+        let length = text(&element, "AXValue").map_or(0, |now| units(&now));
+        if select_all(&element, length)
+            && set(&element, "AXSelectedText", &value)
+            && took(text(&element, "AXValue").as_deref(), new)
+        {
+            Rewrite::Replaced
+        } else {
+            Rewrite::Unsupported
+        }
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
 mod mac {
-    use super::Destination;
+    use super::{Destination, FieldText, Rewrite};
 
     pub fn current() -> Destination {
         Destination::Jarvis
@@ -365,6 +533,14 @@ mod mac {
 
     pub fn press_return(_pid: i32) -> bool {
         false
+    }
+
+    pub fn read_field() -> Result<Option<FieldText>, String> {
+        Ok(None)
+    }
+
+    pub fn replace_field(_pid: i32, _expected: &str, _new: &str) -> Rewrite {
+        Rewrite::Gone
     }
 }
 
@@ -497,6 +673,60 @@ mod tests {
             assert!(String::from_utf16(piece).is_ok());
         }
         assert!(pieces("").is_empty());
+    }
+
+    #[test]
+    fn a_field_is_read_whole_only_up_to_the_limit() {
+        assert!(!too_long(MAX_FIELD_CHARACTERS));
+        assert!(too_long(MAX_FIELD_CHARACTERS + 1));
+        assert_eq!(units("あ😀"), 3);
+    }
+
+    #[test]
+    fn a_field_is_rewritten_only_while_it_still_holds_what_was_read() {
+        assert_eq!(before_write(Kind::Field, Some("下書き"), "下書き"), None);
+        assert_eq!(
+            before_write(Kind::Field, Some("一行目\r\n二行目"), "一行目\n二行目"),
+            None
+        );
+        assert_eq!(
+            before_write(Kind::Field, Some("下書き。追記"), "下書き"),
+            Some(Rewrite::Changed)
+        );
+        assert_eq!(
+            before_write(Kind::Field, None, "下書き"),
+            Some(Rewrite::Gone)
+        );
+        for kind in [Kind::Terminal, Kind::Secure, Kind::Elsewhere] {
+            assert_eq!(
+                before_write(kind, Some("下書き"), "下書き"),
+                Some(Rewrite::Gone)
+            );
+        }
+    }
+
+    #[test]
+    fn a_rewrite_counts_only_when_the_field_reads_back_the_new_text() {
+        assert!(took(Some("丁寧な文\r二行目"), "丁寧な文\n二行目"));
+        assert!(!took(Some("下書き"), "丁寧な文"));
+        assert!(!took(None, "丁寧な文"));
+    }
+
+    #[test]
+    fn the_new_text_keeps_line_breaks_and_tabs_and_drops_other_control_characters() {
+        assert_eq!(
+            settable("一行目\r\n二行目\r三\tと"),
+            "一行目\n二行目\n三\tと"
+        );
+        assert_eq!(settable("a\u{1b}[2Jb\u{7f}c\u{0}d"), "a[2Jbcd");
+    }
+
+    #[test]
+    fn a_rewrite_answers_in_one_word() {
+        assert_eq!(
+            serde_json::to_value(Rewrite::Unsupported).unwrap(),
+            serde_json::json!("unsupported")
+        );
     }
 
     #[test]

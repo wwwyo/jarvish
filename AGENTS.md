@@ -32,6 +32,7 @@ jarvish/
 ├── src/edge-card.ts     The card shown beside the right edge's list, and what the owner looks at when they speak (that card and the space in sight), shared by wrapper/ and app/
 ├── src/pointed.ts       What the pointer was on when the owner finished speaking (a space's frame and the UI SDK parts under it), shared by wrapper/ and app/
 ├── src/schedule.ts      Schedules (once or on weekdays at a time) and when they come due, shared by wrapper/ and app/
+├── src/field.ts         The text field another app has focused, which Jarvis reads and rewrites whole through the panel (field_read, field_replace), shared by wrapper/ and app/
 ├── src/images.ts        Images the owner pastes or drops into the panel (kinds, sizes, the thumbnail kept in the conversation), shared by wrapper/ and app/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/
 ├── src/language.ts      The languages the owner can pick (the Mac's until they pick one), shared by wrapper/ and app/

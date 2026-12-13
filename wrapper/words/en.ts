@@ -42,6 +42,7 @@ export const en = {
     ownTab: 'the Jarvis tab in your Chrome',
     ownBrowser: "Jarvis's own browser",
     quitApp: (app: string) => `Quit ${app}`,
+    rewriteField: (app: string) => `Rewrite the text you are writing in ${app}`,
     usePageTool: (tool: string, doing: string) => `Use the page's tool "${tool}" (${doing})`,
     window: 'the window',
     focusWindow: (name: string) => `Bring ${name} to the front`,

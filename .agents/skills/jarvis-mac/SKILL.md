@@ -1,6 +1,6 @@
 ---
 name: jarvis-mac
-description: How to work on the user's Mac and in web pages with the desktop_ and browser_ tools, and how to build a web app Jarvis can operate. Read it before operating an app or a page.
+description: How to work on the user's Mac and in web pages with the desktop_, field_ and browser_ tools, and how to build a web app Jarvis can operate. Read it before operating an app or a page.
 ---
 
 # The user's Mac and web pages
@@ -14,6 +14,10 @@ description: How to work on the user's Mac and in web pages with the desktop_ an
 - `desktop_window` places a window in an area of a display (`place`, display 0 is the main one), or focuses, minimizes, maximizes, restores, moves or resizes it. Choose the window by app, by windowId from `desktop_list`, or by title.
 - To work inside an app: `desktop_read` it, pass a returned @ref to `desktop_act`, then `desktop_read` again to check what happened. Refs go stale when the screen changes.
 - `desktop_quit` quits normally; the app asks about saving itself.
+
+## The text the user is writing (field_)
+
+- When the user asks to change what they are writing in another app ("さっきの文を丁寧にして", "make it shorter", "戻して"), `field_read` the field, then `field_replace` it with the whole new text. Keep their line breaks; nothing is sent. To undo, write back the text read before.
 
 ## Web pages (browser_)
 

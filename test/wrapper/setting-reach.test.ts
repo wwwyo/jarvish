@@ -134,6 +134,7 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
         operate: 'ask',
         quit: 'ask',
         panel: 'allow',
+        rewrite: 'allow',
       },
     },
   });

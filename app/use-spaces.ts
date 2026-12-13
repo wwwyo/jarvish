@@ -1,4 +1,5 @@
 import type { LiveEvent } from '../wrapper/events.ts';
+import { answerFieldCall } from './dictation.ts';
 import { storedLanguage } from './i18n/index.ts';
 import { answerAppSetting, NATIVE_SIDE } from './settings.ts';
 import { SPACE_WIDTH } from './use-fit.ts';
@@ -14,6 +15,10 @@ export function useSpaces() {
         const change = event.call.method === 'set' ? event.call.setting : undefined;
         void answerAppSetting(NATIVE_SIDE, storedLanguage(), change).then((answer) =>
           client.answerAppCall(event.callId, answer).catch(() => false),
+        );
+      } else if (event.type === 'field-call') {
+        void answerFieldCall(event.call).then((answer) =>
+          client.answerFieldCall(event.callId, answer).catch(() => false),
         );
       }
     },
