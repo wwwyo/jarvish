@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
+import { MAX_MARKS } from '../../src/ui/mark.ts';
 import { type SpaceChange, Spaces } from '../../wrapper/spaces.ts';
 import { Store } from '../../wrapper/store.ts';
 
@@ -113,4 +114,38 @@ it('keeps an old frame where it was when the one before it moves or goes', () =>
   expect(spaces.frame('f-00000002')?.box).toEqual({ x: 688, y: 0, w: 640, h: 240 });
   spaces.remove('f-00000002');
   expect(spaces.frame('f-00000003')?.box).toEqual({ x: 1_376, y: 0, w: 640, h: 240 });
+});
+
+it('keeps the marks drawn in a space until it is deleted, new until Jarvis reads them', () => {
+  const { spaces } = started();
+  spaces.add('weather', { title: '天気', html: '<p>晴</p>' });
+  spaces.add('budget', { title: '家賃', html: '<p>家賃</p>' });
+  const circle = { kind: 'ellipse' as const, x: 1, y: 2, w: 3, h: 4 };
+  expect(spaces.keepMark('weather', 'm1', circle)).toBe('kept');
+  expect(spaces.keepMark('weather', 'm1', circle)).toBe('unchanged');
+  expect(spaces.keepMark('budget', 'm1', circle)).toBe('elsewhere');
+  expect(spaces.keepMark('nothing', 'm2', circle)).toBe('no-space');
+  expect(spaces.marks('weather')).toEqual([{ id: 'm1', ...circle, unread: true }]);
+  expect(spaces.unreadMarks('weather')).toBe(1);
+  spaces.readMarks('weather', ['m1']);
+  expect(spaces.marks('weather')[0]?.unread).toBe(false);
+  expect(spaces.unreadMarks('weather')).toBe(0);
+  expect(spaces.keepMark('weather', 'm1', circle)).toBe('unchanged');
+  expect(spaces.marks('weather')[0]?.unread).toBe(false);
+  expect(spaces.keepMark('weather', 'm1', { ...circle, w: 30 })).toBe('kept');
+  expect(spaces.marks('weather')[0]?.unread).toBe(true);
+  expect(spaces.removeMark('budget', 'm1')).toBe(false);
+  expect(spaces.removeMark('weather', 'gone')).toBe(true);
+  spaces.delete('weather');
+  spaces.add('weather', { title: '天気', html: '<p>晴</p>' });
+  expect(spaces.marks('weather')).toEqual([]);
+});
+
+it('keeps at most MAX_MARKS marks in a space', () => {
+  const { spaces } = started();
+  spaces.add('weather', { title: '天気', html: '<p>晴</p>' });
+  const dot = { kind: 'rect' as const, x: 0, y: 0, w: 1, h: 1 };
+  for (let index = 0; index < MAX_MARKS; index += 1) spaces.keepMark('weather', `m${index}`, dot);
+  expect(spaces.keepMark('weather', 'one-more', dot)).toBe('full');
+  expect(spaces.keepMark('weather', 'm0', { ...dot, w: 2 })).toBe('kept');
 });

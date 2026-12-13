@@ -627,6 +627,127 @@ describe('the jarvis MCP server', () => {
     expect((await client.callTool({ name: 'frame_read', arguments: { id: second } })).isError).toBe(true);
   });
 
+  it('keeps what the owner draws, and reads it to Jarvis with the components under it, once as new', async () => {
+    const { s, harness, context, client } = await started();
+    const say = async (text: string, key: string) => {
+      const turnId = s.conversations.turnNow('c1')?.turnId;
+      if (turnId) context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+      await s.app.request('/conversations/c1/messages', {
+        method: 'POST',
+        headers: clientHeaders(),
+        body: JSON.stringify({ text, key, looking: 'weather' }),
+      });
+      return harness.sent.at(-1);
+    };
+    const send = (path: string, method: string, body?: unknown) =>
+      s.app.request(path, {
+        method,
+        headers: clientHeaders({ 'content-type': 'application/json' }),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const frame = idOf(
+      await client.callTool({ name: 'frame_add', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } }),
+    );
+    await client.callTool({ name: 'frame_add', arguments: { title: '家賃', html: '<p>家賃</p>', space: 'budget' } });
+    const circle = { kind: 'ellipse', x: 64, y: 24, w: 128, h: 48 };
+    const arrow = {
+      kind: 'arrow',
+      x: -200,
+      y: 0,
+      w: 264,
+      h: 60,
+      points: [
+        [-200, 0],
+        [64, 60],
+      ],
+    };
+    expect((await send('/spaces/weather/marks/m1', 'PUT', circle)).status).toBe(204);
+    expect((await send('/spaces/weather/marks/m2', 'PUT', arrow)).status).toBe(204);
+    expect(
+      (await send('/spaces/weather/marks/m3', 'PUT', { kind: 'text', x: -260, y: 0, w: 40, h: 20, text: '消す' }))
+        .status,
+    ).toBe(204);
+    expect((await send('/spaces/weather/marks/m4', 'PUT', circle)).status).toBe(204);
+    expect((await send('/spaces/weather/marks/m4', 'DELETE')).status).toBe(204);
+    expect((await send('/spaces/weather/marks/m4', 'DELETE')).status).toBe(204);
+    expect((await send('/spaces/budget/marks/m1', 'PUT', circle)).status).toBe(409);
+    expect((await send('/spaces/budget/marks/m1', 'DELETE')).status).toBe(404);
+    expect((await send('/spaces/nothing/marks/m9', 'PUT', circle)).status).toBe(404);
+    expect((await send('/spaces/weather/marks/m9', 'PUT', { ...circle, kind: 'image' })).status).toBe(400);
+    expect((await send('/spaces/weather/marks/f-00000001', 'PUT', circle)).status).toBe(404);
+    expect(((await (await send('/spaces/weather', 'GET')).json()) as { marks: unknown[] }).marks).toEqual([
+      { id: 'm1', ...circle },
+      { id: 'm2', ...arrow },
+      { id: 'm3', kind: 'text', x: -260, y: 0, w: 40, h: 20, text: '消す' },
+    ]);
+
+    expect(await say('これ', 'drew-1')).toContain(
+      'The user drew 3 marks in it that you have not read; space_read shows them',
+    );
+
+    const asked: unknown[] = [];
+    const stop = s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
+      if (event.type !== 'frame-call') return;
+      if (event.method === 'within') asked.push(event.input);
+      const result =
+        event.method === 'within'
+          ? [
+              [{ ref: 'c2', component: 'button', text: '閉じる' }],
+              [{ ref: 'c1', component: 'meter', text: '降水確率' }],
+            ]
+          : [];
+      void s.app.request(`/frame-calls/${event.callId}`, {
+        method: 'POST',
+        headers: clientHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({ result }),
+      });
+    });
+    const read = async () => {
+      const answer = textOf(await client.callTool({ name: 'space_read', arguments: { space: 'weather' } }));
+      return JSON.parse(answer.slice(answer.indexOf('{'))) as { marks: { new: boolean }[] };
+    };
+    const first = await read();
+    expect(asked).toEqual([
+      {
+        boxes: [
+          { x: 0.1, y: 0.25, w: 0, h: 0 },
+          { x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
+        ],
+      },
+    ]);
+    expect(first.marks).toEqual([
+      { kind: 'text', new: true, box: { x: -260, y: 0, w: 40, h: 20 }, text: '消す', on: [] },
+      {
+        kind: 'arrow',
+        new: true,
+        box: { x: -200, y: 0, w: 264, h: 60 },
+        start: [-200, 0],
+        end: [64, 60],
+        on: [],
+        to: {
+          frame,
+          box: { x: 0.1, y: 0.25, w: 0, h: 0 },
+          parts: [{ ref: 'c2', component: 'button', text: '閉じる' }],
+        },
+      },
+      {
+        kind: 'ellipse',
+        new: true,
+        box: { x: 64, y: 24, w: 128, h: 48 },
+        on: [
+          {
+            frame,
+            box: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
+            parts: [{ ref: 'c1', component: 'meter', text: '降水確率' }],
+          },
+        ],
+      },
+    ]);
+    expect((await read()).marks.map((mark) => mark.new)).toEqual([false, false, false]);
+    stop();
+    expect(await say('これも', 'drew-2')).not.toContain('marks in it');
+  });
+
   it('tells Jarvis the space the user is looking at, as "this space" for the turn their words began', async () => {
     const { s, harness, context, client } = await started();
     await client.callTool({ name: 'frame_add', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });

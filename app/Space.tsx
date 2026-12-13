@@ -68,6 +68,7 @@ export function Space() {
 
   const bridge = useMemo(() => (client ? bridgeFor(client) : null), [client]);
   const frames = loaded.state === 'shown' ? loaded.space.frames : [];
+  const marks = loaded.state === 'shown' ? loaded.space.marks : null;
   const works = useMemo(() => iframeWorks(state.works), [state.works]);
   const title = (loaded.state === 'shown' ? loaded.space.title : null) ?? t.spaceTitle;
 
@@ -130,6 +131,7 @@ export function Space() {
         <SpaceCanvas
           space={SPACE}
           frames={frames}
+          marks={marks}
           focus={focus}
           client={client}
           bridge={bridge}

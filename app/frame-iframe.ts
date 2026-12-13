@@ -32,6 +32,40 @@ export function innermostFirst(held: readonly HeldPart[]): { ref: string; compon
   return held.toSorted((a, b) => b.depth - a.depth).map(({ ref, component, text }) => ({ ref, component, text }));
 }
 
+export interface Area {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface Shares {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export function shareBox(given: unknown): Shares | null {
+  if (!given || typeof given !== 'object') return null;
+  const { x, y, w, h } = given as Record<string, unknown>;
+  if (![x, y, w, h].every((it) => typeof it === 'number' && it >= 0 && it <= 1)) return null;
+  return { x, y, w, h } as Shares;
+}
+
+export function overlapping<T extends { rect: Area }>(parts: readonly T[], area: Area): T[] {
+  return parts.filter(
+    ({ rect }) =>
+      rect.left <= area.right && rect.right >= area.left && rect.top <= area.bottom && rect.bottom >= area.top,
+  );
+}
+
+export function innermost<T extends { element: { contains(other: unknown): boolean } }>(parts: readonly T[]): T[] {
+  return parts.filter(
+    ({ element }) => !parts.some((other) => other.element !== element && element.contains(other.element)),
+  );
+}
+
 export const MAX_SAY = 200;
 export const MAX_IFRAME_ERRORS = 10;
 export const MAX_IFRAME_ERROR = 500;

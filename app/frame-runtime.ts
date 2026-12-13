@@ -31,10 +31,13 @@ import {
   IFRAME,
   type IframeFetched,
   type IframeWork,
+  innermost,
   innermostFirst,
   MAX_IFRAME_ERROR,
   MAX_IFRAME_ERRORS,
+  overlapping,
   readable,
+  shareBox,
 } from './frame-iframe.ts';
 
 const ERRORS_AFTER_MS = 200;
@@ -182,6 +185,7 @@ function plain(value: unknown): unknown {
 }
 
 const NOT_PARTS = new Set(['more', 'closed']);
+const MAX_BOXES = 200;
 
 function partElement(ref: string): HTMLElement | null {
   try {
@@ -212,9 +216,39 @@ function at(input: { x?: unknown; y?: unknown }): unknown[] {
   return held.length > 0 ? innermostFirst(held) : [{ text: readable(hit) }];
 }
 
+function within(input: { boxes?: unknown }): unknown[][] {
+  const boxes = Array.isArray(input.boxes) ? input.boxes.slice(0, MAX_BOXES) : [];
+  const width = document.documentElement.scrollWidth;
+  const height = document.documentElement.scrollHeight;
+  const parts = agent.snapshot().flatMap((it) => {
+    const element = it.offPage || NOT_PARTS.has(it.ref) ? null : partElement(it.ref);
+    if (!element || element.closest('[data-agent-hidden]')) return [];
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return [];
+    return [{ element, rect, ref: it.ref, component: it.component, label: it.label }];
+  });
+  return boxes.map((given: unknown) => {
+    const box = shareBox(given);
+    if (!box) return [];
+    const area = {
+      left: box.x * width,
+      top: box.y * height,
+      right: (box.x + box.w) * width,
+      bottom: (box.y + box.h) * height,
+    };
+    if (box.w === 0 && box.h === 0) return at({ x: area.left, y: area.top });
+    return innermost(overlapping(parts, area)).map(({ element, ref, component, label }) => ({
+      ref,
+      component,
+      text: label ?? readable(element),
+    }));
+  });
+}
+
 async function run(method: unknown, input: unknown): Promise<unknown> {
   const given = (input && typeof input === 'object' ? input : {}) as never;
   if (method === 'at') return at(given);
+  if (method === 'within') return within(given);
   if (method === 'snapshot') return agent.snapshot();
   if (method === 'query') return await agent.query(given);
   if (method === 'act') return await agent.act(given);

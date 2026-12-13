@@ -3,7 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
 import { besideBox, type FrameBox, frameBoxSchema, HOST } from '../src/ui/frame.ts';
-import type { FrameRow, SpaceRow } from './store.ts';
+import { bodyOf, type Mark, type MarkBody, markBodySchema, MAX_MARKS, sameMark } from '../src/ui/mark.ts';
+import type { FrameRow, MarkRow, SpaceRow } from './store.ts';
 
 export interface SpacesStore {
   spaceRows(): SpaceRow[];
@@ -13,6 +14,12 @@ export interface SpacesStore {
   frameRow(id: string): FrameRow | null;
   keepFrame(id: string, space: string, data: unknown, updatedAt: string): void;
   removeFrame(id: string): boolean;
+  markRows(space: string): MarkRow[];
+  markRow(id: string): MarkRow | null;
+  keepMark(id: string, space: string, data: unknown): void;
+  removeMark(id: string): boolean;
+  unreadMarkCount(space: string): number;
+  readMarks(space: string, ids: readonly string[]): void;
 }
 
 export interface Frame {
@@ -33,6 +40,10 @@ export interface SpaceSummary {
 export interface SpaceContents extends SpaceSummary {
   frames: Frame[];
 }
+
+export type KeptMark = Mark & { unread: boolean };
+
+export type MarkKept = 'kept' | 'unchanged' | 'full' | 'elsewhere' | 'no-space';
 
 export type SpaceChange = { space: string; frame?: string };
 
@@ -67,7 +78,12 @@ export class Spaces {
     const row = this.#store.spaceRows().find((it) => it.name === name);
     if (!row) return null;
     const frames = this.#frames(name);
-    return { name, title: titleOf(frames), updatedAt: row.updatedAt, frames: frames.map(({ frame }) => frame) };
+    return {
+      name,
+      title: titleOf(frames),
+      updatedAt: row.updatedAt,
+      frames: frames.map(({ frame }) => frame),
+    };
   }
 
   has(name: string): boolean {
@@ -134,6 +150,40 @@ export class Spaces {
     return frames;
   }
 
+  keepMark(space: string, id: string, body: MarkBody): MarkKept {
+    if (!this.has(space)) return 'no-space';
+    const row = this.#store.markRow(id);
+    if (row && row.space !== space) return 'elsewhere';
+    const before = row ? markOf(row) : null;
+    if (before && sameMark(before, body)) return 'unchanged';
+    if (!row && this.#store.markRows(space).length >= MAX_MARKS) return 'full';
+    this.#store.keepMark(id, space, bodyOf(body));
+    return 'kept';
+  }
+
+  removeMark(space: string, id: string): boolean {
+    const row = this.#store.markRow(id);
+    if (!row) return this.has(space);
+    if (row.space !== space) return false;
+    this.#store.removeMark(id);
+    return true;
+  }
+
+  readMarks(space: string, ids: readonly string[]): void {
+    this.#store.readMarks(space, ids);
+  }
+
+  unreadMarks(space: string): number {
+    return this.#store.unreadMarkCount(space);
+  }
+
+  marks(space: string): KeptMark[] {
+    return this.#store.markRows(space).flatMap((row) => {
+      const mark = markOf(row);
+      return mark ? [{ ...mark, unread: row.unread }] : [];
+    });
+  }
+
   #keep(frame: Frame): void {
     const at = this.#now().toISOString();
     const { id, space, ...data } = frame;
@@ -174,6 +224,17 @@ function frameOf(row: FrameRow, before: FrameBox | null): Kept | null {
     updatedAt: row.updatedAt,
     derived: box === undefined,
   };
+}
+
+function markOf(row: MarkRow): Mark | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(row.data);
+  } catch {
+    return null;
+  }
+  const parsed = markBodySchema.safeParse(data);
+  return parsed.success ? { id: row.id, ...parsed.data } : null;
 }
 
 function latestOf(frames: readonly Kept[]): Kept | null {

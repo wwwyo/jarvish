@@ -10,6 +10,7 @@ import type { PermissionMode } from '../src/permission-mode.ts';
 import type { Pointed, PointedPart } from '../src/pointed.ts';
 import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { FrameBox } from '../src/ui/frame.ts';
+import type { Mark } from '../src/ui/mark.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { DebugWork } from '../wrapper/debug-works.ts';
 import type { DictationRequest, Tidied } from '../wrapper/dictation.ts';
@@ -686,6 +687,10 @@ function framePath(space: string, frameId: string): string {
   return `spaces/${encodeURIComponent(space)}/frames/${encodeURIComponent(frameId)}`;
 }
 
+function markPath(space: string, markId: string): string {
+  return `spaces/${encodeURIComponent(space)}/marks/${encodeURIComponent(markId)}`;
+}
+
 export class WrapperClient {
   readonly #connection: Connection;
   readonly #conversation: string;
@@ -818,6 +823,23 @@ export class WrapperClient {
       headers: this.#headers(),
     });
     if (!response.ok && response.status !== 404) throw new Error(`remove frame: HTTP ${response.status}`);
+  }
+
+  async keepMark(space: string, { id, ...body }: Mark): Promise<void> {
+    const response = await wrapperFetch(this.#root(markPath(space, id)), {
+      method: 'PUT',
+      headers: { ...this.#headers(), 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (response.status >= 500) throw new Error(`keep mark: HTTP ${response.status}`);
+  }
+
+  async removeMark(space: string, markId: string): Promise<void> {
+    const response = await wrapperFetch(this.#root(markPath(space, markId)), {
+      method: 'DELETE',
+      headers: this.#headers(),
+    });
+    if (response.status >= 500) throw new Error(`remove mark: HTTP ${response.status}`);
   }
 
   async pastActions(): Promise<PastAction[]> {

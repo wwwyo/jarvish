@@ -35,7 +35,7 @@ describe('the list of spaces', () => {
     expect(matching(rows, '')).toEqual(rows);
   });
 
-  it("reads a space's frames and the calls waiting for them, leaving out what does not fit", () => {
+  it("reads a space's frames, the marks drawn in it and the calls waiting for them, leaving out what does not fit", () => {
     const call = { callId: 'k1', space: 'weather', frameId: 'f-0000000a', method: 'snapshot', input: {} };
     expect(
       shownSpace({
@@ -47,6 +47,10 @@ describe('the list of spaces', () => {
           { id: 'f-0000000c', title: 1, html: '<p>x</p>' },
           { id: 'f-0000000d', title: '雨', html: '<p>雨</p>', box: { x: 0, y: 0, w: 1 } },
         ],
+        marks: [
+          { id: 'm1', kind: 'rect', x: 1, y: 2, w: 3, h: 4 },
+          { id: 'm2', kind: 'image', x: 1, y: 2, w: 3, h: 4 },
+        ],
         calls: [call, { ...call, space: 'budget' }, { ...call, method: 'run' }],
       }),
     ).toEqual({
@@ -56,6 +60,7 @@ describe('the list of spaces', () => {
         { id: 'f-0000000a', title: '天気', html: '<p>晴</p>', box: { x: 5, y: 6, w: 300, h: 200 } },
         { id: 'f-0000000d', title: '雨', html: '<p>雨</p>', box: { x: 353, y: 6, w: 640, h: 240 } },
       ],
+      marks: [{ id: 'm1', kind: 'rect', x: 1, y: 2, w: 3, h: 4 }],
       calls: [{ type: 'frame-call', ...call }],
     });
     expect(shownSpace({ name: 'Bad Name', frames: [] })).toBeNull();

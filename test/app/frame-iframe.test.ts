@@ -5,11 +5,14 @@ import {
   fetchInIframe,
   IFRAME,
   iframeWorks,
+  innermost,
   innermostFirst,
   MAX_IFRAME_ERROR,
   MAX_SAY,
+  overlapping,
   readable,
   saidInIframe,
+  shareBox,
 } from '../../app/frame-iframe.ts';
 import type { Work } from '../../src/work.ts';
 
@@ -130,5 +133,26 @@ describe('readable', () => {
 
   it('reads the text without hidden parts inside', () => {
     expect(readable(element('見える 隠す', null, [' 隠す']))).toBe('見える');
+  });
+});
+
+describe('the parts under a mark', () => {
+  const part = (name: string, left: number, top: number, inside: string[] = []) => ({
+    name,
+    rect: { left, top, right: left + 10, bottom: top + 10 },
+    element: { name, contains: (other: unknown) => inside.includes((other as { name: string }).name) },
+  });
+
+  it('takes a box of shares of the frame and nothing else', () => {
+    expect(shareBox({ x: 0.1, y: 0.2, w: 0.3, h: 0 })).toEqual({ x: 0.1, y: 0.2, w: 0.3, h: 0 });
+    expect(shareBox({ x: 1.5, y: 0, w: 0, h: 0 })).toBeNull();
+    expect(shareBox({ x: '0', y: 0, w: 0, h: 0 })).toBeNull();
+  });
+
+  it('gives the innermost parts the box touches', () => {
+    const parts = [part('card', 0, 0, ['title', 'button']), part('title', 0, 0), part('button', 50, 50)];
+    const under = overlapping(parts, { left: 5, top: 5, right: 20, bottom: 20 });
+    expect(innermost(under).map((it) => it.name)).toEqual(['title']);
+    expect(overlapping(parts, { left: 100, top: 100, right: 110, bottom: 110 })).toEqual([]);
   });
 });
