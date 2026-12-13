@@ -12,7 +12,7 @@ import {
   type Destination,
   DESTINATION_EVERY_MS,
   dictationDestination,
-  dictationPressReturn,
+  dictationPressKey,
   dictationType,
   JARVIS,
   NATIVE_FIELD,
@@ -152,7 +152,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   const line = useRef<DictationLine | null>(null);
   line.current ??= new DictationLine({
     type: dictationType,
-    pressReturn: dictationPressReturn,
+    pressReturn: (pid) => dictationPressKey(pid, 'return'),
     read: NATIVE_FIELD.read,
     replace: NATIVE_FIELD.replace,
     check: async (app, turn) => (await latest.current.client?.checkDictated(app, turn)) ?? { marker: null },

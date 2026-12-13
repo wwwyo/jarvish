@@ -133,7 +133,7 @@ export const NATIVE: Record<string, Reach> = {
   release_edge: { notSetting: WINDOW },
   dictation_destination: { notSetting: DICTATION },
   dictation_type: { notSetting: DICTATION },
-  dictation_press_return: { notSetting: DICTATION },
+  dictation_press_key: { notSetting: DICTATION },
   dictation_field_read: { tools: ['field_read'] },
   dictation_field_replace: { tools: ['field_replace'] },
 };

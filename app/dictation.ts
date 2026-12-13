@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
+import type { SendKey } from '../src/commands.ts';
 import type { FieldAnswer, FieldCall, FieldReplaced, FieldText } from '../src/field.ts';
 import { browserStorage, type KeptStorage, store, stored } from './storage.ts';
 
@@ -79,8 +80,8 @@ export function dictationType(pid: number, text: string): Promise<boolean> {
   return invoke<boolean>('dictation_type', { pid, text });
 }
 
-export function dictationPressReturn(pid: number): Promise<boolean> {
-  return invoke<boolean>('dictation_press_return', { pid });
+export function dictationPressKey(pid: number, key: SendKey): Promise<boolean> {
+  return invoke<boolean>('dictation_press_key', { pid, key });
 }
 
 export const NO_FIELD =
