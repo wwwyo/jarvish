@@ -42,6 +42,8 @@ export const en = {
     ownTab: 'the Jarvis tab in your Chrome',
     ownBrowser: "Jarvis's own browser",
     quitApp: (app: string) => `Quit ${app}`,
+    lookAt: (app: string, image: boolean) =>
+      image ? `See a picture of what you point at in ${app}` : `Read what you point at in ${app}`,
     usePageTool: (tool: string, doing: string) => `Use the page's tool "${tool}" (${doing})`,
     window: 'the window',
     focusWindow: (name: string) => `Bring ${name} to the front`,

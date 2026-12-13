@@ -1,5 +1,4 @@
-import { type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
-import type { Pointed } from '../src/pointed.ts';
+import { type Looking, LOOKING_AT_NOTHING, type Pointing } from '../src/edge-card.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import { isLive } from './space-window.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
@@ -7,7 +6,7 @@ import type { SendResult, StoredEvent } from './wrapper.ts';
 export interface TalkParts {
   send(text: string, looking: Looking): Promise<SendResult>;
   look?(): Promise<Looking>;
-  point?(): Promise<Pointed | null>;
+  point?(): Promise<Pointing>;
   abort(): Promise<void>;
   unsent?(text: string, looking: Looking): void;
   listening?(): boolean;
@@ -34,7 +33,7 @@ export interface HeardTurn {
   closedMs?: number;
   complete?: boolean;
   looking?: Promise<Looking> | null;
-  pointed?: Promise<Pointed | null> | null;
+  pointing?: Promise<Pointing> | null;
 }
 
 export function joined(before: string, after: string): string {
@@ -46,6 +45,8 @@ export function joined(before: string, after: string): string {
 }
 
 const WARM_EVERY_MS = 5_000;
+
+const NOT_POINTING: Pointing = { pointed: null, seen: null };
 
 interface Clock {
   at: number;
@@ -67,7 +68,7 @@ export class Talk {
   #continuing: Sent | null = null;
   #ownerTurn = false;
   #looking: Promise<Looking> | null = null;
-  #pointed: Promise<Pointed | null> | null = null;
+  #pointing: Promise<Pointing> | null = null;
   readonly #openedAt: number;
 
   constructor(parts: TalkParts) {
@@ -84,7 +85,7 @@ export class Talk {
 
   talking(): void {
     this.#looking ??= this.#look();
-    this.#pointed = null;
+    this.#pointing = null;
     this.#ownerTurn = true;
     const sent = this.#sent;
     this.#continuing = sent && this.#carriesOn(sent) ? sent : null;
@@ -98,13 +99,13 @@ export class Talk {
   }
 
   stopped(): void {
-    this.#pointed = this.#parts.point?.() ?? null;
+    this.#pointing = this.#parts.point?.() ?? null;
   }
 
-  pointedAtStop(): Promise<Pointed | null> | null {
-    const pointed = this.#pointed;
-    this.#pointed = null;
-    return pointed;
+  pointingAtStop(): Promise<Pointing> | null {
+    const pointing = this.#pointing;
+    this.#pointing = null;
+    return pointing;
   }
 
   took(): Promise<Looking> | null {
@@ -117,7 +118,7 @@ export class Talk {
     this.#ownerTurn = false;
     const { closedMs, complete = false } = turn;
     const at = this.#now();
-    const pointing = turn.pointed ?? this.#parts.point?.() ?? Promise.resolve(null);
+    const pointing = turn.pointing ?? this.#parts.point?.() ?? Promise.resolve(NOT_POINTING);
     const from = this.#continuing;
     this.#continuing = null;
     let seenAtStart = turn.looking ?? this.#look();
@@ -129,7 +130,7 @@ export class Talk {
       if (from.turnId) this.#turns.delete(from.turnId);
       await this.#parts.abort().catch((error) => console.warn('[jarvis] voice: abort:', error));
     }
-    const looking = Promise.all([seenAtStart, pointing]).then(([seen, pointed]) => ({ ...seen, pointed }));
+    const looking = Promise.all([seenAtStart, pointing]).then(([seen, at]) => ({ ...seen, ...at }));
     const sent: Sent = {
       text: full,
       looking,

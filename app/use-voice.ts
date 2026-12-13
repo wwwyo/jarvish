@@ -25,7 +25,7 @@ import { Talk } from './voice-talk.ts';
 import { readHeard } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
-import { type Connection, looking, pointed, saveSetting, type StoredEvent, type WrapperClient } from './wrapper.ts';
+import { type Connection, looking, pointing, saveSetting, type StoredEvent, type WrapperClient } from './wrapper.ts';
 
 export type VoiceNote =
   'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined' | 'voiceDownloadFailed' | 'voiceUnsupported';
@@ -123,7 +123,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       return result;
     },
     look: looking,
-    point: pointed,
+    point: pointing,
     abort: async () => {
       await latest.current.client?.abort();
     },
@@ -353,7 +353,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               const started = startedInto.current;
               startedInto.current = null;
               const looking = talk.current?.took() ?? null;
-              const pointed = talk.current?.pointedAtStop() ?? null;
+              const pointing = talk.current?.pointingAtStop() ?? null;
               void typeHeard(heard.text, started)
                 .catch(() => true)
                 .then((typed) => {
@@ -362,7 +362,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
                     closedMs: closed,
                     complete: heard.complete,
                     looking,
-                    pointed,
+                    pointing,
                   });
                 })
                 .finally(() => {

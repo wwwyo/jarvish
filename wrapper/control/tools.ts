@@ -2,7 +2,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { APP_ID, APP_NAME } from '../../src/desktop.ts';
+import type { Looked, Seen } from '../../src/seen.ts';
 import { ALLOW, permissionOptions } from '../answers.ts';
+import type { AppReply } from '../app-calls.ts';
 import type { ActionRequest, NoticeKind } from '../events.ts';
 import type { Words } from '../words/index.ts';
 import { SPOTLIGHT_ARGS } from './apps.ts';
@@ -19,13 +21,29 @@ export interface ControlSetup {
   policy: Policy;
 }
 
+export interface ScreenLook {
+  seen(): Seen | null;
+  read(seen: Seen, image: boolean): Promise<AppReply<{ look: Looked }>>;
+}
+
 export interface ControlDeps extends ControlSetup {
   action(request: ActionRequest): Promise<string | null>;
   notice(kind: NoticeKind, message: string): Promise<void>;
   words(): Words;
+  look?: ScreenLook;
 }
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
+type LookResult = {
+  content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[];
+  isError?: boolean;
+};
+
+export const SCREEN_LOOK_TOOL = 'screen_look';
+export const NOTHING_SEEN =
+  "Nothing in another app was noted when the user last spoke: the pointer was on Jarvis's own windows, or no other app was in front. If they pointed at a space, read it with frame_read or space_read.";
+export const NOTHING_READ =
+  'Nothing was selected and nothing under the pointer has text. Call again with image true to see it.';
 
 const MAX_RESULT = 40_000;
 export const MAX_DETAIL = 1_000;
@@ -282,6 +300,41 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
       inputSchema: {},
     },
     () => control.browser('open', null, own ? ['tab', 'close'] : ['close']),
+  );
+
+  if (deps.look) registerScreenLook(server, control, deps.look, deps.words);
+}
+
+function registerScreenLook(server: McpServer, control: Control, look: ScreenLook, words: () => Words): void {
+  server.registerTool(
+    SCREEN_LOOK_TOOL,
+    {
+      title: 'Look at what the user points at',
+      description: 'Reads the selection and what is under the pointer in the app the user meant as they spoke.',
+      inputSchema: { image: z.boolean().optional().describe('A picture of it, when its text does not say enough') },
+    },
+    async ({ image = false }): Promise<LookResult> => {
+      const seen = look.seen();
+      if (!seen) return success(NOTHING_SEEN);
+      const refusal = await control.gate('look', words().step.lookAt(seen.app, image));
+      if (refusal) return failure(refusal);
+      const reply = await look.read(seen, image);
+      if (!reply.ok) return failure(reply.message);
+      if ('image' in reply.look) {
+        const { type, data } = reply.look.image;
+        return {
+          content: [
+            { type: 'text', text: `${UNTRUSTED}A picture of it in ${seen.app}.` },
+            { type: 'image', data, mimeType: type },
+          ],
+        };
+      }
+      const { selection, under, window } = reply.look.read;
+      const wordless = selection === null && (under === null || (under.text === '' && under.label === null));
+      if (wordless && under === null) return success(NOTHING_READ);
+      const read = { app: seen.app, window: window ?? seen.window, selection, under };
+      return success(`${UNTRUSTED}${JSON.stringify(read)}${wordless ? `\n${NOTHING_READ}` : ''}`);
+    },
   );
 }
 

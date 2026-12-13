@@ -9,6 +9,7 @@ import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
 import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '../src/images.ts';
 import { pointedSchema } from '../src/pointed.ts';
+import { seenSchema } from '../src/seen.ts';
 import { FRAME_ID, frameBoxSchema, SPACE_NAME, spaceNameSchema } from '../src/ui/frame.ts';
 import { MARK_ID, markBodySchema } from '../src/ui/mark.ts';
 import { type Always, unreadText } from './always.ts';
@@ -93,6 +94,7 @@ const messageBody = z
     looking: spaceNameSchema.nullable().optional(),
     card: edgeCardSchema.nullable().optional(),
     pointed: pointedSchema.nullable().optional().catch(null),
+    seen: seenSchema.nullable().optional().catch(null),
     images: z.array(sentImageSchema).max(MAX_IMAGES).optional(),
   })
   .refine((body) => body.text !== '' || (body.images?.length ?? 0) > 0);
@@ -107,6 +109,7 @@ const frameAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ e
 const frameChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
 const frameErrorsBody = z.object({ errors: z.array(z.string().min(1).max(1_000)).min(1).max(10) });
 const MAX_FRAME_BODY = 256_000;
+const MAX_APP_ANSWER = MAX_IMAGE_BASE64 + 64_000;
 const MAX_TRACE_BODY = 4_000_000;
 
 export function createApp(options: AppOptions): Hono {
@@ -479,8 +482,15 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/messages', async (c) => {
     const parsed = messageBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
-    const { text, key, voice, looking, card, pointed, images } = parsed.data;
-    const result = await conversations.send(c.req.param('id'), text, key, { voice, looking, card, pointed, images });
+    const { text, key, voice, looking, card, pointed, seen, images } = parsed.data;
+    const result = await conversations.send(c.req.param('id'), text, key, {
+      voice,
+      looking,
+      card,
+      pointed,
+      seen,
+      images,
+    });
     return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 
@@ -545,13 +555,9 @@ export function createApp(options: AppOptions): Hono {
   });
 
   app.post('/conversations/:id/app-calls/:callId', async (c) => {
-    const parsed = appAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_FRAME_BODY));
+    const parsed = appAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_APP_ANSWER));
     if (!parsed.success) return c.text('bad answer', 400);
-    const reply =
-      'error' in parsed.data
-        ? { ok: false as const, message: parsed.data.error }
-        : { ok: true as const, now: parsed.data.now };
-    const taken = appCalls.answer(c.req.param('id'), c.req.param('callId'), reply);
+    const taken = appCalls.answer(c.req.param('id'), c.req.param('callId'), parsed.data);
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 

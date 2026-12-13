@@ -331,6 +331,14 @@ function buildServer(
       action: (request) => conversations.actionFromTool(conversationId, request),
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
       words: () => conversations.words(),
+      ...(appCalls
+        ? {
+            look: {
+              seen: () => conversations.seenNow(conversationId),
+              read: (seen, image) => appCalls.call(conversationId, { method: 'look', seen, image }),
+            },
+          }
+        : {}),
     });
   }
 

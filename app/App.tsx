@@ -48,6 +48,7 @@ import {
   openContext,
   openSpace,
   placePanel,
+  pointing,
   releasePanel,
   type ScreenTop,
   SetupClient,
@@ -248,8 +249,8 @@ export function App() {
     setDraft('');
     void takeAttached().then(async (images) => {
       if (text === '' && images.length === 0) return;
-      const seen = await looking();
-      await deliver({ text, key: crypto.randomUUID(), looking: seen, images });
+      const [now, at] = await Promise.all([looking(), pointing()]);
+      await deliver({ text, key: crypto.randomUUID(), looking: { ...now, ...at }, images });
     });
   };
   const [dropping, setDropping] = useState(false);

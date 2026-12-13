@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 import type { AppAnswer } from '../src/app-settings.ts';
-import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
+import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type Pointing } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
 import type { IdleMinutes } from '../src/idle.ts';
 import type { SentImage } from '../src/images.ts';
@@ -9,6 +9,7 @@ import type { InboxItem } from '../src/inbox.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { Pointed, PointedPart } from '../src/pointed.ts';
 import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
+import type { Looked, Seen } from '../src/seen.ts';
 import type { FrameBox } from '../src/ui/frame.ts';
 import type { Mark } from '../src/ui/mark.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
@@ -81,13 +82,29 @@ export function spaceOpen(space: string): Promise<boolean> {
 }
 
 export function looking(): Promise<Looking> {
-  return invoke<Omit<Looking, 'pointed'>>('looking')
-    .then((seen) => ({ ...seen, pointed: null }))
+  return invoke<Omit<Looking, 'pointed' | 'seen'>>('looking')
+    .then((seen) => ({ ...seen, pointed: null, seen: null }))
     .catch(() => LOOKING_AT_NOTHING);
 }
 
 export function pointed(): Promise<Pointed | null> {
   return invoke<Pointed | null>('pointed').catch(() => null);
+}
+
+export function seen(): Promise<Seen | null> {
+  return invoke<Seen | null>('seen').catch(() => null);
+}
+
+export async function pointing(): Promise<Pointing> {
+  const [inSpace, elsewhere] = await Promise.all([pointed(), seen()]);
+  return { pointed: inSpace, seen: inSpace ? null : elsewhere };
+}
+
+export function look(at: Seen, image: boolean): Promise<AppAnswer> {
+  return invoke<Looked>('look', { seen: at, image }).then(
+    (looked) => ({ look: looked }),
+    (error: unknown) => ({ error: String(error) }),
+  );
 }
 
 export function answerPoint(ask: number, answer: { frame: string; parts: PointedPart[] } | null): Promise<void> {
@@ -707,6 +724,7 @@ export class WrapperClient {
       looking: looking?.space,
       card: looking?.card,
       pointed: looking?.pointed,
+      seen: looking?.seen,
       ...(images && images.length > 0
         ? { images: images.map(({ type, data, thumb }) => ({ type, data, thumb })) }
         : {}),
