@@ -10,7 +10,7 @@ use tauri::ipc::Channel;
 use crate::port;
 
 const PASSED_HEADERS: &[&str] = &["authorization", "content-type", "accept"];
-const METHODS: &[&str] = &["GET", "POST", "PUT", "DELETE"];
+const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE"];
 
 pub(crate) struct Link {
     client: reqwest::Client,

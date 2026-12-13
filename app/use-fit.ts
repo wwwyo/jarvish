@@ -30,3 +30,4 @@ export function useFit(content: RefObject<HTMLElement | null>, width: number): v
 }
 
 export const SPACE_WIDTH = WINDOWS.spaceWidth;
+export const SPACE_HEIGHT = WINDOWS.spaceHeight;

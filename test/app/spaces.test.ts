@@ -42,16 +42,20 @@ describe('the list of spaces', () => {
         name: 'weather',
         title: '天気',
         frames: [
-          { id: 'f-0000000a', title: '天気', html: '<p>晴</p>' },
+          { id: 'f-0000000a', title: '天気', html: '<p>晴</p>', box: { x: 5, y: 6, w: 300, h: 200 } },
           { id: 'v-0000000b', title: '古い', html: '<p>x</p>' },
           { id: 'f-0000000c', title: 1, html: '<p>x</p>' },
+          { id: 'f-0000000d', title: '雨', html: '<p>雨</p>', box: { x: 0, y: 0, w: 1 } },
         ],
         calls: [call, { ...call, space: 'budget' }, { ...call, method: 'run' }],
       }),
     ).toEqual({
       space: 'weather',
       title: '天気',
-      frames: [{ id: 'f-0000000a', title: '天気', html: '<p>晴</p>' }],
+      frames: [
+        { id: 'f-0000000a', title: '天気', html: '<p>晴</p>', box: { x: 5, y: 6, w: 300, h: 200 } },
+        { id: 'f-0000000d', title: '雨', html: '<p>雨</p>', box: { x: 353, y: 6, w: 640, h: 240 } },
+      ],
       calls: [{ type: 'frame-call', ...call }],
     });
     expect(shownSpace({ name: 'Bad Name', frames: [] })).toBeNull();

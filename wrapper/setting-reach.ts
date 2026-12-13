@@ -75,6 +75,8 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /spaces/:space/frames/:frameId/errors': { notSetting: FRAME },
   'POST /spaces/:space/frames/:frameId/fetch': { notSetting: FRAME },
   'DELETE /spaces/:space': { notSetting: SPACE },
+  'PATCH /spaces/:space/frames/:frameId': { notSetting: SPACE },
+  'DELETE /spaces/:space/frames/:frameId': { notSetting: SPACE },
 };
 
 export const NATIVE: Record<string, Reach> = {

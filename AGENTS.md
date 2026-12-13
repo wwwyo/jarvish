@@ -15,7 +15,7 @@ Core actions:
 
 ```
 jarvish/
-├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject for frames (a window each), the list of spaces at the left edge, the inbox (what waits for you: questions, missed questions, tasks put off) at the right edge, the settings window (with the schedules' week) and debug mode's transcription test and list of work; talks to wrapper/
+├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject (a window each: a canvas with its frames behind), the list of spaces at the left edge, the inbox (what waits for you: questions, missed questions, tasks put off) at the right edge, the settings window (with the schedules' week) and debug mode's transcription test and list of work; talks to wrapper/
 ├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's listening (hearing/), typing what the owner says into the focused field of another app (dictation.rs)
 ├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, frames and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in
@@ -91,7 +91,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 ## Tech stack
 
 - Wrapper: Node 26 (`node:sqlite`, type stripping), in the app Bun's `--compile` (Bun's own terminal for signing Claude Code in), Hono with `@hono/node-server`, `@lydell/node-pty`, the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, its own Claude Code program, hook callbacks, `canUseTool`), Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
-- Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, `@ui-sdk/web` (web components) in frames
+- Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, Excalidraw (`@excalidraw/excalidraw`) as a space's canvas, `@ui-sdk/web` (web components) in frames
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the frames' shape too)
 - Voice in Rust: ONNX Runtime through `ort` (loaded at run time), speech.cpp's `speech worker` as a separate process (Haas, Parakeet), realfft
 - oxlint (lint), `bun fmt` (format), Vitest (unit)

@@ -592,6 +592,41 @@ describe('the jarvis MCP server', () => {
     expect(await (await request('/spaces')).json()).toEqual({ spaces: [{ name: 'todo', title: 'a' }] });
   });
 
+  it('keeps where the owner put a frame and removes one the owner deleted', async () => {
+    const { s, client } = await started();
+    const send = (path: string, method: string, body?: unknown) =>
+      s.app.request(path, {
+        method,
+        headers: clientHeaders({ 'content-type': 'application/json' }),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const first = idOf(
+      await client.callTool({ name: 'frame_add', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } }),
+    );
+    const second = idOf(
+      await client.callTool({ name: 'frame_add', arguments: { title: '雨', html: '<p>雨</p>', space: 'weather' } }),
+    );
+    const boxes = async () =>
+      ((await (await send('/spaces/weather', 'GET')).json()) as { frames: { id: string; box: unknown }[] }).frames;
+    expect(await boxes()).toEqual([
+      expect.objectContaining({ id: first, box: { x: 0, y: 0, w: 640, h: 240 } }),
+      expect.objectContaining({ id: second, box: { x: 688, y: 0, w: 640, h: 240 } }),
+    ]);
+    const box = { x: -120, y: 300, w: 480, h: 512 };
+    expect((await send(`/spaces/weather/frames/${first}`, 'PATCH', box)).status).toBe(204);
+    expect((await send(`/spaces/weather/frames/${first}`, 'PATCH', { ...box, w: 10 })).status).toBe(400);
+    expect((await send(`/spaces/todo/frames/${first}`, 'PATCH', box)).status).toBe(404);
+    expect((await boxes())[0]).toMatchObject({ id: first, box });
+    expect(await (await send('/spaces', 'GET')).json()).toEqual({
+      spaces: [{ name: 'weather', title: '雨' }],
+    });
+
+    expect((await send(`/spaces/weather/frames/${second}`, 'DELETE')).status).toBe(204);
+    expect((await send(`/spaces/weather/frames/${second}`, 'DELETE')).status).toBe(404);
+    expect((await boxes()).map((frame) => frame.id)).toEqual([first]);
+    expect((await client.callTool({ name: 'frame_read', arguments: { id: second } })).isError).toBe(true);
+  });
+
   it('tells Jarvis the space the user is looking at, as "this space" for the turn their words began', async () => {
     const { s, harness, context, client } = await started();
     await client.callTool({ name: 'frame_add', arguments: { title: '天気', html: '<p>晴</p>', space: 'weather' } });
