@@ -68,7 +68,7 @@ const run: EvalRun = {
       model: 'haas-ja-v1.0',
       name: 'Haas',
       vocabulary: true,
-      items: [{ index: 0, text: 'ふどきの予算を見せて。', ms: 120 }],
+      items: [{ index: 0, text: '風土記の予算を見せて。', ms: 120 }],
     },
   ],
 };

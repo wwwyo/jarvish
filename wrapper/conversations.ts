@@ -26,6 +26,7 @@ import { shortWords } from './short-words.ts';
 import type { Store } from './store.ts';
 import type { Traces } from './telemetry.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
+import { heardWordsNote } from './vocabulary.ts';
 import { type Words, wordsFor } from './words/index.ts';
 import { WORK_ACTION_TIMEOUT_MS } from './work.ts';
 
@@ -53,6 +54,8 @@ export interface ConversationsOptions {
   spaces?: LookedSpaces;
   readsFrames?: boolean;
 }
+
+type Seen = Looking & { voice?: boolean };
 
 export interface LookedSpaces {
   get(name: string): { title: string | null } | null;
@@ -198,10 +201,11 @@ export class Conversations {
           return { ignored: true };
         }
         await this.#clearIfIdle(conversationId);
-        const looking: Looking = {
+        const looking: Seen = {
           space: from.looking ?? null,
           card: from.card ?? null,
           pointed: from.pointed ?? null,
+          voice: from.voice ?? false,
         };
         let live = await this.#ensureLive(conversationId);
         const open = images.length === 0 ? this.#answering(conversationId, live, looking.card) : null;
@@ -268,7 +272,7 @@ export class Conversations {
     text: string,
     received: number,
     source?: TurnFrom,
-    looking: Looking = LOOKING_AT_NOTHING,
+    looking: Seen = LOOKING_AT_NOTHING,
     images: readonly SentImage[] = [],
   ): Promise<{ turnId: string; seq: number; handed: boolean }> {
     let live = from;
@@ -303,7 +307,7 @@ export class Conversations {
     }
   }
 
-  #lookingFrom(conversationId: string, turnId: string, text: string, looking: Looking): string {
+  #lookingFrom(conversationId: string, turnId: string, text: string, looking: Seen): string {
     const space = this.#pointedFrame(looking.pointed)?.space ?? looking.space;
     if (space !== null && this.#spaces?.get(space)) {
       this.#looking.set(conversationId, { turnId, space });
@@ -312,9 +316,10 @@ export class Conversations {
     return this.#withLooking(conversationId, text, looking);
   }
 
-  #withLooking(conversationId: string, text: string, looking: Looking): string {
+  #withLooking(conversationId: string, text: string, looking: Seen): string {
     const pointed = this.#pointedFrame(looking.pointed);
     const notes = [
+      looking.voice ? heardWordsNote(text, this.#store.words()) : null,
       this.#spaceNote(pointed?.space ?? looking.space),
       pointed && looking.pointed ? pointedNote(looking.pointed, pointed.title, this.#readsFrames) : null,
       this.#cardNote(conversationId, looking.card),

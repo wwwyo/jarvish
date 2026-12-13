@@ -1,17 +1,16 @@
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
-import { Plus, X } from 'lucide-react';
+import { EarOff, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useMessages } from './i18n/index.ts';
 import { ChipCell, PhraseRow, PhraseTable } from './PhraseTable.tsx';
-import { changeVocabulary, type Connection, readVocabulary, type VocabularyWord } from './wrapper.ts';
+import { heardWords } from './voice-words.ts';
+import { changeVocabulary, type Connection, readAssistant, readVocabulary, type VocabularyWord } from './wrapper.ts';
 
 const MAX_WORD = 40;
 const MAX_WAYS = 20;
-
-type Kind = 'readings' | 'mistakes';
-const KINDS: Kind[] = ['readings', 'mistakes'];
+const KANA = /^[ぁ-ゖァ-ヺー・]+$/u;
 
 export function readingsOf(text: string): string[] {
   return [
@@ -31,7 +30,7 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
   const [failed, setFailed] = useState(false);
   const [word, setWord] = useState('');
   const [readings, setReadings] = useState('');
-  const [mistakes, setMistakes] = useState('');
+  const [calling, setCalling] = useState('');
   const [rowTooMuch, setRowTooMuch] = useState<string | null>(null);
 
   const changes = useRef(0);
@@ -40,6 +39,7 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
     void readVocabulary(connection).then((found) => {
       if (changes.current === at) setWords(found ?? 'failed');
     });
+    void readAssistant(connection).then((assistant) => setCalling(assistant?.calling ?? ''));
   }, [connection]);
   useEffect(() => {
     void shown;
@@ -61,36 +61,34 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
     } else reread();
     return kept !== null;
   };
-  const overLimit = (list: string[]) => list.length > MAX_WAYS || list.some((each) => each.length > MAX_WORD);
+  const overLimit = (list: string[]) =>
+    list.length > MAX_WAYS || list.some((each) => each.length > MAX_WORD || !KANA.test(each));
   const typedReadings = readingsOf(readings);
-  const typedMistakes = readingsOf(mistakes);
-  const tooMuch = overLimit(typedReadings) || overLimit(typedMistakes);
+  const tooMuch = overLimit(typedReadings);
+  const unheard = new Set(heardWords(words, calling).unheard);
   const add = async () => {
     const typed = word.trim();
     if (saving || !typed || tooMuch) return;
-    if (await change({ put: { word: typed, readings: typedReadings, mistakes: typedMistakes } })) {
+    if (await change({ put: { word: typed, readings: typedReadings } })) {
       setWord('');
       setReadings('');
-      setMistakes('');
     }
   };
   const onEnter = (event: { key: string; nativeEvent: { isComposing: boolean } }) => {
     if (event.key === 'Enter' && !event.nativeEvent.isComposing) void add();
   };
 
-  const keep = (entry: VocabularyWord, kind: Kind, list: string[]) => change({ put: { ...entry, [kind]: list } });
-  const addTo = async (entry: VocabularyWord, kind: Kind, typed: string[]): Promise<boolean> => {
-    const next = [...new Set([...entry[kind], ...typed])];
+  const keep = (entry: VocabularyWord, list: string[]) => change({ put: { ...entry, readings: list } });
+  const addTo = async (entry: VocabularyWord, typed: string[]): Promise<boolean> => {
+    const next = [...new Set([...entry.readings, ...typed])];
     const over = overLimit(next);
     setRowTooMuch(over ? entry.word : null);
-    return over ? false : keep(entry, kind, next);
+    return over ? false : keep(entry, next);
   };
-  const headOf = { readings: t.vocabularyReadings, mistakes: t.vocabularyMistakes };
-  const addToLabel = { readings: t.vocabularyAddReadingTo, mistakes: t.vocabularyAddMistakeTo };
 
   return (
     <div className="vocabulary">
-      <PhraseTable label={t.vocabularyTitle} head={t.vocabularyWord} phrases={KINDS.map((kind) => headOf[kind])}>
+      <PhraseTable label={t.vocabularyTitle} head={t.vocabularyWord} phrases={[t.vocabularyReadings]}>
         {words.map((each) => (
           <PhraseRow
             key={each.word}
@@ -102,6 +100,16 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
                   disabled={saving}
                   onRename={(typed) => change({ put: { ...each, word: typed }, was: each.word })}
                 />
+                {unheard.has(each.word) ? (
+                  <span
+                    className="vocabulary-unheard"
+                    role="img"
+                    aria-label={t.vocabularyUnheard}
+                    title={t.vocabularyUnheard}
+                  >
+                    <EarOff size={12} aria-hidden />
+                  </span>
+                ) : null}
                 <Button
                   type="button"
                   className="chip-remove"
@@ -114,25 +122,24 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
                 </Button>
               </span>
             }
-            cells={KINDS.map((kind) => (
+            cells={[
               <ChipCell
-                key={kind}
-                chips={each[kind].map((text) => ({ text }))}
+                key="readings"
+                chips={each.readings.map((text) => ({ text }))}
                 placeholder={t.vocabularyAddReading}
-                addLabel={addToLabel[kind](each.word)}
+                addLabel={t.vocabularyAddReadingTo(each.word)}
                 removeLabel={t.vocabularyRemove}
                 disabled={saving}
                 split={readingsOf}
-                onAdd={(typed) => addTo(each, kind, typed)}
+                onAdd={(typed) => addTo(each, typed)}
                 onRemove={(text) =>
                   void keep(
                     each,
-                    kind,
-                    each[kind].filter((other) => other !== text),
+                    each.readings.filter((other) => other !== text),
                   )
                 }
-              />
-            ))}
+              />,
+            ]}
           />
         ))}
         <tr className="phrase-new">
@@ -155,18 +162,6 @@ export function VocabularySection({ connection, shown }: { connection: Connectio
                 aria-label={t.vocabularyReadings}
                 disabled={saving}
                 onChange={(event) => setReadings(event.currentTarget.value)}
-                onKeyDown={onEnter}
-              />
-            </span>
-          </td>
-          <td>
-            <span className="chip-add chip-add-wide">
-              <Input
-                value={mistakes}
-                placeholder={t.vocabularyMistakes}
-                aria-label={t.vocabularyMistakes}
-                disabled={saving}
-                onChange={(event) => setMistakes(event.currentTarget.value)}
                 onKeyDown={onEnter}
               />
               <Button

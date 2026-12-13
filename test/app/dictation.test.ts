@@ -57,7 +57,7 @@ describe('"送信" as a voice command', () => {
   it('presses Return and types nothing when "送信" is all that was said, in a terminal too', async () => {
     for (const into of [slack, ghostty]) {
       const fake = fakeParts();
-      expect(await dictate('送信。', into, [], fake.parts)).toBe('sent');
+      expect(await dictate('送信。', into, fake.parts)).toBe('sent');
       expect(fake.returns).toEqual([into.pid]);
       expect(fake.typed).toEqual([]);
       expect(fake.tidyAsked).toEqual([]);
@@ -66,7 +66,7 @@ describe('"送信" as a voice command', () => {
 
   it('types "送信" inside a sentence as words, without Return', async () => {
     const fake = fakeParts();
-    expect(await dictate('このメールを送信して', slack, [], fake.parts)).toBe('typed');
+    expect(await dictate('このメールを送信して', slack, fake.parts)).toBe('typed');
     expect(fake.typed).toEqual([[41, 'このメールを送信して']]);
     expect(fake.returns).toEqual([]);
   });
@@ -74,7 +74,7 @@ describe('"送信" as a voice command', () => {
   it('never presses Return for anything else', async () => {
     for (const said of ['明日の会議', 'enter', 'リターン', '改行', 'git push']) {
       const fake = fakeParts();
-      await dictate(said, ghostty, [], fake.parts);
+      await dictate(said, ghostty, fake.parts);
       expect(fake.returns).toEqual([]);
       expect(fake.typed).toEqual([[42, said]]);
     }
@@ -82,18 +82,17 @@ describe('"送信" as a voice command', () => {
 });
 
 describe('typing into a field', () => {
-  it('fixes the vocabulary, asks the field, tidies and types', async () => {
+  it('asks the field, tidies the words as heard and types', async () => {
     const fake = fakeParts((text) => `${text}。`);
-    const words = [{ word: '風土記', readings: [], mistakes: ['風土期'] }];
-    expect(await dictate('風土期の件', slack, words, fake.parts)).toBe('typed');
+    expect(await dictate('ふどきの件', slack, fake.parts)).toBe('typed');
     expect(fake.contexts).toEqual([41]);
-    expect(fake.tidyAsked).toEqual([['風土記の件', { app: 'Slack', terminal: false, window: '#dev', before: 'hi' }]]);
-    expect(fake.typed).toEqual([[41, '風土記の件。']]);
+    expect(fake.tidyAsked).toEqual([['ふどきの件', { app: 'Slack', terminal: false, window: '#dev', before: 'hi' }]]);
+    expect(fake.typed).toEqual([[41, 'ふどきの件。']]);
   });
 
   it('never reads a terminal and tells the tidier only its name', async () => {
     const fake = fakeParts();
-    await dictate('ls', ghostty, [], fake.parts);
+    await dictate('ls', ghostty, fake.parts);
     expect(fake.contexts).toEqual([]);
     expect(fake.tidyAsked).toEqual([['ls', { app: 'Ghostty', terminal: true }]]);
   });
@@ -101,10 +100,10 @@ describe('typing into a field', () => {
   it('types the fixed words when tidying fails, and says when typing missed', async () => {
     const fake = fakeParts();
     fake.parts.tidy = () => Promise.reject(new Error('offline'));
-    expect(await dictate('こんにちは', slack, [], fake.parts)).toBe('typed');
+    expect(await dictate('こんにちは', slack, fake.parts)).toBe('typed');
     expect(fake.typed).toEqual([[41, 'こんにちは']]);
     fake.parts.type = async () => false;
-    expect(await dictate('こんにちは', slack, [], fake.parts)).toBe('missed');
+    expect(await dictate('こんにちは', slack, fake.parts)).toBe('missed');
   });
 
   it('builds the context without empty parts', () => {

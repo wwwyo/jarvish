@@ -19,7 +19,7 @@ const terminal: DictationRequest = {
   text: 'git status',
   context: { app: 'Ghostty', terminal: true },
 };
-const vocabulary = [{ word: '風土記', readings: ['ふどき'], mistakes: ['風土期'] }];
+const vocabulary = [{ word: '風土記', readings: ['ふどき'] }];
 
 describe('the words before they are tidied', () => {
   it('drops fillers only where they stand alone', () => {
@@ -35,7 +35,7 @@ describe('the words before they are tidied', () => {
     expect(prompt).toContain('- Window: #dev');
     expect(prompt).toContain('- Field: Message');
     expect(prompt).toContain('just before the caret: おはよう ございます');
-    expect(prompt).toContain('Vocabulary: 風土記 (misheard as: 風土期)');
+    expect(prompt).toContain('Vocabulary: 風土記 (said: ふどき)');
     expect(prompt.split('\n').at(-1)).toBe('Dictated: 明日の会議は 風土期 の件です');
   });
 
@@ -102,7 +102,7 @@ describe('tidying', () => {
       return '明日の会議は、風土記の件です。';
     });
     expect(await dictation.tidy(field)).toEqual({ text: '明日の会議は、風土記の件です。', tidied: true });
-    expect(prompt).toContain('風土記 (misheard as: 風土期)');
+    expect(prompt).toContain('風土記 (said: ふどき)');
   });
 
   it('types the words as they were when the model is slow, fails, has no key or answers badly', async () => {

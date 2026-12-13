@@ -23,7 +23,7 @@ import { MuteAfterReply } from './mute-after.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
 import { store, stored } from './storage.ts';
 import { Talk } from './voice-talk.ts';
-import { readHeard, recognitionHint } from './voice-words.ts';
+import { readHeard } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
 import {
@@ -120,7 +120,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   );
   const unsentImages = useRef<readonly SentImage[]>([]);
   const hinted = useRef('');
-  const hintOf = () => hinted.current || recognitionHint(talk.current?.words ?? []);
+  const hintOf = () => hinted.current;
   talk.current ??= new Talk({
     send: async (text, looking) => {
       const client = latest.current.client;
@@ -180,9 +180,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           wrapperFetch(`${connection.baseUrl}${route}`, { headers }).catch(() => null),
         );
         if (!heard || stopped || !talk.current) return;
-        const { words, hint, dictation } = heard;
+        const { hint, dictation } = heard;
         dictationOn.current = dictation;
-        talk.current.words = words;
         hinted.current = hint;
         if (hint !== last) {
           last = hint;
@@ -251,7 +250,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     const goes = turnGoes(into, intoNow.current, dictationOn.current);
     if (goes !== 'field' || into.kind !== 'field') return goes === 'nowhere';
     const connection = latest.current.connection;
-    await dictate(text, into, talk.current?.words ?? [], {
+    await dictate(text, into, {
       context: dictationFieldContext,
       tidy: (fixed, context) =>
         connection ? tidyDictation(connection, { text: fixed, context }) : Promise.resolve(fixed),

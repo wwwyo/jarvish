@@ -354,7 +354,6 @@ export async function readAssistant(connection: Connection): Promise<AssistantVi
 export interface VocabularyWord {
   word: string;
   readings: string[];
-  mistakes: string[];
 }
 
 export async function readVocabulary(connection: Connection): Promise<VocabularyWord[] | null> {

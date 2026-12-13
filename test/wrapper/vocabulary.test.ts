@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Store } from '../../wrapper/store.ts';
-import { keepWord, splitWays } from '../../wrapper/vocabulary.ts';
+import { heardWordsNote, keepWord } from '../../wrapper/vocabulary.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -20,48 +20,48 @@ function path(): string {
 }
 
 describe('the speech vocabulary', () => {
-  it('keeps a word with its readings and mistakes apart, a way given as both kept as a reading', () => {
+  it('keeps a word with its readings in kana, and refuses a reading that is not kana', () => {
     const store = new Store(path());
-    expect(
-      keepWord(store, {
-        word: 'Jarvis',
-        readings: ['ジャービス', 'ジャービス'],
-        mistakes: ['ジャービス', 'Jervis', 'Jarvis'],
-      }),
-    ).toBe('added');
-    expect(store.words()).toEqual([{ word: 'Jarvis', readings: ['ジャービス'], mistakes: ['Jervis'] }]);
-    expect(keepWord(store, { word: 'Jarvis', readings: ['ジャーヴィス'] })).toBe('fixed');
-    expect(keepWord(store, { word: '風土記', mistakes: Array.from({ length: 21 }, (_, i) => `m${i}`) })).toBe(
+    expect(keepWord(store, { word: 'PRD', readings: ['ピーアールディー', 'ピーアールディー', 'PRD'] })).toBe(
       'bad-word',
     );
-    expect(store.words()).toEqual([{ word: 'Jarvis', readings: ['ジャーヴィス'], mistakes: [] }]);
+    expect(keepWord(store, { word: 'PRD', readings: ['ピーアールディー', 'ピーアールディー'] })).toBe('added');
+    expect(store.words()).toEqual([{ word: 'PRD', readings: ['ピーアールディー'] }]);
+    expect(keepWord(store, { word: 'PRD', readings: ['ぴーあーるでぃー'] })).toBe('fixed');
+    expect(keepWord(store, { word: '風土記', readings: Array.from({ length: 21 }, () => 'ふどき') })).toBe('bad-word');
+    expect(store.words()).toEqual([{ word: 'PRD', readings: ['ぴーあーるでぃー'] }]);
     store.close();
   });
 
-  it('splits the one list a word kept before: kana ones are readings, the rest mistakes', () => {
-    expect(splitWays(['ふどき', 'フドキ', '不動機', 'fudoki', 'ジャー・ビス'])).toEqual({
-      readings: ['ふどき', 'フドキ', 'ジャー・ビス'],
-      mistakes: ['不動機', 'fudoki'],
-    });
-
+  it('folds the mishearings a word kept before into its readings when they are kana, and drops the rest', () => {
     const file = path();
     const old = new DatabaseSync(file);
-    old.exec(`CREATE TABLE vocabulary (word TEXT PRIMARY KEY, readings TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL);
-      INSERT INTO vocabulary VALUES ('風土記', '["ふどき","不動機"]', 'x'), ('Jarvis', '[]', 'x'), ('壊れ', 'no', 'x');`);
+    old.exec(`CREATE TABLE vocabulary (word TEXT PRIMARY KEY, readings TEXT NOT NULL DEFAULT '[]', mistakes TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL);
+      INSERT INTO vocabulary VALUES ('風土記', '["ふどき"]', '["フドキ","不動機","ふどき"]', 'x'), ('Jarvis', '[]', '["Jervis"]', 'x'), ('壊れ', 'no', 'no', 'x');`);
     old.close();
 
     const store = new Store(file);
     expect(store.words()).toEqual([
-      { word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] },
-      { word: 'Jarvis', readings: [], mistakes: [] },
-      { word: '壊れ', readings: [], mistakes: [] },
+      { word: '風土記', readings: ['ふどき', 'フドキ'] },
+      { word: 'Jarvis', readings: [] },
+      { word: '壊れ', readings: [] },
     ]);
+    store.setWord('風土記', ['ふどき']);
     store.close();
     const again = new Store(file);
-    again.setWord('風土記', ['ふどき'], ['ふどき帳']);
+    expect(again.words()[0]).toEqual({ word: '風土記', readings: ['ふどき'] });
     again.close();
-    const third = new Store(file);
-    expect(third.words()[0]).toEqual({ word: '風土記', readings: ['ふどき'], mistakes: ['ふどき帳'] });
-    third.close();
+  });
+
+  it('tells Jarvis which words of the vocabulary a heard turn may mean, by their readings in either kana', () => {
+    const words = [
+      { word: 'PRD', readings: ['ぴーあーるでぃー'] },
+      { word: '風土記', readings: ['ふどき'] },
+      { word: 'Jarvis', readings: [] },
+    ];
+    expect(heardWordsNote('ピーアールディーを見て', words)).toBe(
+      `[Jarvis] Speech recognition wrote these words. In the user's vocabulary, "PRD" is said "ぴーあーるでぃー". Where the sound and the context fit, the user meant that word.`,
+    );
+    expect(heardWordsNote('PRD を見て', words)).toBeNull();
   });
 });

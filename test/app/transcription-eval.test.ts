@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { byModel, nextToRead, percent } from '../../app/EvalWindow.tsx';
-import {
-  editDistance,
-  type EvalRun,
-  type EvalSet,
-  scoreRun,
-  units,
-  wordsFromHint,
-} from '../../src/transcription-eval.ts';
+import { editDistance, type EvalRun, type EvalSet, scoreRun, units } from '../../src/transcription-eval.ts';
 
 describe('scoring a transcription', () => {
   it('compares Japanese by characters and other languages by words, written the same way', () => {
@@ -46,14 +39,7 @@ describe('scoring a transcription', () => {
     expect(editDistance(['a'], ['a'])).toBe(0);
   });
 
-  it("reads the words back from the recognizer's hint", () => {
-    expect(wordsFromHint('風土記=ふどき,不動機\nJarvis\n=x\n')).toEqual([
-      { word: '風土記', readings: [], mistakes: ['ふどき', '不動機'] },
-      { word: 'Jarvis', readings: [], mistakes: [] },
-    ]);
-  });
-
-  it("scores a run over every sentence's length, correcting with the vocabulary only where it was given", () => {
+  it("scores a run over every sentence's length, as each recognizer wrote it", () => {
     const set: EvalSet = {
       id: 's',
       language: 'en',
@@ -76,7 +62,7 @@ describe('scoring a transcription', () => {
             { index: 9, text: 'not in the set', ms: 1 },
           ],
         },
-        { model: 'm', name: 'M', vocabulary: true, items: [{ index: 0, text: 'show me the budge it', ms: 20 }] },
+        { model: 'm', name: 'M', vocabulary: true, items: [{ index: 0, text: 'show me the budget', ms: 20 }] },
       ],
     };
     const [best, worst] = scoreRun(set, run);
