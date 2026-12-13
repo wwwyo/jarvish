@@ -45,6 +45,10 @@ describe('versions pinned in more than one place', () => {
     expect(/^const SPEECH_VERSION = '([^']+)';$/m.exec(read('scripts', 'sidecars.ts'))?.[1]).toBe(version);
   });
 
+  it('builds the FluidAudio worker from one exact release', () => {
+    expect(read('fluid', 'Package.swift')).toMatch(/FluidAudio\.git", exact: "\d+\.\d+\.\d+"/);
+  });
+
   it("downloads the voice kit from the wheels the hearing crate's tests use", () => {
     const kit = read('src-tauri', 'src', 'voice_kit.rs').split('pub fn wheels')[0] ?? '';
     const assets = read('hearing', 'scripts', 'fetch-test-assets.sh');

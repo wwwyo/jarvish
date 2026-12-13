@@ -7,7 +7,8 @@
       "binaries/agent-desktop",
       "binaries/agent-desktop-macos-helper",
       "binaries/agent-browser",
-      "binaries/speech"
+      "binaries/speech",
+      "binaries/fluid"
     ]
   }
 }

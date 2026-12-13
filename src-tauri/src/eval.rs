@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 
 use crate::listen::{Ear, Recording};
 use crate::one_window::{Opened, open_once};
-use crate::voice::{models_dir, speech_program};
+use crate::voice::{models_dir, open_options};
 use crate::{SETTINGS, bring_forward, data_dir};
 
 pub(crate) use crate::shared::{EVAL, EVAL_RECORDED};
@@ -383,9 +383,7 @@ impl Job {
             .iter()
             .map(|index| (*index, read_wav(&wav_path(&self.dir, *index))))
             .collect();
-        let options = hearing::models::OpenOptions {
-            speech_program: speech_program(),
-        };
+        let options = open_options();
         let mut results = Vec::new();
         for model in models {
             if let Ok(mut p) = progress.lock() {

@@ -42,6 +42,7 @@ jarvish/
 ├── lint/                oxlint's own rules for this repository (jarvish/no-comments, jarvish/local-storage), one plugin in lint/jarvish.ts
 ├── test/                Vitest unit tests (Node); test/wrapper/ for wrapper/, test/app/ for app/
 ├── hearing/             Rust library: VAD, end of turn, transcription engines and their model downloads (no dependency on the rest)
+├── fluid/               FluidAudio's worker (Swift, Apple silicon): Cohere Transcribe 2.0 on Core ML, speaking speech.cpp's worker protocol, shipped beside the app by scripts/sidecars.ts
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 
@@ -94,7 +95,7 @@ bun run signing:setup            # once, on the Mac, by the owner: the certifica
 - Wrapper: Node 26 (`node:sqlite`, type stripping), in the app Bun's `--compile` (Bun's own terminal for signing Claude Code in), Hono with `@hono/node-server`, `@lydell/node-pty`, the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, its own Claude Code program, hook callbacks, `canUseTool`), Pi (`@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`), agent-desktop and agent-browser (CLIs, run with `--json`-style answers)
 - Desktop app: Tauri 2 (Rust), React 19, [vercel-labs/ui](https://github.com/vercel-labs/ui) (`@ui-sdk/react`, `@ui-sdk/core`), Lucide icons (`lucide-react`), Vite 8, Excalidraw (`@excalidraw/excalidraw`) as a space's canvas, `@ui-sdk/web` (web components) in frames
 - MCP: `@modelcontextprotocol/sdk` (Streamable HTTP, stateless, JSON responses), input schemas and every other check in zod (the frames' shape too)
-- Voice in Rust: ONNX Runtime through `ort` (loaded at run time), speech.cpp's `speech worker` as a separate process (Haas, Parakeet), realfft
+- Voice in Rust: ONNX Runtime through `ort` (loaded at run time), speech.cpp's `speech worker` as a separate process (Haas, Parakeet), FluidAudio in `fluid worker`, a Swift program of the same protocol (Cohere Transcribe 2.0, for comparing in the transcription test), realfft
 - oxlint (lint), `bun fmt` (format), Vitest (unit)
 
 ## Skills
