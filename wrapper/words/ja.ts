@@ -41,6 +41,8 @@ export const ja: Words = {
     ownTab: '持ち主の Chrome の Jarvis のタブ',
     ownBrowser: 'Jarvis 専用のブラウザ',
     quitApp: (app) => `${app} を終了します`,
+    lookAt: (app, image) =>
+      image ? `${app} で指しているところを画像で見ます` : `${app} で選んでいるもの・指しているものを読みます`,
     signIn: (method) => `Claude Code の認証を「${method}」にします`,
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,

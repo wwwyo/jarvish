@@ -2,7 +2,7 @@ import type { LiveEvent } from '../wrapper/events.ts';
 import { storedLanguage } from './i18n/index.ts';
 import { answerAppSetting, NATIVE_SIDE } from './settings.ts';
 import { SPACE_WIDTH } from './use-fit.ts';
-import { openSpace, spaceOpen, type WrapperClient } from './wrapper.ts';
+import { look, openSpace, spaceOpen, type WrapperClient } from './wrapper.ts';
 
 export function useSpaces() {
   return {
@@ -11,10 +11,12 @@ export function useSpaces() {
         void openSpace(event.space, null, SPACE_WIDTH).catch(() => undefined);
       } else if (event.type === 'frame-call') void openToAnswer(event.space);
       else if (event.type === 'app-call') {
-        const change = event.call.method === 'set' ? event.call.setting : undefined;
-        void answerAppSetting(NATIVE_SIDE, storedLanguage(), change).then((answer) =>
-          client.answerAppCall(event.callId, answer).catch(() => false),
-        );
+        const { call } = event;
+        const answering =
+          call.method === 'look'
+            ? look(call.seen, call.image)
+            : answerAppSetting(NATIVE_SIDE, storedLanguage(), call.method === 'set' ? call.setting : undefined);
+        void answering.then((answer) => client.answerAppCall(event.callId, answer).catch(() => false));
       }
     },
   };

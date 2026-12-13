@@ -29,7 +29,7 @@ import { wrapperFetch } from './wrapper-link.ts';
 import {
   type Connection,
   looking,
-  pointed,
+  pointing,
   saveSetting,
   type StoredEvent,
   tidyDictation,
@@ -133,7 +133,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       return result;
     },
     look: looking,
-    point: pointed,
+    point: pointing,
     abort: async () => {
       await latest.current.client?.abort();
     },
@@ -372,7 +372,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               const started = startedInto.current;
               startedInto.current = null;
               const looking = talk.current?.took() ?? null;
-              const pointed = talk.current?.pointedAtStop() ?? null;
+              const pointing = talk.current?.pointingAtStop() ?? null;
               void typeHeard(heard.text, started)
                 .catch(() => true)
                 .then((typed) => {
@@ -381,7 +381,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
                     closedMs: closed,
                     complete: heard.complete,
                     looking,
-                    pointed,
+                    pointing,
                   });
                 })
                 .finally(() => {
