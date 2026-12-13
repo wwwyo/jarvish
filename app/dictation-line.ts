@@ -84,7 +84,7 @@ export class DictationLine {
   async #readMarked(pid: number, marker: string, turn: string): Promise<FieldText | null> {
     const wait = this.#parts.wait ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
     for (let tries = 0; tries < READ_TRIES; tries += 1) {
-      const read = await this.#parts.read();
+      const read = await this.#parts.read().catch(() => null);
       if (!read || read.pid !== pid) return null;
       if (read.text.includes(marker) && read.text.includes(turn)) return read;
       await wait(READ_EVERY_MS);

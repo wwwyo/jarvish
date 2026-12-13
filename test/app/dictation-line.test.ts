@@ -201,6 +201,22 @@ describe('dictating with the check', () => {
     expect(fake.told).toEqual([]);
   });
 
+  it('takes the marker out again when reading the field fails after it', async () => {
+    const fake = fakeField({ said: () => 0.9 });
+    let reads = 0;
+    const line = new DictationLine({
+      ...fake.parts,
+      read: async () => {
+        reads += 1;
+        if (reads === 2) throw new Error('not trusted');
+        return fake.parts.read();
+      },
+    });
+    await line.dictate('短くして', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('replace 短くして'));
+    expect(fake.told).toEqual([]);
+  });
+
   it('tells Jarvis nothing when the marker never shows in the field', async () => {
     const fake = fakeField({ said: () => 0.9 });
     const line = new DictationLine({ ...fake.parts, read: async () => ({ app: 'Slack', pid: 41, text: '短くして' }) });
