@@ -330,6 +330,10 @@ export class McpOAuth {
     return this.state(entry) === 'needed';
   }
 
+  async stateOrProbe(entry: McpServerEntry): Promise<SignIn | null> {
+    return entry.signedInAt || this.#known.has(entry.name) ? this.state(entry) : this.probe(entry);
+  }
+
   async probe(entry: McpServerEntry, headers: Record<string, string> = {}): Promise<SignIn | null> {
     if (entry.type === 'stdio' || !entry.url || ownAuthorization(entry)) return null;
     if (entry.signedInAt) return 'signed-in';

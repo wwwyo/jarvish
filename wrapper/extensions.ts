@@ -8,7 +8,7 @@ import { HEADER_NAME, onlyVariables, VARIABLE } from '../src/header-value.ts';
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
-import type { McpOAuth, Refusal } from './mcp-oauth.ts';
+import { type McpOAuth, ownAuthorization, type Refusal } from './mcp-oauth.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import { PLUGIN_SERVER_NAME } from './plugins.ts';
 import type { PluginServerRoutes } from './settings.ts';
@@ -440,7 +440,11 @@ export interface ExtensionToolsDeps {
 }
 
 export function carrySignIn(before: McpServerEntry | undefined, entry: McpServerEntry): McpServerEntry {
-  return before?.signedInAt && samePlace(before, entry) ? { ...entry, signedInAt: before.signedInAt } : entry;
+  return before?.signedInAt && keepsSignIn(before, entry) ? { ...entry, signedInAt: before.signedInAt } : entry;
+}
+
+export function keepsSignIn(before: McpServerEntry, entry: McpServerEntry): boolean {
+  return samePlace(before, entry) && !ownAuthorization(entry);
 }
 
 function signInText(state: 'needed' | 'signed-in' | null): string {
@@ -484,6 +488,16 @@ export function registerExtensionTools(
     return choice === ALLOW ? values : null;
   };
   const keepTyped = (typed: FormValues) => keepAll({ store, variables: keychain }, typed, en);
+  const signInOnCard = async (
+    entry: McpServerEntry,
+  ): Promise<{ opened: string } | { refused: Refusal } | { declined: true }> => {
+    const found = await oauth.discover(entry);
+    if ('refused' in found) return found;
+    const detail = `${entry.name}: ${entry.url}\n${found.authorizationHost}`;
+    if (!(await confirm(w.step.signInServer(entry.name, found.authorizationHost), detail))) return { declined: true };
+    const signing = await oauth.signIn(entry, conversationId);
+    return 'refused' in signing ? signing : { opened: signing.authorizationHost };
+  };
 
   server.registerTool(
     'extensions_list',
@@ -494,7 +508,7 @@ export function registerExtensionTools(
     },
     async () => {
       const { mcpServers, plugins, skills, variables = [] } = store.extensions();
-      const states = await Promise.all(mcpServers.map((entry) => oauth.probe(entry)));
+      const states = await Promise.all(mcpServers.map((entry) => oauth.stateOrProbe(entry)));
       const lines = [
         'MCP servers:',
         ...(mcpServers.length > 0
@@ -557,11 +571,8 @@ export function registerExtensionTools(
       const dropped =
         (before?.allowed?.length ? w.extensions.asksAgain(allowedText(before.allowed, w)) : '') +
         (letGo && before?.secretHeaders ? w.extensions.secretsLetGo(before.secretHeaders) : '');
-      const found = entry.signedInAt ? null : await oauth.discover(entry);
-      const signInHost = found && 'authorizationHost' in found ? found.authorizationHost : null;
-      const signInLine = signInHost ? w.extensions.signInAt(signInHost) : '';
       const fields: ActionField[] = missing.map((name) => ({ id: name, label: name, type: 'secret', required: true }));
-      const typed = await confirmWith(step, serverDetail(entry, w) + dropped + signInLine, fields, {
+      const typed = await confirmWith(step, serverDetail(entry, w) + dropped, fields, {
         kind: 'server',
         entry,
         letGo,
@@ -572,20 +583,22 @@ export function registerExtensionTools(
       if (notKept) return failed(`${notKept} The server was not saved.`);
       const change = saveMcpServer(store, entry, en);
       if (change.ok && letGo) await secrets.remove(entry.name);
-      if (change.ok && before && !samePlace(before, entry)) await oauth.forget(entry.name);
+      if (change.ok && before && !keepsSignIn(before, entry)) await oauth.forget(entry.name);
       const names = Object.keys(typed);
       const typedLine =
         names.length > 0
           ? ` The user typed the values of ${names.join(', ')} on the card; they are kept in the Keychain.`
           : '';
       if (!change.ok) return answered(change);
-      if (!signInHost) return text(`${change.message}${typedLine}`);
-      const signing = await oauth.signIn(entry, conversationId);
-      return text(
-        'authorizationHost' in signing
-          ? `${change.message}${typedLine} ${signedInOpened(signing.authorizationHost)}`
-          : `${change.message}${typedLine} The sign-in did not start: ${en.oauth.refused[signing.refused]}`,
-      );
+      const saved = `${change.message}${typedLine}`;
+      if (entry.signedInAt) return text(saved);
+      const signing = await signInOnCard(entry);
+      if ('opened' in signing) return text(`${saved} ${signedInOpened(signing.opened)}`);
+      if ('declined' in signing) {
+        return text(`${saved} The server asks for a sign-in; the user did not allow it yet (mcp_server_sign_in).`);
+      }
+      if (!oauth.needsSignIn(entry)) return text(saved);
+      return text(`${saved} The server asks for a sign-in, which cannot start: ${refusedText(signing.refused)}`);
     },
   );
 
@@ -620,15 +633,10 @@ export function registerExtensionTools(
       if (!parsed.success) return failed('Pass the name of the server to sign in to.');
       const entry = store.extensions().mcpServers.find((each) => each.name === parsed.data.name);
       if (!entry) return failed(en.extensions.noServer(parsed.data.name));
-      const found = await oauth.discover(entry);
-      if ('refused' in found) return failed(refusedText(found.refused));
-      const detail = `${entry.name}: ${entry.url}\n${found.authorizationHost}`;
-      if (!(await confirm(w.step.signInServer(entry.name, found.authorizationHost), detail))) {
-        return failed('The user did not allow it, so nothing was opened.');
-      }
-      const signing = await oauth.signIn(entry, conversationId);
+      const signing = await signInOnCard(entry);
       if ('refused' in signing) return failed(refusedText(signing.refused));
-      return text(signedInOpened(signing.authorizationHost));
+      if ('declined' in signing) return failed('The user did not allow it, so nothing was opened.');
+      return text(signedInOpened(signing.opened));
     },
   );
 

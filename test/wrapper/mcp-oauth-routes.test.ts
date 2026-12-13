@@ -21,7 +21,10 @@ afterEach(async () => {
   current = null;
 });
 
-async function started(servers: McpServerEntry[] = [LINEAR]) {
+async function started(
+  servers: McpServerEntry[] = [LINEAR],
+  readVariable: (name: string) => Promise<string | null> = async () => null,
+) {
   const fake = new FakeAuthorization();
   const browser: string[] = [];
   const keychain = fakeKeychain();
@@ -38,7 +41,7 @@ async function started(servers: McpServerEntry[] = [LINEAR]) {
           return true;
         },
         words: () => ja,
-        readVariable: async () => null,
+        readVariable,
         readKept: async () => null,
       });
       return oauth;
@@ -84,9 +87,14 @@ function textOf(result: unknown): string {
   return content.map((part) => part.text ?? '').join('');
 }
 
-async function answer(s: Setup, choice: string) {
-  const action = await waitFor(() => s.store.events('c1', 0).find((event) => event.type === 'action'));
+async function card(s: Setup, nth = 0) {
+  const action = await waitFor(() => s.store.events('c1', 0).filter((event) => event.type === 'action')[nth]);
   if (action.type !== 'action') throw new Error('no action');
+  return action;
+}
+
+async function answer(s: Setup, choice: string, nth = 0) {
+  const action = await card(s, nth);
   await s.app.request(`/conversations/c1/answers/${action.actionId}`, {
     method: 'POST',
     headers: clientHeaders(),
@@ -156,6 +164,20 @@ describe('signing in from the settings window', () => {
     expect(keychain.kept.has('linear')).toBe(false);
   });
 
+  it('lets the sign-in go when the server is given its own Authorization header', async () => {
+    const { s, fake, browser, keychain } = await started();
+    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
+    await finish(fake, browser);
+    const changed = await s.app.request('/extensions/mcp-servers/linear', {
+      method: 'PUT',
+      headers: clientHeaders(),
+      body: JSON.stringify({ ...LINEAR, headers: { AUTHORIZATION: 'Bearer ${LINEAR_KEY}' } }),
+    });
+    expect(changed.status).toBe(200);
+    expect(s.store.extensions().mcpServers[0]?.signedInAt).toBeUndefined();
+    expect(keychain.kept.has('linear')).toBe(false);
+  });
+
   it('refuses a server that sends its own Authorization header', async () => {
     const { s, browser } = await started([{ ...LINEAR, headers: { Authorization: 'Bearer ${LINEAR_KEY}' } }]);
     const signIn = await s.app.request('/extensions/mcp-servers/linear/sign-in', {
@@ -187,6 +209,20 @@ describe("Claude Code's headers for a signed-in server", () => {
       headers: { host: HOST, authorization: `Bearer ${mcpToken}` },
     });
     expect(unknown.status).toBe(404);
+  });
+
+  it("fills the server's own variable headers beside the Authorization", async () => {
+    const { s, fake, browser, mcpToken } = await started(
+      [{ ...LINEAR, headers: { 'X-Team': '${TEAM_KEY}' } }],
+      async (name) => (name === 'TEAM_KEY' ? 'fake-team' : null),
+    );
+    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
+    await finish(fake, browser);
+    const answered = await s.app.request('/mcp-oauth/linear/headers', {
+      headers: { host: HOST, authorization: `Bearer ${mcpToken}` },
+    });
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toEqual({ 'X-Team': 'fake-team', Authorization: `Bearer ${fake.access}` });
   });
 
   it('says the sign-in is needed for a server not signed in to', async () => {
@@ -223,15 +259,70 @@ describe('signing in from the conversation', () => {
     await client.close();
   });
 
-  it('adds a server that asks for a sign-in with the host on its card, and opens the browser once allowed', async () => {
+  it('adds a server with nothing sent to it before its card, then asks a sign-in card naming the host', async () => {
+    const { s, fake, browser, mcpToken } = await started([]);
+    const client = await connect(s, mcpToken);
+    const called = client.callTool({ name: 'mcp_server_set', arguments: { ...LINEAR } });
+    const add = await card(s);
+    expect(fake.calls).toEqual([]);
+    expect(add.detail).not.toContain('auth.example.test');
+    await answer(s, 'allow');
+    const signIn = await answer(s, 'allow', 1);
+    expect(signIn.question).toContain(ja.step.signInServer('linear', 'auth.example.test'));
+    expect(textOf(await called)).toContain('Opened the browser to sign in at auth.example.test');
+    expect(browser).toHaveLength(1);
+    await client.close();
+  });
+
+  it('sends nothing to a server whose add card is declined', async () => {
+    const { s, fake, browser, mcpToken } = await started([]);
+    const client = await connect(s, mcpToken);
+    const called = client.callTool({ name: 'mcp_server_set', arguments: { ...LINEAR } });
+    await answer(s, 'deny');
+    expect(textOf(await called)).toContain('did not allow');
+    expect(fake.calls).toEqual([]);
+    expect(browser).toEqual([]);
+    expect(s.store.extensions().mcpServers).toEqual([]);
+    await client.close();
+  });
+
+  it('saves the server but opens nothing when the sign-in card is declined', async () => {
     const { s, browser, mcpToken } = await started([]);
     const client = await connect(s, mcpToken);
     const called = client.callTool({ name: 'mcp_server_set', arguments: { ...LINEAR } });
-    const action = await answer(s, 'allow');
+    await answer(s, 'allow');
+    await answer(s, 'deny', 1);
+    expect(textOf(await called)).toContain('mcp_server_sign_in');
     expect(browser).toEqual([]);
-    expect(action.detail).toContain(ja.extensions.signInAt('auth.example.test'));
-    expect(textOf(await called)).toContain('Opened the browser to sign in at auth.example.test');
-    expect(browser).toHaveLength(1);
+    expect(s.store.extensions().mcpServers.map((each) => each.name)).toEqual(['linear']);
+    await client.close();
+  });
+
+  it('lets the sign-in go when Jarvis gives the server its own Authorization header', async () => {
+    const { s, fake, browser, keychain, mcpToken } = await started();
+    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
+    await finish(fake, browser);
+    expect(s.store.extensions().mcpServers[0]?.signedInAt).toBeTypeOf('number');
+    const client = await connect(s, mcpToken);
+    const called = client.callTool({
+      name: 'mcp_server_set',
+      arguments: { ...LINEAR, headers: { authorization: 'Bearer ${LINEAR_KEY}' } },
+    });
+    await answer(s, 'allow');
+    await called;
+    expect(s.store.extensions().mcpServers[0]?.signedInAt).toBeUndefined();
+    expect(keychain.kept.has('linear')).toBe(false);
+    await client.close();
+  });
+
+  it('lists the servers without asking a server again once its answer is known', async () => {
+    const { s, fake, mcpToken } = await started();
+    const client = await connect(s, mcpToken);
+    expect(textOf(await client.callTool({ name: 'extensions_list', arguments: {} }))).toContain('sign-in needed');
+    const asked = fake.calls.length;
+    expect(asked).toBeGreaterThan(0);
+    expect(textOf(await client.callTool({ name: 'extensions_list', arguments: {} }))).toContain('sign-in needed');
+    expect(fake.calls).toHaveLength(asked);
     await client.close();
   });
 });

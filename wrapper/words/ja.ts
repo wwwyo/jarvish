@@ -295,7 +295,6 @@ export const ja: Words = {
     badToolName: 'ツールの名前が正しくありません。',
     needPlugin: '外すプラグインのフォルダを渡してください。',
     badSkillName: 'スキルの名前が正しくありません。',
-    signInAt: (host) => `\n${host} でのサインインが要ります。許可するとブラウザが開きます。`,
   },
   oauth: {
     pageDone: 'サインインしました。Jarvis に戻ってください。',

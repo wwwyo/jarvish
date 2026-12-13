@@ -307,7 +307,6 @@ export const en = {
     badToolName: "The tool's name isn't right.",
     needPlugin: 'Give the folder of the plugin to remove.',
     badSkillName: "The skill's name isn't right.",
-    signInAt: (host: string) => `\nIt needs a sign-in at ${host}: a browser opens after you allow this.`,
   },
   oauth: {
     pageDone: 'Signed in. Go back to Jarvis.',

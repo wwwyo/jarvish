@@ -12,6 +12,7 @@ import {
   checkPlugin,
   checkSkill,
   type ExtensionsStore,
+  keepsSignIn,
   keptInUrl,
   keptThrough,
   MAX_SERVERS,
@@ -120,7 +121,7 @@ export function settingsRoutes(
     entry = carrySignIn(before, entry);
     const change = saveMcpServer(store, entry, w);
     if (change.ok && kept.length === 0 && before.secretHeaders?.length) await secrets.remove(name.data);
-    if (change.ok && !samePlace(before, entry)) await oauth?.forget(name.data);
+    if (change.ok && !keepsSignIn(before, entry)) await oauth?.forget(name.data);
     return c.json(answer(change), change.ok ? 200 : 409);
   });
 
