@@ -24,7 +24,8 @@
     "displayMoved": "display-moved",
     "edgeNear": "edge-near",
     "voiceChanged": "voice-changed",
-    "evalRecorded": "eval-recorded"
+    "evalRecorded": "eval-recorded",
+    "spacePoint": "space-point"
   },
   "frame": {
     "csp": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'; webrtc 'block'",

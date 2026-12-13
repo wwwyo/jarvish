@@ -7,6 +7,7 @@ import type { IdleMinutes } from '../src/idle.ts';
 import type { SentImage } from '../src/images.ts';
 import type { InboxItem } from '../src/inbox.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
+import type { Pointed, PointedPart } from '../src/pointed.ts';
 import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { FrameBox } from '../src/ui/frame.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
@@ -80,7 +81,17 @@ export function spaceOpen(space: string): Promise<boolean> {
 }
 
 export function looking(): Promise<Looking> {
-  return invoke<Looking>('looking').catch(() => LOOKING_AT_NOTHING);
+  return invoke<Omit<Looking, 'pointed'>>('looking')
+    .then((seen) => ({ ...seen, pointed: null }))
+    .catch(() => LOOKING_AT_NOTHING);
+}
+
+export function pointed(): Promise<Pointed | null> {
+  return invoke<Pointed | null>('pointed').catch(() => null);
+}
+
+export function answerPoint(ask: number, answer: { frame: string; parts: PointedPart[] } | null): Promise<void> {
+  return invoke('point_answer', { ask, answer });
 }
 
 export function showCard(card: EdgeCard | null): Promise<void> {
@@ -697,6 +708,7 @@ export class WrapperClient {
       voice,
       looking: looking?.space,
       card: looking?.card,
+      pointed: looking?.pointed,
       ...(images && images.length > 0
         ? { images: images.map(({ type, data, thumb }) => ({ type, data, thumb })) }
         : {}),

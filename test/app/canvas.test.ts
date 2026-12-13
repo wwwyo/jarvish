@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   drawingToolOf,
+  frameAtPoint,
   frameRect,
   framesTransform,
   Placements,
@@ -155,5 +156,25 @@ describe('placing frames', () => {
     landed.shift()?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(sent).toEqual([900, 0]);
+  });
+});
+
+describe('frameAtPoint', () => {
+  const shown = (frame: string, left: number, top: number, scale: number) => ({
+    frame,
+    left,
+    top,
+    width: 400 * scale,
+    height: 200 * scale,
+    innerWidth: 400,
+    innerHeight: 200,
+  });
+
+  it("finds the frame on top under the point, in the frame's own pixels at any zoom", () => {
+    const frames = [shown('f-aaaaaaaa', 0, 0, 1), shown('f-bbbbbbbb', 100, 50, 0.5)];
+    expect(frameAtPoint(frames, 150, 100)).toEqual({ frame: 'f-bbbbbbbb', x: 100, y: 100 });
+    expect(frameAtPoint(frames, 20, 20)).toEqual({ frame: 'f-aaaaaaaa', x: 20, y: 20 });
+    expect(frameAtPoint(frames, 500, 20)).toBeNull();
+    expect(frameAtPoint([{ ...shown('f-cccccccc', 0, 0, 1), width: 0 }], 0, 0)).toBeNull();
   });
 });

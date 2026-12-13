@@ -7,6 +7,7 @@ import {
   iframeWorks,
   MAX_IFRAME_ERROR,
   MAX_SAY,
+  partsAt,
   saidInIframe,
 } from '../../app/frame-iframe.ts';
 import type { Work } from '../../src/work.ts';
@@ -95,5 +96,27 @@ describe('errors a frame iframe reports', () => {
     expect(errorsInIframe({ [IFRAME.errors]: [] })).toBeNull();
     expect(errorsInIframe({ [IFRAME.errors]: 'x' })).toBeNull();
     expect(errorsInIframe(null)).toBeNull();
+  });
+});
+
+describe('partsAt', () => {
+  const part = (ref: string, left: number, top: number, width: number, height: number) => ({
+    ref,
+    component: ref.toUpperCase(),
+    text: ref,
+    left,
+    top,
+    width,
+    height,
+  });
+
+  it('gives the parts under the point, innermost first, and none of those with no area', () => {
+    const placed = [part('card', 0, 0, 300, 200), part('button', 10, 10, 80, 30), part('hidden', 10, 10, 0, 0)];
+    expect(partsAt(placed, 20, 20)).toEqual([
+      { ref: 'button', component: 'BUTTON', text: 'button' },
+      { ref: 'card', component: 'CARD', text: 'card' },
+    ]);
+    expect(partsAt(placed, 200, 150).map((it) => it.ref)).toEqual(['card']);
+    expect(partsAt(placed, 400, 20)).toEqual([]);
   });
 });

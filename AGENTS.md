@@ -16,7 +16,7 @@ Core actions:
 ```
 jarvish/
 ├── app/                 Desktop app pages (React + @ui-sdk/react), shown by src-tauri/: the panel, a space per subject (a window each: a canvas with its frames behind), the list of spaces at the left edge, the inbox (what waits for you: questions, missed questions, tasks put off) at the right edge, the settings window (with the schedules' week) and debug mode's transcription test and list of work; talks to wrapper/
-├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's listening (hearing/), typing what the owner says into the focused field of another app (dictation.rs)
+├── src-tauri/           Desktop app's native side (Tauri 2, Rust): the window, the token, starting wrapper/, the panel's listening (hearing/), typing what the owner says into the focused field of another app (dictation.rs), the space window under the pointer when the owner finishes speaking (pointing.rs)
 ├── wrapper/             Jarvis on the owner's Mac (Node; in the app, one executable built with Bun from bin.ts): conversation API on 127.0.0.1, Claude Code through the Agent SDK, the jarvis MCP server (UI, frames and their UI SDK agent bridge; in debug mode, debug.ts's tools for working on Jarvis itself)
 │   ├── claude-code/     The Claude Code harness: the Agent SDK's query with hook callbacks, permission questions; a PTY only for signing in
 │   ├── memory/          The memory: MEMORY.md, facts, the raw log, dreaming (each day at the hour the owner picks, and the files or folders the owner asks Jarvis to bring in), its MCP tools and /memory routes
@@ -30,6 +30,7 @@ jarvish/
 ├── src/ui/frame.ts     Shape of frames (frame_add), shared by wrapper/ and app/
 ├── src/inbox.ts         The inbox's items and their order (what waits for the owner), shared by wrapper/ and app/
 ├── src/edge-card.ts     The card shown beside the right edge's list, and what the owner looks at when they speak (that card and the space in sight), shared by wrapper/ and app/
+├── src/pointed.ts       What the pointer was on when the owner finished speaking (a space's frame and the UI SDK parts under it), shared by wrapper/ and app/
 ├── src/schedule.ts      Schedules (once or on weekdays at a time) and when they come due, shared by wrapper/ and app/
 ├── src/images.ts        Images the owner pastes or drops into the panel (kinds, sizes, the thumbnail kept in the conversation), shared by wrapper/ and app/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/

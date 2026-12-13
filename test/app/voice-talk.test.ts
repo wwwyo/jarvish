@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { joined, Talk } from '../../app/voice-talk.ts';
 import type { SendResult, StoredEvent } from '../../app/wrapper.ts';
 import type { EdgeCard, Looking } from '../../src/edge-card.ts';
+import type { Pointed } from '../../src/pointed.ts';
 
 function talking(answers: (SendResult | Error)[] = []) {
   const sent: string[] = [];
   const looked: Looking[] = [];
   const unsent: string[] = [];
-  const sight: Looking = { space: null, card: null };
+  const sight: Looking = { space: null, card: null, pointed: null };
+  const pointer: { at: Pointed | null } = { at: null };
   const done = { aborts: 0 };
   const reactions: string[] = [];
   const timings: unknown[] = [];
@@ -19,6 +21,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     now: () => clock.now,
     listening: () => voice.listening,
     look: async () => ({ ...sight }),
+    point: async () => pointer.at,
     send: async (text, looking) => {
       sent.push(text);
       looked.push(looking);
@@ -52,6 +55,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     looked,
     unsent,
     sight,
+    pointer,
     done,
     event,
     clock,
@@ -345,8 +349,8 @@ describe('the space and the card the owner looks at', () => {
     await talk.heard('何がある？', { looking: talk.took() });
     expect(sent).toEqual(['今日の予定は', '今日の予定は何がある？']);
     expect(looked).toEqual([
-      { space: 'weather', card },
-      { space: 'weather', card },
+      { space: 'weather', card, pointed: null },
+      { space: 'weather', card, pointed: null },
     ]);
   });
 
@@ -360,8 +364,8 @@ describe('the space and the card the owner looks at', () => {
     talk.settled();
     sight.space = 'todo';
     await talk.heard('これを消して', { looking: talk.took() });
-    expect(await first).toEqual({ space: 'weather', card: null });
-    expect(looked).toEqual([{ space: 'budget', card: null }]);
+    expect(await first).toEqual({ space: 'weather', card: null, pointed: null });
+    expect(looked).toEqual([{ space: 'budget', card: null, pointed: null }]);
   });
 
   it('looks again once a talk came to nothing, and when the words come with no start of talk seen', async () => {
@@ -379,8 +383,34 @@ describe('the space and the card the owner looks at', () => {
     await talk.heard('これを消して', { looking: talk.took() });
     await talk.heard('ありがとう');
     expect(looked).toEqual([
-      { space: 'budget', card: null },
-      { space: 'todo', card },
+      { space: 'budget', card: null, pointed: null },
+      { space: 'todo', card, pointed: null },
+    ]);
+  });
+
+  it('takes what the pointer is on when the words are heard, also for words joined to the ones before', async () => {
+    const { talk, looked, sight, pointer, event, clock } = talking([
+      { turnId: 't1', seq: 1 },
+      { turnId: 't2', seq: 3 },
+    ]);
+    const save: Pointed = {
+      space: 'budget',
+      frame: 'f-0000000a',
+      parts: [{ ref: 'c1', component: 'button', text: 'Save' }],
+    };
+    sight.space = 'weather';
+    pointer.at = save;
+    talk.talking();
+    pointer.at = null;
+    await talk.heard('これを', { complete: false, looking: talk.took() });
+    event({ type: 'turn-start', turnId: 't1', text: 'これを' });
+    clock.now += 1_500;
+    talk.talking();
+    pointer.at = save;
+    await talk.heard('大きく', { looking: talk.took() });
+    expect(looked).toEqual([
+      { space: 'weather', card: null, pointed: null },
+      { space: 'weather', card: null, pointed: save },
     ]);
   });
 });

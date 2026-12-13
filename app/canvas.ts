@@ -200,3 +200,30 @@ export class Placements {
 function sameBox(a: FrameBox, b: FrameBox): boolean {
   return samePlace(a, b) && Math.abs(a.h - b.h) < 0.5;
 }
+
+export interface ShownFrame {
+  frame: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  innerWidth: number;
+  innerHeight: number;
+}
+
+export function frameAtPoint(
+  shown: readonly ShownFrame[],
+  x: number,
+  y: number,
+): { frame: string; x: number; y: number } | null {
+  for (const it of [...shown].reverse()) {
+    if (it.width <= 0 || it.height <= 0) continue;
+    if (x < it.left || y < it.top || x >= it.left + it.width || y >= it.top + it.height) continue;
+    return {
+      frame: it.frame,
+      x: ((x - it.left) * it.innerWidth) / it.width,
+      y: ((y - it.top) * it.innerHeight) / it.height,
+    };
+  }
+  return null;
+}

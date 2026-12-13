@@ -1,5 +1,6 @@
 import '@ui-sdk/core/web.css';
 import { createAgent } from '@ui-sdk/web/agent';
+import { elementOf } from '@ui-sdk/web/observe';
 import '@ui-sdk/web/accordion';
 import '@ui-sdk/web/avatar';
 import '@ui-sdk/web/button';
@@ -25,7 +26,15 @@ import '@ui-sdk/web/toggle';
 import '@ui-sdk/web/tooltip';
 
 import { guardCallbacks } from './frame-guard.ts';
-import { IFRAME, type IframeFetched, type IframeWork, MAX_IFRAME_ERROR, MAX_IFRAME_ERRORS } from './frame-iframe.ts';
+import {
+  IFRAME,
+  type IframeFetched,
+  type IframeWork,
+  MAX_IFRAME_ERROR,
+  MAX_IFRAME_ERRORS,
+  partsAt,
+  type PlacedPart,
+} from './frame-iframe.ts';
 
 const ERRORS_AFTER_MS = 200;
 const MAX_ERRORS_SENT = 50;
@@ -171,8 +180,36 @@ function plain(value: unknown): unknown {
   }
 }
 
+const NOT_PARTS = new Set(['more', 'closed']);
+
+function partElement(ref: string): HTMLElement | null {
+  try {
+    const element = elementOf(ref);
+    return element.isConnected ? element : null;
+  } catch {
+    return null;
+  }
+}
+
+function at(input: { x?: unknown; y?: unknown }): unknown[] {
+  const { x, y } = input;
+  if (typeof x !== 'number' || typeof y !== 'number') throw new Error('at needs x and y');
+  const placed = agent.snapshot().flatMap((it): PlacedPart[] => {
+    const element = it.offPage || NOT_PARTS.has(it.ref) ? null : partElement(it.ref);
+    if (!element) return [];
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return [{ ref: it.ref, component: it.component, text: it.label ?? element.innerText, left, top, width, height }];
+  });
+  const found = partsAt(placed, x, y);
+  if (found.length > 0) return found;
+  const under = document.elementFromPoint(x, y);
+  if (!(under instanceof HTMLElement) || under === document.body || under === document.documentElement) return [];
+  return [{ text: under.innerText }];
+}
+
 async function run(method: unknown, input: unknown): Promise<unknown> {
   const given = (input && typeof input === 'object' ? input : {}) as never;
+  if (method === 'at') return at(given);
   if (method === 'snapshot') return agent.snapshot();
   if (method === 'query') return await agent.query(given);
   if (method === 'act') return await agent.act(given);

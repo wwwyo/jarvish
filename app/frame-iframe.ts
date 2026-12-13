@@ -1,5 +1,6 @@
 import { FETCH_METHODS } from '../src/ui/frame.ts';
 import type { Work } from '../src/work.ts';
+import type { FrameMethod } from '../wrapper/events.ts';
 
 export const IFRAME = {
   say: 'jarvisSay',
@@ -8,6 +9,30 @@ export const IFRAME = {
   fetched: 'jarvisFetched',
   errors: 'jarvisErrors',
 } as const;
+
+export type IframeMethod = FrameMethod | 'at';
+
+export interface PlacedPart {
+  ref: string;
+  component: string;
+  text: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export function partsAt(
+  placed: readonly PlacedPart[],
+  x: number,
+  y: number,
+): { ref: string; component: string; text: string }[] {
+  return placed
+    .filter((it) => it.width > 0 && it.height > 0)
+    .filter((it) => x >= it.left && x <= it.left + it.width && y >= it.top && y <= it.top + it.height)
+    .toSorted((a, b) => a.width * a.height - b.width * b.height)
+    .map(({ ref, component, text }) => ({ ref, component, text }));
+}
 
 export const MAX_SAY = 200;
 export const MAX_IFRAME_ERRORS = 10;

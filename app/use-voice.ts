@@ -29,6 +29,7 @@ import { wrapperFetch } from './wrapper-link.ts';
 import {
   type Connection,
   looking,
+  pointed,
   saveSetting,
   type StoredEvent,
   tidyDictation,
@@ -132,6 +133,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       return result;
     },
     look: looking,
+    point: pointed,
     abort: async () => {
       await latest.current.client?.abort();
     },

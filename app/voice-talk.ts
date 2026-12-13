@@ -1,4 +1,5 @@
 import { type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
+import type { Pointed } from '../src/pointed.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import { isLive } from './space-window.ts';
 import { corrected, type Word } from './voice-words.ts';
@@ -7,6 +8,7 @@ import type { SendResult, StoredEvent } from './wrapper.ts';
 export interface TalkParts {
   send(text: string, looking: Looking): Promise<SendResult>;
   look?(): Promise<Looking>;
+  point?(): Promise<Pointed | null>;
   abort(): Promise<void>;
   unsent?(text: string, looking: Looking): void;
   listening?(): boolean;
@@ -104,18 +106,20 @@ export class Talk {
     this.#ownerTurn = false;
     const { closedMs, complete = false } = turn;
     const at = this.#now();
+    const pointing = this.#parts.point?.() ?? Promise.resolve(null);
     const words = corrected(text, this.words);
     const from = this.#continuing;
     this.#continuing = null;
-    let looking = turn.looking ?? this.#look();
+    let seenAtStart = turn.looking ?? this.#look();
     let full = words;
     if (from && from === this.#sent && this.#carriesOn(from)) {
-      looking = from.looking;
+      seenAtStart = from.looking;
       from.dropped = true;
       full = from.complete || from.begun ? `${from.text.trimEnd()}\n${words.trimStart()}` : joined(from.text, words);
       if (from.turnId) this.#turns.delete(from.turnId);
       await this.#parts.abort().catch((error) => console.warn('[jarvis] voice: abort:', error));
     }
+    const looking = Promise.all([seenAtStart, pointing]).then(([seen, pointed]) => ({ ...seen, pointed }));
     const sent: Sent = {
       text: full,
       looking,

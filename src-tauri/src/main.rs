@@ -30,6 +30,7 @@ mod login;
 mod looking;
 mod notch;
 mod one_window;
+mod pointing;
 mod voice;
 mod voice_kit;
 
@@ -597,6 +598,7 @@ fn main() {
         .manage(link::Link::default())
         .manage(looking::Clicked::default())
         .manage(looking::Shown::default())
+        .manage(pointing::Points::default())
         .invoke_handler(tauri::generate_handler![
             connection,
             link::wrapper_fetch,
@@ -611,6 +613,8 @@ fn main() {
             space_open,
             looking::looking,
             looking::show_card,
+            pointing::pointed,
+            pointing::point_answer,
             show_settings,
             place_panel,
             lower_panel,

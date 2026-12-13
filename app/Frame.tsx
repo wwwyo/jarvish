@@ -3,11 +3,17 @@ import { useEffect, useRef, useState } from 'react';
 
 import { FRAME } from '../src/desktop.ts';
 import { FRAME_SIZE } from '../src/ui/frame.ts';
-import type { FrameMethod } from '../wrapper/events.ts';
 import { clampHeight } from './canvas.ts';
 import type { FrameBridge, IframeAnswer } from './frame-bridge.ts';
 import { iframeDocument, loadRuntime } from './frame-document.ts';
-import { errorsInIframe, fetchInIframe, IFRAME, type IframeWork, saidInIframe } from './frame-iframe.ts';
+import {
+  errorsInIframe,
+  fetchInIframe,
+  IFRAME,
+  type IframeMethod,
+  type IframeWork,
+  saidInIframe,
+} from './frame-iframe.ts';
 
 const IFRAME_URL = convertFileSrc('iframe', 'frame');
 const CALL_TIMEOUT_MS = 12_000;
@@ -47,7 +53,7 @@ export function Frame({ frameId, title, html, bridge, works, onSay, onHeight }: 
     let fetching = 0;
     let unregister: (() => void) | null = null;
 
-    const call = (method: FrameMethod, input: unknown) =>
+    const call = (method: IframeMethod, input: unknown) =>
       new Promise<IframeAnswer>((resolve) => {
         const target = iframe.current?.contentWindow;
         if (!target) return resolve({ error: 'This frame is not drawn in its space.' });

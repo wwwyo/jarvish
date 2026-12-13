@@ -93,6 +93,8 @@ export const NATIVE: Record<string, Reach> = {
   fit_beside: { notSetting: WINDOW },
   looking: { notSetting: SPACE },
   show_card: { notSetting: SPACE },
+  pointed: { notSetting: SPACE },
+  point_answer: { notSetting: SPACE },
   show_settings: { tools: ['settings_open'] },
   place_panel: { notSetting: WINDOW },
   lower_panel: { notSetting: WINDOW },
