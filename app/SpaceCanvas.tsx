@@ -221,7 +221,12 @@ export function SpaceCanvas({ space, frames, focus, client, bridge, works, onSay
         {frames.map((frame) => {
           const box = boxOf(frame);
           return (
-            <div key={frame.id} className="space-canvas-frame" style={{ left: box.x, top: box.y, width: box.w }}>
+            <div
+              key={frame.id}
+              className="space-canvas-frame"
+              data-frame={frame.id}
+              style={{ left: box.x, top: box.y, width: box.w }}
+            >
               <Frame
                 frameId={frame.id}
                 title={frame.title}

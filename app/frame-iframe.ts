@@ -1,5 +1,6 @@
 import { FETCH_METHODS } from '../src/ui/frame.ts';
 import type { Work } from '../src/work.ts';
+import type { FrameMethod } from '../wrapper/events.ts';
 
 export const IFRAME = {
   say: 'jarvisSay',
@@ -8,6 +9,28 @@ export const IFRAME = {
   fetched: 'jarvisFetched',
   errors: 'jarvisErrors',
 } as const;
+
+export type IframeMethod = FrameMethod | 'at';
+
+export interface HeldPart {
+  ref: string;
+  component: string;
+  text: string;
+  depth: number;
+}
+
+const UNREAD = '[data-agent-hidden], [data-agent-secret], input, select, textarea, [hidden], [aria-hidden="true"]';
+
+export function readable(element: Element): string {
+  if (element.closest(UNREAD)) return '';
+  const copy = element.cloneNode(true) as Element;
+  for (const unread of copy.querySelectorAll(UNREAD)) unread.remove();
+  return copy.textContent ?? '';
+}
+
+export function innermostFirst(held: readonly HeldPart[]): { ref: string; component: string; text: string }[] {
+  return held.toSorted((a, b) => b.depth - a.depth).map(({ ref, component, text }) => ({ ref, component, text }));
+}
 
 export const MAX_SAY = 200;
 export const MAX_IFRAME_ERRORS = 10;

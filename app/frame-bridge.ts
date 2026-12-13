@@ -1,10 +1,9 @@
-import type { FrameMethod } from '../wrapper/events.ts';
-import type { IframeFetch, IframeFetched } from './frame-iframe.ts';
+import type { IframeFetch, IframeFetched, IframeMethod } from './frame-iframe.ts';
 import type { FrameCallEvent } from './spaces.ts';
 import type { WrapperClient } from './wrapper.ts';
 
 export type IframeAnswer = { result: unknown } | { error: string };
-export type IframeCall = (method: FrameMethod, input: unknown) => Promise<IframeAnswer>;
+export type IframeCall = (method: IframeMethod, input: unknown) => Promise<IframeAnswer>;
 
 const MAX_ANSWER = 200_000;
 const DRAW_WAIT_MS = 10_000;
@@ -28,6 +27,13 @@ export class FrameBridge {
     return () => {
       if (this.#iframes.get(frameId) === call) this.#iframes.delete(frameId);
     };
+  }
+
+  async at(frameId: string, point: { x: number; y: number }): Promise<unknown> {
+    const iframe = this.#iframes.get(frameId);
+    if (!iframe) return null;
+    const answer = await iframe('at', point).catch(() => null);
+    return answer && 'result' in answer ? answer.result : null;
   }
 
   async handle(event: FrameCallEvent): Promise<void> {

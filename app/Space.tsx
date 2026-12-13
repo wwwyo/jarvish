@@ -1,6 +1,9 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { EVENTS } from '../src/desktop.ts';
+import { pointedParts } from '../src/pointed.ts';
+import { frameAtPoint, type ShownFrame } from './canvas.ts';
 import { FrameBridge } from './frame-bridge.ts';
 import { iframeWorks } from './frame-iframe.ts';
 import { useMessages } from './i18n/index.ts';
@@ -10,7 +13,7 @@ import { type ShownSpace, shownSpace } from './spaces.ts';
 import { useConversation } from './use-conversation.ts';
 import { SPACE_HEIGHT, SPACE_WIDTH } from './use-fit.ts';
 import { WaveLoading } from './WaveLoading.tsx';
-import { closeSpace, fitBeside, type WrapperClient } from './wrapper.ts';
+import { answerPoint, closeSpace, fitBeside, type WrapperClient } from './wrapper.ts';
 
 const SPACE = spaceOfLabel(getCurrentWindow().label) ?? '';
 
@@ -69,6 +72,27 @@ export function Space() {
   const title = (loaded.state === 'shown' ? loaded.space.title : null) ?? t.spaceTitle;
 
   useEffect(() => {
+    if (!bridge) return;
+    const unlisten = getCurrentWindow().listen<{ ask: number; x: number; y: number }>(
+      EVENTS.spacePoint,
+      ({ payload: { ask, x, y } }) => {
+        const canvas = document.querySelector('.space-canvas')?.getBoundingClientRect();
+        const found = canvas ? frameAtPoint(shownFrames(), x, y, canvas) : null;
+        const answering = found
+          ? bridge.at(found.frame, { x: found.x, y: found.y }).then((parts) => ({
+              frame: found.frame,
+              parts: pointedParts(parts),
+            }))
+          : Promise.resolve(null);
+        void answering.then((answer) => answerPoint(ask, answer)).catch(() => undefined);
+      },
+    );
+    return () => {
+      void unlisten.then((stop) => stop()).catch(() => undefined);
+    };
+  }, [bridge]);
+
+  useEffect(() => {
     void fitBeside(SPACE_WIDTH, SPACE_HEIGHT).catch(() => undefined);
   }, []);
 
@@ -91,7 +115,7 @@ export function Space() {
 
   const send = (text: string) => {
     void client
-      ?.send(text, crypto.randomUUID(), { looking: { space: SPACE || null, card: null } })
+      ?.send(text, crypto.randomUUID(), { looking: { space: SPACE || null, card: null, pointed: null } })
       .catch(() => undefined);
   };
 
@@ -115,4 +139,14 @@ export function Space() {
       )}
     </main>
   );
+}
+
+function shownFrames(): ShownFrame[] {
+  return [...document.querySelectorAll<HTMLElement>('.space-canvas-frame[data-frame]')].flatMap((box) => {
+    const iframe = box.querySelector('iframe');
+    const frame = box.dataset.frame;
+    if (!iframe || !frame) return [];
+    const { left, top, width, height } = iframe.getBoundingClientRect();
+    return [{ frame, left, top, width, height, innerWidth: iframe.clientWidth, innerHeight: iframe.clientHeight }];
+  });
 }

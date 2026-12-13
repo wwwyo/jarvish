@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
 import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '../src/images.ts';
+import { pointedSchema } from '../src/pointed.ts';
 import { FRAME_ID, frameBoxSchema, SPACE_NAME, spaceNameSchema } from '../src/ui/frame.ts';
 import { type Always, unreadText } from './always.ts';
 import { MAX_FIELD_VALUE } from './answers.ts';
@@ -90,6 +91,7 @@ const messageBody = z
     voice: z.boolean().optional(),
     looking: spaceNameSchema.nullable().optional(),
     card: edgeCardSchema.nullable().optional(),
+    pointed: pointedSchema.nullable().optional().catch(null),
     images: z.array(sentImageSchema).max(MAX_IMAGES).optional(),
   })
   .refine((body) => body.text !== '' || (body.images?.length ?? 0) > 0);
@@ -475,8 +477,8 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/messages', async (c) => {
     const parsed = messageBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad message', 400);
-    const { text, key, voice, looking, card, images } = parsed.data;
-    const result = await conversations.send(c.req.param('id'), text, key, { voice, looking, card, images });
+    const { text, key, voice, looking, card, pointed, images } = parsed.data;
+    const result = await conversations.send(c.req.param('id'), text, key, { voice, looking, card, pointed, images });
     return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 
