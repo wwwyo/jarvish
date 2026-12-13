@@ -2,7 +2,6 @@ import { invoke } from '@tauri-apps/api/core';
 
 import type { FieldAnswer, FieldCall, FieldReplaced, FieldText } from '../src/field.ts';
 import { browserStorage, type KeptStorage, store, stored } from './storage.ts';
-import { corrected, type Word } from './voice-words.ts';
 
 export type Destination =
   { kind: 'jarvis' } | { kind: 'secure'; app: string } | { kind: 'field'; app: string; pid: number; terminal: boolean };
@@ -55,14 +54,9 @@ export interface DictationParts {
   pressReturn(pid: number): Promise<boolean>;
 }
 
-export async function dictate(
-  text: string,
-  destination: FieldDestination,
-  words: Word[],
-  parts: DictationParts,
-): Promise<Dictated> {
+export async function dictate(text: string, destination: FieldDestination, parts: DictationParts): Promise<Dictated> {
   if (isSendCommand(text)) return (await parts.pressReturn(destination.pid).catch(() => false)) ? 'sent' : 'missed';
-  const typed = withoutFillers(corrected(text, words));
+  const typed = withoutFillers(text);
   if (typed === '') return 'missed';
   return (await parts.type(destination.pid, typed).catch(() => false)) ? 'typed' : 'missed';
 }

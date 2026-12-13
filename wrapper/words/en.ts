@@ -43,6 +43,8 @@ export const en = {
     ownBrowser: "Jarvis's own browser",
     quitApp: (app: string) => `Quit ${app}`,
     rewriteField: (app: string) => `Rewrite the text you are writing in ${app}`,
+    lookAt: (app: string, image: boolean) =>
+      image ? `See a picture of what you point at in ${app}` : `Read what you point at in ${app}`,
     usePageTool: (tool: string, doing: string) => `Use the page's tool "${tool}" (${doing})`,
     window: 'the window',
     focusWindow: (name: string) => `Bring ${name} to the front`,
@@ -153,7 +155,7 @@ export const en = {
     browser: 'Use the browser',
     frame: 'Check the frame',
     spaces: 'Look over the spaces',
-    vocabulary: 'Sort the words to listen for',
+    vocabulary: 'Tidy the vocabulary',
     settings: 'Open the settings window',
     clear: 'Start the conversation over',
     compact: 'Compact the conversation',

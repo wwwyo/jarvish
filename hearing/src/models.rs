@@ -11,6 +11,7 @@ use crate::transcribe::Transcribe;
 pub enum Engine {
     SpeechAnalyzer,
     SpeechCpp,
+    FluidAudio,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,14 +28,22 @@ impl Languages {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Checksum {
-    Sha256(&'static str),
+pub struct ModelFile {
+    pub path: &'static str,
+    pub url: &'static str,
+    pub sha256: &'static str,
+    pub bytes: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Source {
-    pub url: &'static str,
-    pub checksum: Checksum,
+macro_rules! hugging_face {
+    ($repo:literal @ $revision:literal / $folder:literal, [$(($path:literal, $sha256:literal, $bytes:literal)),+ $(,)?]) => {
+        &[$(ModelFile {
+            path: $path,
+            url: concat!("https://huggingface.co/", $repo, "/resolve/", $revision, "/", $folder, $path),
+            sha256: $sha256,
+            bytes: $bytes,
+        }),+]
+    };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +56,7 @@ pub struct ModelInfo {
     pub speed: u8,
     pub disk_mb: u32,
     pub download_mb: u32,
-    pub files: &'static [&'static str],
-    pub source: Option<Source>,
+    pub files: &'static [ModelFile],
     pub license: &'static str,
 }
 
@@ -58,13 +66,13 @@ impl ModelInfo {
     }
 
     pub fn is_system(&self) -> bool {
-        self.source.is_none()
+        self.files.is_empty()
     }
 
     pub fn unavailable(&self) -> Option<crate::speech_analyzer::Unavailable> {
         match self.engine {
             Engine::SpeechAnalyzer => crate::speech_analyzer::status().err(),
-            Engine::SpeechCpp => None,
+            Engine::SpeechCpp | Engine::FluidAudio => None,
         }
     }
 }
@@ -87,13 +95,14 @@ pub const CATALOG: &[ModelInfo] = &[
         speed: 5,
         disk_mb: 656,
         download_mb: 656,
-        files: &["Haas-616M-ja-v1.0-Q8_0.gguf"],
-        source: Some(Source {
-            url: "https://huggingface.co/sakasegawa/Haas-ja-v1.0-GGUF/resolve/8cd7a68b89e6e602a8dbad980d0e048cdd998169/Haas-616M-ja-v1.0-Q8_0.gguf",
-            checksum: Checksum::Sha256(
+        files: hugging_face!(
+            "sakasegawa/Haas-ja-v1.0-GGUF" @ "8cd7a68b89e6e602a8dbad980d0e048cdd998169" / "",
+            [(
+                "Haas-616M-ja-v1.0-Q8_0.gguf",
                 "cd5f60b2f1c411404b83fca4a65e3ce30a26d9e951b6a346529e65f22758afeb",
-            ),
-        }),
+                656_381_472
+            )]
+        ),
         license: "Third Intelligence, Apache License 2.0; GGUF by speech.cpp",
     },
     ModelInfo {
@@ -105,13 +114,14 @@ pub const CATALOG: &[ModelInfo] = &[
         speed: 5,
         disk_mb: 1255,
         download_mb: 1255,
-        files: &["parakeet-tdt-0.6B-v3-F16.gguf"],
-        source: Some(Source {
-            url: "https://huggingface.co/sakasegawa/parakeet-tdt-0.6b-v3-GGUF/resolve/b7ed82dbfba6e63da0ef9cf5104f5fc67da44414/parakeet-tdt-0.6B-v3-F16.gguf",
-            checksum: Checksum::Sha256(
+        files: hugging_face!(
+            "sakasegawa/parakeet-tdt-0.6b-v3-GGUF" @ "b7ed82dbfba6e63da0ef9cf5104f5fc67da44414" / "",
+            [(
+                "parakeet-tdt-0.6B-v3-F16.gguf",
                 "7b74de31ac48427934104f0d074613f8d759d7d108777c114476346789d94426",
-            ),
-        }),
+                1_255_370_688
+            )]
+        ),
         license: "NVIDIA, CC-BY-4.0; GGUF by speech.cpp",
     },
     ModelInfo {
@@ -123,13 +133,14 @@ pub const CATALOG: &[ModelInfo] = &[
         speed: 5,
         disk_mb: 656,
         download_mb: 656,
-        files: &["Haas-616M-ja-dialogue-v1.0-Q8_0.gguf"],
-        source: Some(Source {
-            url: "https://huggingface.co/sakasegawa/Haas-ja-v1.0-dialogue-GGUF/resolve/9bae5028027c100f1541400de0d6c5c0ed30d2e5/Haas-616M-ja-dialogue-v1.0-Q8_0.gguf",
-            checksum: Checksum::Sha256(
+        files: hugging_face!(
+            "sakasegawa/Haas-ja-v1.0-dialogue-GGUF" @ "9bae5028027c100f1541400de0d6c5c0ed30d2e5" / "",
+            [(
+                "Haas-616M-ja-dialogue-v1.0-Q8_0.gguf",
                 "6869ab9ecabf62709041282ddf4602531e16462f5377bb9ece1f5e01de4a0cdf",
-            ),
-        }),
+                656_381_472
+            )]
+        ),
         license: "Third Intelligence's model fine-tuned for voice dialogue by DeNA, Apache License 2.0; GGUF by speech.cpp",
     },
     ModelInfo {
@@ -141,14 +152,69 @@ pub const CATALOG: &[ModelInfo] = &[
         speed: 5,
         disk_mb: 661,
         download_mb: 661,
-        files: &["parakeet-tdt_ctc-0.6B-ja-dialogue-Q8_0.gguf"],
-        source: Some(Source {
-            url: "https://huggingface.co/sakasegawa/parakeet-tdt_ctc-0.6b-ja-dialogue-GGUF/resolve/e61a8410766c464040e5c03bdafa75e39f885548/parakeet-tdt_ctc-0.6B-ja-dialogue-Q8_0.gguf",
-            checksum: Checksum::Sha256(
+        files: hugging_face!(
+            "sakasegawa/parakeet-tdt_ctc-0.6b-ja-dialogue-GGUF" @ "e61a8410766c464040e5c03bdafa75e39f885548" / "",
+            [(
+                "parakeet-tdt_ctc-0.6B-ja-dialogue-Q8_0.gguf",
                 "d0239343a9148010e54e55e24b703395a356a06d50980494b3f2d15ac26d3ab3",
-            ),
-        }),
+                661_012_608
+            )]
+        ),
         license: "NVIDIA's model fine-tuned for voice dialogue by DeNA, CC-BY-4.0; GGUF by speech.cpp",
+    },
+    ModelInfo {
+        id: "cohere-transcribe-2.0-nano",
+        name: "Cohere Transcribe 2.0 Nano",
+        engine: Engine::FluidAudio,
+        languages: Languages::Only(COHERE_LANGUAGES),
+        accuracy: 4,
+        speed: 5,
+        disk_mb: 530,
+        download_mb: 530,
+        files: hugging_face!(
+            "FluidInference/cohere-transcribe-2.0-nano-coreml" @ "79acae34e5ca9a7f6c21615788db8fd67305423e" / "q8/",
+            [
+                ("cohere_encoder_v3.mlmodelc/analytics/coremldata.bin", "c467108ec9242bedfdc18019cd433fd7af1aeaeee579b1ca7282f7cb78cc0287", 243),
+                ("cohere_encoder_v3.mlmodelc/coremldata.bin", "a8a91233101c67e7cf5b20651960075b78cb84ddfefe5ddcbf2ff364c1505192", 758),
+                ("cohere_encoder_v3.mlmodelc/metadata.json", "35483b73da322692e7900ed793e8aa8430a89da6bc436f021fee4d32a2e4a5ab", 3_600),
+                ("cohere_encoder_v3.mlmodelc/model.mil", "f3e39a468d1056b3aaab655dc1d4a56fc51052c50f5ca75c647e4e72e7b1461a", 1_276_775),
+                ("cohere_encoder_v3.mlmodelc/weights/weight.bin", "6c7432dab450c7ada136c3b7efaceaac68cbddfba32c0cf664b07e79c8229475", 359_977_728),
+                ("cohere_decoder_cache_external_v4.mlmodelc/analytics/coremldata.bin", "a41164899ccfa5303fe62d87796f4bf5df43bb415d72abc46f7b88c8b9d0cb08", 243),
+                ("cohere_decoder_cache_external_v4.mlmodelc/coremldata.bin", "00c43be36ed504cc3a3b32c1e7b16e8ed41c9d8e55fdcf4a16f7def5a191cbba", 1_127),
+                ("cohere_decoder_cache_external_v4.mlmodelc/metadata.json", "75d4b5b4eaa8b5f590ec34092cb14fbf9b48de09f726930c09ddceb14c357008", 8_703),
+                ("cohere_decoder_cache_external_v4.mlmodelc/model.mil", "e01bc229146924fb5a8f5aa72f104dfd263ebe360189cc4a99815296ce29d386", 193_766),
+                ("cohere_decoder_cache_external_v4.mlmodelc/weights/weight.bin", "466109cd7329c4c821a9dcd6fe100280aa07a64c7f2882a40788243d6403417f", 167_981_120),
+                ("vocab.json", "43439bf10b6818ed8df748a119abd0c8bd8d4d783baf5fa470d3a16903311076", 322_131),
+            ]
+        ),
+        license: "Cohere, Apache License 2.0; Core ML by FluidInference",
+    },
+    ModelInfo {
+        id: "cohere-transcribe-2.0",
+        name: "Cohere Transcribe 2.0",
+        engine: Engine::FluidAudio,
+        languages: Languages::Only(COHERE_LANGUAGES),
+        accuracy: 5,
+        speed: 3,
+        disk_mb: 4255,
+        download_mb: 4255,
+        files: hugging_face!(
+            "FluidInference/cohere-transcribe-2.0-coreml" @ "3f6bb6d6f043ce1b3f642a1e879f3aea01ece01c" / "f16/",
+            [
+                ("cohere_encoder_v3.mlmodelc/analytics/coremldata.bin", "699b1f2afbe09908a18ef8687ef5a1eeb1cee9904fe6cb2a8a703e8e82168c0c", 243),
+                ("cohere_encoder_v3.mlmodelc/coremldata.bin", "cf06615b0fd4142d70ad106540b98c46118774275a802baa4276d3ee1e16df14", 758),
+                ("cohere_encoder_v3.mlmodelc/metadata.json", "14acc0ede98484a08d9a41ebae8251a156cf6ed187ab6ce73167db42152c5a53", 3_548),
+                ("cohere_encoder_v3.mlmodelc/model.mil", "fa911ab22e2bd70f261a1ed79114acce9f7dea8184dcde4b22316ecec6dcd6c1", 2_272_105),
+                ("cohere_encoder_v3.mlmodelc/weights/weight.bin", "60d281eac35b82692881902d0bdb6cb2eeadd0ccd9d56268f69a350f764fac25", 3_949_896_320),
+                ("cohere_decoder_cache_external_v4.mlmodelc/analytics/coremldata.bin", "7814dded2fa1a5524e30dd2e87934ec579a8c0b5fb3341d291a5f90503e48330", 243),
+                ("cohere_decoder_cache_external_v4.mlmodelc/coremldata.bin", "2461fb31228666b2549d11e941bee7ce44c573ea67d35d9edf1d27d129b615ba", 1_623),
+                ("cohere_decoder_cache_external_v4.mlmodelc/metadata.json", "a198213d7a1073798dc459314c8e88659749b090f3caff2efee2b46baefefc1e", 13_796),
+                ("cohere_decoder_cache_external_v4.mlmodelc/model.mil", "bd8c92dc04b7ec56b48af6f34590939ac11b424853c1db406d408357d7703394", 375_594),
+                ("cohere_decoder_cache_external_v4.mlmodelc/weights/weight.bin", "d71006f19f7e9cd97f866df295583a691e7613a2de032f30d108628291e433b0", 302_232_128),
+                ("vocab.json", "43439bf10b6818ed8df748a119abd0c8bd8d4d783baf5fa470d3a16903311076", 322_131),
+            ]
+        ),
+        license: "Cohere, Apache License 2.0; Core ML by FluidInference",
     },
     ModelInfo {
         id: "apple-speech-analyzer",
@@ -160,9 +226,12 @@ pub const CATALOG: &[ModelInfo] = &[
         disk_mb: 0,
         download_mb: 0,
         files: &[],
-        source: None,
         license: "Apple, part of macOS",
     },
+];
+
+pub const COHERE_LANGUAGES: &[&str] = &[
+    "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh",
 ];
 
 pub const PARAKEET_V3_LANGUAGES: &[&str] = &[
@@ -241,10 +310,13 @@ impl ModelStore {
         ModelInfo::get(id).map(|m| self.dir.join(m.id))
     }
 
-    pub fn model_file(&self, id: &str) -> Option<PathBuf> {
+    pub fn model_path(&self, id: &str) -> Option<PathBuf> {
         let info = ModelInfo::get(id).filter(|m| !m.is_system())?;
-        self.is_installed(id)
-            .then(|| self.dir.join(info.id).join(info.files[0]))
+        let folder = self.dir.join(info.id);
+        self.is_installed(id).then(|| match info.engine {
+            Engine::FluidAudio => folder,
+            Engine::SpeechCpp | Engine::SpeechAnalyzer => folder.join(info.files[0].path),
+        })
     }
 
     pub fn download(
@@ -272,17 +344,14 @@ impl ModelStore {
         fetch: &mut dyn Fetch,
         progress: &mut dyn FnMut(Progress) -> bool,
     ) -> Result<(), Error> {
-        let Some(source) = info.source else {
-            return Err(Error(format!("{} has nothing to download", info.name)));
-        };
-        if !source.url.starts_with("https://") {
-            return Err(Error(format!("{} is not https", source.url)));
+        if let Some(file) = info.files.iter().find(|f| !f.url.starts_with("https://")) {
+            return Err(Error(format!("{} is not https", file.url)));
         }
         fs::create_dir_all(&self.dir).map_err(|e| io_error("create", &self.dir, e))?;
         let partial = self.dir.join(format!(".{}.partial", info.id));
         let _ = fs::remove_dir_all(&partial);
         fs::create_dir_all(&partial).map_err(|e| io_error("create", &partial, e))?;
-        let result = self.download_into(info, &partial, fetch, progress);
+        let result = self.download_into(info.id, info.name, info.files, &partial, fetch, progress);
         if result.is_err() {
             let _ = fs::remove_dir_all(&partial);
         }
@@ -291,36 +360,40 @@ impl ModelStore {
 
     fn download_into(
         &self,
-        info: &ModelInfo,
+        id: &str,
+        name: &str,
+        files: &[ModelFile],
         partial: &Path,
         fetch: &mut dyn Fetch,
         progress: &mut dyn FnMut(Progress) -> bool,
     ) -> Result<(), Error> {
-        let source = info.source.expect("checked in download_model");
-        let download = partial.join(info.files[0]);
-        let file = File::create(&download).map_err(|e| io_error("create", &download, e))?;
-        let mut out = Hashing::new(source.checksum, file);
-        fetch.fetch(source.url, &mut out, &mut |bytes, total| {
-            progress(Progress { bytes, total })
-        })?;
-        let (file, hash) = out.finish();
-        file.sync_all()
-            .map_err(|e| io_error("write", &download, e))?;
-        let Checksum::Sha256(expected) = source.checksum;
-        if hash != expected {
-            return Err(Error(format!(
-                "the download of {} does not match its checksum",
-                info.name
-            )));
-        }
-
-        for name in info.files {
-            if !partial.join(name).is_file() {
-                return Err(Error(format!("{} is missing {name}", info.name)));
+        let total = files.iter().map(|f| f.bytes).sum();
+        let mut before = 0;
+        for model_file in files {
+            let download = partial.join(model_file.path);
+            if let Some(parent) = download.parent() {
+                fs::create_dir_all(parent).map_err(|e| io_error("create", parent, e))?;
             }
+            let file = File::create(&download).map_err(|e| io_error("create", &download, e))?;
+            let mut out = Hashing::new(file);
+            fetch.fetch(model_file.url, &mut out, &mut |bytes, _| {
+                progress(Progress {
+                    bytes: before + bytes,
+                    total: Some(total),
+                })
+            })?;
+            let (file, hash) = out.finish();
+            file.sync_all()
+                .map_err(|e| io_error("write", &download, e))?;
+            if hash != model_file.sha256 {
+                return Err(Error(format!(
+                    "the download of {name} does not match its checksum"
+                )));
+            }
+            before += model_file.bytes;
         }
-        fs::write(partial.join(COMPLETE), expected).map_err(|e| io_error("write", partial, e))?;
-        let folder = self.dir.join(info.id);
+        fs::write(partial.join(COMPLETE), id).map_err(|e| io_error("write", partial, e))?;
+        let folder = self.dir.join(id);
         let _ = fs::remove_dir_all(&folder);
         fs::rename(partial, &folder).map_err(|e| io_error("move", partial, e))
     }
@@ -354,10 +427,10 @@ impl ModelStore {
                 language,
             )?));
         }
-        let file = self
-            .model_file(id)
+        let path = self
+            .model_path(id)
             .ok_or_else(|| Error(format!("{} is not downloaded", info.name)))?;
-        let _ = (&file, options);
+        let _ = (&path, options);
         match info.engine {
             #[cfg(feature = "speech-cpp")]
             Engine::SpeechCpp => {
@@ -365,7 +438,19 @@ impl ModelStore {
                     Error(format!("{} needs speech.cpp, which is missing", info.name))
                 })?;
                 Ok(Box::new(crate::speech_cpp::SpeechCpp::new(
-                    program, &file, language,
+                    program, &path, language,
+                )?))
+            }
+            #[cfg(feature = "speech-cpp")]
+            Engine::FluidAudio => {
+                let program = options.fluid_program.as_deref().ok_or_else(|| {
+                    Error(format!("{} needs FluidAudio, which is missing", info.name))
+                })?;
+                Ok(Box::new(crate::speech_cpp::SpeechCpp::named(
+                    "FluidAudio",
+                    program,
+                    &path,
+                    language,
                 )?))
             }
             #[allow(unreachable_patterns)]
@@ -377,39 +462,31 @@ impl ModelStore {
 #[derive(Debug, Clone, Default)]
 pub struct OpenOptions {
     pub speech_program: Option<PathBuf>,
+    pub fluid_program: Option<PathBuf>,
 }
 
 struct Hashing<W> {
     inner: W,
-    hasher: Hasher,
-}
-
-enum Hasher {
-    Sha256(Sha256),
+    hasher: Sha256,
 }
 
 impl<W: Write> Hashing<W> {
-    fn new(checksum: Checksum, inner: W) -> Self {
-        let hasher = match checksum {
-            Checksum::Sha256(_) => Hasher::Sha256(Sha256::new()),
-        };
-        Self { inner, hasher }
+    fn new(inner: W) -> Self {
+        Self {
+            inner,
+            hasher: Sha256::new(),
+        }
     }
 
     fn finish(self) -> (W, String) {
-        let hash = match self.hasher {
-            Hasher::Sha256(h) => hex(&h.finalize()),
-        };
-        (self.inner, hash)
+        (self.inner, hex(&self.hasher.finalize()))
     }
 }
 
 impl<W: Write> Write for Hashing<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let n = self.inner.write(buf)?;
-        match &mut self.hasher {
-            Hasher::Sha256(h) => h.update(&buf[..n]),
-        }
+        self.hasher.update(&buf[..n]);
         Ok(n)
     }
 
@@ -463,27 +540,52 @@ mod tests {
     fn the_catalog_is_well_formed() {
         for m in CATALOG {
             assert!((1..=5).contains(&m.accuracy) && (1..=5).contains(&m.speed));
-            let Some(source) = m.source else {
-                assert!(m.files.is_empty() && m.download_mb == 0, "{}", m.id);
+            if m.is_system() {
+                assert_eq!(m.download_mb, 0, "{}", m.id);
                 continue;
-            };
-            assert!(!m.files.is_empty(), "{}", m.id);
-            assert!(source.url.starts_with("https://"), "{}", m.id);
-            let hash = match source.checksum {
-                Checksum::Sha256(h) => {
-                    assert_eq!(h.len(), 64);
-                    h
-                }
-            };
+            }
+            let bytes: u64 = m.files.iter().map(|f| f.bytes).sum();
+            assert_eq!(
+                u64::from(m.download_mb),
+                (bytes + 500_000) / 1_000_000,
+                "{}",
+                m.id
+            );
+            for f in m.files {
+                assert!(f.url.starts_with("https://huggingface.co/"), "{}", f.url);
+                assert!(f.url.ends_with(&format!("/{}", f.path)), "{}", f.url);
+                assert!(
+                    !f.path.starts_with('/')
+                        && f.path
+                            .split('/')
+                            .all(|part| !part.is_empty() && part != ".." && part != "."),
+                    "{}",
+                    f.path
+                );
+                assert_eq!(f.sha256.len(), 64);
+                assert!(
+                    f.sha256
+                        .chars()
+                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                );
+            }
+            let paths: Vec<&str> = m.files.iter().map(|f| f.path).collect();
             assert!(
-                hash.chars()
-                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                paths
+                    .iter()
+                    .enumerate()
+                    .all(|(i, p)| !paths[..i].contains(p))
             );
         }
         let ids: Vec<&str> = CATALOG.iter().map(|m| m.id).collect();
         assert!(ids.iter().enumerate().all(|(i, id)| !ids[..i].contains(id)));
         let ja = ModelInfo::get("haas-ja-v1.0").unwrap();
         assert!(ja.languages.supports("ja") && !ja.languages.supports("en"));
+        for id in ["cohere-transcribe-2.0-nano", "cohere-transcribe-2.0"] {
+            let cohere = ModelInfo::get(id).unwrap();
+            assert_eq!(cohere.engine, Engine::FluidAudio);
+            assert!(cohere.languages.supports("ja") && cohere.languages.supports("en"));
+        }
     }
 
     #[test]
@@ -533,7 +635,8 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(err.0, "cancelled");
-        assert_eq!(seen, [4.0 / 64.0, 8.0 / 64.0, 12.0 / 64.0]);
+        let total = 656_381_472.0;
+        assert_eq!(seen, [4.0 / total, 8.0 / total, 12.0 / total]);
         assert_eq!(fs::read_dir(store.dir()).unwrap().count(), 0);
     }
 
@@ -566,7 +669,7 @@ mod tests {
         let info = ModelInfo::get("apple-speech-analyzer").unwrap();
         assert!(info.is_system());
         assert_eq!(store.is_installed(info.id), info.unavailable().is_none());
-        assert_eq!(store.model_file(info.id), None);
+        assert_eq!(store.model_path(info.id), None);
         let mut fetch = Fake {
             body: vec![],
             urls: vec![],
@@ -587,8 +690,86 @@ mod tests {
     }
 
     #[test]
+    fn every_file_of_a_model_is_downloaded_and_checked() {
+        let store = ModelStore::new(temp("files"));
+        let body = vec![7u8; 10];
+        let mut hash = Hashing::new(Vec::new());
+        hash.write_all(&body).unwrap();
+        let (_, sha) = hash.finish();
+        let sha: &'static str = Box::leak(sha.into_boxed_str());
+        let files = [
+            ModelFile {
+                path: "a.mlmodelc/weights/weight.bin",
+                url: "https://example.com/a",
+                sha256: sha,
+                bytes: 10,
+            },
+            ModelFile {
+                path: "vocab.json",
+                url: "https://example.com/b",
+                sha256: sha,
+                bytes: 10,
+            },
+        ];
+        let partial = store.dir().join(".two.partial");
+        fs::create_dir_all(&partial).unwrap();
+        let mut fetch = Fake { body, urls: vec![] };
+        let mut seen = vec![];
+        store
+            .download_into("two", "Two", &files, &partial, &mut fetch, &mut |p| {
+                seen.push((p.bytes, p.total));
+                true
+            })
+            .unwrap();
+        assert_eq!(
+            fetch.urls,
+            ["https://example.com/a", "https://example.com/b"]
+        );
+        assert_eq!(seen, [4, 8, 10, 14, 18, 20].map(|bytes| (bytes, Some(20))));
+        let folder = store.dir().join("two");
+        assert!(folder.join("a.mlmodelc/weights/weight.bin").is_file());
+        assert!(folder.join("vocab.json").is_file() && folder.join(COMPLETE).is_file());
+        assert!(!partial.exists());
+    }
+
+    #[test]
+    fn a_wrong_file_stops_a_model_of_many_files() {
+        let store = ModelStore::new(temp("many"));
+        let mut fetch = Fake {
+            body: b"not the model".to_vec(),
+            urls: vec![],
+        };
+        let id = "cohere-transcribe-2.0-nano";
+        let err = store.download(id, &mut fetch, &mut |_| true).unwrap_err();
+        assert!(err.0.contains("checksum"), "{err}");
+        assert_eq!(fetch.urls.len(), 1);
+        assert!(fetch.urls[0].ends_with("/q8/cohere_encoder_v3.mlmodelc/analytics/coremldata.bin"));
+        assert!(!store.is_installed(id));
+        assert_eq!(fs::read_dir(store.dir()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_fluid_audio_model_opens_its_folder() {
+        let store = ModelStore::new(temp("path"));
+        for id in ["cohere-transcribe-2.0-nano", "haas-ja-v1.0"] {
+            assert_eq!(store.model_path(id), None);
+            let folder = store.dir().join(id);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(COMPLETE), id).unwrap();
+        }
+        assert_eq!(
+            store.model_path("cohere-transcribe-2.0-nano"),
+            Some(store.dir().join("cohere-transcribe-2.0-nano"))
+        );
+        assert_eq!(
+            store.model_path("haas-ja-v1.0"),
+            Some(store.dir().join("haas-ja-v1.0/Haas-616M-ja-v1.0-Q8_0.gguf"))
+        );
+    }
+
+    #[test]
     fn hashes_are_hex() {
-        let mut h = Hashing::new(Checksum::Sha256(""), Vec::new());
+        let mut h = Hashing::new(Vec::new());
         h.write_all(b"abc").unwrap();
         let (bytes, hash) = h.finish();
         assert_eq!(bytes, b"abc");

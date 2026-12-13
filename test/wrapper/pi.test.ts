@@ -262,7 +262,7 @@ describe('Pi as a harness', () => {
     const events = eventsOf(s.store, 'c1');
     const turnId = (events[0] as { turnId: string }).turnId;
     expect(events.filter((event) => event.type === 'tool')).toEqual([
-      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__vocabulary_list', label: '聞き取る言葉を整理' },
+      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__vocabulary_list', label: '用語集を整理' },
       { type: 'tool', turnId, phase: 'end', name: 'mcp__jarvis__vocabulary_list' },
     ]);
     const model = faux.getModel();

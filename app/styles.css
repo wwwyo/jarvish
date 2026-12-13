@@ -4666,6 +4666,13 @@ button.grouped-row:disabled {
     color 160ms var(--ease-out);
 }
 
+.vocabulary-unheard {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--row-quiet);
+}
+
 .chip-remove:is(:hover, [data-hover]):not(:disabled) {
   background: color-mix(in srgb, currentColor 16%, transparent);
   color: inherit;

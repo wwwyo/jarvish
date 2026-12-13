@@ -1286,15 +1286,19 @@ describe('the jarvis MCP server', () => {
           name: 'vocabulary_set',
           arguments: {
             word: ' 風土記 ',
-            readings: ['ふどき', 'フドキ', '風土記'],
-            mistakes: ['不動機', '不動機', 'ふどき', '風土記'],
+            readings: ['ふどき', 'フドキ', 'ふどき'],
           },
         }),
       ),
-    ).toBe('Fixed "風土記": its readings and mistakes are now only the ones given.');
+    ).toBe('Fixed "風土記": its readings are now only the ones given.');
     expect(textOf(await client.callTool({ name: 'vocabulary_list', arguments: {} }))).toBe(
-      '風土記 | readings: ふどき, フドキ | mistakes: 不動機\nJarvis',
+      '風土記 | readings: ふどき, フドキ\nJarvis',
     );
+    const notKana = await client.callTool({
+      name: 'vocabulary_set',
+      arguments: { word: '風土記', readings: ['不動機'] },
+    });
+    expect(notKana.isError).toBe(true);
 
     const bad = await client.callTool({ name: 'vocabulary_set', arguments: { word: '二行\nの言葉' } });
     expect(bad.isError).toBe(true);
@@ -1306,7 +1310,7 @@ describe('the jarvis MCP server', () => {
 
     const response = await s.app.request('/vocabulary', { headers: clientHeaders() });
     expect(await response.json()).toEqual({
-      words: [{ word: '風土記', readings: ['ふどき', 'フドキ'], mistakes: ['不動機'] }],
+      words: [{ word: '風土記', readings: ['ふどき', 'フドキ'] }],
     });
     const refused = await s.app.request('/vocabulary', { headers: { host: HOST } });
     expect(refused.status).toBe(401);
@@ -1314,8 +1318,8 @@ describe('the jarvis MCP server', () => {
 
   it('renames a word in the vocabulary, keeping only what is given', async () => {
     const { s, client } = await started();
-    s.store.setWord('ジャービス', ['じゃーびす'], []);
-    s.store.setWord('風土記', [], []);
+    s.store.setWord('ジャービス', ['じゃーびす']);
+    s.store.setWord('風土記', []);
     const rename = (args: Record<string, unknown>) => client.callTool({ name: 'vocabulary_set', arguments: args });
     expect(textOf(await rename({ word: 'Jarvis', was: 'ジャービス', readings: ['ジャービス'] }))).toBe(
       'Renamed "ジャービス" to "Jarvis".',
@@ -1323,14 +1327,14 @@ describe('the jarvis MCP server', () => {
     expect((await rename({ word: 'X', was: 'ない' })).isError).toBe(true);
     expect((await rename({ word: '風土記', was: 'Jarvis' })).isError).toBe(true);
     expect(s.store.words()).toEqual([
-      { word: '風土記', readings: [], mistakes: [] },
-      { word: 'Jarvis', readings: ['ジャービス'], mistakes: [] },
+      { word: '風土記', readings: [] },
+      { word: 'Jarvis', readings: ['ジャービス'] },
     ]);
   });
 
   it('keeps the vocabulary to its limit', async () => {
     const { s, client } = await started();
-    for (let i = 0; i < MAX_WORDS; i++) s.store.setWord(`w${i}`, [], []);
+    for (let i = 0; i < MAX_WORDS; i++) s.store.setWord(`w${i}`, []);
     const full = await client.callTool({ name: 'vocabulary_set', arguments: { word: '新しい' } });
     expect(full.isError).toBe(true);
     const changed = await client.callTool({

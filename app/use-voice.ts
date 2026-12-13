@@ -22,10 +22,10 @@ import { MuteAfterReply } from './mute-after.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
 import { store, stored } from './storage.ts';
 import { Talk } from './voice-talk.ts';
-import { readHeard, recognitionHint } from './voice-words.ts';
+import { readHeard } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
-import { type Connection, looking, pointed, saveSetting, type StoredEvent, type WrapperClient } from './wrapper.ts';
+import { type Connection, looking, pointing, saveSetting, type StoredEvent, type WrapperClient } from './wrapper.ts';
 
 export type VoiceNote =
   'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined' | 'voiceDownloadFailed' | 'voiceUnsupported';
@@ -110,7 +110,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   );
   const unsentImages = useRef<readonly SentImage[]>([]);
   const hinted = useRef('');
-  const hintOf = () => hinted.current || recognitionHint(talk.current?.words ?? []);
+  const hintOf = () => hinted.current;
   talk.current ??= new Talk({
     send: async (text, looking) => {
       const client = latest.current.client;
@@ -123,7 +123,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       return result;
     },
     look: looking,
-    point: pointed,
+    point: pointing,
     abort: async () => {
       await latest.current.client?.abort();
     },
@@ -170,9 +170,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           wrapperFetch(`${connection.baseUrl}${route}`, { headers }).catch(() => null),
         );
         if (!heard || stopped || !talk.current) return;
-        const { words, hint, dictation } = heard;
+        const { hint, dictation } = heard;
         dictationOn.current = dictation;
-        talk.current.words = words;
         hinted.current = hint;
         if (hint !== last) {
           last = hint;
@@ -236,7 +235,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     const into = started ? await started : intoNow.current;
     const goes = turnGoes(into, intoNow.current, dictationOn.current);
     if (goes !== 'field' || into.kind !== 'field') return goes === 'nowhere';
-    await dictate(text, into, talk.current?.words ?? [], {
+    await dictate(text, into, {
       type: dictationType,
       pressReturn: dictationPressReturn,
     });
@@ -354,7 +353,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               const started = startedInto.current;
               startedInto.current = null;
               const looking = talk.current?.took() ?? null;
-              const pointed = talk.current?.pointedAtStop() ?? null;
+              const pointing = talk.current?.pointingAtStop() ?? null;
               void typeHeard(heard.text, started)
                 .catch(() => true)
                 .then((typed) => {
@@ -363,7 +362,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
                     closedMs: closed,
                     complete: heard.complete,
                     looking,
-                    pointed,
+                    pointing,
                   });
                 })
                 .finally(() => {

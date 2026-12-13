@@ -380,9 +380,7 @@ fn open(
     language: &str,
 ) -> Result<(Listener, Box<dyn Transcribe>), String> {
     let listener = open_listener(kit)?;
-    let options = hearing::models::OpenOptions {
-        speech_program: crate::voice::speech_program(),
-    };
+    let options = crate::voice::open_options();
     let transcriber = store
         .open(model, language, &options)
         .map_err(|error| error.to_string())?;

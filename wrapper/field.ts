@@ -62,7 +62,7 @@ export class Fields {
   }
 
   answer(conversationId: string, callId: string, answer: FieldAnswerBody): boolean {
-    return this.#calls.answer(conversationId, callId, fieldReply(answer));
+    return this.#calls.answer(conversationId, callId, () => fieldReply(answer));
   }
 
   for(conversationId: string): FieldAccess {

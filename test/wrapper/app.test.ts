@@ -658,31 +658,27 @@ describe('the speech vocabulary from the settings window', () => {
   it('adds, fixes and removes a word, with the client token only', async () => {
     current = setup(new FakeHarness());
     expect((await send(current, 'PUT', { word: '風土記' }, { host: HOST })).status).toBe(401);
-    const added = await send(current, 'PUT', { word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] });
-    expect(await added.json()).toEqual({ words: [{ word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] }] });
+    const added = await send(current, 'PUT', { word: '風土記', readings: ['ふどき'] });
+    expect(await added.json()).toEqual({ words: [{ word: '風土記', readings: ['ふどき'] }] });
     await send(current, 'PUT', { word: '風土記', readings: ['フドキ'] });
     const got = await current.app.request('/vocabulary', { headers: clientHeaders() });
-    expect(await got.json()).toEqual({ words: [{ word: '風土記', readings: ['フドキ'], mistakes: [] }] });
+    expect(await got.json()).toEqual({ words: [{ word: '風土記', readings: ['フドキ'] }] });
     expect((await send(current, 'PUT', { word: 'two\nlines' })).status).toBe(400);
+    expect((await send(current, 'PUT', { word: '風土記', readings: ['不動機'] })).status).toBe(400);
     expect(await (await send(current, 'DELETE', { word: '風土記' })).json()).toEqual({ words: [] });
     expect((await send(current, 'DELETE', { word: '風土記' })).status).toBe(404);
   });
 
-  it('changes a word’s spelling, keeping its readings and mistakes as given', async () => {
+  it('changes a word’s spelling, keeping its readings as given', async () => {
     current = setup(new FakeHarness());
-    await send(current, 'PUT', { word: '風土期', readings: ['ふどき'], mistakes: ['不動機'] });
+    await send(current, 'PUT', { word: '風土期', readings: ['ふどき'] });
     await send(current, 'PUT', { word: 'Jarvis' });
-    const renamed = await send(current, 'PUT', {
-      was: '風土期',
-      word: '風土記',
-      readings: ['ふどき'],
-      mistakes: ['不動機'],
-    });
+    const renamed = await send(current, 'PUT', { was: '風土期', word: '風土記', readings: ['ふどき'] });
     expect(renamed.status).toBe(200);
     expect(await renamed.json()).toEqual({
       words: [
-        { word: 'Jarvis', readings: [], mistakes: [] },
-        { word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] },
+        { word: 'Jarvis', readings: [] },
+        { word: '風土記', readings: ['ふどき'] },
       ],
     });
     expect((await send(current, 'PUT', { was: 'missing', word: 'x' })).status).toBe(404);
@@ -754,6 +750,34 @@ describe('short words heard by the voice', () => {
     await askOf(current);
     const answer = await post(current, '/conversations/c1/messages', { text: 'えっと', key: 'k2', voice: true });
     expect(await answer.json()).not.toEqual({ ignored: true });
+  });
+});
+
+describe('the vocabulary beside what the voice heard', () => {
+  it('tells Jarvis which words a heard turn may mean, and leaves typed words alone', async () => {
+    const harness = new FakeHarness();
+    current = setup(harness);
+    current.store.setWord('PRD', ['ぴーあーるでぃー']);
+    await post(current, '/conversations/c1/messages', { text: 'ピーアールディーを見て', key: 'k1', voice: true });
+    expect(harness.sent.at(-1)).toBe(
+      `ピーアールディーを見て\n\n[Jarvis] Speech recognition wrote these words. In the user's vocabulary, "PRD" is said "ぴーあーるでぃー". Where the sound and the context fit, the user meant that word.`,
+    );
+    await post(current, '/conversations/c1/messages', { text: 'ぴーあーるでぃー', key: 'k2' });
+    expect(harness.sent.at(-1)).toBe('ぴーあーるでぃー');
+  });
+
+  it('picks an option named by a vocabulary word said by its reading', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context, _turnId, text) => {
+      if (text === 'go') void context.action(CITIES);
+    };
+    current = setup(harness);
+    const s = current;
+    s.store.setWord('大阪', ['なにわ']);
+    await post(s, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const cities = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'action')?.actionId);
+    const said = await post(s, '/conversations/c1/messages', { text: 'なにわ', key: 'k2', voice: true });
+    expect(await said.json()).toEqual({ answered: cities, choice: 'osaka' });
   });
 });
 

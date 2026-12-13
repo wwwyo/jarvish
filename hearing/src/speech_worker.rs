@@ -17,6 +17,7 @@ pub const IDLE: Duration = Duration::from_secs(120);
 const LOG_LINES: usize = 12;
 
 pub struct Worker {
+    name: &'static str,
     child: Child,
     stdin: Option<ChildStdin>,
     lines: Receiver<Result<Value, String>>,
@@ -32,7 +33,7 @@ pub struct Answer {
 }
 
 impl Worker {
-    pub fn start(program: &Path, model: &Path) -> Result<Self, String> {
+    pub fn start(name: &'static str, program: &Path, model: &Path) -> Result<Self, String> {
         let mut child = Command::new(program)
             .arg("worker")
             .arg(model)
@@ -52,9 +53,9 @@ impl Worker {
                 let message = match line {
                     Ok(line) => match serde_json::from_str::<Value>(&line) {
                         Ok(value) if value.get("type").is_some_and(Value::is_string) => Ok(value),
-                        _ => Err("speech.cpp wrote a line that is not a message".to_string()),
+                        _ => Err(format!("{name} wrote a line that is not a message")),
                     },
-                    Err(e) => Err(format!("cannot read speech.cpp: {e}")),
+                    Err(e) => Err(format!("cannot read {name}: {e}")),
                 };
                 let stop = message.is_err();
                 if send.send(message).is_err() || stop {
@@ -67,6 +68,7 @@ impl Worker {
         thread::spawn(move || keep_log(stderr, &kept));
 
         let mut worker = Self {
+            name,
             child,
             stdin,
             lines,
@@ -81,11 +83,11 @@ impl Worker {
                 Ok(worker)
             }
             Some("ready") => Err(format!(
-                "speech.cpp speaks protocol {}, not {PROTOCOL}",
+                "{name} speaks protocol {}, not {PROTOCOL}",
                 ready["protocol"]
             )),
-            Some("fatal") => Err(format!("speech.cpp: {}", error_message(&ready))),
-            _ => Err("speech.cpp did not say it was ready".into()),
+            Some("fatal") => Err(format!("{name}: {}", error_message(&ready))),
+            _ => Err(format!("{name} did not say it was ready")),
         }
     }
 
@@ -108,13 +110,13 @@ impl Worker {
         let stdin = self
             .stdin
             .as_mut()
-            .ok_or_else(|| "speech.cpp has stopped".to_string())?;
+            .ok_or_else(|| format!("{} has stopped", self.name))?;
         let mut line = serde_json::to_vec(message).map_err(|e| e.to_string())?;
         line.push(b'\n');
         stdin
             .write_all(&line)
             .and_then(|()| stdin.flush())
-            .map_err(|e| format!("cannot write to speech.cpp: {e}{}", self.log_tail()))
+            .map_err(|e| format!("cannot write to {}: {e}{}", self.name, self.log_tail()))
     }
 
     pub fn send_audio(&mut self, id: &str, samples: &[f32]) -> Result<(), String> {
@@ -137,7 +139,7 @@ impl Worker {
             let message = self.receive(IDLE)?;
             if message["id"].as_str() != Some(id) {
                 if message["type"] == "error" {
-                    return Err(format!("speech.cpp: {}", error_message(&message)));
+                    return Err(format!("{}: {}", self.name, error_message(&message)));
                 }
                 continue;
             }
@@ -146,7 +148,7 @@ impl Worker {
                     let bytes = message["pcm"]
                         .as_str()
                         .and_then(base64_decode)
-                        .ok_or_else(|| "speech.cpp sent audio that is not base64".to_string())?;
+                        .ok_or_else(|| format!("{} sent audio that is not base64", self.name))?;
                     let (pairs, _) = bytes.as_chunks::<2>();
                     answer
                         .pcm
@@ -159,8 +161,12 @@ impl Worker {
                     }
                     return Ok(answer);
                 }
-                Some("error") => return Err(format!("speech.cpp: {}", error_message(&message))),
-                Some("cancelled") => return Err("speech.cpp cancelled the request".into()),
+                Some("error") => {
+                    return Err(format!("{}: {}", self.name, error_message(&message)));
+                }
+                Some("cancelled") => {
+                    return Err(format!("{} cancelled the request", self.name));
+                }
                 _ => {}
             }
         }
@@ -175,11 +181,11 @@ impl Worker {
             }
             Err(RecvTimeoutError::Timeout) => {
                 self.stop();
-                Err("speech.cpp did not answer in time".into())
+                Err(format!("{} did not answer in time", self.name))
             }
             Err(RecvTimeoutError::Disconnected) => {
                 self.stop();
-                Err(format!("speech.cpp stopped{}", self.log_tail()))
+                Err(format!("{} stopped{}", self.name, self.log_tail()))
             }
         }
     }

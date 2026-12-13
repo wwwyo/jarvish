@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  corrected,
+  heardWords,
   katakana,
   MAX_HINT_CHARS,
   readHeard,
@@ -11,8 +11,8 @@ import {
 } from '../../app/voice-words.ts';
 
 const words: Word[] = [
-  { word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] },
-  { word: 'Jarvis', readings: ['ジャービス'], mistakes: ['じゃーびす'] },
+  { word: '風土記', readings: ['ふどき'] },
+  { word: 'Jarvis', readings: ['ジャービス', 'じゃーびす'] },
 ];
 
 describe('the vocabulary', () => {
@@ -20,43 +20,49 @@ describe('the vocabulary', () => {
     expect(
       vocabularyFrom({
         words: [
-          { word: '風土記', readings: ['ふどき', 3, ''], mistakes: ['不動機', null] },
+          { word: '風土記', readings: ['ふどき', 3, ''] },
           { word: '' },
           null,
           { readings: ['x'] },
-          { word: 'A', mistakes: 'no' },
+          { word: 'A', readings: 'no' },
         ],
       }),
     ).toEqual([
-      { word: '風土記', readings: ['ふどき'], mistakes: ['不動機'] },
-      { word: 'A', readings: [], mistakes: [] },
+      { word: '風土記', readings: ['ふどき'] },
+      { word: 'A', readings: [] },
     ]);
     expect(vocabularyFrom(null)).toEqual([]);
     expect(vocabularyFrom({ words: 'no' })).toEqual([]);
   });
 
-  it('writes the word wherever a reading or a mistake of it stands, katakana too', () => {
+  it('turns hiragana into katakana', () => {
     expect(katakana('ふどき')).toBe('フドキ');
-    expect(corrected('ふどきとフドキと不動機', words)).toBe('風土記と風土記と風土記');
-    expect(corrected('ジャービスに聞いて', [{ word: 'Jarvis', readings: [], mistakes: ['じゃーびす'] }])).toBe(
-      'Jarvisに聞いて',
-    );
-    expect(corrected('nothing here', [])).toBe('nothing here');
   });
 
-  it('gives the recognizer the words with their readings and mistakes, a line each, cut to fit', () => {
-    expect(recognitionHint(words)).toBe('風土記=ふどき,不動機\nJarvis=ジャービス,じゃーびす');
+  it('gives the recognizer the words with their readings, a line each, cut to fit', () => {
+    expect(recognitionHint(words)).toBe('風土記=ふどき\nJarvis=ジャービス,じゃーびす');
     expect(recognitionHint([])).toBe('');
     expect(
       recognitionHint([
-        { word: 'A,B', readings: ['x'], mistakes: [] },
-        { word: 'C', readings: ['c=d', 'しー'], mistakes: ['しー', 'C', ' ', 'シー'] },
+        { word: 'A,B', readings: ['x'] },
+        { word: 'C', readings: ['c=d', 'しー', 'しー', 'C', ' ', 'シー'] },
       ]),
     ).toBe('C=しー,シー');
-    const many = Array.from({ length: 200 }, (_, i) => ({ word: `word${i}`, readings: [], mistakes: [] }));
+    const many = Array.from({ length: 200 }, (_, i) => ({ word: `word${i}`, readings: [] }));
     const hint = recognitionHint(many);
     expect(hint.length).toBeLessThanOrEqual(MAX_HINT_CHARS);
     expect(hint.split('\n').at(-1)).toMatch(/^word\d+$/);
+  });
+
+  it('names the words the recognizer is not given, after the calling has its place', () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({ word: `word${i}`, readings: [] }));
+    const { hint, unheard } = heardWords(many, 'Nova');
+    expect(hint.startsWith('Nova\nword0\n')).toBe(true);
+    expect(unheard.length).toBeGreaterThan(0);
+    expect(unheard.at(-1)).toBe('word199');
+    expect(hint.split('\n').length - 1 + unheard.length).toBe(200);
+    expect(heardWords(words).unheard).toEqual([]);
+    expect(heardWords([{ word: 'ACME, Inc.', readings: [] }, ...words]).unheard).toEqual(['ACME, Inc.']);
   });
 });
 
@@ -69,7 +75,7 @@ describe('what speech is told to listen for', () => {
       return Response.json({ assistant: { name: 'Nova', calling: 'Nova' }, language: 'en' });
     });
     expect(asked.sort()).toEqual(['/settings', '/vocabulary']);
-    expect(heard).toEqual({ words: [], hint: 'Nova', dictation: true });
+    expect(heard).toEqual({ hint: 'Nova', dictation: true });
   });
 
   it('follows the dictation switch kept in the settings', async () => {
@@ -80,9 +86,8 @@ describe('what speech is told to listen for', () => {
   });
 
   it('keeps the vocabulary when the settings cannot be read, and nothing when the vocabulary cannot', async () => {
-    const vocabulary = { words: [{ word: '風土記', readings: ['ふどき'], mistakes: [] }] };
+    const vocabulary = { words: [{ word: '風土記', readings: ['ふどき'] }] };
     expect(await readHeard(async (route) => (route === '/vocabulary' ? Response.json(vocabulary) : null))).toEqual({
-      words: vocabulary.words,
       hint: '風土記=ふどき',
       dictation: true,
     });

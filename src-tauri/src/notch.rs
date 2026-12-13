@@ -167,6 +167,17 @@ pub(crate) fn note_front() {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn note_front() {}
 
+/// The app that was in front before the panel took the keys, while it holds them. Main thread only.
+#[cfg(target_os = "macos")]
+pub(crate) fn before_pid() -> Option<i32> {
+    BEFORE.with(|before| before.borrow().as_ref().map(|app| app.processIdentifier()))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn before_pid() -> Option<i32> {
+    None
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn give_back() {
     use objc2::MainThreadMarker;

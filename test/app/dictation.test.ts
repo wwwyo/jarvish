@@ -52,7 +52,7 @@ describe('"送信" as a voice command', () => {
   it('presses Return and types nothing when "送信" is all that was said, in a terminal too', async () => {
     for (const into of [slack, ghostty]) {
       const fake = fakeParts();
-      expect(await dictate('送信。', into, [], fake.parts)).toBe('sent');
+      expect(await dictate('送信。', into, fake.parts)).toBe('sent');
       expect(fake.returns).toEqual([into.pid]);
       expect(fake.typed).toEqual([]);
     }
@@ -60,7 +60,7 @@ describe('"送信" as a voice command', () => {
 
   it('types "送信" inside a sentence as words, without Return', async () => {
     const fake = fakeParts();
-    expect(await dictate('このメールを送信して', slack, [], fake.parts)).toBe('typed');
+    expect(await dictate('このメールを送信して', slack, fake.parts)).toBe('typed');
     expect(fake.typed).toEqual([[41, 'このメールを送信して']]);
     expect(fake.returns).toEqual([]);
   });
@@ -68,7 +68,7 @@ describe('"送信" as a voice command', () => {
   it('never presses Return for anything else', async () => {
     for (const said of ['明日の会議', 'enter', 'リターン', '改行', 'git push']) {
       const fake = fakeParts();
-      await dictate(said, ghostty, [], fake.parts);
+      await dictate(said, ghostty, fake.parts);
       expect(fake.returns).toEqual([]);
       expect(fake.typed).toEqual([[42, said]]);
     }
@@ -76,10 +76,9 @@ describe('"送信" as a voice command', () => {
 });
 
 describe('typing into a field', () => {
-  it('types what was said with the vocabulary fixed and the fillers dropped, as it is otherwise', async () => {
+  it('types what was heard with the fillers dropped, as it is otherwise', async () => {
     const fake = fakeParts();
-    const words = [{ word: '風土記', readings: [], mistakes: ['風土期'] }];
-    expect(await dictate('えーと 風土期の件', slack, words, fake.parts)).toBe('typed');
+    expect(await dictate('えーと 風土記の件', slack, fake.parts)).toBe('typed');
     expect(fake.typed).toEqual([[41, '風土記の件']]);
   });
 
@@ -92,10 +91,10 @@ describe('typing into a field', () => {
 
   it('types nothing when only fillers were said, and says when typing missed', async () => {
     const fake = fakeParts();
-    expect(await dictate('えーと', slack, [], fake.parts)).toBe('missed');
+    expect(await dictate('えーと', slack, fake.parts)).toBe('missed');
     expect(fake.typed).toEqual([]);
     fake.parts.type = async () => false;
-    expect(await dictate('こんにちは', slack, [], fake.parts)).toBe('missed');
+    expect(await dictate('こんにちは', slack, fake.parts)).toBe('missed');
   });
 });
 

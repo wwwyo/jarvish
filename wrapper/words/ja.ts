@@ -42,6 +42,8 @@ export const ja: Words = {
     ownBrowser: 'Jarvis 専用のブラウザ',
     quitApp: (app) => `${app} を終了します`,
     rewriteField: (app) => `${app} で書いている文を書き換えます`,
+    lookAt: (app, image) =>
+      image ? `${app} で指しているところを画像で見ます` : `${app} で選んでいるもの・指しているものを読みます`,
     signIn: (method) => `Claude Code の認証を「${method}」にします`,
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,
@@ -151,7 +153,7 @@ export const ja: Words = {
     browser: 'ブラウザを操作',
     frame: 'フレームを確かめる',
     spaces: 'スペースを見る',
-    vocabulary: '聞き取る言葉を整理',
+    vocabulary: '用語集を整理',
     settings: '設定の窓を開く',
     clear: '会話をクリアする',
     compact: '会話を圧縮する',
