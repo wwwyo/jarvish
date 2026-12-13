@@ -23,6 +23,7 @@ mod dictation;
 mod edge;
 mod eval;
 mod glass;
+mod hover;
 mod line_log;
 mod link;
 mod listen;
@@ -694,6 +695,7 @@ fn main() {
                 let _ = handle.emit_to(edge::ACTIONS, DISPLAY_MOVED, ());
             });
             edge::watch_edges(app.handle().clone());
+            hover::watch_pointer(app.handle().clone());
             if !listening(port()) {
                 match start_wrapper() {
                     Ok(child) => {
