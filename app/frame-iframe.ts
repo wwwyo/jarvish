@@ -19,6 +19,15 @@ export interface HeldPart {
   depth: number;
 }
 
+const UNREAD = '[data-agent-hidden], [data-agent-secret], input, select, textarea, [hidden], [aria-hidden="true"]';
+
+export function readable(element: Element): string {
+  if (element.closest(UNREAD)) return '';
+  const copy = element.cloneNode(true) as Element;
+  for (const unread of copy.querySelectorAll(UNREAD)) unread.remove();
+  return copy.textContent ?? '';
+}
+
 export function innermostFirst(held: readonly HeldPart[]): { ref: string; component: string; text: string }[] {
   return held.toSorted((a, b) => b.depth - a.depth).map(({ ref, component, text }) => ({ ref, component, text }));
 }

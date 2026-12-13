@@ -34,6 +34,7 @@ import {
   innermostFirst,
   MAX_IFRAME_ERROR,
   MAX_IFRAME_ERRORS,
+  readable,
 } from './frame-iframe.ts';
 
 const ERRORS_AFTER_MS = 200;
@@ -182,8 +183,6 @@ function plain(value: unknown): unknown {
 
 const NOT_PARTS = new Set(['more', 'closed']);
 
-const UNREAD = '[data-agent-hidden], [data-agent-secret], input, select, textarea, [hidden], [aria-hidden="true"]';
-
 function partElement(ref: string): HTMLElement | null {
   try {
     const element = elementOf(ref);
@@ -191,12 +190,6 @@ function partElement(ref: string): HTMLElement | null {
   } catch {
     return null;
   }
-}
-
-function readable(element: Element): string {
-  const copy = element.cloneNode(true) as Element;
-  for (const unread of copy.querySelectorAll(UNREAD)) unread.remove();
-  return copy.textContent ?? '';
 }
 
 function depthOf(element: Element): number {

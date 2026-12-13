@@ -8,6 +8,7 @@ import {
   innermostFirst,
   MAX_IFRAME_ERROR,
   MAX_SAY,
+  readable,
   saidInIframe,
 } from '../../app/frame-iframe.ts';
 import type { Work } from '../../src/work.ts';
@@ -108,5 +109,26 @@ describe('innermostFirst', () => {
       'card',
     ]);
     expect(innermostFirst([part('card', 2)])).toEqual([{ ref: 'card', component: 'CARD', text: 'card' }]);
+  });
+});
+
+describe('readable', () => {
+  const element = (text: string, closest: unknown, inner: string[] = []) =>
+    ({
+      closest: () => closest,
+      cloneNode: () => ({
+        querySelectorAll: () => inner.map((it) => ({ remove: () => (text = text.replace(it, '')) })),
+        get textContent() {
+          return text;
+        },
+      }),
+    }) as unknown as Element;
+
+  it('reads nothing when the element or one above it is hidden or secret', () => {
+    expect(readable(element('非公開', {}))).toBe('');
+  });
+
+  it('reads the text without hidden parts inside', () => {
+    expect(readable(element('見える 隠す', null, [' 隠す']))).toBe('見える');
   });
 });
