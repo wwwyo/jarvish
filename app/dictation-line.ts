@@ -1,0 +1,167 @@
+import type { FieldReplaced, FieldText } from '../src/field.ts';
+import type { CheckAnswer, MarkedTurn } from '../wrapper/dictation-check.ts';
+import {
+  type Destination,
+  dictate,
+  type Dictated,
+  type DictationParts,
+  type FieldDestination,
+  turnGoes,
+} from './dictation.ts';
+
+export const MARKED_HOLD_MS = 60_000;
+const ENDED_KEPT = 20;
+const READ_TRIES = 5;
+const READ_EVERY_MS = 100;
+
+const QUOTES: Record<string, string> = { '‘': "'", '’': "'", '‚': "'", '“': '"', '”': '"', '„': '"' };
+
+function asTyped(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[‘’‚“”„]/g, (quote) => QUOTES[quote] ?? quote)
+    .replace(/\s+/g, '');
+}
+
+function holdsTurn(text: string, turn: string): boolean {
+  return asTyped(text).includes(asTyped(turn));
+}
+
+export type Marked = Omit<MarkedTurn, 'key'>;
+
+export interface LineParts extends DictationParts {
+  read(): Promise<FieldText | null>;
+  replace(pid: number, expected: string, text: string): Promise<FieldReplaced>;
+  check(app: string, turn: string): Promise<CheckAnswer>;
+  tell(marked: Marked): Promise<string | null>;
+  ended(turnId: string): Promise<void>;
+  wait?(ms: number): Promise<void>;
+}
+
+export class DictationLine {
+  readonly #parts: LineParts;
+  readonly #fields = new Map<number, Promise<unknown>>();
+
+  constructor(parts: LineParts) {
+    this.#parts = parts;
+  }
+
+  dictate(text: string, into: FieldDestination): Promise<Dictated> {
+    return this.#queue(into, async () => {
+      let typed: string | null = null;
+      const done = await dictate(text, into, {
+        pressReturn: (pid) => this.#parts.pressReturn(pid),
+        type: async (pid, words) => {
+          const ok = await this.#parts.type(pid, words);
+          if (ok) typed = words;
+          return ok;
+        },
+      });
+      if (done === 'typed' && typed !== null && !into.terminal) void this.#check(typed, into).catch(() => undefined);
+      return done;
+    });
+  }
+
+  #queue<T>(into: FieldDestination, step: () => Promise<T>): Promise<T> {
+    const key = into.pid;
+    const run = (this.#fields.get(key) ?? Promise.resolve()).then(step);
+    const settled = run.catch(() => undefined);
+    this.#fields.set(key, settled);
+    void settled.then(() => {
+      if (this.#fields.get(key) === settled) this.#fields.delete(key);
+    });
+    return run;
+  }
+
+  async #check(turn: string, into: FieldDestination): Promise<void> {
+    const answer = await this.#parts.check(into.app, turn);
+    if (answer.marker === null) return;
+    const marker = answer.marker;
+    await this.#queue(into, () => this.#mark(turn, into, marker, answer.p));
+  }
+
+  async #mark(turn: string, into: FieldDestination, marker: string, p: number): Promise<void> {
+    const parts = this.#parts;
+    const before = await parts.read();
+    if (!before || before.pid !== into.pid || !holdsTurn(before.text, turn)) return;
+    const typed = marker.trim();
+    if (!(await parts.type(into.pid, marker))) return;
+    const field = await this.#readMarked(into.pid, typed, turn);
+    const turnId = field
+      ? await parts.tell({ app: field.app, pid: field.pid, field: field.text, turn, p }).catch(() => null)
+      : null;
+    if (turnId === null) return this.#unmark(into.pid, typed);
+    await parts.ended(turnId);
+  }
+
+  async #readMarked(pid: number, marker: string, turn: string): Promise<FieldText | null> {
+    const wait = this.#parts.wait ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
+    for (let tries = 0; tries < READ_TRIES; tries += 1) {
+      const read = await this.#parts.read().catch(() => null);
+      if (!read || read.pid !== pid) return null;
+      if (read.text.includes(marker) && holdsTurn(read.text, turn)) return read;
+      await wait(READ_EVERY_MS);
+    }
+    return null;
+  }
+
+  async #unmark(pid: number, marker: string): Promise<void> {
+    const read = await this.#parts.read().catch(() => null);
+    if (!read || read.pid !== pid) return;
+    const at = read.text.lastIndexOf(marker);
+    if (at < 0) return;
+    await this.#parts
+      .replace(pid, read.text, read.text.slice(0, at) + read.text.slice(at + marker.length))
+      .catch(() => undefined);
+  }
+}
+
+export function heardIntoField(
+  text: string,
+  started: Destination,
+  now: Destination,
+  on: boolean,
+  line: Pick<DictationLine, 'dictate'>,
+): boolean {
+  const goes = turnGoes(started, now, on);
+  if (goes !== 'field' || started.kind !== 'field') return goes === 'nowhere';
+  void line.dictate(text, started).catch(() => undefined);
+  return true;
+}
+
+export class TurnEnds {
+  readonly #holdMs: number;
+  readonly #ended: string[] = [];
+  readonly #waiting = new Map<string, (() => void)[]>();
+
+  constructor(holdMs: number = MARKED_HOLD_MS) {
+    this.#holdMs = holdMs;
+  }
+
+  event(event: { type: string; turnId?: string | null }): void {
+    if (event.type !== 'turn-end' || !event.turnId) return;
+    this.#ended.push(event.turnId);
+    if (this.#ended.length > ENDED_KEPT) this.#ended.shift();
+    for (const done of this.#waiting.get(event.turnId) ?? []) done();
+    this.#waiting.delete(event.turnId);
+  }
+
+  ended(turnId: string): Promise<void> {
+    if (this.#ended.includes(turnId)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        this.#waiting.set(
+          turnId,
+          (this.#waiting.get(turnId) ?? []).filter((each) => each !== done),
+        );
+        done();
+      }, this.#holdMs);
+      this.#waiting.set(turnId, [...(this.#waiting.get(turnId) ?? []), done]);
+    });
+  }
+}

@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { APP_ID, APP_NAME } from '../../src/desktop.ts';
-import { FIELD_MAX_CHARACTERS, type FieldReplaced } from '../../src/field.ts';
+import { FIELD_MAX_CHARACTERS, FIELD_SHOWN_CHARACTERS, type FieldReplaced } from '../../src/field.ts';
 import type { Looked, Seen } from '../../src/seen.ts';
 import { ALLOW, permissionOptions } from '../answers.ts';
 import type { AppReply } from '../app-calls.ts';
@@ -362,10 +362,14 @@ function registerFieldTools(server: McpServer, control: Control, field: FieldAcc
       const read = await field.read();
       if (!read.ok) return failure(read.message);
       const { app, text } = read.field;
-      const cut = text.length > MAX_RESULT;
+      const cut = text.length > FIELD_SHOWN_CHARACTERS;
       return success(
         UNTRUSTED +
-          JSON.stringify({ app, text: cut ? text.slice(0, MAX_RESULT) : text, ...(cut ? { cut: true } : {}) }),
+          JSON.stringify({
+            app,
+            text: cut ? text.slice(0, FIELD_SHOWN_CHARACTERS) : text,
+            ...(cut ? { cut: true } : {}),
+          }),
       );
     },
   );

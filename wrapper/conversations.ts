@@ -188,6 +188,7 @@ export class Conversations {
       pointed?: Pointed | null;
       seen?: Seen | null;
       images?: readonly SentImage[];
+      prompt?: string;
     } = {},
   ): Promise<SendResult> {
     if (!this.#store.takeMessage(conversationId, key)) return Promise.resolve({ duplicate: true });
@@ -208,7 +209,8 @@ export class Conversations {
           seen: from.seen ?? null,
         };
         let live = await this.#ensureLive(conversationId);
-        const open = images.length === 0 ? this.#answering(conversationId, live, looking.card) : null;
+        const open =
+          images.length === 0 && from.prompt === undefined ? this.#answering(conversationId, live, looking.card) : null;
         if (open) {
           const answer = await this.#answerWithWords(conversationId, live, open[0], open[1], text);
           if (answer) {
@@ -219,7 +221,11 @@ export class Conversations {
         if (live.turnId && live.clearAfter !== live.turnId && live.session.add) {
           const turnId = live.turnId;
           this.#sawCard(conversationId, looking.card);
-          const added = this.#withInbox(conversationId, turnId, this.#withLooking(conversationId, text, looking));
+          const added = this.#withInbox(
+            conversationId,
+            turnId,
+            this.#withLooking(conversationId, from.prompt ?? text, looking),
+          );
           if (await live.session.add(turnId, added.text, promptImages(images)).catch(() => false)) {
             added.told();
             taken = true;
@@ -230,7 +236,7 @@ export class Conversations {
           }
         }
         if (live.turnId) await this.#stop(conversationId, live);
-        const begun = await this.#begin(conversationId, live, text, received, undefined, looking, images);
+        const begun = await this.#begin(conversationId, live, text, received, undefined, looking, images, from.prompt);
         taken = begun.handed;
         return { turnId: begun.turnId, seq: begun.seq };
       } finally {
@@ -275,6 +281,7 @@ export class Conversations {
     source?: TurnFrom,
     looking: Looking = LOOKING_AT_NOTHING,
     images: readonly SentImage[] = [],
+    prompt: string = text,
   ): Promise<{ turnId: string; seq: number; handed: boolean }> {
     let live = from;
     if (live.clearAfter !== null || live.clearOwed) {
@@ -296,7 +303,7 @@ export class Conversations {
     try {
       const sent = source
         ? { text, told: () => undefined }
-        : this.#withInbox(conversationId, turnId, this.#lookingFrom(conversationId, turnId, text, looking));
+        : this.#withInbox(conversationId, turnId, this.#lookingFrom(conversationId, turnId, prompt, looking));
       await live.session.send(turnId, sent.text, promptImages(images));
       sent.told();
       this.#timings.handed(turnId, live.session.resumeId);
