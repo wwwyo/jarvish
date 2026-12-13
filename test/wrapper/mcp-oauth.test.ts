@@ -370,6 +370,34 @@ describe('keeping the sign-in right when things change underneath it', () => {
     expect(ended.map((end) => end.outcome)).not.toContain('lost');
   });
 
+  it('never writes back a refresh that read the grant while a sign-out was letting it go', async () => {
+    let now = 1_000_000;
+    let gate: Promise<void> | undefined;
+    const keychain = fakeKeychain();
+    const slow = new OAuthKeychain({
+      available: true,
+      run: async (args, input) => {
+        if (args[0] === 'delete-generic-password' && gate) await gate;
+        return keychain.run(args, input);
+      },
+      read: keychain.read,
+    });
+    const fake = new FakeAuthorization();
+    const { oauth, entry } = await signedIn({ fake, keychain: slow, now: () => now });
+    now += 3_590_000;
+    let release = () => {};
+    gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const out = oauth.signOut('linear');
+    const refreshing = oauth.access(entry());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    release();
+    expect(await out).toBe(true);
+    expect(await refreshing).toBeNull();
+    expect(keychain.kept.has('linear')).toBe(false);
+  });
+
   it("never sends a server's token to the place its connection was made for once it moved", async () => {
     const sent: (string | null)[] = [];
     const fake = new FakeAuthorization();

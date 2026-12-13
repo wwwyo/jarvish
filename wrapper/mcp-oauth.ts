@@ -732,7 +732,9 @@ export class McpOAuth {
     this.#close(server);
     this.#bump(server);
     return this.#serial(server, async () => {
-      if (!(await this.keychain.remove(server))) return false;
+      const removed = await this.keychain.remove(server);
+      this.#bump(server);
+      if (!removed) return false;
       const entry = this.#entry(server);
       if (entry?.signedInAt) {
         const { signedInAt: _at, ...rest } = entry;
@@ -749,7 +751,11 @@ export class McpOAuth {
     this.#bump(server);
     this.#known.delete(server);
     this.#discovered.delete(server);
-    return this.#serial(server, () => this.keychain.remove(server));
+    return this.#serial(server, async () => {
+      const removed = await this.keychain.remove(server);
+      this.#bump(server);
+      return removed;
+    });
   }
 
   async access(entry: McpServerEntry, force = false): Promise<string | null> {
