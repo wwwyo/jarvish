@@ -1,6 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
 
-import type { DictationRequest } from '../wrapper/dictation.ts';
 import { browserStorage, type KeptStorage, store, stored } from './storage.ts';
 import { corrected, type Word } from './voice-words.ts';
 
@@ -8,12 +7,6 @@ export type Destination =
   { kind: 'jarvis' } | { kind: 'secure'; app: string } | { kind: 'field'; app: string; pid: number; terminal: boolean };
 
 export type FieldDestination = Extract<Destination, { kind: 'field' }>;
-
-export interface FieldContext {
-  window?: string | null;
-  label?: string | null;
-  before?: string | null;
-}
 
 export type HeardGoes = 'jarvis' | 'field' | 'nowhere';
 
@@ -23,6 +16,12 @@ export const JARVIS: Destination = { kind: 'jarvis' };
 export const DESTINATION_EVERY_MS = 500;
 
 const SEND_WORDS = new Set(['送信', 'send']);
+const FILLER =
+  /(?<=^|[\s、。,.!?！？])(?:えーっと|えーと|えっと|ええと|えー+|あのー+|あの|そのー+|um+|uh+|erm|hmm+)(?=$|[\s、。,.!?！？])[、,]?\s*/giu;
+
+export function withoutFillers(text: string): string {
+  return text.replace(FILLER, '').replace(/\s+/g, ' ').trim();
+}
 
 export function isSendCommand(text: string): boolean {
   return SEND_WORDS.has(
@@ -50,20 +49,7 @@ export function sameDestination(a: Destination, b: Destination): boolean {
   return a.app === b.app && a.pid === b.pid && a.terminal === b.terminal;
 }
 
-export function dictationContext(destination: FieldDestination, found: FieldContext): DictationRequest['context'] {
-  if (destination.terminal) return { app: destination.app, terminal: true };
-  return {
-    app: destination.app,
-    terminal: false,
-    ...(found.window ? { window: found.window } : {}),
-    ...(found.label ? { label: found.label } : {}),
-    ...(found.before ? { before: found.before } : {}),
-  };
-}
-
 export interface DictationParts {
-  context(pid: number): Promise<FieldContext>;
-  tidy(text: string, context: DictationRequest['context']): Promise<string>;
   type(pid: number, text: string): Promise<boolean>;
   pressReturn(pid: number): Promise<boolean>;
 }
@@ -75,10 +61,9 @@ export async function dictate(
   parts: DictationParts,
 ): Promise<Dictated> {
   if (isSendCommand(text)) return (await parts.pressReturn(destination.pid).catch(() => false)) ? 'sent' : 'missed';
-  const fixed = corrected(text, words);
-  const found = destination.terminal ? {} : await parts.context(destination.pid).catch(() => ({}));
-  const tidied = await parts.tidy(fixed, dictationContext(destination, found)).catch(() => fixed);
-  return (await parts.type(destination.pid, tidied).catch(() => false)) ? 'typed' : 'missed';
+  const typed = withoutFillers(corrected(text, words));
+  if (typed === '') return 'missed';
+  return (await parts.type(destination.pid, typed).catch(() => false)) ? 'typed' : 'missed';
 }
 
 export async function carryDictation(
@@ -93,10 +78,6 @@ export async function carryDictation(
 
 export function dictationDestination(): Promise<Destination> {
   return invoke<Destination>('dictation_destination');
-}
-
-export function dictationFieldContext(pid: number): Promise<FieldContext> {
-  return invoke<FieldContext>('dictation_context', { pid });
 }
 
 export function dictationType(pid: number, text: string): Promise<boolean> {

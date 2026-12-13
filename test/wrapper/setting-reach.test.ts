@@ -136,7 +136,6 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
         panel: 'allow',
       },
     },
-    dictation: { tidy: async ({ text }) => ({ text, tidied: false }), warm: () => undefined },
   });
   await current.app.request('/conversations/c1/messages', {
     method: 'POST',
