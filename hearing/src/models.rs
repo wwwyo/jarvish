@@ -749,6 +749,25 @@ mod tests {
     }
 
     #[test]
+    fn a_fluid_audio_model_opens_its_folder() {
+        let store = ModelStore::new(temp("path"));
+        for id in ["cohere-transcribe-2.0-nano", "haas-ja-v1.0"] {
+            assert_eq!(store.model_path(id), None);
+            let folder = store.dir().join(id);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(COMPLETE), id).unwrap();
+        }
+        assert_eq!(
+            store.model_path("cohere-transcribe-2.0-nano"),
+            Some(store.dir().join("cohere-transcribe-2.0-nano"))
+        );
+        assert_eq!(
+            store.model_path("haas-ja-v1.0"),
+            Some(store.dir().join("haas-ja-v1.0/Haas-616M-ja-v1.0-Q8_0.gguf"))
+        );
+    }
+
+    #[test]
     fn hashes_are_hex() {
         let mut h = Hashing::new(Vec::new());
         h.write_all(b"abc").unwrap();

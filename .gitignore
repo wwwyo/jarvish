@@ -16,6 +16,7 @@ src-tauri/target/
 hearing/target/
 hearing/assets.env
 fluid/.build/
+fluid/Package.resolved
 src-tauri/gen/
 # bun run sidecars
 src-tauri/binaries/
