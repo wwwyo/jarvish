@@ -22,6 +22,15 @@ import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
+import {
+  checkAnswer,
+  DICTATION_CHECK_KEY,
+  type DictationCheck,
+  dictationCheckBody,
+  dictationChecker,
+  markedTurnBody,
+  markedTurnPrompt,
+} from './dictation-check.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
 import { fieldAnswerBody, Fields } from './field.ts';
@@ -51,6 +60,7 @@ export interface AppOptions {
   conversations: Conversations;
   spaces: Spaces;
   fields?: Fields;
+  checkDictated?: DictationCheck;
   clientToken: string;
   port: number;
   allowedOrigins: readonly string[];
@@ -122,6 +132,9 @@ export function createApp(options: AppOptions): Hono {
   const frames = new FrameBridge((event) => conversations.broadcastAll(event));
   const appCalls = new AppBridge(conversations);
   const fields = options.fields ?? new Fields(conversations);
+  const checkDictated =
+    options.checkDictated ??
+    dictationChecker({ readKey: () => (options.variables ?? variableSecrets).read(DICTATION_CHECK_KEY) });
   const frameFetch = new FrameFetch({
     frame: (frameId) => spaces.frame(frameId),
     ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
@@ -571,6 +584,22 @@ export function createApp(options: AppOptions): Hono {
     if (!parsed.success) return c.text('bad answer', 400);
     const taken = fields.answer(c.req.param('id'), c.req.param('callId'), parsed.data);
     return taken ? c.body(null, 204) : c.text('no such call', 404);
+  });
+
+  app.post('/conversations/:id/dictation/checks', async (c) => {
+    const parsed = dictationCheckBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.text('bad turn', 400);
+    return c.json(checkAnswer(await checkDictated(parsed.data.app, parsed.data.turn)));
+  });
+
+  app.post('/conversations/:id/dictation/marked', async (c) => {
+    const parsed = markedTurnBody.safeParse(await boundedJson(c.req.raw, MAX_FIELD_BODY));
+    if (!parsed.success) return c.text('bad turn', 400);
+    const { app: name, pid, field, turn, key } = parsed.data;
+    const conversationId = c.req.param('id');
+    fields.remember(conversationId, { app: name, pid, text: field });
+    const result = await conversations.send(conversationId, turn, key, { prompt: markedTurnPrompt(parsed.data) });
+    return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 
   app.get('/spaces', (c) => c.json({ spaces: spaces.list().map(({ name, title }) => ({ name, title })) }));

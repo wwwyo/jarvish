@@ -74,6 +74,8 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
     notSetting: 'the panel answering settings_read, setting_set or screen_look',
   },
   'POST /conversations/:id/field-calls/:callId': { notSetting: 'the panel answering field_read or field_replace' },
+  'POST /conversations/:id/dictation/checks': { notSetting: DICTATION },
+  'POST /conversations/:id/dictation/marked': { notSetting: DICTATION },
   'POST /frame-calls/:callId': { notSetting: FRAME },
   'POST /spaces/:space/frames/:frameId/changes': { notSetting: FRAME },
   'POST /spaces/:space/frames/:frameId/errors': { notSetting: FRAME },

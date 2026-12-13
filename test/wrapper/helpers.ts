@@ -9,6 +9,7 @@ import { type AppOptions, createApp } from '../../wrapper/app.ts';
 import { AssistantNames } from '../../wrapper/assistant.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
+import type { DictationCheck } from '../../wrapper/dictation-check.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import { Fields } from '../../wrapper/field.ts';
 import type { FinishForm } from '../../wrapper/forms.ts';
@@ -117,6 +118,7 @@ export function setup(
     debug?: (dir: string, store: Store, conversations: Conversations) => AppOptions['debug'];
     mcpSecrets?: McpSecrets;
     variables?: VariableSecrets;
+    checkDictated?: DictationCheck;
     idleMinutes?: () => number;
     now?: () => number;
     traces?: Traces | null;
@@ -156,6 +158,7 @@ export function setup(
     conversations,
     spaces,
     fields,
+    ...(options.checkDictated ? { checkDictated: options.checkDictated } : {}),
     ...(works ? { works } : {}),
     traces: options.traces ?? null,
     always,

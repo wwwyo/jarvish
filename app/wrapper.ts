@@ -15,6 +15,7 @@ import type { FrameBox } from '../src/ui/frame.ts';
 import type { Mark } from '../src/ui/mark.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { DebugWork } from '../wrapper/debug-works.ts';
+import type { CheckAnswer, MarkedTurn } from '../wrapper/dictation-check.ts';
 import type {
   ContextDetail,
   JarvisEvent,
@@ -694,6 +695,7 @@ export class SignInClient {
 }
 
 const ANSWER_TIMEOUT_MS = 10_000;
+const CHECK_TIMEOUT_MS = 10_000;
 
 function framePath(space: string, frameId: string): string {
   return `spaces/${encodeURIComponent(space)}/frames/${encodeURIComponent(frameId)}`;
@@ -731,6 +733,16 @@ export class WrapperClient {
         : {}),
     };
     return this.#post('messages', body).then((response) => response.json() as Promise<SendResult>);
+  }
+
+  async checkDictated(app: string, turn: string): Promise<CheckAnswer> {
+    const response = await this.#post('dictation/checks', { app, turn }, [], CHECK_TIMEOUT_MS);
+    return (await response.json()) as CheckAnswer;
+  }
+
+  async sendMarked(marked: MarkedTurn): Promise<SendResult> {
+    const response = await this.#post('dictation/marked', marked);
+    return (await response.json()) as SendResult;
   }
 
   async answer(actionId: string, choice: string, values?: Record<string, string>): Promise<boolean> {

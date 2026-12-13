@@ -6,17 +6,17 @@ import type { SentImage } from '../src/images.ts';
 import type { Language } from '../src/language.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { muteTone, reactTone } from './chime.ts';
+import { DictationLine, heardIntoField, TurnEnds } from './dictation-line.ts';
 import {
   carryDictation,
   type Destination,
   DESTINATION_EVERY_MS,
-  dictate,
   dictationDestination,
   dictationPressReturn,
   dictationType,
   JARVIS,
+  NATIVE_FIELD,
   sameDestination,
-  turnGoes,
 } from './dictation.ts';
 import { MuteAfterReply } from './mute-after.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
@@ -147,9 +147,26 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   });
   const muteAfter = useRef<MuteAfterReply | null>(null);
   muteAfter.current ??= new MuteAfterReply({ mute: () => controls.setMuted(true) });
+  const turnEnds = useRef<TurnEnds | null>(null);
+  turnEnds.current ??= new TurnEnds();
+  const line = useRef<DictationLine | null>(null);
+  line.current ??= new DictationLine({
+    type: dictationType,
+    pressReturn: dictationPressReturn,
+    read: NATIVE_FIELD.read,
+    check: async (app, turn) => (await latest.current.client?.checkDictated(app, turn)) ?? { marker: null },
+    tell: async (marked) => {
+      const client = latest.current.client;
+      if (!client) return null;
+      const result = await client.sendMarked({ ...marked, key: crypto.randomUUID() });
+      return 'turnId' in result ? result.turnId : null;
+    },
+    ended: (turnId) => turnEnds.current?.ended(turnId) ?? Promise.resolve(),
+  });
   const onEvent = useRef((event: StoredEvent) => {
     talk.current?.event(event);
     muteAfter.current?.event(event);
+    turnEnds.current?.event(event);
   }).current;
   const dictationOn = useRef(true);
   const readHeardNow = useRef<(() => Promise<void>) | null>(null);
@@ -233,13 +250,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
 
   const typeHeard = async (text: string, started: Promise<Destination> | null): Promise<boolean> => {
     const into = started ? await started : intoNow.current;
-    const goes = turnGoes(into, intoNow.current, dictationOn.current);
-    if (goes !== 'field' || into.kind !== 'field') return goes === 'nowhere';
-    await dictate(text, into, {
-      type: dictationType,
-      pressReturn: dictationPressReturn,
-    });
-    return true;
+    if (!line.current) return false;
+    return heardIntoField(text, into, intoNow.current, dictationOn.current, line.current);
   };
 
   useEffect(() => {
