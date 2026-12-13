@@ -4,7 +4,6 @@ import {
   carryDictation,
   type Destination,
   dictate,
-  dictationContext,
   type DictationParts,
   type FieldDestination,
   heardGoes,
@@ -12,26 +11,17 @@ import {
   JARVIS,
   sameDestination,
   turnGoes,
+  withoutFillers,
 } from '../../app/dictation.ts';
 
 const slack: FieldDestination = { kind: 'field', app: 'Slack', pid: 41, terminal: false };
 const ghostty: FieldDestination = { kind: 'field', app: 'Ghostty', pid: 42, terminal: true };
 const password: Destination = { kind: 'secure', app: 'Safari' };
 
-function fakeParts(tidied?: (text: string) => string) {
+function fakeParts() {
   const typed: [number, string][] = [];
   const returns: number[] = [];
-  const contexts: number[] = [];
-  const tidyAsked: [string, unknown][] = [];
   const parts: DictationParts = {
-    context: async (pid) => {
-      contexts.push(pid);
-      return { window: '#dev', label: null, before: 'hi' };
-    },
-    tidy: async (text, context) => {
-      tidyAsked.push([text, context]);
-      return tidied ? tidied(text) : text;
-    },
     type: async (pid, text) => {
       typed.push([pid, text]);
       return true;
@@ -41,7 +31,7 @@ function fakeParts(tidied?: (text: string) => string) {
       return true;
     },
   };
-  return { parts, typed, returns, contexts, tidyAsked };
+  return { parts, typed, returns };
 }
 
 describe('"送信" as a voice command', () => {
@@ -60,7 +50,6 @@ describe('"送信" as a voice command', () => {
       expect(await dictate('送信。', into, [], fake.parts)).toBe('sent');
       expect(fake.returns).toEqual([into.pid]);
       expect(fake.typed).toEqual([]);
-      expect(fake.tidyAsked).toEqual([]);
     }
   });
 
@@ -82,41 +71,26 @@ describe('"送信" as a voice command', () => {
 });
 
 describe('typing into a field', () => {
-  it('fixes the vocabulary, asks the field, tidies and types', async () => {
-    const fake = fakeParts((text) => `${text}。`);
+  it('types what was said with the vocabulary fixed and the fillers dropped, as it is otherwise', async () => {
+    const fake = fakeParts();
     const words = [{ word: '風土記', readings: [], mistakes: ['風土期'] }];
-    expect(await dictate('風土期の件', slack, words, fake.parts)).toBe('typed');
-    expect(fake.contexts).toEqual([41]);
-    expect(fake.tidyAsked).toEqual([['風土記の件', { app: 'Slack', terminal: false, window: '#dev', before: 'hi' }]]);
-    expect(fake.typed).toEqual([[41, '風土記の件。']]);
+    expect(await dictate('えーと 風土期の件', slack, words, fake.parts)).toBe('typed');
+    expect(fake.typed).toEqual([[41, '風土記の件']]);
   });
 
-  it('never reads a terminal and tells the tidier only its name', async () => {
-    const fake = fakeParts();
-    await dictate('ls', ghostty, [], fake.parts);
-    expect(fake.contexts).toEqual([]);
-    expect(fake.tidyAsked).toEqual([['ls', { app: 'Ghostty', terminal: true }]]);
+  it('drops fillers only as words of their own', () => {
+    expect(withoutFillers('えーと 明日の、あの、会議')).toBe('明日の、会議');
+    expect(withoutFillers('um I think uh yes')).toBe('I think yes');
+    expect(withoutFillers('あのビルの前')).toBe('あのビルの前');
+    expect(withoutFillers('umbrella')).toBe('umbrella');
   });
 
-  it('types the fixed words when tidying fails, and says when typing missed', async () => {
+  it('types nothing when only fillers were said, and says when typing missed', async () => {
     const fake = fakeParts();
-    fake.parts.tidy = () => Promise.reject(new Error('offline'));
-    expect(await dictate('こんにちは', slack, [], fake.parts)).toBe('typed');
-    expect(fake.typed).toEqual([[41, 'こんにちは']]);
+    expect(await dictate('えーと', slack, [], fake.parts)).toBe('missed');
+    expect(fake.typed).toEqual([]);
     fake.parts.type = async () => false;
     expect(await dictate('こんにちは', slack, [], fake.parts)).toBe('missed');
-  });
-
-  it('builds the context without empty parts', () => {
-    expect(dictationContext(slack, { window: '', label: 'To', before: null })).toEqual({
-      app: 'Slack',
-      terminal: false,
-      label: 'To',
-    });
-    expect(dictationContext(ghostty, { window: 'w', label: 'l', before: 'b' })).toEqual({
-      app: 'Ghostty',
-      terminal: true,
-    });
   });
 });
 

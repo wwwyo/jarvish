@@ -19,9 +19,6 @@ const TERMINALS: &[&str] = &[
 ];
 const TEXT_ROLES: &[&str] = &["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
 const SECURE: &str = "AXSecureTextField";
-const BEFORE_CHARS: usize = 200;
-const LONGEST_VALUE: isize = 200_000;
-const LABEL_CHARS: usize = 120;
 const PIECE_UNITS: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -36,14 +33,6 @@ pub enum Destination {
         pid: i32,
         terminal: bool,
     },
-}
-
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FieldContext {
-    window: Option<String>,
-    label: Option<String>,
-    before: Option<String>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -143,20 +132,6 @@ pub fn carried(down: bool, piece: Option<&[u16]>) -> Option<&[u16]> {
     piece.filter(|_| down)
 }
 
-pub fn tail(text: &str, chars: usize) -> String {
-    let count = text.chars().count();
-    text.chars().skip(count.saturating_sub(chars)).collect()
-}
-
-fn short(text: Option<String>, chars: usize) -> Option<String> {
-    let text = text?.trim().to_string();
-    if text.is_empty() {
-        None
-    } else {
-        Some(text.chars().take(chars).collect())
-    }
-}
-
 fn from_panel(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == PANEL {
         Ok(())
@@ -169,14 +144,6 @@ fn from_panel(window: &WebviewWindow) -> Result<(), String> {
 pub async fn dictation_destination(window: WebviewWindow) -> Result<Destination, String> {
     from_panel(&window)?;
     tauri::async_runtime::spawn_blocking(mac::current)
-        .await
-        .map_err(|error| error.to_string())
-}
-
-#[tauri::command]
-pub async fn dictation_context(window: WebviewWindow, pid: i32) -> Result<FieldContext, String> {
-    from_panel(&window)?;
-    tauri::async_runtime::spawn_blocking(move || mac::context(pid))
         .await
         .map_err(|error| error.to_string())
 }
@@ -211,13 +178,10 @@ mod mac {
 
     use objc2_app_kit::NSRunningApplication;
     use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement};
-    use objc2_core_foundation::{CFBoolean, CFNumber, CFRetained, CFString, CFType};
+    use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CFType};
     use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventTapLocation};
 
-    use super::{
-        BEFORE_CHARS, Destination, FieldContext, Focused, Kind, LABEL_CHARS, LONGEST_VALUE,
-        carried, kind_of, pieces, seen, short, tail,
-    };
+    use super::{Destination, Focused, Kind, carried, kind_of, pieces, seen};
     use crate::line_log::LineLog;
 
     const TIMEOUT_SECONDS: f32 = 0.3;
@@ -350,41 +314,6 @@ mod mac {
         }
     }
 
-    pub fn context(pid: i32) -> FieldContext {
-        let Some(front) = front().filter(|front| front.pid == pid) else {
-            return FieldContext::default();
-        };
-        let Some((element, kind)) = focused_in(&front) else {
-            return FieldContext::default();
-        };
-        if kind != Kind::Field {
-            return FieldContext::default();
-        }
-        let app = application(pid);
-        let window = attribute(&app, "AXFocusedWindow")
-            .and_then(|window| window.downcast::<AXUIElement>().ok())
-            .and_then(|window| text(&window, "AXTitle"));
-        let label = ["AXTitle", "AXDescription", "AXPlaceholderValue"]
-            .iter()
-            .find_map(|name| short(text(&element, name), LABEL_CHARS));
-        let length = attribute(&element, "AXNumberOfCharacters").and_then(|count| {
-            count
-                .downcast_ref::<CFNumber>()
-                .and_then(|count| count.as_isize())
-        });
-        let before = match length {
-            Some(length) if length <= LONGEST_VALUE => {
-                text(&element, "AXValue").map(|value| tail(&value, BEFORE_CHARS))
-            }
-            _ => None,
-        };
-        FieldContext {
-            window: short(window, LABEL_CHARS),
-            label,
-            before: before.filter(|before| !before.trim().is_empty()),
-        }
-    }
-
     fn still_in_field(pid: i32) -> bool {
         front()
             .filter(|front| front.pid == pid)
@@ -424,14 +353,10 @@ mod mac {
 
 #[cfg(not(target_os = "macos"))]
 mod mac {
-    use super::{Destination, FieldContext};
+    use super::Destination;
 
     pub fn current() -> Destination {
         Destination::Jarvis
-    }
-
-    pub fn context(_pid: i32) -> FieldContext {
-        FieldContext::default()
     }
 
     pub fn type_into(_pid: i32, _text: &str) -> bool {
@@ -580,16 +505,5 @@ mod tests {
         assert_eq!(carried(true, Some(piece)), Some(piece));
         assert_eq!(carried(false, Some(piece)), None);
         assert_eq!(carried(true, None), None);
-    }
-
-    #[test]
-    fn the_text_before_the_caret_is_its_last_characters() {
-        assert_eq!(tail("abcdef", 3), "def");
-        assert_eq!(tail("あいう", 10), "あいう");
-        assert_eq!(short(Some("  ".into()), 5), None);
-        assert_eq!(
-            short(Some(" コメントを追加 ".into()), 4),
-            Some("コメント".into())
-        );
     }
 }
