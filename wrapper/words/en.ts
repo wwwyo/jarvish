@@ -154,7 +154,7 @@ export const en = {
     browser: 'Use the browser',
     frame: 'Check the frame',
     spaces: 'Look over the spaces',
-    vocabulary: 'Sort the words to listen for',
+    vocabulary: 'Tidy the vocabulary',
     settings: 'Open the settings window',
     clear: 'Start the conversation over',
     compact: 'Compact the conversation',

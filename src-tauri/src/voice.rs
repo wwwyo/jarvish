@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use hearing::models::{Engine, Languages, ModelInfo};
+use hearing::models::{Engine, Languages, ModelInfo, OpenOptions};
 use hearing::{CATALOG, Fetch, ModelStore, default_model};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
@@ -65,19 +65,26 @@ pub(crate) fn models_dir(dir: &Path) -> PathBuf {
     dir.join("models")
 }
 
-pub(crate) fn speech_program() -> Option<PathBuf> {
-    if let Some(program) = std::env::var_os("JARVIS_SPEECH") {
+pub(crate) fn open_options() -> OpenOptions {
+    OpenOptions {
+        speech_program: sidecar("speech", "JARVIS_SPEECH"),
+        fluid_program: sidecar("fluid", "JARVIS_FLUID"),
+    }
+}
+
+fn sidecar(name: &str, variable: &str) -> Option<PathBuf> {
+    if let Some(program) = std::env::var_os(variable) {
         return Some(program.into());
     }
     let beside = std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join("speech")));
+        .and_then(|exe| exe.parent().map(|dir| dir.join(name)));
     let beside = beside.filter(|p| p.is_file());
     if beside.is_some() || !cfg!(debug_assertions) {
         return beside;
     }
     std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|dir| dir.join("speech"))
+        .map(|dir| dir.join(name))
         .find(|p| p.is_file())
 }
 
@@ -139,6 +146,7 @@ fn settings_view(
                 engine: match info.engine {
                     Engine::SpeechAnalyzer => "speech-analyzer",
                     Engine::SpeechCpp => "speech-cpp",
+                    Engine::FluidAudio => "fluid-audio",
                 },
                 languages: languages(info.languages),
                 accuracy: info.accuracy,

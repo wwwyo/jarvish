@@ -63,8 +63,6 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /debug/eval/sets': { notSetting: "the transcription test's recordings, kept by the user in debug mode" },
   'POST /inbox/:id/done': { notSetting: INBOX },
   'POST /inbox/:id/later': { notSetting: INBOX },
-  'POST /dictation/warm': { notSetting: DICTATION },
-  'POST /dictation': { notSetting: DICTATION },
   'POST /conversations/:id/messages': { notSetting: CONVERSATION },
   'POST /conversations/:id/answers/:actionId': { notSetting: CONVERSATION },
   'POST /conversations/:id/warm': { notSetting: CONVERSATION },
@@ -131,7 +129,6 @@ export const NATIVE: Record<string, Reach> = {
   focus_edge: { notSetting: WINDOW },
   release_edge: { notSetting: WINDOW },
   dictation_destination: { notSetting: DICTATION },
-  dictation_context: { notSetting: DICTATION },
   dictation_type: { notSetting: DICTATION },
   dictation_press_return: { notSetting: DICTATION },
 };

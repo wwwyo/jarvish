@@ -68,11 +68,10 @@ function talking(answers: (SendResult | Error)[] = []) {
 }
 
 describe('talking by voice', () => {
-  it('sends the words, written the way the vocabulary spells them', async () => {
+  it('sends the words as the recognizer wrote them', async () => {
     const { talk, sent } = talking();
-    talk.words = [{ word: '風土記', readings: ['ふどき'], mistakes: [] }];
     await talk.heard('ふどきについて教えて');
-    expect(sent).toEqual(['風土記について教えて']);
+    expect(sent).toEqual(['ふどきについて教えて']);
   });
 
   it('hands the words back to be sent again when Jarvis cannot be reached', async () => {

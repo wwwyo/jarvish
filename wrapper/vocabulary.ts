@@ -1,26 +1,27 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import { katakana } from '../src/transcription-eval.ts';
+
 export interface VocabularyWord {
   word: string;
   readings: string[];
-  mistakes: string[];
 }
 
 export interface VocabularyStore {
   words(): VocabularyWord[];
-  setWord(word: string, readings: string[], mistakes: string[]): void;
+  setWord(word: string, readings: string[]): void;
   removeWord(word: string): boolean;
 }
 
 export const MAX_WORDS = 200;
 const MAX_WORD = 40;
-const MAX_WAYS = 20;
+export const MAX_WAYS = 20;
 
 const KANA = /^[ぁ-ゖァ-ヺー・]+$/u;
 
-export function splitWays(ways: string[]): { readings: string[]; mistakes: string[] } {
-  return { readings: ways.filter((way) => KANA.test(way)), mistakes: ways.filter((way) => !KANA.test(way)) };
+export function isKana(text: string): boolean {
+  return KANA.test(text);
 }
 
 const oneLine = (max: number) =>
@@ -32,8 +33,7 @@ const oneLine = (max: number) =>
     .regex(/^[^\r\n\t]*$/, 'one line');
 const setInput = z.object({
   word: oneLine(MAX_WORD),
-  readings: z.array(oneLine(MAX_WORD)).max(MAX_WAYS).optional(),
-  mistakes: z.array(oneLine(MAX_WORD)).max(MAX_WAYS).optional(),
+  readings: z.array(oneLine(MAX_WORD).regex(KANA, 'kana')).max(MAX_WAYS).optional(),
 });
 const removeInput = z.object({ word: oneLine(MAX_WORD) });
 
@@ -44,12 +44,9 @@ export function keepWord(store: VocabularyStore, input: unknown): 'added' | 'fix
   if (!parsed.success) return 'bad-word';
   const { word } = parsed.data;
   const readings = [...new Set(parsed.data.readings ?? [])].filter((reading) => reading !== word);
-  const mistakes = [...new Set(parsed.data.mistakes ?? [])].filter(
-    (mistake) => mistake !== word && !readings.includes(mistake),
-  );
   const known = store.words().some((entry) => entry.word === word);
   if (!known && store.words().length >= MAX_WORDS) return 'full';
-  store.setWord(word, readings, mistakes);
+  store.setWord(word, readings);
   return known ? 'fixed' : 'added';
 }
 
@@ -95,8 +92,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
       description: 'Adds a word speech-to-text should get right, or replaces the entry for it.',
       inputSchema: {
         word: z.string().describe('The right spelling'),
-        readings: z.array(z.string()).optional().describe('How it is said'),
-        mistakes: z.array(z.string()).optional().describe('What speech-to-text writes instead'),
+        readings: z.array(z.string()).optional().describe('How it is said, in kana, when not as written'),
         was: z.string().optional().describe('The word it replaces, to rename one'),
       },
     },
@@ -107,7 +103,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
       if (kept === 'renamed') return text(`Renamed "${input.was?.trim()}" to "${input.word.trim()}".`);
       if (kept === 'bad-word') {
         return failed(
-          `Give the word and each reading and mistake as one line of 1 to ${MAX_WORD} characters, and at most ${MAX_WAYS} readings and ${MAX_WAYS} mistakes.`,
+          `Give the word and each reading as one line of 1 to ${MAX_WORD} characters, each reading in hiragana or katakana only, and at most ${MAX_WAYS} readings.`,
         );
       }
       if (kept === 'full') {
@@ -116,11 +112,7 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
         );
       }
       const word = String((input as { word: string }).word).trim();
-      return text(
-        kept === 'fixed'
-          ? `Fixed "${word}": its readings and mistakes are now only the ones given.`
-          : `Added "${word}".`,
-      );
+      return text(kept === 'fixed' ? `Fixed "${word}": its readings are now only the ones given.` : `Added "${word}".`);
     },
   );
 
@@ -142,10 +134,37 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
 }
 
 function describe(entry: VocabularyWord): string {
-  const parts = [entry.word];
-  if (entry.readings.length > 0) parts.push(`readings: ${entry.readings.join(', ')}`);
-  if (entry.mistakes.length > 0) parts.push(`mistakes: ${entry.mistakes.join(', ')}`);
-  return parts.join(' | ');
+  return entry.readings.length > 0 ? `${entry.word} | readings: ${entry.readings.join(', ')}` : entry.word;
+}
+
+export function heardWordsNote(text: string, words: readonly VocabularyWord[]): string | null {
+  const heard = katakana(text);
+  const meant = words.filter((entry) => entry.readings.some((reading) => heard.includes(katakana(reading))));
+  if (meant.length === 0) return null;
+  const said = meant.map(
+    (entry) => `${JSON.stringify(entry.word)} is said ${entry.readings.map((r) => JSON.stringify(r)).join(' or ')}`,
+  );
+  return `[Jarvis] Speech recognition wrote these words. In the user's vocabulary, ${said.join('; ')}. Where the sound and the context fit, the user meant that word.`;
+}
+
+export function spelledAsWords(text: string, words: readonly VocabularyWord[]): string {
+  const all = words.flatMap((entry) =>
+    [...new Set(entry.readings.map(katakana))].map((reading) => ({ reading, word: entry.word })),
+  );
+  const ways = all
+    .filter((way) => way.reading !== '' && all.filter((other) => other.reading === way.reading).length === 1)
+    .toSorted((a, b) => b.reading.length - a.reading.length);
+  let spelled = text;
+  for (const { reading, word } of ways) {
+    let from = 0;
+    for (;;) {
+      const at = katakana(spelled).indexOf(reading, from);
+      if (at < 0) break;
+      spelled = `${spelled.slice(0, at)}${word}${spelled.slice(at + reading.length)}`;
+      from = at + word.length;
+    }
+  }
+  return spelled;
 }
 
 function text(message: string) {

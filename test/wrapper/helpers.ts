@@ -122,7 +122,6 @@ export function setup(
     finishForm?: FinishForm;
     inbox?: boolean;
     schedules?: boolean;
-    dictation?: AppOptions['dictation'];
     oauth?: (store: Store) => McpOAuth;
   } = {},
 ): Setup {
@@ -174,7 +173,6 @@ export function setup(
     ...(options.mcpSecrets ? { mcpSecrets: options.mcpSecrets } : {}),
     ...(inbox ? { inbox } : {}),
     ...(options.schedules ? { schedules: new Schedules({ store, run: () => undefined }) } : {}),
-    ...(options.dictation ? { dictation: options.dictation } : {}),
     variables: options.variables ?? new VariableSecrets({ available: false }),
   });
   return {

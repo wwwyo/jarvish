@@ -35,14 +35,7 @@ import {
   syncSkills,
   variablesOf,
 } from '../extensions.ts';
-import type {
-  HarnessContext,
-  HarnessEvent,
-  HarnessSession,
-  JudgeRequest,
-  ModelChoice,
-  TidyRequest,
-} from '../harness.ts';
+import type { HarnessContext, HarnessEvent, HarnessSession, JudgeRequest, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
 import { MCP_TOKEN_FILE, signInHelper } from '../mcp-oauth.ts';
@@ -58,7 +51,6 @@ import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } 
 import { neverRun, type OutsideRule, ruleAllows, rulesFor } from './outside-commands.ts';
 import { blockedMessage, outsideChoices, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
 import { type CommandSandbox, fileToolPermissions, runsOutsideSandbox, secretVariables } from './sandbox.ts';
-import { ClaudeTidier, type TidierQuery } from './tidier.ts';
 import { type ResultTiming, TurnClock } from './turn-clock.ts';
 
 export function skillsFolder(workDir: string): string {
@@ -135,7 +127,6 @@ export class ClaudeCodeHarness {
   readonly #model: string | undefined;
   readonly #options: ClaudeCodeOptions;
   readonly #efforts = new EffortCatalog();
-  readonly #tidier: ClaudeTidier;
 
   constructor(options: ClaudeCodeOptions) {
     this.#options = {
@@ -153,20 +144,6 @@ export class ClaudeCodeHarness {
     };
     this.models = options.models ?? [];
     this.#model = options.model;
-    this.#tidier = new ClaudeTidier({
-      claudeBin: options.claudeBin,
-      env: () => claudeEnv(new Set()),
-      auth: () => options.setup?.auth() ?? 'subscription',
-      ...(options.query ? { query: options.query as TidierQuery } : {}),
-    });
-  }
-
-  tidy(request: TidyRequest): Promise<string | null> {
-    return this.#tidier.tidy(request);
-  }
-
-  warmTidy(system: string): void {
-    this.#tidier.warm(system);
   }
 
   defaultModelLabel(w: Words): string {

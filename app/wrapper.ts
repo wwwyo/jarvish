@@ -14,7 +14,6 @@ import type { FrameBox } from '../src/ui/frame.ts';
 import type { Mark } from '../src/ui/mark.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { DebugWork } from '../wrapper/debug-works.ts';
-import type { DictationRequest, Tidied } from '../wrapper/dictation.ts';
 import type {
   ContextDetail,
   JarvisEvent,
@@ -371,7 +370,6 @@ export async function readAssistant(connection: Connection): Promise<AssistantVi
 export interface VocabularyWord {
   word: string;
   readings: string[];
-  mistakes: string[];
 }
 
 export async function readVocabulary(connection: Connection): Promise<VocabularyWord[] | null> {
@@ -489,21 +487,6 @@ export async function readAlways(connection: Connection): Promise<AlwaysView> {
 
 function clientHeaders(connection: Connection): Record<string, string> {
   return { authorization: `Bearer ${connection.token}` };
-}
-
-export async function warmDictation(connection: Connection): Promise<void> {
-  await wrapperFetch(`${connection.baseUrl}/dictation/warm`, { method: 'POST', headers: clientHeaders(connection) });
-}
-
-export async function tidyDictation(connection: Connection, request: DictationRequest): Promise<string> {
-  const response = await wrapperFetch(`${connection.baseUrl}/dictation`, {
-    method: 'POST',
-    headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-    body: JSON.stringify(request),
-  });
-  if (!response.ok) throw new Error(`the wrapper answered ${response.status}`);
-  const tidied = (await response.json()) as Tidied;
-  return tidied.text;
 }
 
 export type ServerSource = 'added' | 'plugin';

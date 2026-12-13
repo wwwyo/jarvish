@@ -15,6 +15,7 @@ const QUIET: usize = crate::SAMPLE_RATE / 5;
 const QUIET_HOP: usize = crate::SAMPLE_RATE / 100;
 
 pub struct SpeechCpp {
+    name: &'static str,
     program: PathBuf,
     model: PathBuf,
     worker: Worker,
@@ -28,7 +29,16 @@ pub struct SpeechCpp {
 
 impl SpeechCpp {
     pub fn new(program: &Path, model: &Path, language: &str) -> Result<Self, Error> {
-        let worker = Worker::start(program, model).map_err(Error)?;
+        Self::named("speech.cpp", program, model, language)
+    }
+
+    pub fn named(
+        name: &'static str,
+        program: &Path,
+        model: &Path,
+        language: &str,
+    ) -> Result<Self, Error> {
+        let worker = Worker::start(name, program, model).map_err(Error)?;
         if worker.model["task"] != "recognition" {
             return Err(Error(format!(
                 "{} is not a speech recognition model",
@@ -36,6 +46,7 @@ impl SpeechCpp {
             )));
         }
         let mut transcriber = Self {
+            name,
             program: program.into(),
             model: model.into(),
             worker,
@@ -166,7 +177,7 @@ impl SpeechCpp {
             return Ok(String::new());
         }
         if !self.worker.alive() {
-            self.worker = Worker::start(&self.program, &self.model).map_err(Error)?;
+            self.worker = Worker::start(self.name, &self.program, &self.model).map_err(Error)?;
         }
         let id = self.worker.id();
         self.worker.send_audio(&id, audio).map_err(Error)?;
@@ -435,6 +446,10 @@ done
             .err()
             .unwrap();
         assert_eq!(error.0, "speech.cpp: model_file: no such file");
+        let error = SpeechCpp::named("FluidAudio", &program, Path::new("missing"), "ja")
+            .err()
+            .unwrap();
+        assert_eq!(error.0, "FluidAudio: model_file: no such file");
 
         let missing = SpeechCpp::new(&dir.join("nothing"), Path::new("m.gguf"), "ja");
         assert!(missing.err().unwrap().0.starts_with("cannot run"));

@@ -41,5 +41,6 @@ The user's MCP servers are the ones in Jarvis (`extensions_list`, or the setting
 
 ## Speech vocabulary
 
-- `word` is the right spelling (風土記, Jarvis). `readings` is how it is said in the user's language (ふどき, ジャービス). `mistakes` is what speech-to-text writes instead (不動機, Jervis). Any reading or mistake heard is replaced by the word.
-- `vocabulary_set` replaces an entry already there, so pass every reading and mistake again when fixing one. To rename an entry, pass the old word as `was`.
+- `word` is the right spelling (風土記, PRD, Jarvis). `readings` is how it is said, in kana, for a word not said as written (ふどき, ピーアールディー, ジャービス). Fill the readings yourself; do not ask the user for them.
+- When the user asks you to remember a word, add it with `vocabulary_set`. The recognizer writes the word when the sound fits; a word said the same with another meaning stays as heard, so read the user's words with the vocabulary in mind.
+- `vocabulary_set` replaces an entry already there, so pass every reading again when fixing one. To rename an entry, pass the old word as `was`.

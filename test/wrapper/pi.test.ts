@@ -262,7 +262,7 @@ describe('Pi as a harness', () => {
     const events = eventsOf(s.store, 'c1');
     const turnId = (events[0] as { turnId: string }).turnId;
     expect(events.filter((event) => event.type === 'tool')).toEqual([
-      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__vocabulary_list', label: '聞き取る言葉を整理' },
+      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__vocabulary_list', label: '用語集を整理' },
       { type: 'tool', turnId, phase: 'end', name: 'mcp__jarvis__vocabulary_list' },
     ]);
     const model = faux.getModel();
@@ -715,32 +715,5 @@ describe('Pi’s pieces', () => {
     expect(added.tools.map((tool) => tool.name)).toEqual(['mcp__other__ping']);
     expect(closed).toBe(true);
     await added.close();
-  });
-});
-
-describe('tidying dictated words with the model Pi answers with', () => {
-  it('asks once with the instructions and gives the text back, nothing when the reply stops early', async () => {
-    const { faux } = start();
-    const models = createModels();
-    models.setProvider(faux.provider);
-    const pi = new PiHarness({
-      models,
-      model: faux.getModel(),
-      instructions: 'あなたは Jarvis。',
-      transcripts: new MemoryTranscripts(),
-      actionTimeoutMs: 5_000,
-    });
-    let system: string | undefined;
-    faux.setResponses([
-      (context) => {
-        system = getCurrentSystemPrompt(context.messages);
-        return fauxAssistantMessage('明日の会議。');
-      },
-    ]);
-    const signal = new AbortController().signal;
-    expect(await pi.tidy({ system: 'Tidy.', prompt: 'Dictated: 明日の会議', signal })).toBe('明日の会議。');
-    expect(system).toBe('Tidy.');
-    faux.setResponses([fauxAssistantMessage('明日', { stopReason: 'length' })]);
-    expect(await pi.tidy({ system: 'Tidy.', prompt: 'Dictated: 明日', signal })).toBeNull();
   });
 });

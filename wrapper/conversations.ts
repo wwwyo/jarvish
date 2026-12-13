@@ -27,6 +27,7 @@ import { shortWords } from './short-words.ts';
 import type { Store } from './store.ts';
 import type { Traces } from './telemetry.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
+import { heardWordsNote, spelledAsWords } from './vocabulary.ts';
 import { type Words, wordsFor } from './words/index.ts';
 import { WORK_ACTION_TIMEOUT_MS } from './work.ts';
 
@@ -54,6 +55,8 @@ export interface ConversationsOptions {
   spaces?: LookedSpaces;
   readsFrames?: boolean;
 }
+
+type Heard = Looking & { voice?: boolean };
 
 export interface LookedSpaces {
   get(name: string): { title: string | null } | null;
@@ -201,11 +204,12 @@ export class Conversations {
           return { ignored: true };
         }
         await this.#clearIfIdle(conversationId);
-        const looking: Looking = {
+        const looking: Heard = {
           space: from.looking ?? null,
           card: from.card ?? null,
           pointed: from.pointed ?? null,
           seen: from.seen ?? null,
+          voice: from.voice ?? false,
         };
         let live = await this.#ensureLive(conversationId);
         const open = images.length === 0 ? this.#answering(conversationId, live, looking.card) : null;
@@ -273,7 +277,7 @@ export class Conversations {
     text: string,
     received: number,
     source?: TurnFrom,
-    looking: Looking = LOOKING_AT_NOTHING,
+    looking: Heard = LOOKING_AT_NOTHING,
     images: readonly SentImage[] = [],
   ): Promise<{ turnId: string; seq: number; handed: boolean }> {
     let live = from;
@@ -308,7 +312,7 @@ export class Conversations {
     }
   }
 
-  #lookingFrom(conversationId: string, turnId: string, text: string, looking: Looking): string {
+  #lookingFrom(conversationId: string, turnId: string, text: string, looking: Heard): string {
     const space = this.#pointedFrame(looking.pointed)?.space ?? looking.space;
     if (space !== null && this.#spaces?.get(space)) {
       this.#looking.set(conversationId, { turnId, space });
@@ -329,9 +333,10 @@ export class Conversations {
     return noted && noted.turnId === turnId ? noted.seen : null;
   }
 
-  #withLooking(conversationId: string, text: string, looking: Looking): string {
+  #withLooking(conversationId: string, text: string, looking: Heard): string {
     const pointed = this.#pointedFrame(looking.pointed);
     const notes = [
+      looking.voice ? heardWordsNote(text, this.#store.words()) : null,
       this.#spaceNote(pointed?.space ?? looking.space),
       pointed && looking.pointed ? pointedNote(looking.pointed, pointed.title, this.#readsFrames) : null,
       this.#cardNote(conversationId, looking.card),
@@ -1026,7 +1031,12 @@ export class Conversations {
     action: Answering,
     words: string,
   ): Promise<SendResult | null> {
-    let choice = pickOption(action.request, words, this.#names.calls());
+    const calls = this.#names.calls();
+    let choice = pickOption(action.request, words, calls);
+    if (choice === null) {
+      const spelled = spelledAsWords(words, this.#store.words());
+      if (spelled !== words) choice = pickOption(action.request, spelled, calls);
+    }
     if (choice === null && this.#readAnswer) choice = await this.#readAnswer(action.request, words);
     if (choice !== null && !action.request.options.some((option) => option.id === choice)) choice = null;
     if (choice !== null && !pickedByWords(action.request, choice)) choice = null;

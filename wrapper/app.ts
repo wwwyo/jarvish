@@ -22,7 +22,6 @@ import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
-import { type Dictation, dictationBody } from './dictation.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
 import { FrameFetch, frameFetchBody } from './frame-fetch.ts';
@@ -73,7 +72,6 @@ export interface AppOptions {
   works?: Works;
   inbox?: Inbox;
   schedules?: Schedules;
-  dictation?: Pick<Dictation, 'tidy' | 'warm'>;
 }
 
 const edgeCardSchema = z.object({ kind: z.enum(EDGE_CARD_KINDS), id: z.string().min(1).max(100) });
@@ -418,32 +416,6 @@ export function createApp(options: AppOptions): Hono {
     });
     app.route('/debug', debugRoutes(settings, options.debug));
   }
-
-  app.use(
-    '/dictation/*',
-    cors({
-      origin: (origin) => (origins.has(origin) ? origin : null),
-      allowMethods: ['POST'],
-      allowHeaders: ['authorization', 'content-type'],
-      maxAge: 600,
-    }),
-  );
-  app.use('/dictation/*', async (c, next) => {
-    const token = bearerOf(c.req.header('authorization'));
-    if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
-    await next();
-  });
-  app.post('/dictation/warm', (c) => {
-    options.dictation?.warm();
-    return c.body(null, 204);
-  });
-  app.post('/dictation', async (c) => {
-    const body = dictationBody.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'bad-dictation' }, 400);
-    return c.json(
-      options.dictation ? await options.dictation.tidy(body.data) : { text: body.data.text, tidied: false },
-    );
-  });
 
   app.use(
     '/vocabulary',

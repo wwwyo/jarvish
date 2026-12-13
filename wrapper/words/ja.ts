@@ -152,7 +152,7 @@ export const ja: Words = {
     browser: 'ブラウザを操作',
     frame: 'フレームを確かめる',
     spaces: 'スペースを見る',
-    vocabulary: '聞き取る言葉を整理',
+    vocabulary: '用語集を整理',
     settings: '設定の窓を開く',
     clear: '会話をクリアする',
     compact: '会話を圧縮する',

@@ -7,7 +7,7 @@ import type { PromptImage } from '../../src/images.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import type { ContextUse, NoticeKind } from '../events.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
-import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice, TidyRequest } from '../harness.ts';
+import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import type { MakeTransport } from '../mcp-client.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
@@ -75,16 +75,6 @@ export class PiHarness {
 
   async start(context: HarnessContext): Promise<HarnessSession> {
     return new PiSession(this.#options, context);
-  }
-
-  async tidy({ system, prompt, signal }: TidyRequest): Promise<string | null> {
-    const reply = await this.#options.models.completeSimple(
-      this.#options.model,
-      { systemPrompt: system, messages: [{ role: 'user', content: prompt, timestamp: Date.now() }] },
-      { signal, reasoning: 'minimal', sessionId: randomUUID() },
-    );
-    if (reply.stopReason !== 'stop') return null;
-    return reply.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
   }
 }
 
