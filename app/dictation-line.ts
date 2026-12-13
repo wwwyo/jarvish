@@ -70,22 +70,23 @@ export class DictationLine {
   async #mark(turn: string, into: FieldDestination, marker: string, p: number): Promise<void> {
     const parts = this.#parts;
     const before = await parts.read();
-    if (!before || before.pid !== into.pid) return;
+    if (!before || before.pid !== into.pid || !before.text.includes(turn)) return;
+    const typed = marker.trim();
     if (!(await parts.type(into.pid, marker))) return;
-    const field = await this.#readMarked(into.pid, marker.trim());
+    const field = await this.#readMarked(into.pid, typed, turn);
     const turnId = field
       ? await parts.tell({ app: field.app, pid: field.pid, field: field.text, turn, p }).catch(() => null)
       : null;
-    if (turnId === null) return this.#unmark(into.pid, marker);
+    if (turnId === null) return this.#unmark(into.pid, typed);
     await parts.ended(turnId);
   }
 
-  async #readMarked(pid: number, marker: string): Promise<FieldText | null> {
+  async #readMarked(pid: number, marker: string, turn: string): Promise<FieldText | null> {
     const wait = this.#parts.wait ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
     for (let tries = 0; tries < READ_TRIES; tries += 1) {
       const read = await this.#parts.read();
       if (!read || read.pid !== pid) return null;
-      if (read.text.includes(marker)) return read;
+      if (read.text.includes(marker) && read.text.includes(turn)) return read;
       await wait(READ_EVERY_MS);
     }
     return null;

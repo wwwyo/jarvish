@@ -95,7 +95,7 @@ export type MarkedTurn = z.infer<typeof markedTurnBody>;
 
 export function shownAroundMarker(field: string): string {
   if (field.length <= FIELD_SHOWN_CHARACTERS) return field;
-  const at = Math.max(0, field.lastIndexOf(SAID_TO_JARVIS_MARKER));
+  const at = Math.max(0, field.lastIndexOf(SAID_TO_JARVIS_MARKER.trim()));
   const start = Math.min(Math.max(0, at - FIELD_SHOWN_CHARACTERS / 2), field.length - FIELD_SHOWN_CHARACTERS);
   return field.slice(start, start + FIELD_SHOWN_CHARACTERS);
 }

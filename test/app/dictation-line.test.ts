@@ -5,6 +5,7 @@ import { type Destination, type FieldDestination, JARVIS } from '../../app/dicta
 import type { CheckAnswer } from '../../wrapper/dictation-check.ts';
 
 const MARKER = ' ⟦Jarvis⟧';
+const TYPED = MARKER.trim();
 const slack: FieldDestination = { kind: 'field', app: 'Slack', pid: 41, terminal: false };
 const mail: FieldDestination = { kind: 'field', app: 'Mail', pid: 43, terminal: false };
 const ghostty: FieldDestination = { kind: 'field', app: 'Ghostty', pid: 42, terminal: true };
@@ -24,7 +25,7 @@ function fakeField(
   const parts: LineParts = {
     type: async (pid, words) => {
       steps.push(`type ${words}`);
-      fields.set(pid, text(pid) + words);
+      fields.set(pid, text(pid) + words.trim());
       return true;
     },
     pressReturn: async () => {
@@ -83,9 +84,9 @@ describe('dictating with the check', () => {
     await line.dictate('あした行けます。', slack);
     await line.dictate('短くして', slack);
     await vi.waitFor(() => expect(fake.steps).toContain('ended'));
-    expect(fake.text()).toBe(`あした行けます。短くして${MARKER}`);
+    expect(fake.text()).toBe(`あした行けます。短くして${TYPED}`);
     expect(fake.told).toEqual([
-      { app: 'Slack', pid: 41, field: `あした行けます。短くして${MARKER}`, turn: '短くして', p: 0.62 },
+      { app: 'Slack', pid: 41, field: `あした行けます。短くして${TYPED}`, turn: '短くして', p: 0.62 },
     ]);
     expect(fake.steps.slice(-4)).toEqual(['check 短くして', `type ${MARKER}`, 'tell', 'ended']);
   });
@@ -185,6 +186,19 @@ describe('dictating with the check', () => {
     await line.dictate('短くして', slack);
     await vi.waitFor(() => expect(fake.steps).toContain('replace 短くして'));
     expect(fake.text()).toBe('短くして');
+  });
+
+  it('types no marker when the field in front no longer holds the turn', async () => {
+    const fake = fakeField({ said: () => 0.9 });
+    const line = new DictationLine({
+      ...fake.parts,
+      read: async () => ({ app: 'Slack', pid: 41, text: '別の下書き' }),
+    });
+    await line.dictate('短くして', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('check 短くして'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(fake.steps).not.toContain(`type ${MARKER}`);
+    expect(fake.told).toEqual([]);
   });
 
   it('tells Jarvis nothing when the marker never shows in the field', async () => {

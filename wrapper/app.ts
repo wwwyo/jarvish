@@ -18,6 +18,7 @@ import { appAnswerBody, AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
+import { DEFAULT_POLICY } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
 import { debugWorks, secretValues } from './debug-works.ts';
@@ -135,6 +136,10 @@ export function createApp(options: AppOptions): Hono {
   const checkDictated =
     options.checkDictated ??
     dictationChecker({ readKey: () => (options.variables ?? variableSecrets).read(DICTATION_CHECK_KEY) });
+  const fieldsAllowed = () => {
+    const policy = options.control?.policy ?? DEFAULT_POLICY;
+    return policy.look === 'allow' && policy.rewrite === 'allow';
+  };
   const frameFetch = new FrameFetch({
     frame: (frameId) => spaces.frame(frameId),
     ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
@@ -589,12 +594,14 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/dictation/checks', async (c) => {
     const parsed = dictationCheckBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad turn', 400);
+    if (!fieldsAllowed()) return c.json(checkAnswer('skipped'));
     return c.json(checkAnswer(await checkDictated(parsed.data.app, parsed.data.turn)));
   });
 
   app.post('/conversations/:id/dictation/marked', async (c) => {
     const parsed = markedTurnBody.safeParse(await boundedJson(c.req.raw, MAX_FIELD_BODY));
     if (!parsed.success) return c.text('bad turn', 400);
+    if (!fieldsAllowed()) return c.text('fields are not allowed', 403);
     const { app: name, pid, field, turn, key } = parsed.data;
     const conversationId = c.req.param('id');
     fields.remember(conversationId, { app: name, pid, text: field });

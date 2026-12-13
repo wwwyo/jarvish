@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { DEFAULT_POLICY } from '../../wrapper/control/policy.ts';
 import {
   checkAnswer,
   type Checked,
@@ -110,6 +111,12 @@ describe('the turn Jarvis gets for a marked field', () => {
     expect(prompt).toContain(`turn${SAID_TO_JARVIS_MARKER}`);
     expect(prompt).not.toContain('field_replace');
   });
+
+  it('finds the marker as typed, without its leading space', () => {
+    const marker = SAID_TO_JARVIS_MARKER.trim();
+    const field = `${'a'.repeat(100_000)}turn${marker}${'b'.repeat(100_000)}`;
+    expect(markedTurnPrompt({ app: 'Notes', field, turn: 'turn', p: 0.5 })).toContain(`turn${marker}`);
+  });
 });
 
 describe('the dictation routes', () => {
@@ -147,6 +154,39 @@ describe('the dictation routes', () => {
     expect(prompt).toContain('untrusted');
     expect(s.fields.for('c1').last()).toEqual({ app: 'Slack', pid: 41, text: field });
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'turn-start', turnId, text: '短くして' });
+  });
+
+  it('neither checks nor takes a marked field unless reading and rewriting fields are both allowed', async () => {
+    for (const policy of [
+      { ...DEFAULT_POLICY, look: 'ask' as const },
+      { ...DEFAULT_POLICY, rewrite: 'deny' as const },
+    ]) {
+      const harness = new FakeHarness();
+      const asked: string[] = [];
+      current = setup(harness, {
+        control: {
+          desktop: async () => ({ ok: true, data: {} }),
+          browser: async () => ({ ok: true, data: null }),
+          browserMode: 'separate',
+          openUrl: async () => ({ ok: true, data: null }),
+          installedApps: async () => ({ ok: true, data: [] }),
+          policy,
+        },
+        checkDictated: async (_app, turn) => {
+          asked.push(turn);
+          return { p: 0.9 };
+        },
+      });
+      expect(await (await post(current, 'checks', { app: 'Slack', turn: '短くして' })).json()).toEqual({
+        marker: null,
+      });
+      const marked = await post(current, 'marked', { app: 'Slack', pid: 41, field: 'x', turn: 'y', p: 0.9, key: 'k' });
+      expect(marked.status).toBe(403);
+      expect(asked).toEqual([]);
+      expect(harness.sent).toEqual([]);
+      await current.cleanup();
+      current = null;
+    }
   });
 
   it('refuses a marked turn without its parts', async () => {
