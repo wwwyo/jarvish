@@ -12,7 +12,6 @@ import {
   DESTINATION_EVERY_MS,
   dictate,
   dictationDestination,
-  dictationFieldContext,
   dictationPressReturn,
   dictationType,
   JARVIS,
@@ -26,16 +25,7 @@ import { Talk } from './voice-talk.ts';
 import { readHeard } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
-import {
-  type Connection,
-  looking,
-  pointed,
-  saveSetting,
-  type StoredEvent,
-  tidyDictation,
-  warmDictation,
-  type WrapperClient,
-} from './wrapper.ts';
+import { type Connection, looking, pointed, saveSetting, type StoredEvent, type WrapperClient } from './wrapper.ts';
 
 export type VoiceNote =
   'voiceCut' | 'noEchoCancelling' | 'micNotAllowed' | 'voiceNotJoined' | 'voiceDownloadFailed' | 'voiceUnsupported';
@@ -226,10 +216,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       const next = await destinationNow(dictationOn.current);
       asking = false;
       if (stopped) return;
-      const connection = latest.current.connection;
-      if (next.kind === 'field' && intoNow.current.kind !== 'field' && connection) {
-        void warmDictation(connection).catch(() => undefined);
-      }
       intoNow.current = next;
       link.current?.close(next.kind === 'secure');
       setVoice((now) => (sameDestination(now.into, next) ? now : { ...now, into: next }));
@@ -249,11 +235,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     const into = started ? await started : intoNow.current;
     const goes = turnGoes(into, intoNow.current, dictationOn.current);
     if (goes !== 'field' || into.kind !== 'field') return goes === 'nowhere';
-    const connection = latest.current.connection;
     await dictate(text, into, {
-      context: dictationFieldContext,
-      tidy: (fixed, context) =>
-        connection ? tidyDictation(connection, { text: fixed, context }) : Promise.resolve(fixed),
       type: dictationType,
       pressReturn: dictationPressReturn,
     });
