@@ -15,6 +15,7 @@ import {
   MAX_COMMAND_NAME,
   MAX_COMMAND_SNIPPET,
   MAX_COMMAND_URL,
+  MAX_COMMANDS,
   SEND_KEY_LABELS,
   SEND_KEYS,
 } from '../src/commands.ts';
@@ -162,7 +163,7 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
           <Button
             className="with-icon schedule-add"
             data-variant="ghost"
-            disabled={saving}
+            disabled={saving || commands.length >= MAX_COMMANDS}
             onClick={() => {
               setRefused(null);
               setEditing({ command: { id: crypto.randomUUID(), on: true }, draft: BLANK_DRAFT });

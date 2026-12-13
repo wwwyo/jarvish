@@ -200,7 +200,7 @@ export function ledger(deps: LedgerDeps): Ledger {
             const checked = checkCommands(input);
             return w.commands.problems[checked.ok ? 'bad-list' : checked.problem];
           },
-          ask: (commands, w) => ({ step: w.step.changeCommands, detail: shortened(commandLines(commands, w), 600) }),
+          ask: (commands, w) => ({ step: w.step.changeCommands, detail: commandLines(commands, w) }),
           applied: 'from the next time the user speaks.',
         }
       : 'absent',
@@ -370,7 +370,7 @@ function commandLines(commands: Command[], w: Words): string {
     .map((command) => {
       const target =
         command.action.kind === 'send' ? SEND_KEY_LABELS[command.action.key] : commandTarget(command.action);
-      const line = w.commands.entry(command.name, shortened(target ?? '', 80));
+      const line = w.commands.entry(command.name, target ?? '');
       return command.on ? line : w.commands.off(line);
     })
     .join('\n');
