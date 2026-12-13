@@ -100,6 +100,8 @@ export const NATIVE: Record<string, Reach> = {
   show_card: { notSetting: SPACE },
   pointed: { notSetting: SPACE },
   point_answer: { notSetting: SPACE },
+  seen: { notSetting: SPACE },
+  look: { tools: ['screen_look'] },
   show_settings: { tools: ['settings_open'] },
   place_panel: { notSetting: WINDOW },
   lower_panel: { notSetting: WINDOW },
