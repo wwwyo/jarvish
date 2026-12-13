@@ -1,6 +1,16 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import {
+  checkCommands,
+  type Command,
+  COMMAND_LIST,
+  commandTarget,
+  CUSTOM_KINDS,
+  MAX_COMMANDS,
+  SEND_ID,
+  SEND_KEYS,
+} from '../src/commands.ts';
 import { type Effort, EFFORTS } from '../src/effort.ts';
 import { IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import { type Language, LANGUAGES } from '../src/language.ts';
@@ -21,6 +31,7 @@ export const SETTING_KEYS = [
   'language',
   'idle_minutes',
   'dictation',
+  'commands',
   'model',
   'effort',
   'permission_mode',
@@ -48,6 +59,7 @@ export interface SettingValues {
   language: Language;
   idle_minutes: IdleMinutes;
   dictation: boolean;
+  commands: Command[];
   model: string | null;
   effort: Effort | null;
   permission_mode: PermissionMode;
@@ -64,6 +76,7 @@ export interface SettingChanges {
   language: Language;
   idle_minutes: IdleMinutes;
   dictation: boolean;
+  commands: Command[];
   model: string | null;
   effort: Effort | null;
   permission_mode: PermissionMode;
@@ -170,6 +183,23 @@ export function ledger(deps: LedgerDeps): Ledger {
             setup.setup.setDictation(on);
             return null;
           },
+          applied: 'from the next time the user speaks.',
+        }
+      : 'absent',
+    commands: setup
+      ? {
+          value: COMMAND_LIST,
+          choices: `the whole list of dictation commands, up to ${MAX_COMMANDS}, each {id, name, description, on, action}; a unique name of one line; description says when to use it; action is {kind: "${CUSTOM_KINDS[0]}", url} (http or https), {kind: "${CUSTOM_KINDS[1]}", app} (its name in /Applications or its bundle id) or {kind: "${CUSTOM_KINDS[2]}", text} (one line typed into the field); a new command takes a new id of letters, digits, - or _; the built-in {id: "${SEND_ID}", action: {kind: "send", key}} stays, with key ${SEND_KEYS.join(' or ')}`,
+          read: () => setup.setup.commands(language.language()),
+          write: (commands) => {
+            setup.setup.setCommands(commands);
+            return null;
+          },
+          bad: (input, w) => {
+            const checked = checkCommands(input);
+            return w.commands.problems[checked.ok ? 'bad-list' : checked.problem];
+          },
+          ask: (commands, w) => ({ step: w.step.changeCommands, detail: shortened(commandLines(commands, w), 600) }),
           applied: 'from the next time the user speaks.',
         }
       : 'absent',
@@ -332,6 +362,17 @@ export function ledger(deps: LedgerDeps): Ledger {
 
 function effortChoices(now: ModelChoices): string {
   return now.efforts.length > 0 ? `null for the default, ${now.efforts.join(', ')}` : 'none for this model';
+}
+
+function commandLines(commands: Command[], w: Words): string {
+  return commands
+    .map((command) => {
+      const target =
+        command.action.kind === 'send' ? w.commands.keys[command.action.key] : commandTarget(command.action);
+      const line = w.commands.entry(command.name, shortened(target ?? '', 80));
+      return command.on ? line : w.commands.off(line);
+    })
+    .join('\n');
 }
 
 function shortened(text: string, max: number): string {

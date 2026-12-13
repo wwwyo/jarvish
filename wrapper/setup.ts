@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { checkCommands, type Command, defaultCommands } from '../src/commands.ts';
 import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
+import type { Language } from '../src/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import type { ClaudeAuth, ClaudeSetup } from './claude-code/harness.ts';
 import { MAX_OUTSIDE_COMMANDS, OUTSIDE_RULE, type OutsideRule } from './claude-code/outside-commands.ts';
@@ -13,6 +15,7 @@ import { FRAME_READ, type FrameRead, MAX_FRAME_READS } from './frame-fetch.ts';
 import { KeptList } from './kept-list.ts';
 import type { Keychain } from './keychain.ts';
 import type { Plugins } from './plugins.ts';
+import { wordsFor } from './words/index.ts';
 
 export interface SettingStore {
   setting(key: string): string | null;
@@ -24,6 +27,7 @@ const ONBOARDED = 'onboarded';
 const PERMISSION_MODE = 'claude-permission-mode';
 const IDLE = 'conversation-idle-minutes';
 const DICTATION = 'dictation';
+const COMMANDS = 'dictation-commands';
 const NETWORK_HOSTS = 'claude-network-hosts';
 const OUTSIDE_COMMANDS = 'claude-outside-commands';
 const FRAME_READS = 'frame-reads';
@@ -94,6 +98,16 @@ export class Setup implements ClaudeSetup {
     this.#store.setSetting(DICTATION, on ? 'on' : 'off');
   }
 
+  commands(language: Language): Command[] {
+    const kept = this.#store.setting(COMMANDS);
+    const checked = kept === null ? null : checkCommands(parsedJson(kept));
+    return checked?.ok ? checked.commands : defaultCommands(wordsFor(language).commands.send);
+  }
+
+  setCommands(commands: Command[]): void {
+    this.#store.setSetting(COMMANDS, JSON.stringify(commands));
+  }
+
   networkHosts(): string[] {
     return this.#hosts.items();
   }
@@ -124,6 +138,14 @@ export class Setup implements ClaudeSetup {
 
   setOnboarded(done: boolean): void {
     this.#store.setSetting(ONBOARDED, done ? 'yes' : 'no');
+  }
+}
+
+function parsedJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
   }
 }
 

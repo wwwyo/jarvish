@@ -269,6 +269,7 @@ describe('what Jarvis can reach of what the owner can change', () => {
       soul: 'Speak plainly.',
       carried_plugins: ['formatter@tools'],
       always_load: [{ server: 'notes', uri: 'notes:///me.md' }],
+      commands: [{ id: 'send', name: 'Send', description: '', on: false, action: { kind: 'send', key: 'return' } }],
     };
     const values = async () =>
       (await (await s.app.request('/settings', { headers: clientHeaders() })).json()) as object;

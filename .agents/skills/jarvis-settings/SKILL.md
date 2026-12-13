@@ -1,6 +1,6 @@
 ---
 name: jarvis-settings
-description: How to add, change or remove what the user keeps in Jarvis (MCP servers and their keys and variables, which of their tools run without asking, Claude Code plugins, skills), the speech vocabulary, what is always allowed, and Jarvis's own settings (its name, language, model, effort, permission mode, SOUL.md, memory, debug mode, sign-in, the transcription model, dictation, opening at login). Read it before changing any of them.
+description: How to add, change or remove what the user keeps in Jarvis (MCP servers and their keys and variables, which of their tools run without asking, Claude Code plugins, skills), the speech vocabulary, what is always allowed, and Jarvis's own settings (its name, language, model, effort, permission mode, SOUL.md, memory, debug mode, sign-in, the transcription model, dictation and its commands, opening at login). Read it before changing any of them.
 ---
 
 # What the user keeps in Jarvis
@@ -27,10 +27,11 @@ The user's MCP servers are the ones in Jarvis (`extensions_list`, or the setting
 - `settings_read` shows every setting with its value now and its choices, then the sign-in and what is always allowed. Change one only when the user asks.
 - `setting_set` takes `{ "setting": { "key": …, "value": … } }`, one setting at a time. The schema lists each key's values.
 - `assistant` takes `name` and `calling` (how speech hears the name); `soul` is the whole text of SOUL.md, so read it first and pass all of it; `always_load` and `carried_plugins` are whole lists, so pass every item again.
-- `permission_mode` (`auto`, `default` to ask each time, `acceptEdits`, `bypassPermissions` never to ask; MCP tools set to ask still ask), `debug`, `memory_folder`, `soul`, `carried_plugins` and `always_load` ask the user on the card every time, either way. The others change at once.
+- `permission_mode` (`auto`, `default` to ask each time, `acceptEdits`, `bypassPermissions` never to ask; MCP tools set to ask still ask), `debug`, `memory_folder`, `soul`, `carried_plugins`, `always_load` and `commands` ask the user on the card every time, either way. The others change at once.
 - `model` and `effort` are this conversation's, from the next message. `language` changes what the user reads and how Jarvis answers at once.
 - `transcription_model` and `start_at_login` live in the app, so the panel answers for them: `settings_read` says they are unavailable when it is not open, and `setting_set` fails with why. `transcription_model` takes a downloaded model's id; for one not downloaded the settings window opens for the user to download it. `start_at_login` asks on the card every time.
 - `dictation` on: each turn typed into another app's field is checked with Jev for whether it was said to Jarvis. That check needs the variable `TYPESAFE_API_KEY` and is skipped without it; when the user wants it, offer `variable_set` for it.
+- `commands` is the whole list of dictation commands (a name and a description of when to use it, and a page, an app or a line of text to type); pass every command again, keep each id, and keep the built-in `send`.
 - `sign_in_set` switches Claude Code between the subscription and an API key; the card takes the key, hidden, when none is kept. `api_key_remove` lets the key go. Never ask for the key in the conversation.
 
 ## The network of work sessions' commands
