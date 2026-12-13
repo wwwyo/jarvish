@@ -1,8 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { katakana } from '../src/transcription-eval.ts';
-
 export interface VocabularyWord {
   word: string;
   readings: string[];
@@ -135,36 +133,6 @@ export function registerVocabularyTools(server: McpServer, store: VocabularyStor
 
 function describe(entry: VocabularyWord): string {
   return entry.readings.length > 0 ? `${entry.word} | readings: ${entry.readings.join(', ')}` : entry.word;
-}
-
-export function heardWordsNote(text: string, words: readonly VocabularyWord[]): string | null {
-  const heard = katakana(text);
-  const meant = words.filter((entry) => entry.readings.some((reading) => heard.includes(katakana(reading))));
-  if (meant.length === 0) return null;
-  const said = meant.map(
-    (entry) => `${JSON.stringify(entry.word)} is said ${entry.readings.map((r) => JSON.stringify(r)).join(' or ')}`,
-  );
-  return `[Jarvis] Speech recognition wrote these words. In the user's vocabulary, ${said.join('; ')}. Where the sound and the context fit, the user meant that word.`;
-}
-
-export function spelledAsWords(text: string, words: readonly VocabularyWord[]): string {
-  const all = words.flatMap((entry) =>
-    [...new Set(entry.readings.map(katakana))].map((reading) => ({ reading, word: entry.word })),
-  );
-  const ways = all
-    .filter((way) => way.reading !== '' && all.filter((other) => other.reading === way.reading).length === 1)
-    .toSorted((a, b) => b.reading.length - a.reading.length);
-  let spelled = text;
-  for (const { reading, word } of ways) {
-    let from = 0;
-    for (;;) {
-      const at = katakana(spelled).indexOf(reading, from);
-      if (at < 0) break;
-      spelled = `${spelled.slice(0, at)}${word}${spelled.slice(at + reading.length)}`;
-      from = at + word.length;
-    }
-  }
-  return spelled;
 }
 
 function text(message: string) {

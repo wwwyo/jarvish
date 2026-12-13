@@ -753,34 +753,6 @@ describe('short words heard by the voice', () => {
   });
 });
 
-describe('the vocabulary beside what the voice heard', () => {
-  it('tells Jarvis which words a heard turn may mean, and leaves typed words alone', async () => {
-    const harness = new FakeHarness();
-    current = setup(harness);
-    current.store.setWord('PRD', ['ぴーあーるでぃー']);
-    await post(current, '/conversations/c1/messages', { text: 'ピーアールディーを見て', key: 'k1', voice: true });
-    expect(harness.sent.at(-1)).toBe(
-      `ピーアールディーを見て\n\n[Jarvis] Speech recognition wrote these words. In the user's vocabulary, "PRD" is said "ぴーあーるでぃー". Where the sound and the context fit, the user meant that word.`,
-    );
-    await post(current, '/conversations/c1/messages', { text: 'ぴーあーるでぃー', key: 'k2' });
-    expect(harness.sent.at(-1)).toBe('ぴーあーるでぃー');
-  });
-
-  it('picks an option named by a vocabulary word said by its reading', async () => {
-    const harness = new FakeHarness();
-    harness.onSend = (context, _turnId, text) => {
-      if (text === 'go') void context.action(CITIES);
-    };
-    current = setup(harness);
-    const s = current;
-    s.store.setWord('大阪', ['なにわ']);
-    await post(s, '/conversations/c1/messages', { text: 'go', key: 'k1' });
-    const cities = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'action')?.actionId);
-    const said = await post(s, '/conversations/c1/messages', { text: 'なにわ', key: 'k2', voice: true });
-    expect(await said.json()).toEqual({ answered: cities, choice: 'osaka' });
-  });
-});
-
 describe('every route needs the client token', () => {
   const open = new Set(['/health', '/mcp', OTEL_RELAY_PATH]);
 

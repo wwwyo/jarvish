@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Store } from '../../wrapper/store.ts';
-import { heardWordsNote, keepWord, spelledAsWords } from '../../wrapper/vocabulary.ts';
+import { keepWord } from '../../wrapper/vocabulary.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -66,27 +66,5 @@ describe('the speech vocabulary', () => {
     expect(store.words()[1]?.readings).toHaveLength(20);
     expect(keepWord(store, { word: '多い', readings: store.words()[1]?.readings.slice(1) })).toBe('fixed');
     store.close();
-  });
-
-  it('spells the vocabulary words said by their readings, to check a tidied text or an answer', () => {
-    const words = [
-      { word: 'PRD', readings: ['ぴーあーるでぃー'] },
-      { word: 'ふどき帳', readings: ['ふどき'] },
-    ];
-    expect(spelledAsWords('ピーアールディーとふどきを見て', words)).toBe('PRDとふどき帳を見て');
-    expect(spelledAsWords('PRD を見て', words)).toBe('PRD を見て');
-    expect(spelledAsWords('ふどきを見て', [...words, { word: '風土記', readings: ['フドキ'] }])).toBe('ふどきを見て');
-  });
-
-  it('tells Jarvis which words of the vocabulary a heard turn may mean, by their readings in either kana', () => {
-    const words = [
-      { word: 'PRD', readings: ['ぴーあーるでぃー'] },
-      { word: '風土記', readings: ['ふどき'] },
-      { word: 'Jarvis', readings: [] },
-    ];
-    expect(heardWordsNote('ピーアールディーを見て', words)).toBe(
-      `[Jarvis] Speech recognition wrote these words. In the user's vocabulary, "PRD" is said "ぴーあーるでぃー". Where the sound and the context fit, the user meant that word.`,
-    );
-    expect(heardWordsNote('PRD を見て', words)).toBeNull();
   });
 });
