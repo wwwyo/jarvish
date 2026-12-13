@@ -338,6 +338,38 @@ describe('keeping the sign-in right when things change underneath it', () => {
     expect(entry().signedInAt).toBeUndefined();
   });
 
+  it('keeps a refreshed grant when an older Keychain read comes back after the refresh', async () => {
+    let now = 1_000_000;
+    let gate: Promise<void> | undefined;
+    const keychain = fakeKeychain();
+    const slow = new OAuthKeychain({
+      available: true,
+      run: keychain.run,
+      read: async (args) => {
+        const wait = gate;
+        gate = undefined;
+        const printed = await keychain.read(args);
+        if (wait) await wait;
+        return printed;
+      },
+    });
+    const fake = new FakeAuthorization();
+    const { oauth, entry, ended } = await signedIn({ fake, keychain: slow, now: () => now });
+    now += 3_590_000;
+    let release = () => {};
+    gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const late = oauth.access(entry());
+    expect(await oauth.access(entry())).toBe('test-access-2');
+    release();
+    expect(await late).toBe('test-access-2');
+    expect(fake.refreshes).toEqual(['test-refresh-1']);
+    expect(entry().signedInAt).toBeTypeOf('number');
+    expect(JSON.parse(keychain.kept.get('linear') ?? '{}').tokens.access).toBe('test-access-2');
+    expect(ended.map((end) => end.outcome)).not.toContain('lost');
+  });
+
   it("never sends a server's token to the place its connection was made for once it moved", async () => {
     const sent: (string | null)[] = [];
     const fake = new FakeAuthorization();

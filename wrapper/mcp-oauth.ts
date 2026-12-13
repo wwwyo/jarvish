@@ -755,6 +755,7 @@ export class McpOAuth {
   async access(entry: McpServerEntry, force = false): Promise<string | null> {
     const generation = this.#generation(entry.name);
     const grant = await this.keychain.read(entry.name);
+    if (this.#generation(entry.name) !== generation) return this.access(entry);
     if (!grant?.tokens || grant.origin !== originOf(entry.url)) return null;
     const { expiresAt, refresh } = grant.tokens;
     const early = refresh ? EARLY_MS : 0;
@@ -788,7 +789,9 @@ export class McpOAuth {
     const next = { ...grant, tokens: kept(fresh, this.#now(), tokens) };
     const saved = await this.#serial(entry.name, async () => {
       if (this.#generation(entry.name) !== generation) return 'replaced';
-      return (await this.keychain.save(entry.name, next)) ? 'saved' : 'not-saved';
+      if (!(await this.keychain.save(entry.name, next))) return 'not-saved';
+      this.#bump(entry.name);
+      return 'saved';
     });
     if (saved === 'replaced') return this.access(entry);
     if (saved === 'not-saved') throw new RefreshFailed(entry.name);
@@ -800,6 +803,7 @@ export class McpOAuth {
       if (this.#generation(entry.name) !== generation) return true;
       const { tokens: _tokens, ...rest } = grant;
       await this.keychain.save(entry.name, rest);
+      this.#bump(entry.name);
       const now = this.#entry(entry.name);
       if (now?.signedInAt) {
         const { signedInAt: _at, ...left } = now;

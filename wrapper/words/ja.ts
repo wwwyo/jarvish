@@ -305,6 +305,7 @@ export const ja: Words = {
     expired: (name) => `MCP サーバー「${name}」へのサインインが 5 分を過ぎたので止めました。`,
     signedOut: (name) => `MCP サーバー「${name}」からサインアウトしました。`,
     notSignedOut: 'キーチェーンからサインインを消せませんでした。',
+    notMoved: 'キーチェーンから前のサインインを消せなかったので、サーバーの変更は保存していません。',
     refused: {
       'no-keychain': 'サインインには macOS のキーチェーンが要るので、Mac でだけ使えます。',
       'not-http': 'サインインできるのは http か sse のサーバーだけです。',

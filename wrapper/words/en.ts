@@ -317,6 +317,7 @@ export const en = {
     expired: (name: string) => `The sign-in to the MCP server "${name}" took over 5 minutes and was stopped.`,
     signedOut: (name: string) => `Signed out of the MCP server "${name}".`,
     notSignedOut: "The Keychain didn't let the sign-in go.",
+    notMoved: "The Keychain didn't let the old sign-in go, so the change to the server wasn't saved.",
     refused: {
       'no-keychain': 'Signing in needs the macOS Keychain, so it only works on a Mac.',
       'not-http': 'Only an http or sse server can be signed in to.',

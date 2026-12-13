@@ -921,10 +921,12 @@ export async function commitMcpServer(
   const { signedInAt: _at, ...entry } = asked;
   const live = store.extensions().mcpServers.find((server) => server.name === entry.name);
   const saved = carrySignIn(live, entry);
+  if (live && !keepsSignIn(live, saved) && oauth && !(await oauth.forget(saved.name))) {
+    return { change: refused(w.oauth.notMoved), saved: live };
+  }
   const change = saveMcpServer(store, saved, w);
   if (!change.ok) return { change, saved };
   if (letGo) await secrets.remove(saved.name);
-  if (live && !keepsSignIn(live, saved)) await oauth?.forget(saved.name);
   return { change, saved };
 }
 

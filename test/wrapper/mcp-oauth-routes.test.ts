@@ -198,6 +198,21 @@ describe('signing in from the settings window', () => {
     expect(keychain.kept.has('linear')).toBe(true);
   });
 
+  it('keeps the server where it was when the Keychain does not let its sign-in go on a move', async () => {
+    const { s, fake, browser, keychain } = await started([LINEAR], async () => null, { stuckDelete: true });
+    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
+    await finish(fake, browser);
+    const moved = await s.app.request('/extensions/mcp-servers/linear', {
+      method: 'PUT',
+      headers: clientHeaders(),
+      body: JSON.stringify({ ...LINEAR, url: 'https://other.example.test/mcp' }),
+    });
+    expect(moved.status).toBe(500);
+    expect(await moved.json()).toEqual({ error: ja.oauth.notMoved });
+    expect(s.store.extensions().mcpServers[0]).toMatchObject({ url: LINEAR.url, signedInAt: expect.any(Number) });
+    expect(keychain.kept.has('linear')).toBe(true);
+  });
+
   it('refuses a server that sends its own Authorization header', async () => {
     const { s, browser } = await started([{ ...LINEAR, headers: { Authorization: 'Bearer ${LINEAR_KEY}' } }]);
     const signIn = await s.app.request('/extensions/mcp-servers/linear/sign-in', {

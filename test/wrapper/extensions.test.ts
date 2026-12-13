@@ -285,6 +285,21 @@ describe('what the owner adds to Jarvis', () => {
     expect(probed).toEqual(['https://a.example/mcp', 'https://b.example/mcp']);
   });
 
+  it('saves nothing when a change card answered late moves the server but the Keychain keeps the sign-in', async () => {
+    const { s } = await started();
+    const { secrets } = fakeSecrets();
+    const keychain = fakeVariables();
+    const oauth = { forget: async () => false, probe: async () => null };
+    const deps = { store: s.store, variables: keychain.variables, secrets, oauth };
+    const before = { name: 'linear', type: 'http' as const, url: 'https://a.example/mcp', signedInAt: 7 };
+    s.store.setMcpServer(before);
+    const moved = { ...before, url: 'https://b.example/mcp' };
+    expect(await finishExtensionForm(deps, { kind: 'server', entry: moved, letGo: false }, {}, en)).toBe(
+      en.oauth.notMoved,
+    );
+    expect(s.store.extensions().mcpServers).toEqual([before]);
+  });
+
   it('lets a tool run without asking only on the owner’s yes, and asks again when the server changes', async () => {
     const { s, client } = await started();
     const notes = { name: 'notes', type: 'http' as const, url: 'https://notes.example/mcp', headers: {} };

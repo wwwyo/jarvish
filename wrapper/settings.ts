@@ -119,9 +119,11 @@ export function settingsRoutes(
     if (oldAndKept(entry, variables)) return c.json({ error: w.extensions.oldHeaders(entry.name) }, 409);
     if (before.allowed?.length && samePlace(before, checked)) entry = { ...entry, allowed: before.allowed };
     entry = carrySignIn(before, entry);
+    if (!keepsSignIn(before, entry) && oauth && !(await oauth.forget(name.data))) {
+      return c.json({ error: w.oauth.notMoved }, 500);
+    }
     const change = saveMcpServer(store, entry, w);
     if (change.ok && kept.length === 0 && before.secretHeaders?.length) await secrets.remove(name.data);
-    if (change.ok && !keepsSignIn(before, entry)) await oauth?.forget(name.data);
     return c.json(answer(change), change.ok ? 200 : 409);
   });
 
