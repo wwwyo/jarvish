@@ -76,7 +76,8 @@ export function Space() {
     const unlisten = getCurrentWindow().listen<{ ask: number; x: number; y: number }>(
       EVENTS.spacePoint,
       ({ payload: { ask, x, y } }) => {
-        const found = frameAtPoint(shownFrames(), x, y);
+        const canvas = document.querySelector('.space-canvas')?.getBoundingClientRect();
+        const found = canvas ? frameAtPoint(shownFrames(), x, y, canvas) : null;
         const answering = found
           ? bridge.at(found.frame, { x: found.x, y: found.y }).then((parts) => ({
               frame: found.frame,

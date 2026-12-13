@@ -171,10 +171,18 @@ describe('frameAtPoint', () => {
   });
 
   it("finds the frame on top under the point, in the frame's own pixels at any zoom", () => {
+    const whole = { left: 0, top: 0, right: 1000, bottom: 1000 };
     const frames = [shown('f-aaaaaaaa', 0, 0, 1), shown('f-bbbbbbbb', 100, 50, 0.5)];
-    expect(frameAtPoint(frames, 150, 100)).toEqual({ frame: 'f-bbbbbbbb', x: 100, y: 100 });
-    expect(frameAtPoint(frames, 20, 20)).toEqual({ frame: 'f-aaaaaaaa', x: 20, y: 20 });
-    expect(frameAtPoint(frames, 500, 20)).toBeNull();
-    expect(frameAtPoint([{ ...shown('f-cccccccc', 0, 0, 1), width: 0 }], 0, 0)).toBeNull();
+    expect(frameAtPoint(frames, 150, 100, whole)).toEqual({ frame: 'f-bbbbbbbb', x: 100, y: 100 });
+    expect(frameAtPoint(frames, 20, 20, whole)).toEqual({ frame: 'f-aaaaaaaa', x: 20, y: 20 });
+    expect(frameAtPoint(frames, 500, 20, whole)).toBeNull();
+    expect(frameAtPoint([{ ...shown('f-cccccccc', 0, 0, 1), width: 0 }], 0, 0, whole)).toBeNull();
+  });
+
+  it('finds nothing where the canvas does not show, though a frame runs on behind it', () => {
+    const frames = [shown('f-aaaaaaaa', 100, -64, 1)];
+    const canvas = { left: 0, top: 36, right: 800, bottom: 600 };
+    expect(frameAtPoint(frames, 150, 20, canvas)).toBeNull();
+    expect(frameAtPoint(frames, 150, 40, canvas)).toEqual({ frame: 'f-aaaaaaaa', x: 50, y: 104 });
   });
 });

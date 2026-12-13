@@ -48,6 +48,7 @@ const MAIN = 'main';
 const RECENT_CONVERSATIONS = 3;
 
 const config = readConfig();
+const policy = readPolicy(join(config.dataDir, 'control-policy.json'));
 ensureDir(config.dataDir);
 const clientToken = ensureClientToken(config.clientTokenPath);
 const base = `http://127.0.0.1:${config.port}`;
@@ -149,6 +150,7 @@ const traces = traceTo ? new Traces(traceTo) : null;
 if (traces) console.error(`[jarvis] sending each turn's trace to ${traces.origin}`);
 const spaces = new Spaces(store, (change) => conversations.broadcastAll({ type: 'space-changed', ...change }));
 const conversations = new Conversations({
+  readsFrames: policy.panel !== 'deny',
   store,
   spaces,
   harness,
@@ -236,7 +238,7 @@ const control: ControlSetup = {
   browserMode: config.browser,
   openUrl: macOpen,
   installedApps,
-  policy: readPolicy(join(config.dataDir, 'control-policy.json')),
+  policy,
 };
 const browserNow = programCli(browserCommand, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
 // oxlint-disable-next-line jarvish/no-comments

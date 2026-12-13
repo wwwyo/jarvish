@@ -143,6 +143,7 @@ export function setup(
     traces: options.traces,
     finishForm: options.finishForm,
     ...(inbox ? { inbox } : {}),
+    readsFrames: options.control?.policy.panel !== 'deny',
   });
   const always = options.always?.(dir, store);
   const works = options.works ? worksFor(harness, conversations, store) : null;

@@ -716,6 +716,42 @@ describe('the jarvis MCP server', () => {
     expect(harness.sent.at(-1)).toBe('多すぎ');
   });
 
+  it("keeps the pointed components out when the user's settings stop reading frames", async () => {
+    const { s, harness, context, client } = await started({
+      control: {
+        desktop: async () => ({ ok: true, data: {} }),
+        browser: async () => ({ ok: true, data: null }),
+        browserMode: 'separate',
+        openUrl: async () => ({ ok: true, data: null }),
+        installedApps: async () => ({ ok: true, data: [] }),
+        policy: {
+          look: 'allow',
+          open: 'allow',
+          visit: 'ask',
+          arrange: 'allow',
+          operate: 'ask',
+          quit: 'ask',
+          panel: 'deny',
+        },
+      },
+    });
+    const rent = idOf(
+      await client.callTool({ name: 'frame_add', arguments: { title: '家賃', html: '<p>家賃</p>', space: 'budget' } }),
+    );
+    const turnId = s.conversations.turnNow('c1')?.turnId;
+    if (turnId) context.emit({ type: 'turn-end', turnId, reason: 'completed' });
+    const parts = [{ ref: 'e3', component: 'Button', text: '秘密の値' }];
+    await s.app.request('/conversations/c1/messages', {
+      method: 'POST',
+      headers: clientHeaders(),
+      body: JSON.stringify({ text: 'これ', key: 'q1', pointed: { space: 'budget', frame: rent, parts } }),
+    });
+    expect(harness.sent.at(-1)).toContain(
+      `the frame ${rent}, titled "家賃", in the space "budget", over components the user's settings stop reading.`,
+    );
+    expect(harness.sent.at(-1)).not.toContain('秘密の値');
+  });
+
   it('refuses a bare control, and keeps the hosts a frame may fetch from', async () => {
     const { s, client } = await started();
     const bare = await client.callTool({

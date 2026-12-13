@@ -27,13 +27,13 @@ import '@ui-sdk/web/tooltip';
 
 import { guardCallbacks } from './frame-guard.ts';
 import {
+  type HeldPart,
   IFRAME,
   type IframeFetched,
   type IframeWork,
+  innermostFirst,
   MAX_IFRAME_ERROR,
   MAX_IFRAME_ERRORS,
-  partsAt,
-  type PlacedPart,
 } from './frame-iframe.ts';
 
 const ERRORS_AFTER_MS = 200;
@@ -182,6 +182,8 @@ function plain(value: unknown): unknown {
 
 const NOT_PARTS = new Set(['more', 'closed']);
 
+const UNREAD = '[data-agent-hidden], [data-agent-secret], input, select, textarea, [hidden], [aria-hidden="true"]';
+
 function partElement(ref: string): HTMLElement | null {
   try {
     const element = elementOf(ref);
@@ -191,20 +193,30 @@ function partElement(ref: string): HTMLElement | null {
   }
 }
 
+function readable(element: Element): string {
+  const copy = element.cloneNode(true) as Element;
+  for (const unread of copy.querySelectorAll(UNREAD)) unread.remove();
+  return copy.textContent ?? '';
+}
+
+function depthOf(element: Element): number {
+  let depth = 0;
+  for (let up = element.parentElement; up; up = up.parentElement) depth += 1;
+  return depth;
+}
+
 function at(input: { x?: unknown; y?: unknown }): unknown[] {
   const { x, y } = input;
   if (typeof x !== 'number' || typeof y !== 'number') throw new Error('at needs x and y');
-  const placed = agent.snapshot().flatMap((it): PlacedPart[] => {
+  const hit = document.elementFromPoint(x, y);
+  if (!hit || hit === document.body || hit === document.documentElement) return [];
+  if (hit.closest('[data-agent-hidden]')) return [];
+  const held = agent.snapshot().flatMap((it): HeldPart[] => {
     const element = it.offPage || NOT_PARTS.has(it.ref) ? null : partElement(it.ref);
-    if (!element) return [];
-    const { left, top, width, height } = element.getBoundingClientRect();
-    return [{ ref: it.ref, component: it.component, text: it.label ?? element.innerText, left, top, width, height }];
+    if (!element?.contains(hit)) return [];
+    return [{ ref: it.ref, component: it.component, text: it.label ?? readable(element), depth: depthOf(element) }];
   });
-  const found = partsAt(placed, x, y);
-  if (found.length > 0) return found;
-  const under = document.elementFromPoint(x, y);
-  if (!(under instanceof HTMLElement) || under === document.body || under === document.documentElement) return [];
-  return [{ text: under.innerText }];
+  return held.length > 0 ? innermostFirst(held) : [{ text: readable(hit) }];
 }
 
 async function run(method: unknown, input: unknown): Promise<unknown> {

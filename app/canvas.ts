@@ -211,11 +211,20 @@ export interface ShownFrame {
   innerHeight: number;
 }
 
+export interface Bounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export function frameAtPoint(
   shown: readonly ShownFrame[],
   x: number,
   y: number,
+  visible: Bounds,
 ): { frame: string; x: number; y: number } | null {
+  if (x < visible.left || y < visible.top || x >= visible.right || y >= visible.bottom) return null;
   for (const it of [...shown].reverse()) {
     if (it.width <= 0 || it.height <= 0) continue;
     if (x < it.left || y < it.top || x >= it.left + it.width || y >= it.top + it.height) continue;

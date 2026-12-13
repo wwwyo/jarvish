@@ -12,26 +12,15 @@ export const IFRAME = {
 
 export type IframeMethod = FrameMethod | 'at';
 
-export interface PlacedPart {
+export interface HeldPart {
   ref: string;
   component: string;
   text: string;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+  depth: number;
 }
 
-export function partsAt(
-  placed: readonly PlacedPart[],
-  x: number,
-  y: number,
-): { ref: string; component: string; text: string }[] {
-  return placed
-    .filter((it) => it.width > 0 && it.height > 0)
-    .filter((it) => x >= it.left && x <= it.left + it.width && y >= it.top && y <= it.top + it.height)
-    .toSorted((a, b) => a.width * a.height - b.width * b.height)
-    .map(({ ref, component, text }) => ({ ref, component, text }));
+export function innermostFirst(held: readonly HeldPart[]): { ref: string; component: string; text: string }[] {
+  return held.toSorted((a, b) => b.depth - a.depth).map(({ ref, component, text }) => ({ ref, component, text }));
 }
 
 export const MAX_SAY = 200;
