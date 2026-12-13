@@ -9,6 +9,7 @@ on:
       - 'wrapper/**'
       - 'src-tauri/**'
       - 'hearing/**'
+      - 'fluid/**'
       - '.agents/skills/**'
       - 'scripts/sidecars.ts'
       - 'scripts/desktop-build.ts'
@@ -28,6 +29,7 @@ on:
       - 'wrapper/**'
       - 'src-tauri/**'
       - 'hearing/**'
+      - 'fluid/**'
       - '.agents/skills/**'
       - 'scripts/sidecars.ts'
       - 'scripts/desktop-build.ts'
@@ -44,7 +46,7 @@ permissions:
 jobs:
   desktop-mac:
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
@@ -57,6 +59,7 @@ jobs:
           "$bin/claude" --version
           "$bin/agent-browser" --version
           "$bin/speech" --version
+          { "$bin/fluid" worker "$RUNNER_TEMP/no-model" || true; } | grep '"type":"fatal"'
           export JARVIS_DATA_DIR="$RUNNER_TEMP/jarvis" JARVIS_WORKDIR="$RUNNER_TEMP/work" JARVIS_PORT=8790
           cd "$RUNNER_TEMP"
           "$bin/jarvis-wrapper" > wrapper.log 2>&1 &

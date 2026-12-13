@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 export interface VoiceModel {
   id: string;
   name: string;
-  engine: 'speech-analyzer' | 'speech-cpp';
+  engine: 'speech-analyzer' | 'speech-cpp' | 'fluid-audio';
   languages: string[] | null;
   accuracy: number;
   speed: number;

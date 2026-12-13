@@ -16,7 +16,7 @@ const SPEECH_VERSION = '0.11.4';
 type Speech = { zip: string; sha256: string } | null;
 const TARGETS: Record<
   string,
-  { bun: string; claude: string; desktop: string; helper?: string; browser: string; speech: Speech }
+  { bun: string; claude: string; desktop: string; helper?: string; browser: string; speech: Speech; fluid: boolean }
 > = {
   'aarch64-apple-darwin': {
     bun: 'bun-darwin-arm64',
@@ -28,6 +28,7 @@ const TARGETS: Record<
       zip: `speech-${SPEECH_VERSION}-macos-arm64-metal.zip`,
       sha256: 'b7ea49fdc783b91e3f1c32852faec2dc36d9f2e2983d2a656a93fa66973b31b2',
     },
+    fluid: true,
   },
   'x86_64-apple-darwin': {
     bun: 'bun-darwin-x64',
@@ -36,6 +37,7 @@ const TARGETS: Record<
     helper: 'agent-desktop-macos-helper-darwin-x64',
     browser: '@agent-browser/cli-darwin-x64',
     speech: null,
+    fluid: false,
   },
   'x86_64-unknown-linux-gnu': {
     bun: 'bun-linux-x64',
@@ -46,6 +48,7 @@ const TARGETS: Record<
       zip: `speech-${SPEECH_VERSION}-linux-x64-cpu.zip`,
       sha256: '723afbdd54a01e31cb84797c4f1301426d591e6c9d0c254557034abe6d089502',
     },
+    fluid: false,
   },
 };
 const target = host ? TARGETS[host] : undefined;
@@ -97,6 +100,11 @@ for (const [from, name] of copies) {
   chmodSync(to, 0o755);
 }
 
+function unsupported(message: string): string {
+  const fatal = JSON.stringify({ type: 'fatal', error: { code: 'unsupported', option: null, message } });
+  return `#!/bin/sh\nprintf '%s\\n' '${fatal}'\nexit 1\n`;
+}
+
 const speech = join(out, `speech-${host}`);
 if (target.speech) {
   const work = mkdtempSync(join(tmpdir(), 'jarvis-speech-'));
@@ -116,11 +124,18 @@ if (target.speech) {
     rmSync(work, { recursive: true, force: true });
   }
 } else {
-  const fatal = JSON.stringify({
-    type: 'fatal',
-    error: { code: 'unsupported', option: null, message: 'speech.cpp has no build for Intel Macs' },
-  });
-  writeFileSync(speech, `#!/bin/sh\nprintf '%s\\n' '${fatal}'\nexit 1\n`);
+  writeFileSync(speech, unsupported('speech.cpp has no build for Intel Macs'));
 }
 chmodSync(speech, 0o755);
+
+const fluid = join(out, `fluid-${host}`);
+if (target.fluid) {
+  const swift = ['build', '-c', 'release', '--package-path', join(root, 'fluid')];
+  execFileSync('swift', swift, { stdio: 'inherit' });
+  const bin = execFileSync('swift', [...swift, '--show-bin-path'], { encoding: 'utf8' }).trim();
+  copyFileSync(join(bin, 'fluid'), fluid);
+} else {
+  writeFileSync(fluid, unsupported('FluidAudio runs only on Apple silicon Macs'));
+}
+chmodSync(fluid, 0o755);
 console.log(`sidecars for ${host} are in ${out}`);
