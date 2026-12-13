@@ -31,5 +31,5 @@ export function followPointer(): void {
     under?.dispatchEvent(pointerEvent('pointerout', next));
     next?.dispatchEvent(pointerEvent('pointerover', under));
     under = next;
-  });
+  }).catch(() => undefined);
 }

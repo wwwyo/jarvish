@@ -110,7 +110,7 @@ export function ReplyCard({
           onDismiss();
         }}
       >
-        <X size={14} aria-hidden />
+        <X size={12} aria-hidden />
       </Button>
     </section>
   );
