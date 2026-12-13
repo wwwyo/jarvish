@@ -26,7 +26,7 @@ import { shortWords } from './short-words.ts';
 import type { Store } from './store.ts';
 import type { Traces } from './telemetry.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
-import { heardWordsNote } from './vocabulary.ts';
+import { heardWordsNote, spelledAsWords } from './vocabulary.ts';
 import { type Words, wordsFor } from './words/index.ts';
 import { WORK_ACTION_TIMEOUT_MS } from './work.ts';
 
@@ -1014,7 +1014,12 @@ export class Conversations {
     action: Answering,
     words: string,
   ): Promise<SendResult | null> {
-    let choice = pickOption(action.request, words, this.#names.calls());
+    const calls = this.#names.calls();
+    let choice = pickOption(action.request, words, calls);
+    if (choice === null) {
+      const spelled = spelledAsWords(words, this.#store.words());
+      if (spelled !== words) choice = pickOption(action.request, spelled, calls);
+    }
     if (choice === null && this.#readAnswer) choice = await this.#readAnswer(action.request, words);
     if (choice !== null && !action.request.options.some((option) => option.id === choice)) choice = null;
     if (choice !== null && !pickedByWords(action.request, choice)) choice = null;

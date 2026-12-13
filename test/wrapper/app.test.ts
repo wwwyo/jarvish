@@ -765,6 +765,20 @@ describe('the vocabulary beside what the voice heard', () => {
     await post(current, '/conversations/c1/messages', { text: 'ぴーあーるでぃー', key: 'k2' });
     expect(harness.sent.at(-1)).toBe('ぴーあーるでぃー');
   });
+
+  it('picks an option named by a vocabulary word said by its reading', async () => {
+    const harness = new FakeHarness();
+    harness.onSend = (context, _turnId, text) => {
+      if (text === 'go') void context.action(CITIES);
+    };
+    current = setup(harness);
+    const s = current;
+    s.store.setWord('大阪', ['なにわ']);
+    await post(s, '/conversations/c1/messages', { text: 'go', key: 'k1' });
+    const cities = await waitFor(() => eventsOf(s.store, 'c1').find((e) => e.type === 'action')?.actionId);
+    const said = await post(s, '/conversations/c1/messages', { text: 'なにわ', key: 'k2', voice: true });
+    expect(await said.json()).toEqual({ answered: cities, choice: 'osaka' });
+  });
 });
 
 describe('dictation from the panel', () => {

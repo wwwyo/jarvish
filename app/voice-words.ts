@@ -23,17 +23,19 @@ export function heardWords(words: Word[], calling = ''): { hint: string; unheard
   const named = clean(calling) ? [{ word: calling, readings: [] }] : [];
   let hint = '';
   const unheard: string[] = [];
+  let full = false;
   for (const entry of [...named, ...words]) {
-    if (unheard.length > 0) {
+    if (full || !clean(entry.word)) {
       unheard.push(entry.word);
       continue;
     }
-    if (!clean(entry.word)) continue;
     const ways = [...new Set(entry.readings.map((r) => r.trim()))].filter((r) => clean(r) && r !== entry.word.trim());
     const line = ways.length > 0 ? `${entry.word.trim()}=${ways.join(',')}` : entry.word.trim();
     const next = hint ? `${hint}\n${line}` : line;
-    if (next.length > MAX_HINT_CHARS) unheard.push(entry.word);
-    else hint = next;
+    if (next.length > MAX_HINT_CHARS) {
+      full = true;
+      unheard.push(entry.word);
+    } else hint = next;
   }
   return { hint, unheard };
 }

@@ -16,7 +16,7 @@ export interface VocabularyStore {
 
 export const MAX_WORDS = 200;
 const MAX_WORD = 40;
-const MAX_WAYS = 20;
+export const MAX_WAYS = 20;
 
 const KANA = /^[ぁ-ゖァ-ヺー・]+$/u;
 
@@ -145,6 +145,24 @@ export function heardWordsNote(text: string, words: readonly VocabularyWord[]): 
     (entry) => `${JSON.stringify(entry.word)} is said ${entry.readings.map((r) => JSON.stringify(r)).join(' or ')}`,
   );
   return `[Jarvis] Speech recognition wrote these words. In the user's vocabulary, ${said.join('; ')}. Where the sound and the context fit, the user meant that word.`;
+}
+
+export function spelledAsWords(text: string, words: readonly VocabularyWord[]): string {
+  const ways = words
+    .flatMap((entry) => entry.readings.map((reading) => ({ reading: katakana(reading), word: entry.word })))
+    .filter((way) => way.reading !== '')
+    .toSorted((a, b) => b.reading.length - a.reading.length);
+  let spelled = text;
+  for (const { reading, word } of ways) {
+    let from = 0;
+    for (;;) {
+      const at = katakana(spelled).indexOf(reading, from);
+      if (at < 0) break;
+      spelled = `${spelled.slice(0, at)}${word}${spelled.slice(at + reading.length)}`;
+      from = at + word.length;
+    }
+  }
+  return spelled;
 }
 
 function text(message: string) {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { VocabularyWord } from './vocabulary.ts';
+import { spelledAsWords, type VocabularyWord } from './vocabulary.ts';
 
 export const TIDY_TIMEOUT_MS = 2_500;
 const MAX_TEXT = 2_000;
@@ -66,11 +66,15 @@ export function tidyPrompt(request: DictationRequest, vocabulary: readonly Vocab
   ].join('\n');
 }
 
-export function checkedTidy(dictated: string, reply: string | null): string | null {
+export function checkedTidy(
+  dictated: string,
+  reply: string | null,
+  vocabulary: readonly VocabularyWord[] = [],
+): string | null {
   if (reply === null) return null;
   const text = reply.trim();
   if (text === '' || /[\p{Cc}\u2028\u2029]/u.test(text)) return null;
-  const length = [...withoutFillers(dictated)].length;
+  const length = [...withoutFillers(spelledAsWords(dictated, vocabulary))].length;
   const got = [...text].length;
   if (got > length * LONGER + SLACK || got < length * SHORTER) return null;
   return text;
@@ -101,12 +105,13 @@ export class Dictation {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), this.#options.timeoutMs ?? TIDY_TIMEOUT_MS);
     try {
-      const prompt = tidyPrompt(request, this.#options.vocabulary());
+      const vocabulary = this.#options.vocabulary();
+      const prompt = tidyPrompt(request, vocabulary);
       const reply = await Promise.race([
         this.#options.complete(TIDY_INSTRUCTIONS, prompt, stop.signal),
         new Promise<null>((resolve) => stop.signal.addEventListener('abort', () => resolve(null), { once: true })),
       ]);
-      const text = checkedTidy(request.text, reply);
+      const text = checkedTidy(request.text, reply, vocabulary);
       return text === null ? raw : { text, tidied: true };
     } catch {
       return raw;

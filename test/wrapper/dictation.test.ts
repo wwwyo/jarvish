@@ -78,6 +78,8 @@ describe('the check on what the model gives back', () => {
     expect(checkedTidy('hello there', 'hello there')).toBeNull();
     expect(checkedTidy('hello there', 'Sure! Here is the cleaned text you asked for: hello there.')).toBeNull();
     expect(checkedTidy('明日の会議は風土期の件です', '了解')).toBeNull();
+    expect(checkedTidy('ぴーあーるでぃー', 'PRD')).toBeNull();
+    expect(checkedTidy('ぴーあーるでぃー', 'PRD', [{ word: 'PRD', readings: ['ぴーあーるでぃー'] }])).toBe('PRD');
   });
 
   it('measures against the words without their fillers', () => {

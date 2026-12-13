@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Store } from '../../wrapper/store.ts';
-import { heardWordsNote, keepWord } from '../../wrapper/vocabulary.ts';
+import { heardWordsNote, keepWord, spelledAsWords } from '../../wrapper/vocabulary.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -51,6 +51,30 @@ describe('the speech vocabulary', () => {
     const again = new Store(file);
     expect(again.words()[0]).toEqual({ word: '風土記', readings: ['ふどき'] });
     again.close();
+  });
+
+  it('keeps only kana readings, at most 20, in a vocabulary from before the mishearings were kept apart', () => {
+    const file = path();
+    const old = new DatabaseSync(file);
+    const many = JSON.stringify(Array.from({ length: 22 }, (_, i) => `ふどき${'あ'.repeat(i)}`));
+    old.exec(`CREATE TABLE vocabulary (word TEXT PRIMARY KEY, readings TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL);
+      INSERT INTO vocabulary VALUES ('風土記', '["ふどき","不動機"]', 'x'), ('多い', '${many}', 'x');`);
+    old.close();
+
+    const store = new Store(file);
+    expect(store.words()[0]).toEqual({ word: '風土記', readings: ['ふどき'] });
+    expect(store.words()[1]?.readings).toHaveLength(20);
+    expect(keepWord(store, { word: '多い', readings: store.words()[1]?.readings.slice(1) })).toBe('fixed');
+    store.close();
+  });
+
+  it('spells the vocabulary words said by their readings, to check a tidied text or an answer', () => {
+    const words = [
+      { word: 'PRD', readings: ['ぴーあーるでぃー'] },
+      { word: 'ふどき帳', readings: ['ふどき'] },
+    ];
+    expect(spelledAsWords('ピーアールディーとふどきを見て', words)).toBe('PRDとふどき帳を見て');
+    expect(spelledAsWords('PRD を見て', words)).toBe('PRD を見て');
   });
 
   it('tells Jarvis which words of the vocabulary a heard turn may mean, by their readings in either kana', () => {

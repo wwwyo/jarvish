@@ -6,7 +6,7 @@ import type { JarvisEvent, PastAction, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import type { KeptVariable } from './variables.ts';
-import { isKana, type VocabularyStore, type VocabularyWord } from './vocabulary.ts';
+import { isKana, MAX_WAYS, type VocabularyStore, type VocabularyWord } from './vocabulary.ts';
 
 const MIGRATIONS: readonly string[] = [
   `UPDATE events SET data = json_set(json_remove(data, '$.window'), '$.space', json_extract(data, '$.window'))
@@ -175,21 +175,20 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
 
   #foldMistakes(): void {
     const columns = this.#db.prepare('PRAGMA table_info(vocabulary)').all() as { name: string }[];
-    if (!columns.some((column) => column.name === 'mistakes')) return;
+    const mistakes = columns.some((column) => column.name === 'mistakes');
     this.#db.exec('BEGIN');
     try {
-      const rows = this.#db.prepare('SELECT word, readings, mistakes FROM vocabulary').all() as {
-        word: string;
-        readings: string;
-        mistakes: string;
-      }[];
+      const rows = this.#db
+        .prepare(`SELECT word, readings, ${mistakes ? 'mistakes' : "'[]' AS mistakes"} FROM vocabulary`)
+        .all() as { word: string; readings: string; mistakes: string }[];
       const update = this.#db.prepare('UPDATE vocabulary SET readings = ? WHERE word = ?');
       for (const row of rows) {
         const ways = [...stringList(row.readings), ...stringList(row.mistakes)];
-        const readings = [...new Set(ways.filter((way) => isKana(way) && way !== row.word))];
-        update.run(JSON.stringify(readings), row.word);
+        const readings = [...new Set(ways.filter((way) => isKana(way) && way !== row.word))].slice(0, MAX_WAYS);
+        const kept = JSON.stringify(readings);
+        if (kept !== row.readings) update.run(kept, row.word);
       }
-      this.#db.exec('ALTER TABLE vocabulary DROP COLUMN mistakes');
+      if (mistakes) this.#db.exec('ALTER TABLE vocabulary DROP COLUMN mistakes');
       this.#db.exec('COMMIT');
     } catch (error) {
       this.#db.exec('ROLLBACK');

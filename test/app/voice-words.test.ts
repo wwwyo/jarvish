@@ -62,6 +62,7 @@ describe('the vocabulary', () => {
     expect(unheard.at(-1)).toBe('word199');
     expect(hint.split('\n').length - 1 + unheard.length).toBe(200);
     expect(heardWords(words).unheard).toEqual([]);
+    expect(heardWords([{ word: 'ACME, Inc.', readings: [] }, ...words]).unheard).toEqual(['ACME, Inc.']);
   });
 });
 
