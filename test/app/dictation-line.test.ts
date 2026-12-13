@@ -16,6 +16,7 @@ function fakeField(
     turnEnd?: Promise<void>;
     tell?: (marked: Marked) => Promise<string | null>;
     front?: () => number;
+    autocorrect?: (words: string) => string;
   } = {},
 ) {
   const steps: string[] = [];
@@ -25,7 +26,7 @@ function fakeField(
   const parts: LineParts = {
     type: async (pid, words) => {
       steps.push(`type ${words}`);
-      fields.set(pid, text(pid) + words.trim());
+      fields.set(pid, text(pid) + (options.autocorrect ?? ((typed: string) => typed))(words.trim()));
       return true;
     },
     pressReturn: async () => {
@@ -89,6 +90,19 @@ describe('dictating with the check', () => {
       { app: 'Slack', pid: 41, field: `あした行けます。短くして${TYPED}`, turn: '短くして', p: 0.62 },
     ]);
     expect(fake.steps.slice(-4)).toEqual(['check 短くして', `type ${MARKER}`, 'tell', 'ended']);
+  });
+
+  it('finds the turn after the app capitalizes it, curls its quotes or changes its spaces', async () => {
+    const fake = fakeField({
+      said: () => 0.8,
+      autocorrect: (words) => words.replace(/^m/, 'M').replaceAll("'", '’').replace('it ', 'it  '),
+    });
+    const line = new DictationLine(fake.parts);
+    await line.dictate("make it shorter, don't", slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('ended'));
+    expect(fake.told).toEqual([
+      { app: 'Slack', pid: 41, field: `Make it  shorter, don’t${TYPED}`, turn: "make it shorter, don't", p: 0.8 },
+    ]);
   });
 
   it('checks no terminal turn and no "send"', async () => {

@@ -14,6 +14,20 @@ const ENDED_KEPT = 20;
 const READ_TRIES = 5;
 const READ_EVERY_MS = 100;
 
+const QUOTES: Record<string, string> = { '‘': "'", '’': "'", '‚': "'", '“': '"', '”': '"', '„': '"' };
+
+function asTyped(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[‘’‚“”„]/g, (quote) => QUOTES[quote] ?? quote)
+    .replace(/\s+/g, '');
+}
+
+function holdsTurn(text: string, turn: string): boolean {
+  return asTyped(text).includes(asTyped(turn));
+}
+
 export type Marked = Omit<MarkedTurn, 'key'>;
 
 export interface LineParts extends DictationParts {
@@ -70,7 +84,7 @@ export class DictationLine {
   async #mark(turn: string, into: FieldDestination, marker: string, p: number): Promise<void> {
     const parts = this.#parts;
     const before = await parts.read();
-    if (!before || before.pid !== into.pid || !before.text.includes(turn)) return;
+    if (!before || before.pid !== into.pid || !holdsTurn(before.text, turn)) return;
     const typed = marker.trim();
     if (!(await parts.type(into.pid, marker))) return;
     const field = await this.#readMarked(into.pid, typed, turn);
@@ -86,7 +100,7 @@ export class DictationLine {
     for (let tries = 0; tries < READ_TRIES; tries += 1) {
       const read = await this.#parts.read().catch(() => null);
       if (!read || read.pid !== pid) return null;
-      if (read.text.includes(marker) && read.text.includes(turn)) return read;
+      if (read.text.includes(marker) && holdsTurn(read.text, turn)) return read;
       await wait(READ_EVERY_MS);
     }
     return null;
