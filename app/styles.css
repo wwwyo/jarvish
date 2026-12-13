@@ -4496,6 +4496,12 @@ button.grouped-row:disabled {
   gap: 4px;
 }
 
+.server-where {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .grouped-mark {
   display: grid;
   flex: none;

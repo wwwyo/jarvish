@@ -515,12 +515,23 @@ export class SettingsClient {
   async inside(
     name: string,
     source: ServerSource = 'added',
-  ): Promise<ServerInside | { unreachable: string } | { error: string } | { status: number }> {
+  ): Promise<ServerInside | { unreachable: string } | { signIn: 'needed' } | { error: string } | { status: number }> {
     const response = await wrapperFetch(this.#url(`${serversPath(source)}/${encodeURIComponent(name)}/inside`), {
       headers: this.#headers(),
     });
-    const answer = (await response.json().catch(() => null)) as ServerInside | { unreachable: string } | null;
+    const answer = (await response.json().catch(() => null)) as
+      ServerInside | { unreachable: string } | { signIn: 'needed' } | null;
     return answer ?? { status: response.status };
+  }
+
+  async signIn(name: string): Promise<SettingsChange> {
+    const answer = (await this.#change('POST', `mcp-servers/${encodeURIComponent(name)}/sign-in`)) as
+      SettingsChange | { authorizationHost: string };
+    return 'authorizationHost' in answer ? { message: answer.authorizationHost } : answer;
+  }
+
+  signOut(name: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `mcp-servers/${encodeURIComponent(name)}/sign-in`);
   }
 
   editServer(name: string, server: unknown): Promise<SettingsChange> {

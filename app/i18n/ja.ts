@@ -397,6 +397,8 @@ export const ja: Messages = {
   serverAlwaysLoad: (resource) => `${resource} を毎回読み込む`,
   serverRemove: 'このサーバーを削除',
   serverConnection: '接続',
+  serverSignIn: 'サインイン',
+  serverSignOut: 'サインアウト',
   edit: '編集',
   save: '保存',
   keptValue: '変更なし',
