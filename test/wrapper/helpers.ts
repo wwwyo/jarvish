@@ -208,7 +208,7 @@ export async function waitFor<T>(check: () => T | undefined | null | false, ms =
   }
 }
 
-function fakeKeychain(options: { failSave?: boolean } = {}) {
+export function fakeKeychain(options: { failSave?: boolean } = {}) {
   const kept = new Map<string, string>();
   const commands: string[][] = [];
   const accountOf = (args: readonly string[]) => args[args.indexOf('-a') + 1] ?? '';

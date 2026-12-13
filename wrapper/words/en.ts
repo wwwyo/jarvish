@@ -1,4 +1,5 @@
 import type { NeverRun } from '../claude-code/outside-commands.ts';
+import type { Refusal } from '../mcp-oauth.ts';
 
 const NEVER_RUN: Record<NeverRun['what'], string> = {
   'delete-root-or-home': 'deletes / or the home folder',
@@ -69,6 +70,7 @@ export const en = {
     actFrame: (title: string) => `Move the parts of the frame "${title}"`,
     connectServer: (name: string) => `Connect the MCP server "${name}"`,
     changeServer: (name: string) => `Change the MCP server "${name}"`,
+    signInServer: (name: string, host: string) => `Sign in to the MCP server "${name}" at ${host} (a browser opens)`,
     allowTools: (name: string, what: string) =>
       `Let ${what} of the MCP server "${name}" run without asking from now on`,
     addPlugin: 'Add a Claude Code plugin',
@@ -305,6 +307,28 @@ export const en = {
     badToolName: "The tool's name isn't right.",
     needPlugin: 'Give the folder of the plugin to remove.',
     badSkillName: "The skill's name isn't right.",
+    signInAt: (host: string) => `\nIt needs a sign-in at ${host}: a browser opens after you allow this.`,
+  },
+  oauth: {
+    pageDone: 'Signed in. Go back to Jarvis.',
+    pageFailed: "Couldn't sign in. Go back to Jarvis and try again.",
+    pageStale: 'This sign-in is no longer waiting. Go back to Jarvis and try again.',
+    signedIn: (name: string) => `Signed in to the MCP server "${name}". It works from your next message.`,
+    failed: (name: string) => `Couldn't sign in to the MCP server "${name}". Please try again.`,
+    expired: (name: string) => `The sign-in to the MCP server "${name}" took over 5 minutes and was stopped.`,
+    signedOut: (name: string) => `Signed out of the MCP server "${name}".`,
+    notSignedOut: "The Keychain didn't let the sign-in go.",
+    refused: {
+      'no-keychain': 'Signing in needs the macOS Keychain, so it only works on a Mac.',
+      'not-http': 'Only an http or sse server can be signed in to.',
+      'own-authorization': 'This server has its own Authorization header, so it is not signed in to.',
+      'no-oauth': "This server doesn't ask for a sign-in.",
+      'not-https': "This server's sign-in page isn't https, so it was declined.",
+      'no-registration': 'This server gives no way to register Jarvis, so it cannot be signed in to yet.',
+      unreachable: "Couldn't reach this server's sign-in.",
+      'not-opened': "Couldn't open the browser.",
+      failed: "Couldn't start the sign-in.",
+    } as Record<Refusal, string>,
   },
   always: {
     entry: (item: { server: string; uri: string }) => `${item.uri} (${item.server})`,

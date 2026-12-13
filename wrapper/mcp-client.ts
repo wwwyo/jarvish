@@ -1,7 +1,7 @@
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import type { FetchLike, Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 import { type McpServerEntry, passesToServer, variablesOf } from './extensions.ts';
 import { mcpSecrets } from './mcp-secrets.ts';
@@ -48,11 +48,16 @@ export async function headersFor(
   return headers;
 }
 
+export interface TransportOptions {
+  readKept?: ReadKept;
+  readVariable?: ReadVariable;
+  fetch?: FetchLike;
+}
+
 export async function transportFor(
   entry: McpServerEntry,
   given: NodeJS.ProcessEnv,
-  readKept?: ReadKept,
-  readVariable?: ReadVariable,
+  { readKept, readVariable, fetch }: TransportOptions = {},
 ): Promise<Transport> {
   const env = await withVariables(entry, given, readVariable);
   const fill = (text: string) => fillVariables(text, env);
@@ -71,7 +76,8 @@ export async function transportFor(
   }
   const headers = await headersFor(entry, env, readKept);
   const url = new URL(fill(entry.url ?? ''));
+  const through = fetch ? { fetch } : {};
   return entry.type === 'sse'
-    ? new SSEClientTransport(url, { requestInit: { headers } })
-    : new StreamableHTTPClientTransport(url, { requestInit: { headers } });
+    ? new SSEClientTransport(url, { requestInit: { headers }, ...through })
+    : new StreamableHTTPClientTransport(url, { requestInit: { headers }, ...through });
 }

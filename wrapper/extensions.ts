@@ -33,6 +33,7 @@ export interface McpServerEntry {
   args?: string[];
   env?: string[];
   allowed?: string[];
+  signedInAt?: number;
 }
 
 export interface Skill {
@@ -262,8 +263,8 @@ export function serverDetail(entry: McpServerEntry, w: Words): string {
 }
 
 function sameServer(a: McpServerEntry, b: McpServerEntry): boolean {
-  const { allowed: _a, ...restA } = a;
-  const { allowed: _b, ...restB } = b;
+  const { allowed: _a, signedInAt: _signedA, ...restA } = a;
+  const { allowed: _b, signedInAt: _signedB, ...restB } = b;
   return JSON.stringify(restA) === JSON.stringify(restB);
 }
 
