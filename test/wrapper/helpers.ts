@@ -14,6 +14,7 @@ import type { FinishForm } from '../../wrapper/forms.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
 import { Inbox } from '../../wrapper/inbox.ts';
 import type { AnswerReader } from '../../wrapper/jev.ts';
+import { McpOAuth, OAuthKeychain } from '../../wrapper/mcp-oauth.ts';
 import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
 import type { MemorySetup } from '../../wrapper/memory/routes.ts';
 import { Schedules } from '../../wrapper/schedules.ts';
@@ -22,6 +23,7 @@ import { Spaces } from '../../wrapper/spaces.ts';
 import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
 import { VariableSecrets } from '../../wrapper/variables.ts';
+import { wordsFor } from '../../wrapper/words/index.ts';
 import { Works } from '../../wrapper/work.ts';
 
 export const PORT = 8790;
@@ -121,6 +123,7 @@ export function setup(
     inbox?: boolean;
     schedules?: boolean;
     dictation?: AppOptions['dictation'];
+    oauth?: (store: Store) => McpOAuth;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -158,6 +161,7 @@ export function setup(
     vocabulary: store,
     language: store,
     extensions: store,
+    oauth: options.oauth?.(store) ?? noOAuth(store),
     assistant: new AssistantNames(store),
     allowedOrigins: [`http://${HOST}`],
     control: options.control,
@@ -188,6 +192,16 @@ export function setup(
       rmSync(dir, { recursive: true, force: true });
     },
   };
+}
+
+export function noOAuth(store: Store): McpOAuth {
+  return new McpOAuth({
+    store,
+    keychain: new OAuthKeychain({ available: false }),
+    fetch: async () => new Response(null, { status: 404 }),
+    open: async () => false,
+    words: () => wordsFor(store.language()),
+  });
 }
 
 export function clientHeaders(extra: Record<string, string> = {}): Record<string, string> {

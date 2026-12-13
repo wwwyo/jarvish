@@ -12,7 +12,7 @@ import { type Schedule, scheduledReport, scheduledTask, scheduleLine, Schedules 
 import { Store } from '../../wrapper/store.ts';
 import { en } from '../../wrapper/words/index.ts';
 import { SCHEDULE_ACTION_TIMEOUT_MS, WORK_ACTION_TIMEOUT_MS, Works } from '../../wrapper/work.ts';
-import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, eventsOf, FakeHarness, HOST, noOAuth, type Setup, setup, waitFor } from './helpers.ts';
 
 const dirs: string[] = [];
 let current: Setup | null = null;
@@ -187,6 +187,7 @@ describe('the schedules', () => {
       vocabulary: s.store,
       language: s.store,
       extensions: s.store,
+      oauth: noOAuth(s.store),
       allowedOrigins: [`http://${HOST}`],
       schedules,
       spaces: s.spaces,

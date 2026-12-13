@@ -40,6 +40,8 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /extensions/mcp-servers': { tools: ['mcp_server_set'] },
   'PUT /extensions/mcp-servers/:name': { tools: ['mcp_server_set'] },
   'DELETE /extensions/mcp-servers/:name': { tools: ['mcp_server_remove'] },
+  'POST /extensions/mcp-servers/:name/sign-in': { tools: ['mcp_server_sign_in'] },
+  'DELETE /extensions/mcp-servers/:name/sign-in': { tools: ['mcp_server_sign_out'] },
   'POST /extensions/mcp-servers/:name/allowed': { tools: ['mcp_tool_allow'] },
   'DELETE /extensions/mcp-servers/:name/allowed/:tool': { tools: ['mcp_tool_ask'] },
   'POST /extensions/plugin-servers/:name/allowed': { tools: ['mcp_tool_allow'] },

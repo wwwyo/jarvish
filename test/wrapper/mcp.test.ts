@@ -76,6 +76,8 @@ describe('the jarvis MCP server', () => {
       'frame_remove',
       'mcp_server_remove',
       'mcp_server_set',
+      'mcp_server_sign_in',
+      'mcp_server_sign_out',
       'mcp_tool_allow',
       'mcp_tool_ask',
       'microphone_mute',

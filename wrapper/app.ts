@@ -29,6 +29,7 @@ import { FrameBridge } from './frames.ts';
 import { type Inbox, inboxRoutes } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
 import type { Inspect } from './mcp-inspect.ts';
+import { isSignInNeeded, type McpOAuth, signInNotice } from './mcp-oauth.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import { handleMcp } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
@@ -64,6 +65,7 @@ export interface AppOptions {
   mcpSecrets?: McpSecrets;
   variables?: VariableSecrets;
   pluginServers?: PluginServerRoutes;
+  oauth: McpOAuth;
   traces?: Traces | null;
   assistant?: AssistantNames;
   debug?: RestartPlace & { settings: DebugSettings; sentences?: SentenceSources };
@@ -122,6 +124,14 @@ export function createApp(options: AppOptions): Hono {
     readVariable: (name) => (options.variables ?? variableSecrets).read(name),
     words: () => wordsFor(options.language.language()),
   });
+  const { oauth } = options;
+  oauth.listen((ended) => {
+    conversations.broadcastAll({ type: 'extensions' });
+    const notice = signInNotice(ended, wordsFor(options.language.language()));
+    if (notice && ended.conversationId) {
+      conversations.emitFromTool(ended.conversationId, () => ({ type: 'notice', ...notice }));
+    }
+  });
   const app = new Hono();
   const inSpace = (space: string, frameId: string): string | null =>
     FRAME_ID.test(frameId) && spaces.frame(frameId)?.space === space ? frameId : null;
@@ -144,6 +154,7 @@ export function createApp(options: AppOptions): Hono {
       appCalls,
       vocabulary: options.vocabulary,
       extensions: options.extensions,
+      oauth,
       skillsFolder: options.skillsFolder,
       mcpSecrets: options.mcpSecrets,
       variables: options.variables,
@@ -172,6 +183,23 @@ export function createApp(options: AppOptions): Hono {
     }
     void options.traces.forward(JSON.stringify(body));
     return c.json({});
+  });
+
+  app.get('/mcp-oauth/:name/headers', async (c) => {
+    const token = bearerOf(c.req.header('authorization'));
+    const known = token
+      ? conversations.conversationForMcpToken(token) !== null || conversations.workForMcpToken(token) !== null
+      : false;
+    if (!known) return c.text('unauthorized', 401);
+    const entry = options.extensions.extensions().mcpServers.find((each) => each.name === c.req.param('name'));
+    if (!entry) return c.text('no such server', 404);
+    if (!entry.signedInAt) return c.text('sign-in needed', 409);
+    try {
+      return c.json(await oauth.headers(entry));
+    } catch (error) {
+      if (isSignInNeeded(error)) return c.text('sign-in needed', 409);
+      return c.text('headers failed', 502);
+    }
   });
 
   const pageCors = cors({
@@ -249,6 +277,7 @@ export function createApp(options: AppOptions): Hono {
       options.mcpSecrets,
       options.skillsFolder,
       options.variables,
+      oauth,
     ),
   );
 
