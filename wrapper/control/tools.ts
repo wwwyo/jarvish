@@ -309,7 +309,12 @@ function registerFieldTools(server: McpServer, control: Control, field: FieldAcc
       if (refusal) return failure(refusal);
       const read = await field.read();
       if (!read.ok) return failure(read.message);
-      return success(UNTRUSTED + JSON.stringify({ app: read.field.app, text: read.field.text }));
+      const { app, text } = read.field;
+      const cut = text.length > MAX_RESULT;
+      return success(
+        UNTRUSTED +
+          JSON.stringify({ app, text: cut ? text.slice(0, MAX_RESULT) : text, ...(cut ? { cut: true } : {}) }),
+      );
     },
   );
 

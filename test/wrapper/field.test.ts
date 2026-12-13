@@ -103,6 +103,18 @@ describe('the field the user is writing in another app', () => {
     panel.stop();
   });
 
+  it('shows Jarvis at most 40,000 characters of a long field and says it was cut, yet rewrites against all of it', async () => {
+    const { s, client } = await started();
+    const long = { ...SLACK, text: 'あ'.repeat(50_000) };
+    const panel = asPanel(s, (each) => (each.method === 'read' ? { read: long } : { replaced: 'replaced' }));
+    const read = await call(client, 'field_read');
+    expect(read.text).toContain('"cut":true');
+    expect(read.text).not.toContain('あ'.repeat(40_001));
+    await call(client, 'field_replace', { text: '短く' });
+    expect(panel.calls.at(-1)).toEqual({ method: 'replace', pid: 41, expected: long.text, text: '短く' });
+    panel.stop();
+  });
+
   it('writes nothing over what the user typed since the read, and has Jarvis read again', async () => {
     const { s, client } = await started();
     const panel = asPanel(s, (each) => (each.method === 'read' ? { read: SLACK } : { replaced: 'changed' }));

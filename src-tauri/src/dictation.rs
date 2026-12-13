@@ -273,6 +273,7 @@ mod mac {
     use crate::line_log::LineLog;
 
     const TIMEOUT_SECONDS: f32 = 0.3;
+    const NOT_TRUSTED: &str = "Reading the field needs accessibility permission, which the user has not given Jarvis yet: they turn Jarvis on in System Settings > Privacy & Security > Accessibility.";
     const TYPED_KEY: u16 = 0;
     const RETURN_KEY: u16 = 0x24;
 
@@ -466,6 +467,9 @@ mod mac {
     }
 
     pub fn read_field() -> Result<Option<FieldText>, String> {
+        if !unsafe { AXIsProcessTrusted() } {
+            return Err(NOT_TRUSTED.into());
+        }
         let Some(front) = front() else {
             return Ok(None);
         };
@@ -481,7 +485,10 @@ mod mac {
             return too_long_now();
         }
         let Some(value) = text(&element, "AXValue") else {
-            return Ok(None);
+            return Err(format!(
+                "The field in {} does not give its text to Accessibility. Read it again in a moment.",
+                front.app
+            ));
         };
         if too_long(units(&value)) {
             return too_long_now();
@@ -500,9 +507,15 @@ mod mac {
         let Some((element, kind)) = focused_in(&front) else {
             return Rewrite::Gone;
         };
-        if let Some(stop) = before_write(kind, text(&element, "AXValue").as_deref(), expected) {
+        let now = if kind == Kind::Field {
+            text(&element, "AXValue")
+        } else {
+            None
+        };
+        if let Some(stop) = before_write(kind, now.as_deref(), expected) {
             return stop;
         }
+        let selected = attribute(&element, "AXSelectedTextRange");
         let value = CFString::from_str(new);
         if set(&element, "AXValue", &value) && took(text(&element, "AXValue").as_deref(), new) {
             return Rewrite::Replaced;
@@ -512,10 +525,12 @@ mod mac {
             && set(&element, "AXSelectedText", &value)
             && took(text(&element, "AXValue").as_deref(), new)
         {
-            Rewrite::Replaced
-        } else {
-            Rewrite::Unsupported
+            return Rewrite::Replaced;
         }
+        if let Some(selected) = selected {
+            set(&element, "AXSelectedTextRange", &selected);
+        }
+        Rewrite::Unsupported
     }
 }
 
