@@ -21,15 +21,30 @@ const pointerEvent = (type: string, relatedTarget: Element | null) =>
   new PointerEvent(type, { bubbles: true, composed: true, relatedTarget, pointerType: 'mouse', isPrimary: true });
 
 export function followPointer(): void {
+  let point: [number, number] | null = null;
   let under: Element | null = null;
-  void listen<[number, number] | null>(EVENTS.pointerAt, ({ payload }) => {
-    const next = payload ? document.elementFromPoint(payload[0], payload[1]) : null;
+  let marked: Element[] = [];
+  let pending = 0;
+  const hit = () => {
+    pending = 0;
+    const next = point ? document.elementFromPoint(point[0], point[1]) : null;
     if (next === under) return;
-    const { left, entered } = crossing(lineage(under), lineage(next));
+    const line = lineage(next);
+    const { left, entered } = crossing(marked, line);
     for (const element of left) element.removeAttribute(HOVER);
     for (const element of entered) element.setAttribute(HOVER, '');
     under?.dispatchEvent(pointerEvent('pointerout', next));
     next?.dispatchEvent(pointerEvent('pointerover', under));
     under = next;
+    marked = line;
+  };
+  const soon = () => {
+    if (point && !pending) pending = requestAnimationFrame(hit);
+  };
+  void listen<[number, number] | null>(EVENTS.pointerAt, ({ payload }) => {
+    point = payload;
+    hit();
   }).catch(() => undefined);
+  document.addEventListener('scroll', soon, { capture: true, passive: true });
+  new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true });
 }
