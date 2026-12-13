@@ -89,7 +89,8 @@ export function dictationPressReturn(pid: number): Promise<boolean> {
   return invoke<boolean>('dictation_press_return', { pid });
 }
 
-export const NO_FIELD = 'No text field of another app has the keyboard focus.';
+export const NO_FIELD =
+  'No text field of another app has the keyboard focus, or its app has not shown the field to Accessibility yet: if the user is in a field, read again in a moment.';
 export const SECURE_FIELD = 'A password field has the keyboard focus. It is never read or written.';
 export const TERMINAL_FIELD = 'A terminal has the keyboard focus, not a text field.';
 
@@ -110,8 +111,7 @@ export async function answerFieldCall(call: FieldCall, parts: FieldParts = NATIV
     if (call.method === 'replace') return { replaced: await parts.replace(call.pid, call.expected, call.text) };
     const destination = await parts.destination();
     if (destination.kind === 'secure') return { error: SECURE_FIELD };
-    if (destination.kind !== 'field') return { error: NO_FIELD };
-    if (destination.terminal) return { error: TERMINAL_FIELD };
+    if (destination.kind === 'field' && destination.terminal) return { error: TERMINAL_FIELD };
     const read = await parts.read();
     return read ? { read } : { error: NO_FIELD };
   } catch (error) {

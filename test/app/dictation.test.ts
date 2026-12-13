@@ -172,15 +172,21 @@ describe("the panel's answer when Jarvis reads or rewrites the field", () => {
     };
   }
 
-  it('reads only a field, never a password field, a terminal or Jarvis', async () => {
+  it('never reads a password field or a terminal', async () => {
     const calls: string[] = [];
     expect(await answerFieldCall({ method: 'read' }, parts(password, calls))).toEqual({ error: SECURE_FIELD });
     expect(await answerFieldCall({ method: 'read' }, parts(ghostty, calls))).toEqual({ error: TERMINAL_FIELD });
-    expect(await answerFieldCall({ method: 'read' }, parts(JARVIS, calls))).toEqual({ error: NO_FIELD });
     expect(calls).toEqual([]);
     expect(await answerFieldCall({ method: 'read' }, parts(slack))).toEqual({
       read: { app: 'Slack', pid: 41, text: '下書き' },
     });
+  });
+
+  it('still asks the native side when no field looks focused, so it can say why', async () => {
+    const none: FieldParts = { ...parts(JARVIS), read: async () => null };
+    expect(await answerFieldCall({ method: 'read' }, none)).toEqual({ error: NO_FIELD });
+    const untrusted: FieldParts = { ...parts(JARVIS), read: () => Promise.reject(new Error('needs accessibility')) };
+    expect(await answerFieldCall({ method: 'read' }, untrusted)).toEqual({ error: 'needs accessibility' });
   });
 
   it('passes the rewrite to the native side and answers with its word, or with its error', async () => {
