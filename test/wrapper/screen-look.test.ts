@@ -35,6 +35,7 @@ async function looking(lookPolicy: Decision = 'allow') {
         operate: 'ask',
         quit: 'ask',
         panel: 'allow',
+        rewrite: 'allow',
       },
     },
   });

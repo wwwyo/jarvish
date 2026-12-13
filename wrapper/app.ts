@@ -24,6 +24,7 @@ import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
 import type { LiveEvent, StoredEvent } from './events.ts';
 import type { ExtensionsStore } from './extensions.ts';
+import { fieldAnswerBody, Fields } from './field.ts';
 import { FrameFetch, frameFetchBody } from './frame-fetch.ts';
 import { FrameBridge } from './frames.ts';
 import { type Inbox, inboxRoutes } from './inbox.ts';
@@ -49,6 +50,7 @@ import type { Works } from './work.ts';
 export interface AppOptions {
   conversations: Conversations;
   spaces: Spaces;
+  fields?: Fields;
   clientToken: string;
   port: number;
   allowedOrigins: readonly string[];
@@ -109,6 +111,7 @@ const frameAnswerBody = z.union([z.object({ result: z.unknown() }), z.object({ e
 const frameChangesBody = z.object({ changes: z.array(z.unknown()).max(50) });
 const frameErrorsBody = z.object({ errors: z.array(z.string().min(1).max(1_000)).min(1).max(10) });
 const MAX_FRAME_BODY = 256_000;
+const MAX_FIELD_BODY = 2_000_000;
 const MAX_APP_ANSWER = MAX_IMAGE_BASE64 + 64_000;
 const MAX_TRACE_BODY = 4_000_000;
 
@@ -118,6 +121,7 @@ export function createApp(options: AppOptions): Hono {
   const origins = new Set(options.allowedOrigins);
   const frames = new FrameBridge((event) => conversations.broadcastAll(event));
   const appCalls = new AppBridge(conversations);
+  const fields = options.fields ?? new Fields(conversations);
   const frameFetch = new FrameFetch({
     frame: (frameId) => spaces.frame(frameId),
     ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
@@ -153,6 +157,7 @@ export function createApp(options: AppOptions): Hono {
       spaces,
       frames,
       appCalls,
+      fields,
       vocabulary: options.vocabulary,
       extensions: options.extensions,
       oauth,
@@ -558,6 +563,13 @@ export function createApp(options: AppOptions): Hono {
     const parsed = appAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_APP_ANSWER));
     if (!parsed.success) return c.text('bad answer', 400);
     const taken = appCalls.answer(c.req.param('id'), c.req.param('callId'), parsed.data);
+    return taken ? c.body(null, 204) : c.text('no such call', 404);
+  });
+
+  app.post('/conversations/:id/field-calls/:callId', async (c) => {
+    const parsed = fieldAnswerBody.safeParse(await boundedJson(c.req.raw, MAX_FIELD_BODY));
+    if (!parsed.success) return c.text('bad answer', 400);
+    const taken = fields.answer(c.req.param('id'), c.req.param('callId'), parsed.data);
     return taken ? c.body(null, 204) : c.text('no such call', 404);
   });
 

@@ -74,47 +74,69 @@ export function appSettingLines(now: AppSettingsNow): string[] {
   );
 }
 
-interface Pending {
+export type PanelFailed = { ok: false; message: string };
+
+interface Pending<Call, Reply> {
   conversationId: string;
-  method: AppCall['method'];
-  settle(reply: AppReply<Answered>): void;
+  call: Call;
+  settle(reply: Reply | PanelFailed): void;
 }
 
-interface Broadcaster {
-  broadcast(conversationId: string, event: { type: 'app-call'; callId: string; call: AppCall }): number;
+export interface Broadcaster<Type extends string, Call> {
+  broadcast(conversationId: string, event: { type: Type; callId: string; call: Call }): number;
 }
 
-export class AppBridge {
-  readonly #screens: Broadcaster;
+export class PanelCalls<Type extends string, Call, Reply> {
+  readonly #screens: Broadcaster<Type, Call>;
+  readonly #type: Type;
+  readonly #noScreen: string;
   readonly #timeoutMs: number;
-  readonly #pending = new Map<string, Pending>();
+  readonly #pending = new Map<string, Pending<Call, Reply>>();
 
-  constructor(screens: Broadcaster, timeoutMs = 15_000) {
+  constructor(screens: Broadcaster<Type, Call>, type: Type, noScreen: string, timeoutMs = 15_000) {
     this.#screens = screens;
+    this.#type = type;
+    this.#noScreen = noScreen;
     this.#timeoutMs = timeoutMs;
   }
 
-  call<C extends AppCall>(conversationId: string, call: C): Promise<AppReply<AnswerTo<C>>> {
+  call(conversationId: string, call: Call): Promise<Reply | PanelFailed> {
     const callId = randomUUID();
-    return new Promise<AppReply<AnswerTo<C>>>((resolve) => {
+    return new Promise((resolve) => {
       const timer = setTimeout(() => settle({ ok: false, message: PANEL_SILENT }), this.#timeoutMs);
-      const settle = (reply: AppReply<Answered>) => {
+      const settle = (reply: Reply | PanelFailed) => {
         if (!this.#pending.delete(callId)) return;
         clearTimeout(timer);
-        resolve(reply as AppReply<AnswerTo<C>>);
+        resolve(reply);
       };
-      this.#pending.set(callId, { conversationId, method: call.method, settle });
-      if (this.#screens.broadcast(conversationId, { type: 'app-call', callId, call }) === 0) {
-        settle({ ok: false, message: NO_SCREEN });
+      this.#pending.set(callId, { conversationId, call, settle });
+      if (this.#screens.broadcast(conversationId, { type: this.#type, callId, call }) === 0) {
+        settle({ ok: false, message: this.#noScreen });
       }
     });
   }
 
-  answer(conversationId: string, callId: string, answer: AppAnswer): boolean {
+  answer(conversationId: string, callId: string, reply: (call: Call) => Reply | PanelFailed): boolean {
     const pending = this.#pending.get(callId);
     if (!pending || pending.conversationId !== conversationId) return false;
-    pending.settle(replyTo(pending.method, answer));
+    pending.settle(reply(pending.call));
     return true;
+  }
+}
+
+export class AppBridge {
+  readonly #calls: PanelCalls<'app-call', AppCall, AppReply<Answered>>;
+
+  constructor(screens: Broadcaster<'app-call', AppCall>, timeoutMs?: number) {
+    this.#calls = new PanelCalls(screens, 'app-call', NO_SCREEN, timeoutMs);
+  }
+
+  call<C extends AppCall>(conversationId: string, call: C): Promise<AppReply<AnswerTo<C>>> {
+    return this.#calls.call(conversationId, call) as Promise<AppReply<AnswerTo<C>>>;
+  }
+
+  answer(conversationId: string, callId: string, answer: AppAnswer): boolean {
+    return this.#calls.answer(conversationId, callId, (call) => replyTo(call.method, answer));
   }
 }
 

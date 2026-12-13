@@ -73,6 +73,7 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/app-calls/:callId': {
     notSetting: 'the panel answering settings_read, setting_set or screen_look',
   },
+  'POST /conversations/:id/field-calls/:callId': { notSetting: 'the panel answering field_read or field_replace' },
   'POST /frame-calls/:callId': { notSetting: FRAME },
   'POST /spaces/:space/frames/:frameId/changes': { notSetting: FRAME },
   'POST /spaces/:space/frames/:frameId/errors': { notSetting: FRAME },
@@ -131,6 +132,8 @@ export const NATIVE: Record<string, Reach> = {
   dictation_destination: { notSetting: DICTATION },
   dictation_type: { notSetting: DICTATION },
   dictation_press_return: { notSetting: DICTATION },
+  dictation_field_read: { tools: ['field_read'] },
+  dictation_field_replace: { tools: ['field_replace'] },
 };
 
 export const STORED: Record<StorageKey, Reach> = {

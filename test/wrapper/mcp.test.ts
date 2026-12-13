@@ -126,6 +126,7 @@ describe('the jarvis MCP server', () => {
           operate: 'ask',
           quit: 'ask',
           panel: 'allow',
+          rewrite: 'allow',
         },
       },
       debug: (dir, store, conversations) => {
@@ -855,6 +856,7 @@ describe('the jarvis MCP server', () => {
           operate: 'ask',
           quit: 'ask',
           panel: 'deny',
+          rewrite: 'allow',
         },
       },
     });
@@ -1177,6 +1179,7 @@ describe('the jarvis MCP server', () => {
           operate: 'ask',
           quit: 'ask',
           panel: 'allow',
+          rewrite: 'allow',
         },
       },
     });
@@ -1232,6 +1235,7 @@ describe('the jarvis MCP server', () => {
           operate: 'ask',
           quit: 'ask',
           panel: 'allow',
+          rewrite: 'allow',
         },
       },
     });

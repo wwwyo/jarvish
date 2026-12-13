@@ -1,0 +1,15 @@
+export const FIELD_MAX_CHARACTERS = 200_000;
+
+export interface FieldText {
+  app: string;
+  pid: number;
+  text: string;
+}
+
+export const FIELD_REPLACED = ['replaced', 'changed', 'gone', 'unsupported'] as const;
+
+export type FieldReplaced = (typeof FIELD_REPLACED)[number];
+
+export type FieldCall = { method: 'read' } | { method: 'replace'; pid: number; expected: string; text: string };
+
+export type FieldAnswer = { read: FieldText } | { replaced: FieldReplaced } | { error: string };

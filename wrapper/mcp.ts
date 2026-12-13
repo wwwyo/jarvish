@@ -10,6 +10,7 @@ import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools, type RestartPlace } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
+import type { Fields } from './field.ts';
 import { registerFrameTools } from './frame-tools.ts';
 import type { FrameBridge } from './frames.ts';
 import { type Inbox, registerInboxTools } from './inbox.ts';
@@ -62,6 +63,7 @@ export interface McpDeps {
   spaces: Spaces;
   frames: FrameBridge;
   appCalls?: AppBridge;
+  fields?: Fields;
   vocabulary: VocabularyStore;
   extensions: ExtensionsStore;
   oauth: McpOAuth;
@@ -123,6 +125,7 @@ function buildServer(
     spaces,
     frames,
     appCalls,
+    fields,
     vocabulary,
     extensions,
     oauth,
@@ -328,6 +331,7 @@ function buildServer(
   if (control) {
     registerControlTools(server, {
       ...control,
+      ...(fields ? { field: fields.for(conversationId) } : {}),
       action: (request) => conversations.actionFromTool(conversationId, request),
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
       words: () => conversations.words(),
