@@ -220,7 +220,7 @@ export function markedTurnPrompt(marked: Pick<MarkedTurn, 'app' | 'field' | 'tur
     JSON.stringify(marked.turn),
     ...(candidate
       ? [
-          `It may ask for the user's dictation command ${JSON.stringify(candidate.name)} (classifier confidence ${candidate.confidence.toFixed(2)}), which did not run; settings_read shows what it does. Do its step only if the turn clearly asks for it.`,
+          `It may ask for the user's dictation command ${JSON.stringify(candidate.name)} (classifier confidence ${candidate.confidence.toFixed(2)}), which did not run; settings_read shows what it does. Never send the field yourself; do any other command's step only if the turn clearly asks for it.`,
         ]
       : []),
     whole
