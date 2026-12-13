@@ -45,12 +45,13 @@ import type {
 } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
+import { MCP_TOKEN_FILE, signInHelper } from '../mcp-oauth.ts';
 import { headersHelper } from '../mcp-secrets.ts';
 import { pluginMcpServers } from '../plugins.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
-import { launcherScripts, writeLaunchers } from '../variables.ts';
+import { launcherScripts, shellWord, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
 import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } from './images.ts';
@@ -85,6 +86,7 @@ export interface ClaudeCodeOptions {
   pluginDirs?: readonly string[];
   plugins?: { dirs(): string[] };
   extensions?: { extensions(): Extensions };
+  signIn?: { needsSignIn(entry: McpServerEntry): boolean };
   permissions?: ToolPermissions;
   openUrl?: (url: string) => Promise<boolean>;
   actionTimeoutMs: number;
@@ -351,20 +353,50 @@ class ClaudeCodeSession implements HarnessSession {
       ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
     ) as Record<string, unknown>;
     const kept = new Set((extensions.variables ?? []).map((variable) => variable.name));
-    const scripts = launcherScripts(extensions.mcpServers, kept);
+    const added = extensions.mcpServers.filter(
+      (entry) => entry.type === 'stdio' || entry.signedInAt || !options.signIn?.needsSignIn(entry),
+    );
+    const signedIn = added.filter((entry) => entry.type !== 'stdio' && entry.signedInAt);
+    const runDir = join(this.#dir, 'mcp-run');
+    const scripts = {
+      ...launcherScripts(
+        added.filter((entry) => !signedIn.includes(entry)),
+        kept,
+      ),
+      ...Object.fromEntries(
+        signedIn.map((entry) => [
+          `${entry.name}.sign-in.sh`,
+          {
+            server: entry.name,
+            script: signInHelper(
+              new URL(`/mcp-oauth/${encodeURIComponent(entry.name)}/headers`, this.#context.mcp.url).href,
+              join(runDir, MCP_TOKEN_FILE),
+            ),
+          },
+        ]),
+      ),
+    };
     const paths = writeLaunchers(
-      join(this.#dir, 'mcp-run'),
+      runDir,
       Object.fromEntries(Object.entries(scripts).map(([file, { script }]) => [file, script])),
     );
+    if (signedIn.length > 0) {
+      writeFileSync(join(runDir, MCP_TOKEN_FILE), `Authorization: Bearer ${this.#context.mcp.token}\n`, {
+        mode: 0o600,
+      });
+    }
     const launchers = Object.fromEntries(
       Object.entries(scripts).map(([file, { server }]) => [server, paths[file] ?? '']),
     );
     const mcpPath = join(this.#dir, 'mcp.json');
     writeFileSync(
       mcpPath,
-      JSON.stringify(mcpConfig(this.#context.mcp, extensions.mcpServers, pluginServers, kept, launchers), null, 2),
+      JSON.stringify(mcpConfig(this.#context.mcp, added, pluginServers, kept, launchers), null, 2),
       { mode: 0o600 },
     );
+    const signInTools = extensions.mcpServers
+      .filter((entry) => entry.type !== 'stdio')
+      .flatMap((entry) => [`mcp__${entry.name}__authenticate`, `mcp__${entry.name}__complete_authentication`]);
     const variables = new Set(extensions.mcpServers.flatMap(variablesOf).filter((name) => !kept.has(name)));
     this.#modelStarted = this.#model;
     this.#effortStarted = this.#effort;
@@ -388,8 +420,9 @@ class ClaudeCodeSession implements HarnessSession {
             hosts: this.#networkHosts(),
             secretVariables: secretVariables(env, variables),
           }),
+          ...(signInTools.length > 0 ? { disallowedTools: signInTools } : {}),
         }
-      : { disallowedTools: COMMAND_TOOLS };
+      : { disallowedTools: [...COMMAND_TOOLS, ...signInTools] };
 
     const sdkOptions: Options = {
       pathToClaudeCodeExecutable: options.claudeBin,
@@ -1179,7 +1212,7 @@ export function mcpConfig(
       continue;
     }
     const headers = Object.fromEntries(Object.entries(entry.headers ?? {}).filter(([, value]) => !namesKept(value)));
-    const helper = launcher ?? (entry.secretHeaders?.length ? headersHelper(entry.name) : undefined);
+    const helper = launcher ? shellWord(launcher) : entry.secretHeaders?.length ? headersHelper(entry.name) : undefined;
     servers[entry.name] = { type: entry.type, url: entry.url, headers, ...(helper ? { headersHelper: helper } : {}) };
   }
   servers[JARVIS_MCP] = { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } };
