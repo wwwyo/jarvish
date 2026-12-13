@@ -31,7 +31,7 @@ The user's MCP servers are the ones in Jarvis (`extensions_list`, or the setting
 - `model` and `effort` are this conversation's, from the next message. `language` changes what the user reads and how Jarvis answers at once.
 - `transcription_model` and `start_at_login` live in the app, so the panel answers for them: `settings_read` says they are unavailable when it is not open, and `setting_set` fails with why. `transcription_model` takes a downloaded model's id; for one not downloaded the settings window opens for the user to download it. `start_at_login` asks on the card every time.
 - `dictation` on: each turn typed into another app's field is checked with Jev for whether it was said to Jarvis. That check needs the variable `TYPESAFE_API_KEY` and is skipped without it; when the user wants it, offer `variable_set` for it.
-- `commands` is the whole list of dictation commands (a name and a description of when to use it, and a page, an app or a line of text to type); pass every command again, keep each id, and keep the built-in `send`.
+- `commands` is the whole list of dictation commands (a name and a description of when to use it, and a page, an app or a line of text to type); pass every command again and keep each id.
 - `sign_in_set` switches Claude Code between the subscription and an API key; the card takes the key, hidden, when none is kept. `api_key_remove` lets the key go. Never ask for the key in the conversation.
 
 ## The network of work sessions' commands

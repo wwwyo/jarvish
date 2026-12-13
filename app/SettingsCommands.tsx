@@ -82,6 +82,7 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
     setSaving(true);
     saves.current += 1;
     const saved = await saveSetting(connection, 'commands', next);
+    saves.current += 1;
     setSaving(false);
     if (saved && 'value' in saved) {
       setCommands(saved.value);
@@ -131,7 +132,10 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
                 aria-label={t.commandRemove(command.name)}
                 title={t.commandRemove(command.name)}
                 disabled={saving}
-                onClick={() => void save(withoutCommand(commands, command.id))}
+                onClick={() => {
+                  if (editing?.command.id === command.id) setEditing(null);
+                  void save(withoutCommand(commands, command.id));
+                }}
               >
                 <Trash2 size={14} aria-hidden />
               </Button>
@@ -146,7 +150,9 @@ export function CommandsSection({ connection, shown }: { connection: Connection;
           saving={saving}
           refused={refused}
           onSave={async (draft) => {
-            if (await save(withCommand(commands, commandOf(draft, editing.command)))) setEditing(null);
+            const now = commands.find((each) => each.id === editing.command.id);
+            const was = { id: editing.command.id, on: now?.on ?? editing.command.on };
+            if (await save(withCommand(commands, commandOf(draft, was)))) setEditing(null);
           }}
           onCancel={() => {
             setRefused(null);
