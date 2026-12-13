@@ -35,6 +35,7 @@ export interface HeardTurn {
   closedMs?: number;
   complete?: boolean;
   looking?: Promise<Looking> | null;
+  pointed?: Promise<Pointed | null> | null;
 }
 
 export function joined(before: string, after: string): string {
@@ -67,6 +68,7 @@ export class Talk {
   #continuing: Sent | null = null;
   #ownerTurn = false;
   #looking: Promise<Looking> | null = null;
+  #pointed: Promise<Pointed | null> | null = null;
   readonly #openedAt: number;
   words: Word[] = [];
 
@@ -84,6 +86,7 @@ export class Talk {
 
   talking(): void {
     this.#looking ??= this.#look();
+    this.#pointed = null;
     this.#ownerTurn = true;
     const sent = this.#sent;
     this.#continuing = sent && this.#carriesOn(sent) ? sent : null;
@@ -96,6 +99,16 @@ export class Talk {
     if (sent?.begun) sent.shown = true;
   }
 
+  stopped(): void {
+    this.#pointed = this.#parts.point?.() ?? null;
+  }
+
+  pointedAtStop(): Promise<Pointed | null> | null {
+    const pointed = this.#pointed;
+    this.#pointed = null;
+    return pointed;
+  }
+
   took(): Promise<Looking> | null {
     const looking = this.#looking;
     this.#looking = null;
@@ -106,7 +119,7 @@ export class Talk {
     this.#ownerTurn = false;
     const { closedMs, complete = false } = turn;
     const at = this.#now();
-    const pointing = this.#parts.point?.() ?? Promise.resolve(null);
+    const pointing = turn.pointed ?? this.#parts.point?.() ?? Promise.resolve(null);
     const words = corrected(text, this.words);
     const from = this.#continuing;
     this.#continuing = null;

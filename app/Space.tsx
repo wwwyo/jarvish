@@ -87,7 +87,7 @@ export function Space() {
       },
     );
     return () => {
-      void unlisten.then((stop) => stop());
+      void unlisten.then((stop) => stop()).catch(() => undefined);
     };
   }, [bridge]);
 

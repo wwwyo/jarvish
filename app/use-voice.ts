@@ -331,6 +331,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               clearTimeout(ownerTimer.current);
               ownerTimer.current = setTimeout(ownerDone, OWNER_DONE_MS);
               stoppedAt.current = performance.now();
+              talk.current?.stopped();
               clearTimeout(talkTimer.current);
               talkTimer.current = setTimeout(() => setTalking(false), TALK_HOLD_MS);
             } else if (
@@ -371,11 +372,17 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               const started = startedInto.current;
               startedInto.current = null;
               const looking = talk.current?.took() ?? null;
+              const pointed = talk.current?.pointedAtStop() ?? null;
               void typeHeard(heard.text, started)
                 .catch(() => true)
                 .then((typed) => {
                   if (typed) return ownerDone();
-                  return talk.current?.heard(heard.text, { closedMs: closed, complete: heard.complete, looking });
+                  return talk.current?.heard(heard.text, {
+                    closedMs: closed,
+                    complete: heard.complete,
+                    looking,
+                    pointed,
+                  });
                 })
                 .finally(() => {
                   if (wordsAt.current < turn) heardAll();

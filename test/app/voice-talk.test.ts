@@ -388,10 +388,11 @@ describe('the space and the card the owner looks at', () => {
     ]);
   });
 
-  it('takes what the pointer is on when the words are heard, also for words joined to the ones before', async () => {
+  it('takes what the pointer was on when the user stopped speaking, also for words joined to the ones before', async () => {
     const { talk, looked, sight, pointer, event, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
+      { turnId: 't3', seq: 5 },
     ]);
     const save: Pointed = {
       space: 'budget',
@@ -402,15 +403,27 @@ describe('the space and the card the owner looks at', () => {
     pointer.at = save;
     talk.talking();
     pointer.at = null;
-    await talk.heard('これを', { complete: false, looking: talk.took() });
+    talk.stopped();
+    pointer.at = save;
+    await talk.heard('これを', { complete: false, looking: talk.took(), pointed: talk.pointedAtStop() });
     event({ type: 'turn-start', turnId: 't1', text: 'これを' });
     clock.now += 1_500;
     talk.talking();
+    talk.stopped();
+    pointer.at = null;
+    await talk.heard('大きく', { looking: talk.took(), pointed: talk.pointedAtStop() });
+    event({ type: 'turn-start', turnId: 't2', text: 'これを大きく' });
+    clock.now += 60_000;
     pointer.at = save;
-    await talk.heard('大きく', { looking: talk.took() });
+    talk.talking();
+    talk.stopped();
+    talk.talking();
+    pointer.at = null;
+    await talk.heard('次', { looking: talk.took(), pointed: talk.pointedAtStop() });
     expect(looked).toEqual([
       { space: 'weather', card: null, pointed: null },
       { space: 'weather', card: null, pointed: save },
+      { space: 'weather', card: null, pointed: null },
     ]);
   });
 });
