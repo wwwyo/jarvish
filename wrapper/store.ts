@@ -413,8 +413,16 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return this.#db.prepare('DELETE FROM marks WHERE id = ?').run(id).changes > 0;
   }
 
-  readMarks(space: string): void {
-    this.#db.prepare('UPDATE marks SET unread = 0 WHERE space = ?').run(space);
+  unreadMarkCount(space: string): number {
+    const row = this.#db.prepare('SELECT COUNT(*) AS count FROM marks WHERE space = ? AND unread = 1').get(space) as {
+      count: number;
+    };
+    return row.count;
+  }
+
+  readMarks(space: string, ids: readonly string[]): void {
+    const read = this.#db.prepare('UPDATE marks SET unread = 0 WHERE space = ? AND id = ?');
+    for (const id of ids) read.run(space, id);
   }
 
   openInboxItems(): unknown[] {

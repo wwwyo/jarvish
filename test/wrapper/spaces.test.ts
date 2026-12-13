@@ -125,18 +125,20 @@ it('keeps the marks drawn in a space until it is deleted, new until Jarvis reads
   expect(spaces.keepMark('weather', 'm1', circle)).toBe('unchanged');
   expect(spaces.keepMark('budget', 'm1', circle)).toBe('elsewhere');
   expect(spaces.keepMark('nothing', 'm2', circle)).toBe('no-space');
-  expect(spaces.get('weather')?.marks).toEqual([{ id: 'm1', ...circle, unread: true }]);
-  spaces.readMarks('weather');
-  expect(spaces.get('weather')?.marks[0]?.unread).toBe(false);
+  expect(spaces.marks('weather')).toEqual([{ id: 'm1', ...circle, unread: true }]);
+  expect(spaces.unreadMarks('weather')).toBe(1);
+  spaces.readMarks('weather', ['m1']);
+  expect(spaces.marks('weather')[0]?.unread).toBe(false);
+  expect(spaces.unreadMarks('weather')).toBe(0);
   expect(spaces.keepMark('weather', 'm1', circle)).toBe('unchanged');
-  expect(spaces.get('weather')?.marks[0]?.unread).toBe(false);
+  expect(spaces.marks('weather')[0]?.unread).toBe(false);
   expect(spaces.keepMark('weather', 'm1', { ...circle, w: 30 })).toBe('kept');
-  expect(spaces.get('weather')?.marks[0]?.unread).toBe(true);
+  expect(spaces.marks('weather')[0]?.unread).toBe(true);
   expect(spaces.removeMark('budget', 'm1')).toBe(false);
   expect(spaces.removeMark('weather', 'gone')).toBe(true);
   spaces.delete('weather');
   spaces.add('weather', { title: '天気', html: '<p>晴</p>' });
-  expect(spaces.get('weather')?.marks).toEqual([]);
+  expect(spaces.marks('weather')).toEqual([]);
 });
 
 it('keeps at most MAX_MARKS marks in a space', () => {

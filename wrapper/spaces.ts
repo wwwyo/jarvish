@@ -18,7 +18,8 @@ export interface SpacesStore {
   markRow(id: string): MarkRow | null;
   keepMark(id: string, space: string, data: unknown): void;
   removeMark(id: string): boolean;
-  readMarks(space: string): void;
+  unreadMarkCount(space: string): number;
+  readMarks(space: string, ids: readonly string[]): void;
 }
 
 export interface Frame {
@@ -38,7 +39,6 @@ export interface SpaceSummary {
 
 export interface SpaceContents extends SpaceSummary {
   frames: Frame[];
-  marks: KeptMark[];
 }
 
 export type KeptMark = Mark & { unread: boolean };
@@ -83,7 +83,6 @@ export class Spaces {
       title: titleOf(frames),
       updatedAt: row.updatedAt,
       frames: frames.map(({ frame }) => frame),
-      marks: this.#marks(name),
     };
   }
 
@@ -170,11 +169,15 @@ export class Spaces {
     return true;
   }
 
-  readMarks(space: string): void {
-    this.#store.readMarks(space);
+  readMarks(space: string, ids: readonly string[]): void {
+    this.#store.readMarks(space, ids);
   }
 
-  #marks(space: string): KeptMark[] {
+  unreadMarks(space: string): number {
+    return this.#store.unreadMarkCount(space);
+  }
+
+  marks(space: string): KeptMark[] {
     return this.#store.markRows(space).flatMap((row) => {
       const mark = markOf(row);
       return mark ? [{ ...mark, unread: row.unread }] : [];

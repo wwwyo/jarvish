@@ -55,7 +55,8 @@ export interface ConversationsOptions {
 }
 
 export interface LookedSpaces {
-  get(name: string): { title: string | null; marks?: readonly { unread: boolean }[] } | null;
+  get(name: string): { title: string | null } | null;
+  unreadMarks(name: string): number;
   frame(id: string): { space: string; title: string } | null;
 }
 
@@ -324,7 +325,7 @@ export class Conversations {
   #spaceNote(space: string | null): string | null {
     const found = space === null ? null : this.#spaces?.get(space);
     if (space === null || !found) return null;
-    const unread = found.marks?.filter((mark) => mark.unread).length ?? 0;
+    const unread = this.#spaces?.unreadMarks(space) ?? 0;
     return lookingNote(space, found.title) + (unread > 0 ? ` ${unreadMarksNote(unread)}` : '');
   }
 

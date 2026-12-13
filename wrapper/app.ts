@@ -565,7 +565,9 @@ export function createApp(options: AppOptions): Hono {
       name: found.name,
       title: found.title,
       frames: found.frames.map(({ id, title, html, box }) => ({ id, title, html, box })),
-      marks: found.marks.map(({ id, kind, x, y, w, h, points, text }) => ({ id, kind, x, y, w, h, points, text })),
+      marks: spaces
+        .marks(space)
+        .map(({ id, kind, x, y, w, h, points, text }) => ({ id, kind, x, y, w, h, points, text })),
       calls: frames.waiting(space),
     });
   });

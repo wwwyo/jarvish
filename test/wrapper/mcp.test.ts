@@ -692,8 +692,8 @@ describe('the jarvis MCP server', () => {
       const result =
         event.method === 'within'
           ? [
-              [{ ref: 'c1', component: 'meter', text: '降水確率' }],
               [{ ref: 'c2', component: 'button', text: '閉じる' }],
+              [{ ref: 'c1', component: 'meter', text: '降水確率' }],
             ]
           : [];
       void s.app.request(`/frame-calls/${event.callId}`, {
@@ -710,24 +710,13 @@ describe('the jarvis MCP server', () => {
     expect(asked).toEqual([
       {
         boxes: [
-          { x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
           { x: 0.1, y: 0.25, w: 0, h: 0 },
+          { x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
         ],
       },
     ]);
     expect(first.marks).toEqual([
-      {
-        kind: 'ellipse',
-        new: true,
-        box: { x: 64, y: 24, w: 128, h: 48 },
-        on: [
-          {
-            frame,
-            box: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
-            parts: [{ ref: 'c1', component: 'meter', text: '降水確率' }],
-          },
-        ],
-      },
+      { kind: 'text', new: true, box: { x: -260, y: 0, w: 40, h: 20 }, text: '消す', on: [] },
       {
         kind: 'arrow',
         new: true,
@@ -741,7 +730,18 @@ describe('the jarvis MCP server', () => {
           parts: [{ ref: 'c2', component: 'button', text: '閉じる' }],
         },
       },
-      { kind: 'text', new: true, box: { x: -260, y: 0, w: 40, h: 20 }, text: '消す', on: [] },
+      {
+        kind: 'ellipse',
+        new: true,
+        box: { x: 64, y: 24, w: 128, h: 48 },
+        on: [
+          {
+            frame,
+            box: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
+            parts: [{ ref: 'c1', component: 'meter', text: '降水確率' }],
+          },
+        ],
+      },
     ]);
     expect((await read()).marks.map((mark) => mark.new)).toEqual([false, false, false]);
     stop();

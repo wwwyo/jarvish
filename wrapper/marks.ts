@@ -87,8 +87,9 @@ export async function shownMarks(
   marks: readonly KeptMark[],
   frames: readonly Placed[],
   partsOf: PartsOf,
-): Promise<{ marks: ShownMark[]; more: number }> {
-  const picked = [...marks.filter((it) => it.unread), ...marks.filter((it) => !it.unread)].slice(0, MAX_SHOWN_MARKS);
+): Promise<{ marks: ShownMark[]; read: string[]; more: number }> {
+  const newest = [...marks].reverse();
+  const picked = [...newest.filter((it) => it.unread), ...newest.filter((it) => !it.unread)].slice(0, MAX_SHOWN_MARKS);
   const spotted = picked.map((mark) => ({ mark, spots: spotsOf(mark, frames) }));
   const asked = new Map<string, Box[]>();
   const indexOf = (spot: Spot) => {
@@ -120,6 +121,7 @@ export async function shownMarks(
       ...(from ? { from: target(from) } : {}),
       ...(to ? { to: target(to) } : {}),
     })),
+    read: picked.filter((mark) => mark.unread).map((mark) => mark.id),
     more: marks.length - picked.length,
   };
 }

@@ -74,6 +74,26 @@ describe('the marks Jarvis reads', () => {
       on: [{ frame: 'f-00000001', parts: 'The settings stop reading frames.' }],
     });
     expect(shown.marks[1]?.new).toBe(false);
+    expect(shown.read).toEqual([`m${MAX_SHOWN_MARKS + 1}`]);
+  });
+
+  it('keeps the newest of too many new marks and leaves the rest unread', async () => {
+    const marks = Array.from({ length: MAX_SHOWN_MARKS + 10 }, (_, index) => ({
+      id: `m${index}`,
+      kind: 'text' as const,
+      x: 10,
+      y: 10,
+      w: 10,
+      h: 10,
+      text: `${index}`,
+      unread: true,
+    }));
+    const shown = await shownMarks(marks, frames, async () => 'The settings stop reading frames.');
+    expect(shown.marks[0]?.text).toBe(`${MAX_SHOWN_MARKS + 9}`);
+    expect(shown.marks.at(-1)?.text).toBe('10');
+    expect(shown.read).toHaveLength(MAX_SHOWN_MARKS);
+    expect(shown.read).not.toContain('m9');
+    expect(shown.more).toBe(10);
   });
 
   it('asks each frame once for every box on it', async () => {
