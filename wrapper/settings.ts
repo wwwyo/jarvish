@@ -6,11 +6,13 @@ import {
   ALL_TOOLS,
   allowTool,
   askAgain,
+  carrySignIn,
   type Change,
   checkMcpServer,
   checkPlugin,
   checkSkill,
   type ExtensionsStore,
+  keepsSignIn,
   keptInUrl,
   keptThrough,
   MAX_SERVERS,
@@ -30,6 +32,7 @@ import {
 } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
 import { type Inspect, inspectServer } from './mcp-inspect.ts';
+import { isSignInNeeded, type McpOAuth } from './mcp-oauth.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import { PLUGIN_SERVER_NAME } from './plugins.ts';
 import type { ToolPermissions } from './tool-permissions.ts';
@@ -60,6 +63,7 @@ export function settingsRoutes(
   secrets: McpSecrets = mcpSecrets,
   skillsFolder?: string,
   variables: VariableSecrets = variableSecrets,
+  oauth?: McpOAuth,
 ): Hono {
   const app = new Hono();
   const words = () => wordsFor(language.language());
@@ -68,7 +72,10 @@ export function settingsRoutes(
   app.get('/', (c) => {
     const { mcpServers, plugins, skills, variables = [] } = store.extensions();
     const settings: SettingsView = {
-      mcpServers,
+      mcpServers: mcpServers.map((entry) => {
+        const signIn = oauth?.state(entry) ?? null;
+        return signIn ? { ...entry, signIn } : entry;
+      }),
       variables,
       pluginServers: (plugin?.permissions.servers() ?? [])
         .filter((server) => server.source === 'plugin')
@@ -111,6 +118,10 @@ export function settingsRoutes(
       kept.length > 0 ? { ...checked, secretHeaders: kept, secretsAt: before.secretsAt ?? 0 } : checked;
     if (oldAndKept(entry, variables)) return c.json({ error: w.extensions.oldHeaders(entry.name) }, 409);
     if (before.allowed?.length && samePlace(before, checked)) entry = { ...entry, allowed: before.allowed };
+    entry = carrySignIn(before, entry);
+    if (!keepsSignIn(before, entry) && oauth && !(await oauth.forget(name.data))) {
+      return c.json({ error: w.oauth.notMoved }, 500);
+    }
     const change = saveMcpServer(store, entry, w);
     if (change.ok && kept.length === 0 && before.secretHeaders?.length) await secrets.remove(name.data);
     return c.json(answer(change), change.ok ? 200 : 409);
@@ -146,6 +157,7 @@ export function settingsRoutes(
     try {
       return c.json(await inspect(entry));
     } catch (error) {
+      if (isSignInNeeded(error) || oauth?.needsSignIn(entry)) return c.json({ signIn: 'needed' });
       const message = error instanceof Error ? error.message : String(error);
       return c.json({ unreachable: message.length > 160 ? `${message.slice(0, 159)}…` : message }, 502);
     }
@@ -154,9 +166,35 @@ export function settingsRoutes(
   app.delete('/mcp-servers/:name', async (c) => {
     const name = SERVER_NAME.safeParse(c.req.param('name'));
     if (!name.success) return c.json({ error: words().extensions.badServerName }, 400);
+    if (!store.extensions().mcpServers.some((server) => server.name === name.data)) {
+      return c.json({ error: words().extensions.noServer(name.data) }, 404);
+    }
+    if (oauth && !(await oauth.forget(name.data))) return c.json({ error: words().oauth.notSignedOut }, 500);
     const change = removeMcpServer(store, name.data, words());
     if (change.ok) await secrets.remove(name.data);
     return c.json(answer(change), change.ok ? 200 : 404);
+  });
+
+  app.post('/mcp-servers/:name/sign-in', async (c) => {
+    const w = words();
+    const name = SERVER_NAME.safeParse(c.req.param('name'));
+    if (!name.success) return c.json({ error: w.extensions.badServerName }, 400);
+    const entry = store.extensions().mcpServers.find((server) => server.name === name.data);
+    if (!entry) return c.json({ error: w.extensions.noServer(name.data) }, 404);
+    if (!oauth) return c.json({ error: w.oauth.refused['no-oauth'] }, 501);
+    const found = await oauth.signIn(entry);
+    if ('refused' in found) return c.json({ error: w.oauth.refused[found.refused] }, 409);
+    return c.json({ authorizationHost: found.authorizationHost }, 202);
+  });
+
+  app.delete('/mcp-servers/:name/sign-in', async (c) => {
+    const w = words();
+    const name = SERVER_NAME.safeParse(c.req.param('name'));
+    if (!name.success) return c.json({ error: w.extensions.badServerName }, 400);
+    const entry = store.extensions().mcpServers.find((server) => server.name === name.data);
+    if (!entry) return c.json({ error: w.extensions.noServer(name.data) }, 404);
+    if (!(await oauth?.signOut(entry.name))) return c.json({ error: w.oauth.notSignedOut }, 409);
+    return c.json({ message: w.oauth.signedOut(entry.name) });
   });
 
   app.post('/mcp-servers/:name/allowed', async (c) => {

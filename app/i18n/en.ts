@@ -394,6 +394,8 @@ export const en = {
   serverAlwaysLoad: (resource: string) => `Load ${resource} at every start`,
   serverRemove: 'Remove this server',
   serverConnection: 'Connection',
+  serverSignIn: 'Sign in',
+  serverSignOut: 'Sign out',
   edit: 'Edit',
   save: 'Save',
   keptValue: 'Unchanged',

@@ -14,6 +14,7 @@ import { registerFrameTools } from './frame-tools.ts';
 import type { FrameBridge } from './frames.ts';
 import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
+import type { McpOAuth } from './mcp-oauth.ts';
 import type { McpSecrets } from './mcp-secrets.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
@@ -63,6 +64,7 @@ export interface McpDeps {
   appCalls?: AppBridge;
   vocabulary: VocabularyStore;
   extensions: ExtensionsStore;
+  oauth: McpOAuth;
   skillsFolder?: string;
   mcpSecrets?: McpSecrets;
   variables?: VariableSecrets | undefined;
@@ -123,6 +125,7 @@ function buildServer(
     appCalls,
     vocabulary,
     extensions,
+    oauth,
     skillsFolder,
     mcpSecrets,
     variables,
@@ -293,6 +296,8 @@ function buildServer(
     ...(mcpSecrets ? { secrets: mcpSecrets } : {}),
     ...(variables ? { variables } : {}),
     ...(pluginServers ? { pluginServers } : {}),
+    oauth,
+    conversationId,
   });
 
   if (language) {

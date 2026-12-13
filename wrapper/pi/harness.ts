@@ -9,6 +9,7 @@ import type { ContextUse, NoticeKind } from '../events.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice, TidyRequest } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
+import type { MakeTransport } from '../mcp-client.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import {
@@ -40,6 +41,7 @@ export interface PiOptions {
   stopTimeoutMs?: number;
   extensions?: { extensions(): Extensions };
   connectAdded?: typeof connectAddedServers;
+  transport?: MakeTransport;
 }
 
 export interface PiModelChoice extends ModelChoice {
@@ -278,6 +280,7 @@ class PiSession implements HarnessSession {
       timeoutMs: (this.#context.actionTimeoutMs ?? options.actionTimeoutMs) + 60_000,
       action: (request) => this.#context.action(request),
       words: () => this.#words(),
+      ...(options.transport ? { transport: options.transport } : {}),
     });
     if (this.#closed) {
       await added.close().catch(() => undefined);

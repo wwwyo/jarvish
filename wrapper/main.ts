@@ -26,6 +26,9 @@ import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
+import { type MakeTransport, transportFor } from './mcp-client.ts';
+import { inspectServer } from './mcp-inspect.ts';
+import { McpOAuth } from './mcp-oauth.ts';
 import { mcpSecrets } from './mcp-secrets.ts';
 import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
@@ -71,8 +74,16 @@ function openMemory(): Memory {
   }
   return new Memory(config.memoryDir);
 }
+const oauth = new McpOAuth({
+  store,
+  open: async (url) => (await macOpen(url)).ok,
+  words: () => wordsFor(store.language()),
+});
+void Promise.all(store.extensions().mcpServers.map((entry) => oauth.probe(entry)));
+const signedInTransport: MakeTransport = (entry, env) => transportFor(entry, env, { fetch: oauth.fetchFor(entry) });
 const always = new Always({
   dataDir: config.dataDir,
+  transport: signedInTransport,
   servers: () => store.extensions().mcpServers,
   memory: () => memory.note('MEMORY.md'),
   recent: (conversationId) => memory.recentConversations(conversationId, RECENT_CONVERSATIONS),
@@ -102,6 +113,7 @@ const claudeCode =
         setup,
         readable: () => debugReadable(debug, config.dataDir),
         extensions: store,
+        signIn: oauth,
         permissions,
         openUrl: async (url) => (await macOpen(url)).ok,
       })
@@ -142,6 +154,7 @@ async function startPi(): Promise<Harness> {
     transcripts: store,
     actionTimeoutMs: config.actionTimeoutMs,
     extensions: store,
+    transport: signedInTransport,
   });
 }
 const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) });
@@ -167,7 +180,7 @@ const conversations = new Conversations({
   inbox,
   finishForm: async (after, typed, w) => {
     if (after.kind !== 'api-key') {
-      return finishExtensionForm({ store, variables: variableSecrets, secrets: mcpSecrets }, after, typed, w);
+      return finishExtensionForm({ store, variables: variableSecrets, secrets: mcpSecrets, oauth }, after, typed, w);
     }
     return (await finishApiKey({ setup, keychain }, typed)) ? null : w.setup.apiKeyNotKept;
   },
@@ -266,6 +279,8 @@ const app = createApp({
   vocabulary: store,
   language: store,
   extensions: store,
+  oauth,
+  inspect: (entry) => inspectServer(entry, { transport: signedInTransport }),
   assistant: new AssistantNames(store),
   dictation: new Dictation({
     complete: (system, prompt, signal) => harness.tidy?.({ system, prompt, signal }) ?? Promise.resolve(null),
@@ -337,6 +352,7 @@ async function shutdown(): Promise<void> {
   await Promise.allSettled(browserSteps);
   await letGoOfBrowser();
   signIn?.close();
+  oauth.close();
   await works.close();
   await conversations.close();
   resetStateDir(controlDir);

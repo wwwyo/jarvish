@@ -26,6 +26,7 @@ import {
   type ServerForm,
   type ServerInput,
   serverInput,
+  serverPageKey,
   VARIABLE_NAME,
   type VariableRow,
   whereOf,
@@ -243,7 +244,7 @@ export function ConnectorsSection({
           ) : page.kind === 'server' && server ? (
             <SubPage back={t.serverBack} onBack={list} title={server.name}>
               <ServerPage
-                key={`${server.name} ${whereOf(server)}`}
+                key={serverPageKey(server)}
                 server={server}
                 connection={connection}
                 client={client}
@@ -531,7 +532,7 @@ function SubPage({
   );
 }
 
-type Inside = 'reading' | ServerInside | { unreachable: string };
+type Inside = 'reading' | ServerInside | { unreachable: string } | { signIn: 'needed' };
 
 function ServerPage({
   server,
@@ -560,6 +561,18 @@ function ServerPage({
   const allowed = server?.allowed ?? plugin?.allowed ?? [];
   const all = allowed.includes(ALL_TOOLS);
   const headers = [...Object.keys(server?.headers ?? {}), ...(server?.secretHeaders ?? [])];
+  const signIn = server?.signedInAt
+    ? 'signed-in'
+    : server?.signIn === 'needed' || (inside !== 'reading' && 'signIn' in inside)
+      ? 'needed'
+      : null;
+
+  const signInOrOut = async () => {
+    if (busy || !server) return;
+    setBusy(true);
+    await change(signIn === 'signed-in' ? client.signOut(server.name) : client.signIn(server.name));
+    setBusy(false);
+  };
 
   useEffect(() => {
     let stopped = false;
@@ -567,7 +580,7 @@ function ServerPage({
       (answer) => {
         if (stopped) return;
         if ('tools' in answer) setInside(answer);
-        else if ('unreachable' in answer) setInside(answer);
+        else if ('unreachable' in answer || 'signIn' in answer) setInside(answer);
         else setInside({ unreachable: 'error' in answer ? answer.error : `HTTP ${answer.status}` });
       },
       (error: unknown) => {
@@ -636,52 +649,66 @@ function ServerPage({
         <section className="settings-group" aria-labelledby="server-connection">
           <h3 id="server-connection">{t.serverConnection}</h3>
           <div className="grouped">
-            <div className="grouped-row grouped-stack">
-              <span className="settings-sub">{server.type}</span>
-              <code className="settings-where">{whereOf(server)}</code>
-              {headers.length > 0 ? <span className="settings-sub">{t.headers(headers.join(', '))}</span> : null}
-              {server.env && server.env.length > 0 ? (
-                <span className="settings-sub">{t.passedVariables(server.env.join(', '))}</span>
+            <div className="grouped-row">
+              <div className="grouped-stack server-where">
+                <span className="settings-sub">{server.type}</span>
+                <code className="settings-where">{whereOf(server)}</code>
+                {headers.length > 0 ? <span className="settings-sub">{t.headers(headers.join(', '))}</span> : null}
+                {server.env && server.env.length > 0 ? (
+                  <span className="settings-sub">{t.passedVariables(server.env.join(', '))}</span>
+                ) : null}
+              </div>
+              {signIn ? (
+                <Button
+                  type="button"
+                  data-variant={signIn === 'needed' ? 'solid' : 'secondary'}
+                  disabled={busy}
+                  onClick={() => void signInOrOut()}
+                >
+                  {signIn === 'needed' ? t.serverSignIn : t.serverSignOut}
+                </Button>
               ) : null}
             </div>
           </div>
         </section>
       ) : null}
-      <section className="settings-group" aria-labelledby="server-tools" aria-busy={inside === 'reading'}>
-        <h3 id="server-tools">{t.serverTools}</h3>
-        <ul className="grouped">
-          {tools.map((tool) => (
-            <li key={tool.name} className="grouped-row">
-              <ToolLevelRow
-                label={tool.title ?? tool.name}
-                description={tool.description}
-                aria={t.serverToolLevel(tool.name)}
-                always={all || allowed.includes(tool.name)}
-                disabled={busy}
-                onChange={(always) => void switchTool(tool.name, always)}
-              />
-            </li>
-          ))}
-          {all && tools.length === 0 && inside !== 'reading' ? (
-            <li className="grouped-row">
-              <ToolLevelRow
-                label={t.allTools}
-                aria={t.serverToolLevel(t.allTools)}
-                always
-                disabled={busy}
-                onChange={(always) => void switchTool(ALL_TOOLS, always)}
-              />
-            </li>
+      {signIn === 'needed' ? null : (
+        <section className="settings-group" aria-labelledby="server-tools" aria-busy={inside === 'reading'}>
+          <h3 id="server-tools">{t.serverTools}</h3>
+          <ul className="grouped">
+            {tools.map((tool) => (
+              <li key={tool.name} className="grouped-row">
+                <ToolLevelRow
+                  label={tool.title ?? tool.name}
+                  description={tool.description}
+                  aria={t.serverToolLevel(tool.name)}
+                  always={all || allowed.includes(tool.name)}
+                  disabled={busy}
+                  onChange={(always) => void switchTool(tool.name, always)}
+                />
+              </li>
+            ))}
+            {all && tools.length === 0 && inside !== 'reading' ? (
+              <li className="grouped-row">
+                <ToolLevelRow
+                  label={t.allTools}
+                  aria={t.serverToolLevel(t.allTools)}
+                  always
+                  disabled={busy}
+                  onChange={(always) => void switchTool(ALL_TOOLS, always)}
+                />
+              </li>
+            ) : null}
+          </ul>
+          {inside === 'reading' ? <WaveLoading label={t.serverReading} /> : null}
+          {inside !== 'reading' && 'unreachable' in inside ? (
+            <p className="settings-note settings-note-failed">{t.serverUnreachable(inside.unreachable)}</p>
           ) : null}
-        </ul>
-        {inside === 'reading' ? <WaveLoading label={t.serverReading} /> : null}
-        {inside !== 'reading' && 'unreachable' in inside ? (
-          <p className="settings-note settings-note-failed">{t.serverUnreachable(inside.unreachable)}</p>
-        ) : null}
-        {inside !== 'reading' && 'tools' in inside && inside.tools.length === 0 ? (
-          <p className="settings-empty">{t.serverNoTools}</p>
-        ) : null}
-      </section>
+          {inside !== 'reading' && 'tools' in inside && inside.tools.length === 0 ? (
+            <p className="settings-empty">{t.serverNoTools}</p>
+          ) : null}
+        </section>
+      )}
       {source === 'added' && inside !== 'reading' && ('resources' in inside || loadedElse.length > 0) ? (
         <section className="settings-group" aria-labelledby="server-resources">
           <h3 id="server-resources">{t.serverResources}</h3>

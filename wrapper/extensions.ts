@@ -8,6 +8,7 @@ import { HEADER_NAME, onlyVariables, VARIABLE } from '../src/header-value.ts';
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
+import { type McpOAuth, ownAuthorization, type Refusal } from './mcp-oauth.ts';
 import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import { PLUGIN_SERVER_NAME } from './plugins.ts';
 import type { PluginServerRoutes } from './settings.ts';
@@ -33,6 +34,7 @@ export interface McpServerEntry {
   args?: string[];
   env?: string[];
   allowed?: string[];
+  signedInAt?: number;
 }
 
 export interface Skill {
@@ -262,8 +264,8 @@ export function serverDetail(entry: McpServerEntry, w: Words): string {
 }
 
 function sameServer(a: McpServerEntry, b: McpServerEntry): boolean {
-  const { allowed: _a, ...restA } = a;
-  const { allowed: _b, ...restB } = b;
+  const { allowed: _a, signedInAt: _signedA, ...restA } = a;
+  const { allowed: _b, signedInAt: _signedB, ...restB } = b;
   return JSON.stringify(restA) === JSON.stringify(restB);
 }
 
@@ -433,6 +435,20 @@ export interface ExtensionToolsDeps {
   skillsFolder?: string;
   secrets?: McpSecrets;
   pluginServers?: PluginServerRoutes;
+  oauth: McpOAuth;
+  conversationId?: string;
+}
+
+export function carrySignIn(before: McpServerEntry | undefined, entry: McpServerEntry): McpServerEntry {
+  return before?.signedInAt && keepsSignIn(before, entry) ? { ...entry, signedInAt: before.signedInAt } : entry;
+}
+
+export function keepsSignIn(before: McpServerEntry, entry: McpServerEntry): boolean {
+  return samePlace(before, entry) && !ownAuthorization(entry);
+}
+
+function signInText(state: 'needed' | 'signed-in' | null): string {
+  return state === 'signed-in' ? ' / signed in' : state === 'needed' ? ' / sign-in needed (mcp_server_sign_in)' : '';
 }
 
 export function registerExtensionTools(
@@ -447,6 +463,8 @@ export function registerExtensionTools(
     variables: keychain = variableSecrets,
     inEnvironment = (name) => process.env[name] !== undefined,
     pluginServers,
+    oauth,
+    conversationId,
   }: ExtensionToolsDeps,
 ): void {
   const w = words();
@@ -470,6 +488,21 @@ export function registerExtensionTools(
     return choice === ALLOW ? values : null;
   };
   const keepTyped = (typed: FormValues) => keepAll({ store, variables: keychain }, typed, en);
+  const signInOnCard = async (
+    entry: McpServerEntry,
+  ): Promise<{ opened: string } | { refused: Refusal } | { declined: true }> => {
+    const found = await oauth.discover(entry);
+    if ('refused' in found) return found;
+    const detail = `${entry.name}: ${entry.url}\n${found.authorizationHost}`;
+    if (!(await confirm(w.step.signInServer(entry.name, found.authorizationHost), detail))) return { declined: true };
+    const live = store.extensions().mcpServers.find((each) => each.name === entry.name);
+    if (live?.type !== entry.type || live.url !== entry.url || ownAuthorization(live)) return { refused: 'changed' };
+    const signing = await oauth.signIn(live, {
+      host: found.authorizationHost,
+      ...(conversationId ? { conversationId } : {}),
+    });
+    return 'refused' in signing ? signing : { opened: signing.authorizationHost };
+  };
 
   server.registerTool(
     'extensions_list',
@@ -480,12 +513,13 @@ export function registerExtensionTools(
     },
     async () => {
       const { mcpServers, plugins, skills, variables = [] } = store.extensions();
+      const states = await Promise.all(mcpServers.map((entry) => oauth.stateOrProbe(entry)));
       const lines = [
         'MCP servers:',
         ...(mcpServers.length > 0
           ? mcpServers.map(
-              (entry) =>
-                `- ${serverDetail(entry, en).replace(/\n/g, ' / ')}${entry.allowed?.length ? '' : ' / every tool asks each time'}`,
+              (entry, index) =>
+                `- ${serverDetail(entry, en).replace(/\n/g, ' / ')}${entry.allowed?.length ? '' : ' / every tool asks each time'}${signInText(states[index] ?? null)}`,
             )
           : ['- none']),
         'Plugins:',
@@ -541,20 +575,31 @@ export function registerExtensionTools(
         (before?.allowed?.length ? w.extensions.asksAgain(allowedText(before.allowed, w)) : '') +
         (letGo && before?.secretHeaders ? w.extensions.secretsLetGo(before.secretHeaders) : '');
       const fields: ActionField[] = missing.map((name) => ({ id: name, label: name, type: 'secret', required: true }));
-      const typed = await confirmWith(step, serverDetail(entry, w) + dropped, fields, { kind: 'server', entry, letGo });
+      const typed = await confirmWith(step, serverDetail(entry, w) + dropped, fields, {
+        kind: 'server',
+        entry,
+        letGo,
+      });
       if (typed === STANDING) return text(STANDING);
       if (typed === null) return failed('The user did not allow it, so nothing was saved.');
       const notKept = await keepTyped(typed);
       if (notKept) return failed(`${notKept} The server was not saved.`);
-      const change = saveMcpServer(store, entry, en);
-      if (change.ok && letGo) await secrets.remove(entry.name);
+      const { change, saved: committed } = await commitMcpServer({ store, secrets, oauth }, entry, letGo, en);
       const names = Object.keys(typed);
-      if (change.ok && names.length > 0) {
-        return text(
-          `${change.message} The user typed the values of ${names.join(', ')} on the card; they are kept in the Keychain.`,
-        );
+      const typedLine =
+        names.length > 0
+          ? ` The user typed the values of ${names.join(', ')} on the card; they are kept in the Keychain.`
+          : '';
+      if (!change.ok) return answered(change);
+      const saved = `${change.message}${typedLine}`;
+      if (committed.signedInAt) return text(saved);
+      const signing = await signInOnCard(committed);
+      if ('opened' in signing) return text(`${saved} ${signedInOpened(signing.opened)}`);
+      if ('declined' in signing) {
+        return text(`${saved} The server asks for a sign-in; the user did not allow it yet (mcp_server_sign_in).`);
       }
-      return answered(change);
+      if (!oauth.needsSignIn(committed)) return text(saved);
+      return text(`${saved} The server asks for a sign-in, which cannot start: ${refusedText(signing.refused)}`);
     },
   );
 
@@ -568,9 +613,49 @@ export function registerExtensionTools(
     async (input) => {
       const parsed = z.object({ name: serverName }).safeParse(input);
       if (!parsed.success) return failed('Pass the name of the server to remove.');
-      const change = removeMcpServer(store, parsed.data.name, en);
-      if (change.ok) await secrets.remove(parsed.data.name);
+      const name = parsed.data.name;
+      if (!store.extensions().mcpServers.some((each) => each.name === name))
+        return failed(en.extensions.noServer(name));
+      if (!(await oauth.forget(name))) return failed(`${en.oauth.notSignedOut} The server was not removed.`);
+      const change = removeMcpServer(store, name, en);
+      if (change.ok) await secrets.remove(name);
       return answered(change);
+    },
+  );
+
+  server.registerTool(
+    'mcp_server_sign_in',
+    {
+      title: 'Sign in to an MCP server',
+      description: 'Signs in to an added MCP server that asks for a sign-in, in the browser.',
+      inputSchema: { name: z.string() },
+    },
+    async (input) => {
+      const parsed = z.object({ name: serverName }).safeParse(input);
+      if (!parsed.success) return failed('Pass the name of the server to sign in to.');
+      const entry = store.extensions().mcpServers.find((each) => each.name === parsed.data.name);
+      if (!entry) return failed(en.extensions.noServer(parsed.data.name));
+      const signing = await signInOnCard(entry);
+      if ('refused' in signing) return failed(refusedText(signing.refused));
+      if ('declined' in signing) return failed('The user did not allow it, so nothing was opened.');
+      return text(signedInOpened(signing.opened));
+    },
+  );
+
+  server.registerTool(
+    'mcp_server_sign_out',
+    {
+      title: 'Sign out of an MCP server',
+      description: 'Signs out of an added MCP server and lets its sign-in go from the Keychain.',
+      inputSchema: { name: z.string() },
+    },
+    async (input) => {
+      const parsed = z.object({ name: serverName }).safeParse(input);
+      if (!parsed.success) return failed('Pass the name of the server to sign out of.');
+      const entry = store.extensions().mcpServers.find((each) => each.name === parsed.data.name);
+      if (!entry) return failed(en.extensions.noServer(parsed.data.name));
+      if (!(await oauth.signOut(entry.name))) return failed(en.oauth.notSignedOut);
+      return text(`${en.oauth.signedOut(entry.name)} ${APPLIED}`);
     },
   );
 
@@ -785,6 +870,14 @@ export function registerExtensionTools(
   );
 }
 
+function refusedText(refusal: Refusal): string {
+  return en.oauth.refused[refusal];
+}
+
+function signedInOpened(host: string): string {
+  return `Opened the browser to sign in at ${host}. When the user finishes there, Jarvis tells them, and the server works from their next message.`;
+}
+
 function toolWordsEn(tool: string): string {
   return tool === ALL_TOOLS ? en.extensions.allTools : en.extensions.tool(tool);
 }
@@ -816,6 +909,25 @@ export interface FormFinishDeps {
   store: ExtensionsStore;
   variables: VariableSecrets;
   secrets: McpSecrets;
+  oauth?: Pick<McpOAuth, 'forget' | 'probe'>;
+}
+
+export async function commitMcpServer(
+  { store, secrets, oauth }: Pick<FormFinishDeps, 'store' | 'secrets' | 'oauth'>,
+  asked: McpServerEntry,
+  letGo: boolean,
+  w: Words,
+): Promise<{ change: Change; saved: McpServerEntry }> {
+  const { signedInAt: _at, ...entry } = asked;
+  const live = store.extensions().mcpServers.find((server) => server.name === entry.name);
+  const saved = carrySignIn(live, entry);
+  if (live && !keepsSignIn(live, saved) && oauth && !(await oauth.forget(saved.name))) {
+    return { change: refused(w.oauth.notMoved), saved: live };
+  }
+  const change = saveMcpServer(store, saved, w);
+  if (!change.ok) return { change, saved };
+  if (letGo) await secrets.remove(saved.name);
+  return { change, saved };
 }
 
 async function keepAll(
@@ -838,8 +950,8 @@ export async function finishExtensionForm(
 ): Promise<string | null> {
   const notKept = await keepAll(deps, typed, w);
   if (notKept || after.kind === 'variables') return notKept;
-  const change = saveMcpServer(deps.store, after.entry, w);
+  const { change, saved } = await commitMcpServer(deps, after.entry, after.letGo, w);
   if (!change.ok) return change.message;
-  if (after.letGo) await deps.secrets.remove(after.entry.name);
+  if (!saved.signedInAt) void deps.oauth?.probe(saved);
   return null;
 }

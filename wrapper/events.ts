@@ -132,7 +132,8 @@ export type LiveEvent =
   | { type: 'mute'; turnId: string | null }
   | { type: 'setting'; key: SettingKey }
   | { type: 'app-call'; callId: string; call: AppCall }
-  | { type: 'inbox' };
+  | { type: 'inbox' }
+  | { type: 'extensions' };
 
 export interface AddedServer {
   name: string;
@@ -145,6 +146,8 @@ export interface AddedServer {
   args?: string[];
   env?: string[];
   allowed?: string[];
+  signedInAt?: number;
+  signIn?: 'needed' | 'signed-in';
 }
 
 export interface PluginServerView {

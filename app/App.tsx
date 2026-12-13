@@ -31,6 +31,7 @@ import { NotchSignal } from './Notch.tsx';
 import { NoticeCard } from './NoticeCard.tsx';
 import { Onboarding } from './Onboarding.tsx';
 import { ReplyCard, ReplyParts, type ReplySpace } from './ReplyCard.tsx';
+import { settingsChanged } from './settings.ts';
 import { SignIn } from './SignIn.tsx';
 import { ContextMeter } from './StatusBar.tsx';
 import { SwipeAway } from './SwipeAway.tsx';
@@ -84,6 +85,7 @@ export function App() {
     onLive: (event, it) => {
       if (event.type === 'open-settings') void showSettings().catch(() => undefined);
       else if (event.type === 'setting' && connection) void settingChanged(connection);
+      else if (event.type === 'extensions') settingsChanged();
       voiceLive.current?.(event);
       spaces.onLive(event, it);
     },

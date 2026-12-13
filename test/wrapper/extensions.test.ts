@@ -244,6 +244,62 @@ describe('what the owner adds to Jarvis', () => {
     await again.close();
   });
 
+  it('takes the sign-in as it is when a change card is answered late, and lets it go if the server moved', async () => {
+    const { s } = await started();
+    const { secrets } = fakeSecrets();
+    const keychain = fakeVariables();
+    const forgot: string[] = [];
+    const probed: string[] = [];
+    const oauth = {
+      forget: async (name: string) => {
+        forgot.push(name);
+        return true;
+      },
+      probe: async (entry: { url?: string }) => {
+        probed.push(entry.url ?? '');
+        return null;
+      },
+    };
+    const deps = { store: s.store, variables: keychain.variables, secrets, oauth };
+    const at = (url: string, signedInAt?: number) => ({
+      name: 'linear',
+      type: 'http' as const,
+      url,
+      ...(signedInAt ? { signedInAt } : {}),
+    });
+    const late = (url: string) =>
+      finishExtensionForm(deps, { kind: 'server', entry: at(url, 5), letGo: false }, {}, en);
+
+    s.store.setMcpServer(at('https://a.example/mcp'));
+    expect(await late('https://a.example/mcp')).toBeNull();
+    expect(s.store.extensions().mcpServers[0]?.signedInAt).toBeUndefined();
+
+    s.store.setMcpServer(at('https://a.example/mcp', 7));
+    expect(await late('https://a.example/mcp')).toBeNull();
+    expect(s.store.extensions().mcpServers[0]?.signedInAt).toBe(7);
+    expect(forgot).toEqual([]);
+
+    expect(await late('https://b.example/mcp')).toBeNull();
+    expect(s.store.extensions().mcpServers[0]?.signedInAt).toBeUndefined();
+    expect(forgot).toEqual(['linear']);
+    expect(probed).toEqual(['https://a.example/mcp', 'https://b.example/mcp']);
+  });
+
+  it('saves nothing when a change card answered late moves the server but the Keychain keeps the sign-in', async () => {
+    const { s } = await started();
+    const { secrets } = fakeSecrets();
+    const keychain = fakeVariables();
+    const oauth = { forget: async () => false, probe: async () => null };
+    const deps = { store: s.store, variables: keychain.variables, secrets, oauth };
+    const before = { name: 'linear', type: 'http' as const, url: 'https://a.example/mcp', signedInAt: 7 };
+    s.store.setMcpServer(before);
+    const moved = { ...before, url: 'https://b.example/mcp' };
+    expect(await finishExtensionForm(deps, { kind: 'server', entry: moved, letGo: false }, {}, en)).toBe(
+      en.oauth.notMoved,
+    );
+    expect(s.store.extensions().mcpServers).toEqual([before]);
+  });
+
   it('lets a tool run without asking only on the owner’s yes, and asks again when the server changes', async () => {
     const { s, client } = await started();
     const notes = { name: 'notes', type: 'http' as const, url: 'https://notes.example/mcp', headers: {} };

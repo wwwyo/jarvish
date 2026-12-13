@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type {
   HookCallbackMatcher,
@@ -27,7 +27,7 @@ import {
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
 import { CommandSandbox } from '../../wrapper/claude-code/sandbox.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
-import type { Extensions } from '../../wrapper/extensions.ts';
+import type { Extensions, McpServerEntry } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
 import { Setup as OwnerSetup } from '../../wrapper/setup.ts';
 import { traceIdOf, type Traces } from '../../wrapper/telemetry.ts';
@@ -207,6 +207,7 @@ function start(
     catalog?: unknown[];
     runMode?: PermissionMode;
     commands?: boolean;
+    signIn?: { needsSignIn(entry: McpServerEntry): boolean };
   } = {},
 ) {
   const claudes: FakeClaude[] = [];
@@ -245,6 +246,7 @@ function start(
     ...(options.permissions ? { permissions: options.permissions } : {}),
     ...(options.openUrl ? { openUrl: options.openUrl } : {}),
     ...(options.now ? { now: options.now } : {}),
+    ...(options.signIn ? { signIn: options.signIn } : {}),
     ...(options.extensions
       ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
       : {}),
@@ -980,7 +982,8 @@ describe('what the owner adds', () => {
     expect(Object.keys(mcp.mcpServers).sort()).toEqual(['files', 'jarvis', 'kept', 'local', 'notion', 'team']);
     const kept = mcp.mcpServers.kept as { headers: unknown; headersHelper: string };
     expect(kept.headers).toEqual({ 'X-Team': 'team-42' });
-    expect(readFileSync(kept.headersHelper, 'utf8')).toContain('-s jarvish.env -a KEPT_API_KEY -w');
+    expect(kept.headersHelper).toMatch(/^'.+\/mcp-run\/kept\.sh'$/);
+    expect(readFileSync(kept.headersHelper.slice(1, -1), 'utf8')).toContain('-s jarvish.env -a KEPT_API_KEY -w');
     const local = mcp.mcpServers.local as { command: string; args: unknown; env: unknown };
     expect(local.args).toEqual([]);
     expect(local.env).toEqual({ OTHER_VAR: variable('OTHER_VAR') });
@@ -1017,6 +1020,67 @@ describe('what the owner adds', () => {
     );
     await turn(s, 'more', 'k3', 1);
     expect(s.claudes).toHaveLength(2);
+  });
+
+  it('gives Claude Code a server signed in to through Jarvis, leaves out one waiting for a sign-in, and restarts on sign-in', async () => {
+    const extensions: Extensions = {
+      mcpServers: [
+        { name: 'linear', type: 'http', url: 'https://mcp.linear.example/mcp', headers: { 'X-Team': 'one' } },
+        { name: 'sentry', type: 'sse', url: 'https://mcp.sentry.example/sse' },
+        { name: 'files', type: 'http', url: 'https://files.example/mcp' },
+      ],
+      plugins: [],
+      skills: [],
+    };
+    const s = start({ extensions, signIn: { needsSignIn: (entry) => entry.name !== 'files' && !entry.signedInAt } });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(Object.keys(claude.mcp().mcpServers).sort()).toEqual(['files', 'jarvis']);
+    expect(claude.options.disallowedTools).toEqual([
+      'Bash',
+      'Monitor',
+      'PowerShell',
+      'mcp__linear__authenticate',
+      'mcp__linear__complete_authentication',
+      'mcp__sentry__authenticate',
+      'mcp__sentry__complete_authentication',
+      'mcp__files__authenticate',
+      'mcp__files__complete_authentication',
+    ]);
+
+    const linear = extensions.mcpServers[0] as McpServerEntry;
+    linear.signedInAt = 1;
+    const { claude: again } = await turn(s, 'next', 'k2', 1);
+    expect(claude.closed).toBe(true);
+    const mcp = again.mcp();
+    expect(Object.keys(mcp.mcpServers).sort()).toEqual(['files', 'jarvis', 'linear']);
+    const server = mcp.mcpServers.linear as { url: string; headers: unknown; headersHelper: string };
+    expect(server.url).toBe('https://mcp.linear.example/mcp');
+    expect(server.headers).toEqual({ 'X-Team': 'one' });
+    expect(server.headersHelper).toMatch(/^'.+\/mcp-run\/linear\.sign-in\.sh'$/);
+    const script = readFileSync(server.headersHelper.slice(1, -1), 'utf8');
+    const token = (mcp.mcpServers.jarvis as { headers: { Authorization: string } }).headers.Authorization;
+    expect(script).toContain("'http://127.0.0.1:8790/mcp-oauth/linear/headers'");
+    expect(script).not.toContain(token.slice('Bearer '.length));
+    const tokenFile = join(dirname(server.headersHelper.slice(1, -1)), 'jarvis-token');
+    expect(readFileSync(tokenFile, 'utf8')).toBe(`Authorization: ${token}\n`);
+    expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
+    expect((mcp.mcpServers.files as { headersHelper?: string }).headersHelper).toBeUndefined();
+  });
+
+  it('leaves out a server once it turns out to ask for a sign-in after Claude Code started', async () => {
+    const extensions: Extensions = {
+      mcpServers: [{ name: 'linear', type: 'http', url: 'https://mcp.linear.example/mcp' }],
+      plugins: [],
+      skills: [],
+    };
+    const needed = new Set<string>();
+    const s = start({ extensions, signIn: { needsSignIn: (entry) => needed.has(entry.name) } });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(Object.keys(claude.mcp().mcpServers).sort()).toEqual(['jarvis', 'linear']);
+    needed.add('linear');
+    const { claude: again } = await turn(s, 'next', 'k2', 1);
+    expect(claude.closed).toBe(true);
+    expect(Object.keys(again.mcp().mcpServers)).toEqual(['jarvis']);
   });
 
   it('loads the plugins picked in setup, with their MCP servers, and restarts when the picks change', async () => {
