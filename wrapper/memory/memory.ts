@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
-import { dayOf, type Fact, FACT_NAME, factR, formatFact, parseFact } from './fact.ts';
+import { dayOf, type Fact, FACT_NAME, formatFact, parseFact } from './fact.ts';
 import { globsAllow, parseRgArgs, rg, type RgResult } from './rg.ts';
 
 export const NOTES = ['MEMORY.md'] as const;
@@ -106,13 +106,10 @@ export class Memory {
   }
 
   facts(): Fact[] {
-    const today = this.today();
     return readdirSync(join(this.dir, 'facts'))
       .filter((name) => FACT_NAME.test(name))
       .map((name) => parseFact(name, readFileSync(join(this.dir, 'facts', name), 'utf8')))
-      .map((fact) => ({ fact, r: factR(fact, today) }))
-      .sort((a, b) => b.r - a.r || a.fact.name.localeCompare(b.fact.name))
-      .map(({ fact }) => fact);
+      .sort((a, b) => b.date.localeCompare(a.date) || b.name.localeCompare(a.name));
   }
 
   logDays(): string[] {

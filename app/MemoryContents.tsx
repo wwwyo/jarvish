@@ -165,14 +165,13 @@ function Facts({ connection, again }: { connection: Connection; again: string })
 
 function FactRow({ fact, open, onToggle }: { fact: MemoryFact; open: boolean; onToggle: () => void }) {
   const t = useMessages();
-  const ago = daysAgo(fact.lastUsed, new Date());
+  const ago = daysAgo(fact.date, new Date());
   return (
     <li className="memory-fact">
       <button type="button" className="memory-fact-head" aria-expanded={open} onClick={onToggle}>
         <span className="memory-fact-text">{fact.text}</span>
         <span className="memory-kind">{t.memoryKind(fact.kind)}</span>
-        <Bar value={fact.strength} label={t.memoryStrength(fact.strength)} />
-        <span className="memory-used">{ago === null ? '' : t.memoryUsed(ago)}</span>
+        <span className="memory-date">{ago === null ? '' : t.memoryDate(ago)}</span>
       </button>
       {open ? (
         <div className="memory-said">

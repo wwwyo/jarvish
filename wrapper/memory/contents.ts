@@ -1,4 +1,4 @@
-import { type Fact, factR, type Kind } from './fact.ts';
+import { type Fact, type Kind } from './fact.ts';
 import { IMPORT_SOURCE, type Memory, MEMORY_MAX_CHARS, noteLength } from './memory.ts';
 
 export interface NoteView {
@@ -21,8 +21,7 @@ export interface FactView {
   name: string;
   kind: Kind;
   text: string;
-  strength: number;
-  lastUsed: string;
+  date: string;
   said: Said[];
 }
 
@@ -37,7 +36,6 @@ export function noteView(memory: Memory): NoteView {
 }
 
 export function factViews(memory: Memory): FactView[] {
-  const today = memory.today();
   const days = new Map<string, string[]>();
   const lineOf = (day: string, n: number): string | undefined => {
     let lines = days.get(day);
@@ -51,8 +49,7 @@ export function factViews(memory: Memory): FactView[] {
     name: fact.name,
     kind: fact.kind,
     text: fact.text,
-    strength: factR(fact, today),
-    lastUsed: fact.lastUsed,
+    date: fact.date,
     said: saidOf(fact, lineOf),
   }));
 }

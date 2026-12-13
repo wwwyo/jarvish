@@ -97,7 +97,6 @@ export function applyDream(memory: Memory, token: string, plan: NightPlan): DayD
   const state: State = { ...readState(memory), through: lock.day, at: memory.now().toISOString() };
   const result = applyNight(memory, plan, {
     day: lock.day,
-    read: () => factsRead(memory, lock.day),
     files: { [STATE_FILE]: `${JSON.stringify(state, null, 2)}\n` },
   });
   releaseLock(memory, token);
@@ -215,29 +214,4 @@ function logDays(memory: Memory): string[] {
     .map((name) => /^(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(name)?.[1])
     .filter((day): day is string => day !== undefined)
     .sort();
-}
-
-function events(memory: Memory, day: string): { at?: unknown; kind?: unknown }[] {
-  return readFileSync(join(memory.dir, 'log', `${day}.jsonl`), 'utf8')
-    .split('\n')
-    .filter((line) => line.trim() !== '')
-    .flatMap((line) => {
-      try {
-        return [JSON.parse(line) as { at?: unknown; kind?: unknown }];
-      } catch {
-        return [];
-      }
-    });
-}
-
-export function factsRead(memory: Memory, day: string): string[] {
-  const names = events(memory, day).flatMap((event) => {
-    const e = event as { kind?: unknown; tool?: unknown; files?: unknown };
-    if (e.kind !== 'tool' || e.tool !== 'read' || !Array.isArray(e.files)) return [];
-    return e.files.flatMap((file) => {
-      const path = typeof file === 'string' ? file.replace(/^\.\//, '') : '';
-      return path.startsWith('facts/') ? [path.slice('facts/'.length)] : [];
-    });
-  });
-  return [...new Set(names)];
 }

@@ -9,7 +9,6 @@ const FACTS_BUDGET = 200_000;
 const Sources = z.array(z.string());
 const Kind = z.enum(KINDS);
 export const Plan = z.strictObject({
-  used: z.array(z.string()).optional(),
   overwrite: z
     .array(
       z.strictObject({ name: z.string(), text: z.string().min(1), kind: Kind.optional(), source: Sources.optional() }),
@@ -21,7 +20,6 @@ export const Plan = z.strictObject({
         text: z.string().min(1),
         kind: Kind,
         source: Sources.min(1),
-        keep: z.boolean().optional(),
       }),
     )
     .optional(),
@@ -43,9 +41,8 @@ The memory:
 - MEMORY.md: the one note every AI has in context from the start of each conversation, at most ${MEMORY_MAX_CHARS} characters: what to always know about the user, the most important points, and a table of contents of what the memory holds. Keep it short; details belong in facts, which are searched.
 
 Your answer:
-- "used": names of existing facts that a reply in the day's conversation actually relied on, and that were not corrected. A fact that only came up in a search, or was read but not relied on, is not "used" (the memory counts reads on its own).
 - "overwrite": existing facts the user corrected, that the day adds to, or that you fold episodes into: { name, text, kind?, source? }. The new text replaces the old in full; kind stays as it was unless you give it.
-- "add": new facts worth keeping beyond today: { text, kind, source, keep? }. One fact per item. Set keep to true when the user asked for it to be remembered.
+- "add": new facts worth keeping beyond today: { text, kind, source }. One fact per item.
 - "memory": the whole new MEMORY.md, only if it should change. Fold in what was appended to it during the day (things the user asked to keep become facts too), and keep it within the limit.
 
 Rules:
@@ -86,7 +83,6 @@ Rules:
 
 export function checkImportPlan(memory: Memory, name: string, plan: NightPlan): void {
   const source = `${IMPORT_SOURCE}${name}`;
-  if ((plan.used ?? []).length > 0) throw new PlanRefused('a document is not a conversation: "used" stays empty');
   const facts = new Map(memory.facts().map((fact) => [fact.name, fact]));
   for (const change of plan.overwrite ?? []) {
     const fact = facts.get(change.name);
@@ -164,7 +160,7 @@ function factsMaterial(facts: Fact[]): string {
     used += entry.length;
   }
   const omitted = facts.length - shown.length;
-  return `## Facts (${facts.length}${omitted ? `, ${omitted} least retrievable not shown` : ''})\n${shown.join('\n\n') || '(none yet)'}`;
+  return `## Facts (${facts.length}${omitted ? `, ${omitted} not shown` : ''})\n${shown.join('\n\n') || '(none yet)'}`;
 }
 
 function describe(line: string): string {

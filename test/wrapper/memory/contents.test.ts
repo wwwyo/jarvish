@@ -44,10 +44,10 @@ describe('what the settings window shows of the memory', () => {
     });
   });
 
-  it('shows each fact with its strength and the words or document it came from', () => {
+  it('shows each fact with its day and the words or document it came from', () => {
     const { memory } = memoryOn('2026-12-06');
     const tea = said(memory);
-    const fact = { s: 10, d: 5, date: '2026-12-06', lastUsed: '2026-12-06' };
+    const fact = { date: '2026-12-06' };
     memory.writeFact({
       ...fact,
       name: 'tea.md',
@@ -65,8 +65,7 @@ describe('what the settings window shows of the memory', () => {
     const views = factViews(memory);
     expect(views.map((view) => view.name).sort()).toEqual(['home.md', 'tea.md']);
     const teaView = views.find((view) => view.name === 'tea.md');
-    expect(teaView).toMatchObject({ kind: 'procedural', text: 'The user drinks green tea.', lastUsed: '2026-12-06' });
-    expect(teaView?.strength).toBeCloseTo(1);
+    expect(teaView).toMatchObject({ kind: 'procedural', text: 'The user drinks green tea.', date: '2026-12-06' });
     expect(teaView?.said).toEqual([{ at: expect.any(String), speaker: 'user', text: 'I drink green tea.' }]);
     expect(views.find((view) => view.name === 'home.md')?.said).toEqual([{ document: 'notes/me.md' }]);
   });
