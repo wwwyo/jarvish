@@ -75,6 +75,7 @@ describe('the speech vocabulary', () => {
     ];
     expect(spelledAsWords('ピーアールディーとふどきを見て', words)).toBe('PRDとふどき帳を見て');
     expect(spelledAsWords('PRD を見て', words)).toBe('PRD を見て');
+    expect(spelledAsWords('ふどきを見て', [...words, { word: '風土記', readings: ['フドキ'] }])).toBe('ふどきを見て');
   });
 
   it('tells Jarvis which words of the vocabulary a heard turn may mean, by their readings in either kana', () => {

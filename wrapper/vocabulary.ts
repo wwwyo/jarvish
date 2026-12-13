@@ -148,9 +148,11 @@ export function heardWordsNote(text: string, words: readonly VocabularyWord[]): 
 }
 
 export function spelledAsWords(text: string, words: readonly VocabularyWord[]): string {
-  const ways = words
-    .flatMap((entry) => entry.readings.map((reading) => ({ reading: katakana(reading), word: entry.word })))
-    .filter((way) => way.reading !== '')
+  const all = words.flatMap((entry) =>
+    [...new Set(entry.readings.map(katakana))].map((reading) => ({ reading, word: entry.word })),
+  );
+  const ways = all
+    .filter((way) => way.reading !== '' && all.filter((other) => other.reading === way.reading).length === 1)
     .toSorted((a, b) => b.reading.length - a.reading.length);
   let spelled = text;
   for (const { reading, word } of ways) {
