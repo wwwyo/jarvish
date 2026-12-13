@@ -17,6 +17,7 @@ const SELECTION_CHARS: usize = 8_000;
 const UNDER_CHARS: usize = 4_000;
 const IMAGE_EDGE: u32 = 1568;
 const SMALLEST_SHOT: f64 = 4.0;
+const WIDEST_LINES: f64 = 12.0;
 const BEFORE_WAIT: Duration = Duration::from_millis(200);
 
 const NOT_TRUSTED: &str = "Jarvis is not allowed to use Accessibility, so it cannot read other apps. Ask the user to allow Jarvis in System Settings > Privacy & Security > Accessibility.";
@@ -175,6 +176,14 @@ pub fn widens(role: &str, parent_role: &str) -> bool {
         )
 }
 
+/// A run of text stands for its parent only while the parent is a few lines tall, not a whole document.
+pub fn few_lines(run: Option<Bounds>, parent: Option<Bounds>) -> bool {
+    match (run, parent) {
+        (Some(run), Some(parent)) if run.height > 0.0 => parent.height <= run.height * WIDEST_LINES,
+        _ => true,
+    }
+}
+
 pub fn role_of(role: &str, subrole: Option<&str>) -> String {
     let role = match subrole {
         Some(subrole) if !subrole.is_empty() => format!("{role}/{subrole}"),
@@ -261,8 +270,8 @@ mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::ProtocolObject;
     use objc2_app_kit::{
-        NSPasteboard, NSPasteboardItem, NSPasteboardType, NSPasteboardTypeString,
-        NSPasteboardWriting, NSRunningApplication,
+        NSPasteboard, NSPasteboardItem, NSPasteboardTypeString, NSPasteboardWriting,
+        NSRunningApplication,
     };
     use objc2_application_services::{
         AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType,
@@ -271,12 +280,12 @@ mod mac {
     use objc2_core_graphics::{
         CGEvent, CGEventFlags, CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess,
     };
-    use objc2_foundation::{NSArray, NSData};
+    use objc2_foundation::{NSArray, NSData, NSString};
 
     use super::{
         Bounds, GONE, IMAGE_EDGE, Looked, NAME_CHARS, NO_RECORDING, NOT_TAKEN, NOT_TRUSTED,
         NOTHING_TO_SHOW, Point, Read, SELECTION_CHARS, SMALLEST_SHOT, Seen, Selected, Shot,
-        UNDER_CHARS, Under, capped, gathered, jpeg_size, role_of, widens,
+        UNDER_CHARS, Under, capped, few_lines, gathered, jpeg_size, role_of, widens,
     };
     use crate::dictation::mac::{
         application, attribute, focused_element, front, open_web_accessibility, text,
@@ -286,6 +295,7 @@ mod mac {
     const COPY_KEY: u16 = 8;
     const COPY_WAIT: Duration = Duration::from_millis(400);
     const COPY_POLL: Duration = Duration::from_millis(20);
+    const LATE_COPY_WAIT: Duration = Duration::from_secs(3);
     const DEPTH: usize = 6;
     const PARTS: usize = 200;
 
@@ -425,7 +435,10 @@ mod mac {
         let parent =
             attribute(&element, "AXParent").and_then(|it| it.downcast::<AXUIElement>().ok());
         match parent {
-            Some(parent) if widens(&role, &text(&parent, "AXRole").unwrap_or_default()) => {
+            Some(parent)
+                if widens(&role, &text(&parent, "AXRole").unwrap_or_default())
+                    && few_lines(bounds_of(&element), bounds_of(&parent)) =>
+            {
                 Some(parent)
             }
             _ => Some(element),
@@ -513,7 +526,10 @@ mod mac {
         })
     }
 
-    /// Copies the selection with Command-C sent to `pid` alone, and puts every item of the clipboard back after.
+    type Kept = Vec<Vec<(String, Vec<u8>)>>;
+
+    /// Copies the selection with Command-C sent to `pid` alone, and puts every item of the clipboard back after, also
+    /// when the app copies later than Jarvis waits.
     fn copied(pid: i32) -> Option<String> {
         let board = NSPasteboard::generalPasteboard();
         let kept = keep(&board);
@@ -526,6 +542,7 @@ mod mac {
             std::thread::sleep(COPY_POLL);
         }
         if board.changeCount() == before {
+            std::thread::spawn(move || restore_if_late(before, kept));
             return None;
         }
         let copied = board
@@ -535,7 +552,19 @@ mod mac {
         copied
     }
 
-    fn keep(board: &NSPasteboard) -> Vec<Vec<(Retained<NSPasteboardType>, Retained<NSData>)>> {
+    fn restore_if_late(before: isize, kept: Kept) {
+        let board = NSPasteboard::generalPasteboard();
+        let started = Instant::now();
+        while started.elapsed() < LATE_COPY_WAIT {
+            std::thread::sleep(COPY_POLL);
+            if board.changeCount() != before {
+                restore(&board, kept);
+                return;
+            }
+        }
+    }
+
+    fn keep(board: &NSPasteboard) -> Kept {
         board
             .pasteboardItems()
             .map(|items| {
@@ -544,7 +573,10 @@ mod mac {
                     .map(|item| {
                         item.types()
                             .iter()
-                            .filter_map(|kind| item.dataForType(&kind).map(|data| (kind, data)))
+                            .filter_map(|kind| {
+                                item.dataForType(&kind)
+                                    .map(|data| (kind.to_string(), data.to_vec()))
+                            })
                             .collect()
                     })
                     .collect()
@@ -552,10 +584,7 @@ mod mac {
             .unwrap_or_default()
     }
 
-    fn restore(
-        board: &NSPasteboard,
-        kept: Vec<Vec<(Retained<NSPasteboardType>, Retained<NSData>)>>,
-    ) {
+    fn restore(board: &NSPasteboard, kept: Kept) {
         board.clearContents();
         if kept.is_empty() {
             return;
@@ -565,7 +594,7 @@ mod mac {
             .map(|types| {
                 let item = NSPasteboardItem::new();
                 for (kind, data) in types {
-                    item.setData_forType(&data, &kind);
+                    item.setData_forType(&NSData::with_bytes(&data), &NSString::from_str(&kind));
                 }
                 ProtocolObject::from_retained(item)
             })
@@ -763,6 +792,14 @@ mod tests {
         assert!(!widens("AXStaticText", "AXWebArea"));
         assert!(!widens("AXStaticText", ""));
         assert!(!widens("AXButton", "AXGroup"));
+    }
+
+    #[test]
+    fn a_line_stands_for_a_paragraph_but_not_a_whole_document() {
+        let line = bounds(0.0, 0.0, 300.0, 20.0);
+        assert!(few_lines(Some(line), Some(bounds(0.0, 0.0, 600.0, 120.0))));
+        assert!(!few_lines(Some(line), Some(bounds(0.0, 0.0, 800.0, 900.0))));
+        assert!(few_lines(None, Some(bounds(0.0, 0.0, 800.0, 900.0))));
     }
 
     #[test]

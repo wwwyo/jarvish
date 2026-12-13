@@ -72,7 +72,9 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/abort': { notSetting: CONVERSATION },
   'POST /conversations/:id/model': { setting: 'model' },
   'POST /conversations/:id/effort': { setting: 'effort' },
-  'POST /conversations/:id/app-calls/:callId': { notSetting: 'the panel answering settings_read or setting_set' },
+  'POST /conversations/:id/app-calls/:callId': {
+    notSetting: 'the panel answering settings_read, setting_set or screen_look',
+  },
   'POST /frame-calls/:callId': { notSetting: FRAME },
   'POST /spaces/:space/frames/:frameId/changes': { notSetting: FRAME },
   'POST /spaces/:space/frames/:frameId/errors': { notSetting: FRAME },
