@@ -149,8 +149,8 @@
 }
 
 :where(
-  button:not(.link, [data-slot]):hover:not(:disabled),
-  [data-slot="button"]:hover:not(:disabled):not(
+  button:not(.link, [data-slot]):is(:hover, [data-hover]):not(:disabled),
+  [data-slot="button"]:is(:hover, [data-hover]):not(:disabled):not(
       .setup-screen *,
       html[data-window="settings"] *,
       html[data-window="eval"] *
@@ -250,7 +250,7 @@ html[data-window="panel"] :focus-visible {
   cursor: pointer;
 }
 
-.said-link:hover {
+.said-link:is(:hover, [data-hover]) {
   text-decoration-color: currentColor;
 }
 
@@ -925,8 +925,8 @@ button.context {
     background-color 160ms var(--ease-out);
 }
 
-.schedule-row .icon-button:hover,
-.schedule-add:hover {
+.schedule-row .icon-button:is(:hover, [data-hover]),
+.schedule-add:is(:hover, [data-hover]) {
   background: var(--row-hover);
   color: var(--settings-text);
 }
@@ -999,7 +999,7 @@ button.context {
     background-color 160ms var(--ease-out);
 }
 
-.schedule-kind [data-slot="button"]:hover {
+.schedule-kind [data-slot="button"]:is(:hover, [data-hover]) {
   color: var(--settings-text);
 }
 
@@ -1029,7 +1029,7 @@ button.context {
     border-color 160ms var(--ease-out);
 }
 
-.schedule-days [data-slot="button"]:hover {
+.schedule-days [data-slot="button"]:is(:hover, [data-hover]) {
   color: var(--settings-text);
 }
 
@@ -1286,7 +1286,7 @@ button.context {
   color: color-mix(in srgb, var(--gray-965) 60%, transparent);
 }
 
-.notice-dismiss:hover {
+.notice-dismiss:is(:hover, [data-hover]) {
   color: var(--gray-965);
   background: color-mix(in srgb, var(--white) 8%, transparent);
 }
@@ -1372,7 +1372,7 @@ button.context {
   color: color-mix(in srgb, var(--gray-965) 72%, transparent);
 }
 
-.snippet-copy:hover {
+.snippet-copy:is(:hover, [data-hover]) {
   color: var(--gray-965);
   background: color-mix(in srgb, var(--white) 8%, transparent);
 }
@@ -1381,7 +1381,7 @@ button.context {
   position: relative;
   box-sizing: border-box;
   width: 440px;
-  margin-top: 6px;
+  margin: 6px 9px 0;
   padding: 12px 16px;
   border: 1px solid color-mix(in srgb, var(--white) 16%, transparent);
   border-radius: 12px;
@@ -1435,25 +1435,25 @@ button.context {
   font-size: 12px;
 }
 
-.reply-space:hover {
+.reply-space:is(:hover, [data-hover]) {
   background: color-mix(in srgb, var(--white) 16%, transparent);
 }
 
 .reply-dismiss {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--gray-231) 80%, transparent);
+  top: -9px;
+  right: -9px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid color-mix(in srgb, var(--white) 16%, transparent);
+  border-radius: 11px;
+  background: var(--gray-231);
   color: var(--gray-965);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
 
-.reply-dismiss:hover {
+.reply-dismiss:is(:hover, [data-hover]) {
   background: var(--gray-394);
 }
 
@@ -1463,8 +1463,8 @@ button.context {
   transition: opacity 120ms var(--ease-out);
 }
 
-.reply:hover .reply-dismiss,
-.notice:hover .notice-dismiss,
+.reply:is(:hover, [data-hover]) .reply-dismiss,
+.notice:is(:hover, [data-hover]) .notice-dismiss,
 .reply-dismiss:focus-visible,
 .notice-dismiss:focus-visible {
   opacity: 1;
@@ -1685,7 +1685,7 @@ button.context {
     color 160ms var(--ease-out);
 }
 
-.notch-control:hover {
+.notch-control:is(:hover, [data-hover]) {
   background: var(--notch-fill);
   color: var(--notch-text);
 }
@@ -2266,7 +2266,7 @@ button.context {
   transition: opacity 120ms var(--ease-out);
 }
 
-.notch .attached-image:hover .attached-remove,
+.notch .attached-image:is(:hover, [data-hover]) .attached-remove,
 .notch .attached-remove:focus-visible {
   opacity: 1;
 }
@@ -2646,7 +2646,7 @@ html[data-window="actions"] .edge-dot {
   border-radius: 10px;
 }
 
-.spaces-row:hover,
+.spaces-row:is(:hover, [data-hover]),
 .spaces-row:has(.spaces-pick:focus-visible) {
   background: color-mix(in srgb, var(--white) 8%, transparent);
 }
@@ -2715,13 +2715,13 @@ html[data-window="actions"] .edge-dot {
   cursor: pointer;
 }
 
-.spaces-row:hover .spaces-delete,
+.spaces-row:is(:hover, [data-hover]) .spaces-delete,
 .spaces-row:has(.spaces-pick:focus-visible) .spaces-delete,
 .spaces-delete:focus-visible {
   opacity: 1;
 }
 
-.spaces-delete:hover {
+.spaces-delete:is(:hover, [data-hover]) {
   background: color-mix(in srgb, var(--white) 12%, transparent);
 }
 
@@ -2818,7 +2818,7 @@ html[data-window="actions"] .edge-dot {
   pointer-events: auto;
 }
 
-.actions-pin:hover {
+.actions-pin:is(:hover, [data-hover]) {
   background: var(--gray-143);
   color: var(--notch-text);
 }
@@ -2895,7 +2895,7 @@ html[data-window="actions"] .edge-dot {
   transition: background-color 160ms var(--ease-out);
 }
 
-.rows[data-look="boxed"] .row:hover {
+.rows[data-look="boxed"] .row:is(:hover, [data-hover]) {
   background: color-mix(in srgb, var(--white) 4%, transparent);
 }
 
@@ -2907,7 +2907,7 @@ html[data-window="actions"] .edge-dot {
   border-radius: 10px;
 }
 
-.rows[data-look="plain"] .row:is(:hover, [data-shown], :has(.row-pick:focus-visible)) {
+.rows[data-look="plain"] .row:is(:hover, [data-hover], [data-shown], :has(.row-pick:focus-visible)) {
   background: var(--notch-fill);
 }
 
@@ -3309,7 +3309,7 @@ html:has(.setup-screen) {
     background-color 160ms ease;
 }
 
-.choice:hover {
+.choice:is(:hover, [data-hover]) {
   background: var(--setup-field-hover);
 }
 
@@ -4472,7 +4472,7 @@ button.grouped-row {
   cursor: pointer;
 }
 
-button.grouped-row:hover:not(:disabled) {
+button.grouped-row:is(:hover, [data-hover]):not(:disabled) {
   background: var(--row-hover);
 }
 
@@ -4666,7 +4666,7 @@ button.grouped-row:disabled {
     color 160ms var(--ease-out);
 }
 
-.chip-remove:hover:not(:disabled) {
+.chip-remove:is(:hover, [data-hover]):not(:disabled) {
   background: color-mix(in srgb, currentColor 16%, transparent);
   color: inherit;
 }
@@ -5094,7 +5094,7 @@ html[data-window="settings"] .memory-contents {
   text-decoration: none;
 }
 
-.sub-page-back:hover {
+.sub-page-back:is(:hover, [data-hover]) {
   background: var(--row-hover);
   color: inherit;
 }
@@ -5487,7 +5487,7 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   font-weight: 600;
 }
 
-.phrase-head-word .phrase-word:hover {
+.phrase-head-word .phrase-word:is(:hover, [data-hover]) {
   border-color: var(--row-line);
 }
 
