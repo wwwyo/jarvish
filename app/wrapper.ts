@@ -735,9 +735,14 @@ export class WrapperClient {
     return this.#post('messages', body).then((response) => response.json() as Promise<SendResult>);
   }
 
-  async checkDictated(app: string, turn: string): Promise<CheckAnswer> {
-    const response = await this.#post('dictation/checks', { app, turn }, [], CHECK_TIMEOUT_MS);
+  async checkDictated(app: string, turn: string, before: string): Promise<CheckAnswer> {
+    const response = await this.#post('dictation/checks', { app, turn, before }, [], CHECK_TIMEOUT_MS);
     return (await response.json()) as CheckAnswer;
+  }
+
+  async runCommand(commandId: string): Promise<boolean> {
+    const response = await this.#post(`dictation/commands/${encodeURIComponent(commandId)}/run`, {}, [404, 409, 502]);
+    return response.status === 204;
   }
 
   async sendMarked(marked: MarkedTurn): Promise<SendResult> {

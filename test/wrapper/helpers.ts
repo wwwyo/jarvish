@@ -119,6 +119,7 @@ export function setup(
     mcpSecrets?: McpSecrets;
     variables?: VariableSecrets;
     checkDictated?: DictationCheck;
+    openCommand?: AppOptions['openCommand'];
     idleMinutes?: () => number;
     now?: () => number;
     traces?: Traces | null;
@@ -159,6 +160,7 @@ export function setup(
     spaces,
     fields,
     ...(options.checkDictated ? { checkDictated: options.checkDictated } : {}),
+    ...(options.openCommand ? { openCommand: options.openCommand } : {}),
     ...(works ? { works } : {}),
     traces: options.traces ?? null,
     always,

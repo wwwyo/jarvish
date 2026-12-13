@@ -9,7 +9,6 @@ import {
   type FieldDestination,
   type FieldParts,
   heardGoes,
-  isSendCommand,
   JARVIS,
   NO_FIELD,
   sameDestination,
@@ -25,53 +24,25 @@ const password: Destination = { kind: 'secure', app: 'Safari' };
 
 function fakeParts() {
   const typed: [number, string][] = [];
-  const returns: number[] = [];
   const parts: DictationParts = {
     type: async (pid, text) => {
       typed.push([pid, text]);
       return true;
     },
-    pressReturn: async (pid) => {
-      returns.push(pid);
-      return true;
-    },
   };
-  return { parts, typed, returns };
+  return { parts, typed };
 }
 
-describe('"送信" as a voice command', () => {
-  it('is the whole utterance only', () => {
-    expect(isSendCommand('送信')).toBe(true);
-    expect(isSendCommand(' 送信。')).toBe(true);
-    expect(isSendCommand('Send.')).toBe(true);
-    expect(isSendCommand('メールを送信して')).toBe(false);
-    expect(isSendCommand('送信します')).toBe(false);
-    expect(isSendCommand('')).toBe(false);
-  });
-
-  it('presses Return and types nothing when "送信" is all that was said, in a terminal too', async () => {
-    for (const into of [slack, ghostty]) {
+describe('"送信" and other command words', () => {
+  it('are typed like any other words; the check decides whether they run a command', async () => {
+    for (const said of ['送信', 'Send.', 'このメールを送信して']) {
       const fake = fakeParts();
-      expect(await dictate('送信。', into, fake.parts)).toBe('sent');
-      expect(fake.returns).toEqual([into.pid]);
-      expect(fake.typed).toEqual([]);
+      expect(await dictate(said, slack, fake.parts)).toBe('typed');
+      expect(fake.typed).toEqual([[41, said]]);
     }
-  });
-
-  it('types "送信" inside a sentence as words, without Return', async () => {
     const fake = fakeParts();
-    expect(await dictate('このメールを送信して', slack, fake.parts)).toBe('typed');
-    expect(fake.typed).toEqual([[41, 'このメールを送信して']]);
-    expect(fake.returns).toEqual([]);
-  });
-
-  it('never presses Return for anything else', async () => {
-    for (const said of ['明日の会議', 'enter', 'リターン', '改行', 'git push']) {
-      const fake = fakeParts();
-      await dictate(said, ghostty, fake.parts);
-      expect(fake.returns).toEqual([]);
-      expect(fake.typed).toEqual([[42, said]]);
-    }
+    expect(await dictate('送信', ghostty, fake.parts)).toBe('typed');
+    expect(fake.typed).toEqual([[42, '送信']]);
   });
 });
 

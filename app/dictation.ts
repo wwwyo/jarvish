@@ -11,26 +11,16 @@ export type FieldDestination = Extract<Destination, { kind: 'field' }>;
 
 export type HeardGoes = 'jarvis' | 'field' | 'nowhere';
 
-export type Dictated = 'sent' | 'typed' | 'missed';
+export type Dictated = 'typed' | 'missed';
 
 export const JARVIS: Destination = { kind: 'jarvis' };
 export const DESTINATION_EVERY_MS = 500;
 
-const SEND_WORDS = new Set(['送信', 'send']);
 const FILLER =
   /(?<=^|[\s、。,.!?！？])(?:えーっと|えーと|えっと|ええと|えー+|あのー+|あの|そのー+|um+|uh+|erm|hmm+)(?=$|[\s、。,.!?！？])[、,]?\s*/giu;
 
 export function withoutFillers(text: string): string {
   return text.replace(FILLER, '').replace(/\s+/g, ' ').trim();
-}
-
-export function isSendCommand(text: string): boolean {
-  return SEND_WORDS.has(
-    text
-      .normalize('NFKC')
-      .replace(/[\s\p{P}]/gu, '')
-      .toLowerCase(),
-  );
 }
 
 export function heardGoes(destination: Destination, on: boolean): HeardGoes {
@@ -52,11 +42,9 @@ export function sameDestination(a: Destination, b: Destination): boolean {
 
 export interface DictationParts {
   type(pid: number, text: string): Promise<boolean>;
-  pressReturn(pid: number): Promise<boolean>;
 }
 
 export async function dictate(text: string, destination: FieldDestination, parts: DictationParts): Promise<Dictated> {
-  if (isSendCommand(text)) return (await parts.pressReturn(destination.pid).catch(() => false)) ? 'sent' : 'missed';
   const typed = withoutFillers(text);
   if (typed === '') return 'missed';
   return (await parts.type(destination.pid, typed).catch(() => false)) ? 'typed' : 'missed';

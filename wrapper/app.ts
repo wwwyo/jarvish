@@ -18,6 +18,8 @@ import { appAnswerBody, AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
 import { BUILD } from './build.ts';
 import type { ClaudeSignIn } from './claude-code/sign-in.ts';
+import type { CliResult } from './control/cli.ts';
+import { macOpenCommand, type OpenAction } from './control/open.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
 import { type Conversations, isConversationId } from './conversations.ts';
@@ -62,6 +64,7 @@ export interface AppOptions {
   spaces: Spaces;
   fields?: Fields;
   checkDictated?: DictationCheck;
+  openCommand?: (action: OpenAction) => Promise<CliResult>;
   clientToken: string;
   port: number;
   allowedOrigins: readonly string[];
@@ -136,6 +139,8 @@ export function createApp(options: AppOptions): Hono {
   const checkDictated =
     options.checkDictated ??
     dictationChecker({ readKey: () => (options.variables ?? variableSecrets).read(DICTATION_CHECK_KEY) });
+  const openCommand = options.openCommand ?? macOpenCommand;
+  const commands = () => options.setup?.setup.commands(options.language.language()) ?? [];
   const fieldsAllowed = () => {
     const policy = options.control?.policy ?? DEFAULT_POLICY;
     return policy.look === 'allow' && policy.rewrite === 'allow';
@@ -594,8 +599,27 @@ export function createApp(options: AppOptions): Hono {
   app.post('/conversations/:id/dictation/checks', async (c) => {
     const parsed = dictationCheckBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.text('bad turn', 400);
-    if (!fieldsAllowed()) return c.json(checkAnswer('skipped'));
-    return c.json(checkAnswer(await checkDictated(parsed.data.app, parsed.data.turn)));
+    if (!fieldsAllowed()) return c.json(checkAnswer('skipped', []));
+    const listed = commands();
+    const { app: name, turn, before } = parsed.data;
+    const checked = await checkDictated({
+      app: name,
+      turn,
+      before,
+      language: options.language.language(),
+      commands: listed,
+    });
+    return c.json(checkAnswer(checked, listed));
+  });
+
+  app.post('/conversations/:id/dictation/commands/:commandId/run', async (c) => {
+    if (!fieldsAllowed()) return c.text('fields are not allowed', 403);
+    const command = commands().find((each) => each.id === c.req.param('commandId'));
+    if (!command) return c.text('no such command', 404);
+    const { action } = command;
+    if (!command.on || (action.kind !== 'url' && action.kind !== 'app')) return c.text('not a command to open', 409);
+    const opened = await openCommand(action);
+    return opened.ok ? c.body(null, 204) : c.text(opened.message, 502);
   });
 
   app.post('/conversations/:id/dictation/marked', async (c) => {

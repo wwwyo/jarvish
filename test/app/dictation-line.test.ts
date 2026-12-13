@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { DictationLine, heardIntoField, type LineParts, type Marked, TurnEnds } from '../../app/dictation-line.ts';
+import {
+  beforeTurn,
+  DictationLine,
+  heardIntoField,
+  type LineParts,
+  type Marked,
+  TurnEnds,
+} from '../../app/dictation-line.ts';
 import { type Destination, type FieldDestination, JARVIS } from '../../app/dictation.ts';
-import type { CheckAnswer } from '../../wrapper/dictation-check.ts';
+import type { CheckAnswer, CommandRun } from '../../wrapper/dictation-check.ts';
 
 const MARKER = ' ⟦Jarvis⟧';
 const TYPED = MARKER.trim();
@@ -13,6 +20,7 @@ const ghostty: FieldDestination = { kind: 'field', app: 'Ghostty', pid: 42, term
 function fakeField(
   options: {
     said?: (turn: string) => number | null;
+    runs?: (turn: string) => CommandRun | null;
     turnEnd?: Promise<void>;
     tell?: (marked: Marked) => Promise<string | null>;
     front?: () => number;
@@ -22,6 +30,7 @@ function fakeField(
   const steps: string[] = [];
   const fields = new Map<number, string>();
   const told: Marked[] = [];
+  const befores: string[] = [];
   const text = (pid = slack.pid) => fields.get(pid) ?? '';
   const parts: LineParts = {
     type: async (pid, words) => {
@@ -29,8 +38,12 @@ function fakeField(
       fields.set(pid, text(pid) + (options.autocorrect ?? ((typed: string) => typed))(words.trim()));
       return true;
     },
-    pressReturn: async () => {
-      steps.push('return');
+    pressKey: async (_pid, key) => {
+      steps.push(`key ${key}`);
+      return true;
+    },
+    run: async (commandId) => {
+      steps.push(`run ${commandId}`);
       return true;
     },
     read: async () => {
@@ -43,10 +56,13 @@ function fakeField(
       fields.set(pid, next);
       return 'replaced';
     },
-    check: async (_app, turn): Promise<CheckAnswer> => {
+    check: async (_app, turn, before): Promise<CheckAnswer> => {
       steps.push(`check ${turn}`);
-      const p = options.said?.(turn) ?? null;
-      return p === null ? { marker: null } : { marker: MARKER, p };
+      befores.push(before);
+      const run = options.runs?.(turn) ?? null;
+      const p = options.said?.(turn) ?? (run ? 0.9 : null);
+      if (p === null) return { marker: null };
+      return { marker: MARKER, p, candidate: run ? { name: run.id, confidence: 0.9 } : null, run };
     },
     tell: async (marked) => {
       steps.push('tell');
@@ -59,7 +75,7 @@ function fakeField(
     },
     wait: async () => undefined,
   };
-  return { parts, steps, told, text };
+  return { parts, steps, told, befores, text, fields };
 }
 
 function turnEnd() {
@@ -87,7 +103,14 @@ describe('dictating with the check', () => {
     await vi.waitFor(() => expect(fake.steps).toContain('ended'));
     expect(fake.text()).toBe(`あした行けます。短くして${TYPED}`);
     expect(fake.told).toEqual([
-      { app: 'Slack', pid: 41, field: `あした行けます。短くして${TYPED}`, turn: '短くして', p: 0.62 },
+      {
+        app: 'Slack',
+        pid: 41,
+        field: `あした行けます。短くして${TYPED}`,
+        turn: '短くして',
+        p: 0.62,
+        candidate: null,
+      },
     ]);
     expect(fake.steps.slice(-4)).toEqual(['check 短くして', `type ${MARKER}`, 'tell', 'ended']);
   });
@@ -101,17 +124,31 @@ describe('dictating with the check', () => {
     await line.dictate("make it shorter, don't", slack);
     await vi.waitFor(() => expect(fake.steps).toContain('ended'));
     expect(fake.told).toEqual([
-      { app: 'Slack', pid: 41, field: `Make it  shorter, don’t${TYPED}`, turn: "make it shorter, don't", p: 0.8 },
+      {
+        app: 'Slack',
+        pid: 41,
+        field: `Make it  shorter, don’t${TYPED}`,
+        turn: "make it shorter, don't",
+        p: 0.8,
+        candidate: null,
+      },
     ]);
   });
 
-  it('checks no terminal turn and no "send"', async () => {
-    const fake = fakeField({ said: () => 0.9 });
+  it('checks no terminal turn', async () => {
+    const fake = fakeField({ said: () => 0.9, runs: () => ({ id: 'send', kind: 'send', key: 'return' }) });
     const line = new DictationLine(fake.parts);
-    await line.dictate('make it shorter', ghostty);
-    await line.dictate('送信', slack);
+    await line.dictate('送信', ghostty);
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(fake.steps).toEqual(['type make it shorter', 'return']);
+    expect(fake.steps).toEqual(['type 送信']);
+  });
+
+  it('sends the text before the turn in the field with the check', async () => {
+    const fake = fakeField({ said: () => null });
+    const line = new DictationLine(fake.parts);
+    await line.dictate('あした行けます。', slack);
+    await line.dictate('よろしく', slack);
+    await vi.waitFor(() => expect(fake.befores).toEqual(['', 'あした行けます。']));
   });
 
   it('never waits for a check before typing the next turn', async () => {
@@ -222,7 +259,7 @@ describe('dictating with the check', () => {
       ...fake.parts,
       read: async () => {
         reads += 1;
-        if (reads === 2) throw new Error('not trusted');
+        if (reads === 3) throw new Error('not trusted');
         return fake.parts.read();
       },
     });
@@ -238,6 +275,85 @@ describe('dictating with the check', () => {
     await vi.waitFor(() => expect(fake.steps).toContain(`type ${MARKER}`));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fake.told).toEqual([]);
+  });
+});
+
+describe('running a command the turn asks for', () => {
+  const send: CommandRun = { id: 'send', kind: 'send', key: 'command-return' };
+
+  it('takes the turn out of the field and presses the send key', async () => {
+    const fake = fakeField({ runs: (turn) => (turn === '送信' ? send : null) });
+    const line = new DictationLine(fake.parts);
+    await line.dictate('あした行けます。', slack);
+    expect(await line.dictate('送信', slack)).toBe('typed');
+    await vi.waitFor(() => expect(fake.steps).toContain('key command-return'));
+    expect(fake.steps.slice(-2)).toEqual(['replace あした行けます。', 'key command-return']);
+    expect(fake.text()).toBe('あした行けます。');
+    expect(fake.told).toEqual([]);
+  });
+
+  it('types a snippet in place of the turn', async () => {
+    const fake = fakeField({ runs: () => ({ id: 'thanks', kind: 'snippet', text: 'よろしくお願いします。' }) });
+    const line = new DictationLine(fake.parts);
+    await line.dictate('締め', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('type よろしくお願いします。'));
+    expect(fake.text()).toBe('よろしくお願いします。');
+  });
+
+  it('asks the wrapper to open a page or an app by the command’s id alone', async () => {
+    const fake = fakeField({ runs: (turn) => (turn === 'カレンダー' ? { id: 'c-calendar', kind: 'url' } : null) });
+    const line = new DictationLine(fake.parts);
+    await line.dictate('今日の予定は。', slack);
+    await line.dictate('カレンダー', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('run c-calendar'));
+    expect(fake.text()).toBe('今日の予定は。');
+  });
+
+  it('finds the turn at the end after the app changes its case or spaces, and keeps what came before', async () => {
+    expect(beforeTurn('Hi there. Send it  ', 'send it')).toBe('Hi there. ');
+    expect(beforeTurn('あした行けます。送信', '送信')).toBe('あした行けます。');
+    expect(beforeTurn('送信して', '送信')).toBeNull();
+    expect(beforeTurn('送信', '')).toBeNull();
+  });
+
+  it('runs nothing and marks the turn for Jarvis when a later turn was typed after it', async () => {
+    let answer: (answer: CheckAnswer) => void = () => {};
+    const fake = fakeField();
+    const line = new DictationLine({
+      ...fake.parts,
+      check: (_app, turn) =>
+        turn === '送信'
+          ? new Promise<CheckAnswer>((resolve) => {
+              answer = resolve;
+            })
+          : Promise.resolve({ marker: null }),
+    });
+    await line.dictate('送信', slack);
+    await line.dictate('の件です', slack);
+    answer({ marker: MARKER, p: 0.9, candidate: { name: '送信', confidence: 0.95 }, run: send });
+    await vi.waitFor(() => expect(fake.steps).toContain('ended'));
+    expect(fake.steps).not.toContain('key command-return');
+    expect(fake.text()).toBe(`送信の件です${TYPED}`);
+    expect(fake.told[0]?.candidate).toEqual({ name: '送信', confidence: 0.95 });
+  });
+
+  it('runs nothing when the field was edited or another app is in front', async () => {
+    const edited = fakeField({ runs: () => send });
+    const line = new DictationLine({
+      ...edited.parts,
+      read: async () => ({ app: 'Slack', pid: 41, text: '別の下書き' }),
+    });
+    await line.dictate('送信', slack);
+    await vi.waitFor(() => expect(edited.steps).toContain('check 送信'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(edited.steps).toEqual(['type 送信', 'check 送信']);
+
+    const moved = fakeField({ runs: () => send, front: () => mail.pid });
+    await new DictationLine(moved.parts).dictate('送信', slack);
+    await vi.waitFor(() => expect(moved.steps).toContain('check 送信'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(moved.steps).toEqual(['type 送信', 'check 送信']);
+    expect(moved.text()).toBe('送信');
   });
 });
 
