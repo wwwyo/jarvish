@@ -22,7 +22,7 @@ import { z } from 'zod';
 import type { NoticeKind } from './events.ts';
 import type { ExtensionsStore, McpServerEntry } from './extensions.ts';
 import { type ReadSecurity, readSecurity, type RunSecurity, runSecurity } from './keychain.ts';
-import { headersFor, type ReadKept, type ReadVariable, withVariables } from './mcp-client.ts';
+import { fillVariables, headersFor, type ReadKept, type ReadVariable, withVariables } from './mcp-client.ts';
 import { shellWord } from './variables.ts';
 import type { Words } from './words/index.ts';
 
@@ -98,8 +98,8 @@ export class OAuthKeychain {
     const command = `add-generic-password -U -s ${MCP_OAUTH_SERVICE} -a ${server} -X ${hex}\n`;
     if ((await this.#run(['-i'], command)) !== 0) return false;
     // oxlint-disable-next-line jarvish/no-comments
-    // `security -i` ends well even when a command inside failed, so look for the item.
-    return (await this.#run(['find-generic-password', '-s', MCP_OAUTH_SERVICE, '-a', server])) === 0;
+    // `security -i` ends well even when a command inside failed, and an update may leave the old item, so read it back.
+    return (await this.#read(['find-generic-password', '-s', MCP_OAUTH_SERVICE, '-a', server, '-w'])) === json;
   }
 
   async remove(server: string): Promise<boolean> {
@@ -116,6 +116,15 @@ export class SignInNeeded extends Error {
   constructor(server: string) {
     super(`${SIGN_IN_NEEDED}: ${server}`);
     this.name = 'SignInNeeded';
+    this.server = server;
+  }
+}
+
+export class RefreshFailed extends Error {
+  readonly server: string;
+  constructor(server: string) {
+    super(`refresh failed for a while: ${server}`);
+    this.name = 'RefreshFailed';
     this.server = server;
   }
 }
@@ -140,7 +149,8 @@ export type Refusal =
   | 'no-registration'
   | 'unreachable'
   | 'not-opened'
-  | 'failed';
+  | 'failed'
+  | 'changed';
 
 export type Found = { authorizationHost: string } | { refused: Refusal };
 
@@ -163,8 +173,15 @@ interface Discovered {
   hint: Hint;
 }
 
+interface Target {
+  url: string;
+  headers: Record<string, string>;
+}
+
 interface Pending {
   server: string;
+  answered: boolean;
+  abort: AbortController;
   state: string;
   verifier: string;
   closesAt: number;
@@ -294,7 +311,9 @@ export class McpOAuth {
   readonly #known = new Map<string, Hint | null>();
   readonly #discovered = new Map<string, Discovered>();
   readonly #pending = new Map<string, Pending>();
-  readonly #refreshing = new Map<string, Promise<string | null>>();
+  readonly #refreshing = new Map<string, { generation: number; token: Promise<string | null> }>();
+  readonly #generations = new Map<string, number>();
+  readonly #serials = new Map<string, Promise<unknown>>();
   readonly #listeners = new Set<(ended: Ended) => void>();
 
   constructor(options: McpOAuthOptions) {
@@ -321,6 +340,36 @@ export class McpOAuth {
     return this.#options.store.extensions().mcpServers.find((server) => server.name === name);
   }
 
+  #generation(name: string): number {
+    return this.#generations.get(name) ?? 0;
+  }
+
+  #bump(name: string): void {
+    this.#generations.set(name, this.#generation(name) + 1);
+  }
+
+  #serial<T>(name: string, run: () => Promise<T>): Promise<T> {
+    const next = (this.#serials.get(name) ?? Promise.resolve()).then(run, run);
+    const settled = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#serials.set(name, settled);
+    void settled.then(() => {
+      if (this.#serials.get(name) === settled) this.#serials.delete(name);
+    });
+    return next;
+  }
+
+  async #target(entry: McpServerEntry): Promise<Target | null> {
+    if (entry.type === 'stdio' || !entry.url) return null;
+    const env = await withVariables(entry, process.env, this.#options.readVariable);
+    const url = fillVariables(entry.url, env);
+    const origin = originOf(url);
+    if (!origin || origin !== originOf(entry.url)) return null;
+    return { url, headers: await headersFor(entry, env, this.#options.readKept) };
+  }
+
   state(entry: McpServerEntry): SignIn | null {
     if (entry.signedInAt) return 'signed-in';
     return this.#known.get(entry.name) ? 'needed' : null;
@@ -334,14 +383,16 @@ export class McpOAuth {
     return entry.signedInAt || this.#known.has(entry.name) ? this.state(entry) : this.probe(entry);
   }
 
-  async probe(entry: McpServerEntry, headers: Record<string, string> = {}): Promise<SignIn | null> {
+  async probe(entry: McpServerEntry): Promise<SignIn | null> {
     if (entry.type === 'stdio' || !entry.url || ownAuthorization(entry)) return null;
     if (entry.signedInAt) return 'signed-in';
     try {
-      const response = await this.#fetch(entry.url, {
+      const target = await this.#target(entry);
+      if (!target) return null;
+      const response = await this.#fetch(target.url, {
         method: entry.type === 'sse' ? 'GET' : 'POST',
         headers: {
-          ...headers,
+          ...target.headers,
           accept: entry.type === 'sse' ? 'text/event-stream' : 'application/json, text/event-stream',
           ...(entry.type === 'sse' ? {} : { 'content-type': 'application/json' }),
         },
@@ -381,16 +432,23 @@ export class McpOAuth {
     });
   }
 
-  async discover(entry: McpServerEntry, headers: Record<string, string> = {}): Promise<Found> {
+  async discover(entry: McpServerEntry): Promise<Found> {
+    const discovered = await this.#discover(entry);
+    return 'refused' in discovered ? discovered : { authorizationHost: discovered.host };
+  }
+
+  async #discover(entry: McpServerEntry): Promise<Discovered | { refused: Refusal }> {
     if (!this.keychain.available) return { refused: 'no-keychain' };
     if (entry.type === 'stdio' || !entry.url) return { refused: 'not-http' };
     if (ownAuthorization(entry)) return { refused: 'own-authorization' };
-    const probed = await this.probe({ ...entry, signedInAt: undefined }, headers);
+    const target = await this.#target(entry);
+    if (!target) return { refused: 'not-http' };
+    const probed = await this.probe({ ...entry, signedInAt: undefined });
     if (probed !== 'needed') return { refused: 'no-oauth' };
     const hint = this.#known.get(entry.name) ?? {};
     let info: Awaited<ReturnType<typeof discoverOAuthServerInfo>>;
     try {
-      info = await discoverOAuthServerInfo(entry.url, {
+      info = await discoverOAuthServerInfo(target.url, {
         ...(hint.resourceMetadataUrl ? { resourceMetadataUrl: hint.resourceMetadataUrl } : {}),
         fetchFn: this.#fetch,
       });
@@ -406,29 +464,31 @@ export class McpOAuth {
     if (!isHttps(metadata.registration_endpoint) || !isHttps(metadata.token_endpoint)) {
       return { refused: 'not-https' };
     }
-    const host = new URL(metadata.authorization_endpoint).host;
-    this.#discovered.set(entry.name, {
+    const discovered: Discovered = {
       state: {
         authorizationServerUrl: info.authorizationServerUrl,
         ...(hint.resourceMetadataUrl ? { resourceMetadataUrl: hint.resourceMetadataUrl.href } : {}),
         ...(info.resourceMetadata ? { resourceMetadata: info.resourceMetadata } : {}),
         authorizationServerMetadata: metadata,
       },
-      host,
+      host: new URL(metadata.authorization_endpoint).host,
       hint,
-    });
-    return { authorizationHost: host };
+    };
+    this.#discovered.set(entry.name, discovered);
+    return discovered;
   }
 
-  async signIn(entry: McpServerEntry, conversationId?: string): Promise<Found> {
+  async signIn(
+    entry: McpServerEntry,
+    { conversationId, host }: { conversationId?: string; host?: string } = {},
+  ): Promise<Found> {
     const origin = originOf(entry.url);
     if (!origin || !entry.url) return { refused: 'not-http' };
-    const discovered = this.#discovered.get(entry.name);
-    if (!discovered) {
-      const found = await this.discover(entry);
-      if ('refused' in found) return found;
-      return this.signIn(entry, conversationId);
-    }
+    const discovered = this.#discovered.get(entry.name) ?? (await this.#discover(entry));
+    if ('refused' in discovered) return discovered;
+    if (host !== undefined && discovered.host !== host) return { refused: 'changed' };
+    const target = await this.#target(entry);
+    if (!target) return { refused: 'not-http' };
     this.#close(entry.name);
     const before = await this.keychain.read(entry.name);
     const sameServer = before?.origin === origin;
@@ -436,6 +496,8 @@ export class McpOAuth {
     const callbackMs = this.#options.callbackMs ?? CALLBACK_MS;
     const pending: Pending = {
       server: entry.name,
+      answered: false,
+      abort: new AbortController(),
       state: randomBytes(32).toString('base64url'),
       verifier: '',
       closesAt: this.#now() + callbackMs,
@@ -457,19 +519,20 @@ export class McpOAuth {
     listener.on('request', (request, response) => void this.#answer(pending, request, response));
     let opened = false;
     const provider = this.#provider(pending, async (url) => {
+      if (this.#pending.get(pending.server) !== pending) throw new Error('closed');
       if (url.protocol !== 'https:' || url.host !== pending.host) throw new Error('not-https');
       opened = await this.#options.open(url.href);
       if (!opened) throw new Error('not-opened');
     });
     try {
       await auth(provider, {
-        serverUrl: entry.url,
+        serverUrl: target.url,
         ...(discovered.hint.resourceMetadataUrl ? { resourceMetadataUrl: discovered.hint.resourceMetadataUrl } : {}),
         ...(discovered.hint.scope ? { scope: discovered.hint.scope } : {}),
         fetchFn: this.#fetch,
       });
     } catch (error) {
-      this.#close(entry.name);
+      if (this.#pending.get(entry.name) === pending) this.#close(entry.name);
       const message = error instanceof Error ? error.message : '';
       if (message === 'not-https') return { refused: 'not-https' };
       if (message === 'not-opened') return { refused: 'not-opened' };
@@ -477,7 +540,7 @@ export class McpOAuth {
       return { refused: 'failed' };
     }
     if (!opened) {
-      this.#close(entry.name);
+      if (this.#pending.get(entry.name) === pending) this.#close(entry.name);
       return { refused: 'failed' };
     }
     return { authorizationHost: pending.host };
@@ -572,31 +635,36 @@ export class McpOAuth {
       return;
     }
     const state = url.searchParams.get('state') ?? '';
-    if (this.#pending.get(pending.server) !== pending || !sameText(state, pending.state)) {
+    if (pending.answered || this.#pending.get(pending.server) !== pending || !sameText(state, pending.state)) {
       page(400, w.pageStale);
       return;
     }
-    this.#pending.delete(pending.server);
-    clearTimeout(pending.timer);
+    pending.answered = true;
     const code = url.searchParams.get('code');
     const done = await (code ? this.#exchange(pending, code) : Promise.resolve(false));
+    const mine = done || this.#pending.get(pending.server) === pending;
+    if (mine) this.#release(pending);
     page(done ? 200 : 400, done ? w.pageDone : w.pageFailed);
     pending.listener.close();
-    this.#end(pending, done ? 'signed-in' : 'failed');
+    if (mine) this.#end(pending, done ? 'signed-in' : 'failed');
   }
 
   async #exchange(pending: Pending, code: string): Promise<boolean> {
     const entry = this.#entry(pending.server);
     if (!entry?.url || originOf(entry.url) !== pending.draft.origin) return false;
+    const target = await this.#target(entry);
+    if (!target) return false;
     const provider = this.#provider(pending, async () => {
       throw new NeedsBrowser();
     });
+    const until = pending.abort.signal;
     try {
       await auth(provider, {
-        serverUrl: entry.url,
+        serverUrl: target.url,
         authorizationCode: code,
         ...(pending.hint.resourceMetadataUrl ? { resourceMetadataUrl: pending.hint.resourceMetadataUrl } : {}),
-        fetchFn: this.#fetch,
+        fetchFn: (url, init) =>
+          this.#fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, until]) : until }),
       });
     } catch {
       return false;
@@ -613,21 +681,30 @@ export class McpOAuth {
       discovery: draft.discovery,
       tokens: draft.tokens,
     };
-    if (!(await this.keychain.save(pending.server, grant))) return false;
-    const now = this.#entry(pending.server);
-    if (!now || originOf(now.url) !== grant.origin) {
-      await this.keychain.remove(pending.server);
-      return false;
-    }
-    this.#options.store.setMcpServer({ ...now, signedInAt: this.#now() });
-    return true;
+    const current = () => this.#pending.get(pending.server) === pending;
+    return this.#serial(pending.server, async () => {
+      if (!current() || !(await this.keychain.save(pending.server, grant))) return false;
+      const now = this.#entry(pending.server);
+      if (!current() || !now || originOf(now.url) !== grant.origin) {
+        await this.keychain.remove(pending.server);
+        return false;
+      }
+      this.#bump(pending.server);
+      this.#release(pending);
+      this.#options.store.setMcpServer({ ...now, signedInAt: this.#now() });
+      return true;
+    });
   }
 
   #expire(server: string, pending: Pending): void {
     if (this.#pending.get(server) !== pending) return;
-    this.#pending.delete(server);
-    pending.listener.close();
+    this.#close(server);
     this.#end(pending, 'expired');
+  }
+
+  #release(pending: Pending): void {
+    if (this.#pending.get(pending.server) === pending) this.#pending.delete(pending.server);
+    clearTimeout(pending.timer);
   }
 
   #end(pending: Pending, outcome: Outcome): void {
@@ -641,8 +718,8 @@ export class McpOAuth {
   #close(server: string): void {
     const pending = this.#pending.get(server);
     if (!pending) return;
-    this.#pending.delete(server);
-    clearTimeout(pending.timer);
+    this.#release(pending);
+    pending.abort.abort();
     pending.listener.close();
   }
 
@@ -653,70 +730,86 @@ export class McpOAuth {
 
   async signOut(server: string): Promise<boolean> {
     this.#close(server);
-    if (!(await this.keychain.remove(server))) return false;
-    const entry = this.#entry(server);
-    if (entry?.signedInAt) {
-      const { signedInAt: _at, ...rest } = entry;
-      this.#options.store.setMcpServer(rest);
-    }
-    if (entry && entry.type !== 'stdio' && !ownAuthorization(entry)) this.#known.set(server, {});
-    this.#ended({ server, outcome: 'signed-out' });
-    return true;
+    this.#bump(server);
+    return this.#serial(server, async () => {
+      if (!(await this.keychain.remove(server))) return false;
+      const entry = this.#entry(server);
+      if (entry?.signedInAt) {
+        const { signedInAt: _at, ...rest } = entry;
+        this.#options.store.setMcpServer(rest);
+        if (entry.type !== 'stdio' && !ownAuthorization(entry)) this.#known.set(server, {});
+      }
+      this.#ended({ server, outcome: 'signed-out' });
+      return true;
+    });
   }
 
-  async forget(server: string): Promise<void> {
+  async forget(server: string): Promise<boolean> {
     this.#close(server);
+    this.#bump(server);
     this.#known.delete(server);
     this.#discovered.delete(server);
-    await this.keychain.remove(server);
+    return this.#serial(server, () => this.keychain.remove(server));
   }
 
   async access(entry: McpServerEntry, force = false): Promise<string | null> {
+    const generation = this.#generation(entry.name);
     const grant = await this.keychain.read(entry.name);
     if (!grant?.tokens || grant.origin !== originOf(entry.url)) return null;
-    const expiresAt = grant.tokens.expiresAt;
-    if (!force && (expiresAt === undefined || expiresAt - this.#now() > EARLY_MS)) return grant.tokens.access;
+    const { expiresAt, refresh } = grant.tokens;
+    const early = refresh ? EARLY_MS : 0;
+    if (!force && (expiresAt === undefined || expiresAt - this.#now() > early)) return grant.tokens.access;
     const running = this.#refreshing.get(entry.name);
-    if (running) return running;
-    const refresh = this.#refresh(entry, grant).finally(() => this.#refreshing.delete(entry.name));
-    this.#refreshing.set(entry.name, refresh);
-    return refresh;
+    if (running?.generation === generation) return running.token;
+    const token: Promise<string | null> = this.#refresh(entry, grant, generation).finally(() => {
+      if (this.#refreshing.get(entry.name)?.token === token) this.#refreshing.delete(entry.name);
+    });
+    this.#refreshing.set(entry.name, { generation, token });
+    return token;
   }
 
-  async #refresh(entry: McpServerEntry, grant: OAuthGrant): Promise<string | null> {
+  async #refresh(entry: McpServerEntry, grant: OAuthGrant, generation: number): Promise<string | null> {
     const tokens = grant.tokens;
-    if (!tokens?.refresh) {
-      await this.#lost(entry, grant);
-      return null;
-    }
+    if (!tokens?.refresh) return this.#lost(entry, grant, generation);
     const discovery = restored(grant.discovery);
+    let fresh: OAuthTokens;
     try {
-      const fresh = await refreshAuthorization(discovery.authorizationServerUrl, {
+      fresh = await refreshAuthorization(discovery.authorizationServerUrl, {
         ...(discovery.authorizationServerMetadata ? { metadata: discovery.authorizationServerMetadata } : {}),
         clientInformation: { client_id: grant.client.clientId },
         refreshToken: tokens.refresh,
         ...(grant.resource ? { resource: grant.resource } : {}),
         fetchFn: this.#fetch,
       });
-      const next: OAuthGrant = { ...grant, tokens: kept(fresh, this.#now(), tokens) };
-      if (!(await this.keychain.save(entry.name, next))) return null;
-      return next.tokens?.access ?? null;
     } catch (error) {
-      if (error instanceof OAuthError && !(error instanceof ServerError)) await this.#lost(entry, grant);
-      return null;
+      if (error instanceof OAuthError && !(error instanceof ServerError)) return this.#lost(entry, grant, generation);
+      throw new RefreshFailed(entry.name);
     }
+    const next = { ...grant, tokens: kept(fresh, this.#now(), tokens) };
+    const saved = await this.#serial(entry.name, async () => {
+      if (this.#generation(entry.name) !== generation) return 'replaced';
+      return (await this.keychain.save(entry.name, next)) ? 'saved' : 'not-saved';
+    });
+    if (saved === 'replaced') return this.access(entry);
+    if (saved === 'not-saved') throw new RefreshFailed(entry.name);
+    return next.tokens.access;
   }
 
-  async #lost(entry: McpServerEntry, grant: OAuthGrant): Promise<void> {
-    const { tokens: _tokens, ...rest } = grant;
-    await this.keychain.save(entry.name, rest);
-    const now = this.#entry(entry.name);
-    if (now?.signedInAt) {
-      const { signedInAt: _at, ...left } = now;
-      this.#options.store.setMcpServer(left);
-    }
-    this.#known.set(entry.name, {});
-    this.#ended({ server: entry.name, outcome: 'lost' });
+  async #lost(entry: McpServerEntry, grant: OAuthGrant, generation: number): Promise<string | null> {
+    const replaced = await this.#serial(entry.name, async () => {
+      if (this.#generation(entry.name) !== generation) return true;
+      const { tokens: _tokens, ...rest } = grant;
+      await this.keychain.save(entry.name, rest);
+      const now = this.#entry(entry.name);
+      if (now?.signedInAt) {
+        const { signedInAt: _at, ...left } = now;
+        this.#options.store.setMcpServer(left);
+      }
+      this.#known.set(entry.name, {});
+      this.#ended({ server: entry.name, outcome: 'lost' });
+      return false;
+    });
+    return replaced ? this.access(entry) : null;
   }
 
   async authorization(entry: McpServerEntry): Promise<string> {
@@ -737,7 +830,8 @@ export class McpOAuth {
     const origin = originOf(entry.url);
     return async (url, init) => {
       if (originOf(String(url)) !== origin) return base(url, init);
-      const current = this.#entry(entry.name) ?? entry;
+      const current = this.#entry(entry.name);
+      if (!current || originOf(current.url) !== origin) return base(url, init);
       if (!current.signedInAt) {
         const response = await base(url, init);
         if (response.status === 401 && response.headers.has('www-authenticate') && !ownAuthorization(current)) {

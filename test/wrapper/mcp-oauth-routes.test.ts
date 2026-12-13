@@ -6,7 +6,7 @@ import type { McpServerEntry } from '../../wrapper/extensions.ts';
 import { transportFor } from '../../wrapper/mcp-client.ts';
 import { inspectServer } from '../../wrapper/mcp-inspect.ts';
 import { McpOAuth, OAuthKeychain } from '../../wrapper/mcp-oauth.ts';
-import { ja } from '../../wrapper/words/index.ts';
+import { en, ja } from '../../wrapper/words/index.ts';
 import { FakeAuthorization, MCP_URL } from './fake-authorization.ts';
 import { clientHeaders, FakeHarness, fakeKeychain, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
@@ -24,6 +24,7 @@ afterEach(async () => {
 async function started(
   servers: McpServerEntry[] = [LINEAR],
   readVariable: (name: string) => Promise<string | null> = async () => null,
+  { stuckDelete = false }: { stuckDelete?: boolean } = {},
 ) {
   const fake = new FakeAuthorization();
   const browser: string[] = [];
@@ -34,7 +35,12 @@ async function started(
     oauth: (store) => {
       oauth = new McpOAuth({
         store,
-        keychain: new OAuthKeychain({ available: true, run: keychain.run, read: keychain.read }),
+        keychain: new OAuthKeychain({
+          available: true,
+          run: async (args, input) =>
+            stuckDelete && args[0] === 'delete-generic-password' ? 1 : keychain.run(args, input),
+          read: keychain.read,
+        }),
         fetch: fake.fetch,
         open: async (url) => {
           browser.push(url);
@@ -178,6 +184,20 @@ describe('signing in from the settings window', () => {
     expect(keychain.kept.has('linear')).toBe(false);
   });
 
+  it('keeps the server when the Keychain does not let its sign-in go, so removing it can be tried again', async () => {
+    const { s, fake, browser, keychain } = await started([LINEAR], async () => null, { stuckDelete: true });
+    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
+    await finish(fake, browser);
+    const removed = await s.app.request('/extensions/mcp-servers/linear', {
+      method: 'DELETE',
+      headers: clientHeaders(),
+    });
+    expect(removed.status).toBe(500);
+    expect(await removed.json()).toEqual({ error: ja.oauth.notSignedOut });
+    expect(s.store.extensions().mcpServers.map((each) => each.name)).toEqual(['linear']);
+    expect(keychain.kept.has('linear')).toBe(true);
+  });
+
   it('refuses a server that sends its own Authorization header', async () => {
     const { s, browser } = await started([{ ...LINEAR, headers: { Authorization: 'Bearer ${LINEAR_KEY}' } }]);
     const signIn = await s.app.request('/extensions/mcp-servers/linear/sign-in', {
@@ -312,6 +332,41 @@ describe('signing in from the conversation', () => {
     await called;
     expect(s.store.extensions().mcpServers[0]?.signedInAt).toBeUndefined();
     expect(keychain.kept.has('linear')).toBe(false);
+    await client.close();
+  });
+
+  it('does not bring a sign-in back when the user signs out while a change card is open', async () => {
+    const { s, fake, browser, mcpToken } = await started();
+    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
+    await finish(fake, browser);
+    const client = await connect(s, mcpToken);
+    const called = client.callTool({
+      name: 'mcp_server_set',
+      arguments: { ...LINEAR, headers: { 'X-Team': 'one' } },
+    });
+    await card(s);
+    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'DELETE', headers: clientHeaders() });
+    await answer(s, 'allow');
+    await answer(s, 'deny', 1);
+    await called;
+    expect(s.store.extensions().mcpServers[0]?.headers).toEqual({ 'X-Team': 'one' });
+    expect(s.store.extensions().mcpServers[0]?.signedInAt).toBeUndefined();
+    await client.close();
+  });
+
+  it('opens nothing when the server moved while its sign-in card was open', async () => {
+    const { s, browser, mcpToken } = await started();
+    const client = await connect(s, mcpToken);
+    const called = client.callTool({ name: 'mcp_server_sign_in', arguments: { name: 'linear' } });
+    await card(s);
+    await s.app.request('/extensions/mcp-servers/linear', {
+      method: 'PUT',
+      headers: clientHeaders(),
+      body: JSON.stringify({ ...LINEAR, url: 'https://other.example.test/mcp' }),
+    });
+    await answer(s, 'allow');
+    expect(textOf(await called)).toContain(en.oauth.refused.changed);
+    expect(browser).toEqual([]);
     await client.close();
   });
 

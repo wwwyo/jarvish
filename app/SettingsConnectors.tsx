@@ -26,6 +26,7 @@ import {
   type ServerForm,
   type ServerInput,
   serverInput,
+  serverPageKey,
   VARIABLE_NAME,
   type VariableRow,
   whereOf,
@@ -243,7 +244,7 @@ export function ConnectorsSection({
           ) : page.kind === 'server' && server ? (
             <SubPage back={t.serverBack} onBack={list} title={server.name}>
               <ServerPage
-                key={`${server.name} ${whereOf(server)} ${server.signedInAt ?? ''}`}
+                key={serverPageKey(server)}
                 server={server}
                 connection={connection}
                 client={client}

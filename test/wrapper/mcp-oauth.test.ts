@@ -8,10 +8,11 @@ import {
   McpOAuth,
   type McpOAuthOptions,
   OAuthKeychain,
+  RefreshFailed,
 } from '../../wrapper/mcp-oauth.ts';
 import { en } from '../../wrapper/words/index.ts';
 import { AUTH, FakeAuthorization, MCP_URL } from './fake-authorization.ts';
-import { fakeKeychain } from './helpers.ts';
+import { fakeKeychain, waitFor } from './helpers.ts';
 
 const ENTRY: McpServerEntry = { name: 'linear', type: 'http', url: MCP_URL };
 
@@ -31,11 +32,19 @@ function made(options: Partial<McpOAuthOptions> & { fake?: FakeAuthorization; en
     },
   };
   const keychain = fakeKeychain();
+  const reads: string[][] = [];
   const browser: string[] = [];
   const ended: Ended[] = [];
   const oauth = new McpOAuth({
     store,
-    keychain: new OAuthKeychain({ available: true, run: keychain.run, read: keychain.read }),
+    keychain: new OAuthKeychain({
+      available: true,
+      run: keychain.run,
+      read: async (args) => {
+        reads.push([...args]);
+        return keychain.read(args);
+      },
+    }),
     open: async (url) => {
       browser.push(url);
       return true;
@@ -49,7 +58,7 @@ function made(options: Partial<McpOAuthOptions> & { fake?: FakeAuthorization; en
   });
   opened.push(oauth);
   const entry = () => extensions.mcpServers.find((each) => each.name === 'linear') as McpServerEntry;
-  return { oauth, fake, store, extensions, keychain, browser, ended, entry };
+  return { oauth, fake, store, extensions, keychain, reads, browser, ended, entry };
 }
 
 async function signedIn(options: Parameters<typeof made>[0] = {}) {
@@ -70,7 +79,7 @@ describe('signing in to an MCP server with OAuth', () => {
   });
 
   it('registers, opens the browser with PKCE, state and resource, and keeps the grant only in the Keychain', async () => {
-    const { oauth, fake, browser, keychain, ended, entry } = made();
+    const { oauth, fake, browser, keychain, reads, ended, entry } = made();
     expect(await oauth.signIn(entry())).toEqual({ authorizationHost: 'auth.example.test' });
     const url = new URL(browser[0] ?? '');
     expect(url.origin).toBe(AUTH);
@@ -93,7 +102,7 @@ describe('signing in to an MCP server with OAuth', () => {
     expect(ended).toEqual([{ server: 'linear', outcome: 'signed-in' }]);
     const grant = JSON.parse(keychain.kept.get('linear') ?? '{}') as { tokens: { access: string } };
     expect(grant.tokens.access).toBe('test-access-1');
-    expect(keychain.commands.some((command) => command.join(' ').includes(MCP_OAUTH_SERVICE))).toBe(true);
+    expect(reads.some((command) => command.join(' ').includes(MCP_OAUTH_SERVICE))).toBe(true);
     expect(JSON.stringify(entry())).not.toContain('test-access');
 
     await expect(fetch(`${redirect}?code=${code}&state=${state}`)).rejects.toThrow();
@@ -203,5 +212,155 @@ describe('using the sign-in', () => {
     expect(keychain.kept.has('linear')).toBe(false);
     expect(entry().signedInAt).toBeUndefined();
     expect(oauth.state(entry())).toBe('needed');
+  });
+});
+
+async function thrown(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => null,
+    (error: unknown) => error,
+  );
+}
+
+describe('keeping the sign-in right when things change underneath it', () => {
+  it('counts a Keychain save only when the item now holds the new grant', async () => {
+    const keychain = fakeKeychain({ failSave: true });
+    keychain.kept.set('linear', '{"old":true}');
+    const oauthKeychain = new OAuthKeychain({ available: true, run: keychain.run, read: keychain.read });
+    const grant = {
+      origin: 'https://mcp.example.test',
+      issuer: AUTH,
+      redirectPort: 4000,
+      client: { clientId: 'test-client' },
+      discovery: { authorizationServerUrl: AUTH },
+    };
+    expect(await oauthKeychain.save('linear', grant)).toBe(false);
+    const working = fakeKeychain();
+    working.kept.set('linear', '{"old":true}');
+    expect(
+      await new OAuthKeychain({ available: true, run: working.run, read: working.read }).save('linear', grant),
+    ).toBe(true);
+  });
+
+  it('asks the server with its own headers and variables filled in, as its connection does', async () => {
+    const fake = new FakeAuthorization({ askedOnlyWith: { header: 'X-Team', value: 'fake-team' } });
+    const entry = { ...ENTRY, headers: { 'X-Team': '${TEAM_KEY}' } };
+    const without = made({ fake, entry });
+    expect(await without.oauth.probe(entry)).toBeNull();
+    const filled = made({
+      fake,
+      entry,
+      readVariable: async (name) => (name === 'TEAM_KEY' ? 'fake-team' : null),
+    });
+    expect(await filled.oauth.probe(entry)).toBe('needed');
+    expect(await filled.oauth.discover(entry)).toEqual({ authorizationHost: 'auth.example.test' });
+  });
+
+  it('lets a sign-out stop a sign-in whose code is still being exchanged', async () => {
+    let release = () => {};
+    const fake = new FakeAuthorization({ tokenHeld: new Promise<void>((resolve) => (release = resolve)) });
+    const { oauth, browser, keychain, ended, entry } = made({ fake });
+    await oauth.signIn(entry());
+    const { redirect, state, code } = fake.approve(browser[0] ?? '');
+    const page = fetch(`${redirect}?code=${code}&state=${state}`);
+    await waitFor(() => fake.calls.find((call) => call === `POST ${AUTH}/token`));
+    expect(await oauth.signOut('linear')).toBe(true);
+    release();
+    expect((await page).status).toBe(400);
+    expect(entry().signedInAt).toBeUndefined();
+    expect(keychain.kept.has('linear')).toBe(false);
+    expect(ended).toEqual([{ server: 'linear', outcome: 'signed-out' }]);
+  });
+
+  it('stops an exchange that runs past the time to wait, and closes its listener', async () => {
+    const fake = new FakeAuthorization({ tokenHeld: new Promise<void>(() => {}) });
+    const { oauth, browser, ended, entry } = made({ fake, callbackMs: 300 });
+    await oauth.signIn(entry());
+    const { redirect, state, code } = fake.approve(browser[0] ?? '');
+    const page = await fetch(`${redirect}?code=${code}&state=${state}`);
+    expect(page.status).toBe(400);
+    expect(ended).toEqual([{ server: 'linear', outcome: 'expired' }]);
+    expect(oauth.waiting('linear')).toBeNull();
+    await expect(fetch(`${redirect}?code=${code}&state=${state}`)).rejects.toThrow();
+    expect(entry().signedInAt).toBeUndefined();
+  });
+
+  it('uses a token with no refresh token until it really expires', async () => {
+    let now = 1_000_000;
+    const { oauth, entry, ended } = await signedIn({
+      fake: new FakeAuthorization({ expiresIn: 30, noRefreshToken: true }),
+      now: () => now,
+    });
+    expect(await oauth.access(entry())).toBe('test-access-1');
+    expect(entry().signedInAt).toBeTypeOf('number');
+    now += 31_000;
+    expect(await oauth.access(entry())).toBeNull();
+    expect(ended.at(-1)).toEqual({ server: 'linear', outcome: 'lost' });
+  });
+
+  it('leaves a server that never asked for a sign-in as it was when signed out of', async () => {
+    const { oauth, entry } = made();
+    expect(await oauth.signOut('linear')).toBe(true);
+    expect(oauth.state(entry())).toBeNull();
+  });
+
+  it('says so when the Keychain does not let a forgotten sign-in go', async () => {
+    const keychain = fakeKeychain();
+    const stuck = new OAuthKeychain({
+      available: true,
+      run: async (args, input) => (args[0] === 'delete-generic-password' ? 1 : keychain.run(args, input)),
+      read: keychain.read,
+    });
+    keychain.kept.set('linear', '{}');
+    const { oauth } = made({ keychain: stuck });
+    expect(await oauth.forget('linear')).toBe(false);
+  });
+
+  it('keeps the sign-in when a refresh fails for a while, and says it is not a sign-in that is needed', async () => {
+    const fake = new FakeAuthorization({ expiresIn: 30 });
+    const { oauth, entry, keychain } = await signedIn({ fake });
+    fake.options.refreshDown = true;
+    const error = await thrown(oauth.access(entry()));
+    expect(error).toBeInstanceOf(RefreshFailed);
+    expect(isSignInNeeded(error)).toBe(false);
+    expect(entry().signedInAt).toBeTypeOf('number');
+    expect(JSON.parse(keychain.kept.get('linear') ?? '{}').tokens.access).toBe('test-access-1');
+    fake.options.refreshDown = false;
+    expect(await oauth.access(entry())).toBe('test-access-2');
+  });
+
+  it('never writes back a refresh that ends after a sign-out', async () => {
+    const { oauth, entry, keychain } = await signedIn({ fake: new FakeAuthorization({ expiresIn: 30 }) });
+    const refreshing = oauth.access(entry());
+    expect(await oauth.signOut('linear')).toBe(true);
+    expect(await refreshing).toBeNull();
+    expect(keychain.kept.has('linear')).toBe(false);
+    expect(entry().signedInAt).toBeUndefined();
+  });
+
+  it("never sends a server's token to the place its connection was made for once it moved", async () => {
+    const sent: (string | null)[] = [];
+    const fake = new FakeAuthorization();
+    const { oauth, entry } = await signedIn({
+      fake,
+      fetch: async (url, init) => {
+        sent.push(new Headers(init?.headers).get('authorization'));
+        return fake.fetch(url, init);
+      },
+    });
+    const old = oauth.fetchFor({ ...entry(), url: 'https://old.example.test/mcp' });
+    sent.length = 0;
+    expect((await old('https://old.example.test/mcp', { method: 'POST' })).status).toBe(404);
+    expect(sent).toEqual([null]);
+  });
+
+  it('opens nothing when the sign-in page is no longer the one shown on the card', async () => {
+    const fake = new FakeAuthorization();
+    const { oauth, browser, entry } = made({ fake });
+    expect(await oauth.discover(entry())).toEqual({ authorizationHost: 'auth.example.test' });
+    expect(await oauth.forget('linear')).toBe(true);
+    fake.options.authorizationEndpoint = 'https://elsewhere.example.test/authorize';
+    expect(await oauth.signIn(entry(), { host: 'auth.example.test' })).toEqual({ refused: 'changed' });
+    expect(browser).toEqual([]);
   });
 });

@@ -8,6 +8,16 @@ export function whereOf(server: AddedServer): string {
   return server.type === 'stdio' ? [server.command, ...(server.args ?? [])].join(' ') : (server.url ?? '');
 }
 
+export function serverPageKey(server: AddedServer): string {
+  return JSON.stringify([
+    server.name,
+    whereOf(server),
+    server.headers ?? {},
+    server.secretHeaders ?? [],
+    server.signedInAt ?? null,
+  ]);
+}
+
 export function askingOf(server: AddedServer | PluginServerView, t: Messages): string {
   const allowed = server.allowed ?? [];
   if (allowed.includes(ALL_TOOLS)) return t.askingAll;

@@ -164,11 +164,12 @@ export function settingsRoutes(
   app.delete('/mcp-servers/:name', async (c) => {
     const name = SERVER_NAME.safeParse(c.req.param('name'));
     if (!name.success) return c.json({ error: words().extensions.badServerName }, 400);
-    const change = removeMcpServer(store, name.data, words());
-    if (change.ok) {
-      await secrets.remove(name.data);
-      await oauth?.forget(name.data);
+    if (!store.extensions().mcpServers.some((server) => server.name === name.data)) {
+      return c.json({ error: words().extensions.noServer(name.data) }, 404);
     }
+    if (oauth && !(await oauth.forget(name.data))) return c.json({ error: words().oauth.notSignedOut }, 500);
+    const change = removeMcpServer(store, name.data, words());
+    if (change.ok) await secrets.remove(name.data);
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 

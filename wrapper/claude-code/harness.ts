@@ -650,6 +650,9 @@ class ClaudeCodeSession implements HarnessSession {
     const servers = extensions.mcpServers.map(({ allowed: _allowed, ...server }) => server);
     return (
       fingerprint({ ...extensions, mcpServers: servers }) +
+      JSON.stringify(
+        extensions.mcpServers.filter((entry) => this.#options.signIn?.needsSignIn(entry)).map(({ name }) => name),
+      ) +
       JSON.stringify(this.#options.plugins?.dirs() ?? []) +
       (this.#options.always?.fingerprint() ?? '')
     );

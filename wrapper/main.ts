@@ -180,7 +180,7 @@ const conversations = new Conversations({
   inbox,
   finishForm: async (after, typed, w) => {
     if (after.kind !== 'api-key') {
-      return finishExtensionForm({ store, variables: variableSecrets, secrets: mcpSecrets }, after, typed, w);
+      return finishExtensionForm({ store, variables: variableSecrets, secrets: mcpSecrets, oauth }, after, typed, w);
     }
     return (await finishApiKey({ setup, keychain }, typed)) ? null : w.setup.apiKeyNotKept;
   },

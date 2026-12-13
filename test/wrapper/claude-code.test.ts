@@ -1067,6 +1067,22 @@ describe('what the owner adds', () => {
     expect((mcp.mcpServers.files as { headersHelper?: string }).headersHelper).toBeUndefined();
   });
 
+  it('leaves out a server once it turns out to ask for a sign-in after Claude Code started', async () => {
+    const extensions: Extensions = {
+      mcpServers: [{ name: 'linear', type: 'http', url: 'https://mcp.linear.example/mcp' }],
+      plugins: [],
+      skills: [],
+    };
+    const needed = new Set<string>();
+    const s = start({ extensions, signIn: { needsSignIn: (entry) => needed.has(entry.name) } });
+    const { claude } = await turn(s, 'hi', 'k1');
+    expect(Object.keys(claude.mcp().mcpServers).sort()).toEqual(['jarvis', 'linear']);
+    needed.add('linear');
+    const { claude: again } = await turn(s, 'next', 'k2', 1);
+    expect(claude.closed).toBe(true);
+    expect(Object.keys(again.mcp().mcpServers)).toEqual(['jarvis']);
+  });
+
   it('loads the plugins picked in setup, with their MCP servers, and restarts when the picks change', async () => {
     let dirs: string[] = [];
     const s = start({ plugins: { dirs: () => dirs } });

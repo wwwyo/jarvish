@@ -327,6 +327,7 @@ export const en = {
       unreachable: "Couldn't reach this server's sign-in.",
       'not-opened': "Couldn't open the browser.",
       failed: "Couldn't start the sign-in.",
+      changed: 'This server or its sign-in page changed after the card, so nothing was opened. Ask again to sign in.',
     } as Record<Refusal, string>,
   },
   always: {

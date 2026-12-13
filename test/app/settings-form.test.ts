@@ -9,6 +9,7 @@ import {
   namedOnly,
   namedVariables,
   serverInput,
+  serverPageKey,
   whereOf,
 } from '../../app/settings-form.ts';
 
@@ -22,6 +23,15 @@ describe('the settings window’s words', () => {
     expect(askingOf({ name: 'n', type: 'http', allowed: ['*'] }, ja)).toBe('すべて常に許可');
     expect(askingOf({ name: 'n', type: 'http', allowed: ['add', 'search'] }, ja)).toBe('常に許可: add, search');
     expect(askingOf({ name: 'n', type: 'http', allowed: ['add'] }, en)).toBe('Always allowed: add');
+  });
+
+  it("reads a server's page again when its headers or sign-in change, not when only its tools do", () => {
+    const linear = { name: 'linear', type: 'http' as const, url: 'https://n.example/mcp' };
+    const key = serverPageKey(linear);
+    expect(serverPageKey({ ...linear, allowed: ['add'] })).toBe(key);
+    expect(serverPageKey({ ...linear, headers: { Authorization: 'Bearer ${KEY}' } })).not.toBe(key);
+    expect(serverPageKey({ ...linear, secretHeaders: ['Authorization'] })).not.toBe(key);
+    expect(serverPageKey({ ...linear, signedInAt: 1 })).not.toBe(key);
   });
 });
 
