@@ -17,6 +17,9 @@ export function crossing<T>(before: T[], after: T[]): { left: T[]; entered: T[] 
   };
 }
 
+export const movesUnderPointer = (records: { type: string; attributeName: string | null }[]) =>
+  records.some((it) => it.type === 'childList' || it.attributeName !== HOVER);
+
 const pointerEvent = (type: string, relatedTarget: Element | null) =>
   new PointerEvent(type, { bubbles: true, composed: true, relatedTarget, pointerType: 'mouse', isPrimary: true });
 
@@ -46,5 +49,8 @@ export function followPointer(): void {
     hit();
   }).catch(() => undefined);
   document.addEventListener('scroll', soon, { capture: true, passive: true });
-  new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true });
+  for (const type of ['transitionend', 'animationend']) document.addEventListener(type, soon, { capture: true });
+  new MutationObserver((records) => {
+    if (movesUnderPointer(records)) soon();
+  }).observe(document.documentElement, { childList: true, attributes: true, subtree: true });
 }

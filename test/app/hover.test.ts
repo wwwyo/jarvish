@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { crossing, lineage } from '../../app/hover.ts';
+import { crossing, HOVER, lineage, movesUnderPointer } from '../../app/hover.ts';
 
 const APP = new URL('../../app/', import.meta.url);
 
@@ -34,6 +34,18 @@ describe('what the pointer is over', () => {
     const { left, entered } = crossing(lineage(dismiss), lineage<Node>(null));
     expect(left).toHaveLength(3);
     expect(entered).toEqual([]);
+  });
+});
+
+describe('a pointer that stays still', () => {
+  it('looks again when the page changes under it', () => {
+    expect(movesUnderPointer([{ type: 'childList', attributeName: null }])).toBe(true);
+    expect(movesUnderPointer([{ type: 'attributes', attributeName: 'data-behind' }])).toBe(true);
+    expect(movesUnderPointer([{ type: 'attributes', attributeName: 'style' }])).toBe(true);
+  });
+
+  it('does not look again for its own marks', () => {
+    expect(movesUnderPointer([{ type: 'attributes', attributeName: HOVER }])).toBe(false);
   });
 });
 
