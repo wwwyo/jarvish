@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkCommands, type Command, defaultCommands, MAX_COMMANDS } from '../src/commands.ts';
+import { checkCommands, type Command, defaultCommands, MAX_COMMANDS, NO_COMMAND } from '../src/commands.ts';
 
 const SEND: Command = {
   id: 'send',
@@ -75,6 +75,11 @@ describe('the dictation commands', () => {
       'duplicate-name',
     );
     expect(problem([SEND, custom(), custom({ name: '別の名前' })])).toBe('duplicate-id');
+  });
+
+  it('refuses the id that stands for no command', () => {
+    expect(problem([SEND, custom({ id: NO_COMMAND })])).toBe('reserved-id');
+    expect(problem([SEND, custom({ id: 'None' })])).toBeNull();
   });
 
   it('opens only http and https pages', () => {

@@ -6,6 +6,7 @@ export const DEFAULT_SEND_KEY: SendKey = 'return';
 export const SEND_KEY_LABELS: Record<SendKey, string> = { return: 'Enter', 'command-return': '⌘Enter' };
 
 export const SEND_ID = 'send';
+export const NO_COMMAND = 'none';
 export const MAX_COMMANDS = 30;
 export const MAX_COMMAND_NAME = 40;
 export const MAX_COMMAND_DESCRIPTION = 300;
@@ -22,6 +23,7 @@ export const COMMAND_PROBLEMS = [
   'duplicate-id',
   'duplicate-name',
   'bad-id',
+  'reserved-id',
   'bad-name',
   'bad-description',
   'bad-url',
@@ -79,7 +81,10 @@ const ACTION = z.discriminatedUnion('kind', [
 ]);
 
 const COMMAND = z.strictObject({
-  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'bad-id'),
+  id: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/, 'bad-id')
+    .refine((id) => id !== NO_COMMAND, 'reserved-id'),
   name: z.string().trim().min(1, 'bad-name').max(MAX_COMMAND_NAME, 'bad-name').regex(ONE_LINE, 'bad-name'),
   description: z.string().trim().max(MAX_COMMAND_DESCRIPTION, 'bad-description'),
   on: z.boolean(),

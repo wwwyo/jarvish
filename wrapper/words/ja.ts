@@ -1,4 +1,10 @@
-import { MAX_COMMAND_DESCRIPTION, MAX_COMMAND_NAME, MAX_COMMAND_SNIPPET, MAX_COMMANDS } from '../../src/commands.ts';
+import {
+  MAX_COMMAND_DESCRIPTION,
+  MAX_COMMAND_NAME,
+  MAX_COMMAND_SNIPPET,
+  MAX_COMMANDS,
+  NO_COMMAND,
+} from '../../src/commands.ts';
 import type { NeverRun } from '../claude-code/outside-commands.ts';
 import type { Words } from './en.ts';
 
@@ -351,6 +357,7 @@ export const ja: Words = {
       'duplicate-id': '同じ id のコマンドが二つあります。',
       'duplicate-name': '同じ名前のコマンドが二つあります。',
       'bad-id': 'id は英数字と - と _ で、64 文字までです。',
+      'reserved-id': `id に「${NO_COMMAND}」は使えません。どのコマンドでもないことを表す値です。`,
       'bad-name': `名前は 1 行で、1〜${MAX_COMMAND_NAME} 文字です。`,
       'bad-description': `説明は ${MAX_COMMAND_DESCRIPTION} 文字までです。`,
       'bad-url': 'URL は http:// か https:// で始めてください。',

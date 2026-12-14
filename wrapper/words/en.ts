@@ -4,6 +4,7 @@ import {
   MAX_COMMAND_NAME,
   MAX_COMMAND_SNIPPET,
   MAX_COMMANDS,
+  NO_COMMAND,
 } from '../../src/commands.ts';
 import type { NeverRun } from '../claude-code/outside-commands.ts';
 import type { Refusal } from '../mcp-oauth.ts';
@@ -369,6 +370,7 @@ export const en = {
       'duplicate-id': 'Two commands have the same id.',
       'duplicate-name': 'Two commands have the same name.',
       'bad-id': 'An id is letters, digits, - and _, up to 64.',
+      'reserved-id': `An id cannot be "${NO_COMMAND}", which stands for no command.`,
       'bad-name': `A name is one line, 1 to ${MAX_COMMAND_NAME} characters.`,
       'bad-description': `A description is up to ${MAX_COMMAND_DESCRIPTION} characters.`,
       'bad-url': 'A web address starts with http:// or https://.',

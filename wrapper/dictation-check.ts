@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { type Command, type CommandAction, MAX_COMMAND_NAME, type SendKey } from '../src/commands.ts';
+import { type Command, type CommandAction, MAX_COMMAND_NAME, NO_COMMAND, type SendKey } from '../src/commands.ts';
 import { FIELD_BEFORE_TURN_CHARACTERS, FIELD_MAX_CHARACTERS, FIELD_SHOWN_CHARACTERS } from '../src/field.ts';
 import type { Language } from '../src/language.ts';
 
@@ -9,7 +9,6 @@ export const SAID_TO_JARVIS_ABOVE = 0.3;
 export const SAID_TO_JARVIS_MARKER = ' ⟦Jarvis⟧';
 export const RUN_P = 0.7;
 export const RUN_CONFIDENCE = 0.8;
-export const NO_COMMAND = 'none';
 
 const URL_SYSTEM_ONE = 'https://api.typesafe.ai/v1/systemone';
 const MODEL = 'jev-latest';
@@ -55,7 +54,7 @@ function commandCriteria(commands: readonly Command[]): Record<string, string> {
 }
 
 function askedCommands(commands: readonly Command[]): Command[] {
-  return commands.filter((command) => command.on && command.id !== NO_COMMAND);
+  return commands.filter((command) => command.on);
 }
 
 export interface DictatedTurn {
