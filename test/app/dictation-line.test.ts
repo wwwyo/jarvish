@@ -337,6 +337,59 @@ describe('running a command the turn asks for', () => {
     expect(fake.told[0]?.candidate).toEqual({ name: '送信', confidence: 0.95 });
   });
 
+  it('puts the turn back and marks it for Jarvis when the send key cannot be pressed', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fake = fakeField({ runs: (turn) => (turn === '送信' ? send : null) });
+    const line = new DictationLine({
+      ...fake.parts,
+      pressKey: async (_pid, key) => {
+        fake.steps.push(`key ${key} failed`);
+        return false;
+      },
+    });
+    await line.dictate('あした行けます。', slack);
+    await line.dictate('送信', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('ended'));
+    expect(fake.steps.slice(-6)).toEqual([
+      'replace あした行けます。',
+      'key command-return failed',
+      'replace あした行けます。送信',
+      `type ${MARKER}`,
+      'tell',
+      'ended',
+    ]);
+    expect(fake.told[0]?.candidate).toEqual({ name: 'send', confidence: 0.9 });
+    expect(errors).toHaveBeenCalledWith('[jarvis] dictation command send (send) did not run');
+    expect(String(errors.mock.calls)).not.toContain('あした');
+    errors.mockRestore();
+  });
+
+  it('puts the turn back when the wrapper could not open the page, and leaves a field changed since', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fake = fakeField({ runs: (turn) => (turn === 'カレンダー' ? { id: 'c-calendar', kind: 'url' } : null) });
+    const line = new DictationLine({ ...fake.parts, run: async () => false });
+    await line.dictate('今日の予定は。', slack);
+    await line.dictate('カレンダー', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('ended'));
+    expect(fake.text()).toBe(`今日の予定は。カレンダー${TYPED}`);
+    expect(errors).toHaveBeenCalledWith('[jarvis] dictation command c-calendar (url) did not run');
+
+    const edited = fakeField({ runs: () => ({ id: 'c-calendar', kind: 'url' }) });
+    const editedLine = new DictationLine({
+      ...edited.parts,
+      run: async () => {
+        edited.fields.set(slack.pid, '書き直した');
+        return false;
+      },
+    });
+    await editedLine.dictate('カレンダー', slack);
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(edited.text()).toBe('書き直した');
+    expect(edited.told).toEqual([]);
+    errors.mockRestore();
+  });
+
   it('runs nothing when the field was edited or another app is in front', async () => {
     const edited = fakeField({ runs: () => send });
     const line = new DictationLine({

@@ -111,8 +111,10 @@ export class DictationLine {
     if (before === null) return false;
     const replaced = await parts.replace(into.pid, read.text, before).catch(() => 'gone' as const);
     if (replaced !== 'replaced') return false;
-    await this.#step(into.pid, run).catch(() => false);
-    return true;
+    if (await this.#step(into.pid, run).catch(() => false)) return true;
+    console.error(`[jarvis] dictation command ${run.id} (${run.kind}) did not run`);
+    await parts.replace(into.pid, before, read.text).catch(() => undefined);
+    return false;
   }
 
   #step(pid: number, run: CommandRun): Promise<boolean> {

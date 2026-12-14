@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Command } from '../../src/commands.ts';
 import { DEFAULT_POLICY } from '../../wrapper/control/policy.ts';
@@ -321,9 +321,14 @@ describe('the dictation routes', () => {
     expect(opened).toEqual([]);
   });
 
-  it('says when opening failed', async () => {
+  it('says when opening failed, and logs why without the page address', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     current = setup(new FakeHarness(), {
-      openCommand: async () => ({ ok: false, code: 'OPEN_FAILED', message: 'Unable to find application named Notes' }),
+      openCommand: async (action) => ({
+        ok: false,
+        code: 'OPEN_FAILED',
+        message: action.kind === 'url' ? `could not open ${action.url}` : 'Unable to find application named Notes',
+      }),
       setup: (_dir, store) => {
         const owner = new OwnerSetup(store);
         owner.setCommands(COMMANDS);
@@ -335,6 +340,12 @@ describe('the dictation routes', () => {
       },
     });
     expect((await post(current, 'commands/c-notes/run', {})).status).toBe(502);
+    expect((await post(current, 'commands/c-calendar/run', {})).status).toBe(502);
+    expect(errors.mock.calls.map((call) => call.join(' '))).toEqual([
+      '[jarvis] dictation command c-notes (app) did not open: OPEN_FAILED Unable to find application named Notes',
+      '[jarvis] dictation command c-calendar (url) did not open: OPEN_FAILED could not open <url>',
+    ]);
+    errors.mockRestore();
   });
 
   it('hands Jarvis the marked turn with the field, which field_replace then works on without a read', async () => {
