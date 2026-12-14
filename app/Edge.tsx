@@ -2,7 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { EVENTS } from '../src/desktop.ts';
-import { type EdgeSide, TAB_WIDTH, tabHeight } from './edge.ts';
+import { type EdgeSide, TAB_WIDTH, tabHeight, untransformedBox } from './edge.ts';
 import { useMessages, type Word } from './i18n/index.ts';
 import { closesOnKey } from './type-box.ts';
 import { useLinger } from './use-linger.ts';
@@ -64,7 +64,8 @@ export function Edge({
     return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
   }, []);
 
-  const key = unfolded ? 'open' : `closed-${height}`;
+  const besideShown = Boolean(unfolded && opened && beside);
+  const key = unfolded ? `open-${besideShown}` : `closed-${height}`;
   useLayoutEffect(() => {
     if (!drawn) {
       void hideEdge().catch(() => undefined);
@@ -75,13 +76,15 @@ export function Edge({
     let placed = '';
     const place = () => {
       const size = element.getBoundingClientRect();
-      const next = `${Math.ceil(size.width)}x${Math.ceil(size.height)}`;
+      const drawn = [...element.children].filter((child) => child instanceof HTMLElement).map(untransformedBox);
+      const next = `${Math.ceil(size.width)}x${Math.ceil(size.height)} ${JSON.stringify(drawn)}`;
       if (next === placed) return;
       placed = next;
-      void placeEdge(Math.ceil(size.width), Math.ceil(size.height)).catch(() => undefined);
+      void placeEdge(Math.ceil(size.width), Math.ceil(size.height), drawn).catch(() => undefined);
     };
     const watch = new ResizeObserver(place);
     watch.observe(element);
+    for (const child of element.children) watch.observe(child);
     place();
     const moved = listen(EVENTS.displayMoved, () => {
       placed = '';

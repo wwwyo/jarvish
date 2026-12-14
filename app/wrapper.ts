@@ -31,6 +31,7 @@ import type { ServerInside } from '../wrapper/mcp-inspect.ts';
 import type { SettingChanges, SettingKey, SettingValues } from '../wrapper/setting-ledger.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
 import type { SetSummary, SetView } from '../wrapper/transcription-eval.ts';
+import type { Box } from './edge.ts';
 import { followWrapper, wrapperFetch } from './wrapper-link.ts';
 
 export type { ServerInside, SignInState };
@@ -159,8 +160,8 @@ export function releasePanel(): Promise<void> {
   return invoke<void>('release_panel');
 }
 
-export function placeEdge(width: number, height: number): Promise<void> {
-  return invoke('place_edge', { width, height });
+export function placeEdge(width: number, height: number, drawn: Box[]): Promise<void> {
+  return invoke('place_edge', { width, height, drawn });
 }
 
 export function hideEdge(): Promise<void> {

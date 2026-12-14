@@ -1,6 +1,10 @@
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
 use tauri::{Manager, WebviewWindow};
 
 use crate::PANEL;
+use crate::beside::Rect;
 use crate::notch::{self, Frame, Side};
 #[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 use crate::shared::EDGE_NEAR;
@@ -10,6 +14,23 @@ const EDGE_MIN: (f64, f64) = (12.0, 24.0);
 const EDGE_MAX: (f64, f64) = (840.0, 720.0);
 const REACH: f64 = 2.0;
 const BAND: f64 = 0.25;
+
+static DRAWN: LazyLock<Mutex<HashMap<String, Vec<Rect>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn passes_through(point: (f64, f64), drawn: &[Rect]) -> bool {
+    !drawn.is_empty() && !drawn.iter().any(|rect| rect.contains(point))
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn through(label: &str, point: (f64, f64)) -> bool {
+    DRAWN
+        .lock()
+        .ok()
+        .and_then(|drawn| drawn.get(label).map(|rects| passes_through(point, rects)))
+        .unwrap_or(false)
+}
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn touches(side: Side, (x, y): (f64, f64), screen: Frame) -> bool {
@@ -25,10 +46,16 @@ pub(crate) fn touches(side: Side, (x, y): (f64, f64), screen: Frame) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(80);
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(40);
 
 #[cfg(target_os = "macos")]
 static NEAR: [std::sync::atomic::AtomicBool; 2] = [
+    std::sync::atomic::AtomicBool::new(false),
+    std::sync::atomic::AtomicBool::new(false),
+];
+
+#[cfg(target_os = "macos")]
+static THROUGH: [std::sync::atomic::AtomicBool; 2] = [
     std::sync::atomic::AtomicBool::new(false),
     std::sync::atomic::AtomicBool::new(false),
 ];
@@ -85,6 +112,14 @@ fn look(app: &tauri::AppHandle) {
         if NEAR[index].swap(near, Ordering::Relaxed) != near {
             let _ = app.emit_to(label, EDGE_NEAR, near);
         }
+        let local = ns_window.convertPointFromScreen(point);
+        let height = ns_window
+            .contentView()
+            .map_or(frame.size.height, |view| view.frame().size.height);
+        let pass = ns_window.isVisible() && through(label, (local.x, height - local.y));
+        if THROUGH[index].swap(pass, Ordering::Relaxed) != pass {
+            ns_window.setIgnoresMouseEvents(pass);
+        }
     }
 }
 
@@ -108,8 +143,16 @@ fn fitted((width, height): (f64, f64), (width_room, height_room): (f64, f64)) ->
 }
 
 #[tauri::command]
-pub(crate) fn place_edge(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+pub(crate) fn place_edge(
+    window: WebviewWindow,
+    width: f64,
+    height: f64,
+    drawn: Vec<Rect>,
+) -> Result<(), String> {
     let side = side_of(&window)?;
+    if let Ok(mut kept) = DRAWN.lock() {
+        kept.insert(window.label().to_string(), drawn);
+    }
     let panel = window.app_handle().get_webview_window(PANEL);
     let fit =
         |width_room: f64, height_room: f64| fitted((width, height), (width_room, height_room));
@@ -148,7 +191,8 @@ pub(crate) fn release_edge(window: WebviewWindow) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EDGE_MAX, EDGE_MIN, fitted, touches};
+    use super::{EDGE_MAX, EDGE_MIN, fitted, passes_through, touches};
+    use crate::beside::Rect;
     use crate::notch::{Frame, Side};
 
     const SCREEN: Frame = Frame {
@@ -180,5 +224,28 @@ mod tests {
             fitted((f64::NAN, f64::INFINITY), (1000.0, 800.0)).0,
             EDGE_MIN.0
         );
+    }
+
+    #[test]
+    fn lets_clicks_through_only_where_nothing_is_drawn() {
+        let card = Rect {
+            x: 0.0,
+            y: 200.0,
+            width: 360.0,
+            height: 240.0,
+        };
+        let list = Rect {
+            x: 368.0,
+            y: 0.0,
+            width: 400.0,
+            height: 720.0,
+        };
+        let drawn = [card, list];
+        assert!(!passes_through((100.0, 300.0), &drawn));
+        assert!(!passes_through((500.0, 30.0), &drawn));
+        assert!(passes_through((100.0, 100.0), &drawn));
+        assert!(passes_through((100.0, 600.0), &drawn));
+        assert!(passes_through((364.0, 300.0), &drawn));
+        assert!(!passes_through((100.0, 100.0), &[]));
     }
 }
