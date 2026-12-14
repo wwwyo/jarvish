@@ -72,12 +72,9 @@ describe('checking a dictated turn with Jev', () => {
     const check = dictationChecker({ readKey: withKey, fetch: jev.fetch });
     expect(await check(turn('さっきの文を丁寧にして', [{ ...SEND, on: false }]))).toEqual({ p: 0.8, picked: null });
     const body = JSON.parse(String(jev.calls[0]?.body));
-    expect(body.state).toEqual({
-      app: 'Slack',
-      language: 'ja',
-      before: 'あした行けます。',
-      dictated: 'さっきの文を丁寧にして',
-    });
+    expect(body.state).toEqual({ app: 'Slack', language: 'ja', dictated: 'さっきの文を丁寧にして' });
+    expect(body.questions.said_to_jarvis.instructions).not.toContain('`before`');
+    expect(String(jev.calls[0]?.body)).not.toContain('あした行けます');
     expect(Object.keys(body.questions)).toEqual(['said_to_jarvis']);
     expect(new Headers(jev.calls[0]?.headers).get('authorization')).toBe('Bearer test-key');
   });
@@ -93,6 +90,7 @@ describe('checking a dictated turn with Jev', () => {
     expect(jev.calls).toHaveLength(1);
     const sent = String(jev.calls[0]?.body);
     const body = JSON.parse(sent);
+    expect(body.state).toEqual({ app: 'Slack', language: 'ja', before: 'あした行けます。', dictated: '送信' });
     expect(Object.keys(body.questions)).toEqual(['said_to_jarvis', 'command']);
     expect(body.questions.command.type).toBe('choice');
     expect(Object.keys(body.questions.command.criteria)).toEqual(['send', 'c-calendar', 'c-notes', 'none']);

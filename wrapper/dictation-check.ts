@@ -17,16 +17,21 @@ const TIMEOUT_MS = 4_000;
 const MAX_APP_NAME = 200;
 const MAX_TURN = 2_000;
 
-const SAID_TO_JARVIS = {
-  type: 'noul',
-  instructions:
-    'The user is dictating by voice into a text field in `app`: the field ended with `before`, and they just said `dictated`. Is `dictated` said to their AI assistant, rather than words to write in the field?',
-  criteria: {
-    true: 'The user asks the assistant to do something, such as rewrite, shorten, translate or undo what they wrote (「さっきの文を丁寧にして」, 「今の取り消して」, "make it shorter"), send the message (「送信」) or open a page or an app.',
-    false:
-      'The words belong in the text, including a request to the person who will read it (「明日までに確認してください」 in a message to a colleague).',
-  },
-} as const;
+const DICTATING = 'The user is dictating by voice into a text field in `app`, and `dictated` is what they just said.';
+const DICTATING_AFTER =
+  'The user is dictating by voice into a text field in `app`: the field ended with `before`, and they just said `dictated`.';
+
+function saidToJarvis(dictating: string) {
+  return {
+    type: 'noul',
+    instructions: `${dictating} Is \`dictated\` said to their AI assistant, rather than words to write in the field?`,
+    criteria: {
+      true: 'The user asks the assistant to do something, such as rewrite, shorten, translate or undo what they wrote (「さっきの文を丁寧にして」, 「今の取り消して」, "make it shorter"), send the message (「送信」) or open a page or an app.',
+      false:
+        'The words belong in the text, including a request to the person who will read it (「明日までに確認してください」 in a message to a colleague).',
+    },
+  } as const;
+}
 
 const STEPS: Record<CommandAction['kind'], string> = {
   send: 'sends what is in the field, as pressing its send key does',
@@ -35,8 +40,7 @@ const STEPS: Record<CommandAction['kind'], string> = {
   snippet: 'types a fixed text into the field',
 };
 
-const COMMAND_QUESTION =
-  'The user is dictating by voice into a text field in `app`: the field ended with `before`, and they just said `dictated`. Which of their voice commands does `dictated` ask to run?';
+const COMMAND_QUESTION = `${DICTATING_AFTER} Which of their voice commands does \`dictated\` ask to run?`;
 const NONE_CRITERION =
   'None of the commands: `dictated` is words to write in the field, even when they mention a command’s name (「送信は明日にします」), or asks for something else.';
 
@@ -87,16 +91,21 @@ const bothAnswers = z.object({
 
 function checkRequest(dictated: DictatedTurn) {
   const asked = askedCommands(dictated.commands);
+  const { app, language, turn } = dictated;
+  if (asked.length === 0) {
+    return {
+      model: MODEL,
+      state: { app, language, dictated: turn },
+      questions: { said_to_jarvis: saidToJarvis(DICTATING) },
+    };
+  }
   return {
     model: MODEL,
-    state: { app: dictated.app, language: dictated.language, before: dictated.before, dictated: dictated.turn },
-    questions:
-      asked.length === 0
-        ? { said_to_jarvis: SAID_TO_JARVIS }
-        : {
-            said_to_jarvis: SAID_TO_JARVIS,
-            command: { type: 'choice', instructions: COMMAND_QUESTION, criteria: commandCriteria(asked) },
-          },
+    state: { app, language, before: dictated.before, dictated: turn },
+    questions: {
+      said_to_jarvis: saidToJarvis(DICTATING_AFTER),
+      command: { type: 'choice', instructions: COMMAND_QUESTION, criteria: commandCriteria(asked) },
+    },
   };
 }
 
