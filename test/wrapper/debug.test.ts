@@ -507,7 +507,7 @@ describe('debug mode in the wrapper', () => {
     expect(actions()).toEqual([]);
 
     const click = client.callTool({
-      name: 'desktop_act',
+      name: 'agent_desktop_act',
       arguments: { action: 'click', ref: '@abc:e1', what: 'Save' },
     });
     const action = await waitFor(() => actions()[0]);

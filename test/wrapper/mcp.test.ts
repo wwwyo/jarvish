@@ -139,7 +139,7 @@ describe('the jarvis MCP server', () => {
       schedules: true,
     });
     const { tools } = await client.listTools();
-    expect(tools.some((tool) => tool.name === 'desktop_act')).toBe(true);
+    expect(tools.some((tool) => tool.name === 'agent_desktop_act')).toBe(true);
     expect(tools.some((tool) => tool.name === 'work_start')).toBe(true);
     expect(tools.some((tool) => tool.name === 'debug_restart')).toBe(true);
     for (const tool of tools) {
@@ -1193,10 +1193,12 @@ describe('the jarvis MCP server', () => {
     if (!context) throw new Error('no harness session');
     const client = await connect(s, context.mcp.token);
     const names = (await client.listTools()).tools.map((tool) => tool.name);
-    expect(names).toEqual(expect.arrayContaining(['desktop_open', 'desktop_window', 'browser_call_tool']));
+    expect(names).toEqual(
+      expect.arrayContaining(['open_url', 'agent_desktop_launch', 'agent_desktop_window', 'agent_browser_call_tool']),
+    );
 
     const call = client.callTool({
-      name: 'desktop_act',
+      name: 'agent_desktop_act',
       arguments: { action: 'click', ref: '@abc:e1', what: '保存ボタンを押す' },
     });
     const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
@@ -1252,7 +1254,7 @@ describe('the jarvis MCP server', () => {
     const client = await connect(s, context.mcp.token);
 
     const call = client.callTool({
-      name: 'desktop_act',
+      name: 'agent_desktop_act',
       arguments: { action: 'click', ref: '@abc:e1', what: '保存ボタンを押す' },
     });
     await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
