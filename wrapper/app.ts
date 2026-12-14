@@ -629,10 +629,13 @@ export function createApp(options: AppOptions): Hono {
     const parsed = markedTurnBody.safeParse(await boundedJson(c.req.raw, MAX_FIELD_BODY));
     if (!parsed.success) return c.text('bad turn', 400);
     if (!fieldsAllowed()) return c.text('fields are not allowed', 403);
-    const { app: name, pid, field, turn, key } = parsed.data;
+    const marked = parsed.data;
     const conversationId = c.req.param('id');
-    fields.remember(conversationId, { app: name, pid, text: field });
-    const result = await conversations.send(conversationId, turn, key, { prompt: markedTurnPrompt(parsed.data) });
+    if (marked.kind === 'field')
+      fields.remember(conversationId, { app: marked.app, pid: marked.pid, text: marked.field });
+    const result = await conversations.send(conversationId, marked.turn, marked.key, {
+      prompt: markedTurnPrompt(marked),
+    });
     return 'turnId' in result ? c.json(result, 202) : c.json(result, 200);
   });
 

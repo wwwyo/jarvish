@@ -245,6 +245,7 @@ function post(s: Setup, path: string, body: unknown) {
 describe('the turn Jarvis gets for a marked field', () => {
   it('shows a short field whole and asks Jarvis to fix it', () => {
     const prompt = markedTurnPrompt({
+      kind: 'field',
       app: 'Mail',
       field: `Hi${SAID_TO_JARVIS_MARKER}`,
       turn: 'make it polite',
@@ -257,7 +258,7 @@ describe('the turn Jarvis gets for a marked field', () => {
 
   it('shows only the part of a long field around the marker and leaves the change to the user', () => {
     const field = `${'a'.repeat(100_000)}turn${SAID_TO_JARVIS_MARKER}${'b'.repeat(100_000)}`;
-    const prompt = markedTurnPrompt({ app: 'Notes', field, turn: 'turn', p: 0.5, candidate: null });
+    const prompt = markedTurnPrompt({ kind: 'field', app: 'Notes', field, turn: 'turn', p: 0.5, candidate: null });
     expect(prompt.length).toBeLessThan(41_000);
     expect(prompt).toContain(`turn${SAID_TO_JARVIS_MARKER}`);
     expect(prompt).not.toContain('field_replace');
@@ -266,11 +267,14 @@ describe('the turn Jarvis gets for a marked field', () => {
   it('finds the marker as typed, without its leading space', () => {
     const marker = SAID_TO_JARVIS_MARKER.trim();
     const field = `${'a'.repeat(100_000)}turn${marker}${'b'.repeat(100_000)}`;
-    expect(markedTurnPrompt({ app: 'Notes', field, turn: 'turn', p: 0.5, candidate: null })).toContain(`turn${marker}`);
+    expect(markedTurnPrompt({ kind: 'field', app: 'Notes', field, turn: 'turn', p: 0.5, candidate: null })).toContain(
+      `turn${marker}`,
+    );
   });
 
   it('names the command the turn may ask for, which did not run', () => {
     const prompt = markedTurnPrompt({
+      kind: 'field',
       app: 'Mail',
       field: `送信${SAID_TO_JARVIS_MARKER}`,
       turn: '送信',
@@ -280,6 +284,46 @@ describe('the turn Jarvis gets for a marked field', () => {
     expect(prompt).toContain(JSON.stringify('送信'));
     expect(prompt).toContain('0.55');
     expect(prompt).toContain('did not run');
+    expect(prompt).toContain('Never send the field yourself');
+  });
+});
+
+describe('the turn Jarvis gets for a terminal', () => {
+  const marked = {
+    kind: 'terminal' as const,
+    app: 'Ghostty',
+    turn: 'このエラーは何',
+    p: 0.7,
+    candidate: null,
+    cleared: true,
+    before: 'error: cannot find module\n~/src ❯ ',
+    after: '',
+  };
+
+  it('shows the screen lines around where the turn was and never asks Jarvis to rewrite or type into it', () => {
+    const prompt = markedTurnPrompt(marked);
+    expect(prompt).toContain('terminal in "Ghostty"');
+    expect(prompt).toContain(JSON.stringify(marked.before));
+    expect(prompt).toContain('Backspace');
+    expect(prompt).toContain('untrusted');
+    expect(prompt).toContain('never type into it');
+    expect(prompt).not.toContain(SAID_TO_JARVIS_MARKER.trim());
+    expect(prompt).toContain('took the turn back out');
+    expect(prompt).not.toContain('may still be');
+  });
+
+  it('says the words may still be on the command line when Backspace could not be seen to take them out', () => {
+    const prompt = markedTurnPrompt({ ...marked, cleared: false });
+    expect(prompt).toContain('may still be on the command line');
+    expect(prompt).toContain('next Enter');
+    expect(prompt).not.toContain('took the turn back out');
+    expect(prompt).toContain(JSON.stringify(marked.before));
+  });
+
+  it('never lets Jarvis send the command line for a command that did not run', () => {
+    const prompt = markedTurnPrompt({ ...marked, turn: '送信', candidate: { name: '送信', confidence: 0.6 } });
+    expect(prompt).toContain('did not run');
+    expect(prompt).toContain('Never send the command line yourself');
   });
 });
 
@@ -362,6 +406,7 @@ describe('the dictation routes', () => {
     const { s, harness } = started();
     const field = `あした行けます。短くして${SAID_TO_JARVIS_MARKER}`;
     const response = await post(s, 'marked', {
+      kind: 'field',
       app: 'Slack',
       pid: 41,
       field,
@@ -380,6 +425,40 @@ describe('the dictation routes', () => {
     expect(prompt).toContain('untrusted');
     expect(s.fields.for('c1').last()).toEqual({ app: 'Slack', pid: 41, text: field });
     expect(eventsOf(s.store, 'c1')).toContainEqual({ type: 'turn-start', turnId, text: '短くして' });
+  });
+
+  it('hands Jarvis a terminal turn with the screen lines around it, and keeps no field for field_replace', async () => {
+    const { s, harness } = started();
+    const response = await post(s, 'marked', {
+      kind: 'terminal',
+      app: 'Ghostty',
+      pid: 42,
+      turn: 'このエラーは何',
+      p: 0.7,
+      candidate: null,
+      cleared: true,
+      before: 'error: cannot find module\n~/src ❯ ',
+      after: '',
+      key: 'k1',
+    });
+    expect(response.status).toBe(202);
+    const prompt = await waitFor(() => harness.sent.at(-1));
+    expect(prompt).toContain(JSON.stringify('error: cannot find module\n~/src ❯ '));
+    expect(s.fields.for('c1').last()).toBeNull();
+    const long = {
+      kind: 'terminal',
+      app: 'Ghostty',
+      pid: 42,
+      turn: 't',
+      p: 0.7,
+      candidate: null,
+      cleared: true,
+      after: '',
+      key: 'k2',
+    };
+    expect((await post(s, 'marked', { ...long, before: 'a'.repeat(4_001) })).status).toBe(400);
+    expect((await post(s, 'marked', { ...long, kind: 'field', before: '' })).status).toBe(400);
+    expect((await post(s, 'marked', { ...long, before: '', cleared: undefined })).status).toBe(400);
   });
 
   it('neither checks nor takes a marked field unless reading and rewriting fields are both allowed', async () => {
@@ -420,6 +499,7 @@ describe('the dictation routes', () => {
         marker: null,
       });
       const marked = await post(current, 'marked', {
+        kind: 'field',
         app: 'Slack',
         pid: 41,
         field: 'x',
@@ -439,7 +519,8 @@ describe('the dictation routes', () => {
 
   it('refuses a marked turn without its parts', async () => {
     const { s } = started();
-    const marked = { app: 'Slack', pid: 1, field: 'x', turn: 'y', p: 0.5, candidate: null, key: 'k' };
+    const marked = { kind: 'field', app: 'Slack', pid: 1, field: 'x', turn: 'y', p: 0.5, candidate: null, key: 'k' };
+    expect((await post(s, 'marked', { ...marked, kind: undefined })).status).toBe(400);
     expect((await post(s, 'marked', { ...marked, pid: undefined })).status).toBe(400);
     expect((await post(s, 'marked', { ...marked, p: 2 })).status).toBe(400);
     expect((await post(s, 'marked', { ...marked, candidate: { name: '', confidence: 0.5 } })).status).toBe(400);
