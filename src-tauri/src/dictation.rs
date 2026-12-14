@@ -3,7 +3,7 @@
 //! Jarvis may also read a field's whole text and set it anew, as a value, never as keys.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::WebviewWindow;
 
 use crate::PANEL;
@@ -51,6 +51,20 @@ pub enum Kind {
     Secure,
     Field,
     Terminal,
+}
+
+/// The key a dictation command presses to send the field: Return, or Return with ⌘ held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SendKey {
+    Return,
+    CommandReturn,
+}
+
+impl SendKey {
+    pub fn with_command(self) -> bool {
+        self == SendKey::CommandReturn
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -215,11 +229,16 @@ pub async fn dictation_type(window: WebviewWindow, pid: i32, text: String) -> Re
         .map_err(|error| error.to_string())
 }
 
-/// Presses Return in the field of the app `pid`: the owner said only "送信" (or "send"). The one way Jarvis presses it.
+/// Presses Return or ⌘Return in the field of the app `pid`: the owner said their send command. The one way Jarvis
+/// presses it.
 #[tauri::command]
-pub async fn dictation_press_return(window: WebviewWindow, pid: i32) -> Result<bool, String> {
+pub async fn dictation_press_key(
+    window: WebviewWindow,
+    pid: i32,
+    key: SendKey,
+) -> Result<bool, String> {
     from_panel(&window)?;
-    tauri::async_runtime::spawn_blocking(move || mac::press_return(pid))
+    tauri::async_runtime::spawn_blocking(move || mac::press_key(pid, key))
         .await
         .map_err(|error| error.to_string())
 }
@@ -267,8 +286,8 @@ pub(crate) mod mac {
     use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventTapLocation};
 
     use super::{
-        Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, before_write,
-        carried, kind_of, pieces, seen, too_long, took, units,
+        Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, SendKey,
+        before_write, carried, kind_of, pieces, seen, too_long, took, units,
     };
     use crate::line_log::LineLog;
 
@@ -411,12 +430,17 @@ pub(crate) mod mac {
             })
     }
 
-    fn key(code: u16, piece: Option<&[u16]>) -> bool {
+    fn key(code: u16, piece: Option<&[u16]>, command: bool) -> bool {
+        let flags = if command {
+            CGEventFlags::MaskCommand
+        } else {
+            CGEventFlags::empty()
+        };
         for down in [true, false] {
             let Some(event) = CGEvent::new_keyboard_event(None, code, down) else {
                 return false;
             };
-            CGEvent::set_flags(Some(&event), CGEventFlags::empty());
+            CGEvent::set_flags(Some(&event), flags);
             if let Some(piece) = carried(down, piece) {
                 unsafe {
                     CGEvent::keyboard_set_unicode_string(
@@ -432,11 +456,14 @@ pub(crate) mod mac {
     }
 
     pub fn type_into(pid: i32, text: &str) -> bool {
-        still_in_field(pid) && pieces(text).iter().all(|piece| key(TYPED_KEY, Some(piece)))
+        still_in_field(pid)
+            && pieces(text)
+                .iter()
+                .all(|piece| key(TYPED_KEY, Some(piece), false))
     }
 
-    pub fn press_return(pid: i32) -> bool {
-        still_in_field(pid) && key(RETURN_KEY, None)
+    pub fn press_key(pid: i32, pressed: SendKey) -> bool {
+        still_in_field(pid) && key(RETURN_KEY, None, pressed.with_command())
     }
 
     fn characters(element: &AXUIElement) -> Option<usize> {
@@ -536,7 +563,7 @@ pub(crate) mod mac {
 
 #[cfg(not(target_os = "macos"))]
 mod mac {
-    use super::{Destination, FieldText, Rewrite};
+    use super::{Destination, FieldText, Rewrite, SendKey};
 
     pub fn current() -> Destination {
         Destination::Jarvis
@@ -546,7 +573,7 @@ mod mac {
         false
     }
 
-    pub fn press_return(_pid: i32) -> bool {
+    pub fn press_key(_pid: i32, _key: SendKey) -> bool {
         false
     }
 
@@ -742,6 +769,15 @@ mod tests {
             serde_json::to_value(Rewrite::Unsupported).unwrap(),
             serde_json::json!("unsupported")
         );
+    }
+
+    #[test]
+    fn the_send_key_holds_command_only_for_command_return() {
+        let key: SendKey = serde_json::from_value(serde_json::json!("command-return")).unwrap();
+        assert!(key.with_command());
+        let key: SendKey = serde_json::from_value(serde_json::json!("return")).unwrap();
+        assert!(!key.with_command());
+        assert!(serde_json::from_value::<SendKey>(serde_json::json!("shift-return")).is_err());
     }
 
     #[test]

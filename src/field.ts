@@ -1,5 +1,6 @@
 export const FIELD_MAX_CHARACTERS = 200_000;
 export const FIELD_SHOWN_CHARACTERS = 40_000;
+export const FIELD_BEFORE_TURN_CHARACTERS = 1_000;
 
 export interface FieldText {
   app: string;

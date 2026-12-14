@@ -3,6 +3,7 @@ import {
   Bot,
   Brain,
   CalendarClock,
+  Command,
   Ear,
   ListChecks,
   type LucideIcon,
@@ -17,6 +18,7 @@ import { type Messages, useMessages } from './i18n/index.ts';
 import { takeAskedSection } from './settings-open.ts';
 import { AgentSection } from './SettingsAgent.tsx';
 import { AllowedSection } from './SettingsAllowed.tsx';
+import { CommandsSection } from './SettingsCommands.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
@@ -64,6 +66,12 @@ const SECTIONS: Section[] = [
     icon: Ear,
     title: 'hearingTitle',
     render: ({ connection }, shown) => <HearingSection connection={connection} shown={shown} />,
+  },
+  {
+    id: 'commands',
+    icon: Command,
+    title: 'commandsTitle',
+    render: ({ connection }, shown) => <CommandsSection connection={connection} shown={shown} />,
   },
   {
     id: 'vocabulary',

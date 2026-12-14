@@ -647,7 +647,7 @@ fn main() {
             edge::release_edge,
             dictation::dictation_destination,
             dictation::dictation_type,
-            dictation::dictation_press_return,
+            dictation::dictation_press_key,
             dictation::dictation_field_read,
             dictation::dictation_field_replace
         ])

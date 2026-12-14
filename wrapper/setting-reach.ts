@@ -76,6 +76,10 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/field-calls/:callId': { notSetting: 'the panel answering field_read or field_replace' },
   'POST /conversations/:id/dictation/checks': { notSetting: DICTATION },
   'POST /conversations/:id/dictation/marked': { notSetting: DICTATION },
+  'POST /conversations/:id/dictation/commands/:commandId/run': {
+    notSetting:
+      'opening the page or app of a dictation command the user said; the list of commands (commands) is their always-allow for it',
+  },
   'POST /frame-calls/:callId': { notSetting: FRAME },
   'POST /spaces/:space/frames/:frameId/changes': { notSetting: FRAME },
   'POST /spaces/:space/frames/:frameId/errors': { notSetting: FRAME },
@@ -133,7 +137,7 @@ export const NATIVE: Record<string, Reach> = {
   release_edge: { notSetting: WINDOW },
   dictation_destination: { notSetting: DICTATION },
   dictation_type: { notSetting: DICTATION },
-  dictation_press_return: { notSetting: DICTATION },
+  dictation_press_key: { notSetting: DICTATION },
   dictation_field_read: { tools: ['field_read'] },
   dictation_field_replace: { tools: ['field_replace'] },
 };
