@@ -7,7 +7,7 @@ import type { SettingsView } from '../wrapper/events.ts';
 import { LabeledField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
 import { SECRET_NAME } from './settings-form.ts';
-import { failureOf, SubPage, Twice, ValueInput } from './SettingsConnectors.tsx';
+import { failureOf, SubPage, Twice, ValueInput } from './settings-parts.tsx';
 import { WaveLoading } from './WaveLoading.tsx';
 import type { SettingsChange, SettingsClient } from './wrapper.ts';
 

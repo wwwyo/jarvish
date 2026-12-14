@@ -410,7 +410,7 @@ export const ja: Messages = {
   skillUnreadable: 'このスキルを読めませんでした。',
   secretsTitle: 'シークレット',
   secretsLead:
-    'macOS のキーチェーンに入れておく値です。MCP サーバーのヘッダーやコマンド、図の fetch に ${名前} と書くと、そこで値が入ります。',
+    'macOS のキーチェーンに入れておく値です。MCP サーバーのヘッダーやコマンド、フレームの fetch に ${NOTION_TOKEN} のように書くと、そこで値が入ります。',
   secretsNone: 'シークレットはまだありません。',
   addSecret: 'シークレットを追加',
   secretOpen: (name) => `${name} を開く`,

@@ -1,19 +1,18 @@
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
-import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/react/password-input';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { Textarea } from '@ui-sdk/react/textarea';
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Plus, Puzzle, Server, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { ChevronRight, Plus, Puzzle, Server, X } from 'lucide-react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { AddedServer, PluginServerView, SettingsView } from '../wrapper/events.ts';
 import type { Skill } from '../wrapper/extensions.ts';
 import { LabeledField, SelectField } from './form-parts.tsx';
-import { type Messages, useMessages } from './i18n/index.ts';
+import { useMessages } from './i18n/index.ts';
 import { PluginPicker } from './PluginPicker.tsx';
 import {
   ALL_TOOLS,
@@ -30,6 +29,7 @@ import {
   serverPageKey,
   whereOf,
 } from './settings-form.ts';
+import { failureOf, SubPage, Twice, ValueInput } from './settings-parts.tsx';
 import { WaveLoading } from './WaveLoading.tsx';
 import {
   type Connection,
@@ -61,11 +61,6 @@ export function folderName(path: string): string {
       .split(/[\\/]/)
       .pop() || path
   );
-}
-
-export function failureOf(answer: SettingsChange, t: Messages): string | null {
-  if ('message' in answer) return null;
-  return 'error' in answer ? answer.error : t.changeFailed(answer.status);
 }
 
 export function ConnectorsSection({
@@ -433,30 +428,6 @@ export function ConnectorsSection({
         </TabsPanel>
       </Tabs>
     </>
-  );
-}
-
-export function SubPage({
-  back,
-  onBack,
-  title,
-  children,
-}: {
-  back: string;
-  onBack: () => void;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="sub-page">
-      <div className="sub-page-head">
-        <button type="button" className="link sub-page-back" aria-label={back} title={back} onClick={onBack}>
-          <ChevronLeft size={17} aria-hidden />
-        </button>
-        <h3 className="sub-page-title">{title}</h3>
-      </div>
-      {children}
-    </div>
   );
 }
 
@@ -952,28 +923,6 @@ function AddedSecretRows({
   );
 }
 
-export function ValueInput({
-  value,
-  onChange,
-  placeholder,
-  label,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-  label: string;
-}) {
-  const t = useMessages();
-  return (
-    <PasswordInput value={value} onValueChange={onChange} autoComplete="off">
-      <PasswordInputControl placeholder={placeholder} aria-label={label} />
-      <PasswordInputToggle aria-label={t.showValue}>
-        {(state) => (state.visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />)}
-      </PasswordInputToggle>
-    </PasswordInput>
-  );
-}
-
 function PluginFolderForm({
   from = '',
   submit,
@@ -1119,39 +1068,5 @@ function SkillForm({
         </Button>
       </div>
     </form>
-  );
-}
-
-export function Twice({
-  label,
-  again,
-  onPress,
-  disabled = false,
-}: {
-  label: string;
-  again: string;
-  onPress: () => unknown;
-  disabled?: boolean;
-}) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), 4_000);
-    return () => clearTimeout(timer);
-  }, [armed]);
-  return (
-    <Button
-      type="button"
-      data-variant={armed ? undefined : 'secondary'}
-      data-armed={armed ? '' : undefined}
-      disabled={disabled}
-      onClick={() => {
-        if (!armed) return setArmed(true);
-        setArmed(false);
-        void onPress();
-      }}
-    >
-      {armed ? again : label}
-    </Button>
   );
 }

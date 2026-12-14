@@ -407,7 +407,7 @@ export const en = {
   skillUnreadable: 'Could not read this skill.',
   secretsTitle: 'Secrets',
   secretsLead:
-    'Values kept in the macOS Keychain. Write ${NAME} in an MCP server’s headers or command, or in a frame’s fetch, and Jarvis fills in the value there.',
+    'Values kept in the macOS Keychain. Write one as ${NOTION_TOKEN} in an MCP server’s headers or command, or in a frame’s fetch, and Jarvis fills in the value there.',
   secretsNone: 'No secrets yet.',
   addSecret: 'Add a secret',
   secretOpen: (name: string) => `Open ${name}`,
