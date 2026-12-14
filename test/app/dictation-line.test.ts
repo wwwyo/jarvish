@@ -108,6 +108,7 @@ describe('dictating with the check', () => {
     expect(fake.text()).toBe(`あした行けます。短くして${TYPED}`);
     expect(fake.told).toEqual([
       {
+        kind: 'field',
         app: 'Slack',
         pid: 41,
         field: `あした行けます。短くして${TYPED}`,
@@ -129,6 +130,7 @@ describe('dictating with the check', () => {
     await vi.waitFor(() => expect(fake.steps).toContain('ended'));
     expect(fake.told).toEqual([
       {
+        kind: 'field',
         app: 'Slack',
         pid: 41,
         field: `Make it  shorter, don’t${TYPED}`,

@@ -1,6 +1,6 @@
 import type { SendKey } from '../src/commands.ts';
 import { FIELD_BEFORE_TURN_CHARACTERS, type FieldReplaced, type FieldText } from '../src/field.ts';
-import type { Candidate, CheckAnswer, CommandRun, MarkedTurn } from '../wrapper/dictation-check.ts';
+import type { Candidate, CheckAnswer, CommandRun, Marked } from '../wrapper/dictation-check.ts';
 import {
   type Destination,
   dictate,
@@ -33,7 +33,7 @@ export function beforeTurn(text: string, turn: string): string | null {
   return null;
 }
 
-export type Marked = Omit<MarkedTurn, 'key'>;
+export type { Marked };
 
 export interface LineParts extends DictationParts {
   read(): Promise<FieldText | null>;
@@ -141,7 +141,9 @@ export class DictationLine {
     if (!(await parts.type(into.pid, marker))) return;
     const field = await this.#readMarked(into.pid, typed, turn);
     const turnId = field
-      ? await parts.tell({ app: field.app, pid: field.pid, field: field.text, turn, p, candidate }).catch(() => null)
+      ? await parts
+          .tell({ kind: 'field', app: field.app, pid: field.pid, field: field.text, turn, p, candidate })
+          .catch(() => null)
       : null;
     if (turnId === null) return this.#unmark(into.pid, typed);
     await parts.ended(turnId);
