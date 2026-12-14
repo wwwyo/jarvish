@@ -76,11 +76,11 @@ export function Edge({
     let placed = '';
     const place = () => {
       const size = element.getBoundingClientRect();
-      const drawn = [...element.children].filter((child) => child instanceof HTMLElement).map(untransformedBox);
-      const next = `${Math.ceil(size.width)}x${Math.ceil(size.height)} ${JSON.stringify(drawn)}`;
+      const parts = [...element.children].filter((child) => child instanceof HTMLElement).map(untransformedBox);
+      const next = `${Math.ceil(size.width)}x${Math.ceil(size.height)} ${JSON.stringify(parts)}`;
       if (next === placed) return;
       placed = next;
-      void placeEdge(Math.ceil(size.width), Math.ceil(size.height), drawn).catch(() => undefined);
+      void placeEdge(Math.ceil(size.width), Math.ceil(size.height), parts).catch(() => undefined);
     };
     const watch = new ResizeObserver(place);
     watch.observe(element);
@@ -111,6 +111,9 @@ export function Edge({
           '--list-height': `${Math.min(OPEN_MAX_HEIGHT, window.screen.availHeight - SCREEN_MARGIN) - 2 * HALO}px`,
         } as CSSProperties
       }
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeElsewhere.current();
+      }}
       onKeyDown={(event) => {
         if (!closesOnKey(event.key, event.nativeEvent.isComposing || event.keyCode === 229)) return;
         event.preventDefault();

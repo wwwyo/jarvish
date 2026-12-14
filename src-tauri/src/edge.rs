@@ -84,9 +84,9 @@ fn look(app: &tauri::AppHandle) {
     use objc2_app_kit::{NSEvent, NSWindow};
     use tauri::Emitter;
 
-    if MainThreadMarker::new().is_none() {
+    let Some(mtm) = MainThreadMarker::new() else {
         return;
-    }
+    };
     let point = NSEvent::mouseLocation();
     for (index, (label, side)) in [(SPACES, Side::LeftMiddle), (ACTIONS, Side::RightMiddle)]
         .into_iter()
@@ -112,15 +112,36 @@ fn look(app: &tauri::AppHandle) {
         if NEAR[index].swap(near, Ordering::Relaxed) != near {
             let _ = app.emit_to(label, EDGE_NEAR, near);
         }
-        let local = ns_window.convertPointFromScreen(point);
-        let height = ns_window
-            .contentView()
-            .map_or(frame.size.height, |view| view.frame().size.height);
-        let pass = ns_window.isVisible() && through(label, (local.x, height - local.y));
+        let pass = inside && {
+            let local = ns_window.convertPointFromScreen(point);
+            let height = ns_window
+                .contentView()
+                .map_or(frame.size.height, |view| view.frame().size.height);
+            through(label, (local.x, height - local.y)) && another_app_below(ns_window, point, mtm)
+        };
         if THROUGH[index].swap(pass, Ordering::Relaxed) != pass {
             ns_window.setIgnoresMouseEvents(pass);
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn another_app_below(
+    window: &objc2_app_kit::NSWindow,
+    point: objc2_foundation::NSPoint,
+    mtm: objc2::MainThreadMarker,
+) -> bool {
+    use objc2_app_kit::{NSApplication, NSWindow};
+
+    let below = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(
+        point,
+        window.windowNumber(),
+        mtm,
+    );
+    below != 0
+        && NSApplication::sharedApplication(mtm)
+            .windowWithWindowNumber(below)
+            .is_none()
 }
 
 fn side_of(window: &WebviewWindow) -> Result<Side, String> {
