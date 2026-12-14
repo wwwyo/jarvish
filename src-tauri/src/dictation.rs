@@ -414,7 +414,8 @@ pub(crate) mod mac {
             .ok()
     }
 
-    /// Chromium and Electron keep their page's accessibility off until asked; this asks once per app.
+    /// Chromium and Electron keep their page's accessibility off until asked, and until then report the page's view, not
+    /// the field in it, as the focused element; this asks once per app, whatever the focus is.
     pub(crate) fn open_web_accessibility(pid: i32, app: &AXUIElement) {
         let mut opened = OPENED
             .lock()
@@ -431,13 +432,10 @@ pub(crate) mod mac {
             return None;
         }
         let app = application(front.pid);
-        let element = match focused_element(&app) {
-            Some(element) => element,
-            None => {
-                note(format!("dictation: {} no focused element", front.bundle));
-                open_web_accessibility(front.pid, &app);
-                return None;
-            }
+        open_web_accessibility(front.pid, &app);
+        let Some(element) = focused_element(&app) else {
+            note(format!("dictation: {} no focused element", front.bundle));
+            return None;
         };
         let focused = Focused {
             role: text(&element, "AXRole").unwrap_or_default(),
