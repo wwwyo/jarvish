@@ -12,7 +12,9 @@ import {
   type Destination,
   DESTINATION_EVERY_MS,
   dictationDestination,
+  dictationPressBackspace,
   dictationPressKey,
+  dictationScreenRead,
   dictationType,
   JARVIS,
   NATIVE_FIELD,
@@ -153,6 +155,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   line.current ??= new DictationLine({
     type: dictationType,
     pressKey: dictationPressKey,
+    backspace: dictationPressBackspace,
+    screen: dictationScreenRead,
     read: NATIVE_FIELD.read,
     replace: NATIVE_FIELD.replace,
     run: async (commandId) => (await latest.current.client?.runCommand(commandId)) ?? false,

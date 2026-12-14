@@ -1,5 +1,10 @@
 import type { SendKey } from '../src/commands.ts';
-import { FIELD_BEFORE_TURN_CHARACTERS, type FieldReplaced, type FieldText } from '../src/field.ts';
+import {
+  FIELD_BEFORE_TURN_CHARACTERS,
+  type FieldReplaced,
+  type FieldText,
+  SCREEN_AROUND_CHARACTERS,
+} from '../src/field.ts';
 import type { Candidate, CheckAnswer, CommandRun, Marked } from '../wrapper/dictation-check.ts';
 import {
   type Destination,
@@ -9,7 +14,16 @@ import {
   type FieldDestination,
   turnGoes,
 } from './dictation.ts';
-import { asTyped } from './screen-turn.ts';
+import {
+  asTyped,
+  backspaces,
+  cleared,
+  findOnScreen,
+  linesAfter,
+  linesBefore,
+  type OnScreen,
+  sameSpot,
+} from './screen-turn.ts';
 
 export const MARKED_HOLD_MS = 60_000;
 const ENDED_KEPT = 20;
@@ -38,12 +52,19 @@ export type { Marked };
 export interface LineParts extends DictationParts {
   read(): Promise<FieldText | null>;
   replace(pid: number, expected: string, text: string): Promise<FieldReplaced>;
+  screen(): Promise<FieldText | null>;
   pressKey(pid: number, key: SendKey): Promise<boolean>;
+  backspace(pid: number, count: number): Promise<boolean>;
   run(commandId: string): Promise<boolean>;
   check(app: string, turn: string, before: string): Promise<CheckAnswer>;
   tell(marked: Marked): Promise<string | null>;
   ended(turnId: string): Promise<void>;
   wait?(ms: number): Promise<void>;
+}
+
+interface OnTerminal {
+  at: OnScreen;
+  count: number;
 }
 
 export class DictationLine {
@@ -56,6 +77,7 @@ export class DictationLine {
 
   dictate(text: string, into: FieldDestination): Promise<Dictated> {
     return this.#queue(into, async () => {
+      const shown = into.terminal ? await this.#screen(into.pid) : null;
       let typed: string | null = null;
       const done = await dictate(text, into, {
         type: async (pid, words) => {
@@ -64,7 +86,12 @@ export class DictationLine {
           return ok;
         },
       });
-      if (done === 'typed' && typed !== null && !into.terminal) void this.#check(typed, into).catch(() => undefined);
+      if (done !== 'typed' || typed === null) return done;
+      if (!into.terminal) void this.#check(typed, into).catch(() => undefined);
+      else if (shown !== null) {
+        const on = await this.#typedOnScreen(typed, into.pid, shown.text);
+        if (on !== null) void this.#checkTerminal(typed, into, on).catch(() => undefined);
+      }
       return done;
     });
   }
@@ -89,6 +116,82 @@ export class DictationLine {
       if (run && seen !== null && (await this.#run(turn, into, run, seen))) return;
       await this.#mark(turn, into, marker, p, candidate);
     });
+  }
+
+  async #screen(pid: number): Promise<FieldText | null> {
+    const read = await this.#parts.screen().catch(() => null);
+    return read?.pid === pid ? read : null;
+  }
+
+  #wait(ms: number): Promise<void> {
+    return this.#parts.wait ? this.#parts.wait(ms) : new Promise<void>((done) => setTimeout(done, ms));
+  }
+
+  async #typedOnScreen(turn: string, pid: number, shown: string): Promise<OnTerminal | null> {
+    const count = backspaces(turn);
+    if (count === null || findOnScreen(shown, turn) !== 'missing') return null;
+    for (let tries = 0; tries < READ_TRIES; tries += 1) {
+      const read = await this.#screen(pid);
+      if (read === null) return null;
+      const at = findOnScreen(read.text, turn);
+      if (at === 'many') return null;
+      if (at !== 'missing') return { at, count };
+      await this.#wait(READ_EVERY_MS);
+    }
+    return null;
+  }
+
+  async #checkTerminal(turn: string, into: FieldDestination, typed: OnTerminal): Promise<void> {
+    const before = linesBefore(typed.at.screen, typed.at.start, FIELD_BEFORE_TURN_CHARACTERS);
+    const answer = await this.#parts.check(into.app, turn, before);
+    if (answer.marker === null) return;
+    const { p, candidate, run } = answer;
+    await this.#queue(into, async () => {
+      const parts = this.#parts;
+      const read = await this.#screen(into.pid);
+      const at = read === null ? 'missing' : findOnScreen(read.text, turn);
+      if (read === null || typeof at === 'string' || !sameSpot(typed.at, at)) return;
+      if (run && at.screen === typed.at.screen) return this.#runInTerminal(turn, into.pid, run, at, typed.count);
+      if (!(await parts.backspace(into.pid, typed.count).catch(() => false))) return;
+      const turnId = await parts
+        .tell({
+          kind: 'terminal',
+          app: read.app,
+          pid: into.pid,
+          turn,
+          p,
+          candidate,
+          before: linesBefore(at.screen, at.start, SCREEN_AROUND_CHARACTERS),
+          after: linesAfter(at.screen, at.end, SCREEN_AROUND_CHARACTERS),
+        })
+        .catch(() => null);
+      if (turnId === null) await parts.type(into.pid, turn).catch(() => false);
+    });
+  }
+
+  async #runInTerminal(turn: string, pid: number, run: CommandRun, at: OnScreen, count: number): Promise<void> {
+    const parts = this.#parts;
+    if (!(await parts.backspace(pid, count).catch(() => false)) || !(await this.#takenOut(pid, at))) {
+      console.error(`[jarvis] dictation command ${run.id} (${run.kind}) did not run`);
+      return;
+    }
+    const done =
+      run.kind === 'snippet'
+        ? await parts.type(pid, run.text).catch(() => false)
+        : await this.#step(pid, run).catch(() => false);
+    if (done) return;
+    console.error(`[jarvis] dictation command ${run.id} (${run.kind}) did not run`);
+    await parts.type(pid, turn).catch(() => false);
+  }
+
+  async #takenOut(pid: number, at: OnScreen): Promise<boolean> {
+    for (let tries = 0; tries < READ_TRIES; tries += 1) {
+      const read = await this.#screen(pid);
+      if (read === null) return false;
+      if (cleared(read.text, at)) return true;
+      await this.#wait(READ_EVERY_MS);
+    }
+    return false;
   }
 
   async #before(turn: string, into: FieldDestination): Promise<{ before: string; seen: string | null }> {
@@ -150,12 +253,11 @@ export class DictationLine {
   }
 
   async #readMarked(pid: number, marker: string, turn: string): Promise<FieldText | null> {
-    const wait = this.#parts.wait ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)));
     for (let tries = 0; tries < READ_TRIES; tries += 1) {
       const read = await this.#parts.read().catch(() => null);
       if (!read || read.pid !== pid) return null;
       if (read.text.includes(marker) && holdsTurn(read.text, turn)) return read;
-      await wait(READ_EVERY_MS);
+      await this.#wait(READ_EVERY_MS);
     }
     return null;
   }
