@@ -190,7 +190,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'agent_desktop_act',
     {
       title: 'Operate an app',
-      description: 'Works a agent_desktop_read @ref, or sends keys to an app.',
+      description: 'Works an agent_desktop_read @ref, or sends keys to an app.',
       inputSchema: {
         action: z.enum(DESKTOP_ACTS),
         what,
@@ -294,7 +294,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     'agent_browser_act',
     {
       title: 'Operate the page',
-      description: 'Works a agent_browser_read @ref.',
+      description: 'Works an agent_browser_read @ref.',
       inputSchema: {
         action: z.enum(BROWSER_ACTS),
         what,

@@ -97,6 +97,7 @@ describe('the tools for the Mac', () => {
       listed.length = 0;
       registerControlTools(server, { ...setup({ browserMode }).deps });
       const names = listed.map((tool) => tool.name);
+      expect(names).toContain('open_url');
       expect(names.indexOf('open_url')).toBeLessThan(names.indexOf('agent_browser_open'));
       expect(listed.find((tool) => tool.name === 'agent_browser_open')?.description).toContain('open_url');
     }
