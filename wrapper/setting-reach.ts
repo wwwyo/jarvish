@@ -139,6 +139,8 @@ export const NATIVE: Record<string, Reach> = {
   dictation_type: { notSetting: DICTATION },
   dictation_press_key: { notSetting: DICTATION },
   dictation_field_read: { tools: ['field_read'] },
+  dictation_screen_read: { notSetting: DICTATION },
+  dictation_press_backspace: { notSetting: DICTATION },
   dictation_field_replace: { tools: ['field_replace'] },
 };
 

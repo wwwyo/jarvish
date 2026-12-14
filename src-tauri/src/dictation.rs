@@ -22,6 +22,7 @@ const TEXT_ROLES: &[&str] = &["AXTextField", "AXTextArea", "AXComboBox", "AXSear
 const SECURE: &str = "AXSecureTextField";
 const PIECE_UNITS: usize = 16;
 pub const MAX_FIELD_CHARACTERS: usize = 200_000;
+pub const MAX_BACKSPACES: u32 = 2_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -150,6 +151,25 @@ pub fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
+/// The end of a terminal's text, at most `max` UTF-16 units, never splitting a character: the typed line is near the end.
+pub fn last_units(text: &str, max: usize) -> &str {
+    let mut kept = 0;
+    let mut start = text.len();
+    for (at, c) in text.char_indices().rev() {
+        kept += c.len_utf16();
+        if kept > max {
+            break;
+        }
+        start = at;
+    }
+    &text[start..]
+}
+
+/// Whether Backspace may be pressed this many times: once at least, and never more than a dictated turn can hold.
+pub fn backspaces_allowed(count: u32) -> bool {
+    (1..=MAX_BACKSPACES).contains(&count)
+}
+
 /// Fields store line breaks their own way (`\r\n`, `\r`), so text is compared with every break as `\n`.
 pub fn same_text(a: &str, b: &str) -> bool {
     a.replace("\r\n", "\n").replace('\r', "\n") == b.replace("\r\n", "\n").replace('\r', "\n")
@@ -252,6 +272,33 @@ pub async fn dictation_field_read(window: WebviewWindow) -> Result<Option<FieldT
         .map_err(|error| error.to_string())?
 }
 
+/// The text a terminal in front shows, to find a turn just typed there. Never a text field, a password field or one of
+/// Jarvis's own windows, and at most its last `MAX_FIELD_CHARACTERS`.
+#[tauri::command]
+pub async fn dictation_screen_read(window: WebviewWindow) -> Result<Option<FieldText>, String> {
+    from_panel(&window)?;
+    tauri::async_runtime::spawn_blocking(mac::read_screen)
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Presses Backspace `count` times in the terminal of the app `pid`, and no other key: it takes a dictated turn back
+/// out of the command line, which cannot be rewritten as a value.
+#[tauri::command]
+pub async fn dictation_press_backspace(
+    window: WebviewWindow,
+    pid: i32,
+    count: u32,
+) -> Result<bool, String> {
+    from_panel(&window)?;
+    if !backspaces_allowed(count) {
+        return Ok(false);
+    }
+    tauri::async_runtime::spawn_blocking(move || mac::press_backspace(pid, count))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// Sets the whole text of the field of the app `pid` to `text`, only while it still holds `expected`. It sets the
 /// value and sends no key, so a line break in `text` submits nothing.
 #[tauri::command]
@@ -287,7 +334,7 @@ pub(crate) mod mac {
 
     use super::{
         Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, SendKey,
-        before_write, carried, kind_of, pieces, seen, too_long, took, units,
+        before_write, carried, kind_of, last_units, pieces, seen, too_long, took, units,
     };
     use crate::line_log::LineLog;
 
@@ -295,6 +342,7 @@ pub(crate) mod mac {
     const NOT_TRUSTED: &str = "Reading the field needs accessibility permission, which the user has not given Jarvis yet: they turn Jarvis on in System Settings > Privacy & Security > Accessibility.";
     const TYPED_KEY: u16 = 0;
     const RETURN_KEY: u16 = 0x24;
+    const BACKSPACE_KEY: u16 = 0x33;
 
     static OPENED: Mutex<Option<HashSet<i32>>> = Mutex::new(None);
     static LAST_SEEN: Mutex<String> = Mutex::new(String::new());
@@ -430,6 +478,12 @@ pub(crate) mod mac {
             })
     }
 
+    fn still_in_terminal(pid: i32) -> bool {
+        front()
+            .filter(|front| front.pid == pid)
+            .is_some_and(|front| matches!(focused_in(&front), Some((_, Kind::Terminal))))
+    }
+
     fn key(code: u16, piece: Option<&[u16]>, command: bool) -> bool {
         let flags = if command {
             CGEventFlags::MaskCommand
@@ -464,6 +518,10 @@ pub(crate) mod mac {
 
     pub fn press_key(pid: i32, pressed: SendKey) -> bool {
         still_in_field(pid) && key(RETURN_KEY, None, pressed.with_command())
+    }
+
+    pub fn press_backspace(pid: i32, count: u32) -> bool {
+        still_in_terminal(pid) && (0..count).all(|_| key(BACKSPACE_KEY, None, false))
     }
 
     fn characters(element: &AXUIElement) -> Option<usize> {
@@ -527,6 +585,23 @@ pub(crate) mod mac {
         }))
     }
 
+    pub fn read_screen() -> Result<Option<FieldText>, String> {
+        if !unsafe { AXIsProcessTrusted() } {
+            return Err(NOT_TRUSTED.into());
+        }
+        let Some(front) = front() else {
+            return Ok(None);
+        };
+        let Some((element, Kind::Terminal)) = focused_in(&front) else {
+            return Ok(None);
+        };
+        Ok(text(&element, "AXValue").map(|value| FieldText {
+            app: front.app,
+            pid: front.pid,
+            text: last_units(&value, MAX_FIELD_CHARACTERS).to_owned(),
+        }))
+    }
+
     pub fn replace_field(pid: i32, expected: &str, new: &str) -> Rewrite {
         let Some(front) = front().filter(|front| front.pid == pid) else {
             return Rewrite::Gone;
@@ -579,6 +654,14 @@ mod mac {
 
     pub fn read_field() -> Result<Option<FieldText>, String> {
         Ok(None)
+    }
+
+    pub fn read_screen() -> Result<Option<FieldText>, String> {
+        Ok(None)
+    }
+
+    pub fn press_backspace(_pid: i32, _count: u32) -> bool {
+        false
     }
 
     pub fn replace_field(_pid: i32, _expected: &str, _new: &str) -> Rewrite {
@@ -722,6 +805,23 @@ mod tests {
         assert!(!too_long(MAX_FIELD_CHARACTERS));
         assert!(too_long(MAX_FIELD_CHARACTERS + 1));
         assert_eq!(units("あ😀"), 3);
+    }
+
+    #[test]
+    fn a_terminal_is_read_from_its_end_without_splitting_a_character() {
+        assert_eq!(last_units("$ ls\n$ 送信", 4), "$ 送信");
+        assert_eq!(last_units("a😀b", 2), "b");
+        assert_eq!(last_units("a😀b", 3), "😀b");
+        assert_eq!(last_units("abc", 10), "abc");
+        assert_eq!(last_units("abc", 0), "");
+    }
+
+    #[test]
+    fn backspace_is_pressed_at_least_once_and_never_past_a_turn() {
+        assert!(!backspaces_allowed(0));
+        assert!(backspaces_allowed(1));
+        assert!(backspaces_allowed(MAX_BACKSPACES));
+        assert!(!backspaces_allowed(MAX_BACKSPACES + 1));
     }
 
     #[test]
