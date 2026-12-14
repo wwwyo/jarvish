@@ -9,6 +9,7 @@ import {
   type FieldDestination,
   turnGoes,
 } from './dictation.ts';
+import { asTyped } from './screen-turn.ts';
 
 export const MARKED_HOLD_MS = 60_000;
 const ENDED_KEPT = 20;
@@ -16,16 +17,6 @@ const READ_TRIES = 5;
 const READ_EVERY_MS = 100;
 const TURN_WINDOW_TIMES = 4;
 const TURN_WINDOW_EXTRA = 16;
-
-const QUOTES: Record<string, string> = { '‘': "'", '’': "'", '‚': "'", '“': '"', '”': '"', '„': '"' };
-
-function asTyped(text: string): string {
-  return text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[‘’‚“”„]/g, (quote) => QUOTES[quote] ?? quote)
-    .replace(/\s+/g, '');
-}
 
 function holdsTurn(text: string, turn: string): boolean {
   return asTyped(text).includes(asTyped(turn));
