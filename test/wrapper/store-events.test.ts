@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 
 import type { JarvisEvent } from '../../wrapper/events.ts';
+import { readStandingForms, STANDING_FORMS } from '../../wrapper/forms.ts';
 import { Store } from '../../wrapper/store.ts';
 
 it('writes all the events of a replay or none of them', () => {
@@ -78,4 +79,25 @@ it('drops the frames and space events kept while spaces lived in conversations, 
     { type: 'turn-add', turnId: 't2', text: 'again', frame: 'v' },
     { type: 'turn-start', turnId: 't3', text: 'hi' },
   ]);
+});
+
+it('keeps the secrets and the cards waiting for one that were kept while they were called variables', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'jarvis-events-')), 'jarvis.sqlite');
+  new Store(path);
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA user_version = 4');
+  db.prepare('INSERT INTO extensions (kind, name, data, updated_at) VALUES (?, ?, ?, ?)').run(
+    'variable',
+    'NOTION_TOKEN',
+    JSON.stringify({ name: 'NOTION_TOKEN', setAt: 7 }),
+    'now',
+  );
+  const waiting = [
+    { actionId: 'a', conversationId: 'c', request: { kind: 'permission' }, after: { kind: 'variables' } },
+  ];
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(STANDING_FORMS, JSON.stringify(waiting));
+  db.close();
+  const store = new Store(path);
+  expect(store.extensions().secrets).toEqual([{ name: 'NOTION_TOKEN', setAt: 7 }]);
+  expect(readStandingForms(store.setting(STANDING_FORMS)).map((form) => form.after)).toEqual([{ kind: 'secrets' }]);
 });

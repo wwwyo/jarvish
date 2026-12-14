@@ -17,7 +17,7 @@ function setup(options: { answer?: string | Promise<string>; response?: () => Re
       asked.push(request);
       return options.answer ?? ALLOW;
     },
-    readVariable: async (name) => (name === 'CLOUDFLARE_TOKEN' ? TOKEN : null),
+    readSecret: async (name) => (name === 'CLOUDFLARE_TOKEN' ? TOKEN : null),
     words: () => en,
     fetch: vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       sent.push({ url: String(url), init: init ?? {} });
@@ -115,7 +115,7 @@ describe('fetch from a frame', () => {
         if (fail) throw new Error('no card');
         return ALLOW;
       },
-      readVariable: async () => null,
+      readSecret: async () => null,
       words: () => en,
       fetch: (async () => new Response('ok')) as unknown as typeof fetch,
     });
@@ -134,7 +134,7 @@ describe('fetch from a frame', () => {
         asked.push(request);
         return answer.promise;
       },
-      readVariable: async () => null,
+      readSecret: async () => null,
       words: () => en,
       fetch: (async () => new Response('ok')) as unknown as typeof fetch,
     });
@@ -174,7 +174,7 @@ describe('fetch from a frame', () => {
     expect(refused.sent).toHaveLength(0);
   });
 
-  it('fills a variable in a header and keeps its value out of what the frame gets back', async () => {
+  it('fills a secret in a header and keeps its value out of what the frame gets back', async () => {
     const { frameFetch, asked, sent } = setup({
       response: () =>
         new Response(`echo ${TOKEN}`, { headers: { 'x-echo': `Bearer ${TOKEN}`, 'set-cookie': 'session=1' } }),
@@ -193,11 +193,11 @@ describe('fetch from a frame', () => {
     }
   });
 
-  it('refuses a variable that is not kept or never passes to a server', async () => {
+  it('refuses a secret that is not kept or never passes to a server', async () => {
     const { frameFetch, sent } = setup();
     expect(
       await frameFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a', { authorization: '${OTHER}' })),
-    ).toEqual({ ok: false, message: 'The variable OTHER is not set.' });
+    ).toEqual({ ok: false, message: 'The secret OTHER is not set.' });
     expect(
       await frameFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a', { authorization: '${JARVIS_TOKEN}' })),
     ).toMatchObject({ ok: false });
@@ -228,7 +228,7 @@ describe('fetch from a frame', () => {
           asked.push(request);
           return answer;
         },
-        readVariable: async () => null,
+        readSecret: async () => null,
         words: () => en,
         fetch: vi.fn(async () => new Response('{}')) as unknown as typeof fetch,
       });
@@ -272,7 +272,7 @@ describe('fetch from a frame', () => {
         asked.push(request);
         return answers.shift() ?? DENY;
       },
-      readVariable: async () => null,
+      readSecret: async () => null,
       words: () => en,
       fetch: vi.fn(async () => new Response('{}')) as unknown as typeof fetch,
     });

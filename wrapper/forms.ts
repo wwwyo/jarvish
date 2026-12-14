@@ -6,7 +6,7 @@ import type { McpServerEntry } from './extensions.ts';
 import type { Words } from './words/index.ts';
 
 export type AfterForm =
-  { kind: 'variables' } | { kind: 'server'; entry: McpServerEntry; letGo: boolean } | { kind: 'api-key' };
+  { kind: 'secrets' } | { kind: 'server'; entry: McpServerEntry; letGo: boolean } | { kind: 'api-key' };
 
 export type FinishForm = (after: AfterForm, values: FormValues, w: Words) => Promise<string | null>;
 
@@ -31,7 +31,7 @@ const standingForms = z.array(
       (value) =>
         typeof value === 'object' &&
         value !== null &&
-        ['variables', 'server', 'api-key'].includes((value as { kind?: unknown }).kind as string),
+        ['secrets', 'server', 'api-key'].includes((value as { kind?: unknown }).kind as string),
     ),
   }),
 );

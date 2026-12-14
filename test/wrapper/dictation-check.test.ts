@@ -67,7 +67,7 @@ function turn(dictated: string, commands: readonly Command[] = []): DictatedTurn
 }
 
 describe('checking a dictated turn with Jev', () => {
-  it('asks only whether the turn was said to Jarvis when no command is on, with the key from the Keychain variable', async () => {
+  it('asks only whether the turn was said to Jarvis when no command is on, with the key from the Keychain secret', async () => {
     const jev = jevSaying(0.8);
     const check = dictationChecker({ readKey: withKey, fetch: jev.fetch });
     expect(await check(turn('さっきの文を丁寧にして', [{ ...SEND, on: false }]))).toEqual({ p: 0.8, picked: null });

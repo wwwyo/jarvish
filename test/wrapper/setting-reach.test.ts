@@ -20,7 +20,16 @@ import { NATIVE, type Reach, ROUTES, STORED } from '../../wrapper/setting-reach.
 import { Setup as SetupState } from '../../wrapper/setup.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en } from '../../wrapper/words/index.ts';
-import { clientHeaders, eventsOf, FakeHarness, fakeSecrets, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import {
+  clientHeaders,
+  eventsOf,
+  FakeHarness,
+  fakeLegacyHeaderSecrets,
+  HOST,
+  type Setup,
+  setup,
+  waitFor,
+} from './helpers.ts';
 
 class ModelHarness extends FakeHarness {
   readonly models = [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }];
@@ -119,7 +128,7 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
       start: async () => ({ state: 'signed-in' }),
       code: () => true,
     },
-    mcpSecrets: fakeSecrets().secrets,
+    legacyHeaderSecrets: fakeLegacyHeaderSecrets().legacy,
     control: {
       desktop: async () => ({ ok: true, data: {} }),
       browser: async () => ({ ok: true, data: null }),

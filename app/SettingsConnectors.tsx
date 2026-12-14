@@ -23,12 +23,11 @@ import {
   type FormProblem,
   type HeaderRow,
   namedOnly,
+  type SecretRow,
   type ServerForm,
   type ServerInput,
   serverInput,
   serverPageKey,
-  VARIABLE_NAME,
-  type VariableRow,
   whereOf,
 } from './settings-form.ts';
 import { WaveLoading } from './WaveLoading.tsx';
@@ -53,9 +52,7 @@ type Page =
   | { kind: 'add-plugin' }
   | { kind: 'plugin'; path: string }
   | { kind: 'add-skill' }
-  | { kind: 'skill'; name: string }
-  | { kind: 'add-variable' }
-  | { kind: 'variable'; name: string };
+  | { kind: 'skill'; name: string };
 
 export function folderName(path: string): string {
   return (
@@ -66,7 +63,7 @@ export function folderName(path: string): string {
   );
 }
 
-function failureOf(answer: SettingsChange, t: Messages): string | null {
+export function failureOf(answer: SettingsChange, t: Messages): string | null {
   if ('message' in answer) return null;
   return 'error' in answer ? answer.error : t.changeFailed(answer.status);
 }
@@ -138,10 +135,10 @@ export function ConnectorsSection({
     setPage({ kind: 'list' });
     setNote(null);
   };
-  const kept = (settings?.variables ?? []).map((variable) => variable.name);
+  const kept = (settings?.secrets ?? []).map((secret) => secret.name);
   const saveServer = async (input: ServerInput, save: (server: AddedServer) => Promise<SettingsChange>) => {
-    for (const [name, value] of Object.entries(input.variables ?? {})) {
-      if (!(await change(client.setVariable(name, value)))) return false;
+    for (const [name, value] of Object.entries(input.secrets ?? {})) {
+      if (!(await change(client.setSecret(name, value)))) return false;
     }
     return change(save(input.server));
   };
@@ -289,35 +286,6 @@ export function ConnectorsSection({
                 onRemoved={list}
               />
             </SubPage>
-          ) : page.kind === 'add-variable' ? (
-            <SubPage back={t.serverBack} onBack={list} title={t.addVariable}>
-              <VariableForm
-                submit={t.add}
-                onSave={async (name, value) => {
-                  const done = await change(client.setVariable(name, value));
-                  if (done) list();
-                  return done;
-                }}
-              />
-            </SubPage>
-          ) : page.kind === 'variable' ? (
-            <SubPage back={t.serverBack} onBack={list} title={page.name}>
-              <VariableForm
-                key={page.name}
-                name={page.name}
-                submit={t.save}
-                onSave={(name, value) => change(client.setVariable(name, value))}
-              />
-              <div className="sub-page-foot">
-                <Twice
-                  label={t.remove}
-                  again={t.removeAgain}
-                  onPress={async () => {
-                    if (await change(client.removeVariable(page.name))) list();
-                  }}
-                />
-              </div>
-            </SubPage>
           ) : page.kind === 'add-server' ? (
             <SubPage back={t.serverBack} onBack={list} title={t.addServer}>
               <ServerFormPage
@@ -396,46 +364,6 @@ export function ConnectorsSection({
                   {t.addServer}
                 </Button>
               </div>
-              <section className="settings-group" aria-labelledby="mcp-variables">
-                <h3 id="mcp-variables">{t.variables}</h3>
-                {kept.length === 0 ? (
-                  <p className="settings-empty">{t.none}</p>
-                ) : (
-                  <ul className="grouped">
-                    {kept.map((name) => (
-                      <li key={name}>
-                        <button
-                          type="button"
-                          className="grouped-row grouped-link"
-                          aria-label={t.variableOpen(name)}
-                          onClick={() => {
-                            setNote(null);
-                            setPage({ kind: 'variable', name });
-                          }}
-                        >
-                          <span className="grouped-text">
-                            <strong className="variable-name">{name}</strong>
-                          </span>
-                          <ChevronRight size={15} className="grouped-chevron" aria-hidden />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="plugin-actions">
-                  <Button
-                    type="button"
-                    className="with-icon"
-                    onClick={() => {
-                      setNote(null);
-                      setPage({ kind: 'add-variable' });
-                    }}
-                  >
-                    <Plus size={14} aria-hidden />
-                    {t.addVariable}
-                  </Button>
-                </div>
-              </section>
             </>
           )}
         </TabsPanel>
@@ -508,7 +436,7 @@ export function ConnectorsSection({
   );
 }
 
-function SubPage({
+export function SubPage({
   back,
   onBack,
   title,
@@ -840,7 +768,7 @@ function ServerFormPage({
     setForm((now) => ({ ...now, headers: headers(now.headers) }));
   const stdio = form.type === 'stdio';
   const named = namedOnly(form);
-  const setAdded = (added: (now: VariableRow[]) => VariableRow[]) =>
+  const setAdded = (added: (now: SecretRow[]) => SecretRow[]) =>
     setForm((now) => ({ ...now, added: added(now.added) }));
 
   const submit = async (event: FormEvent) => {
@@ -886,20 +814,20 @@ function ServerFormPage({
           <HeaderRows rows={form.headers} onChange={setHeaders} />
         </>
       )}
-      <FieldSet className="form-field variable-rows">
-        <FieldLegend>{t.variables}</FieldLegend>
+      <FieldSet className="form-field secret-rows">
+        <FieldLegend>{t.secretsTitle}</FieldLegend>
         {named.map((name) => (
-          <div className="variable-row" key={name}>
-            <span className="variable-name one-line">{name}</span>
+          <div className="secret-row" key={name}>
+            <span className="secret-name one-line">{name}</span>
             <ValueInput
               value={form.values[name] ?? ''}
               onChange={(value) => setForm((now) => ({ ...now, values: { ...now.values, [name]: value } }))}
-              placeholder={kept.includes(name) ? t.keptValue : t.variableValue}
-              label={t.variableValueOf(name)}
+              placeholder={kept.includes(name) ? t.keptValue : t.secretValue}
+              label={t.secretValueOf(name)}
             />
           </div>
         ))}
-        <AddedVariableRows rows={form.added} kept={kept} onChange={setAdded} />
+        <AddedSecretRows rows={form.added} kept={kept} onChange={setAdded} />
       </FieldSet>
       {problem ? <p className="settings-note settings-note-failed">{t[problem]}</p> : null}
       <div className="sub-page-foot">
@@ -968,17 +896,17 @@ function HeaderRows({
   );
 }
 
-function AddedVariableRows({
+function AddedSecretRows({
   rows,
   kept,
   onChange,
 }: {
-  rows: VariableRow[];
+  rows: SecretRow[];
   kept: readonly string[];
-  onChange: (rows: (now: VariableRow[]) => VariableRow[]) => void;
+  onChange: (rows: (now: SecretRow[]) => SecretRow[]) => void;
 }) {
   const t = useMessages();
-  const edit = (at: number, key: keyof VariableRow) => (value: string) =>
+  const edit = (at: number, key: keyof SecretRow) => (value: string) =>
     onChange((now) => now.map((row, index) => (index === at ? { ...row, [key]: value } : row)));
   return (
     <>
@@ -995,14 +923,14 @@ function AddedVariableRows({
           <ValueInput
             value={row.value}
             onChange={edit(index, 'value')}
-            placeholder={kept.includes(row.name.trim()) ? t.keptValue : t.variableValue}
-            label={t.variableValueOf(row.name.trim() || t.variables)}
+            placeholder={kept.includes(row.name.trim()) ? t.keptValue : t.secretValue}
+            label={t.secretValueOf(row.name.trim() || t.secretsTitle)}
           />
           <Button
             type="button"
             data-variant="ghost"
             className="icon-button"
-            aria-label={t.removeVariableRow}
+            aria-label={t.removeSecretRow}
             onClick={() =>
               onChange((now) => (now.length > 1 ? now.filter((_, at) => at !== index) : [{ name: '', value: '' }]))
             }
@@ -1018,13 +946,13 @@ function AddedVariableRows({
         onClick={() => onChange((now) => [...now, { name: '', value: '' }])}
       >
         <Plus aria-hidden="true" />
-        {t.addVariable}
+        {t.addSecret}
       </Button>
     </>
   );
 }
 
-function ValueInput({
+export function ValueInput({
   value,
   onChange,
   placeholder,
@@ -1043,55 +971,6 @@ function ValueInput({
         {(state) => (state.visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />)}
       </PasswordInputToggle>
     </PasswordInput>
-  );
-}
-
-function VariableForm({
-  name: kept,
-  submit,
-  onSave,
-}: {
-  name?: string;
-  submit: string;
-  onSave: (name: string, value: string) => Promise<boolean>;
-}) {
-  const t = useMessages();
-  const [name, setName] = useState(kept ?? '');
-  const [value, setValue] = useState('');
-  const typed = name.trim();
-  const ready = VARIABLE_NAME.test(typed) && value !== '';
-  return (
-    <form
-      className="settings-form grouped-form"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (ready && (await onSave(typed, value))) setValue('');
-      }}
-    >
-      <LabeledField label={t.name}>
-        <Input
-          value={name}
-          onValueChange={setName}
-          placeholder="TOKEN"
-          disabled={kept !== undefined}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </LabeledField>
-      <LabeledField label={t.variableValue}>
-        <ValueInput
-          value={value}
-          onChange={setValue}
-          placeholder={kept ? t.keptValue : ''}
-          label={t.variableValueOf(typed || t.variables)}
-        />
-      </LabeledField>
-      <div className="sub-page-foot">
-        <Button type="submit" data-variant="solid" disabled={!ready}>
-          {submit}
-        </Button>
-      </div>
-    </form>
   );
 }
 

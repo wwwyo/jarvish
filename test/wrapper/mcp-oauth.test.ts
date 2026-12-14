@@ -52,7 +52,7 @@ function made(options: Partial<McpOAuthOptions> & { fake?: FakeAuthorization; en
     words: () => en,
     fetch: fake.fetch,
     ended: (end) => ended.push(end),
-    readVariable: async () => null,
+    readSecret: async () => null,
     readKept: async () => null,
     ...options,
   });
@@ -160,7 +160,7 @@ describe('using the sign-in', () => {
     expect([a, b, c]).toEqual(['test-access-2', 'test-access-2', 'test-access-2']);
   });
 
-  it('gives the headers with the variables and a fresh Authorization', async () => {
+  it('gives the headers with the placeholders filled and a fresh Authorization', async () => {
     const { oauth, entry, store } = await signedIn();
     store.setMcpServer({ ...entry(), headers: { 'X-Team': 'team-42' } });
     expect(await oauth.headers(entry(), {})).toEqual({ 'X-Team': 'team-42', Authorization: 'Bearer test-access-1' });
@@ -242,7 +242,7 @@ describe('keeping the sign-in right when things change underneath it', () => {
     ).toBe(true);
   });
 
-  it('asks the server with its own headers and variables filled in, as its connection does', async () => {
+  it('asks the server with its own headers and placeholders filled in, as its connection does', async () => {
     const fake = new FakeAuthorization({ askedOnlyWith: { header: 'X-Team', value: 'fake-team' } });
     const entry = { ...ENTRY, headers: { 'X-Team': '${TEAM_KEY}' } };
     const without = made({ fake, entry });
@@ -250,7 +250,7 @@ describe('keeping the sign-in right when things change underneath it', () => {
     const filled = made({
       fake,
       entry,
-      readVariable: async (name) => (name === 'TEAM_KEY' ? 'fake-team' : null),
+      readSecret: async (name) => (name === 'TEAM_KEY' ? 'fake-team' : null),
     });
     expect(await filled.oauth.probe(entry)).toBe('needed');
     expect(await filled.oauth.discover(entry)).toEqual({ authorizationHost: 'auth.example.test' });

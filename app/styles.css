@@ -5127,7 +5127,7 @@ html[data-window="settings"] .settings .sub-page-title {
 }
 
 .header-rows,
-.variable-rows {
+.secret-rows {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -5138,7 +5138,7 @@ html[data-window="settings"] .settings .sub-page-title {
 }
 
 .header-rows > [data-slot="field-legend"],
-.variable-rows > [data-slot="field-legend"] {
+.secret-rows > [data-slot="field-legend"] {
   margin-bottom: 0;
   font-size: calc(var(--ui-font-size) - 0.0625rem);
   font-weight: 500;
@@ -5151,14 +5151,14 @@ html[data-window="settings"] .settings .sub-page-title {
   gap: 6px;
 }
 
-.variable-row {
+.secret-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   align-items: center;
   gap: 6px;
 }
 
-.variable-row .variable-name {
+.secret-row .secret-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5166,7 +5166,7 @@ html[data-window="settings"] .settings .sub-page-title {
 }
 
 .header-row .icon-button svg,
-.variable-rows [data-slot="password-input-toggle"] svg,
+.secret-rows [data-slot="password-input-toggle"] svg,
 .grouped-form [data-slot="password-input-toggle"] svg,
 .header-add svg {
   width: 14px;
@@ -5524,7 +5524,7 @@ html[data-window="settings"] .settings-section:not([hidden]) > * {
   resize: vertical;
 }
 
-.variable-name {
+.secret-name {
   overflow-wrap: anywhere;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-weight: 500;

@@ -5,7 +5,7 @@ import { DEFAULT_LANGUAGE, isLanguage, type Language } from '../src/language.ts'
 import type { JarvisEvent, PastAction, StoredEvent } from './events.ts';
 import type { Extensions, ExtensionsStore, McpServerEntry, Skill } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
-import type { KeptVariable } from './variables.ts';
+import type { KeptSecret } from './secrets.ts';
 import { isKana, MAX_WAYS, type VocabularyStore, type VocabularyWord } from './vocabulary.ts';
 
 const MIGRATIONS: readonly string[] = [
@@ -29,6 +29,8 @@ const MIGRATIONS: readonly string[] = [
    UPDATE events SET data = json_set(json_remove(data, '$.visual'), '$.frame', json_extract(data, '$.visual'))
      WHERE json_extract(data, '$.type') IN ('turn-start', 'turn-add') AND json_type(data, '$.visual') IS NOT NULL;`,
   `DELETE FROM events WHERE json_extract(data, '$.type') IN ('frame', 'frame-closed', 'space-closed', 'space-deleted', 'moved');`,
+  `UPDATE extensions SET kind = 'secret' WHERE kind = 'variable';
+   UPDATE settings SET value = replace(value, '"kind":"variables"', '"kind":"secrets"') WHERE key = 'standing-forms';`,
 ];
 
 export interface SpaceRow {
@@ -467,16 +469,16 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       data: string;
     }[];
     const extensions: Extensions = { mcpServers: [], plugins: [], skills: [] };
-    const variables: KeptVariable[] = [];
+    const secrets: KeptSecret[] = [];
     for (const row of rows) {
       const data = parsed(row.data);
       if (data === null) continue;
       if (row.kind === 'mcp') extensions.mcpServers.push(data as McpServerEntry);
       else if (row.kind === 'plugin' && typeof data === 'string') extensions.plugins.push(data);
       else if (row.kind === 'skill') extensions.skills.push(data as Skill);
-      else if (row.kind === 'variable') variables.push(data as KeptVariable);
+      else if (row.kind === 'secret') secrets.push(data as KeptSecret);
     }
-    return variables.length > 0 ? { ...extensions, variables } : extensions;
+    return secrets.length > 0 ? { ...extensions, secrets } : extensions;
   }
 
   setMcpServer(entry: McpServerEntry): void {
@@ -503,12 +505,12 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return this.#removeExtension('skill', name);
   }
 
-  setVariable(variable: KeptVariable): void {
-    this.#setExtension('variable', variable.name, variable);
+  setSecret(secret: KeptSecret): void {
+    this.#setExtension('secret', secret.name, secret);
   }
 
-  removeVariable(name: string): boolean {
-    return this.#removeExtension('variable', name);
+  removeSecret(name: string): boolean {
+    return this.#removeExtension('secret', name);
   }
 
   #setExtension(kind: string, name: string, data: unknown): void {

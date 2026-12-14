@@ -35,7 +35,7 @@ import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 import { clientHeaders, collector, eventsOf, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
-const variable = (name: string) => `\${${name}}`;
+const placeholder = (name: string) => `\${${name}}`;
 
 class FakeClaude {
   readonly options: Options;
@@ -944,7 +944,7 @@ describe('what the owner adds', () => {
       name: 'notion',
       type: 'http',
       url: 'https://mcp.notion.com/mcp',
-      headers: { Authorization: `Bearer ${variable('NOTION_API_KEY')}` },
+      headers: { Authorization: `Bearer ${placeholder('NOTION_API_KEY')}` },
       allowed: ['search'],
     });
     extensions.mcpServers.push({ name: 'files', type: 'http', url: 'https://files.example/mcp', allowed: ['*'] });
@@ -959,16 +959,16 @@ describe('what the owner adds', () => {
       name: 'kept',
       type: 'http',
       url: 'https://kept.example/mcp',
-      headers: { Authorization: `Bearer ${variable('KEPT_API_KEY')}`, 'X-Team': 'team-42' },
+      headers: { Authorization: `Bearer ${placeholder('KEPT_API_KEY')}`, 'X-Team': 'team-42' },
     });
     extensions.mcpServers.push({
       name: 'local',
       type: 'stdio',
       command: 'npx',
-      args: ['local-mcp', `--key=${variable('KEPT_API_KEY')}`],
+      args: ['local-mcp', `--key=${placeholder('KEPT_API_KEY')}`],
       env: ['KEPT_API_KEY', 'OTHER_VAR'],
     });
-    extensions.variables = [{ name: 'KEPT_API_KEY', setAt: 1 }];
+    extensions.secrets = [{ name: 'KEPT_API_KEY', setAt: 1 }];
     vi.stubEnv('KEPT_API_KEY', 'not-a-real-key');
     extensions.plugins.push('/plugins/mine');
     extensions.skills.push({ name: 'weekly-report', description: '週報', body: '本文' });
@@ -986,9 +986,9 @@ describe('what the owner adds', () => {
     expect(readFileSync(kept.headersHelper.slice(1, -1), 'utf8')).toContain('-s jarvish.env -a KEPT_API_KEY -w');
     const local = mcp.mcpServers.local as { command: string; args: unknown; env: unknown };
     expect(local.args).toEqual([]);
-    expect(local.env).toEqual({ OTHER_VAR: variable('OTHER_VAR') });
+    expect(local.env).toEqual({ OTHER_VAR: placeholder('OTHER_VAR') });
     expect(readFileSync(local.command, 'utf8')).toContain(
-      `exec 'npx' 'local-mcp' '--key='"${variable('KEPT_API_KEY')}"`,
+      `exec 'npx' 'local-mcp' '--key='"${placeholder('KEPT_API_KEY')}"`,
     );
     expect(again.env().KEPT_API_KEY).toBeUndefined();
     expect(mcp.mcpServers.team).toEqual({
@@ -999,7 +999,7 @@ describe('what the owner adds', () => {
     });
     expect(mcp.mcpServers.notion?.headersHelper).toBeUndefined();
     expect(mcp.mcpServers.notion?.allowed).toBeUndefined();
-    expect(mcp.mcpServers.notion?.headers).toEqual({ Authorization: `Bearer ${variable('NOTION_API_KEY')}` });
+    expect(mcp.mcpServers.notion?.headers).toEqual({ Authorization: `Bearer ${placeholder('NOTION_API_KEY')}` });
     expect((again.settings().permissions as { allow: string[] }).allow).toEqual(['mcp__jarvis']);
     const call = (tool: string) => again.hook('PreToolUse', { tool_name: tool, tool_input: {} });
     expect(await call('mcp__notion__create_page')).toMatchObject({
@@ -1095,8 +1095,8 @@ describe('what the owner adds', () => {
         mcpServers: {
           memory: {
             command: 'node',
-            args: [`${variable('CLAUDE_PLUGIN_ROOT')}/s.mjs`],
-            env: { KEY: variable('NOTION_API_KEY') },
+            args: [`${placeholder('CLAUDE_PLUGIN_ROOT')}/s.mjs`],
+            env: { KEY: placeholder('NOTION_API_KEY') },
           },
         },
       }),

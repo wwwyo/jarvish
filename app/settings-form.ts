@@ -1,4 +1,4 @@
-import { HEADER_NAME, VARIABLE } from '../src/header-value.ts';
+import { HEADER_NAME, PLACEHOLDER } from '../src/header-value.ts';
 import type { AddedServer, PluginServerView } from '../wrapper/events.ts';
 import type { Messages } from './i18n/en.ts';
 
@@ -25,7 +25,7 @@ export function askingOf(server: AddedServer | PluginServerView, t: Messages): s
   return t.askingSome(allowed.join(', '));
 }
 
-export type FormProblem = 'needName' | 'needCommand' | 'needUrl' | 'badHeader' | 'badVariable';
+export type FormProblem = 'needName' | 'needCommand' | 'needUrl' | 'badHeader' | 'badSecret';
 
 export interface HeaderRow {
   name: string;
@@ -41,15 +41,15 @@ export interface ServerForm {
   args: string;
   env: string;
   values: Record<string, string>;
-  added: VariableRow[];
+  added: SecretRow[];
 }
 
-export interface VariableRow {
+export interface SecretRow {
   name: string;
   value: string;
 }
 
-const NO_ROW: VariableRow = { name: '', value: '' };
+const NO_ROW: SecretRow = { name: '', value: '' };
 
 export const EMPTY_FORM: ServerForm = {
   name: '',
@@ -78,20 +78,20 @@ export function formOf(server: AddedServer): ServerForm {
   };
 }
 
-export const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+export const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
-export function namedVariables(form: ServerForm): string[] {
+export function namedPlaceholders(form: ServerForm): string[] {
   const texts =
     form.type === 'stdio'
       ? [form.command, form.args, ...envNames(form.env).map((name) => `\${${name}}`)]
       : form.headers.map((row) => row.value);
-  const names = texts.flatMap((text) => [...text.matchAll(VARIABLE)].map((match) => match[1] ?? ''));
-  return [...new Set(names.filter((name) => VARIABLE_NAME.test(name)))];
+  const names = texts.flatMap((text) => [...text.matchAll(PLACEHOLDER)].map((match) => match[1] ?? ''));
+  return [...new Set(names.filter((name) => SECRET_NAME.test(name)))];
 }
 
 export function namedOnly(form: ServerForm): string[] {
   const added = new Set(form.added.map((row) => row.name.trim()));
-  return namedVariables(form).filter((name) => !added.has(name));
+  return namedPlaceholders(form).filter((name) => !added.has(name));
 }
 
 function envNames(env: string): string[] {
@@ -103,7 +103,7 @@ function envNames(env: string): string[] {
 
 export interface ServerInput {
   server: AddedServer;
-  variables?: Record<string, string>;
+  secrets?: Record<string, string>;
 }
 
 export function serverInput(form: ServerForm): ServerInput | { problem: FormProblem } {
@@ -112,12 +112,12 @@ export function serverInput(form: ServerForm): ServerInput | { problem: FormProb
   const named = new Set(namedOnly(form));
   const typed = Object.entries(form.values).filter(([key, value]) => named.has(key) && value !== '');
   for (const row of form.added) {
-    const variable = row.name.trim();
-    if (!variable && !row.value) continue;
-    if (!VARIABLE_NAME.test(variable) || !row.value) return { problem: 'badVariable' };
-    typed.push([variable, row.value]);
+    const secret = row.name.trim();
+    if (!secret && !row.value) continue;
+    if (!SECRET_NAME.test(secret) || !row.value) return { problem: 'badSecret' };
+    typed.push([secret, row.value]);
   }
-  const variables = typed.length > 0 ? { variables: Object.fromEntries(typed) } : {};
+  const secrets = typed.length > 0 ? { secrets: Object.fromEntries(typed) } : {};
   if (form.type === 'stdio') {
     const command = form.command.trim();
     if (!command) return { problem: 'needCommand' };
@@ -125,7 +125,7 @@ export function serverInput(form: ServerForm): ServerInput | { problem: FormProb
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
-    return { server: { name, type: 'stdio', command, args, env: envNames(form.env) }, ...variables };
+    return { server: { name, type: 'stdio', command, args, env: envNames(form.env) }, ...secrets };
   }
   const url = form.url.trim();
   if (!url) return { problem: 'needUrl' };
@@ -139,5 +139,5 @@ export function serverInput(form: ServerForm): ServerInput | { problem: FormProb
     seen.add(header.toLowerCase());
     headers[header] = value;
   }
-  return { server: { name, type: form.type, url, headers }, ...variables };
+  return { server: { name, type: form.type, url, headers }, ...secrets };
 }

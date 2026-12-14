@@ -12,26 +12,26 @@ import {
   finishExtensionForm,
   keptThrough,
   ownersSkill,
+  placeholdersOf,
   syncSkills,
-  variablesOf,
 } from '../../wrapper/extensions.ts';
 import { type FinishForm, STANDING, STANDING_FORMS } from '../../wrapper/forms.ts';
-import { fillVariables } from '../../wrapper/pi/added.ts';
+import { fillPlaceholders } from '../../wrapper/pi/added.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en } from '../../wrapper/words/index.ts';
 import {
   clientHeaders,
   eventsOf,
   FakeHarness,
+  fakeLegacyHeaderSecrets,
   fakeSecrets,
-  fakeVariables,
   HOST,
   type Setup,
   setup,
   waitFor,
 } from './helpers.ts';
 
-const variable = (name: string) => `\${${name}}`;
+const placeholder = (name: string) => `\${${name}}`;
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -91,7 +91,7 @@ describe('what the owner adds to Jarvis', () => {
       name: 'notion',
       type: 'http',
       url: 'https://mcp.notion.com/mcp',
-      headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}` },
+      headers: { Authorization: `Bearer ${placeholder('NOTION_TOKEN')}` },
     };
     const allowed = client.callTool({ name: 'mcp_server_set', arguments: notion });
     const action = await answer(s, 'allow');
@@ -121,15 +121,15 @@ describe('what the owner adds to Jarvis', () => {
     expect(s.store.extensions().mcpServers).toEqual([]);
   });
 
-  it('asks on the card for the variables a server names that hold no value yet, and keeps them only in the Keychain', async () => {
-    const keychain = fakeVariables();
-    const { s, client } = await started({ variables: keychain.variables });
+  it('asks on the card for the secrets a server names that hold no value yet, and keeps them only in the Keychain', async () => {
+    const keychain = fakeSecrets();
+    const { s, client } = await started({ secrets: keychain.secrets });
     const secret = 'ntn_typed_on_the_card';
     const notion = {
       name: 'notion',
       type: 'http',
       url: 'https://mcp.notion.com/mcp',
-      headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}` },
+      headers: { Authorization: `Bearer ${placeholder('NOTION_TOKEN')}` },
     };
     const allowed = client.callTool({ name: 'mcp_server_set', arguments: notion });
     const empty = await answer(s, 'allow');
@@ -143,7 +143,7 @@ describe('what the owner adds to Jarvis', () => {
     expect(result.isError).toBeFalsy();
     expect(textOf(result)).toContain('NOTION_TOKEN');
     expect(keychain.kept.get('NOTION_TOKEN')).toBe(secret);
-    expect(s.store.extensions().variables?.map((each) => each.name)).toEqual(['NOTION_TOKEN']);
+    expect(s.store.extensions().secrets?.map((each) => each.name)).toEqual(['NOTION_TOKEN']);
     expect(s.store.extensions().mcpServers.map((entry) => entry.name)).toEqual(['notion']);
     expect(JSON.stringify(eventsOf(s.store, 'c1'))).not.toContain(secret);
     expect(JSON.stringify(result)).not.toContain(secret);
@@ -156,42 +156,40 @@ describe('what the owner adds to Jarvis', () => {
     expect((await again).isError).toBeFalsy();
   });
 
-  it('keeps a variable typed on the card, and lets it go unless a server reads it', async () => {
-    const keychain = fakeVariables();
-    const { s, client } = await started({ variables: keychain.variables });
-    const set = client.callTool({ name: 'variable_set', arguments: { name: 'GITHUB_TOKEN' } });
+  it('keeps a secret typed on the card, and lets it go unless a server reads it', async () => {
+    const keychain = fakeSecrets();
+    const { s, client } = await started({ secrets: keychain.secrets });
+    const set = client.callTool({ name: 'secret_set', arguments: { name: 'GITHUB_TOKEN' } });
     expect((await answer(s, 'allow', 1, { GITHUB_TOKEN: 'ghp_x' })).fields).toEqual([
       { id: 'GITHUB_TOKEN', label: 'GITHUB_TOKEN', type: 'secret', required: true },
     ]);
     expect(textOf(await set)).toContain('${GITHUB_TOKEN}');
     expect(keychain.kept.get('GITHUB_TOKEN')).toBe('ghp_x');
 
-    const denied = client.callTool({ name: 'variable_set', arguments: { name: 'OTHER' } });
+    const denied = client.callTool({ name: 'secret_set', arguments: { name: 'OTHER' } });
     await answer(s, 'deny', 2);
     expect((await denied).isError).toBe(true);
     expect(keychain.kept.has('OTHER')).toBe(false);
 
-    expect(textOf(await client.callTool({ name: 'variable_remove', arguments: { name: 'GITHUB_TOKEN' } }))).toContain(
+    expect(textOf(await client.callTool({ name: 'secret_remove', arguments: { name: 'GITHUB_TOKEN' } }))).toContain(
       'GITHUB_TOKEN',
     );
     expect(keychain.kept.has('GITHUB_TOKEN')).toBe(false);
-    expect(s.store.extensions().variables ?? []).toEqual([]);
-    expect((await client.callTool({ name: 'variable_remove', arguments: { name: 'GITHUB_TOKEN' } })).isError).toBe(
-      true,
-    );
+    expect(s.store.extensions().secrets ?? []).toEqual([]);
+    expect((await client.callTool({ name: 'secret_remove', arguments: { name: 'GITHUB_TOKEN' } })).isError).toBe(true);
   });
 
-  it('leaves a variable card open past the wait and keeps the value when the owner types it later', async () => {
-    const keychain = fakeVariables();
-    const { secrets } = fakeSecrets();
+  it('leaves a secret card open past the wait and keeps the value when the owner types it later', async () => {
+    const keychain = fakeSecrets();
+    const { legacy } = fakeLegacyHeaderSecrets();
     let store: Setup['store'] | null = null;
     const finishForm: FinishForm = (after, typed, w) => {
       if (after.kind === 'api-key' || !store) throw new Error('unexpected');
-      return finishExtensionForm({ store, variables: keychain.variables, secrets }, after, typed, w);
+      return finishExtensionForm({ store, secrets: keychain.secrets, legacy }, after, typed, w);
     };
-    const { s, client } = await started({ variables: keychain.variables, actionTimeoutMs: 20, finishForm });
+    const { s, client } = await started({ secrets: keychain.secrets, actionTimeoutMs: 20, finishForm });
     store = s.store;
-    const set = await client.callTool({ name: 'variable_set', arguments: { name: 'GITHUB_TOKEN' } });
+    const set = await client.callTool({ name: 'secret_set', arguments: { name: 'GITHUB_TOKEN' } });
     expect(set.isError).toBeFalsy();
     expect(textOf(set)).toBe(STANDING);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toEqual([
@@ -200,26 +198,26 @@ describe('what the owner adds to Jarvis', () => {
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'action-closed')).toBe(false);
     expect(eventsOf(s.store, 'c1').find((event) => event.type === 'action')).not.toHaveProperty('detail');
 
-    expect(textOf(await client.callTool({ name: 'variable_set', arguments: { name: 'GITHUB_TOKEN' } }))).toBe(STANDING);
+    expect(textOf(await client.callTool({ name: 'secret_set', arguments: { name: 'GITHUB_TOKEN' } }))).toBe(STANDING);
     expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(1);
 
     await s.conversations.clear('c1');
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'cleared')).toBe(true);
     expect((await answer(s, 'allow', 1, { GITHUB_TOKEN: 'ghp_x' })).taken).toBe(true);
     await waitFor(() => keychain.kept.get('GITHUB_TOKEN'));
-    expect(s.store.extensions().variables?.map((each) => each.name)).toEqual(['GITHUB_TOKEN']);
+    expect(s.store.extensions().secrets?.map((each) => each.name)).toEqual(['GITHUB_TOKEN']);
     expect(s.store.setting(STANDING_FORMS)).toBeNull();
   });
 
   it('keeps a card that stays across a restart and adds the server once the owner answers it', async () => {
-    const keychain = fakeVariables();
-    const { secrets } = fakeSecrets();
-    const { s, client } = await started({ variables: keychain.variables, actionTimeoutMs: 20 });
+    const keychain = fakeSecrets();
+    const { legacy } = fakeLegacyHeaderSecrets();
+    const { s, client } = await started({ secrets: keychain.secrets, actionTimeoutMs: 20 });
     const notion = {
       name: 'notion',
       type: 'http',
       url: 'https://mcp.notion.com/mcp',
-      headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}` },
+      headers: { Authorization: `Bearer ${placeholder('NOTION_TOKEN')}` },
     };
     expect(textOf(await client.callTool({ name: 'mcp_server_set', arguments: notion }))).toBe(STANDING);
     expect(s.store.extensions().mcpServers).toEqual([]);
@@ -233,7 +231,7 @@ describe('what the owner adds to Jarvis', () => {
       finishForm: async (after, typed, w) => {
         if (after.kind === 'api-key') throw new Error('unexpected');
         finished.push(after.kind);
-        return finishExtensionForm({ store: s.store, variables: keychain.variables, secrets }, after, typed, w);
+        return finishExtensionForm({ store: s.store, secrets: keychain.secrets, legacy }, after, typed, w);
       },
     });
     expect(await again.answer('c1', card.actionId, 'allow', { NOTION_TOKEN: 'ntn_x' })).toBe(true);
@@ -246,8 +244,8 @@ describe('what the owner adds to Jarvis', () => {
 
   it('takes the sign-in as it is when a change card is answered late, and lets it go if the server moved', async () => {
     const { s } = await started();
-    const { secrets } = fakeSecrets();
-    const keychain = fakeVariables();
+    const { legacy } = fakeLegacyHeaderSecrets();
+    const keychain = fakeSecrets();
     const forgot: string[] = [];
     const probed: string[] = [];
     const oauth = {
@@ -260,7 +258,7 @@ describe('what the owner adds to Jarvis', () => {
         return null;
       },
     };
-    const deps = { store: s.store, variables: keychain.variables, secrets, oauth };
+    const deps = { store: s.store, secrets: keychain.secrets, legacy, oauth };
     const at = (url: string, signedInAt?: number) => ({
       name: 'linear',
       type: 'http' as const,
@@ -287,10 +285,10 @@ describe('what the owner adds to Jarvis', () => {
 
   it('saves nothing when a change card answered late moves the server but the Keychain keeps the sign-in', async () => {
     const { s } = await started();
-    const { secrets } = fakeSecrets();
-    const keychain = fakeVariables();
+    const { legacy } = fakeLegacyHeaderSecrets();
+    const keychain = fakeSecrets();
     const oauth = { forget: async () => false, probe: async () => null };
-    const deps = { store: s.store, variables: keychain.variables, secrets, oauth };
+    const deps = { store: s.store, secrets: keychain.secrets, legacy, oauth };
     const before = { name: 'linear', type: 'http' as const, url: 'https://a.example/mcp', signedInAt: 7 };
     s.store.setMcpServer(before);
     const moved = { ...before, url: 'https://b.example/mcp' };
@@ -405,10 +403,10 @@ describe('what the owner adds to Jarvis', () => {
   });
 
   it('keeps the values the owner typed only while Jarvis’s change keeps the server where it was', async () => {
-    const { secrets, kept } = fakeSecrets();
-    const { s, client } = await started({ mcpSecrets: secrets });
+    const { legacy, kept } = fakeLegacyHeaderSecrets();
+    const { s, client } = await started({ legacyHeaderSecrets: legacy });
     const notes = { name: 'notes', type: 'http' as const, url: 'https://notes.example/mcp' };
-    await secrets.save('notes', { Authorization: 'Bearer not-a-real-token' });
+    await legacy.save('notes', { Authorization: 'Bearer not-a-real-token' });
     s.store.setMcpServer({ ...notes, headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
     const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
 
@@ -431,7 +429,7 @@ describe('what the owner adds to Jarvis', () => {
     expect(s.store.extensions().mcpServers[0]?.secretHeaders).toBeUndefined();
     expect(kept.has('notes')).toBe(false);
 
-    await secrets.save('notes', { Authorization: 'Bearer not-a-real-token' });
+    await legacy.save('notes', { Authorization: 'Bearer not-a-real-token' });
     s.store.setMcpServer({ ...notes, headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
     expect(keptThrough(s.store.extensions().mcpServers[0], { ...notes, headers: { authorization: 'x' } })).toEqual([]);
     await call('mcp_server_remove', { name: 'notes' });
@@ -456,7 +454,7 @@ describe('what the owner adds to Jarvis', () => {
         { name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } },
         en,
       ),
-    ).toMatch(/Keep it in a variable/);
+    ).toMatch(/Keep it in a secret/);
     expect(checkMcpServer({ name: 'jarvis', type: 'http', url: 'https://x.dev/mcp' }, en)).toMatch(
       /Jarvis's own server/,
     );
@@ -466,11 +464,11 @@ describe('what the owner adds to Jarvis', () => {
     expect(checkMcpServer({ name: 'bad name', type: 'http', url: 'https://x.dev' }, en)).toMatch(/name/);
   });
 
-  it('refuses a key written out in a url, an argument or around a variable, and Jarvis’s own variables', () => {
+  it('refuses a key written out in a url, an argument or around a placeholder, and Jarvis’s own variables', () => {
     const http = (extra: Record<string, unknown>) => ({ name: 'x', type: 'http', url: 'https://x.dev/mcp', ...extra });
     const stdio = (args: string[], env: string[] = []) => ({ name: 'x', type: 'stdio', command: 'run', args, env });
-    expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${variable('X')}` } }), en)).toMatch(
-      /Keep it in a variable/,
+    expect(checkMcpServer(http({ headers: { Authorization: `Bearer sk-live${placeholder('X')}` } }), en)).toMatch(
+      /Keep it in a secret/,
     );
     expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api_key=abc' }), en)).toMatch(/api_key/);
     expect(checkMcpServer(http({ url: 'https://x.dev/mcp?api%5Fkey=abc' }), en)).toMatch(/api_key/);
@@ -478,30 +476,30 @@ describe('what the owner adds to Jarvis', () => {
     expect(checkMcpServer(http({ url: 'https://me:secret@x.dev/mcp' }), en)).toMatch(/user name or password/);
     expect(checkMcpServer(stdio(['--token=abc']), en)).toMatch(/--token/);
     expect(checkMcpServer(stdio(['--api-key', 'abc']), en)).toMatch(/--api-key/);
-    expect(checkMcpServer(stdio(['--api-key', variable('JARVIS_CLIENT_TOKEN')]), en)).toMatch(/JARVIS_CLIENT_TOKEN/);
+    expect(checkMcpServer(stdio(['--api-key', placeholder('JARVIS_CLIENT_TOKEN')]), en)).toMatch(/JARVIS_CLIENT_TOKEN/);
     expect(checkMcpServer(stdio([], ['ANTHROPIC_API_KEY']), en)).toMatch(/ANTHROPIC_API_KEY/);
 
-    expect(checkMcpServer(http({ url: `https://x.dev/mcp?api_key=${variable('X_KEY')}` }), en)).toMatchObject({
+    expect(checkMcpServer(http({ url: `https://x.dev/mcp?api_key=${placeholder('X_KEY')}` }), en)).toMatchObject({
       name: 'x',
     });
-    expect(checkMcpServer(stdio(['--no-auth', '--port', '3000', '--token', variable('T')]), en)).toMatchObject({
+    expect(checkMcpServer(stdio(['--no-auth', '--port', '3000', '--token', placeholder('T')]), en)).toMatchObject({
       name: 'x',
     });
   });
 
-  it('fills a variable for Pi only when it may reach a server', () => {
+  it('fills a placeholder for Pi only when it may reach a server', () => {
     const env = { SERVICE_API_KEY: 'k', JARVIS_CLIENT_TOKEN: 'j', ANTHROPIC_API_KEY: 'a' };
-    expect(fillVariables(`Bearer ${variable('SERVICE_API_KEY')}`, env)).toBe('Bearer k');
-    expect(fillVariables(`${variable('JARVIS_CLIENT_TOKEN')}${variable('ANTHROPIC_API_KEY')}`, env)).toBe('');
+    expect(fillPlaceholders(`Bearer ${placeholder('SERVICE_API_KEY')}`, env)).toBe('Bearer k');
+    expect(fillPlaceholders(`${placeholder('JARVIS_CLIENT_TOKEN')}${placeholder('ANTHROPIC_API_KEY')}`, env)).toBe('');
   });
 
-  it('names the variables a server reads', () => {
+  it('names the placeholders a server reads', () => {
     expect(
-      variablesOf({
+      placeholdersOf({
         name: 'x',
         type: 'stdio',
         command: 'run',
-        args: ['--key', variable('SERVICE_API_KEY')],
+        args: ['--key', placeholder('SERVICE_API_KEY')],
         env: ['HOME_DIR'],
       }).sort(),
     ).toEqual(['HOME_DIR', 'SERVICE_API_KEY']);
