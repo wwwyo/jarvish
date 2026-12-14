@@ -14,6 +14,8 @@ export const MARKED_HOLD_MS = 60_000;
 const ENDED_KEPT = 20;
 const READ_TRIES = 5;
 const READ_EVERY_MS = 100;
+const TURN_WINDOW_TIMES = 4;
+const TURN_WINDOW_EXTRA = 16;
 
 const QUOTES: Record<string, string> = { '‘': "'", '’': "'", '‚': "'", '“': '"', '”': '"', '„': '"' };
 
@@ -32,10 +34,10 @@ function holdsTurn(text: string, turn: string): boolean {
 export function beforeTurn(text: string, turn: string): string | null {
   const wanted = asTyped(turn);
   if (wanted === '') return null;
-  for (let at = text.length - 1; at >= 0; at -= 1) {
-    const tail = asTyped(text.slice(at));
-    if (tail === wanted) return text.slice(0, at);
-    if (tail.length > wanted.length) return null;
+  const end = text.trimEnd().length;
+  const from = Math.max(0, end - (Math.max(turn.length, wanted.length) * TURN_WINDOW_TIMES + TURN_WINDOW_EXTRA));
+  for (let at = end - 1; at >= from; at -= 1) {
+    if (asTyped(text.slice(at, end)) === wanted) return text.slice(0, at);
   }
   return null;
 }
@@ -88,27 +90,34 @@ export class DictationLine {
   }
 
   async #check(turn: string, into: FieldDestination): Promise<void> {
-    const answer = await this.#parts.check(into.app, turn, await this.#before(turn, into));
+    const { before, seen } = await this.#before(turn, into);
+    const answer = await this.#parts.check(into.app, turn, before);
     if (answer.marker === null) return;
     const { marker, p, candidate, run } = answer;
     await this.#queue(into, async () => {
-      if (run && (await this.#run(turn, into, run))) return;
+      if (run && seen !== null && (await this.#run(turn, into, run, seen))) return;
       await this.#mark(turn, into, marker, p, candidate);
     });
   }
 
-  async #before(turn: string, into: FieldDestination): Promise<string> {
+  async #before(turn: string, into: FieldDestination): Promise<{ before: string; seen: string | null }> {
     const read = await this.#parts.read().catch(() => null);
-    if (!read || read.pid !== into.pid) return '';
-    return (beforeTurn(read.text, turn) ?? '').slice(-FIELD_BEFORE_TURN_CHARACTERS);
+    if (!read || read.pid !== into.pid) return { before: '', seen: null };
+    return { before: (beforeTurn(read.text, turn) ?? '').slice(-FIELD_BEFORE_TURN_CHARACTERS), seen: read.text };
   }
 
-  async #run(turn: string, into: FieldDestination, run: CommandRun): Promise<boolean> {
+  async #run(turn: string, into: FieldDestination, run: CommandRun, seen: string): Promise<boolean> {
     const parts = this.#parts;
     const read = await parts.read().catch(() => null);
-    if (!read || read.pid !== into.pid) return false;
+    if (!read || read.pid !== into.pid || read.text !== seen) return false;
     const before = beforeTurn(read.text, turn);
     if (before === null) return false;
+    if (run.kind === 'snippet') {
+      const typed = await parts.replace(into.pid, read.text, before + run.text).catch(() => 'gone' as const);
+      if (typed === 'replaced') return true;
+      console.error(`[jarvis] dictation command ${run.id} (${run.kind}) did not run`);
+      return false;
+    }
     const replaced = await parts.replace(into.pid, read.text, before).catch(() => 'gone' as const);
     if (replaced !== 'replaced') return false;
     if (await this.#step(into.pid, run).catch(() => false)) return true;
@@ -117,12 +126,10 @@ export class DictationLine {
     return false;
   }
 
-  #step(pid: number, run: CommandRun): Promise<boolean> {
+  #step(pid: number, run: Exclude<CommandRun, { kind: 'snippet' }>): Promise<boolean> {
     switch (run.kind) {
       case 'send':
         return this.#parts.pressKey(pid, run.key);
-      case 'snippet':
-        return this.#parts.type(pid, run.text);
       case 'url':
       case 'app':
         return this.#parts.run(run.id);

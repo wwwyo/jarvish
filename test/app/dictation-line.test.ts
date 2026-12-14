@@ -24,6 +24,7 @@ function fakeField(
     turnEnd?: Promise<void>;
     tell?: (marked: Marked) => Promise<string | null>;
     front?: () => number;
+    focused?: () => number;
     autocorrect?: (words: string) => string;
   } = {},
 ) {
@@ -32,10 +33,12 @@ function fakeField(
   const told: Marked[] = [];
   const befores: string[] = [];
   const text = (pid = slack.pid) => fields.get(pid) ?? '';
+  const inFocus = (pid: number) => options.focused?.() ?? pid;
   const parts: LineParts = {
     type: async (pid, words) => {
       steps.push(`type ${words}`);
-      fields.set(pid, text(pid) + (options.autocorrect ?? ((typed: string) => typed))(words.trim()));
+      const at = inFocus(pid);
+      fields.set(at, text(at) + (options.autocorrect ?? ((typed: string) => typed))(words.trim()));
       return true;
     },
     pressKey: async (_pid, key) => {
@@ -48,12 +51,13 @@ function fakeField(
     },
     read: async () => {
       const pid = options.front?.() ?? slack.pid;
-      return { app: pid === slack.pid ? 'Slack' : 'Mail', pid, text: text(pid) };
+      return { app: pid === slack.pid ? 'Slack' : 'Mail', pid, text: text(inFocus(pid)) };
     },
     replace: async (pid, expected, next) => {
-      if (text(pid) !== expected) return 'changed';
+      const at = inFocus(pid);
+      if (text(at) !== expected) return 'changed';
       steps.push(`replace ${next}`);
-      fields.set(pid, next);
+      fields.set(at, next);
       return 'replaced';
     },
     check: async (_app, turn, before): Promise<CheckAnswer> => {
@@ -296,8 +300,39 @@ describe('running a command the turn asks for', () => {
     const fake = fakeField({ runs: () => ({ id: 'thanks', kind: 'snippet', text: 'よろしくお願いします。' }) });
     const line = new DictationLine(fake.parts);
     await line.dictate('締め', slack);
-    await vi.waitFor(() => expect(fake.steps).toContain('type よろしくお願いします。'));
+    await vi.waitFor(() => expect(fake.steps).toContain('replace よろしくお願いします。'));
     expect(fake.text()).toBe('よろしくお願いします。');
+    expect(fake.steps).not.toContain('type よろしくお願いします。');
+  });
+
+  it('puts a snippet in with its leading and repeated spaces as written', async () => {
+    const fake = fakeField({
+      runs: (turn) => (turn === 'sign off' ? { id: 'c-sign', kind: 'snippet', text: '  Best,   Yuito ' } : null),
+    });
+    const line = new DictationLine(fake.parts);
+    await line.dictate('See you.', slack);
+    await line.dictate('sign off', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('replace See you.  Best,   Yuito '));
+    expect(fake.text()).toBe('See you.  Best,   Yuito ');
+    expect(fake.told).toEqual([]);
+  });
+
+  it('changes nothing and marks the turn when the snippet cannot be put in', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fake = fakeField({ runs: () => ({ id: 'thanks', kind: 'snippet', text: 'よろしくお願いします。' }) });
+    let replaces = 0;
+    const line = new DictationLine({
+      ...fake.parts,
+      replace: async (pid, expected, next) => {
+        replaces += 1;
+        return replaces === 1 ? 'gone' : fake.parts.replace(pid, expected, next);
+      },
+    });
+    await line.dictate('締め', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('ended'));
+    expect(fake.text()).toBe(`締め${TYPED}`);
+    expect(errors).toHaveBeenCalledWith('[jarvis] dictation command thanks (snippet) did not run');
+    errors.mockRestore();
   });
 
   it('asks the wrapper to open a page or an app by the command’s id alone', async () => {
@@ -314,6 +349,23 @@ describe('running a command the turn asks for', () => {
     expect(beforeTurn('あした行けます。送信', '送信')).toBe('あした行けます。');
     expect(beforeTurn('送信して', '送信')).toBeNull();
     expect(beforeTurn('送信', '')).toBeNull();
+  });
+
+  it('finds a turn the field holds in another Unicode form', () => {
+    expect(beforeTurn('\u1100\u1161\u11a8', '\uac01')).toBe('');
+    expect(beforeTurn('안녕 \u1100\u1161\u11a8', '\uac01')).toBe('안녕 ');
+  });
+
+  it('finds the turn quickly behind a long run of trailing spaces, and none followed by other words', () => {
+    const started = performance.now();
+    expect(beforeTurn(`Hi. Send it${' '.repeat(100_000)}`, 'send it')).toBe('Hi. ');
+    expect(beforeTurn(' '.repeat(100_000), 'send it')).toBeNull();
+    expect(beforeTurn(`Send it${' '.repeat(100_000)}`.repeat(3), 'send it')).toBe(
+      `Send it${' '.repeat(100_000)}`.repeat(2),
+    );
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(beforeTurn(`Send it now${' '.repeat(100_000)}`, 'send it')).toBeNull();
+    expect(beforeTurn(`Send it${' '.repeat(100_000)}.`, 'send it')).toBeNull();
   });
 
   it('runs nothing and marks the turn for Jarvis when a later turn was typed after it', async () => {
@@ -335,6 +387,26 @@ describe('running a command the turn asks for', () => {
     expect(fake.steps).not.toContain('key command-return');
     expect(fake.text()).toBe(`送信の件です${TYPED}`);
     expect(fake.told[0]?.candidate).toEqual({ name: '送信', confidence: 0.95 });
+  });
+
+  it('runs nothing in another field focused during the check, even one ending with the turn, and marks the turn', async () => {
+    const other = 99;
+    let focused = slack.pid;
+    const fake = fakeField({ runs: (turn) => (turn === '送信' ? send : null), focused: () => focused });
+    const line = new DictationLine({
+      ...fake.parts,
+      check: (app, turn, before) => {
+        fake.fields.set(other, '別の件です。送信');
+        focused = other;
+        return fake.parts.check(app, turn, before);
+      },
+    });
+    await line.dictate('送信', slack);
+    await vi.waitFor(() => expect(fake.steps).toContain('ended'));
+    expect(fake.steps.some((step) => step.startsWith('replace') || step.startsWith('key'))).toBe(false);
+    expect(fake.text(slack.pid)).toBe('送信');
+    expect(fake.text(other)).toBe(`別の件です。送信${TYPED}`);
+    expect(fake.told[0]?.candidate).toEqual({ name: 'send', confidence: 0.9 });
   });
 
   it('puts the turn back and marks it for Jarvis when the send key cannot be pressed', async () => {

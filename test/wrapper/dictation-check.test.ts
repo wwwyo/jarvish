@@ -100,6 +100,18 @@ describe('checking a dictated turn with Jev', () => {
     expect(sent).not.toContain('よろしくお願いします');
   });
 
+  it('sends a command whose id is __proto__ like any other', async () => {
+    const jev = jevSaying(0.9, 200, { choice: '__proto__', confidence: 0.95 });
+    const proto: Command = { ...NOTES, id: '__proto__' };
+    expect(await dictationChecker({ readKey: withKey, fetch: jev.fetch })(turn('メモ', [SEND, proto]))).toEqual({
+      p: 0.9,
+      picked: { id: '__proto__', confidence: 0.95 },
+    });
+    const sent = String(jev.calls[0]?.body);
+    expect(sent).toContain('"__proto__":"メモ: メモを取りたいとき (opens an app)"');
+    expect(Object.keys(JSON.parse(sent).questions.command.criteria)).toEqual(['send', '__proto__', 'none']);
+  });
+
   it('reads "none" or an option it did not ask about as no command', async () => {
     for (const choice of ['none', 'c-other']) {
       const jev = jevSaying(0.9, 200, { choice, confidence: 0.99 });

@@ -44,13 +44,13 @@ const NONE_CRITERION =
   'None of the commands: `dictated` is words to write in the field, even when they mention a command’s name (「送信は明日にします」), or asks for something else.';
 
 function commandCriteria(commands: readonly Command[]): Record<string, string> {
-  const criteria: Record<string, string> = {};
-  for (const command of commands) {
-    const when = command.description === '' ? '' : ` ${command.description}`;
-    criteria[command.id] = `${command.name}:${when} (${STEPS[command.action.kind]})`;
-  }
-  criteria[NO_COMMAND] = NONE_CRITERION;
-  return criteria;
+  return Object.fromEntries([
+    ...commands.map((command) => {
+      const when = command.description === '' ? '' : ` ${command.description}`;
+      return [command.id, `${command.name}:${when} (${STEPS[command.action.kind]})`];
+    }),
+    [NO_COMMAND, NONE_CRITERION],
+  ]);
 }
 
 function askedCommands(commands: readonly Command[]): Command[] {
