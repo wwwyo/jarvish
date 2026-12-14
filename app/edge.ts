@@ -35,3 +35,11 @@ export function untransformedBox(element: Laid): Box {
   }
   return { x, y, width: element.offsetWidth, height: element.offsetHeight };
 }
+
+export function boxesWithin(whole: Laid, parts: readonly Laid[]): Box[] {
+  const origin = untransformedBox(whole);
+  return parts.map((part) => {
+    const box = untransformedBox(part);
+    return { ...box, x: box.x - origin.x, y: box.y - origin.y };
+  });
+}

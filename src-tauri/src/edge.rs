@@ -62,6 +62,18 @@ static THROUGH: [std::sync::atomic::AtomicBool; 2] = [
 
 #[cfg(target_os = "macos")]
 pub(crate) fn watch_edges(app: tauri::AppHandle) {
+    use std::ptr::NonNull;
+
+    use block2::RcBlock;
+    use objc2_app_kit::{NSEvent, NSEventMask};
+
+    let moved = app.clone();
+    let on_move = RcBlock::new(move |_event: NonNull<NSEvent>| look(&moved));
+    let monitor =
+        NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::MouseMoved, &on_move);
+    // Kept for the app's whole life: while an edge lets clicks through, moves over it go to the app beneath, and
+    // this sees them at once, so the edge takes clicks again before the next look.
+    std::mem::forget(monitor);
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(LOOK_EVERY);

@@ -2,7 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { EVENTS } from '../src/desktop.ts';
-import { type EdgeSide, TAB_WIDTH, tabHeight, untransformedBox } from './edge.ts';
+import { boxesWithin, type EdgeSide, TAB_WIDTH, tabHeight } from './edge.ts';
 import { useMessages, type Word } from './i18n/index.ts';
 import { closesOnKey } from './type-box.ts';
 import { useLinger } from './use-linger.ts';
@@ -76,7 +76,10 @@ export function Edge({
     let placed = '';
     const place = () => {
       const size = element.getBoundingClientRect();
-      const parts = [...element.children].filter((child) => child instanceof HTMLElement).map(untransformedBox);
+      const parts = boxesWithin(
+        element,
+        [...element.children].filter((child) => child instanceof HTMLElement),
+      );
       const next = `${Math.ceil(size.width)}x${Math.ceil(size.height)} ${JSON.stringify(parts)}`;
       if (next === placed) return;
       placed = next;
