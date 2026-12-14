@@ -61,7 +61,7 @@ Use `@ui-sdk/web` for plain HTML pages and `@ui-sdk/react` in a React app, each 
 - Import each component from its own entry: `import "@ui-sdk/web/select"` registers its elements; `import { Select, SelectTrigger } from "@ui-sdk/react/select"` in React. Never from the package root, never `@ui-sdk/core/internal/*`.
 - For the default look, import `@ui-sdk/core/web.css` once, and put `@import "@ui-sdk/core/layer.css";` at the top of the global stylesheet. With Tailwind, import web.css in that stylesheet after Tailwind instead, so Tailwind's base doesn't reset it: `@import "@ui-sdk/core/layer.css";`, then `@import "tailwindcss";`, then `@import "@ui-sdk/core/web.css" layer(components);`.
 - The installed docs are the full reference for every component: `node_modules/@ui-sdk/web/docs/llms.txt` (or `@ui-sdk/react/docs/llms.txt`) is the index; read only the component pages you need (`docs/components/<name>.md`). `docs/core.md` is long: search it by heading, never read it whole. The `.d.ts` files are the API; don't read compiled `dist/*.js`.
-- Make it operable by Jarvis: create the bridge once, before the page renders, from the same package as the components, and expose it as WebMCP tools, so that browser_tools and browser_call_tool can work the app:
+- Make it operable by Jarvis: create the bridge once, before the page renders, from the same package as the components, and expose it as WebMCP tools, so that agent_browser_tools and agent_browser_call_tool can work the app:
 
   ```ts
   import { createAgent, registerTools } from "@ui-sdk/web/agent"
