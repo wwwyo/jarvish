@@ -18,11 +18,12 @@ import {
   asTyped,
   backspaces,
   cleared,
-  findOnScreen,
   linesAfter,
   linesBefore,
-  type OnScreen,
-  sameSpot,
+  screenLines,
+  stillTyped,
+  type TypedRow,
+  typedRow,
 } from './screen-turn.ts';
 
 export const MARKED_HOLD_MS = 60_000;
@@ -63,7 +64,7 @@ export interface LineParts extends DictationParts {
 }
 
 interface OnTerminal {
-  at: OnScreen;
+  at: TypedRow;
   count: number;
 }
 
@@ -129,13 +130,12 @@ export class DictationLine {
 
   async #typedOnScreen(turn: string, pid: number, shown: string): Promise<OnTerminal | null> {
     const count = backspaces(turn);
-    if (count === null || findOnScreen(shown, turn) !== 'missing') return null;
+    if (count === null) return null;
     for (let tries = 0; tries < READ_TRIES; tries += 1) {
       const read = await this.#screen(pid);
       if (read === null) return null;
-      const at = findOnScreen(read.text, turn);
-      if (at === 'many') return null;
-      if (at !== 'missing') return { at, count };
+      const at = typedRow(shown, read.text, turn);
+      if (at !== null) return { at, count };
       await this.#wait(READ_EVERY_MS);
     }
     return null;
@@ -149,10 +149,13 @@ export class DictationLine {
     await this.#queue(into, async () => {
       const parts = this.#parts;
       const read = await this.#screen(into.pid);
-      const at = read === null ? 'missing' : findOnScreen(read.text, turn);
-      if (read === null || typeof at === 'string' || !sameSpot(typed.at, at)) return;
-      if (run && at.screen === typed.at.screen) return this.#runInTerminal(turn, into.pid, run, at, typed.count);
+      const at = read === null ? null : stillTyped(read.text, typed.at);
+      if (read === null || at === null) return;
+      if (run && at.clean && screenLines(read.text) === typed.at.screen) {
+        return this.#runInTerminal(turn, into.pid, run, at, typed.count);
+      }
       if (!(await parts.backspace(into.pid, typed.count).catch(() => false))) return;
+      const out = await this.#takenOut(into.pid, at);
       const turnId = await parts
         .tell({
           kind: 'terminal',
@@ -161,15 +164,16 @@ export class DictationLine {
           turn,
           p,
           candidate,
+          cleared: out,
           before: linesBefore(at.screen, at.start, SCREEN_AROUND_CHARACTERS),
           after: linesAfter(at.screen, at.end, SCREEN_AROUND_CHARACTERS),
         })
         .catch(() => null);
-      if (turnId === null) await parts.type(into.pid, turn).catch(() => false);
+      if (turnId === null && out) await parts.type(into.pid, turn).catch(() => false);
     });
   }
 
-  async #runInTerminal(turn: string, pid: number, run: CommandRun, at: OnScreen, count: number): Promise<void> {
+  async #runInTerminal(turn: string, pid: number, run: CommandRun, at: TypedRow, count: number): Promise<void> {
     const parts = this.#parts;
     if (!(await parts.backspace(pid, count).catch(() => false)) || !(await this.#takenOut(pid, at))) {
       console.error(`[jarvis] dictation command ${run.id} (${run.kind}) did not run`);
@@ -184,7 +188,7 @@ export class DictationLine {
     await parts.type(pid, turn).catch(() => false);
   }
 
-  async #takenOut(pid: number, at: OnScreen): Promise<boolean> {
+  async #takenOut(pid: number, at: TypedRow): Promise<boolean> {
     for (let tries = 0; tries < READ_TRIES; tries += 1) {
       const read = await this.#screen(pid);
       if (read === null) return false;

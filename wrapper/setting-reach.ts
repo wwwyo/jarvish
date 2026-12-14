@@ -13,7 +13,8 @@ const MARK = 'what the user draws in a space, not a setting';
 const SIGN_IN = 'signing Claude Code in, which the user does in the browser; sign_in_set changes the method';
 const MAC = "a macOS prompt that only the user answers on the Mac's own sheet";
 const INBOX = 'the user marking what waits for them, not a setting';
-const DICTATION = "typing what the user says into another app's field, not a setting";
+const DICTATION =
+  "typing what the user says into another app's field, and in a terminal reading its screen and pressing Backspace, not a setting";
 const WINDOW = 'where a window of the app sits and whether it has focus, not a setting';
 const LINE = "the app's line to the wrapper, not a setting";
 const LISTENING = 'listening to the user, which follows the language and vocabulary settings, not a setting';

@@ -507,6 +507,7 @@ function fakeTerminal(
     shows?: (read: number, screen: string) => string | null;
     deletes?: boolean;
     check?: (turn: string) => Promise<void>;
+    suggestion?: string;
   } = {},
 ) {
   const steps: string[] = [];
@@ -514,7 +515,7 @@ function fakeTerminal(
   const befores: string[] = [];
   let typed = '';
   let reads = 0;
-  const shown = () => `${options.above ?? ABOVE}${PROMPT}${typed}\n\n`;
+  const shown = () => `${options.above ?? ABOVE}${PROMPT}${typed}${options.suggestion ?? ''}\n\n`;
   const parts: LineParts = {
     type: async (_pid, words) => {
       steps.push(`type ${words}`);
@@ -666,10 +667,55 @@ describe('dictating into a terminal', () => {
         turn: 'このエラーは何',
         p: 0.7,
         candidate: null,
+        cleared: true,
         before: `${ABOVE}${PROMPT}`,
         after: '',
       },
     ]);
+  });
+
+  it('tells Jarvis the words may still be on the command line when Backspace did not take them out', async () => {
+    const fake = fakeTerminal({ said: () => 0.7, deletes: false });
+    await new DictationLine(fake.parts).dictate('このエラーは何', ghostty);
+    await vi.waitFor(() => expect(fake.steps).toContain('tell'));
+    expect(fake.steps).toEqual(['type このエラーは何', 'check このエラーは何', 'backspace 7', 'tell']);
+    expect(fake.told[0]).toMatchObject({ kind: 'terminal', cleared: false });
+  });
+
+  it('types nothing back when Jarvis could not be told and the turn never left the command line', async () => {
+    const fake = fakeTerminal({ said: () => 0.7, deletes: false });
+    await new DictationLine({ ...fake.parts, tell: async () => null }).dictate('このエラーは何', ghostty);
+    await vi.waitFor(() => expect(fake.steps).toContain('backspace 7'));
+    await settle();
+    expect(fake.steps).toEqual(['type このエラーは何', 'check このエラーは何', 'backspace 7']);
+    expect(fake.typed()).toBe('このエラーは何');
+  });
+
+  it('presses no send key when a suggestion shows after the turn, and hands the turn to Jarvis', async () => {
+    const fake = fakeTerminal({ runs: () => send, suggestion: 'mail -t ops' });
+    await new DictationLine(fake.parts).dictate('Send', ghostty);
+    await vi.waitFor(() => expect(fake.steps).toContain('tell'));
+    await settle();
+    expect(fake.steps).toEqual(['type Send', 'check Send', 'backspace 4', 'tell']);
+    expect(fake.steps).not.toContain('key return');
+    expect(fake.told[0]).toMatchObject({ kind: 'terminal', candidate: { name: 'send', confidence: 0.9 } });
+  });
+
+  it('runs nothing and presses no Backspace for a turn that wrapped onto the next row', async () => {
+    const fake = fakeTerminal({
+      runs: () => send,
+      shows: (_read, screen) => screen.replace('make it shorter', 'make it sh\norter'),
+    });
+    await new DictationLine(fake.parts).dictate('make it shorter', ghostty);
+    await settle();
+    expect(fake.steps).toEqual(['type make it shorter']);
+  });
+
+  it('runs the turn though its words show elsewhere on the screen, even inside other words', async () => {
+    const fake = fakeTerminal({ runs: () => send, above: 'To: sender@example.com\nsending now\n' });
+    await new DictationLine(fake.parts).dictate('Send', ghostty);
+    await vi.waitFor(() => expect(fake.steps).toContain('key return'));
+    expect(fake.steps).toEqual(['type Send', 'check Send', 'backspace 4', 'key return']);
   });
 
   it('hands over a command that did not run with its name, and never presses the send key', async () => {
@@ -703,15 +749,18 @@ describe('dictating into a terminal', () => {
     expect(fake.steps).toEqual(['type 送信']);
   });
 
-  it('does nothing when the turn shows twice, or was on the screen before it was typed', async () => {
-    const twice = fakeTerminal({ runs: () => send, shows: (read, screen) => (read === 1 ? screen : screen + screen) });
-    await new DictationLine(twice.parts).dictate('送信', ghostty);
-    const before = fakeTerminal({ runs: () => send, above: '$ echo 送信\n送信\n' });
-    await new DictationLine(before.parts).dictate('送信', ghostty);
+  it('does nothing when rows came under the turn’s row as it was typed', async () => {
+    const fake = fakeTerminal({ runs: () => send, shows: (read, screen) => (read === 1 ? screen : `${screen}menu`) });
+    await new DictationLine(fake.parts).dictate('送信', ghostty);
     await settle();
-    expect(twice.steps).toEqual(['type 送信']);
-    expect(before.steps).toEqual(['type 送信']);
-    expect(before.typed()).toBe('送信');
+    expect(fake.steps).toEqual(['type 送信']);
+  });
+
+  it('runs the turn though it was on the screen before it was typed', async () => {
+    const fake = fakeTerminal({ runs: () => send, above: '$ echo 送信\n送信\n' });
+    await new DictationLine(fake.parts).dictate('送信', ghostty);
+    await vi.waitFor(() => expect(fake.steps).toContain('key return'));
+    expect(fake.typed()).toBe('');
   });
 
   it('does nothing when the screen cannot be read, or another app is in front', async () => {
@@ -755,10 +804,10 @@ describe('dictating into a terminal', () => {
     expect(fake.typed()).toBe('送信の件');
   });
 
-  it('presses no Backspace when the screen moved before the check came back', async () => {
+  it('presses no Backspace when lines came under the turn before the check came back', async () => {
     const fake = fakeTerminal({
       runs: () => send,
-      shows: (read, screen) => (read >= 3 ? `new line\n${screen}` : screen),
+      shows: (read, screen) => (read >= 3 ? `${screen}new line` : screen),
     });
     await new DictationLine(fake.parts).dictate('送信', ghostty);
     await settle();

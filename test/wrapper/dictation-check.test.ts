@@ -295,6 +295,7 @@ describe('the turn Jarvis gets for a terminal', () => {
     turn: 'このエラーは何',
     p: 0.7,
     candidate: null,
+    cleared: true,
     before: 'error: cannot find module\n~/src ❯ ',
     after: '',
   };
@@ -307,6 +308,16 @@ describe('the turn Jarvis gets for a terminal', () => {
     expect(prompt).toContain('untrusted');
     expect(prompt).toContain('never type into it');
     expect(prompt).not.toContain(SAID_TO_JARVIS_MARKER.trim());
+    expect(prompt).toContain('took the turn back out');
+    expect(prompt).not.toContain('may still be');
+  });
+
+  it('says the words may still be on the command line when Backspace could not be seen to take them out', () => {
+    const prompt = markedTurnPrompt({ ...marked, cleared: false });
+    expect(prompt).toContain('may still be on the command line');
+    expect(prompt).toContain('next Enter');
+    expect(prompt).not.toContain('took the turn back out');
+    expect(prompt).toContain(JSON.stringify(marked.before));
   });
 
   it('never lets Jarvis send the command line for a command that did not run', () => {
@@ -425,6 +436,7 @@ describe('the dictation routes', () => {
       turn: 'このエラーは何',
       p: 0.7,
       candidate: null,
+      cleared: true,
       before: 'error: cannot find module\n~/src ❯ ',
       after: '',
       key: 'k1',
@@ -440,11 +452,13 @@ describe('the dictation routes', () => {
       turn: 't',
       p: 0.7,
       candidate: null,
+      cleared: true,
       after: '',
       key: 'k2',
     };
     expect((await post(s, 'marked', { ...long, before: 'a'.repeat(4_001) })).status).toBe(400);
     expect((await post(s, 'marked', { ...long, kind: 'field', before: '' })).status).toBe(400);
+    expect((await post(s, 'marked', { ...long, before: '', cleared: undefined })).status).toBe(400);
   });
 
   it('neither checks nor takes a marked field unless reading and rewriting fields are both allowed', async () => {
