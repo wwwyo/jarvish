@@ -19,7 +19,8 @@ export interface DebugWork {
   report: string;
 }
 
-const SECRET_NAME = 'token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key|access[_-]?key|credential|authorization';
+const SECRET_LIKE_NAME =
+  'token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key|access[_-]?key|credential|authorization';
 
 const VALUE = `[^\\s"'\`&,;)}\\]]*[^\\s"'\`&,;)}\\].]`;
 
@@ -28,12 +29,12 @@ const SECRET_SHAPES: readonly [RegExp, string][] = [
   [/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, `$1 ${HIDDEN}`],
   [/(\/\/[^/\s:@]+:)[^/\s@]+@/g, `$1${HIDDEN}@`],
   [
-    new RegExp(`((?<![\\w-])--?(?:[a-z0-9]+[-_])*(?:${SECRET_NAME}|key)\\b)(=|\\s+)(?!-)${VALUE}`, 'gi'),
+    new RegExp(`((?<![\\w-])--?(?:[a-z0-9]+[-_])*(?:${SECRET_LIKE_NAME}|key)\\b)(=|\\s+)(?!-)${VALUE}`, 'gi'),
     `$1$2${HIDDEN}`,
   ],
   [new RegExp(`((?<![\\w-])(?:-u|--user)(?:=|\\s+)[^\\s:"']+:)${VALUE}`, 'g'), `$1${HIDDEN}`],
   [new RegExp(`(?<=\\b(?:mysql|mariadb)[\\w-]*\\s[^\\n|;&]*?(?<![\\w-]))-p(?=[^\\s-])${VALUE}`, 'g'), `-p${HIDDEN}`],
-  [new RegExp(`(\\b[\\w.-]*(?:${SECRET_NAME})[\\w.-]*["']?\\s*[:=]\\s*["']?)${VALUE}`, 'gi'), `$1${HIDDEN}`],
+  [new RegExp(`(\\b[\\w.-]*(?:${SECRET_LIKE_NAME})[\\w.-]*["']?\\s*[:=]\\s*["']?)${VALUE}`, 'gi'), `$1${HIDDEN}`],
   [/\bsk-[\w-]{16,}/g, HIDDEN],
   [/\b(?:[sr]k_(?:live|test)|whsec)_[A-Za-z0-9]{10,}/g, HIDDEN],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{20,}|npm_[A-Za-z0-9]{30,})/g, HIDDEN],
@@ -43,7 +44,7 @@ const SECRET_SHAPES: readonly [RegExp, string][] = [
   [/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, HIDDEN],
 ];
 
-const SECRET_ENV = new RegExp(SECRET_NAME, 'i');
+const SECRET_ENV = new RegExp(SECRET_LIKE_NAME, 'i');
 const MIN_KNOWN = 8;
 
 export function secretValues(env: NodeJS.ProcessEnv): string[] {

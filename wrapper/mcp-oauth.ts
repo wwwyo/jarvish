@@ -22,8 +22,8 @@ import { z } from 'zod';
 import type { NoticeKind } from './events.ts';
 import type { ExtensionsStore, McpServerEntry } from './extensions.ts';
 import { type ReadSecurity, readSecurity, type RunSecurity, runSecurity } from './keychain.ts';
-import { fillVariables, headersFor, type ReadKept, type ReadVariable, withVariables } from './mcp-client.ts';
-import { shellWord } from './variables.ts';
+import { fillPlaceholders, headersFor, type ReadKept, type ReadSecret, withSecrets } from './mcp-client.ts';
+import { shellWord } from './secrets.ts';
 import type { Words } from './words/index.ts';
 
 export const MCP_OAUTH_SERVICE = 'jarvish.mcp-oauth';
@@ -204,7 +204,7 @@ export interface McpOAuthOptions {
   now?(): number;
   callbackMs?: number;
   readKept?: ReadKept;
-  readVariable?: ReadVariable;
+  readSecret?: ReadSecret;
 }
 
 function originOf(url: string | undefined): string | null {
@@ -363,8 +363,8 @@ export class McpOAuth {
 
   async #target(entry: McpServerEntry): Promise<Target | null> {
     if (entry.type === 'stdio' || !entry.url) return null;
-    const env = await withVariables(entry, process.env, this.#options.readVariable);
-    const url = fillVariables(entry.url, env);
+    const env = await withSecrets(entry, process.env, this.#options.readSecret);
+    const url = fillPlaceholders(entry.url, env);
     const origin = originOf(url);
     if (!origin || origin !== originOf(entry.url)) return null;
     return { url, headers: await headersFor(entry, env, this.#options.readKept) };
@@ -829,7 +829,7 @@ export class McpOAuth {
   }
 
   async headers(entry: McpServerEntry, env: NodeJS.ProcessEnv = process.env): Promise<Record<string, string>> {
-    const filled = await withVariables(entry, env, this.#options.readVariable);
+    const filled = await withSecrets(entry, env, this.#options.readSecret);
     const headers = await headersFor(entry, filled, this.#options.readKept);
     if (entry.signedInAt) headers.Authorization = await this.authorization(entry);
     return headers;

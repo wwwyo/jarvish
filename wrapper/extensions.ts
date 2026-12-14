@@ -4,23 +4,23 @@ import { isAbsolute, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { HEADER_NAME, onlyVariables, VARIABLE } from '../src/header-value.ts';
+import { HEADER_NAME, onlyPlaceholders, PLACEHOLDER } from '../src/header-value.ts';
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
+import { type LegacyHeaderSecrets, legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type McpOAuth, ownAuthorization, type Refusal } from './mcp-oauth.ts';
-import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import { PLUGIN_SERVER_NAME } from './plugins.ts';
-import type { PluginServerRoutes } from './settings.ts';
 import {
-  dropVariable,
-  keepVariable,
-  type KeptVariable,
-  MAX_VARIABLES,
-  VARIABLE_NAME,
-  type VariableSecrets,
-  variableSecrets,
-} from './variables.ts';
+  dropSecret,
+  keepSecret,
+  type KeptSecret,
+  MAX_SECRETS,
+  SECRET_NAME,
+  type SecretsKeychain,
+  secretsKeychain,
+} from './secrets.ts';
+import type { PluginServerRoutes } from './settings.ts';
 import { en, type Words } from './words/index.ts';
 
 export interface McpServerEntry {
@@ -47,7 +47,7 @@ export interface Extensions {
   mcpServers: McpServerEntry[];
   plugins: string[];
   skills: Skill[];
-  variables?: KeptVariable[];
+  secrets?: KeptSecret[];
 }
 
 export interface ExtensionsStore {
@@ -58,8 +58,8 @@ export interface ExtensionsStore {
   removePlugin(path: string): boolean;
   setSkill(skill: Skill): void;
   removeSkill(name: string): boolean;
-  setVariable(variable: KeptVariable): void;
-  removeVariable(name: string): boolean;
+  setSecret(secret: KeptSecret): void;
+  removeSecret(name: string): boolean;
 }
 
 export const RESERVED_SERVER = 'jarvis';
@@ -77,14 +77,14 @@ function allowedText(allowed: readonly string[], w: Words): string {
   return allowed.includes(ALL_TOOLS) ? w.extensions.allTools : allowed.join(', ');
 }
 const MAX_SKILL_BODY = 20_000;
-const SECRET_HEADER = /auth|token|key|secret|cookie|session|password/i;
-const SECRET_NAME = /auth|token|key|secret|password/i;
+const SECRET_LIKE_HEADER = /auth|token|key|secret|cookie|session|password/i;
+const SECRET_LIKE_NAME = /auth|token|key|secret|password/i;
 const SECRET_FLAG = /^--?([A-Za-z0-9_-]+)(?:=(.*))?$/s;
 
 const NEVER_PASSED = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDECODE']);
 
-export function passesToServer(variable: string): boolean {
-  return !NEVER_PASSED.has(variable) && !variable.startsWith('JARVIS_');
+export function passesToServer(name: string): boolean {
+  return !NEVER_PASSED.has(name) && !name.startsWith('JARVIS_');
 }
 
 function decoded(value: string): string {
@@ -106,15 +106,16 @@ function asciiEscapes(name: string): string {
 
 function keyWrittenOut(entry: { url?: string; args?: string[] }): string | null {
   for (const [, key, value] of (entry.url ?? '').matchAll(/[?&]([^=&#]+)=([^&#]*)/g)) {
-    if (key && SECRET_NAME.test(asciiEscapes(key)) && !onlyVariables(decoded(value ?? ''))) return asciiEscapes(key);
+    if (key && SECRET_LIKE_NAME.test(asciiEscapes(key)) && !onlyPlaceholders(decoded(value ?? '')))
+      return asciiEscapes(key);
   }
   const args = entry.args ?? [];
   for (const [index, arg] of args.entries()) {
     const flag = SECRET_FLAG.exec(arg);
-    if (!flag?.[1] || !SECRET_NAME.test(flag[1])) continue;
+    if (!flag?.[1] || !SECRET_LIKE_NAME.test(flag[1])) continue;
     const next = args[index + 1];
     const value = flag[2] ?? (next?.startsWith('-') ? undefined : next);
-    if (value !== undefined && !onlyVariables(value)) return arg.split('=')[0] ?? arg;
+    if (value !== undefined && !onlyPlaceholders(value)) return arg.split('=')[0] ?? arg;
   }
   return null;
 }
@@ -128,9 +129,9 @@ const oneLine = (max: number) =>
     .regex(/^[^\r\n\t]*$/, 'one line');
 const serverName = name(/^[A-Za-z0-9_-]+$/, 40);
 const skillName = name(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 64);
-const variableName = z
+const envName = z
   .string()
-  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'variable')
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'env')
   .max(80);
 
 const serverInput = z.object({
@@ -142,7 +143,7 @@ const serverInput = z.object({
   headers: z.record(z.string().regex(HEADER_NAME), oneLine(2000)).optional(),
   command: oneLine(500).optional(),
   args: z.array(oneLine(2000)).max(40).optional(),
-  env: z.array(variableName).max(20).optional(),
+  env: z.array(envName).max(20).optional(),
 });
 const toolName = z
   .string()
@@ -165,7 +166,7 @@ export function checkMcpServer(input: unknown, w: Words): McpServerEntry | strin
   if (entry.type === 'stdio') {
     if (!entry.command) return say.stdioCommand;
     if (entry.url || entry.headers) return say.stdioNoUrl;
-    return checkedVariables(w, {
+    return checkedPlaceholders(w, {
       name: entry.name,
       type: 'stdio',
       command: entry.command,
@@ -179,9 +180,9 @@ export function checkMcpServer(input: unknown, w: Words): McpServerEntry | strin
   if (url.username || url.password) return say.noLoginInUrl;
   if (entry.command || entry.args || entry.env) return say.noCommand(entry.type);
   for (const [header, value] of Object.entries(entry.headers ?? {})) {
-    if (SECRET_HEADER.test(header) && !onlyVariables(value)) return say.headerKey(header);
+    if (SECRET_LIKE_HEADER.test(header) && !onlyPlaceholders(value)) return say.headerKey(header);
   }
-  return checkedVariables(w, { name: entry.name, type: entry.type, url: entry.url, headers: entry.headers ?? {} });
+  return checkedPlaceholders(w, { name: entry.name, type: entry.type, url: entry.url, headers: entry.headers ?? {} });
 }
 
 export function keptThrough(before: McpServerEntry | undefined, entry: McpServerEntry): string[] {
@@ -198,55 +199,55 @@ export function samePlace(before: McpServerEntry, entry: McpServerEntry): boolea
   return !!before.url && !!entry.url && new URL(before.url).origin === new URL(entry.url).origin;
 }
 
-function checkedVariables(w: Words, entry: McpServerEntry): McpServerEntry | string {
+function checkedPlaceholders(w: Words, entry: McpServerEntry): McpServerEntry | string {
   const written = keyWrittenOut(entry);
   if (written) return w.extensions.keyWritten(written);
-  const refused = variablesOf(entry).filter((variable) => !passesToServer(variable));
+  const refused = placeholdersOf(entry).filter((name) => !passesToServer(name));
   if (refused.length > 0) return w.extensions.ownVariables(refused);
   return entry;
 }
 
-export function variablesOf(entry: McpServerEntry): string[] {
+export function placeholdersOf(entry: McpServerEntry): string[] {
   const names = new Set(entry.env ?? []);
   const texts = [entry.url ?? '', entry.command ?? '', ...(entry.args ?? []), ...Object.values(entry.headers ?? {})];
-  for (const text of texts) for (const match of text.matchAll(VARIABLE)) if (match[1]) names.add(match[1]);
+  for (const text of texts) for (const match of text.matchAll(PLACEHOLDER)) if (match[1]) names.add(match[1]);
   return [...names];
 }
 
 // oxlint-disable-next-line jarvish/no-comments
 /**
- * The variables kept in Jarvis that a server's url names. Claude Code fills a url only from its environment, where
+ * The secrets kept in Jarvis that a server's url names. Claude Code fills a url only from its environment, where
  * these never are, so such a server is refused: a key goes in a header or an argument instead.
  */
 export function keptInUrl(entry: McpServerEntry, kept: readonly { name: string }[]): string[] {
-  const names = new Set(kept.map((variable) => variable.name));
-  return [...(entry.url ?? '').matchAll(VARIABLE)].map((match) => match[1] ?? '').filter((name) => names.has(name));
+  const names = new Set(kept.map((secret) => secret.name));
+  return [...(entry.url ?? '').matchAll(PLACEHOLDER)].map((match) => match[1] ?? '').filter((name) => names.has(name));
 }
 
-export function missingVariables(
+export function missingSecrets(
   entry: McpServerEntry,
   kept: readonly { name: string }[],
   inEnvironment: (name: string) => boolean,
   keychain = true,
 ): string[] {
   if (!keychain) return [];
-  const names = new Set(kept.map((variable) => variable.name));
-  const inUrl = new Set([...(entry.url ?? '').matchAll(VARIABLE)].map((match) => match[1] ?? ''));
-  return variablesOf(entry).filter(
-    (name) => !names.has(name) && !inUrl.has(name) && !inEnvironment(name) && VARIABLE_NAME.safeParse(name).success,
+  const names = new Set(kept.map((secret) => secret.name));
+  const inUrl = new Set([...(entry.url ?? '').matchAll(PLACEHOLDER)].map((match) => match[1] ?? ''));
+  return placeholdersOf(entry).filter(
+    (name) => !names.has(name) && !inUrl.has(name) && !inEnvironment(name) && SECRET_NAME.safeParse(name).success,
   );
 }
 
 // oxlint-disable-next-line jarvish/no-comments
 /**
- * Whether a server would both keep header values from before variables and name a variable kept in Jarvis. Claude Code
+ * Whether a server would both keep header values from before secrets and name a secret kept in Jarvis. Claude Code
  * takes one headersHelper a server, so one of the two would be lost: such a change waits until the old values have
- * moved into variables, which the wrapper does when it starts.
+ * moved into secrets, which the wrapper does when it starts.
  */
 export function oldAndKept(entry: McpServerEntry, kept: readonly { name: string }[]): boolean {
   if (!entry.secretHeaders?.length) return false;
-  const names = new Set(kept.map((variable) => variable.name));
-  return variablesOf(entry).some((name) => names.has(name));
+  const names = new Set(kept.map((secret) => secret.name));
+  return placeholdersOf(entry).some((name) => names.has(name));
 }
 
 export function serverDetail(entry: McpServerEntry, w: Words): string {
@@ -257,8 +258,8 @@ export function serverDetail(entry: McpServerEntry, w: Words): string {
   const headers = Object.keys(entry.headers ?? {});
   if (headers.length > 0) lines.push(w.extensions.headers(headers));
   if (entry.secretHeaders?.length) lines.push(w.extensions.secretHeaders(entry.secretHeaders));
-  const variables = variablesOf(entry);
-  if (variables.length > 0) lines.push(w.extensions.variables(variables));
+  const named = placeholdersOf(entry);
+  if (named.length > 0) lines.push(w.extensions.passed(named));
   if (entry.allowed && entry.allowed.length > 0) lines.push(w.extensions.allowed(allowedText(entry.allowed, w)));
   return lines.join('\n');
 }
@@ -429,11 +430,11 @@ export interface ExtensionToolsDeps {
     request: ActionRequest,
     after?: AfterForm,
   ): Promise<{ choice: string | null; values: FormValues; standing?: true }>;
-  variables?: VariableSecrets;
+  secrets?: SecretsKeychain;
   inEnvironment?(name: string): boolean;
   words(): Words;
   skillsFolder?: string;
-  secrets?: McpSecrets;
+  legacy?: LegacyHeaderSecrets;
   pluginServers?: PluginServerRoutes;
   oauth: McpOAuth;
   conversationId?: string;
@@ -459,8 +460,8 @@ export function registerExtensionTools(
     actionForm = async (request) => ({ choice: await action(request), values: {} }),
     words,
     skillsFolder,
-    secrets = mcpSecrets,
-    variables: keychain = variableSecrets,
+    legacy = legacyHeaderSecrets,
+    secrets: keychain = secretsKeychain,
     inEnvironment = (name) => process.env[name] !== undefined,
     pluginServers,
     oauth,
@@ -487,7 +488,7 @@ export function registerExtensionTools(
     if (standing) return STANDING;
     return choice === ALLOW ? values : null;
   };
-  const keepTyped = (typed: FormValues) => keepAll({ store, variables: keychain }, typed, en);
+  const keepTyped = (typed: FormValues) => keepAll({ store, secrets: keychain }, typed, en);
   const signInOnCard = async (
     entry: McpServerEntry,
   ): Promise<{ opened: string } | { refused: Refusal } | { declined: true }> => {
@@ -508,11 +509,11 @@ export function registerExtensionTools(
     'extensions_list',
     {
       title: 'List the added MCP servers, plugins and skills',
-      description: 'Lists the MCP servers, plugins, skills and variables the user added to Jarvis.',
+      description: 'Lists the MCP servers, plugins, skills and secrets the user added to Jarvis.',
       inputSchema: {},
     },
     async () => {
-      const { mcpServers, plugins, skills, variables = [] } = store.extensions();
+      const { mcpServers, plugins, skills, secrets = [] } = store.extensions();
       const states = await Promise.all(mcpServers.map((entry) => oauth.stateOrProbe(entry)));
       const lines = [
         'MCP servers:',
@@ -526,8 +527,8 @@ export function registerExtensionTools(
         ...(plugins.length > 0 ? plugins.map((path) => `- ${path}`) : ['- none']),
         'Skills:',
         ...(skills.length > 0 ? skills.map((skill) => `- ${skill.name}: ${skill.description}`) : ['- none']),
-        'Variables kept in Jarvis (values in the Keychain, never shown):',
-        ...(variables.length > 0 ? variables.map((variable) => `- \${${variable.name}}`) : ['- none']),
+        'Secrets kept in Jarvis (values in the Keychain, never shown):',
+        ...(secrets.length > 0 ? secrets.map((secret) => `- \${${secret.name}}`) : ['- none']),
       ];
       return text(lines.join('\n'));
     },
@@ -542,7 +543,7 @@ export function registerExtensionTools(
         name: z.string(),
         type: z.enum(['http', 'sse', 'stdio']),
         url: z.string().optional(),
-        headers: z.record(z.string(), z.string()).optional().describe('Keys as ${VARIABLE_NAME}'),
+        headers: z.record(z.string(), z.string()).optional().describe('Keys as ${SECRET_NAME}'),
         command: z.string().optional(),
         args: z.array(z.string()).optional(),
         env: z.array(z.string()).optional().describe('Names of environment variables to pass'),
@@ -551,20 +552,20 @@ export function registerExtensionTools(
     async (input) => {
       const checked = checkMcpServer(input, en);
       if (typeof checked === 'string') return failed(checked);
-      const inUrl = keptInUrl(checked, store.extensions().variables ?? []);
+      const inUrl = keptInUrl(checked, store.extensions().secrets ?? []);
       if (inUrl.length > 0) return failed(en.extensions.keptInUrl(inUrl));
       const before = store.extensions().mcpServers.find((server) => server.name === checked.name);
       const known = before !== undefined;
       const kept = keptThrough(before, checked);
       const entry: McpServerEntry =
         kept.length > 0 ? { ...checked, secretHeaders: kept, secretsAt: before?.secretsAt ?? 0 } : checked;
-      const keptVariables = store.extensions().variables ?? [];
-      const missing = missingVariables(entry, keptVariables, inEnvironment, keychain.available);
-      if (oldAndKept(entry, [...keptVariables, ...missing.map((name) => ({ name }))])) {
+      const keptSecrets = store.extensions().secrets ?? [];
+      const missing = missingSecrets(entry, keptSecrets, inEnvironment, keychain.available);
+      if (oldAndKept(entry, [...keptSecrets, ...missing.map((name) => ({ name }))])) {
         return failed(en.extensions.oldHeaders(entry.name));
       }
-      if (keptVariables.length + missing.length > MAX_VARIABLES) {
-        return failed(en.extensions.variablesMax(MAX_VARIABLES));
+      if (keptSecrets.length + missing.length > MAX_SECRETS) {
+        return failed(en.extensions.secretsMax(MAX_SECRETS));
       }
       const letGo = kept.length === 0 && (before?.secretHeaders?.length ?? 0) > 0;
       if (!known && store.extensions().mcpServers.length >= MAX_SERVERS) {
@@ -584,7 +585,7 @@ export function registerExtensionTools(
       if (typed === null) return failed('The user did not allow it, so nothing was saved.');
       const notKept = await keepTyped(typed);
       if (notKept) return failed(`${notKept} The server was not saved.`);
-      const { change, saved: committed } = await commitMcpServer({ store, secrets, oauth }, entry, letGo, en);
+      const { change, saved: committed } = await commitMcpServer({ store, legacy, oauth }, entry, letGo, en);
       const names = Object.keys(typed);
       const typedLine =
         names.length > 0
@@ -618,7 +619,7 @@ export function registerExtensionTools(
         return failed(en.extensions.noServer(name));
       if (!(await oauth.forget(name))) return failed(`${en.oauth.notSignedOut} The server was not removed.`);
       const change = removeMcpServer(store, name, en);
-      if (change.ok) await secrets.remove(name);
+      if (change.ok) await legacy.remove(name);
       return answered(change);
     },
   );
@@ -660,44 +661,44 @@ export function registerExtensionTools(
   );
 
   server.registerTool(
-    'variable_set',
+    'secret_set',
     {
-      title: 'Ask the user for a variable for the MCP servers',
-      description: "Asks the user to type a variable's value on the card, hidden, and keeps it in the Keychain.",
+      title: 'Ask the user for a secret',
+      description: "Asks the user to type a secret's value on the card, hidden, and keeps it in the Keychain.",
       inputSchema: { name: z.string().describe('e.g. NOTION_TOKEN') },
     },
     async (input) => {
-      const parsed = z.object({ name: VARIABLE_NAME }).safeParse(input);
-      if (!parsed.success) return failed(en.extensions.badVariableName);
+      const parsed = z.object({ name: SECRET_NAME }).safeParse(input);
+      if (!parsed.success) return failed(en.extensions.badSecretName);
       const { name } = parsed.data;
       if (!keychain.available) return failed(en.extensions.noKeychain);
-      const kept = store.extensions().variables ?? [];
+      const kept = store.extensions().secrets ?? [];
       const known = kept.some((each) => each.name === name);
-      if (!known && kept.length >= MAX_VARIABLES) return failed(en.extensions.variablesMax(MAX_VARIABLES));
-      const step = known ? w.step.changeVariable(name) : w.step.keepVariable(name);
+      if (!known && kept.length >= MAX_SECRETS) return failed(en.extensions.secretsMax(MAX_SECRETS));
+      const step = known ? w.step.changeSecret(name) : w.step.keepSecret(name);
       const typed = await confirmWith(step, undefined, [{ id: name, label: name, type: 'secret', required: true }], {
-        kind: 'variables',
+        kind: 'secrets',
       });
       if (typed === STANDING) return text(STANDING);
       if (typed === null) return failed('The user did not allow it, so nothing was kept.');
       if (typed[name] === undefined) return failed('Nothing was typed, so nothing was kept.');
       const notKept = await keepTyped(typed);
       if (notKept) return failed(notKept);
-      return text(`Kept the variable ${name}; its value is in the Keychain. Write it as \${${name}}. ${APPLIED}`);
+      return text(`Kept the secret ${name}; its value is in the Keychain. Write it as \${${name}}. ${APPLIED}`);
     },
   );
 
   server.registerTool(
-    'variable_remove',
+    'secret_remove',
     {
-      title: 'Remove a variable for the MCP servers',
-      description: 'Removes a variable and lets its value go from the Keychain.',
+      title: 'Remove a secret',
+      description: 'Removes a secret and lets its value go from the Keychain.',
       inputSchema: { name: z.string() },
     },
     async (input) => {
-      const parsed = z.object({ name: VARIABLE_NAME }).safeParse(input);
-      if (!parsed.success) return failed(en.extensions.badVariableName);
-      return answered(await dropVariable(store, keychain, parsed.data.name, en));
+      const parsed = z.object({ name: SECRET_NAME }).safeParse(input);
+      if (!parsed.success) return failed(en.extensions.badSecretName);
+      return answered(await dropSecret(store, keychain, parsed.data.name, en));
     },
   );
 
@@ -907,13 +908,13 @@ function failed(message: string) {
 
 export interface FormFinishDeps {
   store: ExtensionsStore;
-  variables: VariableSecrets;
-  secrets: McpSecrets;
+  secrets: SecretsKeychain;
+  legacy: LegacyHeaderSecrets;
   oauth?: Pick<McpOAuth, 'forget' | 'probe'>;
 }
 
 export async function commitMcpServer(
-  { store, secrets, oauth }: Pick<FormFinishDeps, 'store' | 'secrets' | 'oauth'>,
+  { store, legacy, oauth }: Pick<FormFinishDeps, 'store' | 'legacy' | 'oauth'>,
   asked: McpServerEntry,
   letGo: boolean,
   w: Words,
@@ -926,17 +927,17 @@ export async function commitMcpServer(
   }
   const change = saveMcpServer(store, saved, w);
   if (!change.ok) return { change, saved };
-  if (letGo) await secrets.remove(saved.name);
+  if (letGo) await legacy.remove(saved.name);
   return { change, saved };
 }
 
 async function keepAll(
-  { store, variables }: Pick<FormFinishDeps, 'store' | 'variables'>,
+  { store, secrets }: Pick<FormFinishDeps, 'store' | 'secrets'>,
   typed: FormValues,
   w: Words,
 ): Promise<string | null> {
   for (const [name, value] of Object.entries(typed)) {
-    const change = await keepVariable(store, variables, name, value, w);
+    const change = await keepSecret(store, secrets, name, value, w);
     if (!change.ok) return change.message;
   }
   return null;
@@ -949,7 +950,7 @@ export async function finishExtensionForm(
   w: Words,
 ): Promise<string | null> {
   const notKept = await keepAll(deps, typed, w);
-  if (notKept || after.kind === 'variables') return notKept;
+  if (notKept || after.kind === 'secrets') return notKept;
   const { change, saved } = await commitMcpServer(deps, after.entry, after.letGo, w);
   if (!change.ok) return change.message;
   if (!saved.signedInAt) void deps.oauth?.probe(saved);

@@ -5,7 +5,15 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
-import { clientHeaders, FakeHarness, fakeSecrets, fakeVariables, HOST, type Setup, setup } from './helpers.ts';
+import {
+  clientHeaders,
+  FakeHarness,
+  fakeLegacyHeaderSecrets,
+  fakeSecrets,
+  HOST,
+  type Setup,
+  setup,
+} from './helpers.ts';
 
 let current: Setup | null = null;
 const folders: string[] = [];
@@ -24,7 +32,7 @@ function call(s: Setup, method: string, path: string, body?: unknown, headers = 
   return s.app.request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
-const variable = (name: string) => `\${${name}}`;
+const placeholder = (name: string) => `\${${name}}`;
 
 const notes = { name: 'notes', type: 'http', url: 'https://notes.example/mcp' };
 
@@ -61,7 +69,7 @@ describe('the settings window', () => {
       plugins: [],
       pluginServers: [],
       skills: [{ name: 'weekly-report', description: '週報を書くとき' }],
-      variables: [],
+      secrets: [],
     });
   });
 
@@ -87,83 +95,83 @@ describe('the settings window', () => {
     expect(s.store.extensions().mcpServers).toEqual([]);
   });
 
-  it('keeps header values as written, and a key in a variable whose value is only in the Keychain', async () => {
-    const { variables, kept } = fakeVariables();
-    const s = started({ variables });
+  it('keeps header values as written, and a key in a secret whose value is only in the Keychain', async () => {
+    const { secrets, kept } = fakeSecrets();
+    const s = started({ secrets });
     const token = 'not-a-real-token';
-    const set = await call(s, 'PUT', '/extensions/variables/NOTES_TOKEN', { value: `Bearer ${token}` });
+    const set = await call(s, 'PUT', '/extensions/secrets/NOTES_TOKEN', { value: `Bearer ${token}` });
     expect(set.status).toBe(200);
     expect(await set.text()).not.toContain(token);
     expect(kept.get('NOTES_TOKEN')).toBe(`Bearer ${token}`);
-    const at = s.store.extensions().variables?.[0]?.setAt;
-    expect(s.store.extensions().variables).toEqual([{ name: 'NOTES_TOKEN', setAt: at }]);
+    const at = s.store.extensions().secrets?.[0]?.setAt;
+    expect(s.store.extensions().secrets).toEqual([{ name: 'NOTES_TOKEN', setAt: at }]);
 
     const added = await call(s, 'POST', '/extensions/mcp-servers', {
       ...notes,
-      headers: { Authorization: variable('NOTES_TOKEN'), 'X-Team': 'team-42' },
+      headers: { Authorization: placeholder('NOTES_TOKEN'), 'X-Team': 'team-42' },
     });
     expect(added.status).toBe(200);
     expect(s.store.extensions().mcpServers[0]?.headers).toEqual({
-      Authorization: variable('NOTES_TOKEN'),
+      Authorization: placeholder('NOTES_TOKEN'),
       'X-Team': 'team-42',
     });
     expect(JSON.stringify(s.store.extensions())).not.toContain(token);
     const shown = await (await call(s, 'GET', '/extensions')).json();
     expect(JSON.stringify(shown)).not.toContain(token);
-    expect((shown as { variables: unknown }).variables).toEqual([{ name: 'NOTES_TOKEN', setAt: at }]);
+    expect((shown as { secrets: unknown }).secrets).toEqual([{ name: 'NOTES_TOKEN', setAt: at }]);
 
     await new Promise((resolve) => setTimeout(resolve, 2));
-    expect((await call(s, 'PUT', '/extensions/variables/NOTES_TOKEN', { value: 'second' })).status).toBe(200);
+    expect((await call(s, 'PUT', '/extensions/secrets/NOTES_TOKEN', { value: 'second' })).status).toBe(200);
     expect(kept.get('NOTES_TOKEN')).toBe('second');
-    expect(s.store.extensions().variables?.[0]?.setAt).toBeGreaterThan(at ?? 0);
+    expect(s.store.extensions().secrets?.[0]?.setAt).toBeGreaterThan(at ?? 0);
 
     // oxlint-disable-next-line jarvish/no-comments
-    // A kept variable can't go in a url, where Claude Code reads only its own environment.
+    // A kept secret can't go in a url, where Claude Code reads only its own environment.
     const inUrl = await call(s, 'POST', '/extensions/mcp-servers', {
       name: 'other',
       type: 'http',
-      url: `https://other.example/mcp?key=${variable('NOTES_TOKEN')}`,
+      url: `https://other.example/mcp?key=${placeholder('NOTES_TOKEN')}`,
     });
     expect(inUrl.status).toBe(400);
     expect(((await inUrl.json()) as { error: string }).error).toContain('NOTES_TOKEN');
 
-    const inUse = await call(s, 'DELETE', '/extensions/variables/NOTES_TOKEN');
+    const inUse = await call(s, 'DELETE', '/extensions/secrets/NOTES_TOKEN');
     expect(inUse.status).toBe(409);
     expect(((await inUse.json()) as { error: string }).error).toContain('notes');
     expect(kept.has('NOTES_TOKEN')).toBe(true);
     await call(s, 'PUT', '/extensions/mcp-servers/notes', notes);
-    expect((await call(s, 'DELETE', '/extensions/variables/NOTES_TOKEN')).status).toBe(200);
+    expect((await call(s, 'DELETE', '/extensions/secrets/NOTES_TOKEN')).status).toBe(200);
     expect(kept.has('NOTES_TOKEN')).toBe(false);
-    expect(s.store.extensions().variables).toBeUndefined();
-    expect((await call(s, 'DELETE', '/extensions/variables/NOTES_TOKEN')).status).toBe(404);
+    expect(s.store.extensions().secrets).toBeUndefined();
+    expect((await call(s, 'DELETE', '/extensions/secrets/NOTES_TOKEN')).status).toBe(404);
   });
 
-  it('keeps no variable it cannot put in the Keychain, and none under a name or value it refuses', async () => {
+  it('keeps no secret it cannot put in the Keychain, and none under a name or value it refuses', async () => {
     const off = started();
-    expect((await call(off, 'PUT', '/extensions/variables/KEY', { value: 'k' })).status).toBe(501);
-    expect(off.store.extensions().variables).toBeUndefined();
+    expect((await call(off, 'PUT', '/extensions/secrets/KEY', { value: 'k' })).status).toBe(501);
+    expect(off.store.extensions().secrets).toBeUndefined();
     await off.cleanup();
 
-    const failing = fakeVariables({ failSave: true });
-    const s = started({ variables: failing.variables });
-    expect((await call(s, 'PUT', '/extensions/variables/KEY', { value: 'k' })).status).toBe(500);
-    expect(s.store.extensions().variables).toBeUndefined();
+    const failing = fakeSecrets({ failSave: true });
+    const s = started({ secrets: failing.secrets });
+    expect((await call(s, 'PUT', '/extensions/secrets/KEY', { value: 'k' })).status).toBe(500);
+    expect(s.store.extensions().secrets).toBeUndefined();
     await s.cleanup();
 
-    const { variables, kept } = fakeVariables();
-    const t = started({ variables });
+    const { secrets, kept } = fakeSecrets();
+    const t = started({ secrets });
     for (const name of ['JARVIS_TOKEN', 'ANTHROPIC_API_KEY', '1KEY', 'A-B', 'PATH', 'HOME', 'LC_ALL']) {
-      expect((await call(t, 'PUT', `/extensions/variables/${name}`, { value: 'k' })).status).toBe(400);
+      expect((await call(t, 'PUT', `/extensions/secrets/${name}`, { value: 'k' })).status).toBe(400);
     }
     for (const value of ['', 'two\nlines', 42]) {
-      expect((await call(t, 'PUT', '/extensions/variables/KEY', { value })).status).toBe(400);
+      expect((await call(t, 'PUT', '/extensions/secrets/KEY', { value })).status).toBe(400);
     }
     expect(kept.size).toBe(0);
   });
 
-  it('keeps header values typed before variables only while the server stays where it was', async () => {
-    const { secrets, kept } = fakeSecrets();
-    const s = started({ mcpSecrets: secrets });
+  it('keeps header values typed before secrets only while the server stays where it was', async () => {
+    const { legacy, kept } = fakeLegacyHeaderSecrets();
+    const s = started({ legacyHeaderSecrets: legacy });
     kept.set('notes', JSON.stringify({ Authorization: 'Bearer old' }));
     s.store.setMcpServer({ ...notes, type: 'http', headers: {}, secretHeaders: ['Authorization'], secretsAt: 1 });
 
@@ -174,8 +182,8 @@ describe('the settings window', () => {
     expect(kept.has('notes')).toBe(true);
 
     // oxlint-disable-next-line jarvish/no-comments
-    // Claude Code takes one headersHelper a server, so a variable kept in Jarvis waits until they have moved.
-    s.store.setVariable({ name: 'NOTES_TEAM', setAt: 1 });
+    // Claude Code takes one headersHelper a server, so a secret kept in Jarvis waits until they have moved.
+    s.store.setSecret({ name: 'NOTES_TEAM', setAt: 1 });
     const both = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
       ...notes,
       url: 'https://notes.example/v2',

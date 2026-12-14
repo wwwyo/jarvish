@@ -544,12 +544,12 @@ export class SettingsClient {
     return this.#change('DELETE', `mcp-servers/${encodeURIComponent(name)}`);
   }
 
-  setVariable(name: string, value: string): Promise<SettingsChange> {
-    return this.#change('PUT', `variables/${encodeURIComponent(name)}`, { value });
+  setSecret(name: string, value: string): Promise<SettingsChange> {
+    return this.#change('PUT', `secrets/${encodeURIComponent(name)}`, { value });
   }
 
-  removeVariable(name: string): Promise<SettingsChange> {
-    return this.#change('DELETE', `variables/${encodeURIComponent(name)}`);
+  removeSecret(name: string): Promise<SettingsChange> {
+    return this.#change('DELETE', `secrets/${encodeURIComponent(name)}`);
   }
 
   allowTool(server: string, tool: string, source: ServerSource = 'added'): Promise<SettingsChange> {

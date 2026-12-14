@@ -3,31 +3,31 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { FetchLike, Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
-import { type McpServerEntry, passesToServer, variablesOf } from './extensions.ts';
-import { mcpSecrets } from './mcp-secrets.ts';
-import { variableSecrets } from './variables.ts';
+import { type McpServerEntry, passesToServer, placeholdersOf } from './extensions.ts';
+import { legacyHeaderSecrets } from './legacy-header-secrets.ts';
+import { secretsKeychain } from './secrets.ts';
 
 export type MakeTransport = (entry: McpServerEntry, env: NodeJS.ProcessEnv) => Transport | Promise<Transport>;
 
 export type ReadKept = (server: string) => Promise<Record<string, string> | null>;
 
-export type ReadVariable = (name: string) => Promise<string | null>;
+export type ReadSecret = (name: string) => Promise<string | null>;
 
-export async function withVariables(
+export async function withSecrets(
   entry: McpServerEntry,
   env: NodeJS.ProcessEnv,
-  readVariable: ReadVariable = (name) => variableSecrets.read(name),
+  readSecret: ReadSecret = (name) => secretsKeychain.read(name),
 ): Promise<NodeJS.ProcessEnv> {
   const filled: NodeJS.ProcessEnv = { ...env };
-  for (const name of variablesOf(entry)) {
+  for (const name of placeholdersOf(entry)) {
     if (!passesToServer(name)) continue;
-    const value = await readVariable(name);
+    const value = await readSecret(name);
     if (value !== null) filled[name] = value;
   }
   return filled;
 }
 
-export function fillVariables(text: string, env: NodeJS.ProcessEnv): string {
+export function fillPlaceholders(text: string, env: NodeJS.ProcessEnv): string {
   return text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, key: string) =>
     passesToServer(key) ? (env[key] ?? '') : '',
   );
@@ -36,10 +36,10 @@ export function fillVariables(text: string, env: NodeJS.ProcessEnv): string {
 export async function headersFor(
   entry: McpServerEntry,
   env: NodeJS.ProcessEnv,
-  readKept: ReadKept = (server) => mcpSecrets.read(server),
+  readKept: ReadKept = (server) => legacyHeaderSecrets.read(server),
 ): Promise<Record<string, string>> {
   const headers = Object.fromEntries(
-    Object.entries(entry.headers ?? {}).map(([key, value]) => [key, fillVariables(value, env)]),
+    Object.entries(entry.headers ?? {}).map(([key, value]) => [key, fillPlaceholders(value, env)]),
   );
   const named = entry.secretHeaders ?? [];
   if (named.length === 0) return headers;
@@ -50,17 +50,17 @@ export async function headersFor(
 
 export interface TransportOptions {
   readKept?: ReadKept;
-  readVariable?: ReadVariable;
+  readSecret?: ReadSecret;
   fetch?: FetchLike;
 }
 
 export async function transportFor(
   entry: McpServerEntry,
   given: NodeJS.ProcessEnv,
-  { readKept, readVariable, fetch }: TransportOptions = {},
+  { readKept, readSecret, fetch }: TransportOptions = {},
 ): Promise<Transport> {
-  const env = await withVariables(entry, given, readVariable);
-  const fill = (text: string) => fillVariables(text, env);
+  const env = await withSecrets(entry, given, readSecret);
+  const fill = (text: string) => fillPlaceholders(text, env);
   if (entry.type === 'stdio') {
     const named: Record<string, string> = {};
     for (const key of entry.env ?? [])

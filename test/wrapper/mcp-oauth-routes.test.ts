@@ -23,7 +23,7 @@ afterEach(async () => {
 
 async function started(
   servers: McpServerEntry[] = [LINEAR],
-  readVariable: (name: string) => Promise<string | null> = async () => null,
+  readSecret: (name: string) => Promise<string | null> = async () => null,
   { stuckDelete = false }: { stuckDelete?: boolean } = {},
 ) {
   const fake = new FakeAuthorization();
@@ -47,7 +47,7 @@ async function started(
           return true;
         },
         words: () => ja,
-        readVariable,
+        readSecret,
         readKept: async () => null,
       });
       return oauth;
@@ -246,7 +246,7 @@ describe("Claude Code's headers for a signed-in server", () => {
     expect(unknown.status).toBe(404);
   });
 
-  it("fills the server's own variable headers beside the Authorization", async () => {
+  it("fills the server's own placeholder headers beside the Authorization", async () => {
     const { s, fake, browser, mcpToken } = await started(
       [{ ...LINEAR, headers: { 'X-Team': '${TEAM_KEY}' } }],
       async (name) => (name === 'TEAM_KEY' ? 'fake-team' : null),

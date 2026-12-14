@@ -5,6 +5,7 @@ import {
   CalendarClock,
   Command,
   Ear,
+  KeyRound,
   ListChecks,
   type LucideIcon,
   Plug,
@@ -24,6 +25,7 @@ import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
 import { MemorySection } from './SettingsMemory.tsx';
 import { SchedulesSection } from './SettingsSchedules.tsx';
+import { SecretsSection } from './SettingsSecrets.tsx';
 import { VocabularySection } from './SettingsVocabulary.tsx';
 import { HearingSection } from './SettingsVoice.tsx';
 import { onStored } from './storage.ts';
@@ -86,6 +88,12 @@ const SECTIONS: Section[] = [
     render: ({ connection, client }, shown, tab) => (
       <ConnectorsSection connection={connection} client={client} shown={shown} asked={tab} />
     ),
+  },
+  {
+    id: 'secrets',
+    icon: KeyRound,
+    title: 'secretsTitle',
+    render: ({ client }, shown) => <SecretsSection client={client} shown={shown} />,
   },
   {
     id: 'schedules',

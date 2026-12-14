@@ -1,10 +1,10 @@
-export const VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+export const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
-export function onlyVariables(value: string): boolean {
-  if (!value.match(VARIABLE)) return false;
+export function onlyPlaceholders(value: string): boolean {
+  if (!value.match(PLACEHOLDER)) return false;
   return (
     value
-      .replace(VARIABLE, '')
+      .replace(PLACEHOLDER, '')
       .replace(/^\s*(?:Bearer|Basic|Token|Bot)\b/i, '')
       .trim() === ''
   );

@@ -15,11 +15,12 @@ import { registerFrameTools } from './frame-tools.ts';
 import type { FrameBridge } from './frames.ts';
 import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
+import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { McpOAuth } from './mcp-oauth.ts';
-import type { McpSecrets } from './mcp-secrets.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
 import { registerScheduleTools, type Schedules } from './schedules.ts';
+import type { SecretsKeychain } from './secrets.ts';
 import { serverInstructions, workServerInstructions } from './server-instructions.ts';
 import { ledger } from './setting-ledger.ts';
 import type { PluginServerRoutes } from './settings.ts';
@@ -27,7 +28,6 @@ import { registerSetupTools } from './setup-tools.ts';
 import type { SetupRouteOptions } from './setup.ts';
 import type { Spaces } from './spaces.ts';
 import { EvalFolder, registerTranscriptionTool } from './transcription-eval.ts';
-import type { VariableSecrets } from './variables.ts';
 import { registerVocabularyTools, type VocabularyStore } from './vocabulary.ts';
 import { registerWorkTools } from './work-tools.ts';
 import type { Works } from './work.ts';
@@ -68,8 +68,8 @@ export interface McpDeps {
   extensions: ExtensionsStore;
   oauth: McpOAuth;
   skillsFolder?: string;
-  mcpSecrets?: McpSecrets;
-  variables?: VariableSecrets | undefined;
+  legacyHeaderSecrets?: LegacyHeaderSecrets;
+  secrets?: SecretsKeychain | undefined;
   control?: ControlSetup;
   debug?: RestartPlace & { settings: DebugSettings };
   language?: LanguageStore;
@@ -130,8 +130,8 @@ function buildServer(
     extensions,
     oauth,
     skillsFolder,
-    mcpSecrets,
-    variables,
+    legacyHeaderSecrets,
+    secrets,
     control,
     debug,
     language,
@@ -296,8 +296,8 @@ function buildServer(
     actionForm: (request, after) => conversations.actionFormFromTool(conversationId, request, after),
     words: () => conversations.words(),
     skillsFolder,
-    ...(mcpSecrets ? { secrets: mcpSecrets } : {}),
-    ...(variables ? { variables } : {}),
+    ...(legacyHeaderSecrets ? { legacy: legacyHeaderSecrets } : {}),
+    ...(secrets ? { secrets } : {}),
     ...(pluginServers ? { pluginServers } : {}),
     oauth,
     conversationId,

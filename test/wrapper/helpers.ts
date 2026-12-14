@@ -16,15 +16,15 @@ import type { FinishForm } from '../../wrapper/forms.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
 import { Inbox } from '../../wrapper/inbox.ts';
 import type { AnswerReader } from '../../wrapper/jev.ts';
+import { LegacyHeaderSecrets } from '../../wrapper/legacy-header-secrets.ts';
 import { McpOAuth, OAuthKeychain } from '../../wrapper/mcp-oauth.ts';
-import { McpSecrets } from '../../wrapper/mcp-secrets.ts';
 import type { MemorySetup } from '../../wrapper/memory/routes.ts';
 import { Schedules } from '../../wrapper/schedules.ts';
+import { SecretsKeychain } from '../../wrapper/secrets.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Spaces } from '../../wrapper/spaces.ts';
 import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
-import { VariableSecrets } from '../../wrapper/variables.ts';
 import { wordsFor } from '../../wrapper/words/index.ts';
 import { Works } from '../../wrapper/work.ts';
 
@@ -116,8 +116,8 @@ export function setup(
     inspect?: AppOptions['inspect'];
     pluginServers?: (dir: string, store: Store) => AppOptions['pluginServers'];
     debug?: (dir: string, store: Store, conversations: Conversations) => AppOptions['debug'];
-    mcpSecrets?: McpSecrets;
-    variables?: VariableSecrets;
+    legacyHeaderSecrets?: LegacyHeaderSecrets;
+    secrets?: SecretsKeychain;
     checkDictated?: DictationCheck;
     openCommand?: AppOptions['openCommand'];
     idleMinutes?: () => number;
@@ -179,10 +179,10 @@ export function setup(
     ...(options.setup ? { setup: options.setup(dir, store) } : {}),
     ...(options.memory ? { memory: options.memory(dir, store) } : {}),
     ...(options.debug ? { debug: options.debug(dir, store, conversations) } : {}),
-    ...(options.mcpSecrets ? { mcpSecrets: options.mcpSecrets } : {}),
+    ...(options.legacyHeaderSecrets ? { legacyHeaderSecrets: options.legacyHeaderSecrets } : {}),
     ...(inbox ? { inbox } : {}),
     ...(options.schedules ? { schedules: new Schedules({ store, run: () => undefined }) } : {}),
-    variables: options.variables ?? new VariableSecrets({ available: false }),
+    secrets: options.secrets ?? new SecretsKeychain({ available: false }),
   });
   return {
     app,
@@ -250,14 +250,14 @@ export function fakeKeychain(options: { failSave?: boolean } = {}) {
   return { kept, commands, run, read };
 }
 
-export function fakeSecrets(options: { failSave?: boolean } = {}) {
+export function fakeLegacyHeaderSecrets(options: { failSave?: boolean } = {}) {
   const { kept, commands, run, read } = fakeKeychain(options);
-  return { secrets: new McpSecrets({ available: true, run, read }), kept, commands };
+  return { legacy: new LegacyHeaderSecrets({ available: true, run, read }), kept, commands };
 }
 
-export function fakeVariables(options: { failSave?: boolean } = {}) {
+export function fakeSecrets(options: { failSave?: boolean } = {}) {
   const { kept, commands, run, read } = fakeKeychain(options);
-  return { variables: new VariableSecrets({ available: true, run, read }), kept, commands };
+  return { secrets: new SecretsKeychain({ available: true, run, read }), kept, commands };
 }
 
 export interface CollectedSpan {

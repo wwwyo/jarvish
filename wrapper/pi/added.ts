@@ -133,7 +133,7 @@ function asPiTool(
   };
 }
 
-export { fillVariables } from '../mcp-client.ts';
+export { fillPlaceholders } from '../mcp-client.ts';
 
 export function serverInstructions(instructions: AddedServers['instructions']): string {
   if (instructions.length === 0) return '';

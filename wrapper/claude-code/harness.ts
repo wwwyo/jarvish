@@ -20,7 +20,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 
 import { type Effort, EFFORTS, isEffort } from '../../src/effort.ts';
-import { VARIABLE } from '../../src/header-value.ts';
+import { PLACEHOLDER } from '../../src/header-value.ts';
 import type { PromptImage } from '../../src/images.ts';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
@@ -32,19 +32,19 @@ import {
   fingerprint,
   type McpServerEntry,
   passesToServer,
+  placeholdersOf,
   syncSkills,
-  variablesOf,
 } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, JudgeRequest, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
+import { headersHelper } from '../legacy-header-secrets.ts';
 import { MCP_TOKEN_FILE, signInHelper } from '../mcp-oauth.ts';
-import { headersHelper } from '../mcp-secrets.ts';
 import { pluginMcpServers } from '../plugins.ts';
+import { launcherScripts, shellWord, writeLaunchers } from '../secrets.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
-import { launcherScripts, shellWord, writeLaunchers } from '../variables.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
 import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } from './images.ts';
@@ -329,7 +329,7 @@ class ClaudeCodeSession implements HarnessSession {
       {},
       ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
     ) as Record<string, unknown>;
-    const kept = new Set((extensions.variables ?? []).map((variable) => variable.name));
+    const kept = new Set((extensions.secrets ?? []).map((secret) => secret.name));
     const added = extensions.mcpServers.filter(
       (entry) => entry.type === 'stdio' || entry.signedInAt || !options.signIn?.needsSignIn(entry),
     );
@@ -374,13 +374,13 @@ class ClaudeCodeSession implements HarnessSession {
     const signInTools = extensions.mcpServers
       .filter((entry) => entry.type !== 'stdio')
       .flatMap((entry) => [`mcp__${entry.name}__authenticate`, `mcp__${entry.name}__complete_authentication`]);
-    const variables = new Set(extensions.mcpServers.flatMap(variablesOf).filter((name) => !kept.has(name)));
+    const fromEnvironment = new Set(extensions.mcpServers.flatMap(placeholdersOf).filter((name) => !kept.has(name)));
     this.#modelStarted = this.#model;
     this.#effortStarted = this.#effort;
     const model = this.#model ?? options.model;
     const inbox = new Inbox();
     const env = {
-      ...claudeEnv(variables),
+      ...claudeEnv(fromEnvironment),
       ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
     };
     const readableNow = this.#readableNow();
@@ -395,7 +395,7 @@ class ClaudeCodeSession implements HarnessSession {
             hidden: [options.dataDir],
             readable,
             hosts: this.#networkHosts(),
-            secretVariables: secretVariables(env, variables),
+            secretVariables: secretVariables(env, fromEnvironment),
           }),
           ...(signInTools.length > 0 ? { disallowedTools: signInTools } : {}),
         }
@@ -1177,7 +1177,7 @@ export function mcpConfig(
   launchers: Record<string, string> = {},
 ): unknown {
   const servers: Record<string, unknown> = { ...fromPlugins };
-  const namesKept = (text: string) => [...text.matchAll(VARIABLE)].some((match) => kept.has(match[1] ?? ''));
+  const namesKept = (text: string) => [...text.matchAll(PLACEHOLDER)].some((match) => kept.has(match[1] ?? ''));
   for (const entry of added) {
     const launcher = launchers[entry.name];
     if (entry.type === 'stdio') {

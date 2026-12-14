@@ -41,12 +41,13 @@ import { FrameFetch, frameFetchBody } from './frame-fetch.ts';
 import { FrameBridge } from './frames.ts';
 import { type Inbox, inboxRoutes } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
+import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { Inspect } from './mcp-inspect.ts';
 import { isSignInNeeded, type McpOAuth, signInNotice } from './mcp-oauth.ts';
-import type { McpSecrets } from './mcp-secrets.ts';
 import { handleMcp } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
 import { scheduleRoutes, type Schedules } from './schedules.ts';
+import { type SecretsKeychain, secretsKeychain } from './secrets.ts';
 import { ledger, type LedgerDeps, ledgerRoutes } from './setting-ledger.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
 import { type SetupRouteOptions, setupRoutes } from './setup.ts';
@@ -54,7 +55,6 @@ import type { Spaces } from './spaces.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH, type Traces } from './telemetry.ts';
 import { panelTimingBody } from './timings.ts';
 import { claudeHistoryFile, EvalFolder, evalRoutes, type SentenceSources } from './transcription-eval.ts';
-import { type VariableSecrets, variableSecrets } from './variables.ts';
 import { dropWord, keepWord, renameWord, type VocabularyStore } from './vocabulary.ts';
 import { wordsFor } from './words/index.ts';
 import type { Works } from './work.ts';
@@ -78,8 +78,8 @@ export interface AppOptions {
   memory?: MemorySetup;
   setup?: SetupRouteOptions;
   inspect?: Inspect;
-  mcpSecrets?: McpSecrets;
-  variables?: VariableSecrets;
+  legacyHeaderSecrets?: LegacyHeaderSecrets;
+  secrets?: SecretsKeychain;
   pluginServers?: PluginServerRoutes;
   oauth: McpOAuth;
   traces?: Traces | null;
@@ -138,7 +138,7 @@ export function createApp(options: AppOptions): Hono {
   const fields = options.fields ?? new Fields(conversations);
   const checkDictated =
     options.checkDictated ??
-    dictationChecker({ readKey: () => (options.variables ?? variableSecrets).read(DICTATION_CHECK_KEY) });
+    dictationChecker({ readKey: () => (options.secrets ?? secretsKeychain).read(DICTATION_CHECK_KEY) });
   const openCommand = options.openCommand ?? macOpenCommand;
   const commands = () => options.setup?.setup.commands(options.language.language()) ?? [];
   const fieldsAllowed = () => {
@@ -149,7 +149,7 @@ export function createApp(options: AppOptions): Hono {
     frame: (frameId) => spaces.frame(frameId),
     ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
     action: (conversationId, request) => conversations.actionApart(conversationId, request),
-    readVariable: (name) => (options.variables ?? variableSecrets).read(name),
+    readSecret: (name) => (options.secrets ?? secretsKeychain).read(name),
     words: () => wordsFor(options.language.language()),
   });
   const { oauth } = options;
@@ -185,8 +185,8 @@ export function createApp(options: AppOptions): Hono {
       extensions: options.extensions,
       oauth,
       skillsFolder: options.skillsFolder,
-      mcpSecrets: options.mcpSecrets,
-      variables: options.variables,
+      legacyHeaderSecrets: options.legacyHeaderSecrets,
+      secrets: options.secrets,
       control: options.control,
       debug: options.debug,
       language: options.language,
@@ -303,9 +303,9 @@ export function createApp(options: AppOptions): Hono {
       options.language,
       options.inspect,
       options.pluginServers,
-      options.mcpSecrets,
+      options.legacyHeaderSecrets,
       options.skillsFolder,
-      options.variables,
+      options.secrets,
       oauth,
     ),
   );

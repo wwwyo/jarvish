@@ -31,19 +31,19 @@ import {
   TOOL_NAME,
 } from './extensions.ts';
 import type { LanguageStore } from './language.ts';
+import { type LegacyHeaderSecrets, legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type Inspect, inspectServer } from './mcp-inspect.ts';
 import { isSignInNeeded, type McpOAuth } from './mcp-oauth.ts';
-import { type McpSecrets, mcpSecrets } from './mcp-secrets.ts';
 import { PLUGIN_SERVER_NAME } from './plugins.ts';
-import type { ToolPermissions } from './tool-permissions.ts';
 import {
-  dropVariable,
-  isVariableValue,
-  keepVariable,
-  VARIABLE_NAME,
-  type VariableSecrets,
-  variableSecrets,
-} from './variables.ts';
+  dropSecret,
+  isSecretValue,
+  keepSecret,
+  SECRET_NAME,
+  type SecretsKeychain,
+  secretsKeychain,
+} from './secrets.ts';
+import type { ToolPermissions } from './tool-permissions.ts';
 import { wordsFor } from './words/index.ts';
 
 const toolBody = z.object({ tool: TOOL_NAME });
@@ -60,9 +60,9 @@ export function settingsRoutes(
   language: LanguageStore,
   inspect: Inspect = (entry) => inspectServer(entry),
   plugin?: PluginServerRoutes,
-  secrets: McpSecrets = mcpSecrets,
+  legacy: LegacyHeaderSecrets = legacyHeaderSecrets,
   skillsFolder?: string,
-  variables: VariableSecrets = variableSecrets,
+  keychain: SecretsKeychain = secretsKeychain,
   oauth?: McpOAuth,
 ): Hono {
   const app = new Hono();
@@ -70,13 +70,13 @@ export function settingsRoutes(
   const answer = (change: Change) => (change.ok ? { message: change.message } : { error: change.message });
 
   app.get('/', (c) => {
-    const { mcpServers, plugins, skills, variables = [] } = store.extensions();
+    const { mcpServers, plugins, skills, secrets = [] } = store.extensions();
     const settings: SettingsView = {
       mcpServers: mcpServers.map((entry) => {
         const signIn = oauth?.state(entry) ?? null;
         return signIn ? { ...entry, signIn } : entry;
       }),
-      variables,
+      secrets,
       pluginServers: (plugin?.permissions.servers() ?? [])
         .filter((server) => server.source === 'plugin')
         .map(({ name, label, allowed }) => ({ name, plugin: label, allowed })),
@@ -90,8 +90,8 @@ export function settingsRoutes(
     const w = words();
     const checked = checkMcpServer(await c.req.json().catch(() => null), w);
     if (typeof checked === 'string') return c.json({ error: checked }, 400);
-    const { mcpServers, variables = [] } = store.extensions();
-    const inUrl = keptInUrl(checked, variables);
+    const { mcpServers, secrets = [] } = store.extensions();
+    const inUrl = keptInUrl(checked, secrets);
     if (inUrl.length > 0) return c.json({ error: w.extensions.keptInUrl(inUrl) }, 400);
     if (mcpServers.some((server) => server.name === checked.name)) {
       return c.json({ error: w.extensions.serverExists(checked.name) }, 409);
@@ -105,47 +105,47 @@ export function settingsRoutes(
     const w = words();
     const name = SERVER_NAME.safeParse(c.req.param('name'));
     if (!name.success) return c.json({ error: w.extensions.badServerName }, 400);
-    const { mcpServers, variables = [] } = store.extensions();
+    const { mcpServers, secrets = [] } = store.extensions();
     const before = mcpServers.find((server) => server.name === name.data);
     if (!before) return c.json({ error: w.extensions.noServer(name.data) }, 404);
     const checked = checkMcpServer(await c.req.json().catch(() => null), w);
     if (typeof checked === 'string') return c.json({ error: checked }, 400);
     if (checked.name !== before.name) return c.json({ error: w.extensions.badServerName }, 400);
-    const inUrl = keptInUrl(checked, variables);
+    const inUrl = keptInUrl(checked, secrets);
     if (inUrl.length > 0) return c.json({ error: w.extensions.keptInUrl(inUrl) }, 400);
     const kept = keptThrough(before, checked);
     let entry: McpServerEntry =
       kept.length > 0 ? { ...checked, secretHeaders: kept, secretsAt: before.secretsAt ?? 0 } : checked;
-    if (oldAndKept(entry, variables)) return c.json({ error: w.extensions.oldHeaders(entry.name) }, 409);
+    if (oldAndKept(entry, secrets)) return c.json({ error: w.extensions.oldHeaders(entry.name) }, 409);
     if (before.allowed?.length && samePlace(before, checked)) entry = { ...entry, allowed: before.allowed };
     entry = carrySignIn(before, entry);
     if (!keepsSignIn(before, entry) && oauth && !(await oauth.forget(name.data))) {
       return c.json({ error: w.oauth.notMoved }, 500);
     }
     const change = saveMcpServer(store, entry, w);
-    if (change.ok && kept.length === 0 && before.secretHeaders?.length) await secrets.remove(name.data);
+    if (change.ok && kept.length === 0 && before.secretHeaders?.length) await legacy.remove(name.data);
     return c.json(answer(change), change.ok ? 200 : 409);
   });
 
-  app.put('/variables/:name', async (c) => {
+  app.put('/secrets/:name', async (c) => {
     const w = words();
-    const name = VARIABLE_NAME.safeParse(c.req.param('name'));
-    if (!name.success) return c.json({ error: w.extensions.badVariableName }, 400);
+    const name = SECRET_NAME.safeParse(c.req.param('name'));
+    if (!name.success) return c.json({ error: w.extensions.badSecretName }, 400);
     const body = (await c.req.json().catch(() => null)) as { value?: unknown } | null;
-    if (!isVariableValue(body?.value)) return c.json({ error: w.extensions.badVariableValue }, 400);
-    if (!variables.available) return c.json({ error: w.extensions.noKeychain }, 501);
-    const change = await keepVariable(store, variables, name.data, body.value, w);
+    if (!isSecretValue(body?.value)) return c.json({ error: w.extensions.badSecretValue }, 400);
+    if (!keychain.available) return c.json({ error: w.extensions.noKeychain }, 501);
+    const change = await keepSecret(store, keychain, name.data, body.value, w);
     if (change.ok) return c.json({ message: change.message });
-    return c.json({ error: change.message }, change.message === w.extensions.variableNotKept ? 500 : 409);
+    return c.json({ error: change.message }, change.message === w.extensions.secretNotKept ? 500 : 409);
   });
 
-  app.delete('/variables/:name', async (c) => {
+  app.delete('/secrets/:name', async (c) => {
     const w = words();
-    const name = VARIABLE_NAME.safeParse(c.req.param('name'));
-    if (!name.success) return c.json({ error: w.extensions.badVariableName }, 400);
-    const change = await dropVariable(store, variables, name.data, w);
+    const name = SECRET_NAME.safeParse(c.req.param('name'));
+    if (!name.success) return c.json({ error: w.extensions.badSecretName }, 400);
+    const change = await dropSecret(store, keychain, name.data, w);
     if (change.ok) return c.json({ message: change.message });
-    const status = change.missing ? 404 : change.message === w.extensions.variableNotLetGo ? 500 : 409;
+    const status = change.missing ? 404 : change.message === w.extensions.secretNotLetGo ? 500 : 409;
     return c.json({ error: change.message }, status);
   });
 
@@ -171,7 +171,7 @@ export function settingsRoutes(
     }
     if (oauth && !(await oauth.forget(name.data))) return c.json({ error: words().oauth.notSignedOut }, 500);
     const change = removeMcpServer(store, name.data, words());
-    if (change.ok) await secrets.remove(name.data);
+    if (change.ok) await legacy.remove(name.data);
     return c.json(answer(change), change.ok ? 200 : 404);
   });
 

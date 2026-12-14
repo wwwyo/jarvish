@@ -7,13 +7,13 @@ import {
   EMPTY_FORM,
   formOf,
   namedOnly,
-  namedVariables,
+  namedPlaceholders,
   serverInput,
   serverPageKey,
   whereOf,
 } from '../../app/settings-form.ts';
 
-const variable = (name: string) => `\${${name}}`;
+const placeholder = (name: string) => `\${${name}}`;
 
 describe('the settings window’s words', () => {
   it('says where a server is and how its tools are asked about', () => {
@@ -43,7 +43,7 @@ describe('the server the owner types in', () => {
         name: ' notion ',
         url: 'https://mcp.notion.com/mcp',
         headers: [
-          { name: 'Authorization', value: ` Bearer ${variable('NOTION_TOKEN')} ` },
+          { name: 'Authorization', value: ` Bearer ${placeholder('NOTION_TOKEN')} ` },
           { name: '', value: '' },
           { name: 'X-Team', value: 'a:b' },
         ],
@@ -53,7 +53,7 @@ describe('the server the owner types in', () => {
         name: 'notion',
         type: 'http',
         url: 'https://mcp.notion.com/mcp',
-        headers: { Authorization: `Bearer ${variable('NOTION_TOKEN')}`, 'X-Team': 'a:b' },
+        headers: { Authorization: `Bearer ${placeholder('NOTION_TOKEN')}`, 'X-Team': 'a:b' },
       },
     });
     expect(serverInput({ ...EMPTY_FORM, name: 'n', url: 'https://x' })).toEqual({
@@ -61,49 +61,49 @@ describe('the server the owner types in', () => {
     });
   });
 
-  it('lists the variables the server names, and sends the values typed for them', () => {
+  it('lists the secrets the server names, and sends the values typed for them', () => {
     const form = {
       ...EMPTY_FORM,
       name: 'n',
       url: 'https://x',
       headers: [
-        { name: 'Authorization', value: `Bearer ${variable('TOKEN')}` },
-        { name: 'X-Pair', value: `${variable('TEAM')}:${variable('TOKEN')}` },
+        { name: 'Authorization', value: `Bearer ${placeholder('TOKEN')}` },
+        { name: 'X-Pair', value: `${placeholder('TEAM')}:${placeholder('TOKEN')}` },
       ],
       values: { TOKEN: 'typed', TEAM: '', GONE: 'left behind' },
     };
-    expect(namedVariables(form)).toEqual(['TOKEN', 'TEAM']);
-    expect(serverInput(form)).toMatchObject({ variables: { TOKEN: 'typed' } });
+    expect(namedPlaceholders(form)).toEqual(['TOKEN', 'TEAM']);
+    expect(serverInput(form)).toMatchObject({ secrets: { TOKEN: 'typed' } });
     expect(
-      namedVariables({
+      namedPlaceholders({
         ...EMPTY_FORM,
         type: 'stdio',
         command: 'npx',
-        args: `--key=${variable('A_KEY')}`,
+        args: `--key=${placeholder('A_KEY')}`,
         env: 'B_KEY, A_KEY',
       }),
     ).toEqual(['A_KEY', 'B_KEY']);
   });
 
-  it('sends the variables added by name and value, and asks for both', () => {
+  it('sends the secrets added by name and value, and asks for both', () => {
     const form = {
       ...EMPTY_FORM,
       name: 'n',
       url: 'https://x',
-      headers: [{ name: 'Authorization', value: `Bearer ${variable('TOKEN')}` }],
+      headers: [{ name: 'Authorization', value: `Bearer ${placeholder('TOKEN')}` }],
       values: { TOKEN: 'named' },
       added: [
         { name: ' EXAMPLE_TOKEN ', value: 'added' },
         { name: '', value: '' },
       ],
     };
-    expect(serverInput(form)).toMatchObject({ variables: { TOKEN: 'named', EXAMPLE_TOKEN: 'added' } });
+    expect(serverInput(form)).toMatchObject({ secrets: { TOKEN: 'named', EXAMPLE_TOKEN: 'added' } });
     expect(namedOnly({ ...form, added: [{ name: 'TOKEN', value: 'again' }] })).toEqual([]);
     expect(serverInput({ ...form, added: [{ name: 'TOKEN', value: 'again' }] })).toMatchObject({
-      variables: { TOKEN: 'again' },
+      secrets: { TOKEN: 'again' },
     });
-    expect(serverInput({ ...form, added: [{ name: 'BAD NAME', value: 'x' }] })).toEqual({ problem: 'badVariable' });
-    expect(serverInput({ ...form, added: [{ name: 'KEY', value: '' }] })).toEqual({ problem: 'badVariable' });
+    expect(serverInput({ ...form, added: [{ name: 'BAD NAME', value: 'x' }] })).toEqual({ problem: 'badSecret' });
+    expect(serverInput({ ...form, added: [{ name: 'KEY', value: '' }] })).toEqual({ problem: 'badSecret' });
   });
 
   it('asks for a header with a name and a value, each name once', () => {
@@ -149,15 +149,15 @@ describe('the server the owner types in', () => {
 });
 
 describe('the form a server is changed with', () => {
-  it('is filled with the server, leaving out header values kept from before variables', () => {
+  it('is filled with the server, leaving out header values kept from before secrets', () => {
     const form = formOf({
       name: 'notion',
       type: 'http',
       url: 'https://mcp.notion.com/mcp',
-      headers: { 'X-Workspace': variable('WORKSPACE') },
+      headers: { 'X-Workspace': placeholder('WORKSPACE') },
       secretHeaders: ['Authorization'],
     });
-    expect(form.headers).toEqual([{ name: 'X-Workspace', value: variable('WORKSPACE') }]);
+    expect(form.headers).toEqual([{ name: 'X-Workspace', value: placeholder('WORKSPACE') }]);
     expect(form.values).toEqual({});
     expect(formOf({ name: 'f', type: 'stdio', command: 'npx', args: ['-y', 'files'], env: ['A', 'B'] })).toMatchObject({
       command: 'npx',

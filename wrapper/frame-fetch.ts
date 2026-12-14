@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { VARIABLE } from '../src/header-value.ts';
+import { PLACEHOLDER } from '../src/header-value.ts';
 import { FETCH_METHODS, FRAME_ID, HOST } from '../src/ui/frame.ts';
 import { ALLOW, ALWAYS, alwaysOptions, permissionOptions } from './answers.ts';
 import type { ActionRequest } from './events.ts';
@@ -32,7 +32,7 @@ export interface FrameFetchDeps {
   frame(frameId: string): { title: string; hosts: readonly string[] } | null;
   reads?: FrameReads;
   action(conversationId: string, request: ActionRequest): Promise<string | null>;
-  readVariable(name: string): Promise<string | null>;
+  readSecret(name: string): Promise<string | null>;
   words(): Words;
   fetch?: typeof fetch;
 }
@@ -76,7 +76,7 @@ export class FrameFetch {
       return refused(`${url.hostname} is not among this frame's hosts. Declare it in hosts.`);
     }
     const filled = await this.#fill(request.headers);
-    if ('missing' in filled) return refused(`The variable ${filled.missing} is not set.`);
+    if ('missing' in filled) return refused(`The secret ${filled.missing} is not set.`);
 
     const reading = READS.has(request.method);
     const allowed = reading
@@ -150,9 +150,9 @@ export class FrameFetch {
   ): Promise<{ headers: Record<string, string>; hide: (text: string) => string } | { missing: string }> {
     const values = new Map<string, string>();
     for (const value of Object.values(headers)) {
-      for (const [, name] of value.matchAll(VARIABLE)) {
+      for (const [, name] of value.matchAll(PLACEHOLDER)) {
         if (name === undefined || values.has(name)) continue;
-        const kept = passesToServer(name) ? await this.#deps.readVariable(name) : null;
+        const kept = passesToServer(name) ? await this.#deps.readSecret(name) : null;
         if (kept === null) return { missing: name };
         values.set(name, kept);
       }
@@ -160,7 +160,7 @@ export class FrameFetch {
     const filled = Object.fromEntries(
       Object.entries(headers).map(([name, value]) => [
         name,
-        value.replace(VARIABLE, (_, variable: string) => values.get(variable) ?? ''),
+        value.replace(PLACEHOLDER, (_, name: string) => values.get(name) ?? ''),
       ]),
     );
     const hide = (text: string) => {

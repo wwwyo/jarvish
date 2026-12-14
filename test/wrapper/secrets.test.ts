@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Extensions, McpServerEntry } from '../../wrapper/extensions.ts';
-import { withVariables } from '../../wrapper/mcp-client.ts';
+import { withSecrets } from '../../wrapper/mcp-client.ts';
 import {
   headersScript,
   launcherScripts,
@@ -14,20 +14,20 @@ import {
   moveKeptHeaders,
   runScript,
   writeLaunchers,
-} from '../../wrapper/variables.ts';
-import { fakeSecrets, fakeVariables } from './helpers.ts';
+} from '../../wrapper/secrets.ts';
+import { fakeLegacyHeaderSecrets, fakeSecrets } from './helpers.ts';
 
 const folders: string[] = [];
 afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 function folder(): string {
-  const made = mkdtempSync(join(tmpdir(), 'jarvis-variables-'));
+  const made = mkdtempSync(join(tmpdir(), 'jarvis-secrets-'));
   folders.push(made);
   return made;
 }
 
-const variable = (name: string) => `\${${name}}`;
+const placeholder = (name: string) => `\${${name}}`;
 
 function run(script: string, values: Record<string, string>, args: string[] = []): string {
   const dir = folder();
@@ -45,11 +45,11 @@ function run(script: string, values: Record<string, string>, args: string[] = []
   return execFileSync('/bin/sh', [path, ...args], { encoding: 'utf8' });
 }
 
-describe('the variables kept in Jarvis', () => {
+describe('the secrets kept in Jarvis', () => {
   it('prints the headers that name one, filled from the Keychain, as JSON with no value in the script', () => {
     const kept = new Set(['TEAM_TOKEN']);
     const script = headersScript(
-      { Authorization: `Bearer ${variable('TEAM_TOKEN')}`, 'X-Team': 'team-42', 'X-Env': variable('FROM_ENV') },
+      { Authorization: `Bearer ${placeholder('TEAM_TOKEN')}`, 'X-Team': 'team-42', 'X-Env': placeholder('FROM_ENV') },
       kept,
     );
     expect(script).not.toBeNull();
@@ -62,7 +62,7 @@ describe('the variables kept in Jarvis', () => {
   });
 
   it('stops when a value is missing rather than print an empty key', () => {
-    const script = headersScript({ Authorization: variable('TEAM_TOKEN') }, new Set(['TEAM_TOKEN'])) ?? '';
+    const script = headersScript({ Authorization: placeholder('TEAM_TOKEN') }, new Set(['TEAM_TOKEN'])) ?? '';
     expect(() => run(script, {})).toThrow();
   });
 
@@ -71,7 +71,7 @@ describe('the variables kept in Jarvis', () => {
       name: 'files',
       type: 'stdio',
       command: '/bin/sh',
-      args: ['-c', 'printf "%s|%s|%s" "$1" "$FILES_KEY" "$OTHER"', 'x', `--key=${variable('FILES_KEY')}`],
+      args: ['-c', 'printf "%s|%s|%s" "$1" "$FILES_KEY" "$OTHER"', 'x', `--key=${placeholder('FILES_KEY')}`],
       env: ['FILES_KEY', 'OTHER'],
     };
     const script = runScript(entry, new Set(['FILES_KEY'])) ?? '';
@@ -83,7 +83,7 @@ describe('the variables kept in Jarvis', () => {
 
   it('writes a launcher only for a server that names one, in a folder only the owner opens', () => {
     const added: McpServerEntry[] = [
-      { name: 'notes', type: 'http', url: 'https://notes.example/mcp', headers: { Authorization: variable('KEY') } },
+      { name: 'notes', type: 'http', url: 'https://notes.example/mcp', headers: { Authorization: placeholder('KEY') } },
       { name: 'plain', type: 'http', url: 'https://plain.example/mcp', headers: { 'X-Team': 't' } },
     ];
     const scripts = launcherScripts(added, new Set(['KEY']));
@@ -100,14 +100,18 @@ describe('the variables kept in Jarvis', () => {
     expect(() => statSync(where)).toThrow();
   });
 
-  it('fills a server’s variables for the wrapper’s own connection, from the Keychain first', async () => {
+  it('fills a server’s placeholders for the wrapper’s own connection, from the Keychain first', async () => {
     const entry: McpServerEntry = {
       name: 'notes',
       type: 'http',
       url: 'https://notes.example/mcp',
-      headers: { Authorization: variable('KEY'), 'X-Other': variable('OTHER'), 'X-Own': variable('JARVIS_TOKEN') },
+      headers: {
+        Authorization: placeholder('KEY'),
+        'X-Other': placeholder('OTHER'),
+        'X-Own': placeholder('JARVIS_TOKEN'),
+      },
     };
-    const env = await withVariables(entry, { OTHER: 'from-env', KEY: 'from-env' }, async (name) =>
+    const env = await withSecrets(entry, { OTHER: 'from-env', KEY: 'from-env' }, async (name) =>
       name === 'KEY' ? 'from-keychain' : null,
     );
     expect(env.KEY).toBe('from-keychain');
@@ -116,19 +120,19 @@ describe('the variables kept in Jarvis', () => {
   });
 
   it('keeps a value only through `security -i`, never on a command line, and lets it go', async () => {
-    const { variables, kept, commands } = fakeVariables();
-    expect(await variables.save('KEY', 'value with spaces')).toBe(true);
+    const { secrets, kept, commands } = fakeSecrets();
+    expect(await secrets.save('KEY', 'value with spaces')).toBe(true);
     expect(kept.get('KEY')).toBe('value with spaces');
     expect(JSON.stringify(commands)).not.toContain('value with spaces');
-    expect(await variables.read('KEY')).toBe('value with spaces');
-    expect(await variables.save('JARVIS_KEY', 'v')).toBe(false);
-    expect(await variables.save('KEY', 'two\nlines')).toBe(false);
-    expect(await variables.remove('KEY')).toBe(true);
+    expect(await secrets.read('KEY')).toBe('value with spaces');
+    expect(await secrets.save('JARVIS_KEY', 'v')).toBe(false);
+    expect(await secrets.save('KEY', 'two\nlines')).toBe(false);
+    expect(await secrets.remove('KEY')).toBe(true);
     expect(kept.has('KEY')).toBe(false);
   });
 });
 
-describe('header values typed before variables', () => {
+describe('header values typed before secrets', () => {
   function store(entries: McpServerEntry[]) {
     const extensions: Extensions = { mcpServers: entries, plugins: [], skills: [] };
     return {
@@ -136,16 +140,16 @@ describe('header values typed before variables', () => {
       setMcpServer: (entry: McpServerEntry) => {
         extensions.mcpServers = extensions.mcpServers.map((each) => (each.name === entry.name ? entry : each));
       },
-      setVariable: (kept: { name: string; setAt: number }) => {
-        extensions.variables = [...(extensions.variables ?? []).filter((each) => each.name !== kept.name), kept];
+      setSecret: (kept: { name: string; setAt: number }) => {
+        extensions.secrets = [...(extensions.secrets ?? []).filter((each) => each.name !== kept.name), kept];
       },
     };
   }
 
-  it('become variables named after the server and the header, once', async () => {
-    const legacy = fakeSecrets();
-    const { variables, kept } = fakeVariables();
-    legacy.kept.set('team-notes', JSON.stringify({ Authorization: 'Bearer old', 'X-Key': 'k' }));
+  it('become secrets named after the server and the header, once', async () => {
+    const old = fakeLegacyHeaderSecrets();
+    const { secrets, kept } = fakeSecrets();
+    old.kept.set('team-notes', JSON.stringify({ Authorization: 'Bearer old', 'X-Key': 'k' }));
     const s = store([
       {
         name: 'team-notes',
@@ -157,30 +161,27 @@ describe('header values typed before variables', () => {
       },
       { name: 'plain', type: 'http', url: 'https://plain.example/mcp', headers: {} },
     ]);
-    expect(await moveKeptHeaders(s, legacy.secrets, variables)).toEqual(['team-notes']);
+    expect(await moveKeptHeaders(s, old.legacy, secrets)).toEqual(['team-notes']);
     expect(s.extensions().mcpServers[0]).toEqual({
       name: 'team-notes',
       type: 'http',
       url: 'https://notes.example/mcp',
       headers: {
         'X-Team': 't',
-        Authorization: variable('TEAM_NOTES_AUTHORIZATION'),
-        'X-Key': variable('TEAM_NOTES_X_KEY'),
+        Authorization: placeholder('TEAM_NOTES_AUTHORIZATION'),
+        'X-Key': placeholder('TEAM_NOTES_X_KEY'),
       },
     });
     expect(kept.get('TEAM_NOTES_AUTHORIZATION')).toBe('Bearer old');
-    expect(s.extensions().variables?.map((each) => each.name)).toEqual([
-      'TEAM_NOTES_AUTHORIZATION',
-      'TEAM_NOTES_X_KEY',
-    ]);
-    expect(legacy.kept.has('team-notes')).toBe(false);
-    expect(await moveKeptHeaders(s, legacy.secrets, variables)).toEqual([]);
+    expect(s.extensions().secrets?.map((each) => each.name)).toEqual(['TEAM_NOTES_AUTHORIZATION', 'TEAM_NOTES_X_KEY']);
+    expect(old.kept.has('team-notes')).toBe(false);
+    expect(await moveKeptHeaders(s, old.legacy, secrets)).toEqual([]);
   });
 
   it('stay as they were when they cannot be moved', async () => {
-    const legacy = fakeSecrets();
-    const failing = fakeVariables({ failSave: true });
-    legacy.kept.set('notes', JSON.stringify({ Authorization: 'Bearer old' }));
+    const old = fakeLegacyHeaderSecrets();
+    const failing = fakeSecrets({ failSave: true });
+    old.kept.set('notes', JSON.stringify({ Authorization: 'Bearer old' }));
     const entry: McpServerEntry = {
       name: 'notes',
       type: 'http',
@@ -190,9 +191,9 @@ describe('header values typed before variables', () => {
       secretsAt: 1,
     };
     const s = store([entry]);
-    expect(await moveKeptHeaders(s, legacy.secrets, failing.variables)).toEqual([]);
+    expect(await moveKeptHeaders(s, old.legacy, failing.secrets)).toEqual([]);
     expect(s.extensions().mcpServers[0]).toEqual(entry);
-    expect(legacy.kept.has('notes')).toBe(true);
+    expect(old.kept.has('notes')).toBe(true);
   });
 
   it('take a name of their own', () => {

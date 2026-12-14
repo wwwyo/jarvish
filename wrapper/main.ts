@@ -25,15 +25,16 @@ import { BASE_INSTRUCTIONS } from './instructions.ts';
 import { jevReader } from './jev.ts';
 import { Keychain } from './keychain.ts';
 import { macLanguage } from './language.ts';
+import { legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
 import { inspectServer } from './mcp-inspect.ts';
 import { McpOAuth } from './mcp-oauth.ts';
-import { mcpSecrets } from './mcp-secrets.ts';
 import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
 import { scheduledReport, scheduledTask, Schedules } from './schedules.ts';
+import { moveKeptHeaders, secretsKeychain } from './secrets.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
@@ -42,7 +43,6 @@ import { Store } from './store.ts';
 import { traceConfig, Traces } from './telemetry.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
 import { claudeHistoryFile } from './transcription-eval.ts';
-import { moveKeptHeaders, variableSecrets } from './variables.ts';
 import { wordsFor } from './words/index.ts';
 import { Works } from './work.ts';
 
@@ -57,7 +57,7 @@ const base = `http://127.0.0.1:${config.port}`;
 
 const store = new Store(join(config.dataDir, 'jarvis.sqlite'), { defaultLanguage: await macLanguage() });
 placeShippedSkills(store);
-await moveKeptHeaders(store, mcpSecrets, variableSecrets);
+await moveKeptHeaders(store, legacyHeaderSecrets, secretsKeychain);
 const memory = openMemory();
 
 function openMemory(): Memory {
@@ -179,7 +179,12 @@ const conversations = new Conversations({
   inbox,
   finishForm: async (after, typed, w) => {
     if (after.kind !== 'api-key') {
-      return finishExtensionForm({ store, variables: variableSecrets, secrets: mcpSecrets, oauth }, after, typed, w);
+      return finishExtensionForm(
+        { store, secrets: secretsKeychain, legacy: legacyHeaderSecrets, oauth },
+        after,
+        typed,
+        w,
+      );
     }
     return (await finishApiKey({ setup, keychain }, typed)) ? null : w.setup.apiKeyNotKept;
   },

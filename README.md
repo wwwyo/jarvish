@@ -42,7 +42,7 @@ To keep Accessibility allowed across builds, run `bun run signing:setup` once. T
 ## Where your keys go
 
 - **Claude**: Jarvis signs in as your own Claude Code does. If you pick an Anthropic API key instead, it is kept only in the macOS Keychain.
-- **MCP servers you add**: their settings name a variable as `${NAME}`, and its value is kept in the Keychain.
+- **Secrets**: keys you keep in Jarvis (Settings > Secrets, or when Jarvis asks on a card) live only in the macOS Keychain. An MCP server's settings or a frame's fetch names one as `${NAME}`.
 - **Optional services**: Jev, Pi and OpenTelemetry take their keys from environment variables (`TYPESAFE_API_KEY`, the model provider's own variable, `OTEL_EXPORTER_OTLP_HEADERS`). Jarvis reads the OpenTelemetry ones from your login shell. It gets the other two only when you open it from a shell that exports them, not from the Finder or at login.
 
 ## License

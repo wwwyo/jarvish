@@ -163,5 +163,5 @@ export interface SettingsView {
   pluginServers: PluginServerView[];
   plugins: string[];
   skills: { name: string; description: string }[];
-  variables: { name: string; setAt: number }[];
+  secrets: { name: string; setAt: number }[];
 }

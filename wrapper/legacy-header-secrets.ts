@@ -7,7 +7,7 @@ const SERVER = /^[A-Za-z0-9_-]{1,40}$/;
 const VALUE = /^[\x20-\x7e]{1,2000}$/;
 export const MAX_SECRET_HEADERS = 10;
 
-export interface McpSecretsOptions {
+export interface LegacyHeaderSecretsOptions {
   available?: boolean;
   run?: RunSecurity;
   read?: ReadSecurity;
@@ -26,12 +26,12 @@ export function areHeaderValues(value: unknown): value is Record<string, string>
   return true;
 }
 
-export class McpSecrets {
+export class LegacyHeaderSecrets {
   readonly available: boolean;
   readonly #run: RunSecurity;
   readonly #read: ReadSecurity;
 
-  constructor(options: McpSecretsOptions = {}) {
+  constructor(options: LegacyHeaderSecretsOptions = {}) {
     this.available = options.available ?? process.platform === 'darwin';
     this.#run = options.run ?? runSecurity;
     this.#read = options.read ?? readSecurity;
@@ -72,4 +72,4 @@ export function headersHelper(server: string): string {
   return `${SECURITY} find-generic-password -s ${MCP_HEADERS_SERVICE} -a ${server} -w`;
 }
 
-export const mcpSecrets = new McpSecrets();
+export const legacyHeaderSecrets = new LegacyHeaderSecrets();
