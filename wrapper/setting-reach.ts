@@ -38,6 +38,9 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'DELETE /setup/frame-reads': { tools: ['allowed_remove'] },
   'POST /setup/mac/guide': { notSetting: MAC },
   'POST /setup/mac/folders': { notSetting: MAC },
+  'POST /setup/chrome/folder': {
+    notSetting: "showing the folder of Jarvis's Chrome extension in the Finder, so the user can load it; not a setting",
+  },
   'POST /extensions/mcp-servers': { tools: ['mcp_server_set'] },
   'PUT /extensions/mcp-servers/:name': { tools: ['mcp_server_set'] },
   'DELETE /extensions/mcp-servers/:name': { tools: ['mcp_server_remove'] },

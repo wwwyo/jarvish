@@ -20,7 +20,7 @@ describe('what a step is doing, in a few words', () => {
     expect(toolLabel('mcp__notion__search', { query: 'x' }, ja)).toBe('notion の search');
     expect(toolLabel('mcp__jarvis__agent_desktop_launch', { app: 'Safari' }, ja)).toBe('Safari を開く');
     expect(toolLabel('mcp__jarvis__open_url', { url: 'https://example.com/a' }, ja)).toBe('example.com を開く');
-    expect(toolLabel('mcp__jarvis__agent_browser_open', { url: 'https://example.com' }, ja)).toBe('example.com を開く');
+    expect(toolLabel('mcp__jarvis__browser_open', { url: 'https://example.com' }, ja)).toBe('example.com を開く');
     expect(toolLabel('mcp__jarvis__agent_desktop_act', {}, ja)).toBe('Mac を操作');
     expect(toolLabel('Unknown', null, ja)).toBe('Unknown');
   });
@@ -43,7 +43,7 @@ describe('what a step is doing, in a few words', () => {
   it('leaves the tools that draw on the panel out of the steps', () => {
     expect(drawsOnPanel('mcp__jarvis__frame_add')).toBe(true);
     expect(drawsOnPanel('mcp__jarvis__conversation_react')).toBe(true);
-    expect(drawsOnPanel('mcp__jarvis__agent_browser_open')).toBe(false);
+    expect(drawsOnPanel('mcp__jarvis__browser_open')).toBe(false);
     expect(drawsOnPanel('frame_add')).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import { SelectField } from './form-parts.tsx';
 import { followWrapper, type Language, LANGUAGES, pickLanguage, useLanguage, useMessages } from './i18n/index.ts';
 import { APP_SETTINGS, onSettingsChanged, writeAppSetting } from './settings.ts';
 import { AssistantFields } from './SettingsAssistant.tsx';
+import { ChromeExtension } from './SettingsChrome.tsx';
 import { type Connection, saveSetting, SetupClient } from './wrapper.ts';
 
 export function GeneralSection({ connection, shown }: { connection: Connection; shown?: number }) {
@@ -94,6 +95,7 @@ export function GeneralSection({ connection, shown }: { connection: Connection; 
           <FieldDescription className="settings-note-failed">{t.accessLoginFailed}</FieldDescription>
         ) : null}
       </Field>
+      <ChromeExtension connection={connection} shown={shown} />
     </>
   );
 }

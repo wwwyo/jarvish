@@ -1,3 +1,4 @@
-await import('./main.ts');
+import { hostMain, isHostCall } from './control/chrome-host.ts';
 
-export {};
+if (isHostCall(process.argv)) await hostMain();
+else await import('./main.ts');

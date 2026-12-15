@@ -120,6 +120,7 @@ describe('the jarvis MCP server', () => {
         policy: {
           look: 'allow',
           open: 'allow',
+          read_tab: 'ask',
           visit: 'ask',
           arrange: 'allow',
           operate: 'ask',
@@ -849,6 +850,7 @@ describe('the jarvis MCP server', () => {
         policy: {
           look: 'allow',
           open: 'allow',
+          read_tab: 'ask',
           visit: 'ask',
           arrange: 'allow',
           operate: 'ask',
@@ -1171,6 +1173,7 @@ describe('the jarvis MCP server', () => {
         policy: {
           look: 'allow',
           open: 'allow',
+          read_tab: 'ask',
           visit: 'ask',
           arrange: 'allow',
           operate: 'ask',
@@ -1191,7 +1194,7 @@ describe('the jarvis MCP server', () => {
     const client = await connect(s, context.mcp.token);
     const names = (await client.listTools()).tools.map((tool) => tool.name);
     expect(names).toEqual(
-      expect.arrayContaining(['open_url', 'agent_desktop_launch', 'agent_desktop_window', 'agent_browser_call_tool']),
+      expect.arrayContaining(['open_url', 'agent_desktop_launch', 'agent_desktop_window', 'browser_call_tool']),
     );
 
     const call = client.callTool({
@@ -1228,6 +1231,7 @@ describe('the jarvis MCP server', () => {
         policy: {
           look: 'allow',
           open: 'allow',
+          read_tab: 'ask',
           visit: 'ask',
           arrange: 'allow',
           operate: 'ask',

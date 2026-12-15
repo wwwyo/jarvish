@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -9,7 +9,7 @@ import { readPolicy } from '../../../wrapper/control/policy.ts';
 import { areaOf, displayRects } from '../../../wrapper/control/screen.ts';
 
 describe('reading the CLIs', () => {
-  it("reads agent-desktop's and agent-browser's answers", () => {
+  it("reads agent-desktop's answers", () => {
     expect(readAnswer('{"version":"2.6","ok":true,"command":"x","data":{"a":1}}\n', null, '')).toEqual({
       ok: true,
       data: { a: 1 },
@@ -18,11 +18,6 @@ describe('reading the CLIs', () => {
       ok: false,
       code: 'PERM_DENIED',
       message: 'no',
-    });
-    expect(readAnswer('{"success":false,"data":null,"error":"Chrome not found"}', null, '')).toEqual({
-      ok: false,
-      code: 'FAILED',
-      message: 'Chrome not found',
     });
     expect(readAnswer('', new Error('spawn failed'), 'boom').ok).toBe(false);
   });
@@ -69,19 +64,16 @@ describe('reading the CLIs', () => {
 });
 
 describe('nodeCli', () => {
-  it('puts the fixed flags before the command and reads the JSON answer', async () => {
+  it('passes the arguments and the environment, and reads the JSON answer', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jarvis-cli-'));
     const script = join(dir, 'echo.mjs');
     writeFileSync(
       script,
-      'console.log(JSON.stringify({ success: true, data: { args: process.argv.slice(2), home: process.env.HOME_FOR_TEST } }));',
+      'console.log(JSON.stringify({ ok: true, data: { args: process.argv.slice(2), home: process.env.HOME_FOR_TEST } }));',
     );
     try {
-      const run = nodeCli(script, { HOME_FOR_TEST: 'here' }, { flags: ['--session', 'jarvis', '--json'] });
-      expect(await run(['snapshot', '-i'])).toEqual({
-        ok: true,
-        data: { args: ['--session', 'jarvis', '--json', 'snapshot', '-i'], home: 'here' },
-      });
+      const run = nodeCli(script, { HOME_FOR_TEST: 'here' });
+      expect(await run(['snapshot', '-i'])).toEqual({ ok: true, data: { args: ['snapshot', '-i'], home: 'here' } });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -105,34 +97,6 @@ setTimeout(() => {}, 60000);`,
       const pid = Number(readFileSync(pidFile, 'utf8'));
       await new Promise((done) => setTimeout(done, 100));
       expect(stopped(pid)).toBe(true);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('stops a running step and its child when told to stop', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'jarvis-cli-'));
-    const script = join(dir, 'hang.mjs');
-    const pidFile = join(dir, 'child.pid');
-    writeFileSync(
-      script,
-      `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
-const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
-writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
-setTimeout(() => {}, 60000);`,
-    );
-    try {
-      const stop = new AbortController();
-      const run = nodeCli(script, {}, { timeoutMs: 60_000, signal: stop.signal });
-      const step = run([]);
-      while (!existsSync(pidFile)) await new Promise((done) => setTimeout(done, 20));
-      stop.abort();
-      const result = await step;
-      expect(result).toMatchObject({ ok: false, message: 'stopped' });
-      const pid = Number(readFileSync(pidFile, 'utf8'));
-      await new Promise((done) => setTimeout(done, 100));
-      expect(stopped(pid)).toBe(true);
-      expect(await run([])).toMatchObject({ ok: false, message: 'stopped' });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

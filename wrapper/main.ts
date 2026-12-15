@@ -1,4 +1,3 @@
-import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,7 +11,18 @@ import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
 import { installedApps } from './control/apps.ts';
-import { browserProgram, type Cli, desktopProgram, programCli, resetStateDir } from './control/cli.ts';
+import { chromeSocketPath } from './control/chrome-host.ts';
+import {
+  BUILT_EXTENSION,
+  EXTENSION_FOLDER,
+  HOST_LAUNCHER,
+  hostProgram,
+  installExtension,
+  registerHost,
+  writeLauncher,
+} from './control/chrome-install.ts';
+import { ChromeBridge } from './control/chrome.ts';
+import { desktopProgram, programCli, resetStateDir } from './control/cli.ts';
 import { macOpen } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
 import type { ControlSetup } from './control/tools.ts';
@@ -230,40 +240,34 @@ const restartWatch = new RestartWatch({
 });
 restartWatch.start();
 const controlDir = join(config.dataDir, 'control');
-const browserCommand = browserProgram();
-const browserEnv = { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' };
-const browserFlags = ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m'];
 let closing = false;
-const browserSteps = new Set<Promise<unknown>>();
-const stopBrowserSteps = new AbortController();
-const browserCli = programCli(browserCommand, browserEnv, { flags: browserFlags, signal: stopBrowserSteps.signal });
-const browser: Cli = (args) => {
-  if (closing) return Promise.resolve({ ok: false, code: 'CLOSING', message: 'Jarvis is stopping.' });
-  const step = browserCli(args);
-  browserSteps.add(step);
-  void step.finally(() => browserSteps.delete(step));
-  return step;
-};
+const chrome = new ChromeBridge({ socketPath: chromeSocketPath(config.dataDir) });
 const control: ControlSetup = {
   desktop: programCli(desktopProgram(), { AGENT_DESKTOP_HOME: join(controlDir, 'desktop') }, { timeoutMs: 30_000 }),
-  browser,
+  browser: (command) =>
+    closing ? Promise.resolve({ ok: false, code: 'FAILED', message: 'Jarvis is stopping.' }) : chrome.send(command),
   openUrl: macOpen,
   installedApps,
   policy,
 };
-const browserNow = programCli(browserCommand, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
-// oxlint-disable-next-line jarvish/no-comments
-/**
- * Jarvis's tab in the owner's Chrome is closed, never the owner's Chrome. Only when a browser session is there:
- * asking with none would start one and attach to the owner's Chrome.
- */
-const letGoOfBrowser = async () => {
-  const sockets = browserEnv.AGENT_BROWSER_SOCKET_DIR;
-  if (!existsSync(sockets) || readdirSync(sockets).length === 0) return;
-  await browserNow(['tab', 'close']);
-};
-await letGoOfBrowser();
 resetStateDir(controlDir);
+await chrome.listen();
+const extensionFolder = join(config.dataDir, EXTENSION_FOLDER);
+setUpChrome();
+
+function setUpChrome(): void {
+  try {
+    if (installExtension(BUILT_EXTENSION, extensionFolder) === 'not-built') {
+      console.error('[jarvis] the Chrome extension is not built: run bun run extension:build');
+    }
+    if (process.platform !== 'darwin') return;
+    const launcher = join(config.dataDir, HOST_LAUNCHER);
+    writeLauncher(launcher, hostProgram(), chromeSocketPath(config.dataDir));
+    registerHost(homedir(), launcher);
+  } catch (error) {
+    console.error(`[jarvis] could not set up the Chrome extension: ${(error as Error).message}`);
+  }
+}
 
 const app = createApp({
   conversations,
@@ -318,6 +322,10 @@ const app = createApp({
       guide: async () => (await control.desktop(['permissions', '--guide'])).ok,
       folders: process.platform === 'darwin' ? () => askFolders(homedir()) : undefined,
     },
+    chrome: {
+      status: () => ({ extension: chrome.status(), folder: extensionFolder }),
+      reveal: async () => (await macOpen(extensionFolder)).ok,
+    },
   },
 });
 
@@ -340,10 +348,7 @@ async function shutdown(): Promise<void> {
   schedules.stop();
   dreamer.stop();
   server.close();
-  await Promise.race([Promise.allSettled(browserSteps), new Promise((done) => setTimeout(done, 5_000))]);
-  stopBrowserSteps.abort();
-  await Promise.allSettled(browserSteps);
-  await letGoOfBrowser();
+  await chrome.close();
   signIn?.close();
   oauth.close();
   await works.close();

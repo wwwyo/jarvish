@@ -48,6 +48,7 @@ export const en = {
     openUrl: (where: string, url: string) => `Open ${url} in ${where}`,
     inBrowser: 'the browser',
     ownTab: 'the Jarvis tab in your Chrome',
+    readFrontTab: 'Read the tab in front in your Chrome',
     quitApp: (app: string) => `Quit ${app}`,
     rewriteField: (app: string) => `Rewrite the text you are writing in ${app}`,
     lookAt: (app: string, image: boolean) =>

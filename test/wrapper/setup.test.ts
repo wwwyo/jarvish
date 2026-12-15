@@ -395,3 +395,42 @@ describe('the plugin picks', () => {
     });
   });
 });
+
+describe("Jarvis's Chrome extension in the settings window", () => {
+  function start(reveal: boolean) {
+    let revealed = 0;
+    const s = setup(new FakeHarness(), {
+      setup: (_dir, store) => ({
+        setup: new Setup(store),
+        keychain: new Keychain({ available: false, run: async () => 1 }),
+        harness: 'claude-code',
+        chrome: {
+          status: () => ({ extension: 'not-connected', folder: '/data/chrome-extension' }),
+          reveal: async () => {
+            revealed++;
+            return reveal;
+          },
+        },
+      }),
+    });
+    cleanups.push(s.cleanup);
+    return { s, revealed: () => revealed };
+  }
+
+  it('says whether the extension is connected and where its folder is, behind the install token', async () => {
+    const { s } = start(true);
+    expect((await s.app.request('/setup/chrome', { headers: { host: HOST } })).status).toBe(401);
+    const response = await s.app.request('/setup/chrome', { headers: clientHeaders() });
+    expect(await response.json()).toEqual({ extension: 'not-connected', folder: '/data/chrome-extension' });
+  });
+
+  it('shows the folder in the Finder, and says when it could not', async () => {
+    const shown = start(true);
+    const opened = await shown.s.app.request('/setup/chrome/folder', { method: 'POST', headers: clientHeaders() });
+    expect(opened.status).toBe(204);
+    expect(shown.revealed()).toBe(1);
+    const failed = start(false);
+    const refused = await failed.s.app.request('/setup/chrome/folder', { method: 'POST', headers: clientHeaders() });
+    expect(await refused.json()).toEqual({ error: 'not-opened' });
+  });
+});

@@ -973,6 +973,11 @@ export interface PluginsView {
 
 export type FolderAccess = Record<'desktop' | 'documents' | 'downloads', 'granted' | 'denied' | 'missing'>;
 
+export interface ChromeView {
+  extension: 'connected' | 'outdated' | 'not-connected';
+  folder: string;
+}
+
 export class SetupClient {
   readonly #connection: Connection;
 
@@ -1036,6 +1041,20 @@ export class SetupClient {
     });
     if (!response.ok) return null;
     return ((await response.json()) as { folders: FolderAccess }).folders;
+  }
+
+  async chrome(): Promise<ChromeView | null> {
+    const response = await wrapperFetch(this.#url('chrome'), { headers: clientHeaders(this.#connection) });
+    if (!response.ok) return null;
+    return (await response.json()) as ChromeView;
+  }
+
+  async revealChrome(): Promise<boolean> {
+    const response = await wrapperFetch(this.#url('chrome/folder'), {
+      method: 'POST',
+      headers: clientHeaders(this.#connection),
+    });
+    return response.ok;
   }
 
   async plugins(): Promise<PluginsView | null> {

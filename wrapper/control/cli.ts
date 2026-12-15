@@ -28,35 +28,24 @@ export function desktopProgram(bundled: boolean = BUNDLED): CliProgram {
     : { command: [process.execPath, packageScript('agent-desktop', 'bin/agent-desktop')], env: {} };
 }
 
-export function browserProgram(bundled: boolean = BUNDLED): CliProgram {
-  return bundled
-    ? { command: [join(BIN_DIR, 'agent-browser')], env: {} }
-    : { command: [process.execPath, packageScript('agent-browser', 'bin/agent-browser.js')], env: {} };
-}
-
-export function nodeCli(
-  script: string,
-  env: Record<string, string>,
-  options: { flags?: string[]; timeoutMs?: number; signal?: AbortSignal } = {},
-): Cli {
+export function nodeCli(script: string, env: Record<string, string>, options: { timeoutMs?: number } = {}): Cli {
   return programCli({ command: [process.execPath, script], env: {} }, env, options);
 }
 
 export function programCli(
   program: CliProgram,
   env: Record<string, string>,
-  options: { flags?: string[]; timeoutMs?: number; signal?: AbortSignal } = {},
+  options: { timeoutMs?: number } = {},
 ): Cli {
   const [file = '', ...before] = program.command;
   const timeoutMs = options.timeoutMs ?? 60_000;
   return (args) =>
     new Promise((resolve) => {
-      if (options.signal?.aborted) return resolve({ ok: false, code: 'FAILED', message: 'stopped' });
       /* oxlint-disable jarvish/no-comments */
       // Its own process group: the launcher starts a native child and does not pass signals on, so a timeout
-      // stops the whole group. The owner's Chrome is never in it (agent-browser only attaches to it).
+      // stops the whole group.
       /* oxlint-enable jarvish/no-comments */
-      const child = spawn(file, [...before, ...(options.flags ?? []), ...args], {
+      const child = spawn(file, [...before, ...args], {
         env: { ...process.env, ...program.env, ...env },
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -74,16 +63,7 @@ export function programCli(
         timedOut = true;
         stopGroup(child.pid);
       }, timeoutMs);
-      let aborted = false;
-      const abort = () => {
-        aborted = true;
-        stopGroup(child.pid);
-      };
-      options.signal?.addEventListener('abort', abort, { once: true });
-      const done = () => {
-        clearTimeout(timer);
-        options.signal?.removeEventListener('abort', abort);
-      };
+      const done = () => clearTimeout(timer);
       child.on('error', (error) => {
         done();
         resolve(readAnswer('', error, stderr));
@@ -91,7 +71,6 @@ export function programCli(
       child.on('close', (code, signal) => {
         done();
         if (timedOut) return resolve({ ok: false, code: 'TIMEOUT', message: `timed out after ${timeoutMs} ms` });
-        if (aborted) return resolve({ ok: false, code: 'STOPPED', message: 'stopped' });
         const failed = code !== 0 ? new Error(`exited with ${code ?? signal}`) : null;
         resolve(readAnswer(stdout, failed, stderr));
       });
@@ -120,8 +99,8 @@ export function readAnswer(stdout: string, error: Error | null, stderr: string):
   if (line) {
     try {
       const body = JSON.parse(line) as Record<string, unknown>;
-      if (body.ok === true || body.success === true) return { ok: true, data: body.data ?? null };
-      if (body.ok === false || body.success === false) {
+      if (body.ok === true) return { ok: true, data: body.data ?? null };
+      if (body.ok === false) {
         const failure = body.error;
         if (failure && typeof failure === 'object') {
           const { code, message } = failure as Record<string, unknown>;

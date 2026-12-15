@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { ASSET_SUFFIX, EXTENSION_FILES } from '../wrapper/control/chrome-install.ts';
 import { SHIPPED_SKILL_NAMES } from '../wrapper/shipped-skills.ts';
 
 const root = join(import.meta.dirname, '..');
@@ -16,14 +17,13 @@ const SPEECH_VERSION = '0.11.4';
 type Speech = { zip: string; sha256: string } | null;
 const TARGETS: Record<
   string,
-  { bun: string; claude: string; desktop: string; helper?: string; browser: string; speech: Speech; fluid: boolean }
+  { bun: string; claude: string; desktop: string; helper?: string; speech: Speech; fluid: boolean }
 > = {
   'aarch64-apple-darwin': {
     bun: 'bun-darwin-arm64',
     claude: '@anthropic-ai/claude-agent-sdk-darwin-arm64',
     desktop: 'agent-desktop-darwin-arm64',
     helper: 'agent-desktop-macos-helper-darwin-arm64',
-    browser: '@agent-browser/cli-darwin-arm64',
     speech: {
       zip: `speech-${SPEECH_VERSION}-macos-arm64-metal.zip`,
       sha256: 'b7ea49fdc783b91e3f1c32852faec2dc36d9f2e2983d2a656a93fa66973b31b2',
@@ -35,7 +35,6 @@ const TARGETS: Record<
     claude: '@anthropic-ai/claude-agent-sdk-darwin-x64',
     desktop: 'agent-desktop-darwin-x64',
     helper: 'agent-desktop-macos-helper-darwin-x64',
-    browser: '@agent-browser/cli-darwin-x64',
     speech: null,
     fluid: false,
   },
@@ -43,7 +42,6 @@ const TARGETS: Record<
     bun: 'bun-linux-x64',
     claude: '@anthropic-ai/claude-agent-sdk-linux-x64',
     desktop: 'agent-desktop-linux-x64',
-    browser: '@agent-browser/cli-linux-x64-gnu',
     speech: {
       zip: `speech-${SPEECH_VERSION}-linux-x64-cpu.zip`,
       sha256: '723afbdd54a01e31cb84797c4f1301426d591e6c9d0c254557034abe6d089502',
@@ -67,7 +65,12 @@ const git = (...args: string[]) => {
 const commit = git('rev-parse', '--short=12', 'HEAD');
 const build = commit && git('status', '--porcelain', '--untracked-files=no') ? `${commit}-dirty` : commit;
 
-const files = ['wrapper/SOUL.md', ...SHIPPED_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`)];
+execFileSync('bun', ['scripts/extension.ts'], { cwd: root, stdio: 'inherit' });
+const files = [
+  'wrapper/SOUL.md',
+  ...SHIPPED_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`),
+  ...EXTENSION_FILES.map((name) => `dist/extension/${name}${ASSET_SUFFIX}`),
+];
 execFileSync(
   'bun',
   [
@@ -77,6 +80,7 @@ execFileSync(
     `--target=${target.bun}`,
     '--root=.',
     '--loader=.md:file',
+    `--loader=${ASSET_SUFFIX}:file`,
     '--asset-naming=[dir]/[name].[ext]',
     `--define=JARVIS_BUILD=${JSON.stringify(build)}`,
     `--outfile=${join(out, `jarvis-wrapper-${host}`)}`,
@@ -87,11 +91,9 @@ execFileSync(
 );
 
 const desktopBin = join(dirname(require.resolve('agent-desktop/package.json')), 'bin');
-const browserBin = join(dirname(require.resolve(`${target.browser}/package.json`)), 'bin');
 const copies: [string, string][] = [
   [join(dirname(require.resolve(`${target.claude}/package.json`)), 'claude'), 'claude'],
   [join(desktopBin, target.desktop), 'agent-desktop'],
-  [join(browserBin, 'agent-browser'), 'agent-browser'],
 ];
 if (target.helper) copies.push([join(desktopBin, target.helper), 'agent-desktop-macos-helper']);
 for (const [from, name] of copies) {

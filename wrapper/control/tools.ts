@@ -1,6 +1,15 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import {
+  BROWSER_ACTS,
+  type BrowserAct,
+  type BrowserCommand,
+  type BrowserFailure,
+  type BrowserResult,
+  type Direction,
+  READ_TABS,
+} from '../../src/chrome.ts';
 import { APP_ID, APP_NAME } from '../../src/desktop.ts';
 import { FIELD_MAX_CHARACTERS, FIELD_SHOWN_CHARACTERS, type FieldReplaced } from '../../src/field.ts';
 import type { Looked, Seen } from '../../src/seen.ts';
@@ -16,7 +25,7 @@ import { type Area, areaOf, displayRects, holds, type Rect, windowFrame, windowI
 
 export interface ControlSetup {
   desktop: Cli;
-  browser: Cli;
+  browser(command: BrowserCommand): Promise<BrowserResult>;
   openUrl(url: string, app?: string): Promise<CliResult>;
   installedApps(): Promise<CliResult>;
   policy: Policy;
@@ -51,12 +60,19 @@ const MAX_RESULT = 40_000;
 export const MAX_DETAIL = 1_000;
 export const TOO_LONG_TO_ASK =
   'This step is too long to show in full on the confirmation card. Make it shorter or split it into several steps, so the user can check what it does.';
-const NO_CHROME_HINT =
-  "Could not find the user's Chrome. Ask the user to open Chrome 144 or later, turn on remote debugging at chrome://inspect/#remote-debugging, then try again.";
-const ALLOW_HINT =
-  'Chrome is asking the user whether to let Jarvis connect. Ask the user to press Allow on that prompt in Chrome, then try again.';
+const NOT_CONNECTED_HINT =
+  "Jarvis's Chrome extension is not connected. Ask the user to open Chrome and, if it is still not connected, to load the extension: Jarvis's settings window, General, shows how.";
+const OUTDATED_HINT =
+  "Ask the user to reload Jarvis's extension at chrome://extensions (its reload button), then try again.";
+const CANCELED_HINT = 'Tell the user briefly that you stopped, and wait for them before operating the page again.';
 const WEBMCP_HINT =
   "When the page's WebMCP tools don't show, ask the user to turn on chrome://flags/#enable-webmcp-testing in Chrome 149 or later and restart Chrome, or check whether the site offers WebMCP tools.";
+const BROWSER_HINTS: Partial<Record<BrowserFailure, string>> = {
+  NOT_CONNECTED: NOT_CONNECTED_HINT,
+  OUTDATED: OUTDATED_HINT,
+  CANCELED_BY_USER: CANCELED_HINT,
+  NO_WEBMCP: WEBMCP_HINT,
+};
 const OWN_APP = new Set([APP_NAME, APP_ID].map((name) => name.toLowerCase()));
 const OWN_WINDOWS = "Jarvis's own windows cannot be read or operated. Name another app.";
 const NAME_THE_APP = `Pass app (or windowId), the app whose window to read: agent_desktop_list shows the running apps. ${OWN_WINDOWS}`;
@@ -83,7 +99,6 @@ const DESKTOP_ACTS = [
   'focus',
   'scroll',
 ] as const;
-const BROWSER_ACTS = ['click', 'fill', 'type', 'press', 'select', 'check', 'uncheck', 'scroll'] as const;
 
 const appName = z.string().regex(/^[^\s-][^\n]{0,99}$/);
 
@@ -216,7 +231,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
   );
 
   server.registerTool(
-    'agent_browser_open',
+    'browser_open',
     {
       title: "Open a page for Jarvis to work in the user's Chrome",
       description:
@@ -225,68 +240,63 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     },
     async ({ url }) => {
       if (!isWebUrl(url)) return failure('Only http and https URLs can be opened.');
-      return control.browser(urlKind(url), w.step.openUrl(w.step.ownTab, url), ['open', url]);
+      return control.browser(urlKind(url), w.step.openUrl(w.step.ownTab, url), { kind: 'open', url }, ['open', url]);
     },
   );
 
   server.registerTool(
-    'agent_browser_tools',
+    'browser_tools',
     {
       title: "See the page's WebMCP tools",
-      description: "Lists the open page's WebMCP tools.",
-      inputSchema: {
-        tool: z.string().min(1).max(200).optional().describe('Its input shape'),
-        frame: z.string().min(1).max(200).optional(),
-      },
+      description: "Lists the WebMCP tools of the page in Jarvis's tab.",
+      inputSchema: { tool: z.string().min(1).max(200).optional().describe('Its input shape') },
     },
-    ({ tool, frame }) =>
-      control.browser('look', null, [
-        'webmcp',
-        'list',
-        ...(frame ? ['--frame', frame] : []),
-        ...(tool ? ['--', tool] : []),
-      ]),
+    ({ tool }) =>
+      control.browser('look', null, { kind: 'tools', ...(tool ? { tool } : {}) }, ['tools', ...(tool ? [tool] : [])]),
   );
 
   server.registerTool(
-    'agent_browser_call_tool',
+    'browser_call_tool',
     {
       title: "Use a page's WebMCP tool",
-      description: "Calls one of the page's WebMCP tools.",
+      description: "Calls one of the WebMCP tools of the page in Jarvis's tab.",
       inputSchema: {
         tool: z.string().min(1).max(200),
         what,
         params: z.record(z.string(), z.unknown()).optional(),
-        frame: z.string().min(1).max(200).optional(),
+        origin: z.string().url().max(500).optional().describe('When several origins offer the tool'),
       },
     },
-    ({ tool, what: doing, params, frame }) =>
-      control.browser('operate', w.step.usePageTool(tool, doing), [
-        'webmcp',
-        'invoke',
-        '--params',
-        JSON.stringify(params ?? {}),
-        ...(frame ? ['--frame', frame] : []),
-        '--',
-        tool,
-      ]),
+    ({ tool, what: doing, params, origin }) =>
+      control.browser(
+        'operate',
+        w.step.usePageTool(tool, doing),
+        { kind: 'call', tool, input: params ?? {}, ...(origin ? { origin } : {}) },
+        ['call', tool, JSON.stringify(params ?? {}), ...(origin ? [origin] : [])],
+      ),
   );
 
   server.registerTool(
-    'agent_browser_read',
+    'browser_read',
     {
-      title: 'Read the page',
-      description: 'Reads the open page as an accessibility tree with @refs.',
-      inputSchema: { all: z.boolean().optional().describe('Also what cannot be pressed') },
+      title: 'Read a page in Chrome',
+      description: "Reads Jarvis's tab, or the tab in front, as an accessibility tree with refs.",
+      inputSchema: {
+        tab: z.enum(READ_TABS).optional().describe("front: the tab the user has in front (default: Jarvis's)"),
+        all: z.boolean().optional().describe('Also what cannot be pressed'),
+      },
     },
-    ({ all }) => control.browser('look', null, ['snapshot', '-c', ...(all ? [] : ['-i'])]),
+    ({ tab = 'jarvis', all = false }) =>
+      tab === 'front'
+        ? control.browser('read_tab', w.step.readFrontTab, { kind: 'read', tab, all }, ['read', tab])
+        : control.browser('look', null, { kind: 'read', tab, all }, ['read', tab]),
   );
 
   server.registerTool(
-    'agent_browser_act',
+    'browser_act',
     {
-      title: 'Operate the page',
-      description: 'Works an agent_browser_read @ref.',
+      title: "Operate the page in Jarvis's tab",
+      description: "Works a browser_read ref of Jarvis's tab.",
       inputSchema: {
         action: z.enum(BROWSER_ACTS),
         what,
@@ -294,7 +304,11 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
           .string()
           .regex(/^@?e\d{1,6}$/)
           .optional(),
-        text: z.string().max(10_000).optional().describe('For fill and type, the value for select, the keys for press'),
+        text: z
+          .string()
+          .max(10_000)
+          .optional()
+          .describe('For fill and type, the option for select, the keys for press'),
         direction: z.enum(['up', 'down', 'left', 'right']).optional(),
       },
     },
@@ -302,13 +316,13 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
   );
 
   server.registerTool(
-    'agent_browser_close',
+    'browser_close',
     {
       title: "Close Jarvis's tab",
       description: "Closes Jarvis's tab.",
       inputSchema: {},
     },
-    () => control.browser('open', null, ['tab', 'close']),
+    () => control.browser('open', null, { kind: 'close' }, ['close']),
   );
 
   if (deps.field) registerFieldTools(server, control, deps.field, deps.words);
@@ -465,17 +479,18 @@ class Control {
     return this.answer(await this.#deps.installedApps(), true);
   }
 
-  async browser(kind: ActionKind, step: string | null, args: string[]): Promise<ToolResult> {
-    const refusal = await this.gate(kind, step, commandLine('agent-browser', args));
+  async browser(kind: ActionKind, step: string | null, command: BrowserCommand, shown: string[]): Promise<ToolResult> {
+    const refusal = await this.gate(kind, step, commandLine('chrome', shown));
     if (refusal) return failure(refusal);
-    const result = await this.#deps.browser(args);
+    const result = await this.#deps.browser(command);
     const answer = this.answer(result, true);
-    if (result.ok && args[0] === 'webmcp' && args[1] === 'list' && !args.includes('--') && noTools(result.data)) {
-      return success(`${answer.content[0]?.text ?? ''}\n${WEBMCP_HINT}`);
+    if (result.ok) {
+      return command.kind === 'tools' && command.tool === undefined && noTools(result.data)
+        ? success(`${answer.content[0]?.text ?? ''}\n${WEBMCP_HINT}`)
+        : answer;
     }
-    if (result.ok) return answer;
-    const hints = [...chromeHint(result.message), ...(args[0] === 'webmcp' ? [WEBMCP_HINT] : [])];
-    return hints.length === 0 ? answer : failure([answer.content[0]?.text ?? '', ...hints].join('\n'));
+    const hint = BROWSER_HINTS[result.code as BrowserFailure];
+    return hint ? failure(`${answer.content[0]?.text ?? ''}\n${hint}`) : answer;
   }
 
   async window(input: {
@@ -631,30 +646,39 @@ class Control {
   }
 
   browserAct(input: {
-    action: (typeof BROWSER_ACTS)[number];
+    action: BrowserAct;
     what: string;
     ref?: string;
     text?: string;
-    direction?: 'up' | 'down' | 'left' | 'right';
+    direction?: Direction;
   }): Promise<ToolResult> | ToolResult {
     const w = this.#deps.words();
     const step = this.#actStep(w, w.step.page, input.action, input.what, input.text);
-    const ref = input.ref?.startsWith('@') ? input.ref : input.ref && `@${input.ref}`;
+    const ref = input.ref?.replace(/^@/, '');
+    const command: BrowserCommand = {
+      kind: 'act',
+      action: input.action,
+      ...(ref ? { ref } : {}),
+      ...(input.text === undefined ? {} : { text: input.text }),
+      ...(input.direction ? { direction: input.direction } : {}),
+    };
+    const shown = [input.action, ...(ref ? [ref] : []), ...(input.text === undefined ? [] : [input.text])];
     switch (input.action) {
       case 'press':
         if (!input.text) return failure('press needs text (the keys).');
-        return this.browser('operate', step, ['press', '--', input.text]);
+        break;
       case 'scroll':
-        return this.browser('operate', step, ['scroll', input.direction ?? 'down']);
+        if (input.direction) shown.push(input.direction);
+        break;
       case 'fill':
       case 'type':
       case 'select':
         if (!ref || input.text === undefined) return failure(`${input.action} needs ref and text.`);
-        return this.browser('operate', step, [input.action, ref, '--', input.text]);
+        break;
       default:
         if (!ref) return failure(`${input.action} needs ref.`);
-        return this.browser('operate', step, [input.action, ref]);
     }
+    return this.browser('operate', step, command, shown);
   }
 
   answer(result: CliResult, untrusted: boolean): ToolResult {
@@ -732,18 +756,6 @@ export function commandLine(program: string, args: readonly string[]): string {
 
 function quoteArg(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
-}
-
-function chromeHint(message: string): string[] {
-  if (/net::ERR_/.test(message)) return [];
-  if (/waiting for remote[- ]debugging approval|approve the prompt/i.test(message)) return [ALLOW_HINT];
-  if (
-    /connect to (chrome|the browser)|DevToolsActivePort|remote[- ]debugging|no (running )?(chrome|browser)|ECONNREFUSED 127\.0\.0\.1:92(22|29)/i.test(
-      message,
-    )
-  )
-    return [NO_CHROME_HINT];
-  return [];
 }
 
 export function isWebUrl(url: string): boolean {

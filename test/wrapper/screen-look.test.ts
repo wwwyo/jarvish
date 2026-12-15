@@ -29,6 +29,7 @@ async function looking(lookPolicy: Decision = 'allow') {
       policy: {
         look: lookPolicy,
         open: 'allow',
+        read_tab: 'ask',
         visit: 'ask',
         arrange: 'allow',
         operate: 'ask',

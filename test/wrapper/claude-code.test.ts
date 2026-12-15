@@ -1126,12 +1126,12 @@ describe('what the panel shows', () => {
     await claude.hook('PreToolUse', { tool_name: 'WebSearch', tool_input: { query: '東京 天気' } });
     await claude.hook('PreToolUse', { tool_name: 'mcp__jarvis__frame_add', tool_input: {} });
     await claude.hook('PreToolUse', {
-      tool_name: 'mcp__jarvis__agent_browser_open',
+      tool_name: 'mcp__jarvis__browser_open',
       tool_input: { url: 'https://example.com/a?b=c' },
     });
     expect(eventsOf(s.store, 'c1').filter((e) => e.type === 'tool')).toEqual([
       { type: 'tool', turnId, phase: 'start', name: 'WebSearch', label: '「東京 天気」を検索' },
-      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__agent_browser_open', label: 'example.com を開く' },
+      { type: 'tool', turnId, phase: 'start', name: 'mcp__jarvis__browser_open', label: 'example.com を開く' },
     ]);
   });
 

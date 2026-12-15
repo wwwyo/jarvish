@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { BUNDLED, ROOT } from '../../wrapper/bundled.ts';
 import { claudeProgram } from '../../wrapper/claude-code/program.ts';
 import { bunPty } from '../../wrapper/claude-code/pty.ts';
-import { browserProgram, desktopProgram } from '../../wrapper/control/cli.ts';
+import { hostProgram } from '../../wrapper/control/chrome-install.ts';
+import { desktopProgram } from '../../wrapper/control/cli.ts';
 
 describe('the wrapper in the repository', () => {
   it('is not the executable, and reads its files from the repository', () => {
@@ -16,7 +17,7 @@ describe('the wrapper in the repository', () => {
   it('runs the Claude Code the Agent SDK ships, and the control CLIs with Node', () => {
     expect(claudeProgram(false)).toMatch(/@anthropic-ai[\\/]claude-agent-sdk-[a-z0-9-]+[\\/]claude$/);
     expect(desktopProgram(false).command).toEqual([process.execPath, expect.stringMatching(/agent-desktop$/)]);
-    expect(browserProgram(false).command).toEqual([process.execPath, expect.stringMatching(/agent-browser\.js$/)]);
+    expect(hostProgram(false)).toEqual([process.execPath, join(ROOT, 'wrapper', 'bin.ts')]);
   });
 });
 
@@ -32,7 +33,10 @@ describe('the wrapper as the executable', () => {
       command: [join(dir, 'agent-desktop')],
       env: { AGENT_DESKTOP_MACOS_HELPER_PATH: join(dir, 'agent-desktop-macos-helper') },
     });
-    expect(browserProgram(true)).toEqual({ command: [join(dir, 'agent-browser')], env: {} });
+  });
+
+  it("is itself the Chrome extension's native host", () => {
+    expect(hostProgram(true)).toEqual([process.execPath]);
   });
 
   it("runs Claude Code in Bun's terminal, passing text, exits and hang-ups", async () => {

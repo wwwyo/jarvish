@@ -486,6 +486,7 @@ describe('debug mode in the wrapper', () => {
         policy: {
           look: 'allow',
           open: 'allow',
+          read_tab: 'ask',
           visit: 'ask',
           arrange: 'allow',
           operate: 'ask',

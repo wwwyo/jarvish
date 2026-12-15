@@ -11,6 +11,7 @@ import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts
 import type { ClaudeAuth, ClaudeSetup } from './claude-code/harness.ts';
 import { MAX_OUTSIDE_COMMANDS, OUTSIDE_RULE, type OutsideRule } from './claude-code/outside-commands.ts';
 import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
+import type { ChromeStatus } from './control/chrome.ts';
 import { FRAME_READ, type FrameRead, MAX_FRAME_READS } from './frame-fetch.ts';
 import { KeptList } from './kept-list.ts';
 import type { Keychain } from './keychain.ts';
@@ -175,11 +176,17 @@ export async function askFolders(
   return access;
 }
 
+export interface ChromeAccess {
+  status(): { extension: ChromeStatus; folder: string };
+  reveal(): Promise<boolean>;
+}
+
 export interface SetupRouteOptions {
   setup: Setup;
   keychain: Keychain;
   harness: string;
   mac?: MacAccess;
+  chrome?: ChromeAccess;
   plugins?: Plugins;
 }
 
@@ -273,6 +280,11 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
   app.post('/mac/guide', async (c) => {
     if (!options.mac) return c.text('not here', 404);
     return (await options.mac.guide()) ? c.body(null, 204) : c.json({ error: 'guide-failed' }, 502);
+  });
+  app.get('/chrome', (c) => (options.chrome ? c.json(options.chrome.status()) : c.text('not here', 404)));
+  app.post('/chrome/folder', async (c) => {
+    if (!options.chrome) return c.text('not here', 404);
+    return (await options.chrome.reveal()) ? c.body(null, 204) : c.json({ error: 'not-opened' }, 502);
   });
   app.post('/mac/folders', async (c) => {
     if (!options.mac?.folders) return c.text('not here', 404);

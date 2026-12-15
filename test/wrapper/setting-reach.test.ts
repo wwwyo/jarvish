@@ -137,6 +137,7 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
       policy: {
         look: 'allow',
         open: 'allow',
+        read_tab: 'ask',
         visit: 'ask',
         arrange: 'allow',
         operate: 'ask',

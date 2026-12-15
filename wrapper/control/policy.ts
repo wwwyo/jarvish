@@ -2,13 +2,14 @@ import { existsSync, readFileSync } from 'node:fs';
 
 export type Decision = 'allow' | 'ask' | 'deny';
 
-export const ACTIONS = ['look', 'open', 'visit', 'arrange', 'operate', 'quit', 'panel', 'rewrite'] as const;
+export const ACTIONS = ['look', 'read_tab', 'open', 'visit', 'arrange', 'operate', 'quit', 'panel', 'rewrite'] as const;
 export type ActionKind = (typeof ACTIONS)[number];
 
 export type Policy = Record<ActionKind, Decision>;
 
 export const DEFAULT_POLICY: Policy = {
   look: 'allow',
+  read_tab: 'ask',
   open: 'allow',
   visit: 'ask',
   arrange: 'allow',

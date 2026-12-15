@@ -64,10 +64,10 @@ export function toolLabel(name: string, input: unknown, w: Words): string {
 
 function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): string {
   const l = w.label;
-  if (tool === 'open_url' || tool === 'agent_browser_open') return l.open(hostOf(raw('url')) || l.aPage);
+  if (tool === 'open_url' || tool === 'browser_open') return l.open(hostOf(raw('url')) || l.aPage);
   if (tool === 'agent_desktop_launch') return l.open(raw('app') ? clip(raw('app')) : l.anApp);
   if (tool.startsWith('agent_desktop_')) return l.mac;
-  if (tool.startsWith('agent_browser_')) return l.browser;
+  if (tool.startsWith('browser_')) return l.browser;
   if (tool.startsWith('frame_')) return l.frame;
   if (tool === 'space_list' || tool === 'space_read') return l.spaces;
   if (tool.startsWith('vocabulary_')) return l.vocabulary;

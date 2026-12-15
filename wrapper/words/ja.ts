@@ -46,6 +46,7 @@ export const ja: Words = {
     openUrl: (where, url) => `${where}で ${url} を開きます`,
     inBrowser: 'ブラウザ',
     ownTab: '持ち主の Chrome の Jarvis のタブ',
+    readFrontTab: 'Chrome でいま前にあるタブを読みます',
     quitApp: (app) => `${app} を終了します`,
     rewriteField: (app) => `${app} で書いている文を書き換えます`,
     lookAt: (app, image) =>

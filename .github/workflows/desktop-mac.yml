@@ -57,7 +57,6 @@ jobs:
           bin="$PWD/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS"
           ls -l "$bin"
           "$bin/claude" --version
-          "$bin/agent-browser" --version
           "$bin/speech" --version
           { "$bin/fluid" worker "$RUNNER_TEMP/no-model" || true; } | grep '"type":"fatal"'
           export JARVIS_DATA_DIR="$RUNNER_TEMP/jarvis" JARVIS_WORKDIR="$RUNNER_TEMP/work" JARVIS_PORT=8790
@@ -68,5 +67,8 @@ jobs:
           curl -sf -H "authorization: Bearer $token" http://127.0.0.1:8790/setup/mac | tee mac.json
           grep -E '"(granted|missing)"' mac.json
           test -f "$JARVIS_DATA_DIR/SOUL.md"
+          test -f "$JARVIS_DATA_DIR/chrome-extension/manifest.json"
+          test -x "$JARVIS_DATA_DIR/chrome-host"
+          curl -sf -H "authorization: Bearer $token" http://127.0.0.1:8790/setup/chrome | grep '"not-connected"'
           kill %1
           cat wrapper.log
