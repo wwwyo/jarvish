@@ -237,7 +237,7 @@ const control: ControlSetup = {
   driver,
   openUrl: macOpen,
   quitApp: macQuit,
-  ownPids: BUNDLED ? [process.ppid] : [],
+  ownPids: appPids(),
   policy,
 };
 let closing = false;
@@ -328,3 +328,9 @@ async function shutdown(): Promise<void> {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+function appPids(): number[] {
+  const given = Number(process.env.JARVIS_APP_PID);
+  if (Number.isSafeInteger(given) && given > 0) return [given];
+  return BUNDLED ? [process.ppid] : [];
+}

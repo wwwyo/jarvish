@@ -7,7 +7,7 @@ description: How to work on the user's Mac and in web pages with open_url and th
 
 `what` on a step is the phrase the card shows, in the user's language ("press the send button on the mail").
 
-The mac_ tools are Cua Driver's. They act in the background: they do not move the user's pointer or take the keyboard focus, so the user can keep working while Jarvis does.
+The mac_ tools are Cua Driver's. By default they act in the background: they do not move the user's pointer or take the keyboard focus, so the user can keep working while Jarvis does. `mac_bring_to_front` and `delivery_mode: "foreground"` do take the focus; use them only when a background step did not work, and say so.
 
 ## Showing the user a page (open_url)
 

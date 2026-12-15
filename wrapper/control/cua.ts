@@ -145,12 +145,17 @@ export class CuaDriver implements Driver {
       connected.alive = false;
     };
     await client.connect(transport);
-    let cursor: string | undefined;
-    do {
-      const page = await client.listTools(cursor ? { cursor } : {});
-      for (const tool of page.tools) connected.tools.push({ name: tool.name, inputSchema: tool.inputSchema });
-      cursor = page.nextCursor;
-    } while (cursor);
+    try {
+      let cursor: string | undefined;
+      do {
+        const page = await client.listTools(cursor ? { cursor } : {});
+        for (const tool of page.tools) connected.tools.push({ name: tool.name, inputSchema: tool.inputSchema });
+        cursor = page.nextCursor;
+      } while (cursor);
+    } catch (error) {
+      await client.close().catch(() => undefined);
+      throw error;
+    }
     return connected;
   }
 }

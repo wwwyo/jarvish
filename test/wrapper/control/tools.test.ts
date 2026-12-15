@@ -264,6 +264,56 @@ describe('the tools for the Mac', () => {
     expect(it.driven().at(-1)?.name).toBe('click');
   });
 
+  it('refuses a whole-desktop target and hidden arguments nested in a step', async () => {
+    const it = setup({ policy: { operate: 'allow', look: 'allow' } });
+    const typed = await it.call('mac_click', {
+      target: { kind: 'desktop', display_id: 'primary' },
+      x: 1,
+      y: 1,
+      what: '押す',
+    });
+    expect(typed.content[0]).toMatchObject({ text: expect.stringContaining('whole desktop') });
+    const nested = await it.call('mac_run_steps', {
+      ...WINDOW,
+      steps: [{ tool: 'click', args: { x: 1, y: 1 } }],
+      observe: { screenshot_out_file: '/tmp/shot.png' },
+      what: '押す',
+    });
+    expect(nested.content[0]).toMatchObject({ text: expect.stringContaining('screenshot_out_file') });
+    expect(it.driven()).toEqual([]);
+    await it.call('mac_click', { target: { kind: 'window', pid: 501, window_id: 7 }, x: 1, y: 1, what: '押す' });
+    expect(it.driven().at(-1)?.name).toBe('click');
+  });
+
+  it('lets several steps run only where reading the screen is allowed too', async () => {
+    const it = setup({ policy: { operate: 'allow', look: 'deny' } });
+    const result = await it.call('mac_run_steps', {
+      ...WINDOW,
+      steps: [{ tool: 'click', args: { x: 1, y: 1 } }],
+      observe: { include_screenshot: true },
+      what: '押す',
+    });
+    expect(result.isError).toBe(true);
+    expect(it.driven()).toEqual([]);
+    expect((await it.call('mac_click', { ...WINDOW, x: 1, y: 1, what: '押す' })).isError).toBeUndefined();
+  });
+
+  it('asks before an app opens a site off this Mac, as for any page', async () => {
+    const it = setup({ policy: { open: 'allow', visit: 'ask' }, answer: DENY });
+    const refused = await it.call('mac_launch_app', { name: 'Safari', urls: ['https://example.com'], what: '開く' });
+    expect(refused.isError).toBe(true);
+    expect(it.actions).toHaveLength(1);
+    expect(it.actions[0]?.detail).toContain('https://example.com');
+    expect(
+      (await it.call('mac_launch_app', { name: 'Safari', urls: ['file:///etc/hosts'], what: '開く' })).isError,
+    ).toBe(true);
+    expect(it.driven()).toEqual([]);
+    await it.call('mac_launch_app', { name: 'Safari', urls: ['http://localhost:3000'], what: '開く' });
+    await it.call('mac_launch_app', { name: 'Notes', what: '開く' });
+    expect(it.actions).toHaveLength(1);
+    expect(it.driven().map((entry) => entry.name)).toEqual(['launch_app', 'launch_app']);
+  });
+
   it("never lets Cua Driver launch a browser of its own instead of the owner's Chrome", () => {
     const it = setup();
     const prepare = it.tools.get('mac_browser_prepare');
