@@ -1,4 +1,5 @@
 import type { Direction } from '../src/chrome.ts';
+import { hitsTarget, type HitView } from './hit.ts';
 import type { PageAnswer, PageApi, PageFailure, PageGlobal } from './page-api.ts';
 import { type PageView, readTree, squash } from './tree.ts';
 
@@ -63,6 +64,18 @@ function within(inner: Node | null, outer: Node): boolean {
   return false;
 }
 
+const CONTROL =
+  'a[href], button, input, select, textarea, summary, [contenteditable=""], [contenteditable="true"], [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="menuitem"], [role="tab"], [role="option"]';
+
+const hits: HitView<Element> = {
+  parent: (node) => {
+    if (node.parentElement) return node.parentElement;
+    const root = node.getRootNode();
+    return root instanceof ShadowRoot ? root.host : null;
+  },
+  control: (node) => node.matches(CONTROL),
+};
+
 function hitAt(x: number, y: number): Element | null {
   let hit = document.elementFromPoint(x, y);
   while (hit?.shadowRoot) {
@@ -106,11 +119,10 @@ function createPage(): PageApi {
         };
       }
       const labels = dom.labels(node);
-      const ours = (hit: Element | null) => within(hit, node) || labels.some((label) => within(hit, label));
       for (const rect of [box, ...node.getClientRects()]) {
         const x = rect.left + rect.width / 2;
         const y = rect.top + rect.height / 2;
-        if (ours(hitAt(x, y))) return { ok: true, x, y };
+        if (hitsTarget(hits, hitAt(x, y), node, labels)) return { ok: true, x, y };
       }
       return COVERED;
     },
