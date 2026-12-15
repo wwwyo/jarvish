@@ -245,7 +245,8 @@ async function actOn(tabId: number, command: Act): Promise<BrowserResult> {
       const after = await onPageAnswer(tabId, (at) => (globalThis as PageGlobal).jarvisPage?.checked(at), [
         ref as string,
       ]);
-      if (after.ok && after.value.checked !== wanted) {
+      if (!after.ok) return after.failure;
+      if (after.value.checked !== wanted) {
         return failed(
           'FAILED',
           `Jarvis pressed it, but it still reads ${wanted ? 'unchecked' : 'checked'}. Read the page before trying again.`,

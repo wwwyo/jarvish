@@ -28,4 +28,17 @@ describe('steps on one tab', () => {
     expect(await inTurn(2, async () => 'after')).toBe('after');
     expect(await inTurn(1, async () => 'next')).toBe('next');
   });
+
+  it('give each step its whole time once its turn comes, not from when it was queued', async () => {
+    const inTurn = takingTurns(40);
+    const seen: string[] = [];
+    const step = (name: string, ms: number) =>
+      inTurn(1, async () => {
+        seen.push(`${name} starts`);
+        await later(ms);
+        seen.push(`${name} ends`);
+      });
+    await Promise.all([step('a', 30), step('b', 30), step('c', 30)]);
+    expect(seen).toEqual(['a starts', 'a ends', 'b starts', 'b ends', 'c starts', 'c ends']);
+  });
 });

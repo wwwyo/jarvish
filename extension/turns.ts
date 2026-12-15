@@ -5,9 +5,11 @@ export function takingTurns(turnMs: number): InTurn {
   return (key, work) => {
     const before = turns.get(key) ?? Promise.resolve();
     const done = before.then(work);
-    const turn = Promise.race([done, new Promise((resolve) => setTimeout(resolve, turnMs))]).then(
-      () => undefined,
-      () => undefined,
+    const turn = before.then(() =>
+      Promise.race([done, new Promise((resolve) => setTimeout(resolve, turnMs))]).then(
+        () => undefined,
+        () => undefined,
+      ),
     );
     turns.set(key, turn);
     void turn.then(() => {
