@@ -12,7 +12,7 @@ import type { Words } from '../words/index.ts';
 import { SPOTLIGHT_ARGS } from './apps.ts';
 import { type Cli, type CliResult, NO_ANSWER } from './cli.ts';
 import type { ActionKind, Policy } from './policy.ts';
-import { type Area, areaOf, displayRects } from './screen.ts';
+import { type Area, areaOf, displayRects, holds, type Rect, windowFrame, windowIdOf } from './screen.ts';
 
 export interface ControlSetup {
   desktop: Cli;
@@ -539,20 +539,65 @@ class Control {
         const displays = displayRects(listed.data);
         const display = displays[input.display ?? 0];
         if (!display) return failure(`There are ${displays.length} displays (counted from 0).`);
-        const rect = areaOf(display, input.area ?? 'full');
-        const moved = await this.#deps.desktop(['move-window', ...target, `--x=${rect.x}`, `--y=${rect.y}`]);
-        if (!moved.ok) return this.answer(moved, false);
+        const filled = await this.#fill(target, input.app, display);
+        if (!filled.ok) return this.answer(filled, false);
+        const { id, work } = filled.data;
+        const area = input.area ?? 'full';
+        const rect = areaOf(work, area);
+        if (area === 'full') return success(JSON.stringify({ placed: rect }));
+        const window = ['--window-id', id];
         const sized = await this.#deps.desktop([
           'resize-window',
-          ...target,
+          ...window,
           '--width',
           String(rect.width),
           '--height',
           String(rect.height),
         ]);
-        return sized.ok ? success(JSON.stringify({ placed: rect })) : this.answer(sized, false);
+        if (!sized.ok) return this.answer(sized, false);
+        const moved = await this.#deps.desktop(['move-window', ...window, `--x=${rect.x}`, `--y=${rect.y}`]);
+        return moved.ok ? success(JSON.stringify({ placed: rect })) : this.answer(moved, false);
       }
     }
+  }
+
+  async #fill(
+    target: string[],
+    app: string | undefined,
+    display: Rect,
+  ): Promise<{ ok: true; data: { id: string; work: Rect } } | Extract<CliResult, { ok: false }>> {
+    const maximized = await this.#deps.desktop(['maximize', ...target]);
+    if (!maximized.ok) return maximized;
+    const id = windowIdOf(maximized.data);
+    if (!id) return { ok: false, code: NO_ANSWER, message: 'maximize named no window' };
+    const window = ['--window-id', id];
+    const read = async (): Promise<Rect | Extract<CliResult, { ok: false }>> => {
+      const listed = await this.#deps.desktop(['list-windows', ...(app ? ['--app', app] : [])]);
+      if (!listed.ok) return listed;
+      return windowFrame(listed.data, id) ?? { ok: false, code: NO_ANSWER, message: `window ${id} has no frame` };
+    };
+    const first = await read();
+    if ('ok' in first) return first;
+    if (holds(display, first)) return { ok: true, data: { id, work: first } };
+    const inside = areaOf(display, 'center');
+    const moved = await this.#deps.desktop(['move-window', ...window, `--x=${inside.x}`, `--y=${inside.y}`]);
+    if (!moved.ok) return moved;
+    const shrunk = await this.#deps.desktop([
+      'resize-window',
+      ...window,
+      '--width',
+      String(inside.width),
+      '--height',
+      String(inside.height),
+    ]);
+    if (!shrunk.ok) return shrunk;
+    const again = await this.#deps.desktop(['maximize', ...window]);
+    if (!again.ok) return again;
+    const work = await read();
+    if ('ok' in work) return work;
+    return holds(display, work)
+      ? { ok: true, data: { id, work } }
+      : { ok: false, code: 'FAILED', message: 'the window stayed on another display' };
   }
 
   desktopAct(input: {
