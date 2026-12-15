@@ -18,6 +18,7 @@ const LOAD_WAIT_MS = 15_000;
 const TURN_MS = 30_000;
 const OWN_TAB = 'jarvisTab';
 const OPENING = -1;
+const TOO_LONG = 'That step took too long, so Jarvis stopped it partway. Read the page before trying again.';
 
 const inTurn = takingTurns(TURN_MS);
 
@@ -91,7 +92,7 @@ async function run(command: BrowserCommand): Promise<BrowserResult> {
     case 'read': {
       const tab = command.tab === 'front' ? await frontTab() : await jarvisTab();
       if (tab?.id === undefined) return noTab(command.tab);
-      const read = await onPage(tab.id, (all) => (globalThis as PageGlobal).jarvisPage?.read(all), [command.all]);
+      const read = await onPage(tab.id, null, (all) => (globalThis as PageGlobal).jarvisPage?.read(all), [command.all]);
       return read.ok ? ok(read.value) : read.failure;
     }
     case 'act':
@@ -175,11 +176,13 @@ type Ran<T> = { ok: true; value: T } | { ok: false; failure: BrowserResult };
 
 async function onPage<Args extends unknown[], T>(
   tabId: number,
+  expired: AbortSignal | null,
   func: (...args: Args) => T | undefined,
   args: Args,
 ): Promise<Ran<T>> {
   try {
     await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['page.js'] });
+    if (expired?.aborted) return { ok: false, failure: failed('FAILED', TOO_LONG) };
     const [done] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func, args });
     if (done?.result === undefined || done.result === null) {
       return { ok: false, failure: failed('NOT_READABLE', 'The page did not answer. Try again once it has loaded.') };
@@ -198,10 +201,11 @@ async function onPage<Args extends unknown[], T>(
 
 async function onPageAnswer<Args extends unknown[], T extends { ok: boolean }>(
   tabId: number,
+  expired: AbortSignal,
   func: (...args: Args) => T | undefined,
   args: Args,
 ): Promise<{ ok: true; value: Extract<T, { ok: true }> } | { ok: false; failure: BrowserResult }> {
-  const ran = await onPage(tabId, func, args);
+  const ran = await onPage(tabId, expired, func, args);
   if (!ran.ok) return ran;
   const value = ran.value as T & { code?: BrowserFailure; message?: string };
   if (!value.ok) return { ok: false, failure: failed(value.code ?? 'FAILED', value.message ?? '') };
@@ -230,7 +234,7 @@ async function actOn(tabId: number, command: Act, expired: AbortSignal): Promise
     case 'uncheck': {
       const missing = needRef();
       if (missing) return missing;
-      const state = await onPageAnswer(tabId, (at) => (globalThis as PageGlobal).jarvisPage?.checked(at), [
+      const state = await onPageAnswer(tabId, expired, (at) => (globalThis as PageGlobal).jarvisPage?.checked(at), [
         ref as string,
       ]);
       if (!state.ok) return state.failure;
@@ -242,7 +246,7 @@ async function actOn(tabId: number, command: Act, expired: AbortSignal): Promise
       if (state.value.checked === wanted) return ok({ done: action, already: true });
       const pressed = await click(tabId, ref as string, action, expired);
       if (!pressed.ok) return pressed;
-      const after = await onPageAnswer(tabId, (at) => (globalThis as PageGlobal).jarvisPage?.checked(at), [
+      const after = await onPageAnswer(tabId, expired, (at) => (globalThis as PageGlobal).jarvisPage?.checked(at), [
         ref as string,
       ]);
       if (!after.ok) return after.failure;
@@ -262,6 +266,7 @@ async function actOn(tabId: number, command: Act, expired: AbortSignal): Promise
       if (action === 'type' && text === '') return ok({ done: action });
       const focused = await onPageAnswer(
         tabId,
+        expired,
         (at: string, all: boolean) => (globalThis as PageGlobal).jarvisPage?.focus(at, all),
         [ref as string, action === 'fill'],
       );
@@ -278,6 +283,7 @@ async function actOn(tabId: number, command: Act, expired: AbortSignal): Promise
       if (ref) {
         const focused = await onPageAnswer(
           tabId,
+          expired,
           (at: string, all: boolean) => (globalThis as PageGlobal).jarvisPage?.focus(at, all),
           [ref, false],
         );
@@ -293,6 +299,7 @@ async function actOn(tabId: number, command: Act, expired: AbortSignal): Promise
       if (text === undefined) return failed('BAD_STEP', 'select needs text (the option).');
       const chosen = await onPageAnswer(
         tabId,
+        expired,
         (at: string, option: string) => (globalThis as PageGlobal).jarvisPage?.choose(at, option),
         [ref as string, text],
       );
@@ -302,6 +309,7 @@ async function actOn(tabId: number, command: Act, expired: AbortSignal): Promise
       const direction: Direction = command.direction ?? 'down';
       const scrolled = await onPageAnswer(
         tabId,
+        expired,
         (at: string | null, way: Direction) => (globalThis as PageGlobal).jarvisPage?.scroll(at, way),
         [ref ?? null, direction],
       );
@@ -312,7 +320,7 @@ async function actOn(tabId: number, command: Act, expired: AbortSignal): Promise
 }
 
 async function click(tabId: number, ref: string, action: string, expired: AbortSignal): Promise<BrowserResult> {
-  const point = await onPageAnswer(tabId, (at) => (globalThis as PageGlobal).jarvisPage?.point(at), [ref]);
+  const point = await onPageAnswer(tabId, expired, (at) => (globalThis as PageGlobal).jarvisPage?.point(at), [ref]);
   if (!point.ok) return point.failure;
   const { x, y } = point.value;
   return trusted(tabId, action, expired, async (send) => {
@@ -334,8 +342,6 @@ chrome.debugger.onDetach.addListener((source, reason) => {
 
 const CANCELED =
   "The user stopped Jarvis from operating this tab (they pressed Cancel on Chrome's bar). Do not try again unless they ask.";
-
-const TOO_LONG = 'That step took too long, so Jarvis stopped it partway. Read the page before trying again.';
 
 type Send = (method: string, params: object) => Promise<unknown>;
 
