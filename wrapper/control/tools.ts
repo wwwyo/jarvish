@@ -52,6 +52,7 @@ export const MAX_DETAIL = 1_000;
 export const TOO_LONG_TO_ASK =
   'This step is too long to show in full on the confirmation card. Make it shorter or split it into several steps, so the user can check what it does.';
 const OWN_APP = [APP_NAME, APP_ID].map((name) => name.toLowerCase());
+const FORBIDDEN = "The user's settings forbid this kind of step.";
 const OWN_WINDOWS = "Jarvis's own windows cannot be read or operated. Name another app.";
 const WHOLE_DESKTOP =
   'Jarvis does not act on the whole desktop, where its own windows are. Name the window to act in, with its pid and window_id from mac_list_windows.';
@@ -358,7 +359,7 @@ class Control {
 
   async gate(kind: ActionKind, step: string | null, detail?: string): Promise<string | null> {
     const decision = this.#deps.policy[kind];
-    if (decision === 'deny') return "The user's settings forbid this kind of step.";
+    if (decision === 'deny') return FORBIDDEN;
     if (decision === 'allow') return null;
     if (detail && detail.length > MAX_DETAIL) return TOO_LONG_TO_ASK;
     const w = this.#deps.words();
@@ -383,11 +384,13 @@ class Control {
     const args = given;
     if (targetsOwnApp(args, this.#deps.ownPids)) return failure(OWN_WINDOWS);
     if (onWholeDesktop(args)) return failure(WHOLE_DESKTOP);
-    const own = await this.#ownWindow(args);
-    if (own) return own;
     const urls = urlsOf(name, args);
     if (urls.some((url) => !isWebUrl(url))) return failure('Only http and https URLs can be opened.');
     const kind = urls.length === 0 ? specKind : urls.some((url) => urlKind(url) === 'visit') ? 'visit' : 'open';
+    const kinds: ActionKind[] = READS_TOO.has(name) ? ['look', kind] : [kind];
+    if (kinds.some((each) => this.#deps.policy[each] === 'deny')) return failure(FORBIDDEN);
+    const own = await this.#ownWindow(args);
+    if (own) return own;
     if (READS_TOO.has(name)) {
       const unread = await this.gate('look', null);
       if (unread) return failure(unread);

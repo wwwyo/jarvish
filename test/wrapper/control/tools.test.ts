@@ -286,7 +286,7 @@ describe('the tools for the Mac', () => {
   });
 
   it('lets several steps run only where reading the screen is allowed too', async () => {
-    const it = setup({ policy: { operate: 'allow', look: 'deny' } });
+    const it = setup({ policy: { operate: 'allow', look: 'deny' }, ownPids: [4242] });
     const result = await it.call('mac_run_steps', {
       ...WINDOW,
       steps: [{ tool: 'click', args: { x: 1, y: 1 } }],
