@@ -8,6 +8,7 @@
   "include": [
     "wrapper/**/*.ts",
     "test/wrapper/**/*.ts",
+    "test/extension/**/*.ts",
     "test/scripts/**/*.ts",
     "scripts/**/*.ts",
     "lint/**/*.ts",
