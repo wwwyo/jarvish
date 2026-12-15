@@ -24,6 +24,7 @@ pub(crate) fn allowed(keys: &[u16]) -> bool {
             .all(|(at, key)| !keys[..at].contains(key))
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn all_held(keys: &[u16], held: impl Fn(u16) -> bool) -> bool {
     !keys.is_empty() && keys.iter().all(|&key| held(key))
 }
