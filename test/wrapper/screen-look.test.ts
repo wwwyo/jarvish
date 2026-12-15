@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Seen } from '../../src/seen.ts';
 import type { Decision } from '../../wrapper/control/policy.ts';
 import { NOTHING_READ, NOTHING_SEEN, SCREEN_LOOK_TOOL } from '../../wrapper/control/tools.ts';
-import { clientHeaders, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
+import { clientHeaders, fakeDriver, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
 const SAFARI: Seen = { pid: 4242, app: 'Safari', window: 'Release notes', pointer: { x: 640, y: 320 } };
 
@@ -22,10 +22,10 @@ async function looking(lookPolicy: Decision = 'allow') {
   harness.onSend = () => {};
   current = setup(harness, {
     control: {
-      desktop: async () => ({ ok: true, data: {} }),
-      browser: async () => ({ ok: true, data: null }),
+      driver: fakeDriver(),
       openUrl: async () => ({ ok: true, data: null }),
-      installedApps: async () => ({ ok: true, data: [] }),
+      quitApp: async () => ({ ok: true, data: null }),
+      ownPids: [],
       policy: {
         look: lookPolicy,
         open: 'allow',

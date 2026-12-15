@@ -6,7 +6,7 @@ import type { FieldCall } from '../../src/field.ts';
 import { DENY } from '../../wrapper/answers.ts';
 import { DEFAULT_POLICY, type Policy } from '../../wrapper/control/policy.ts';
 import { fieldAnswerBody, NO_FIELD_SCREEN, READ_FIRST } from '../../wrapper/field.ts';
-import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, eventsOf, fakeDriver, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -21,10 +21,10 @@ async function started(policy: Partial<Policy> = {}) {
   harness.onSend = (context, turnId) => context.emit({ type: 'text-delta', turnId, text: 'Here.' });
   current = setup(harness, {
     control: {
-      desktop: async () => ({ ok: true, data: {} }),
-      browser: async () => ({ ok: true, data: null }),
+      driver: fakeDriver(),
       openUrl: async () => ({ ok: true, data: null }),
-      installedApps: async () => ({ ok: true, data: [] }),
+      quitApp: async () => ({ ok: true, data: null }),
+      ownPids: [],
       policy: { ...DEFAULT_POLICY, ...policy },
     },
   });

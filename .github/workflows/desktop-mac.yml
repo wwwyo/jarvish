@@ -57,7 +57,7 @@ jobs:
           bin="$PWD/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS"
           ls -l "$bin"
           "$bin/claude" --version
-          "$bin/agent-browser" --version
+          "$bin/cua-driver" --version
           "$bin/speech" --version
           { "$bin/fluid" worker "$RUNNER_TEMP/no-model" || true; } | grep '"type":"fatal"'
           export JARVIS_DATA_DIR="$RUNNER_TEMP/jarvis" JARVIS_WORKDIR="$RUNNER_TEMP/work" JARVIS_PORT=8790

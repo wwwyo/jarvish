@@ -23,6 +23,7 @@ import { en } from '../../wrapper/words/index.ts';
 import {
   clientHeaders,
   eventsOf,
+  fakeDriver,
   FakeHarness,
   fakeLegacyHeaderSecrets,
   HOST,
@@ -130,10 +131,10 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
     },
     legacyHeaderSecrets: fakeLegacyHeaderSecrets().legacy,
     control: {
-      desktop: async () => ({ ok: true, data: {} }),
-      browser: async () => ({ ok: true, data: null }),
+      driver: fakeDriver(),
       openUrl: async () => ({ ok: true, data: null }),
-      installedApps: async () => ({ ok: true, data: [] }),
+      quitApp: async () => ({ ok: true, data: null }),
+      ownPids: [],
       policy: {
         look: 'allow',
         open: 'allow',
