@@ -229,24 +229,25 @@ describe('the tools for the Mac', () => {
     expect(it.notices[0]).toContain('helper not found');
   });
 
-  it('places a window on half of the second display', async () => {
-    const it = setup({
-      desktop: (args) =>
-        args[0] === 'list-displays'
-          ? {
-              ok: true,
-              data: {
-                displays: [
-                  { is_main: false, bounds: { x: 1440, y: 0, width: 1920, height: 1080 } },
-                  { is_main: true, bounds: { x: 0, y: 0, width: 1440, height: 900 } },
-                ],
-              },
-            }
-          : { ok: true, data: {} },
+  it('places Chrome on the left half below the menu bar, as the Mac lets it', async () => {
+    const mac = fakeMac();
+    const it = setup({ desktop: mac.desktop });
+    const result = await it.call('agent_desktop_window', { action: 'place', app: 'Google Chrome', area: 'left' });
+    expect(result.isError).toBeFalsy();
+    expect(mac.frame).toEqual({ x: 0, y: 38, width: 756, height: 944 });
+  });
+
+  it('places a window on the right half of the second display', async () => {
+    const mac = fakeMac();
+    const it = setup({ desktop: mac.desktop });
+    const result = await it.call('agent_desktop_window', {
+      action: 'place',
+      app: 'Google Chrome',
+      display: 1,
+      area: 'right',
     });
-    await it.call('agent_desktop_window', { action: 'place', app: 'Safari', display: 1, area: 'right' });
-    expect(it.desktopCalls).toContainEqual(['move-window', '--app', 'Safari', '--x=2400', '--y=0']);
-    expect(it.desktopCalls).toContainEqual(['resize-window', '--app', 'Safari', '--width', '960', '--height', '1080']);
+    expect(result.isError).toBeFalsy();
+    expect(mac.frame).toEqual({ x: 2472, y: 25, width: 960, height: 1000 });
   });
 
   it('opens only web URLs and app names that cannot be read as flags', async () => {
@@ -374,3 +375,63 @@ describe('the tools for the Mac', () => {
     }
   });
 });
+
+interface Frame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function fakeMac() {
+  const displays = [
+    { id: '1', bounds: { x: 0, y: 0, width: 1512, height: 982 }, is_primary: true, scale: 2 },
+    { id: '2', bounds: { x: 1512, y: 0, width: 1920, height: 1080 }, is_primary: false, scale: 1 },
+  ];
+  const workAreas: Frame[] = [
+    { x: 0, y: 38, width: 1512, height: 944 },
+    { x: 1512, y: 25, width: 1920, height: 1000 },
+  ];
+  const target = { kind: 'window', id: 'w-7', title: 'localhost:3000', process: { pid: 7, instance: 'boot' } };
+  const notReached: CliResult = {
+    ok: false,
+    code: 'TIMEOUT',
+    message: 'Window operation did not reach its requested postcondition',
+  };
+  const mac = { frame: { x: 300, y: 200, width: 900, height: 600 } as Frame };
+  const workAreaAt = (x: number, y: number) =>
+    workAreas[displays.findIndex(({ bounds: b }) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height)] ??
+    workAreas[0]!;
+  const number = (args: string[], name: string) => {
+    const inline = args.find((arg) => arg.startsWith(`--${name}=`));
+    return Number(inline ? inline.split('=')[1] : args[args.indexOf(`--${name}`) + 1]);
+  };
+  const desktop = (args: string[]): CliResult => {
+    const frame = mac.frame;
+    switch (args[0]) {
+      case 'list-displays':
+        return { ok: true, data: displays };
+      case 'list-windows':
+        return { ok: true, data: [{ ...target, app_name: 'Google Chrome', pid: 7, bounds: frame, is_focused: true }] };
+      case 'maximize':
+        mac.frame = { ...workAreaAt(frame.x + frame.width / 2, frame.y + frame.height / 2) };
+        return { ok: true, data: { action: 'maximize', target } };
+      case 'move-window': {
+        const x = number(args, 'x');
+        const y = number(args, 'y');
+        mac.frame = { ...frame, x, y: Math.max(y, workAreaAt(x, y).y) };
+        return mac.frame.y === y ? { ok: true, data: { action: 'move-window', target } } : notReached;
+      }
+      case 'resize-window': {
+        const width = number(args, 'width');
+        const height = number(args, 'height');
+        const work = workAreaAt(frame.x, frame.y);
+        mac.frame = { ...frame, width, height: Math.min(height, work.y + work.height - frame.y) };
+        return mac.frame.height === height ? { ok: true, data: { action: 'resize-window', target } } : notReached;
+      }
+      default:
+        return { ok: true, data: {} };
+    }
+  };
+  return Object.assign(mac, { desktop });
+}
