@@ -81,8 +81,24 @@ describe('the tools for the Mac', () => {
     expect(it.actions).toEqual([]);
     expect(it.opened).toEqual([['http://localhost:3000', 'Google Chrome']]);
     expect(it.desktopCalls).toContainEqual(['list-windows', '--app', 'Safari']);
-    expect(it.desktopCalls).toContainEqual(['launch', 'Notes', '--activate']);
     expect(it.desktopCalls).toContainEqual(['focus-window', '--headed', '--app', 'Google Chrome']);
+  });
+
+  it('brings an app forward, which agent-desktop refuses without --headed', async () => {
+    const it = setup({
+      desktop: (args) =>
+        args[0] === 'launch' && args.includes('--activate') && !args.includes('--headed')
+          ? {
+              ok: false,
+              code: 'POLICY_DENIED',
+              message:
+                'launch --activate takes key focus or raises a window, which the interaction policy does not allow',
+            }
+          : { ok: true, data: { app: args[1], pid: 42 } },
+    });
+    const opened = await it.call('agent_desktop_launch', { app: 'Tailscale' });
+    expect(opened.isError).toBeFalsy();
+    expect(opened.content[0]?.text).toContain('Tailscale');
   });
 
   it('lists the tool that shows the user a page before the ones Jarvis works a page with, and points there', () => {
