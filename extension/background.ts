@@ -10,10 +10,16 @@ import {
 } from '../src/chrome.ts';
 import { keyEvents } from './keys.ts';
 import type { PageGlobal } from './page-api.ts';
+import { takingTurns } from './turns.ts';
 
 const RETRY = 'jarvis-connect';
 const IDLE_DETACH_MS = 10_000;
 const LOAD_WAIT_MS = 15_000;
+const TURN_MS = 30_000;
+const OWN_TAB = 'jarvisTab';
+const OPENING = -1;
+
+const inTurn = takingTurns(TURN_MS);
 
 let port: chrome.runtime.Port | null = null;
 let backoffMs = 1_000;
@@ -71,12 +77,15 @@ async function run(command: BrowserCommand): Promise<BrowserResult> {
   switch (command.kind) {
     case 'hello':
       return ok({ protocol: CHROME_PROTOCOL, version: chrome.runtime.getManifest().version });
-    case 'open':
-      return open(command.url);
+    case 'open': {
+      const { url } = command;
+      return inTurn(OPENING, () => open(url));
+    }
     case 'close': {
       const tab = await jarvisTab();
       if (tab?.id === undefined) return ok({ closed: false });
       await chrome.tabs.remove(tab.id);
+      await chrome.storage.session.remove(OWN_TAB);
       return ok({ closed: true });
     }
     case 'read': {
@@ -101,11 +110,11 @@ function noTab(which: 'jarvis' | 'front'): BrowserResult {
 }
 
 async function jarvisTab(): Promise<chrome.tabs.Tab | null> {
-  for (const group of await chrome.tabGroups.query({ title: JARVIS_GROUP })) {
-    const [tab] = await chrome.tabs.query({ groupId: group.id });
-    if (tab) return tab;
-  }
-  return null;
+  const stored = (await chrome.storage.session.get(OWN_TAB))[OWN_TAB];
+  if (typeof stored !== 'number') return null;
+  const tab = await chrome.tabs.get(stored).catch(() => null);
+  if (!tab) await chrome.storage.session.remove(OWN_TAB);
+  return tab;
 }
 
 async function frontTab(): Promise<chrome.tabs.Tab | null> {
@@ -131,25 +140,31 @@ async function open(url: string): Promise<BrowserResult> {
       ...(window?.id === undefined ? {} : { windowId: window.id }),
     });
     if (tab.id !== undefined) {
-      const group = await chrome.tabs.group({ tabIds: tab.id });
-      await chrome.tabGroups.update(group, { title: JARVIS_GROUP, color: 'blue' });
+      await chrome.storage.session.set({ [OWN_TAB]: tab.id });
+      await showAsJarvis(tab.id);
     }
   }
   if (tab.id === undefined) return failed('FAILED', 'Chrome did not open the tab.');
   const loaded = await loadedTab(tab.id);
+  if (!loaded) return failed('NO_JARVIS_TAB', 'The tab was closed while the page loaded.');
   return ok({ url: loaded.url ?? url, title: loaded.title ?? '' });
 }
 
-function loadedTab(tabId: number): Promise<chrome.tabs.Tab> {
+async function showAsJarvis(tabId: number): Promise<void> {
+  try {
+    const group = await chrome.tabs.group({ tabIds: tabId });
+    await chrome.tabGroups.update(group, { title: JARVIS_GROUP, color: 'blue' });
+  } catch {
+    return;
+  }
+}
+
+function loadedTab(tabId: number): Promise<chrome.tabs.Tab | null> {
+  const deadline = Date.now() + LOAD_WAIT_MS;
   return new Promise((resolve) => {
-    const finish = () => void chrome.tabs.get(tabId).then(resolve, () => resolve({} as chrome.tabs.Tab));
-    const timer = setTimeout(finish, LOAD_WAIT_MS);
     const poll = async () => {
       const tab = await chrome.tabs.get(tabId).catch(() => null);
-      if (!tab || tab.status === 'complete') {
-        clearTimeout(timer);
-        return resolve(tab ?? ({} as chrome.tabs.Tab));
-      }
+      if (!tab || tab.status === 'complete' || Date.now() >= deadline) return resolve(tab);
       setTimeout(poll, 200);
     };
     setTimeout(poll, 200);
@@ -199,6 +214,10 @@ async function act(command: Act): Promise<BrowserResult> {
   const tab = await jarvisTab();
   if (tab?.id === undefined) return noTab('jarvis');
   const tabId = tab.id;
+  return inTurn(tabId, () => actOn(tabId, command));
+}
+
+async function actOn(tabId: number, command: Act): Promise<BrowserResult> {
   const { action, ref, text } = command;
   const needRef = (): BrowserResult | null => (ref ? null : failed('BAD_STEP', `${action} needs ref.`));
   switch (action) {
@@ -216,14 +235,30 @@ async function act(command: Act): Promise<BrowserResult> {
       ]);
       if (!state.ok) return state.failure;
       if (state.value.checked === null) return failed('BAD_STEP', `${action} works only on a checkbox or a switch.`);
-      if (state.value.checked === (action === 'check')) return ok({ done: action, already: true });
-      return click(tabId, ref as string, action);
+      const wanted = action === 'check';
+      if (!wanted && state.value.radio) {
+        return failed('BAD_STEP', 'A radio button cannot be unchecked: check another of its options instead.');
+      }
+      if (state.value.checked === wanted) return ok({ done: action, already: true });
+      const pressed = await click(tabId, ref as string, action);
+      if (!pressed.ok) return pressed;
+      const after = await onPageAnswer(tabId, (at) => (globalThis as PageGlobal).jarvisPage?.checked(at), [
+        ref as string,
+      ]);
+      if (after.ok && after.value.checked !== wanted) {
+        return failed(
+          'FAILED',
+          `Jarvis pressed it, but it still reads ${wanted ? 'unchecked' : 'checked'}. Read the page before trying again.`,
+        );
+      }
+      return pressed;
     }
     case 'fill':
     case 'type': {
       const missing = needRef();
       if (missing) return missing;
       if (text === undefined) return failed('BAD_STEP', `${action} needs text.`);
+      if (action === 'type' && text === '') return ok({ done: action });
       const focused = await onPageAnswer(
         tabId,
         (at: string, all: boolean) => (globalThis as PageGlobal).jarvisPage?.focus(at, all),
@@ -324,6 +359,7 @@ async function trusted(tabId: number, action: string, steps: (send: Send) => Pro
     return failed('FAILED', (error as Error).message ?? String(error));
   } finally {
     if (attached.has(tabId)) {
+      clearTimeout(attached.get(tabId));
       attached.set(
         tabId,
         setTimeout(() => {
@@ -378,7 +414,9 @@ async function pageTools(
     getTools(): Promise<Iterable<Tool>>;
     executeTool(tool: Tool, input: unknown): Promise<unknown>;
   };
-  const context = 'modelContext' in document ? (document as { modelContext?: ModelContext }).modelContext : undefined;
+  const context =
+    (document as { modelContext?: ModelContext }).modelContext ??
+    (navigator as { modelContext?: ModelContext }).modelContext;
   if (!context) return { ok: false, code: 'NO_WEBMCP', message: 'This page offers no WebMCP tools.' };
   const plain = (value: unknown): unknown => {
     if (value === undefined) return null;

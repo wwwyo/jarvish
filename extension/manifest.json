@@ -6,6 +6,6 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwkLA+bq0DXhxFk3NaXTHFhcnzfweZyCaGFcxl2F8H5Vne+wHt4p/NKK53DEoH1Kb4x87vMOQmnQ8y2moAbUNprzfKNf7n/EvSIkELD5RsaCcW8tS3xVV4YtRJbavAEPB6NX8C3/yUZigcT5TVTpbQDgf8bd1YwI5MnGVNCVwydmpAplAGJ6NFzrrMYmPTjHxn0TAJd1UTyOxc5MxG+2DHy6AlkZDkrhVtAAomLsPZlrYWfWIH9zKHkgkcCyaXBlijxeR1Xi7nC+VxzBsdi3xIxvma0SvrGonhoLMu5WcBx+LGrCci8uygFKetG8s4lJHSqizuI4j9w5ZpRRGHrypmQIDAQAB",
   "minimum_chrome_version": "125",
   "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["nativeMessaging", "debugger", "scripting", "tabs", "tabGroups", "alarms"],
+  "permissions": ["nativeMessaging", "debugger", "scripting", "tabs", "tabGroups", "alarms", "storage"],
   "host_permissions": ["<all_urls>"]
 }

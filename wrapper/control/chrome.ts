@@ -8,7 +8,7 @@ import {
   type BrowserResult,
   CHROME_PROTOCOL,
 } from '../../src/chrome.ts';
-import { encodeMessage, MessageReader } from './native-messages.ts';
+import { encodeMessage, MAX_TO_CHROME, MessageReader } from './native-messages.ts';
 
 export type ChromeStatus = 'connected' | 'outdated' | 'not-connected';
 
@@ -29,6 +29,7 @@ export interface ChromeBridgeOptions {
 
 const NOT_CONNECTED = "Jarvis's Chrome extension is not connected.";
 const OUTDATED = "Jarvis's Chrome extension is from another version of Jarvis.";
+const TOO_LARGE = `The step is too large for Chrome, which takes at most ${MAX_TO_CHROME / 1024 / 1024} MB: send less.`;
 
 export class ChromeBridge {
   readonly #socketPath: string;
@@ -67,7 +68,8 @@ export class ChromeBridge {
   async send(command: BrowserCommand): Promise<BrowserResult> {
     for (const link of [...this.#links].reverse()) {
       const hello = await link.hello;
-      if (hello === 'ready') return this.#request(link, command, this.#timeoutMs);
+      if (hello === 'ready' && link.state === 'ready' && !link.socket.destroyed)
+        return this.#request(link, command, this.#timeoutMs);
     }
     return this.status() === 'outdated'
       ? { ok: false, code: 'OUTDATED', message: OUTDATED }
@@ -127,6 +129,8 @@ export class ChromeBridge {
 
   #request(link: Link, command: BrowserCommand, timeoutMs: number): Promise<BrowserResult> {
     const id = this.#nextId++;
+    const frame = encodeMessage({ id, command });
+    if (frame.length - 4 > MAX_TO_CHROME) return Promise.resolve({ ok: false, code: 'BAD_STEP', message: TOO_LARGE });
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         link.pending.delete(id);
@@ -136,7 +140,7 @@ export class ChromeBridge {
         clearTimeout(timer);
         resolve(result);
       });
-      link.socket.write(encodeMessage({ id, command }));
+      link.socket.write(frame);
     });
   }
 

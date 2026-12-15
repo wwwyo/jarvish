@@ -165,11 +165,41 @@ describe('reading a page as a tree', () => {
     expect(cut.snapshot).toContain('cut');
   });
 
+  it("puts the snapshot's mark in each ref, so a ref from another read never matches", () => {
+    const page = el('body', {}, el('button', {}, 'A'));
+    const first = readTree(view, page, { all: false, prefix: '0a1b2c3d:' });
+    const second = readTree(view, page, { all: false, prefix: '4e5f6a7b:' });
+    expect(first.snapshot).toBe('- button "A" [ref=0a1b2c3d:e1]');
+    expect([...second.refs.keys()]).toEqual(['4e5f6a7b:e1']);
+    expect(second.refs.get('0a1b2c3d:e1')).toBeUndefined();
+  });
+
+  it('cuts a page nested too deep instead of running out of stack', () => {
+    let deep = el('button', {}, 'Bottom');
+    for (let i = 0; i < 20_000; i++) deep = el('div', {}, deep);
+    const read = readTree(view, el('body', {}, el('a', { href: '/' }, 'Top'), deep), { all: false });
+    expect(read.cut).toBe(true);
+    expect(read.snapshot.split('\n')).toEqual([
+      '- link "Top" [ref=e1]',
+      '- … (cut: parts of the page are nested too deep to read)',
+    ]);
+  });
+
+  it('keeps joined text within the budget', () => {
+    const page = el('body', {}, el('p', {}, 'a', 'b'.repeat(2_000)));
+    const read = readTree(view, page, { all: true, maxChars: 300 });
+    expect(read.cut).toBe(true);
+    expect(read.snapshot.length).toBeLessThan(400);
+    expect(readTree(view, el('p', {}, 'a', 'b'), { all: true }).snapshot).toBe('- paragraph\n  - text: a b');
+  });
+
   it('takes the role from ARIA first, and ignores presentational images', () => {
     expect(roleOf(view, el('div', { role: 'tab button' }))).toBe('tab');
     expect(roleOf(view, el('button', { role: 'presentation' }))).toBeNull();
     expect(roleOf(view, el('img', { alt: '' }))).toBeNull();
     expect(roleOf(view, el('div', { contenteditable: 'true' }))).toBe('textbox');
     expect(nameOf(view, el('div', { title: 'Hint' }), null)).toBe('Hint');
+    expect(roleOf(view, el('input', { type: 'constructor' }))).toBe('textbox');
+    expect(roleOf(view, el('toString'))).toBeNull();
   });
 });

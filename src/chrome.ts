@@ -13,6 +13,8 @@ export const JARVIS_GROUP = 'Jarvis';
 export const BROWSER_ACTS = ['click', 'fill', 'type', 'press', 'select', 'check', 'uncheck', 'scroll'] as const;
 export type BrowserAct = (typeof BROWSER_ACTS)[number];
 
+export const BROWSER_REF = /^@?[0-9a-f]{8}:e\d{1,6}$/;
+
 export const READ_TABS = ['jarvis', 'front'] as const;
 export type ReadTab = (typeof READ_TABS)[number];
 

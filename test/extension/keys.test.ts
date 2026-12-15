@@ -31,5 +31,8 @@ describe('the keys Jarvis presses in a page', () => {
     expect(keyEvents('hyper+a')).toBeNull();
     expect(keyEvents('F13')).toBeNull();
     expect(keyEvents('cmd+')).toBeNull();
+    expect(keyEvents('constructor')).toBeNull();
+    expect(keyEvents('constructor+a')).toBeNull();
+    expect(keyEvents('cmd+toString')).toBeNull();
   });
 });

@@ -40,6 +40,45 @@ const dom: PageView<Element> = {
   disabled: (node) => node.matches(':disabled'),
 };
 
+const COVERED: PageFailure = {
+  ok: false,
+  code: 'BAD_STEP',
+  message: 'Something else covers that element on the page (a dialog or a banner, perhaps). Read the page again.',
+};
+
+const UNFOCUSED: PageFailure = {
+  ok: false,
+  code: 'BAD_STEP',
+  message: 'That element does not take the keyboard (it may be disabled). Read the page again.',
+};
+
+function snapshotId(): string {
+  return [...crypto.getRandomValues(new Uint8Array(4))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function within(inner: Node | null, outer: Node): boolean {
+  for (let at = inner; at; at = at.parentNode ?? (at instanceof ShadowRoot ? at.host : null)) {
+    if (at === outer) return true;
+  }
+  return false;
+}
+
+function hitAt(x: number, y: number): Element | null {
+  let hit = document.elementFromPoint(x, y);
+  while (hit?.shadowRoot) {
+    const inner = hit.shadowRoot.elementFromPoint(x, y);
+    if (!inner || inner === hit) break;
+    hit = inner;
+  }
+  return hit;
+}
+
+function focused(): Element | null {
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active;
+}
+
 function createPage(): PageApi {
   let refs = new Map<string, Element>();
 
@@ -50,7 +89,7 @@ function createPage(): PageApi {
 
   return {
     read(all) {
-      const read = readTree(dom, document.body ?? document.documentElement, { all });
+      const read = readTree(dom, document.body ?? document.documentElement, { all, prefix: `${snapshotId()}:` });
       refs = read.refs;
       return { url: location.href, title: document.title, snapshot: read.snapshot, cut: read.cut };
     },
@@ -66,7 +105,14 @@ function createPage(): PageApi {
           message: 'That element has no size on the page, so it cannot be pressed.',
         };
       }
-      return { ok: true, x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      const labels = dom.labels(node);
+      const ours = (hit: Element | null) => within(hit, node) || labels.some((label) => within(hit, label));
+      for (const rect of [box, ...node.getClientRects()]) {
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        if (ours(hitAt(x, y))) return { ok: true, x, y };
+      }
+      return COVERED;
     },
     focus(ref, selectAll) {
       const node = find(ref);
@@ -75,6 +121,7 @@ function createPage(): PageApi {
         return { ok: false, code: 'BAD_STEP', message: 'That element takes no text.' };
       node.scrollIntoView({ block: 'center', behavior: 'instant' });
       node.focus();
+      if (!within(focused(), node)) return UNFOCUSED;
       if (selectAll) {
         if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) node.select();
         else if (node.isContentEditable) {
@@ -93,13 +140,15 @@ function createPage(): PageApi {
       if (!(node instanceof HTMLSelectElement)) {
         return { ok: false, code: 'BAD_STEP', message: 'select works only on a list of options (a <select>).' };
       }
+      const options = [...node.options];
       const wanted = squash(option);
-      const found = [...node.options].find((each) => each.value === option || squash(each.label) === wanted);
+      const found =
+        options.find((each) => each.value === option) ?? options.find((each) => squash(each.label) === wanted);
       if (!found) {
-        const listed = [...node.options].map((each) => squash(each.label)).join(', ');
+        const listed = options.map((each) => squash(each.label)).join(', ');
         return { ok: false, code: 'BAD_STEP', message: `No option "${option}". The options: ${listed}` };
       }
-      node.value = found.value;
+      node.selectedIndex = found.index;
       node.dispatchEvent(new Event('input', { bubbles: true }));
       node.dispatchEvent(new Event('change', { bubbles: true }));
       return { ok: true, chosen: squash(found.label) };
@@ -107,9 +156,12 @@ function createPage(): PageApi {
     checked(ref) {
       const node = find(ref);
       if (!node) return STALE;
+      const role = node.getAttribute('role');
+      const radio =
+        role === 'radio' || role === 'menuitemradio' || (node instanceof HTMLInputElement && node.type === 'radio');
       const aria = node.getAttribute('aria-checked');
-      if (aria !== null) return { ok: true, checked: aria === 'true' };
-      return { ok: true, checked: dom.checked(node) };
+      if (aria !== null) return { ok: true, checked: aria === 'true', radio };
+      return { ok: true, checked: dom.checked(node), radio };
     },
     scroll(ref, direction: Direction) {
       const target = ref === null ? null : find(ref);

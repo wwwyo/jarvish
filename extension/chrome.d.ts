@@ -54,8 +54,15 @@ declare namespace chrome {
       title?: string;
       windowId: number;
     }
-    function query(query: { title?: string }): Promise<TabGroup[]>;
     function update(groupId: number, properties: { title?: string; color?: string }): Promise<TabGroup>;
+  }
+
+  export namespace storage {
+    namespace session {
+      function get(key: string): Promise<Record<string, unknown>>;
+      function set(items: Record<string, unknown>): Promise<void>;
+      function remove(key: string): Promise<void>;
+    }
   }
 
   export namespace windows {

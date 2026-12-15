@@ -15,6 +15,8 @@ export interface ReadOptions {
   all: boolean;
   maxRefs?: number;
   maxChars?: number;
+  maxDepth?: number;
+  prefix?: string;
 }
 
 export interface Read<N> {
@@ -163,12 +165,15 @@ export function roleOf<N>(view: PageView<N>, node: N): string | null {
   if (explicit) return explicit;
   const tag = view.tag(node);
   if (tag === 'a') return view.attr(node, 'href') === null ? null : 'link';
-  if (tag === 'input') return INPUT_ROLES[(view.attr(node, 'type') ?? 'text').toLowerCase()] ?? 'textbox';
+  if (tag === 'input') {
+    const type = (view.attr(node, 'type') ?? 'text').toLowerCase();
+    return own(INPUT_ROLES, type) ?? 'textbox';
+  }
   if (tag === 'select') return view.attr(node, 'multiple') === null ? 'combobox' : 'listbox';
   if (tag === 'img') return view.attr(node, 'alt') === '' ? null : 'img';
   if (/^h[1-6]$/.test(tag)) return 'heading';
   if (view.attr(node, 'contenteditable') === 'true' || view.attr(node, 'contenteditable') === '') return 'textbox';
-  return TAG_ROLES[tag] ?? null;
+  return own(TAG_ROLES, tag) ?? null;
 }
 
 export function nameOf<N>(view: PageView<N>, node: N, role: string | null): string {
@@ -244,10 +249,13 @@ function valueOf<N>(view: PageView<N>, node: N, role: string): string | null {
 export function readTree<N>(view: PageView<N>, root: N, options: ReadOptions): Read<N> {
   const maxRefs = options.maxRefs ?? 2_000;
   const maxChars = options.maxChars ?? 200_000;
+  const maxDepth = options.maxDepth ?? 400;
+  const prefix = options.prefix ?? '';
   const refs = new Map<string, N>();
   const lines: string[] = [];
   let chars = 0;
   let cut = false;
+  let tooDeep = false;
   let textAt: number | null = null;
 
   const write = (depth: number, line: string): boolean => {
@@ -268,15 +276,24 @@ export function readTree<N>(view: PageView<N>, root: N, options: ReadOptions): R
     if (!run || cut) return;
     const last = textAt === null ? undefined : lines[textAt];
     if (last !== undefined && last.startsWith(`${'  '.repeat(depth)}- text: `) && last.length < 500) {
-      lines[textAt as number] = `${last} ${run}`;
-      chars += run.length + 1;
+      const added = clip(run, 500);
+      if (chars + added.length + 1 > maxChars) {
+        cut = true;
+        return;
+      }
+      lines[textAt as number] = `${last} ${added}`;
+      chars += added.length + 1;
       return;
     }
     if (write(depth, `text: ${clip(run, 500)}`)) textAt = lines.length - 1;
   };
 
-  const visit = (node: N, depth: number, quiet: boolean): void => {
+  const visit = (node: N, depth: number, quiet: boolean, level: number): void => {
     if (cut || hidden(view, node)) return;
+    if (level > maxDepth) {
+      tooDeep = true;
+      return;
+    }
     const role = roleOf(view, node);
     const interactive =
       (role !== null && INTERACTIVE.has(role)) || (role === null && isFocusable(view.attr(node, 'tabindex')));
@@ -286,7 +303,7 @@ export function readTree<N>(view: PageView<N>, root: N, options: ReadOptions): R
         cut = true;
         return;
       }
-      const ref = `e${refs.size + 1}`;
+      const ref = `${prefix}e${refs.size + 1}`;
       if (write(depth, describe(view, node, role ?? 'generic', ref))) refs.set(ref, node);
       next = depth + 1;
       if (role !== null && LEAVES.has(role)) return;
@@ -301,14 +318,15 @@ export function readTree<N>(view: PageView<N>, root: N, options: ReadOptions): R
     }
     const named = role !== null && NAMED_BY_CONTENT.has(role);
     for (const part of view.contents(node)) {
-      if (typeof part !== 'string') visit(part, next, quiet || named);
+      if (typeof part !== 'string') visit(part, next, quiet || named, level + 1);
       else if (options.all && !quiet && !named) writeText(next, part);
     }
   };
 
-  visit(root, 0, false);
+  visit(root, 0, false, 0);
   if (cut) lines.push('- … (cut: the page is too long; read with all false for only what can be pressed)');
-  return { snapshot: lines.join('\n'), refs, cut };
+  else if (tooDeep) lines.push('- … (cut: parts of the page are nested too deep to read)');
+  return { snapshot: lines.join('\n'), refs, cut: cut || tooDeep };
 }
 
 function describe<N>(view: PageView<N>, node: N, role: string, ref: string): string {
@@ -324,6 +342,10 @@ function isFocusable(tabindex: string | null): boolean {
   if (tabindex === null) return false;
   const index = Number(tabindex);
   return Number.isInteger(index) && index >= 0;
+}
+
+export function own<T>(table: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
 export function squash(text: string): string {

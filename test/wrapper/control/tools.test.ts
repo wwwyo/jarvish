@@ -325,20 +325,21 @@ describe('the tools for the Mac', () => {
       z
         .object(act?.schema ?? {})
         .strict()
-        .parse({ action: 'click', what: '押す', ref: 'e1', tab: 'front' }),
+        .parse({ action: 'click', what: '押す', ref: '0a1b2c3d:e1', tab: 'front' }),
     ).toThrow();
-    await it.call('browser_act', { action: 'click', what: '送信を押す', ref: '@e3' });
-    expect(it.browserCalls).toEqual([{ kind: 'act', action: 'click', ref: 'e3' }]);
+    await it.call('browser_act', { action: 'click', what: '送信を押す', ref: '@0a1b2c3d:e3' });
+    expect(it.browserCalls).toEqual([{ kind: 'act', action: 'click', ref: '0a1b2c3d:e3' }]);
     expect(it.actions).toHaveLength(1);
+    expect(() => z.object(act?.schema ?? {}).parse({ action: 'click', what: '押す', ref: 'e3' })).toThrow();
   });
 
   it('asks before typing into the page, with the words it will type on the card', async () => {
     const it = setup();
-    await it.call('browser_act', { action: 'fill', what: '名前を入れる', ref: 'e2', text: "a'b" });
+    await it.call('browser_act', { action: 'fill', what: '名前を入れる', ref: '0a1b2c3d:e2', text: "a'b" });
     expect(it.actions[0]?.question).toContain("a'b");
-    expect(it.actions[0]?.detail).toBe("chrome fill e2 'a'\\''b'");
-    expect(it.browserCalls).toEqual([{ kind: 'act', action: 'fill', ref: 'e2', text: "a'b" }]);
-    expect((await it.call('browser_act', { action: 'fill', what: '入れる', ref: 'e2' })).isError).toBe(true);
+    expect(it.actions[0]?.detail).toBe("chrome fill 0a1b2c3d:e2 'a'\\''b'");
+    expect(it.browserCalls).toEqual([{ kind: 'act', action: 'fill', ref: '0a1b2c3d:e2', text: "a'b" }]);
+    expect((await it.call('browser_act', { action: 'fill', what: '入れる', ref: '0a1b2c3d:e2' })).isError).toBe(true);
     expect((await it.call('browser_act', { action: 'press', what: '決定' })).isError).toBe(true);
     expect(it.browserCalls).toHaveLength(1);
   });
@@ -397,7 +398,7 @@ describe('the tools for the Mac', () => {
 
   it("tells the agent to stop when the owner cancels Chrome's bar", async () => {
     const it = setup({ browser: () => ({ ok: false, code: 'CANCELED_BY_USER', message: 'stopped by the user' }) });
-    const result = await it.call('browser_act', { action: 'click', what: '押す', ref: 'e1' });
+    const result = await it.call('browser_act', { action: 'click', what: '押す', ref: '0a1b2c3d:e1' });
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('CANCELED_BY_USER');
     expect(result.content[0]?.text).toContain('wait for them');

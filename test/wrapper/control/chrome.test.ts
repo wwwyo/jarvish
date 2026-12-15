@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { type BrowserRequest, CHROME_PROTOCOL } from '../../../src/chrome.ts';
 import { isHostCall, relay } from '../../../wrapper/control/chrome-host.ts';
 import { ChromeBridge } from '../../../wrapper/control/chrome.ts';
-import { encodeMessage, MessageReader } from '../../../wrapper/control/native-messages.ts';
+import { encodeMessage, MAX_TO_CHROME, MessageReader } from '../../../wrapper/control/native-messages.ts';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -109,6 +109,21 @@ describe("the line to Jarvis's Chrome extension", () => {
     expect(await cut).toMatchObject({ ok: false, code: 'NOT_CONNECTED' });
     await until(() => line.status() === 'not-connected');
   });
+
+  it('fails at once on a step too large for Chrome, without waiting for it', async () => {
+    const { bridge: line, path } = await bridge(5_000);
+    const asked: BrowserRequest[] = [];
+    await fakeHost(path, (request) => {
+      asked.push(request);
+      return extension(request);
+    });
+    await until(() => line.status() === 'connected');
+    const started = Date.now();
+    const result = await line.send({ kind: 'call', tool: 'save', input: { text: 'x'.repeat(MAX_TO_CHROME) } });
+    expect(result).toMatchObject({ ok: false, code: 'BAD_STEP' });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(asked.map((request) => request.command.kind)).toEqual(['hello']);
+  });
 });
 
 describe("the extension's native host", () => {
@@ -151,12 +166,77 @@ describe("the extension's native host", () => {
     await new Promise<void>((done) => server.listen(path, done));
     cleanups.push(() => new Promise((done) => server.close(done)));
     await until(() => written.length > 0);
-    const read: unknown[] = [];
-    new MessageReader((message) => read.push(message)).push(Buffer.concat(written));
-    expect(read).toEqual([{ id: 7, command: { kind: 'hello' } }]);
-    stdin.write(encodeMessage({ id: 7, ok: true, data: { protocol: CHROME_PROTOCOL } }));
+    const read: BrowserRequest[] = [];
+    new MessageReader((message) => read.push(message as BrowserRequest)).push(Buffer.concat(written));
+    expect(read).toEqual([{ id: expect.any(Number), command: { kind: 'hello' } }]);
+    stdin.write(encodeMessage({ id: read[0]?.id, ok: true, data: { protocol: CHROME_PROTOCOL } }));
     await until(() => got.length > 0);
     expect(got).toEqual([{ id: 7, ok: true, data: { protocol: CHROME_PROTOCOL } }]);
+    stdin.end();
+    await running;
+  });
+
+  it('never hands a restarted Jarvis the answer to a step the one before it asked', async () => {
+    const path = socketPath();
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const toChrome: BrowserRequest[] = [];
+    const fromChrome = new MessageReader((message) => toChrome.push(message as BrowserRequest));
+    stdout.on('data', (chunk: Buffer) => fromChrome.push(chunk));
+    const running = relay({ input: stdin, output: stdout, socketPath: path, retryMs: 20 });
+    const listen = (got: unknown[]) => {
+      const sockets: Socket[] = [];
+      const server = createServer((socket) => {
+        sockets.push(socket);
+        socket.write(encodeMessage({ id: 1, command: { kind: 'tools' } }));
+        const reader = new MessageReader((message) => got.push(message));
+        socket.on('data', (chunk: Buffer) => reader.push(chunk));
+      });
+      const stop = () =>
+        new Promise<void>((done) => {
+          server.close(() => done());
+          for (const socket of sockets) socket.destroy();
+        });
+      return new Promise<() => Promise<void>>((done) => server.listen(path, () => done(stop)));
+    };
+    const first: unknown[] = [];
+    const stopOld = await listen(first);
+    await until(() => toChrome.length === 1);
+    await stopOld();
+    const second: unknown[] = [];
+    cleanups.push(await listen(second));
+    await until(() => toChrome.length === 2);
+    const [asked, again] = toChrome;
+    expect(asked?.id).not.toBe(again?.id);
+    stdin.write(encodeMessage({ id: asked?.id, ok: true, data: 'for the Jarvis before' }));
+    stdin.write(encodeMessage({ id: again?.id, ok: true, data: 'for this Jarvis' }));
+    await until(() => second.length > 0);
+    expect(second).toEqual([{ id: 1, ok: true, data: 'for this Jarvis' }]);
+    expect(first).toEqual([]);
+    stdin.end();
+    await running;
+  });
+
+  it('answers at once when a step is too large for Chrome', async () => {
+    const path = socketPath();
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const written: Buffer[] = [];
+    stdout.on('data', (chunk: Buffer) => written.push(chunk));
+    const running = relay({ input: stdin, output: stdout, socketPath: path, retryMs: 20 });
+    const got: unknown[] = [];
+    const server = createServer((socket) => {
+      socket.write(
+        encodeMessage({ id: 3, command: { kind: 'call', tool: 'x', input: { text: 'x'.repeat(MAX_TO_CHROME) } } }),
+      );
+      const reader = new MessageReader((message) => got.push(message));
+      socket.on('data', (chunk: Buffer) => reader.push(chunk));
+    });
+    await new Promise<void>((done) => server.listen(path, done));
+    cleanups.push(() => new Promise((done) => server.close(done)));
+    await until(() => got.length > 0);
+    expect(got).toEqual([{ id: 3, ok: false, code: 'BAD_STEP', message: expect.any(String) }]);
+    expect(written).toEqual([]);
     stdin.end();
     await running;
   });

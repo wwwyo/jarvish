@@ -8,7 +8,7 @@ export interface PageApi {
   point(ref: string): PageAnswer<{ x: number; y: number }>;
   focus(ref: string, selectAll: boolean): PageAnswer<object>;
   choose(ref: string, option: string): PageAnswer<{ chosen: string }>;
-  checked(ref: string): PageAnswer<{ checked: boolean | null }>;
+  checked(ref: string): PageAnswer<{ checked: boolean | null; radio: boolean }>;
   scroll(ref: string | null, direction: Direction): PageAnswer<object>;
 }
 

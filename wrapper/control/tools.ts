@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   BROWSER_ACTS,
+  BROWSER_REF,
   type BrowserAct,
   type BrowserCommand,
   type BrowserFailure,
@@ -300,10 +301,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
       inputSchema: {
         action: z.enum(BROWSER_ACTS),
         what,
-        ref: z
-          .string()
-          .regex(/^@?e\d{1,6}$/)
-          .optional(),
+        ref: z.string().regex(BROWSER_REF).optional(),
         text: z
           .string()
           .max(10_000)

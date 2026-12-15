@@ -1,3 +1,5 @@
+import { own } from './tree.ts';
+
 export interface KeyEvent {
   type: 'keyDown' | 'rawKeyDown' | 'keyUp';
   modifiers: number;
@@ -67,7 +69,7 @@ export function keyEvents(spec: string): KeyEvent[] | null {
   if (last === undefined || last === '') return null;
   let modifiers = 0;
   for (const part of parts) {
-    const bit = MODIFIERS[part.toLowerCase()];
+    const bit = own(MODIFIERS, part.toLowerCase());
     if (bit === undefined) return null;
     modifiers |= bit;
   }
@@ -82,7 +84,7 @@ export function keyEvents(spec: string): KeyEvent[] | null {
     windowsVirtualKeyCode: key.keyCode,
     ...(typing ? { text: key.text } : {}),
   };
-  const command = modifiers === META ? EDITING[key.key.toLowerCase()] : undefined;
+  const command = modifiers === META ? own(EDITING, key.key.toLowerCase()) : undefined;
   if (modifiers === (META | SHIFT) && key.key.toLowerCase() === 'z') down.commands = ['redo'];
   else if (command) down.commands = [command];
   const up: KeyEvent = {
@@ -96,7 +98,7 @@ export function keyEvents(spec: string): KeyEvent[] | null {
 }
 
 function keyOf(name: string, shifted: boolean): Key | null {
-  const named = NAMED[name.toLowerCase()];
+  const named = own(NAMED, name.toLowerCase());
   if (named) return named;
   if ([...name].length !== 1) return null;
   if (/^[a-z]$/i.test(name)) {
