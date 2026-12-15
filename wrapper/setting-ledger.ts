@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { COMMAND_MODEL_IDS, COMMAND_MODELS, type CommandModel } from '../src/command-model.ts';
 import {
   checkCommands,
   type Command,
@@ -33,6 +34,7 @@ export const SETTING_KEYS = [
   'idle_minutes',
   'dictation',
   'commands',
+  'command_model',
   'model',
   'effort',
   'permission_mode',
@@ -61,6 +63,7 @@ export interface SettingValues {
   idle_minutes: IdleMinutes;
   dictation: boolean;
   commands: Command[];
+  command_model: CommandModel;
   model: string | null;
   effort: Effort | null;
   permission_mode: PermissionMode;
@@ -78,6 +81,7 @@ export interface SettingChanges {
   idle_minutes: IdleMinutes;
   dictation: boolean;
   commands: Command[];
+  command_model: CommandModel;
   model: string | null;
   effort: Effort | null;
   permission_mode: PermissionMode;
@@ -201,6 +205,21 @@ export function ledger(deps: LedgerDeps): Ledger {
             return w.commands.problems[checked.ok ? 'bad-list' : checked.problem];
           },
           ask: (commands, w) => ({ step: w.step.changeCommands, detail: commandLines(commands, w) }),
+          applied: 'from the next time the user speaks.',
+        }
+      : 'absent',
+    command_model: setup
+      ? {
+          value: z.enum(COMMAND_MODEL_IDS),
+          choices: COMMAND_MODEL_IDS.map(
+            (id) =>
+              `${id} (${COMMAND_MODELS[id].name} by ${COMMAND_MODELS[id].maker}, key in the secret ${COMMAND_MODELS[id].key})`,
+          ).join(', '),
+          read: () => setup.setup.commandModel(),
+          write: (model) => {
+            setup.setup.setCommandModel(model);
+            return null;
+          },
           applied: 'from the next time the user speaks.',
         }
       : 'absent',

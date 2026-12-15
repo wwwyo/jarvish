@@ -11,13 +11,15 @@ const TIMEOUT_MS = 4_000;
 export type AnswerReader = (request: ActionRequest, words: string) => Promise<string | null>;
 
 export interface JevOptions {
-  apiKey: string;
+  readKey(): Promise<string | null>;
   fetch?: typeof fetch;
 }
 
 export function jevReader(options: JevOptions): AnswerReader {
   const send = options.fetch ?? fetch;
   return async (request, words) => {
+    const key = await options.readKey().catch(() => null);
+    if (!key) return null;
     const criteria: Record<string, string> = {};
     for (const option of request.options) criteria[option.id] = option.label;
     criteria[UNCLEAR] = 'The words do not clearly pick exactly one of the other options, or are about something else.';
@@ -28,7 +30,7 @@ export function jevReader(options: JevOptions): AnswerReader {
     try {
       const response = await send(URL_SYSTEM_ONE, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${options.apiKey}` },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
         body: JSON.stringify({
           model: MODEL,
           state: { question: asked, heard: words },

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { type CommandModel, DEFAULT_COMMAND_MODEL, isCommandModel } from '../src/command-model.ts';
 import { checkCommands, type Command, defaultCommands } from '../src/commands.ts';
 import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import type { Language } from '../src/language.ts';
@@ -28,6 +29,7 @@ const PERMISSION_MODE = 'claude-permission-mode';
 const IDLE = 'conversation-idle-minutes';
 const DICTATION = 'dictation';
 const COMMANDS = 'dictation-commands';
+const COMMAND_MODEL = 'dictation-command-model';
 const NETWORK_HOSTS = 'claude-network-hosts';
 const OUTSIDE_COMMANDS = 'claude-outside-commands';
 const FRAME_READS = 'frame-reads';
@@ -106,6 +108,15 @@ export class Setup implements ClaudeSetup {
 
   setCommands(commands: Command[]): void {
     this.#store.setSetting(COMMANDS, JSON.stringify(commands));
+  }
+
+  commandModel(): CommandModel {
+    const kept = this.#store.setting(COMMAND_MODEL);
+    return isCommandModel(kept) ? kept : DEFAULT_COMMAND_MODEL;
+  }
+
+  setCommandModel(model: CommandModel): void {
+    this.#store.setSetting(COMMAND_MODEL, model);
   }
 
   networkHosts(): string[] {

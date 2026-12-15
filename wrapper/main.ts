@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { serve } from '@hono/node-server';
 
+import { commandModelKey } from '../src/command-model.ts';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
@@ -168,7 +169,7 @@ const conversations = new Conversations({
   harness,
   mcpUrl: `${base}/mcp`,
   actionTimeoutMs: config.actionTimeoutMs,
-  readAnswer: config.typesafeApiKey ? jevReader({ apiKey: config.typesafeApiKey }) : undefined,
+  readAnswer: jevReader({ readKey: () => secretsKeychain.read(commandModelKey(setup.commandModel())) }),
   traces,
   memoryLog: new MemoryLog({
     write: ({ speaker, text, conversation }) =>
@@ -324,7 +325,6 @@ const app = createApp({
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, () => {
   console.log(`Jarvis is listening on ${base}`);
   console.log(`Clients read their token from ${config.clientTokenPath}`);
-  console.log(config.typesafeApiKey ? 'Unclear answers are read with Jev' : 'Jev is off (no TYPESAFE_API_KEY)');
   if (claudeCode) {
     console.log(
       `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,

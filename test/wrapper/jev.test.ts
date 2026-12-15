@@ -25,7 +25,7 @@ function jevAnswering(choice: string, confidence: number, status = 200) {
     calls.push({ url, init });
     return new Response(JSON.stringify({ answers: { answer: { type: 'choice', choice, confidence } } }), { status });
   }) as unknown as typeof globalThis.fetch;
-  return { calls, read: jevReader({ apiKey: 'test-key', fetch }) };
+  return { calls, read: jevReader({ readKey: async () => 'test-key', fetch }) };
 }
 
 describe('Jev', () => {
@@ -52,11 +52,24 @@ describe('Jev', () => {
     expect(await jevAnswering('nagoya', 0.99).read(CITIES, '名古屋')).toBeNull();
     expect(await jevAnswering('tokyo', 0.99, 500).read(CITIES, '東京')).toBeNull();
     const failing = jevReader({
-      apiKey: 'k',
+      readKey: async () => 'k',
       fetch: (async () => {
         throw new Error('offline');
       }) as unknown as typeof fetch,
     });
     expect(await failing(CITIES, '東京')).toBeNull();
+  });
+
+  it('asks nothing without a key in the keychain', async () => {
+    let asked = false;
+    const keyless = jevReader({
+      readKey: async () => null,
+      fetch: (async () => {
+        asked = true;
+        return new Response('{}');
+      }) as unknown as typeof fetch,
+    });
+    expect(await keyless(CITIES, '東京')).toBeNull();
+    expect(asked).toBe(false);
   });
 });

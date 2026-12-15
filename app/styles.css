@@ -4119,6 +4119,23 @@ html:has(.setup-screen) {
   color: var(--setup-quiet);
 }
 
+.judge-key {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.judge-key .settings-sub {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.judge-key [data-slot="password-input"] {
+  flex: 1;
+  min-width: 0;
+}
+
 .model-scores {
   display: flex;
   gap: 14px;

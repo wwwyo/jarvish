@@ -206,6 +206,22 @@ describe('the setup routes', () => {
     expect(await (await request(s, '/settings')).json()).toMatchObject({ dictation: false });
   });
 
+  it('judges voice commands with Jev until the owner picks another model', async () => {
+    const { s, setup: made } = start();
+    expect(await (await request(s, '/settings')).json()).toMatchObject({ command_model: 'jev' });
+    const picked = await request(s, '/settings/command_model', {
+      method: 'PUT',
+      body: JSON.stringify({ value: 'jev' }),
+    });
+    expect(await picked.json()).toEqual({ value: 'jev' });
+    const unknown = await request(s, '/settings/command_model', {
+      method: 'PUT',
+      body: JSON.stringify({ value: 'gpt' }),
+    });
+    expect(unknown.status).toBe(400);
+    expect(made().commandModel()).toBe('jev');
+  });
+
   it('takes no memory pick: Jarvis’s memory is its plugin, picked with the plugins', async () => {
     const { s } = start();
     const refused = await request(s, '/setup', { method: 'PUT', body: JSON.stringify({ memory: 'claude-code' }) });
