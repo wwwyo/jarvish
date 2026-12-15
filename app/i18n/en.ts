@@ -50,7 +50,7 @@ export const en = {
   dictationKeyTooMany: (max: number) => `The dictation key holds at most ${max} keys.`,
   heldKey: (key: HeldKey) => HELD_KEY_NAMES[key],
   dictationNote:
-    'While you hold the dictation key, your words are typed as you said them wherever the keyboard focus is, instead of going to Jarvis; when you do not hold it, they always go to Jarvis. The words are typed once your turn ends, not the moment you let go. With the key of the model in the Judging model section, each turn goes to that model to check it, with the text just before it in the field or on the terminal’s screen while a command is on: words that match a command in the Commands section run its step, and words said to Jarvis get a mark and Jarvis fixes the field. In a terminal, Jarvis takes such words back out with Backspace instead of a mark, and gets the lines on screen around them. Nothing is typed into a password field.',
+    'While you hold the dictation key, your words are typed as you said them wherever the keyboard focus is, instead of going to Jarvis; when you do not hold it, they always go to Jarvis. The words are typed once your turn ends, not the moment you let go. Nothing is typed into a password field. Commands are said without the key: see the Commands section.',
   signalHeard: 'Heard you',
   signalReacted: 'Got it',
   unmute: 'Unmute the microphone',
@@ -494,11 +494,12 @@ export const en = {
   scheduleSave: 'Save',
   scheduleCancel: 'Cancel',
   commandsTitle: 'Commands',
-  commandsNote: 'While you dictate, saying something that fits a command’s name or description does what it does.',
+  commandsNote:
+    'Said to Jarvis without the dictation key, words that fit a command’s name or description do what it does at once, before Jarvis answers. Sending and text go to the app you last dictated into, only while it is still in front. This needs the key of the model in the Judging model section.',
   commandsUnreadable: 'Couldn’t read the commands.',
   judgeTitle: 'Judging model',
   judgeLead:
-    'The model that judges what you say while you dictate: whether it runs a command or was said to Jarvis. It also reads a spoken answer to a card that Jarvis could not tell. Without its key, nothing is judged and your words go into the field as you said them.',
+    'The model that judges what you say to Jarvis without the dictation key: whether it runs one of your commands. It also reads a spoken answer to a card that Jarvis could not tell. Without its key, nothing is judged and your words go to Jarvis as you said them.',
   judgeModels: 'The model that judges voice commands',
   judgeKeyKept: (name: string) => `API key kept in the Keychain (${name})`,
   judgeKeyMissing: (name: string) => `No API key yet (${name})`,

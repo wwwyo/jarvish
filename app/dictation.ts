@@ -101,14 +101,6 @@ export function dictationPressKey(pid: number, key: SendKey): Promise<boolean> {
   return invoke<boolean>('dictation_press_key', { pid, key });
 }
 
-export function dictationScreenRead(): Promise<FieldText | null> {
-  return invoke<FieldText | null>('dictation_screen_read');
-}
-
-export function dictationPressBackspace(pid: number, count: number): Promise<boolean> {
-  return invoke<boolean>('dictation_press_backspace', { pid, count });
-}
-
 export const NO_FIELD =
   'No text field of another app has the keyboard focus, or its app has not shown the field to Accessibility yet: if the user is in a field, read again in a moment.';
 export const SECURE_FIELD = 'A password field has the keyboard focus. It is never read or written.';

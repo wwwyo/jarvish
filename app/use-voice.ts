@@ -8,19 +8,16 @@ import type { SentImage } from '../src/images.ts';
 import type { Language } from '../src/language.ts';
 import type { LiveEvent } from '../wrapper/events.ts';
 import { muteTone, reactTone } from './chime.ts';
-import { DictationLine, heardIntoField, TurnEnds } from './dictation-line.ts';
+import { DictationLine, heardIntoField } from './dictation-line.ts';
 import {
   carryDictation,
   type Destination,
   dictationDestination,
   DictationKey,
   dictationKeySet,
-  dictationPressBackspace,
   dictationPressKey,
-  dictationScreenRead,
   dictationType,
   JARVIS,
-  NATIVE_FIELD,
 } from './dictation.ts';
 import { MuteAfterReply } from './mute-after.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
@@ -151,37 +148,23 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   });
   const muteAfter = useRef<MuteAfterReply | null>(null);
   muteAfter.current ??= new MuteAfterReply({ mute: () => controls.setMuted(true) });
-  const turnEnds = useRef<TurnEnds | null>(null);
-  turnEnds.current ??= new TurnEnds();
   const line = useRef<DictationLine | null>(null);
   line.current ??= new DictationLine({
     type: dictationType,
     pressKey: dictationPressKey,
-    backspace: dictationPressBackspace,
-    screen: dictationScreenRead,
-    read: NATIVE_FIELD.read,
-    replace: NATIVE_FIELD.replace,
-    run: async (commandId) => (await latest.current.client?.runCommand(commandId)) ?? false,
-    check: async (app, turn, before) =>
-      (await latest.current.client?.checkDictated(app, turn, before)) ?? { marker: null },
-    tell: async (marked) => {
-      const client = latest.current.client;
-      if (!client) return null;
-      const result = await client.sendMarked({ ...marked, key: crypto.randomUUID() });
-      return 'turnId' in result ? result.turnId : null;
-    },
-    ended: (turnId) => turnEnds.current?.ended(turnId) ?? Promise.resolve(),
+    check: async (said) => (await latest.current.client?.voiceCommand(said)) ?? null,
+    open: async (commandId) => (await latest.current.client?.runCommand(commandId)) ?? false,
   });
   const onEvent = useRef((event: StoredEvent) => {
     talk.current?.event(event);
     muteAfter.current?.event(event);
-    turnEnds.current?.event(event);
   }).current;
   const dictationOn = useRef(true);
   const readHeardNow = useRef<(() => Promise<void>) | null>(null);
   const onLive = useRef((event: LiveEvent) => {
     if (event.type === 'mute') muteAfter.current?.owe(event.turnId);
-    if (event.type === 'setting' && event.key === 'dictation') void readHeardNow.current?.();
+    if (event.type === 'setting' && (event.key === 'dictation' || event.key === 'dictation_key'))
+      void readHeardNow.current?.();
   }).current;
 
   const connection = inputs.connection;
@@ -389,8 +372,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               const pointing = talk.current?.pointingAtStop() ?? null;
               void typeHeard(heard.text, held)
                 .catch(() => true)
-                .then((typed) => {
-                  if (typed) return ownerDone();
+                .then(async (typed) => {
+                  if (typed || (await line.current?.command(heard.text))) return ownerDone();
                   return talk.current?.heard(heard.text, {
                     closedMs: closed,
                     complete: heard.complete,

@@ -14,7 +14,7 @@ const SIGN_IN = 'signing Claude Code in, which the user does in the browser; sig
 const MAC = "a macOS prompt that only the user answers on the Mac's own sheet";
 const INBOX = 'the user marking what waits for them, not a setting';
 const DICTATION =
-  "typing what the user says into another app's field, and in a terminal reading its screen and pressing Backspace, not a setting";
+  'typing what the user says while holding the dictation key, or the send key of a command, not a setting';
 const WINDOW = 'where a window of the app sits and whether it has focus, not a setting';
 const LINE = "the app's line to the wrapper, not a setting";
 const LISTENING = 'listening to the user, which follows the language and vocabulary settings, not a setting';
@@ -75,8 +75,9 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
     notSetting: 'the panel answering settings_read, setting_set or screen_look',
   },
   'POST /conversations/:id/field-calls/:callId': { notSetting: 'the panel answering field_read or field_replace' },
-  'POST /conversations/:id/dictation/checks': { notSetting: DICTATION },
-  'POST /conversations/:id/dictation/marked': { notSetting: DICTATION },
+  'POST /conversations/:id/voice-commands': {
+    notSetting: 'checking whether a turn said to Jarvis asks for one of the dictation commands, not a setting',
+  },
   'POST /conversations/:id/dictation/commands/:commandId/run': {
     notSetting:
       'opening the page or app of a dictation command the user said; the list of commands (commands) is their always-allow for it',
@@ -141,8 +142,6 @@ export const NATIVE: Record<string, Reach> = {
   dictation_type: { notSetting: DICTATION },
   dictation_press_key: { notSetting: DICTATION },
   dictation_field_read: { tools: ['field_read'] },
-  dictation_screen_read: { notSetting: DICTATION },
-  dictation_press_backspace: { notSetting: DICTATION },
   dictation_field_replace: { tools: ['field_replace'] },
 };
 

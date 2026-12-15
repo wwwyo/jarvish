@@ -10,7 +10,6 @@ import { AssistantNames } from '../../wrapper/assistant.ts';
 import type { Driver, DriverAnswer, DriverTool } from '../../wrapper/control/cua.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
-import type { DictationCheck } from '../../wrapper/dictation-check.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import { Fields } from '../../wrapper/field.ts';
 import type { FinishForm } from '../../wrapper/forms.ts';
@@ -26,6 +25,7 @@ import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Spaces } from '../../wrapper/spaces.ts';
 import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
+import type { CommandCheck } from '../../wrapper/voice-commands.ts';
 import { wordsFor } from '../../wrapper/words/index.ts';
 import { Works } from '../../wrapper/work.ts';
 
@@ -163,7 +163,7 @@ export function setup(
     debug?: (dir: string, store: Store, conversations: Conversations) => AppOptions['debug'];
     legacyHeaderSecrets?: LegacyHeaderSecrets;
     secrets?: SecretsKeychain;
-    checkDictated?: DictationCheck;
+    checkCommand?: CommandCheck;
     openCommand?: AppOptions['openCommand'];
     idleMinutes?: () => number;
     now?: () => number;
@@ -204,7 +204,7 @@ export function setup(
     conversations,
     spaces,
     fields,
-    ...(options.checkDictated ? { checkDictated: options.checkDictated } : {}),
+    ...(options.checkCommand ? { checkCommand: options.checkCommand } : {}),
     ...(options.openCommand ? { openCommand: options.openCommand } : {}),
     ...(works ? { works } : {}),
     traces: options.traces ?? null,

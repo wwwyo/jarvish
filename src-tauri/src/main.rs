@@ -653,8 +653,6 @@ fn main() {
             dictation::dictation_type,
             dictation::dictation_press_key,
             dictation::dictation_field_read,
-            dictation::dictation_screen_read,
-            dictation::dictation_press_backspace,
             dictation::dictation_field_replace
         ])
         .on_window_event(|window, event| {
