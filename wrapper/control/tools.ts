@@ -17,7 +17,6 @@ import { type Area, areaOf, displayRects } from './screen.ts';
 export interface ControlSetup {
   desktop: Cli;
   browser: Cli;
-  browserMode: 'own' | 'separate';
   openUrl(url: string, app?: string): Promise<CliResult>;
   installedApps(): Promise<CliResult>;
   policy: Policy;
@@ -52,8 +51,10 @@ const MAX_RESULT = 40_000;
 export const MAX_DETAIL = 1_000;
 export const TOO_LONG_TO_ASK =
   'This step is too long to show in full on the confirmation card. Make it shorter or split it into several steps, so the user can check what it does.';
-const OWN_CHROME_HINT =
-  "Could not connect to the user's Chrome. Ask the user to open chrome://inspect/#remote-debugging in Chrome, turn remote debugging on, and press Allow on the prompt that appears when connecting (Chrome 144 or later).";
+const NO_CHROME_HINT =
+  "Could not find the user's Chrome. Ask the user to open Chrome 144 or later, turn on remote debugging at chrome://inspect/#remote-debugging, then try again.";
+const ALLOW_HINT =
+  'Chrome is asking the user whether to let Jarvis connect. Ask the user to press Allow on that prompt in Chrome, then try again.';
 const WEBMCP_HINT =
   "When the page's WebMCP tools don't show, ask the user to turn on chrome://flags/#enable-webmcp-testing in Chrome 149 or later and restart Chrome, or check whether the site offers WebMCP tools.";
 const OWN_APP = new Set([APP_NAME, APP_ID].map((name) => name.toLowerCase()));
@@ -214,26 +215,17 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
     ({ app }) => control.desktop('quit', w.step.quitApp(app), ['close-app', app]),
   );
 
-  const own = deps.browserMode === 'own';
-
   server.registerTool(
     'agent_browser_open',
     {
-      title: own
-        ? "Open a page for Jarvis to work in the user's Chrome"
-        : 'Open a page for Jarvis to work in its own browser',
-      description: own
-        ? "Opens a page for Jarvis to read and operate, in its tab of the user's Chrome. To show one: open_url."
-        : 'Opens a page for Jarvis to read and operate, in its own browser. To show one: open_url.',
+      title: "Open a page for Jarvis to work in the user's Chrome",
+      description:
+        "Opens a page for Jarvis to read and operate, in its tab of the user's Chrome. To show one: open_url.",
       inputSchema: { url: z.string().url().max(2000) },
     },
     async ({ url }) => {
       if (!isWebUrl(url)) return failure('Only http and https URLs can be opened.');
-      return control.browser(
-        urlKind(url),
-        w.step.openUrl(own ? w.step.ownTab : w.step.ownBrowser, url),
-        own ? ['open', url] : ['--headed', 'open', url],
-      );
+      return control.browser(urlKind(url), w.step.openUrl(w.step.ownTab, url), ['open', url]);
     },
   );
 
@@ -312,11 +304,11 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
   server.registerTool(
     'agent_browser_close',
     {
-      title: own ? "Close Jarvis's tab" : "Close Jarvis's Chrome",
-      description: own ? "Closes Jarvis's tab." : "Closes Jarvis's browser.",
+      title: "Close Jarvis's tab",
+      description: "Closes Jarvis's tab.",
       inputSchema: {},
     },
-    () => control.browser('open', null, own ? ['tab', 'close'] : ['close']),
+    () => control.browser('open', null, ['tab', 'close']),
   );
 
   if (deps.field) registerFieldTools(server, control, deps.field, deps.words);
@@ -482,10 +474,7 @@ class Control {
       return success(`${answer.content[0]?.text ?? ''}\n${WEBMCP_HINT}`);
     }
     if (result.ok) return answer;
-    const hints = [
-      ...(this.#deps.browserMode === 'own' && notConnected(result.message) ? [OWN_CHROME_HINT] : []),
-      ...(args[0] === 'webmcp' ? [WEBMCP_HINT] : []),
-    ];
+    const hints = [...chromeHint(result.message), ...(args[0] === 'webmcp' ? [WEBMCP_HINT] : [])];
     return hints.length === 0 ? answer : failure([answer.content[0]?.text ?? '', ...hints].join('\n'));
   }
 
@@ -700,11 +689,16 @@ function quoteArg(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
-function notConnected(message: string): boolean {
-  if (/net::ERR_/.test(message)) return false;
-  return /connect to (chrome|the browser)|DevToolsActivePort|remote debugging|no (running )?(chrome|browser)|ECONNREFUSED 127\.0\.0\.1:92(22|29)/i.test(
-    message,
-  );
+function chromeHint(message: string): string[] {
+  if (/net::ERR_/.test(message)) return [];
+  if (/waiting for remote[- ]debugging approval|approve the prompt/i.test(message)) return [ALLOW_HINT];
+  if (
+    /connect to (chrome|the browser)|DevToolsActivePort|remote[- ]debugging|no (running )?(chrome|browser)|ECONNREFUSED 127\.0\.0\.1:92(22|29)/i.test(
+      message,
+    )
+  )
+    return [NO_CHROME_HINT];
+  return [];
 }
 
 export function isWebUrl(url: string): boolean {

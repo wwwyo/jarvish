@@ -22,7 +22,6 @@ export interface WrapperConfig {
   typesafeApiKey: string | undefined;
   allowedOrigins: string[];
   clientTokenPath: string;
-  browser: 'own' | 'separate';
   harness: 'claude-code' | 'pi';
   piModel: { provider: string; id: string } | undefined;
   piModels: { provider: string; id: string }[];
@@ -47,10 +46,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
   const mode = env.JARVIS_CLAUDE_PERMISSION_MODE ?? 'auto';
   if (!isPermissionMode(mode)) {
     throw new Error(`JARVIS_CLAUDE_PERMISSION_MODE must be auto, default, acceptEdits or bypassPermissions: ${mode}`);
-  }
-  const browser = env.JARVIS_BROWSER ?? 'separate';
-  if (browser !== 'own' && browser !== 'separate') {
-    throw new Error(`JARVIS_BROWSER must be own or separate: ${browser}`);
   }
   const harness = env.JARVIS_HARNESS ?? 'claude-code';
   if (harness !== 'claude-code' && harness !== 'pi') {
@@ -83,7 +78,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
       ...(env.JARVIS_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),
     ],
     clientTokenPath: join(dataDir, 'client-token'),
-    browser,
     harness,
     piModel,
     piModels: list(env.JARVIS_PI_MODELS ?? '').map((value) => readPiModel(value) as { provider: string; id: string }),

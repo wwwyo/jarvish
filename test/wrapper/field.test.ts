@@ -23,7 +23,6 @@ async function started(policy: Partial<Policy> = {}) {
     control: {
       desktop: async () => ({ ok: true, data: {} }),
       browser: async () => ({ ok: true, data: null }),
-      browserMode: 'separate',
       openUrl: async () => ({ ok: true, data: null }),
       installedApps: async () => ({ ok: true, data: [] }),
       policy: { ...DEFAULT_POLICY, ...policy },

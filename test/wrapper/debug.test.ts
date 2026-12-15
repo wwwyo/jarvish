@@ -481,7 +481,6 @@ describe('debug mode in the wrapper', () => {
           return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
         },
         browser: async () => ({ ok: true, data: null }),
-        browserMode: 'own',
         openUrl: async () => ({ ok: true, data: null }),
         installedApps: async () => ({ ok: true, data: [] }),
         policy: {

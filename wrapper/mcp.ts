@@ -151,7 +151,7 @@ function buildServer(
     { name: 'jarvis', version: '0.2.0' },
     {
       instructions: serverInstructions(
-        control,
+        control !== undefined,
         debugOn ? { repo: debug.settings.repo() } : undefined,
         memory !== undefined,
       ),

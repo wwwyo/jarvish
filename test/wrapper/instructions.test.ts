@@ -49,7 +49,7 @@ describe('the built-in instructions', () => {
   });
 
   it('say once, here, that the card asks: the jarvis server does not repeat it', () => {
-    const text = serverInstructions({ browserMode: 'own' });
+    const text = serverInstructions(true);
     expect(text).not.toContain('again in your text');
     expect(text).not.toContain('Steps on the Mac');
   });
@@ -65,21 +65,21 @@ describe('the built-in instructions', () => {
   });
 
   it('name the memory and its rules only when the memory is there', () => {
-    expect(serverInstructions({ browserMode: 'own' })).not.toContain('memory_search');
-    const text = serverInstructions({ browserMode: 'own' }, undefined, true);
+    expect(serverInstructions(true)).not.toContain('memory_search');
+    const text = serverInstructions(true, undefined, true);
     expect(text).toContain("the user's long-term memory");
     expect(text).toContain('jarvis-memory');
     expect(text).toContain('memory_search');
   });
 
   it('read the raw log before asking what words that point back mean', () => {
-    expect(serverInstructions(undefined, undefined, true)).toContain(
+    expect(serverInstructions(false, undefined, true)).toContain(
       'read the end of the raw log (memory_read with a negative offset',
     );
   });
 
   it('tell the conversation it runs no commands, and only work sessions how the sandbox holds theirs', () => {
-    const text = serverInstructions({ browserMode: 'own' });
+    const text = serverInstructions(true);
     expect(text).toContain('You run no commands. Hand a task that needs one');
     expect(text).not.toContain('sandbox');
     expect(workServerInstructions(true, false)).not.toContain('sandbox');

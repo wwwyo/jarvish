@@ -472,7 +472,6 @@ describe('the dictation routes', () => {
         control: {
           desktop: async () => ({ ok: true, data: {} }),
           browser: async () => ({ ok: true, data: null }),
-          browserMode: 'separate',
           openUrl: async () => ({ ok: true, data: null }),
           installedApps: async () => ({ ok: true, data: [] }),
           policy,
