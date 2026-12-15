@@ -9,7 +9,6 @@ import {
 } from '../src/field.ts';
 import type { Language } from '../src/language.ts';
 
-export const DICTATION_CHECK_KEY = 'TYPESAFE_API_KEY';
 export const SAID_TO_JARVIS_ABOVE = 0.3;
 export const SAID_TO_JARVIS_MARKER = ' ⟦Jarvis⟧';
 export const RUN_P = 0.7;

@@ -34,6 +34,7 @@ jarvish/
 ├── src/seen.ts          The other app the owner meant when they finished speaking, and what screen_look read there (text or a picture), shared by wrapper/ and app/
 ├── src/schedule.ts      Schedules (once or on weekdays at a time) and when they come due, shared by wrapper/ and app/
 ├── src/commands.ts      The dictation commands the owner keeps (the built-in send, and a page, an app or a line of text to type) and the check of the list, shared by wrapper/ and app/
+├── src/command-model.ts  The models that judge dictated words and unclear spoken answers, and the secret each one's key is kept under, shared by wrapper/ and app/
 ├── src/field.ts         The text field another app has focused, which Jarvis reads and rewrites whole through the panel (field_read, field_replace), shared by wrapper/ and app/
 ├── src/images.ts        Images the owner pastes or drops into the panel (kinds, sizes, the thumbnail kept in the conversation), shared by wrapper/ and app/
 ├── src/links.ts         Links in Jarvis's answers: the kept `[words](https://…)` form and bare addresses, shared by wrapper/ and app/

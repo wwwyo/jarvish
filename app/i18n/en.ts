@@ -30,7 +30,7 @@ export const en = {
   dictationSecure: (app: string) => `Not listening: a password field in ${app} is in front`,
   dictationOn: 'Dictation',
   dictationNote:
-    'When a field in another app has the focus, your words go there as you said them instead of to Jarvis. With a TypeSafe key, each turn goes to TypeSafe to check it, with the text just before it in the field or on the terminal’s screen while a command is on: words that match a command in the Commands section run its step, and words said to Jarvis get a mark and Jarvis fixes the field. In a terminal, Jarvis takes such words back out with Backspace instead of a mark, and gets the lines on screen around them. While a password field has the focus, Jarvis hears nothing.',
+    'When a field in another app has the focus, your words go there as you said them instead of to Jarvis. With the key of the model in the Judging model section, each turn goes to that model to check it, with the text just before it in the field or on the terminal’s screen while a command is on: words that match a command in the Commands section run its step, and words said to Jarvis get a mark and Jarvis fixes the field. In a terminal, Jarvis takes such words back out with Backspace instead of a mark, and gets the lines on screen around them. While a password field has the focus, Jarvis hears nothing.',
   signalHeard: 'Heard you',
   signalReacted: 'Got it',
   unmute: 'Unmute the microphone',
@@ -476,6 +476,13 @@ export const en = {
   commandsTitle: 'Commands',
   commandsNote: 'While you dictate, saying something that fits a command’s name or description does what it does.',
   commandsUnreadable: 'Couldn’t read the commands.',
+  judgeTitle: 'Judging model',
+  judgeLead:
+    'The model that judges what you say while you dictate: whether it runs a command or was said to Jarvis. It also reads a spoken answer to a card that Jarvis could not tell. Without its key, nothing is judged and your words go into the field as you said them.',
+  judgeModels: 'The model that judges voice commands',
+  judgeKeyKept: (name: string) => `API key kept in the Keychain (${name})`,
+  judgeKeyMissing: (name: string) => `No API key yet (${name})`,
+  judgeKeyPlaceholder: 'Paste the API key',
   commandAdd: 'Add a command',
   commandEdit: (name: string) => `Edit “${name}”`,
   commandRemove: (name: string) => `Remove “${name}”`,

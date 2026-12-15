@@ -19,7 +19,6 @@ export interface WrapperConfig {
   memoryDir: string;
   actionTimeoutMs: number;
   claudePermissionMode: PermissionMode;
-  typesafeApiKey: string | undefined;
   allowedOrigins: string[];
   clientTokenPath: string;
   harness: 'claude-code' | 'pi';
@@ -71,7 +70,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WrapperConfig 
     memoryDir: env.JARVIS_MEMORY_DIR || join(homedir(), '.memory'),
     actionTimeoutMs: (Number.isFinite(actionSeconds) && actionSeconds > 0 ? actionSeconds : 120) * 1000,
     claudePermissionMode: mode,
-    typesafeApiKey: env.TYPESAFE_API_KEY || undefined,
     allowedOrigins: [
       'tauri://localhost',
       'http://tauri.localhost',

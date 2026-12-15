@@ -5,6 +5,7 @@ import {
   CalendarClock,
   Command,
   Ear,
+  Gavel,
   KeyRound,
   ListChecks,
   type LucideIcon,
@@ -23,6 +24,7 @@ import { CommandsSection } from './SettingsCommands.tsx';
 import { ConnectorsSection } from './SettingsConnectors.tsx';
 import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
+import { JudgeSection } from './SettingsJudge.tsx';
 import { MemorySection } from './SettingsMemory.tsx';
 import { SchedulesSection } from './SettingsSchedules.tsx';
 import { SecretsSection } from './SettingsSecrets.tsx';
@@ -74,6 +76,12 @@ const SECTIONS: Section[] = [
     icon: Command,
     title: 'commandsTitle',
     render: ({ connection }, shown) => <CommandsSection connection={connection} shown={shown} />,
+  },
+  {
+    id: 'judge',
+    icon: Gavel,
+    title: 'judgeTitle',
+    render: ({ connection, client }, shown) => <JudgeSection connection={connection} client={client} shown={shown} />,
   },
   {
     id: 'vocabulary',

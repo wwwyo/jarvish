@@ -5,6 +5,7 @@ import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
+import { commandModelKey, DEFAULT_COMMAND_MODEL } from '../src/command-model.ts';
 import { EDGE_CARD_KINDS } from '../src/edge-card.ts';
 import { EFFORTS } from '../src/effort.ts';
 import { IMAGE_TYPES, MAX_IMAGE_BASE64, MAX_IMAGES, MAX_THUMB_BASE64 } from '../src/images.ts';
@@ -27,7 +28,6 @@ import { debugWorks, secretValues } from './debug-works.ts';
 import { debugRoutes, type DebugSettings, type RestartPlace } from './debug.ts';
 import {
   checkAnswer,
-  DICTATION_CHECK_KEY,
   type DictationCheck,
   dictationCheckBody,
   dictationChecker,
@@ -138,7 +138,12 @@ export function createApp(options: AppOptions): Hono {
   const fields = options.fields ?? new Fields(conversations);
   const checkDictated =
     options.checkDictated ??
-    dictationChecker({ readKey: () => (options.secrets ?? secretsKeychain).read(DICTATION_CHECK_KEY) });
+    dictationChecker({
+      readKey: () =>
+        (options.secrets ?? secretsKeychain).read(
+          commandModelKey(options.setup?.setup.commandModel() ?? DEFAULT_COMMAND_MODEL),
+        ),
+    });
   const openCommand = options.openCommand ?? macOpenCommand;
   const commands = () => options.setup?.setup.commands(options.language.language()) ?? [];
   const fieldsAllowed = () => {

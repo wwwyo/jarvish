@@ -195,7 +195,7 @@ function ModelCard({
   );
 }
 
-function ChoiceCard({
+export function ChoiceCard({
   id,
   name,
   sub,
