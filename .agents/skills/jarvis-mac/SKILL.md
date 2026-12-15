@@ -16,7 +16,7 @@ The mac_ tools are Cua Driver's. They act in the background: they do not move th
 ## Apps and windows
 
 - To open an app the user names in their own words ("カレンダー", "the chat app"), find it in `mac_list_apps` and pass its name or bundle_id to `mac_launch_app`.
-- `mac_list_windows` gives each window's pid and window_id, which the other tools take. `mac_bring_to_front` brings one forward; `mac_set_window_frame` moves and resizes it (`mac_get_screen_size` gives the screen to fit it in).
+- `mac_list_windows` gives each window's pid and window_id, which the other tools take. Always name the window to act in: steps on the whole desktop are refused. `mac_bring_to_front` brings one forward; `mac_set_window_frame` moves and resizes it (`mac_get_screen_size` gives the screen to fit it in).
 - `mac_app_quit` quits normally; the app asks about saving itself.
 
 ## Working inside an app

@@ -235,6 +235,44 @@ describe('the tools for the Mac', () => {
     expect(targetsOwnApp({ pid: 501, name: 'Safari' }, [4242])).toBe(false);
   });
 
+  it('never acts on the whole desktop or on a window of Jarvis named by id or title', async () => {
+    const it = setup({
+      policy: { operate: 'allow' },
+      ownPids: [4242],
+      driverAnswer: (name, args) =>
+        name === 'list_windows' && args.pid === 4242
+          ? {
+              ok: true,
+              content: [],
+              structured: { windows: [{ window_id: 99, pid: 4242, title: 'Jarvis' }] },
+              isError: false,
+            }
+          : { ok: true, content: [{ type: 'text', text: `${name} done` }], structured: null, isError: false },
+    });
+    const desktop = await it.call('mac_click', { scope: 'desktop', x: 10, y: 10, what: '押す' });
+    expect(desktop.content[0]).toMatchObject({ text: expect.stringContaining('whole desktop') });
+    for (const input of [
+      { pid: 501, window_id: 99, element_token: 's0000002a:1', what: '押す' },
+      { steps: [{ tool: 'click', args: { x: 1, y: 1 } }], window: 'jarvis', what: '押す' },
+    ]) {
+      const tool = 'steps' in input ? 'mac_run_steps' : 'mac_click';
+      const result = await it.call(tool, input);
+      expect(result.content[0]).toMatchObject({ text: expect.stringContaining("Jarvis's own windows") });
+    }
+    expect(it.driven().map((entry) => entry.name)).toEqual(['list_windows', 'list_windows']);
+    await it.call('mac_click', { pid: 501, window_id: 7, element_token: 's0000002a:1', what: '押す' });
+    expect(it.driven().at(-1)?.name).toBe('click');
+  });
+
+  it("never lets Cua Driver launch a browser of its own instead of the owner's Chrome", () => {
+    const it = setup();
+    const prepare = it.tools.get('mac_browser_prepare');
+    const base = { pid: 501, window_id: 7, what: '繋ぐ' };
+    expect(() => prepare?.schema.parse({ ...base, allow_launch: true })).toThrow();
+    expect(() => prepare?.schema.parse({ ...base, profile: { mode: 'isolated_new' } })).toThrow();
+    expect(prepare?.schema.parse({ ...base, strategy: { kind: 'existing_profile' } })).toMatchObject(base);
+  });
+
   it('tells the owner once when Cua Driver cannot run, and tells the agent not to look into it', async () => {
     const it = setup({ words: en, broken: 'spawn cua-driver ENOENT\nmore' });
     const first = await it.call('mac_list_apps', {});
