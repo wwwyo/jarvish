@@ -54,7 +54,7 @@ export class DictationKey {
   started(at: number): void {
     this.#talking = true;
     const recent = this.#released && at - this.#released.at <= this.#graceMs ? this.#released.into : null;
-    this.#turn = this.#held ?? recent;
+    this.#turn = this.#held ?? this.#turn ?? recent;
   }
 
   ended(): Promise<Destination> | null {

@@ -420,8 +420,12 @@ pub(crate) mod mac {
         }
     }
 
+    /// Whether a password field has the focus in the app `pid`. An app whose focus cannot be read (some Electron
+    /// apps) counts as having none, so dictation still reaches it; the native password field reports its subrole.
     fn secure_focused(pid: i32) -> bool {
-        focused_element(&application(pid))
+        let app = application(pid);
+        open_web_accessibility(pid, &app);
+        focused_element(&app)
             .is_some_and(|element| text(&element, "AXSubrole").as_deref() == Some(SECURE))
     }
 

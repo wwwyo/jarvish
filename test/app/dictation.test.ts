@@ -113,6 +113,15 @@ describe('the dictation key over a turn', () => {
     expect(key.ended()).toBeNull();
   });
 
+  it('keeps the key a turn began with when speech resumes after a pause in it', () => {
+    const key = new DictationKey(500);
+    key.pressed(held);
+    key.started(1_000);
+    key.released(1_500);
+    key.started(3_000);
+    expect(key.ended()).toBe(held);
+  });
+
   it('forgets the key once a turn ends, so the next turn without it goes to Jarvis', () => {
     const key = new DictationKey(500);
     key.pressed(held);
