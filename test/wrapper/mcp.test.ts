@@ -107,7 +107,7 @@ describe('the jarvis MCP server', () => {
     expect(instructions).toContain('jarvis-screen');
     expect(instructions).toContain('jarvis-settings');
     expect(instructions).not.toContain('jarvis-mac');
-    expect(serverInstructions({ browserMode: 'own' })).toContain('jarvis-mac');
+    expect(serverInstructions(true)).toContain('jarvis-mac');
   });
 
   it('keeps every tool and argument description to a phrase: how to use them is in the skills', async () => {
@@ -115,7 +115,6 @@ describe('the jarvis MCP server', () => {
       control: {
         desktop: async () => ({ ok: true, data: {} }),
         browser: async () => ({ ok: true, data: null }),
-        browserMode: 'separate',
         openUrl: async () => ({ ok: true, data: null }),
         installedApps: async () => ({ ok: true, data: [] }),
         policy: {
@@ -845,7 +844,6 @@ describe('the jarvis MCP server', () => {
       control: {
         desktop: async () => ({ ok: true, data: {} }),
         browser: async () => ({ ok: true, data: null }),
-        browserMode: 'separate',
         openUrl: async () => ({ ok: true, data: null }),
         installedApps: async () => ({ ok: true, data: [] }),
         policy: {
@@ -1168,7 +1166,6 @@ describe('the jarvis MCP server', () => {
           return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
         },
         browser: async () => ({ ok: true, data: null }),
-        browserMode: 'own',
         openUrl: async () => ({ ok: true, data: null }),
         installedApps: async () => ({ ok: true, data: [] }),
         policy: {
@@ -1226,7 +1223,6 @@ describe('the jarvis MCP server', () => {
           return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
         },
         browser: async () => ({ ok: true, data: null }),
-        browserMode: 'own',
         openUrl: async () => ({ ok: true, data: null }),
         installedApps: async () => ({ ok: true, data: [] }),
         policy: {

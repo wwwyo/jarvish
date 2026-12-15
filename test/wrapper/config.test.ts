@@ -3,14 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { claudeModelLabel, DEFAULT_CLAUDE_MODEL, DEFAULT_CLAUDE_MODELS, readConfig } from '../../wrapper/config.ts';
 
 describe('the wrapper config', () => {
-  it("works pages in a Chrome of Jarvis's own unless the owner's is chosen", () => {
-    expect(readConfig({ JARVIS_DATA_DIR: '/tmp/jarvis-test' }).browser).toBe('separate');
-    expect(readConfig({ JARVIS_DATA_DIR: '/tmp/jarvis-test', JARVIS_BROWSER: 'own' }).browser).toBe('own');
-    expect(() => readConfig({ JARVIS_DATA_DIR: '/tmp/jarvis-test', JARVIS_BROWSER: 'chromium' })).toThrow(
-      /JARVIS_BROWSER/,
-    );
-  });
-
   it('thinks with Claude Code unless Pi and its model are chosen', () => {
     const dir = { JARVIS_DATA_DIR: '/tmp/jarvis-test' };
     expect(readConfig(dir).harness).toBe('claude-code');

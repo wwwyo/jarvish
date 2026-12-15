@@ -232,12 +232,7 @@ restartWatch.start();
 const controlDir = join(config.dataDir, 'control');
 const browserCommand = browserProgram();
 const browserEnv = { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' };
-const browserProfile = join(config.dataDir, 'browser-profile');
-if (config.browser === 'separate') ensureDir(browserProfile);
-const browserFlags =
-  config.browser === 'own'
-    ? ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m']
-    : ['--session', 'jarvis', '--json', '--profile', browserProfile];
+const browserFlags = ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m'];
 let closing = false;
 const browserSteps = new Set<Promise<unknown>>();
 const stopBrowserSteps = new AbortController();
@@ -252,7 +247,6 @@ const browser: Cli = (args) => {
 const control: ControlSetup = {
   desktop: programCli(desktopProgram(), { AGENT_DESKTOP_HOME: join(controlDir, 'desktop') }, { timeoutMs: 30_000 }),
   browser,
-  browserMode: config.browser,
   openUrl: macOpen,
   installedApps,
   policy,
@@ -260,13 +254,13 @@ const control: ControlSetup = {
 const browserNow = programCli(browserCommand, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
 // oxlint-disable-next-line jarvish/no-comments
 /**
- * Jarvis's tab in the owner's Chrome is closed, never the owner's Chrome; its own Chrome is closed whole. Only
- * when a browser session is there: asking with none would start one and attach to the owner's Chrome.
+ * Jarvis's tab in the owner's Chrome is closed, never the owner's Chrome. Only when a browser session is there:
+ * asking with none would start one and attach to the owner's Chrome.
  */
 const letGoOfBrowser = async () => {
   const sockets = browserEnv.AGENT_BROWSER_SOCKET_DIR;
   if (!existsSync(sockets) || readdirSync(sockets).length === 0) return;
-  await browserNow(config.browser === 'own' ? ['tab', 'close'] : ['close']);
+  await browserNow(['tab', 'close']);
 };
 await letGoOfBrowser();
 resetStateDir(controlDir);

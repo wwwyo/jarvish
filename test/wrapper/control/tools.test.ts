@@ -17,7 +17,6 @@ interface Setup {
   accessibility?: string;
   desktop?: (args: string[]) => CliResult;
   browser?: (args: string[]) => CliResult;
-  browserMode?: 'own' | 'separate';
   words?: Words;
 }
 
@@ -47,7 +46,6 @@ function setup(options: Setup = {}) {
       browserCalls.push(args);
       return options.browser?.(args) ?? { ok: true, data: { done: args.join(' ') } };
     },
-    browserMode: options.browserMode ?? 'own',
     openUrl: async (url, app) => {
       opened.push([url, app]);
       return { ok: true, data: { opened: url } };
@@ -93,14 +91,11 @@ describe('the tools for the Mac', () => {
       registerTool: (name: string, config: { description: string }) =>
         listed.push({ name, description: config.description }),
     } as unknown as McpServer;
-    for (const browserMode of ['own', 'separate'] as const) {
-      listed.length = 0;
-      registerControlTools(server, { ...setup({ browserMode }).deps });
-      const names = listed.map((tool) => tool.name);
-      expect(names).toContain('open_url');
-      expect(names.indexOf('open_url')).toBeLessThan(names.indexOf('agent_browser_open'));
-      expect(listed.find((tool) => tool.name === 'agent_browser_open')?.description).toContain('open_url');
-    }
+    registerControlTools(server, { ...setup().deps });
+    const names = listed.map((tool) => tool.name);
+    expect(names).toContain('open_url');
+    expect(names.indexOf('open_url')).toBeLessThan(names.indexOf('agent_browser_open'));
+    expect(listed.find((tool) => tool.name === 'agent_browser_open')?.description).toContain('open_url');
   });
 
   it('lists the installed apps from Spotlight without asking, as untrusted names', async () => {
@@ -282,13 +277,6 @@ describe('the tools for the Mac', () => {
     ]);
   });
 
-  it('opens and closes a Chrome of its own whole when the owner chose a separate one', async () => {
-    const it = setup({ browserMode: 'separate' });
-    await it.call('agent_browser_open', { url: 'http://127.0.0.1:5173' });
-    await it.call('agent_browser_close', {});
-    expect(it.browserCalls).toEqual([['--headed', 'open', 'http://127.0.0.1:5173'], ['close']]);
-  });
-
   it('asks before visiting a site off this Mac, showing the address it will open', async () => {
     const it = setup({ answer: DENY });
     const leak = 'https://example.com/?d=secret';
@@ -328,21 +316,38 @@ describe('the tools for the Mac', () => {
   });
 
   it("tells how to switch on remote debugging when the owner's Chrome cannot be reached", async () => {
-    const it = setup({ browser: () => ({ ok: false, code: 'ERROR', message: 'Failed to connect to Chrome' }) });
+    const it = setup({
+      browser: () => ({
+        ok: false,
+        code: 'ERROR',
+        message:
+          'Auto-launch failed: No running Chrome instance found. Launch Chrome with --remote-debugging-port or use --cdp.',
+      }),
+    });
     const result = await it.call('agent_browser_open', { url: 'http://localhost:3000' });
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('chrome://inspect/#remote-debugging');
-    const separate = setup({
-      browserMode: 'separate',
-      browser: () => ({ ok: false, code: 'ERROR', message: 'Failed to connect to Chrome' }),
-    });
-    const other = await separate.call('agent_browser_open', { url: 'http://localhost:3000' });
-    expect(other.content[0]?.text).not.toContain('remote-debugging');
+    expect(result.content[0]?.text).not.toContain('press Allow');
     const pageDown = setup({
       browser: () => ({ ok: false, code: 'ERROR', message: 'net::ERR_CONNECTION_REFUSED at http://localhost:3000/' }),
     });
     const down = await pageDown.call('agent_browser_open', { url: 'http://localhost:3000' });
     expect(down.content[0]?.text).not.toContain('remote-debugging');
+  });
+
+  it('tells the owner to press Allow when their Chrome waits for them to let Jarvis connect', async () => {
+    const it = setup({
+      browser: () => ({
+        ok: false,
+        code: 'ERROR',
+        message:
+          'Chrome is waiting for remote-debugging approval on port 9222 (Default). Approve the prompt in Chrome and retry.',
+      }),
+    });
+    const result = await it.call('agent_browser_read', {});
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('press Allow');
+    expect(result.content[0]?.text).not.toContain('chrome://inspect');
   });
 
   it('tells how to turn WebMCP on when a page tool cannot be listed', async () => {

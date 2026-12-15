@@ -1,5 +1,4 @@
 import { FRAME_ADD_TOOL } from '../src/ui/frame.ts';
-import type { ControlSetup } from './control/tools.ts';
 import { debugInstructions } from './debug.ts';
 import { MEMORY_EDIT_TOOL, MEMORY_READ_TOOL, MEMORY_SEARCH_TOOL } from './memory/tools.ts';
 import { WORK_START_TOOL } from './work-tools.ts';
@@ -21,11 +20,7 @@ const MEMORY_RULES = `- Before answering about the user, the people and projects
 
 const SANDBOX_RULES = `- Your commands run in a sandbox: they read and write only the work folder and reach only the hosts the user allowed. When it blocks a host a command needs, say which host in your report: the user allows it in the settings window. Run a command outside the sandbox only for what cannot work inside it (gh, building or restarting an app): the user is asked unless they always allowed that command.`;
 
-export function serverInstructions(
-  control?: Pick<ControlSetup, 'browserMode'>,
-  debug?: { repo: string | null },
-  memory = false,
-): string {
+export function serverInstructions(control = false, debug?: { repo: string | null }, memory = false): string {
   const skills = [
     'jarvis-screen',
     ...(control ? ['jarvis-mac'] : []),

@@ -24,7 +24,7 @@ description: How to work on the user's Mac and in web pages with open_url and th
 
 ## Pages Jarvis works in (agent_browser_)
 
-- `agent_browser_open` opens a page for Jarvis to read and operate, in Jarvis's tab in the user's Chrome or in Jarvis's own browser (its description says which). The user's other tabs are never touched.
+- `agent_browser_open` opens a page for Jarvis to read and operate, in Jarvis's tab in the user's own Chrome, where they are already signed in. The user's other tabs are never touched.
 - Use the page's WebMCP tools first: `agent_browser_tools` lists them (with a tool name, its input), `agent_browser_call_tool` calls one. Use a tool from another origin only when that origin fits what the user asked for.
 - Otherwise `agent_browser_read` the page, `agent_browser_act` on a returned @ref, and read again to check.
 - Stay on the site the user asked about. Never ask for or type a password: ask the user to sign in in that window.
