@@ -57,6 +57,26 @@ export function areaOf(display: Rect, area: Area): Rect {
   }
 }
 
+export function windowFrame(data: unknown, id: string): Rect | null {
+  const windows = Array.isArray(data) ? data : [];
+  const window = windows.find(
+    (item) => item && typeof item === 'object' && (item as Record<string, unknown>).id === id,
+  );
+  return window ? rectOf((window as Record<string, unknown>).bounds) : null;
+}
+
+export function windowIdOf(data: unknown): string | null {
+  const target = data && typeof data === 'object' ? (data as Record<string, unknown>).target : null;
+  const id = target && typeof target === 'object' ? (target as Record<string, unknown>).id : null;
+  return typeof id === 'string' && id ? id : null;
+}
+
+export function holds(display: Rect, frame: Rect): boolean {
+  const x = frame.x + frame.width / 2;
+  const y = frame.y + frame.height / 2;
+  return x >= display.x && x < display.x + display.width && y >= display.y && y < display.y + display.height;
+}
+
 function rectOf(value: unknown): Rect | null {
   if (!value || typeof value !== 'object') return null;
   const { x, y, width, height } = value as Record<string, unknown>;
