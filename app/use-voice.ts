@@ -1,6 +1,7 @@
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { EVENTS } from '../src/desktop.ts';
 import type { Looking } from '../src/edge-card.ts';
 import type { SentImage } from '../src/images.ts';
 import type { Language } from '../src/language.ts';
@@ -10,15 +11,14 @@ import { DictationLine, heardIntoField, TurnEnds } from './dictation-line.ts';
 import {
   carryDictation,
   type Destination,
-  DESTINATION_EVERY_MS,
   dictationDestination,
+  DictationKey,
   dictationPressBackspace,
   dictationPressKey,
   dictationScreenRead,
   dictationType,
   JARVIS,
   NATIVE_FIELD,
-  sameDestination,
 } from './dictation.ts';
 import { MuteAfterReply } from './mute-after.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
@@ -83,8 +83,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     into: JARVIS,
   });
   const turns = useRef(0);
-  const intoNow = useRef<Destination>(JARVIS);
-  const startedInto = useRef<Promise<Destination> | null>(null);
+  const key = useRef<DictationKey | null>(null);
+  key.current ??= new DictationKey();
   const wordsAt = useRef(0);
   const stoppedAt = useRef<number | null>(null);
   const latest = useRef(inputs);
@@ -233,32 +233,36 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   useEffect(() => {
     if (!on) return;
     let stopped = false;
-    let asking = false;
-    const ask = async () => {
-      if (asking) return;
-      asking = true;
-      const next = await destinationNow(dictationOn.current);
-      asking = false;
-      if (stopped) return;
-      intoNow.current = next;
-      link.current?.close(next.kind === 'secure');
-      setVoice((now) => (sameDestination(now.into, next) ? now : { ...now, into: next }));
-    };
-    void ask();
-    const timer = setInterval(ask, DESTINATION_EVERY_MS);
+    let held: Promise<Destination> | null = null;
+    const unlisten = listen<boolean>(EVENTS.dictationHeld, ({ payload: down }) => {
+      if (!down) {
+        held = null;
+        key.current?.released(performance.now());
+        setVoice((now) => (now.into.kind === 'jarvis' ? now : { ...now, into: JARVIS }));
+        return;
+      }
+      if (!dictationOn.current) return;
+      const into = dictationDestination().catch(() => JARVIS);
+      held = into;
+      key.current?.pressed(into);
+      void into.then((next) => {
+        if (!stopped && held === into) setVoice((now) => ({ ...now, into: next }));
+      });
+    }).catch((error) => {
+      console.warn('[jarvis] voice: cannot hear the dictation key:', error);
+      return null;
+    });
     return () => {
       stopped = true;
-      clearInterval(timer);
-      intoNow.current = JARVIS;
-      link.current?.close(false);
+      key.current?.released(Number.NEGATIVE_INFINITY);
+      void unlisten.then((stop) => stop?.()).catch(() => undefined);
       setVoice((now) => (now.into.kind === 'jarvis' ? now : { ...now, into: JARVIS }));
     };
   }, [on]);
 
-  const typeHeard = async (text: string, started: Promise<Destination> | null): Promise<boolean> => {
-    const into = started ? await started : intoNow.current;
+  const typeHeard = async (text: string, held: Promise<Destination> | null): Promise<boolean> => {
     if (!line.current) return false;
-    return heardIntoField(text, into, intoNow.current, dictationOn.current, line.current);
+    return heardIntoField(text, held ? await held : null, dictationOn.current, line.current);
   };
 
   useEffect(() => {
@@ -319,7 +323,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           onHeard: (heard) => {
             const heardAll = () => setVoice((now) => (now.hearing === null ? now : { ...now, hearing: null }));
             if (heard.type === 'started') {
-              startedInto.current = destinationNow(dictationOn.current);
+              key.current?.started(performance.now());
               clearTimeout(ownerTimer.current);
               talk.current?.warm();
               talk.current?.talking();
@@ -349,6 +353,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               heard.type === 'missed' ||
               (heard.type === 'words' && heard.text === '')
             ) {
+              key.current?.ended();
               talk.current?.took();
               ownerDone();
             }
@@ -369,11 +374,10 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               const turn = ++turns.current;
               const closed = stoppedAt.current === null ? undefined : performance.now() - stoppedAt.current;
               stoppedAt.current = null;
-              const started = startedInto.current;
-              startedInto.current = null;
+              const held = key.current?.ended() ?? null;
               const looking = talk.current?.took() ?? null;
               const pointing = talk.current?.pointingAtStop() ?? null;
-              void typeHeard(heard.text, started)
+              void typeHeard(heard.text, held)
                 .catch(() => true)
                 .then((typed) => {
                   if (typed) return ownerDone();
@@ -402,7 +406,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         }
         mine = joined;
         link.current = joined;
-        joined.close(intoNow.current.kind === 'secure');
         failures = 0;
         if (latest.current.language !== language) joined.setLanguage(latest.current.language);
         const hintNow = hintOf();
@@ -483,11 +486,6 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     },
   }).current;
   return { ...voice, level, onEvent, onLive, ...controls };
-}
-
-async function destinationNow(on: boolean): Promise<Destination> {
-  if (!on) return JARVIS;
-  return dictationDestination().catch(() => JARVIS);
 }
 
 function readMuted(): boolean {

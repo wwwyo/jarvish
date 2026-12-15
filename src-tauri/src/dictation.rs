@@ -1,6 +1,8 @@
-//! Where the owner's voice goes: into the text field another app has focused (dictation), or to Jarvis. Read through
-//! the Accessibility API; the words go in as typed keys, never with Return, a line break or another control character.
-//! Jarvis may also read a field's whole text and set it anew, as a value, never as keys.
+//! Where the owner's voice goes while they hold the dictation key (`crate::holding`): into whatever app has the
+//! keyboard focus, as typed keys, never with Return, a line break or another control character, and never into a
+//! password field. What the focus is otherwise does not matter: without the key, the voice goes to Jarvis.
+//! Jarvis may also read a text field's whole text through the Accessibility API and set it anew, as a value, never
+//! as keys.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use serde::{Deserialize, Serialize};
@@ -112,15 +114,15 @@ pub fn seen(bundle: &str, focused: &Focused, kind: Kind) -> String {
     )
 }
 
-pub fn destination(app: &str, pid: i32, kind: Kind) -> Destination {
-    match kind {
-        Kind::Elsewhere => Destination::Jarvis,
-        Kind::Secure => Destination::Secure { app: app.into() },
-        Kind::Field | Kind::Terminal => Destination::Field {
-            app: app.into(),
-            pid,
-            terminal: kind == Kind::Terminal,
-        },
+/// Where dictated words go in the app with the keyboard focus: whatever is focused there, but never a password field.
+pub fn destination(app: &str, pid: i32, bundle: &str, secure: bool) -> Destination {
+    if secure {
+        return Destination::Secure { app: app.into() };
+    }
+    Destination::Field {
+        app: app.into(),
+        pid,
+        terminal: TERMINALS.contains(&bundle),
     }
 }
 
@@ -323,7 +325,7 @@ pub(crate) mod mac {
 
     use std::ffi::c_void;
 
-    use objc2_app_kit::NSRunningApplication;
+    use objc2_app_kit::{NSRunningApplication, NSWorkspace};
     use objc2_application_services::{
         AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType,
     };
@@ -333,7 +335,7 @@ pub(crate) mod mac {
     use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventTapLocation};
 
     use super::{
-        Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, SendKey,
+        Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, SECURE, SendKey,
         before_write, carried, kind_of, last_units, pieces, seen, too_long, took, units,
     };
     use crate::line_log::LineLog;
@@ -354,16 +356,14 @@ pub(crate) mod mac {
     }
 
     /// The app with the keyboard focus, which is not the active app while a panel that does not activate its app
-    /// (a launcher, an assistant's input bar) holds it.
+    /// (a launcher, an assistant's input bar) holds it; the active app when Accessibility cannot tell.
     pub(crate) fn front() -> Option<Front> {
-        let system = unsafe { AXUIElement::new_system_wide() };
-        let focused = attribute(&system, "AXFocusedApplication")?
-            .downcast::<AXUIElement>()
-            .ok()?;
-        let mut pid = 0;
-        if unsafe { focused.pid(NonNull::from(&mut pid)) } != AXError::Success
-            || pid == NSRunningApplication::currentApplication().processIdentifier()
-        {
+        let pid = focused_pid().or_else(|| {
+            NSWorkspace::sharedWorkspace()
+                .frontmostApplication()
+                .map(|app| app.processIdentifier())
+        })?;
+        if pid == NSRunningApplication::currentApplication().processIdentifier() {
             return None;
         }
         let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
@@ -378,6 +378,16 @@ pub(crate) mod mac {
                 .map(|id| id.to_string())
                 .unwrap_or_default(),
         })
+    }
+
+    fn focused_pid() -> Option<i32> {
+        let system = unsafe { AXUIElement::new_system_wide() };
+        unsafe { system.set_messaging_timeout(TIMEOUT_SECONDS) };
+        let focused = attribute(&system, "AXFocusedApplication")?
+            .downcast::<AXUIElement>()
+            .ok()?;
+        let mut pid = 0;
+        (unsafe { focused.pid(NonNull::from(&mut pid)) } == AXError::Success).then_some(pid)
     }
 
     pub(crate) fn application(pid: i32) -> CFRetained<AXUIElement> {
@@ -458,22 +468,34 @@ pub(crate) mod mac {
         }
     }
 
-    pub fn current() -> Destination {
-        let Some(front) = front() else {
-            return Destination::Jarvis;
-        };
-        match focused_in(&front) {
-            Some((_, kind)) => super::destination(&front.app, front.pid, kind),
-            None => Destination::Jarvis,
-        }
+    fn secure_focused(pid: i32) -> bool {
+        focused_element(&application(pid))
+            .is_some_and(|element| text(&element, "AXSubrole").as_deref() == Some(SECURE))
     }
 
-    fn still_in_field(pid: i32) -> bool {
+    pub fn current() -> Destination {
+        if !unsafe { AXIsProcessTrusted() } {
+            note("dictation: no accessibility permission".into());
+            return Destination::Jarvis;
+        }
+        let Some(front) = front() else {
+            note("dictation: no other app has the keyboard focus".into());
+            return Destination::Jarvis;
+        };
+        let into = super::destination(
+            &front.app,
+            front.pid,
+            &front.bundle,
+            secure_focused(front.pid),
+        );
+        note(format!("dictation: held in {} -> {into:?}", front.bundle));
+        into
+    }
+
+    fn still_in_front(pid: i32) -> bool {
         front()
             .filter(|front| front.pid == pid)
-            .is_some_and(|front| {
-                matches!(focused_in(&front), Some((_, Kind::Field | Kind::Terminal)))
-            })
+            .is_some_and(|front| !secure_focused(front.pid))
     }
 
     fn still_in_terminal(pid: i32) -> bool {
@@ -508,14 +530,14 @@ pub(crate) mod mac {
     }
 
     pub fn type_into(pid: i32, text: &str) -> bool {
-        still_in_field(pid)
+        still_in_front(pid)
             && pieces(text)
                 .iter()
                 .all(|piece| key(TYPED_KEY, Some(piece), false))
     }
 
     pub fn press_key(pid: i32, pressed: SendKey) -> bool {
-        still_in_field(pid) && key(RETURN_KEY, None, pressed.with_command())
+        still_in_front(pid) && key(RETURN_KEY, None, pressed.with_command())
     }
 
     pub fn press_backspace(pid: i32, count: u32) -> bool {
@@ -729,29 +751,26 @@ mod tests {
     }
 
     #[test]
-    fn the_destination_names_the_app_and_never_a_secure_fields_pid() {
+    fn held_words_go_to_whatever_app_has_the_focus_but_never_a_password_field() {
         assert_eq!(
-            destination("Finder", 7, Kind::Elsewhere),
-            Destination::Jarvis
-        );
-        assert_eq!(
-            destination("Chrome", 7, Kind::Secure),
+            destination("Chrome", 7, "com.google.Chrome", true),
             Destination::Secure {
                 app: "Chrome".into()
             }
         );
         assert_eq!(
-            destination("Ghostty", 9, Kind::Terminal),
+            destination("Ghostty", 9, "com.mitchellh.ghostty", false),
             Destination::Field {
                 app: "Ghostty".into(),
                 pid: 9,
                 terminal: true
             }
         );
-        let json = serde_json::to_value(destination("Chrome", 7, Kind::Field)).unwrap();
+        let json =
+            serde_json::to_value(destination("Orca", 7, "com.stablyai.orca", false)).unwrap();
         assert_eq!(
             json,
-            serde_json::json!({ "kind": "field", "app": "Chrome", "pid": 7, "terminal": false })
+            serde_json::json!({ "kind": "field", "app": "Orca", "pid": 7, "terminal": false })
         );
     }
 

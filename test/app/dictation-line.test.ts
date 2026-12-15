@@ -828,16 +828,16 @@ describe('dictating into a terminal', () => {
 describe('where a heard turn goes', () => {
   const password: Destination = { kind: 'secure', app: 'Safari' };
 
-  it('reaches the line only for a field of another app while dictation is on', async () => {
+  it('reaches the line only for another app held to while dictation is on', async () => {
     const fake = fakeField({ said: () => 0.9 });
     const line = new DictationLine(fake.parts);
-    expect(heardIntoField('短くして', JARVIS, JARVIS, true, line)).toBe(false);
-    expect(heardIntoField('短くして', slack, slack, false, line)).toBe(false);
-    expect(heardIntoField('短くして', password, password, true, line)).toBe(true);
-    expect(heardIntoField('短くして', slack, password, true, line)).toBe(true);
+    expect(heardIntoField('短くして', null, true, line)).toBe(false);
+    expect(heardIntoField('短くして', JARVIS, true, line)).toBe(false);
+    expect(heardIntoField('短くして', slack, false, line)).toBe(false);
+    expect(heardIntoField('短くして', password, true, line)).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fake.steps).toEqual([]);
-    expect(heardIntoField('短くして', slack, slack, true, line)).toBe(true);
+    expect(heardIntoField('短くして', slack, true, line)).toBe(true);
     await vi.waitFor(() => expect(fake.steps).toContain('tell'));
     expect(fake.steps[0]).toBe('type 短くして');
   });

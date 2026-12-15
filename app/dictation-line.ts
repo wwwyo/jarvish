@@ -279,14 +279,13 @@ export class DictationLine {
 
 export function heardIntoField(
   text: string,
-  started: Destination,
-  now: Destination,
+  held: Destination | null,
   on: boolean,
   line: Pick<DictationLine, 'dictate'>,
 ): boolean {
-  const goes = turnGoes(started, now, on);
-  if (goes !== 'field' || started.kind !== 'field') return goes === 'nowhere';
-  void line.dictate(text, started).catch(() => undefined);
+  const goes = turnGoes(held, on);
+  if (goes !== 'field' || held?.kind !== 'field') return goes === 'nowhere';
+  void line.dictate(text, held).catch(() => undefined);
   return true;
 }
 

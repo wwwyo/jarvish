@@ -24,6 +24,7 @@ mod dictation;
 mod edge;
 mod eval;
 mod glass;
+mod holding;
 mod hover;
 mod line_log;
 mod link;

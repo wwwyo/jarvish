@@ -5,13 +5,12 @@ import {
   carryDictation,
   type Destination,
   dictate,
+  DictationKey,
   type DictationParts,
   type FieldDestination,
   type FieldParts,
-  heardGoes,
   JARVIS,
   NO_FIELD,
-  sameDestination,
   SECURE_FIELD,
   TERMINAL_FIELD,
   turnGoes,
@@ -70,26 +69,58 @@ describe('typing into a field', () => {
 });
 
 describe('where a turn goes', () => {
-  it('goes to Jarvis when dictation is off or nothing takes words', () => {
-    expect(heardGoes(slack, false)).toBe('jarvis');
-    expect(heardGoes(JARVIS, true)).toBe('jarvis');
-    expect(heardGoes(slack, true)).toBe('field');
-    expect(heardGoes(password, true)).toBe('nowhere');
+  it('goes to Jarvis unless the key was held, and never into a password field', () => {
+    expect(turnGoes(null, true)).toBe('jarvis');
+    expect(turnGoes(slack, false)).toBe('jarvis');
+    expect(turnGoes(JARVIS, true)).toBe('jarvis');
+    expect(turnGoes(slack, true)).toBe('field');
+    expect(turnGoes(password, true)).toBe('nowhere');
+  });
+});
+
+describe('the dictation key over a turn', () => {
+  const held = Promise.resolve<Destination>(slack);
+
+  it('leaves a turn said without the key to Jarvis', () => {
+    const key = new DictationKey(500);
+    key.started(1_000);
+    expect(key.ended()).toBeNull();
   });
 
-  it('goes nowhere when a password field is in front now, whatever was in front at the start', () => {
-    expect(turnGoes(slack, password, true)).toBe('nowhere');
-    expect(turnGoes(JARVIS, password, true)).toBe('nowhere');
-    expect(turnGoes(password, JARVIS, true)).toBe('nowhere');
-    expect(turnGoes(slack, JARVIS, true)).toBe('field');
+  it('dictates a turn begun with the key down', () => {
+    const key = new DictationKey(500);
+    key.pressed(held);
+    key.started(1_000);
+    key.released(2_000);
+    expect(key.ended()).toBe(held);
   });
 
-  it('tells destinations apart by kind, app and process', () => {
-    expect(sameDestination(JARVIS, { kind: 'jarvis' })).toBe(true);
-    expect(sameDestination(slack, { ...slack })).toBe(true);
-    expect(sameDestination(slack, { ...slack, pid: 7 })).toBe(false);
-    expect(sameDestination(password, { kind: 'secure', app: 'Chrome' })).toBe(false);
-    expect(sameDestination(password, JARVIS)).toBe(false);
+  it('dictates a turn the key went down in after it began', () => {
+    const key = new DictationKey(500);
+    key.started(1_000);
+    key.pressed(held);
+    key.released(1_500);
+    expect(key.ended()).toBe(held);
+  });
+
+  it('dictates a turn heard to begin just after the key came up, and not one begun later', () => {
+    const key = new DictationKey(500);
+    key.pressed(held);
+    key.released(1_000);
+    key.started(1_400);
+    expect(key.ended()).toBe(held);
+    key.started(1_600);
+    expect(key.ended()).toBeNull();
+  });
+
+  it('forgets the key once a turn ends, so the next turn without it goes to Jarvis', () => {
+    const key = new DictationKey(500);
+    key.pressed(held);
+    key.started(1_000);
+    key.released(1_200);
+    expect(key.ended()).toBe(held);
+    key.started(5_000);
+    expect(key.ended()).toBeNull();
   });
 });
 
