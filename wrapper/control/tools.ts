@@ -138,7 +138,7 @@ export function registerControlTools(server: McpServer, deps: ControlDeps): void
       description: 'Opens an app and brings it forward.',
       inputSchema: { app: appName.describe('Name or bundle ID') },
     },
-    ({ app }) => control.desktop('open', w.step.openApp(app), ['launch', app, '--activate']),
+    ({ app }) => control.desktop('open', w.step.openApp(app), ['launch', app, '--activate', '--headed']),
   );
 
   server.registerTool(
