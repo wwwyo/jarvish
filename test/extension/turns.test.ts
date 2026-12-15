@@ -41,4 +41,22 @@ describe('steps on one tab', () => {
     await Promise.all([step('a', 30), step('b', 30), step('c', 30)]);
     expect(seen).toEqual(['a starts', 'a ends', 'b starts', 'b ends', 'c starts', 'c ends']);
   });
+
+  it('tell a step that ran past its time to stop, so it sends nothing after the next step starts', async () => {
+    const inTurn = takingTurns(20);
+    const seen: string[] = [];
+    const slow = inTurn(1, async (expired) => {
+      seen.push('a first key');
+      await later(40);
+      if (expired.aborted) return 'a stopped';
+      seen.push('a second key');
+      return 'a done';
+    });
+    const next = inTurn(1, async (expired) => {
+      seen.push(`b starts (${expired.aborted ? 'expired' : 'live'})`);
+      return 'b';
+    });
+    expect(await Promise.all([slow, next])).toEqual(['a stopped', 'b']);
+    expect(seen).toEqual(['a first key', 'b starts (live)']);
+  });
 });

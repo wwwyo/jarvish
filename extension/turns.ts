@@ -1,14 +1,15 @@
-export type InTurn = <T>(key: number, work: () => Promise<T>) => Promise<T>;
+export type InTurn = <T>(key: number, work: (expired: AbortSignal) => Promise<T>) => Promise<T>;
 
 export function takingTurns(turnMs: number): InTurn {
   const turns = new Map<number, Promise<void>>();
   return (key, work) => {
     const before = turns.get(key) ?? Promise.resolve();
-    const done = before.then(work);
+    const timer = new AbortController();
+    const done = before.then(() => work(timer.signal));
     const turn = before.then(() =>
       Promise.race([done, new Promise((resolve) => setTimeout(resolve, turnMs))]).then(
-        () => undefined,
-        () => undefined,
+        () => timer.abort(),
+        () => timer.abort(),
       ),
     );
     turns.set(key, turn);

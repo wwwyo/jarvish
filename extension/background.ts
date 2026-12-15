@@ -214,17 +214,17 @@ async function act(command: Act): Promise<BrowserResult> {
   const tab = await jarvisTab();
   if (tab?.id === undefined) return noTab('jarvis');
   const tabId = tab.id;
-  return inTurn(tabId, () => actOn(tabId, command));
+  return inTurn(tabId, (expired) => actOn(tabId, command, expired));
 }
 
-async function actOn(tabId: number, command: Act): Promise<BrowserResult> {
+async function actOn(tabId: number, command: Act, expired: AbortSignal): Promise<BrowserResult> {
   const { action, ref, text } = command;
   const needRef = (): BrowserResult | null => (ref ? null : failed('BAD_STEP', `${action} needs ref.`));
   switch (action) {
     case 'click': {
       const missing = needRef();
       if (missing) return missing;
-      return click(tabId, ref as string, action);
+      return click(tabId, ref as string, action, expired);
     }
     case 'check':
     case 'uncheck': {
@@ -240,7 +240,7 @@ async function actOn(tabId: number, command: Act): Promise<BrowserResult> {
         return failed('BAD_STEP', 'A radio button cannot be unchecked: check another of its options instead.');
       }
       if (state.value.checked === wanted) return ok({ done: action, already: true });
-      const pressed = await click(tabId, ref as string, action);
+      const pressed = await click(tabId, ref as string, action, expired);
       if (!pressed.ok) return pressed;
       const after = await onPageAnswer(tabId, (at) => (globalThis as PageGlobal).jarvisPage?.checked(at), [
         ref as string,
@@ -266,7 +266,7 @@ async function actOn(tabId: number, command: Act): Promise<BrowserResult> {
         [ref as string, action === 'fill'],
       );
       if (!focused.ok) return focused.failure;
-      return trusted(tabId, action, async (send) => {
+      return trusted(tabId, action, expired, async (send) => {
         if (text === '') {
           for (const event of keyEvents('Backspace') ?? []) await send('Input.dispatchKeyEvent', event);
         } else await send('Input.insertText', { text });
@@ -283,7 +283,7 @@ async function actOn(tabId: number, command: Act): Promise<BrowserResult> {
         );
         if (!focused.ok) return focused.failure;
       }
-      return trusted(tabId, action, async (send) => {
+      return trusted(tabId, action, expired, async (send) => {
         for (const event of events) await send('Input.dispatchKeyEvent', event);
       });
     }
@@ -311,11 +311,11 @@ async function actOn(tabId: number, command: Act): Promise<BrowserResult> {
   return failed('BAD_STEP', 'Unknown step.');
 }
 
-async function click(tabId: number, ref: string, action: string): Promise<BrowserResult> {
+async function click(tabId: number, ref: string, action: string, expired: AbortSignal): Promise<BrowserResult> {
   const point = await onPageAnswer(tabId, (at) => (globalThis as PageGlobal).jarvisPage?.point(at), [ref]);
   if (!point.ok) return point.failure;
   const { x, y } = point.value;
-  return trusted(tabId, action, async (send) => {
+  return trusted(tabId, action, expired, async (send) => {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
@@ -335,9 +335,16 @@ chrome.debugger.onDetach.addListener((source, reason) => {
 const CANCELED =
   "The user stopped Jarvis from operating this tab (they pressed Cancel on Chrome's bar). Do not try again unless they ask.";
 
+const TOO_LONG = 'That step took too long, so Jarvis stopped it partway. Read the page before trying again.';
+
 type Send = (method: string, params: object) => Promise<unknown>;
 
-async function trusted(tabId: number, action: string, steps: (send: Send) => Promise<void>): Promise<BrowserResult> {
+async function trusted(
+  tabId: number,
+  action: string,
+  expired: AbortSignal,
+  steps: (send: Send) => Promise<void>,
+): Promise<BrowserResult> {
   if (canceledByUser.delete(tabId)) return failed('CANCELED_BY_USER', CANCELED);
   const target = { tabId };
   if (!attached.has(tabId)) {
@@ -353,10 +360,14 @@ async function trusted(tabId: number, action: string, steps: (send: Send) => Pro
   }
   clearTimeout(attached.get(tabId));
   try {
-    await steps((method, params) => chrome.debugger.sendCommand(target, method, params));
+    await steps((method, params) => {
+      expired.throwIfAborted();
+      return chrome.debugger.sendCommand(target, method, params);
+    });
     return ok({ done: action });
   } catch (error) {
     if (canceledByUser.delete(tabId)) return failed('CANCELED_BY_USER', CANCELED);
+    if (expired.aborted) return failed('FAILED', TOO_LONG);
     return failed('FAILED', (error as Error).message ?? String(error));
   } finally {
     if (attached.has(tabId)) {
