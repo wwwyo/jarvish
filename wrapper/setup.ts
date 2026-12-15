@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { type CommandModel, DEFAULT_COMMAND_MODEL, isCommandModel } from '../src/command-model.ts';
 import { checkCommands, type Command, defaultCommands } from '../src/commands.ts';
+import { dictationKeyFrom, type HeldKey } from '../src/dictation-key.ts';
 import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import type { Language } from '../src/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
@@ -30,6 +31,7 @@ const IDLE = 'conversation-idle-minutes';
 const DICTATION = 'dictation';
 const COMMANDS = 'dictation-commands';
 const COMMAND_MODEL = 'dictation-command-model';
+const DICTATION_KEY_SETTING = 'dictation-key';
 const NETWORK_HOSTS = 'claude-network-hosts';
 const OUTSIDE_COMMANDS = 'claude-outside-commands';
 const FRAME_READS = 'frame-reads';
@@ -98,6 +100,15 @@ export class Setup implements ClaudeSetup {
 
   setDictation(on: boolean): void {
     this.#store.setSetting(DICTATION, on ? 'on' : 'off');
+  }
+
+  dictationKey(): HeldKey[] {
+    const kept = this.#store.setting(DICTATION_KEY_SETTING);
+    return dictationKeyFrom(kept === null ? null : parsedJson(kept));
+  }
+
+  setDictationKey(keys: HeldKey[]): void {
+    this.#store.setSetting(DICTATION_KEY_SETTING, JSON.stringify(keys));
   }
 
   commands(language: Language): Command[] {

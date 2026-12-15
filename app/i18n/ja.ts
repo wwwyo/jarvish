@@ -1,7 +1,20 @@
+import type { HeldKey } from '../../src/dictation-key.ts';
 import type { Effort } from '../../src/effort.ts';
 import type { CanvasTool } from '../canvas.ts';
 import type { FactKind } from '../wrapper.ts';
 import type { Messages } from './en.ts';
+
+const HELD_KEY_NAMES: Record<HeldKey, string> = {
+  AltRight: '右 Option',
+  AltLeft: '左 Option',
+  MetaRight: '右 Command',
+  MetaLeft: '左 Command',
+  ControlRight: '右 Control',
+  ControlLeft: '左 Control',
+  ShiftRight: '右 Shift',
+  ShiftLeft: '左 Shift',
+  Fn: 'Fn',
+};
 
 export const ja: Messages = {
   panelTitle: 'Jarvis',
@@ -28,9 +41,16 @@ export const ja: Messages = {
   signalMuted: 'マイクはミュート中',
   dictationInto: (app: string) => `キーを押している間の言葉は ${app} に打ち込みます`,
   dictationSecure: (app: string) => `${app} のパスワード欄なので打ち込みません`,
+  dictationKey: '書き取りのキー',
+  dictationKeyChange: '変更',
+  dictationKeyRecording: 'キーを押してから離してください。Esc で取り消します。',
+  dictationKeyNotModifier:
+    '書き取りのキーにできるのは Option・Command・Control・Shift・Fn だけです。ほかのキーは押している間ずっと文字が入ってしまいます。',
+  dictationKeyTooMany: (max: number) => `書き取りのキーは ${max} 個までです。`,
+  heldKey: (key: HeldKey) => HELD_KEY_NAMES[key],
   dictationOn: 'ディクテーション',
   dictationNote:
-    '右 Option キーを押している間に話した言葉は、Jarvis ではなくキーボードのフォーカスがある所にそのまま打ち込みます。押していないときの言葉は常に Jarvis に届きます。打ち込むのはキーを離した瞬間ではなく、話し終わりを聞き取ったときです。「判定モデル」で選んだモデルのキーがあると一言ずつ、コマンドがオンのときは欄やターミナルの画面でその直前にある文も一緒にそのモデルに送って確かめ、「コマンド」にあるコマンドに合う言葉ならその操作をし、Jarvis への指示なら印を付けて Jarvis が欄を直します。ターミナルでは印の代わりにその言葉を Backspace で消し、画面の前後の行と一緒に Jarvis に渡します。パスワード欄には打ち込みません。',
+    '書き取りのキーを押している間に話した言葉は、Jarvis ではなくキーボードのフォーカスがある所にそのまま打ち込みます。押していないときの言葉は常に Jarvis に届きます。打ち込むのはキーを離した瞬間ではなく、話し終わりを聞き取ったときです。「判定モデル」で選んだモデルのキーがあると一言ずつ、コマンドがオンのときは欄やターミナルの画面でその直前にある文も一緒にそのモデルに送って確かめ、「コマンド」にあるコマンドに合う言葉ならその操作をし、Jarvis への指示なら印を付けて Jarvis が欄を直します。ターミナルでは印の代わりにその言葉を Backspace で消し、画面の前後の行と一緒に Jarvis に渡します。パスワード欄には打ち込みません。',
   signalHeard: '聞き取りました',
   signalReacted: '受け取りました',
   unmute: 'ミュートを解除',

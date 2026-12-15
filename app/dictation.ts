@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 import type { SendKey } from '../src/commands.ts';
+import { type HeldKey, macKeyCodes } from '../src/dictation-key.ts';
 import type { FieldAnswer, FieldCall, FieldReplaced, FieldText } from '../src/field.ts';
 import { browserStorage, type KeptStorage, store, stored } from './storage.ts';
 
@@ -86,6 +87,10 @@ export async function carryDictation(
 
 export function dictationDestination(): Promise<Destination> {
   return invoke<Destination>('dictation_destination');
+}
+
+export function dictationKeySet(keys: readonly HeldKey[]): Promise<void> {
+  return invoke<void>('dictation_key_set', { keys: macKeyCodes(keys) });
 }
 
 export function dictationType(pid: number, text: string): Promise<boolean> {

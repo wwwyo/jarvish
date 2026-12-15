@@ -1,7 +1,20 @@
+import type { HeldKey } from '../../src/dictation-key.ts';
 import type { Effort } from '../../src/effort.ts';
 import type { WorkKind, WorkState } from '../../src/work.ts';
 import type { CanvasTool } from '../canvas.ts';
 import type { FactKind, MemoryRefused } from '../wrapper.ts';
+
+const HELD_KEY_NAMES: Record<HeldKey, string> = {
+  AltRight: 'Right Option',
+  AltLeft: 'Left Option',
+  MetaRight: 'Right Command',
+  MetaLeft: 'Left Command',
+  ControlRight: 'Right Control',
+  ControlLeft: 'Left Control',
+  ShiftRight: 'Right Shift',
+  ShiftLeft: 'Left Shift',
+  Fn: 'Fn',
+};
 
 export const en = {
   panelTitle: 'Jarvis',
@@ -29,8 +42,15 @@ export const en = {
   dictationInto: (app: string) => `While you hold the key, your words are typed into ${app}`,
   dictationSecure: (app: string) => `Nothing is typed: a password field in ${app} has the focus`,
   dictationOn: 'Dictation',
+  dictationKey: 'Dictation key',
+  dictationKeyChange: 'Change',
+  dictationKeyRecording: 'Hold the keys, then let go. Esc cancels.',
+  dictationKeyNotModifier:
+    'Only Option, Command, Control, Shift and Fn can be the dictation key: any other key would go on typing while you hold it.',
+  dictationKeyTooMany: (max: number) => `The dictation key holds at most ${max} keys.`,
+  heldKey: (key: HeldKey) => HELD_KEY_NAMES[key],
   dictationNote:
-    'While you hold the right Option key, your words are typed as you said them wherever the keyboard focus is, instead of going to Jarvis; when you do not hold it, they always go to Jarvis. The words are typed once your turn ends, not the moment you let go. With the key of the model in the Judging model section, each turn goes to that model to check it, with the text just before it in the field or on the terminal’s screen while a command is on: words that match a command in the Commands section run its step, and words said to Jarvis get a mark and Jarvis fixes the field. In a terminal, Jarvis takes such words back out with Backspace instead of a mark, and gets the lines on screen around them. Nothing is typed into a password field.',
+    'While you hold the dictation key, your words are typed as you said them wherever the keyboard focus is, instead of going to Jarvis; when you do not hold it, they always go to Jarvis. The words are typed once your turn ends, not the moment you let go. With the key of the model in the Judging model section, each turn goes to that model to check it, with the text just before it in the field or on the terminal’s screen while a command is on: words that match a command in the Commands section run its step, and words said to Jarvis get a mark and Jarvis fixes the field. In a terminal, Jarvis takes such words back out with Backspace instead of a mark, and gets the lines on screen around them. Nothing is typed into a password field.',
   signalHeard: 'Heard you',
   signalReacted: 'Got it',
   unmute: 'Unmute the microphone',

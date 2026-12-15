@@ -2,6 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { EVENTS } from '../src/desktop.ts';
+import { type HeldKey, sameKeys } from '../src/dictation-key.ts';
 import type { Looking } from '../src/edge-card.ts';
 import type { SentImage } from '../src/images.ts';
 import type { Language } from '../src/language.ts';
@@ -13,6 +14,7 @@ import {
   type Destination,
   dictationDestination,
   DictationKey,
+  dictationKeySet,
   dictationPressBackspace,
   dictationPressKey,
   dictationScreenRead,
@@ -187,6 +189,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     if (!connection) return;
     let stopped = false;
     let last = '';
+    let keySent: HeldKey[] | null = null;
     const read = async () => {
       try {
         const headers = { authorization: `Bearer ${connection.token}` };
@@ -194,8 +197,15 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           wrapperFetch(`${connection.baseUrl}${route}`, { headers }).catch(() => null),
         );
         if (!heard || stopped || !talk.current) return;
-        const { hint, dictation } = heard;
+        const { hint, dictation, dictationKey } = heard;
         dictationOn.current = dictation;
+        if (!keySent || !sameKeys(keySent, dictationKey)) {
+          const sending = dictationKey;
+          await dictationKeySet(sending).then(
+            () => (keySent = sending),
+            (error) => console.warn('[jarvis] voice: the dictation key was not set:', error),
+          );
+        }
         hinted.current = hint;
         if (hint !== last) {
           last = hint;

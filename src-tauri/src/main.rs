@@ -649,6 +649,7 @@ fn main() {
             edge::focus_edge,
             edge::release_edge,
             dictation::dictation_destination,
+            holding::dictation_key_set,
             dictation::dictation_type,
             dictation::dictation_press_key,
             dictation::dictation_field_read,

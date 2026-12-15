@@ -117,6 +117,7 @@ export const NATIVE: Record<string, Reach> = {
   release_panel: { notSetting: WINDOW },
   start_at_login: { setting: 'start_at_login' },
   set_start_at_login: { setting: 'start_at_login' },
+  dictation_key_set: { setting: 'dictation_key' },
   voice_settings: { setting: 'transcription_model' },
   voice_pick: { setting: 'transcription_model' },
   voice_download: { notSetting: MODEL_FILE },
