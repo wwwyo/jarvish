@@ -593,6 +593,15 @@ class Control {
     const inside = areaOf(display, 'center');
     const moved = await this.#deps.desktop(['move-window', ...window, `--x=${inside.x}`, `--y=${inside.y}`]);
     if (!moved.ok) return moved;
+    const shrunk = await this.#deps.desktop([
+      'resize-window',
+      ...window,
+      '--width',
+      String(inside.width),
+      '--height',
+      String(inside.height),
+    ]);
+    if (!shrunk.ok) return shrunk;
     const again = await this.#deps.desktop(['maximize', ...window]);
     if (!again.ok) return again;
     const work = await read();

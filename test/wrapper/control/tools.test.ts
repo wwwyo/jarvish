@@ -247,7 +247,15 @@ describe('the tools for the Mac', () => {
       area: 'right',
     });
     expect(result.isError).toBeFalsy();
-    expect(mac.frame).toEqual({ x: 2472, y: 25, width: 960, height: 1000 });
+    expect(mac.frame).toEqual({ x: 2792, y: 25, width: 1280, height: 1415 });
+  });
+
+  it('brings a window from a wider display onto the main one', async () => {
+    const mac = fakeMac({ x: 1600, y: 100, width: 2000, height: 1200 });
+    const it = setup({ desktop: mac.desktop });
+    const result = await it.call('agent_desktop_window', { action: 'place', app: 'Google Chrome', area: 'left' });
+    expect(result.isError).toBeFalsy();
+    expect(mac.frame).toEqual({ x: 0, y: 38, width: 756, height: 944 });
   });
 
   it('opens only web URLs and app names that cannot be read as flags', async () => {
@@ -383,14 +391,14 @@ interface Frame {
   height: number;
 }
 
-function fakeMac() {
+function fakeMac(start: Frame = { x: 300, y: 200, width: 900, height: 600 }) {
   const displays = [
     { id: '1', bounds: { x: 0, y: 0, width: 1512, height: 982 }, is_primary: true, scale: 2 },
-    { id: '2', bounds: { x: 1512, y: 0, width: 1920, height: 1080 }, is_primary: false, scale: 1 },
+    { id: '2', bounds: { x: 1512, y: 0, width: 2560, height: 1440 }, is_primary: false, scale: 1 },
   ];
   const workAreas: Frame[] = [
     { x: 0, y: 38, width: 1512, height: 944 },
-    { x: 1512, y: 25, width: 1920, height: 1000 },
+    { x: 1512, y: 25, width: 2560, height: 1415 },
   ];
   const target = { kind: 'window', id: 'w-7', title: 'localhost:3000', process: { pid: 7, instance: 'boot' } };
   const notReached: CliResult = {
@@ -398,10 +406,20 @@ function fakeMac() {
     code: 'TIMEOUT',
     message: 'Window operation did not reach its requested postcondition',
   };
-  const mac = { frame: { x: 300, y: 200, width: 900, height: 600 } as Frame };
+  const mac = { frame: start };
   const workAreaAt = (x: number, y: number) =>
     workAreas[displays.findIndex(({ bounds: b }) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height)] ??
     workAreas[0]!;
+  const overlap = (a: Frame, b: Frame) =>
+    Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
+    Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  const workAreaMostUnder = (frame: Frame) =>
+    workAreas[
+      displays.reduce(
+        (best, { bounds }, i) => (overlap(frame, bounds) > overlap(frame, displays[best]!.bounds) ? i : best),
+        0,
+      )
+    ]!;
   const number = (args: string[], name: string) => {
     const inline = args.find((arg) => arg.startsWith(`--${name}=`));
     return Number(inline ? inline.split('=')[1] : args[args.indexOf(`--${name}`) + 1]);
@@ -414,7 +432,7 @@ function fakeMac() {
       case 'list-windows':
         return { ok: true, data: [{ ...target, app_name: 'Google Chrome', pid: 7, bounds: frame, is_focused: true }] };
       case 'maximize':
-        mac.frame = { ...workAreaAt(frame.x + frame.width / 2, frame.y + frame.height / 2) };
+        mac.frame = { ...workAreaMostUnder(frame) };
         return { ok: true, data: { action: 'maximize', target } };
       case 'move-window': {
         const x = number(args, 'x');
