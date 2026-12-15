@@ -19,6 +19,7 @@ use tauri::{
 
 mod app_menu;
 mod beside;
+mod carrying;
 mod dictation;
 mod edge;
 mod eval;

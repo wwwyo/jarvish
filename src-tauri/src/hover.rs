@@ -34,7 +34,13 @@ pub(crate) fn watch_pointer(app: AppHandle) {
         loop {
             std::thread::sleep(LOOK_EVERY);
             let handle = app.clone();
-            if app.run_on_main_thread(move || look(&handle)).is_err() {
+            if app
+                .run_on_main_thread(move || {
+                    look(&handle);
+                    crate::carrying::look(&handle);
+                })
+                .is_err()
+            {
                 return;
             }
         }

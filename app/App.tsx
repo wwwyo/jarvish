@@ -253,6 +253,11 @@ export function App() {
       await deliver({ text, key: crypto.randomUUID(), looking: { ...now, ...at }, images });
     });
   };
+  const [carrying, setCarrying] = useState(false);
+  useEffect(() => {
+    const stop = listen<boolean>(EVENTS.carrying, ({ payload }) => setCarrying(payload));
+    return () => void stop.then((unlisten) => unlisten()).catch(() => undefined);
+  }, []);
   const [dropping, setDropping] = useState(false);
   const dragOpened = useRef(false);
   const dragGone = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -521,16 +526,20 @@ export function App() {
   );
 
   return (
-    <div ref={stage} className="notch-stage" data-reply-glass={top.replyGlass ? '' : undefined}>
+    <div
+      ref={stage}
+      className="notch-stage"
+      data-reply-glass={top.replyGlass ? '' : undefined}
+      onDragEnter={onDragOver}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
       <div
         className="notch-frame"
         data-glass={top.glass ? '' : undefined}
         data-closed={open ? undefined : ''}
         style={{ '--bar': `${top.bar}px`, '--cutout': `${top.notch}px` } as CSSProperties}
         onClick={openFromAnywhere}
-        onDragEnter={onDragOver}
-        onDragOver={onDragOver}
-        onDrop={onDrop}
       >
         <main
           className="notch"
@@ -676,6 +685,7 @@ export function App() {
         </SwipeAway>
       ) : null}
       {underNotch.length > 0 ? <CardStack items={underNotch} /> : null}
+      {carrying ? <div className="drop-zone" aria-hidden /> : null}
     </div>
   );
 }
