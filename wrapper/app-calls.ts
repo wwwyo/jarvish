@@ -9,23 +9,15 @@ import {
   type AppSettingKey,
   type AppSettingsNow,
   type AppSettingValues,
-  type SettingsCall,
 } from '../src/app-settings.ts';
-import { type Looked, lookedSchema } from '../src/seen.ts';
 import type { Words } from './words/index.ts';
 
-type Answered = { now: AppSettingsNow } | { look: Looked };
+export type AppReply = { ok: true; now: AppSettingsNow } | { ok: false; message: string };
 
-export type AnswerTo<C extends AppCall> = C extends { method: 'look' } ? { look: Looked } : { now: AppSettingsNow };
-
-export type AppReply<A extends Answered = { now: AppSettingsNow }> =
-  ({ ok: true } & A) | { ok: false; message: string };
-
-export type CallApp = (call: SettingsCall) => Promise<AppReply>;
+export type CallApp = (call: AppCall) => Promise<AppReply>;
 
 export const PANEL_SILENT = 'The panel did not answer. Check that it is open.';
 export const NO_SCREEN = "No screen is connected, so the app's settings cannot be reached.";
-export const PANEL_ODD = 'The panel answered something other than what was asked.';
 
 const MODEL_ID = z.string().min(1).max(200);
 
@@ -36,7 +28,6 @@ export const appAnswerBody = z.union([
       models: z.array(z.object({ id: MODEL_ID, name: z.string().max(200), installed: z.boolean() })).max(100),
     }),
   }),
-  z.object({ look: lookedSchema }),
   z.object({ error: z.string().max(2_000) }),
 ]);
 
@@ -125,23 +116,22 @@ export class PanelCalls<Type extends string, Call, Reply> {
 }
 
 export class AppBridge {
-  readonly #calls: PanelCalls<'app-call', AppCall, AppReply<Answered>>;
+  readonly #calls: PanelCalls<'app-call', AppCall, AppReply>;
 
   constructor(screens: Broadcaster<'app-call', AppCall>, timeoutMs?: number) {
     this.#calls = new PanelCalls(screens, 'app-call', NO_SCREEN, timeoutMs);
   }
 
-  call<C extends AppCall>(conversationId: string, call: C): Promise<AppReply<AnswerTo<C>>> {
-    return this.#calls.call(conversationId, call) as Promise<AppReply<AnswerTo<C>>>;
+  call(conversationId: string, call: AppCall): Promise<AppReply> {
+    return this.#calls.call(conversationId, call);
   }
 
   answer(conversationId: string, callId: string, answer: AppAnswer): boolean {
-    return this.#calls.answer(conversationId, callId, (call) => replyTo(call.method, answer));
+    return this.#calls.answer(conversationId, callId, () => replyTo(answer));
   }
 }
 
-function replyTo(method: AppCall['method'], answer: AppAnswer): AppReply<Answered> {
+function replyTo(answer: AppAnswer): AppReply {
   if ('error' in answer) return { ok: false, message: answer.error };
-  if ('look' in answer !== (method === 'look')) return { ok: false, message: PANEL_ODD };
   return { ok: true, ...answer };
 }

@@ -26,7 +26,7 @@ description: How to show things in Jarvis's spaces with frame_add and the frame_
 - `frame_act` changes values in place (`{"ref":"c2","action":"setValue","args":[30]}`, `{"ref":"Save","action":"press"}`); refs and actions come from `frame_read` or `frame_query`.
 - `frame_change` redraws it with new html in the same place, and drops what the user changed in it. Use it when the drawing itself changes.
 - When the user points at something on screen ("this", "with this value"), read it first: `frame_read` for one frame, `space_read` for a whole space.
-- When they mean something in another app ("これ何？" over a page, a message, a button), `screen_look` reads what they selected and what was under the pointer as they finished speaking. Ask it for `image` only when that text does not explain it. It reads nothing when they pointed at a space: read the space then.
+- When they mean something in another app ("これ何？" over a page, a message, a button), `screen_look` gives the window they pointed at as Cua Driver read it when they finished speaking: the text selected in it (`selected`), the text under the pointer, then the rest of the window nearest it. When the text does not explain it, ask for `image`. It reads nothing when they pointed at a space: read the space then.
 
 ## Spaces
 

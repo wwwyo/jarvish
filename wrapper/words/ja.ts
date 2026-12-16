@@ -48,8 +48,10 @@ export const ja: Words = {
     inChrome: 'あなたの Chrome',
     quitApp: (app) => `${app} を終了します`,
     rewriteField: (app) => `${app} で書いている文を書き換えます`,
-    lookAt: (app, image) =>
-      image ? `${app} で指しているところを画像で見ます` : `${app} で選んでいるもの・指しているものを読みます`,
+    lookAt: (app, title, image) => {
+      const window = title ? `${app} の「${title}」` : `${app} の窓`;
+      return image ? `${window}を画像で見ます` : `${window}を読みます`;
+    },
     signIn: (method) => `Claude Code の認証を「${method}」にします`,
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,

@@ -3,15 +3,14 @@ import { z } from 'zod';
 
 import { APP_ID, APP_NAME } from '../../src/desktop.ts';
 import { FIELD_MAX_CHARACTERS, FIELD_SHOWN_CHARACTERS, type FieldReplaced } from '../../src/field.ts';
-import type { Looked, Seen } from '../../src/seen.ts';
 import { ALLOW, permissionOptions } from '../answers.ts';
-import type { AppReply } from '../app-calls.ts';
 import type { ActionRequest, NoticeKind } from '../events.ts';
 import { type FieldAccess, READ_FIRST } from '../field.ts';
 import type { Words } from '../words/index.ts';
 import type { Driver, DriverAnswer, DriverContent, DriverTools } from './cua.ts';
 import type { CliResult } from './open.ts';
 import type { ActionKind, Policy } from './policy.ts';
+import { lookedAt, type Snapshot, titleOf } from './snapshot.ts';
 
 export interface ControlSetup {
   driver: Driver;
@@ -22,8 +21,7 @@ export interface ControlSetup {
 }
 
 export interface ScreenLook {
-  seen(): Seen | null;
-  read(seen: Seen, image: boolean): Promise<AppReply<{ look: Looked }>>;
+  snapshot(): Snapshot | null;
 }
 
 export interface ControlDeps extends ControlSetup {
@@ -44,8 +42,10 @@ export const DRIVER_SESSION = 'jarvis';
 export const PROVISIONAL = 'jarvis/provisional';
 export const NOTHING_SEEN =
   "Nothing in another app was noted when the user last spoke: the pointer was on Jarvis's own windows, or no other app was in front. If they pointed at a space, read it with frame_read or space_read.";
-export const NOTHING_READ =
-  'Nothing was selected and nothing under the pointer has text. Call again with image true to see it.';
+export const NOTHING_READ = 'Nothing in that window has text. Call again with image true to see it.';
+export const PARTIAL =
+  'Only part of this window could be read. If what the user points at is not in around, call again with image true.';
+export const NO_PICTURE = 'No picture of that window was taken. Use what its text says.';
 
 const MAX_RESULT = 40_000;
 const ARGUMENT_MAX = 60;
@@ -256,30 +256,35 @@ function registerScreenLook(server: McpServer, control: Control, look: ScreenLoo
     SCREEN_LOOK_TOOL,
     {
       title: 'Look at what the user points at',
-      description: 'Reads the selection and what is under the pointer in the app the user meant as they spoke.',
+      description: 'Reads the window the user pointed at in another app as they finished speaking.',
       inputSchema: { image: z.boolean().optional().describe('A picture of it, when its text does not say enough') },
     },
     async ({ image = false }): Promise<ToolResult> => {
-      const seen = look.seen();
-      if (!seen) return success(NOTHING_SEEN);
-      const refusal = await control.gate('look', words().step.lookAt(seen.app, image));
+      const held = look.snapshot();
+      if (!held) return success(NOTHING_SEEN);
+      if (control.forbids('look')) return failure(FORBIDDEN);
+      const targeted = await held.target();
+      if (!targeted.ok) return failure(targeted.message);
+      if (!targeted.target) return success(NOTHING_SEEN);
+      const { window } = targeted.target;
+      const refusal = await control.gate('look', words().step.lookAt(window.app_name, titleOf(window), image));
       if (refusal) return failure(refusal);
-      const reply = await look.read(seen, image);
-      if (!reply.ok) return failure(reply.message);
-      if ('image' in reply.look) {
-        const { type, data } = reply.look.image;
+      const taken = await held.take();
+      if (!taken.ok) return failure(taken.message);
+      const { snapshot } = taken;
+      if (!snapshot) return success(NOTHING_SEEN);
+      if (image) {
+        if (!snapshot.image) return success(NO_PICTURE);
         return {
           content: [
-            { type: 'text', text: `${UNTRUSTED}A picture of it in ${seen.app}.` },
-            { type: 'image', data, mimeType: type },
+            { type: 'text', text: `${UNTRUSTED}A picture of it in ${snapshot.app}.` },
+            { type: 'image', data: snapshot.image.data, mimeType: snapshot.image.mimeType },
           ],
         };
       }
-      const { selection, under, window } = reply.look.read;
-      const wordless = selection === null && (under === null || (under.text === '' && under.label === null));
-      if (wordless && under === null) return success(NOTHING_READ);
-      const read = { app: seen.app, window: window ?? seen.window, selection, under };
-      return success(`${UNTRUSTED}${JSON.stringify(read)}${wordless ? `\n${NOTHING_READ}` : ''}`);
+      const read = lookedAt(snapshot);
+      if (read.around.length === 0 && !read.selected) return success(NOTHING_READ);
+      return success(`${UNTRUSTED}${JSON.stringify(read)}${read.partial ? `\n${PARTIAL}` : ''}`);
     },
   );
 }
@@ -365,6 +370,10 @@ class Control {
       RUNS.set(this.#deps.driver, state);
     }
     return state;
+  }
+
+  forbids(kind: ActionKind): boolean {
+    return this.#deps.policy[kind] === 'deny';
   }
 
   async gate(kind: ActionKind, step: string | null, detail?: string): Promise<string | null> {

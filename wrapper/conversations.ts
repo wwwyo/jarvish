@@ -1,12 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { type EdgeCard, type Looking, LOOKING_AT_NOTHING } from '../src/edge-card.ts';
+import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type ScreenPoint } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
 import type { PromptImage, SentImage } from '../src/images.ts';
 import type { Pointed } from '../src/pointed.ts';
-import type { Seen } from '../src/seen.ts';
 import { DENY, type FormValues, formValues, pickedByWords, pickOption } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
+import type { Snapshot } from './control/snapshot.ts';
 import type {
   ActionClosedBy,
   ActionRequest,
@@ -139,7 +139,7 @@ export class Conversations {
   readonly #queues = new Map<string, Promise<unknown>>();
   readonly #tidied = new Set<string>();
   readonly #looking = new Map<string, { turnId: string; space: string }>();
-  readonly #seen = new Map<string, { turnId: string; seen: Seen }>();
+  readonly #snapshots = new Map<string, { turnId: string; snapshot: Snapshot }>();
   readonly #statuses = new Map<string, string>();
   readonly #notices = new Map<string, Map<string, StoredEvent>>();
   #tools = 0;
@@ -186,7 +186,8 @@ export class Conversations {
       looking?: string | null;
       card?: EdgeCard | null;
       pointed?: Pointed | null;
-      seen?: Seen | null;
+      pointer?: ScreenPoint | null;
+      snapshot?: Snapshot | null;
       images?: readonly SentImage[];
       prompt?: string;
     } = {},
@@ -206,7 +207,7 @@ export class Conversations {
           space: from.looking ?? null,
           card: from.card ?? null,
           pointed: from.pointed ?? null,
-          seen: from.seen ?? null,
+          pointer: from.pointer ?? null,
         };
         let live = await this.#ensureLive(conversationId);
         const open =
@@ -230,13 +231,15 @@ export class Conversations {
             added.told();
             taken = true;
             live.heard = turnId;
-            this.#noteSeen(conversationId, turnId, looking.seen);
+            if (live.turnId === turnId) this.#noteSnapshot(conversationId, turnId, from.snapshot ?? null);
             const { seq } = this.#append(conversationId, { type: 'turn-add', turnId, text, ...thumbs(images) });
             return { turnId, seq, added: true };
           }
         }
         if (live.turnId) await this.#stop(conversationId, live);
-        const begun = await this.#begin(conversationId, live, text, received, undefined, looking, images, from.prompt);
+        const begun = await this.#begin(conversationId, live, text, received, undefined, looking, images, from.prompt, {
+          snapshot: from.snapshot ?? null,
+        });
         taken = begun.handed;
         return { turnId: begun.turnId, seq: begun.seq };
       } finally {
@@ -282,6 +285,7 @@ export class Conversations {
     looking: Looking = LOOKING_AT_NOTHING,
     images: readonly SentImage[] = [],
     prompt: string = text,
+    { snapshot }: { snapshot: Snapshot | null } = { snapshot: null },
   ): Promise<{ turnId: string; seq: number; handed: boolean }> {
     let live = from;
     if (live.clearAfter !== null || live.clearOwed) {
@@ -292,6 +296,7 @@ export class Conversations {
     const turnId = randomUUID();
     live.turnId = turnId;
     if (!source) live.heard = turnId;
+    this.#noteSnapshot(conversationId, turnId, snapshot);
     const { seq } = this.#append(conversationId, {
       type: 'turn-start',
       turnId,
@@ -320,20 +325,19 @@ export class Conversations {
     if (space !== null && this.#spaces?.get(space)) {
       this.#looking.set(conversationId, { turnId, space });
     } else this.#looking.delete(conversationId);
-    this.#noteSeen(conversationId, turnId, looking.seen);
     this.#sawCard(conversationId, looking.card);
     return this.#withLooking(conversationId, text, looking);
   }
 
-  #noteSeen(conversationId: string, turnId: string, seen: Seen | null): void {
-    if (seen) this.#seen.set(conversationId, { turnId, seen });
-    else this.#seen.delete(conversationId);
+  #noteSnapshot(conversationId: string, turnId: string, snapshot: Snapshot | null): void {
+    if (snapshot) this.#snapshots.set(conversationId, { turnId, snapshot });
+    else this.#snapshots.delete(conversationId);
   }
 
-  seenNow(conversationId: string): Seen | null {
-    const noted = this.#seen.get(conversationId);
+  snapshotNow(conversationId: string): Snapshot | null {
+    const noted = this.#snapshots.get(conversationId);
     const turnId = this.#lives.get(conversationId)?.turnId ?? null;
-    return noted && noted.turnId === turnId ? noted.seen : null;
+    return noted && noted.turnId === turnId ? noted.snapshot : null;
   }
 
   #withLooking(conversationId: string, text: string, looking: Looking): string {
@@ -570,6 +574,7 @@ export class Conversations {
       action.settle(null, 'abort');
     this.#store.forgetHarnessSessions(conversationId);
     this.#statuses.delete(conversationId);
+    this.#snapshots.delete(conversationId);
     this.#notices.delete(conversationId);
     this.#append(conversationId, { type: 'cleared' });
   }
@@ -941,6 +946,7 @@ export class Conversations {
     if (event.type === 'turn-end') {
       if (event.turnId !== live.turnId) return;
       live.turnId = null;
+      this.#snapshots.delete(conversationId);
       compact = live.compactAfter === event.turnId && event.reason === 'completed' && live.clearAfter === null;
       live.compactAfter = null;
       this.#closeActions(live, 'abort');
@@ -1052,6 +1058,7 @@ export class Conversations {
       live.clearAfter = clearAfter;
       if (turnId && live.turnId === turnId) {
         live.turnId = null;
+        this.#snapshots.delete(conversationId);
         this.#append(conversationId, { type: 'turn-end', turnId, reason: 'aborted' });
       }
     }
@@ -1061,6 +1068,7 @@ export class Conversations {
     console.error(`[jarvis] turn ${turnId} in ${conversationId} failed:`, error);
     if (live.turnId !== turnId) return;
     live.turnId = null;
+    this.#snapshots.delete(conversationId);
     this.#closeActions(live, 'abort');
     this.#append(conversationId, { type: 'turn-end', turnId, reason: 'failed' });
   }

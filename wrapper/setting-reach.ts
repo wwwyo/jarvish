@@ -71,9 +71,7 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/abort': { notSetting: CONVERSATION },
   'POST /conversations/:id/model': { setting: 'model' },
   'POST /conversations/:id/effort': { setting: 'effort' },
-  'POST /conversations/:id/app-calls/:callId': {
-    notSetting: 'the panel answering settings_read, setting_set or screen_look',
-  },
+  'POST /conversations/:id/app-calls/:callId': { notSetting: 'the panel answering settings_read or setting_set' },
   'POST /conversations/:id/field-calls/:callId': { notSetting: 'the panel answering field_read or field_replace' },
   'POST /conversations/:id/voice-commands': {
     notSetting: 'checking whether a turn said to Jarvis asks for one of the dictation commands, not a setting',
@@ -109,8 +107,6 @@ export const NATIVE: Record<string, Reach> = {
   show_card: { notSetting: SPACE },
   pointed: { notSetting: SPACE },
   point_answer: { notSetting: SPACE },
-  seen: { notSetting: SPACE },
-  look: { tools: ['screen_look'] },
   show_settings: { tools: ['settings_open'] },
   place_panel: { notSetting: WINDOW },
   lower_panel: { notSetting: WINDOW },
@@ -142,6 +138,7 @@ export const NATIVE: Record<string, Reach> = {
   dictation_type: { notSetting: DICTATION },
   dictation_press_key: { notSetting: DICTATION },
   dictation_field_read: { tools: ['field_read'] },
+  dictation_field_selected: { tools: ['screen_look'] },
   dictation_field_replace: { tools: ['field_replace'] },
 };
 

@@ -50,8 +50,10 @@ export const en = {
     inChrome: 'your Chrome',
     quitApp: (app: string) => `Quit ${app}`,
     rewriteField: (app: string) => `Rewrite the text you are writing in ${app}`,
-    lookAt: (app: string, image: boolean) =>
-      image ? `See a picture of what you point at in ${app}` : `Read what you point at in ${app}`,
+    lookAt: (app: string, title: string | null, image: boolean): string => {
+      const window = title ? `"${title}" in ${app}` : `the ${app} window`;
+      return image ? `See a picture of ${window}` : `Read ${window}`;
+    },
     act: (action: string, typed: string | null, doing: string) => `${action}${typed ? ` "${typed}"` : ''} (${doing})`,
     actions: {
       launch_app: 'Open an app',

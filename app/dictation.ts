@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 import type { SendKey } from '../src/commands.ts';
 import { type HeldKey, macKeyCodes } from '../src/dictation-key.ts';
-import type { FieldAnswer, FieldCall, FieldReplaced, FieldText } from '../src/field.ts';
+import type { FieldAnswer, FieldCall, FieldReplaced, FieldText, WindowBounds } from '../src/field.ts';
 import { browserStorage, type KeptStorage, store, stored } from './storage.ts';
 
 export type Destination =
@@ -114,18 +114,21 @@ export const TERMINAL_FIELD = 'A terminal has the keyboard focus, not a text fie
 export interface FieldParts {
   destination(): Promise<Destination>;
   read(): Promise<FieldText | null>;
+  selected(pid: number, bounds: WindowBounds): Promise<string | null>;
   replace(pid: number, expected: string, text: string): Promise<FieldReplaced>;
 }
 
 export const NATIVE_FIELD: FieldParts = {
   destination: dictationDestination,
   read: () => invoke<FieldText | null>('dictation_field_read'),
+  selected: (pid, bounds) => invoke<string | null>('dictation_field_selected', { pid, bounds }),
   replace: (pid, expected, text) => invoke<FieldReplaced>('dictation_field_replace', { pid, expected, text }),
 };
 
 export async function answerFieldCall(call: FieldCall, parts: FieldParts = NATIVE_FIELD): Promise<FieldAnswer> {
   try {
     if (call.method === 'replace') return { replaced: await parts.replace(call.pid, call.expected, call.text) };
+    if (call.method === 'selected') return { selected: await parts.selected(call.pid, call.bounds) };
     const destination = await parts.destination();
     if (destination.kind === 'secure') return { error: SECURE_FIELD };
     if (destination.kind === 'field' && destination.terminal) return { error: TERMINAL_FIELD };
