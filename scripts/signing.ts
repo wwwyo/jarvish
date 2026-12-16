@@ -78,7 +78,7 @@ function setup(): void {
     console.log(`The certificate "${SIGNING_IDENTITY}" is already in the keychain. Nothing was changed.`);
     return;
   }
-  const dir = mkdtempSync(join(tmpdir(), 'jarvis-signing-'));
+  const dir = mkdtempSync(join(tmpdir(), 'meow-signing-'));
   const transfer = randomBytes(24).toString('hex');
   try {
     writeFileSync(join(dir, 'cert.cnf'), certificateConfig(), { mode: 0o600 });
@@ -116,9 +116,9 @@ function setup(): void {
         '-out',
         bundle,
         '-passout',
-        'env:JARVIS_TRANSFER',
+        'env:MEOW_TRANSFER',
       ],
-      { JARVIS_TRANSFER: transfer },
+      { MEOW_TRANSFER: transfer },
     );
     step('security', ['import', bundle, '-k', 'login.keychain', '-P', transfer, '-T', '/usr/bin/codesign']);
     step('security', ['add-trusted-cert', '-r', 'trustRoot', '-p', 'codeSign', '-k', 'login.keychain', cert]);
@@ -126,7 +126,7 @@ function setup(): void {
     rmSync(dir, { recursive: true, force: true });
   }
   console.log(
-    `Made "${SIGNING_IDENTITY}" in the login keychain. Build again (bun run desktop:restart), then allow Jarvis in System Settings > Privacy & Security > Accessibility once more; from then on it stays allowed across builds.`,
+    `Made "${SIGNING_IDENTITY}" in the login keychain. Build again (bun run desktop:restart), then allow Meow in System Settings > Privacy & Security > Accessibility once more; from then on it stays allowed across builds.`,
   );
 }
 
@@ -138,7 +138,20 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   try {
     if (args[0] === '--check' && args.length === 1) {
-      check(join(import.meta.dirname, '..', 'src-tauri', 'target', 'release', 'bundle', 'macos', 'Jarvis.app'));
+      check(
+        join(
+          import.meta.dirname,
+          '..',
+          'apps',
+          'desktop',
+          'src-tauri',
+          'target',
+          'release',
+          'bundle',
+          'macos',
+          'Meow.app',
+        ),
+      );
     } else if (args.length === 0) {
       setup();
     } else {

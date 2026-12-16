@@ -1,0 +1,4 @@
+"NSMicrophoneUsageDescription" = "Meow に声で話しかけるために、パネルでマイクを使います。";
+"NSDesktopFolderUsageDescription" = "頼まれた作業で、デスクトップのファイルを Meow が扱います。";
+"NSDocumentsFolderUsageDescription" = "頼まれた作業で、書類フォルダのファイルを Meow が扱います。";
+"NSDownloadsFolderUsageDescription" = "頼まれた作業で、ダウンロードフォルダのファイルを Meow が扱います。";

@@ -1,0 +1,133 @@
+import type { ActionKind, ActionOption, ActionRequest } from '@meow/shared/action.ts';
+import type { AppCall } from '@meow/shared/app-settings.ts';
+import type { FieldCall } from '@meow/shared/field.ts';
+import type { WorkEvent } from '@meow/shared/work.ts';
+
+import type { SettingKey } from './setting-ledger.ts';
+
+export type TurnEndReason = 'completed' | 'failed' | 'aborted';
+
+export type NoticeKind =
+  | 'sign-in'
+  | 'signed-in'
+  | 'limit'
+  | 'not-installed'
+  | 'stopped'
+  | 'failed'
+  | 'blocked'
+  | 'permission'
+  | 'warning'
+  | 'restarted';
+
+export type SignInState =
+  | { state: 'signed-in' }
+  | { state: 'signed-out' }
+  | { state: 'waiting'; url: string | null }
+  | { state: 'not-installed' }
+  | { state: 'failed'; message: string };
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+}
+
+export interface ModelChoice {
+  id: string;
+  label: string;
+}
+
+export interface ContextDetail extends ContextUse {
+  model: string | null;
+  parts: { id: string; name: string; tokens: number; kind: 'used' | 'buffer' | 'free' }[];
+  items: { group: 'mcp' | 'memory' | 'skill' | 'agent'; name: string; tokens: number }[];
+}
+
+export interface ContextUse {
+  used: number;
+  size: number;
+  percent: number;
+}
+
+export type TurnFrom = { work: string };
+
+type StoredTurnFrom = Partial<TurnFrom> & { board?: string; frame?: string };
+
+export function saidByUser(event: StoredTurnFrom): boolean {
+  return event.work === undefined && event.frame === undefined && event.board === undefined;
+}
+
+export type ActionClosedBy = 'person' | 'words' | 'timeout' | 'abort';
+
+export interface PastAction {
+  actionId: string;
+  kind: ActionKind;
+  question: string;
+  options: ActionOption[];
+  detail?: string;
+  choice: string | null;
+  by: ActionClosedBy;
+  at: string;
+}
+
+export type MeowEvent =
+  | ({ type: 'turn-start'; turnId: string; text: string; images?: string[] } & Partial<TurnFrom>)
+  | ({ type: 'turn-add'; turnId: string; text: string; images?: string[] } & Partial<TurnFrom>)
+  | { type: 'text-delta'; turnId: string; text: string }
+  | { type: 'text-end'; turnId: string }
+  | { type: 'snippet'; turnId: string; text: string }
+  | { type: 'frame'; turnId: string | null; frameId: string; title: string }
+  | { type: 'tool'; turnId: string; phase: 'start' | 'end'; name: string; label?: string }
+  | { type: 'reaction'; turnId: string; emoji: string }
+  | { type: 'status'; model: ModelInfo | null; context: ContextUse | null }
+  | ({
+      type: 'action';
+      turnId: string | null;
+      actionId: string;
+      stays?: true;
+    } & ActionRequest)
+  | { type: 'action-retry'; actionId: string; heard: string; message: string }
+  | { type: 'action-closed'; actionId: string; choice: string | null; by: ActionClosedBy; heard?: string }
+  | { type: 'notice'; kind: NoticeKind; message: string; url?: string }
+  | { type: 'cleared' }
+  | { type: 'turn-end'; turnId: string; reason: TurnEndReason }
+  | WorkEvent;
+
+export type StoredEvent = MeowEvent & { seq: number; at: string };
+
+export type LiveEvent =
+  | { type: 'open-settings' }
+  | { type: 'mute'; turnId: string | null }
+  | { type: 'setting'; key: SettingKey }
+  | { type: 'app-call'; callId: string; call: AppCall }
+  | { type: 'field-call'; callId: string; call: FieldCall }
+  | { type: 'inbox' }
+  | { type: 'extensions' };
+
+export interface AddedServer {
+  name: string;
+  type: 'http' | 'sse' | 'stdio';
+  url?: string;
+  headers?: Record<string, string>;
+  secretHeaders?: string[];
+  secretsAt?: number;
+  command?: string;
+  args?: string[];
+  env?: string[];
+  allowed?: string[];
+  signedInAt?: number;
+  signIn?: 'needed' | 'signed-in';
+}
+
+export interface PluginServerView {
+  name: string;
+  plugin: string;
+  allowed: string[];
+}
+
+export interface SettingsView {
+  mcpServers: AddedServer[];
+  pluginServers: PluginServerView[];
+  plugins: string[];
+  skills: { name: string; description: string }[];
+  secrets: { name: string; setAt: number }[];
+}

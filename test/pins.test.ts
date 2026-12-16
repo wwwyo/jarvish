@@ -20,8 +20,8 @@ function speechCpp(manifest: string): string | undefined {
 }
 
 describe('versions pinned in more than one place', () => {
-  const hearing = read('hearing', 'Cargo.toml');
-  const desktop = read('src-tauri', 'Cargo.toml');
+  const hearing = read('packages', 'hearing', 'Cargo.toml');
+  const desktop = read('apps', 'desktop', 'src-tauri', 'Cargo.toml');
 
   it('checks downloads with the sha2 the hearing crate uses', () => {
     const version = pinned(hearing, 'sha2');
@@ -30,7 +30,7 @@ describe('versions pinned in more than one place', () => {
   });
 
   it("uses the objc2 crates at the versions Tauri's own build locks", () => {
-    const lock = read('src-tauri', 'Cargo.lock');
+    const lock = read('apps', 'desktop', 'src-tauri', 'Cargo.lock');
     const names = ['objc2', 'block2', 'objc2-app-kit', 'objc2-foundation', 'objc2-quartz-core'];
     for (const name of names) {
       const version = pinned(desktop, name);
@@ -46,12 +46,12 @@ describe('versions pinned in more than one place', () => {
   });
 
   it('builds the FluidAudio worker from one exact release', () => {
-    expect(read('fluid', 'Package.swift')).toMatch(/FluidAudio\.git", exact: "\d+\.\d+\.\d+"/);
+    expect(read('apps', 'fluid', 'Package.swift')).toMatch(/FluidAudio\.git", exact: "\d+\.\d+\.\d+"/);
   });
 
   it("downloads the voice kit from the wheels the hearing crate's tests use", () => {
-    const kit = read('src-tauri', 'src', 'voice_kit.rs').split('pub fn wheels')[0] ?? '';
-    const assets = read('hearing', 'scripts', 'fetch-test-assets.sh');
+    const kit = read('apps', 'desktop', 'src-tauri', 'src', 'voice_kit.rs').split('pub fn wheels')[0] ?? '';
+    const assets = read('packages', 'hearing', 'scripts', 'fetch-test-assets.sh');
     const wheels = [...kit.matchAll(/url: "([^"]+)",\s*sha256: "([0-9a-f]{64})"/g)];
     const members = [...kit.matchAll(/path: "([^"]+)"/g)].map((match) => match[1] ?? '');
     expect(wheels).toHaveLength(3);

@@ -1,0 +1,54 @@
+[package]
+name = "meow"
+version = "0.1.0"
+description = "Meow's panel on the owner's Mac"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", features = [] }
+serde_json = "=1.0.154"
+
+[dependencies]
+# macos-private-api: the panel's window is clear, so only the notch and its card are seen.
+tauri = { version = "=2.13.0", features = ["macos-private-api"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+hearing = { path = "../../../packages/hearing", features = ["onnx", "speech-cpp"] }
+sha2 = "=0.11.1"
+# Requests from the windows to the wrapper go through here, so they share no browser connection pool.
+reqwest = { version = "=0.13.5", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+hearing = { path = "../../../packages/hearing", features = ["apple-speech", "speech-cpp"] }
+objc2 = "=0.6.5"
+block2 = "=0.6.2"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "block2",
+  "libc",
+  "objc2-core-foundation",
+  "objc2-quartz-core",
+  "NSAppearance",
+  "NSApplication",
+  "NSColor",
+  "NSEvent",
+  "NSGlassEffectView",
+  "NSGraphics",
+  "NSPasteboard",
+  "NSPasteboardItem",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSScreen",
+  "NSUserInterfaceItemIdentification",
+  "NSView",
+  "NSVisualEffectView",
+  "NSWindow",
+  "NSWorkspace",
+] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSData", "NSGeometry", "NSNotification", "NSOperation", "NSString"] }
+objc2-quartz-core = { version = "=0.3.2", default-features = false, features = ["std", "CALayer", "objc2-core-foundation"] }
+objc2-application-services = { version = "=0.3.2", default-features = false, features = ["std", "libc", "HIServices", "AXError", "AXUIElement", "AXValue"] }
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFCGTypes", "CFDate", "CFMachPort", "CFNumber", "CFRunLoop", "CFString"] }
+objc2-core-graphics = { version = "=0.3.2", default-features = false, features = ["std", "libc", "CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation", "CGWindow"] }

@@ -18,8 +18,8 @@ if (import.meta.main) {
       `No "${SIGNING_IDENTITY}" certificate: signing ad hoc, so macOS asks for Accessibility again after this build. bun run signing:setup makes the certificate.`,
     );
   }
-  const result = spawnSync('bun', ['x', ...buildArgs(identity)], {
-    cwd: join(import.meta.dirname, '..'),
+  const result = spawnSync('bun', ['run', ...buildArgs(identity)], {
+    cwd: join(import.meta.dirname, '..', 'apps', 'desktop'),
     stdio: 'inherit',
   });
   process.exit(result.status ?? 1);

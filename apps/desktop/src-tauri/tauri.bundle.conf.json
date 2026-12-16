@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "externalBin": [
+      "binaries/meow-server",
+      "binaries/claude",
+      "binaries/cua-driver",
+      "binaries/speech",
+      "binaries/fluid"
+    ]
+  }
+}

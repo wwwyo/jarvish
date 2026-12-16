@@ -5,11 +5,11 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { CUA_DRIVER_VERSION } from '../wrapper/control/cua.ts';
-import { SHIPPED_SKILL_NAMES } from '../wrapper/shipped-skills.ts';
+import { CUA_DRIVER_VERSION } from '../apps/server/control/cua.ts';
+import { SHIPPED_SKILL_NAMES } from '../apps/server/shipped-skills.ts';
 
 const root = join(import.meta.dirname, '..');
-const out = join(root, 'src-tauri', 'binaries');
+const out = join(root, 'apps', 'desktop', 'src-tauri', 'binaries');
 const require = createRequire(import.meta.url);
 
 const host = /^host: (\S+)$/m.exec(execFileSync('rustc', ['-vV'], { encoding: 'utf8' }))?.[1];
@@ -65,7 +65,7 @@ const git = (...args: string[]) => {
 const commit = git('rev-parse', '--short=12', 'HEAD');
 const build = commit && git('status', '--porcelain', '--untracked-files=no') ? `${commit}-dirty` : commit;
 
-const files = ['wrapper/SOUL.md', ...SHIPPED_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`)];
+const files = ['apps/server/SOUL.md', ...SHIPPED_SKILL_NAMES.map((name) => `.agents/skills/${name}/SKILL.md`)];
 execFileSync(
   'bun',
   [
@@ -76,9 +76,9 @@ execFileSync(
     '--root=.',
     '--loader=.md:file',
     '--asset-naming=[dir]/[name].[ext]',
-    `--define=JARVIS_BUILD=${JSON.stringify(build)}`,
-    `--outfile=${join(out, `jarvis-wrapper-${host}`)}`,
-    'wrapper/bin.ts',
+    `--define=MEOW_BUILD=${JSON.stringify(build)}`,
+    `--outfile=${join(out, `meow-server-${host}`)}`,
+    'apps/server/bin.ts',
     ...files,
   ],
   { cwd: root, stdio: 'inherit' },
@@ -99,7 +99,7 @@ function download(url: string, sha256: string, work: string): string {
 }
 
 const cua = join(out, `cua-driver-${host}`);
-const cuaWork = mkdtempSync(join(tmpdir(), 'jarvis-cua-'));
+const cuaWork = mkdtempSync(join(tmpdir(), 'meow-cua-'));
 try {
   const archive = `cua-driver-rs-${CUA_DRIVER_VERSION}-${target.cua.label}-binary.tar.gz`;
   const url = `https://github.com/trycua/cua/releases/download/cua-driver-rs-v${CUA_DRIVER_VERSION}/${archive}`;
@@ -120,7 +120,7 @@ function unsupported(message: string): string {
 
 const speech = join(out, `speech-${host}`);
 if (target.speech) {
-  const work = mkdtempSync(join(tmpdir(), 'jarvis-speech-'));
+  const work = mkdtempSync(join(tmpdir(), 'meow-speech-'));
   try {
     const url = `https://github.com/nyosegawa/speech.cpp/releases/download/v${SPEECH_VERSION}/${target.speech.zip}`;
     const zip = download(url, target.speech.sha256, work);
@@ -138,7 +138,7 @@ chmodSync(speech, 0o755);
 
 const fluid = join(out, `fluid-${host}`);
 if (target.fluid) {
-  const swift = ['build', '-c', 'release', '--package-path', join(root, 'fluid')];
+  const swift = ['build', '-c', 'release', '--package-path', join(root, 'apps', 'fluid')];
   execFileSync('swift', swift, { stdio: 'inherit' });
   const bin = execFileSync('swift', [...swift, '--show-bin-path'], { encoding: 'utf8' }).trim();
   copyFileSync(join(bin, 'fluid'), fluid);

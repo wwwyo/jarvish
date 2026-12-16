@@ -1,0 +1,20 @@
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+
+import { AUTH_SETTINGS, signInEnv } from './claude-code/sign-in.ts';
+import { readConfig } from './config.ts';
+
+const config = readConfig();
+
+console.log('Signing in your Claude Code, which Meow uses too.');
+mkdirSync(config.workDir, { recursive: true });
+const child = spawn(config.claudeBin, [...AUTH_SETTINGS, 'auth', 'login', '--claudeai'], {
+  cwd: config.workDir,
+  env: signInEnv(),
+  stdio: 'inherit',
+});
+child.on('error', (error) => {
+  console.error(`Could not start ${config.claudeBin}: ${error.message}. Is Claude Code installed?`);
+  process.exit(1);
+});
+child.on('exit', (code) => process.exit(code ?? 0));

@@ -12,11 +12,15 @@ dist/
 .DS_Store
 
 # Tauri
-src-tauri/target/
-hearing/target/
-hearing/assets.env
-fluid/.build/
-fluid/Package.resolved
-src-tauri/gen/
+apps/desktop/src-tauri/target/
+packages/hearing/target/
+packages/hearing/assets.env
+apps/fluid/.build/
+apps/fluid/Package.resolved
+apps/desktop/src-tauri/gen/
 # bun run sidecars
-src-tauri/binaries/
+apps/desktop/src-tauri/binaries/
+# builds left in checkouts from before apps/ and packages/
+/src-tauri/
+/hearing/
+/fluid/

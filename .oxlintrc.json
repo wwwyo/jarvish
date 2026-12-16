@@ -13,9 +13,9 @@
   },
   "overrides": [
     {
-      "files": ["app/**"],
+      "files": ["apps/desktop/app/**"],
       "rules": { "jarvish/local-storage": "error" }
     }
   ],
-  "ignorePatterns": ["dist/**", "**/target/**"]
+  "ignorePatterns": ["**/dist/**", "**/target/**"]
 }
