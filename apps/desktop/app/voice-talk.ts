@@ -1,4 +1,4 @@
-import type { PanelTiming } from '@meow/server/timings.ts';
+import type { TurnTiming } from '@meow/server/timings.ts';
 import { type Looking, LOOKING_AT_NOTHING, type Pointing } from '@meow/shared/edge-card.ts';
 
 import type { SendResult, StoredEvent } from './wrapper.ts';
@@ -19,7 +19,7 @@ export interface TalkParts {
   listening?(): boolean;
   react?(emoji: string): void;
   warm?(): void;
-  timing?(timing: PanelTiming): void;
+  timing?(timing: TurnTiming): void;
   now?(): number;
 }
 
@@ -36,8 +36,10 @@ interface Sent {
   added: boolean;
 }
 
+export type HeardTiming = Pick<TurnTiming, 'closed' | 'waited' | 'transcribed' | 'checked'>;
+
 export interface HeardTurn {
-  closedMs?: number;
+  timing?: HeardTiming;
   complete?: boolean;
   looking?: Promise<Looking> | null;
   pointing?: Promise<Pointing> | null;
@@ -57,7 +59,7 @@ const NOT_POINTING: Pointing = { pointer: null };
 
 interface Clock {
   at: number;
-  timing: PanelTiming;
+  timing: TurnTiming;
 }
 
 const EARLY_KEPT = 200;
@@ -123,7 +125,7 @@ export class Talk {
 
   async heard(words: string, turn: HeardTurn = {}): Promise<void> {
     this.#ownerTurn = false;
-    const { closedMs, complete = false } = turn;
+    const { complete = false } = turn;
     const at = this.#now();
     const pointing = turn.pointing ?? this.#parts.point?.() ?? Promise.resolve(NOT_POINTING);
     const from = this.#continuing;
@@ -182,8 +184,7 @@ export class Talk {
       if (sent.dropped) return;
       this.#turns.add(result.turnId);
       if (this.#parts.timing) {
-        const timing: PanelTiming = { turnId: result.turnId, sent: this.#now() - at };
-        if (closedMs !== undefined) timing.closed = closedMs;
+        const timing: TurnTiming = { turnId: result.turnId, ...turn.timing, sent: this.#now() - at };
         if (turn.complete !== undefined) timing.complete = turn.complete;
         this.#clocks.set(result.turnId, { at, timing });
       }

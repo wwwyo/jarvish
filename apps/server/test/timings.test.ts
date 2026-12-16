@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { spanIdOf, traceIdOf } from '../telemetry.ts';
-import { panelTimingBody, TurnTimings } from '../timings.ts';
+import { LATENCY_LINE, panelTimingBody, TurnTimings } from '../timings.ts';
 import { collector } from './helpers.ts';
 
 const T0 = 1_800_000_000_000;
@@ -9,10 +9,21 @@ const T0 = 1_800_000_000_000;
 function timings(on = true) {
   const sink = collector();
   let clock = T0;
-  const t = new TurnTimings({ traces: on ? sink.traces : null, harness: 'claude-code', now: () => clock });
+  const logged: string[] = [];
+  const t = new TurnTimings({
+    traces: on ? sink.traces : null,
+    harness: 'claude-code',
+    now: () => clock,
+    log: (line) => logged.push(line),
+  });
   return {
     t,
     ...sink,
+    lines: () =>
+      logged.map((line) => {
+        expect(line.startsWith(`${LATENCY_LINE} `)).toBe(true);
+        return JSON.parse(line.slice(LATENCY_LINE.length + 1)) as Record<string, unknown>;
+      }),
     tick: (ms: number) => {
       clock += ms;
     },
@@ -132,7 +143,7 @@ describe('turn timings', () => {
     expect(spans().map((span) => span.name)).not.toContain('meow.voice.reading');
   });
 
-  it('measures and sends nothing while no collector is set, nor for a turn it does not know', async () => {
+  it('sends nothing while no collector is set, nor for a turn it does not know', async () => {
     const off = timings(false);
     off.t.start('turn-1', 'c1', T0, false);
     off.t.end('turn-1', 'completed');
@@ -143,11 +154,76 @@ describe('turn timings', () => {
     await Promise.resolve();
     expect(off.sent).toEqual([]);
     expect(on.sent).toEqual([]);
+    expect(on.lines()).toEqual([]);
+  });
+
+  it('logs one line per typed turn, from its arrival to the end of its first MCP call, collector or not', () => {
+    const { t, tick, lines } = timings(false);
+    t.start('turn-1', 'c1', T0 - 5, true);
+    tick(200);
+    t.handed('turn-1');
+    t.harness('turn-1', {
+      request: 300,
+      firstToken: 1_200,
+      requests: 1,
+      stepsBefore: ['ToolSearch', 'mcp__mac__launch_app'],
+      firstCall: { name: 'mcp__mac__launch_app', start: 2_000, decided: 2_050, done: 2_400 },
+      model: 'claude-opus-5-5',
+    });
+    t.end('turn-1', 'completed');
+    t.end('turn-1', 'completed');
+    expect(lines()).toEqual([
+      {
+        kind: 'turn',
+        at: new Date(T0 + 200).toISOString(),
+        turn: 'turn-1',
+        end: 'completed',
+        spoken: false,
+        cold: true,
+        ms: { queue: 5, handOver: 200, prepare: 300, firstToken: 900, writeCall: 800, control: 50, run: 350 },
+        tool: 'mcp__mac__launch_app',
+        stepsBefore: ['ToolSearch', 'mcp__mac__launch_app'],
+        requests: 1,
+        model: 'claude-opus-5-5',
+      },
+    ]);
+  });
+
+  it("waits for the panel's part of a spoken turn and logs it before the server's", () => {
+    const { t, tick, lines } = timings(false);
+    t.start('turn-1', 'c1', T0, false, true);
+    tick(150);
+    t.handed('turn-1');
+    t.end('turn-1', 'completed');
+    expect(lines()).toEqual([]);
+    t.panel({ turnId: 'turn-1', closed: 900, waited: 800, transcribed: 120, checked: 30, sent: 260 });
+    t.panel({ turnId: 'turn-1', closed: 900, waited: 800, transcribed: 120, checked: 30, sent: 260 });
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0]).toMatchObject({
+      spoken: true,
+      waited: 800,
+      ms: { endOfTurn: 780, transcribe: 120, check: 30, reach: 110, queue: 0, handOver: 150 },
+    });
+  });
+
+  it('logs a voice command the panel ran itself', () => {
+    const { t, lines } = timings(false);
+    t.panel({ command: true, closed: 1_000, waited: 820, transcribed: 140.4, checked: 310, ran: 45 });
+    expect(lines()).toEqual([
+      {
+        kind: 'command',
+        at: new Date(T0).toISOString(),
+        waited: 820,
+        ms: { endOfTurn: 860, transcribe: 140, check: 310, run: 45 },
+      },
+    ]);
   });
 
   it('takes only numbers from the panel', () => {
     expect(panelTimingBody.safeParse({ turnId: 't', sent: 10 }).success).toBe(true);
     expect(panelTimingBody.safeParse({ turnId: 't', text: 'こんにちは' }).success).toBe(false);
     expect(panelTimingBody.safeParse({ turnId: 't', sent: -1 }).success).toBe(false);
+    expect(panelTimingBody.safeParse({ command: true, checked: 300, ran: 40 }).success).toBe(true);
+    expect(panelTimingBody.safeParse({ command: true, checked: 300, ran: 40, said: '送信' }).success).toBe(false);
   });
 });

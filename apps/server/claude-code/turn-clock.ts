@@ -1,4 +1,4 @@
-import type { HarnessTiming } from '../timings.ts';
+import type { FirstCall, HarnessTiming } from '../timings.ts';
 
 const PARTS = 4;
 const PART_MIN_MS = 20;
@@ -26,6 +26,8 @@ export class TurnClock {
   readonly #steps = new Map<string, { name: string; at: number }>();
   readonly #stepsBefore: string[] = [];
   #slowest?: { name: string; ms: number };
+  #firstCallId?: string;
+  #firstCall?: FirstCall;
   #cache?: HarnessTiming['cache'];
   #model?: string;
   #effort?: string;
@@ -67,9 +69,18 @@ export class TurnClock {
   stepStart(id: string | undefined, name: string): void {
     if (this.#words === undefined) this.#stepsBefore.push(name);
     if (id) this.#steps.set(id, { name, at: this.#now() });
+    if (id && !this.#firstCall && name.startsWith('mcp__')) {
+      this.#firstCallId = id;
+      this.#firstCall = { name, start: this.#now() - this.#handed };
+    }
+  }
+
+  decided(id: string | undefined): void {
+    if (this.#firstCall && id === this.#firstCallId) this.#firstCall.decided ??= this.#now() - this.#handed;
   }
 
   stepEnd(id: string | undefined): void {
+    if (this.#firstCall && id === this.#firstCallId) this.#firstCall.done ??= this.#now() - this.#handed;
     const step = id ? this.#steps.get(id) : undefined;
     if (!step || !id) return;
     this.#steps.delete(id);
@@ -93,6 +104,7 @@ export class TurnClock {
     if (this.#requests > 0) timing.requests = this.#requests;
     if (this.#stepsBefore.length > 0) timing.stepsBefore = [...this.#stepsBefore];
     if (this.#slowest) timing.slowestStep = this.#slowest;
+    if (this.#firstCall) timing.firstCall = { ...this.#firstCall };
     if (this.#cache) timing.cache = this.#cache;
     if (this.#model) timing.model = this.#model;
     if (this.#effort) timing.effort = this.#effort;

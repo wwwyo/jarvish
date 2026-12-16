@@ -841,6 +841,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#toolPhase('start', toolName, input.tool_input);
     if (!isMcpTool(toolName)) return {};
     const verdict = await this.#control(toolName, input.tool_input);
+    if (!input.agent_id) this.#turn?.clock?.decided(input.tool_use_id);
     return verdict.allowed ? allowNow("Meow's control allowed this call.") : deny(verdict.reason);
   }
 
