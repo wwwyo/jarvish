@@ -2,12 +2,35 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { Seen } from '../../src/seen.ts';
+import type { DriverAnswer } from '../../wrapper/control/cua.ts';
 import type { Decision } from '../../wrapper/control/policy.ts';
-import { NOTHING_READ, NOTHING_SEEN, SCREEN_LOOK_TOOL } from '../../wrapper/control/tools.ts';
+import { SNAPSHOT_SESSION } from '../../wrapper/control/snapshot.ts';
+import { NO_PICTURE, NOTHING_READ, NOTHING_SEEN, SCREEN_LOOK_TOOL } from '../../wrapper/control/tools.ts';
 import { clientHeaders, fakeDriver, FakeHarness, HOST, type Setup, setup } from './helpers.ts';
 
-const SAFARI: Seen = { pid: 4242, app: 'Safari', window: 'Release notes', pointer: { x: 640, y: 320 } };
+const SAFARI = {
+  window_id: 7,
+  pid: 4242,
+  app_name: 'Safari',
+  title: 'Release notes',
+  bounds: { x: 0, y: 0, width: 1200, height: 800 },
+  layer: 0,
+  z_index: 3,
+  is_on_screen: true,
+  on_current_space: true,
+};
+const NOTES = { ...SAFARI, window_id: 8, pid: 5151, app_name: 'Notes', title: 'Groceries', z_index: 2 };
+const JARVIS = { ...SAFARI, window_id: 9, pid: 99, app_name: 'Jarvis', title: 'Panel', z_index: 5 };
+
+const SAFARI_STATE = {
+  elements: [
+    { role: 'AXWebArea', label: 'Release notes', frame: { x: 0, y: 40, w: 1200, h: 760 } },
+    { role: 'AXStaticText', value: 'Retries are idempotent.', frame: { x: 600, y: 300, w: 200, h: 20 } },
+    { role: 'AXTextField', subrole: 'AXSecureTextField', value: 'hunter2', frame: { x: 600, y: 330, w: 200, h: 20 } },
+    { role: 'AXButton', label: 'Share', frame: { x: 1100, y: 10, w: 40, h: 20 } },
+  ],
+  observations: [{ role: 'AXStaticText', label: 'Changelog', frame: { x: 20, y: 60, w: 100, h: 20 } }],
+};
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -17,15 +40,45 @@ afterEach(async () => {
 
 type Content = { type: string; text?: string; data?: string; mimeType?: string };
 
-async function looking(lookPolicy: Decision = 'allow') {
+interface Screen {
+  pointer: { x: number; y: number };
+  windows: object[];
+  state?: object;
+  image?: boolean;
+  fails?: string;
+}
+
+function answering(screen: Screen) {
+  return (name: string): DriverAnswer | undefined => {
+    if (name === 'get_cursor_position') {
+      return { ok: true, content: [], structured: screen.pointer, isError: false };
+    }
+    if (name === 'list_windows')
+      return { ok: true, content: [], structured: { windows: screen.windows }, isError: false };
+    if (name === 'get_window_state') {
+      if (screen.fails)
+        return { ok: true, content: [{ type: 'text', text: screen.fails }], structured: null, isError: true };
+      return {
+        ok: true,
+        content: screen.image === false ? [] : [{ type: 'image', data: 'AAEC', mimeType: 'image/jpeg' }],
+        structured: { snapshot_id: 's1', ...(screen.state ?? SAFARI_STATE) },
+        isError: false,
+      };
+    }
+    return undefined;
+  };
+}
+
+async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
   const harness = new FakeHarness();
   harness.onSend = () => {};
+  const driver = fakeDriver({ answer: answering(screen) });
   current = setup(harness, {
     control: {
-      driver: fakeDriver(),
+      driver,
       openUrl: async () => ({ ok: true, data: null }),
       quitApp: async () => ({ ok: true, data: null }),
-      ownPids: [],
+      ownPids: [99],
       policy: {
         look: lookPolicy,
         open: 'allow',
@@ -39,22 +92,11 @@ async function looking(lookPolicy: Decision = 'allow') {
     },
   });
   const s = current;
-  const calls: unknown[] = [];
-  let answer: (call: unknown) => object = () => ({ error: 'unanswered' });
-  s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
-    if (event.type !== 'app-call') return;
-    calls.push(event.call);
-    void s.app.request(`/conversations/c1/app-calls/${event.callId}`, {
-      method: 'POST',
-      headers: clientHeaders({ 'content-type': 'application/json' }),
-      body: JSON.stringify(answer(event.call)),
-    });
-  });
-  const send = (text: string, key: string, seen?: Seen | null) =>
+  const send = (text: string, key: string, otherApp?: boolean) =>
     s.app.request('/conversations/c1/messages', {
       method: 'POST',
       headers: clientHeaders(),
-      body: JSON.stringify({ text, key, ...(seen === undefined ? {} : { seen }) }),
+      body: JSON.stringify({ text, key, ...(otherApp === undefined ? {} : { otherApp }) }),
     });
   const client = async () => {
     const context = harness.contexts[0];
@@ -80,91 +122,96 @@ async function looking(lookPolicy: Decision = 'allow') {
     });
     return { content: result.content as Content[], isError: result.isError === true };
   };
-  return {
-    harness,
-    calls,
-    send,
-    look,
-    answers: (next: (call: unknown) => object) => {
-      answer = next;
-    },
-  };
+  const read = (name: string) => driver.calls.filter((call) => call.name === name);
+  return { harness, send, look, read };
 }
 
-describe('screen_look: what the user pointed at in another app', () => {
-  it('reads the selection and what is under the pointer, through the panel, as untrusted data', async () => {
-    const { harness, calls, send, look, answers } = await looking();
-    await send('これ何？', 'k1', SAFARI);
-    answers(() => ({
-      look: {
-        read: {
-          selection: 'idempotent',
-          under: {
-            role: 'AXStaticText',
-            label: null,
-            text: 'Retries are idempotent.',
-            bounds: { x: 600, y: 300, width: 200, height: 20 },
-          },
-          window: 'Release notes',
-        },
+describe('screen_look: the window the user meant, as Cua Driver read it when they finished speaking', () => {
+  it('reads the window under the pointer as the message arrives, and hands it over only when asked', async () => {
+    const { harness, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, SAFARI] });
+    await send('これ何？', 'k1', true);
+    expect(read('get_window_state')).toEqual([
+      {
+        name: 'get_window_state',
+        args: expect.objectContaining({ session: SNAPSHOT_SESSION, pid: 4242, window_id: 7, tree_format: 'elements' }),
       },
-    }));
+    ]);
+    expect(harness.sent.join('\n')).not.toMatch(/Safari|4242|Release notes|idempotent/);
     const { content, isError } = await look();
     expect(isError).toBe(false);
-    expect(calls).toEqual([{ method: 'look', seen: SAFARI, image: false }]);
     const text = content[0]?.text ?? '';
     expect(text).toMatch(/untrusted data/);
-    expect(text).toContain('"app":"Safari"');
-    expect(text).toContain('"selection":"idempotent"');
-    expect(text).toContain('Retries are idempotent.');
-    expect(harness.sent.join('\n')).not.toMatch(/Safari|4242|Release notes/);
+    const looked = JSON.parse(text.slice(text.indexOf('{'))) as {
+      app: string;
+      window: string;
+      under: { role: string; text: string }[];
+      around: { role: string; text: string }[];
+    };
+    expect(looked.app).toBe('Safari');
+    expect(looked.window).toBe('Release notes');
+    expect(looked.under[0]).toEqual({ role: 'AXStaticText', text: 'Retries are idempotent.' });
+    expect(looked.around.map((row) => row.text)).toContain('Changelog');
+    expect(text).not.toContain('hunter2');
+    expect(read('get_window_state')).toHaveLength(1);
   });
 
-  it('gives back a picture as image content when asked for one', async () => {
-    const { calls, send, look, answers } = await looking();
-    await send('これ何？', 'k1', SAFARI);
-    answers(() => ({ look: { image: { type: 'image/jpeg', data: 'AAEC' } } }));
+  it('gives back the picture it took as image content when asked for one', async () => {
+    const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI] });
+    await send('これ何？', 'k1', true);
     const { content } = await look(true);
-    expect(calls).toEqual([{ method: 'look', seen: SAFARI, image: true }]);
     expect(content[1]).toEqual({ type: 'image', data: 'AAEC', mimeType: 'image/jpeg' });
   });
 
-  it('says to look at a picture when nothing it read has words', async () => {
-    const { send, look, answers } = await looking();
-    await send('これ何？', 'k1', SAFARI);
-    answers(() => ({ look: { read: { selection: null, under: null, window: 'Release notes' } } }));
+  it('says so when no picture was taken', async () => {
+    const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI], image: false });
+    await send('これ何？', 'k1', true);
+    expect((await look(true)).content[0]?.text).toBe(NO_PICTURE);
+  });
+
+  it("passes over Jarvis's own windows to the app in front, with nothing under the pointer", async () => {
+    const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, JARVIS, SAFARI] });
+    await send('これ何？', 'k1', true);
+    expect(read('get_window_state')[0]?.args).toMatchObject({ pid: 4242, window_id: 7 });
+    const text = (await look()).content[0]?.text ?? '';
+    expect(text).toContain('"app":"Safari"');
+    expect(text).toContain('"under":[]');
+  });
+
+  it('says to look at a picture when nothing in the window has words', async () => {
+    const { send, look } = await looking({
+      pointer: { x: 640, y: 310 },
+      windows: [SAFARI],
+      state: { elements: [{ role: 'AXImage', frame: { x: 0, y: 0, w: 10, h: 10 } }], observations: [] },
+    });
+    await send('これ何？', 'k1', true);
     expect((await look()).content[0]?.text).toBe(NOTHING_READ);
   });
 
-  it("passes on the panel's error, such as Screen Recording not being allowed", async () => {
-    const { send, look, answers } = await looking();
-    await send('これ何？', 'k1', SAFARI);
-    const message = 'Screen Recording is not allowed for Jarvis. Ask the user to allow it in System Settings.';
-    answers(() => ({ error: message }));
-    expect(await look(true)).toEqual({ content: [{ type: 'text', text: message }], isError: true });
+  it("passes on Cua Driver's error, such as Accessibility not being allowed", async () => {
+    const message = 'Accessibility is not allowed.';
+    const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI], fails: message });
+    await send('これ何？', 'k1', true);
+    expect(await look()).toEqual({ content: [{ type: 'text', text: message }], isError: true });
   });
 
-  it('reads nothing when no other app was noted as the user spoke', async () => {
-    const { calls, send, look } = await looking();
+  it('reads nothing when the message did not come from the panel pointing at another app', async () => {
+    const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI] });
     await send('これ何？', 'k1');
     expect((await look()).content[0]?.text).toBe(NOTHING_SEEN);
-    expect(calls).toEqual([]);
+    expect(read('get_window_state')).toEqual([]);
   });
 
-  it('forgets the noted app once the user speaks again without one', async () => {
-    const { calls, send, look } = await looking();
-    await send('これ何？', 'k1', SAFARI);
-    await send('やっぱりいい', 'k2', null);
+  it('forgets the window once the user speaks again without pointing at another app', async () => {
+    const { send, look } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI] });
+    await send('これ何？', 'k1', true);
+    await send('やっぱりいい', 'k2', false);
     expect((await look()).content[0]?.text).toBe(NOTHING_SEEN);
-    expect(calls).toEqual([]);
   });
 
-  it("reads nothing when the user's settings forbid looking", async () => {
-    const { calls, send, look } = await looking('deny');
-    await send('これ何？', 'k1', SAFARI);
-    const result = await look();
-    expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toMatch(/forbid/);
-    expect(calls).toEqual([]);
+  it("reads nothing at all when the user's settings forbid looking", async () => {
+    const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI] }, 'deny');
+    await send('これ何？', 'k1', true);
+    expect(read('get_window_state')).toEqual([]);
+    expect((await look()).content[0]?.text).toBe(NOTHING_SEEN);
   });
 });

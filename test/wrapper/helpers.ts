@@ -41,7 +41,7 @@ export function fakeDriver(
   options: {
     accessibility?: boolean;
     broken?: string;
-    answer?: (name: string, args: Record<string, unknown>) => DriverAnswer;
+    answer?: (name: string, args: Record<string, unknown>) => DriverAnswer | undefined;
   } = {},
 ): FakeDriver {
   const calls: FakeDriver['calls'] = [];

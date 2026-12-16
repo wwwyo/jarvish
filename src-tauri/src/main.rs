@@ -33,7 +33,6 @@ mod looking;
 mod notch;
 mod one_window;
 mod pointing;
-mod seeing;
 mod voice;
 mod voice_kit;
 
@@ -619,8 +618,6 @@ fn main() {
             looking::show_card,
             pointing::pointed,
             pointing::point_answer,
-            seeing::seen,
-            seeing::look,
             show_settings,
             place_panel,
             lower_panel,

@@ -316,7 +316,7 @@ pub async fn dictation_field_replace(
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) mod mac {
+mod mac {
     use std::collections::HashSet;
     use std::ptr::NonNull;
     use std::sync::Mutex;
@@ -347,15 +347,15 @@ pub(crate) mod mac {
     static OPENED: Mutex<Option<HashSet<i32>>> = Mutex::new(None);
     static LAST_SEEN: Mutex<String> = Mutex::new(String::new());
 
-    pub(crate) struct Front {
-        pub(crate) pid: i32,
-        pub(crate) app: String,
+    struct Front {
+        pid: i32,
+        app: String,
         bundle: String,
     }
 
     /// The app with the keyboard focus, which is not the active app while a panel that does not activate its app
     /// (a launcher, an assistant's input bar) holds it.
-    pub(crate) fn front() -> Option<Front> {
+    fn front() -> Option<Front> {
         let system = unsafe { AXUIElement::new_system_wide() };
         let focused = attribute(&system, "AXFocusedApplication")?
             .downcast::<AXUIElement>()
@@ -380,13 +380,13 @@ pub(crate) mod mac {
         })
     }
 
-    pub(crate) fn application(pid: i32) -> CFRetained<AXUIElement> {
+    fn application(pid: i32) -> CFRetained<AXUIElement> {
         let element = unsafe { AXUIElement::new_application(pid) };
         unsafe { element.set_messaging_timeout(TIMEOUT_SECONDS) };
         element
     }
 
-    pub(crate) fn attribute(element: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
+    fn attribute(element: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
         let name = CFString::from_str(name);
         let mut value: *const CFType = std::ptr::null();
         let error = unsafe { element.copy_attribute_value(&name, NonNull::from(&mut value)) };
@@ -395,7 +395,7 @@ pub(crate) mod mac {
         (error == AXError::Success).then_some(value)
     }
 
-    pub(crate) fn text(element: &AXUIElement, name: &str) -> Option<String> {
+    fn text(element: &AXUIElement, name: &str) -> Option<String> {
         attribute(element, name)?
             .downcast_ref::<CFString>()
             .map(|text| text.to_string())
@@ -408,7 +408,7 @@ pub(crate) mod mac {
         error == AXError::Success && settable != 0
     }
 
-    pub(crate) fn focused_element(app: &AXUIElement) -> Option<CFRetained<AXUIElement>> {
+    fn focused_element(app: &AXUIElement) -> Option<CFRetained<AXUIElement>> {
         attribute(app, "AXFocusedUIElement")?
             .downcast::<AXUIElement>()
             .ok()
@@ -416,7 +416,7 @@ pub(crate) mod mac {
 
     /// Chromium and Electron keep their page's accessibility off until asked, and until then report the page's view, not
     /// the field in it, as the focused element; this asks once per app, whatever the focus is.
-    pub(crate) fn open_web_accessibility(pid: i32, app: &AXUIElement) {
+    fn open_web_accessibility(pid: i32, app: &AXUIElement) {
         let mut opened = OPENED
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());

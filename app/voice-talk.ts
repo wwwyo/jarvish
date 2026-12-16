@@ -46,7 +46,7 @@ export function joined(before: string, after: string): string {
 
 const WARM_EVERY_MS = 5_000;
 
-const NOT_POINTING: Pointing = { pointed: null, seen: null };
+const NOT_POINTING: Pointing = { pointed: null, otherApp: false };
 
 interface Clock {
   at: number;

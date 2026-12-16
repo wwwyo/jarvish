@@ -1,0 +1,208 @@
+import { z } from 'zod';
+
+import { APP_ID, APP_NAME } from '../../src/desktop.ts';
+import type { Driver, DriverContent } from './cua.ts';
+
+export const SNAPSHOT_SESSION = 'jarvis/look';
+export const SNAPSHOT_IMAGE_EDGE = 1600;
+export const MAX_SNAPSHOT_TEXT = 12_000;
+const MAX_ROW_TEXT = 1_000;
+const UNDER_ROWS = 3;
+const SECURE = 'AXSecureTextField';
+const OWN_NAMES = [APP_NAME, APP_ID].map((name) => name.toLowerCase());
+
+const finite = z.number().finite();
+const pointSchema = z.object({ x: finite, y: finite });
+export type Point = z.output<typeof pointSchema>;
+
+const boundsSchema = z.object({ x: finite, y: finite, width: finite, height: finite });
+const listedSchema = z.object({
+  windows: z.array(
+    z.object({
+      window_id: z.number().int(),
+      pid: z.number().int(),
+      app_name: z.string().catch(''),
+      title: z.string().nullable().catch(null),
+      bounds: boundsSchema,
+      layer: z.number().catch(0),
+      z_index: z.number().nullable().catch(null),
+      is_on_screen: z.boolean().catch(false),
+      on_current_space: z.boolean().nullable().catch(null),
+      kind: z.string().optional().catch(undefined),
+    }),
+  ),
+});
+type Listed = z.output<typeof listedSchema>['windows'][number];
+
+const rowSchema = z.object({
+  role: z.string().catch(''),
+  subrole: z.string().optional().catch(undefined),
+  label: z.string().optional().catch(undefined),
+  value: z.string().optional().catch(undefined),
+  frame: z.object({ x: finite, y: finite, w: finite, h: finite }).optional().catch(undefined),
+});
+const stateSchema = z.object({
+  elements: z.array(z.unknown()).catch([]),
+  observations: z.array(z.unknown()).catch([]),
+});
+
+export interface Row {
+  role: string;
+  text: string;
+  frame: { x: number; y: number; w: number; h: number } | null;
+}
+
+export interface ScreenSnapshot {
+  app: string;
+  window: string | null;
+  pointer: Point | null;
+  rows: Row[];
+  image: { data: string; mimeType: string } | null;
+}
+
+export type Snapshotted = { ok: true; snapshot: ScreenSnapshot | null } | { ok: false; message: string };
+
+export async function takeSnapshot(driver: Driver, ownPids: readonly number[]): Promise<Snapshotted> {
+  try {
+    const cursor = await driver.call('get_cursor_position', {});
+    if (!cursor.ok) return { ok: false, message: cursor.message };
+    const pointer = pointSchema.safeParse(cursor.structured);
+    const listed = await driver.call('list_windows', {});
+    if (!listed.ok) return { ok: false, message: listed.message };
+    const windows = listedSchema.safeParse(listed.structured);
+    if (!windows.success) return { ok: false, message: textOf(listed.content) || 'Cua Driver listed no windows.' };
+    const target = meant(windows.data.windows, pointer.success ? pointer.data : null, ownPids);
+    if (!target) return { ok: true, snapshot: null };
+    const state = await driver.call('get_window_state', {
+      session: SNAPSHOT_SESSION,
+      pid: target.window.pid,
+      window_id: target.window.window_id,
+      tree_format: 'elements',
+      screenshot_format: 'jpeg',
+      max_image_dimension: SNAPSHOT_IMAGE_EDGE,
+    });
+    if (!state.ok) return { ok: false, message: state.message };
+    if (state.isError) return { ok: false, message: textOf(state.content) || 'Cua Driver could not read the window.' };
+    const read = stateSchema.safeParse(state.structured ?? {});
+    const rows = read.success ? [...read.data.elements, ...read.data.observations].flatMap(rowOf) : [];
+    const image = state.content.find(
+      (part): part is { type: 'image'; data: string; mimeType: string } =>
+        part.type === 'image' && typeof part.data === 'string' && typeof part.mimeType === 'string',
+    );
+    return {
+      ok: true,
+      snapshot: {
+        app: target.window.app_name,
+        window: target.window.title?.trim() || null,
+        pointer: target.pointer,
+        rows,
+        image: image ? { data: image.data, mimeType: image.mimeType } : null,
+      },
+    };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export function meant(
+  windows: readonly Listed[],
+  pointer: Point | null,
+  ownPids: readonly number[],
+): { window: Listed; pointer: Point | null } | null {
+  const shown = windows
+    .filter(
+      (window) =>
+        window.is_on_screen &&
+        window.on_current_space !== false &&
+        window.kind === undefined &&
+        window.bounds.width > 0 &&
+        window.bounds.height > 0,
+    )
+    .sort((a, b) => (b.z_index ?? -1) - (a.z_index ?? -1));
+  const own = (window: Listed) =>
+    ownPids.includes(window.pid) || OWN_NAMES.includes(window.app_name.trim().toLowerCase());
+  const covering = pointer ? shown.find((window) => contains(window.bounds, pointer)) : undefined;
+  if (covering && !own(covering)) return { window: covering, pointer };
+  const front = shown.find((window) => window.layer === 0 && !own(window));
+  return front ? { window: front, pointer: null } : null;
+}
+
+export function lookedAt(snapshot: ScreenSnapshot): {
+  app: string;
+  window: string | null;
+  under: { role: string; text: string }[];
+  around: { role: string; text: string }[];
+  cut?: true;
+} {
+  const { pointer } = snapshot;
+  const under = pointer
+    ? snapshot.rows
+        .filter((row) => row.frame !== null && contains(boundsOf(row.frame), pointer))
+        .sort((a, b) => area(a) - area(b))
+        .slice(0, UNDER_ROWS)
+        .map(({ role, text }) => ({ role, text }))
+    : [];
+  const ordered = pointer
+    ? [...snapshot.rows].sort((a, b) => distance(a, pointer) - distance(b, pointer))
+    : snapshot.rows;
+  const around: { role: string; text: string }[] = [];
+  let used = 0;
+  let cut = false;
+  for (const row of ordered) {
+    if (used + row.text.length > MAX_SNAPSHOT_TEXT) {
+      cut = true;
+      break;
+    }
+    used += row.text.length;
+    around.push({ role: row.role, text: row.text });
+  }
+  return { app: snapshot.app, window: snapshot.window, under, around, ...(cut ? { cut: true as const } : {}) };
+}
+
+function rowOf(entry: unknown): Row[] {
+  const parsed = rowSchema.safeParse(entry);
+  if (!parsed.success) return [];
+  const { role, subrole, label, value, frame } = parsed.data;
+  if (role === SECURE || subrole === SECURE) return [];
+  const parts = [label, value].map((part) => part?.trim() ?? '').filter((part) => part !== '');
+  const text = [...new Set(parts)].join(': ');
+  if (text === '') return [];
+  return [
+    {
+      role,
+      text: text.length > MAX_ROW_TEXT ? `${text.slice(0, MAX_ROW_TEXT - 1)}…` : text,
+      frame: frame ?? null,
+    },
+  ];
+}
+
+function textOf(content: readonly DriverContent[]): string {
+  return content
+    .flatMap((part) => (part.type === 'text' && typeof part.text === 'string' ? [part.text] : []))
+    .join('\n')
+    .slice(0, 500);
+}
+
+function boundsOf(frame: { x: number; y: number; w: number; h: number }) {
+  return { x: frame.x, y: frame.y, width: frame.w, height: frame.h };
+}
+
+function contains(bounds: { x: number; y: number; width: number; height: number }, point: Point): boolean {
+  return (
+    point.x >= bounds.x &&
+    point.y >= bounds.y &&
+    point.x <= bounds.x + bounds.width &&
+    point.y <= bounds.y + bounds.height
+  );
+}
+
+function area(row: Row): number {
+  return row.frame ? row.frame.w * row.frame.h : Number.POSITIVE_INFINITY;
+}
+
+function distance(row: Row, point: Point): number {
+  if (!row.frame) return Number.POSITIVE_INFINITY;
+  const dx = Math.max(row.frame.x - point.x, 0, point.x - (row.frame.x + row.frame.w));
+  const dy = Math.max(row.frame.y - point.y, 0, point.y - (row.frame.y + row.frame.h));
+  return Math.hypot(dx, dy);
+}

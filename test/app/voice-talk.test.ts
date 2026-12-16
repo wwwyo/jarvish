@@ -4,14 +4,13 @@ import { joined, Talk } from '../../app/voice-talk.ts';
 import type { SendResult, StoredEvent } from '../../app/wrapper.ts';
 import type { EdgeCard, Looking } from '../../src/edge-card.ts';
 import type { Pointed } from '../../src/pointed.ts';
-import type { Seen } from '../../src/seen.ts';
 
 function talking(answers: (SendResult | Error)[] = []) {
   const sent: string[] = [];
   const looked: Looking[] = [];
   const unsent: string[] = [];
-  const sight: Looking = { space: null, card: null, pointed: null, seen: null };
-  const pointer: { at: Pointed | null; seen: Seen | null } = { at: null, seen: null };
+  const sight: Looking = { space: null, card: null, pointed: null, otherApp: false };
+  const pointer: { at: Pointed | null; otherApp: boolean } = { at: null, otherApp: false };
   const done = { aborts: 0 };
   const reactions: string[] = [];
   const timings: unknown[] = [];
@@ -22,7 +21,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     now: () => clock.now,
     listening: () => voice.listening,
     look: async () => ({ ...sight }),
-    point: async () => ({ pointed: pointer.at, seen: pointer.seen }),
+    point: async () => ({ pointed: pointer.at, otherApp: pointer.otherApp }),
     send: async (text, looking) => {
       sent.push(text);
       looked.push(looking);
@@ -349,8 +348,8 @@ describe('the space and the card the owner looks at', () => {
     await talk.heard('何がある？', { looking: talk.took() });
     expect(sent).toEqual(['今日の予定は', '今日の予定は何がある？']);
     expect(looked).toEqual([
-      { space: 'weather', card, pointed: null, seen: null },
-      { space: 'weather', card, pointed: null, seen: null },
+      { space: 'weather', card, pointed: null, otherApp: false },
+      { space: 'weather', card, pointed: null, otherApp: false },
     ]);
   });
 
@@ -364,8 +363,8 @@ describe('the space and the card the owner looks at', () => {
     talk.settled();
     sight.space = 'todo';
     await talk.heard('これを消して', { looking: talk.took() });
-    expect(await first).toEqual({ space: 'weather', card: null, pointed: null, seen: null });
-    expect(looked).toEqual([{ space: 'budget', card: null, pointed: null, seen: null }]);
+    expect(await first).toEqual({ space: 'weather', card: null, pointed: null, otherApp: false });
+    expect(looked).toEqual([{ space: 'budget', card: null, pointed: null, otherApp: false }]);
   });
 
   it('looks again once a talk came to nothing, and when the words come with no start of talk seen', async () => {
@@ -383,8 +382,8 @@ describe('the space and the card the owner looks at', () => {
     await talk.heard('これを消して', { looking: talk.took() });
     await talk.heard('ありがとう');
     expect(looked).toEqual([
-      { space: 'budget', card: null, pointed: null, seen: null },
-      { space: 'todo', card, pointed: null, seen: null },
+      { space: 'budget', card: null, pointed: null, otherApp: false },
+      { space: 'todo', card, pointed: null, otherApp: false },
     ]);
   });
 
@@ -421,26 +420,25 @@ describe('the space and the card the owner looks at', () => {
     pointer.at = null;
     await talk.heard('次', { looking: talk.took(), pointing: talk.pointingAtStop() });
     expect(looked).toEqual([
-      { space: 'weather', card: null, pointed: null, seen: null },
-      { space: 'weather', card: null, pointed: save, seen: null },
-      { space: 'weather', card: null, pointed: null, seen: null },
+      { space: 'weather', card: null, pointed: null, otherApp: false },
+      { space: 'weather', card: null, pointed: save, otherApp: false },
+      { space: 'weather', card: null, pointed: null, otherApp: false },
     ]);
   });
 
-  it('takes the other app the user meant when they stopped speaking, and never the one from before', async () => {
+  it('takes whether the user meant another app when they stopped speaking, and never what they meant before', async () => {
     const { talk, looked, pointer } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
     ]);
-    const safari: Seen = { pid: 42, app: 'Safari', window: 'Docs', pointer: { x: 300, y: 200 } };
     talk.talking();
-    pointer.seen = safari;
+    pointer.otherApp = true;
     talk.stopped();
-    pointer.seen = null;
+    pointer.otherApp = false;
     await talk.heard('これ何？', { looking: talk.took(), pointing: talk.pointingAtStop() });
     talk.talking();
     talk.stopped();
     await talk.heard('ありがとう', { looking: talk.took(), pointing: talk.pointingAtStop() });
-    expect(looked.map((each) => each.seen)).toEqual([safari, null]);
+    expect(looked.map((each) => each.otherApp)).toEqual([true, false]);
   });
 });
