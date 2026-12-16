@@ -37,7 +37,6 @@ import type { Inspect } from './mcp-inspect.ts';
 import { isSignInNeeded, type McpOAuth, signInNotice } from './mcp-oauth.ts';
 import { handleMcp } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
-import { scheduleRoutes, type Schedules } from './schedules.ts';
 import { type SecretsKeychain, secretsKeychain } from './secrets.ts';
 import { ledger, type LedgerDeps, ledgerRoutes } from './setting-ledger.ts';
 import { type PluginServerRoutes, settingsRoutes } from './settings.ts';
@@ -79,7 +78,6 @@ export interface AppOptions {
   debug?: RestartPlace & { settings: DebugSettings; sentences?: SentenceSources };
   works?: Works;
   inbox?: Inbox;
-  schedules?: Schedules;
 }
 
 const edgeCardSchema = z.object({ kind: z.enum(EDGE_CARD_KINDS), id: z.string().min(1).max(100) });
@@ -194,7 +192,6 @@ export function createApp(options: AppOptions): Hono {
       ...(options.works ? { works: options.works } : {}),
       ...(options.memory ? { memory: options.memory } : {}),
       ...(options.inbox ? { inbox: options.inbox } : {}),
-      ...(options.schedules ? { schedules: options.schedules } : {}),
     }),
   );
   app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
@@ -213,9 +210,7 @@ export function createApp(options: AppOptions): Hono {
 
   app.get('/mcp-oauth/:name/headers', async (c) => {
     const token = bearerOf(c.req.header('authorization'));
-    const known = token
-      ? conversations.conversationForMcpToken(token) !== null || conversations.workForMcpToken(token) !== null
-      : false;
+    const known = token ? conversations.conversationForMcpToken(token) !== null : false;
     if (!known) return c.text('unauthorized', 401);
     const entry = options.extensions.extensions().mcpServers.find((each) => each.name === c.req.param('name'));
     if (!entry) return c.text('no such server', 404);
@@ -363,25 +358,6 @@ export function createApp(options: AppOptions): Hono {
     });
   }
   if (options.inbox) app.route('/inbox', inboxRoutes(options.inbox));
-
-  for (const path of ['/schedules', '/schedules/*']) {
-    app.use(
-      path,
-      cors({
-        origin: (origin) => (origins.has(origin) ? origin : null),
-        allowMethods: ['GET', 'POST', 'PUT', 'DELETE'],
-        allowHeaders: ['authorization', 'content-type'],
-        maxAge: 600,
-      }),
-    );
-    app.use(path, async (c, next) => {
-      const token = bearerOf(c.req.header('authorization'));
-      if (!token || !sameSecret(token, clientToken)) return c.text('unauthorized', 401);
-      if (!options.schedules) return c.text('not here', 404);
-      await next();
-    });
-  }
-  if (options.schedules) app.route('/schedules', scheduleRoutes(options.schedules));
 
   for (const path of ['/settings', '/settings/*']) {
     app.use(

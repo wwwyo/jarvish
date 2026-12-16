@@ -22,8 +22,8 @@ describe("the Debug section's list of work", () => {
   it('says which work it is, what kind, how far it got and when it started, in the language picked', () => {
     const now = new Date(2026, 11, 7, 20, 0);
     expect(workMeta(work, messagesFor('en'), now)).toBe('aaaaaaaa · Bringing in · 2 of 5 steps · 9:05');
-    expect(workMeta({ ...work, kind: 'session', total: null, steps: 1 }, messagesFor('en'), now)).toBe(
-      'aaaaaaaa · Session · 1 step · 9:05',
+    expect(workMeta({ ...work, kind: 'dreaming', total: null, steps: 1 }, messagesFor('en'), now)).toBe(
+      'aaaaaaaa · Dreaming · 1 step · 9:05',
     );
     expect(workMeta({ ...work, startedAt: null }, messagesFor('ja'), now)).toBe('aaaaaaaa · 取り込み · 2 / 5 手順');
   });

@@ -4,7 +4,6 @@ import type { Language } from '../src/language.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
 import type { WorkEvent } from '../src/work.ts';
 import type { Assistant } from './assistant.ts';
-import type { CommandSandbox } from './claude-code/sandbox.ts';
 import type { ActionRequest, ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
 import type { HarnessTiming } from './timings.ts';
 import type { Words } from './words/index.ts';
@@ -31,7 +30,6 @@ export interface HarnessContext {
   instructions?: string;
   actionTimeoutMs?: number;
   permissionMode?: PermissionMode;
-  commands: false | CommandSandbox;
   language(): Language;
   assistant?(): Assistant;
   mcp: { url: string; token: string };

@@ -7,12 +7,9 @@ import { z } from 'zod';
 import { type CommandModel, DEFAULT_COMMAND_MODEL, isCommandModel } from '../src/command-model.ts';
 import { checkCommands, type Command, defaultCommands } from '../src/commands.ts';
 import { dictationKeyFrom, type HeldKey } from '../src/dictation-key.ts';
-import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import type { Language } from '../src/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import type { ClaudeAuth, ClaudeSetup } from './claude-code/harness.ts';
-import { MAX_OUTSIDE_COMMANDS, OUTSIDE_RULE, type OutsideRule } from './claude-code/outside-commands.ts';
-import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
 import { FRAME_READ, type FrameRead, MAX_FRAME_READS } from './frame-fetch.ts';
 import { KeptList } from './kept-list.ts';
 import type { Keychain } from './keychain.ts';
@@ -27,21 +24,16 @@ export interface SettingStore {
 const AUTH = 'claude-auth';
 const ONBOARDED = 'onboarded';
 const PERMISSION_MODE = 'claude-permission-mode';
-const IDLE = 'conversation-idle-minutes';
 const DICTATION = 'dictation';
 const COMMANDS = 'dictation-commands';
 const COMMAND_MODEL = 'dictation-command-model';
 const DICTATION_KEY_SETTING = 'dictation-key';
-const NETWORK_HOSTS = 'claude-network-hosts';
-const OUTSIDE_COMMANDS = 'claude-outside-commands';
 const FRAME_READS = 'frame-reads';
 
 export class Setup implements ClaudeSetup {
   readonly #store: SettingStore;
   readonly #permissionMode: PermissionMode;
   readonly #keyKept?: () => Promise<'kept' | 'absent' | 'unknown'>;
-  readonly #hosts: KeptList<string>;
-  readonly #outside: KeptList<OutsideRule>;
   readonly frameReads: KeptList<FrameRead>;
   #authChanges = 0;
 
@@ -55,8 +47,6 @@ export class Setup implements ClaudeSetup {
     this.#store = store;
     this.#permissionMode = options.permissionMode ?? 'auto';
     this.#keyKept = options.keyKept;
-    this.#hosts = new KeptList(store, NETWORK_HOSTS, NETWORK_HOST, MAX_HOSTS);
-    this.#outside = new KeptList(store, OUTSIDE_COMMANDS, OUTSIDE_RULE, MAX_OUTSIDE_COMMANDS);
     this.frameReads = new KeptList(store, FRAME_READS, FRAME_READ, MAX_FRAME_READS, 'drop-oldest');
   }
 
@@ -83,15 +73,6 @@ export class Setup implements ClaudeSetup {
 
   setPermissionMode(mode: PermissionMode): void {
     this.#store.setSetting(PERMISSION_MODE, mode);
-  }
-
-  idleMinutes(): IdleMinutes {
-    const kept = this.#store.setting(IDLE);
-    return IDLE_MINUTES.find((minutes) => String(minutes) === kept) ?? DEFAULT_IDLE_MINUTES;
-  }
-
-  setIdleMinutes(minutes: IdleMinutes): void {
-    this.#store.setSetting(IDLE, String(minutes));
   }
 
   dictation(): boolean {
@@ -128,30 +109,6 @@ export class Setup implements ClaudeSetup {
 
   setCommandModel(model: CommandModel): void {
     this.#store.setSetting(COMMAND_MODEL, model);
-  }
-
-  networkHosts(): string[] {
-    return this.#hosts.items();
-  }
-
-  allowHost(host: string): 'added' | 'already' | 'full' | 'invalid' {
-    return this.#hosts.add(host);
-  }
-
-  removeHost(host: string): boolean {
-    return this.#hosts.remove(host);
-  }
-
-  outsideCommands(): OutsideRule[] {
-    return this.#outside.items();
-  }
-
-  allowOutsideCommand(rule: OutsideRule): 'added' | 'already' | 'full' | 'invalid' {
-    return this.#outside.add(rule);
-  }
-
-  removeOutsideCommand(rule: OutsideRule): boolean {
-    return this.#outside.remove(rule);
   }
 
   onboarded(): boolean {
@@ -214,7 +171,6 @@ const setupBody = z
   .strict();
 
 const keyBody = z.object({ key: z.string().max(400) }).strict();
-const hostBody = z.object({ host: NETWORK_HOST }).strict();
 
 export function setupRoutes(options: SetupRouteOptions): Hono {
   const { setup, keychain } = options;
@@ -229,9 +185,6 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     harness: options.harness,
     auth: setup.auth(),
     permissionMode: setup.permissionMode(),
-    idleMinutes: setup.idleMinutes(),
-    networkHosts: setup.networkHosts(),
-    outsideCommands: setup.outsideCommands(),
     frameReads: setup.frameReads.items(),
     apiKey: { available: keychain.available, stored: await keychain.stored() },
   });
@@ -260,27 +213,6 @@ export function setupRoutes(options: SetupRouteOptions): Hono {
     const removed = await keychain.remove();
     if (!removed) return c.json({ error: 'not-removed' }, 500);
     if (setup.auth() === 'api-key') setup.setAuth('subscription');
-    return c.json(await answer());
-  });
-
-  app.post('/network-hosts', async (c) => {
-    const body = hostBody.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'not-a-host' }, 400);
-    if (setup.allowHost(body.data.host) === 'full') return c.json({ error: 'too-many-hosts' }, 409);
-    return c.json(await answer());
-  });
-
-  app.delete('/network-hosts/:host', async (c) => {
-    const host = NETWORK_HOST.safeParse(c.req.param('host'));
-    if (!host.success) return c.json({ error: 'not-a-host' }, 400);
-    if (!setup.removeHost(host.data)) return c.json({ error: 'no-such-host' }, 404);
-    return c.json(await answer());
-  });
-
-  app.delete('/outside-commands', async (c) => {
-    const rule = OUTSIDE_RULE.safeParse(await c.req.json().catch(() => null));
-    if (!rule.success) return c.json({ error: 'not-a-command' }, 400);
-    if (!setup.removeOutsideCommand(rule.data)) return c.json({ error: 'no-such-command' }, 404);
     return c.json(await answer());
   });
 

@@ -5,15 +5,7 @@ import {
   MAX_COMMANDS,
   NO_COMMAND,
 } from '../../src/commands.ts';
-import type { NeverRun } from '../claude-code/outside-commands.ts';
 import type { Words } from './en.ts';
-
-const NEVER_RUN: Record<NeverRun['what'], string> = {
-  'delete-root-or-home': '/ やホームフォルダを消す',
-  'erase-disk': 'ディスクを消去する',
-  'write-disk': 'ディスクを上書きする',
-  'format-disk': 'ディスクをフォーマットする',
-};
 
 export const ja: Words = {
   ask: (step) => `${step}が、いいですか？`,
@@ -21,19 +13,11 @@ export const ja: Words = {
   allow: '許可',
   deny: '許可しない',
   alwaysAllow: '常に許可',
-  outsideSandbox: 'サンドボックスの外では、コマンドはあなたのどのファイルも読み書きでき、どの接続先にもつながります。',
-  outsideAlwaysExact: '「常に許可」にすると、これと同じ一行は、次からサンドボックスの外で聞かずに実行します。',
-  alwaysAllowCommand: (command) => `「${command} …」を常に許可`,
-  outsideListFull:
-    '今回だけ許可しました。常に許可するコマンドの一覧がいっぱいです。設定の「許可リスト」で一つ取り消してください。',
-  neverRun: (what) => `${NEVER_RUN[what]}コマンドは、何を許可していても Jarvis は実行しません。`,
   frameReadAlways: (title, host) =>
     `「常に許可」にすると、このフレーム（${title}）からの ${host} の読み取りは、再起動の後も聞かずに通します。アドレスに載せた内容は ${host} に届きます。新しく描いたフレームでは、また聞きます。`,
 
   step: {
     runCommand: (what) => (what ? `コマンドを実行します（${what}）` : 'コマンドを実行します'),
-    runOutside: (what) =>
-      what ? `サンドボックスの外でコマンドを実行します（${what}）` : 'サンドボックスの外でコマンドを実行します',
     writeFile: (path) => (path ? `ファイル ${path} を書き換えます` : 'ファイルを書き換えます'),
     readPage: (host) => (host ? `${host} のページを読みます` : 'Web のページを読みます'),
     searchWeb: 'Web を検索します',
@@ -55,7 +39,6 @@ export const ja: Words = {
     signIn: (method) => `Claude Code の認証を「${method}」にします`,
     removeApiKey: 'Anthropic の API キーをキーチェーンから消し、Claude のサブスクに戻します',
     permissionMode: (mode) => `許可を「${mode}」にします`,
-    allowHost: (host) => `Jarvis のコマンドが ${host} につながるようにします`,
     frameFetch: (method, host) => `${host} に ${method} を送ります`,
     rewriteSoul: 'SOUL.md を書き換えます',
     alwaysLoad: 'Jarvis が常に読むものを変えます',
@@ -120,7 +103,6 @@ export const ja: Words = {
       bypassPermissions: '確認しない',
     },
     neverAskWarning: '確認なしで何でも実行します（ファイルの削除やコマンドも）。',
-    hostKept: '設定の「許可リスト」で取り消すまで、許可したままになります。',
     nothing: '（なし）',
     pluginsCarry: 'プラグインの hook と MCP サーバーが Jarvis の Claude Code に入ります。',
     memoryMoves: 'これからはそのフォルダにメモリを置きます。いまのフォルダの中身はそのまま残り、移されません。',
@@ -371,10 +353,5 @@ export const ja: Words = {
   memoryWork: {
     importing: (origin) => `${origin} をメモリに取り込む`,
     dreaming: '毎日の取り込み',
-  },
-  scheduled: {
-    failed: 'この回は最後まで実行できませんでした。',
-    stopped: 'この回は止められました。',
-    noReport: '報告はありませんでした。',
   },
 };

@@ -93,7 +93,6 @@ async function everything(name: 'claude-code' | 'pi' = 'claude-code') {
   current = setup(harness, {
     works: true,
     inbox: true,
-    schedules: true,
     always: (dir) => new Always({ dataDir: dir, servers: () => [] }),
     memory: (dir, store) => {
       const memory = new Memory(join(dir, 'memory'), { git: false });

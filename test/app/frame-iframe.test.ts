@@ -21,9 +21,8 @@ function work(id: string, title: string): Work {
     id,
     title,
     task: 'secret task text',
-    kind: 'session',
+    kind: 'import',
     state: 'running',
-    resumeId: 'resume',
     steps: 2,
     total: 5,
     lastStep: '読んでいる',
@@ -33,7 +32,6 @@ function work(id: string, title: string): Work {
     report: 'report',
     ends: 0,
     reported: false,
-    schedule: null,
   };
 }
 
@@ -57,13 +55,13 @@ describe('what a frame iframe may send and get', () => {
       {
         id: '00000002',
         title: '新しい',
-        kind: 'session',
+        kind: 'import',
         state: 'running',
         steps: 2,
         total: 5,
         lastStep: '読んでいる',
       },
-      { id: '00000001', title: '古い', kind: 'session', state: 'running', steps: 2, total: 5, lastStep: '読んでいる' },
+      { id: '00000001', title: '古い', kind: 'import', state: 'running', steps: 2, total: 5, lastStep: '読んでいる' },
     ]);
   });
 });

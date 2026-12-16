@@ -15,7 +15,6 @@ import {
 } from '../src/commands.ts';
 import { DICTATION_KEY, HELD_KEYS, type HeldKey, MAX_HELD_KEYS } from '../src/dictation-key.ts';
 import { type Effort, EFFORTS } from '../src/effort.ts';
-import { IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import { type Language, LANGUAGES } from '../src/language.ts';
 import { PERMISSION_MODES, type PermissionMode } from '../src/permission-mode.ts';
 import { type Always, ALWAYS_LIST, type AlwaysItem, checkAlwaysList, MAX_ALWAYS, MAX_SOUL } from './always.ts';
@@ -32,7 +31,6 @@ import type { Words } from './words/index.ts';
 export const SETTING_KEYS = [
   'assistant',
   'language',
-  'idle_minutes',
   'dictation',
   'dictation_key',
   'commands',
@@ -62,7 +60,6 @@ export interface DebugValue {
 export interface SettingValues {
   assistant: Assistant;
   language: Language;
-  idle_minutes: IdleMinutes;
   dictation: boolean;
   dictation_key: HeldKey[];
   commands: Command[];
@@ -81,7 +78,6 @@ export interface SettingValues {
 export interface SettingChanges {
   assistant: Partial<Assistant>;
   language: Language;
-  idle_minutes: IdleMinutes;
   dictation: boolean;
   dictation_key: HeldKey[];
   commands: Command[];
@@ -172,17 +168,6 @@ export function ledger(deps: LedgerDeps): Ledger {
         return null;
       },
     },
-    idle_minutes: setup
-      ? {
-          value: z.literal(IDLE_MINUTES),
-          choices: `${IDLE_MINUTES.filter((minutes) => minutes > 0).join(', ')}, or 0 for never`,
-          read: () => setup.setup.idleMinutes(),
-          write: (minutes) => {
-            setup.setup.setIdleMinutes(minutes);
-            return null;
-          },
-        }
-      : 'absent',
     dictation: setup
       ? {
           value: z.boolean(),
