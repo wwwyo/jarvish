@@ -7,7 +7,7 @@ import type { AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
 import type { DriverTools } from './control/cua.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
-import { type ControlSetup, registerControlTools } from './control/tools.ts';
+import { type ControlSetup, DRIVER_PREFIX, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools, type RestartPlace } from './debug.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
@@ -85,6 +85,7 @@ export interface McpDeps {
 }
 
 const NO_DRIVER: DriverTools = { ok: false, message: 'no driver' };
+const NOT_NEEDED: DriverTools = { ok: false, message: 'not listed for this request' };
 
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
   const { conversations } = deps;
@@ -96,7 +97,11 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
   const work = token && !conversationId ? conversations.workForMcpToken(token) : null;
   if (!conversationId && !work) return new Response('unauthorized', { status: 401 });
 
-  const driverTools = deps.control ? await deps.control.driver.tools() : NO_DRIVER;
+  const driverTools = !deps.control
+    ? NO_DRIVER
+    : (await needsDriverTools(request))
+      ? await deps.control.driver.tools()
+      : NOT_NEEDED;
   const server = work
     ? buildWorkServer(deps, work, driverTools)
     : buildServer(deps, conversationId as string, driverTools);
@@ -106,6 +111,19 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
   });
   await server.connect(transport);
   return transport.handleRequest(request);
+}
+
+async function needsDriverTools(request: Request): Promise<boolean> {
+  const body: unknown = await request
+    .clone()
+    .json()
+    .catch(() => null);
+  return (Array.isArray(body) ? body : [body]).some((message) => {
+    if (!message || typeof message !== 'object') return false;
+    const { method, params } = message as { method?: unknown; params?: { name?: unknown } };
+    if (method === 'tools/list') return true;
+    return method === 'tools/call' && typeof params?.name === 'string' && params.name.startsWith(DRIVER_PREFIX);
+  });
 }
 
 function buildWorkServer(
