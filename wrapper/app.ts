@@ -510,7 +510,12 @@ export function createApp(options: AppOptions): Hono {
     const { text, key, voice, looking, card, pointed, otherApp, images } = parsed.data;
     const control = options.control;
     const snapshot =
-      otherApp && !pointed && control ? snapshotFor(control.driver, control.ownPids, control.policy.look) : null;
+      otherApp && !pointed && control
+        ? snapshotFor(
+            { driver: control.driver, ownPids: control.ownPids, selection: fields.selection(c.req.param('id')) },
+            control.policy.look,
+          )
+        : null;
     const result = await conversations.send(c.req.param('id'), text, key, {
       voice,
       looking,

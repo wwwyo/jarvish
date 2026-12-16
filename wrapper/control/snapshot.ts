@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { APP_ID, APP_NAME } from '../../src/desktop.ts';
+import type { Selection } from '../field.ts';
 import type { Driver, DriverContent } from './cua.ts';
 import type { Decision } from './policy.ts';
 
@@ -57,6 +58,7 @@ export interface ScreenSnapshot {
   app: string;
   window: string | null;
   pointer: Point | null;
+  selected: string | null;
   rows: Row[];
   image: { data: string; mimeType: string } | null;
 }
@@ -67,14 +69,20 @@ export type Snapshot = () => Promise<Snapshotted>;
 
 type Aimed = { ok: true; pointer: Point | null } | { ok: false; message: string };
 
-export function snapshotFor(driver: Driver, ownPids: readonly number[], look: Decision): Snapshot {
+export interface Reader {
+  driver: Driver;
+  ownPids: readonly number[];
+  selection: Selection;
+}
+
+export function snapshotFor(reader: Reader, look: Decision): Snapshot {
   if (look === 'allow') {
-    const taken = pointerOf(driver).then((aimed) => takeSnapshot(driver, ownPids, aimed));
+    const taken = pointerOf(reader.driver).then((aimed) => takeSnapshot(reader, aimed));
     return () => taken;
   }
-  const aimed = look === 'ask' ? pointerOf(driver) : null;
+  const aimed = look === 'ask' ? pointerOf(reader.driver) : null;
   let taken: Promise<Snapshotted> | null = null;
-  return () => (taken ??= (aimed ?? pointerOf(driver)).then((at) => takeSnapshot(driver, ownPids, at)));
+  return () => (taken ??= (aimed ?? pointerOf(reader.driver)).then((at) => takeSnapshot(reader, at)));
 }
 
 async function pointerOf(driver: Driver): Promise<Aimed> {
@@ -88,7 +96,7 @@ async function pointerOf(driver: Driver): Promise<Aimed> {
   }
 }
 
-async function takeSnapshot(driver: Driver, ownPids: readonly number[], aimed: Aimed): Promise<Snapshotted> {
+async function takeSnapshot({ driver, ownPids, selection }: Reader, aimed: Aimed): Promise<Snapshotted> {
   if (!aimed.ok) return aimed;
   try {
     const listed = await driver.call('list_windows', {});
@@ -97,6 +105,7 @@ async function takeSnapshot(driver: Driver, ownPids: readonly number[], aimed: A
     if (!windows.success) return { ok: false, message: textOf(listed.content) || 'Cua Driver listed no windows.' };
     const target = meant(windows.data.windows, aimed.pointer, ownPids);
     if (!target) return { ok: true, snapshot: null };
+    const selected = selection(target.window.pid).catch(() => null);
     const state = await driver.call('get_window_state', {
       session: SNAPSHOT_SESSION,
       pid: target.window.pid,
@@ -119,6 +128,7 @@ async function takeSnapshot(driver: Driver, ownPids: readonly number[], aimed: A
         app: target.window.app_name,
         window: target.window.title?.trim() || null,
         pointer: target.pointer,
+        selected: (await selected)?.trim() || null,
         rows,
         image: image ? { data: image.data, mimeType: image.mimeType } : null,
       },
@@ -154,6 +164,7 @@ export function meant(
 export function lookedAt(snapshot: ScreenSnapshot): {
   app: string;
   window: string | null;
+  selected?: string;
   under: { role: string; text: string }[];
   around: { role: string; text: string }[];
   cut?: true;
@@ -170,8 +181,9 @@ export function lookedAt(snapshot: ScreenSnapshot): {
     ? [...snapshot.rows].sort((a, b) => distance(a, pointer) - distance(b, pointer))
     : snapshot.rows;
   const around: { role: string; text: string }[] = [];
-  let used = 0;
-  let cut = false;
+  let cut = (snapshot.selected?.length ?? 0) > MAX_SNAPSHOT_TEXT;
+  const selected = snapshot.selected?.slice(0, MAX_SNAPSHOT_TEXT);
+  let used = selected?.length ?? 0;
   for (const row of ordered) {
     if (used + row.text.length > MAX_SNAPSHOT_TEXT) {
       cut = true;
@@ -180,7 +192,14 @@ export function lookedAt(snapshot: ScreenSnapshot): {
     used += row.text.length;
     around.push({ role: row.role, text: row.text });
   }
-  return { app: snapshot.app, window: snapshot.window, under, around, ...(cut ? { cut: true as const } : {}) };
+  return {
+    app: snapshot.app,
+    window: snapshot.window,
+    ...(selected ? { selected } : {}),
+    under,
+    around,
+    ...(cut ? { cut: true as const } : {}),
+  };
 }
 
 function rowOf(entry: unknown): Row[] {

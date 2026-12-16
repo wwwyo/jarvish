@@ -194,6 +194,10 @@ describe("the panel's answer when Jarvis reads or rewrites the field", () => {
         calls.push('read');
         return { app: 'Slack', pid: 41, text: '下書き' };
       },
+      selected: async (pid) => {
+        calls.push(`selected ${pid}`);
+        return pid === 41 ? '選んだ文' : null;
+      },
       replace: async (pid, expected, text) => {
         calls.push(`replace ${pid} ${expected} ${text}`);
         return 'changed';
@@ -216,6 +220,15 @@ describe("the panel's answer when Jarvis reads or rewrites the field", () => {
     expect(await answerFieldCall({ method: 'read' }, none)).toEqual({ error: NO_FIELD });
     const untrusted: FieldParts = { ...parts(JARVIS), read: () => Promise.reject(new Error('needs accessibility')) };
     expect(await answerFieldCall({ method: 'read' }, untrusted)).toEqual({ error: 'needs accessibility' });
+  });
+
+  it('reads the selection of the app the wrapper names, whatever has the keyboard focus', async () => {
+    const calls: string[] = [];
+    expect(await answerFieldCall({ method: 'selected', pid: 41 }, parts(password, calls))).toEqual({
+      selected: '選んだ文',
+    });
+    expect(await answerFieldCall({ method: 'selected', pid: 7 }, parts(slack, calls))).toEqual({ selected: null });
+    expect(calls).toEqual(['selected 41', 'selected 7']);
   });
 
   it('passes the rewrite to the native side and answers with its word, or with its error', async () => {

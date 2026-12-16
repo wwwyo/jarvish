@@ -40,8 +40,27 @@ describe('the window the user meant', () => {
 describe('what a held window gives the model', () => {
   it('stops before the text runs past its limit and says it was cut', () => {
     const row = { role: 'AXStaticText', text: 'x'.repeat(900), frame: null };
-    const read = lookedAt({ app: 'Notes', window: null, pointer: null, rows: Array(20).fill(row), image: null });
+    const read = lookedAt({
+      app: 'Notes',
+      window: null,
+      pointer: null,
+      selected: null,
+      rows: Array(20).fill(row),
+      image: null,
+    });
     expect(read.around.length).toBe(Math.floor(MAX_SNAPSHOT_TEXT / 900));
     expect(read.cut).toBe(true);
+  });
+
+  it('puts the selected text first and counts it toward the limit', () => {
+    const row = { role: 'AXStaticText', text: 'x'.repeat(900), frame: null };
+    const selected = 's'.repeat(MAX_SNAPSHOT_TEXT - 900);
+    const read = lookedAt({ app: 'Notes', window: null, pointer: null, selected, rows: [row, row], image: null });
+    expect(read.selected).toBe(selected);
+    expect(read.around).toHaveLength(1);
+    expect(read.cut).toBe(true);
+    expect(
+      lookedAt({ app: 'Notes', window: null, pointer: null, selected: null, rows: [], image: null }),
+    ).not.toHaveProperty('selected');
   });
 });

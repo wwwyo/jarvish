@@ -22,17 +22,24 @@ export const fieldAnswerBody = z.union([
       text: z.string().max(FIELD_MAX_CHARACTERS),
     }),
   }),
+  z.object({ selected: z.string().max(FIELD_MAX_CHARACTERS).nullable() }),
   z.object({ replaced: z.enum(FIELD_REPLACED) }),
   z.object({ error: z.string().max(2_000) }),
 ]);
 
-export type FieldReply = { ok: true; read: FieldText } | { ok: true; replaced: FieldReplaced } | PanelFailed;
+export type FieldReply =
+  | { ok: true; read: FieldText }
+  | { ok: true; selected: string | null }
+  | { ok: true; replaced: FieldReplaced }
+  | PanelFailed;
 
 export type FieldAnswerBody = z.infer<typeof fieldAnswerBody>;
 
 export function fieldReply(answer: FieldAnswerBody): FieldReply {
   if ('error' in answer) return { ok: false, message: answer.error };
-  return 'read' in answer ? { ok: true, read: answer.read } : { ok: true, replaced: answer.replaced };
+  if ('read' in answer) return { ok: true, read: answer.read };
+  if ('selected' in answer) return { ok: true, selected: answer.selected };
+  return { ok: true, replaced: answer.replaced };
 }
 
 export type FieldRead = { ok: true; field: FieldText } | PanelFailed;
@@ -44,6 +51,8 @@ export interface FieldAccess {
   read(): Promise<FieldRead>;
   replace(text: string): Promise<FieldWrite>;
 }
+
+export type Selection = (pid: number) => Promise<string | null>;
 
 export class Fields {
   readonly #calls: PanelCalls<'field-call', FieldCall, FieldReply>;
@@ -70,6 +79,13 @@ export class Fields {
       last: () => this.#read.get(conversationId) ?? null,
       read: () => this.#readNow(conversationId),
       replace: (text) => this.#replace(conversationId, text),
+    };
+  }
+
+  selection(conversationId: string): Selection {
+    return async (pid) => {
+      const reply = await this.#calls.call(conversationId, { method: 'selected', pid });
+      return reply.ok && 'selected' in reply ? reply.selected : null;
     };
   }
 

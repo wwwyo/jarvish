@@ -152,6 +152,26 @@ pub fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
+pub fn within_units(text: &str, max: usize) -> &str {
+    let mut used = 0;
+    for (at, character) in text.char_indices() {
+        used += character.len_utf16();
+        if used > max {
+            return &text[..at];
+        }
+    }
+    text
+}
+
+fn selected_of(pid: i32, own: u32, selected: impl FnOnce() -> Option<String>) -> Option<String> {
+    if pid <= 0 || u32::try_from(pid).is_ok_and(|pid| pid == own) {
+        return None;
+    }
+    selected()
+        .filter(|text| !text.trim().is_empty())
+        .map(|text| within_units(&text, MAX_FIELD_CHARACTERS).to_owned())
+}
+
 /// Fields store line breaks their own way (`\r\n`, `\r`), so text is compared with every break as `\n`.
 pub fn same_text(a: &str, b: &str) -> bool {
     a.replace("\r\n", "\n").replace('\r', "\n") == b.replace("\r\n", "\n").replace('\r', "\n")
@@ -252,6 +272,21 @@ pub async fn dictation_field_read(window: WebviewWindow) -> Result<Option<FieldT
     tauri::async_runtime::spawn_blocking(mac::read_field)
         .await
         .map_err(|error| error.to_string())?
+}
+
+/// The text selected in the element that has the focus in the app `pid`, read through Accessibility with no key
+/// sent and the clipboard untouched. Never Jarvis's own text or a password field's.
+#[tauri::command]
+pub async fn dictation_field_selected(
+    window: WebviewWindow,
+    pid: i32,
+) -> Result<Option<String>, String> {
+    from_panel(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        selected_of(pid, std::process::id(), || mac::selected_text(pid))
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// Sets the whole text of the field of the app `pid` to `text`, only while it still holds `expected`. It sets the
@@ -551,6 +586,19 @@ mod mac {
         }))
     }
 
+    pub fn selected_text(pid: i32) -> Option<String> {
+        if !unsafe { AXIsProcessTrusted() } {
+            return None;
+        }
+        let app = application(pid);
+        open_web_accessibility(pid, &app);
+        let element = focused_element(&app)?;
+        if text(&element, "AXSubrole").as_deref() == Some(SECURE) {
+            return None;
+        }
+        text(&element, "AXSelectedText")
+    }
+
     pub fn replace_field(pid: i32, expected: &str, new: &str) -> Rewrite {
         let Some(front) = front().filter(|front| front.pid == pid) else {
             return Rewrite::Gone;
@@ -605,6 +653,10 @@ mod mac {
         Ok(None)
     }
 
+    pub fn selected_text(_pid: i32) -> Option<String> {
+        None
+    }
+
     pub fn replace_field(_pid: i32, _expected: &str, _new: &str) -> Rewrite {
         Rewrite::Gone
     }
@@ -621,6 +673,33 @@ mod tests {
             settable,
             editable: false,
         }
+    }
+
+    #[test]
+    fn the_selection_is_never_read_from_jarvis_or_a_pid_that_is_none() {
+        let read = || Some("picked".to_owned());
+        assert_eq!(selected_of(42, 42, read), None);
+        assert_eq!(selected_of(0, 7, read), None);
+        assert_eq!(selected_of(-1, 7, read), None);
+        assert_eq!(selected_of(42, 7, read), Some("picked".into()));
+    }
+
+    #[test]
+    fn an_empty_selection_is_none() {
+        assert_eq!(selected_of(42, 7, || Some("  \n".into())), None);
+        assert_eq!(selected_of(42, 7, || None), None);
+    }
+
+    #[test]
+    fn a_long_selection_is_cut_at_whole_characters() {
+        assert_eq!(within_units("a😀b", 2), "a");
+        assert_eq!(within_units("a😀b", 3), "a😀");
+        assert_eq!(within_units("short", 10), "short");
+        let long = "x".repeat(MAX_FIELD_CHARACTERS + 5);
+        assert_eq!(
+            selected_of(42, 7, || Some(long)).map(|text| units(&text)),
+            Some(MAX_FIELD_CHARACTERS)
+        );
     }
 
     #[test]

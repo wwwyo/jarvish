@@ -47,6 +47,7 @@ interface Screen {
   state?: object;
   image?: boolean;
   fails?: string;
+  selected?: string;
 }
 
 function answering(screen: Screen) {
@@ -124,7 +125,17 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
     return { content: result.content as Content[], isError: result.isError === true };
   };
   const read = (name: string) => driver.calls.filter((call) => call.name === name);
-  return { s, harness, send, look, read };
+  const selections: number[] = [];
+  s.conversations.follow('c1', Number.MAX_SAFE_INTEGER, (event) => {
+    if (event.type !== 'field-call' || event.call.method !== 'selected') return;
+    selections.push(event.call.pid);
+    void s.app.request(`/conversations/c1/field-calls/${event.callId}`, {
+      method: 'POST',
+      headers: clientHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ selected: screen.selected ?? null }),
+    });
+  });
+  return { s, harness, send, look, read, selections };
 }
 
 describe('screen_look: the window the user meant, as Cua Driver read it when they finished speaking', () => {
@@ -154,6 +165,29 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     expect(looked.around.map((row) => row.text)).toContain('Changelog');
     expect(text).not.toContain('hunter2');
     expect(read('get_window_state')).toHaveLength(1);
+  });
+
+  it('reads the text selected in the window it reads, through the panel, without a key or the clipboard', async () => {
+    const { send, look, selections } = await looking({
+      pointer: { x: 640, y: 310 },
+      windows: [NOTES, JARVIS, SAFARI],
+      selected: 'Retries are idempotent.',
+    });
+    await send('これ何？', 'k1', true);
+    expect(selections).toEqual([4242]);
+    const text = (await look()).content[0]?.text ?? '';
+    expect(text).toContain('"selected":"Retries are idempotent."');
+  });
+
+  it('hands over the selection even when nothing else in the window has words', async () => {
+    const { send, look } = await looking({
+      pointer: { x: 640, y: 310 },
+      windows: [SAFARI],
+      state: { elements: [], observations: [] },
+      selected: '選んだ文',
+    });
+    await send('これ何？', 'k1', true);
+    expect((await look()).content[0]?.text).toContain('"selected":"選んだ文"');
   });
 
   it('gives back the picture it took as image content when asked for one', async () => {
@@ -210,7 +244,10 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
   });
 
   it("reads nothing at all, and says the settings forbid it, when the user's settings forbid looking", async () => {
-    const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [SAFARI] }, 'deny');
+    const { send, look, read, selections } = await looking(
+      { pointer: { x: 640, y: 310 }, windows: [SAFARI], selected: 'secret plan' },
+      'deny',
+    );
     await send('これ何？', 'k1', true);
     expect(await look()).toEqual({
       content: [{ type: 'text', text: "The user's settings forbid this kind of step." }],
@@ -219,23 +256,32 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     expect(read('get_cursor_position')).toEqual([]);
     expect(read('list_windows')).toEqual([]);
     expect(read('get_window_state')).toEqual([]);
+    expect(selections).toEqual([]);
   });
 
   it('reads the window only after the user allows it on the card when looking is set to ask', async () => {
-    const { s, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, SAFARI] }, 'ask');
+    const { s, send, look, read, selections } = await looking(
+      { pointer: { x: 640, y: 310 }, windows: [NOTES, SAFARI], selected: 'picked' },
+      'ask',
+    );
     await send('これ何？', 'k1', true);
+    expect(selections).toEqual([]);
     expect(read('list_windows')).toEqual([]);
     expect(read('get_window_state')).toEqual([]);
     const looked = look();
     const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
     if (action.type !== 'action') throw new Error('no card');
     expect(read('get_window_state')).toEqual([]);
+    expect(selections).toEqual([]);
     await s.app.request(`/conversations/c1/answers/${action.actionId}`, {
       method: 'POST',
       headers: clientHeaders(),
       body: JSON.stringify({ choice: ALLOW }),
     });
-    expect((await looked).content[0]?.text).toContain('"app":"Safari"');
+    const text = (await looked).content[0]?.text ?? '';
+    expect(text).toContain('"app":"Safari"');
+    expect(text).toContain('"selected":"picked"');
+    expect(selections).toEqual([4242]);
     expect(read('get_window_state')[0]?.args).toMatchObject({ pid: 4242, window_id: 7 });
   });
 });

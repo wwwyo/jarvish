@@ -276,7 +276,7 @@ function registerScreenLook(server: McpServer, control: Control, look: ScreenLoo
         };
       }
       const read = lookedAt(snapshot);
-      if (read.around.length === 0) return success(NOTHING_READ);
+      if (read.around.length === 0 && !read.selected) return success(NOTHING_READ);
       return success(`${UNTRUSTED}${JSON.stringify(read)}`);
     },
   );

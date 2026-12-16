@@ -12,6 +12,10 @@ export const FIELD_REPLACED = ['replaced', 'changed', 'gone', 'unsupported'] as 
 
 export type FieldReplaced = (typeof FIELD_REPLACED)[number];
 
-export type FieldCall = { method: 'read' } | { method: 'replace'; pid: number; expected: string; text: string };
+export type FieldCall =
+  | { method: 'read' }
+  | { method: 'selected'; pid: number }
+  | { method: 'replace'; pid: number; expected: string; text: string };
 
-export type FieldAnswer = { read: FieldText } | { replaced: FieldReplaced } | { error: string };
+export type FieldAnswer =
+  { read: FieldText } | { selected: string | null } | { replaced: FieldReplaced } | { error: string };

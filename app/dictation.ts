@@ -114,18 +114,21 @@ export const TERMINAL_FIELD = 'A terminal has the keyboard focus, not a text fie
 export interface FieldParts {
   destination(): Promise<Destination>;
   read(): Promise<FieldText | null>;
+  selected(pid: number): Promise<string | null>;
   replace(pid: number, expected: string, text: string): Promise<FieldReplaced>;
 }
 
 export const NATIVE_FIELD: FieldParts = {
   destination: dictationDestination,
   read: () => invoke<FieldText | null>('dictation_field_read'),
+  selected: (pid) => invoke<string | null>('dictation_field_selected', { pid }),
   replace: (pid, expected, text) => invoke<FieldReplaced>('dictation_field_replace', { pid, expected, text }),
 };
 
 export async function answerFieldCall(call: FieldCall, parts: FieldParts = NATIVE_FIELD): Promise<FieldAnswer> {
   try {
     if (call.method === 'replace') return { replaced: await parts.replace(call.pid, call.expected, call.text) };
+    if (call.method === 'selected') return { selected: await parts.selected(call.pid) };
     const destination = await parts.destination();
     if (destination.kind === 'secure') return { error: SECURE_FIELD };
     if (destination.kind === 'field' && destination.terminal) return { error: TERMINAL_FIELD };
