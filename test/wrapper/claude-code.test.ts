@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import type { AlwaysContext, AlwaysLoaded } from '../../wrapper/always.ts';
 import { ALLOW, ALWAYS, alwaysOptions, DENY, permissionOptions } from '../../wrapper/answers.ts';
-import { SEND } from '../../wrapper/claude-code/elicitation.ts';
+import { SEND } from '../../wrapper/elicitation.ts';
 import {
   ClaudeCodeHarness,
   claudeEnv,

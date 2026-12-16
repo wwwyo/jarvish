@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { FRAME_ADD_TOOL, FRAME_ID, frameAddInputSchema, hostsSchema, spaceNameSchema } from '../src/ui/frame.ts';
 import { ALLOW, permissionOptions } from './answers.ts';
 import type { Policy } from './control/policy.ts';
-import { MAX_DETAIL, TOO_LONG_TO_ASK } from './control/tools.ts';
+import { MAX_DETAIL, TOO_LONG_TO_ASK } from './control/control.ts';
 import type { Conversations } from './conversations.ts';
 import { bareControl, bareControlMessage, scriptSyntaxError, TITLE_IN_FRAME, titleInFrame } from './frame-check.ts';
 import type { FrameBridge } from './frames.ts';

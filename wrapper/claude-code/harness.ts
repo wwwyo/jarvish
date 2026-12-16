@@ -46,7 +46,7 @@ import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
 import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { type Words, wordsFor } from '../words/index.ts';
-import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
+import { answerElicitation, type Elicitation, elicitationOf } from '../elicitation.ts';
 import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } from './images.ts';
 import { neverRun, type OutsideRule, ruleAllows, rulesFor } from './outside-commands.ts';
 import { blockedMessage, outsideChoices, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
@@ -946,34 +946,15 @@ class ClaudeCodeSession implements HarnessSession {
   }
 
   async #answerElicitation(elicitation: Elicitation | null): Promise<ElicitationResult> {
-    if (!elicitation) return { action: 'decline' };
-    const w = this.#words();
-    const server = this.#permissions()
-      .servers()
-      .find((each) => each.name === elicitation.server);
-    const steps = elicitationSteps(elicitation, server?.label ?? elicitation.server, w);
-    if (steps.kind === 'refuse') {
-      this.#notice('blocked', steps.message);
-      return { action: 'decline' };
-    }
-    if (steps.kind === 'page') {
-      const choice = await this.#context.action(steps.request);
-      if (choice === null) return { action: 'cancel' };
-      if (choice !== ALLOW) return { action: 'decline' };
-      const opened = (await this.#options.openUrl?.(steps.url).catch(() => false)) ?? false;
-      if (!opened) {
-        this.#notice('failed', w.elicit.notOpened(server?.label ?? elicitation.server));
-        return { action: 'cancel' };
-      }
-      return { action: 'accept' };
-    }
-    const answer = this.#context.actionForm
-      ? await this.#context.actionForm(steps.request)
-      : { choice: await this.#context.action(steps.request) };
-    if (answer.choice === null) return { action: 'cancel' };
-    const content = elicitationContent(steps.fields, answer.choice, answer.values ?? {});
-    if (content === null) return { action: 'decline' };
-    return { action: 'accept', content: content as ElicitationResult['content'] };
+    const server = elicitation ? this.#permissions().find(`mcp__${elicitation.server}__`) : null;
+    const answer = await answerElicitation(elicitation, server?.server.label ?? elicitation?.server ?? '', {
+      action: (request) => this.#context.action(request),
+      ...(this.#context.actionForm ? { actionForm: this.#context.actionForm } : {}),
+      words: () => this.#words(),
+      notice: (kind, message) => this.#notice(kind, message),
+      ...(this.#options.openUrl ? { openUrl: this.#options.openUrl } : {}),
+    });
+    return answer as ElicitationResult;
   }
 
   #toolPhase(phase: 'start' | 'end', toolName: string, input: unknown): void {

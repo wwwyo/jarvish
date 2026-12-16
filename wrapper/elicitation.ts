@@ -1,6 +1,7 @@
-import { ALLOW, DENY, type FormValues, permissionOptions } from '../answers.ts';
-import type { ActionField, ActionOption, ActionRequest } from '../events.ts';
-import type { Words } from '../words/index.ts';
+import { ALLOW, DENY, type FormValues, permissionOptions } from './answers.ts';
+import type { ActionField, ActionOption, ActionRequest, NoticeKind } from './events.ts';
+import type { ActionAnswer } from './harness.ts';
+import type { Words } from './words/index.ts';
 
 export const MAX_FIELDS = 10;
 const MAX_CHOICES = 8;
@@ -205,4 +206,46 @@ function httpsUrl(value: unknown): URL | null {
   } catch {
     return null;
   }
+}
+
+export interface ElicitationAsker {
+  action(request: ActionRequest): Promise<string | null>;
+  actionForm?(request: ActionRequest): Promise<ActionAnswer>;
+  words(): Words;
+  notice(kind: NoticeKind, message: string): void;
+  openUrl?(url: string): Promise<boolean>;
+}
+
+export type ElicitationAnswer =
+  | { action: 'accept'; content?: Record<string, unknown> }
+  | { action: 'decline' | 'cancel' };
+
+export async function answerElicitation(
+  elicitation: Elicitation | null,
+  label: string,
+  asker: ElicitationAsker,
+): Promise<ElicitationAnswer> {
+  if (!elicitation) return { action: 'decline' };
+  const w = asker.words();
+  const steps = elicitationSteps(elicitation, label, w);
+  if (steps.kind === 'refuse') {
+    asker.notice('blocked', steps.message);
+    return { action: 'decline' };
+  }
+  if (steps.kind === 'page') {
+    const choice = await asker.action(steps.request);
+    if (choice === null) return { action: 'cancel' };
+    if (choice !== ALLOW) return { action: 'decline' };
+    const opened = (await asker.openUrl?.(steps.url).catch(() => false)) ?? false;
+    if (!opened) {
+      asker.notice('failed', w.elicit.notOpened(label));
+      return { action: 'cancel' };
+    }
+    return { action: 'accept' };
+  }
+  const answer = asker.actionForm ? await asker.actionForm(steps.request) : { choice: await asker.action(steps.request) };
+  if (answer.choice === null) return { action: 'cancel' };
+  const content = elicitationContent(steps.fields, answer.choice, answer.values ?? {});
+  if (content === null) return { action: 'decline' };
+  return { action: 'accept', content };
 }

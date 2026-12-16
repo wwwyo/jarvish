@@ -1,0 +1,181 @@
+import { ALLOW, ALWAYS, alwaysOptions, permissionOptions } from '../answers.ts';
+import type { ActionRequest } from '../events.ts';
+import type { ToolPermissions } from '../tool-permissions.ts';
+import type { Words } from '../words/index.ts';
+import type { ActionKind, Policy } from './policy.ts';
+
+export const VOICE_HARNESS_MCP = 'voice-harness';
+export const VOICE_HARNESS_PREFIX = `mcp__${VOICE_HARNESS_MCP}__`;
+export const CONNECTOR_PREFIX = 'mcp__claude_ai_';
+
+export const FORBIDDEN = "The user's settings forbid this kind of step.";
+export const NOT_ALLOWED = 'The user did not allow it.';
+export const NOT_PASSED =
+  "This call did not pass Jarvis's control, so it did not run. Call the tool as an ordinary tool call, not from code.";
+export const NOT_REACHABLE = 'Jarvis reaches MCP servers only through its voice harness, so this tool does not run.';
+export const MAX_DETAIL = 1_000;
+export const TOO_LONG_TO_ASK =
+  'This step is too long to show in full on the confirmation card. Make it shorter or split it into several steps, so the user can check what it does.';
+
+export type Rule =
+  | { type: 'own' }
+  | { type: 'refuse'; message: string }
+  | { type: 'mac'; kind: ActionKind; step: string | null; detail?: string; readsToo?: boolean }
+  | { type: 'server'; server: string; tool: string };
+
+export type Verdict = { allowed: true } | { allowed: false; reason: string };
+
+export interface Asking {
+  action(request: ActionRequest): Promise<string | null>;
+  words(): Words;
+}
+
+export type RuleSource = (token: string, tool: string, input: Record<string, unknown>) => Promise<Rule>;
+
+export interface ControlOptions {
+  policy: Policy;
+  permissions: ToolPermissions;
+  rules: RuleSource;
+}
+
+const GRANT_MS = 10 * 60_000;
+
+interface Grant {
+  token: string;
+  tool: string;
+  input: Record<string, unknown>;
+  until: number;
+}
+
+export class Control {
+  readonly #options: ControlOptions;
+  #grants: Grant[] = [];
+
+  constructor(options: ControlOptions) {
+    this.#options = options;
+  }
+
+  get policy(): Policy {
+    return this.#options.policy;
+  }
+
+  async decide(token: string, toolName: string, input: unknown, asking: Asking): Promise<Verdict> {
+    const args = objectOf(input);
+    if (toolName.startsWith(CONNECTOR_PREFIX)) {
+      const [server = '', tool = ''] = toolName.slice('mcp__'.length).split(/__(.*)/s);
+      return this.#server(toolName, server, tool, args, asking);
+    }
+    if (!toolName.startsWith(VOICE_HARNESS_PREFIX)) return refused(NOT_REACHABLE);
+    const tool = toolName.slice(VOICE_HARNESS_PREFIX.length);
+    const rule = await this.#options.rules(token, tool, args);
+    const verdict = await this.#judge(rule, args, asking);
+    if (verdict.allowed && rule.type !== 'own') this.#give(token, tool, args);
+    return verdict;
+  }
+
+  passed(token: string, tool: string, input: unknown): boolean {
+    const now = Date.now();
+    this.#grants = this.#grants.filter((grant) => grant.until > now);
+    const args = objectOf(input);
+    const given = stableJson(args);
+    const index = this.#grants.findIndex(
+      (grant) =>
+        grant.token === token &&
+        grant.tool === tool &&
+        Object.keys(args).every((key) => key in grant.input) &&
+        stableJson(picked(grant.input, args)) === given,
+    );
+    if (index < 0) return false;
+    this.#grants.splice(index, 1);
+    return true;
+  }
+
+  async #judge(rule: Rule, args: Record<string, unknown>, asking: Asking): Promise<Verdict> {
+    switch (rule.type) {
+      case 'own':
+        return { allowed: true };
+      case 'refuse':
+        return refused(rule.message);
+      case 'mac':
+        return this.#mac(rule, asking);
+      case 'server':
+        return this.#server(`mcp__${rule.server}__${rule.tool}`, rule.server, rule.tool, args, asking);
+    }
+  }
+
+  async #mac(rule: Extract<Rule, { type: 'mac' }>, asking: Asking): Promise<Verdict> {
+    const policy = this.#options.policy;
+    const kinds: ActionKind[] = rule.readsToo ? ['look', rule.kind] : [rule.kind];
+    if (kinds.some((kind) => policy[kind] === 'deny')) return refused(FORBIDDEN);
+    if (rule.readsToo && policy.look === 'ask' && !(await this.#ask(null, undefined, asking))) {
+      return refused(NOT_ALLOWED);
+    }
+    if (policy[rule.kind] === 'allow') return { allowed: true };
+    if (rule.detail && rule.detail.length > MAX_DETAIL) return refused(TOO_LONG_TO_ASK);
+    return (await this.#ask(rule.step, rule.detail, asking)) ? { allowed: true } : refused(NOT_ALLOWED);
+  }
+
+  async #ask(step: string | null, detail: string | undefined, asking: Asking): Promise<boolean> {
+    const w = asking.words();
+    const choice = await asking.action({
+      kind: 'permission',
+      question: w.ask(step ?? w.step.operateMac),
+      options: permissionOptions(w),
+      ...(detail ? { detail } : {}),
+    });
+    return choice === ALLOW;
+  }
+
+  async #server(
+    fullName: string,
+    server: string,
+    tool: string,
+    args: Record<string, unknown>,
+    asking: Asking,
+  ): Promise<Verdict> {
+    const permissions = this.#options.permissions;
+    if (permissions.allows(fullName)) return { allowed: true };
+    const w = asking.words();
+    const settable = permissions.find(fullName) !== null;
+    const detail = clip(JSON.stringify(args));
+    const choice = await asking.action({
+      kind: 'permission',
+      question: w.ask(w.step.callTool([server, tool])),
+      options: settable ? alwaysOptions(w) : permissionOptions(w),
+      ...(detail !== '{}' ? { detail } : {}),
+    });
+    if (settable && choice === ALWAYS) permissions.allowAlways(fullName);
+    return choice === ALLOW || (settable && choice === ALWAYS) ? { allowed: true } : refused(NOT_ALLOWED);
+  }
+
+  #give(token: string, tool: string, input: Record<string, unknown>): void {
+    this.#grants.push({ token, tool, input, until: Date.now() + GRANT_MS });
+  }
+}
+
+function refused(reason: string): Verdict {
+  return { allowed: false, reason };
+}
+
+function objectOf(input: unknown): Record<string, unknown> {
+  return input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+}
+
+function clip(text: string): string {
+  return text.length > MAX_DETAIL ? `${text.slice(0, MAX_DETAIL - 1)}…` : text;
+}
+
+function picked(input: Record<string, unknown>, like: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.keys(like).map((key) => [key, input[key]]));
+}
+
+export function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value)
+      .filter(([, inner]) => inner !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, inner]) => `${JSON.stringify(key)}:${stableJson(inner)}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
