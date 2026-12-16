@@ -15,7 +15,11 @@ export const RESULT = join(target, 'desktop-restart.json');
 export const LOG = join(target, 'desktop-restart.log');
 export const BUILT = join(target, 'desktop-restart.built');
 const WRAPPER = '.app/Contents/MacOS/meow-server';
-const BEFORE_MEOW = { program: 'jarvis', wrapper: '.app/Contents/MacOS/jarvis-wrapper' };
+const BEFORE_MEOW = {
+  program: 'jarvis',
+  wrapper: '.app/Contents/MacOS/jarvis-wrapper',
+  app: join(root, 'src-tauri', 'target', 'release', 'bundle', 'macos', 'Jarvis.app'),
+};
 const PORT = Number(process.env.MEOW_PORT ?? DEFAULT_PORT);
 
 export const OUTCOMES = {
@@ -170,14 +174,14 @@ async function healthy(expected?: string): Promise<boolean> {
   }
 }
 
-async function openAndCheck(expected?: string): Promise<boolean> {
-  console.log(`\n$ open ${APP}`);
-  if (spawnSync('open', [APP], { stdio: 'inherit' }).status !== 0) return false;
+async function openAndCheck(expected?: string, app = APP, program = PROGRAM): Promise<boolean> {
+  console.log(`\n$ open ${app}`);
+  if (spawnSync('open', [app], { stdio: 'inherit' }).status !== 0) return false;
   for (let waited = 0; waited < 60; waited++) {
     await pause(1000);
-    if (running(['-x', PROGRAM]) && (await healthy(expected))) {
+    if (running(['-x', program]) && (await healthy(expected))) {
       await pause(5000);
-      return running(['-x', PROGRAM]);
+      return running(['-x', program]);
     }
   }
   return false;
@@ -239,6 +243,7 @@ async function restart(options: Options): Promise<{ status: Status; message: str
     return { status: 'restarted', message: `Meow ${commit} is up${as}` };
   }
   const other = answered ? ` (127.0.0.1:${PORT} answered as ${answered})` : '';
+  if (!hadPrevious && existsSync(BEFORE_MEOW.app)) return openJarvisAgain(commit, other);
   if (!hadPrevious)
     throw new Outcome('down', `Meow ${commit} did not come up${other}, and there was no previous app to put back`);
   console.log('\nthe new Meow did not come up: putting the previous one back');
@@ -252,6 +257,19 @@ async function restart(options: Options): Promise<{ status: Status; message: str
     );
   }
   throw new Outcome('down', `Meow ${commit} did not come up, and neither did the previous one after it was put back`);
+}
+
+async function openJarvisAgain(commit: string, other: string): Promise<never> {
+  console.log('\nthe new Meow did not come up: opening Jarvis.app from before the move again');
+  if (!(await quit()).gone)
+    throw new Outcome('down', `Meow ${commit} did not come up, and it would not quit to be replaced`);
+  if (await openAndCheck(undefined, BEFORE_MEOW.app, BEFORE_MEOW.program)) {
+    throw new Outcome(
+      'rolled-back',
+      `Meow ${commit} did not come up${other}, so Jarvis.app from before the move is up again`,
+    );
+  }
+  throw new Outcome('down', `Meow ${commit} did not come up, and neither did Jarvis.app from before the move`);
 }
 
 function finish(status: Status, message: string): never {
