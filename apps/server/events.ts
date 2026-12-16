@@ -1,6 +1,7 @@
 import type { ActionKind, ActionOption, ActionRequest } from '@meow/shared/action.ts';
 import type { AppCall } from '@meow/shared/app-settings.ts';
 import type { FieldCall } from '@meow/shared/field.ts';
+import type { TurnFrom } from '@meow/shared/turn-from.ts';
 import type { WorkEvent } from '@meow/shared/work.ts';
 
 import type { SettingKey } from './setting-ledger.ts';
@@ -46,14 +47,6 @@ export interface ContextUse {
   used: number;
   size: number;
   percent: number;
-}
-
-export type TurnFrom = { work: string };
-
-type StoredTurnFrom = Partial<TurnFrom> & { board?: string; frame?: string };
-
-export function saidByUser(event: StoredTurnFrom): boolean {
-  return event.work === undefined && event.frame === undefined && event.board === undefined;
 }
 
 export type ActionClosedBy = 'person' | 'words' | 'timeout' | 'abort';

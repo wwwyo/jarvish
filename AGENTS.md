@@ -39,6 +39,7 @@ jarvish/
 │   ├── field.ts         The text field another app has focused, which Meow reads and rewrites whole through the panel (field_read, field_replace)
 │   ├── images.ts        Images the owner pastes or drops into the panel (kinds, sizes, the thumbnail kept in the conversation)
 │   ├── links.ts         Links in Meow's answers: the kept `[words](https://…)` form and bare addresses
+│   ├── turn-from.ts     Where a turn came from, and whether the owner said it (saidByUser)
 │   ├── language.ts      The languages the owner can pick (the Mac's until they pick one)
 │   ├── permission-mode.ts  Claude Code's permission modes the owner can pick (auto by default)
 │   ├── app-settings.ts  The settings whose values live in the app (transcription model, opening at login) and the panel's calls for them
@@ -49,12 +50,12 @@ jarvish/
 ├── scripts/sidecars.ts  What Meow.app ships beside its program (apps/desktop/src-tauri/binaries/): the server as one executable, meow-server (bun build --compile), Claude Code, Cua Driver (downloaded at a pinned version and checked against its SHA-256), speech.cpp and FluidAudio's worker
 ├── scripts/signing.ts   bun run signing:setup: a certificate of the owner's own in the login keychain (run on the Mac by the owner), so scripts/desktop-build.ts signs every build the same way and macOS keeps Accessibility and the microphone
 ├── scripts/desktop-restart.ts  bun run desktop:restart: pull main, install, build, quit the running Meow, open the new one or put the previous one back (Mac); debug_restart runs it with --detach
-├── lint/                oxlint's own rules for this repository (jarvish/no-comments, jarvish/local-storage), one plugin in lint/jarvish.ts
+├── lint/                oxlint's own rules for this repository (jarvish/no-comments, jarvish/local-storage, jarvish/workspace-imports), one plugin in lint/jarvish.ts
 ├── test/                Vitest for the repository as a whole (pins, scripts, lint rules)
 └── assets/logo/         Logo, symbol and wordmark SVGs (light and dark)
 ```
 
-Code moves into packages/ only when more than one app uses it now.
+Code moves into packages/ only when more than one app uses it now. Apps use packages and never the other way, and apps meet only at run time (a process, 127.0.0.1 HTTP, a worker's protocol), so one app imports another's types alone: `jarvish/workspace-imports` ([lint/workspace-imports.ts](lint/workspace-imports.ts)) fails otherwise.
 
 ## Setup
 

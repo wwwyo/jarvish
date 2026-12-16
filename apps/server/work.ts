@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
+import type { TurnFrom } from '@meow/shared/turn-from.ts';
 import { foldWork, type Work, type WorkEnd, type WorkEvent, type WorkKind } from '@meow/shared/work.ts';
 
-import type { MeowEvent, StoredEvent, TurnFrom } from './events.ts';
+import type { MeowEvent, StoredEvent } from './events.ts';
 
 export type { Work } from '@meow/shared/work.ts';
 

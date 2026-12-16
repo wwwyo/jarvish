@@ -1,6 +1,7 @@
 import { linksSpelledOut } from '@meow/shared/links.ts';
+import { saidByUser } from '@meow/shared/turn-from.ts';
 
-import { type MeowEvent, saidByUser } from './events.ts';
+import type { MeowEvent } from './events.ts';
 
 export interface MemoryLine {
   speaker: 'user' | 'assistant';
