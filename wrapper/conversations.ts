@@ -231,7 +231,7 @@ export class Conversations {
             added.told();
             taken = true;
             live.heard = turnId;
-            this.#noteSnapshot(conversationId, turnId, from.snapshot ?? null);
+            if (live.turnId === turnId) this.#noteSnapshot(conversationId, turnId, from.snapshot ?? null);
             const { seq } = this.#append(conversationId, { type: 'turn-add', turnId, text, ...thumbs(images) });
             return { turnId, seq, added: true };
           }
