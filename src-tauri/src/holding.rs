@@ -8,69 +8,43 @@ use tauri::WebviewWindow;
 
 use crate::PANEL;
 
-/// How a modifier's state is read: the bit of `CGEventSourceFlagsState` that tells its side apart (IOLLEvent.h's
-/// `NX_DEVICE*KEYMASK`), or for Fn its own flag. `CGEventSourceKeyState` never reports the right-side modifiers as
-/// held, so no modifier is read by its key code.
+/// How a modifier's state is read. Option, Command, Control and Shift by the bit of `CGEventSourceFlagsState` that
+/// tells their side apart (IOLLEvent.h's `NX_DEVICE*KEYMASK`): `CGEventSourceKeyState` never reports the right-side
+/// ones as held. Fn by its key code: its flag (`kCGEventFlagMaskSecondaryFn`) also goes up with the arrow keys, Page
+/// Up and Down and the F keys.
 #[derive(Clone, Copy)]
-struct Modifier {
-    code: u16,
-    flag: u64,
+enum Read {
+    Side(u64),
+    Code,
 }
 
 /// The macOS key codes of the modifiers a dictation key may hold: Option, Command, Control and Shift on either side,
 /// and Fn. Any other key would go on typing into the app in front while held.
-const MODIFIERS: &[Modifier] = &[
-    Modifier {
-        code: 61,
-        flag: 0x40,
-    },
-    Modifier {
-        code: 58,
-        flag: 0x20,
-    },
-    Modifier {
-        code: 54,
-        flag: 0x10,
-    },
-    Modifier {
-        code: 55,
-        flag: 0x08,
-    },
-    Modifier {
-        code: 62,
-        flag: 0x2000,
-    },
-    Modifier {
-        code: 59,
-        flag: 0x01,
-    },
-    Modifier {
-        code: 60,
-        flag: 0x04,
-    },
-    Modifier {
-        code: 56,
-        flag: 0x02,
-    },
-    Modifier {
-        code: 63,
-        flag: 0x80_0000,
-    },
+const MODIFIERS: &[(u16, Read)] = &[
+    (61, Read::Side(0x40)),
+    (58, Read::Side(0x20)),
+    (54, Read::Side(0x10)),
+    (55, Read::Side(0x08)),
+    (62, Read::Side(0x2000)),
+    (59, Read::Side(0x01)),
+    (60, Read::Side(0x04)),
+    (56, Read::Side(0x02)),
+    (63, Read::Code),
 ];
 const MAX_KEYS: usize = 3;
 
-fn modifier(code: u16) -> Option<Modifier> {
+fn read(code: u16) -> Option<Read> {
     MODIFIERS
         .iter()
-        .copied()
-        .find(|modifier| modifier.code == code)
+        .find(|(modifier, _)| *modifier == code)
+        .map(|&(_, read)| read)
 }
 
 static KEYS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
 
 pub(crate) fn allowed(keys: &[u16]) -> bool {
     (1..=MAX_KEYS).contains(&keys.len())
-        && keys.iter().all(|&key| modifier(key).is_some())
+        && keys.iter().all(|&key| read(key).is_some())
         && keys
             .iter()
             .enumerate()
@@ -78,11 +52,13 @@ pub(crate) fn allowed(keys: &[u16]) -> bool {
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) fn all_held(keys: &[u16], flags: u64) -> bool {
+pub(crate) fn all_held(keys: &[u16], flags: u64, down: impl Fn(u16) -> bool) -> bool {
     !keys.is_empty()
-        && keys
-            .iter()
-            .all(|&key| modifier(key).is_some_and(|modifier| flags & modifier.flag != 0))
+        && keys.iter().all(|&key| match read(key) {
+            Some(Read::Side(bit)) => flags & bit != 0,
+            Some(Read::Code) => down(key),
+            None => false,
+        })
 }
 
 #[tauri::command]
@@ -133,7 +109,9 @@ pub(crate) fn look(app: &tauri::AppHandle) {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clone();
     let flags = CGEventSource::flags_state(CGEventSourceStateID::CombinedSessionState);
-    let held = all_held(&keys, flags.0);
+    let held = all_held(&keys, flags.0, |key| {
+        CGEventSource::key_state(CGEventSourceStateID::CombinedSessionState, key)
+    });
     if let Some(now) = SEEN.with_borrow_mut(|seen| seen.step(held)) {
         let _ = app.emit_to(PANEL, DICTATION_HELD, now);
     }
@@ -167,18 +145,23 @@ mod tests {
 
     #[test]
     fn the_key_is_held_only_while_every_part_is_down() {
-        assert!(all_held(&[59, 58], 0x01 | 0x20));
-        assert!(!all_held(&[59, 58], 0x01));
-        assert!(!all_held(&[], u64::MAX));
+        assert!(all_held(&[59, 58], 0x01 | 0x20, |_| false));
+        assert!(!all_held(&[59, 58], 0x01, |_| false));
+        assert!(!all_held(&[], u64::MAX, |_| true));
     }
 
     #[test]
     fn a_right_side_modifier_is_told_apart_from_the_left_one() {
-        assert!(all_held(&[54], COMMAND | 0x10));
-        assert!(!all_held(&[54], COMMAND | 0x08));
-        assert!(all_held(&[61], OPTION | 0x40));
-        assert!(!all_held(&[61], OPTION | 0x20));
-        assert!(all_held(&[62], 0x2000));
-        assert!(all_held(&[63], 0x80_0000));
+        assert!(all_held(&[54], COMMAND | 0x10, |_| false));
+        assert!(!all_held(&[54], COMMAND | 0x08, |_| false));
+        assert!(all_held(&[61], OPTION | 0x40, |_| false));
+        assert!(!all_held(&[61], OPTION | 0x20, |_| false));
+        assert!(all_held(&[62], 0x2000, |_| false));
+    }
+
+    #[test]
+    fn fn_is_read_by_its_key_not_by_the_flag_the_arrow_keys_raise_too() {
+        assert!(all_held(&[63], 0, |key| key == 63));
+        assert!(!all_held(&[63], 0x80_0000, |_| false));
     }
 }
