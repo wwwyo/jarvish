@@ -66,9 +66,12 @@ async function call(client: RoleClients, name: string, args: Record<string, unkn
 
 describe('the inbox', () => {
   it('keeps its items across a restart and folds an item into the one that replaces it', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-07T09:00:00Z') });
     const { s, inbox } = holding();
     const first = inbox.put({ kind: 'task', title: 'Morning briefing', body: 'Rain later.', key: 'briefing' });
+    vi.advanceTimersByTime(1000);
     const task = inbox.put({ kind: 'task', title: 'Call the dentist', body: '' });
+    vi.advanceTimersByTime(1000);
     const second = inbox.put({ kind: 'task', title: 'Morning briefing', body: 'Sunny.', key: 'briefing' });
 
     const again = new Inbox({ store: new Store(join(s.dir, 'jarvis.sqlite')) });
