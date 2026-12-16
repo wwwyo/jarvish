@@ -1,14 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-type Specifier = { importKind?: string; exportKind?: string };
 type Source = { value: unknown };
 type Node = {
   type: string;
   source?: Source | null;
   importKind?: string;
   exportKind?: string;
-  specifiers?: Specifier[];
 };
 type Context = {
   filename: string;
@@ -38,12 +36,7 @@ function importedWorkspace(filename: string, specifier: string): string | undefi
 }
 
 function typeOnly(node: Node): boolean {
-  if (node.importKind === 'type' || node.exportKind === 'type') return true;
-  const specifiers = node.specifiers ?? [];
-  return (
-    specifiers.length > 0 &&
-    specifiers.every((specifier) => specifier.importKind === 'type' || specifier.exportKind === 'type')
-  );
+  return node.importKind === 'type' || node.exportKind === 'type';
 }
 
 export default {

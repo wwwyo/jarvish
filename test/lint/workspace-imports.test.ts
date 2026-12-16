@@ -20,12 +20,16 @@ new RuleTester().run('workspace-imports', workspaceImports as never, {
     { code: 'import { readFileSync } from "node:fs";', filename: shared },
     { code: 'import { ledger } from "./setting-ledger.ts";', filename: server },
     { code: 'import type { LiveEvent } from "@meow/server/events.ts";', filename: desktop },
-    { code: 'import { type LiveEvent, type MeowEvent } from "@meow/server/events.ts";', filename: desktop },
     { code: 'import { links } from "../../packages/shared/src/links.ts";', filename: join(root, 'test/links.ts') },
   ],
   invalid: [
     {
       code: 'import { saidByUser } from "@meow/server/events.ts";',
+      filename: desktop,
+      errors: [{ messageId: 'appUsesApp' }],
+    },
+    {
+      code: 'import { type LiveEvent, type MeowEvent } from "@meow/server/events.ts";',
       filename: desktop,
       errors: [{ messageId: 'appUsesApp' }],
     },
