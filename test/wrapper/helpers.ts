@@ -2,12 +2,16 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+
 import type { PromptImage } from '../../src/images.ts';
 import type { Language } from '../../src/language.ts';
 import type { Always } from '../../wrapper/always.ts';
 import { type AppOptions, createApp } from '../../wrapper/app.ts';
 import { AssistantNames } from '../../wrapper/assistant.ts';
+import { Control, JARVIS_PREFIX } from '../../wrapper/control/control.ts';
 import type { Driver, DriverAnswer, DriverTool } from '../../wrapper/control/cua.ts';
+import { DEFAULT_POLICY } from '../../wrapper/control/policy.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
@@ -18,12 +22,15 @@ import { Inbox } from '../../wrapper/inbox.ts';
 import type { AnswerReader } from '../../wrapper/jev.ts';
 import { LegacyHeaderSecrets } from '../../wrapper/legacy-header-secrets.ts';
 import { McpOAuth, OAuthKeychain } from '../../wrapper/mcp-oauth.ts';
+import { jarvisRules } from '../../wrapper/mcp.ts';
 import type { MemorySetup } from '../../wrapper/memory/routes.ts';
+import type { OwnerServers } from '../../wrapper/owner-servers.ts';
 import { SecretsKeychain } from '../../wrapper/secrets.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Spaces } from '../../wrapper/spaces.ts';
 import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
+import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import type { CommandCheck } from '../../wrapper/voice-commands.ts';
 import { wordsFor } from '../../wrapper/words/index.ts';
 import { Works } from '../../wrapper/work.ts';
@@ -130,6 +137,7 @@ export interface Setup {
   dir: string;
   works: Works | null;
   inbox: Inbox | null;
+  jarvisControl: Control;
   cleanup(): Promise<void>;
 }
 
@@ -161,6 +169,7 @@ export function setup(
     finishForm?: FinishForm;
     inbox?: boolean;
     oauth?: (store: Store) => McpOAuth;
+    owners?: OwnerServers;
   } = {},
 ): Setup {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
@@ -187,7 +196,19 @@ export function setup(
   const always = options.always?.(dir, store);
   const fields = new Fields(conversations);
   const works = options.works ? worksFor(conversations, store) : null;
+  const jarvisControl = new Control({
+    policy: options.control?.policy ?? DEFAULT_POLICY,
+    permissions: new ToolPermissions(),
+    rules: jarvisRules({
+      conversations,
+      fields,
+      ...(options.control ? { control: options.control } : {}),
+      ...(options.owners ? { owners: options.owners } : {}),
+    }),
+  });
   const app = createApp({
+    passes: jarvisControl,
+    ...(options.owners ? { owners: options.owners } : {}),
     conversations,
     spaces,
     fields,
@@ -224,8 +245,10 @@ export function setup(
     dir,
     works,
     inbox,
+    jarvisControl,
     cleanup: async () => {
       works?.close();
+      await options.owners?.close();
       await conversations.close();
       store.close();
       rmSync(dir, { recursive: true, force: true });
@@ -367,4 +390,23 @@ export function collector() {
         }));
     });
   return { traces, sent, spans };
+}
+
+export interface ToolAnswer {
+  content: unknown[];
+  isError?: boolean;
+}
+
+export function throughControl(client: Client, jarvisControl: Control, context: HarnessContext) {
+  return {
+    async callTool(call: { name: string; arguments?: Record<string, unknown> }): Promise<ToolAnswer> {
+      const input = call.arguments ?? {};
+      const verdict = await jarvisControl.decide(context.mcp.token, `${JARVIS_PREFIX}${call.name}`, input, {
+        action: (request) => context.action(request),
+        words: () => wordsFor(context.language()),
+      });
+      if (!verdict.allowed) return { content: [{ type: 'text', text: verdict.reason }], isError: true };
+      return (await client.callTool({ name: call.name, arguments: input })) as ToolAnswer;
+    },
+  };
 }

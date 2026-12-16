@@ -25,9 +25,10 @@ import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
 import { ALLOW } from '../answers.ts';
 import { claudeModelLabel } from '../config.ts';
+import { type Asking, JARVIS_MCP, JARVIS_PREFIX, NOT_REACHABLE, type Verdict } from '../control/control.ts';
+import { answerElicitation, type Elicitation, elicitationOf } from '../elicitation.ts';
 import type { ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
-import { type Asking, NOT_REACHABLE, VOICE_HARNESS_MCP, VOICE_HARNESS_PREFIX, type Verdict } from '../control/control.ts';
-import { type Extensions, fingerprint, type McpServerEntry, passesToServer, syncSkills } from '../extensions.ts';
+import { type Extensions, fingerprint, passesToServer, syncSkills } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, JudgeRequest, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
@@ -36,7 +37,6 @@ import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { type Words, wordsFor } from '../words/index.ts';
-import { answerElicitation, type Elicitation, elicitationOf } from '../elicitation.ts';
 import { fileToolPermissions } from './file-tools.ts';
 import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } from './images.ts';
 import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
@@ -67,7 +67,6 @@ export interface ClaudeCodeOptions {
   pluginDirs?: readonly string[];
   plugins?: { dirs(): string[] };
   extensions?: { extensions(): Extensions };
-  signIn?: { needsSignIn(entry: McpServerEntry): boolean };
   permissions?: ToolPermissions;
   control?: { decide(token: string, toolName: string, input: unknown, asking: Asking): Promise<Verdict> };
   openUrl?: (url: string) => Promise<boolean>;
@@ -532,9 +531,6 @@ class ClaudeCodeSession implements HarnessSession {
     const servers = extensions.mcpServers.map(({ allowed: _allowed, ...server }) => server);
     return (
       fingerprint({ ...extensions, mcpServers: servers }) +
-      JSON.stringify(
-        extensions.mcpServers.filter((entry) => this.#options.signIn?.needsSignIn(entry)).map(({ name }) => name),
-      ) +
       JSON.stringify(this.#options.plugins?.dirs() ?? []) +
       (this.#options.always?.fingerprint() ?? '')
     );
@@ -791,7 +787,7 @@ class ClaudeCodeSession implements HarnessSession {
       });
     }
     return Promise.resolve(
-      toolName.startsWith(VOICE_HARNESS_PREFIX) ? { allowed: true } : { allowed: false, reason: NOT_REACHABLE },
+      toolName.startsWith(JARVIS_PREFIX) ? { allowed: true } : { allowed: false, reason: NOT_REACHABLE },
     );
   }
 
@@ -886,7 +882,7 @@ export function claudeSettings(
   pluginMcp: readonly string[] = [],
 ): Record<string, unknown> {
   return {
-    permissions: { allow: [`mcp__${VOICE_HARNESS_MCP}`], ...fileToolPermissions(readable) },
+    permissions: { allow: [`mcp__${JARVIS_MCP}`], ...fileToolPermissions(readable) },
     ...(pluginMcp.length > 0 ? { deniedMcpServers: pluginMcp.map((serverName) => ({ serverName })) } : {}),
     autoCompactWindow: AUTO_COMPACT_WINDOW,
     env: {
@@ -1020,7 +1016,7 @@ export const AUTO_COMPACT_WINDOW = COMPACT_AT_TOKENS + CLAUDE_CODE_SUMMARY_BUFFE
 export function mcpConfig(mcp: { url: string; token: string }): unknown {
   return {
     mcpServers: {
-      [VOICE_HARNESS_MCP]: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } },
+      [JARVIS_MCP]: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } },
     },
   };
 }

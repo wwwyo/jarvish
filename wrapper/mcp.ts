@@ -5,12 +5,13 @@ import { z } from 'zod';
 import type { Always } from './always.ts';
 import type { AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
-import { type Control, NOT_PASSED, type RuleSource, VOICE_HARNESS_MCP } from './control/control.ts';
+import { type Control, JARVIS_MCP, NOT_PASSED, type RuleSource } from './control/control.ts';
 import type { DriverTools } from './control/cua.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
-import { type ControlSetup, controlRule, DRIVER_PREFIX, registerControlTools } from './control/tools.ts';
+import { controlRule, type ControlSetup, DRIVER_PREFIX, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
 import { type DebugSettings, registerDebugTools, type RestartPlace } from './debug.ts';
+import type { ElicitationAsker } from './elicitation.ts';
 import { type ExtensionsStore, registerExtensionTools } from './extensions.ts';
 import type { Fields } from './field.ts';
 import { registerFrameTools } from './frame-tools.ts';
@@ -19,10 +20,9 @@ import { type Inbox, registerInboxTools } from './inbox.ts';
 import type { LanguageStore } from './language.ts';
 import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { McpOAuth } from './mcp-oauth.ts';
-import type { ElicitationAsker } from './elicitation.ts';
-import { type OwnerServers, type OwnerTool, TOOL_SEPARATOR } from './owner-servers.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
+import { type OwnerServers, type OwnerTool, TOOL_SEPARATOR } from './owner-servers.ts';
 import type { SecretsKeychain } from './secrets.ts';
 import { ownerServersInstructions, serverInstructions } from './server-instructions.ts';
 import { ledger } from './setting-ledger.ts';
@@ -152,8 +152,7 @@ async function needsOf(request: Request): Promise<{ driver: boolean; owners: boo
   return {
     initialize: methods.has('initialize'),
     driver: methods.has('tools/list') || called((name) => name.startsWith(DRIVER_PREFIX)),
-    owners:
-      methods.has('tools/list') || methods.has('initialize') || called((name) => name.includes(TOOL_SEPARATOR)),
+    owners: methods.has('tools/list') || methods.has('initialize') || called((name) => name.includes(TOOL_SEPARATOR)),
   };
 }
 
@@ -166,7 +165,7 @@ export interface RuleDeps {
   owners?: Pick<OwnerServers, 'find'>;
 }
 
-export function voiceHarnessRules({ conversations, fields, control, owners }: RuleDeps): RuleSource {
+export function jarvisRules({ conversations, fields, control, owners }: RuleDeps): RuleSource {
   return async (token, tool, input) => {
     const conversationId = conversations.conversationForMcpToken(token);
     if (!conversationId) return { type: 'refuse', message: 'This conversation has ended.' };
@@ -250,7 +249,7 @@ function buildServer(
 ): McpServer {
   const debugOn = debug?.settings.on() === true;
   const server = new McpServer(
-    { name: VOICE_HARNESS_MCP, version: '0.2.0' },
+    { name: JARVIS_MCP, version: '0.2.0' },
     {
       instructions:
         serverInstructions(

@@ -225,50 +225,6 @@ describe('signing in from the settings window', () => {
   });
 });
 
-describe("Claude Code's headers for a signed-in server", () => {
-  it("answers only a conversation's MCP token, with a fresh Authorization", async () => {
-    const { s, fake, browser, mcpToken } = await started();
-    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
-    await finish(fake, browser);
-    const ask = (token?: string) =>
-      s.app.request('/mcp-oauth/linear/headers', {
-        headers: { host: HOST, ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      });
-    expect((await ask()).status).toBe(401);
-    expect((await ask('client-token-for-tests')).status).toBe(401);
-    expect((await ask('not-a-token')).status).toBe(401);
-    const answered = await ask(mcpToken);
-    expect(answered.status).toBe(200);
-    expect(await answered.json()).toEqual({ Authorization: `Bearer ${fake.access}` });
-    const unknown = await s.app.request('/mcp-oauth/nobody/headers', {
-      headers: { host: HOST, authorization: `Bearer ${mcpToken}` },
-    });
-    expect(unknown.status).toBe(404);
-  });
-
-  it("fills the server's own placeholder headers beside the Authorization", async () => {
-    const { s, fake, browser, mcpToken } = await started(
-      [{ ...LINEAR, headers: { 'X-Team': '${TEAM_KEY}' } }],
-      async (name) => (name === 'TEAM_KEY' ? 'fake-team' : null),
-    );
-    await s.app.request('/extensions/mcp-servers/linear/sign-in', { method: 'POST', headers: clientHeaders() });
-    await finish(fake, browser);
-    const answered = await s.app.request('/mcp-oauth/linear/headers', {
-      headers: { host: HOST, authorization: `Bearer ${mcpToken}` },
-    });
-    expect(answered.status).toBe(200);
-    expect(await answered.json()).toEqual({ 'X-Team': 'fake-team', Authorization: `Bearer ${fake.access}` });
-  });
-
-  it('says the sign-in is needed for a server not signed in to', async () => {
-    const { s, mcpToken } = await started();
-    const answered = await s.app.request('/mcp-oauth/linear/headers', {
-      headers: { host: HOST, authorization: `Bearer ${mcpToken}` },
-    });
-    expect(answered.status).toBe(409);
-  });
-});
-
 describe('signing in from the conversation', () => {
   it('asks on a card that names the sign-in host, then opens the browser', async () => {
     const { s, fake, browser, mcpToken } = await started();

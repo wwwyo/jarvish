@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { type CallToolResult, ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
-import { type ElicitationAsker, answerElicitation, elicitationOf } from './elicitation.ts';
+import { answerElicitation, type ElicitationAsker, elicitationOf } from './elicitation.ts';
 import type { McpServerEntry } from './extensions.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
 
@@ -158,13 +158,17 @@ export class OwnerServers {
   async #connectOne(server: OwnerServer): Promise<Connected> {
     const timeout = this.#options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     const client = new Client(
-      { name: 'jarvis-voice-harness', version: '0.1.0' },
+      { name: 'jarvis-owner-servers', version: '0.1.0' },
       { capabilities: { elicitation: { form: {}, url: {} } } },
     );
     client.setRequestHandler(ElicitRequestSchema, async (request) => {
       const asker = this.#asking.get(server.name);
       if (!asker) return { action: 'decline' };
-      const answer = await answerElicitation(elicitationOf({ serverName: server.name, ...request.params }), server.label, asker);
+      const answer = await answerElicitation(
+        elicitationOf({ serverName: server.name, ...request.params }),
+        server.label,
+        asker,
+      );
       return answer as { action: 'accept' | 'decline' | 'cancel' };
     });
     /* oxlint-disable jarvish/no-comments */

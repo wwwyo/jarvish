@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { ALLOW, DENY } from '../../../wrapper/answers.ts';
+import { Control, JARVIS_PREFIX } from '../../../wrapper/control/control.ts';
 import type { DriverAnswer } from '../../../wrapper/control/cua.ts';
 import type { CliResult } from '../../../wrapper/control/open.ts';
 import { DEFAULT_POLICY, type Policy } from '../../../wrapper/control/policy.ts';
 import {
   commandLine,
+  controlRule,
   driverSchema,
   isLocalUrl,
   PROVISIONAL,
@@ -15,6 +17,7 @@ import {
   targetsOwnApp,
 } from '../../../wrapper/control/tools.ts';
 import type { ActionRequest } from '../../../wrapper/events.ts';
+import { ToolPermissions } from '../../../wrapper/tool-permissions.ts';
 import { en, ja, type Words } from '../../../wrapper/words/index.ts';
 import { CUA_TOOLS, fakeDriver } from '../helpers.ts';
 
@@ -62,6 +65,15 @@ function setup(options: Setup = {}) {
   const quit: string[] = [];
   const actions: ActionRequest[] = [];
   const notices: string[] = [];
+  const policy = { ...DEFAULT_POLICY, ...options.policy };
+  const words = () => options.words ?? ja;
+  const ownPids = options.ownPids ?? [];
+  const control = new Control({
+    policy,
+    permissions: new ToolPermissions(),
+    rules: async (_token, tool, input) =>
+      (await controlRule(tool, input, { policy, ownPids, words })) ?? { type: 'own' },
+  });
   const deps: Parameters<typeof registerControlTools>[1] = {
     driver,
     driverTools: options.broken ? { ok: false, message: options.broken } : { ok: true, tools: CUA_TOOLS },
@@ -73,21 +85,26 @@ function setup(options: Setup = {}) {
       quit.push(app);
       return options.quit ?? { ok: true, data: { quit: app } };
     },
-    ownPids: options.ownPids ?? [],
-    policy: { ...DEFAULT_POLICY, ...options.policy },
-    action: async (request) => {
-      actions.push(request);
-      return options.answer === undefined ? ALLOW : options.answer;
-    },
+    ownPids,
+    policy,
+    passed: (tool, input) => control.passed('t', tool, input),
     notice: async (_kind, message) => {
       notices.push(message);
     },
-    words: () => options.words ?? ja,
+    words,
   };
   registerControlTools(server, deps);
-  const call = (name: string, input: Record<string, unknown>) => {
+  const call = async (name: string, input: Record<string, unknown>) => {
     const tool = tools.get(name);
     if (!tool) throw new Error(`no tool ${name}`);
+    const verdict = await control.decide('t', `${JARVIS_PREFIX}${name}`, input, {
+      action: async (request) => {
+        actions.push(request);
+        return options.answer === undefined ? ALLOW : options.answer;
+      },
+      words,
+    });
+    if (!verdict.allowed) return { content: [{ type: 'text' as const, text: verdict.reason }], isError: true };
     return tool.handler(tool.schema.parse(input));
   };
   const driven = () => driver.calls.filter((entry) => entry.name !== 'check_permissions');
@@ -291,9 +308,8 @@ describe('the tools for the Mac', () => {
       { additional_arguments: ['https://example.com'] },
       { launch_path: '/Applications/Google Chrome.app' },
     ]) {
-      expect(() => it.call('mac_launch_app', { name: 'Google Chrome', ...hidden, what: '開く' })).toThrow(
-        Object.keys(hidden)[0],
-      );
+      const refused = await it.call('mac_launch_app', { name: 'Google Chrome', ...hidden, what: '開く' });
+      expect(refused.content[0]).toMatchObject({ text: expect.stringContaining(Object.keys(hidden)[0] ?? '') });
     }
     expect(it.driven()).toEqual([]);
     await it.call('mac_click', { target: { kind: 'window', pid: 501, window_id: 7 }, x: 1, y: 1, what: '押す' });

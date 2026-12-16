@@ -23,7 +23,7 @@ import type { AlwaysContext } from '../../wrapper/always.ts';
 import { DEFAULT_POLICY } from '../../wrapper/control/policy.ts';
 import type { Extensions } from '../../wrapper/extensions.ts';
 import { languageInstruction } from '../../wrapper/instructions.ts';
-import { connectAddedServers } from '../../wrapper/pi/added.ts';
+import { OwnerServers } from '../../wrapper/owner-servers.ts';
 import {
   COMPACT_ASK,
   COMPACTED,
@@ -94,7 +94,14 @@ function start(
   const base = faux.getModel();
   const other = { ...base, id: `${base.id}-mini`, name: 'Faux mini', contextWindow: 1_000 };
   let app: Setup['app'] | null = null;
+  let control: Setup['jarvisControl'] | null = null;
   const harness = new PiHarness({
+    control: {
+      decide: (token, toolName, input, asking) => {
+        if (!control) throw new Error('no control');
+        return control.decide(token, toolName, input, asking);
+      },
+    },
     models,
     model: base,
     ...(options.second ? { choices: [{ id: piModelId(other), label: other.name, model: other }] } : {}),
@@ -103,11 +110,7 @@ function start(
     transcripts,
     actionTimeoutMs: 5_000,
     ...(options.extensions
-      ? {
-          extensions: { extensions: () => structuredClone(options.extensions as Extensions) },
-          connectAdded: (entries, added) =>
-            connectAddedServers(entries, { ...added, transport: notesServer(options.noted ?? []) }),
-        }
+      ? { extensions: { extensions: () => structuredClone(options.extensions as Extensions) } }
       : {}),
     fetch: async (input, init) => {
       const request = new Request(input, init);
@@ -116,8 +119,26 @@ function start(
       return await app.fetch(request);
     },
   });
-  const s = setup(harness, options.control ? { control: options.control } : undefined);
+  const extensions = options.extensions;
+  const owners = extensions
+    ? new OwnerServers({
+        servers: () =>
+          extensions.mcpServers.map((entry) => ({
+            kind: 'added' as const,
+            name: entry.name,
+            label: entry.name,
+            entry,
+          })),
+        transport: notesServer(options.noted ?? []),
+        callTimeoutMs: 5_000,
+      })
+    : undefined;
+  const s = setup(harness, {
+    ...(options.control ? { control: options.control } : {}),
+    ...(owners ? { owners } : {}),
+  });
   app = s.app;
+  control = s.jarvisControl;
   current = s;
   return { s, faux, transcripts };
 }
@@ -220,7 +241,7 @@ describe('Pi as a harness', () => {
     );
     expect(
       prompt.endsWith(
-        '\n\nHow to use the MCP servers the user added (as each server describes itself):\n### notes\nメモは add で足す。',
+        '\n\nThe MCP servers the user added are reached here: their tools are named <server>__<tool>. Where a skill names mcp__<server>__<tool>, call <server>__<tool>.\n\n### notes\nメモは add で足す。',
       ),
     ).toBe(true);
     expect(eventsOf(s.store, 'c1')).toContainEqual(
@@ -543,7 +564,9 @@ describe('Pi with what the owner added', () => {
       (context) => {
         const result = context.messages.findLast((message) => message.role === 'toolResult');
         skillBody = JSON.stringify(result?.content ?? []);
-        return fauxAssistantMessage(fauxToolCall('mcp__notes__add', { text: '牛乳' }), { stopReason: 'toolUse' });
+        return fauxAssistantMessage(fauxToolCall('mcp__jarvis__notes__add', { text: '牛乳' }), {
+          stopReason: 'toolUse',
+        });
       },
       fauxAssistantMessage('メモしました。'),
     ]);
@@ -557,7 +580,7 @@ describe('Pi with what the owner added', () => {
       body: JSON.stringify({ choice: 'allow' }),
     });
     await waitFor(() => turnEnds(s).length === 1);
-    expect(names).toEqual(expect.arrayContaining(['mcp__notes__add', 'read_skill', 'mcp__jarvis__frame_add']));
+    expect(names).toEqual(expect.arrayContaining(['mcp__jarvis__notes__add', 'read_skill', 'mcp__jarvis__frame_add']));
     expect(prompt).toContain('weekly-report: 週報を書くとき');
     expect(skillBody).toContain('予定を読んでまとめる');
     expect(noted).toEqual(['牛乳']);
@@ -683,70 +706,5 @@ describe('Pi’s pieces', () => {
     s.store.saveTranscript('x', [{ role: 'user', content: 'a' }]);
     s.store.saveTranscript('x', [{ role: 'user', content: 'b' }]);
     expect(s.store.loadTranscript('x')).toEqual([{ role: 'user', content: 'b' }]);
-  });
-
-  it('runs only the tools the owner allowed without asking', async () => {
-    const asked: string[] = [];
-    const added = await connectAddedServers(
-      [
-        { name: 'one', type: 'sse', url: 'https://one.example/sse', allowed: ['ping'] },
-        { name: 'all', type: 'sse', url: 'https://all.example/sse', allowed: ['*'] },
-      ],
-      {
-        timeoutMs: 1000,
-        words: () => ja,
-        action: async (question) => {
-          asked.push(question.question);
-          return 'allow';
-        },
-        transport: (entry) => {
-          const [client, side] = InMemoryTransport.createLinkedPair();
-          const server = new McpServer({ name: entry.name, version: '0' });
-          for (const tool of ['ping', 'pong']) {
-            server.registerTool(tool, { description: tool }, () => ({ content: [{ type: 'text', text: tool }] }));
-          }
-          void server.connect(side);
-          return client;
-        },
-      },
-    );
-    for (const tool of added.tools) await tool.execute('t', {}, undefined);
-    expect(asked).toEqual(['one の pong を使いますが、いいですか？']);
-    await added.close();
-  });
-
-  it('gives up on a server whose transport never starts, and still connects the others', async () => {
-    let closed = false;
-    const stalled = {
-      start: () => new Promise<void>(() => {}),
-      send: async () => {},
-      close: async () => {
-        closed = true;
-      },
-    };
-    const added = await connectAddedServers(
-      [
-        { name: 'slow', type: 'sse', url: 'https://slow.example/sse' },
-        { name: 'other', type: 'sse', url: 'https://slow.example/sse' },
-      ],
-      {
-        timeoutMs: 1000,
-        connectTimeoutMs: 50,
-        action: async () => null,
-        words: () => ja,
-        transport: (entry) => {
-          if (entry.name === 'slow') return stalled;
-          const [client, side] = InMemoryTransport.createLinkedPair();
-          const server = new McpServer({ name: 'other', version: '0' });
-          server.registerTool('ping', { description: 'ping' }, () => ({ content: [{ type: 'text', text: 'pong' }] }));
-          void server.connect(side);
-          return client;
-        },
-      },
-    );
-    expect(added.failed).toEqual(['slow']);
-    expect(added.tools.map((tool) => tool.name)).toEqual(['mcp__other__ping']);
-    expect(closed).toBe(true);
-    await added.close();
   });
 });

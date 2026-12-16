@@ -5,8 +5,8 @@ import type { Api, ImageContent, Model, Models, Usage } from '@earendil-works/pi
 
 import type { PromptImage } from '../../src/images.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
+import { type Asking, JARVIS_PREFIX, type Verdict } from '../control/control.ts';
 import type { ContextUse, NoticeKind } from '../events.ts';
-import { type Asking, VOICE_HARNESS_PREFIX, type Verdict } from '../control/control.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
@@ -276,7 +276,7 @@ class PiSession implements HarnessSession {
         systemPrompt:
           `${this.#context.instructions ?? options.instructions}\n\n${told}` +
           always +
-          voiceHarnessInstructions(this.#tools.instructions) +
+          jarvisInstructions(this.#tools.instructions) +
           skillsInstructions(allSkills),
         model,
         ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
@@ -329,7 +329,7 @@ class PiSession implements HarnessSession {
 
   #control(toolName: string, input: unknown): Promise<Verdict> {
     const control = this.#options.control;
-    if (!toolName.startsWith(VOICE_HARNESS_PREFIX) || !control) return Promise.resolve({ allowed: true });
+    if (!toolName.startsWith(JARVIS_PREFIX) || !control) return Promise.resolve({ allowed: true });
     return control.decide(this.#context.mcp.token, toolName, input, {
       action: (request) => this.#context.action(request),
       words: () => this.#words(),
@@ -486,9 +486,9 @@ async function within(promise: Promise<unknown>, ms: number): Promise<boolean> {
   }
 }
 
-function voiceHarnessInstructions(text: string): string {
+function jarvisInstructions(text: string): string {
   if (!text) return '';
-  return `\n\nHow to use the voice harness's tools (named ${VOICE_HARNESS_PREFIX}<tool> here):\n${text}`;
+  return `\n\nHow to use Jarvis's own tools (named ${JARVIS_PREFIX}<tool> here):\n${text}`;
 }
 
 function piImages(images: readonly PromptImage[]): ImageContent[] {

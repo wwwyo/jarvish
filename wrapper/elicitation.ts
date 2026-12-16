@@ -217,8 +217,7 @@ export interface ElicitationAsker {
 }
 
 export type ElicitationAnswer =
-  | { action: 'accept'; content?: Record<string, unknown> }
-  | { action: 'decline' | 'cancel' };
+  { action: 'accept'; content?: Record<string, unknown> } | { action: 'decline' | 'cancel' };
 
 export async function answerElicitation(
   elicitation: Elicitation | null,
@@ -243,7 +242,9 @@ export async function answerElicitation(
     }
     return { action: 'accept' };
   }
-  const answer = asker.actionForm ? await asker.actionForm(steps.request) : { choice: await asker.action(steps.request) };
+  const answer = asker.actionForm
+    ? await asker.actionForm(steps.request)
+    : { choice: await asker.action(steps.request) };
   if (answer.choice === null) return { action: 'cancel' };
   const content = elicitationContent(steps.fields, answer.choice, answer.values ?? {});
   if (content === null) return { action: 'decline' };

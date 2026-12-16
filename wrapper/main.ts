@@ -14,15 +14,15 @@ import { BUNDLED } from './bundled.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
+import { Control } from './control/control.ts';
 import { CuaDriver, cuaEnv, cuaProgram } from './control/cua.ts';
 import { macOpen, macQuit } from './control/open.ts';
-import { Control } from './control/control.ts';
 import { readPolicy } from './control/policy.ts';
 import { type ControlSetup, grantedOf } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
-import { Fields } from './field.ts';
 import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import { finishExtensionForm } from './extensions.ts';
+import { Fields } from './field.ts';
 import type { Harness } from './harness.ts';
 import { Inbox } from './inbox.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
@@ -32,12 +32,12 @@ import { macLanguage } from './language.ts';
 import { legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
 import { inspectServer } from './mcp-inspect.ts';
-import { voiceHarnessRules } from './mcp.ts';
-import { type OwnerServer, OwnerServers } from './owner-servers.ts';
 import { McpOAuth } from './mcp-oauth.ts';
+import { jarvisRules } from './mcp.ts';
 import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
+import { type OwnerServer, OwnerServers } from './owner-servers.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins, pluginServers } from './plugins.ts';
 import { moveKeptHeaders, secretsKeychain } from './secrets.ts';
 import { finishApiKey } from './setup-tools.ts';
@@ -129,11 +129,10 @@ const owners = new OwnerServers({
   transport: signedInTransport,
   callTimeoutMs: config.actionTimeoutMs + 60_000,
 });
-const voiceHarness = new Control({
+const jarvisControl = new Control({
   policy,
   permissions,
-  rules: (token, tool, input) =>
-    voiceHarnessRules({ conversations, fields, control, owners })(token, tool, input),
+  rules: (token, tool, input) => jarvisRules({ conversations, fields, control, owners })(token, tool, input),
 });
 const claudeCode =
   config.harness === 'claude-code'
@@ -152,9 +151,8 @@ const claudeCode =
         setup,
         readable: () => debugReadable(debug, config.dataDir),
         extensions: store,
-        signIn: oauth,
         permissions,
-        control: voiceHarness,
+        control: jarvisControl,
         openUrl: async (url) => (await macOpen(url)).ok,
       })
     : null;
@@ -194,7 +192,7 @@ async function startPi(): Promise<Harness> {
     transcripts: store,
     actionTimeoutMs: config.actionTimeoutMs,
     extensions: store,
-    control: voiceHarness,
+    control: jarvisControl,
   });
 }
 const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) });
@@ -276,7 +274,7 @@ const app = createApp({
   signIn,
   allowedOrigins: config.allowedOrigins,
   control,
-  passes: voiceHarness,
+  passes: jarvisControl,
   owners,
   fields,
   always,

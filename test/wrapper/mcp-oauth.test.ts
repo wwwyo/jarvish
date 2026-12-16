@@ -160,12 +160,6 @@ describe('using the sign-in', () => {
     expect([a, b, c]).toEqual(['test-access-2', 'test-access-2', 'test-access-2']);
   });
 
-  it('gives the headers with the placeholders filled and a fresh Authorization', async () => {
-    const { oauth, entry, store } = await signedIn();
-    store.setMcpServer({ ...entry(), headers: { 'X-Team': 'team-42' } });
-    expect(await oauth.headers(entry(), {})).toEqual({ 'X-Team': 'team-42', Authorization: 'Bearer test-access-1' });
-  });
-
   it("adds Authorization to the server's requests, and on a 401 refreshes once and tries again", async () => {
     const { oauth, fake, entry } = await signedIn();
     const fetchFor = oauth.fetchFor(entry());

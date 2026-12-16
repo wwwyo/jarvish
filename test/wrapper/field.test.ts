@@ -6,7 +6,17 @@ import type { FieldCall } from '../../src/field.ts';
 import { DENY } from '../../wrapper/answers.ts';
 import { DEFAULT_POLICY, type Policy } from '../../wrapper/control/policy.ts';
 import { fieldAnswerBody, NO_FIELD_SCREEN, READ_FIRST } from '../../wrapper/field.ts';
-import { clientHeaders, eventsOf, fakeDriver, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import {
+  clientHeaders,
+  eventsOf,
+  fakeDriver,
+  FakeHarness,
+  HOST,
+  type Setup,
+  setup,
+  throughControl,
+  waitFor,
+} from './helpers.ts';
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -44,9 +54,9 @@ async function started(policy: Partial<Policy> = {}) {
       return await s.app.fetch(request);
     },
   });
-  const client = new Client({ name: 'test', version: '0' });
-  await client.connect(transport);
-  return { s, client };
+  const connected = new Client({ name: 'test', version: '0' });
+  await connected.connect(transport);
+  return { s, client: throughControl(connected, s.jarvisControl, context) };
 }
 
 function asPanel(s: Setup, answer: (call: FieldCall) => object) {
@@ -63,7 +73,7 @@ function asPanel(s: Setup, answer: (call: FieldCall) => object) {
   return { calls, stop };
 }
 
-async function call(client: Client, name: string, args: Record<string, unknown> = {}) {
+async function call(client: ReturnType<typeof throughControl>, name: string, args: Record<string, unknown> = {}) {
   const result = await client.callTool({ name, arguments: args });
   const text = (result.content as { text: string }[]).map((part) => part.text).join('');
   return { text, error: result.isError === true };

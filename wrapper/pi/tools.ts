@@ -3,7 +3,7 @@ import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-import { VOICE_HARNESS_PREFIX } from '../control/control.ts';
+import { JARVIS_PREFIX } from '../control/control.ts';
 import { PROVISIONAL } from '../control/tools.ts';
 
 export interface McpTools {
@@ -32,7 +32,7 @@ export async function connectMcpTools(options: McpToolsOptions): Promise<McpTool
     instructions: client.getInstructions()?.trim() ?? '',
     provisional: tools.some((tool) => tool._meta?.[PROVISIONAL] === true),
     tools: tools.map((tool): AgentTool => ({
-      name: `${VOICE_HARNESS_PREFIX}${tool.name}`,
+      name: `${JARVIS_PREFIX}${tool.name}`,
       label: tool.title ?? tool.name,
       description: tool.description ?? '',
       parameters: tool.inputSchema,

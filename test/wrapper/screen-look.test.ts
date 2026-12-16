@@ -8,7 +8,17 @@ import type { DriverAnswer } from '../../wrapper/control/cua.ts';
 import type { Decision } from '../../wrapper/control/policy.ts';
 import { DRIVER_ELEMENT_LIMIT, SNAPSHOT_SESSION } from '../../wrapper/control/snapshot.ts';
 import { NO_PICTURE, NOTHING_READ, NOTHING_SEEN, PARTIAL, SCREEN_LOOK_TOOL } from '../../wrapper/control/tools.ts';
-import { clientHeaders, eventsOf, fakeDriver, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import {
+  clientHeaders,
+  eventsOf,
+  fakeDriver,
+  FakeHarness,
+  HOST,
+  type Setup,
+  setup,
+  throughControl,
+  waitFor,
+} from './helpers.ts';
 
 const SAFARI = {
   window_id: 7,
@@ -124,7 +134,7 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
     });
     const connected = new Client({ name: 'test', version: '0' });
     await connected.connect(transport);
-    return connected;
+    return throughControl(connected, s.jarvisControl, context);
   };
   const look = async (image?: boolean) => {
     const result = await (

@@ -4,15 +4,17 @@ import type { ToolPermissions } from '../tool-permissions.ts';
 import type { Words } from '../words/index.ts';
 import type { ActionKind, Policy } from './policy.ts';
 
-export const VOICE_HARNESS_MCP = 'voice-harness';
-export const VOICE_HARNESS_PREFIX = `mcp__${VOICE_HARNESS_MCP}__`;
-export const CONNECTOR_PREFIX = 'mcp__claude_ai_';
+export const JARVIS_MCP = 'jarvis';
+export const JARVIS_PREFIX = `mcp__${JARVIS_MCP}__`;
+const CONNECTOR_SERVER = 'claude_ai_';
+export const CONNECTOR_PREFIX = `mcp__${CONNECTOR_SERVER}`;
 
 export const FORBIDDEN = "The user's settings forbid this kind of step.";
 export const NOT_ALLOWED = 'The user did not allow it.';
 export const NOT_PASSED =
   "This call did not pass Jarvis's control, so it did not run. Call the tool as an ordinary tool call, not from code.";
-export const NOT_REACHABLE = 'Jarvis reaches MCP servers only through its voice harness, so this tool does not run.';
+export const NOT_REACHABLE =
+  'Jarvis reaches MCP servers only through its jarvis MCP server, so this tool does not run.';
 export const MAX_DETAIL = 1_000;
 export const TOO_LONG_TO_ASK =
   'This step is too long to show in full on the confirmation card. Make it shorter or split it into several steps, so the user can check what it does.';
@@ -65,8 +67,8 @@ export class Control {
       const [server = '', tool = ''] = toolName.slice('mcp__'.length).split(/__(.*)/s);
       return this.#server(toolName, server, tool, args, asking);
     }
-    if (!toolName.startsWith(VOICE_HARNESS_PREFIX)) return refused(NOT_REACHABLE);
-    const tool = toolName.slice(VOICE_HARNESS_PREFIX.length);
+    if (!toolName.startsWith(JARVIS_PREFIX)) return refused(NOT_REACHABLE);
+    const tool = toolName.slice(JARVIS_PREFIX.length);
     const rule = await this.#options.rules(token, tool, args);
     const verdict = await this.#judge(rule, args, asking);
     if (verdict.allowed && rule.type !== 'own') this.#give(token, tool, args);
@@ -138,7 +140,7 @@ export class Control {
     const w = asking.words();
     const found = permissions.find(fullName);
     const settable = found !== null;
-    const label = found?.server.label ?? server.replace(/^claude_ai_/, '').replaceAll('_', ' ');
+    const label = found?.server.label ?? connectorName(server);
     const detail = clip(JSON.stringify(args));
     const choice = await asking.action({
       kind: 'permission',
@@ -153,6 +155,10 @@ export class Control {
   #give(token: string, tool: string, input: Record<string, unknown>): void {
     this.#grants.push({ token, tool, input, until: Date.now() + GRANT_MS });
   }
+}
+
+export function connectorName(server: string): string {
+  return server.startsWith(CONNECTOR_SERVER) ? server.slice(CONNECTOR_SERVER.length).replaceAll('_', ' ') : server;
 }
 
 function refused(reason: string): Verdict {

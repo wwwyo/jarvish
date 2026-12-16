@@ -30,7 +30,17 @@ import {
 } from '../../wrapper/debug.ts';
 import { en } from '../../wrapper/words/index.ts';
 import type { Works } from '../../wrapper/work.ts';
-import { clientHeaders, eventsOf, fakeDriver, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import {
+  clientHeaders,
+  eventsOf,
+  fakeDriver,
+  FakeHarness,
+  HOST,
+  type Setup,
+  setup,
+  throughControl,
+  waitFor,
+} from './helpers.ts';
 
 const dirs: string[] = [];
 let current: Setup | null = null;
@@ -502,7 +512,9 @@ describe('debug mode in the wrapper', () => {
     expect(ran).toEqual([['bun', 'run', 'desktop:restart', '--detach', repo]]);
     expect(actions()).toEqual([]);
 
-    const click = client.callTool({
+    const context = harness.contexts[0];
+    if (!context) throw new Error('no harness session');
+    const click = throughControl(client, s.jarvisControl, context).callTool({
       name: 'mac_click',
       arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: 'Save' },
     });

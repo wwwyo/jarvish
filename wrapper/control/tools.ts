@@ -6,8 +6,8 @@ import { FIELD_MAX_CHARACTERS, FIELD_SHOWN_CHARACTERS, type FieldReplaced } from
 import type { NoticeKind } from '../events.ts';
 import { type FieldAccess, READ_FIRST } from '../field.ts';
 import type { Words } from '../words/index.ts';
+import { FORBIDDEN, NOT_PASSED, type Rule, stableJson } from './control.ts';
 import type { Driver, DriverAnswer, DriverContent, DriverTools } from './cua.ts';
-import { FORBIDDEN, NOT_PASSED, type Rule } from './control.ts';
 import type { CliResult } from './open.ts';
 import type { ActionKind, Policy } from './policy.ts';
 import { lookedAt, type Snapshot, titleOf } from './snapshot.ts';
@@ -283,7 +283,7 @@ function driverRule(name: string, specKind: ActionKind, input: Record<string, un
     kind,
     ...(READS_TOO.has(name) ? { readsToo: true } : {}),
     step: kind === 'look' ? null : stepOf(name, args, typeof doing === 'string' ? doing : '', context.words()),
-    ...(kind === 'look' ? {} : { detail: `${name} ${JSON.stringify(args)}` }),
+    ...(kind === 'look' ? {} : { detail: `${name} ${stableJson(args)}` }),
   };
 }
 

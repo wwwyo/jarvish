@@ -42,7 +42,7 @@ export function ownerServersInstructions(instructions: readonly { server: string
   const servers = instructions.map(({ server, text }) => `### ${server}\n${text}`);
   return [
     '',
-    "The MCP servers the user added are reached here: their tools are named <server>__<tool>. Where a skill names mcp__<server>__<tool>, call <server>__<tool>.",
+    'The MCP servers the user added are reached here: their tools are named <server>__<tool>. Where a skill names mcp__<server>__<tool>, call <server>__<tool>.',
     ...servers,
   ].join('\n\n');
 }

@@ -22,6 +22,7 @@ import {
   HOST,
   type Setup,
   setup,
+  throughControl,
   waitFor,
 } from './helpers.ts';
 
@@ -1217,8 +1218,9 @@ describe('the jarvis MCP server', () => {
     });
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
-    const client = await connect(s, context.mcp.token);
-    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    const connected = await connect(s, context.mcp.token);
+    const client = throughControl(connected, s.jarvisControl, context);
+    const names = (await connected.listTools()).tools.map((tool) => tool.name);
     expect(names).toEqual(
       expect.arrayContaining([
         'open_url',
@@ -1282,7 +1284,7 @@ describe('the jarvis MCP server', () => {
     await send('hi', 'k1');
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
-    const client = await connect(s, context.mcp.token);
+    const client = throughControl(await connect(s, context.mcp.token), s.jarvisControl, context);
 
     const call = client.callTool({
       name: 'mac_click',

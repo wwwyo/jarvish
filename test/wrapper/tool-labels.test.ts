@@ -18,6 +18,8 @@ describe('what a step is doing, in a few words', () => {
 
   it('names MCP tools by their server, and the wrapper’s own by what they do', () => {
     expect(toolLabel('mcp__notion__search', { query: 'x' }, ja)).toBe('notion の search');
+    expect(toolLabel('mcp__jarvis__notion__search', { query: 'x' }, ja)).toBe('notion の search');
+    expect(toolLabel('mcp__claude_ai_Gmail__search_threads', {}, en)).toBe('search_threads of Gmail');
     expect(toolLabel('mcp__jarvis__mac_launch_app', { name: 'Safari' }, ja)).toBe('Safari を開く');
     expect(toolLabel('mcp__jarvis__open_url', { url: 'https://example.com/a' }, ja)).toBe('example.com を開く');
     expect(toolLabel('mcp__jarvis__mac_browser_navigate', { url: 'https://example.com' }, ja)).toBe(
