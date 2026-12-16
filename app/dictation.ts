@@ -57,6 +57,10 @@ export class DictationKey {
     this.#turn = this.#held ?? this.#turn ?? recent;
   }
 
+  dictating(): boolean {
+    return this.#held !== null || this.#turn !== null;
+  }
+
   ended(): Promise<Destination> | null {
     const turn = this.#turn;
     this.#turn = null;

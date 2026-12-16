@@ -100,6 +100,11 @@ pub(crate) fn look(app: &tauri::AppHandle) {
 
     use crate::shared::DICTATION_HELD;
 
+    /// The keys as the keyboard itself holds them. The session's combined state also takes the events Jarvis posts
+    /// to type what was dictated (`dictation.rs`), whose modifier flags are empty, so after the first words it read
+    /// the key as let go while the owner still held it.
+    const KEYBOARD: CGEventSourceStateID = CGEventSourceStateID::HIDSystemState;
+
     thread_local! {
         static SEEN: RefCell<Holding> = RefCell::new(Holding::default());
     }
@@ -108,9 +113,9 @@ pub(crate) fn look(app: &tauri::AppHandle) {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clone();
-    let flags = CGEventSource::flags_state(CGEventSourceStateID::CombinedSessionState);
+    let flags = CGEventSource::flags_state(KEYBOARD);
     let held = all_held(&keys, flags.0, |key| {
-        CGEventSource::key_state(CGEventSourceStateID::CombinedSessionState, key)
+        CGEventSource::key_state(KEYBOARD, key)
     });
     if let Some(now) = SEEN.with_borrow_mut(|seen| seen.step(held)) {
         let _ = app.emit_to(PANEL, DICTATION_HELD, now);

@@ -141,6 +141,31 @@ describe('the dictation key over a turn', () => {
     expect(key.ended()).toBe(held);
   });
 
+  it('dictates every turn said while the key stays down, however many there are', () => {
+    const key = new DictationKey(500);
+    key.pressed(held);
+    for (const at of [1_000, 3_000, 5_000]) {
+      key.started(at);
+      expect(key.dictating()).toBe(true);
+      expect(key.ended()).toBe(held);
+    }
+    key.released(6_000);
+    key.started(7_000);
+    expect(key.dictating()).toBe(false);
+    expect(key.ended()).toBeNull();
+  });
+
+  it('counts a turn begun with the key as dictated until it ends, even once the key is up', () => {
+    const key = new DictationKey(500);
+    expect(key.dictating()).toBe(false);
+    key.pressed(held);
+    key.started(1_000);
+    key.released(1_500);
+    expect(key.dictating()).toBe(true);
+    key.ended();
+    expect(key.dictating()).toBe(false);
+  });
+
   it('forgets the key once a turn ends, so the next turn without it goes to Jarvis', () => {
     const key = new DictationKey(500);
     key.pressed(held);
