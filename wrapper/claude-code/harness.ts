@@ -363,9 +363,8 @@ class ClaudeCodeSession implements HarnessSession {
       Object.entries(scripts).map(([file, { server }]) => [server, paths[file] ?? '']),
     );
     const mcpPath = join(this.#dir, 'mcp.json');
-    writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp, added, fromPlugins, kept, launchers), null, 2), {
-      mode: 0o600,
-    });
+    const config = mcpConfig(this.#context.mcp, added, fromPlugins, kept, launchers);
+    writeFileSync(mcpPath, JSON.stringify(config, null, 2), { mode: 0o600 });
     const signInTools = extensions.mcpServers
       .filter((entry) => entry.type !== 'stdio')
       .flatMap((entry) => [`mcp__${entry.name}__authenticate`, `mcp__${entry.name}__complete_authentication`]);
@@ -387,7 +386,11 @@ class ClaudeCodeSession implements HarnessSession {
       cwd: options.workDir,
       env,
       settingSources: ['project'],
-      settings: claudeSettings(auth, permissionMode, readable, pluginMcp) as Options['settings'],
+      settings: claudeSettings(auth, permissionMode, readable, pluginMcp, {
+        servers: config.mcpServers,
+        connectors,
+        workDir: options.workDir,
+      }) as Options['settings'],
       strictMcpConfig: !connectors,
       disallowedTools: [...COMMAND_TOOLS, ...signInTools],
       extraArgs: { 'mcp-config': mcpPath },
@@ -936,15 +939,45 @@ class ClaudeCodeSession implements HarnessSession {
   }
 }
 
+export const CONNECTOR_URL = 'https://mcp-proxy.anthropic.com/*';
+
+export interface OnlyServers {
+  servers: Record<string, unknown>;
+  connectors: boolean;
+  workDir: string;
+}
+
+export function mcpSettingsFiles(workDir: string): string[] {
+  return ['.mcp.json', '.claude/settings.json', '.claude/settings.local.json'].map((file) => join(workDir, file));
+}
+
+type AllowedServer = { serverUrl: string } | { serverCommand: string[] };
+
+export function allowedServers(servers: Record<string, unknown>, connectors: boolean): AllowedServer[] {
+  const entries = Object.values(servers).flatMap((server): AllowedServer[] => {
+    const { url, command, args } = (server ?? {}) as { url?: unknown; command?: unknown; args?: unknown };
+    if (typeof url === 'string') return [{ serverUrl: url }];
+    if (typeof command !== 'string') return [];
+    return [{ serverCommand: [command, ...(Array.isArray(args) ? args.map(String) : [])] }];
+  });
+  return connectors ? [...entries, { serverUrl: CONNECTOR_URL }] : entries;
+}
+
 export function claudeSettings(
   auth: ClaudeAuth = 'subscription',
   permissionMode: PermissionMode = 'auto',
   readable: readonly string[] = [],
   pluginMcp: readonly string[] = [],
+  only?: OnlyServers,
 ): Record<string, unknown> {
   return {
-    permissions: { allow: ROLES.map((role) => `mcp__${role}`), ...fileToolPermissions(readable) },
+    permissions: {
+      allow: ROLES.map((role) => `mcp__${role}`),
+      ...(only ? { deny: mcpSettingsFiles(only.workDir).map((file) => `Edit(/${file})`) } : {}),
+      ...fileToolPermissions(readable),
+    },
     ...(pluginMcp.length > 0 ? { deniedMcpServers: pluginMcp.map((serverName) => ({ serverName })) } : {}),
+    ...(only ? { allowedMcpServers: allowedServers(only.servers, only.connectors) } : {}),
     autoCompactWindow: AUTO_COMPACT_WINDOW,
     env: {
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
@@ -1080,7 +1113,7 @@ export function mcpConfig(
   fromPlugins: Record<string, unknown> = {},
   kept: ReadonlySet<string> = new Set(),
   launchers: Record<string, string> = {},
-): unknown {
+): { mcpServers: Record<string, unknown> } {
   const servers: Record<string, unknown> = { ...fromPlugins };
   const namesKept = (text: string) => [...text.matchAll(PLACEHOLDER)].some((match) => kept.has(match[1] ?? ''));
   for (const entry of added) {

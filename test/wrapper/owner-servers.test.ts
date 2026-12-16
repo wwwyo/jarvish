@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import type { ElicitationAsker } from '../../wrapper/elicitation.ts';
-import { expand, exposedName, type OwnerServer, OwnerServers } from '../../wrapper/owner-servers.ts';
+import { expand, exposedName, type OwnerServer, OwnerServers, pluginTransport } from '../../wrapper/owner-servers.ts';
 import { ja } from '../../wrapper/words/index.ts';
 
 const opened: OwnerServers[] = [];
@@ -89,5 +89,22 @@ describe("the owner's MCP servers, connected for Pi", () => {
     expect(long.length).toBeLessThanOrEqual(44);
     expect(long).not.toBe(exposedName('a-server-with-a-rather-long-name', 'and_a_long_tool_name_two'));
     expect(expand('${HOME}/x ${MISSING:-fallback} ${MISSING}', { HOME: '/Users/me' })).toBe('/Users/me/x fallback ');
+  });
+
+  it("fills a plugin server's ${NAME} only with what may reach a server, never Claude's or Jarvis's own keys", () => {
+    const transport = pluginTransport(
+      {
+        command: 'run',
+        args: ['--key=${CLAUDE_CODE_OAUTH_TOKEN}', '--home=${HOME}'],
+        env: { TOKEN: '${JARVIS_TOKEN}', API: '${ANTHROPIC_API_KEY}' },
+      },
+      { HOME: '/Users/me', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', JARVIS_TOKEN: 'jarvis', ANTHROPIC_API_KEY: 'key' },
+    );
+    // oxlint-disable-next-line jarvish/no-comments
+    // The SDK's StdioClientTransport keeps what it will spawn in a private field.
+    const spawned = (transport as unknown as { _serverParams: { args: string[]; env: Record<string, string> } })
+      ._serverParams;
+    expect(spawned.args).toEqual(['--key=', '--home=/Users/me']);
+    expect(spawned.env).toEqual({ TOKEN: '', API: '' });
   });
 });

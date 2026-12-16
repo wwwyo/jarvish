@@ -378,9 +378,16 @@ describe('Claude Code through the Agent SDK', () => {
     expect(claude.settings()).toEqual({
       permissions: {
         allow: ROLES.map((role) => `mcp__${role}`),
+        deny: ['.mcp.json', '.claude/settings.json', '.claude/settings.local.json'].map(
+          (file) => `Edit(/${join(s.dir, 'work', file)})`,
+        ),
         blockReadsOutsideWorkingDirectories: true,
         blockWritesOutsideWorkingDirectories: true,
       },
+      allowedMcpServers: [
+        ...ROLES.map((role) => ({ serverUrl: `http://${HOST}/mcp/${role}` })),
+        { serverUrl: 'https://mcp-proxy.anthropic.com/*' },
+      ],
       autoCompactWindow: 233_000,
       env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0', CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' },
       skipAutoPermissionPrompt: true,
@@ -1528,7 +1535,7 @@ describe('the setup the owner chose', () => {
     const { claude } = await turn(start(), 'hi', 'k1');
     expect(claude.options.disallowedTools).toEqual(['Bash', 'Monitor', 'PowerShell']);
     expect(claude.options.sandbox).toBeUndefined();
-    expect(claude.settings().permissions).toEqual({
+    expect(claude.settings().permissions).toMatchObject({
       allow: ROLES.map((role) => `mcp__${role}`),
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
@@ -1569,6 +1576,28 @@ describe('the setup the owner chose', () => {
     const { claude } = await turn(s, 'hi', 'k1');
     expect(claude.options.strictMcpConfig).toBe(true);
     expect(claude.env().ENABLE_CLAUDEAI_MCP_SERVERS).toBe('false');
+    expect(claude.settings().allowedMcpServers).not.toContainEqual({ serverUrl: 'https://mcp-proxy.anthropic.com/*' });
+  });
+
+  it("admits only the MCP servers Jarvis wrote, so the owner's own or a work folder's .mcp.json never start", async () => {
+    const s = start({
+      extensions: {
+        mcpServers: [
+          { name: 'files', type: 'stdio', command: 'npx', args: ['-y', 'files-server'] },
+          { name: 'notion', type: 'http', url: 'https://mcp.notion.com/mcp' },
+        ],
+        plugins: [],
+        skills: [],
+      },
+    });
+    const { claude } = await turn(s, 'hi', 'k1');
+    const servers = claude.mcp().mcpServers;
+    const allowed = claude.settings().allowedMcpServers as unknown[];
+    expect(allowed).toHaveLength(Object.keys(servers).length + 1);
+    expect(allowed).toContainEqual({ serverUrl: 'https://mcp.notion.com/mcp' });
+    const files = servers.files as { command: string; args: string[] };
+    expect(allowed).toContainEqual({ serverCommand: [files.command, ...files.args] });
+    expect(allowed.some((entry) => 'serverName' in (entry as object))).toBe(false);
   });
 
   it('starts Claude Code again on the same session when the owner changes the way in', async () => {

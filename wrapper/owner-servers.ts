@@ -6,7 +6,7 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { type CallToolResult, ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 import { answerElicitation, type ElicitationAsker, elicitationOf } from './elicitation.ts';
-import type { McpServerEntry } from './extensions.ts';
+import { type McpServerEntry, passesToServer } from './extensions.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
 
 export type OwnerServer =
@@ -223,7 +223,8 @@ export function exposedName(server: string, tool: string): string {
   return `${name.slice(0, MAX_NAME - 7)}_${hash.toString(36).slice(0, 6)}`;
 }
 
-export function pluginTransport(config: Record<string, unknown>, env: NodeJS.ProcessEnv): Transport {
+export function pluginTransport(config: Record<string, unknown>, from: NodeJS.ProcessEnv): Transport {
+  const env = Object.fromEntries(Object.entries(from).filter(([key]) => passesToServer(key)));
   const fill = (value: unknown) => (typeof value === 'string' ? expand(value, env) : '');
   if (typeof config.command === 'string') {
     const named = config.env && typeof config.env === 'object' ? (config.env as Record<string, unknown>) : {};
