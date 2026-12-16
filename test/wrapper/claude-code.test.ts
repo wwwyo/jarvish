@@ -25,11 +25,9 @@ import {
   tracingEnv,
 } from '../../wrapper/claude-code/harness.ts';
 import { blockedMessage, permissionQuestion, permissionRequest } from '../../wrapper/claude-code/questions.ts';
-import { CommandSandbox } from '../../wrapper/claude-code/sandbox.ts';
 import type { ModelChoice } from '../../wrapper/events.ts';
 import type { Extensions, McpServerEntry } from '../../wrapper/extensions.ts';
 import { API_KEY_HELPER } from '../../wrapper/keychain.ts';
-import { Setup as OwnerSetup } from '../../wrapper/setup.ts';
 import { traceIdOf, type Traces } from '../../wrapper/telemetry.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
@@ -206,7 +204,6 @@ function start(
     now?: () => number;
     catalog?: unknown[];
     runMode?: PermissionMode;
-    commands?: boolean;
     signIn?: { needsSignIn(entry: McpServerEntry): boolean };
   } = {},
 ) {
@@ -222,7 +219,6 @@ function start(
         harness.start({
           ...context,
           ...(options.runMode ? { permissionMode: options.runMode } : {}),
-          ...(options.commands ? { commands: new CommandSandbox() } : {}),
         }),
       defaultModelLabel: (w) => harness.defaultModelLabel(w),
       efforts: (model) => harness.efforts(model),
@@ -238,7 +234,6 @@ function start(
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
     ...(options.setup ? { setup: options.setup } : {}),
     ...(options.readable ? { readable: options.readable } : {}),
-    home: '/Users/owner',
     ...(options.model ? { model: options.model } : {}),
     ...(options.models ? { models: options.models } : {}),
     always: options.always,
@@ -1491,13 +1486,11 @@ describe('the setup the owner chose', () => {
     change: Partial<{
       auth: 'subscription' | 'api-key';
       permissionMode: PermissionMode;
-      hosts: string[];
     }>,
   ) {
     const now = {
       auth: 'subscription' as 'subscription' | 'api-key',
       permissionMode: 'auto' as PermissionMode,
-      hosts: [] as string[],
       ...change,
     };
     return {
@@ -1505,42 +1498,14 @@ describe('the setup the owner chose', () => {
       setup: {
         auth: () => now.auth,
         permissionMode: () => now.permissionMode,
-        networkHosts: () => now.hosts,
       } as ClaudeSetup,
     };
   }
 
-  it('gives the conversation no tool that runs commands, and leaves them to work sessions', async () => {
-    const conversation = await turn(start(), 'hi', 'k1');
-    expect(conversation.claude.options.disallowedTools).toEqual(['Bash', 'Monitor', 'PowerShell']);
-    expect(conversation.claude.options.sandbox).toBeUndefined();
-    await current?.cleanup();
-    const work = await turn(start({ commands: true }), 'hi', 'k1');
-    expect(work.claude.options.disallowedTools).toBeUndefined();
-    expect(work.claude.options.sandbox?.enabled).toBe(true);
-  });
-
-  it('runs every command in a sandbox that reads and writes only the work folder and reaches no network', async () => {
-    vi.stubEnv('GITHUB_TOKEN', 'not-a-real-token');
-    const s = start({ setup: chosen({}).setup, commands: true });
-    const { claude } = await turn(s, 'hi', 'k1');
-    expect(claude.options.sandbox).toEqual({
-      enabled: true,
-      failIfUnavailable: true,
-      allowUnsandboxedCommands: true,
-      network: { strictAllowlist: true, allowedDomains: [] },
-      filesystem: {
-        denyRead: ['/Users/owner', s.dir],
-        allowRead: [
-          join(s.dir, 'work'),
-          '/Users/owner/.gitconfig',
-          '/Users/owner/.config/git/config',
-          '/Users/owner/.config/git/ignore',
-          '/Users/owner/.config/git/attributes',
-        ],
-      },
-      credentials: { envVars: expect.arrayContaining([{ name: 'GITHUB_TOKEN', mode: 'deny' }]) },
-    });
+  it('gives Claude Code no tool that runs commands, and no sandbox for them', async () => {
+    const { claude } = await turn(start(), 'hi', 'k1');
+    expect(claude.options.disallowedTools).toEqual(['Bash', 'Monitor', 'PowerShell']);
+    expect(claude.options.sandbox).toBeUndefined();
     expect(claude.settings().permissions).toEqual({
       allow: ['mcp__jarvis'],
       blockReadsOutsideWorkingDirectories: true,
@@ -1548,141 +1513,9 @@ describe('the setup the owner chose', () => {
     });
   });
 
-  it('lets commands reach a host the owner allows, in a work session already running', async () => {
-    const { now, setup: picked } = chosen({ hosts: ['registry.npmjs.org'] });
-    const s = start({ setup: picked, commands: true });
-    const { claude } = await turn(s, 'hi', 'k1');
-    expect(claude.options.sandbox?.network?.allowedDomains).toEqual(['registry.npmjs.org']);
-    await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'npm view vitest' } });
-    expect(claude.flags).toEqual([]);
-    now.hosts = ['registry.npmjs.org', '*.github.com'];
-    await claude.hook('PreToolUse', { tool_name: 'Read', tool_input: {} });
-    expect(claude.flags).toEqual([]);
-    await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'git ls-remote' } });
-    expect(claude.flags).toHaveLength(1);
-    const applied = claude.flags[0]?.sandbox as NonNullable<Options['sandbox']>;
-    expect(applied.network).toEqual({ strictAllowlist: true, allowedDomains: ['registry.npmjs.org', '*.github.com'] });
-    expect(applied.filesystem).toEqual(claude.options.sandbox?.filesystem);
-    expect(applied.enabled).toBe(true);
-    await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'git ls-remote' } });
-    expect(claude.flags).toHaveLength(1);
-    now.hosts = [];
-    await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'curl example.com' } });
-    expect(claude.flags[1]).toMatchObject({ sandbox: { network: { allowedDomains: [] } } });
-    const { claude: same } = await turn(s, 'next', 'k2');
-    expect(same).toBe(claude);
-    expect(s.claudes).toHaveLength(1);
-  });
-
-  it('asks on the card every time before a command runs outside the sandbox, whatever the permission mode', async () => {
-    for (const mode of ['auto', 'bypassPermissions'] as const) {
-      const s = start({ setup: chosen({ permissionMode: mode }).setup, commands: true });
-      const { claude } = await sent(s, 'go', 'k1');
-      const outside = { command: 'gh pr list', description: 'List pull requests', dangerouslyDisableSandbox: true };
-      const first = claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: outside });
-      const card = await answer(s, 1, ALLOW);
-      expect(card).toMatchObject({ kind: 'permission', options: permissionOptions(ja) });
-      expect(card.question).toContain('サンドボックスの外');
-      expect(card.question).toContain('List pull requests');
-      expect(card.detail).toContain('gh pr list');
-      expect(await first).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
-      const second = claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: outside });
-      await answer(s, 2, DENY);
-      expect(await second).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
-      expect(await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } })).toEqual({});
-      await current?.cleanup();
-      current = null;
-    }
-  });
-
-  it('runs a command outside the sandbox the owner always allowed without asking, after a restart too', async () => {
-    const kept = new Map<string, string>();
-    const store = {
-      setting: (key: string) => kept.get(key) ?? null,
-      setSetting: (key: string, value: string) => void kept.set(key, value),
-    };
-    const outside = (command: string) => ({
-      tool_name: 'Bash',
-      tool_input: { command, dangerouslyDisableSandbox: true },
-    });
-    const allowed = { hookSpecificOutput: { permissionDecision: 'allow' } };
-
-    const s = start({ setup: new OwnerSetup(store), commands: true });
-    const { claude } = await sent(s, 'go', 'k1');
-    const first = claude.hook('PreToolUse', outside('gh pr view 199 --json title'));
-    const card = (await answer(s, 1, 'always-2')) as { options: { id: string; label: string }[]; detail: string };
-    expect(card.options.map((option) => option.id)).toEqual([ALLOW, ALWAYS, 'always-1', 'always-2', 'always-3', DENY]);
-    expect(card.options.map((option) => option.label).slice(2, 5)).toEqual([
-      '「gh pr view …」を常に許可',
-      '「gh pr …」を常に許可',
-      '「gh …」を常に許可',
-    ]);
-    expect(card.detail).toContain('同じ一行');
-    expect(await first).toMatchObject(allowed);
-    const exact = claude.hook('PreToolUse', outside('bun run test 2>&1 | tail -5'));
-    const mixed = (await answer(s, 2, ALWAYS)) as { options: { id: string }[] };
-    expect(mixed.options.map((option) => option.id)).toEqual([ALLOW, ALWAYS, DENY]);
-    expect(await exact).toMatchObject(allowed);
-    await current?.cleanup();
-    current = null;
-
-    const again = start({ setup: new OwnerSetup(store), commands: true });
-    const { claude: restarted } = await sent(again, 'go', 'k1');
-    expect(await restarted.hook('PreToolUse', outside('gh pr list --state open'))).toMatchObject(allowed);
-    expect(await restarted.hook('PreToolUse', outside('  gh pr view 7  '))).toMatchObject(allowed);
-    expect(await restarted.hook('PreToolUse', outside('bun run test 2>&1 | tail -5'))).toMatchObject(allowed);
-    expect(eventsOf(again.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
-
-    for (const [nth, command] of [
-      'gh pr list; rm -rf build',
-      'gh pr view $(cat id)',
-      'gh pr list > out.txt',
-      'gh issue list',
-      'bun run test 2>&1 | tail -6',
-    ].entries()) {
-      const asked = restarted.hook('PreToolUse', outside(command));
-      await answer(again, nth + 1, DENY);
-      expect(await asked).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
-    }
-  });
-
-  it('never runs a command that deletes / or the home folder, whatever the owner allowed', async () => {
-    const kept = new Map<string, string>();
-    const owner = new OwnerSetup({
-      setting: (key) => kept.get(key) ?? null,
-      setSetting: (key, value) => void kept.set(key, value),
-    });
-    owner.allowOutsideCommand({ command: 'rm', more: true });
-    const s = start({ setup: owner, commands: true });
-    const { claude } = await sent(s, 'go', 'k1');
-    for (const command of [
-      'rm -rf /',
-      'rm -rf ~',
-      'sudo rm -rf "$HOME"/*',
-      'cd /tmp && rm -rf /Users/owner/',
-      'rm -rf -- /*',
-    ]) {
-      for (const outside of [true, false]) {
-        const input = { command, ...(outside ? { dangerouslyDisableSandbox: true } : {}) };
-        expect(await claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: input })).toMatchObject({
-          hookSpecificOutput: { permissionDecision: 'deny' },
-        });
-      }
-    }
-    expect(
-      await claude.hook('PreToolUse', {
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf ~/Jarvis/build', dangerouslyDisableSandbox: true },
-      }),
-    ).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
-    const notices = eventsOf(s.store, 'c1').filter((event) => event.type === 'notice');
-    expect(notices.at(-1)).toMatchObject({ kind: 'blocked' });
-  });
-
   it('opens the checkout and the logs to reading while debug mode is on, and restarts Claude Code when that changes', async () => {
     let readable: string[] = [];
-    const s = start({ setup: chosen({}).setup, readable: () => readable, commands: true });
+    const s = start({ setup: chosen({}).setup, readable: () => readable });
     const { claude: first } = await turn(s, 'hi', 'k1');
     expect(first.settings().permissions).not.toHaveProperty('blockReadsExemptPaths');
     readable = ['/Users/owner/src/jarvish', '/Users/owner/Library/Application Support/Jarvis/wrapper.log'];
@@ -1690,7 +1523,6 @@ describe('the setup the owner chose', () => {
     expect(first.closed).toBe(true);
     expect(second.options.resume).toBe(first.sessionId);
     expect(second.settings().permissions).toMatchObject({ blockReadsExemptPaths: readable });
-    expect(second.options.sandbox?.filesystem?.allowRead).toEqual(expect.arrayContaining(readable));
   });
 
   it('signs in with the owner’s own login unless they picked the API key', async () => {

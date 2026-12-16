@@ -422,13 +422,13 @@ describe('what the panel shows', () => {
 
   it("keeps the work's progress from its events, and shows its report turn without the owner's words", () => {
     const state = play([
-      at({ type: 'turn-start', turnId: 't1', text: 'テストを回して' }),
-      at({ type: 'work-start', workId: 'aaaaaaaa', title: 'テスト', task: 'Run the tests.', resumeId: 'r1' }),
+      at({ type: 'turn-start', turnId: 't1', text: 'ノートを取り込んで' }),
+      at({ type: 'work-start', workId: 'aaaaaaaa', title: 'ノート', task: 'Bring in ~/notes.', kind: 'import' }),
       at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
-      at({ type: 'work-step', workId: 'aaaaaaaa', label: 'Running the tests' }),
-      at({ type: 'work-step', workId: 'aaaaaaaa', label: 'Reading the results' }),
+      at({ type: 'work-step', workId: 'aaaaaaaa', label: 'notes/a.md' }),
+      at({ type: 'work-step', workId: 'aaaaaaaa', label: 'notes/b.md' }),
     ]);
-    expect(state.works.get('aaaaaaaa')).toMatchObject({ state: 'running', steps: 2, lastStep: 'Reading the results' });
+    expect(state.works.get('aaaaaaaa')).toMatchObject({ state: 'running', steps: 2, lastStep: 'notes/b.md' });
 
     const after = [
       at({ type: 'work-end', workId: 'aaaaaaaa', state: 'done', report: 'All pass.' }),
@@ -437,7 +437,7 @@ describe('what the panel shows', () => {
       at({ type: 'text-delta', turnId: 't2', text: '全部通りました。' }),
     ].reduce(fold, state);
     expect(after.works.get('aaaaaaaa')).toMatchObject({ state: 'done', report: 'All pass.', reported: true });
-    expect(after.items.filter((item) => item.kind === 'user').map((item) => item.text)).toEqual(['テストを回して']);
+    expect(after.items.filter((item) => item.kind === 'user').map((item) => item.text)).toEqual(['ノートを取り込んで']);
     expect(after.items.at(-1)).toMatchObject({ kind: 'assistant', turnId: 't2' });
     expect(lastExchange(after)).toEqual([after.items.at(-1)]);
   });
@@ -471,12 +471,17 @@ describe('what the panel shows', () => {
 
   it('counts a report told only for the ending it was about', () => {
     const state = play([
-      at({ type: 'work-start', workId: 'aaaaaaaa', title: 'テスト', task: 'Run the tests.', resumeId: 'r1' }),
+      at({ type: 'work-start', workId: 'aaaaaaaa', title: 'ノート', task: 'Bring in ~/notes.', kind: 'import' }),
       at({ type: 'work-end', workId: 'aaaaaaaa', state: 'done', report: 'One.' }),
-      at({ type: 'work-resume', workId: 'aaaaaaaa', resumeId: 'r1' }),
       at({ type: 'work-end', workId: 'aaaaaaaa', state: 'done', report: 'Two.' }),
       at({ type: 'work-told', workId: 'aaaaaaaa', ends: 1 }),
     ]);
     expect(state.works.get('aaaaaaaa')).toMatchObject({ report: 'Two.', ends: 2, reported: false });
+  });
+
+  it('leaves out work sessions kept by an older Jarvis', () => {
+    const old = { type: 'work-start', workId: 'bbbbbbbb', title: 'テスト', task: 'Run the tests.', resumeId: 'r1' };
+    const state = play([at(old as JarvisEvent), at({ type: 'work-step', workId: 'bbbbbbbb', label: 'Running' })]);
+    expect(state.works.size).toBe(0);
   });
 });

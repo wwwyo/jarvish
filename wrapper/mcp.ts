@@ -20,9 +20,8 @@ import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { McpOAuth } from './mcp-oauth.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
-import { registerScheduleTools, type Schedules } from './schedules.ts';
 import type { SecretsKeychain } from './secrets.ts';
-import { serverInstructions, workServerInstructions } from './server-instructions.ts';
+import { serverInstructions } from './server-instructions.ts';
 import { ledger } from './setting-ledger.ts';
 import type { PluginServerRoutes } from './settings.ts';
 import { registerSetupTools } from './setup-tools.ts';
@@ -81,7 +80,6 @@ export interface McpDeps {
   works?: Works;
   memory?: MemorySetup;
   inbox?: Inbox;
-  schedules?: Schedules;
 }
 
 const NO_DRIVER: DriverTools = { ok: false, message: 'no driver' };
@@ -94,17 +92,14 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
   }
   const token = bearer(request);
   const conversationId = token ? conversations.conversationForMcpToken(token) : null;
-  const work = token && !conversationId ? conversations.workForMcpToken(token) : null;
-  if (!conversationId && !work) return new Response('unauthorized', { status: 401 });
+  if (!conversationId) return new Response('unauthorized', { status: 401 });
 
   const driverTools = !deps.control
     ? NO_DRIVER
     : (await needsDriverTools(request))
       ? await deps.control.driver.tools()
       : NOT_NEEDED;
-  const server = work
-    ? buildWorkServer(deps, work, driverTools)
-    : buildServer(deps, conversationId as string, driverTools);
+  const server = buildServer(deps, conversationId, driverTools);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -124,25 +119,6 @@ async function needsDriverTools(request: Request): Promise<boolean> {
     if (method === 'tools/list') return true;
     return method === 'tools/call' && typeof params?.name === 'string' && params.name.startsWith(DRIVER_PREFIX);
   });
-}
-
-function buildWorkServer(
-  { conversations, control, setup }: McpDeps,
-  { conversationId, workId }: { conversationId: string; workId: string },
-  driverTools: DriverTools,
-): McpServer {
-  const instructions = workServerInstructions(control !== undefined, setup?.harness === 'claude-code');
-  const server = new McpServer({ name: 'jarvis', version: '0.2.0' }, instructions ? { instructions } : {});
-  if (control) {
-    registerControlTools(server, {
-      ...control,
-      driverTools,
-      action: async (request) => (await conversations.actionForWork(conversationId, workId, request)).choice,
-      notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
-      words: () => conversations.words(),
-    });
-  }
-  return server;
 }
 
 function buildServer(
@@ -168,7 +144,6 @@ function buildServer(
     works,
     memory,
     inbox,
-    schedules,
   }: McpDeps,
   conversationId: string,
   driverTools: DriverTools,
@@ -313,7 +288,6 @@ function buildServer(
       userTurn: () => conversations.userTurn(conversationId),
     });
   }
-  if (schedules) registerScheduleTools(server, schedules);
 
   if (memory) registerMemoryTools(server, memory.memory, memory.dreamer, conversationId);
   registerVocabularyTools(server, vocabulary);

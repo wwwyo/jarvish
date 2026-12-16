@@ -1,9 +1,9 @@
-import { Globe, PanelsTopLeft, SquareTerminal } from 'lucide-react';
+import { PanelsTopLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useMessages } from './i18n/index.ts';
-import { ChipCell, RemovableChip } from './PhraseTable.tsx';
-import { type Connection, type OutsideCommand, SetupClient, type SetupView } from './wrapper.ts';
+import { RemovableChip } from './PhraseTable.tsx';
+import { type Connection, SetupClient, type SetupView } from './wrapper.ts';
 
 type Sent = Promise<SetupView | { error: string } | { status: number }>;
 
@@ -41,7 +41,7 @@ export function AllowedSection({ connection, shown }: { connection: Connection; 
           setSetup(answer);
           return true;
         }
-        setNote('error' in answer && answer.error === 'not-a-host' ? t.networkNotAHost : t.setupNotKept);
+        setNote(t.setupNotKept);
         return false;
       } finally {
         setChanging(false);
@@ -52,51 +52,9 @@ export function AllowedSection({ connection, shown }: { connection: Connection; 
 
   if (failed) return <p className="settings-empty">{t.setupUnreadable}</p>;
   if (!setup) return <p className="settings-empty">{t.settingsConnecting}</p>;
-  const claudeCode = setup.harness === 'claude-code';
 
   return (
     <>
-      {claudeCode ? (
-        <div className="settings-group">
-          <h3 className="with-icon">
-            <Globe size={15} aria-hidden />
-            {t.networkTitle}
-          </h3>
-          <ChipCell
-            chips={setup.networkHosts.map((host) => ({ text: host }))}
-            placeholder={t.networkPlaceholder}
-            addLabel={t.networkAdd}
-            removeLabel={t.networkRemove}
-            disabled={changing}
-            onAdd={async (hosts) => {
-              for (const host of hosts) if (!(await change(() => client.allowHost(host)))) return false;
-              return true;
-            }}
-            onRemove={(host) => void change(() => client.removeHost(host))}
-          />
-          {setup.networkHosts.length === 0 ? <p className="settings-sub">{t.networkNone}</p> : null}
-        </div>
-      ) : null}
-      {claudeCode ? (
-        <div className="settings-group">
-          <h3 className="with-icon">
-            <SquareTerminal size={15} aria-hidden />
-            {t.outsideTitle}
-          </h3>
-          <div className="chip-cell">
-            {setup.outsideCommands.map((rule) => (
-              <RemovableChip
-                key={JSON.stringify(rule)}
-                text={commandText(rule)}
-                removeLabel={t.allowedRemove(commandText(rule))}
-                disabled={changing}
-                onRemove={() => void change(() => client.removeOutsideCommand(rule))}
-              />
-            ))}
-          </div>
-          {setup.outsideCommands.length === 0 ? <p className="settings-sub">{t.allowedNone}</p> : null}
-        </div>
-      ) : null}
       <div className="settings-group">
         <h3 className="with-icon">
           <PanelsTopLeft size={15} aria-hidden />
@@ -122,8 +80,4 @@ export function AllowedSection({ connection, shown }: { connection: Connection; 
       ) : null}
     </>
   );
-}
-
-function commandText(rule: OutsideCommand): string {
-  return rule.more ? `${rule.command} …` : rule.command;
 }

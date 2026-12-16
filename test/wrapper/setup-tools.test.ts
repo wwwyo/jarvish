@@ -97,16 +97,9 @@ describe("Jarvis's own setup as tools", () => {
     const { client } = await started();
     const names = (await client.listTools()).tools.map((tool) => tool.name);
     expect(names).toEqual(
-      expect.arrayContaining([
-        'settings_read',
-        'setting_set',
-        'sign_in_set',
-        'api_key_remove',
-        'network_allow',
-        'allowed_remove',
-      ]),
+      expect.arrayContaining(['settings_read', 'setting_set', 'sign_in_set', 'api_key_remove', 'allowed_remove']),
     );
-    for (const gone of ['language_set', 'effort_set', 'permission_mode_set', 'network_remove']) {
+    for (const gone of ['language_set', 'effort_set', 'permission_mode_set', 'network_remove', 'network_allow']) {
       expect(names).not.toContain(gone);
     }
     await current?.cleanup();
@@ -114,7 +107,6 @@ describe("Jarvis's own setup as tools", () => {
     const piNames = (await pi.client.listTools()).tools.map((tool) => tool.name);
     expect(piNames).toEqual(expect.arrayContaining(['settings_read', 'setting_set', 'allowed_remove']));
     expect(piNames).not.toContain('sign_in_set');
-    expect(piNames).not.toContain('network_allow');
     const read = textOf(await pi.client.callTool({ name: 'settings_read', arguments: {} }));
     expect(read).toContain('language: "ja"');
     expect(read).not.toContain('permission_mode');
@@ -124,85 +116,33 @@ describe("Jarvis's own setup as tools", () => {
     const { client } = await started();
     const tool = (await client.listTools()).tools.find((each) => each.name === 'setting_set');
     const schema = JSON.stringify(tool?.inputSchema);
-    expect(schema).toContain('"idle_minutes"');
+    expect(schema).toContain('"permission_mode"');
     expect(schema).toContain('bypassPermissions');
-    expect(schema).toContain('180');
+    expect(schema).not.toContain('idle_minutes');
     const bad = await client.callTool({
       name: 'setting_set',
-      arguments: { setting: { key: 'idle_minutes', value: 7 } },
+      arguments: { setting: { key: 'permission_mode', value: 'sometimes' } },
     });
     expect(bad.isError).toBe(true);
   });
 
-  it('asks on the card before letting commands reach a host, and takes it back without one', async () => {
-    const { s, client, owner } = await started();
-    const refused = client.callTool({ name: 'network_allow', arguments: { host: 'registry.npmjs.org' } });
-    const card = await answerCard(s, 1, 'deny');
-    expect(card.question).toContain('registry.npmjs.org');
-    expect(card.detail).toContain('許可リスト');
-    expect((await refused).isError).toBe(true);
-    expect(owner.networkHosts()).toEqual([]);
-    const allowed = client.callTool({ name: 'network_allow', arguments: { host: 'registry.npmjs.org' } });
-    const always = await answerCard(s, 2, 'always');
-    expect(always.options.map((option) => option.id)).toEqual(['always', 'deny']);
-    const granted = await allowed;
-    expect(granted.isError).toBeFalsy();
-    expect(textOf(granted)).toContain('in work already running too');
-    expect(owner.networkHosts()).toEqual(['registry.npmjs.org']);
-    const read = await client.callTool({ name: 'settings_read', arguments: {} });
-    expect(textOf(read)).toContain('Hosts commands in the sandbox may reach: registry.npmjs.org');
-    const again = await client.callTool({ name: 'network_allow', arguments: { host: 'registry.npmjs.org' } });
-    expect(textOf(again)).toContain('already allowed');
-    const wrong = await client.callTool({ name: 'network_allow', arguments: { host: 'https://example.com' } });
-    expect(wrong.isError).toBe(true);
-    const removed = await client.callTool({
-      name: 'allowed_remove',
-      arguments: { kind: 'host', host: 'registry.npmjs.org' },
-    });
-    expect(removed.isError).toBeFalsy();
-    expect(owner.networkHosts()).toEqual([]);
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(2);
-    const missing = await client.callTool({
-      name: 'allowed_remove',
-      arguments: { kind: 'host', host: 'registry.npmjs.org' },
-    });
-    expect(missing.isError).toBe(true);
-  });
-
-  it('takes a command or a frame read out of what is always allowed', async () => {
+  it('takes a frame read out of what is always allowed', async () => {
     const { client, owner } = await started();
-    owner.allowOutsideCommand({ command: 'git push', more: true });
-    owner.allowOutsideCommand({ command: 'make', more: false });
     owner.frameReads.add({ frame: 'f-0000abcd', title: 'Weather', host: 'api.example.com' });
     const read = textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
-    expect(read).toContain('Commands always allowed outside the sandbox: git push …, make');
+    expect(read).not.toContain('sandbox');
     expect(read).toContain('"Weather" (frame f-0000abcd) from api.example.com');
-    const command = await client.callTool({
-      name: 'allowed_remove',
-      arguments: { kind: 'command', command: 'git push …' },
-    });
-    expect(command.isError).toBeFalsy();
-    expect(owner.outsideCommands()).toEqual([{ command: 'make', more: false }]);
     const frame = await client.callTool({
       name: 'allowed_remove',
-      arguments: { kind: 'frame_read', frame: 'f-0000abcd', host: 'api.example.com' },
+      arguments: { frame: 'f-0000abcd', host: 'api.example.com' },
     });
     expect(frame.isError).toBeFalsy();
     expect(owner.frameReads.items()).toEqual([]);
-    const missing = await client.callTool({ name: 'allowed_remove', arguments: { kind: 'command', command: 'ls' } });
-    expect(missing.isError).toBe(true);
-  });
-
-  it('takes back every command rule that reads the same, so a leading-words rule never stays behind', async () => {
-    const { client, owner } = await started();
-    owner.allowOutsideCommand({ command: 'echo …', more: false });
-    owner.allowOutsideCommand({ command: 'echo', more: true });
-    const removed = await client.callTool({
+    const missing = await client.callTool({
       name: 'allowed_remove',
-      arguments: { kind: 'command', command: 'echo …' },
+      arguments: { frame: 'f-0000abcd', host: 'api.example.com' },
     });
-    expect(removed.isError).toBeFalsy();
-    expect(owner.outsideCommands()).toEqual([]);
+    expect(missing.isError).toBe(true);
   });
 
   it('reads and picks the effort, and refuses one the model does not take', async () => {
@@ -283,17 +223,6 @@ describe("Jarvis's own setup as tools", () => {
     await answerCard(s, 2, 'allow');
     expect((await allowed).isError).toBeFalsy();
     expect(owner.permissionMode()).toBe('bypassPermissions');
-  });
-
-  it('changes the minutes of silence without a card', async () => {
-    const { s, client, owner } = await started();
-    const changed = await client.callTool({
-      name: 'setting_set',
-      arguments: { setting: { key: 'idle_minutes', value: 0 } },
-    });
-    expect(changed.isError).toBeFalsy();
-    expect(owner.idleMinutes()).toBe(0);
-    expect(eventsOf(s.store, 'c1').filter((event) => event.type === 'action')).toHaveLength(0);
   });
 
   it('turns dictation off without a card or a screen', async () => {
