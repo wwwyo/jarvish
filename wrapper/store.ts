@@ -112,11 +112,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         data TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS schedules (
-        id TEXT PRIMARY KEY,
-        data TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
       CREATE TABLE IF NOT EXISTS reply_frames (
         id TEXT PRIMARY KEY,
         conversation_id TEXT NOT NULL,
@@ -297,26 +292,6 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         'INSERT INTO transcripts (id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
       )
       .run(id, JSON.stringify(messages), new Date().toISOString());
-  }
-
-  schedules(): unknown[] {
-    const rows = this.#db.prepare('SELECT data FROM schedules ORDER BY rowid').all() as { data: string }[];
-    return rows.flatMap((row) => {
-      const schedule = parsed(row.data);
-      return schedule === null ? [] : [schedule];
-    });
-  }
-
-  keepSchedule(id: string, schedule: unknown): void {
-    this.#db
-      .prepare(
-        'INSERT INTO schedules (id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
-      )
-      .run(id, JSON.stringify(schedule), new Date().toISOString());
-  }
-
-  removeSchedule(id: string): boolean {
-    return this.#db.prepare('DELETE FROM schedules WHERE id = ?').run(id).changes > 0;
   }
 
   frameRow(conversationId: string, id: string): FrameRow | null {

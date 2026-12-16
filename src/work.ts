@@ -2,7 +2,9 @@ export type WorkState = 'running' | 'done' | 'failed' | 'stopped';
 
 export type WorkEnd = Exclude<WorkState, 'running'>;
 
-export type WorkKind = 'session' | 'import' | 'dreaming';
+export const WORK_KINDS = ['import', 'dreaming'] as const;
+
+export type WorkKind = (typeof WORK_KINDS)[number];
 
 export const RECENT_STEPS = 5;
 
@@ -12,13 +14,10 @@ export type WorkEvent =
       workId: string;
       title: string;
       task: string;
-      resumeId: string | null;
-      kind?: WorkKind;
+      kind: WorkKind;
       total?: number;
-      schedule?: string;
     }
   | { type: 'work-step'; workId: string; label: string }
-  | { type: 'work-resume'; workId: string; resumeId: string | null }
   | { type: 'work-end'; workId: string; state: WorkEnd; report: string }
   | { type: 'work-told'; workId: string; ends: number };
 
@@ -28,7 +27,6 @@ export interface Work {
   task: string;
   kind: WorkKind;
   state: WorkState;
-  resumeId: string | null;
   steps: number;
   total: number | null;
   lastStep: string | null;
@@ -38,7 +36,6 @@ export interface Work {
   report: string;
   ends: number;
   reported: boolean;
-  schedule: string | null;
 }
 
 export type WorkFolded = (WorkEvent & { at?: string }) | { type: string; at?: string };
@@ -47,13 +44,14 @@ export function foldWork(works: Map<string, Work>, event: WorkFolded): void {
   const at = event.at ?? null;
   if (!isWorkEvent(event)) return;
   if (event.type === 'work-start') {
+    const kind = WORK_KINDS.find((known) => known === event.kind);
+    if (!kind) return;
     works.set(event.workId, {
       id: event.workId,
       title: event.title,
       task: event.task,
-      kind: event.kind ?? 'session',
+      kind,
       state: 'running',
-      resumeId: event.resumeId,
       steps: 0,
       total: event.total ?? null,
       lastStep: null,
@@ -63,7 +61,6 @@ export function foldWork(works: Map<string, Work>, event: WorkFolded): void {
       report: '',
       ends: 0,
       reported: false,
-      schedule: event.schedule ?? null,
     });
     return;
   }
@@ -76,15 +73,6 @@ export function foldWork(works: Map<string, Work>, event: WorkFolded): void {
         steps: work.steps + 1,
         lastStep: event.label,
         recentSteps: [...work.recentSteps, event.label].slice(-RECENT_STEPS),
-      });
-      return;
-    case 'work-resume':
-      works.set(work.id, {
-        ...work,
-        state: 'running',
-        resumeId: event.resumeId ?? work.resumeId,
-        endedAt: null,
-        reported: false,
       });
       return;
     case 'work-end':
@@ -105,10 +93,6 @@ export function foldWork(works: Map<string, Work>, event: WorkFolded): void {
 
 export function isWorkEvent(event: { type: string }): event is WorkEvent {
   return (
-    event.type === 'work-start' ||
-    event.type === 'work-step' ||
-    event.type === 'work-resume' ||
-    event.type === 'work-end' ||
-    event.type === 'work-told'
+    event.type === 'work-start' || event.type === 'work-step' || event.type === 'work-end' || event.type === 'work-told'
   );
 }

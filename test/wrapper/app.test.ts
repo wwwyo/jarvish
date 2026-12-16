@@ -701,29 +701,6 @@ describe('the speech vocabulary from the settings window', () => {
   });
 });
 
-describe('a conversation left quiet', () => {
-  it('starts afresh after the minutes of silence the owner picked, and never when they picked 0', async () => {
-    const harness = new FakeHarness();
-    let now = Date.now();
-    let minutes = 30;
-    current = setup(harness, { idleMinutes: () => minutes, now: () => now });
-    await post(current, '/conversations/c1/messages', { text: 'one', key: 'k1' });
-    now += 29 * 60_000;
-    await post(current, '/conversations/c1/messages', { text: 'two', key: 'k2' });
-    expect(harness.contexts).toHaveLength(1);
-    now += 31 * 60_000;
-    await post(current, '/conversations/c1/messages', { text: 'three', key: 'k3' });
-    expect(harness.contexts).toHaveLength(2);
-    expect(harness.contexts[1]?.resumeId).toBeNull();
-    const types = eventsOf(current.store, 'c1').map((event) => event.type);
-    expect(types.indexOf('cleared')).toBe(types.lastIndexOf('turn-start') - 1);
-    minutes = 0;
-    now += 600 * 60_000;
-    await post(current, '/conversations/c1/messages', { text: 'four', key: 'k4' });
-    expect(harness.contexts).toHaveLength(2);
-  });
-});
-
 describe('short words heard by the voice', () => {
   it('never sends a filler, and lets an okay through only right after an answer', async () => {
     const harness = new FakeHarness();

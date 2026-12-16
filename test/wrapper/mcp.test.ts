@@ -139,11 +139,10 @@ describe('the jarvis MCP server', () => {
       },
       works: true,
       inbox: true,
-      schedules: true,
     });
     const { tools } = await client.listTools();
     expect(tools.some((tool) => tool.name === 'mac_run_steps')).toBe(true);
-    expect(tools.some((tool) => tool.name === 'work_start')).toBe(true);
+    expect(tools.some((tool) => tool.name === 'work_list')).toBe(true);
     expect(tools.some((tool) => tool.name === 'debug_restart')).toBe(true);
     for (const tool of tools) {
       expect(tool.description?.length ?? 0, tool.name).toBeLessThanOrEqual(DESCRIPTION_MAX);

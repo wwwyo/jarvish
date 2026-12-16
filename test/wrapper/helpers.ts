@@ -20,7 +20,6 @@ import type { AnswerReader } from '../../wrapper/jev.ts';
 import { LegacyHeaderSecrets } from '../../wrapper/legacy-header-secrets.ts';
 import { McpOAuth, OAuthKeychain } from '../../wrapper/mcp-oauth.ts';
 import type { MemorySetup } from '../../wrapper/memory/routes.ts';
-import { Schedules } from '../../wrapper/schedules.ts';
 import { SecretsKeychain } from '../../wrapper/secrets.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
 import { Store } from '../../wrapper/store.ts';
@@ -134,17 +133,8 @@ export interface Setup {
   cleanup(): Promise<void>;
 }
 
-export const WORK_MODEL = 'work-model';
-
-export function worksFor(harness: Harness, conversations: Conversations, store: Store): Works {
-  return new Works({
-    harness,
-    host: conversations,
-    events: () => store.workEvents(),
-    mcpUrl: `http://${HOST}/mcp`,
-    model: WORK_MODEL,
-    language: () => store.language(),
-  });
+export function worksFor(conversations: Conversations, store: Store): Works {
+  return new Works({ host: conversations, events: () => store.workEvents() });
 }
 
 export function setup(
@@ -165,13 +155,11 @@ export function setup(
     secrets?: SecretsKeychain;
     checkCommand?: CommandCheck;
     openCommand?: AppOptions['openCommand'];
-    idleMinutes?: () => number;
     now?: () => number;
     traces?: Traces | null;
     works?: boolean;
     finishForm?: FinishForm;
     inbox?: boolean;
-    schedules?: boolean;
     oauth?: (store: Store) => McpOAuth;
   } = {},
 ): Setup {
@@ -189,7 +177,6 @@ export function setup(
     mcpUrl: `http://${HOST}/mcp`,
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
     readAnswer: options.readAnswer,
-    idleMinutes: options.idleMinutes,
     now: options.now,
     traces: options.traces,
     finishForm: options.finishForm,
@@ -197,7 +184,7 @@ export function setup(
   });
   const always = options.always?.(dir, store);
   const fields = new Fields(conversations);
-  const works = options.works ? worksFor(harness, conversations, store) : null;
+  const works = options.works ? worksFor(conversations, store) : null;
   const app = createApp({
     conversations,
     frames,
@@ -224,7 +211,6 @@ export function setup(
     ...(options.debug ? { debug: options.debug(dir, store, conversations) } : {}),
     ...(options.legacyHeaderSecrets ? { legacyHeaderSecrets: options.legacyHeaderSecrets } : {}),
     ...(inbox ? { inbox } : {}),
-    ...(options.schedules ? { schedules: new Schedules({ store, run: () => undefined }) } : {}),
     secrets: options.secrets ?? new SecretsKeychain({ available: false }),
   });
   return {
@@ -237,7 +223,7 @@ export function setup(
     works,
     inbox,
     cleanup: async () => {
-      await works?.close();
+      works?.close();
       await conversations.close();
       store.close();
       rmSync(dir, { recursive: true, force: true });

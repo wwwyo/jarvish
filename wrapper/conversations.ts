@@ -26,7 +26,6 @@ import type { Store } from './store.ts';
 import type { Traces } from './telemetry.ts';
 import { type PanelTiming, TurnTimings } from './timings.ts';
 import { type Words, wordsFor } from './words/index.ts';
-import { WORK_ACTION_TIMEOUT_MS } from './work.ts';
 
 const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const REPLY_TO_ANSWER_MS = 120_000;
@@ -45,7 +44,6 @@ export interface ConversationsOptions {
   readAnswer?: AnswerReader;
   traces?: Traces | null;
   memoryLog?: { observe(conversationId: string, event: JarvisEvent): void };
-  idleMinutes?: () => number;
   now?: () => number;
   finishForm?: FinishForm;
   inbox?: Inbox;
@@ -53,7 +51,6 @@ export interface ConversationsOptions {
 
 interface OpenAction {
   turnId: string | null;
-  work?: string;
   request: ActionRequest;
   same: string;
   answer: Promise<Answered>;
@@ -120,7 +117,6 @@ export class Conversations {
   readonly #lives = new Map<string, Live>();
   readonly #byMcpToken = new Map<string, string>();
   #closed = false;
-  readonly #workTokens = new Map<string, { conversationId: string; workId: string; actionTimeoutMs: number }>();
   readonly #apartActions = new Map<string, Map<string, OpenAction>>();
   readonly #standing = new Map<string, Standing>();
   readonly #finishForm: FinishForm | undefined;
@@ -134,7 +130,6 @@ export class Conversations {
   #tools = 0;
   readonly #timings: TurnTimings;
   readonly #memoryLog: ConversationsOptions['memoryLog'];
-  readonly #idleMinutes: () => number;
   readonly #now: () => number;
   readonly #inbox: Inbox | undefined;
 
@@ -147,7 +142,6 @@ export class Conversations {
     this.#readAnswer = options.readAnswer;
     this.#timings = new TurnTimings({ traces: options.traces ?? null, harness: options.harness.name });
     this.#memoryLog = options.memoryLog;
-    this.#idleMinutes = options.idleMinutes ?? (() => 0);
     this.#now = options.now ?? Date.now;
     this.#finishForm = options.finishForm;
     this.#inbox = options.inbox;
@@ -185,7 +179,6 @@ export class Conversations {
           taken = true;
           return { ignored: true };
         }
-        await this.#clearIfIdle(conversationId);
         const looking: Looking = { card: from.card ?? null, pointer: from.pointer ?? null };
         let live = await this.#ensureLive(conversationId);
         const open =
@@ -346,12 +339,9 @@ export class Conversations {
   #withInbox(conversationId: string, turnId: string, text: string): { text: string; told: () => void } {
     const untouched = { text, told: () => undefined };
     if (!this.#inbox) return untouched;
-    const waits = [...(this.#apartActions.get(conversationId)?.values() ?? [])]
-      .filter((action) => action.work !== undefined)
-      .map((action) => action.request.question);
     const turn = { conversationId, epoch: this.#epoch(conversationId), turnId };
-    const digest = this.#inbox.digest(turn, waits.length > 0);
-    const note = digest ? inboxNote(digest.items, waits, this.#now()) : null;
+    const digest = this.#inbox.digest(turn);
+    const note = digest ? inboxNote(digest.items, this.#now()) : null;
     if (!digest || note === null) return untouched;
     return { text: text === '' ? note : `${text}\n\n${note}`, told: digest.told };
   }
@@ -378,32 +368,7 @@ export class Conversations {
 
   note(conversationId: string, event: JarvisEvent): void {
     this.#store.ensureConversation(conversationId, this.#harness.name);
-    if (event.type === 'work-end') {
-      for (const action of this.#actionsOfWork(conversationId, event.workId)) action.settle(null, 'abort');
-    }
     this.#append(conversationId, event);
-  }
-
-  workToken(conversationId: string, workId: string, actionTimeoutMs = WORK_ACTION_TIMEOUT_MS): string {
-    const token = randomBytes(32).toString('base64url');
-    this.#workTokens.set(token, { conversationId, workId, actionTimeoutMs });
-    return token;
-  }
-
-  forgetWorkToken(token: string): void {
-    this.#workTokens.delete(token);
-  }
-
-  workForMcpToken(token: string): { conversationId: string; workId: string } | null {
-    const work = this.#workTokens.get(token);
-    return work ? { conversationId: work.conversationId, workId: work.workId } : null;
-  }
-
-  actionForWork(conversationId: string, workId: string, request: ActionRequest): Promise<Answered> {
-    const working = [...this.#workTokens.values()].find((it) => it.workId === workId);
-    if (this.#closed || !working) return Promise.resolve({ choice: null });
-    const actions = this.#apart(conversationId);
-    return this.#action(conversationId, actions, null, request, { id: workId, timeoutMs: working.actionTimeoutMs });
   }
 
   async actionApart(conversationId: string, request: ActionRequest): Promise<string | null> {
@@ -419,10 +384,6 @@ export class Conversations {
       this.#apartActions.set(conversationId, actions);
     }
     return actions;
-  }
-
-  #actionsOfWork(conversationId: string, workId: string): OpenAction[] {
-    return [...(this.#apartActions.get(conversationId)?.values() ?? [])].filter((action) => action.work === workId);
   }
 
   #waitingOnOwner(conversationId: string, live: Live | undefined): boolean {
@@ -441,7 +402,6 @@ export class Conversations {
 
   warm(conversationId: string): void {
     void this.#enqueue(conversationId, async () => {
-      await this.#clearIfIdle(conversationId);
       let live = await this.#ensureLive(conversationId, true);
       if (live.turnId || live.clearAfter !== null || live.clearOwed) return;
       if (live.tools !== this.#tools) live = await this.#restart(conversationId, live, true);
@@ -492,18 +452,6 @@ export class Conversations {
     if (kind === 'noise') return true;
     const last = this.#store.lastEvent(conversationId, ['turn-start', 'turn-add', 'turn-end', 'cleared']);
     return last?.type !== 'turn-end' || this.#now() - Date.parse(last.at) > REPLY_TO_ANSWER_MS;
-  }
-
-  async #clearIfIdle(conversationId: string): Promise<void> {
-    const minutes = this.#idleMinutes();
-    if (minutes <= 0) return;
-    const live = this.#lives.get(conversationId);
-    if (this.#waitingOnOwner(conversationId, live)) return;
-    if (live && (live.turnId || live.clearAfter !== null || live.clearOwed)) return;
-    if (this.#store.harnessSessionFor(conversationId, this.#harness.name) === null) return;
-    const last = this.#store.lastEvent(conversationId);
-    if (last === null || this.#now() - Date.parse(last.at) < minutes * 60_000) return;
-    await this.#clearNow(conversationId);
   }
 
   async #clearNow(conversationId: string): Promise<void> {
@@ -857,7 +805,6 @@ export class Conversations {
         resumeId: this.#store.harnessSessionFor(conversationId, this.#harness.name),
         model: this.#pickedModel(conversationId),
         effort: this.#pickedEffort(conversationId),
-        commands: false,
         language: () => this.#store.language(),
         assistant: () => this.#names.assistant(),
         mcp: { url: this.#mcpUrl, token: mcpToken },
@@ -922,19 +869,17 @@ export class Conversations {
     actions: Map<string, OpenAction>,
     turnId: string | null,
     request: ActionRequest,
-    from?: { id: string; timeoutMs: number },
   ): Promise<Answered> {
-    const work = from?.id;
     const same = sameAction(request);
     for (const open of actions.values()) {
-      if (open.turnId === turnId && open.work === work && open.same === same) return open.answer;
+      if (open.turnId === turnId && open.same === same) return open.answer;
     }
     const actionId = randomUUID();
     let answered: (answer: Answered) => void = () => undefined;
     const answer = new Promise<Answered>((resolve) => {
       answered = resolve;
     });
-    const timer = setTimeout(() => settle(null, 'timeout'), from?.timeoutMs ?? this.#actionTimeoutMs);
+    const timer = setTimeout(() => settle(null, 'timeout'), this.#actionTimeoutMs);
     const settle = (choice: string | null, by: ActionClosedBy, heard?: string, values?: FormValues): boolean => {
       if (!actions.delete(actionId)) return false;
       clearTimeout(timer);
@@ -946,20 +891,16 @@ export class Conversations {
         ...(heard === undefined ? {} : { heard }),
       });
       answered(values ? { choice, values } : { choice });
-      if (by === 'timeout' && work !== undefined) {
-        this.#inbox?.put({ kind: 'missed', title: request.question, body: request.detail ?? '', key: `work:${work}` });
-      }
       return true;
     };
     this.#actionCount += 1;
     const order = this.#actionCount;
-    actions.set(actionId, { turnId, request, same, answer, order, settle, ...(work === undefined ? {} : { work }) });
+    actions.set(actionId, { turnId, request, same, answer, order, settle });
     this.#append(conversationId, {
       type: 'action',
       turnId,
       actionId,
       ...request,
-      ...(work === undefined ? {} : { workId: work }),
     });
     return answer;
   }

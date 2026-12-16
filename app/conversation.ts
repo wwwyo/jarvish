@@ -14,7 +14,6 @@ export type Item =
 
 export interface OpenAction extends ActionRequest {
   actionId: string;
-  workId?: string;
   stays?: true;
   retry?: { heard: string; message: string };
 }
@@ -137,7 +136,6 @@ export function fold(state: ConversationState, event: StoredEvent): Conversation
             options: event.options,
             ...(event.detail ? { detail: event.detail } : {}),
             ...(event.fields?.length ? { fields: event.fields } : {}),
-            ...(event.workId ? { workId: event.workId } : {}),
             ...(event.stays ? { stays: true } : {}),
           },
         ],

@@ -152,7 +152,6 @@ export function Actions() {
     void showCard(card).catch(() => undefined);
   }, [card]);
   const pick = (card: EdgeCard) => dispatch({ type: 'pick', card });
-  const workOf = (action: { workId?: string }) => (action.workId ? state.works.get(action.workId)?.title : undefined);
   const besideAction = card?.kind === 'action' ? stack.find((action) => action.actionId === card.id) : undefined;
   const besideItem = card?.kind === 'inbox' ? queued.find((item) => item.id === card.id) : undefined;
   const besidePast = card?.kind === 'past' ? past.find((action) => action.actionId === card.id) : undefined;
@@ -161,7 +160,6 @@ export function Actions() {
       <ActionCard
         key={besideAction.actionId}
         action={besideAction}
-        work={workOf(besideAction)}
         onAnswer={(choice, values) => client.answer(besideAction.actionId, choice, values)}
         onTyping={takeKeys}
       />
@@ -227,7 +225,6 @@ export function Actions() {
         </div>
         <ActionRows
           actions={stack}
-          works={workOf}
           picked={card?.kind === 'action' ? card.id : null}
           onPick={(id) => pick({ kind: 'action', id })}
         />

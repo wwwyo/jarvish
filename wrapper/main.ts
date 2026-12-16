@@ -36,7 +36,6 @@ import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
 import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
-import { scheduledReport, scheduledTask, Schedules } from './schedules.ts';
 import { moveKeptHeaders, secretsKeychain } from './secrets.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
@@ -174,7 +173,6 @@ const conversations = new Conversations({
       memory.log({ kind: 'message', speaker, text, client: 'jarvis', conversation }),
     cleared: (conversation) => memory.log({ kind: 'cleared', conversation }),
   }),
-  idleMinutes: () => setup.idleMinutes(),
   inbox,
   finishForm: async (after, typed, w) => {
     if (after.kind !== 'api-key') {
@@ -188,26 +186,7 @@ const conversations = new Conversations({
     return (await finishApiKey({ setup, keychain }, typed)) ? null : w.setup.apiKeyNotKept;
   },
 });
-const works = new Works({
-  harness,
-  host: conversations,
-  events: () => store.workEvents(),
-  mcpUrl: `${base}/mcp`,
-  model: claudeCode ? config.workModel : null,
-  language: () => store.language(),
-  scheduled: (_conversationId, work) =>
-    inbox.put({
-      kind: 'report',
-      key: `schedule:${work.schedule}`,
-      title: work.title,
-      body: scheduledReport(work, wordsFor(store.language()).scheduled),
-    }),
-});
-const schedules = new Schedules({
-  store,
-  run: (schedule, due, now) =>
-    void works.start(MAIN, schedule.name, scheduledTask(schedule, due, now), { schedule: schedule.id }),
-});
+const works = new Works({ host: conversations, events: () => store.workEvents() });
 const dreamer = new Dreamer({
   memory,
   store,
@@ -244,7 +223,6 @@ const app = createApp({
   frames: new Frames(store),
   works,
   inbox,
-  schedules,
   traces,
   clientToken,
   port: config.port,
@@ -305,20 +283,19 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
       `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,
     );
   }
-  void works.resume().finally(() => schedules.start());
+  void works.resume();
 });
 
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   restartWatch.stop();
-  schedules.stop();
   dreamer.stop();
   server.close();
   await Promise.race([driver.close(), new Promise((done) => setTimeout(done, 5_000))]);
   signIn?.close();
   oauth.close();
-  await works.close();
+  works.close();
   await conversations.close();
   store.close();
   process.exit(0);

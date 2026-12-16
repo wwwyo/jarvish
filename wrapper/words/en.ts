@@ -6,15 +6,7 @@ import {
   MAX_COMMANDS,
   NO_COMMAND,
 } from '../../src/commands.ts';
-import type { NeverRun } from '../claude-code/outside-commands.ts';
 import type { Refusal } from '../mcp-oauth.ts';
-
-const NEVER_RUN: Record<NeverRun['what'], string> = {
-  'delete-root-or-home': 'deletes / or the home folder',
-  'erase-disk': 'erases a disk',
-  'write-disk': 'writes over a disk',
-  'format-disk': 'formats a disk',
-};
 
 export const en = {
   ask: (step: string) => `Can I ${step.charAt(0).toLowerCase()}${step.slice(1)}?`,
@@ -22,19 +14,11 @@ export const en = {
   allow: 'Allow',
   deny: "Don't allow",
   alwaysAllow: 'Always allow',
-  outsideSandbox: 'Outside the sandbox the command can read and change any of your files and reach any address.',
-  outsideAlwaysExact: '"Always allow" runs this exact line outside the sandbox from now on without asking.',
-  alwaysAllowCommand: (command: string) => `Always allow "${command} …"`,
-  outsideListFull:
-    'Allowed this once only: the list of commands always allowed is full. Remove one under Settings, Allowed.',
-  neverRun: (what: NeverRun['what']) => `Jarvis never runs a command that ${NEVER_RUN[what]}, whatever is allowed.`,
   frameReadAlways: (title: string, host: string) =>
     `"Always allow" lets this frame ("${title}") read from ${host} from now on without asking, after a restart too, and whatever it puts in the address reaches ${host}. A frame drawn anew asks again.`,
 
   step: {
     runCommand: (what: string | null) => (what ? `Run a command (${what})` : 'Run a command'),
-    runOutside: (what: string | null) =>
-      what ? `Run a command outside the sandbox (${what})` : 'Run a command outside the sandbox',
     writeFile: (path: string | null) => (path ? `Change the file ${path}` : 'Change a file'),
     readPage: (host: string | null) => (host ? `Read a page on ${host}` : 'Read a web page'),
     searchWeb: 'Search the web',
@@ -91,7 +75,6 @@ export const en = {
     signIn: (method: string) => `Sign Claude Code in with ${method}`,
     removeApiKey: 'Remove the Anthropic API key from the Keychain and go back to the Claude subscription',
     permissionMode: (mode: string) => `Change the permission mode to "${mode}"`,
-    allowHost: (host: string) => `Let Jarvis's commands reach ${host}`,
     frameFetch: (method: string, host: string) => `Send ${method} to ${host}`,
     rewriteSoul: 'Rewrite SOUL.md',
     alwaysLoad: 'Change what Jarvis always reads',
@@ -120,7 +103,6 @@ export const en = {
       bypassPermissions: 'Never ask',
     } as Record<string, string>,
     neverAskWarning: 'Runs anything without asking, deleting files and running commands included.',
-    hostKept: 'It stays allowed until you remove it under Settings, Allowed.',
     nothing: '(none)',
     pluginsCarry: "Their hooks and MCP servers come into Jarvis's Claude Code.",
     memoryMoves:
@@ -380,11 +362,6 @@ export const en = {
   memoryWork: {
     importing: (origin: string) => `Bring ${origin} into memory`,
     dreaming: 'Daily dreaming',
-  },
-  scheduled: {
-    failed: 'This run did not finish.',
-    stopped: 'This run was stopped.',
-    noReport: 'It left no report.',
   },
 };
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -47,10 +47,9 @@ import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { type Elicitation, elicitationContent, elicitationOf, elicitationSteps } from './elicitation.ts';
+import { fileToolPermissions } from './file-tools.ts';
 import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } from './images.ts';
-import { neverRun, type OutsideRule, ruleAllows, rulesFor } from './outside-commands.ts';
-import { blockedMessage, outsideChoices, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
-import { type CommandSandbox, fileToolPermissions, runsOutsideSandbox, secretVariables } from './sandbox.ts';
+import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
 import { type ResultTiming, TurnClock } from './turn-clock.ts';
 
 export function skillsFolder(workDir: string): string {
@@ -85,7 +84,6 @@ export interface ClaudeCodeOptions {
   permissionMode?: PermissionMode;
   setup?: ClaudeSetup;
   readable?: () => readonly string[];
-  home?: string;
   query?: QueryFn;
   now?: () => number;
 }
@@ -93,9 +91,6 @@ export interface ClaudeCodeOptions {
 export interface ClaudeSetup {
   auth(): ClaudeAuth;
   permissionMode?(): PermissionMode;
-  networkHosts?(): readonly string[];
-  outsideCommands?(): readonly OutsideRule[];
-  allowOutsideCommand?(rule: OutsideRule): 'added' | 'already' | 'full' | 'invalid';
   check?(): Promise<void>;
 }
 
@@ -386,20 +381,6 @@ class ClaudeCodeSession implements HarnessSession {
     const readableNow = this.#readableNow();
     this.#readableStarted = JSON.stringify(readableNow);
     const readable = [...readableNow, ...pluginDirs];
-    const sandbox = this.#context.commands;
-    const commands = sandbox
-      ? {
-          sandbox: sandbox.start({
-            home: options.home ?? homedir(),
-            workDir: options.workDir,
-            hidden: [options.dataDir],
-            readable,
-            hosts: this.#networkHosts(),
-            secretVariables: secretVariables(env, fromEnvironment),
-          }),
-          ...(signInTools.length > 0 ? { disallowedTools: signInTools } : {}),
-        }
-      : { disallowedTools: [...COMMAND_TOOLS, ...signInTools] };
 
     const sdkOptions: Options = {
       pathToClaudeCodeExecutable: options.claudeBin,
@@ -408,7 +389,7 @@ class ClaudeCodeSession implements HarnessSession {
       settingSources: ['project'],
       settings: claudeSettings(auth, permissionMode, readable) as Options['settings'],
       strictMcpConfig: true,
-      ...commands,
+      disallowedTools: [...COMMAND_TOOLS, ...signInTools],
       extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
       ...(permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
@@ -589,23 +570,6 @@ class ClaudeCodeSession implements HarnessSession {
 
   #readableNow(): readonly string[] {
     return this.#options.readable?.() ?? [];
-  }
-
-  async #applyHosts(sandbox: CommandSandbox): Promise<void> {
-    const q = this.#query;
-    if (!q) return;
-    await sandbox.followHosts(this.#networkHosts(), async (settings) => {
-      try {
-        await q.applyFlagSettings({ sandbox: settings } as Parameters<Query['applyFlagSettings']>[0]);
-        return true;
-      } catch {
-        return false;
-      }
-    });
-  }
-
-  #networkHosts(): readonly string[] {
-    return this.#options.setup?.networkHosts?.() ?? [];
   }
 
   #setupNow(): string {
@@ -872,38 +836,12 @@ class ClaudeCodeSession implements HarnessSession {
     }
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
-    const sandbox = this.#context.commands;
-    if (toolName === BASH && sandbox) {
-      const never = neverRun(commandOf(input.tool_input), this.#options.home ?? homedir());
-      if (never) {
-        this.#notice('blocked', this.#words().neverRun(never.what));
-        return deny('Jarvis never runs this command, whatever the user allowed.');
-      }
-      await this.#applyHosts(sandbox);
-      if (runsOutsideSandbox(toolName, input.tool_input)) return this.#askOutside(input.tool_input);
-    }
     if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
     if (this.#permissions().allows(toolName)) return allowNow();
     if (this.#permissionModeStarted === 'bypassPermissions') {
       return (await this.#askToRun(toolName, input.tool_input)) ? allowNow() : deny('The owner did not allow this.');
     }
     return askFirst();
-  }
-
-  async #askOutside(toolInput: unknown): Promise<HookJSONOutput> {
-    const command = commandOf(toolInput);
-    const setup = this.#options.setup;
-    if (setup?.outsideCommands?.().some((rule) => ruleAllows(rule, command))) {
-      return allowNow('The user always allows this command outside the sandbox.');
-    }
-    const w = this.#words();
-    const choices = setup?.allowOutsideCommand ? outsideChoices(rulesFor(command)) : [];
-    const choice = await this.#context.action(outsideRequest(toolInput, w, choices));
-    const always = choices.find((each) => each.id === choice);
-    if (always && setup?.allowOutsideCommand?.(always.rule) === 'full') this.#notice('failed', w.outsideListFull);
-    return choice === ALLOW || always
-      ? allowNow('The user allowed this command to run outside the sandbox.')
-      : deny('The user did not allow this command to run outside the sandbox.');
   }
 
   async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
@@ -1037,11 +975,6 @@ function isMcpTool(toolName: string): boolean {
 
 function isJarvisTool(toolName: string): boolean {
   return toolName === `mcp__${JARVIS_MCP}` || toolName.startsWith(`mcp__${JARVIS_MCP}__`);
-}
-
-function commandOf(toolInput: unknown): string {
-  const command = toolInput && typeof toolInput === 'object' ? (toolInput as Record<string, unknown>).command : null;
-  return typeof command === 'string' ? command : '';
 }
 
 function allowNow(reason = 'The owner lets this tool run without asking.'): HookJSONOutput {

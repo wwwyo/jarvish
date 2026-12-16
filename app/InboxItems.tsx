@@ -1,5 +1,5 @@
 import { Button } from '@ui-sdk/react/button';
-import { CalendarClock, Check, Clock, ListTodo, type LucideIcon, TimerOff } from 'lucide-react';
+import { Check, Clock, ListTodo, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { type InboxItem, type InboxKind, isLater } from '../src/inbox.ts';
@@ -10,14 +10,10 @@ import { LinkedText } from './LinkedText.tsx';
 import { Row, Rows } from './Row.tsx';
 
 const KIND_ICONS: Record<InboxKind, LucideIcon> = {
-  missed: TimerOff,
-  report: CalendarClock,
   task: ListTodo,
 };
 
 const KIND_LABELS: Record<InboxKind, keyof Messages> = {
-  missed: 'inboxMissed',
-  report: 'inboxReport',
   task: 'inboxTask',
 };
 

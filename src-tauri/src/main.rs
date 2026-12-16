@@ -615,6 +615,7 @@ fn main() {
             });
             edge::watch_edges(app.handle().clone());
             hover::watch_pointer(app.handle().clone());
+            holding::listen();
             if !listening(port()) {
                 match start_wrapper() {
                     Ok(child) => {

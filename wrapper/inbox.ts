@@ -13,7 +13,6 @@ import {
   isLater,
   LATER_MINUTES,
 } from '../src/inbox.ts';
-import { WORK_SEND_TOOL } from './work-tools.ts';
 
 export type { InboxItem, InboxKind } from '../src/inbox.ts';
 
@@ -127,10 +126,10 @@ export class Inbox {
     return true;
   }
 
-  digest(turn: Turn, waiting = false): Digest | null {
+  digest(turn: Turn): Digest | null {
     if (this.#digests()[turn.conversationId] === turn.epoch) return null;
     const due = this.#untold(turn).filter((item) => !isLater(item, this.#now()));
-    if (due.length === 0 && !waiting) return null;
+    if (due.length === 0) return null;
     return {
       items: due.map(shown),
       told: () => {
@@ -212,8 +211,6 @@ function shown({ id, kind, title, body, at, laterUntil, folded, key }: Kept): In
 }
 
 const KIND_WORDS: Record<InboxKind, string> = {
-  missed: 'could not run: nobody answered its question in time',
-  report: 'the result of a scheduled run',
   task: 'a task the user put off',
 };
 
@@ -226,27 +223,14 @@ export function inboxLine(item: InboxItem, now: number, whole = false): string {
   return body.trim() ? `${head}\n  ${body.trim().replaceAll('\n', '\n  ')}` : head;
 }
 
-export function inboxNote(items: readonly InboxItem[], waits: readonly string[], now: number): string | null {
-  if (items.length === 0 && waits.length === 0) return null;
-  const lines = [
-    ...waits.map((question) => `- Work is stopped until the user answers on the card: ${JSON.stringify(question)}`),
-    ...items.map((item) => inboxLine(item, now)),
-  ];
+export function inboxNote(items: readonly InboxItem[], now: number): string | null {
+  if (items.length === 0) return null;
+  const lines = items.map((item) => inboxLine(item, now));
   return `[Jarvis] Waiting in the user's inbox. Tell the user in a sentence or two along with your answer, the most pressing first. An item closes only when the user reacts to it (${INBOX_DONE_TOOL}, or ${INBOX_LATER_TOOL} when they put it off), never because you told it.\n${lines.join('\n')}`;
 }
 
 export function inboxCardNote(item: InboxItem, now: number): string {
-  return `[Jarvis] The user has this inbox item open beside the list, so their words may answer it:\n${inboxLine(item, now, true)}\n${replyGoes(item)} Decide from what they say whether they answer it, and never ask where it goes; words about something else are ordinary conversation. When they react to it, close it or put it off (${INBOX_DONE_TOOL}, ${INBOX_LATER_TOOL}).`;
-}
-
-function replyGoes(item: InboxItem): string {
-  const work = keyed(item, 'missed', 'work:');
-  if (work) return `An answer goes to the work ${work} with ${WORK_SEND_TOOL}; an ended work takes it up again.`;
-  return 'Nothing waits for a reply to it: talk about it with the user.';
-}
-
-function keyed(item: InboxItem, kind: InboxKind, prefix: string): string | null {
-  return item.kind === kind && item.key?.startsWith(prefix) ? item.key.slice(prefix.length) || null : null;
+  return `[Jarvis] The user has this inbox item open beside the list, so their words may answer it:\n${inboxLine(item, now, true)}\nNothing waits for a reply to it: talk about it with the user. Decide from what they say whether they answer it, and never ask where it goes; words about something else are ordinary conversation. When they react to it, close it or put it off (${INBOX_DONE_TOOL}, ${INBOX_LATER_TOOL}).`;
 }
 
 export interface InboxToolsDeps {
@@ -264,7 +248,7 @@ export function registerInboxTools(server: McpServer, deps: InboxToolsDeps): voi
     'inbox_list',
     {
       title: "List the user's inbox",
-      description: 'Lists what waits for the user: missed questions, reports, tasks put off.',
+      description: 'Lists the tasks the user put off.',
       inputSchema: {},
     },
     async () => {

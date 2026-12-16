@@ -4,11 +4,9 @@ import type { AppAnswer } from '../src/app-settings.ts';
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type Pointing } from '../src/edge-card.ts';
 import type { Effort } from '../src/effort.ts';
 import type { FieldAnswer } from '../src/field.ts';
-import type { IdleMinutes } from '../src/idle.ts';
 import type { SentImage } from '../src/images.ts';
 import type { InboxItem } from '../src/inbox.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
-import type { ScheduleView, ScheduleWhen } from '../src/schedule.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { DebugWork } from '../wrapper/debug-works.ts';
 import type {
@@ -178,55 +176,6 @@ export async function saveSetting<K extends SettingKey>(
     return body && (response.ok ? 'value' in body : 'error' in body) ? body : null;
   } catch {
     return null;
-  }
-}
-
-export interface ScheduleDraft {
-  name: string;
-  when: ScheduleWhen;
-  prompt: string;
-  on?: boolean;
-}
-
-export type ScheduleSaved = { ok: true } | { ok: false; reason: string | null };
-
-export async function readSchedules(connection: Connection): Promise<ScheduleView[] | null> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/schedules`, { headers: clientHeaders(connection) });
-    return response.ok ? ((await response.json()) as { schedules: ScheduleView[] }).schedules : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function saveSchedule(
-  connection: Connection,
-  id: string | null,
-  change: Partial<ScheduleDraft>,
-): Promise<ScheduleSaved> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/schedules${id ? `/${encodeURIComponent(id)}` : ''}`, {
-      method: id ? 'PUT' : 'POST',
-      headers: { ...clientHeaders(connection), 'content-type': 'application/json' },
-      body: JSON.stringify(change),
-    });
-    if (response.ok) return { ok: true };
-    const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
-    return { ok: false, reason: response.status === 422 && typeof body?.error === 'string' ? body.error : null };
-  } catch {
-    return { ok: false, reason: null };
-  }
-}
-
-export async function removeSchedule(connection: Connection, id: string): Promise<boolean> {
-  try {
-    const response = await wrapperFetch(`${connection.baseUrl}/schedules/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: clientHeaders(connection),
-    });
-    return response.ok;
-  } catch {
-    return false;
   }
 }
 
@@ -827,11 +776,6 @@ export class WrapperClient {
   }
 }
 
-export interface OutsideCommand {
-  command: string;
-  more: boolean;
-}
-
 export interface FrameRead {
   title: string;
   host: string;
@@ -842,9 +786,6 @@ export interface SetupView {
   harness: string;
   auth: 'subscription' | 'api-key';
   permissionMode: PermissionMode;
-  idleMinutes: IdleMinutes;
-  networkHosts: string[];
-  outsideCommands: OutsideCommand[];
   frameReads: FrameRead[];
   apiKey: { available: boolean; stored: boolean };
 }
@@ -883,18 +824,6 @@ export class SetupClient {
 
   removeKey(): Promise<SetupView | { error: string } | { status: number }> {
     return this.#send<SetupView>('DELETE', 'api-key');
-  }
-
-  allowHost(host: string): Promise<SetupView | { error: string } | { status: number }> {
-    return this.#send<SetupView>('POST', 'network-hosts', { host });
-  }
-
-  removeHost(host: string): Promise<SetupView | { error: string } | { status: number }> {
-    return this.#send<SetupView>('DELETE', `network-hosts/${encodeURIComponent(host)}`);
-  }
-
-  removeOutsideCommand(rule: OutsideCommand): Promise<SetupView | { error: string } | { status: number }> {
-    return this.#send<SetupView>('DELETE', 'outside-commands', rule);
   }
 
   removeFrameRead(read: FrameRead): Promise<SetupView | { error: string } | { status: number }> {
