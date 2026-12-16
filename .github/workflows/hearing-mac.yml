@@ -4,11 +4,11 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/hearing-mac.yml'
-      - 'hearing/**'
+      - 'packages/hearing/**'
   pull_request:
     paths:
       - '.github/workflows/hearing-mac.yml'
-      - 'hearing/**'
+      - 'packages/hearing/**'
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: hearing
+        working-directory: packages/hearing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcrun --sdk macosx --show-sdk-version

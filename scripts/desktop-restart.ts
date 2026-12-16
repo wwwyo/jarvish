@@ -2,11 +2,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { APP_ID, APP_NAME, DEFAULT_PORT } from '../src/desktop.ts';
-import { isBuildOf } from '../wrapper/build.ts';
+import { APP_ID, APP_NAME, DEFAULT_PORT } from '@meow/shared/desktop.ts';
+
+import { isBuildOf } from '../apps/server/build.ts';
 
 const root = join(import.meta.dirname, '..');
-const target = join(root, 'src-tauri', 'target');
+const target = join(root, 'apps', 'desktop', 'src-tauri', 'target');
 export const BUNDLE_ID = APP_ID;
 export const PROGRAM = 'jarvis';
 export const APP = join(target, 'release', 'bundle', 'macos', `${APP_NAME}.app`);

@@ -4,12 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/desktop-mac.yml'
-      - 'app/**'
-      - 'src/**'
-      - 'wrapper/**'
-      - 'src-tauri/**'
-      - 'hearing/**'
-      - 'fluid/**'
+      - 'apps/**'
+      - 'packages/**'
       - '.agents/skills/**'
       - 'scripts/sidecars.ts'
       - 'scripts/desktop-build.ts'
@@ -18,18 +14,12 @@ on:
       - 'bun.lock'
       - 'bunfig.toml'
       - 'mise.toml'
-      - 'vite.app.config.ts'
-      - 'vite.frame.config.ts'
       - 'tsconfig*.json'
   pull_request:
     paths:
       - '.github/workflows/desktop-mac.yml'
-      - 'app/**'
-      - 'src/**'
-      - 'wrapper/**'
-      - 'src-tauri/**'
-      - 'hearing/**'
-      - 'fluid/**'
+      - 'apps/**'
+      - 'packages/**'
       - '.agents/skills/**'
       - 'scripts/sidecars.ts'
       - 'scripts/desktop-build.ts'
@@ -38,8 +28,6 @@ on:
       - 'bun.lock'
       - 'bunfig.toml'
       - 'mise.toml'
-      - 'vite.app.config.ts'
-      - 'vite.frame.config.ts'
       - 'tsconfig*.json'
 permissions:
   contents: read
@@ -54,7 +42,7 @@ jobs:
       - run: bun run desktop:build
       - name: The wrapper in Jarvis.app runs on its own
         run: |
-          bin="$PWD/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS"
+          bin="$PWD/apps/desktop/src-tauri/target/release/bundle/macos/Jarvis.app/Contents/MacOS"
           ls -l "$bin"
           "$bin/claude" --version
           "$bin/cua-driver" --version

@@ -2,10 +2,16 @@
   "files": [],
   "references": [
     {
-      "path": "./tsconfig.wrapper.json"
+      "path": "./apps/server"
     },
     {
-      "path": "./tsconfig.app.json"
+      "path": "./apps/desktop"
+    },
+    {
+      "path": "./packages/shared"
+    },
+    {
+      "path": "./tsconfig.tools.json"
     }
   ]
 }

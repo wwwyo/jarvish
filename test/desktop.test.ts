@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { APP_ID, APP_NAME, EVAL_FILES, WINDOWS } from '@meow/shared/desktop.ts';
 import { describe, expect, it } from 'vitest';
 
-import capabilities from '../src-tauri/capabilities/default.json' with { type: 'json' };
-import tauri from '../src-tauri/tauri.conf.json' with { type: 'json' };
-import { EVAL_FILES, WINDOWS } from '../src/desktop.ts';
-import { EvalFolder, newId } from '../wrapper/transcription-eval.ts';
+import capabilities from '../apps/desktop/src-tauri/capabilities/default.json' with { type: 'json' };
+import tauri from '../apps/desktop/src-tauri/tauri.conf.json' with { type: 'json' };
+import { EvalFolder, newId } from '../apps/server/transcription-eval.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const FIXTURES = join(ROOT, 'test', 'fixtures', 'data');
@@ -19,6 +19,10 @@ function filesIn(dir: string): string[] {
 }
 
 describe('what the app and its native side share', () => {
+  it('names the app as tauri.conf.json does', () => {
+    expect([tauri.productName, tauri.identifier]).toEqual([APP_NAME, APP_ID]);
+  });
+
   it('names the windows tauri.conf.json makes and the capability covers', () => {
     const made = tauri.app.windows.map((window) => window.label);
     expect(made).toEqual(expect.arrayContaining([WINDOWS.panel, WINDOWS.actions, WINDOWS.settings]));
@@ -28,11 +32,11 @@ describe('what the app and its native side share', () => {
   });
 
   it('calls only commands the native side registers', () => {
-    const main = readFileSync(join(ROOT, 'src-tauri', 'src', 'main.rs'), 'utf8');
+    const main = readFileSync(join(ROOT, 'apps', 'desktop', 'src-tauri', 'src', 'main.rs'), 'utf8');
     const handler = /generate_handler!\[([^\]]*)\]/.exec(main)?.[1] ?? '';
     const registered = new Set(handler.split(',').flatMap((path) => path.trim().split('::').slice(-1)));
     const called = new Set(
-      filesIn(join(ROOT, 'app'))
+      filesIn(join(ROOT, 'apps', 'desktop', 'app'))
         .filter((file) => /\.tsx?$/.test(file))
         .flatMap((file) =>
           [...readFileSync(file, 'utf8').matchAll(/\binvoke(?:<[^(]*>)?\(\s*'([a-z_]+)'/g)].map((match) => match[1]),

@@ -1,0 +1,11 @@
+{
+  "name": "@meow/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

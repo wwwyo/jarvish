@@ -138,7 +138,20 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   try {
     if (args[0] === '--check' && args.length === 1) {
-      check(join(import.meta.dirname, '..', 'src-tauri', 'target', 'release', 'bundle', 'macos', 'Jarvis.app'));
+      check(
+        join(
+          import.meta.dirname,
+          '..',
+          'apps',
+          'desktop',
+          'src-tauri',
+          'target',
+          'release',
+          'bundle',
+          'macos',
+          'Jarvis.app',
+        ),
+      );
     } else if (args.length === 0) {
       setup();
     } else {

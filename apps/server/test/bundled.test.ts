@@ -1,0 +1,78 @@
+import { dirname, join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { BUNDLED, ROOT } from '../bundled.ts';
+import { claudeProgram } from '../claude-code/program.ts';
+import { bunPty } from '../claude-code/pty.ts';
+import { cuaProgram } from '../control/cua.ts';
+
+describe('the wrapper in the repository', () => {
+  it('is not the executable, and reads its files from the repository', () => {
+    expect(BUNDLED).toBe(false);
+    expect(join(ROOT, 'apps', 'server', 'SOUL.md')).toBe(join(import.meta.dirname, '..', 'SOUL.md'));
+  });
+
+  it('runs the Claude Code the Agent SDK ships, and Cua Driver from the sidecars or the PATH', () => {
+    expect(claudeProgram(false)).toMatch(/@anthropic-ai[\\/]claude-agent-sdk-[a-z0-9-]+[\\/]claude$/);
+    expect(cuaProgram(false).command).toMatch(/cua-driver(-[a-z0-9_-]+)?$/);
+    expect(cuaProgram(false).args).toEqual(['mcp', '--embedded', '--direct', '--grant', 'existing-profile']);
+  });
+});
+
+describe('the wrapper as the executable', () => {
+  const dir = dirname(process.execPath);
+
+  it('runs the Claude Code shipped beside it', () => {
+    expect(claudeProgram(true)).toBe(join(dir, 'claude'));
+  });
+
+  it('runs Cua Driver shipped beside it', () => {
+    expect(cuaProgram(true).command).toBe(join(dir, 'cua-driver'));
+  });
+
+  it("runs Claude Code in Bun's terminal, passing text, exits and hang-ups", async () => {
+    const child = { feed: (_data: Uint8Array): void => {}, exit: (_code: number): void => {} };
+    const written: string[] = [];
+    const signals: (string | undefined)[] = [];
+    let closed = false;
+    let spawned: { command: string[]; options: Record<string, unknown> } | null = null;
+    const spawn = bunPty({
+      spawn: (command, options) => {
+        spawned = { command, options: { cwd: options.cwd, env: options.env } };
+        child.feed = (data) => options.terminal.data(null, data);
+        return {
+          exited: new Promise<number>((resolve) => {
+            child.exit = resolve;
+          }),
+          terminal: {
+            write: (data) => written.push(data),
+            close: () => {
+              closed = true;
+            },
+          },
+          kill: (signal) => signals.push(signal),
+        };
+      },
+    });
+    const pty = spawn('claude', ['--x'], { cwd: '/work', env: { A: '1' }, cols: 80, rows: 24 });
+    expect(spawned).toEqual({
+      command: ['claude', '--x'],
+      options: { cwd: '/work', env: { A: '1', TERM: 'xterm-256color' } },
+    });
+    const seen: string[] = [];
+    pty.onData((text) => seen.push(text));
+    const bytes = new TextEncoder().encode('é日');
+    child.feed(bytes.slice(0, 1));
+    child.feed(bytes.slice(1));
+    expect(seen.join('')).toBe('é日');
+    pty.write('hello\r');
+    expect(written).toEqual(['hello\r']);
+    pty.kill();
+    expect(signals).toEqual(['SIGHUP']);
+    const exited = new Promise<number>((resolve) => pty.onExit(({ exitCode }) => resolve(exitCode)));
+    child.exit(129);
+    expect(await exited).toBe(129);
+    expect(closed).toBe(true);
+  });
+});

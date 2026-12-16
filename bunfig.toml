@@ -2,6 +2,8 @@
 env = false
 
 [install]
+# One node_modules at the root for every workspace, as before the move to apps/ and packages/.
+linker = "hoisted"
 # Exact pins and a 7-day cooldown on new releases (in seconds).
 exact = true
 minimumReleaseAge = 604800

@@ -1,0 +1,26 @@
+{
+  "name": "@meow/desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build -c vite.frame.config.ts && vite build -c vite.app.config.ts",
+    "dev": "vite build -c vite.frame.config.ts && vite dev -c vite.app.config.ts",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/react": "0.1.0-beta.24",
+    "lucide-react": "1.88.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@meow/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "vite": "8.4.1"
+  }
+}
