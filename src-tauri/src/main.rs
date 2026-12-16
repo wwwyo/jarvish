@@ -24,6 +24,7 @@ mod dictation;
 mod edge;
 mod eval;
 mod glass;
+mod holding;
 mod hover;
 mod line_log;
 mod link;
@@ -648,11 +649,10 @@ fn main() {
             edge::focus_edge,
             edge::release_edge,
             dictation::dictation_destination,
+            holding::dictation_key_set,
             dictation::dictation_type,
             dictation::dictation_press_key,
             dictation::dictation_field_read,
-            dictation::dictation_screen_read,
-            dictation::dictation_press_backspace,
             dictation::dictation_field_replace
         ])
         .on_window_event(|window, event| {

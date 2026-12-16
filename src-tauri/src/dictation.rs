@@ -1,6 +1,8 @@
-//! Where the owner's voice goes: into the text field another app has focused (dictation), or to Jarvis. Read through
-//! the Accessibility API; the words go in as typed keys, never with Return, a line break or another control character.
-//! Jarvis may also read a field's whole text and set it anew, as a value, never as keys.
+//! Where the owner's voice goes while they hold the dictation key (`crate::holding`): into whatever app has the
+//! keyboard focus, as typed keys, never with Return, a line break or another control character, and never into a
+//! password field. What the focus is otherwise does not matter: without the key, the voice goes to Jarvis.
+//! Jarvis may also read a text field's whole text through the Accessibility API and set it anew, as a value, never
+//! as keys.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +24,6 @@ const TEXT_ROLES: &[&str] = &["AXTextField", "AXTextArea", "AXComboBox", "AXSear
 const SECURE: &str = "AXSecureTextField";
 const PIECE_UNITS: usize = 16;
 pub const MAX_FIELD_CHARACTERS: usize = 200_000;
-pub const MAX_BACKSPACES: u32 = 2_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -112,15 +113,15 @@ pub fn seen(bundle: &str, focused: &Focused, kind: Kind) -> String {
     )
 }
 
-pub fn destination(app: &str, pid: i32, kind: Kind) -> Destination {
-    match kind {
-        Kind::Elsewhere => Destination::Jarvis,
-        Kind::Secure => Destination::Secure { app: app.into() },
-        Kind::Field | Kind::Terminal => Destination::Field {
-            app: app.into(),
-            pid,
-            terminal: kind == Kind::Terminal,
-        },
+/// Where dictated words go in the app with the keyboard focus: whatever is focused there, but never a password field.
+pub fn destination(app: &str, pid: i32, bundle: &str, secure: bool) -> Destination {
+    if secure {
+        return Destination::Secure { app: app.into() };
+    }
+    Destination::Field {
+        app: app.into(),
+        pid,
+        terminal: TERMINALS.contains(&bundle),
     }
 }
 
@@ -149,25 +150,6 @@ pub fn too_long(characters: usize) -> bool {
 
 pub fn units(text: &str) -> usize {
     text.encode_utf16().count()
-}
-
-/// The end of a terminal's text, at most `max` UTF-16 units, never splitting a character: the typed line is near the end.
-pub fn last_units(text: &str, max: usize) -> &str {
-    let mut kept = 0;
-    let mut start = text.len();
-    for (at, c) in text.char_indices().rev() {
-        kept += c.len_utf16();
-        if kept > max {
-            break;
-        }
-        start = at;
-    }
-    &text[start..]
-}
-
-/// Whether Backspace may be pressed this many times: once at least, and never more than a dictated turn can hold.
-pub fn backspaces_allowed(count: u32) -> bool {
-    (1..=MAX_BACKSPACES).contains(&count)
 }
 
 /// Fields store line breaks their own way (`\r\n`, `\r`), so text is compared with every break as `\n`.
@@ -272,33 +254,6 @@ pub async fn dictation_field_read(window: WebviewWindow) -> Result<Option<FieldT
         .map_err(|error| error.to_string())?
 }
 
-/// The text a terminal in front shows, to find a turn just typed there. Never a text field, a password field or one of
-/// Jarvis's own windows, and at most its last `MAX_FIELD_CHARACTERS`.
-#[tauri::command]
-pub async fn dictation_screen_read(window: WebviewWindow) -> Result<Option<FieldText>, String> {
-    from_panel(&window)?;
-    tauri::async_runtime::spawn_blocking(mac::read_screen)
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-/// Presses Backspace `count` times in the terminal of the app `pid`, and no other key: it takes a dictated turn back
-/// out of the command line, which cannot be rewritten as a value.
-#[tauri::command]
-pub async fn dictation_press_backspace(
-    window: WebviewWindow,
-    pid: i32,
-    count: u32,
-) -> Result<bool, String> {
-    from_panel(&window)?;
-    if !backspaces_allowed(count) {
-        return Ok(false);
-    }
-    tauri::async_runtime::spawn_blocking(move || mac::press_backspace(pid, count))
-        .await
-        .map_err(|error| error.to_string())
-}
-
 /// Sets the whole text of the field of the app `pid` to `text`, only while it still holds `expected`. It sets the
 /// value and sends no key, so a line break in `text` submits nothing.
 #[tauri::command]
@@ -323,7 +278,7 @@ pub(crate) mod mac {
 
     use std::ffi::c_void;
 
-    use objc2_app_kit::NSRunningApplication;
+    use objc2_app_kit::{NSRunningApplication, NSWorkspace};
     use objc2_application_services::{
         AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType,
     };
@@ -333,8 +288,8 @@ pub(crate) mod mac {
     use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventTapLocation};
 
     use super::{
-        Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, SendKey,
-        before_write, carried, kind_of, last_units, pieces, seen, too_long, took, units,
+        Destination, FieldText, Focused, Kind, MAX_FIELD_CHARACTERS, Rewrite, SECURE, SendKey,
+        before_write, carried, kind_of, pieces, seen, too_long, took, units,
     };
     use crate::line_log::LineLog;
 
@@ -342,7 +297,6 @@ pub(crate) mod mac {
     const NOT_TRUSTED: &str = "Reading the field needs accessibility permission, which the user has not given Jarvis yet: they turn Jarvis on in System Settings > Privacy & Security > Accessibility.";
     const TYPED_KEY: u16 = 0;
     const RETURN_KEY: u16 = 0x24;
-    const BACKSPACE_KEY: u16 = 0x33;
 
     static OPENED: Mutex<Option<HashSet<i32>>> = Mutex::new(None);
     static LAST_SEEN: Mutex<String> = Mutex::new(String::new());
@@ -354,16 +308,14 @@ pub(crate) mod mac {
     }
 
     /// The app with the keyboard focus, which is not the active app while a panel that does not activate its app
-    /// (a launcher, an assistant's input bar) holds it.
+    /// (a launcher, an assistant's input bar) holds it; the active app when Accessibility cannot tell.
     pub(crate) fn front() -> Option<Front> {
-        let system = unsafe { AXUIElement::new_system_wide() };
-        let focused = attribute(&system, "AXFocusedApplication")?
-            .downcast::<AXUIElement>()
-            .ok()?;
-        let mut pid = 0;
-        if unsafe { focused.pid(NonNull::from(&mut pid)) } != AXError::Success
-            || pid == NSRunningApplication::currentApplication().processIdentifier()
-        {
+        let pid = focused_pid().or_else(|| {
+            NSWorkspace::sharedWorkspace()
+                .frontmostApplication()
+                .map(|app| app.processIdentifier())
+        })?;
+        if pid == NSRunningApplication::currentApplication().processIdentifier() {
             return None;
         }
         let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
@@ -378,6 +330,16 @@ pub(crate) mod mac {
                 .map(|id| id.to_string())
                 .unwrap_or_default(),
         })
+    }
+
+    fn focused_pid() -> Option<i32> {
+        let system = unsafe { AXUIElement::new_system_wide() };
+        unsafe { system.set_messaging_timeout(TIMEOUT_SECONDS) };
+        let focused = attribute(&system, "AXFocusedApplication")?
+            .downcast::<AXUIElement>()
+            .ok()?;
+        let mut pid = 0;
+        (unsafe { focused.pid(NonNull::from(&mut pid)) } == AXError::Success).then_some(pid)
     }
 
     pub(crate) fn application(pid: i32) -> CFRetained<AXUIElement> {
@@ -458,28 +420,38 @@ pub(crate) mod mac {
         }
     }
 
+    /// Whether a password field has the focus in the app `pid`. An app whose focus cannot be read (some Electron
+    /// apps) counts as having none, so dictation still reaches it; the native password field reports its subrole.
+    fn secure_focused(pid: i32) -> bool {
+        let app = application(pid);
+        open_web_accessibility(pid, &app);
+        focused_element(&app)
+            .is_some_and(|element| text(&element, "AXSubrole").as_deref() == Some(SECURE))
+    }
+
     pub fn current() -> Destination {
+        if !unsafe { AXIsProcessTrusted() } {
+            note("dictation: no accessibility permission".into());
+            return Destination::Jarvis;
+        }
         let Some(front) = front() else {
+            note("dictation: no other app has the keyboard focus".into());
             return Destination::Jarvis;
         };
-        match focused_in(&front) {
-            Some((_, kind)) => super::destination(&front.app, front.pid, kind),
-            None => Destination::Jarvis,
-        }
+        let into = super::destination(
+            &front.app,
+            front.pid,
+            &front.bundle,
+            secure_focused(front.pid),
+        );
+        note(format!("dictation: held in {} -> {into:?}", front.bundle));
+        into
     }
 
-    fn still_in_field(pid: i32) -> bool {
+    fn still_in_front(pid: i32) -> bool {
         front()
             .filter(|front| front.pid == pid)
-            .is_some_and(|front| {
-                matches!(focused_in(&front), Some((_, Kind::Field | Kind::Terminal)))
-            })
-    }
-
-    fn still_in_terminal(pid: i32) -> bool {
-        front()
-            .filter(|front| front.pid == pid)
-            .is_some_and(|front| matches!(focused_in(&front), Some((_, Kind::Terminal))))
+            .is_some_and(|front| !secure_focused(front.pid))
     }
 
     fn key(code: u16, piece: Option<&[u16]>, command: bool) -> bool {
@@ -508,18 +480,14 @@ pub(crate) mod mac {
     }
 
     pub fn type_into(pid: i32, text: &str) -> bool {
-        still_in_field(pid)
+        still_in_front(pid)
             && pieces(text)
                 .iter()
                 .all(|piece| key(TYPED_KEY, Some(piece), false))
     }
 
     pub fn press_key(pid: i32, pressed: SendKey) -> bool {
-        still_in_field(pid) && key(RETURN_KEY, None, pressed.with_command())
-    }
-
-    pub fn press_backspace(pid: i32, count: u32) -> bool {
-        still_in_terminal(pid) && (0..count).all(|_| key(BACKSPACE_KEY, None, false))
+        still_in_front(pid) && key(RETURN_KEY, None, pressed.with_command())
     }
 
     fn characters(element: &AXUIElement) -> Option<usize> {
@@ -583,23 +551,6 @@ pub(crate) mod mac {
         }))
     }
 
-    pub fn read_screen() -> Result<Option<FieldText>, String> {
-        if !unsafe { AXIsProcessTrusted() } {
-            return Err(NOT_TRUSTED.into());
-        }
-        let Some(front) = front() else {
-            return Ok(None);
-        };
-        let Some((element, Kind::Terminal)) = focused_in(&front) else {
-            return Ok(None);
-        };
-        Ok(text(&element, "AXValue").map(|value| FieldText {
-            app: front.app,
-            pid: front.pid,
-            text: last_units(&value, MAX_FIELD_CHARACTERS).to_owned(),
-        }))
-    }
-
     pub fn replace_field(pid: i32, expected: &str, new: &str) -> Rewrite {
         let Some(front) = front().filter(|front| front.pid == pid) else {
             return Rewrite::Gone;
@@ -652,14 +603,6 @@ mod mac {
 
     pub fn read_field() -> Result<Option<FieldText>, String> {
         Ok(None)
-    }
-
-    pub fn read_screen() -> Result<Option<FieldText>, String> {
-        Ok(None)
-    }
-
-    pub fn press_backspace(_pid: i32, _count: u32) -> bool {
-        false
     }
 
     pub fn replace_field(_pid: i32, _expected: &str, _new: &str) -> Rewrite {
@@ -729,29 +672,26 @@ mod tests {
     }
 
     #[test]
-    fn the_destination_names_the_app_and_never_a_secure_fields_pid() {
+    fn held_words_go_to_whatever_app_has_the_focus_but_never_a_password_field() {
         assert_eq!(
-            destination("Finder", 7, Kind::Elsewhere),
-            Destination::Jarvis
-        );
-        assert_eq!(
-            destination("Chrome", 7, Kind::Secure),
+            destination("Chrome", 7, "com.google.Chrome", true),
             Destination::Secure {
                 app: "Chrome".into()
             }
         );
         assert_eq!(
-            destination("Ghostty", 9, Kind::Terminal),
+            destination("Ghostty", 9, "com.mitchellh.ghostty", false),
             Destination::Field {
                 app: "Ghostty".into(),
                 pid: 9,
                 terminal: true
             }
         );
-        let json = serde_json::to_value(destination("Chrome", 7, Kind::Field)).unwrap();
+        let json =
+            serde_json::to_value(destination("Orca", 7, "com.stablyai.orca", false)).unwrap();
         assert_eq!(
             json,
-            serde_json::json!({ "kind": "field", "app": "Chrome", "pid": 7, "terminal": false })
+            serde_json::json!({ "kind": "field", "app": "Orca", "pid": 7, "terminal": false })
         );
     }
 
@@ -803,23 +743,6 @@ mod tests {
         assert!(!too_long(MAX_FIELD_CHARACTERS));
         assert!(too_long(MAX_FIELD_CHARACTERS + 1));
         assert_eq!(units("あ😀"), 3);
-    }
-
-    #[test]
-    fn a_terminal_is_read_from_its_end_without_splitting_a_character() {
-        assert_eq!(last_units("$ ls\n$ 送信", 4), "$ 送信");
-        assert_eq!(last_units("a😀b", 2), "b");
-        assert_eq!(last_units("a😀b", 3), "😀b");
-        assert_eq!(last_units("abc", 10), "abc");
-        assert_eq!(last_units("abc", 0), "");
-    }
-
-    #[test]
-    fn backspace_is_pressed_at_least_once_and_never_past_a_turn() {
-        assert!(!backspaces_allowed(0));
-        assert!(backspaces_allowed(1));
-        assert!(backspaces_allowed(MAX_BACKSPACES));
-        assert!(!backspaces_allowed(MAX_BACKSPACES + 1));
     }
 
     #[test]

@@ -13,6 +13,7 @@ import {
   SEND_KEY_LABELS,
   SEND_KEYS,
 } from '../src/commands.ts';
+import { DICTATION_KEY, HELD_KEYS, type HeldKey, MAX_HELD_KEYS } from '../src/dictation-key.ts';
 import { type Effort, EFFORTS } from '../src/effort.ts';
 import { IDLE_MINUTES, type IdleMinutes } from '../src/idle.ts';
 import { type Language, LANGUAGES } from '../src/language.ts';
@@ -33,6 +34,7 @@ export const SETTING_KEYS = [
   'language',
   'idle_minutes',
   'dictation',
+  'dictation_key',
   'commands',
   'command_model',
   'model',
@@ -62,6 +64,7 @@ export interface SettingValues {
   language: Language;
   idle_minutes: IdleMinutes;
   dictation: boolean;
+  dictation_key: HeldKey[];
   commands: Command[];
   command_model: CommandModel;
   model: string | null;
@@ -80,6 +83,7 @@ export interface SettingChanges {
   language: Language;
   idle_minutes: IdleMinutes;
   dictation: boolean;
+  dictation_key: HeldKey[];
   commands: Command[];
   command_model: CommandModel;
   model: string | null;
@@ -182,13 +186,26 @@ export function ledger(deps: LedgerDeps): Ledger {
     dictation: setup
       ? {
           value: z.boolean(),
-          choices: "true (what the user says while another app's field is in front is typed there) or false",
+          choices:
+            'true (what the user says while holding the dictation_key is typed wherever the keyboard focus is) or false',
           read: () => setup.setup.dictation(),
           write: (on) => {
             setup.setup.setDictation(on);
             return null;
           },
           applied: 'from the next time the user speaks.',
+        }
+      : 'absent',
+    dictation_key: setup
+      ? {
+          value: DICTATION_KEY,
+          choices: `the modifier keys held together to dictate, 1 to ${MAX_HELD_KEYS} of ${HELD_KEYS.join(', ')} (KeyboardEvent.code names)`,
+          read: () => setup.setup.dictationKey(),
+          write: (keys) => {
+            setup.setup.setDictationKey(keys);
+            return null;
+          },
+          applied: 'at once.',
         }
       : 'absent',
     commands: setup
