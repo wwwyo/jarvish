@@ -1,12 +1,10 @@
+import { connectorName, MAC_MCP, roleTool } from './control/control.ts';
 import type { Words } from './words/index.ts';
 
-export const JARVIS_MCP = 'jarvis';
-
-const DRAWS = new Set(['frame_add', 'conversation_react']);
+const DRAWS = new Set(['mcp__screen__frame_add', 'mcp__conversation__conversation_react']);
 
 export function drawsOnPanel(name: string): boolean {
-  const prefix = `mcp__${JARVIS_MCP}__`;
-  return name.startsWith(prefix) && DRAWS.has(name.slice(prefix.length));
+  return DRAWS.has(name);
 }
 
 const MAX = 48;
@@ -53,21 +51,24 @@ export function toolLabel(name: string, input: unknown, w: Words): string {
     case 'Skill':
       return or(field('skill') || field('command'), l.useSkill, l.useSkills);
   }
+  const own = roleTool(name);
+  if (own?.role === MAC_MCP) return macLabel(own.tool, raw, w);
+  if (own) return jarvisLabel(own.tool, raw, w);
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
-  if (mcp) {
-    const [, server, tool] = mcp as unknown as [string, string, string];
-    if (server === JARVIS_MCP) return jarvisLabel(tool, raw, w);
-    return l.tool(server, tool);
-  }
+  if (mcp) return l.tool(connectorName(mcp[1] as string), mcp[2] as string);
   return name || l.working;
+}
+
+function macLabel(tool: string, raw: (key: string) => string, w: Words): string {
+  const l = w.label;
+  if (tool === 'open_url' || tool === 'browser_navigate') return l.open(hostOf(raw('url')) || l.aPage);
+  if (tool === 'launch_app') return l.open(raw('name') ? clip(raw('name')) : l.anApp);
+  if (tool.startsWith('browser_')) return l.browser;
+  return l.mac;
 }
 
 function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): string {
   const l = w.label;
-  if (tool === 'open_url' || tool === 'mac_browser_navigate') return l.open(hostOf(raw('url')) || l.aPage);
-  if (tool === 'mac_launch_app') return l.open(raw('name') ? clip(raw('name')) : l.anApp);
-  if (tool.startsWith('mac_browser_')) return l.browser;
-  if (tool.startsWith('mac_')) return l.mac;
   if (tool.startsWith('frame_')) return l.frame;
   if (tool.startsWith('vocabulary_')) return l.vocabulary;
   if (tool === 'settings_open') return l.settings;

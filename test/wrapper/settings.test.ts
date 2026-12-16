@@ -88,7 +88,7 @@ describe('the settings window', () => {
     });
     expect(key.status).toBe(400);
     expect(((await key.json()) as { error: string }).error).toContain('そのまま書かず');
-    expect((await call(s, 'POST', '/extensions/mcp-servers', { ...notes, name: 'jarvis' })).status).toBe(400);
+    expect((await call(s, 'POST', '/extensions/mcp-servers', { ...notes, name: 'memory' })).status).toBe(400);
 
     expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes')).status).toBe(200);
     expect((await call(s, 'DELETE', '/extensions/mcp-servers/notes')).status).toBe(404);

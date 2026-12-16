@@ -1,5 +1,3 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { McpServerEntry } from '../../wrapper/extensions.ts';
@@ -8,7 +6,7 @@ import { inspectServer } from '../../wrapper/mcp-inspect.ts';
 import { McpOAuth, OAuthKeychain } from '../../wrapper/mcp-oauth.ts';
 import { en, ja } from '../../wrapper/words/index.ts';
 import { FakeAuthorization, MCP_URL } from './fake-authorization.ts';
-import { clientHeaders, FakeHarness, fakeKeychain, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, connectRoles, FakeHarness, fakeKeychain, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 const LINEAR: McpServerEntry = { name: 'linear', type: 'http', url: MCP_URL };
 
@@ -69,16 +67,7 @@ async function started(
 }
 
 async function connect(s: Setup, token: string) {
-  const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
-    requestInit: { headers: { authorization: `Bearer ${token}` } },
-    fetch: async (input, init) => {
-      const request = new Request(input, init);
-      request.headers.set('host', HOST);
-      return await s.app.fetch(request);
-    },
-  });
-  const client = new Client({ name: 'test', version: '0' });
-  await client.connect(transport);
+  const client = await connectRoles(s.app, token);
   return client;
 }
 

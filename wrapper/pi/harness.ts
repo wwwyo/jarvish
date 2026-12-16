@@ -5,21 +5,17 @@ import type { Api, ImageContent, Model, Models, Usage } from '@earendil-works/pi
 
 import type { PromptImage } from '../../src/images.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
+import { type Asking, type Verdict } from '../control/control.ts';
+import type { ElicitationAsker } from '../elicitation.ts';
 import type { ContextUse, NoticeKind } from '../events.ts';
 import { type Extensions, fingerprint } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
-import type { MakeTransport } from '../mcp-client.ts';
+import type { OwnerServers } from '../owner-servers.ts';
 import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { type Words, wordsFor } from '../words/index.ts';
-import {
-  type AddedServers,
-  connectAddedServers,
-  readSkillTool,
-  serverInstructions,
-  skillsInstructions,
-} from './added.ts';
-import { connectMcpTools, JARVIS_TOOL_PREFIX, type McpTools } from './tools.ts';
+import { readSkillTool, skillsInstructions } from './skills.ts';
+import { connectMcpTools, type McpTools } from './tools.ts';
 
 const NO_EXTENSIONS: Extensions = { mcpServers: [], plugins: [], skills: [] };
 
@@ -40,8 +36,9 @@ export interface PiOptions {
   fetch?: typeof fetch;
   stopTimeoutMs?: number;
   extensions?: { extensions(): Extensions };
-  connectAdded?: typeof connectAddedServers;
-  transport?: MakeTransport;
+  control?: { decide(token: string, toolName: string, input: unknown, asking: Asking): Promise<Verdict> };
+  owners?: Pick<OwnerServers, 'tools' | 'instructions' | 'failed' | 'call' | 'find'>;
+  openUrl?: (url: string) => Promise<boolean>;
 }
 
 export interface PiModelChoice extends ModelChoice {
@@ -84,7 +81,6 @@ class PiSession implements HarnessSession {
   readonly #context: HarnessContext;
   #agent: Agent | null = null;
   #tools: McpTools | null = null;
-  #added: AddedServers | null = null;
   #extensionsSeen = '';
   #picked: string | null;
   #built: string | null = null;
@@ -203,8 +199,6 @@ class PiSession implements HarnessSession {
     }
     await this.#tools?.close().catch(() => undefined);
     this.#tools = null;
-    await this.#added?.close().catch(() => undefined);
-    this.#added = null;
   }
 
   #extensionsChanged(): boolean {
@@ -244,12 +238,11 @@ class PiSession implements HarnessSession {
       this.#notice('failed', this.#words().notice.stillStopping);
       throw new Error('Pi is still stopping the last turn');
     }
+    const listChanged = this.#extensionsChanged();
     this.#carried = agent ? restored(agent.state.messages) : null;
     this.#save();
     this.#agent = null;
-    await this.#added?.close().catch(() => undefined);
-    this.#added = null;
-    if (this.#tools?.provisional) {
+    if (this.#tools && (this.#tools.provisional || listChanged)) {
       await this.#tools.close().catch(() => undefined);
       this.#tools = null;
     }
@@ -265,7 +258,11 @@ class PiSession implements HarnessSession {
           token: this.#context.mcp.token,
           timeoutMs: (this.#context.actionTimeoutMs ?? options.actionTimeoutMs) + 60_000,
           fetch: options.fetch,
+          ...(options.owners ? { owners: options.owners, asker: this.#asker() } : {}),
         });
+        if (this.#tools.failed.length > 0) {
+          this.#notice('failed', this.#words().notice.serversFailed(this.#tools.failed));
+        }
       } catch (error) {
         this.#notice('failed', this.#words().notice.noTools);
         throw error;
@@ -273,20 +270,7 @@ class PiSession implements HarnessSession {
     }
     const extensions = options.extensions?.extensions() ?? NO_EXTENSIONS;
     this.#extensionsSeen = this.#fingerprint(extensions);
-    const added = await (options.connectAdded ?? connectAddedServers)(extensions.mcpServers, {
-      timeoutMs: (this.#context.actionTimeoutMs ?? options.actionTimeoutMs) + 60_000,
-      action: (request) => this.#context.action(request),
-      words: () => this.#words(),
-      ...(options.transport ? { transport: options.transport } : {}),
-    });
-    if (this.#closed) {
-      await added.close().catch(() => undefined);
-      throw new Error('Pi session closed');
-    }
-    this.#added = added;
-    if (this.#added.failed.length > 0) {
-      this.#notice('failed', this.#words().notice.serversFailed(this.#added.failed));
-    }
+    if (this.#closed) throw new Error('Pi session closed');
     const allSkills = extensions.skills;
     const skills = allSkills.length > 0 ? [readSkillTool(allSkills)] : [];
     const model = this.#model();
@@ -301,12 +285,15 @@ class PiSession implements HarnessSession {
           `${this.#context.instructions ?? options.instructions}\n\n${told}` +
           always +
           jarvisInstructions(this.#tools.instructions) +
-          serverInstructions(this.#added.instructions) +
           skillsInstructions(allSkills),
         model,
         ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
-        tools: [...this.#tools.tools, ...this.#added.tools, ...skills, this.#askOwnerTool()],
+        tools: [...this.#tools.tools, ...skills, this.#askOwnerTool()],
         messages,
+      },
+      beforeToolCall: async ({ toolCall, args }) => {
+        const verdict = await this.#control(toolCall.name, args);
+        return verdict.allowed ? undefined : { block: true, reason: verdict.reason };
       },
       streamFn: options.models.streamSimple.bind(options.models),
       sessionId: this.resumeId,
@@ -346,6 +333,27 @@ class PiSession implements HarnessSession {
     });
     this.#agent = agent;
     return agent;
+  }
+
+  #control(toolName: string, input: unknown): Promise<Verdict> {
+    const control = this.#options.control;
+    if (!toolName.startsWith('mcp__') || !control) return Promise.resolve({ allowed: true });
+    const owned = this.#options.owners?.find(toolName.slice('mcp__'.length));
+    const named = owned ? `mcp__${owned.server}__${owned.tool}` : toolName;
+    return control.decide(this.#context.mcp.token, named, input, {
+      action: (request) => this.#context.action(request),
+      words: () => this.#words(),
+    });
+  }
+
+  #asker(): ElicitationAsker {
+    return {
+      action: (request) => this.#context.action(request),
+      ...(this.#context.actionForm ? { actionForm: this.#context.actionForm } : {}),
+      words: () => this.#words(),
+      notice: (kind, message) => this.#notice(kind, message),
+      ...(this.#options.openUrl ? { openUrl: this.#options.openUrl } : {}),
+    };
   }
 
   #askOwnerTool(): AgentTool {
@@ -500,7 +508,7 @@ async function within(promise: Promise<unknown>, ms: number): Promise<boolean> {
 
 function jarvisInstructions(text: string): string {
   if (!text) return '';
-  return `\n\nHow to use Jarvis's own tools (named ${JARVIS_TOOL_PREFIX}<tool> here):\n${text}`;
+  return `\n\nWhat each MCP server's tools are for (named mcp__<server>__<tool> here):\n${text}`;
 }
 
 function piImages(images: readonly PromptImage[]): ImageContent[] {

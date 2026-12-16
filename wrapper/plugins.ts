@@ -186,6 +186,7 @@ export function pluginMcpServers(dir: string, dataFolder: string): Record<string
 export interface PluginServer {
   name: string;
   plugin: string;
+  server: string;
   dir: string;
 }
 
@@ -195,6 +196,7 @@ export function pluginServers(dir: string): PluginServer[] {
   return Object.keys(read.servers).map((server) => ({
     name: pluginServerName(read.plugin, server),
     plugin: read.plugin,
+    server,
     dir,
   }));
 }

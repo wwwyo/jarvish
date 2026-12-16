@@ -22,8 +22,8 @@ const MODEL_FILE =
   "downloading or deleting a transcription model of up to a few GB, the user's act in the settings window";
 
 export const ROUTES: Record<`${Method} /${string}`, Reach> = {
-  'POST /mcp': { notSetting: "Jarvis's own MCP endpoint" },
-  'ALL /mcp': { notSetting: "Jarvis's own MCP endpoint, refusing other methods" },
+  'POST /mcp/:role': { notSetting: "Jarvis's own MCP servers, one for each role" },
+  'ALL /mcp/:role': { notSetting: "Jarvis's own MCP servers, refusing other methods" },
   'POST /otel/v1/traces': { notSetting: "Claude Code's traces, relayed" },
   'POST /claude/sign-in': { notSetting: SIGN_IN },
   'POST /claude/sign-in/code': { notSetting: SIGN_IN },

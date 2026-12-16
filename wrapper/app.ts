@@ -33,7 +33,7 @@ import type { LanguageStore } from './language.ts';
 import type { LegacyHeaderSecrets } from './legacy-header-secrets.ts';
 import type { Inspect } from './mcp-inspect.ts';
 import { isSignInNeeded, type McpOAuth, signInNotice } from './mcp-oauth.ts';
-import { handleMcp } from './mcp.ts';
+import { handleMcp, type Passes } from './mcp.ts';
 import { memoryRoutes, type MemorySetup } from './memory/routes.ts';
 import { type SecretsKeychain, secretsKeychain } from './secrets.ts';
 import { ledger, type LedgerDeps, ledgerRoutes } from './setting-ledger.ts';
@@ -61,6 +61,7 @@ export interface AppOptions {
   extensions: ExtensionsStore;
   skillsFolder?: string;
   control?: ControlSetup;
+  passes?: Passes;
   signIn?: Pick<ClaudeSignIn, 'status' | 'start' | 'code'>;
   always?: Always;
   memory?: MemorySetup;
@@ -158,8 +159,8 @@ export function createApp(options: AppOptions): Hono {
 
   app.get('/health', (c) => c.json({ ok: true, build: BUILD }));
 
-  app.post('/mcp', (c) =>
-    handleMcp(c.req.raw, {
+  app.post('/mcp/:role', (c) =>
+    handleMcp(c.req.raw, c.req.param('role'), {
       conversations,
       frames,
       appCalls,
@@ -171,6 +172,7 @@ export function createApp(options: AppOptions): Hono {
       legacyHeaderSecrets: options.legacyHeaderSecrets,
       secrets: options.secrets,
       control: options.control,
+      ...(options.passes ? { passes: options.passes } : {}),
       debug: options.debug,
       language: options.language,
       ...(options.assistant ? { assistant: options.assistant } : {}),
@@ -182,7 +184,7 @@ export function createApp(options: AppOptions): Hono {
       ...(options.inbox ? { inbox: options.inbox } : {}),
     }),
   );
-  app.all('/mcp', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
+  app.all('/mcp/:role', (c) => c.text('method not allowed', 405, { Allow: 'POST' }));
 
   app.post(OTEL_RELAY_PATH, async (c) => {
     const token = c.req.header(OTEL_RELAY_HEADER);
