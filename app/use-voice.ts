@@ -17,6 +17,7 @@ import {
   dictationKeySet,
   dictationPressKey,
   dictationType,
+  heardShown,
   JARVIS,
 } from './dictation.ts';
 import { MuteAfterReply } from './mute-after.ts';
@@ -362,7 +363,8 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             }
             if (heard.type === 'words') {
               wordsAt.current = turns.current;
-              setVoice((now) => ({ ...now, hearing: heard.text || null }));
+              const shown = heardShown(heard.text, key.current?.heading() ?? null, dictationOn.current);
+              setVoice((now) => (now.hearing === shown ? now : { ...now, hearing: shown }));
             } else if (heard.type === 'backchannel' || heard.type === 'missed') heardAll();
             if (heard.type === 'turn') {
               const turn = ++turns.current;

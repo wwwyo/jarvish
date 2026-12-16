@@ -29,18 +29,30 @@ export function turnGoes(held: Destination | null, on: boolean): HeardGoes {
   return held.kind === 'field' ? 'field' : 'nowhere';
 }
 
+export type Heading = Destination | 'unsettled' | null;
+
+export function heardShown(text: string, heading: Heading, on: boolean): string | null {
+  if (text === '' || (on && heading === 'unsettled')) return null;
+  return turnGoes(heading === 'unsettled' ? null : heading, on) === 'jarvis' ? text : null;
+}
+
 export class DictationKey {
   readonly #graceMs: number;
   #held: Promise<Destination> | null = null;
   #released: { into: Promise<Destination>; at: number } | null = null;
   #turn: Promise<Destination> | null = null;
   #talking = false;
+  readonly #settled = new WeakMap<Promise<Destination>, Destination>();
 
   constructor(graceMs: number = HELD_GRACE_MS) {
     this.#graceMs = graceMs;
   }
 
   pressed(into: Promise<Destination>): void {
+    into.then(
+      (destination) => this.#settled.set(into, destination),
+      () => undefined,
+    );
     this.#held = into;
     this.#released = null;
     if (this.#talking) this.#turn = into;
@@ -55,6 +67,11 @@ export class DictationKey {
     this.#talking = true;
     const recent = this.#released && at - this.#released.at <= this.#graceMs ? this.#released.into : null;
     this.#turn = this.#held ?? this.#turn ?? recent;
+  }
+
+  heading(): Heading {
+    const into = this.#turn ?? this.#held;
+    return into ? (this.#settled.get(into) ?? 'unsettled') : null;
   }
 
   ended(): Promise<Destination> | null {

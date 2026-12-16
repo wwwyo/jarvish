@@ -9,6 +9,7 @@ import {
   type DictationParts,
   type FieldDestination,
   type FieldParts,
+  heardShown,
   JARVIS,
   NO_FIELD,
   SECURE_FIELD,
@@ -78,6 +79,28 @@ describe('where a turn goes', () => {
   });
 });
 
+describe('the words heard so far in the notch', () => {
+  it('shows them when the turn goes to Jarvis, with or without the key', () => {
+    expect(heardShown('明日の予定', null, true)).toBe('明日の予定');
+    expect(heardShown('明日の予定', JARVIS, true)).toBe('明日の予定');
+    expect(heardShown('明日の予定', slack, false)).toBe('明日の予定');
+  });
+
+  it('hides them while they are dictated into a field, or held back from a password field', () => {
+    expect(heardShown('明日の予定', slack, true)).toBeNull();
+    expect(heardShown('明日の予定', { kind: 'secure', app: 'Safari' }, true)).toBeNull();
+  });
+
+  it('hides them until the app says where a turn begun with the key goes', () => {
+    expect(heardShown('明日の予定', 'unsettled', true)).toBeNull();
+    expect(heardShown('明日の予定', 'unsettled', false)).toBe('明日の予定');
+  });
+
+  it('shows nothing for no words', () => {
+    expect(heardShown('', null, true)).toBeNull();
+  });
+});
+
 describe('the dictation key over a turn', () => {
   const held = Promise.resolve<Destination>(slack);
 
@@ -139,6 +162,32 @@ describe('the dictation key over a turn', () => {
     key.cut();
     key.started(2_000);
     expect(key.ended()).toBe(held);
+  });
+
+  it('dictates every turn said while the key stays down, however many there are', () => {
+    const key = new DictationKey(500);
+    key.pressed(held);
+    for (const at of [1_000, 3_000, 5_000]) {
+      key.started(at);
+      expect(key.ended()).toBe(held);
+    }
+    key.released(6_000);
+    key.started(7_000);
+    expect(key.ended()).toBeNull();
+  });
+
+  it('knows where a turn begun with the key goes once the app answers, until it ends', async () => {
+    const key = new DictationKey(500);
+    expect(key.heading()).toBeNull();
+    key.pressed(held);
+    key.started(1_000);
+    expect(key.heading()).toBe('unsettled');
+    await held;
+    expect(key.heading()).toBe(slack);
+    key.released(1_500);
+    expect(key.heading()).toBe(slack);
+    key.ended();
+    expect(key.heading()).toBeNull();
   });
 
   it('forgets the key once a turn ends, so the next turn without it goes to Jarvis', () => {
