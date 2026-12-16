@@ -9,7 +9,8 @@
     "react/refs": "off",
     "react/set-state-in-effect": "off",
     "react/purity": "off",
-    "jarvish/no-comments": "warn"
+    "jarvish/no-comments": "warn",
+    "jarvish/workspace-imports": "error"
   },
   "overrides": [
     {

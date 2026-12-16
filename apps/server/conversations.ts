@@ -4,19 +4,12 @@ import { type ActionRequest, DENY, type FormValues, formValues } from '@meow/sha
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type ScreenPoint } from '@meow/shared/edge-card.ts';
 import type { Effort } from '@meow/shared/effort.ts';
 import type { PromptImage, SentImage } from '@meow/shared/images.ts';
+import type { TurnFrom } from '@meow/shared/turn-from.ts';
 
 import { pickedByWords, pickOption } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
 import type { Snapshot } from './control/snapshot.ts';
-import type {
-  ActionClosedBy,
-  ContextDetail,
-  LiveEvent,
-  MeowEvent,
-  PastAction,
-  StoredEvent,
-  TurnFrom,
-} from './events.ts';
+import type { ActionClosedBy, ContextDetail, LiveEvent, MeowEvent, PastAction, StoredEvent } from './events.ts';
 import { type AfterForm, type FinishForm, readStandingForms, STANDING_FORMS, type StandingForm } from './forms.ts';
 import type { Harness, HarnessEvent, HarnessSession, ModelChoice } from './harness.ts';
 import { type Inbox, inboxCardNote, inboxNote, type Turn } from './inbox.ts';
