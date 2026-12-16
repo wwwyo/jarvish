@@ -482,7 +482,7 @@ mod tests {
         ];
         let (id, run) = run_record(
             at,
-            "Meow",
+            "Jarvis",
             vec![model_result("haas-ja", "Haas ja", false, items)],
         );
         assert_eq!(run, kept);
