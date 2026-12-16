@@ -365,6 +365,7 @@ describe('Claude Code through the Agent SDK', () => {
       'PostToolUseFailure',
       'PreToolUse',
       'SessionStart',
+      'Stop',
       'UserPromptSubmit',
     ]);
 
@@ -533,11 +534,13 @@ describe('Claude Code through the Agent SDK', () => {
     expect(JSON.stringify(spans())).not.toContain('天気');
   });
 
-  it('measures nothing and asks Claude Code for no telemetry while no collector is set', async () => {
+  it('asks Claude Code for its timing but no telemetry while no collector is set', async () => {
     const s = start();
     const { claude } = await turn(s, 'hi', 'k1');
-    expect(claude.env().CLAUDE_CODE_EMIT_STARTUP_TIMING).toBeUndefined();
+    expect(claude.env().CLAUDE_CODE_EMIT_STARTUP_TIMING).toBe('1');
+    expect(claude.env().CLAUDE_CODE_ENABLE_TELEMETRY).toBeUndefined();
     expect(claude.env().CLAUDE_CODE_ENHANCED_TELEMETRY_BETA).toBeUndefined();
+    expect(Object.keys(claude.env()).filter((key) => key.startsWith('OTEL_'))).toEqual([]);
   });
 
   it('never gives Claude Code the collector, its key or the switches that put what was said in telemetry', () => {
