@@ -81,7 +81,7 @@ async function answerCard(s: Setup, nth: number, choice: string, values?: Record
   return action;
 }
 
-describe("Jarvis's own setup as tools", () => {
+describe("Meow's own setup as tools", () => {
   it('lists every setting with its choices, and the sign-in tools only with Claude Code', async () => {
     const { client } = await started();
     const names = (await client.listTools()).tools.map((tool) => tool.name);

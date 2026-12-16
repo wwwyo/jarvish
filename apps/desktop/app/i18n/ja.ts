@@ -17,8 +17,8 @@ const HELD_KEY_NAMES: Record<HeldKey, string> = {
 };
 
 export const ja: Messages = {
-  panelTitle: 'Jarvis',
-  settingsTitle: 'Jarvis の設定',
+  panelTitle: 'Meow',
+  settingsTitle: 'Meow の設定',
 
   exchangeLabel: '直近のやりとり',
   replyLabel: '返事',
@@ -28,7 +28,7 @@ export const ja: Messages = {
   copy: 'コピー',
   copied: 'コピーしました',
   frameStart: (title: string) => `${title}を表示`,
-  typeLabel: 'Jarvis に打つ・貼る',
+  typeLabel: 'Meow に打つ・貼る',
   attachedLabel: '送る画像',
   removeImage: '画像を外す',
   sentImage: '送った画像',
@@ -50,19 +50,19 @@ export const ja: Messages = {
   heldKey: (key: HeldKey) => HELD_KEY_NAMES[key],
   dictationOn: 'ディクテーション',
   dictationNote:
-    'ディクテーションのキーを押している間に話した言葉は、Jarvis ではなくキーボードのフォーカスがある所にそのまま入力します。押していないときの言葉は常に Jarvis に届きます。入力するのはキーを離した瞬間ではなく、話し終わりを聞き取ったときです。パスワード欄には入力しません。コマンドはキーを押さずに言います（「コマンド」を見てください）。',
+    'ディクテーションのキーを押している間に話した言葉は、Meow ではなくキーボードのフォーカスがある所にそのまま入力します。押していないときの言葉は常に Meow に届きます。入力するのはキーを離した瞬間ではなく、話し終わりを聞き取ったときです。パスワード欄には入力しません。コマンドはキーを押さずに言います（「コマンド」を見てください）。',
   signalHeard: '聞き取りました',
   signalReacted: '受け取りました',
   unmute: 'ミュートを解除',
   notchVoiceAway: '声を待っています…',
   notchMicDenied: 'マイクが使えません',
-  notchOpen: 'Jarvis を開く',
-  notchClose: 'Jarvis を閉じる',
+  notchOpen: 'Meow を開く',
+  notchClose: 'Meow を閉じる',
   failed: 'うまくいきませんでした。',
   voiceCut: '声が切れました。',
   noEchoCancelling: 'エコー消しが効いていません。ヘッドホンを使ってください。',
   micNotAllowed:
-    'マイクが許可されていません。システム設定 > プライバシーとセキュリティ > マイク で Jarvis を許可してください。',
+    'マイクが許可されていません。システム設定 > プライバシーとセキュリティ > マイク で Meow を許可してください。',
   voiceNotJoined: '声を起こせませんでした。もう一度試します。',
   voiceDownloadFailed: '声に要るものをダウンロードできませんでした。もう一度試します。',
   voiceUnsupported: 'このコンピュータでは声が動きません。',
@@ -85,7 +85,7 @@ export const ja: Messages = {
   contextFill: (percent, used, size) => `${percent}%（${used} / ${size}）`,
   contextOpen: 'コンテキストの中身を見る',
   contextTitle: 'コンテキスト',
-  contextEmpty: 'まだ何も入っていません。Jarvis が答えると入ります。',
+  contextEmpty: 'まだ何も入っていません。Meow が答えると入ります。',
   contextLargest: '大きいもの',
   contextPart: (id) =>
     ({
@@ -115,7 +115,7 @@ export const ja: Messages = {
   actionsPast: '答えたもの',
   actionTimedOut: '時間切れ',
   actionCancelled: '取り消し',
-  actionLabel: 'Jarvis からの質問',
+  actionLabel: 'Meow からの質問',
   actionPermission: '許可を求めています',
   actionQuestion: '質問があります',
   allowOption: '許可',
@@ -136,10 +136,10 @@ export const ja: Messages = {
   openInBrowser: 'ブラウザで開く',
 
   settingsSections: '設定の項目',
-  settingsConnecting: 'Jarvis につないでいます…',
+  settingsConnecting: 'Meow につないでいます…',
   generalTitle: '全般',
   language: '言語',
-  languageNotKept: '言語を保存できませんでした。Jarvis が動いているか確かめてください。',
+  languageNotKept: '言語を保存できませんでした。Meow が動いているか確かめてください。',
   hearingTitle: '文字起こし',
   transcription: '文字起こしのモデル',
   voiceLoadFailed: '声の設定を読めませんでした。',
@@ -158,9 +158,9 @@ export const ja: Messages = {
       ? 'macOS 26 以降が必要です。'
       : code === 'not-on-this-mac'
         ? 'この Mac では macOS がこれで文字起こしできません。'
-        : 'この Jarvis のビルドには入っていません（macOS 26 SDK が必要です）。',
+        : 'この Meow のビルドには入っていません（macOS 26 SDK が必要です）。',
   voiceChangeFailed: (why) => `うまくいきませんでした: ${why}`,
-  settingsUnreadable: '設定を読めませんでした。Jarvis が動いているか確かめてください。',
+  settingsUnreadable: '設定を読めませんでした。Meow が動いているか確かめてください。',
   loading: '読み込んでいます…',
   none: 'まだありません。',
   mcpServers: 'MCP サーバー',
@@ -221,7 +221,7 @@ export const ja: Messages = {
   memoryImporting: (documents) => `${documents} 件を取り込み中…`,
   memoryDreaming: '取り込み中…',
   memoryLastDream: (at) => `最後の取り込み ${at}`,
-  memoryUnreadable: 'メモリを読めませんでした。Jarvis が動いているか確かめてください。',
+  memoryUnreadable: 'メモリを読めませんでした。Meow が動いているか確かめてください。',
   memoryContents: 'メモリの中身',
   memoryNoteTab: 'MEMORY.md',
   memoryFactsTab: 'ファクト',
@@ -240,7 +240,7 @@ export const ja: Messages = {
   memoryNoMatch: '当てはまるファクトはありません。',
   memoryDays: '日付',
   memoryNoSessions: 'まだ何も話していません。',
-  memorySpeaker: (speaker: 'user' | 'assistant') => (speaker === 'user' ? 'あなた' : 'Jarvis'),
+  memorySpeaker: (speaker: 'user' | 'assistant') => (speaker === 'user' ? 'あなた' : 'Meow'),
   memoryDay: (day: string) =>
     new Date(`${day}T12:00:00Z`).toLocaleDateString('ja-JP', {
       timeZone: 'UTC',
@@ -261,15 +261,15 @@ export const ja: Messages = {
   vocabularyAddReadingTo: (word) => `「${word}」に読みを追加`,
   vocabularyUnheard: '認識器に届いていません',
   vocabularyTooMuch: (each: number, chars: number) => `読みはかなで ${each} 個まで、1つ ${chars} 文字までです。`,
-  vocabularyUnreadable: '用語集を読めませんでした。Jarvis が動いているか確かめてください。',
+  vocabularyUnreadable: '用語集を読めませんでした。Meow が動いているか確かめてください。',
   noticeWarning: '読み込めないものがありました',
   noticeRestarted: '起動し直しました',
   changeFailed: (status) => `うまくいきませんでした（HTTP ${status}）。`,
 
   signInTitle: 'はじめに Claude にサインイン',
   signInBody:
-    'Jarvis はあなたの Claude のサブスクリプションで考えます。いつもの Claude Code と同じサインインで、一度だけです。',
-  signInNotInstalled: 'Claude Code が見つかりません。Claude Code を入れてから、Jarvis を開き直してください。',
+    'Meow はあなたの Claude のサブスクリプションで考えます。いつもの Claude Code と同じサインインで、一度だけです。',
+  signInNotInstalled: 'Claude Code が見つかりません。Claude Code を入れてから、Meow を開き直してください。',
   signInWaiting: 'ブラウザで Claude にサインインして、許可してください。終わるとこの画面は自動で進みます。',
   signInOpenPage: 'サインインのページを開く',
   signInOpening: 'サインインのページを開いています…',
@@ -279,16 +279,16 @@ export const ja: Messages = {
   signInCodeSend: '送る',
   signInCodeFailed: 'コードを受け取れませんでした。ブラウザに出たコードをそのまま貼ってください。',
   signInStart: 'Claude にサインイン',
-  signInUnreachable: 'Jarvis につながりませんでした。少し待ってもう一度押してください。',
+  signInUnreachable: 'Meow につながりませんでした。少し待ってもう一度押してください。',
 
   onboardingStep: (at: number, total: number) => `セットアップ ${at} / ${total}`,
   onboardingLater: 'あとで設定する',
   onboardingBack: '戻る',
-  onboardingStart: 'Jarvis を使い始める',
+  onboardingStart: 'Meow を使い始める',
   onboardingLanguageTitle: '言語を選ぶ',
   onboardingAgentTitle: 'エージェントを選ぶ',
   onboardingAgentOther: (harness: string) =>
-    `ここでは Jarvis は ${harness} で動いています。アプリの外で設定されています。`,
+    `ここでは Meow は ${harness} で動いています。アプリの外で設定されています。`,
   onboardingBackToAgents: '← エージェント',
   onboardingModel: '最初に使うモデル',
   agentConnectTitle: '接続',
@@ -320,29 +320,29 @@ export const ja: Messages = {
   comingSoon: '準備中',
   onboardingAccessTitle: 'Mac で許可する',
   onboardingContinue: '続ける',
-  onboardingLanguageLead: 'Jarvis が聞き取り、書く言葉です。あとで設定から変えられます。',
-  onboardingAgentLead: 'Jarvis の代わりに考えて動く AI と、最初に使うモデルです。',
-  onboardingAccessLead: 'Jarvis が Mac で使うものを、作業の途中で聞かないようここでまとめて許可します。',
-  onboardingMcpLead: '予定や資料などのサービスをつなぐと、話しながら Jarvis がそれを使えます。',
+  onboardingLanguageLead: 'Meow が聞き取り、書く言葉です。あとで設定から変えられます。',
+  onboardingAgentLead: 'Meow の代わりに考えて動く AI と、最初に使うモデルです。',
+  onboardingAccessLead: 'Meow が Mac で使うものを、作業の途中で聞かないようここでまとめて許可します。',
+  onboardingMcpLead: '予定や資料などのサービスをつなぐと、話しながら Meow がそれを使えます。',
   onboardingMusic: '音楽',
   onboardingMusicOn: '音楽を流す',
   onboardingMusicOff: '音楽を止める',
   onboardingLanguageList: '言語',
   accessLoginOn: 'オンにする',
   accessLoginOff: 'オフにする',
-  accessLoginFailed: '変更できませんでした。インストールした Jarvis.app からだけ設定できます。',
+  accessLoginFailed: '変更できませんでした。インストールした Meow.app からだけ設定できます。',
   loginTitle: 'ログイン時に開く',
   guideSettings: 'アクセシビリティ',
   guideSettingsAbout: '以下のアプリケーションにコンピュータの制御を許可します。',
   guideSearch: '検索',
   guidePrivacy: 'プライバシーとセキュリティ',
-  guideMacHint: 'Jarvis をオン（なければ ＋ で追加）',
-  guideMicPrompt: '“Jarvis”がマイクへのアクセスを求めています。',
-  guideFolderPrompt: '“Jarvis”が“書類”フォルダ内のファイルへのアクセスを求めています。',
+  guideMacHint: 'Meow をオン（なければ ＋ で追加）',
+  guideMicPrompt: '“Meow”がマイクへのアクセスを求めています。',
+  guideFolderPrompt: '“Meow”が“書類”フォルダ内のファイルへのアクセスを求めています。',
   guidePromptAllow: '許可',
   guidePromptDeny: '許可しない',
   guideLoginTitle: 'ログイン項目が追加されました',
-  guideLoginBody: 'ログインすると“Jarvis”が自動的に開きます。',
+  guideLoginBody: 'ログインすると“Meow”が自動的に開きます。',
   accessAllow: '許可する',
   accessMicLabel: 'マイク',
   accessFoldersLabel: 'フォルダ',
@@ -352,8 +352,8 @@ export const ja: Messages = {
   accessNotYet: 'まだ',
   accessOpen: '開く',
   accessFoldersRefused: (names) =>
-    `拒否: ${names.join('、')}。システム設定 > プライバシーとセキュリティ > ファイルとフォルダ で Jarvis を許可してください。`,
-  accessFoldersUnknown: 'ここでは聞けませんでした。Jarvis が初めてそのフォルダを開くときに macOS が聞きます。',
+    `拒否: ${names.join('、')}。システム設定 > プライバシーとセキュリティ > ファイルとフォルダ で Meow を許可してください。`,
+  accessFoldersUnknown: 'ここでは聞けませんでした。Meow が初めてそのフォルダを開くときに macOS が聞きます。',
   folderDesktop: 'デスクトップ',
   folderDocuments: '書類',
   folderDownloads: 'ダウンロード',
@@ -366,8 +366,7 @@ export const ja: Messages = {
   pluginsOnlyClaudeCode: 'プラグインは Claude Code 用です。',
   pluginsUnreadable: 'プラグインを読めませんでした。',
   onboardingMcpTitle: 'MCP でツールをつなぐ',
-  onboardingMcpBody:
-    'MCP サーバーをつなぐと、Jarvis が使えるツールが増えます。話しながら、その先のサービスを使えます。',
+  onboardingMcpBody: 'MCP サーバーをつなぐと、Meow が使えるツールが増えます。話しながら、その先のサービスを使えます。',
   onboardingMcpExample1: '予定',
   onboardingMcpExample2: '資料',
   onboardingMcpExample3: 'ツール',
@@ -434,18 +433,18 @@ export const ja: Messages = {
   setupUnreadable: 'セットアップを読めませんでした。',
   assistantName: '名前',
   assistantCalling: '呼び方',
-  assistantUnreadable: 'アシスタントの名前を読めませんでした。Jarvis が動いているか確かめてください。',
+  assistantUnreadable: 'アシスタントの名前を読めませんでした。Meow が動いているか確かめてください。',
   onboardingNameTitle: 'アシスタントの名前',
-  onboardingNameLead: 'Jarvis のままでも、好きな名前をつけても大丈夫です。あとで設定から変えられます。',
+  onboardingNameLead: 'Meow のままでも、好きな名前をつけても大丈夫です。あとで設定から変えられます。',
   onboardingCallingTitle: '呼び方',
   onboardingCallingLead: '声で呼ぶときの言い方を、言うとおりに書いてください。',
   commandsTitle: 'コマンド',
   commandsNote:
-    'ディクテーションのキーを押さずに Jarvis に言った言葉がコマンドの名前や説明に合うと、Jarvis が答える前にその操作をすぐにします。送信と文の入力は、最後にディクテーションで入力したアプリがまだ前面にあるときだけそこに行います。「判定モデル」で選んだモデルのキーが要ります。',
+    'ディクテーションのキーを押さずに Meow に言った言葉がコマンドの名前や説明に合うと、Meow が答える前にその操作をすぐにします。送信と文の入力は、最後にディクテーションで入力したアプリがまだ前面にあるときだけそこに行います。「判定モデル」で選んだモデルのキーが要ります。',
   commandsUnreadable: 'コマンドを読めませんでした。',
   judgeTitle: '判定モデル',
   judgeLead:
-    'ディクテーションのキーを押さずに Jarvis に言った言葉が、コマンドなのかを判定するモデルです。Jarvis が聞き取れなかったカードへの返事もこのモデルで読みます。キーがない間は判定せず、話した言葉はそのまま Jarvis に届きます。',
+    'ディクテーションのキーを押さずに Meow に言った言葉が、コマンドなのかを判定するモデルです。Meow が聞き取れなかったカードへの返事もこのモデルで読みます。キーがない間は判定せず、話した言葉はそのまま Meow に届きます。',
   judgeModels: '音声コマンドを判定するモデル',
   judgeKeyKept: (name) => `API キーはキーチェーンに保存済みです（${name}）`,
   judgeKeyMissing: (name) => `API キーがまだありません（${name}）`,
@@ -482,18 +481,18 @@ export const ja: Messages = {
       : code === 'not-jarvish'
         ? 'そのフォルダは jarvish のチェックアウトではありません。'
         : 'フォルダを保存できませんでした。',
-  debugUnreadable: 'デバッグモードを読めませんでした。Jarvis が動いているか確かめてください。',
+  debugUnreadable: 'デバッグモードを読めませんでした。Meow が動いているか確かめてください。',
   debugRestart: '再起動',
   debugRestarting: '再起動中',
   debugRestartProblem: (code: string) =>
     code === 'refused'
       ? '再起動のスクリプトが始めませんでした。何も変えていません。'
       : code === 'failed'
-        ? 'pull・インストール・ビルドのどれかに失敗しました。Jarvis はそのまま動いています。'
+        ? 'pull・インストール・ビルドのどれかに失敗しました。Meow はそのまま動いています。'
         : code === 'quit-failed'
-          ? 'Jarvis が終了しませんでした。'
+          ? 'Meow が終了しませんでした。'
           : code === 'rolled-back'
-            ? '新しい版が起動せず、前の Jarvis に戻しました。'
+            ? '新しい版が起動せず、前の Meow に戻しました。'
             : code === 'running'
               ? '再起動の途中です。'
               : code === 'not-mac'
@@ -502,7 +501,7 @@ export const ja: Messages = {
                   ? '再起動がどう終わったか分かりませんでした。'
                   : '再起動できませんでした。',
   debugWorks: 'ワーク',
-  debugWorksNone: 'Jarvis が任せたワークはまだありません。',
+  debugWorksNone: 'Meow が任せたワークはまだありません。',
   debugWorksUnreadable: 'ワークを読めませんでした。',
   debugWorkAsked: '頼んだこと',
   debugWorkRecent: '直近の手順',
@@ -513,7 +512,7 @@ export const ja: Messages = {
     total === null ? `${steps} 手順` : `${steps} / ${total} 手順`,
   evalTitle: '文字起こしテスト',
   evalSource: '文の出どころ',
-  evalFromJarvis: 'Jarvis',
+  evalFromMeow: 'Meow',
   evalFromClaude: 'Claude Code',
   evalCollect: '集める',
   evalSet: 'セット',

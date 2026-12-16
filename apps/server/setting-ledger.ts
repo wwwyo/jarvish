@@ -330,7 +330,7 @@ export function ledger(deps: LedgerDeps): Ledger {
               memory.dreamer.moveTo(dir);
             } catch (error) {
               if (!(error instanceof Refused)) throw error;
-              console.error(`[jarvis] memory: ${error.message}`);
+              console.error(`[meow] memory: ${error.message}`);
               return { error: error.reason, status: 409 };
             }
             return null;

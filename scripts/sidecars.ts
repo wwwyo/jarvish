@@ -76,8 +76,8 @@ execFileSync(
     '--root=.',
     '--loader=.md:file',
     '--asset-naming=[dir]/[name].[ext]',
-    `--define=JARVIS_BUILD=${JSON.stringify(build)}`,
-    `--outfile=${join(out, `jarvis-wrapper-${host}`)}`,
+    `--define=MEOW_BUILD=${JSON.stringify(build)}`,
+    `--outfile=${join(out, `meow-server-${host}`)}`,
     'apps/server/bin.ts',
     ...files,
   ],
@@ -99,7 +99,7 @@ function download(url: string, sha256: string, work: string): string {
 }
 
 const cua = join(out, `cua-driver-${host}`);
-const cuaWork = mkdtempSync(join(tmpdir(), 'jarvis-cua-'));
+const cuaWork = mkdtempSync(join(tmpdir(), 'meow-cua-'));
 try {
   const archive = `cua-driver-rs-${CUA_DRIVER_VERSION}-${target.cua.label}-binary.tar.gz`;
   const url = `https://github.com/trycua/cua/releases/download/cua-driver-rs-v${CUA_DRIVER_VERSION}/${archive}`;
@@ -120,7 +120,7 @@ function unsupported(message: string): string {
 
 const speech = join(out, `speech-${host}`);
 if (target.speech) {
-  const work = mkdtempSync(join(tmpdir(), 'jarvis-speech-'));
+  const work = mkdtempSync(join(tmpdir(), 'meow-speech-'));
   try {
     const url = `https://github.com/nyosegawa/speech.cpp/releases/download/v${SPEECH_VERSION}/${target.speech.zip}`;
     const zip = download(url, target.speech.sha256, work);

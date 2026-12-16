@@ -22,6 +22,6 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
     if event.id() == SETTINGS_ITEM
         && let Err(error) = crate::bring_forward(app, crate::SETTINGS)
     {
-        eprintln!("[jarvis] could not open the settings: {error}");
+        eprintln!("[meow] could not open the settings: {error}");
     }
 }

@@ -18,7 +18,7 @@ export function NotchSignal({
   state,
   level = null,
   label,
-  into = 'jarvis',
+  into = 'meow',
 }: {
   state: SignalState;
   level?: (() => number) | null;
@@ -53,9 +53,9 @@ export function NotchSignal({
       className="notch-signal"
       data-state={state}
       data-ring={ringed(state) ? '' : undefined}
-      data-into={into === 'jarvis' ? undefined : into}
+      data-into={into === 'meow' ? undefined : into}
       role="img"
-      aria-label={`Jarvis: ${label}`}
+      aria-label={`Meow: ${label}`}
     >
       {BARS.map((weight, index) => (
         <span

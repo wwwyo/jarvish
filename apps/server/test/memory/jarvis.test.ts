@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 function folder(): string {
-  const made = mkdtempSync(join(tmpdir(), 'jarvis-memory-'));
+  const made = mkdtempSync(join(tmpdir(), 'meow-memory-'));
   folders.push(made);
   return made;
 }
@@ -94,7 +94,7 @@ function factsIn(memory: Memory): string {
     .join('\n');
 }
 
-describe('dreaming in Jarvis', () => {
+describe('dreaming in Meow', () => {
   it("judges every waiting day with the harness, then waits for today's", async () => {
     const { memory, at } = memoryOn('2026-12-01');
     memory.log({ kind: 'message', speaker: 'user', text: 'My sister is Aya.' });
@@ -471,7 +471,7 @@ describe('the memory routes', () => {
 
 describe("the memory's MCP tools", () => {
   async function client(memory: Memory, dreamer?: Dreamer): Promise<Client> {
-    const server = new McpServer({ name: 'jarvis', version: '0' });
+    const server = new McpServer({ name: 'meow', version: '0' });
     registerMemoryTools(server, memory, dreamer);
     const [ours, theirs] = InMemoryTransport.createLinkedPair();
     await server.connect(theirs);

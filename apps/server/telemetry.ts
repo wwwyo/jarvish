@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 export const OTEL_RELAY_PATH = '/otel/v1/traces';
-export const OTEL_RELAY_HEADER = 'x-jarvis-token';
+export const OTEL_RELAY_HEADER = 'x-meow-token';
 
 const EXPORT_TIMEOUT_MS = 10_000;
 
@@ -144,7 +144,7 @@ export class Traces {
   #failed(why: string): void {
     if (why === this.#lastFailure) return;
     this.#lastFailure = why;
-    this.#log(`[jarvis] could not send a trace to ${this.origin}: ${why}`);
+    this.#log(`[meow] could not send a trace to ${this.origin}: ${why}`);
   }
 }
 

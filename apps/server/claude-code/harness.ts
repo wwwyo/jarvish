@@ -754,7 +754,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   #onEnd(q: Query, failure: unknown): void {
     if (failure && !this.#closed) {
-      console.error(`[jarvis] Claude Code ended in ${this.#context.conversationId}:`, failure);
+      console.error(`[meow] Claude Code ended in ${this.#context.conversationId}:`, failure);
     }
     if (this.#query !== q) return;
     this.#inbox?.close();
@@ -841,7 +841,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#toolPhase('start', toolName, input.tool_input);
     if (!isMcpTool(toolName)) return {};
     const verdict = await this.#control(toolName, input.tool_input);
-    return verdict.allowed ? allowNow("Jarvis's control allowed this call.") : deny(verdict.reason);
+    return verdict.allowed ? allowNow("Meow's control allowed this call.") : deny(verdict.reason);
   }
 
   #control(toolName: string, input: unknown): Promise<Verdict> {
@@ -909,7 +909,7 @@ class ClaudeCodeSession implements HarnessSession {
 
   async #answerQuestions(toolInput: unknown): Promise<HookJSONOutput> {
     const questions = toolQuestions(toolInput);
-    if (!questions) return deny('Jarvis could not read the question.');
+    if (!questions) return deny('Meow could not read the question.');
     const answers: Record<string, string> = {};
     for (const question of questions) {
       const choice = await this.#context.action(question.request);
@@ -1155,7 +1155,7 @@ export function tracingEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
   const own = env.OTEL_RESOURCE_ATTRIBUTES?.trim();
-  const conversation = `jarvis.conversation.id=${encodeURIComponent(conversationId)}`;
+  const conversation = `meow.conversation.id=${encodeURIComponent(conversationId)}`;
   return {
     CLAUDE_CODE_EMIT_STARTUP_TIMING: '1',
     CLAUDE_CODE_ENABLE_TELEMETRY: '1',

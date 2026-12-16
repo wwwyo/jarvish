@@ -1,6 +1,6 @@
-# Design — Jarvis
+# Design — Meow
 
-The source of the desktop app's colors, type and spacing. `app/styles.css` opens with the two CSS blocks below, word for word, and `test/app/styles.test.ts` fails when they differ or when a rule outside them writes a color that is not one of these tokens. To change a value, change it here and copy the block to the top of `app/styles.css`.
+The source of the desktop app's colors, type and spacing. `apps/desktop/app/styles.css` opens with the two CSS blocks below, word for word, and `apps/desktop/test/styles.test.ts` fails when they differ or when a rule outside them writes a color that is not one of these tokens. To change a value, change it here and copy the block to the top of `apps/desktop/app/styles.css`.
 
 ## System
 - Genre · modern-minimal
@@ -149,10 +149,10 @@ Palette tokens are named by hue and HSL lightness × 1000 (`--gray-965` is `#f5f
 - Assets: `assets/logo/` (light and dark of the logo, symbol and wordmark).
 
 ## Motion
-- Two easings, `--ease-out` for entering and `--ease-in-out` for moving. Every animation has a `prefers-reduced-motion: reduce` rule in `app/styles.css`.
+- Two easings, `--ease-out` for entering and `--ease-in-out` for moving. Every animation has a `prefers-reduced-motion: reduce` rule in `apps/desktop/app/styles.css`.
 
 ## Exports
-- The top of `app/styles.css` (the Tokens and Components blocks above). The test checks it.
+- The top of `apps/desktop/app/styles.css` (the Tokens and Components blocks above). The test checks it.
 
 ## Notes
-- Extracted from `app/styles.css` on 2026-12-09. Frames Jarvis draws (served from `frame:`) choose their own colors and are not bound by this file.
+- Extracted from `apps/desktop/app/styles.css` on 2026-12-09. Frames Meow draws (served from `frame:`) choose their own colors and are not bound by this file.

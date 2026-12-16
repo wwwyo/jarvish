@@ -135,7 +135,7 @@ export class Talk {
       from.dropped = true;
       full = from.complete || from.begun ? `${from.text.trimEnd()}\n${words.trimStart()}` : joined(from.text, words);
       if (from.turnId) this.#turns.delete(from.turnId);
-      await this.#parts.abort().catch((error) => console.warn('[jarvis] voice: abort:', error));
+      await this.#parts.abort().catch((error) => console.warn('[meow] voice: abort:', error));
     }
     const looking = Promise.all([seenAtStart, pointing]).then(([seen, at]) => ({ ...seen, ...at }));
     const sent: Sent = {
@@ -157,7 +157,7 @@ export class Talk {
     try {
       result = await this.#parts.send(full, seen);
     } catch (error) {
-      console.warn('[jarvis] voice: could not send the words:', error);
+      console.warn('[meow] voice: could not send the words:', error);
       if (!sent.dropped) this.#forget(sent);
       if (this.#sent === sent) this.#sent = null;
       this.#parts.unsent?.(full, seen);

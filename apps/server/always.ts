@@ -142,6 +142,7 @@ const FORMER_SOULS = new Set([
   '5aa7ea501fa2de412d30d07bba266a81b5da204414bfd323d9a319838781f443',
   'f27385e9120ab7a1a538e5b67a7767fd94f3085e4aaee2a5d7dbe21ee5f03fe2',
   'c1ecb1084bf3233140002831d3ff537b45f82db6571cda92ac37ca2289da7e26',
+  '9469369f40876f0935d1034fcf999eea0fa8483232c2309b6895dfbaae53ff35',
 ]);
 
 export function ensureSoul(dataDir: string): string {
@@ -301,7 +302,7 @@ async function readResource(
   options: AlwaysOptions,
   timeout: number,
 ): Promise<string> {
-  const client = new Client({ name: 'jarvis-always', version: '0.1.0' });
+  const client = new Client({ name: 'meow-always', version: '0.1.0' });
   try {
     await client.connect(await (options.transport ?? transportFor)(entry, options.env ?? process.env), { timeout });
     const result = await client.readResource({ uri }, { timeout });

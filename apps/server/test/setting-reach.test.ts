@@ -205,7 +205,7 @@ async function settingsText(client: RoleClients): Promise<string> {
   return textOf(await client.callTool({ name: 'settings_read', arguments: {} }));
 }
 
-describe('what Jarvis can reach of what the owner can change', () => {
+describe('what Meow can reach of what the owner can change', () => {
   it('names every write route, with no row left for a route that is gone', async () => {
     const { s, client } = await everything();
     const routes = writeRoutes(s);
@@ -225,7 +225,7 @@ describe('what Jarvis can reach of what the owner can change', () => {
     expect(Object.keys(STORED).sort()).toEqual([...STORAGE_KEYS].sort());
   });
 
-  it('has a tool for every route, command and stored key Jarvis reaches, and a setting for every setting row', async () => {
+  it('has a tool for every route, command and stored key Meow reaches, and a setting for every setting row', async () => {
     const { client } = await everything();
     const tools = (await client.listTools()).tools.map((tool) => tool.name);
     const named = REACHES.flatMap((reach) => ('tools' in reach ? reach.tools : []));
@@ -258,7 +258,7 @@ describe('what Jarvis can reach of what the owner can change', () => {
     await client.close();
   });
 
-  it('asks on the card, either way, before a setting that opens or widens what Jarvis may do', async () => {
+  it('asks on the card, either way, before a setting that opens or widens what Meow may do', async () => {
     const { s, client } = await everything();
     const asking: Record<string, unknown> = {
       permission_mode: 'default',

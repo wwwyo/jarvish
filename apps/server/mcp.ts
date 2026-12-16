@@ -134,7 +134,7 @@ export interface RuleDeps {
   control?: ControlSetup;
 }
 
-export function jarvisRules({ conversations, fields, control }: RuleDeps): RuleSource {
+export function meowRules({ conversations, fields, control }: RuleDeps): RuleSource {
   return async (token, role, tool, input) => {
     const conversationId = conversations.conversationForMcpToken(token);
     if (!conversationId) return { type: 'refuse', message: 'This conversation has ended.' };
@@ -344,8 +344,8 @@ function registerSettingsTools(
   server.registerTool(
     SETTINGS_TOOL,
     {
-      title: "Open Jarvis's settings window",
-      description: "Opens Jarvis's settings window.",
+      title: "Open Meow's settings window",
+      description: "Opens Meow's settings window.",
       inputSchema: {},
     },
     async () => {

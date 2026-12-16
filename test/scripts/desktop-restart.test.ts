@@ -33,8 +33,8 @@ describe('bun run desktop:restart', () => {
   });
 
   it('ends on one line and an exit code a caller can read', () => {
-    expect(summary('rolled-back', 'Jarvis abc did not come up\nso')).toBe(
-      'desktop:restart: rolled-back: Jarvis abc did not come up so',
+    expect(summary('rolled-back', 'Meow abc did not come up\nso')).toBe(
+      'desktop:restart: rolled-back: Meow abc did not come up so',
     );
     expect(OUTCOMES.restarted).toBe(0);
     expect(

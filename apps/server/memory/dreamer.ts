@@ -282,7 +282,7 @@ export class Dreamer {
           try {
             await this.#dreamDays();
           } catch (error) {
-            console.error(`[jarvis] memory: dreaming stopped: ${(error as Error).message}`);
+            console.error(`[meow] memory: dreaming stopped: ${(error as Error).message}`);
           }
         }
         const queued = this.#queue.shift();
@@ -334,11 +334,11 @@ export class Dreamer {
       count(batch, await this.#dreamOne(beginImport(this.#options.memory, document), request));
     } catch (error) {
       if (error instanceof PlanRefused) {
-        console.error(`[jarvis] memory: dreaming gave up on ${document.name} for now`);
+        console.error(`[meow] memory: dreaming gave up on ${document.name} for now`);
         batch.gaveUp.push(document.name);
       } else {
         const message = (error as Error).message;
-        console.error(`[jarvis] memory: bringing in stopped at ${document.name}: ${message}`);
+        console.error(`[meow] memory: bringing in stopped at ${document.name}: ${message}`);
         const cleared = new Set([batch, ...this.#queue.splice(0).map((left) => left.batch)]);
         for (const each of cleared) this.#finish(each, `It stopped at ${document.name}: ${message}`);
         return;
@@ -369,7 +369,7 @@ export class Dreamer {
           const plan = Plan.safeParse(answer);
           if (!plan.success) throw new PlanRefused(`the plan is refused:\n${z.prettifyError(plan.error)}`);
           const done = applyDream(memory, start.token, plan.data);
-          console.log(`[jarvis] memory: dreamed ${what}: ${done.added.length} added, ${done.overwritten} overwritten`);
+          console.log(`[meow] memory: dreamed ${what}: ${done.added.length} added, ${done.overwritten} overwritten`);
           return { added: done.added.length, overwritten: done.overwritten };
         } catch (error) {
           if (!(error instanceof PlanRefused) || attempt > 0) throw error;

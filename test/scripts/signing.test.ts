@@ -9,7 +9,7 @@ import {
   signingConfig,
 } from '../../scripts/signing.ts';
 
-describe('signing Jarvis.app the same way on every build', () => {
+describe('signing Meow.app the same way on every build', () => {
   it('builds with the bundle config, and signs with the certificate only when there is one', () => {
     expect(buildArgs(null)).toEqual(['tauri', 'build', '--config', 'src-tauri/tauri.bundle.conf.json']);
     const signed = buildArgs(SIGNING_IDENTITY);

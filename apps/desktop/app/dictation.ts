@@ -6,15 +6,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { browserStorage, type KeptStorage, store, stored } from './storage.ts';
 
 export type Destination =
-  { kind: 'jarvis' } | { kind: 'secure'; app: string } | { kind: 'field'; app: string; pid: number; terminal: boolean };
+  { kind: 'meow' } | { kind: 'secure'; app: string } | { kind: 'field'; app: string; pid: number; terminal: boolean };
 
 export type FieldDestination = Extract<Destination, { kind: 'field' }>;
 
-export type HeardGoes = 'jarvis' | 'field' | 'nowhere';
+export type HeardGoes = 'meow' | 'field' | 'nowhere';
 
 export type Dictated = 'typed' | 'missed';
 
-export const JARVIS: Destination = { kind: 'jarvis' };
+export const MEOW: Destination = { kind: 'meow' };
 export const HELD_GRACE_MS = 500;
 
 const FILLER =
@@ -25,7 +25,7 @@ export function withoutFillers(text: string): string {
 }
 
 export function turnGoes(held: Destination | null, on: boolean): HeardGoes {
-  if (!on || held === null || held.kind === 'jarvis') return 'jarvis';
+  if (!on || held === null || held.kind === 'meow') return 'meow';
   return held.kind === 'field' ? 'field' : 'nowhere';
 }
 
@@ -33,7 +33,7 @@ export type Heading = Destination | 'unsettled' | null;
 
 export function heardShown(text: string, heading: Heading, on: boolean): string | null {
   if (text === '' || (on && heading === 'unsettled')) return null;
-  return turnGoes(heading === 'unsettled' ? null : heading, on) === 'jarvis' ? text : null;
+  return turnGoes(heading === 'unsettled' ? null : heading, on) === 'meow' ? text : null;
 }
 
 export class DictationKey {

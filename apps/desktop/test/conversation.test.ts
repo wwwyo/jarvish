@@ -1,4 +1,4 @@
-import type { JarvisEvent } from '@meow/server/events.ts';
+import type { MeowEvent } from '@meow/server/events.ts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -20,7 +20,7 @@ function play(events: StoredEvent[]): ConversationState {
 }
 
 let seq = 0;
-function at(event: JarvisEvent): StoredEvent {
+function at(event: MeowEvent): StoredEvent {
   seq += 1;
   return { ...event, seq };
 }
@@ -140,7 +140,7 @@ describe('what the panel shows', () => {
     expect(state.tools).toEqual([]);
   });
 
-  it("shows words said while Jarvis worked as the owner's, with the rest of the answer under them", () => {
+  it("shows words said while Meow worked as the owner's, with the rest of the answer under them", () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'w1', text: 'ファイルを整理して' }),
       at({ type: 'text-delta', turnId: 'w1', text: '整理します。' }),
@@ -162,7 +162,7 @@ describe('what the panel shows', () => {
     expect(state.turnId).toBeNull();
   });
 
-  it("puts a reaction Jarvis answered with on the owner's words, with no answer under them", () => {
+  it("puts a reaction Meow answered with on the owner's words, with no answer under them", () => {
     const state = play([
       at({ type: 'turn-start', turnId: 'r1', text: 'ok' }),
       at({ type: 'reaction', turnId: 'r1', emoji: '👍' }),
@@ -322,7 +322,7 @@ describe('what the panel shows', () => {
     expect(state.context).toEqual({ used: 84_000, size: 200_000, percent: 42 });
   });
 
-  it('shapes the assistant after what Jarvis is doing', () => {
+  it('shapes the assistant after what Meow is doing', () => {
     expect(orbState(EMPTY, false)).toBe('offline');
     expect(orbState(EMPTY, true)).toBe('idle');
     let state = play([at({ type: 'turn-start', turnId: 'o1', text: '東京の天気' })]);
@@ -345,7 +345,7 @@ describe('what the panel shows', () => {
         kind: 'permission',
         question: '開いてよいですか',
         options: [{ id: 'allow', label: '許可' }],
-      } as JarvisEvent),
+      } as MeowEvent),
     );
     expect(orbState(state, true)).toBe('waiting');
   });
@@ -411,7 +411,7 @@ describe('what the panel shows', () => {
 
     const after = [
       at({ type: 'work-end', workId: 'aaaaaaaa', state: 'done', report: 'All pass.' }),
-      at({ type: 'turn-start', turnId: 't2', text: '[Jarvis] The work…', work: 'aaaaaaaa' }),
+      at({ type: 'turn-start', turnId: 't2', text: '[Meow] The work…', work: 'aaaaaaaa' }),
       at({ type: 'work-told', workId: 'aaaaaaaa', ends: 1 }),
       at({ type: 'text-delta', turnId: 't2', text: '全部通りました。' }),
     ].reduce(fold, state);
@@ -422,7 +422,7 @@ describe('what the panel shows', () => {
   });
 
   it('does not take a kept board turn for the owner’s words', () => {
-    const stored = { type: 'turn-start', turnId: 't2', text: '[Jarvis] A board post…', board: 'b1' } as JarvisEvent;
+    const stored = { type: 'turn-start', turnId: 't2', text: '[Meow] A board post…', board: 'b1' } as MeowEvent;
     const state = play([at({ type: 'turn-start', turnId: 't1', text: 'テストを回して' }), at(stored)]);
     expect(state.items.filter((item) => item.kind === 'user').map((item) => item.text)).toEqual(['テストを回して']);
   });
@@ -432,7 +432,7 @@ describe('what the panel shows', () => {
       at({ type: 'turn-start', turnId: 't1', text: 'テストを回して' }),
       at({ type: 'turn-end', turnId: 't1', reason: 'completed' }),
       at({ type: 'cleared' }),
-      at({ type: 'turn-start', turnId: 't2', text: '[Jarvis] The work…', work: 'aaaaaaaa' }),
+      at({ type: 'turn-start', turnId: 't2', text: '[Meow] The work…', work: 'aaaaaaaa' }),
       at({ type: 'text-delta', turnId: 't2', text: '全部通りました。' }),
     ]);
     expect(lastExchange(state)).toMatchObject([{ kind: 'assistant', turnId: 't2' }]);
@@ -458,9 +458,9 @@ describe('what the panel shows', () => {
     expect(state.works.get('aaaaaaaa')).toMatchObject({ report: 'Two.', ends: 2, reported: false });
   });
 
-  it('leaves out work sessions kept by an older Jarvis', () => {
+  it('leaves out work sessions kept by an older Meow', () => {
     const old = { type: 'work-start', workId: 'bbbbbbbb', title: 'テスト', task: 'Run the tests.', resumeId: 'r1' };
-    const state = play([at(old as JarvisEvent), at({ type: 'work-step', workId: 'bbbbbbbb', label: 'Running' })]);
+    const state = play([at(old as MeowEvent), at({ type: 'work-step', workId: 'bbbbbbbb', label: 'Running' })]);
     expect(state.works.size).toBe(0);
   });
 });

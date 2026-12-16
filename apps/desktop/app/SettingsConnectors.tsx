@@ -92,7 +92,7 @@ export function ConnectorsSection({
     try {
       setSettings(await client.read());
     } catch (error) {
-      console.warn('[jarvis] settings:', error);
+      console.warn('[meow] settings:', error);
       setNote(t.settingsUnreadable);
     }
   }, [client, t]);
@@ -110,7 +110,7 @@ export function ConnectorsSection({
         if (failure === null) await load();
         return failure === null;
       } catch (error) {
-        console.warn('[jarvis] settings:', error);
+        console.warn('[meow] settings:', error);
         setNote(t.failed);
         return false;
       }

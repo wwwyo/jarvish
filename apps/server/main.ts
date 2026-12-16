@@ -34,7 +34,7 @@ import { legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
 import { inspectServer } from './mcp-inspect.ts';
 import { McpOAuth } from './mcp-oauth.ts';
-import { jarvisRules } from './mcp.ts';
+import { meowRules } from './mcp.ts';
 import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
@@ -71,9 +71,7 @@ function openMemory(): Memory {
     try {
       return new Memory(kept);
     } catch (error) {
-      console.error(
-        `[jarvis] memory: cannot open ${kept}, so ${config.memoryDir} is used: ${(error as Error).message}`,
-      );
+      console.error(`[meow] memory: cannot open ${kept}, so ${config.memoryDir} is used: ${(error as Error).message}`);
     }
   }
   return new Memory(config.memoryDir);
@@ -129,10 +127,10 @@ const owners = new OwnerServers({
   transport: signedInTransport,
   callTimeoutMs: config.actionTimeoutMs + 60_000,
 });
-const jarvisControl = new Control({
+const meowControl = new Control({
   policy,
   permissions,
-  rules: (token, role, tool, input) => jarvisRules({ conversations, fields, control })(token, role, tool, input),
+  rules: (token, role, tool, input) => meowRules({ conversations, fields, control })(token, role, tool, input),
 });
 const claudeCode =
   config.harness === 'claude-code'
@@ -153,7 +151,7 @@ const claudeCode =
         extensions: store,
         signIn: oauth,
         permissions,
-        control: jarvisControl,
+        control: meowControl,
         openUrl: async (url) => (await macOpen(url)).ok,
       })
     : null;
@@ -164,14 +162,14 @@ const signIn = claudeCode
 
 async function startPi(): Promise<Harness> {
   const piModel = config.piModel;
-  if (!piModel) throw new Error('JARVIS_PI_MODEL is not set');
+  if (!piModel) throw new Error('MEOW_PI_MODEL is not set');
   const [{ builtinModels }, { PiHarness, piModelId }] = await Promise.all([
     import('@earendil-works/pi-ai/providers/all'),
     import('./pi/harness.ts'),
   ]);
   const models = builtinModels();
   const model = models.getModel(piModel.provider, piModel.id);
-  if (!model) throw new Error(`JARVIS_PI_MODEL names a model Pi does not know: ${piModel.provider}/${piModel.id}`);
+  if (!model) throw new Error(`MEOW_PI_MODEL names a model Pi does not know: ${piModel.provider}/${piModel.id}`);
   const auth = await models.getAuth(model).catch(() => undefined);
   console.log(
     auth
@@ -180,7 +178,7 @@ async function startPi(): Promise<Harness> {
   );
   const choices = config.piModels.map(({ provider, id }) => {
     const choice = models.getModel(provider, id);
-    if (!choice) throw new Error(`JARVIS_PI_MODELS names a model Pi does not know: ${provider}/${id}`);
+    if (!choice) throw new Error(`MEOW_PI_MODELS names a model Pi does not know: ${provider}/${id}`);
     return { id: piModelId(choice), label: choice.name, model: choice };
   });
   return new PiHarness({
@@ -193,7 +191,7 @@ async function startPi(): Promise<Harness> {
     transcripts: store,
     actionTimeoutMs: config.actionTimeoutMs,
     extensions: store,
-    control: jarvisControl,
+    control: meowControl,
     owners,
     openUrl: async (url) => (await macOpen(url)).ok,
   });
@@ -201,7 +199,7 @@ async function startPi(): Promise<Harness> {
 const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) });
 const traceTo = traceConfig(process.env, BUILD ?? undefined);
 const traces = traceTo ? new Traces(traceTo) : null;
-if (traces) console.error(`[jarvis] sending each turn's trace to ${traces.origin}`);
+if (traces) console.error(`[meow] sending each turn's trace to ${traces.origin}`);
 const conversations = new Conversations({
   store,
   harness,
@@ -211,7 +209,7 @@ const conversations = new Conversations({
   traces,
   memoryLog: new MemoryLog({
     write: ({ speaker, text, conversation }) =>
-      memory.log({ kind: 'message', speaker, text, client: 'jarvis', conversation }),
+      memory.log({ kind: 'message', speaker, text, client: 'meow', conversation }),
     cleared: (conversation) => memory.log({ kind: 'cleared', conversation }),
   }),
   inbox,
@@ -274,7 +272,7 @@ const app = createApp({
   signIn,
   allowedOrigins: config.allowedOrigins,
   control,
-  passes: jarvisControl,
+  passes: meowControl,
   fields,
   always,
   memory: { memory, dreamer },
@@ -311,7 +309,7 @@ const app = createApp({
 });
 
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, () => {
-  console.log(`Jarvis is listening on ${base}`);
+  console.log(`Meow is listening on ${base}`);
   console.log(`Clients read their token from ${config.clientTokenPath}`);
   if (claudeCode) {
     console.log(
@@ -340,7 +338,7 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 function appPids(): number[] {
-  const given = Number(process.env.JARVIS_APP_PID);
+  const given = Number(process.env.MEOW_APP_PID);
   if (Number.isSafeInteger(given) && given > 0) return [given];
   return BUNDLED ? [process.ppid] : [];
 }

@@ -73,7 +73,7 @@ describe('the settings window', () => {
     });
   });
 
-  it('adds and removes a server on the owner’s click, with the same checks as Jarvis’s tool', async () => {
+  it('adds and removes a server on the owner’s click, with the same checks as Meow’s tool', async () => {
     const s = started();
     const added = await call(s, 'POST', '/extensions/mcp-servers', notes);
     expect(added.status).toBe(200);
@@ -160,7 +160,7 @@ describe('the settings window', () => {
 
     const { secrets, kept } = fakeSecrets();
     const t = started({ secrets });
-    for (const name of ['JARVIS_TOKEN', 'ANTHROPIC_API_KEY', '1KEY', 'A-B', 'PATH', 'HOME', 'LC_ALL']) {
+    for (const name of ['MEOW_TOKEN', 'ANTHROPIC_API_KEY', '1KEY', 'A-B', 'PATH', 'HOME', 'LC_ALL']) {
       expect((await call(t, 'PUT', `/extensions/secrets/${name}`, { value: 'k' })).status).toBe(400);
     }
     for (const value of ['', 'two\nlines', 42]) {
@@ -182,7 +182,7 @@ describe('the settings window', () => {
     expect(kept.has('notes')).toBe(true);
 
     // oxlint-disable-next-line jarvish/no-comments
-    // Claude Code takes one headersHelper a server, so a secret kept in Jarvis waits until they have moved.
+    // Claude Code takes one headersHelper a server, so a secret kept in Meow waits until they have moved.
     s.store.setSecret({ name: 'NOTES_TEAM', setAt: 1 });
     const both = await call(s, 'PUT', '/extensions/mcp-servers/notes', {
       ...notes,
@@ -246,7 +246,7 @@ describe('the settings window', () => {
 
   it('adds a plugin only where one is, and removes plugins and skills', async () => {
     const s = started();
-    const folder = mkdtempSync(join(tmpdir(), 'jarvis-plugin-'));
+    const folder = mkdtempSync(join(tmpdir(), 'meow-plugin-'));
     folders.push(folder);
     expect((await call(s, 'POST', '/extensions/plugins', { path: folder })).status).toBe(400);
     expect((await call(s, 'POST', '/extensions/plugins', { path: 'relative/path' })).status).toBe(400);
@@ -265,7 +265,7 @@ describe('the settings window', () => {
   it('moves a plugin folder to another path', async () => {
     const s = started();
     const plugin = (name: string) => {
-      const folder = mkdtempSync(join(tmpdir(), `jarvis-${name}-`));
+      const folder = mkdtempSync(join(tmpdir(), `meow-${name}-`));
       folders.push(folder);
       mkdirSync(join(folder, '.claude-plugin'));
       writeFileSync(join(folder, '.claude-plugin', 'plugin.json'), `{"name":"${name}"}`);

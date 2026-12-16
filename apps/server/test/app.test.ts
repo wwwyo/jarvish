@@ -409,7 +409,7 @@ describe('a conversation', () => {
     await post(current, '/conversations/c1/messages', { text: 'go', key: 'k1' });
     const actionId = await askOf(current);
 
-    const res = await post(current, '/conversations/c1/messages', { text: 'ジャービス、やめて。', key: 'k2' });
+    const res = await post(current, '/conversations/c1/messages', { text: 'ミャウ、やめて。', key: 'k2' });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ answered: actionId, choice: DENY });
     await waitFor(() => answers.length > 0);
@@ -420,7 +420,7 @@ describe('a conversation', () => {
       actionId,
       choice: DENY,
       by: 'person',
-      heard: 'ジャービス、やめて。',
+      heard: 'ミャウ、やめて。',
     });
   });
 
@@ -519,12 +519,12 @@ describe('a conversation', () => {
     expect(await say('許可', 'k2', { kind: 'inbox', id: 'i-0000000a' })).toMatchObject({ added: true });
     expect(await say('明日の天気は？', 'k3', { kind: 'action', id: cities })).toMatchObject({ added: true });
     expect(harness.added.at(-1)).toBe(
-      '明日の天気は？\n\n[Jarvis] The user has open beside the list the card waiting for their answer: "どこに泊まりますか？" ("東京", "大阪"). Their words did not pick an option; it is answered on the card.',
+      '明日の天気は？\n\n[Meow] The user has open beside the list the card waiting for their answer: "どこに泊まりますか？" ("東京", "大阪"). Their words did not pick an option; it is answered on the card.',
     );
     expect(await say('大阪', 'k4', { kind: 'action', id: cities })).toEqual({ answered: cities, choice: 'osaka' });
     expect(await say('東京', 'k5', { kind: 'past', id: cities })).toMatchObject({ added: true });
     expect(harness.added.at(-1)).toMatch(
-      /^東京\n\n\[Jarvis\] The user has open beside the list a card they answered "大阪" at /,
+      /^東京\n\n\[Meow\] The user has open beside the list a card they answered "大阪" at /,
     );
     expect(await say('許可', 'k6')).toEqual({ answered: del, choice: ALLOW });
     expect(
@@ -672,17 +672,17 @@ describe('the speech vocabulary from the settings window', () => {
   it('changes a word’s spelling, keeping its readings as given', async () => {
     current = setup(new FakeHarness());
     await send(current, 'PUT', { word: '風土期', readings: ['ふどき'] });
-    await send(current, 'PUT', { word: 'Jarvis' });
+    await send(current, 'PUT', { word: 'Meow' });
     const renamed = await send(current, 'PUT', { was: '風土期', word: '風土記', readings: ['ふどき'] });
     expect(renamed.status).toBe(200);
     expect(await renamed.json()).toEqual({
       words: [
-        { word: 'Jarvis', readings: [] },
+        { word: 'Meow', readings: [] },
         { word: '風土記', readings: ['ふどき'] },
       ],
     });
     expect((await send(current, 'PUT', { was: 'missing', word: 'x' })).status).toBe(404);
-    expect((await send(current, 'PUT', { was: '風土記', word: 'Jarvis' })).status).toBe(409);
+    expect((await send(current, 'PUT', { was: '風土記', word: 'Meow' })).status).toBe(409);
   });
 
   it("answers the settings window's preflight", async () => {

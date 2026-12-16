@@ -81,7 +81,7 @@ export class Memory {
         try {
           runGit(dir, ['init', '-q']);
         } catch (error) {
-          console.error(`[jarvis] memory: could not start the memory's Git history: ${(error as Error).message}`);
+          console.error(`[meow] memory: could not start the memory's Git history: ${(error as Error).message}`);
           this.git = false;
           return;
         }
@@ -311,7 +311,7 @@ export class Memory {
       runGit(this.dir, ['commit', '-q', '--allow-empty', '-m', message]);
       return true;
     } catch (error) {
-      console.error(`[jarvis] memory: could not record "${message}" in Git: ${(error as Error).message}`);
+      console.error(`[meow] memory: could not record "${message}" in Git: ${(error as Error).message}`);
       return false;
     }
   }
@@ -362,7 +362,7 @@ function hasGit(): boolean {
     execFileSync('git', ['--version'], { stdio: 'ignore' });
     return true;
   } catch {
-    console.error('[jarvis] memory: git is not installed, so the memory keeps no history.');
+    console.error('[meow] memory: git is not installed, so the memory keeps no history.');
     return false;
   }
 }
@@ -370,7 +370,7 @@ function hasGit(): boolean {
 function runGit(cwd: string, args: string[]): string {
   return execFileSync(
     'git',
-    ['-c', 'user.name=jarvis', '-c', 'user.email=jarvis@localhost', '-c', 'commit.gpgsign=false', ...args],
+    ['-c', 'user.name=meow', '-c', 'user.email=meow@localhost', '-c', 'commit.gpgsign=false', ...args],
     { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
   );
 }

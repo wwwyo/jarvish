@@ -1,10 +1,12 @@
 import { FETCH_METHODS } from '@meow/shared/ui/frame.ts';
 
 export const IFRAME = {
-  say: 'jarvisSay',
-  fetch: 'jarvisFetch',
-  fetched: 'jarvisFetched',
+  say: 'meowSay',
+  fetch: 'meowFetch',
+  fetched: 'meowFetched',
 } as const;
+
+export const FRAMES_BEFORE_MEOW = 'jarvis';
 
 export const MAX_SAY = 200;
 const MAX_FETCH_URL = 4_000;

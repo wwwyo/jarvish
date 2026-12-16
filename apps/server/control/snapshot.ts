@@ -6,7 +6,7 @@ import type { Selection } from '../field.ts';
 import type { Driver, DriverContent } from './cua.ts';
 import type { Decision } from './policy.ts';
 
-export const SNAPSHOT_SESSION = 'jarvis/look';
+export const SNAPSHOT_SESSION = 'meow/look';
 export const SNAPSHOT_IMAGE_EDGE = 1600;
 export const MAX_SNAPSHOT_TEXT = 12_000;
 const MAX_ROW_TEXT = 1_000;

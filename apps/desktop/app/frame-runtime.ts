@@ -1,6 +1,6 @@
-import { IFRAME, type IframeFetched } from './frame-iframe.ts';
+import { FRAMES_BEFORE_MEOW, IFRAME, type IframeFetched } from './frame-iframe.ts';
 
-const jarvis = {
+const meow = {
   say: (text: string) => parent.postMessage({ [IFRAME.say]: String(text) }, '*'),
 };
 
@@ -43,4 +43,4 @@ addEventListener('message', (event) => {
   fetching.delete(answer.id);
 });
 
-Object.assign(globalThis, { jarvis, fetch: iframeFetch });
+Object.assign(globalThis, { meow, [FRAMES_BEFORE_MEOW]: meow, fetch: iframeFetch });

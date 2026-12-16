@@ -8,7 +8,7 @@ import { readPolicy } from '../../control/policy.ts';
 
 describe('the policy for the Mac', () => {
   it('reads the policy file on top of the defaults and refuses a broken one', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'jarvis-policy-'));
+    const dir = mkdtempSync(join(tmpdir(), 'meow-policy-'));
     const path = join(dir, 'control-policy.json');
     expect(readPolicy(path).operate).toBe('ask');
     writeFileSync(path, '{"operate":"allow","quit":"deny"}');

@@ -1,15 +1,15 @@
 ---
 name: ui-sdk
-description: How to build app/ with UI SDK (@ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.24). Use it when changing app/ code that uses @ui-sdk/*. Covers where its reference lives, how components are imported and styled, and the rules app/ keeps.
+description: How to build apps/desktop/app/ with UI SDK (@ui-sdk/react and @ui-sdk/core, version 0.1.0-beta.24). Use it when changing apps/desktop/app/ code that uses @ui-sdk/*. Covers where its reference lives, how components are imported and styled, and the rules it keeps.
 ---
 
 # UI SDK
 
-UI SDK (from vercel-labs/ui) is a library of UI behaviors: keyboard navigation, focus, selection, popups and the ARIA they need. `@ui-sdk/core` holds the behaviors and `@ui-sdk/react` renders them as React components. They render no styles of their own; `@ui-sdk/core/web.css` gives them a default look, which `app/styles.css` themes.
+UI SDK (from vercel-labs/ui) is a library of UI behaviors: keyboard navigation, focus, selection, popups and the ARIA they need. `@ui-sdk/core` holds the behaviors and `@ui-sdk/react` renders them as React components. They render no styles of their own; `@ui-sdk/core/web.css` gives them a default look, which `apps/desktop/app/styles.css` themes.
 
 This skill is written for version **0.1.0-beta.24**. The library is in beta and changes between versions: where the installed types or docs disagree with this page, they win.
 
-Frames are plain HTML, CSS and JavaScript and use no UI SDK. Only `app/` uses it.
+Frames are plain HTML, CSS and JavaScript and use no UI SDK. Only `apps/desktop/app/` uses it.
 
 ## The reference
 
@@ -24,5 +24,5 @@ Frames are plain HTML, CSS and JavaScript and use no UI SDK. Only `app/` uses it
 - **Start or change.** `default*` props set where it starts; `value`, `checked`, `open` or `pressed` with their `on*Change` make it controlled. Keep app state in the change callbacks (`onValueChange`, `onCheckedChange`, `onOpenChange`), not in click or key listeners.
 - **Name every control** with its label part or `aria-label` when there is no visible text.
 - **Style from state**: target `data-slot` (a root's is the component's name, like `switch`; a part's is `<component>-<part>`, like `select-trigger`) and state attributes like `data-open`, `data-checked`, `data-selected`, `data-highlighted`, `data-pressed`, `data-disabled`. Never inline styles for state, and never generated ids.
-- **Colors come from design.md**: every color in `app/styles.css` is one of its tokens. Don't fight web.css with `!important`.
+- **Colors come from design.md**: every color in `apps/desktop/app/styles.css` is one of its tokens. Don't fight web.css with `!important`.
 - **Don't hand-roll what UI SDK has.** A `div` with `role="listbox"`, `"tablist"`, `"switch"`, `"slider"`, `"radiogroup"`, `"dialog"` or `"menu"` is almost always a mistake.

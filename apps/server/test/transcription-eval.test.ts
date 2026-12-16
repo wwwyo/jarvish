@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'jarvis-eval-'));
+  const dir = mkdtempSync(join(tmpdir(), 'meow-eval-'));
   dirs.push(dir);
   return dir;
 }
@@ -167,9 +167,9 @@ describe('the eval folder', () => {
     expect((await app.request('/sets/nope')).status).toBe(404);
   });
 
-  it('tells Jarvis the scores, numbers only', async () => {
+  it('tells Meow the scores, numbers only', async () => {
     const folder = new EvalFolder(tempDir());
-    const server = new McpServer({ name: 'jarvis', version: '0' });
+    const server = new McpServer({ name: 'meow', version: '0' });
     registerTranscriptionTool(server, folder);
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await server.connect(serverSide);

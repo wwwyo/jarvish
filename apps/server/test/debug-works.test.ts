@@ -64,7 +64,7 @@ describe('hiding secret values from the debug view', () => {
     expect(hideSecrets(text)).toBe(shown);
   });
 
-  it('hides a value Jarvis runs with wherever it shows up, and leaves ordinary words alone', () => {
+  it('hides a value Meow runs with wherever it shows up, and leaves ordinary words alone', () => {
     expect(hideSecrets('pasted plain-looking-value into the form', ['plain-looking-value'])).toBe(
       `pasted ${HIDDEN} into the form`,
     );

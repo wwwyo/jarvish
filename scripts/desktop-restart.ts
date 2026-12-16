@@ -9,14 +9,15 @@ import { isBuildOf } from '../apps/server/build.ts';
 const root = join(import.meta.dirname, '..');
 const target = join(root, 'apps', 'desktop', 'src-tauri', 'target');
 export const BUNDLE_ID = APP_ID;
-export const PROGRAM = 'jarvis';
+export const PROGRAM = 'meow';
 export const APP = join(target, 'release', 'bundle', 'macos', `${APP_NAME}.app`);
 export const PREVIOUS = join(target, 'release', 'bundle', 'macos-previous', `${APP_NAME}.app`);
 export const RESULT = join(target, 'desktop-restart.json');
 export const LOG = join(target, 'desktop-restart.log');
 export const BUILT = join(target, 'desktop-restart.built');
-const WRAPPER = '.app/Contents/MacOS/jarvis-wrapper';
-const PORT = Number(process.env.JARVIS_PORT ?? DEFAULT_PORT);
+const WRAPPER = '.app/Contents/MacOS/meow-server';
+const BEFORE_MEOW = { program: 'jarvis', wrapper: '.app/Contents/MacOS/jarvis-wrapper' };
+const PORT = Number(process.env.MEOW_PORT ?? DEFAULT_PORT);
 
 export const OUTCOMES = {
   restarted: 0,
@@ -136,10 +137,14 @@ async function waitUntilGone(pattern: string[], seconds: number): Promise<boolea
 }
 
 async function quit(): Promise<{ wasRunning: boolean; gone: boolean }> {
-  const wasRunning = running(['-x', PROGRAM]);
-  if (!wasRunning && !running(['-f', WRAPPER])) return { wasRunning, gone: true };
+  const programs = [PROGRAM, BEFORE_MEOW.program].map((name) => ['-x', name]);
+  const wrappers = [WRAPPER, BEFORE_MEOW.wrapper].map((path) => ['-f', path]);
+  const wasRunning = programs.some(running);
+  if (!wasRunning && !wrappers.some(running)) return { wasRunning, gone: true };
   spawnSync('osascript', ['-e', `quit app id "${BUNDLE_ID}"`], { stdio: 'inherit' });
-  const gone = (await waitUntilGone(['-x', PROGRAM], 30)) && (await waitUntilGone(['-f', WRAPPER], 10));
+  let gone = true;
+  for (const pattern of programs) gone = (await waitUntilGone(pattern, 30)) && gone;
+  for (const pattern of wrappers) gone = (await waitUntilGone(pattern, 10)) && gone;
   return { wasRunning, gone };
 }
 
@@ -195,7 +200,7 @@ function putPreviousBack(): void {
 }
 
 async function restart(options: Options): Promise<{ status: Status; message: string }> {
-  if (process.platform !== 'darwin') throw new Outcome('refused', 'Jarvis.app is built and opened only on a Mac');
+  if (process.platform !== 'darwin') throw new Outcome('refused', 'Meow.app is built and opened only on a Mac');
   rmSync(RESULT, { force: true });
   if (options.pull) {
     notPulled = pull();
@@ -205,9 +210,9 @@ async function restart(options: Options): Promise<{ status: Status; message: str
   const head = git('rev-parse', 'HEAD');
   const commit = git('rev-parse', '--short', 'HEAD');
   building = head;
-  const wasRunning = running(['-x', PROGRAM]);
+  const wasRunning = running(['-x', PROGRAM]) || running(['-x', BEFORE_MEOW.program]);
   if (options.ifChanged && builtFrom() === head && existsSync(APP)) {
-    return { status: 'up-to-date', message: `${commit} is already built: Jarvis was left as it is` };
+    return { status: 'up-to-date', message: `${commit} is already built: Meow was left as it is` };
   }
   const hadPrevious = existsSync(APP);
   if (hadPrevious) copyApp(APP, PREVIOUS);
@@ -218,36 +223,36 @@ async function restart(options: Options): Promise<{ status: Status; message: str
     writeFileSync(BUILT, `${head}\n`);
   } catch (error) {
     if (hadPrevious) putPreviousBack();
-    throw error instanceof Outcome ? new Outcome(error.status, `${error.message}: Jarvis was left as it was`) : error;
+    throw error instanceof Outcome ? new Outcome(error.status, `${error.message}: Meow was left as it was`) : error;
   }
   const quitting = await quit();
   if (!quitting.gone) {
     throw new Outcome(
       'quit-failed',
-      `${commit} is built, but Jarvis did not quit within 30 s (a dialog may be open, or bun run desktop is running): it was left running and nothing was opened`,
+      `${commit} is built, but Meow did not quit within 30 s (a dialog may be open, or bun run desktop is running): it was left running and nothing was opened`,
     );
   }
   if (options.ifChanged && !wasRunning && !quitting.wasRunning) {
-    return { status: 'built', message: `${commit} is built; Jarvis was not running, so it was not opened` };
+    return { status: 'built', message: `${commit} is built; Meow was not running, so it was not opened` };
   }
   if (await openAndCheck(head)) {
     const as = notPulled ? `, built as checked out (${notPulled.message})` : '';
-    return { status: 'restarted', message: `Jarvis ${commit} is up${as}` };
+    return { status: 'restarted', message: `Meow ${commit} is up${as}` };
   }
   const other = answered ? ` (127.0.0.1:${PORT} answered as ${answered})` : '';
   if (!hadPrevious)
-    throw new Outcome('down', `Jarvis ${commit} did not come up${other}, and there was no previous app to put back`);
-  console.log('\nthe new Jarvis did not come up: putting the previous one back');
+    throw new Outcome('down', `Meow ${commit} did not come up${other}, and there was no previous app to put back`);
+  console.log('\nthe new Meow did not come up: putting the previous one back');
   if (!(await quit()).gone)
-    throw new Outcome('down', `Jarvis ${commit} did not come up, and it would not quit to be replaced`);
+    throw new Outcome('down', `Meow ${commit} did not come up, and it would not quit to be replaced`);
   putPreviousBack();
   if (await openAndCheck()) {
     throw new Outcome(
       'rolled-back',
-      `Jarvis ${commit} did not come up${other}, so the previous Jarvis.app was put back and is up`,
+      `Meow ${commit} did not come up${other}, so the previous Meow.app was put back and is up`,
     );
   }
-  throw new Outcome('down', `Jarvis ${commit} did not come up, and neither did the previous one after it was put back`);
+  throw new Outcome('down', `Meow ${commit} did not come up, and neither did the previous one after it was put back`);
 }
 
 function finish(status: Status, message: string): never {

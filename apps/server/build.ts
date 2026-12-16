@@ -1,6 +1,6 @@
-declare const JARVIS_BUILD: string | undefined;
+declare const MEOW_BUILD: string | undefined;
 
-export const BUILD: string | null = typeof JARVIS_BUILD === 'string' && JARVIS_BUILD !== '' ? JARVIS_BUILD : null;
+export const BUILD: string | null = typeof MEOW_BUILD === 'string' && MEOW_BUILD !== '' ? MEOW_BUILD : null;
 
 export function isBuildOf(build: string, commit: string): boolean {
   const hash = build.replace(/-dirty$/, '');

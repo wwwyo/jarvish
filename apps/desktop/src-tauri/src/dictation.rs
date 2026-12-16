@@ -1,7 +1,7 @@
 //! Where the owner's voice goes while they hold the dictation key (`crate::holding`): into whatever app has the
 //! keyboard focus, as typed keys, never with Return, a line break or another control character, and never into a
-//! password field. What the focus is otherwise does not matter: without the key, the voice goes to Jarvis.
-//! Jarvis may also read a text field's whole text through the Accessibility API and set it anew, as a value, never
+//! password field. What the focus is otherwise does not matter: without the key, the voice goes to Meow.
+//! Meow may also read a text field's whole text through the Accessibility API and set it anew, as a value, never
 //! as keys.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
@@ -60,7 +60,7 @@ pub struct Selected {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Destination {
-    Jarvis,
+    Meow,
     Secure {
         app: String,
     },
@@ -291,7 +291,7 @@ pub async fn dictation_type(window: WebviewWindow, pid: i32, text: String) -> Re
         .map_err(|error| error.to_string())
 }
 
-/// Presses Return or ⌘Return in the field of the app `pid`: the owner said their send command. The one way Jarvis
+/// Presses Return or ⌘Return in the field of the app `pid`: the owner said their send command. The one way Meow
 /// presses it.
 #[tauri::command]
 pub async fn dictation_press_key(
@@ -315,7 +315,7 @@ pub async fn dictation_field_read(window: WebviewWindow) -> Result<Option<FieldT
 }
 
 /// The text selected in the element that has the focus in the app `pid`, when that element is in the window at
-/// `bounds`, read through Accessibility with no key sent and the clipboard untouched. Never Jarvis's own text or a
+/// `bounds`, read through Accessibility with no key sent and the clipboard untouched. Never Meow's own text or a
 /// password field's.
 #[tauri::command]
 pub async fn dictation_field_selected(
@@ -371,7 +371,7 @@ mod mac {
     use crate::line_log::LineLog;
 
     const TIMEOUT_SECONDS: f32 = 0.3;
-    const NOT_TRUSTED: &str = "Reading the field needs accessibility permission, which the user has not given Jarvis yet: they turn Jarvis on in System Settings > Privacy & Security > Accessibility.";
+    const NOT_TRUSTED: &str = "Reading the field needs accessibility permission, which the user has not given Meow yet: they turn Meow on in System Settings > Privacy & Security > Accessibility.";
     const TYPED_KEY: u16 = 0;
     const RETURN_KEY: u16 = 0x24;
 
@@ -509,11 +509,11 @@ mod mac {
     pub fn current() -> Destination {
         if !unsafe { AXIsProcessTrusted() } {
             note("dictation: no accessibility permission".into());
-            return Destination::Jarvis;
+            return Destination::Meow;
         }
         let Some(front) = front() else {
             note("dictation: no other app has the keyboard focus".into());
-            return Destination::Jarvis;
+            return Destination::Meow;
         };
         let into = super::destination(
             &front.app,
@@ -704,7 +704,7 @@ mod mac {
     use super::{Destination, FieldText, Rewrite, Selected, SendKey};
 
     pub fn current() -> Destination {
-        Destination::Jarvis
+        Destination::Meow
     }
 
     pub fn type_into(_pid: i32, _text: &str) -> bool {

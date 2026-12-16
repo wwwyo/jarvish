@@ -47,12 +47,12 @@ export function Frame({ frameId, title, html, fetch, onSay }: Props) {
       // oxlint-disable-next-line jarvish/no-comments
       // The iframe is sandboxed with an opaque origin, so its messages can only be addressed to '*'.
       if (data[FRAME.readyKey] === true) target.postMessage({ [FRAME.documentKey]: doc }, '*');
-      const value = data.jarvisFrameHeight;
+      const value = data.meowFrameHeight;
       if (typeof value === 'number' && Number.isFinite(value)) setHeight(Math.min(MAX_HEIGHT, Math.ceil(value)));
       const asked = fetchInIframe(data);
       if (asked !== null) {
         const answer = (fetched: unknown) => target.postMessage({ [IFRAME.fetched]: fetched }, '*');
-        if (!fetch) answer({ id: asked.id, error: 'This frame cannot reach Jarvis.' });
+        if (!fetch) answer({ id: asked.id, error: 'This frame cannot reach Meow.' });
         else if (fetching >= MAX_FETCHING) answer({ id: asked.id, error: 'Too many requests at once.' });
         else {
           fetching += 1;

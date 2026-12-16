@@ -8,7 +8,7 @@ describe('what a step is doing, in a few words', () => {
     expect(toolLabel('WebSearch', { query: '東京  天気\n明日' }, ja)).toBe('「東京 天気 明日」を検索');
     expect(toolLabel('WebSearch', {}, ja)).toBe('ウェブを検索');
     expect(toolLabel('WebFetch', { url: 'https://docs.example.com/a/b?c=d' }, ja)).toBe('docs.example.com を読む');
-    expect(toolLabel('Read', { file_path: '/Users/me/Jarvis/README.md' }, ja)).toBe('README.md を読む');
+    expect(toolLabel('Read', { file_path: '/Users/me/Meow/README.md' }, ja)).toBe('README.md を読む');
     expect(toolLabel('Edit', { file_path: '/a/b.ts' }, ja)).toBe('b.ts を書き換える');
     expect(toolLabel('Grep', { pattern: 'TODO' }, ja)).toBe('「TODO」を探す');
     expect(toolLabel('Bash', { command: 'ls -la', description: '中身を見る' }, ja)).toBe('中身を見る');
@@ -29,7 +29,7 @@ describe('what a step is doing, in a few words', () => {
 
   it('speaks the language the owner picked', () => {
     expect(toolLabel('WebSearch', { query: 'tokyo weather' }, en)).toBe('Search "tokyo weather"');
-    expect(toolLabel('Read', { file_path: '/Users/me/Jarvis/README.md' }, en)).toBe('Read README.md');
+    expect(toolLabel('Read', { file_path: '/Users/me/Meow/README.md' }, en)).toBe('Read README.md');
     expect(toolLabel('mcp__notion__search', {}, en)).toBe('search of notion');
     expect(toolLabel('mcp__mac__launch_app', {}, en)).toBe('Open an app');
     expect(toolLabel('mcp__conversation__microphone_mute', {}, ja)).toBe('マイクをミュートする');

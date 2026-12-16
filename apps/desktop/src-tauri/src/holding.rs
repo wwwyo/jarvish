@@ -1,5 +1,5 @@
 //! Whether the owner holds the dictation key: while they do, what they say is typed where the keyboard focus is;
-//! otherwise it goes to Jarvis. The key is the modifiers the owner picked (`dictation_key` in the wrapper's
+//! otherwise it goes to Meow. The key is the modifiers the owner picked (`dictation_key` in the wrapper's
 //! settings, `src/dictation-key.ts`), all held together; they are only read, never taken from the app in front.
 
 use std::sync::Mutex;
@@ -42,7 +42,7 @@ pub(crate) fn allowed(keys: &[u16]) -> bool {
 
 /// The modifiers down now, one bit per entry of `MODIFIERS`, kept from the keyboard's own modifier changes (a
 /// `flagsChanged` event names the key that changed). The state macOS keeps (`CGEventSourceFlagsState`,
-/// `CGEventSourceKeyState`, in every state table) also takes the key events Jarvis posts to type what was dictated
+/// `CGEventSourceKeyState`, in every state table) also takes the key events Meow posts to type what was dictated
 /// (`dictation.rs`), whose flags are empty, so read from there the key let go after the first words while the owner
 /// still held it. A key's own change is also the only thing that moves Fn: its flag goes up with the arrow keys, Page
 /// Up and Down and the F keys too.
@@ -209,7 +209,7 @@ pub(crate) fn listen() {
             }
         };
         let Some(source) = CFMachPort::new_run_loop_source(None, Some(&tap), 0) else {
-            eprintln!("[jarvis] dictation: cannot follow the modifier keys");
+            eprintln!("[meow] dictation: cannot follow the modifier keys");
             return;
         };
         let Some(run_loop) = CFRunLoop::current() else {

@@ -225,11 +225,11 @@ export function inboxLine(item: InboxItem, now: number, whole = false): string {
 export function inboxNote(items: readonly InboxItem[], now: number): string | null {
   if (items.length === 0) return null;
   const lines = items.map((item) => inboxLine(item, now));
-  return `[Jarvis] Waiting in the user's inbox. Tell the user in a sentence or two along with your answer, the most pressing first. An item closes only when the user reacts to it (${INBOX_DONE_TOOL}, or ${INBOX_LATER_TOOL} when they put it off), never because you told it.\n${lines.join('\n')}`;
+  return `[Meow] Waiting in the user's inbox. Tell the user in a sentence or two along with your answer, the most pressing first. An item closes only when the user reacts to it (${INBOX_DONE_TOOL}, or ${INBOX_LATER_TOOL} when they put it off), never because you told it.\n${lines.join('\n')}`;
 }
 
 export function inboxCardNote(item: InboxItem, now: number): string {
-  return `[Jarvis] The user has this inbox item open beside the list, so their words may answer it:\n${inboxLine(item, now, true)}\nNothing waits for a reply to it: talk about it with the user. Decide from what they say whether they answer it, and never ask where it goes; words about something else are ordinary conversation. When they react to it, close it or put it off (${INBOX_DONE_TOOL}, ${INBOX_LATER_TOOL}).`;
+  return `[Meow] The user has this inbox item open beside the list, so their words may answer it:\n${inboxLine(item, now, true)}\nNothing waits for a reply to it: talk about it with the user. Decide from what they say whether they answer it, and never ask where it goes; words about something else are ordinary conversation. When they react to it, close it or put it off (${INBOX_DONE_TOOL}, ${INBOX_LATER_TOOL}).`;
 }
 
 export interface InboxToolsDeps {

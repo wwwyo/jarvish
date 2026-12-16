@@ -9,7 +9,7 @@ export default defineConfig({
     lib: {
       entry: 'app/frame-runtime.ts',
       formats: ['iife'],
-      name: 'JarvisFrameRuntime',
+      name: 'MeowFrameRuntime',
       fileName: () => 'frame-runtime.js',
     },
   },

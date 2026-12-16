@@ -26,7 +26,7 @@ enum Under {
     Other(ScreenPoint),
 }
 
-/// Where the pointer is on the screen as the owner finishes speaking, only when it is on no window of Jarvis's own
+/// Where the pointer is on the screen as the owner finishes speaking, only when it is on no window of Meow's own
 /// (points from the top left of the main display, as windows are placed).
 #[tauri::command]
 pub(crate) async fn pointed(window: WebviewWindow) -> Result<Pointing, String> {

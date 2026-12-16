@@ -50,4 +50,4 @@ export function sayFirst(): ToolResult {
   return failure(SAY_FIRST);
 }
 
-const FRAME_ADD_DESCRIPTION = 'Shows an HTML frame under your reply. How to write one: the jarvis-screen skill.';
+const FRAME_ADD_DESCRIPTION = 'Shows an HTML frame under your reply. How to write one: the meow-screen skill.';

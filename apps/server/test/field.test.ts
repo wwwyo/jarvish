@@ -45,7 +45,7 @@ async function started(policy: Partial<Policy> = {}) {
   const context = harness.contexts[0];
   if (!context) throw new Error('no harness session');
   const connected = await connectRoles(s.app, context.mcp.token);
-  return { s, client: throughControl(connected, s.jarvisControl, context) };
+  return { s, client: throughControl(connected, s.meowControl, context) };
 }
 
 function asPanel(s: Setup, answer: (call: FieldCall) => object) {
@@ -69,7 +69,7 @@ async function call(client: ReturnType<typeof throughControl>, name: string, arg
 }
 
 describe('the field the user is writing in another app', () => {
-  it('asks Jarvis to read the field before it rewrites it, and asks the panel nothing', async () => {
+  it('asks Meow to read the field before it rewrites it, and asks the panel nothing', async () => {
     const { s, client } = await started();
     const panel = asPanel(s, () => ({ replaced: 'replaced' }));
     expect(await call(client, 'field_replace', { text: '明日は伺えます。' })).toEqual({
@@ -101,7 +101,7 @@ describe('the field the user is writing in another app', () => {
     panel.stop();
   });
 
-  it('shows Jarvis at most 40,000 characters of a long field and says it was cut, yet rewrites against all of it', async () => {
+  it('shows Meow at most 40,000 characters of a long field and says it was cut, yet rewrites against all of it', async () => {
     const { s, client } = await started();
     const long = { ...SLACK, text: 'あ'.repeat(50_000) };
     const panel = asPanel(s, (each) => (each.method === 'read' ? { read: long } : { replaced: 'replaced' }));
@@ -113,7 +113,7 @@ describe('the field the user is writing in another app', () => {
     panel.stop();
   });
 
-  it('writes nothing over what the user typed since the read, and has Jarvis read again', async () => {
+  it('writes nothing over what the user typed since the read, and has Meow read again', async () => {
     const { s, client } = await started();
     const panel = asPanel(s, (each) => (each.method === 'read' ? { read: SLACK } : { replaced: 'changed' }));
     await call(client, 'field_read');

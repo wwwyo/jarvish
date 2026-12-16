@@ -87,14 +87,14 @@ export function commandChecker(options: CommandCheckOptions): CommandCheck {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!response.ok) {
-        console.error(`[jarvis] command check: Jev answered HTTP ${response.status}`);
+        console.error(`[meow] command check: Jev answered HTTP ${response.status}`);
         return 'failed';
       }
       const answer = checked(await response.json(), asked);
-      if (answer === 'failed') console.error('[jarvis] command check: Jev answered something else');
+      if (answer === 'failed') console.error('[meow] command check: Jev answered something else');
       return answer;
     } catch (error) {
-      console.error('[jarvis] command check: Jev could not be reached:', error instanceof Error ? error.name : 'error');
+      console.error('[meow] command check: Jev could not be reached:', error instanceof Error ? error.name : 'error');
       return 'failed';
     }
   };

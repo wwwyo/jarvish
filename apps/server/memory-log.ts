@@ -1,6 +1,6 @@
 import { linksSpelledOut } from '@meow/shared/links.ts';
 
-import { type JarvisEvent, saidByUser } from './events.ts';
+import { type MeowEvent, saidByUser } from './events.ts';
 
 export interface MemoryLine {
   speaker: 'user' | 'assistant';
@@ -29,7 +29,7 @@ export class MemoryLog {
     this.#cleared = options.cleared;
   }
 
-  observe(conversationId: string, event: JarvisEvent): void {
+  observe(conversationId: string, event: MeowEvent): void {
     switch (event.type) {
       case 'turn-start':
         this.#replies.set(event.turnId, { conversation: conversationId, text: '', broken: false });
@@ -81,7 +81,7 @@ export class MemoryLog {
     try {
       write();
     } catch (error) {
-      console.error(`[jarvis] memory log: a line was not kept: ${(error as Error).message}`);
+      console.error(`[meow] memory log: a line was not kept: ${(error as Error).message}`);
     }
   }
 

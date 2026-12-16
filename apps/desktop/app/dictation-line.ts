@@ -31,7 +31,7 @@ export class DictationLine {
     const run = await this.#parts.check(said).catch(() => null);
     if (run === null) return false;
     const ran = await this.#step(run).catch(() => false);
-    if (!ran) console.error(`[jarvis] voice command ${run.id} (${run.kind}) did not run`);
+    if (!ran) console.error(`[meow] voice command ${run.id} (${run.kind}) did not run`);
     return ran;
   }
 

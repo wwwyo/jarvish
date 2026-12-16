@@ -30,7 +30,7 @@ export const APP_SETTINGS: AppSettings = {
   },
 };
 
-const CHANGED_HERE = 'jarvis-setting-changed';
+const CHANGED_HERE = 'meow-setting-changed';
 
 export function settingsChanged(): void {
   store('jarvis.setting-changed', String(Date.now()));

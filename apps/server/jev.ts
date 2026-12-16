@@ -24,7 +24,7 @@ export function jevReader(options: JevOptions): AnswerReader {
     criteria[UNCLEAR] = 'The words do not clearly pick exactly one of the other options, or are about something else.';
     const asked =
       request.kind === 'permission'
-        ? 'Jarvis asked the owner whether it may take a step: allow it or not.'
+        ? 'Meow asked the owner whether it may take a step: allow it or not.'
         : request.question;
     try {
       const response = await send(URL_SYSTEM_ONE, {
@@ -45,7 +45,7 @@ export function jevReader(options: JevOptions): AnswerReader {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!response.ok) {
-        console.error(`[jarvis] Jev answered HTTP ${response.status}`);
+        console.error(`[meow] Jev answered HTTP ${response.status}`);
         return null;
       }
       const body = (await response.json()) as { answers?: { answer?: { choice?: unknown; confidence?: unknown } } };
@@ -57,7 +57,7 @@ export function jevReader(options: JevOptions): AnswerReader {
         request.kind === 'permission' && (choice === ALLOW || choice === ALWAYS) ? ALLOW_CONFIDENCE : PICK_CONFIDENCE;
       return confidence >= needed ? choice : null;
     } catch (error) {
-      console.error('[jarvis] Jev could not be reached:', error instanceof Error ? error.message : error);
+      console.error('[meow] Jev could not be reached:', error instanceof Error ? error.message : error);
       return null;
     }
   };

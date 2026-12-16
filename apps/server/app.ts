@@ -560,7 +560,7 @@ export function createApp(options: AppOptions): Hono {
     const opened = await openCommand(action);
     if (opened.ok) return c.body(null, 204);
     const reason = action.kind === 'url' ? opened.message.replaceAll(action.url, '<url>') : opened.message;
-    console.error(`[jarvis] dictation command ${command.id} (${action.kind}) did not open: ${opened.code} ${reason}`);
+    console.error(`[meow] dictation command ${command.id} (${action.kind}) did not open: ${opened.code} ${reason}`);
     return c.text(opened.message, 502);
   });
 

@@ -440,7 +440,7 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("jarvis-eval-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("meow-eval-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -482,7 +482,7 @@ mod tests {
         ];
         let (id, run) = run_record(
             at,
-            "Jarvis",
+            "Meow",
             vec![model_result("haas-ja", "Haas ja", false, items)],
         );
         assert_eq!(run, kept);

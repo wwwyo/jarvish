@@ -15,7 +15,7 @@ import type { Driver, DriverAnswer, DriverTool } from '../control/cua.ts';
 import { DEFAULT_POLICY } from '../control/policy.ts';
 import type { ControlSetup } from '../control/tools.ts';
 import { Conversations } from '../conversations.ts';
-import type { JarvisEvent } from '../events.ts';
+import type { MeowEvent } from '../events.ts';
 import { Fields } from '../field.ts';
 import type { FinishForm } from '../forms.ts';
 import { Frames } from '../frames.ts';
@@ -24,7 +24,7 @@ import { Inbox } from '../inbox.ts';
 import type { AnswerReader } from '../jev.ts';
 import { LegacyHeaderSecrets } from '../legacy-header-secrets.ts';
 import { McpOAuth, OAuthKeychain } from '../mcp-oauth.ts';
-import { jarvisRules } from '../mcp.ts';
+import { meowRules } from '../mcp.ts';
 import type { MemorySetup } from '../memory/routes.ts';
 import type { OwnerServers } from '../owner-servers.ts';
 import { SecretsKeychain } from '../secrets.ts';
@@ -138,7 +138,7 @@ export interface Setup {
   dir: string;
   works: Works | null;
   inbox: Inbox | null;
-  jarvisControl: Control;
+  meowControl: Control;
   cleanup(): Promise<void>;
 }
 
@@ -173,7 +173,7 @@ export function setup(
     owners?: OwnerServers;
   } = {},
 ): Setup {
-  const dir = mkdtempSync(join(tmpdir(), 'jarvis-wrapper-'));
+  const dir = mkdtempSync(join(tmpdir(), 'meow-server-'));
   const store = new Store(join(dir, 'jarvis.sqlite'));
   const language = options.language === undefined ? 'ja' : options.language;
   if (language) store.setLanguage(language);
@@ -195,17 +195,17 @@ export function setup(
   const always = options.always?.(dir, store);
   const fields = new Fields(conversations);
   const works = options.works ? worksFor(conversations, store) : null;
-  const jarvisControl = new Control({
+  const meowControl = new Control({
     policy: options.control?.policy ?? DEFAULT_POLICY,
     permissions: new ToolPermissions({ extensions: store }),
-    rules: jarvisRules({
+    rules: meowRules({
       conversations,
       fields,
       ...(options.control ? { control: options.control } : {}),
     }),
   });
   const app = createApp({
-    passes: jarvisControl,
+    passes: meowControl,
     conversations,
     frames,
     fields,
@@ -242,7 +242,7 @@ export function setup(
     dir,
     works,
     inbox,
-    jarvisControl,
+    meowControl,
     cleanup: async () => {
       works?.close();
       await options.owners?.close();
@@ -267,8 +267,8 @@ export function clientHeaders(extra: Record<string, string> = {}): Record<string
   return { host: HOST, authorization: `Bearer ${CLIENT_TOKEN}`, 'content-type': 'application/json', ...extra };
 }
 
-export function eventsOf(store: Store, conversationId: string): JarvisEvent[] {
-  return store.events(conversationId, 0).map(({ seq: _seq, at: _at, ...event }) => event as JarvisEvent);
+export function eventsOf(store: Store, conversationId: string): MeowEvent[] {
+  return store.events(conversationId, 0).map(({ seq: _seq, at: _at, ...event }) => event as MeowEvent);
 }
 
 export async function waitFor<T>(check: () => T | undefined | null | false, ms = 2_000): Promise<T> {
@@ -455,12 +455,12 @@ export async function connectRoles(
   };
 }
 
-export function throughControl(client: RoleClients, jarvisControl: Control, context: HarnessContext) {
+export function throughControl(client: RoleClients, meowControl: Control, context: HarnessContext) {
   return {
     async callTool(call: { name: string; arguments?: Record<string, unknown> }): Promise<ToolAnswer> {
       const input = call.arguments ?? {};
       const role = await client.roleOf(call.name);
-      const verdict = await jarvisControl.decide(context.mcp.token, `mcp__${role}__${call.name}`, input, {
+      const verdict = await meowControl.decide(context.mcp.token, `mcp__${role}__${call.name}`, input, {
         action: (request) => context.action(request),
         words: () => wordsFor(context.language()),
       });

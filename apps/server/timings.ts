@@ -5,7 +5,7 @@ import { type Attributes, type Span, type SpanEvent, spanIdOf, traceIdOf, type T
 const MAX_TURNS = 20;
 const MAX_ENDED = 20;
 
-const TURN = 'jarvis.turn';
+const TURN = 'meow.turn';
 
 export interface TurnMarks {
   conversationId: string;
@@ -136,22 +136,22 @@ export function turnSpans(turnId: string, marks: TurnMarks, reason: string, now:
   }
   const attributes: Attributes = {
     'session.id': marks.session,
-    'jarvis.conversation.id': marks.conversationId,
-    'jarvis.harness': harness,
-    'jarvis.turn.end': reason,
-    'jarvis.turn.queued_ms': whole(marks.queued),
-    'jarvis.turn.cold': marks.cold,
-    'jarvis.turn.handed_ms': whole(marks.handed),
-    'jarvis.turn.first_step_ms': whole(marks.firstStep),
-    'jarvis.turn.first_words_ms': whole(marks.firstWords),
+    'meow.conversation.id': marks.conversationId,
+    'meow.harness': harness,
+    'meow.turn.end': reason,
+    'meow.turn.queued_ms': whole(marks.queued),
+    'meow.turn.cold': marks.cold,
+    'meow.turn.handed_ms': whole(marks.handed),
+    'meow.turn.first_step_ms': whole(marks.firstStep),
+    'meow.turn.first_words_ms': whole(marks.firstWords),
     'gen_ai.request.model': inside.model,
-    'jarvis.model.effort': inside.effort,
-    'jarvis.model.first_token_ms': whole(inside.firstToken),
-    'jarvis.model.thought_ms': whole(inside.thought),
-    'jarvis.model.requests_before_words': inside.requests,
-    'jarvis.steps_before_words': inside.stepsBefore,
-    'jarvis.slowest_step.name': inside.slowestStep?.name,
-    'jarvis.slowest_step.ms': whole(inside.slowestStep?.ms),
+    'meow.model.effort': inside.effort,
+    'meow.model.first_token_ms': whole(inside.firstToken),
+    'meow.model.thought_ms': whole(inside.thought),
+    'meow.model.requests_before_words': inside.requests,
+    'meow.steps_before_words': inside.stepsBefore,
+    'meow.slowest_step.name': inside.slowestStep?.name,
+    'meow.slowest_step.ms': whole(inside.slowestStep?.ms),
     'gen_ai.usage.cache_read_input_tokens': inside.cache?.read,
     'gen_ai.usage.cache_creation_input_tokens': inside.cache?.written,
     'gen_ai.usage.input_tokens': inside.cache?.fresh,
@@ -160,8 +160,8 @@ export function turnSpans(turnId: string, marks: TurnMarks, reason: string, now:
   const child = (name: string, start: number, end: number, extra?: Attributes): void => {
     spans.push({ traceId, spanId: spanIdOf(turnId, name), parentSpanId: root, name, start, end, attributes: extra });
   };
-  if (marks.queued >= 1) child('jarvis.queue', marks.received, at(marks.queued));
-  if (handedAt !== undefined) child('jarvis.hand over', at(marks.queued), handedAt, { 'jarvis.turn.cold': marks.cold });
+  if (marks.queued >= 1) child('meow.queue', marks.received, at(marks.queued));
+  if (handedAt !== undefined) child('meow.hand over', at(marks.queued), handedAt, { 'meow.turn.cold': marks.cold });
   if (handedAt !== undefined && inside.request !== undefined) {
     const parts: Attributes = {};
     for (const part of inside.requestParts ?? []) parts[`claude_code.prepare.${part.name}_ms`] = whole(part.ms);
@@ -178,7 +178,7 @@ export function voiceSpans(timing: PanelTiming, received: number): Span[] {
   const closed = received - (timing.sent ?? 0);
   const lastSound = closed - (timing.closed ?? 0);
   const end = closed + Math.max(timing.sent ?? 0, timing.firstWords ?? 0);
-  const voice = spanIdOf(timing.turnId, 'jarvis.voice');
+  const voice = spanIdOf(timing.turnId, 'meow.voice');
   const events: SpanEvent[] = [];
   if (timing.firstWords !== undefined) events.push({ name: 'first words shown', at: closed + timing.firstWords });
   const spans: Span[] = [
@@ -186,14 +186,14 @@ export function voiceSpans(timing: PanelTiming, received: number): Span[] {
       traceId,
       spanId: voice,
       parentSpanId: spanIdOf(timing.turnId, TURN),
-      name: 'jarvis.voice',
+      name: 'meow.voice',
       start: lastSound,
       end,
       attributes: {
-        'jarvis.voice.complete': timing.complete,
-        'jarvis.voice.closed_ms': whole(timing.closed),
-        'jarvis.voice.sent_ms': whole(timing.sent),
-        'jarvis.voice.first_words_ms': whole(timing.firstWords),
+        'meow.voice.complete': timing.complete,
+        'meow.voice.closed_ms': whole(timing.closed),
+        'meow.voice.sent_ms': whole(timing.sent),
+        'meow.voice.first_words_ms': whole(timing.firstWords),
       },
       events,
     },
@@ -210,9 +210,9 @@ export function voiceSpans(timing: PanelTiming, received: number): Span[] {
     });
   };
   if (timing.closed !== undefined) {
-    child('jarvis.voice.end of turn', lastSound, closed, { 'jarvis.voice.complete': timing.complete });
+    child('meow.voice.end of turn', lastSound, closed, { 'meow.voice.complete': timing.complete });
   }
-  if (timing.sent !== undefined) child('jarvis.voice.to the wrapper', closed, received);
+  if (timing.sent !== undefined) child('meow.voice.to the wrapper', closed, received);
   return spans;
 }
 

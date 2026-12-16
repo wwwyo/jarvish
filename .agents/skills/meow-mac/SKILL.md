@@ -1,17 +1,17 @@
 ---
-name: jarvis-mac
-description: How to work on the user's Mac and in web pages with the mac server's tools (open_url, field_ and Cua Driver's), and how to build a web app Jarvis can operate. Read it before operating an app or a page.
+name: meow-mac
+description: How to work on the user's Mac and in web pages with the mac server's tools (open_url, field_ and Cua Driver's), and how to build a web app Meow can operate. Read it before operating an app or a page.
 ---
 
 # The user's Mac and web pages
 
 `what` on a step is the phrase the card shows, in the user's language ("press the send button on the mail").
 
-Most of the mac server's tools are Cua Driver's. By default they act in the background: they do not move the user's pointer or take the keyboard focus, so the user can keep working while Jarvis does. `bring_to_front` and `delivery_mode: "foreground"` do take the focus; use them only when a background step did not work, and say so.
+Most of the mac server's tools are Cua Driver's. By default they act in the background: they do not move the user's pointer or take the keyboard focus, so the user can keep working while Meow does. `bring_to_front` and `delivery_mode: "foreground"` do take the focus; use them only when a background step did not work, and say so.
 
 ## Showing the user a page (open_url)
 
-- When the user asks to open or see a page ("open example.com", "show me localhost:3000"), open it with `open_url` (and app for a browser other than the default). The browser_ tools are only for pages Jarvis reads or operates itself.
+- When the user asks to open or see a page ("open example.com", "show me localhost:3000"), open it with `open_url` (and app for a browser other than the default). The browser_ tools are only for pages Meow reads or operates itself.
 
 ## Apps and windows
 
@@ -30,7 +30,7 @@ Most of the mac server's tools are Cua Driver's. By default they act in the back
 
 - When the user asks to change what they are writing in another app ("さっきの文を丁寧にして", "make it shorter", "戻して"), `field_read` the field, then `field_replace` it with the whole new text. Keep their line breaks; nothing is sent. To undo, write back the text read before.
 
-## Pages Jarvis works in (browser_)
+## Pages Meow works in (browser_)
 
 They work in the user's own running Chrome, where they are already signed in, through Chrome's DevTools connection.
 
@@ -42,4 +42,4 @@ They work in the user's own running Chrome, where they are already signed in, th
 
 ## A web app for the user
 
-Give each part a role and a name (real buttons, labels, `aria-label`), so Jarvis reads and operates it with the browser_ tools like any page.
+Give each part a role and a name (real buttons, labels, `aria-label`), so Meow reads and operates it with the browser_ tools like any page.

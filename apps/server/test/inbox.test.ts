@@ -24,7 +24,7 @@ afterEach(async () => {
   current = null;
 });
 
-const NOTE = "[Jarvis] Waiting in the user's inbox.";
+const NOTE = "[Meow] Waiting in the user's inbox.";
 
 function holding() {
   const harness = new FakeHarness();
@@ -223,9 +223,7 @@ describe('the inbox', () => {
     const client = await connect(s, (turns[0] as { context: HarnessContext }).context.mcp.token);
 
     expect(turns).toHaveLength(1);
-    expect(harness.added.at(-1)).toMatch(
-      /^それは済んだ\n\n\[Jarvis\] The user has this inbox item open beside the list/,
-    );
+    expect(harness.added.at(-1)).toMatch(/^それは済んだ\n\n\[Meow\] The user has this inbox item open beside the list/);
     expect(await call(client, 'inbox_done', { id: item.id })).toEqual({ text: `Closed ${item.id}.`, error: false });
   });
 
@@ -325,7 +323,7 @@ describe('the inbox', () => {
     expect(listed.text).toContain('歯医者に電話');
   });
 
-  it('gives Jarvis the item shown beside the list with the words, and nothing when no card goes with them', async () => {
+  it('gives Meow the item shown beside the list with the words, and nothing when no card goes with them', async () => {
     const { harness, inbox, say, end } = holding();
     const task = inbox.put({ kind: 'task', title: 'Call the dentist', body: 'about Tuesday' });
 
@@ -334,7 +332,7 @@ describe('the inbox', () => {
     await say('ありがとう', 'k2', { card: null });
 
     const [first, second] = harness.sent;
-    expect(first).toMatch(/^明日やる\n\n\[Jarvis\] The user has this inbox item open beside the list/);
+    expect(first).toMatch(/^明日やる\n\n\[Meow\] The user has this inbox item open beside the list/);
     expect(first).toContain('about Tuesday');
     expect(first).toContain('Nothing waits for a reply to it');
     expect(second).toBe('ありがとう');

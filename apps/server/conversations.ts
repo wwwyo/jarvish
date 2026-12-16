@@ -11,8 +11,8 @@ import type { Snapshot } from './control/snapshot.ts';
 import type {
   ActionClosedBy,
   ContextDetail,
-  JarvisEvent,
   LiveEvent,
+  MeowEvent,
   PastAction,
   StoredEvent,
   TurnFrom,
@@ -44,7 +44,7 @@ export interface ConversationsOptions {
   actionTimeoutMs?: number;
   readAnswer?: AnswerReader;
   traces?: Traces | null;
-  memoryLog?: { observe(conversationId: string, event: JarvisEvent): void };
+  memoryLog?: { observe(conversationId: string, event: MeowEvent): void };
   now?: () => number;
   finishForm?: FinishForm;
   inbox?: Inbox;
@@ -234,7 +234,7 @@ export class Conversations {
     text: string,
     wanted: () => boolean,
   ): Promise<'told' | 'later' | 'unwanted'> {
-    if (this.#closed) throw new Error('Jarvis is closing.');
+    if (this.#closed) throw new Error('Meow is closing.');
     if (!wanted()) return 'unwanted';
     const live = await this.#ensureLive(conversationId);
     const turnId = live.turnId;
@@ -367,7 +367,7 @@ export class Conversations {
     return heard;
   }
 
-  note(conversationId: string, event: JarvisEvent): void {
+  note(conversationId: string, event: MeowEvent): void {
     this.#store.ensureConversation(conversationId, this.#harness.name);
     this.#append(conversationId, event);
   }
@@ -594,7 +594,7 @@ export class Conversations {
     return this.#byMcpToken.get(token) ?? null;
   }
 
-  async emitFromTool(conversationId: string, make: (turnId: string | null) => JarvisEvent): Promise<void> {
+  async emitFromTool(conversationId: string, make: (turnId: string | null) => MeowEvent): Promise<void> {
     const live = await this.#live.get(conversationId);
     this.#append(conversationId, make(live?.turnId ?? null));
   }
@@ -853,7 +853,7 @@ export class Conversations {
     }
     if (event.type === 'turn-end' && live.clearAfter === event.turnId) {
       this.#append(conversationId, event);
-      void this.#owe(conversationId, live).catch((error) => console.error('[jarvis] could not clear:', error));
+      void this.#owe(conversationId, live).catch((error) => console.error('[meow] could not clear:', error));
       return;
     }
     if (event.type === 'status') {
@@ -958,7 +958,7 @@ export class Conversations {
   }
 
   #failTurn(conversationId: string, live: Live, turnId: string, error: unknown): void {
-    console.error(`[jarvis] turn ${turnId} in ${conversationId} failed:`, error);
+    console.error(`[meow] turn ${turnId} in ${conversationId} failed:`, error);
     if (live.turnId !== turnId) return;
     live.turnId = null;
     this.#snapshots.delete(conversationId);
@@ -1007,7 +1007,7 @@ export class Conversations {
     for (const action of [...live.actions.values()]) action.settle(null, by);
   }
 
-  #append(conversationId: string, event: JarvisEvent): StoredEvent {
+  #append(conversationId: string, event: MeowEvent): StoredEvent {
     if (event.type === 'turn-start') this.#notices.delete(conversationId);
     if (event.type === 'turn-end') this.#timings.end(event.turnId, event.reason);
     const noticeKey = event.type === 'notice' ? JSON.stringify([event.kind, event.message, event.url ?? null]) : null;
@@ -1030,20 +1030,20 @@ export class Conversations {
     try {
       this.#memoryLog?.observe(conversationId, stored);
     } catch (error) {
-      console.error('[jarvis] memory log:', (error as Error).message);
+      console.error('[meow] memory log:', (error as Error).message);
     }
   }
 }
 
 function actionCardNote(request: ActionRequest): string {
   const options = request.options.map((option) => JSON.stringify(option.label)).join(', ');
-  return `[Jarvis] The user has open beside the list the card waiting for their answer: ${JSON.stringify(request.question)} (${options}). Their words did not pick an option; it is answered on the card.`;
+  return `[Meow] The user has open beside the list the card waiting for their answer: ${JSON.stringify(request.question)} (${options}). Their words did not pick an option; it is answered on the card.`;
 }
 
 function pastCardNote(action: PastAction): string {
   const label = action.options.find((option) => option.id === action.choice)?.label ?? action.choice;
   const answer = label === null ? `left unanswered (${action.by})` : `answered ${JSON.stringify(label)}`;
-  return `[Jarvis] The user has open beside the list a card they ${answer} at ${action.at}: ${JSON.stringify(action.question)}.`;
+  return `[Meow] The user has open beside the list a card they ${answer} at ${action.at}: ${JSON.stringify(action.question)}.`;
 }
 
 function sameAction(request: ActionRequest): string {

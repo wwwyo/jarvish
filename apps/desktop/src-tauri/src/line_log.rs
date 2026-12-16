@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn writes_lines_and_moves_a_full_log_aside() {
-        let dir = std::env::temp_dir().join(format!("jarvis-voice-log-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("meow-voice-log-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let log = LineLog::at(&dir, "voice.log");
         log.line("talk started");

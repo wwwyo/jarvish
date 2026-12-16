@@ -5,12 +5,7 @@ import { join } from 'node:path';
 import { ROOT } from './bundled.ts';
 import { type Skill, skillFile } from './extensions.ts';
 
-export const SHIPPED_SKILL_NAMES: readonly string[] = [
-  'jarvis-screen',
-  'jarvis-mac',
-  'jarvis-memory',
-  'jarvis-settings',
-];
+export const SHIPPED_SKILL_NAMES: readonly string[] = ['meow-screen', 'meow-mac', 'meow-memory', 'meow-settings'];
 
 const SKILLS_DIR = join(ROOT, '.agents', 'skills');
 
@@ -46,11 +41,11 @@ export function shippedSkills(dir: string = SKILLS_DIR): Skill[] {
     try {
       skill = parseSkillFile(readFileSync(join(dir, name, 'SKILL.md'), 'utf8'));
     } catch (error) {
-      console.warn(`[jarvis] could not read the shipped ${name} skill:`, (error as Error).message);
+      console.warn(`[meow] could not read the shipped ${name} skill:`, (error as Error).message);
       continue;
     }
     if (skill?.name !== name) {
-      console.warn(`[jarvis] the shipped ${name} skill's SKILL.md has no matching name and description`);
+      console.warn(`[meow] the shipped ${name} skill's SKILL.md has no matching name and description`);
       continue;
     }
     skills.push(skill);

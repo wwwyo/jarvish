@@ -199,7 +199,7 @@ describe('fetch from a frame', () => {
       await frameFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a', { authorization: '${OTHER}' })),
     ).toEqual({ ok: false, message: 'The secret OTHER is not set.' });
     expect(
-      await frameFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a', { authorization: '${JARVIS_TOKEN}' })),
+      await frameFetch.fetch('c1', 'cf', get('https://api.cloudflare.com/a', { authorization: '${MEOW_TOKEN}' })),
     ).toMatchObject({ ok: false });
     expect(sent).toHaveLength(0);
   });

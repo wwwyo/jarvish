@@ -35,15 +35,15 @@ function made(options: { rule?: Rule; policy?: Partial<Policy>; servers?: McpSer
   return { control, asked, decide, servers };
 }
 
-describe("Jarvis's control", () => {
-  it("lets Jarvis's own MCP servers' tools run, and leaves them nothing to consume", async () => {
+describe("Meow's control", () => {
+  it("lets Meow's own MCP servers' tools run, and leaves them nothing to consume", async () => {
     const it = made();
     expect(await it.decide('mcp__screen__frame_add')).toEqual({ allowed: true });
     expect(it.control.passed('t', 'mcp__screen__frame_add', {})).toBe(false);
     expect(it.asked).toEqual([]);
   });
 
-  it("refuses every MCP server but Jarvis's own, the owner's and their plugins', and the claude.ai connectors", async () => {
+  it("refuses every MCP server but Meow's own, the owner's and their plugins', and the claude.ai connectors", async () => {
     const it = made();
     expect(await it.decide('mcp__notion__search')).toEqual({ allowed: false, reason: NOT_REACHABLE });
     expect(await it.decide('mcp__plugin_core_blender__render')).toEqual({ allowed: false, reason: NOT_REACHABLE });

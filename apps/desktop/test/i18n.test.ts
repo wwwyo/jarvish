@@ -53,13 +53,13 @@ describe('the app’s languages', () => {
     expect(named(en, 'Friday').onboardingAgentOther('Pi')).toBe(
       'Friday runs on Pi here, which is set up outside the app.',
     );
-    expect(named(en, 'Jarvis')).toBe(en);
-    expect(named({ ...ja, unsentNote: 'ジャービスに届きませんでした。' }, 'Friday').unsentNote).toBe(
+    expect(named(en, 'Meow')).toBe(en);
+    expect(named({ ...ja, unsentNote: 'ミャウに届きませんでした。' }, 'Friday').unsentNote).toBe(
       'Fridayに届きませんでした。',
     );
-    expect(named(en, 'Friday').vocabularyRemove('Jarvis')).toBe('Remove “Jarvis”');
+    expect(named(en, 'Friday').vocabularyRemove('Meow')).toBe('Remove “Meow”');
     expect(named(en, 'A$&B').panelTitle).toBe('A$&B');
     expect(storedName(kept('Friday'))).toBe('Friday');
-    expect(storedName(kept(null))).toBe('Jarvis');
+    expect(storedName(kept(null))).toBe('Meow');
   });
 });

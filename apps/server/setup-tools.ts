@@ -44,8 +44,8 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
   server.registerTool(
     'settings_read',
     {
-      title: "Read Jarvis's own settings",
-      description: "Reads each of Jarvis's settings with its value and choices, and what is always allowed.",
+      title: "Read Meow's own settings",
+      description: "Reads each of Meow's settings with its value and choices, and what is always allowed.",
       inputSchema: {},
     },
     async () => {
@@ -71,8 +71,8 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
     server.registerTool(
       'setting_set',
       {
-        title: "Change one of Jarvis's settings",
-        description: "Changes one of Jarvis's settings; settings_read shows each with its choices.",
+        title: "Change one of Meow's settings",
+        description: "Changes one of Meow's settings; settings_read shows each with its choices.",
         inputSchema: { setting: z.discriminatedUnion('key', [first, ...rest]) },
       },
       async ({ setting }) => {

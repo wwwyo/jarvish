@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The panel, the question's window, the settings window, the context window and the transcription test's window: Jarvis's own commands only, dragging the first-run steps, which have no title bar, and the context and transcription test's windows naming themselves.",
+  "description": "The panel, the question's window, the settings window, the context window and the transcription test's window: Meow's own commands only, dragging the first-run steps, which have no title bar, and the context and transcription test's windows naming themselves.",
   "windows": ["main", "actions", "settings", "context", "eval"],
   "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-set-title"]
 }

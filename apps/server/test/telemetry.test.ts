@@ -25,9 +25,9 @@ describe('telemetry', () => {
         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'https://b.test/traces',
         OTEL_EXPORTER_OTLP_HEADERS: 'k=1',
         OTEL_EXPORTER_OTLP_TRACES_HEADERS: 'k=2',
-        OTEL_SERVICE_NAME: 'jarvis-mac',
+        OTEL_SERVICE_NAME: 'meow-mac',
       }),
-    ).toMatchObject({ url: 'https://b.test/traces', headers: { k: '2' }, resource: { 'service.name': 'jarvis-mac' } });
+    ).toMatchObject({ url: 'https://b.test/traces', headers: { k: '2' }, resource: { 'service.name': 'meow-mac' } });
   });
 
   it('stays off when the owner switched traces off, picked gRPC or named no web address', () => {
@@ -43,7 +43,7 @@ describe('telemetry', () => {
     expect(traceIdOf('turn-1')).toMatch(/^[0-9a-f]{32}$/);
     expect(traceIdOf('turn-1')).toBe(traceIdOf('turn-1'));
     expect(traceIdOf('turn-1')).not.toBe(traceIdOf('turn-2'));
-    expect(spanIdOf('turn-1', 'jarvis.turn')).toMatch(/^[0-9a-f]{16}$/);
+    expect(spanIdOf('turn-1', 'meow.turn')).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it('writes OTLP JSON', () => {
@@ -52,7 +52,7 @@ describe('telemetry', () => {
         {
           traceId: 'a'.repeat(32),
           spanId: 'b'.repeat(16),
-          name: 'jarvis.turn',
+          name: 'meow.turn',
           start: 1_000.5,
           end: 2_000,
           attributes: { n: 3, d: 1.5, ok: true, steps: ['Read'], none: undefined },
@@ -70,7 +70,7 @@ describe('telemetry', () => {
                 {
                   traceId: 'a'.repeat(32),
                   spanId: 'b'.repeat(16),
-                  name: 'jarvis.turn',
+                  name: 'meow.turn',
                   kind: 1,
                   startTimeUnixNano: '1000500000',
                   endTimeUnixNano: '2000000000',
@@ -120,8 +120,8 @@ describe('telemetry', () => {
       headers: { Authorization: 'Basic secret', 'Content-Type': 'application/json' },
     });
     expect(lines).toEqual([
-      '[jarvis] could not send a trace to https://collector.test: the collector answered 401',
-      '[jarvis] could not send a trace to https://collector.test: TypeError',
+      '[meow] could not send a trace to https://collector.test: the collector answered 401',
+      '[meow] could not send a trace to https://collector.test: TypeError',
     ]);
   });
 });

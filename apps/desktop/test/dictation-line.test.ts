@@ -3,7 +3,7 @@ import type { SendKey } from '@meow/shared/commands.ts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DictationLine, heardIntoField, type LineParts } from '../app/dictation-line.ts';
-import { type Destination, type FieldDestination, JARVIS } from '../app/dictation.ts';
+import { type Destination, type FieldDestination, MEOW } from '../app/dictation.ts';
 
 const slack: FieldDestination = { kind: 'field', app: 'Slack', pid: 41, terminal: false };
 const mail: FieldDestination = { kind: 'field', app: 'Mail', pid: 43, terminal: false };
@@ -42,7 +42,7 @@ describe('dictating while the key is held', () => {
   });
 });
 
-describe('a voice command said to Jarvis', () => {
+describe('a voice command said to Meow', () => {
   it('presses the send key in the app last dictated into', async () => {
     const { line, steps } = fakeLine({ id: 'send', kind: 'send', key: 'command-return' });
     await line.dictate('明日行きます', slack);
@@ -63,7 +63,7 @@ describe('a voice command said to Jarvis', () => {
     expect(steps).toEqual(['check カレンダー', 'open c-calendar']);
   });
 
-  it('leaves the turn to Jarvis when it asks for no command, or the check fails', async () => {
+  it('leaves the turn to Meow when it asks for no command, or the check fails', async () => {
     expect(await fakeLine(null).line.command('明日の予定は')).toBe(false);
     const failing = new DictationLine({
       type: async () => true,
@@ -76,7 +76,7 @@ describe('a voice command said to Jarvis', () => {
     expect(await failing.command('送信')).toBe(false);
   });
 
-  it('leaves the turn to Jarvis when nothing was dictated yet, or the app is no longer in front', async () => {
+  it('leaves the turn to Meow when nothing was dictated yet, or the app is no longer in front', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fresh = fakeLine({ id: 'send', kind: 'send', key: 'return' });
     expect(await fresh.line.command('送信')).toBe(false);
@@ -85,8 +85,8 @@ describe('a voice command said to Jarvis', () => {
     await moved.line.dictate('明日行きます', slack);
     expect(await moved.line.command('送信')).toBe(false);
     expect(errors.mock.calls.map((call) => call.join(' '))).toEqual([
-      '[jarvis] voice command send (send) did not run',
-      '[jarvis] voice command send (send) did not run',
+      '[meow] voice command send (send) did not run',
+      '[meow] voice command send (send) did not run',
     ]);
     errors.mockRestore();
   });
@@ -98,7 +98,7 @@ describe('where a heard turn goes', () => {
   it('reaches the line only for another app held to while dictation is on', async () => {
     const { line, steps } = fakeLine();
     expect(heardIntoField('短くして', null, true, line)).toBe(false);
-    expect(heardIntoField('短くして', JARVIS, true, line)).toBe(false);
+    expect(heardIntoField('短くして', MEOW, true, line)).toBe(false);
     expect(heardIntoField('短くして', slack, false, line)).toBe(false);
     expect(heardIntoField('短くして', password, true, line)).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 10));

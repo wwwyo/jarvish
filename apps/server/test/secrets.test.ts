@@ -15,7 +15,7 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 function folder(): string {
-  const made = mkdtempSync(join(tmpdir(), 'jarvis-secrets-'));
+  const made = mkdtempSync(join(tmpdir(), 'meow-secrets-'));
   folders.push(made);
   return made;
 }
@@ -38,7 +38,7 @@ function run(script: string, values: Record<string, string>, args: string[] = []
   return execFileSync('/bin/sh', [path, ...args], { encoding: 'utf8' });
 }
 
-describe('the secrets kept in Jarvis', () => {
+describe('the secrets kept in Meow', () => {
   it('prints the headers that name one, filled from the Keychain, as JSON with no value in the script', () => {
     const kept = new Set(['TEAM_TOKEN']);
     const script = headersScript(
@@ -101,7 +101,7 @@ describe('the secrets kept in Jarvis', () => {
       headers: {
         Authorization: placeholder('KEY'),
         'X-Other': placeholder('OTHER'),
-        'X-Own': placeholder('JARVIS_TOKEN'),
+        'X-Own': placeholder('MEOW_TOKEN'),
       },
     };
     const env = await withSecrets(entry, { OTHER: 'from-env', KEY: 'from-env' }, async (name) =>
@@ -109,7 +109,7 @@ describe('the secrets kept in Jarvis', () => {
     );
     expect(env.KEY).toBe('from-keychain');
     expect(env.OTHER).toBe('from-env');
-    expect(env.JARVIS_TOKEN).toBeUndefined();
+    expect(env.MEOW_TOKEN).toBeUndefined();
   });
 
   it('keeps a value only through `security -i`, never on a command line, and lets it go', async () => {
@@ -118,7 +118,7 @@ describe('the secrets kept in Jarvis', () => {
     expect(kept.get('KEY')).toBe('value with spaces');
     expect(JSON.stringify(commands)).not.toContain('value with spaces');
     expect(await secrets.read('KEY')).toBe('value with spaces');
-    expect(await secrets.save('JARVIS_KEY', 'v')).toBe(false);
+    expect(await secrets.save('MEOW_KEY', 'v')).toBe(false);
     expect(await secrets.save('KEY', 'two\nlines')).toBe(false);
     expect(await secrets.remove('KEY')).toBe(true);
     expect(kept.has('KEY')).toBe(false);
@@ -193,6 +193,6 @@ describe('header values typed before secrets', () => {
     expect(movedName('notes', 'Authorization', new Set())).toBe('NOTES_AUTHORIZATION');
     expect(movedName('notes', 'Authorization', new Set(['NOTES_AUTHORIZATION']))).toBe('NOTES_AUTHORIZATION_2');
     expect(movedName('9to5', 'X-Key', new Set())).toBe('MCP_9TO5_X_KEY');
-    expect(movedName('jarvis-team', 'X-Key', new Set())).toBe('MCP_JARVIS_TEAM_X_KEY');
+    expect(movedName('meow-team', 'X-Key', new Set())).toBe('MCP_MEOW_TEAM_X_KEY');
   });
 });

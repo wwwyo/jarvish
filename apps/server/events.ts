@@ -69,7 +69,7 @@ export interface PastAction {
   at: string;
 }
 
-export type JarvisEvent =
+export type MeowEvent =
   | ({ type: 'turn-start'; turnId: string; text: string; images?: string[] } & Partial<TurnFrom>)
   | ({ type: 'turn-add'; turnId: string; text: string; images?: string[] } & Partial<TurnFrom>)
   | { type: 'text-delta'; turnId: string; text: string }
@@ -92,7 +92,7 @@ export type JarvisEvent =
   | { type: 'turn-end'; turnId: string; reason: TurnEndReason }
   | WorkEvent;
 
-export type StoredEvent = JarvisEvent & { seq: number; at: string };
+export type StoredEvent = MeowEvent & { seq: number; at: string };
 
 export type LiveEvent =
   | { type: 'open-settings' }

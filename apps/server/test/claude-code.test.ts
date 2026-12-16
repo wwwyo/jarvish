@@ -234,7 +234,7 @@ function start(
     claudeBin: '/app/claude',
     dataDir: base.dir,
     workDir: join(base.dir, 'work'),
-    instructions: 'あなたは Jarvis。',
+    instructions: 'あなたは Meow。',
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
     ...(options.setup ? { setup: options.setup } : {}),
     ...(options.readable ? { readable: options.readable } : {}),
@@ -337,7 +337,7 @@ describe('Claude Code through the Agent SDK', () => {
     expect(claude.env().ANTHROPIC_AUTH_TOKEN).toBeUndefined();
   });
 
-  it('starts Claude Code apart from the owner’s own setup, with the hooks, Jarvis’s own MCP servers and the claude.ai connectors', async () => {
+  it('starts Claude Code apart from the owner’s own setup, with the hooks, Meow’s own MCP servers and the claude.ai connectors', async () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', undefined);
     vi.stubEnv('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', '0');
     const s = start();
@@ -354,7 +354,7 @@ describe('Claude Code through the Agent SDK', () => {
     expect(options.systemPrompt).toEqual({
       type: 'preset',
       preset: 'claude_code',
-      append: 'あなたは Jarvis。',
+      append: 'あなたは Meow。',
       snapshot: true,
     });
     expect(options.includePartialMessages).toBe(true);
@@ -478,7 +478,7 @@ describe('Claude Code through the Agent SDK', () => {
     expect(env.CLAUDE_CODE_ENABLE_TELEMETRY).toBe('1');
     expect(env.CLAUDE_CODE_ENHANCED_TELEMETRY_BETA).toBe('1');
     expect(env.OTEL_TRACES_EXPORTER).toBe('otlp');
-    expect(env.OTEL_RESOURCE_ATTRIBUTES).toBe('jarvis.conversation.id=c1');
+    expect(env.OTEL_RESOURCE_ATTRIBUTES).toBe('meow.conversation.id=c1');
     claude.init();
     const event = async (e: Record<string, unknown>) => {
       claude.emit({ type: 'stream_event', event: e, parent_tool_use_id: null });
@@ -507,23 +507,23 @@ describe('Claude Code through the Agent SDK', () => {
     clock = 3_000;
     await event({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '晴れです。' } });
     claude.done({ ttft_ms: 780, time_to_request_ms: 120, time_to_request_phases_ms: { input_hooks: 90, other: 5 } });
-    const root = await waitFor(() => spans().find((span) => span.name === 'jarvis.turn'));
+    const root = await waitFor(() => spans().find((span) => span.name === 'meow.turn'));
     expect(root.traceId).toBe(traceIdOf(turnId));
     expect(root.attributes).toMatchObject({
-      'jarvis.conversation.id': 'c1',
-      'jarvis.harness': 'claude-code',
-      'jarvis.turn.end': 'completed',
-      'jarvis.model.first_token_ms': 780,
-      'jarvis.model.thought_ms': 1200,
-      'jarvis.model.requests_before_words': 2,
-      'jarvis.steps_before_words': ['Read'],
-      'jarvis.slowest_step.name': 'Read',
-      'jarvis.slowest_step.ms': 600,
+      'meow.conversation.id': 'c1',
+      'meow.harness': 'claude-code',
+      'meow.turn.end': 'completed',
+      'meow.model.first_token_ms': 780,
+      'meow.model.thought_ms': 1200,
+      'meow.model.requests_before_words': 2,
+      'meow.steps_before_words': ['Read'],
+      'meow.slowest_step.name': 'Read',
+      'meow.slowest_step.ms': 600,
       'gen_ai.usage.cache_read_input_tokens': 30_000,
       'gen_ai.usage.cache_creation_input_tokens': 500,
       'gen_ai.usage.input_tokens': 20,
       'gen_ai.request.model': 'claude-opus-5-5',
-      'jarvis.model.effort': 'high',
+      'meow.model.effort': 'high',
     });
     expect(root.attributes['session.id']).toBe(claude.sessionId);
     expect(spans().find((span) => span.name === 'claude_code.prepare')?.attributes).toEqual({
@@ -568,8 +568,8 @@ describe('Claude Code through the Agent SDK', () => {
       OTEL_LOGS_EXPORTER: 'none',
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:8790/otel/v1/traces',
       OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'http/json',
-      OTEL_EXPORTER_OTLP_TRACES_HEADERS: 'x-jarvis-token=mcp%20token',
-      OTEL_RESOURCE_ATTRIBUTES: 'team=me,jarvis.conversation.id=c%201',
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: 'x-meow-token=mcp%20token',
+      OTEL_RESOURCE_ATTRIBUTES: 'team=me,meow.conversation.id=c%201',
     });
   });
 
@@ -588,10 +588,10 @@ describe('Claude Code through the Agent SDK', () => {
         body: payload,
       });
     expect((await post({})).status).toBe(401);
-    expect((await post({ 'x-jarvis-token': 'not-a-session' })).status).toBe(401);
-    expect((await post({ 'x-jarvis-token': token }, '{"spans":[]}')).status).toBe(400);
+    expect((await post({ 'x-meow-token': 'not-a-session' })).status).toBe(401);
+    expect((await post({ 'x-meow-token': token }, '{"spans":[]}')).status).toBe(400);
     const before = exported.length;
-    expect((await post({ 'x-jarvis-token': token })).status).toBe(200);
+    expect((await post({ 'x-meow-token': token })).status).toBe(200);
     await Promise.resolve();
     expect(exported.length).toBe(before + 1);
     expect(exported.at(-1)).toMatchObject({
@@ -1048,7 +1048,7 @@ describe('what the owner adds', () => {
     expect(await call('mcp__mac__click')).toMatchObject({ hookSpecificOutput: { permissionDecision: 'allow' } });
   });
 
-  it('gives Claude Code a server signed in to through Jarvis, leaves out one waiting for a sign-in, and restarts on sign-in', async () => {
+  it('gives Claude Code a server signed in to through Meow, leaves out one waiting for a sign-in, and restarts on sign-in', async () => {
     const extensions: Extensions = {
       mcpServers: [
         { name: 'linear', type: 'http', url: 'https://mcp.linear.example/mcp', headers: { 'X-Team': 'one' } },
@@ -1247,8 +1247,8 @@ describe('what the panel shows', () => {
         { id: 'skills', name: 'Skills', tokens: 0, kind: 'used', color: 'x' },
       ],
       mcpTools: [
-        { name: 'conversation_react', serverName: 'jarvis', tokens: 800 },
-        { name: 'frame_add', serverName: 'jarvis', tokens: 1_200 },
+        { name: 'conversation_react', serverName: 'meow', tokens: 800 },
+        { name: 'frame_add', serverName: 'meow', tokens: 1_200 },
         { name: 'later', serverName: 'other', tokens: 500, isLoaded: false },
       ],
       memoryFiles: [{ path: '/work/MEMORY.md', type: 'Project', tokens: 400 }],
@@ -1256,7 +1256,7 @@ describe('what the panel shows', () => {
         totalSkills: 1,
         includedSkills: 1,
         tokens: 90,
-        skillFrontmatter: [{ name: 'jarvis-screen', source: 'project', tokens: 90 }],
+        skillFrontmatter: [{ name: 'meow-screen', source: 'project', tokens: 90 }],
       },
       agents: [],
     };
@@ -1273,9 +1273,9 @@ describe('what the panel shows', () => {
           { id: 'system_prompt', name: 'System prompt', tokens: 3_000, kind: 'used' },
         ],
         items: [
-          { group: 'mcp', name: 'jarvis', tokens: 2_000 },
+          { group: 'mcp', name: 'meow', tokens: 2_000 },
           { group: 'memory', name: 'MEMORY.md', tokens: 400 },
-          { group: 'skill', name: 'jarvis-screen', tokens: 90 },
+          { group: 'skill', name: 'meow-screen', tokens: 90 },
         ],
       },
     });
@@ -1458,7 +1458,7 @@ describe('the effort the owner picks', () => {
   });
 });
 
-describe('what Jarvis always loads', () => {
+describe('what Meow always loads', () => {
   it('puts SOUL.md in the system prompt and the list in SessionStart, warns about what it could not read, and restarts when they change', async () => {
     let soul = '人となり: 率直に話す';
     let list = 'v1';
@@ -1476,7 +1476,7 @@ describe('what Jarvis always loads', () => {
     expect(await claude.hook('SessionStart', { source: 'startup' })).toEqual({
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: loaded.text },
     });
-    expect(claude.options.systemPrompt).toMatchObject({ append: 'あなたは Jarvis。\n\n人となり: 率直に話す' });
+    expect(claude.options.systemPrompt).toMatchObject({ append: 'あなたは Meow。\n\n人となり: 率直に話す' });
     expect(eventsOf(s.store, 'c1')).toContainEqual(
       expect.objectContaining({
         type: 'notice',
@@ -1500,14 +1500,14 @@ describe('what Jarvis always loads', () => {
     expect(await again.hook('SessionStart', { source: 'resume' })).toEqual({});
     expect(claude.closed).toBe(true);
     expect(again.options.resume).toBe(claude.sessionId);
-    expect(again.options.systemPrompt).toMatchObject({ append: 'あなたは Jarvis。\n\n人となり: 率直に話す' });
+    expect(again.options.systemPrompt).toMatchObject({ append: 'あなたは Meow。\n\n人となり: 率直に話す' });
     again.init();
     again.done();
     await waitFor(() => eventsOf(s.store, 'c1').filter((e) => e.type === 'turn-end').length === 3);
     await s.conversations.clear('c1');
     const { claude: fresh } = await sent(s, 'new', 'k4', 2);
     expect(fresh.options.resume).toBeUndefined();
-    expect(fresh.options.systemPrompt).toMatchObject({ append: 'あなたは Jarvis。\n\n人となり: 静かに話す' });
+    expect(fresh.options.systemPrompt).toMatchObject({ append: 'あなたは Meow。\n\n人となり: 静かに話す' });
   });
 });
 
@@ -1548,7 +1548,7 @@ describe('the setup the owner chose', () => {
     const s = start({ setup: chosen({}).setup, readable: () => readable });
     const { claude: first } = await turn(s, 'hi', 'k1');
     expect(first.settings().permissions).not.toHaveProperty('blockReadsExemptPaths');
-    readable = ['/Users/owner/src/jarvish', '/Users/owner/Library/Application Support/Jarvis/wrapper.log'];
+    readable = ['/Users/owner/src/jarvish', '/Users/owner/Library/Application Support/Meow/wrapper.log'];
     const { claude: second } = await turn(s, 'next', 'k2', 1);
     expect(first.closed).toBe(true);
     expect(second.options.resume).toBe(first.sessionId);
@@ -1580,7 +1580,7 @@ describe('the setup the owner chose', () => {
     expect(claude.settings().allowedMcpServers).not.toContainEqual({ serverUrl: 'https://mcp-proxy.anthropic.com/*' });
   });
 
-  it("admits only the MCP servers Jarvis wrote, so the owner's own or a work folder's .mcp.json never start", async () => {
+  it("admits only the MCP servers Meow wrote, so the owner's own or a work folder's .mcp.json never start", async () => {
     const s = start({
       extensions: {
         mcpServers: [
@@ -1661,7 +1661,7 @@ describe('the setup the owner chose', () => {
     expect(decided).toEqual(['mcp__notes__write', 'mcp__notes__write']);
   });
 
-  it('keeps Claude Code’s own memory off: Jarvis’s memory is its plugin', async () => {
+  it('keeps Claude Code’s own memory off: Meow’s memory is its plugin', async () => {
     const s = start({ setup: chosen({}).setup });
     const { claude } = await turn(s, 'hi', 'k1');
     expect(claude.env().CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
@@ -1669,7 +1669,7 @@ describe('the setup the owner chose', () => {
 
   it('always turns Code Mode on in the settings’ env, never asking, whatever the owner’s shell says', async () => {
     vi.stubEnv('CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', '0');
-    vi.stubEnv('JARVIS_CLAUDE_CODE_MODE', '0');
+    vi.stubEnv('MEOW_CLAUDE_CODE_MODE', '0');
     const s = start({ setup: chosen({}).setup });
     const { claude } = await turn(s, 'hi', 'k1');
     expect(claude.settings().env).toEqual({

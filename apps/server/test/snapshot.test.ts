@@ -32,8 +32,8 @@ describe('the window the user meant', () => {
     expect(found).toMatchObject({ window: { window_id: 2 }, pointer: null });
   });
 
-  it('finds nothing when only Jarvis is on screen', () => {
-    expect(meant([window(1, 1, { app_name: 'Jarvis' })], { x: 10, y: 10 }, [])).toBeNull();
+  it('finds nothing when only Meow is on screen', () => {
+    expect(meant([window(1, 1, { app_name: 'Meow' })], { x: 10, y: 10 }, [])).toBeNull();
   });
 });
 

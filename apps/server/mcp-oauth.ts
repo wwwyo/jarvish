@@ -298,7 +298,7 @@ export const MCP_TOKEN_FILE = 'jarvis-token';
 export function signInHelper(headersUrl: string, tokenFile: string): string {
   return [
     '#!/bin/sh',
-    '# Written by Jarvis: asks Jarvis for the headers of a server signed in to. No value is in this file.',
+    '# Written by Meow: asks Meow for the headers of a server signed in to. No value is in this file.',
     `exec /usr/bin/curl -fsS --max-time 20 -H @${shellWord(tokenFile)} ${shellWord(headersUrl)}`,
     '',
   ].join('\n');
@@ -406,7 +406,7 @@ export class McpOAuth {
                 params: {
                   protocolVersion: '2025-06-18',
                   capabilities: {},
-                  clientInfo: { name: 'jarvis', version: '0.1.0' },
+                  clientInfo: { name: 'meow', version: '0.1.0' },
                 },
               }),
             }),
@@ -555,7 +555,7 @@ export class McpOAuth {
       },
       get clientMetadata() {
         return {
-          client_name: 'Jarvis',
+          client_name: 'Meow',
           redirect_uris: [redirectUrl],
           grant_types: ['authorization_code', 'refresh_token'],
           response_types: ['code'],
@@ -622,7 +622,7 @@ export class McpOAuth {
         'referrer-policy': 'no-referrer',
       });
       response.end(
-        `<!doctype html><html><head><meta charset="utf-8"><title>Jarvis</title></head><body style="font:16px -apple-system,system-ui,sans-serif;margin:4em auto;max-width:28em;text-align:center"><p>${escaped(body)}</p></body></html>`,
+        `<!doctype html><html><head><meta charset="utf-8"><title>Meow</title></head><body style="font:16px -apple-system,system-ui,sans-serif;margin:4em auto;max-width:28em;text-align:center"><p>${escaped(body)}</p></body></html>`,
       );
     };
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');

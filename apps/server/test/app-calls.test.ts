@@ -19,7 +19,7 @@ function screens(listening: number) {
   };
 }
 
-describe('calls from Jarvis to the panel for the settings kept in the app', () => {
+describe('calls from Meow to the panel for the settings kept in the app', () => {
   it('fails at once when no screen is connected', async () => {
     expect(await new AppBridge(screens(0)).call('c1', { method: 'read' })).toEqual({ ok: false, message: NO_SCREEN });
   });

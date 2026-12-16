@@ -19,7 +19,7 @@ const CITIES: ActionRequest = {
   ],
 };
 
-const CALLS = ['ジャービス', 'Jarvis'];
+const CALLS = ['ミャウ', 'Meow'];
 
 const MCP_TOOL: ActionRequest = {
   kind: 'permission',
@@ -59,7 +59,7 @@ describe('reading words as an answer', () => {
 
   it.each([
     ['許可', ALLOW],
-    ['ジャービス、許可します。', ALLOW],
+    ['ミャウ、許可します。', ALLOW],
     ['はい、お願い', ALLOW],
     ['OK', ALLOW],
     ['うん、いいよ', ALLOW],
@@ -83,9 +83,9 @@ describe('reading words as an answer', () => {
   });
 
   it('never lets a calling phrase turn a no into a yes', () => {
-    const calls = ["Don't", 'Jarvis'];
+    const calls = ["Don't", 'Meow'];
     expect(pickOption(PERMISSION, "Don't allow", calls)).not.toBe(ALLOW);
-    expect(pickOption(PERMISSION, 'Jarvis, allow', calls)).toBe(ALLOW);
+    expect(pickOption(PERMISSION, 'Meow, allow', calls)).toBe(ALLOW);
   });
 
   it('picks a whole label even when it is a calling phrase or a long one', () => {
@@ -108,7 +108,7 @@ describe('reading words as an answer', () => {
       ],
     };
     expect(pickOption(config, 'Use the current configuration.', CALLS)).toBe('current');
-    expect(pickOption(config, 'Jarvis, use the current configuration', CALLS)).toBe('current');
+    expect(pickOption(config, 'Meow, use the current configuration', CALLS)).toBe('current');
   });
 
   it('never picks by a number: the owner says the words on the button', () => {

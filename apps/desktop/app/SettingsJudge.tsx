@@ -37,7 +37,7 @@ export function JudgeSection({
         keys: new Set(view.secrets.map((secret) => secret.name)),
       });
     } catch (error) {
-      console.warn('[jarvis] settings:', error);
+      console.warn('[meow] settings:', error);
       setNote(t.settingsUnreadable);
     }
   }, [client, connection, t]);
@@ -55,7 +55,7 @@ export function JudgeSection({
       await load();
       return failure === null;
     } catch (error) {
-      console.warn('[jarvis] settings:', error);
+      console.warn('[meow] settings:', error);
       setNote(t.failed);
       return false;
     }

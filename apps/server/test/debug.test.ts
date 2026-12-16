@@ -52,7 +52,7 @@ afterEach(async () => {
 });
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'jarvis-debug-'));
+  const dir = mkdtempSync(join(tmpdir(), 'meow-debug-'));
   dirs.push(dir);
   return dir;
 }
@@ -82,7 +82,7 @@ function textOf(result: unknown): string {
 
 async function tools(deps: Partial<DebugToolDeps> & { settings: DebugSettings; dataDir: string }) {
   const started: { command: string; args: readonly string[]; cwd: string }[] = [];
-  const server = new McpServer({ name: 'jarvis', version: '0' });
+  const server = new McpServer({ name: 'meow', version: '0' });
   registerDebugTools(server, {
     conversationId: 'c1',
     platform: 'darwin',
@@ -118,12 +118,12 @@ describe('debug mode', () => {
       'release',
       'bundle',
       'macos',
-      'Jarvis.app',
+      'Meow.app',
       'Contents',
       'MacOS',
     );
     expect(ownCheckout(true, binDir, '/$bunfs/root/')).toBe(repo);
-    expect(ownCheckout(true, '/Applications/Jarvis.app/Contents/MacOS', '/$bunfs/root/')).toBeNull();
+    expect(ownCheckout(true, '/Applications/Meow.app/Contents/MacOS', '/$bunfs/root/')).toBeNull();
   });
 
   it('is off by default, and says when it is switched or the checkout changes', () => {
@@ -518,7 +518,7 @@ describe('debug mode in the wrapper', () => {
 
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
-    const click = throughControl(client, s.jarvisControl, context).callTool({
+    const click = throughControl(client, s.meowControl, context).callTool({
       name: 'click',
       arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: 'Save' },
     });
@@ -534,7 +534,7 @@ describe('debug mode in the wrapper', () => {
     expect((await click).isError).toBeFalsy();
     expect(driver.calls).toContainEqual({
       name: 'click',
-      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'jarvis' },
+      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'meow' },
     });
     await client.close();
   });
@@ -571,7 +571,7 @@ describe('debug mode in the wrapper', () => {
     expect((await s.app.request('/debug/eval/sets', { headers: { host: HOST } })).status).toBe(401);
   });
 
-  it('lists the work Jarvis runs only while it is on, running and ended alike, secrets hidden', async () => {
+  it('lists the work Meow runs only while it is on, running and ended alike, secrets hidden', async () => {
     const { s } = started({ works: true });
     const works = s.works as Works;
     const ended = works.track('c1', {

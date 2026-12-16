@@ -23,7 +23,7 @@ export function SecretsSection({ client, shown }: { client: SettingsClient; show
     try {
       setSecrets((await client.read()).secrets);
     } catch (error) {
-      console.warn('[jarvis] settings:', error);
+      console.warn('[meow] settings:', error);
       setNote(t.settingsUnreadable);
     }
   }, [client, t]);
@@ -41,7 +41,7 @@ export function SecretsSection({ client, shown }: { client: SettingsClient; show
         if (failure === null) await load();
         return failure === null;
       } catch (error) {
-        console.warn('[jarvis] settings:', error);
+        console.warn('[meow] settings:', error);
         setNote(t.failed);
         return false;
       }

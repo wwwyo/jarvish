@@ -60,7 +60,7 @@ function rateCell(t: Messages, result: ScoredResult | undefined): string {
 }
 
 function sourceName(t: Messages, source: EvalSource): string {
-  return source === 'jarvis' ? t.evalFromJarvis : t.evalFromClaude;
+  return source === 'jarvis' ? t.evalFromMeow : t.evalFromClaude;
 }
 
 const FIRST_READ_TRIES = 15;

@@ -18,7 +18,7 @@ import {
   dictationPressKey,
   dictationType,
   heardShown,
-  JARVIS,
+  MEOW,
 } from './dictation.ts';
 import { MuteAfterReply } from './mute-after.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
@@ -80,7 +80,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     talking: false,
     heard: false,
     reacted: false,
-    into: JARVIS,
+    into: MEOW,
   });
   const turns = useRef(0);
   const key = useRef<DictationKey | null>(null);
@@ -116,7 +116,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
   talk.current ??= new Talk({
     send: async (text, looking) => {
       const client = latest.current.client;
-      if (!client) throw new Error('Jarvis is not connected');
+      if (!client) throw new Error('Meow is not connected');
       const images = (await latest.current.images?.()) ?? [];
       unsentImages.current = images;
       const result = await client.send(text, crypto.randomUUID(), { voice: true, looking, images });
@@ -187,7 +187,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           const sending = dictationKey;
           await dictationKeySet(sending).then(
             () => (keySent = sending),
-            (error) => console.warn('[jarvis] voice: the dictation key was not set:', error),
+            (error) => console.warn('[meow] voice: the dictation key was not set:', error),
           );
         }
         hinted.current = hint;
@@ -232,25 +232,25 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
       if (!down) {
         held = null;
         key.current?.released(performance.now());
-        setVoice((now) => (now.into.kind === 'jarvis' ? now : { ...now, into: JARVIS }));
+        setVoice((now) => (now.into.kind === 'meow' ? now : { ...now, into: MEOW }));
         return;
       }
       if (!dictationOn.current) return;
-      const into = dictationDestination().catch(() => JARVIS);
+      const into = dictationDestination().catch(() => MEOW);
       held = into;
       key.current?.pressed(into);
       void into.then((next) => {
         if (!stopped && held === into) setVoice((now) => ({ ...now, into: next }));
       });
     }).catch((error) => {
-      console.warn('[jarvis] voice: cannot hear the dictation key:', error);
+      console.warn('[meow] voice: cannot hear the dictation key:', error);
       return null;
     });
     return () => {
       stopped = true;
       key.current?.released(Number.NEGATIVE_INFINITY);
       void unlisten.then((stop) => stop?.()).catch(() => undefined);
-      setVoice((now) => (now.into.kind === 'jarvis' ? now : { ...now, into: JARVIS }));
+      setVoice((now) => (now.into.kind === 'meow' ? now : { ...now, into: MEOW }));
     };
   }, [on]);
 
@@ -292,7 +292,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
         retry = false;
         while (!stopped && readiness.supported && !(readiness.kit.ready && readiness.model.ready)) {
           if (readiness.kit.error || readiness.model.error) {
-            console.warn('[jarvis] voice: download:', readiness.kit.error ?? readiness.model.error);
+            console.warn('[meow] voice: download:', readiness.kit.error ?? readiness.model.error);
             retry = true;
             again('voiceDownloadFailed');
             return;
@@ -387,7 +387,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
                 .finally(() => {
                   if (wordsAt.current < turn) heardAll();
                 });
-            } else if (heard.type === 'missed') console.warn('[jarvis] voice: missed a turn:', heard.message);
+            } else if (heard.type === 'missed') console.warn('[meow] voice: missed a turn:', heard.message);
           },
           onEnd: () => {
             if (mine === null || link.current !== mine) return;
@@ -420,7 +420,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
           setVoice((now) => ({ ...now, link: null, state: 'denied', note: 'micNotAllowed', progress: null }));
           return;
         }
-        console.warn('[jarvis] voice:', error);
+        console.warn('[meow] voice:', error);
         again('voiceNotJoined');
       } finally {
         joining = false;
@@ -454,7 +454,7 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
     };
     languageChanged.current = changed;
     const unlisten = listen(VOICE_CHANGED, () => void changed()).catch((error) => {
-      console.warn('[jarvis] voice: cannot hear the settings window:', error);
+      console.warn('[meow] voice: cannot hear the settings window:', error);
       return null;
     });
 

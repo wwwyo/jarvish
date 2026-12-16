@@ -20,11 +20,11 @@ function tempDir(prefix: string): string {
 }
 
 function store(): Store {
-  return new Store(join(tempDir('jarvis-shipped-'), 'jarvis.sqlite'));
+  return new Store(join(tempDir('meow-shipped-'), 'jarvis.sqlite'));
 }
 
-const v1 = { name: 'jarvis-screen', description: 'The screen', body: 'version 1' };
-const v2 = { name: 'jarvis-screen', description: 'The screen', body: 'version 2' };
+const v1 = { name: 'meow-screen', description: 'The screen', body: 'version 1' };
+const v2 = { name: 'meow-screen', description: 'The screen', body: 'version 2' };
 
 describe('shipped skills', () => {
   it('reads each shipped skill from .agents/skills', () => {
@@ -48,7 +48,7 @@ describe('shipped skills', () => {
   });
 
   it('leaves out a missing file', () => {
-    expect(shippedSkills(tempDir('jarvis-shipped-'))).toEqual([]);
+    expect(shippedSkills(tempDir('meow-shipped-'))).toEqual([]);
   });
 
   it('puts the shipped skills with the owner’s on the first start, beside what they added', () => {
@@ -57,9 +57,9 @@ describe('shipped skills', () => {
     placeShippedSkills(s);
     expect(s.extensions().skills.map((skill) => skill.name)).toEqual(['weekly-report', ...SHIPPED_SKILL_NAMES]);
 
-    const folder = tempDir('jarvis-skills-');
+    const folder = tempDir('meow-skills-');
     syncSkills(folder, s.extensions().skills);
-    expect(readFileSync(join(folder, 'jarvis-screen', 'SKILL.md'), 'utf8')).toContain('frame_add');
+    expect(readFileSync(join(folder, 'meow-screen', 'SKILL.md'), 'utf8')).toContain('frame_add');
   });
 
   it('follows a new shipped copy while the owner has not rewritten it', () => {
@@ -74,7 +74,7 @@ describe('shipped skills', () => {
   it('keeps the owner’s rewrite through a new shipped copy', () => {
     const s = store();
     placeShippedSkills(s, [v1]);
-    const mine = { name: 'jarvis-screen', description: 'mine', body: 'my own' };
+    const mine = { name: 'meow-screen', description: 'mine', body: 'my own' };
     s.setSkill(mine);
     placeShippedSkills(s, [v2]);
     expect(s.extensions().skills).toEqual([mine]);
@@ -83,7 +83,7 @@ describe('shipped skills', () => {
   it('does not put back a skill the owner removed', () => {
     const s = store();
     placeShippedSkills(s, [v1]);
-    expect(s.removeSkill('jarvis-screen')).toBe(true);
+    expect(s.removeSkill('meow-screen')).toBe(true);
     placeShippedSkills(s, [v1]);
     placeShippedSkills(s, [v2]);
     expect(s.extensions().skills).toEqual([]);
@@ -103,7 +103,7 @@ describe('shipped skills', () => {
     placeShippedSkills(s, [v1]);
     placeShippedSkills(s, []);
     expect(s.extensions().skills).toEqual([v1]);
-    expect(s.removeSkill('jarvis-screen')).toBe(true);
+    expect(s.removeSkill('meow-screen')).toBe(true);
     placeShippedSkills(s, [v1]);
     expect(s.extensions().skills).toEqual([]);
   });
@@ -111,7 +111,7 @@ describe('shipped skills', () => {
   it('keeps the owner’s rewrite of a skill no longer shipped', () => {
     const s = store();
     placeShippedSkills(s, [v1]);
-    const mine = { name: 'jarvis-screen', description: 'mine', body: 'my own' };
+    const mine = { name: 'meow-screen', description: 'mine', body: 'my own' };
     s.setSkill(mine);
     placeShippedSkills(s, [], []);
     expect(s.extensions().skills).toEqual([mine]);
@@ -119,7 +119,7 @@ describe('shipped skills', () => {
 
   it('leaves a skill of the same name the owner already kept', () => {
     const s = store();
-    const mine = { name: 'jarvis-screen', description: 'mine', body: 'my own' };
+    const mine = { name: 'meow-screen', description: 'mine', body: 'my own' };
     s.setSkill(mine);
     placeShippedSkills(s, [v1]);
     placeShippedSkills(s, [v2]);

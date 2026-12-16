@@ -190,8 +190,8 @@ pub(crate) fn give_back() {
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn give_back() {}
 
-/// Makes Jarvis the active app, so a window it shows comes over the app in front. Showing and focusing a window alone
-/// leaves it behind that app on macOS while Jarvis is not active, as when the settings window is opened from the talk
+/// Makes Meow the active app, so a window it shows comes over the app in front. Showing and focusing a window alone
+/// leaves it behind that app on macOS while Meow is not active, as when the settings window is opened from the talk
 /// (settings_open) while the owner is in another app.
 #[cfg(target_os = "macos")]
 pub(crate) fn come_forward() {
@@ -209,7 +209,7 @@ pub(crate) fn come_forward() {}
 
 /// Calls `elsewhere` each time the owner turns to another app: a click in another app's window (the desktop and
 /// another app's menu bar too), or another app coming to the front (a click, Command-Tab, Mission Control). Clicks
-/// in Jarvis's own windows are not seen here (macOS gives a global monitor only other apps' events), and a mouse
+/// in Meow's own windows are not seen here (macOS gives a global monitor only other apps' events), and a mouse
 /// monitor needs no Accessibility. Both watches last as long as the app.
 #[cfg(target_os = "macos")]
 pub(crate) fn watch_elsewhere(elsewhere: impl Fn() + Clone + 'static) {

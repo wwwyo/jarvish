@@ -10,7 +10,7 @@ import {
   type FieldDestination,
   type FieldParts,
   heardShown,
-  JARVIS,
+  MEOW,
   NO_FIELD,
   SECURE_FIELD,
   TERMINAL_FIELD,
@@ -70,19 +70,19 @@ describe('typing into a field', () => {
 });
 
 describe('where a turn goes', () => {
-  it('goes to Jarvis unless the key was held, and never into a password field', () => {
-    expect(turnGoes(null, true)).toBe('jarvis');
-    expect(turnGoes(slack, false)).toBe('jarvis');
-    expect(turnGoes(JARVIS, true)).toBe('jarvis');
+  it('goes to Meow unless the key was held, and never into a password field', () => {
+    expect(turnGoes(null, true)).toBe('meow');
+    expect(turnGoes(slack, false)).toBe('meow');
+    expect(turnGoes(MEOW, true)).toBe('meow');
     expect(turnGoes(slack, true)).toBe('field');
     expect(turnGoes(password, true)).toBe('nowhere');
   });
 });
 
 describe('the words heard so far in the notch', () => {
-  it('shows them when the turn goes to Jarvis, with or without the key', () => {
+  it('shows them when the turn goes to Meow, with or without the key', () => {
     expect(heardShown('明日の予定', null, true)).toBe('明日の予定');
-    expect(heardShown('明日の予定', JARVIS, true)).toBe('明日の予定');
+    expect(heardShown('明日の予定', MEOW, true)).toBe('明日の予定');
     expect(heardShown('明日の予定', slack, false)).toBe('明日の予定');
   });
 
@@ -104,7 +104,7 @@ describe('the words heard so far in the notch', () => {
 describe('the dictation key over a turn', () => {
   const held = Promise.resolve<Destination>(slack);
 
-  it('leaves a turn said without the key to Jarvis', () => {
+  it('leaves a turn said without the key to Meow', () => {
     const key = new DictationKey(500);
     key.started(1_000);
     expect(key.ended()).toBeNull();
@@ -145,7 +145,7 @@ describe('the dictation key over a turn', () => {
     expect(key.ended()).toBe(held);
   });
 
-  it('drops a turn cut off with its voice session, so the first turn of the next one without the key goes to Jarvis', () => {
+  it('drops a turn cut off with its voice session, so the first turn of the next one without the key goes to Meow', () => {
     const key = new DictationKey(500);
     key.pressed(held);
     key.started(1_000);
@@ -190,7 +190,7 @@ describe('the dictation key over a turn', () => {
     expect(key.heading()).toBeNull();
   });
 
-  it('forgets the key once a turn ends, so the next turn without it goes to Jarvis', () => {
+  it('forgets the key once a turn ends, so the next turn without it goes to Meow', () => {
     const key = new DictationKey(500);
     key.pressed(held);
     key.started(1_000);
@@ -235,7 +235,7 @@ describe('the dictation choice kept in the app before it moved to the wrapper', 
   });
 });
 
-describe("the panel's answer when Jarvis reads or rewrites the field", () => {
+describe("the panel's answer when Meow reads or rewrites the field", () => {
   function parts(destination: Destination, calls: string[] = []): FieldParts {
     return {
       destination: async () => destination,
@@ -265,9 +265,9 @@ describe("the panel's answer when Jarvis reads or rewrites the field", () => {
   });
 
   it('still asks the native side when no field looks focused, so it can say why', async () => {
-    const none: FieldParts = { ...parts(JARVIS), read: async () => null };
+    const none: FieldParts = { ...parts(MEOW), read: async () => null };
     expect(await answerFieldCall({ method: 'read' }, none)).toEqual({ error: NO_FIELD });
-    const untrusted: FieldParts = { ...parts(JARVIS), read: () => Promise.reject(new Error('needs accessibility')) };
+    const untrusted: FieldParts = { ...parts(MEOW), read: () => Promise.reject(new Error('needs accessibility')) };
     expect(await answerFieldCall({ method: 'read' }, untrusted)).toEqual({ error: 'needs accessibility' });
   });
 

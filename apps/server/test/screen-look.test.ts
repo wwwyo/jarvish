@@ -30,7 +30,7 @@ const SAFARI = {
   on_current_space: true,
 };
 const NOTES = { ...SAFARI, window_id: 8, pid: 5151, app_name: 'Notes', title: 'Groceries', z_index: 2 };
-const JARVIS = { ...SAFARI, window_id: 9, pid: 99, app_name: 'Jarvis', title: 'Panel', z_index: 5 };
+const MEOW = { ...SAFARI, window_id: 9, pid: 99, app_name: 'Meow', title: 'Panel', z_index: 5 };
 
 const SAFARI_STATE = {
   elements: [
@@ -123,7 +123,7 @@ async function looking(screen: Screen, lookPolicy: Decision = 'allow') {
     const context = harness.contexts[0];
     if (!context) throw new Error('no harness session');
     const connected = await connectRoles(s.app, context.mcp.token);
-    return throughControl(connected, s.jarvisControl, context);
+    return throughControl(connected, s.meowControl, context);
   };
   const look = async (image?: boolean) => {
     const result = await (
@@ -183,7 +183,7 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
   it('reads the text selected in the window it reads, through the panel, without a key or the clipboard', async () => {
     const { send, look, selections, selectedIn } = await looking({
       pointer: { x: 640, y: 310 },
-      windows: [NOTES, JARVIS, SAFARI],
+      windows: [NOTES, MEOW, SAFARI],
       selected: 'Retries are idempotent.',
     });
     await send('これ何？', 'k1', true);
@@ -236,8 +236,8 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
     expect((await look(true)).content[0]?.text).toBe(NO_PICTURE);
   });
 
-  it("passes over Jarvis's own windows to the app in front, with nothing under the pointer", async () => {
-    const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, JARVIS, SAFARI] });
+  it("passes over Meow's own windows to the app in front, with nothing under the pointer", async () => {
+    const { send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [NOTES, MEOW, SAFARI] });
     await send('これ何？', 'k1', true);
     expect(read('get_window_state')[0]?.args).toMatchObject({ pid: 4242, window_id: 7 });
     const text = (await look()).content[0]?.text ?? '';
@@ -272,7 +272,7 @@ describe('screen_look: the window the user meant, as Cua Driver read it when the
   });
 
   it('shows no card when no window of another app was under the pointer or in front', async () => {
-    const { s, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [JARVIS] }, 'ask');
+    const { s, send, look, read } = await looking({ pointer: { x: 640, y: 310 }, windows: [MEOW] }, 'ask');
     await send('これ何？', 'k1', true);
     expect((await look()).content[0]?.text).toBe(NOTHING_SEEN);
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'action')).toBe(false);

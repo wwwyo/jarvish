@@ -33,28 +33,28 @@ describe('turn timings', () => {
     tick(2_000);
     t.end('turn-1', 'completed');
     await Promise.resolve();
-    const root = spans().find((span) => span.name === 'jarvis.turn');
+    const root = spans().find((span) => span.name === 'meow.turn');
     expect(root).toMatchObject({
       traceId: traceIdOf('turn-1'),
-      spanId: spanIdOf('turn-1', 'jarvis.turn'),
+      spanId: spanIdOf('turn-1', 'meow.turn'),
       start: T0,
       end: T0 + 4_000,
       attributes: {
         'session.id': 'session-1',
-        'jarvis.conversation.id': 'c1',
-        'jarvis.harness': 'claude-code',
-        'jarvis.turn.end': 'completed',
-        'jarvis.turn.cold': true,
-        'jarvis.turn.handed_ms': 1_200,
-        'jarvis.turn.first_step_ms': 1_500,
-        'jarvis.turn.first_words_ms': 2_000,
+        'meow.conversation.id': 'c1',
+        'meow.harness': 'claude-code',
+        'meow.turn.end': 'completed',
+        'meow.turn.cold': true,
+        'meow.turn.handed_ms': 1_200,
+        'meow.turn.first_step_ms': 1_500,
+        'meow.turn.first_words_ms': 2_000,
       },
       events: [
         { name: 'first step', at: T0 + 1_500 },
         { name: 'first words', at: T0 + 2_000 },
       ],
     });
-    expect(spans().find((span) => span.name === 'jarvis.hand over')).toMatchObject({
+    expect(spans().find((span) => span.name === 'meow.hand over')).toMatchObject({
       parentSpanId: root?.spanId,
       start: T0,
       end: T0 + 1_200,
@@ -91,15 +91,15 @@ describe('turn timings', () => {
       start: T0 + 450,
       end: T0 + 1_900,
     });
-    expect(spans().find((span) => span.name === 'jarvis.turn')?.attributes).toMatchObject({
-      'jarvis.model.first_token_ms': 1_900,
-      'jarvis.model.thought_ms': 1_200,
-      'jarvis.model.requests_before_words': 2,
-      'jarvis.steps_before_words': ['mcp__screen__frame_add'],
-      'jarvis.slowest_step.ms': 640,
+    expect(spans().find((span) => span.name === 'meow.turn')?.attributes).toMatchObject({
+      'meow.model.first_token_ms': 1_900,
+      'meow.model.thought_ms': 1_200,
+      'meow.model.requests_before_words': 2,
+      'meow.steps_before_words': ['mcp__screen__frame_add'],
+      'meow.slowest_step.ms': 640,
       'gen_ai.usage.cache_read_input_tokens': 31_200,
       'gen_ai.request.model': 'claude-opus-5-5',
-      'jarvis.model.effort': 'high',
+      'meow.model.effort': 'high',
     });
   });
 
@@ -116,20 +116,20 @@ describe('turn timings', () => {
     });
     await Promise.resolve();
     const closed = T0 - 40;
-    const voice = spans().find((span) => span.name === 'jarvis.voice');
+    const voice = spans().find((span) => span.name === 'meow.voice');
     expect(voice).toMatchObject({
       traceId: traceIdOf('turn-1'),
-      parentSpanId: spanIdOf('turn-1', 'jarvis.turn'),
+      parentSpanId: spanIdOf('turn-1', 'meow.turn'),
       start: closed - 700,
       end: closed + 1_500,
-      attributes: { 'jarvis.voice.complete': false, 'jarvis.voice.closed_ms': 700 },
+      attributes: { 'meow.voice.complete': false, 'meow.voice.closed_ms': 700 },
     });
-    expect(spans().find((span) => span.name === 'jarvis.voice.end of turn')).toMatchObject({
+    expect(spans().find((span) => span.name === 'meow.voice.end of turn')).toMatchObject({
       parentSpanId: voice?.spanId,
       start: closed - 700,
       end: closed,
     });
-    expect(spans().map((span) => span.name)).not.toContain('jarvis.voice.reading');
+    expect(spans().map((span) => span.name)).not.toContain('meow.voice.reading');
   });
 
   it('measures and sends nothing while no collector is set, nor for a turn it does not know', async () => {

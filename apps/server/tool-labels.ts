@@ -53,7 +53,7 @@ export function toolLabel(name: string, input: unknown, w: Words): string {
   }
   const own = roleTool(name);
   if (own?.role === MAC_MCP) return macLabel(own.tool, raw, w);
-  if (own) return jarvisLabel(own.tool, raw, w);
+  if (own) return meowLabel(own.tool, raw, w);
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
   if (mcp) return l.tool(connectorName(mcp[1] as string), mcp[2] as string);
   return name || l.working;
@@ -67,7 +67,7 @@ function macLabel(tool: string, raw: (key: string) => string, w: Words): string 
   return l.mac;
 }
 
-function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): string {
+function meowLabel(tool: string, raw: (key: string) => string, w: Words): string {
   const l = w.label;
   if (tool.startsWith('frame_')) return l.frame;
   if (tool.startsWith('vocabulary_')) return l.vocabulary;

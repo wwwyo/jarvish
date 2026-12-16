@@ -6,14 +6,14 @@ import type { PermissionMode } from '@meow/shared/permission-mode.ts';
 import type { WorkEvent } from '@meow/shared/work.ts';
 
 import type { Assistant } from './assistant.ts';
-import type { ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
+import type { ContextDetail, MeowEvent, ModelChoice } from './events.ts';
 import type { HarnessTiming } from './timings.ts';
 import type { Words } from './words/index.ts';
 
 export type { ModelChoice } from './events.ts';
 
 export type HarnessEvent = Exclude<
-  JarvisEvent,
+  MeowEvent,
   | { type: 'turn-start' }
   | { type: 'turn-add' }
   | { type: 'action' }

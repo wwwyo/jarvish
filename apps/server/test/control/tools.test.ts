@@ -112,7 +112,7 @@ function setup(options: Setup = {}) {
 
 const WINDOW = { pid: 501, window_id: 7 };
 const TAB = { target_id: 'b1', tab_id: 't1' };
-const SESSION = { session: 'jarvis' };
+const SESSION = { session: 'meow' };
 
 describe('the tools for the Mac', () => {
   it("offers Cua Driver's tools under their own names, and none it does not list", () => {
@@ -126,7 +126,7 @@ describe('the tools for the Mac', () => {
     for (const name of names) expect(name.startsWith('agent_')).toBe(false);
   });
 
-  it("keeps the driver's own session and output arguments out of what Jarvis is shown", () => {
+  it("keeps the driver's own session and output arguments out of what Meow is shown", () => {
     const schema = driverSchema({
       type: 'object',
       properties: {
@@ -190,7 +190,7 @@ describe('the tools for the Mac', () => {
     expect(it.driven()).toEqual([{ name: 'type_text', args: { ...WINDOW, text: '--help', ...SESSION } }]);
   });
 
-  it('asks in the language the owner picked, with Jarvis’s own words in it', async () => {
+  it('asks in the language the owner picked, with Meow’s own words in it', async () => {
     const it = setup({ words: en });
     await it.call('type_text', { ...WINDOW, text: 'hello', what: 'the search box' });
     expect(it.actions[0]?.question).toBe('Can I type "hello" (the search box)?');
@@ -240,25 +240,25 @@ describe('the tools for the Mac', () => {
     expect(checks).toEqual([{ name: 'check_permissions', args: { prompt: false } }]);
   });
 
-  it('never reads or operates Jarvis itself', async () => {
+  it('never reads or operates Meow itself', async () => {
     const it = setup({ policy: { operate: 'allow' }, ownPids: [4242] });
     for (const [tool, input] of [
       ['get_window_state', { pid: 4242, window_id: 1 }],
-      ['launch_app', { name: 'Jarvis', what: '開く' }],
+      ['launch_app', { name: 'Meow', what: '開く' }],
       ['launch_app', { bundle_id: 'dev.wwwyo.jarvis', what: '開く' }],
     ] as const) {
       const result = await it.call(tool, input);
       expect(result.isError).toBe(true);
-      expect(result.content[0]).toMatchObject({ text: expect.stringContaining("Jarvis's own windows") });
+      expect(result.content[0]).toMatchObject({ text: expect.stringContaining("Meow's own windows") });
     }
-    expect((await it.call('app_quit', { app: 'jarvis' })).isError).toBe(true);
+    expect((await it.call('app_quit', { app: 'meow' })).isError).toBe(true);
     expect(it.driven()).toEqual([]);
     expect(it.quit).toEqual([]);
     expect(targetsOwnApp({ steps: [{ pid: 4242 }] }, [4242])).toBe(true);
     expect(targetsOwnApp({ pid: 501, name: 'Safari' }, [4242])).toBe(false);
   });
 
-  it('never acts on the whole desktop or on a window of Jarvis named by id or title', async () => {
+  it('never acts on the whole desktop or on a window of Meow named by id or title', async () => {
     const it = setup({
       policy: { operate: 'allow' },
       ownPids: [4242],
@@ -267,7 +267,7 @@ describe('the tools for the Mac', () => {
           ? {
               ok: true,
               content: [],
-              structured: { windows: [{ window_id: 99, pid: 4242, title: 'Jarvis' }] },
+              structured: { windows: [{ window_id: 99, pid: 4242, title: 'Meow' }] },
               isError: false,
             }
           : { ok: true, content: [{ type: 'text', text: `${name} done` }], structured: null, isError: false },
@@ -276,11 +276,11 @@ describe('the tools for the Mac', () => {
     expect(desktop.content[0]).toMatchObject({ text: expect.stringContaining('whole desktop') });
     for (const input of [
       { pid: 501, window_id: 99, element_token: 's0000002a:1', what: '押す' },
-      { steps: [{ tool: 'click', args: { x: 1, y: 1 } }], window: 'jarvis', what: '押す' },
+      { steps: [{ tool: 'click', args: { x: 1, y: 1 } }], window: 'meow', what: '押す' },
     ]) {
       const tool = 'steps' in input ? 'run_steps' : 'click';
       const result = await it.call(tool, input);
-      expect(result.content[0]).toMatchObject({ text: expect.stringContaining("Jarvis's own windows") });
+      expect(result.content[0]).toMatchObject({ text: expect.stringContaining("Meow's own windows") });
     }
     expect(it.driven().map((entry) => entry.name)).toEqual(['list_windows', 'list_windows']);
     await it.call('click', { pid: 501, window_id: 7, element_token: 's0000002a:1', what: '押す' });
@@ -337,7 +337,7 @@ describe('the tools for the Mac', () => {
     expect(it.driven().map((entry) => entry.args.action)).toEqual(['accept']);
   });
 
-  it('does nothing in a window named by id or title when it cannot check the window is not Jarvis', async () => {
+  it('does nothing in a window named by id or title when it cannot check the window is not Meow', async () => {
     for (const listed of [
       { ok: true, content: [{ type: 'text', text: 'no such app' }], structured: null, isError: true },
       { ok: true, content: [], structured: { apps: [] }, isError: false },
@@ -396,7 +396,7 @@ describe('the tools for the Mac', () => {
     expect(first.content[0]).toMatchObject({ text: expect.stringContaining('not yours to look into or repair') });
     expect(second.content[0]).toEqual(first.content[0]);
     expect(it.notices).toEqual([
-      "Jarvis's tool for operating the Mac (Cua Driver) didn't run: spawn cua-driver ENOENT more. Run bun run sidecars in the jarvish folder, or reinstall Jarvis, then restart it.",
+      "Meow's tool for operating the Mac (Cua Driver) didn't run: spawn cua-driver ENOENT more. Run bun run sidecars in the jarvish folder, or reinstall Meow, then restart it.",
     ]);
   });
 

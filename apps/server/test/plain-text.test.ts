@@ -12,8 +12,8 @@ function streamed(text: string, size: number): string {
 
 const CASES: [string, string][] = [
   [
-    'SOUL.mdのことですね。はい、編集できます。Jarvisのフォルダにある `SOUL.md` を書き換えれば、次の会話から反映されます。',
-    'SOUL.mdのことですね。はい、編集できます。Jarvisのフォルダにある SOUL.md を書き換えれば、次の会話から反映されます。',
+    'SOUL.mdのことですね。はい、編集できます。Meowのフォルダにある `SOUL.md` を書き換えれば、次の会話から反映されます。',
+    'SOUL.mdのことですね。はい、編集できます。Meowのフォルダにある SOUL.md を書き換えれば、次の会話から反映されます。',
   ],
   ['これは**大事**です。', 'これは大事です。'],
   ['It is *really* __fine__ and ~~gone~~.', 'It is really fine and gone.'],

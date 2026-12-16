@@ -43,7 +43,7 @@ describe('the built-in instructions', () => {
 
   it('propose rather than ask: the card asks for a yes, so the text never does', () => {
     expect(BASE_INSTRUCTIONS).toContain("Propose, don't ask.");
-    expect(BASE_INSTRUCTIONS).toContain("asked on Jarvis's card, so never ask for it in your text");
+    expect(BASE_INSTRUCTIONS).toContain("asked on Meow's card, so never ask for it in your text");
     expect(BASE_INSTRUCTIONS).not.toContain('Shall I');
     expect(BASE_INSTRUCTIONS).not.toContain('Always confirm');
     expect(BASE_INSTRUCTIONS).toContain('Never take a\nstep that cannot be undone');
@@ -52,7 +52,7 @@ describe('the built-in instructions', () => {
     expect(soul).not.toContain('Offer to do it');
   });
 
-  it("say once, here, that the card asks: Jarvis's servers do not repeat it", () => {
+  it("say once, here, that the card asks: Meow's servers do not repeat it", () => {
     const text = all();
     expect(text).not.toContain('again in your text');
     expect(text).not.toContain('Steps on the Mac');
@@ -62,7 +62,7 @@ describe('the built-in instructions', () => {
     expect(all()).not.toContain('memory_search');
     const text = all(true);
     expect(text).toContain("The user's long-term memory");
-    expect(text).toContain('jarvis-memory');
+    expect(text).toContain('meow-memory');
     expect(text).toContain('memory_search');
   });
 

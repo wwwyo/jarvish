@@ -42,12 +42,12 @@ export const ja: Words = {
     permissionMode: (mode) => `許可を「${mode}」にします`,
     frameFetch: (method, host) => `${host} に ${method} を送ります`,
     rewriteSoul: 'SOUL.md を書き換えます',
-    alwaysLoad: 'Jarvis が常に読むものを変えます',
-    carryPlugins: 'Jarvis に持ち込む Claude Code のプラグインを変えます',
+    alwaysLoad: 'Meow が常に読むものを変えます',
+    carryPlugins: 'Meow に持ち込む Claude Code のプラグインを変えます',
     changeCommands: 'ディクテーションのコマンドを変えます',
     moveMemory: (dir) => `メモリの置き場所を ${dir} にします`,
     startAtLogin: (on) =>
-      on ? 'ログインしたときに Jarvis を開くようにします' : 'ログインしたときに Jarvis を開かないようにします',
+      on ? 'ログインしたときに Meow を開くようにします' : 'ログインしたときに Meow を開かないようにします',
     debug: (on, repo) =>
       [
         repo === undefined ? null : `Debug で開くリポジトリを ${repo} にし`,
@@ -104,13 +104,13 @@ export const ja: Words = {
     },
     neverAskWarning: '確認なしで何でも実行します（ファイルの削除やコマンドも）。',
     nothing: '（なし）',
-    pluginsCarry: 'プラグインの hook と MCP サーバーが Jarvis の Claude Code に入ります。',
+    pluginsCarry: 'プラグインの hook と MCP サーバーが Meow の Claude Code に入ります。',
     memoryMoves: 'これからはそのフォルダにメモリを置きます。いまのフォルダの中身はそのまま残り、移されません。',
-    debugOn: 'Jarvis が自分のログを読み、リポジトリのチェックを走らせ、確認なしで再起動できるようになります。',
-    debugOff: 'Jarvis は自分のログを読まず、リポジトリのチェックも走らせなくなります。',
+    debugOn: 'Meow が自分のログを読み、リポジトリのチェックを走らせ、確認なしで再起動できるようになります。',
+    debugOff: 'Meow は自分のログを読まず、リポジトリのチェックも走らせなくなります。',
     debugRepo: 'Debug モードはそのままで、開くリポジトリだけが変わります。',
-    loginOn: 'この Mac にログインするたびに、Jarvis がひとりでに開きます。',
-    loginOff: 'ログインしても、Jarvis はひとりでに開かなくなります。',
+    loginOn: 'この Mac にログインするたびに、Meow がひとりでに開きます。',
+    loginOff: 'ログインしても、Meow はひとりでに開かなくなります。',
   },
 
   label: {
@@ -150,8 +150,8 @@ export const ja: Words = {
     mute: 'マイクをミュートする',
     extensions: '追加した MCP などを見る',
     tune: '設定を整える',
-    restart: 'Jarvis を作り直して再起動',
-    logs: 'Jarvis のログを読む',
+    restart: 'Meow を作り直して再起動',
+    logs: 'Meow のログを読む',
     check: (script) => `${script} のチェックを実行`,
   },
 
@@ -167,28 +167,28 @@ export const ja: Words = {
   },
 
   notice: {
-    couldNotStart: 'Jarvis を起動できませんでした。もう一度試してください。',
+    couldNotStart: 'Meow を起動できませんでした。もう一度試してください。',
     couldNotCompact: '会話を圧縮できませんでした。会話はそのまま続きます。',
     signInFailed: 'サインインできませんでした。もう一度試してください。',
     signInTimedOut: 'サインインが終わらないまま時間が過ぎました。もう一度試してください。',
     signInUnknown: 'Claude Code にサインインしているか確かめられませんでした。',
     stopped: 'Claude Code が止まりました。もう一度話しかけてください。',
     claudeLimit: 'Claude の利用上限に達しました。時間をおいてもう一度話しかけてください。',
-    claudeSignIn: 'Claude のアカウントに入れませんでした。Jarvis の Claude Code にサインインし直してください。',
+    claudeSignIn: 'Claude のアカウントに入れませんでした。Meow の Claude Code にサインインし直してください。',
     claudeError: 'Claude の側でエラーが起きました。もう一度話しかけてください。',
     stillStopping: 'まだ前の作業を止めているところです。少し待ってから、もう一度話しかけてください。',
-    noTools: 'Jarvis のツールにつながりませんでした。もう一度話しかけてください。',
+    noTools: 'Meow のツールにつながりませんでした。もう一度話しかけてください。',
     serversFailed: (names) => `MCP サーバー ${names.join('、')} につながりませんでした。`,
     piError: 'Pi の側でエラーが起きました。もう一度話しかけてください。',
     noKey:
-      'Pi が使うモデルの API キーが見つからないか、使えませんでした。Jarvis を起動するときに、そのモデルの API キーを設定してください。',
+      'Pi が使うモデルの API キーが見つからないか、使えませんでした。Meow を起動するときに、そのモデルの API キーを設定してください。',
     modelLimit: 'モデルの利用上限に達しました。時間をおいてもう一度話しかけてください。',
     modelError: 'モデルの側でエラーが起きました。もう一度話しかけてください。',
     accessibility:
-      'Mac を操作するにはアクセシビリティの許可が要ります。システム設定 > プライバシーとセキュリティ > アクセシビリティで Jarvis をオンにしてください。',
+      'Mac を操作するにはアクセシビリティの許可が要ります。システム設定 > プライバシーとセキュリティ > アクセシビリティで Meow をオンにしてください。',
     toolBroken: (why) =>
-      `Jarvis の Mac を操作するツール（Cua Driver）が動きませんでした: ${why}。jarvish のフォルダで bun run sidecars をするか Jarvis を入れ直して、起動し直してください。`,
-    restarted: (build) => (build ? `Jarvis を作り直して起動し直しました（${build}）。` : 'Jarvis を起動し直しました。'),
+      `Meow の Mac を操作するツール（Cua Driver）が動きませんでした: ${why}。jarvish のフォルダで bun run sidecars をするか Meow を入れ直して、起動し直してください。`,
+    restarted: (build) => (build ? `Meow を作り直して起動し直しました（${build}）。` : 'Meow を起動し直しました。'),
     restartedNotPulled: (build, why) =>
       `${
         (
@@ -201,15 +201,15 @@ export const ja: Words = {
         )[why] ?? '取り込めなかった'
       }ので、main を取り込まずに作り直して起動し直しました${build ? `（${build}）` : ''}。`,
     restartStale: (running, built) =>
-      `起動し直しましたが、動いているのは ${built} ではなく ${running} です。再起動のログを Jarvis に読ませてください。`,
-    restartRolledBack: '新しい版が立ち上がらなかったので、前の Jarvis に戻しました。',
+      `起動し直しましたが、動いているのは ${built} ではなく ${running} です。再起動のログを Meow に読ませてください。`,
+    restartRolledBack: '新しい版が立ち上がらなかったので、前の Meow に戻しました。',
     restartRefused:
-      'Jarvis は起動し直しませんでした。再起動のスクリプトが始めなかったので、何も変えていません。再起動のログを読むよう Jarvis に頼んでください。',
+      'Meow は起動し直しませんでした。再起動のスクリプトが始めなかったので、何も変えていません。再起動のログを読むよう Meow に頼んでください。',
     restartBuildFailed:
-      '取り込み・インストール・ビルドのどれかに失敗したので、Jarvis は今の版のまま動いています。再起動のログを読むよう Jarvis に頼んでください。',
+      '取り込み・インストール・ビルドのどれかに失敗したので、Meow は今の版のまま動いています。再起動のログを読むよう Meow に頼んでください。',
     restartQuitFailed:
-      '新しい Jarvis はできましたが、今の Jarvis が終了しなかった（ダイアログが開いているかもしれません）ので、今の版のまま動いています。もう一度再起動を頼んでください。',
-    restartFailed: '再起動が途中で止まりました。再起動のログを読むよう Jarvis に頼んでください。',
+      '新しい Meow はできましたが、今の Meow が終了しなかった（ダイアログが開いているかもしれません）ので、今の版のまま動いています。もう一度再起動を頼んでください。',
+    restartFailed: '再起動が途中で止まりました。再起動のログを読むよう Meow に頼んでください。',
   },
 
   model: {
@@ -222,14 +222,14 @@ export const ja: Words = {
     allTools: 'すべてのツール',
     tool: (name) => `ツール「${name}」`,
     tools: 'ツール',
-    applied: (done) => `${done}次に話しかけたときから使えます（Jarvis が起動し直し、会話はそのまま続きます）。`,
+    applied: (done) => `${done}次に話しかけたときから使えます（Meow が起動し直し、会話はそのまま続きます）。`,
     headers: (names) => `ヘッダー: ${names.join(', ')}`,
     secretHeaders: (names) => `キーチェーンのヘッダー: ${names.join(', ')}`,
     secretsLetGo: (names) => `\nキーチェーンに入れたヘッダーの値（${names.join(', ')}）は消えます。`,
     noKeychain: 'シークレットを入れるには macOS のキーチェーンが要るので、Mac でだけ使えます。',
     secretNotKept: 'キーチェーンに入れられなかったので、保存していません。',
     secretNotLetGo: 'キーチェーンから消せなかったので、シークレットは残っています。',
-    badSecretName: 'シークレットの名前は英数字と _ で 64 文字まで、数字や JARVIS_ で始めずに付けてください。',
+    badSecretName: 'シークレットの名前は英数字と _ で 64 文字まで、数字や MEOW_ で始めずに付けてください。',
     badSecretValue: '値は 1 行（4000 文字まで）で入れてください。',
     secretsMax: (max) => `シークレットは ${max} 個までです。`,
     secretSaved: (name) => `シークレット ${name} を入れました。`,
@@ -237,14 +237,13 @@ export const ja: Words = {
     noSecret: (name) => `シークレット ${name} はありません。`,
     secretInUse: (name, servers) => `${servers.join('、')} が ${name} を使っています。先にそちらを変えてください。`,
     oldHeaders: (server) =>
-      `${server} には、シークレットより前にキーチェーンへ入れたヘッダーの値が残っています。Jarvis を起動し直すとシークレットに移るので、そのあとでシークレットを書いてください。`,
-    keptInUrl: (names) =>
-      `Jarvis のシークレット（${names.join(', ')}）は url には書けません。ヘッダーに書いてください。`,
+      `${server} には、シークレットより前にキーチェーンへ入れたヘッダーの値が残っています。Meow を起動し直すとシークレットに移るので、そのあとでシークレットを書いてください。`,
+    keptInUrl: (names) => `Meow のシークレット（${names.join(', ')}）は url には書けません。ヘッダーに書いてください。`,
     passed: (names) => `渡す環境変数: ${names.join(', ')}`,
     allowed: (what) => `確認なしで使うツール: ${what}`,
     asksAgain: (what) => `\n確認なしで使っていたツール（${what}）は、また毎回確認するようになります。`,
     badServer: 'name は英数字と - _ で 40 文字まで、type は http・sse・stdio のどれか、url は URL で渡してください。',
-    reserved: (name) => `「${name}」は Jarvis 自身のサーバーの名前なので使えません。`,
+    reserved: (name) => `「${name}」は Meow 自身のサーバーの名前なので使えません。`,
     stdioCommand: 'stdio のサーバーには command（起動するコマンド）が要ります。',
     stdioNoUrl: 'stdio のサーバーには url と headers は要りません。',
     needsUrl: (type) => `${type} のサーバーには url が要ります。`,
@@ -255,7 +254,7 @@ export const ja: Words = {
       `ヘッダー ${header} の鍵はそのまま書かず、シークレットに入れて \${名前} で書いてください（例: Bearer \${NOTION_TOKEN}）。`,
     keyWritten: (where) =>
       `${where} の鍵はそのまま書かず、シークレットに入れて \${名前} で書いてください（例: \${SERVICE_API_KEY}）。`,
-    ownVariables: (names) => `${names.join('、')} は Jarvis 自身の変数なので、サーバーには渡せません。`,
+    ownVariables: (names) => `${names.join('、')} は Meow 自身の変数なので、サーバーには渡せません。`,
     serversMax: (max) => `MCP サーバーは ${max} 個までです。`,
     serverSaved: (name) => `MCP サーバー「${name}」を保存しました。`,
     serverExists: (name) => `MCP サーバー「${name}」はもうあります。`,
@@ -291,9 +290,9 @@ export const ja: Words = {
     badSkillName: 'スキルの名前が正しくありません。',
   },
   oauth: {
-    pageDone: 'サインインしました。Jarvis に戻ってください。',
-    pageFailed: 'サインインできませんでした。Jarvis に戻って、もう一度試してください。',
-    pageStale: 'このサインインはもう待っていません。Jarvis に戻って、もう一度試してください。',
+    pageDone: 'サインインしました。Meow に戻ってください。',
+    pageFailed: 'サインインできませんでした。Meow に戻って、もう一度試してください。',
+    pageStale: 'このサインインはもう待っていません。Meow に戻って、もう一度試してください。',
     signedIn: (name) => `MCP サーバー「${name}」にサインインしました。次のメッセージから使えます。`,
     failed: (name) => `MCP サーバー「${name}」にサインインできませんでした。もう一度試してください。`,
     expired: (name) => `MCP サーバー「${name}」へのサインインが 5 分を過ぎたので止めました。`,
@@ -306,7 +305,7 @@ export const ja: Words = {
       'own-authorization': 'このサーバーには Authorization ヘッダーが書いてあるので、サインインしません。',
       'no-oauth': 'このサーバーはサインインを求めていません。',
       'not-https': 'このサーバーのサインインのページが https ではないので、断りました。',
-      'no-registration': 'このサーバーには Jarvis を登録する方法がないので、まだサインインできません。',
+      'no-registration': 'このサーバーには Meow を登録する方法がないので、まだサインインできません。',
       unreachable: 'このサーバーのサインインにつながりませんでした。',
       'not-opened': 'ブラウザを開けませんでした。',
       failed: 'サインインを始められませんでした。',

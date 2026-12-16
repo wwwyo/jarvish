@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 function standIn(code: number): string {
-  const folder = mkdtempSync(join(tmpdir(), 'jarvis-security-'));
+  const folder = mkdtempSync(join(tmpdir(), 'meow-security-'));
   folders.push(folder);
   const program = join(folder, 'security');
   writeFileSync(

@@ -27,6 +27,6 @@ describe("a frame's fetch through the wrapper", () => {
     const refused = frameFetcher({ frameFetch: async () => ({ ok: false, message: 'Not allowed.' }) });
     expect(await refused('f-0000000a', asked)).toEqual({ id: '7', error: 'Not allowed.' });
     const silent = frameFetcher({ frameFetch: async () => Promise.reject(new Error('down')) });
-    expect(await silent('f-0000000a', asked)).toEqual({ id: '7', error: 'Jarvis did not answer the request.' });
+    expect(await silent('f-0000000a', asked)).toEqual({ id: '7', error: 'Meow did not answer the request.' });
   });
 });

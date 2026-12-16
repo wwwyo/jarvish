@@ -9,10 +9,10 @@ import { appleLanguages, macLanguage } from '../language.ts';
 import { Store } from '../store.ts';
 
 const store = (defaultLanguage?: 'en' | 'ja') =>
-  new Store(join(mkdtempSync(join(tmpdir(), 'jarvis-language-')), 'jarvis.sqlite'), { defaultLanguage });
+  new Store(join(mkdtempSync(join(tmpdir(), 'meow-language-')), 'jarvis.sqlite'), { defaultLanguage });
 
 describe('the language until the owner picks one', () => {
-  it('is the first of the preferred languages that Jarvis has', () => {
+  it('is the first of the preferred languages that Meow has', () => {
     expect(firstLanguage(['ja-JP', 'en-US'])).toBe('ja');
     expect(firstLanguage(['en_GB', 'ja'])).toBe('en');
     expect(firstLanguage(['zh-Hans-JP', 'JA-jp'])).toBe('ja');

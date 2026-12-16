@@ -62,7 +62,7 @@ function signIn(
     const authMethod = loggedIn ? (options.authMethod ?? 'claude.ai') : 'none';
     return { stdout: JSON.stringify({ loggedIn, authMethod }), missing: false };
   };
-  const workDir = options.workDir ?? mkdtempSync(join(tmpdir(), 'jarvis-sign-in-'));
+  const workDir = options.workDir ?? mkdtempSync(join(tmpdir(), 'meow-sign-in-'));
   folders.push(workDir);
   const it = new ClaudeSignIn({
     claudeBin: 'claude',
@@ -107,7 +107,7 @@ describe('signing Claude Code in', () => {
   });
 
   it('makes the work folder before `claude auth login` runs there', async () => {
-    const parent = mkdtempSync(join(tmpdir(), 'jarvis-sign-in-'));
+    const parent = mkdtempSync(join(tmpdir(), 'meow-sign-in-'));
     folders.push(parent);
     const workDir = join(parent, 'work');
     const { it: s, ptys, runs } = signIn({ workDir });

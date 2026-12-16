@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 function folder(): string {
-  const made = mkdtempSync(join(tmpdir(), 'jarvis-plugins-'));
+  const made = mkdtempSync(join(tmpdir(), 'meow-plugins-'));
   folders.push(made);
   return made;
 }
@@ -171,7 +171,7 @@ describe("a plugin's MCP servers", () => {
     });
   });
 
-  it("read plugin.json's own servers, and give each plugin a data folder of Jarvis's", () => {
+  it("read plugin.json's own servers, and give each plugin a data folder of Meow's", () => {
     const dir = folder();
     write(join(dir, '.claude-plugin', 'plugin.json'), {
       name: 'notes',

@@ -23,8 +23,8 @@ const MODEL_FILE =
   "downloading or deleting a transcription model of up to a few GB, the user's act in the settings window";
 
 export const ROUTES: Record<`${Method} /${string}`, Reach> = {
-  'POST /mcp/:role': { notSetting: "Jarvis's own MCP servers, one for each role" },
-  'ALL /mcp/:role': { notSetting: "Jarvis's own MCP servers, refusing other methods" },
+  'POST /mcp/:role': { notSetting: "Meow's own MCP servers, one for each role" },
+  'ALL /mcp/:role': { notSetting: "Meow's own MCP servers, refusing other methods" },
   'POST /otel/v1/traces': { notSetting: "Claude Code's traces, relayed" },
   'POST /claude/sign-in': { notSetting: SIGN_IN },
   'POST /claude/sign-in/code': { notSetting: SIGN_IN },
@@ -68,7 +68,7 @@ export const ROUTES: Record<`${Method} /${string}`, Reach> = {
   'POST /conversations/:id/app-calls/:callId': { notSetting: 'the panel answering settings_read or setting_set' },
   'POST /conversations/:id/field-calls/:callId': { notSetting: 'the panel answering field_read or field_replace' },
   'POST /conversations/:id/voice-commands': {
-    notSetting: 'checking whether a turn said to Jarvis asks for one of the dictation commands, not a setting',
+    notSetting: 'checking whether a turn said to Meow asks for one of the dictation commands, not a setting',
   },
   'POST /conversations/:id/dictation/commands/:commandId/run': {
     notSetting:

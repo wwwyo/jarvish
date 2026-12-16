@@ -6,11 +6,11 @@ export interface Assistant {
   calling: string;
 }
 
-export const DEFAULT_NAME = 'Jarvis';
+export const DEFAULT_NAME = 'Meow';
 
-const DEFAULT_CALLING: Record<Language, string> = { en: 'Jarvis', ja: 'ジャービス' };
+const DEFAULT_CALLING: Record<Language, string> = { en: 'Meow', ja: 'ミャウ' };
 
-const DEFAULT_CALLS = ['ジャービス', 'ジャーヴィス', 'じゃーびす', 'Jarvis'];
+const DEFAULT_CALLS = ['ミャウ', 'みゃう', 'Meow'];
 
 export const MAX_NAME = 30;
 

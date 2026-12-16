@@ -52,7 +52,7 @@ function said(words: string, commands: readonly Command[] = COMMANDS): SaidTurn 
   return { said: words, language: 'ja', commands };
 }
 
-describe('checking a turn said to Jarvis against the commands with Jev', () => {
+describe('checking a turn said to Meow against the commands with Jev', () => {
   it('asks which command that is on the turn asks for, by id, with the key from the Keychain secret and never a target', async () => {
     const jev = jevPicking({ choice: 'send', confidence: 0.95 });
     const check = commandChecker({ readKey: withKey, fetch: jev.fetch });
@@ -191,7 +191,7 @@ function post(s: Setup, path: string, body: unknown) {
 }
 
 describe('the voice command routes', () => {
-  it('checks a turn against the stored commands and answers which one to run, before Jarvis gets it', async () => {
+  it('checks a turn against the stored commands and answers which one to run, before Meow gets it', async () => {
     const { s, asked, harness } = started({ picked: { id: 'send', confidence: 0.95 } }, COMMANDS);
     const response = await post(s, 'voice-commands', { said: '送信' });
     expect(await response.json()).toEqual({ run: { id: 'send', kind: 'send', key: 'command-return' } });
@@ -244,8 +244,8 @@ describe('the voice command routes', () => {
     expect((await post(current, 'dictation/commands/c-notes/run', {})).status).toBe(502);
     expect((await post(current, 'dictation/commands/c-calendar/run', {})).status).toBe(502);
     expect(errors.mock.calls.map((call) => call.join(' '))).toEqual([
-      '[jarvis] dictation command c-notes (app) did not open: OPEN_FAILED Unable to find application named Notes',
-      '[jarvis] dictation command c-calendar (url) did not open: OPEN_FAILED could not open <url>',
+      '[meow] dictation command c-notes (app) did not open: OPEN_FAILED Unable to find application named Notes',
+      '[meow] dictation command c-calendar (url) did not open: OPEN_FAILED could not open <url>',
     ]);
     errors.mockRestore();
   });

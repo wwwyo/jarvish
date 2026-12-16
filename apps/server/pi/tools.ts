@@ -78,7 +78,7 @@ async function connectRole(role: Role, options: McpToolsOptions): Promise<RoleTo
     requestInit: { headers: { authorization: `Bearer ${options.token}` } },
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });
-  const client = new Client({ name: 'jarvis-pi', version: '0.1.0' });
+  const client = new Client({ name: 'meow-pi', version: '0.1.0' });
   await client.connect(transport);
   const { tools } = client.getServerCapabilities()?.tools ? await client.listTools() : { tools: [] };
   return {

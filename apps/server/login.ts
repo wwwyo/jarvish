@@ -6,7 +6,7 @@ import { readConfig } from './config.ts';
 
 const config = readConfig();
 
-console.log('Signing in your Claude Code, which Jarvis uses too.');
+console.log('Signing in your Claude Code, which Meow uses too.');
 mkdirSync(config.workDir, { recursive: true });
 const child = spawn(config.claudeBin, [...AUTH_SETTINGS, 'auth', 'login', '--claudeai'], {
   cwd: config.workDir,

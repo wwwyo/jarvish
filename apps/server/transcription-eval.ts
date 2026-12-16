@@ -263,7 +263,7 @@ export function scoresText(set: EvalSet, run: { at: string; results: ScoredResul
       `- ${r.name} (${r.model}), ${r.vocabulary ? 'with' : 'without'} the vocabulary: ${unit} ${percent(r.rate)} over ${r.items.length} sentences${r.failed ? `, ${r.failed} not transcribed` : ''}${r.ms === null ? '' : `, ${Math.round(r.ms)} ms each`}`,
   );
   return [
-    `Set ${set.id} (${set.language}, from ${set.source === 'jarvis' ? "the user's words to Jarvis" : "the user's Claude Code prompts"}): ${set.sentences.length} sentences, ${recorded} read aloud. Run ${run.at}, best first:`,
+    `Set ${set.id} (${set.language}, from ${set.source === 'jarvis' ? "the user's words to Meow" : "the user's Claude Code prompts"}): ${set.sentences.length} sentences, ${recorded} read aloud. Run ${run.at}, best first:`,
     ...lines,
   ].join('\n');
 }

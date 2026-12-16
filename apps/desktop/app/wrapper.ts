@@ -2,8 +2,8 @@ import type { AlwaysItem } from '@meow/server/always.ts';
 import type { DebugWork } from '@meow/server/debug-works.ts';
 import type {
   ContextDetail,
-  JarvisEvent,
   LiveEvent,
+  MeowEvent,
   ModelChoice,
   PastAction,
   SettingsView,
@@ -35,7 +35,7 @@ export interface Connection {
   token: string;
 }
 
-export type StoredEvent = JarvisEvent & { seq: number; at?: string };
+export type StoredEvent = MeowEvent & { seq: number; at?: string };
 
 export interface Models {
   choices: ModelChoice[];
@@ -737,11 +737,11 @@ export class WrapperClient {
           const seq = Number(event.id);
           if (!Number.isSafeInteger(seq)) return;
           last = seq;
-          onEvent({ ...(JSON.parse(event.data) as JarvisEvent), seq });
+          onEvent({ ...(JSON.parse(event.data) as MeowEvent), seq });
         });
       } catch (error) {
         if (signal.aborted) return;
-        console.warn('[jarvis] events stream ended:', error);
+        console.warn('[meow] events stream ended:', error);
       }
       await new Promise((resolve) => setTimeout(resolve, 1_000));
     }

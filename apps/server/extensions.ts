@@ -85,7 +85,7 @@ const SECRET_FLAG = /^--?([A-Za-z0-9_-]+)(?:=(.*))?$/s;
 const NEVER_PASSED = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDECODE']);
 
 export function passesToServer(name: string): boolean {
-  return !NEVER_PASSED.has(name) && !name.startsWith('JARVIS_');
+  return !NEVER_PASSED.has(name) && !name.startsWith('MEOW_');
 }
 
 function decoded(value: string): string {
@@ -217,7 +217,7 @@ export function placeholdersOf(entry: McpServerEntry): string[] {
 
 // oxlint-disable-next-line jarvish/no-comments
 /**
- * The secrets kept in Jarvis that a server's url names. Claude Code fills a url only from its environment, where
+ * The secrets kept in Meow that a server's url names. Claude Code fills a url only from its environment, where
  * these never are, so such a server is refused: a key goes in a header or an argument instead.
  */
 export function keptInUrl(entry: McpServerEntry, kept: readonly { name: string }[]): string[] {
@@ -241,7 +241,7 @@ export function missingSecrets(
 
 // oxlint-disable-next-line jarvish/no-comments
 /**
- * Whether a server would both keep header values from before secrets and name a secret kept in Jarvis. Claude Code
+ * Whether a server would both keep header values from before secrets and name a secret kept in Meow. Claude Code
  * takes one headersHelper a server, so one of the two would be lost: such a change waits until the old values have
  * moved into secrets, which the wrapper does when it starts.
  */
@@ -304,7 +304,7 @@ export function fingerprint(extensions: Extensions): string {
   return JSON.stringify(extensions);
 }
 
-const APPLIED = 'It takes effect from the next message (Jarvis restarts, and the conversation carries on).';
+const APPLIED = 'It takes effect from the next message (Meow restarts, and the conversation carries on).';
 
 export type Change = { ok: true; message: string } | { ok: false; message: string };
 
@@ -510,7 +510,7 @@ export function registerExtensionTools(
     'extensions_list',
     {
       title: 'List the added MCP servers, plugins and skills',
-      description: 'Lists the MCP servers, plugins, skills and secrets the user added to Jarvis.',
+      description: 'Lists the MCP servers, plugins, skills and secrets the user added to Meow.',
       inputSchema: {},
     },
     async () => {
@@ -528,7 +528,7 @@ export function registerExtensionTools(
         ...(plugins.length > 0 ? plugins.map((path) => `- ${path}`) : ['- none']),
         'Skills:',
         ...(skills.length > 0 ? skills.map((skill) => `- ${skill.name}: ${skill.description}`) : ['- none']),
-        'Secrets kept in Jarvis (values in the Keychain, never shown):',
+        'Secrets kept in Meow (values in the Keychain, never shown):',
         ...(secrets.length > 0 ? secrets.map((secret) => `- \${${secret.name}}`) : ['- none']),
       ];
       return text(lines.join('\n'));
@@ -877,7 +877,7 @@ function refusedText(refusal: Refusal): string {
 }
 
 function signedInOpened(host: string): string {
-  return `Opened the browser to sign in at ${host}. When the user finishes there, Jarvis tells them, and the server works from their next message.`;
+  return `Opened the browser to sign in at ${host}. When the user finishes there, Meow tells them, and the server works from their next message.`;
 }
 
 function toolWordsEn(tool: string): string {

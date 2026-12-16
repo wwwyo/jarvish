@@ -12,7 +12,7 @@ export type Word = { [K in keyof Messages]: Messages[K] extends string ? K : nev
 export { DEFAULT_LANGUAGE, LANGUAGES };
 
 const CATALOGS: Record<Language, Messages> = { en, ja };
-const CHANGED_IN_THIS_WINDOW = 'jarvis-language';
+const CHANGED_IN_THIS_WINDOW = 'meow-language';
 
 export function messagesFor(language: Language): Messages {
   return CATALOGS[language];
@@ -76,8 +76,8 @@ export function useLanguage(): Language {
   return language;
 }
 
-const NAME_CHANGED = 'jarvis-assistant-name';
-export const APP_NAME = 'Jarvis';
+const NAME_CHANGED = 'meow-assistant-name';
+export const APP_NAME = 'Meow';
 
 const ABOUT_THE_APP: ReadonlySet<keyof Messages> = new Set<keyof Messages>([
   'micNotAllowed',
@@ -111,7 +111,7 @@ export async function changeAssistant(
   return saved.value;
 }
 
-const ASSISTANT_NAME = /\bJarvis\b|ジャービス/g;
+const ASSISTANT_NAME = /\bMeow\b|ミャウ/g;
 
 export function named(messages: Messages, name: string): Messages {
   if (name === APP_NAME) return messages;

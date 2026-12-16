@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "Jarvis",
+    "name": "Meow",
     "id": "dev.wwwyo.jarvis"
   },
   "port": 8790,
   "dataDir": {
-    "env": "JARVIS_DATA_DIR",
+    "env": "MEOW_DATA_DIR",
     "macos": ["Library", "Application Support", "Jarvis"],
     "other": [".local", "share", "jarvis"]
   },
@@ -29,8 +29,8 @@
   },
   "frame": {
     "csp": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'; webrtc 'block'",
-    "documentKey": "jarvisFrame",
-    "readyKey": "jarvisFrameReady"
+    "documentKey": "meowFrame",
+    "readyKey": "meowFrameReady"
   },
   "eval": {
     "folder": "eval",

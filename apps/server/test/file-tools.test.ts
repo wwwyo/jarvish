@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fileToolPermissions } from '../claude-code/file-tools.ts';
 
-describe("the file tools of Jarvis's Claude Code", () => {
+describe("the file tools of Meow's Claude Code", () => {
   it('read and write only the work folder, and read the folders it is given once each', () => {
     expect(fileToolPermissions([])).toEqual({
       blockReadsOutsideWorkingDirectories: true,

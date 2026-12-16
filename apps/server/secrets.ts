@@ -180,7 +180,7 @@ export function headersScript(headers: Record<string, string>, kept: ReadonlySet
   const format = `{${filled.map(([header]) => `"${header}":"%s"`).join(',')}}\\n`;
   return [
     '#!/bin/sh',
-    '# Written by Jarvis: prints the headers that name a secret kept in the Keychain. No value is in this file.',
+    '# Written by Meow: prints the headers that name a secret kept in the Keychain. No value is in this file.',
     ...readLines(names),
     `json() { printf '%s' "$1" | /usr/bin/sed 's/[\\\\"]/\\\\&/g'; }`,
     `printf '${format}' ${filled.map(([, value]) => `"$(json ${shellText(value)})"`).join(' ')}`,
@@ -194,7 +194,7 @@ export function runScript(entry: McpServerEntry, kept: ReadonlySet<string>): str
   const words = [entry.command ?? '', ...(entry.args ?? [])].map(shellText);
   return [
     '#!/bin/sh',
-    '# Written by Jarvis: starts the server with the secrets kept in the Keychain. No value is in this file.',
+    '# Written by Meow: starts the server with the secrets kept in the Keychain. No value is in this file.',
     ...readLines(names),
     `exec ${words.join(' ')}`,
     '',

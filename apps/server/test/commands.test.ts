@@ -121,7 +121,7 @@ describe('the dictation commands, kept as a setting', () => {
     expect(await commandsNow(s)).toEqual([{ ...SEND, on: false }, CALENDAR]);
   });
 
-  it('asks on the card before Jarvis changes the list, naming each command and where it goes', async () => {
+  it('asks on the card before Meow changes the list, naming each command and where it goes', async () => {
     const { s, client } = await started();
     const list = [
       SEND,

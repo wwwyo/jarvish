@@ -109,7 +109,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
         } else if (message.type === 'failed') {
           if (!ready) reject(new Error(message.message));
           else {
-            console.warn('[jarvis] voice: the listener stopped:', message.message);
+            console.warn('[meow] voice: the listener stopped:', message.message);
             fail();
           }
         } else if (ready && !ended) {
@@ -130,7 +130,7 @@ export async function startVoice(options: VoiceOptions): Promise<VoiceLink> {
     if (ended) throw new Error('the microphone ended before the voice was ready');
 
     const input = context.createMediaStreamSource(microphone);
-    const node = new AudioWorkletNode(context, 'jarvis-microphone', { numberOfInputs: 1, numberOfOutputs: 1 });
+    const node = new AudioWorkletNode(context, 'meow-microphone', { numberOfInputs: 1, numberOfOutputs: 1 });
     const down = new Resampler(context.sampleRate);
     let inFlight = 0;
     const pieces = new Pieces((piece) => {

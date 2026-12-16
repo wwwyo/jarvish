@@ -862,7 +862,7 @@ export function ExchangeItem({
     }
     case 'assistant':
       return item.parts.some((part) => part.type !== 'text') || answerText(item) ? (
-        <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
+        <div className={`said said-meow${item.failed ? ' said-failed' : ''}`}>
           <ReplyParts reply={item} t={t} frames={frames} framesWait={framesWait} />
         </div>
       ) : null;
