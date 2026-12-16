@@ -136,11 +136,13 @@ export class Control {
     const permissions = this.#options.permissions;
     if (permissions.allows(fullName)) return { allowed: true };
     const w = asking.words();
-    const settable = permissions.find(fullName) !== null;
+    const found = permissions.find(fullName);
+    const settable = found !== null;
+    const label = found?.server.label ?? server.replace(/^claude_ai_/, '').replaceAll('_', ' ');
     const detail = clip(JSON.stringify(args));
     const choice = await asking.action({
       kind: 'permission',
-      question: w.ask(w.step.callTool([server, tool])),
+      question: w.ask(w.step.callTool([label, tool])),
       options: settable ? alwaysOptions(w) : permissionOptions(w),
       ...(detail !== '{}' ? { detail } : {}),
     });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -20,37 +20,26 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 
 import { type Effort, EFFORTS, isEffort } from '../../src/effort.ts';
-import { PLACEHOLDER } from '../../src/header-value.ts';
 import type { PromptImage } from '../../src/images.ts';
 import type { PermissionMode } from '../../src/permission-mode.ts';
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
-import { ALLOW, ALWAYS, alwaysOptions } from '../answers.ts';
+import { ALLOW } from '../answers.ts';
 import { claudeModelLabel } from '../config.ts';
 import type { ContextDetail, ContextUse, ModelInfo, NoticeKind } from '../events.ts';
-import {
-  type Extensions,
-  fingerprint,
-  type McpServerEntry,
-  passesToServer,
-  placeholdersOf,
-  syncSkills,
-} from '../extensions.ts';
+import { type Asking, NOT_REACHABLE, VOICE_HARNESS_MCP, VOICE_HARNESS_PREFIX, type Verdict } from '../control/control.ts';
+import { type Extensions, fingerprint, type McpServerEntry, passesToServer, syncSkills } from '../extensions.ts';
 import type { HarnessContext, HarnessEvent, HarnessSession, JudgeRequest, ModelChoice } from '../harness.ts';
 import { languageInstruction } from '../instructions.ts';
 import { API_KEY_HELPER } from '../keychain.ts';
-import { headersHelper } from '../legacy-header-secrets.ts';
-import { MCP_TOKEN_FILE, signInHelper } from '../mcp-oauth.ts';
-import { pluginMcpServers } from '../plugins.ts';
-import { launcherScripts, shellWord, writeLaunchers } from '../secrets.ts';
+import { pluginServers } from '../plugins.ts';
 import { OTEL_RELAY_HEADER, OTEL_RELAY_PATH } from '../telemetry.ts';
-import { drawsOnPanel, JARVIS_MCP, toolLabel } from '../tool-labels.ts';
+import { drawsOnPanel, toolLabel } from '../tool-labels.ts';
 import { ToolPermissions } from '../tool-permissions.ts';
 import { type Words, wordsFor } from '../words/index.ts';
 import { answerElicitation, type Elicitation, elicitationOf } from '../elicitation.ts';
+import { fileToolPermissions } from './file-tools.ts';
 import { forgetImages, imagesFolder, removeImages, saveImages, withImagePaths } from './images.ts';
-import { neverRun, type OutsideRule, ruleAllows, rulesFor } from './outside-commands.ts';
-import { blockedMessage, outsideChoices, outsideRequest, permissionRequest, toolQuestions } from './questions.ts';
-import { type CommandSandbox, fileToolPermissions, runsOutsideSandbox, secretVariables } from './sandbox.ts';
+import { blockedMessage, permissionRequest, toolQuestions } from './questions.ts';
 import { type ResultTiming, TurnClock } from './turn-clock.ts';
 
 export function skillsFolder(workDir: string): string {
@@ -80,12 +69,12 @@ export interface ClaudeCodeOptions {
   extensions?: { extensions(): Extensions };
   signIn?: { needsSignIn(entry: McpServerEntry): boolean };
   permissions?: ToolPermissions;
+  control?: { decide(token: string, toolName: string, input: unknown, asking: Asking): Promise<Verdict> };
   openUrl?: (url: string) => Promise<boolean>;
   actionTimeoutMs: number;
   permissionMode?: PermissionMode;
   setup?: ClaudeSetup;
   readable?: () => readonly string[];
-  home?: string;
   query?: QueryFn;
   now?: () => number;
 }
@@ -93,9 +82,6 @@ export interface ClaudeCodeOptions {
 export interface ClaudeSetup {
   auth(): ClaudeAuth;
   permissionMode?(): PermissionMode;
-  networkHosts?(): readonly string[];
-  outsideCommands?(): readonly OutsideRule[];
-  allowOutsideCommand?(rule: OutsideRule): 'added' | 'already' | 'full' | 'invalid';
   check?(): Promise<void>;
 }
 
@@ -176,7 +162,7 @@ export class ClaudeCodeHarness {
       options: {
         pathToClaudeCodeExecutable: options.claudeBin,
         cwd: tmpdir(),
-        env: claudeEnv(new Set()),
+        env: claudeEnv(false),
         settingSources: [],
         settings: (auth === 'api-key' ? { apiKeyHelper: API_KEY_HELPER } : {}) as Options['settings'],
         strictMcpConfig: true,
@@ -288,7 +274,6 @@ class ClaudeCodeSession implements HarnessSession {
   #effortStarted: Effort | null = null;
   readonly #efforts: EffortCatalog;
   #setupStarted = '';
-  #permissionModeStarted: PermissionMode = 'auto';
   #readableStarted = '';
   #closed = false;
 
@@ -318,97 +303,34 @@ class ClaudeCodeSession implements HarnessSession {
 
     const auth = options.setup?.auth() ?? 'subscription';
     const permissionMode = this.#permissionModeNow();
-    this.#permissionModeStarted = permissionMode;
     this.#setupStarted = this.#setupNow();
     const pluginDirs = [
       ...new Set([...(options.pluginDirs ?? []), ...(options.plugins?.dirs() ?? []), ...extensions.plugins]),
     ];
-    // oxlint-disable-next-line jarvish/no-comments
-    // Strict MCP config leaves out the MCP servers plugins bring too, so they are written in here.
-    const pluginServers = Object.assign(
-      {},
-      ...pluginDirs.map((dir) => pluginMcpServers(dir, join(options.dataDir, 'plugin-data'))),
-    ) as Record<string, unknown>;
-    const kept = new Set((extensions.secrets ?? []).map((secret) => secret.name));
-    const added = extensions.mcpServers.filter(
-      (entry) => entry.type === 'stdio' || entry.signedInAt || !options.signIn?.needsSignIn(entry),
-    );
-    const signedIn = added.filter((entry) => entry.type !== 'stdio' && entry.signedInAt);
-    const runDir = join(this.#dir, 'mcp-run');
-    const scripts = {
-      ...launcherScripts(
-        added.filter((entry) => !signedIn.includes(entry)),
-        kept,
-      ),
-      ...Object.fromEntries(
-        signedIn.map((entry) => [
-          `${entry.name}.sign-in.sh`,
-          {
-            server: entry.name,
-            script: signInHelper(
-              new URL(`/mcp-oauth/${encodeURIComponent(entry.name)}/headers`, this.#context.mcp.url).href,
-              join(runDir, MCP_TOKEN_FILE),
-            ),
-          },
-        ]),
-      ),
-    };
-    const paths = writeLaunchers(
-      runDir,
-      Object.fromEntries(Object.entries(scripts).map(([file, { script }]) => [file, script])),
-    );
-    if (signedIn.length > 0) {
-      writeFileSync(join(runDir, MCP_TOKEN_FILE), `Authorization: Bearer ${this.#context.mcp.token}\n`, {
-        mode: 0o600,
-      });
-    }
-    const launchers = Object.fromEntries(
-      Object.entries(scripts).map(([file, { server }]) => [server, paths[file] ?? '']),
-    );
+    const connectors = auth === 'subscription';
     const mcpPath = join(this.#dir, 'mcp.json');
-    writeFileSync(
-      mcpPath,
-      JSON.stringify(mcpConfig(this.#context.mcp, added, pluginServers, kept, launchers), null, 2),
-      { mode: 0o600 },
-    );
-    const signInTools = extensions.mcpServers
-      .filter((entry) => entry.type !== 'stdio')
-      .flatMap((entry) => [`mcp__${entry.name}__authenticate`, `mcp__${entry.name}__complete_authentication`]);
-    const fromEnvironment = new Set(extensions.mcpServers.flatMap(placeholdersOf).filter((name) => !kept.has(name)));
+    writeFileSync(mcpPath, JSON.stringify(mcpConfig(this.#context.mcp), null, 2), { mode: 0o600 });
+    const pluginMcp = pluginDirs.flatMap(pluginServers).map(({ plugin, server }) => `plugin:${plugin}:${server}`);
     this.#modelStarted = this.#model;
     this.#effortStarted = this.#effort;
     const model = this.#model ?? options.model;
     const inbox = new Inbox();
     const env = {
-      ...claudeEnv(fromEnvironment),
+      ...claudeEnv(connectors),
       ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
     };
     const readableNow = this.#readableNow();
     this.#readableStarted = JSON.stringify(readableNow);
     const readable = [...readableNow, ...pluginDirs];
-    const sandbox = this.#context.commands;
-    const commands = sandbox
-      ? {
-          sandbox: sandbox.start({
-            home: options.home ?? homedir(),
-            workDir: options.workDir,
-            hidden: [options.dataDir],
-            readable,
-            hosts: this.#networkHosts(),
-            secretVariables: secretVariables(env, fromEnvironment),
-          }),
-          ...(signInTools.length > 0 ? { disallowedTools: signInTools } : {}),
-        }
-      : { disallowedTools: [...COMMAND_TOOLS, ...signInTools] };
 
     const sdkOptions: Options = {
       pathToClaudeCodeExecutable: options.claudeBin,
       cwd: options.workDir,
       env,
       settingSources: ['project'],
-      settings: claudeSettings(auth, permissionMode, readable) as Options['settings'],
-      strictMcpConfig: true,
-      ...commands,
+      settings: claudeSettings(auth, permissionMode, readable, pluginMcp) as Options['settings'],
+      strictMcpConfig: !connectors,
+      disallowedTools: COMMAND_TOOLS,
       extraArgs: { 'mcp-config': mcpPath },
       permissionMode,
       ...(permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
@@ -589,23 +511,6 @@ class ClaudeCodeSession implements HarnessSession {
 
   #readableNow(): readonly string[] {
     return this.#options.readable?.() ?? [];
-  }
-
-  async #applyHosts(sandbox: CommandSandbox): Promise<void> {
-    const q = this.#query;
-    if (!q) return;
-    await sandbox.followHosts(this.#networkHosts(), async (settings) => {
-      try {
-        await q.applyFlagSettings({ sandbox: settings } as Parameters<Query['applyFlagSettings']>[0]);
-        return true;
-      } catch {
-        return false;
-      }
-    });
-  }
-
-  #networkHosts(): readonly string[] {
-    return this.#options.setup?.networkHosts?.() ?? [];
   }
 
   #setupNow(): string {
@@ -872,38 +777,22 @@ class ClaudeCodeSession implements HarnessSession {
     }
     if (toolName === ASK_USER_QUESTION) return this.#answerQuestions(input.tool_input);
     this.#toolPhase('start', toolName, input.tool_input);
-    const sandbox = this.#context.commands;
-    if (toolName === BASH && sandbox) {
-      const never = neverRun(commandOf(input.tool_input), this.#options.home ?? homedir());
-      if (never) {
-        this.#notice('blocked', this.#words().neverRun(never.what));
-        return deny('Jarvis never runs this command, whatever the user allowed.');
-      }
-      await this.#applyHosts(sandbox);
-      if (runsOutsideSandbox(toolName, input.tool_input)) return this.#askOutside(input.tool_input);
-    }
-    if (!isMcpTool(toolName) || isJarvisTool(toolName)) return {};
-    if (this.#permissions().allows(toolName)) return allowNow();
-    if (this.#permissionModeStarted === 'bypassPermissions') {
-      return (await this.#askToRun(toolName, input.tool_input)) ? allowNow() : deny('The owner did not allow this.');
-    }
-    return askFirst();
+    if (!isMcpTool(toolName)) return {};
+    const verdict = await this.#control(toolName, input.tool_input);
+    return verdict.allowed ? allowNow("Jarvis's control allowed this call.") : deny(verdict.reason);
   }
 
-  async #askOutside(toolInput: unknown): Promise<HookJSONOutput> {
-    const command = commandOf(toolInput);
-    const setup = this.#options.setup;
-    if (setup?.outsideCommands?.().some((rule) => ruleAllows(rule, command))) {
-      return allowNow('The user always allows this command outside the sandbox.');
+  #control(toolName: string, input: unknown): Promise<Verdict> {
+    const control = this.#options.control;
+    if (control) {
+      return control.decide(this.#context.mcp.token, toolName, input, {
+        action: (request) => this.#context.action(request),
+        words: () => this.#words(),
+      });
     }
-    const w = this.#words();
-    const choices = setup?.allowOutsideCommand ? outsideChoices(rulesFor(command)) : [];
-    const choice = await this.#context.action(outsideRequest(toolInput, w, choices));
-    const always = choices.find((each) => each.id === choice);
-    if (always && setup?.allowOutsideCommand?.(always.rule) === 'full') this.#notice('failed', w.outsideListFull);
-    return choice === ALLOW || always
-      ? allowNow('The user allowed this command to run outside the sandbox.')
-      : deny('The user did not allow this command to run outside the sandbox.');
+    return Promise.resolve(
+      toolName.startsWith(VOICE_HARNESS_PREFIX) ? { allowed: true } : { allowed: false, reason: NOT_REACHABLE },
+    );
   }
 
   async #toolEnd(input: HookInput): Promise<HookJSONOutput> {
@@ -933,12 +822,7 @@ class ClaudeCodeSession implements HarnessSession {
   };
 
   async #askToRun(toolName: string, input: unknown): Promise<boolean> {
-    const request = permissionRequest(toolName, input, this.#words());
-    const settable = this.#permissions().find(toolName) !== null;
-    if (settable) request.options = alwaysOptions(this.#words());
-    const choice = await this.#context.action(request);
-    if (settable && choice === ALWAYS) this.#permissions().allowAlways(toolName);
-    return choice === ALLOW || (settable && choice === ALWAYS);
+    return (await this.#context.action(permissionRequest(toolName, input, this.#words()))) === ALLOW;
   }
 
   #permissions(): ToolPermissions {
@@ -999,9 +883,11 @@ export function claudeSettings(
   auth: ClaudeAuth = 'subscription',
   permissionMode: PermissionMode = 'auto',
   readable: readonly string[] = [],
+  pluginMcp: readonly string[] = [],
 ): Record<string, unknown> {
   return {
-    permissions: { allow: [`mcp__${JARVIS_MCP}`], ...fileToolPermissions(readable) },
+    permissions: { allow: [`mcp__${VOICE_HARNESS_MCP}`], ...fileToolPermissions(readable) },
+    ...(pluginMcp.length > 0 ? { deniedMcpServers: pluginMcp.map((serverName) => ({ serverName })) } : {}),
     autoCompactWindow: AUTO_COMPACT_WINDOW,
     env: {
       CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '0',
@@ -1016,31 +902,12 @@ function isMcpTool(toolName: string): boolean {
   return toolName.startsWith('mcp__');
 }
 
-function isJarvisTool(toolName: string): boolean {
-  return toolName === `mcp__${JARVIS_MCP}` || toolName.startsWith(`mcp__${JARVIS_MCP}__`);
-}
-
-function commandOf(toolInput: unknown): string {
-  const command = toolInput && typeof toolInput === 'object' ? (toolInput as Record<string, unknown>).command : null;
-  return typeof command === 'string' ? command : '';
-}
-
 function allowNow(reason = 'The owner lets this tool run without asking.'): HookJSONOutput {
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow',
       permissionDecisionReason: reason,
-    },
-  };
-}
-
-function askFirst(): HookJSONOutput {
-  return {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'ask',
-      permissionDecisionReason: 'The owner asked to be asked before each call of this tool.',
     },
   };
 }
@@ -1150,34 +1017,12 @@ const COMPACT_AT_TOKENS = 200_000;
 const CLAUDE_CODE_SUMMARY_BUFFER = 33_000;
 export const AUTO_COMPACT_WINDOW = COMPACT_AT_TOKENS + CLAUDE_CODE_SUMMARY_BUFFER;
 
-export function mcpConfig(
-  mcp: { url: string; token: string },
-  added: readonly McpServerEntry[],
-  fromPlugins: Record<string, unknown> = {},
-  kept: ReadonlySet<string> = new Set(),
-  launchers: Record<string, string> = {},
-): unknown {
-  const servers: Record<string, unknown> = { ...fromPlugins };
-  const namesKept = (text: string) => [...text.matchAll(PLACEHOLDER)].some((match) => kept.has(match[1] ?? ''));
-  for (const entry of added) {
-    const launcher = launchers[entry.name];
-    if (entry.type === 'stdio') {
-      servers[entry.name] = {
-        type: 'stdio',
-        command: launcher ?? entry.command,
-        args: launcher ? [] : (entry.args ?? []),
-        env: Object.fromEntries(
-          (entry.env ?? []).filter((name) => !kept.has(name)).map((name) => [name, `\${${name}}`]),
-        ),
-      };
-      continue;
-    }
-    const headers = Object.fromEntries(Object.entries(entry.headers ?? {}).filter(([, value]) => !namesKept(value)));
-    const helper = launcher ? shellWord(launcher) : entry.secretHeaders?.length ? headersHelper(entry.name) : undefined;
-    servers[entry.name] = { type: entry.type, url: entry.url, headers, ...(helper ? { headersHelper: helper } : {}) };
-  }
-  servers[JARVIS_MCP] = { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } };
-  return { mcpServers: servers };
+export function mcpConfig(mcp: { url: string; token: string }): unknown {
+  return {
+    mcpServers: {
+      [VOICE_HARNESS_MCP]: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } },
+    },
+  };
 }
 
 function leftOut(key: string): boolean {
@@ -1209,18 +1054,17 @@ export function tracingEnv(
   };
 }
 
-export function claudeEnv(named: ReadonlySet<string>): Record<string, string> {
+export function claudeEnv(connectors: boolean): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value === undefined || forTelemetry(key)) continue;
-    const forAServer = named.has(key) && passesToServer(key);
-    if (forAServer || !leftOut(key)) env[key] = value;
+    if (value === undefined || forTelemetry(key) || leftOut(key)) continue;
+    env[key] = value;
   }
   return {
     ...env,
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
-    ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+    ENABLE_CLAUDEAI_MCP_SERVERS: connectors ? 'true' : 'false',
   };
 }
 

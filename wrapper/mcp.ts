@@ -23,9 +23,8 @@ import type { ElicitationAsker } from './elicitation.ts';
 import { type OwnerServers, type OwnerTool, TOOL_SEPARATOR } from './owner-servers.ts';
 import type { MemorySetup } from './memory/routes.ts';
 import { registerMemoryTools } from './memory/tools.ts';
-import { registerScheduleTools, type Schedules } from './schedules.ts';
 import type { SecretsKeychain } from './secrets.ts';
-import { ownerServersInstructions, serverInstructions, workServerInstructions } from './server-instructions.ts';
+import { ownerServersInstructions, serverInstructions } from './server-instructions.ts';
 import { ledger } from './setting-ledger.ts';
 import type { PluginServerRoutes } from './settings.ts';
 import { registerSetupTools } from './setup-tools.ts';
@@ -86,7 +85,6 @@ export interface McpDeps {
   works?: Works;
   memory?: MemorySetup;
   inbox?: Inbox;
-  schedules?: Schedules;
 }
 
 export type Passes = Pick<Control, 'passed'>;
@@ -101,16 +99,23 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
   }
   const token = bearer(request);
   const conversationId = token ? conversations.conversationForMcpToken(token) : null;
-  const work = token && !conversationId ? conversations.workForMcpToken(token) : null;
-  if (!conversationId && !work) return new Response('unauthorized', { status: 401 });
+  if (!conversationId) return new Response('unauthorized', { status: 401 });
 
   const needs = await needsOf(request);
   const driverTools = !deps.control ? NO_DRIVER : needs.driver ? await deps.control.driver.tools() : NOT_NEEDED;
-  const owners: Owners = deps.owners && needs.owners ? await ownersNow(deps.owners) : { tools: [], instructions: '' };
-  const passed = (tool: string, input: Record<string, unknown>) => deps.passes?.passed(token as string, tool, input) ?? false;
-  const server = work
-    ? buildWorkServer(deps, work, driverTools, owners, passed)
-    : buildServer(deps, conversationId as string, driverTools, owners, passed);
+  const owners: Owners =
+    deps.owners && needs.owners ? await ownersNow(deps.owners) : { tools: [], instructions: '', failed: [] };
+  if (needs.initialize && owners.failed.length > 0) {
+    const failed = owners.failed;
+    deps.conversations.emitFromTool(conversationId, () => ({
+      type: 'notice',
+      kind: 'failed',
+      message: deps.conversations.words().notice.serversFailed(failed),
+    }));
+  }
+  const passed = (tool: string, input: Record<string, unknown>) =>
+    deps.passes?.passed(token as string, tool, input) ?? false;
+  const server = buildServer(deps, conversationId, driverTools, owners, passed);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -122,14 +127,15 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
 interface Owners {
   tools: OwnerTool[];
   instructions: string;
+  failed: string[];
 }
 
 async function ownersNow(owners: OwnerServers): Promise<Owners> {
-  const [tools, instructions] = await Promise.all([owners.tools(), owners.instructions()]);
-  return { tools, instructions: ownerServersInstructions(instructions) };
+  const [tools, instructions, failed] = await Promise.all([owners.tools(), owners.instructions(), owners.failed()]);
+  return { tools, instructions: tools.length > 0 ? ownerServersInstructions(instructions) : '', failed };
 }
 
-async function needsOf(request: Request): Promise<{ driver: boolean; owners: boolean }> {
+async function needsOf(request: Request): Promise<{ driver: boolean; owners: boolean; initialize: boolean }> {
   const body: unknown = await request
     .clone()
     .json()
@@ -144,6 +150,7 @@ async function needsOf(request: Request): Promise<{ driver: boolean; owners: boo
     );
   const methods = new Set(messages.map((message) => message.method));
   return {
+    initialize: methods.has('initialize'),
     driver: methods.has('tools/list') || called((name) => name.startsWith(DRIVER_PREFIX)),
     owners:
       methods.has('tools/list') || methods.has('initialize') || called((name) => name.includes(TOOL_SEPARATOR)),
@@ -153,7 +160,7 @@ async function needsOf(request: Request): Promise<{ driver: boolean; owners: boo
 type Passed = (tool: string, input: Record<string, unknown>) => boolean;
 
 export interface RuleDeps {
-  conversations: Pick<Conversations, 'conversationForMcpToken' | 'workForMcpToken' | 'words' | 'snapshotNow'>;
+  conversations: Pick<Conversations, 'conversationForMcpToken' | 'words' | 'snapshotNow'>;
   fields?: Pick<Fields, 'for'>;
   control?: ControlSetup;
   owners?: Pick<OwnerServers, 'find'>;
@@ -162,16 +169,14 @@ export interface RuleDeps {
 export function voiceHarnessRules({ conversations, fields, control, owners }: RuleDeps): RuleSource {
   return async (token, tool, input) => {
     const conversationId = conversations.conversationForMcpToken(token);
-    if (!conversationId && !conversations.workForMcpToken(token)) {
-      return { type: 'refuse', message: 'This conversation has ended.' };
-    }
+    if (!conversationId) return { type: 'refuse', message: 'This conversation has ended.' };
     if (control) {
       const rule = await controlRule(tool, input, {
         policy: control.policy,
         ownPids: control.ownPids,
         words: () => conversations.words(),
-        ...(conversationId && fields ? { field: fields.for(conversationId) } : {}),
-        ...(conversationId ? { look: { snapshot: () => conversations.snapshotNow(conversationId) } } : {}),
+        ...(fields ? { field: fields.for(conversationId) } : {}),
+        look: { snapshot: () => conversations.snapshotNow(conversationId) },
       });
       if (rule) return rule;
     }
@@ -213,37 +218,6 @@ function ownerSchema(inputSchema: Record<string, unknown>): z.ZodObject {
   return z.looseObject({});
 }
 
-function buildWorkServer(
-  { conversations, control, setup, owners }: McpDeps,
-  { conversationId, workId }: { conversationId: string; workId: string },
-  driverTools: DriverTools,
-  ownersNow: Owners,
-  passed: Passed,
-): McpServer {
-  const instructions =
-    workServerInstructions(control !== undefined, setup?.harness === 'claude-code') + ownersNow.instructions;
-  const server = new McpServer({ name: VOICE_HARNESS_MCP, version: '0.2.0' }, instructions ? { instructions } : {});
-  if (control) {
-    registerControlTools(server, {
-      ...control,
-      driverTools,
-      passed,
-      notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
-      words: () => conversations.words(),
-    });
-  }
-  if (owners) {
-    registerOwnerTools(server, owners, ownersNow.tools, passed, {
-      action: async (request) => (await conversations.actionForWork(conversationId, workId, request)).choice,
-      words: () => conversations.words(),
-      notice: (kind, message) =>
-        void conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
-      ...(control ? { openUrl: async (url: string) => (await control.openUrl(url)).ok } : {}),
-    });
-  }
-  return server;
-}
-
 function buildServer(
   {
     conversations,
@@ -267,7 +241,6 @@ function buildServer(
     works,
     memory,
     inbox,
-    schedules,
     owners,
   }: McpDeps,
   conversationId: string,
@@ -416,7 +389,6 @@ function buildServer(
       userTurn: () => conversations.userTurn(conversationId),
     });
   }
-  if (schedules) registerScheduleTools(server, schedules);
 
   if (memory) registerMemoryTools(server, memory.memory, memory.dreamer, conversationId);
   registerVocabularyTools(server, vocabulary);

@@ -813,70 +813,6 @@ button.context {
   color: var(--red-467);
 }
 
-.schedule-day {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  padding: 8px 14px;
-  line-height: 20px;
-}
-
-.schedule-day[data-empty] {
-  padding-block: 4px;
-}
-
-.schedule-day-name {
-  display: flex;
-  gap: 4px;
-  color: var(--row-quiet);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.schedule-day[data-empty]:not([data-today]) .schedule-day-name {
-  opacity: 0.6;
-}
-
-.schedule-day[data-today] .schedule-day-name {
-  color: var(--settings-text);
-  font-weight: 600;
-}
-
-.schedule-day ul {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.schedule-run {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  gap: 8px;
-  font-size: 13px;
-}
-
-.schedule-run time {
-  color: var(--row-quiet);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
-.schedule-run-more span {
-  grid-column: 2;
-  color: var(--row-quiet);
-  font-size: 12px;
-}
-
-.schedule-run span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .schedule-row {
   display: flex;
   align-items: center;
@@ -1008,44 +944,7 @@ button.context {
   color: var(--settings-text);
 }
 
-.schedule-days {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.schedule-days [data-slot="button"] {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid var(--row-line);
-  border-radius: 50%;
-  color: var(--row-quiet);
-  font-size: 12px;
-  transition:
-    color 160ms var(--ease-out),
-    background-color 160ms var(--ease-out),
-    border-color 160ms var(--ease-out);
-}
-
-.schedule-days [data-slot="button"]:is(:hover, [data-hover]) {
-  color: var(--settings-text);
-}
-
-.schedule-days [data-slot="button"][aria-pressed="true"] {
-  border-color: transparent;
-  background: var(--settings-text);
-  color: var(--accent-ink);
-}
-
-.schedule-days input {
-  width: auto;
-  margin-inline-start: 8px;
-}
-
-.schedule-kind [data-slot="button"]:focus-visible,
-.schedule-days [data-slot="button"]:focus-visible {
+.schedule-kind [data-slot="button"]:focus-visible {
   box-shadow: 0 0 0 2px var(--ui-ring-border);
 }
 

@@ -1,11 +1,10 @@
+import { VOICE_HARNESS_MCP } from './control/control.ts';
 import type { Words } from './words/index.ts';
-
-export const JARVIS_MCP = 'jarvis';
 
 const DRAWS = new Set(['frame_add', 'frame_change', 'frame_remove', 'conversation_react']);
 
 export function drawsOnPanel(name: string): boolean {
-  const prefix = `mcp__${JARVIS_MCP}__`;
+  const prefix = `mcp__${VOICE_HARNESS_MCP}__`;
   return name.startsWith(prefix) && DRAWS.has(name.slice(prefix.length));
 }
 
@@ -56,8 +55,10 @@ export function toolLabel(name: string, input: unknown, w: Words): string {
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
   if (mcp) {
     const [, server, tool] = mcp as unknown as [string, string, string];
-    if (server === JARVIS_MCP) return jarvisLabel(tool, raw, w);
-    return l.tool(server, tool);
+    if (server !== VOICE_HARNESS_MCP) return l.tool(server, tool);
+    const owner = /^(.+?)__(.+)$/.exec(tool);
+    if (owner) return l.tool(owner[1] as string, owner[2] as string);
+    return jarvisLabel(tool, raw, w);
   }
   return name || l.working;
 }

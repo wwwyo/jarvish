@@ -3,8 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { BASE_INSTRUCTIONS, WORK_INSTRUCTIONS } from '../../wrapper/instructions.ts';
-import { serverInstructions, workServerInstructions } from '../../wrapper/server-instructions.ts';
+import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
+import { serverInstructions } from '../../wrapper/server-instructions.ts';
 
 describe('the built-in instructions', () => {
   it('keep replies plain text the length of a conversation, which SOUL.md cannot change', () => {
@@ -34,7 +34,6 @@ describe('the built-in instructions', () => {
   it('tell only news, never the steps or the moment a change takes effect that the user already knows', () => {
     expect(BASE_INSTRUCTIONS).toContain('Tell the user only news: never\nadd what they already know');
     expect(BASE_INSTRUCTIONS).toContain('when a change takes effect');
-    expect(WORK_INSTRUCTIONS).toContain('the steps the\nuser always takes next');
   });
 
   it('propose rather than ask: the card asks for a yes, so the text never does', () => {
@@ -78,13 +77,11 @@ describe('the built-in instructions', () => {
     );
   });
 
-  it('tell the conversation it runs no commands, and only work sessions how the sandbox holds theirs', () => {
+  it('tell the conversation it runs no commands and hands none on', () => {
     const text = serverInstructions(true);
-    expect(text).toContain('You run no commands. Hand a task that needs one');
+    expect(text).toContain('You run no commands.');
     expect(text).not.toContain('sandbox');
-    expect(workServerInstructions(true, false)).not.toContain('sandbox');
-    expect(workServerInstructions(true, true)).toContain('Your commands run in a sandbox');
-    expect(workServerInstructions(false, false)).toBe('');
+    expect(text).not.toContain('work_start');
   });
 
   it('write the sentence about a window before the tool that shows it, so it shows while the window fills', () => {

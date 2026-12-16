@@ -2,7 +2,6 @@ import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from '@ui-sdk/react/t
 import {
   Bot,
   Brain,
-  CalendarClock,
   Command,
   Ear,
   Gavel,
@@ -26,7 +25,6 @@ import { DebugSection } from './SettingsDebug.tsx';
 import { GeneralSection } from './SettingsGeneral.tsx';
 import { JudgeSection } from './SettingsJudge.tsx';
 import { MemorySection } from './SettingsMemory.tsx';
-import { SchedulesSection } from './SettingsSchedules.tsx';
 import { SecretsSection } from './SettingsSecrets.tsx';
 import { VocabularySection } from './SettingsVocabulary.tsx';
 import { HearingSection } from './SettingsVoice.tsx';
@@ -102,12 +100,6 @@ const SECTIONS: Section[] = [
     icon: KeyRound,
     title: 'secretsTitle',
     render: ({ client }, shown) => <SecretsSection client={client} shown={shown} />,
-  },
-  {
-    id: 'schedules',
-    icon: CalendarClock,
-    title: 'schedulesTitle',
-    render: ({ connection }, shown) => <SchedulesSection connection={connection} shown={shown} />,
   },
   {
     id: 'debug',

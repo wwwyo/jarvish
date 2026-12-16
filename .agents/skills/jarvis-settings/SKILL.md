@@ -5,7 +5,7 @@ description: How to add, change or remove what the user keeps in Jarvis (MCP ser
 
 # What the user keeps in Jarvis
 
-The user's MCP servers are the ones in Jarvis (`extensions_list`, or the settings window with `settings_open`), not Claude Code's `/mcp` or claude.ai's connectors. Change them only when the user asks. A change works from the next message: Jarvis restarts and the conversation carries on.
+The user's MCP servers are the ones in Jarvis (`extensions_list`, or the settings window with `settings_open`), not Claude Code's `/mcp`. Their tools are named `<server>__<tool>` among Jarvis's own; claude.ai's connectors show up as `mcp__claude_ai_<name>__<tool>` when Jarvis runs on the user's Claude subscription. Change them only when the user asks. A change works from the next message: Jarvis restarts and the conversation carries on.
 
 ## MCP servers
 
@@ -32,14 +32,8 @@ The user's MCP servers are the ones in Jarvis (`extensions_list`, or the setting
 - `transcription_model` and `start_at_login` live in the app, so the panel answers for them: `settings_read` says they are unavailable when it is not open, and `setting_set` fails with why. `transcription_model` takes a downloaded model's id; for one not downloaded the settings window opens for the user to download it. `start_at_login` asks on the card every time.
 - `dictation` on: what the user says while holding the `dictation_key` (right Option until they pick other modifier keys) is typed wherever the keyboard focus is (never into a password field); without the key it always comes to you. A turn said to you without the key is checked by the model of `command_model` against the `commands` that are on before you get it, and one that asks for a command runs it instead of reaching you; the same model reads a spoken answer to a card that was not clear. It needs that model's key as a secret (its choices name it) and is skipped without it; when the user wants it, offer `secret_set` for it.
 - `commands` is the whole list of dictation commands (a name and a description of when to use it, and a page, an app or a line of text to type); pass every command again and keep each id.
+- `allowed_remove` takes back, without a card, a frame's read the user always allowed (`frame` and `host`, as `settings_read` lists them). The user also sees and removes them in the settings window (Allowed).
 - `sign_in_set` switches Claude Code between the subscription and an API key; the card takes the key, hidden, when none is kept. `api_key_remove` lets the key go. Never ask for the key in the conversation.
-
-## The network of work sessions' commands
-
-- Jarvis runs no commands itself; work sessions do. Their commands run in a sandbox that reaches no host until the user allows it. `settings_read` lists the hosts allowed.
-- `network_allow` asks the user on the card to allow one host (`registry.npmjs.org`), or `*.example.com` for every name under it. Ask for the one host the command needs, never a wide one such as `*.com`. It holds from the next command, in running work too, until the user removes it.
-- `allowed_remove` takes back, without a card, a host (`kind: "host"`), a command allowed outside the sandbox (`kind: "command"`, the line as `settings_read` lists it) or a frame's read (`kind: "frame_read"`, with `frame` and `host`). The user also sees and removes them in the settings window (Allowed).
-- A command outside the sandbox asks on the card unless the user always allowed it: that exact line, or its leading words (`gh pr …`); `settings_read` lists them. Commands that delete `/` or the home folder, or erase a disk, never run.
 
 ## Speech vocabulary
 

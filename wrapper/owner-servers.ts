@@ -66,7 +66,7 @@ export class OwnerServers {
   async instructions(): Promise<{ server: string; text: string }[]> {
     return (await this.#list()).connected
       .filter((each) => each.instructions)
-      .map((each) => ({ server: each.server.label, text: each.instructions }));
+      .map((each) => ({ server: each.server.name, text: each.instructions }));
   }
 
   async failed(): Promise<string[]> {

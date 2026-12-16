@@ -2,10 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import { APP_SETTING_KEYS, type AppSettingChange, type AppSettingKey } from '../src/app-settings.ts';
-import { ALLOW, ALWAYS, DENY, type FormValues, permissionOptions } from './answers.ts';
+import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
 import { APP_ENTRIES, type AppEntry, appSettingLines, type CallApp } from './app-calls.ts';
-import type { OutsideRule } from './claude-code/outside-commands.ts';
-import { MAX_HOSTS, NETWORK_HOST } from './claude-code/sandbox.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
 import type { FrameRead } from './frame-fetch.ts';
@@ -24,8 +22,6 @@ import { en, type Words } from './words/index.ts';
 export const API_KEY_FIELD = 'api-key';
 
 const METHODS = ['subscription', 'api-key'] as const;
-
-const ALLOWED_KINDS = ['host', 'command', 'frame_read'] as const;
 
 export interface SetupToolsDeps {
   settings: Ledger;
@@ -59,8 +55,6 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
         const stored = await claude.keychain.stored();
         lines.push(
           `Sign-in: ${claude.setup.auth()} (choices: ${METHODS.join(', ')}; an API key is ${stored ? '' : 'not '}kept)`,
-          hostsLine(claude.setup.networkHosts()),
-          commandsLine(claude.setup.outsideCommands()),
         );
       }
       if (setup) lines.push(readsLine(setup.setup.frameReads.items()));
@@ -95,14 +89,9 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
     server.registerTool(
       'allowed_remove',
       {
-        title: 'Take something out of what is always allowed',
-        description: 'Takes a host, a command or a frame read out of what is always allowed.',
-        inputSchema: {
-          kind: z.enum(ALLOWED_KINDS),
-          host: z.string().optional().describe('For host and frame_read'),
-          command: z.string().optional().describe('For command, as settings_read shows it'),
-          frame: z.string().optional().describe("For frame_read, the frame's id"),
-        },
+        title: 'Take a frame read out of what is always allowed',
+        description: 'Takes a frame read out of what is always allowed.',
+        inputSchema: { frame: z.string().describe("The frame's id"), host: z.string() },
       },
       async (input) => removeAllowed(setup, input),
     );
@@ -169,49 +158,9 @@ export function registerSetupTools(server: McpServer, deps: SetupToolsDeps): voi
       return text(`Removed the API key. Claude Code signs in with the subscription ${APPLIED}`);
     },
   );
-
-  server.registerTool(
-    'network_allow',
-    {
-      title: "Let Jarvis's commands reach a host",
-      description: 'Asks the user to let commands in the sandbox reach a host.',
-      inputSchema: { host: NETWORK_HOST.describe('A domain, or *.domain for every name under it') },
-    },
-    async ({ host }) => {
-      if (chosen.networkHosts().includes(host)) return text(`${host} is already allowed.`);
-      if (chosen.networkHosts().length >= MAX_HOSTS) {
-        return failed(`${MAX_HOSTS} hosts are allowed already; the user can remove one in the settings window.`);
-      }
-      const w = deps.words();
-      const choice = await deps.action({
-        kind: 'permission',
-        question: w.ask(w.step.allowHost(host)),
-        options: [
-          { id: ALWAYS, label: w.alwaysAllow },
-          { id: DENY, label: w.deny },
-        ],
-        detail: w.setup.hostKept,
-      });
-      if (choice !== ALWAYS) return notAllowed();
-      chosen.allowHost(host);
-      return text(`Commands in the sandbox can reach ${host} from the next command on, in work already running too.`);
-    },
-  );
-}
-
-function hostsLine(hosts: readonly string[]): string {
-  return `Hosts commands in the sandbox may reach: ${hosts.join(', ') || 'none'}`;
 }
 
 const APPLIED = 'from the next message (Claude Code restarts and the conversation carries on).';
-
-function commandsLine(rules: readonly OutsideRule[]): string {
-  return `Commands always allowed outside the sandbox: ${rules.map(commandShown).join(', ') || 'none'}`;
-}
-
-function commandShown(rule: OutsideRule): string {
-  return rule.more ? `${rule.command} …` : rule.command;
-}
 
 function readsLine(reads: readonly FrameRead[]): string {
   return `Frames always allowed to read: ${
@@ -270,30 +219,12 @@ async function changeAppSetting(key: AppSettingKey, input: unknown, app: CallApp
   return text(`${key} is ${JSON.stringify(reply.now.values[key])} ${entry.applied}`);
 }
 
-async function removeAllowed(
-  { setup, harness }: SetupRouteOptions,
-  input: { kind: (typeof ALLOWED_KINDS)[number]; host?: string; command?: string; frame?: string },
-) {
-  if (input.kind === 'frame_read') {
-    const reads = setup.frameReads.items();
-    const read = reads.find((each) => each.frame === input.frame && each.host === input.host);
-    if (!read) return failed(`No such frame read is always allowed. ${readsLine(reads)}`);
-    setup.frameReads.remove(read);
-    return text(`"${read.title}" asks again before it reads from ${read.host}.`);
-  }
-  if (harness !== 'claude-code') return failed('Only Claude Code runs commands, so there is nothing of that kind.');
-  if (input.kind === 'host') {
-    const host = NETWORK_HOST.safeParse(input.host);
-    if (!host.success || !setup.removeHost(host.data)) {
-      return failed(`${input.host ?? 'That'} is not allowed. ${hostsLine(setup.networkHosts())}`);
-    }
-    return text(`Commands in the sandbox can no longer reach ${host.data}, from the next command on.`);
-  }
-  const rules = setup.outsideCommands();
-  const matching = rules.filter((each) => commandShown(each) === input.command?.trim());
-  if (matching.length === 0) return failed(`That command is not always allowed. ${commandsLine(rules)}`);
-  for (const rule of matching) setup.removeOutsideCommand(rule);
-  return text(`"${input.command?.trim()}" asks again before it runs outside the sandbox.`);
+function removeAllowed({ setup }: SetupRouteOptions, input: { frame: string; host: string }) {
+  const reads = setup.frameReads.items();
+  const read = reads.find((each) => each.frame === input.frame && each.host === input.host);
+  if (!read) return failed(`No such frame read is always allowed. ${readsLine(reads)}`);
+  setup.frameReads.remove(read);
+  return text(`"${read.title}" asks again before it reads from ${read.host}.`);
 }
 
 function text(message: string) {

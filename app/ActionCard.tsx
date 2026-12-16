@@ -13,12 +13,10 @@ import { Row, Rows } from './Row.tsx';
 
 export function ActionCard({
   action,
-  work,
   onAnswer,
   onTyping,
 }: {
   action: OpenAction;
-  work?: string;
   onAnswer: (choice: string, values?: Record<string, string>) => Promise<boolean>;
   onTyping?: () => void;
 }) {
@@ -47,7 +45,6 @@ export function ActionCard({
   const Kind = permission ? ShieldQuestion : Sparkles;
   return (
     <section className={`action action-${action.kind}`} aria-label={t.actionLabel}>
-      {work ? <p className="action-work">{work}</p> : null}
       <div className="action-head">
         <span className="action-kind" role="img" aria-label={permission ? t.actionPermission : t.actionQuestion}>
           <Kind size={16} aria-hidden />
@@ -127,12 +124,10 @@ export function ActionCard({
 
 export function ActionRows({
   actions,
-  works,
   picked,
   onPick,
 }: {
   actions: readonly OpenAction[];
-  works: (action: OpenAction) => string | undefined;
   picked: string | null;
   onPick: (actionId: string) => void;
 }) {
@@ -147,7 +142,7 @@ export function ActionRows({
             key={action.actionId}
             icon={permission ? ShieldQuestion : Sparkles}
             title={action.question}
-            meta={works(action) ?? (permission ? t.actionPermission : t.actionQuestion)}
+            meta={permission ? t.actionPermission : t.actionQuestion}
             shown={picked === action.actionId}
             onPick={() => onPick(action.actionId)}
           />

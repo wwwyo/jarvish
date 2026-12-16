@@ -16,9 +16,11 @@ import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
 import { CuaDriver, cuaEnv, cuaProgram } from './control/cua.ts';
 import { macOpen, macQuit } from './control/open.ts';
+import { Control } from './control/control.ts';
 import { readPolicy } from './control/policy.ts';
 import { type ControlSetup, grantedOf } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
+import { Fields } from './field.ts';
 import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import { finishExtensionForm } from './extensions.ts';
 import type { Harness } from './harness.ts';
@@ -30,12 +32,13 @@ import { macLanguage } from './language.ts';
 import { legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type MakeTransport, transportFor } from './mcp-client.ts';
 import { inspectServer } from './mcp-inspect.ts';
+import { voiceHarnessRules } from './mcp.ts';
+import { type OwnerServer, OwnerServers } from './owner-servers.ts';
 import { McpOAuth } from './mcp-oauth.ts';
 import { MemoryLog } from './memory-log.ts';
 import { Dreamer, keptMemoryDir } from './memory/dreamer.ts';
 import { Memory } from './memory/memory.ts';
-import { claudePluginsDir, pluginMcpServers, Plugins } from './plugins.ts';
-import { scheduledReport, scheduledTask, Schedules } from './schedules.ts';
+import { claudePluginsDir, pluginMcpServers, Plugins, pluginServers } from './plugins.ts';
 import { moveKeptHeaders, secretsKeychain } from './secrets.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
@@ -97,6 +100,41 @@ const setup = new Setup(store, {
 const plugins = new Plugins({ store, claudePluginsDir: claudePluginsDir(), harness: config.harness });
 const pluginDirs = () => [...new Set([...config.pluginDirs, ...plugins.dirs(), ...store.extensions().plugins])];
 const permissions = new ToolPermissions({ extensions: store, settings: store, pluginDirs });
+rmSync(join(config.dataDir, 'control'), { recursive: true, force: true });
+const driver = new CuaDriver(cuaProgram(), cuaEnv(join(config.dataDir, 'cua-driver'), APP_ID));
+const control: ControlSetup = {
+  driver,
+  openUrl: macOpen,
+  quitApp: macQuit,
+  ownPids: appPids(),
+  policy,
+};
+const pluginData = join(config.dataDir, 'plugin-data');
+const owners = new OwnerServers({
+  servers: (): OwnerServer[] => [
+    ...store
+      .extensions()
+      .mcpServers.filter((entry) => entry.type === 'stdio' || entry.signedInAt || !oauth.needsSignIn(entry))
+      .map((entry): OwnerServer => ({ kind: 'added', name: entry.name, label: entry.name, entry })),
+    ...pluginDirs().flatMap((dir) => {
+      const configs = pluginMcpServers(dir, pluginData);
+      return pluginServers(dir).flatMap(({ name, plugin }): OwnerServer[] => {
+        const config = configs[name];
+        return config && typeof config === 'object'
+          ? [{ kind: 'plugin', name, label: plugin, config: config as Record<string, unknown> }]
+          : [];
+      });
+    }),
+  ],
+  transport: signedInTransport,
+  callTimeoutMs: config.actionTimeoutMs + 60_000,
+});
+const voiceHarness = new Control({
+  policy,
+  permissions,
+  rules: (token, tool, input) =>
+    voiceHarnessRules({ conversations, fields, control, owners })(token, tool, input),
+});
 const claudeCode =
   config.harness === 'claude-code'
     ? new ClaudeCodeHarness({
@@ -116,6 +154,7 @@ const claudeCode =
         extensions: store,
         signIn: oauth,
         permissions,
+        control: voiceHarness,
         openUrl: async (url) => (await macOpen(url)).ok,
       })
     : null;
@@ -155,7 +194,7 @@ async function startPi(): Promise<Harness> {
     transcripts: store,
     actionTimeoutMs: config.actionTimeoutMs,
     extensions: store,
-    transport: signedInTransport,
+    control: voiceHarness,
   });
 }
 const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) });
@@ -177,7 +216,6 @@ const conversations = new Conversations({
       memory.log({ kind: 'message', speaker, text, client: 'jarvis', conversation }),
     cleared: (conversation) => memory.log({ kind: 'cleared', conversation }),
   }),
-  idleMinutes: () => setup.idleMinutes(),
   inbox,
   finishForm: async (after, typed, w) => {
     if (after.kind !== 'api-key') {
@@ -191,26 +229,8 @@ const conversations = new Conversations({
     return (await finishApiKey({ setup, keychain }, typed)) ? null : w.setup.apiKeyNotKept;
   },
 });
-const works = new Works({
-  harness,
-  host: conversations,
-  events: () => store.workEvents(),
-  mcpUrl: `${base}/mcp`,
-  model: claudeCode ? config.workModel : null,
-  language: () => store.language(),
-  scheduled: (_conversationId, work) =>
-    inbox.put({
-      kind: 'report',
-      key: `schedule:${work.schedule}`,
-      title: work.title,
-      body: scheduledReport(work, wordsFor(store.language()).scheduled),
-    }),
-});
-const schedules = new Schedules({
-  store,
-  run: (schedule, due, now) =>
-    void works.start(MAIN, schedule.name, scheduledTask(schedule, due, now), { schedule: schedule.id }),
-});
+const fields = new Fields(conversations);
+const works = new Works({ host: conversations, events: () => store.workEvents() });
 const dreamer = new Dreamer({
   memory,
   store,
@@ -231,15 +251,6 @@ const restartWatch = new RestartWatch({
   words: () => conversations.words(),
 });
 restartWatch.start();
-rmSync(join(config.dataDir, 'control'), { recursive: true, force: true });
-const driver = new CuaDriver(cuaProgram(), cuaEnv(join(config.dataDir, 'cua-driver'), APP_ID));
-const control: ControlSetup = {
-  driver,
-  openUrl: macOpen,
-  quitApp: macQuit,
-  ownPids: appPids(),
-  policy,
-};
 let closing = false;
 
 const app = createApp({
@@ -247,7 +258,6 @@ const app = createApp({
   spaces,
   works,
   inbox,
-  schedules,
   traces,
   clientToken,
   port: config.port,
@@ -266,6 +276,9 @@ const app = createApp({
   signIn,
   allowedOrigins: config.allowedOrigins,
   control,
+  passes: voiceHarness,
+  owners,
+  fields,
   always,
   memory: { memory, dreamer },
   pluginServers: claudeCode
@@ -273,7 +286,7 @@ const app = createApp({
         permissions,
         entry: (name) => {
           for (const dir of pluginDirs()) {
-            const server = pluginMcpServers(dir, join(config.dataDir, 'plugin-data'))[name];
+            const server = pluginMcpServers(dir, pluginData)[name];
             if (server) return pluginServerEntry(name, server);
           }
           return null;
@@ -308,20 +321,20 @@ const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.por
       `Claude Code works in ${config.workDir} with your own Claude Code login, and none of your own settings`,
     );
   }
-  void works.resume().finally(() => schedules.start());
+  void works.resume();
 });
 
 async function shutdown(): Promise<void> {
   if (closing) return;
   closing = true;
   restartWatch.stop();
-  schedules.stop();
   dreamer.stop();
   server.close();
   await Promise.race([driver.close(), new Promise((done) => setTimeout(done, 5_000))]);
   signIn?.close();
   oauth.close();
-  await works.close();
+  await owners.close();
+  works.close();
   await conversations.close();
   store.close();
   process.exit(0);

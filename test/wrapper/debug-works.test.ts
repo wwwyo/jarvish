@@ -16,9 +16,8 @@ function work(id: string, change: Partial<Work> = {}): Work {
     id,
     title: 'Run the tests',
     task: 'Run every test.',
-    kind: 'session',
+    kind: 'import',
     state: 'running',
-    resumeId: null,
     steps: 0,
     total: null,
     lastStep: null,
@@ -28,7 +27,6 @@ function work(id: string, change: Partial<Work> = {}): Work {
     report: '',
     ends: 0,
     reported: false,
-    schedule: null,
     ...change,
   };
 }
@@ -96,7 +94,7 @@ describe('the work the debug view lists', () => {
       [],
     );
     expect(listed.map((it) => it.id)).toEqual(['00000002', '00000001']);
-    expect(listed[0]).toMatchObject({ state: 'running', steps: 2, kind: 'session', total: null });
+    expect(listed[0]).toMatchObject({ state: 'running', steps: 2, kind: 'import', total: null });
     expect(listed[0]?.recentSteps).toEqual([
       `Running \`curl -H "Authorization: ${HIDDEN} ${HIDDEN}"\``,
       'Reading the answer',
@@ -105,7 +103,6 @@ describe('the work the debug view lists', () => {
     expect(listed[0]?.task.length).toBeLessThanOrEqual(MAX_TASK_SHOWN + 1);
     expect(listed[1]?.report.startsWith(`Deployed with TOKEN=${HIDDEN}.`)).toBe(true);
     expect(listed[1]?.report.length).toBeLessThanOrEqual(MAX_REPORT_SHOWN + 1);
-    expect(Object.keys(listed[0] ?? {})).not.toContain('resumeId');
   });
 
   it('lists at most the newest works it can show', () => {
@@ -119,7 +116,7 @@ describe('the work the debug view lists', () => {
 
   it('keeps the last few steps of a work as it folds them', () => {
     const works = new Map<string, Work>();
-    foldWork(works, { type: 'work-start', workId: 'aaaaaaaa', title: 'T', task: 'Do it.', resumeId: null });
+    foldWork(works, { type: 'work-start', workId: 'aaaaaaaa', title: 'T', task: 'Do it.', kind: 'import' });
     for (let i = 1; i <= RECENT_STEPS + 2; i += 1)
       foldWork(works, { type: 'work-step', workId: 'aaaaaaaa', label: `step ${i}` });
     expect(works.get('aaaaaaaa')).toMatchObject({

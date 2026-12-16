@@ -555,25 +555,26 @@ describe('debug mode in the wrapper', () => {
     expect((await s.app.request('/debug/eval/sets', { headers: { host: HOST } })).status).toBe(401);
   });
 
-  it('lists the work Jarvis handed on only while it is on, running and ended alike, secrets hidden', async () => {
-    const { s, harness } = started({ works: true });
+  it('lists the work Jarvis runs only while it is on, running and ended alike, secrets hidden', async () => {
+    const { s } = started({ works: true });
     const works = s.works as Works;
-    harness.onSend = (context, turnId, text) => {
-      if (!context.conversationId.startsWith('work-')) return;
-      context.emit({
-        type: 'tool',
-        turnId,
-        phase: 'start',
-        name: 'Bash',
-        label: 'Running `deploy --token abcd1234efgh`',
-      });
-      if (text === 'Watch the logs.') return;
-      context.emit({ type: 'text-delta', turnId, text: 'Deployed. Used API_KEY=secretvalue99.' });
-      context.emit({ type: 'turn-end', turnId, reason: 'completed' });
-    };
-    const ended = await works.start('c1', 'Deploy', 'Deploy the site with --token abcd1234efgh.');
-    const running = await works.start('c1', 'Watch', 'Watch the logs.');
-    expect(works.get('c1', running.id)?.state).toBe('running');
+    const ended = works.track('c1', {
+      kind: 'import',
+      title: 'Deploy',
+      task: 'Deploy the site with --token abcd1234efgh.',
+      total: 1,
+      stop: () => {},
+    });
+    ended.step('Running `deploy --token abcd1234efgh`');
+    ended.end('done', 'Deployed. Used API_KEY=secretvalue99.');
+    const running = works.track('c1', {
+      kind: 'dreaming',
+      title: 'Watch',
+      task: 'Watch the logs.',
+      total: 1,
+      stop: () => {},
+    });
+    running.step('Reading the log');
 
     const read = () => s.app.request('/debug/works', { headers: clientHeaders() });
     const off = await read();

@@ -105,7 +105,6 @@ export type JarvisEvent =
       type: 'action';
       turnId: string | null;
       actionId: string;
-      workId?: string;
       stays?: true;
     } & ActionRequest)
   | { type: 'action-retry'; actionId: string; heard: string; message: string }

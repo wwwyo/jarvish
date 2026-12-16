@@ -11,7 +11,7 @@ jarvish runs Jarvis, a personal AI for one owner, on the owner's Mac. Say or typ
 
 > **Early.** It runs on an Apple silicon Mac (macOS 13 or later), for one person, on your own Claude subscription or Anthropic API key. You build it from this repository.
 
-Say "every weekday at 8, give me a morning briefing". Jarvis keeps it as a schedule. At 8 it runs on its own and puts the result in the inbox at the right edge of the screen. Anything that would send, post, delete or spend waits there for your yes.
+Point at a page in another app and say "what is this?". Jarvis reads the window you pointed at and answers on a card under the notch. Anything that would send, post, delete or spend waits for your yes on a card at the right edge of the screen.
 
 ## Features
 

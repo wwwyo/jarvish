@@ -16,7 +16,7 @@ import {
   syncSkills,
 } from '../../wrapper/extensions.ts';
 import { type FinishForm, STANDING, STANDING_FORMS } from '../../wrapper/forms.ts';
-import { fillPlaceholders } from '../../wrapper/pi/added.ts';
+import { fillPlaceholders } from '../../wrapper/mcp-client.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en } from '../../wrapper/words/index.ts';
 import {
