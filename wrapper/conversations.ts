@@ -574,6 +574,7 @@ export class Conversations {
       action.settle(null, 'abort');
     this.#store.forgetHarnessSessions(conversationId);
     this.#statuses.delete(conversationId);
+    this.#snapshots.delete(conversationId);
     this.#notices.delete(conversationId);
     this.#append(conversationId, { type: 'cleared' });
   }
