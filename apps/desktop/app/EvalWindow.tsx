@@ -1,3 +1,4 @@
+import type { SetSummary, SetView } from '@meow/server/transcription-eval.ts';
 import { EVENTS } from '@meow/shared/desktop.ts';
 import { EVAL_SOURCES, type EvalSource, type ScoredResult } from '@meow/shared/transcription-eval.ts';
 import { invoke } from '@tauri-apps/api/core';
@@ -9,7 +10,6 @@ import { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progre
 import { Mic, Play, SkipBack, SkipForward, Square } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 
-import type { SetSummary, SetView } from '../../server/transcription-eval.ts';
 import { SelectField } from './form-parts.tsx';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { forLanguage, readVoiceSettings, type VoiceModel } from './voice-choices.ts';

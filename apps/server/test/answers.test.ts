@@ -1,16 +1,7 @@
+import { type ActionRequest, ALLOW, ALWAYS, DENY, formValues } from '@meow/shared/action.ts';
 import { describe, expect, it } from 'vitest';
 
-import {
-  ALLOW,
-  ALWAYS,
-  alwaysOptions,
-  DENY,
-  formValues,
-  permissionOptions,
-  pickedByWords,
-  pickOption,
-} from '../answers.ts';
-import type { ActionRequest } from '../events.ts';
+import { alwaysOptions, permissionOptions, pickedByWords, pickOption } from '../answers.ts';
 import { en, ja } from '../words/index.ts';
 
 const PERMISSION: ActionRequest = {

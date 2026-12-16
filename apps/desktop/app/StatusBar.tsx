@@ -1,4 +1,5 @@
-import type { ContextUse } from '../../server/events.ts';
+import type { ContextUse } from '@meow/server/events.ts';
+
 import { useMessages } from './i18n/index.ts';
 
 export function ContextMeter({ context, onOpen }: { context: ContextUse; onOpen?: () => void }) {

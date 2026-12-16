@@ -1,3 +1,4 @@
+import { type ActionField, DENY, formValues } from '@meow/shared/action.ts';
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
@@ -5,8 +6,6 @@ import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sd
 import { Check, CheckCheck, Ear, Eye, EyeOff, ShieldQuestion, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { DENY, formValues } from '../../server/answers.ts';
-import type { ActionField } from '../../server/events.ts';
 import type { OpenAction } from './conversation.ts';
 import { useMessages } from './i18n/index.ts';
 import { Row, Rows } from './Row.tsx';

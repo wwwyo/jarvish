@@ -1,7 +1,7 @@
+import type { PastAction } from '@meow/server/events.ts';
+import { DENY } from '@meow/shared/action.ts';
 import { ShieldQuestion, Sparkles } from 'lucide-react';
 
-import { DENY } from '../../server/answers.ts';
-import type { PastAction } from '../../server/events.ts';
 import { pastAnswer, pastTime } from './action-stack.ts';
 import { useMessages } from './i18n/index.ts';
 import { Row, Rows } from './Row.tsx';

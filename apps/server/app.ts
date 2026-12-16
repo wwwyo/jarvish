@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 
+import { MAX_FIELD_VALUE } from '@meow/shared/action.ts';
 import { commandModelKey, DEFAULT_COMMAND_MODEL } from '@meow/shared/command-model.ts';
 import { EDGE_CARD_KINDS } from '@meow/shared/edge-card.ts';
 import { EFFORTS } from '@meow/shared/effort.ts';
@@ -11,7 +12,6 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
 import { type Always, unreadText } from './always.ts';
-import { MAX_FIELD_VALUE } from './answers.ts';
 import { appAnswerBody, AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
 import { BUILD } from './build.ts';

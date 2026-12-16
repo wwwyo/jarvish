@@ -1,3 +1,4 @@
+import type { NoticeKind } from '@meow/server/events.ts';
 import { Button } from '@ui-sdk/react/button';
 import {
   AlertTriangle,
@@ -15,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 
-import type { NoticeKind } from '../../server/events.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { openLink } from './wrapper.ts';
 

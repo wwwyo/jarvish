@@ -1,5 +1,6 @@
-import { ALLOW, ALWAYS, alwaysOptions, permissionOptions } from '../answers.ts';
-import type { ActionRequest } from '../events.ts';
+import { type ActionRequest, ALLOW, ALWAYS } from '@meow/shared/action.ts';
+
+import { alwaysOptions, permissionOptions } from '../answers.ts';
 import type { ToolPermissions } from '../tool-permissions.ts';
 import type { Words } from '../words/index.ts';
 import type { ActionKind, Policy } from './policy.ts';

@@ -1,6 +1,6 @@
+import type { PastAction } from '@meow/server/events.ts';
 import { describe, expect, it } from 'vitest';
 
-import type { PastAction } from '../../server/events.ts';
 import {
   actionStack,
   afterAnswered,

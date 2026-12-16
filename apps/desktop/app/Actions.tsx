@@ -1,9 +1,9 @@
+import type { PastAction } from '@meow/server/events.ts';
 import type { EdgeCard } from '@meow/shared/edge-card.ts';
 import { type InboxItem, inboxOrder, isLater, nextBack } from '@meow/shared/inbox.ts';
 import { Pin } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
-import type { PastAction } from '../../server/events.ts';
 import { actionStack, BESIDE_CARD_ID, besideCard, freshIds, stillOpen } from './action-stack.ts';
 import { ActionCard, ActionRows } from './ActionCard.tsx';
 import { chime } from './chime.ts';

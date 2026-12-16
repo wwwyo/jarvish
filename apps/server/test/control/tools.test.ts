@@ -1,8 +1,8 @@
+import { type ActionRequest, ALLOW, DENY } from '@meow/shared/action.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { ALLOW, DENY } from '../../answers.ts';
 import { Control } from '../../control/control.ts';
 import type { DriverAnswer } from '../../control/cua.ts';
 import type { CliResult } from '../../control/open.ts';
@@ -16,7 +16,6 @@ import {
   registerControlTools,
   targetsOwnApp,
 } from '../../control/tools.ts';
-import type { ActionRequest } from '../../events.ts';
 import { ToolPermissions } from '../../tool-permissions.ts';
 import { en, ja, type Words } from '../../words/index.ts';
 import { CUA_TOOLS, fakeDriver } from '../helpers.ts';

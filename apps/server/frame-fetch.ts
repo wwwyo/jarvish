@@ -1,9 +1,9 @@
+import { type ActionRequest, ALLOW, ALWAYS } from '@meow/shared/action.ts';
 import { PLACEHOLDER } from '@meow/shared/header-value.ts';
 import { FETCH_METHODS, FRAME_ID, HOST } from '@meow/shared/ui/frame.ts';
 import { z } from 'zod';
 
-import { ALLOW, ALWAYS, alwaysOptions, permissionOptions } from './answers.ts';
-import type { ActionRequest } from './events.ts';
+import { alwaysOptions, permissionOptions } from './answers.ts';
 import { passesToServer } from './extensions.ts';
 import type { Words } from './words/index.ts';
 

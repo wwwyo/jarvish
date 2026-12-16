@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
+import { type ActionField, type ActionRequest, ALLOW, type FormValues } from '@meow/shared/action.ts';
 import { HEADER_NAME, onlyPlaceholders, PLACEHOLDER } from '@meow/shared/header-value.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
+import { permissionOptions } from './answers.ts';
 import { ROLES } from './control/control.ts';
-import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
 import { type LegacyHeaderSecrets, legacyHeaderSecrets } from './legacy-header-secrets.ts';
 import { type McpOAuth, ownAuthorization, type Refusal } from './mcp-oauth.ts';

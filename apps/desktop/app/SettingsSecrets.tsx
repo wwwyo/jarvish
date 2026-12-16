@@ -1,9 +1,9 @@
+import type { SettingsView } from '@meow/server/events.ts';
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { ChevronRight, KeyRound, Plus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
-import type { SettingsView } from '../../server/events.ts';
 import { LabeledField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
 import { SECRET_NAME } from './settings-form.ts';

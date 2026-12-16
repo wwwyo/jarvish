@@ -1,6 +1,6 @@
+import type { CommandRun } from '@meow/server/voice-commands.ts';
 import type { SendKey } from '@meow/shared/commands.ts';
 
-import type { CommandRun } from '../../server/voice-commands.ts';
 import { type Destination, dictate, type Dictated, type FieldDestination, turnGoes } from './dictation.ts';
 
 export interface LineParts {

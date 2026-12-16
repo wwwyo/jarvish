@@ -1,6 +1,6 @@
+import type { PanelTiming } from '@meow/server/timings.ts';
 import { type Looking, LOOKING_AT_NOTHING, type Pointing } from '@meow/shared/edge-card.ts';
 
-import type { PanelTiming } from '../../server/timings.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
 
 const CLOCK_SLACK_MS = 2_000;

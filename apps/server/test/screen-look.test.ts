@@ -1,7 +1,7 @@
+import { ALLOW } from '@meow/shared/action.ts';
 import { MAX_IMAGE_BASE64 } from '@meow/shared/images.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { ALLOW } from '../answers.ts';
 import type { DriverAnswer } from '../control/cua.ts';
 import type { Decision } from '../control/policy.ts';
 import { DRIVER_ELEMENT_LIMIT, SNAPSHOT_SESSION } from '../control/snapshot.ts';

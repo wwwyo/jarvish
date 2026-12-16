@@ -1,7 +1,7 @@
+import type { PastAction } from '@meow/server/events.ts';
+import { DENY } from '@meow/shared/action.ts';
 import { type EdgeCard, type EdgeCardKind, sameCard } from '@meow/shared/edge-card.ts';
 
-import { DENY } from '../../server/answers.ts';
-import type { PastAction } from '../../server/events.ts';
 import type { OpenAction } from './conversation.ts';
 
 export function actionStack(actions: readonly OpenAction[], shown: ReadonlySet<string>): OpenAction[] {

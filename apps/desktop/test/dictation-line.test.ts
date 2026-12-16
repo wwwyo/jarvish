@@ -1,7 +1,7 @@
+import type { CommandRun } from '@meow/server/voice-commands.ts';
 import type { SendKey } from '@meow/shared/commands.ts';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { CommandRun } from '../../server/voice-commands.ts';
 import { DictationLine, heardIntoField, type LineParts } from '../app/dictation-line.ts';
 import { type Destination, type FieldDestination, JARVIS } from '../app/dictation.ts';
 

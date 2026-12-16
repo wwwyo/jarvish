@@ -1,7 +1,6 @@
+import type { ActionRequest, FormValues } from '@meow/shared/action.ts';
 import { z } from 'zod';
 
-import type { FormValues } from './answers.ts';
-import type { ActionRequest } from './events.ts';
 import type { McpServerEntry } from './extensions.ts';
 import type { Words } from './words/index.ts';
 

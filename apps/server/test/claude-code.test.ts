@@ -11,11 +11,12 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
+import { ALLOW, DENY } from '@meow/shared/action.ts';
 import type { PermissionMode } from '@meow/shared/permission-mode.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AlwaysContext, AlwaysLoaded } from '../always.ts';
-import { ALLOW, DENY, permissionOptions } from '../answers.ts';
+import { permissionOptions } from '../answers.ts';
 import {
   ClaudeCodeHarness,
   type ClaudeCodeOptions,

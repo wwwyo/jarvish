@@ -1,3 +1,4 @@
+import type { LiveEvent } from '@meow/server/events.ts';
 import { EVENTS } from '@meow/shared/desktop.ts';
 import { type Looking, LOOKING_AT_NOTHING } from '@meow/shared/edge-card.ts';
 import { type SentImage, thumbUrl } from '@meow/shared/images.ts';
@@ -19,7 +20,6 @@ import {
   useState,
 } from 'react';
 
-import type { LiveEvent } from '../../server/events.ts';
 import { CardStack, type StackItem } from './CardStack.tsx';
 import { type Item, latestReply, orbState, outsideNotices, recentExchanges } from './conversation.ts';
 import type { Destination } from './dictation.ts';

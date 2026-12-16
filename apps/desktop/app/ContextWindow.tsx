@@ -1,8 +1,8 @@
+import type { ContextDetail } from '@meow/server/events.ts';
 import { WINDOWS } from '@meow/shared/desktop.ts';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
 
-import type { ContextDetail } from '../../server/events.ts';
 import { type Messages, useMessages } from './i18n/index.ts';
 import { tokens } from './StatusBar.tsx';
 import { useConversation } from './use-conversation.ts';

@@ -1,5 +1,4 @@
-import { ALLOW, ALWAYS } from './answers.ts';
-import type { ActionRequest } from './events.ts';
+import { type ActionRequest, ALLOW, ALWAYS } from '@meow/shared/action.ts';
 
 const URL_SYSTEM_ONE = 'https://api.typesafe.ai/v1/systemone';
 const MODEL = 'jev-latest';

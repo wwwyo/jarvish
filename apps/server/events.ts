@@ -1,3 +1,4 @@
+import type { ActionKind, ActionOption, ActionRequest } from '@meow/shared/action.ts';
 import type { AppCall } from '@meow/shared/app-settings.ts';
 import type { FieldCall } from '@meow/shared/field.ts';
 import type { WorkEvent } from '@meow/shared/work.ts';
@@ -24,30 +25,6 @@ export type SignInState =
   | { state: 'waiting'; url: string | null }
   | { state: 'not-installed' }
   | { state: 'failed'; message: string };
-
-export interface ActionOption {
-  id: string;
-  label: string;
-}
-
-export type ActionKind = 'permission' | 'question';
-
-export interface ActionField {
-  id: string;
-  label: string;
-  type: 'text' | 'secret' | 'number' | 'choice';
-  required?: boolean;
-  choices?: ActionOption[];
-  hint?: string;
-}
-
-export interface ActionRequest {
-  kind: ActionKind;
-  question: string;
-  options: ActionOption[];
-  fields?: ActionField[];
-  detail?: string;
-}
 
 export interface ModelInfo {
   id: string;

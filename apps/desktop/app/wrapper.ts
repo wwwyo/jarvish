@@ -1,3 +1,21 @@
+import type { AlwaysItem } from '@meow/server/always.ts';
+import type { DebugWork } from '@meow/server/debug-works.ts';
+import type {
+  ContextDetail,
+  JarvisEvent,
+  LiveEvent,
+  ModelChoice,
+  PastAction,
+  SettingsView,
+  SignInState,
+} from '@meow/server/events.ts';
+import type { Skill } from '@meow/server/extensions.ts';
+import type { FrameFetched, FrameFetchRequest } from '@meow/server/frame-fetch.ts';
+import type { ServerInside } from '@meow/server/mcp-inspect.ts';
+import type { SettingChanges, SettingKey, SettingValues } from '@meow/server/setting-ledger.ts';
+import type { PanelTiming } from '@meow/server/timings.ts';
+import type { SetSummary, SetView } from '@meow/server/transcription-eval.ts';
+import type { CommandRun } from '@meow/server/voice-commands.ts';
 import type { AppAnswer } from '@meow/shared/app-settings.ts';
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type Pointing } from '@meow/shared/edge-card.ts';
 import type { Effort } from '@meow/shared/effort.ts';
@@ -7,24 +25,6 @@ import type { InboxItem } from '@meow/shared/inbox.ts';
 import type { PermissionMode } from '@meow/shared/permission-mode.ts';
 import { invoke } from '@tauri-apps/api/core';
 
-import type { AlwaysItem } from '../../server/always.ts';
-import type { DebugWork } from '../../server/debug-works.ts';
-import type {
-  ContextDetail,
-  JarvisEvent,
-  LiveEvent,
-  ModelChoice,
-  PastAction,
-  SettingsView,
-  SignInState,
-} from '../../server/events.ts';
-import type { Skill } from '../../server/extensions.ts';
-import type { FrameFetched, FrameFetchRequest } from '../../server/frame-fetch.ts';
-import type { ServerInside } from '../../server/mcp-inspect.ts';
-import type { SettingChanges, SettingKey, SettingValues } from '../../server/setting-ledger.ts';
-import type { PanelTiming } from '../../server/timings.ts';
-import type { SetSummary, SetView } from '../../server/transcription-eval.ts';
-import type { CommandRun } from '../../server/voice-commands.ts';
 import type { Box } from './edge.ts';
 import { followWrapper, wrapperFetch } from './wrapper-link.ts';
 

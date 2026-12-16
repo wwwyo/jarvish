@@ -1,7 +1,7 @@
+import { DENY } from '@meow/shared/action.ts';
 import type { FieldCall } from '@meow/shared/field.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { DENY } from '../answers.ts';
 import { DEFAULT_POLICY, type Policy } from '../control/policy.ts';
 import { fieldAnswerBody, NO_FIELD_SCREEN, READ_FIRST } from '../field.ts';
 import {

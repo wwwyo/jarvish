@@ -1,15 +1,15 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
+import { type ActionRequest, DENY, type FormValues, formValues } from '@meow/shared/action.ts';
 import { type EdgeCard, type Looking, LOOKING_AT_NOTHING, type ScreenPoint } from '@meow/shared/edge-card.ts';
 import type { Effort } from '@meow/shared/effort.ts';
 import type { PromptImage, SentImage } from '@meow/shared/images.ts';
 
-import { DENY, type FormValues, formValues, pickedByWords, pickOption } from './answers.ts';
+import { pickedByWords, pickOption } from './answers.ts';
 import { AssistantNames } from './assistant.ts';
 import type { Snapshot } from './control/snapshot.ts';
 import type {
   ActionClosedBy,
-  ActionRequest,
   ContextDetail,
   JarvisEvent,
   LiveEvent,

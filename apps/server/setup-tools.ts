@@ -1,10 +1,10 @@
+import { type ActionField, type ActionRequest, ALLOW, type FormValues } from '@meow/shared/action.ts';
 import { APP_SETTING_KEYS, type AppSettingChange, type AppSettingKey } from '@meow/shared/app-settings.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
+import { permissionOptions } from './answers.ts';
 import { APP_ENTRIES, type AppEntry, appSettingLines, type CallApp } from './app-calls.ts';
-import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
 import type { FrameRead } from './frame-fetch.ts';
 import {

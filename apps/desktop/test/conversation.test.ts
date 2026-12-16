@@ -1,6 +1,6 @@
+import type { JarvisEvent } from '@meow/server/events.ts';
 import { describe, expect, it } from 'vitest';
 
-import type { JarvisEvent } from '../../server/events.ts';
 import {
   type ConversationState,
   EMPTY,

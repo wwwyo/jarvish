@@ -1,3 +1,4 @@
+import type { ActionRequest } from '@meow/shared/action.ts';
 import type { Effort } from '@meow/shared/effort.ts';
 import type { PromptImage } from '@meow/shared/images.ts';
 import type { Language } from '@meow/shared/language.ts';
@@ -5,7 +6,7 @@ import type { PermissionMode } from '@meow/shared/permission-mode.ts';
 import type { WorkEvent } from '@meow/shared/work.ts';
 
 import type { Assistant } from './assistant.ts';
-import type { ActionRequest, ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
+import type { ContextDetail, JarvisEvent, ModelChoice } from './events.ts';
 import type { HarnessTiming } from './timings.ts';
 import type { Words } from './words/index.ts';
 

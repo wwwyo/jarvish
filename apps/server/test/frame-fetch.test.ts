@@ -1,7 +1,6 @@
+import { type ActionRequest, ALLOW, ALWAYS, DENY } from '@meow/shared/action.ts';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ALLOW, ALWAYS, DENY } from '../answers.ts';
-import type { ActionRequest } from '../events.ts';
 import { FRAME_READ, FrameFetch, type FrameFetchRequest } from '../frame-fetch.ts';
 import { KeptList } from '../kept-list.ts';
 import { en } from '../words/index.ts';

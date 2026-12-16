@@ -1,3 +1,4 @@
+import type { LiveEvent } from '@meow/server/events.ts';
 import { EVENTS } from '@meow/shared/desktop.ts';
 import { type HeldKey, sameKeys } from '@meow/shared/dictation-key.ts';
 import type { Looking } from '@meow/shared/edge-card.ts';
@@ -6,7 +7,6 @@ import type { Language } from '@meow/shared/language.ts';
 import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import type { LiveEvent } from '../../server/events.ts';
 import { muteTone, reactTone } from './chime.ts';
 import { DictationLine, heardIntoField } from './dictation-line.ts';
 import {

@@ -1,6 +1,6 @@
+import type { LiveEvent } from '@meow/server/events.ts';
 import { useEffect, useReducer, useRef, useState } from 'react';
 
-import type { LiveEvent } from '../../server/events.ts';
 import { type ConversationState, EMPTY, fold } from './conversation.ts';
 import { followWrapper } from './i18n/index.ts';
 import { connect, type Connection, type StoredEvent, WrapperClient } from './wrapper.ts';

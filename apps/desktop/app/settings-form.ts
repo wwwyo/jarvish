@@ -1,6 +1,6 @@
+import type { AddedServer, PluginServerView } from '@meow/server/events.ts';
 import { HEADER_NAME, PLACEHOLDER } from '@meow/shared/header-value.ts';
 
-import type { AddedServer, PluginServerView } from '../../server/events.ts';
 import type { Messages } from './i18n/en.ts';
 
 export const ALL_TOOLS = '*';

@@ -1,7 +1,7 @@
+import { type ActionRequest, ALLOW } from '@meow/shared/action.ts';
 import { describe, expect, it } from 'vitest';
 
-import { ALLOW, permissionOptions } from '../answers.ts';
-import type { ActionRequest } from '../events.ts';
+import { permissionOptions } from '../answers.ts';
 import { jevReader } from '../jev.ts';
 import { ja } from '../words/index.ts';
 

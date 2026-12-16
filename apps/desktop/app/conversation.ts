@@ -1,12 +1,7 @@
+import { type ContextUse, type ModelInfo, type NoticeKind, saidByUser } from '@meow/server/events.ts';
+import { type ActionRequest } from '@meow/shared/action.ts';
 import { foldWork, isWorkEvent, type Work } from '@meow/shared/work.ts';
 
-import {
-  type ActionRequest,
-  type ContextUse,
-  type ModelInfo,
-  type NoticeKind,
-  saidByUser,
-} from '../../server/events.ts';
 import type { StoredEvent } from './wrapper.ts';
 
 export type Part =

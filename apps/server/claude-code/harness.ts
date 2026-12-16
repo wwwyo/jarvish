@@ -18,13 +18,13 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
+import { ALLOW } from '@meow/shared/action.ts';
 import { type Effort, EFFORTS, isEffort } from '@meow/shared/effort.ts';
 import { PLACEHOLDER } from '@meow/shared/header-value.ts';
 import type { PromptImage } from '@meow/shared/images.ts';
 import type { PermissionMode } from '@meow/shared/permission-mode.ts';
 
 import { type AlwaysContext, type AlwaysLoaded, alwaysWarning } from '../always.ts';
-import { ALLOW } from '../answers.ts';
 import { claudeModelLabel } from '../config.ts';
 import { type Asking, NOT_REACHABLE, type Role, ROLES, roleTool, roleUrl, type Verdict } from '../control/control.ts';
 import { answerElicitation, type Elicitation, elicitationOf } from '../elicitation.ts';

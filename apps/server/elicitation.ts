@@ -1,5 +1,14 @@
-import { ALLOW, DENY, type FormValues, permissionOptions } from './answers.ts';
-import type { ActionField, ActionOption, ActionRequest, NoticeKind } from './events.ts';
+import {
+  type ActionField,
+  type ActionOption,
+  type ActionRequest,
+  ALLOW,
+  DENY,
+  type FormValues,
+} from '@meow/shared/action.ts';
+
+import { permissionOptions } from './answers.ts';
+import type { NoticeKind } from './events.ts';
 import type { ActionAnswer } from './harness.ts';
 import type { Words } from './words/index.ts';
 

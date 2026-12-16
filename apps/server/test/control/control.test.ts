@@ -1,9 +1,8 @@
+import { type ActionRequest, ALLOW, ALWAYS, DENY } from '@meow/shared/action.ts';
 import { describe, expect, it } from 'vitest';
 
-import { ALLOW, ALWAYS, DENY } from '../../answers.ts';
 import { Control, FORBIDDEN, NOT_ALLOWED, NOT_REACHABLE, type Rule } from '../../control/control.ts';
 import { DEFAULT_POLICY, type Policy } from '../../control/policy.ts';
-import type { ActionRequest } from '../../events.ts';
 import type { Extensions, McpServerEntry } from '../../extensions.ts';
 import { ToolPermissions } from '../../tool-permissions.ts';
 import { ja } from '../../words/index.ts';

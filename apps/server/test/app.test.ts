@@ -1,7 +1,7 @@
+import { type ActionRequest, ALLOW, DENY } from '@meow/shared/action.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { ALLOW, DENY, permissionOptions } from '../answers.ts';
-import type { ActionRequest } from '../events.ts';
+import { permissionOptions } from '../answers.ts';
 import { OTEL_RELAY_PATH } from '../telemetry.ts';
 import { ja } from '../words/index.ts';
 import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';

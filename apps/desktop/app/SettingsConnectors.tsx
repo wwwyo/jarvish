@@ -1,3 +1,6 @@
+import type { AlwaysItem } from '@meow/server/always.ts';
+import type { AddedServer, PluginServerView, SettingsView } from '@meow/server/events.ts';
+import type { Skill } from '@meow/server/extensions.ts';
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
@@ -8,9 +11,6 @@ import { Textarea } from '@ui-sdk/react/textarea';
 import { ChevronRight, Plus, Puzzle, Server, X } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 
-import type { AlwaysItem } from '../../server/always.ts';
-import type { AddedServer, PluginServerView, SettingsView } from '../../server/events.ts';
-import type { Skill } from '../../server/extensions.ts';
 import { LabeledField, SelectField } from './form-parts.tsx';
 import { useMessages } from './i18n/index.ts';
 import { PluginPicker } from './PluginPicker.tsx';
