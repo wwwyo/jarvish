@@ -483,6 +483,31 @@ button.context {
   background: var(--white);
 }
 
+.frame-waiting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--white) 16%, transparent);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.frame-waiting span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame-waiting:is(:hover, [data-hover]) {
+  background: color-mix(in srgb, var(--white) 8%, transparent);
+}
+
 .action,
 .notice {
   border: 1px solid var(--line);

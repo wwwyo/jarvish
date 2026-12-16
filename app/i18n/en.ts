@@ -26,6 +26,7 @@ export const en = {
   sendAgain: 'Send again',
   copy: 'Copy',
   copied: 'Copied',
+  frameStart: (title: string) => `Show ${title}`,
   typeLabel: 'Type or paste for Jarvis',
   attachedLabel: 'Images to send',
   removeImage: 'Remove image',

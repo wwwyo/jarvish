@@ -134,7 +134,7 @@ export function createApp(options: AppOptions): Hono {
     return policy.look === 'allow' && policy.rewrite === 'allow';
   };
   const frameFetch = new FrameFetch({
-    frame: (frameId) => frames.get(frameId),
+    frame: (conversationId, frameId) => frames.get(conversationId, frameId),
     ...(options.setup ? { reads: options.setup.setup.frameReads } : {}),
     action: (conversationId, request) => conversations.actionApart(conversationId, request),
     readSecret: (name) => (options.secrets ?? secretsKeychain).read(name),
@@ -588,7 +588,7 @@ export function createApp(options: AppOptions): Hono {
 
   app.get('/conversations/:id/frames/:frameId', (c) => {
     const frameId = c.req.param('frameId');
-    const frame = FRAME_ID.test(frameId) ? frames.get(frameId) : null;
+    const frame = FRAME_ID.test(frameId) ? frames.get(c.req.param('id'), frameId) : null;
     return frame === null ? c.text('no such frame', 404) : c.json({ title: frame.title, html: frame.html });
   });
 

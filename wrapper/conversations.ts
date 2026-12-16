@@ -526,6 +526,7 @@ export class Conversations {
     this.#statuses.delete(conversationId);
     this.#snapshots.delete(conversationId);
     this.#notices.delete(conversationId);
+    this.#store.forgetFrames(conversationId);
     this.#append(conversationId, { type: 'cleared' });
   }
 

@@ -6,8 +6,8 @@ import { HOST } from '../src/ui/frame.ts';
 import type { FrameRow } from './store.ts';
 
 export interface FramesStore {
-  frameRow(id: string): FrameRow | null;
-  keepFrame(id: string, data: unknown): void;
+  frameRow(conversationId: string, id: string): FrameRow | null;
+  keepFrame(conversationId: string, id: string, data: unknown): void;
 }
 
 export interface Frame {
@@ -30,15 +30,15 @@ export class Frames {
     this.#store = store;
   }
 
-  add(frame: { title: string; html: string; hosts?: readonly string[] | undefined }): Frame {
+  add(conversationId: string, frame: { title: string; html: string; hosts?: readonly string[] | undefined }): Frame {
     const kept = { title: frame.title, html: frame.html, hosts: [...(frame.hosts ?? [])] };
     const id = `f-${randomBytes(4).toString('hex')}`;
-    this.#store.keepFrame(id, kept);
+    this.#store.keepFrame(conversationId, id, kept);
     return { id, ...kept };
   }
 
-  get(id: string): Frame | null {
-    const row = this.#store.frameRow(id);
+  get(conversationId: string, id: string): Frame | null {
+    const row = this.#store.frameRow(conversationId, id);
     if (row === null) return null;
     const parsed = FRAME_DATA.safeParse(safeJson(row.data));
     return parsed.success ? { id, ...parsed.data } : null;

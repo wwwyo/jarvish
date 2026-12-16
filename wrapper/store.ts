@@ -119,6 +119,7 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       );
       CREATE TABLE IF NOT EXISTS reply_frames (
         id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
         data TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
@@ -318,14 +319,22 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
     return this.#db.prepare('DELETE FROM schedules WHERE id = ?').run(id).changes > 0;
   }
 
-  frameRow(id: string): FrameRow | null {
-    return (this.#db.prepare('SELECT id, data FROM reply_frames WHERE id = ?').get(id) as FrameRow | undefined) ?? null;
+  frameRow(conversationId: string, id: string): FrameRow | null {
+    return (
+      (this.#db
+        .prepare('SELECT id, data FROM reply_frames WHERE id = ? AND conversation_id = ?')
+        .get(id, conversationId) as FrameRow | undefined) ?? null
+    );
   }
 
-  keepFrame(id: string, data: unknown): void {
+  keepFrame(conversationId: string, id: string, data: unknown): void {
     this.#db
-      .prepare('INSERT INTO reply_frames (id, data, created_at) VALUES (?, ?, ?)')
-      .run(id, JSON.stringify(data), new Date().toISOString());
+      .prepare('INSERT INTO reply_frames (id, conversation_id, data, created_at) VALUES (?, ?, ?, ?)')
+      .run(id, conversationId, JSON.stringify(data), new Date().toISOString());
+  }
+
+  forgetFrames(conversationId: string): void {
+    this.#db.prepare('DELETE FROM reply_frames WHERE conversation_id = ?').run(conversationId);
   }
 
   openInboxItems(): unknown[] {

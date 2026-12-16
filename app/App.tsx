@@ -155,6 +155,7 @@ export function App() {
     () => exchange.filter((item): item is Exclude<Item, { kind: 'notice' }> => item.kind !== 'notice'),
     [exchange],
   );
+  const latestAnswerId = said.findLast((item) => item.kind === 'assistant')?.id ?? null;
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const notices = useMemo(
     () => outsideNotices(state).filter((notice) => !dismissed.has(notice.id)),
@@ -600,7 +601,14 @@ export function App() {
                 {said.length === 0 ? (
                   <Listening label={t.exchangeEmpty} />
                 ) : (
-                  said.map((item) => <ExchangeItem key={item.id} item={item} frames={frames} />)
+                  said.map((item) => (
+                    <ExchangeItem
+                      key={item.id}
+                      item={item}
+                      frames={frames}
+                      framesWait={item.kind === 'assistant' && item.id !== latestAnswerId}
+                    />
+                  ))
                 )}
               </section>
               {attached.length + reading > 0 ? (
@@ -823,9 +831,11 @@ function NotchControls({ voice, t, children }: { voice: VoiceControls & Voice; t
 export function ExchangeItem({
   item,
   frames,
+  framesWait = false,
 }: {
   item: Exclude<Item, { kind: 'notice' }>;
   frames: ReplyFrames | null;
+  framesWait?: boolean;
 }) {
   const t = useMessages();
   switch (item.kind) {
@@ -853,7 +863,7 @@ export function ExchangeItem({
     case 'assistant':
       return item.parts.some((part) => part.type !== 'text') || answerText(item) ? (
         <div className={`said said-jarvis${item.failed ? ' said-failed' : ''}`}>
-          <ReplyParts reply={item} t={t} frames={frames} />
+          <ReplyParts reply={item} t={t} frames={frames} framesWait={framesWait} />
         </div>
       ) : null;
   }

@@ -1,5 +1,5 @@
 import { Button } from '@ui-sdk/react/button';
-import { X } from 'lucide-react';
+import { Play, X } from 'lucide-react';
 import { type MouseEvent, type UIEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { textPieces } from '../src/links.ts';
@@ -39,7 +39,40 @@ function useFollowFoot(content: unknown) {
   return { box, onScroll };
 }
 
-function ReplyFrame({ frameId, title, frames }: { frameId: string; title: string; frames: ReplyFrames }) {
+function ReplyFrame({
+  frameId,
+  title,
+  frames,
+  waits,
+  t,
+}: {
+  frameId: string;
+  title: string;
+  frames: ReplyFrames;
+  waits: boolean;
+  t: Messages;
+}) {
+  const [started, setStarted] = useState(!waits);
+  if (!started)
+    return (
+      <Button
+        type="button"
+        className="frame-waiting"
+        aria-label={t.frameStart(title)}
+        title={t.frameStart(title)}
+        onClick={(event) => {
+          event.stopPropagation();
+          setStarted(true);
+        }}
+      >
+        <Play size={12} aria-hidden />
+        <span>{title}</span>
+      </Button>
+    );
+  return <LoadedFrame frameId={frameId} title={title} frames={frames} />;
+}
+
+function LoadedFrame({ frameId, title, frames }: { frameId: string; title: string; frames: ReplyFrames }) {
   const [html, setHtml] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -55,12 +88,24 @@ function ReplyFrame({ frameId, title, frames }: { frameId: string; title: string
   return <Frame frameId={frameId} title={title} html={html} fetch={frames.fetch} onSay={frames.say} />;
 }
 
-export function ReplyParts({ reply, t, frames }: { reply: Reply; t: Messages; frames: ReplyFrames | null }) {
+export function ReplyParts({
+  reply,
+  t,
+  frames,
+  framesWait = false,
+}: {
+  reply: Reply;
+  t: Messages;
+  frames: ReplyFrames | null;
+  framesWait?: boolean;
+}) {
   return reply.parts.map((part, index) => {
     const key = `${reply.id}-${index}`;
     if (part.type === 'snippet') return <SnippetCard key={key} text={part.text} t={t} />;
     if (part.type === 'frame')
-      return frames ? <ReplyFrame key={key} frameId={part.frameId} title={part.title} frames={frames} /> : null;
+      return frames ? (
+        <ReplyFrame key={key} frameId={part.frameId} title={part.title} frames={frames} waits={framesWait} t={t} />
+      ) : null;
     if (part.type !== 'text' || !part.text.trim()) return null;
     return (
       <p key={key}>

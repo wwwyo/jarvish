@@ -26,6 +26,7 @@ export const ja: Messages = {
   sendAgain: '送り直す',
   copy: 'コピー',
   copied: 'コピーしました',
+  frameStart: (title: string) => `${title}を表示`,
   typeLabel: 'Jarvis に打つ・貼る',
   attachedLabel: '送る画像',
   removeImage: '画像を外す',

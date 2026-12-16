@@ -24,7 +24,7 @@ export function registerFrameTools(server: McpServer, deps: FrameToolDeps): void
       const unparsed = scriptSyntaxError(html);
       if (unparsed !== null) return failure(unparsed);
       if (!(await conversations.saidInTurn(conversationId))) return sayFirst();
-      const frame = frames.add({ title, html, hosts });
+      const frame = frames.add(conversationId, { title, html, hosts });
       await conversations.emitFromTool(conversationId, (turnId) => ({
         type: 'frame',
         turnId,

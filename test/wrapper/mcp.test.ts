@@ -453,8 +453,19 @@ describe('the jarvis MCP server', () => {
     expect(unknown.status).toBe(404);
     const malformed = await s.app.request('/conversations/c1/frames/space-weather', { headers: clientHeaders() });
     expect(malformed.status).toBe(404);
+    const elsewhere = await s.app.request(`/conversations/c2/frames/${id}`, { headers: clientHeaders() });
+    expect(elsewhere.status).toBe(404);
     const empty = await client.callTool({ name: 'frame_add', arguments: { title: '空', html: '' } });
     expect(empty.isError).toBe(true);
+  });
+
+  it('forgets the frames of a conversation when it is cleared', async () => {
+    const { s, client } = await started();
+    await client.callTool({ name: 'frame_add', arguments: { title: '円', html: '<p>円</p>' } });
+    const id = frameIdOf(s);
+    await s.conversations.clear('c1');
+    const read = await s.app.request(`/conversations/c1/frames/${id}`, { headers: clientHeaders() });
+    expect(read.status).toBe(404);
   });
 
   it('keeps the hosts a frame may fetch from, and fetches only for a frame it showed', async () => {
@@ -464,7 +475,7 @@ describe('the jarvis MCP server', () => {
       arguments: { title: 'Cloudflare', html: '<button>Reload</button>', hosts: ['api.cloudflare.com'] },
     });
     const id = frameIdOf(s);
-    expect(s.frames.get(id)?.hosts).toEqual(['api.cloudflare.com']);
+    expect(s.frames.get('c1', id)?.hosts).toEqual(['api.cloudflare.com']);
     const fetchAt = (frameId: string, url: string) =>
       s.app.request(`/conversations/c1/frames/${frameId}/fetch`, {
         method: 'POST',

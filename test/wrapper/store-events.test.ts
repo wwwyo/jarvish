@@ -105,12 +105,13 @@ it('keeps the secrets and the cards waiting for one that were kept while they we
 
 it('starts on the spaces and frames kept before frames belonged to replies, and shows none of them', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'jarvis-events-')), 'jarvis.sqlite');
-  new Store(path);
   const db = new DatabaseSync(path);
   db.exec(`
+    CREATE TABLE events (conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (conversation_id, seq));
     CREATE TABLE spaces (name TEXT PRIMARY KEY, updated_at TEXT NOT NULL);
     CREATE TABLE frames (id TEXT PRIMARY KEY, space TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE marks (id TEXT PRIMARY KEY, space TEXT NOT NULL, data TEXT NOT NULL, unread INTEGER NOT NULL);
+    PRAGMA user_version = 5;
   `);
   db.prepare('INSERT INTO spaces (name, updated_at) VALUES (?, ?)').run('weather', 'now');
   db.prepare('INSERT INTO frames (id, space, data, updated_at) VALUES (?, ?, ?, ?)').run(
@@ -126,10 +127,12 @@ it('starts on the spaces and frames kept before frames belonged to replies, and 
     JSON.stringify({ type: 'frame', turnId: 't', frameId: 'f-0000000a', title: '天気', space: 'weather' }),
   );
   db.close();
-  const frames = new Frames(new Store(path));
-  expect(frames.get('f-0000000a')).toBeNull();
-  const kept = frames.add({ title: '雨', html: '<p>雨</p>' });
-  expect(frames.get(kept.id)).toEqual(kept);
+  const store = new Store(path);
+  const frames = new Frames(store);
+  expect(frames.get('c', 'f-0000000a')).toBeNull();
+  const kept = frames.add('c', { title: '雨', html: '<p>雨</p>' });
+  expect(frames.get('c', kept.id)).toEqual(kept);
+  expect(store.events('c', 0)).toEqual([expect.objectContaining({ type: 'frame', frameId: 'f-0000000a' })]);
   const old = new DatabaseSync(path);
   expect(old.prepare('SELECT COUNT(*) AS n FROM frames').get()).toEqual({ n: 1 });
   old.close();
