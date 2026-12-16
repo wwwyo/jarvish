@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { Always } from './always.ts';
 import type { AppBridge } from './app-calls.ts';
 import type { AssistantNames } from './assistant.ts';
+import type { DriverTools } from './control/cua.ts';
 import { DEFAULT_POLICY } from './control/policy.ts';
 import { type ControlSetup, registerControlTools } from './control/tools.ts';
 import type { CompactRequest, Conversations } from './conversations.ts';
@@ -83,6 +84,8 @@ export interface McpDeps {
   schedules?: Schedules;
 }
 
+const NO_DRIVER: DriverTools = { ok: false, message: 'no driver' };
+
 export async function handleMcp(request: Request, deps: McpDeps): Promise<Response> {
   const { conversations } = deps;
   if (request.method !== 'POST') {
@@ -93,7 +96,10 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
   const work = token && !conversationId ? conversations.workForMcpToken(token) : null;
   if (!conversationId && !work) return new Response('unauthorized', { status: 401 });
 
-  const server = work ? buildWorkServer(deps, work) : buildServer(deps, conversationId as string);
+  const driverTools = deps.control ? await deps.control.driver.tools() : NO_DRIVER;
+  const server = work
+    ? buildWorkServer(deps, work, driverTools)
+    : buildServer(deps, conversationId as string, driverTools);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -105,12 +111,14 @@ export async function handleMcp(request: Request, deps: McpDeps): Promise<Respon
 function buildWorkServer(
   { conversations, control, setup }: McpDeps,
   { conversationId, workId }: { conversationId: string; workId: string },
+  driverTools: DriverTools,
 ): McpServer {
   const instructions = workServerInstructions(control !== undefined, setup?.harness === 'claude-code');
   const server = new McpServer({ name: 'jarvis', version: '0.2.0' }, instructions ? { instructions } : {});
   if (control) {
     registerControlTools(server, {
       ...control,
+      driverTools,
       action: async (request) => (await conversations.actionForWork(conversationId, workId, request)).choice,
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),
       words: () => conversations.words(),
@@ -145,6 +153,7 @@ function buildServer(
     schedules,
   }: McpDeps,
   conversationId: string,
+  driverTools: DriverTools,
 ): McpServer {
   const debugOn = debug?.settings.on() === true;
   const server = new McpServer(
@@ -331,6 +340,7 @@ function buildServer(
   if (control) {
     registerControlTools(server, {
       ...control,
+      driverTools,
       ...(fields ? { field: fields.for(conversationId) } : {}),
       action: (request) => conversations.actionFromTool(conversationId, request),
       notice: (kind, message) => conversations.emitFromTool(conversationId, () => ({ type: 'notice', kind, message })),

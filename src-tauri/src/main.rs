@@ -567,6 +567,7 @@ fn start_wrapper() -> io::Result<Child> {
     }
     command
         .env("PATH", env::join_paths(&path).map_err(io::Error::other)?)
+        .env("JARVIS_APP_PID", std::process::id().to_string())
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);

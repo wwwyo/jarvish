@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { BUNDLED, ROOT } from '../../wrapper/bundled.ts';
 import { claudeProgram } from '../../wrapper/claude-code/program.ts';
 import { bunPty } from '../../wrapper/claude-code/pty.ts';
-import { browserProgram, desktopProgram } from '../../wrapper/control/cli.ts';
+import { cuaProgram } from '../../wrapper/control/cua.ts';
 
 describe('the wrapper in the repository', () => {
   it('is not the executable, and reads its files from the repository', () => {
@@ -13,10 +13,10 @@ describe('the wrapper in the repository', () => {
     expect(join(ROOT, 'wrapper', 'SOUL.md')).toBe(join(import.meta.dirname, '..', '..', 'wrapper', 'SOUL.md'));
   });
 
-  it('runs the Claude Code the Agent SDK ships, and the control CLIs with Node', () => {
+  it('runs the Claude Code the Agent SDK ships, and Cua Driver from the sidecars or the PATH', () => {
     expect(claudeProgram(false)).toMatch(/@anthropic-ai[\\/]claude-agent-sdk-[a-z0-9-]+[\\/]claude$/);
-    expect(desktopProgram(false).command).toEqual([process.execPath, expect.stringMatching(/agent-desktop$/)]);
-    expect(browserProgram(false).command).toEqual([process.execPath, expect.stringMatching(/agent-browser\.js$/)]);
+    expect(cuaProgram(false).command).toMatch(/cua-driver(-[a-z0-9_-]+)?$/);
+    expect(cuaProgram(false).args).toEqual(['mcp', '--embedded', '--direct', '--grant', 'existing-profile']);
   });
 });
 
@@ -27,12 +27,8 @@ describe('the wrapper as the executable', () => {
     expect(claudeProgram(true)).toBe(join(dir, 'claude'));
   });
 
-  it('runs the native control CLIs beside it, with the macOS helper', () => {
-    expect(desktopProgram(true)).toEqual({
-      command: [join(dir, 'agent-desktop')],
-      env: { AGENT_DESKTOP_MACOS_HELPER_PATH: join(dir, 'agent-desktop-macos-helper') },
-    });
-    expect(browserProgram(true)).toEqual({ command: [join(dir, 'agent-browser')], env: {} });
+  it('runs Cua Driver shipped beside it', () => {
+    expect(cuaProgram(true).command).toBe(join(dir, 'cua-driver'));
   });
 
   it("runs Claude Code in Bun's terminal, passing text, exits and hang-ups", async () => {

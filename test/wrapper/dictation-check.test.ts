@@ -15,7 +15,7 @@ import {
 } from '../../wrapper/dictation-check.ts';
 import { Keychain } from '../../wrapper/keychain.ts';
 import { Setup as OwnerSetup } from '../../wrapper/setup.ts';
-import { clientHeaders, eventsOf, FakeHarness, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, eventsOf, fakeDriver, FakeHarness, type Setup, setup, waitFor } from './helpers.ts';
 
 const SEND: Command = {
   id: 'send',
@@ -470,10 +470,10 @@ describe('the dictation routes', () => {
       const asked: string[] = [];
       current = setup(harness, {
         control: {
-          desktop: async () => ({ ok: true, data: {} }),
-          browser: async () => ({ ok: true, data: null }),
+          driver: fakeDriver(),
           openUrl: async () => ({ ok: true, data: null }),
-          installedApps: async () => ({ ok: true, data: [] }),
+          quitApp: async () => ({ ok: true, data: null }),
+          ownPids: [],
           policy,
         },
         checkDictated: async ({ turn }) => {

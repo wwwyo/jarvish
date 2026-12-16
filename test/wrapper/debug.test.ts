@@ -30,7 +30,7 @@ import {
 } from '../../wrapper/debug.ts';
 import { en } from '../../wrapper/words/index.ts';
 import type { Works } from '../../wrapper/work.ts';
-import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, eventsOf, fakeDriver, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 const dirs: string[] = [];
 let current: Setup | null = null;
@@ -469,20 +469,17 @@ describe('debug mode in the wrapper', () => {
 
   it('restarts without a card, while operating the Mac still asks on it', async () => {
     const ran: string[][] = [];
-    const desktop: string[][] = [];
+    const driver = fakeDriver();
     const { s, harness, repo } = started({
       run: async (command, args, cwd) => {
         ran.push([command, ...args, cwd]);
         return { code: 0, output: '' };
       },
       control: {
-        desktop: async (args) => {
-          desktop.push(args);
-          return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
-        },
-        browser: async () => ({ ok: true, data: null }),
+        driver,
         openUrl: async () => ({ ok: true, data: null }),
-        installedApps: async () => ({ ok: true, data: [] }),
+        quitApp: async () => ({ ok: true, data: null }),
+        ownPids: [],
         policy: {
           look: 'allow',
           open: 'allow',
@@ -506,12 +503,12 @@ describe('debug mode in the wrapper', () => {
     expect(actions()).toEqual([]);
 
     const click = client.callTool({
-      name: 'agent_desktop_act',
-      arguments: { action: 'click', ref: '@abc:e1', what: 'Save' },
+      name: 'mac_click',
+      arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: 'Save' },
     });
     const action = await waitFor(() => actions()[0]);
     expect(action.type === 'action' && action.question).toContain('Save');
-    expect(desktop.some((args) => args[0] === 'click')).toBe(false);
+    expect(driver.calls.some((call) => call.name === 'click')).toBe(false);
     if (action.type !== 'action') throw new Error('no action');
     await s.app.request(`/conversations/c1/answers/${action.actionId}`, {
       method: 'POST',
@@ -519,7 +516,10 @@ describe('debug mode in the wrapper', () => {
       body: JSON.stringify({ choice: 'allow' }),
     });
     expect((await click).isError).toBeFalsy();
-    expect(desktop).toContainEqual(['click', '@abc:e1']);
+    expect(driver.calls).toContainEqual({
+      name: 'click',
+      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'jarvis' },
+    });
     await client.close();
   });
 

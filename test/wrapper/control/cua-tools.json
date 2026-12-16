@@ -1,0 +1,1169 @@
+[
+  {
+    "name": "list_apps",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_windows",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "app": { "type": "string" },
+        "on_screen_only": {
+          "description": "When true, filter to visible windows only. Default false.",
+          "type": "boolean"
+        },
+        "pid": { "description": "Only list windows owned by this process ID.", "type": "integer" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_window_state",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "capture_mode": { "enum": ["ax", "vision"], "type": "string" },
+        "display_only": { "type": "boolean" },
+        "full_output": { "type": "boolean" },
+        "include_accessibility_tree": { "type": "boolean" },
+        "include_screenshot": { "type": "boolean" },
+        "max_depth": { "minimum": 1, "type": "integer" },
+        "max_dimension": { "minimum": 1, "type": "integer" },
+        "max_elements": { "minimum": 1, "type": "integer" },
+        "max_image_dimension": { "minimum": 0, "type": "integer" },
+        "pid": { "description": "Process ID that owns the window.", "type": "integer" },
+        "query": { "type": "string" },
+        "screenshot_out_file": { "type": "string" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "since": { "type": "string" },
+        "timeout_ms": { "default": 1000, "maximum": 120000, "minimum": 100, "type": "integer" },
+        "tree_format": { "enum": ["markdown", "elements", "both"], "type": "string" },
+        "verbose": { "type": "boolean" },
+        "window_id": { "type": "integer" }
+      },
+      "required": ["pid"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "verify_state",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "expect": {
+          "description": "One to eight predicates, combined with logical AND.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "element": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": { "type": "boolean" },
+                  "exists": { "type": "boolean" },
+                  "selected": { "type": "boolean" },
+                  "selector": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "label_contains": { "minLength": 1, "type": "string" },
+                      "role": { "minLength": 1, "type": "string" }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "value_equals": { "type": "string" }
+                },
+                "required": ["selector"],
+                "type": "object"
+              },
+              "window": {
+                "additionalProperties": false,
+                "properties": {
+                  "bounds": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "height": { "type": "number" },
+                      "tolerance_px": { "maximum": 100, "minimum": 0, "type": "number" },
+                      "width": { "type": "number" },
+                      "x": { "type": "number" },
+                      "y": { "type": "number" }
+                    },
+                    "required": ["x", "y", "width", "height"],
+                    "type": "object"
+                  },
+                  "exists": { "type": "boolean" }
+                },
+                "required": [],
+                "type": "object"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "include_screenshot": {
+          "description": "Return the final window screenshot as image content for a multimodal\ncaller. The driver does not interpret that image.",
+          "type": "boolean"
+        },
+        "pid": { "description": "Exact process whose window may be observed.", "minimum": 1, "type": "integer" },
+        "session": { "type": "string" },
+        "stable_samples": {
+          "default": 2,
+          "description": "Consecutive satisfied samples required before returning success.",
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "timeout_ms": {
+          "default": 5000,
+          "description": "Bounded wait. Zero performs one sample.",
+          "maximum": 10000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "window_id": { "description": "Exact native window identifier.", "type": "integer" }
+      },
+      "required": ["pid", "window_id", "expect"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "launch_app",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "additional_arguments": {
+          "description": "Extra command-line arguments passed to the launched process.",
+          "items": { "type": "string" },
+          "type": "array"
+        },
+        "bundle_id": { "description": "Ignored on Linux (macOS/Windows concept).", "type": "string" },
+        "launch_path": { "type": "string" },
+        "name": { "type": "string" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "urls": { "description": "URLs to open via xdg-open.", "items": { "type": "string" }, "type": "array" }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "kill_app",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pid": { "description": "PID of the process to terminate.", "type": "integer" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        }
+      },
+      "required": ["pid"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bring_to_front",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pid": { "description": "Process ID of the app to activate.", "type": "integer" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "window_id": {
+          "description": "X11 window id (xid) to activate. If omitted, the first window of `pid` is used.",
+          "type": "integer"
+        }
+      },
+      "required": ["pid"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_window_frame",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "description": "New height, in the same units as list_windows bounds.",
+          "minimum": 1,
+          "type": "number"
+        },
+        "pid": { "description": "Process ID that owns the window.", "minimum": 1, "type": "integer" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that\naccepts it.",
+          "type": "string"
+        },
+        "width": {
+          "description": "New width, in the same units as list_windows bounds.",
+          "minimum": 1,
+          "type": "number"
+        },
+        "window_id": { "description": "Window ID from list_windows.", "minimum": 1, "type": "integer" },
+        "x": {
+          "description": "New left edge in the desktop coordinate space reported by list_windows.",
+          "type": "number"
+        },
+        "y": {
+          "description": "New top edge in the desktop coordinate space reported by list_windows.",
+          "type": "number"
+        }
+      },
+      "required": ["pid", "window_id", "x", "y", "width", "height"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "invoke_menu",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "delivery_mode": { "enum": ["background", "foreground"], "type": "string" },
+        "path": {
+          "description": "Menu labels from the top-level menu to the item, e.g. `[\"File\", \"Save As...\"]`\n(1 to 16 labels).",
+          "items": { "maxLength": 200, "minLength": 1, "type": "string" },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array"
+        },
+        "pid": { "description": "Process ID of the application that owns the menu.", "minimum": 1, "type": "integer" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that\naccepts it.",
+          "type": "string"
+        },
+        "window_id": {
+          "description": "Window ID from list_windows whose menu is invoked.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": ["pid", "window_id", "path"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "click",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "button": { "enum": ["left", "right", "middle"], "type": "string" },
+        "capture_id": { "type": "string" },
+        "coordinate_frame": { "enum": ["window", "desktop"], "type": "string" },
+        "count": { "maximum": 3, "minimum": 1, "type": "integer" },
+        "cursor_id": { "description": "Optional multi-cursor instance id. Default: 'default'.", "type": "string" },
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "element_token": {
+          "description": "Element handle `<snapshot_id>:<row>` from get_window_state: row `[11]` of snapshot s0000002a is \"s0000002a:11\".",
+          "pattern": "^s[0-9a-f]{8}:[0-9]+$",
+          "type": "string"
+        },
+        "from_zoom": {
+          "description": "Set true after a zoom call to auto-translate zoom-image pixel coordinates back to full-window space.",
+          "type": "boolean"
+        },
+        "modifier": {
+          "description": "Modifier keys held during the action: cmd, shift, option/alt, ctrl.",
+          "items": { "type": "string" },
+          "type": "array"
+        },
+        "pid": {
+          "description": "Target process ID. Required unless scope is \"desktop\" or element_token is supplied (the token carries the pid).",
+          "type": "integer"
+        },
+        "scope": { "default": "window", "enum": ["window", "desktop"], "type": "string" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "target": {
+          "additionalProperties": true,
+          "properties": {
+            "display_id": { "type": "string" },
+            "kind": { "enum": ["window", "desktop"], "type": "string" },
+            "pid": { "minimum": 0, "type": "integer" },
+            "window_id": { "minimum": 0, "type": "integer" }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        "ui_tree_revision": { "minimum": 0, "type": "integer" },
+        "window_id": {
+          "description": "Window id from list_windows. Required with x/y or element_index; optional with element_token (the token carries it).",
+          "type": "integer"
+        },
+        "x": { "type": "number" },
+        "y": {
+          "description": "Window-local pixel Y of the target window's own get_window_state screenshot (0..screenshot_height); see x.",
+          "type": "number"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "double_click",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "coordinate_frame": { "enum": ["window", "desktop"], "type": "string" },
+        "cursor_id": { "description": "Optional multi-cursor instance id. Default: 'default'.", "type": "string" },
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "element_token": {
+          "description": "Element handle `<snapshot_id>:<row>` from get_window_state: row `[11]` of snapshot s0000002a is \"s0000002a:11\".",
+          "pattern": "^s[0-9a-f]{8}:[0-9]+$",
+          "type": "string"
+        },
+        "from_zoom": {
+          "description": "Set true after a zoom call to auto-translate zoom-image pixel coordinates back to full-window space.",
+          "type": "boolean"
+        },
+        "pid": {
+          "description": "Target process ID. Optional with element_token (the token carries the pid).",
+          "type": "integer"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "ui_tree_revision": { "minimum": 0, "type": "integer" },
+        "window_id": {
+          "description": "Window id from list_windows. Required with x/y or element_index; optional with element_token (the token carries it).",
+          "type": "integer"
+        },
+        "x": { "type": "number" },
+        "y": {
+          "description": "Window-local pixel Y of the target window's own get_window_state screenshot (0..screenshot_height); see x.",
+          "type": "number"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "right_click",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "coordinate_frame": { "enum": ["window", "desktop"], "type": "string" },
+        "cursor_id": { "description": "Optional multi-cursor instance id. Default: 'default'.", "type": "string" },
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "element_token": {
+          "description": "Element handle `<snapshot_id>:<row>` from get_window_state: row `[11]` of snapshot s0000002a is \"s0000002a:11\".",
+          "pattern": "^s[0-9a-f]{8}:[0-9]+$",
+          "type": "string"
+        },
+        "from_zoom": {
+          "description": "Set true after a zoom call to auto-translate zoom-image pixel coordinates back to full-window space.",
+          "type": "boolean"
+        },
+        "modifier": {
+          "description": "Modifier keys held during the action: cmd, shift, option/alt, ctrl.",
+          "items": { "type": "string" },
+          "type": "array"
+        },
+        "pid": {
+          "description": "Target process ID. Optional with element_token (the token carries the pid).",
+          "type": "integer"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "ui_tree_revision": { "minimum": 0, "type": "integer" },
+        "window_id": {
+          "description": "Window id from list_windows. Required with x/y or element_index; optional with element_token (the token carries it).",
+          "type": "integer"
+        },
+        "x": { "type": "number" },
+        "y": {
+          "description": "Window-local pixel Y of the target window's own get_window_state screenshot (0..screenshot_height); see x.",
+          "type": "number"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "drag",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "button": {
+          "description": "Mouse button. Default \"left\".",
+          "enum": ["left", "right", "middle"],
+          "type": "string"
+        },
+        "coordinate_frame": { "enum": ["window", "desktop"], "type": "string" },
+        "cursor_id": { "description": "Optional multi-cursor instance id. Default: 'default'.", "type": "string" },
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "duration_ms": {
+          "description": "Total drag duration. Default: 500.",
+          "maximum": 10000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "from_x": { "type": "number" },
+        "from_y": { "description": "Drag start Y (same frame as from_x).", "type": "number" },
+        "from_zoom": {
+          "description": "Set true after a zoom call to auto-translate zoom-image pixel coordinates back to full-window space.",
+          "type": "boolean"
+        },
+        "modifier": {
+          "description": "Modifier keys held during the action: cmd, shift, option/alt, ctrl.",
+          "items": { "type": "string" },
+          "type": "array"
+        },
+        "pid": { "description": "Target process ID. Required unless scope is \"desktop\".", "type": "integer" },
+        "scope": {
+          "default": "window",
+          "description": "Use \"desktop\" with no pid/window_id for get_desktop_state screen coordinates. Default \"window\".",
+          "enum": ["window", "desktop"],
+          "type": "string"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "steps": {
+          "description": "Intermediate MotionNotify events. Default: 20.",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "target": {
+          "additionalProperties": true,
+          "properties": {
+            "display_id": { "type": "string" },
+            "kind": { "enum": ["window", "desktop"], "type": "string" },
+            "pid": { "minimum": 0, "type": "integer" },
+            "window_id": { "minimum": 0, "type": "integer" }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        "to_x": { "description": "Drag end X (same frame as from_x).", "type": "number" },
+        "to_y": { "description": "Drag end Y (same frame as from_x).", "type": "number" },
+        "ui_tree_revision": { "minimum": 0, "type": "integer" },
+        "window_id": { "description": "Target window XID. Required.", "type": "integer" }
+      },
+      "required": ["from_x", "from_y", "to_x", "to_y"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "type_text",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "coordinate_frame": { "enum": ["window", "desktop"], "type": "string" },
+        "delay_ms": { "maximum": 200, "minimum": 0, "type": "integer" },
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "element_token": {
+          "description": "Element handle `<snapshot_id>:<row>` from get_window_state: row `[11]` of snapshot s0000002a is \"s0000002a:11\".",
+          "pattern": "^s[0-9a-f]{8}:[0-9]+$",
+          "type": "string"
+        },
+        "literal": {
+          "description": "Type text exactly as given; by default a trailing run of unbalanced agent-protocol closing tags is dropped.",
+          "type": "boolean"
+        },
+        "pid": {
+          "description": "Target process ID. Omit with scope \"desktop\" to type into the focused application.",
+          "type": "integer"
+        },
+        "scope": {
+          "default": "window",
+          "description": "Use \"desktop\" with no pid to type into the focused application. Default \"window\".",
+          "enum": ["window", "desktop"],
+          "type": "string"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "target": {
+          "additionalProperties": true,
+          "properties": {
+            "display_id": { "type": "string" },
+            "kind": { "enum": ["window", "desktop"], "type": "string" },
+            "pid": { "minimum": 0, "type": "integer" },
+            "window_id": { "minimum": 0, "type": "integer" }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        "text": { "description": "Text to type.", "type": "string" },
+        "ui_tree_revision": { "minimum": 0, "type": "integer" },
+        "window_id": {
+          "description": "Window id from list_windows. Required with x/y; optional with element_token (the token carries it).",
+          "type": "integer"
+        },
+        "x": { "type": "number" },
+        "y": { "description": "Pixel Y of the field (see x).", "type": "number" }
+      },
+      "required": ["text"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "press_key",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "coordinate_frame": { "enum": ["window", "desktop"], "type": "string" },
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "element_token": {
+          "description": "Element handle `<snapshot_id>:<row>` from get_window_state: row `[11]` of snapshot s0000002a is \"s0000002a:11\".",
+          "pattern": "^s[0-9a-f]{8}:[0-9]+$",
+          "type": "string"
+        },
+        "key": { "type": "string" },
+        "modifiers": {
+          "description": "Modifier keys held while the key is pressed: ctrl, shift, alt, super.",
+          "items": { "type": "string" },
+          "type": "array"
+        },
+        "pid": {
+          "description": "Target process ID. Omit with scope \"desktop\" to send the key to the focused application.",
+          "type": "integer"
+        },
+        "scope": {
+          "default": "window",
+          "description": "Use \"desktop\" with no pid to send the key to the focused application. Default \"window\".",
+          "enum": ["window", "desktop"],
+          "type": "string"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "target": {
+          "additionalProperties": true,
+          "properties": {
+            "display_id": { "type": "string" },
+            "kind": { "enum": ["window", "desktop"], "type": "string" },
+            "pid": { "minimum": 0, "type": "integer" },
+            "window_id": { "minimum": 0, "type": "integer" }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        "ui_tree_revision": { "minimum": 0, "type": "integer" },
+        "window_id": {
+          "description": "Window id from list_windows. Required with x/y or element_index; optional with element_token (the token carries it).",
+          "type": "integer"
+        },
+        "x": { "type": "number" },
+        "y": { "description": "Pixel Y (see x).", "type": "number" }
+      },
+      "required": ["key"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "hotkey",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "element_token": {
+          "description": "Element handle `<snapshot_id>:<row>` from get_window_state: row `[11]` of snapshot s0000002a is \"s0000002a:11\".",
+          "pattern": "^s[0-9a-f]{8}:[0-9]+$",
+          "type": "string"
+        },
+        "keys": {
+          "description": "Modifier(s) + one non-modifier key, e.g. [\"ctrl\",\"c\"].",
+          "items": { "type": "string" },
+          "minItems": 2,
+          "type": "array"
+        },
+        "pid": {
+          "description": "Target process ID. Omit with scope \"desktop\" to send the chord to the focused application.",
+          "type": "integer"
+        },
+        "scope": {
+          "default": "window",
+          "description": "Use \"desktop\" with no pid to send the chord to the focused application. Default \"window\".",
+          "enum": ["window", "desktop"],
+          "type": "string"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "target": {
+          "additionalProperties": true,
+          "properties": {
+            "display_id": { "type": "string" },
+            "kind": { "enum": ["window", "desktop"], "type": "string" },
+            "pid": { "minimum": 0, "type": "integer" },
+            "window_id": { "minimum": 0, "type": "integer" }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        "ui_tree_revision": { "minimum": 0, "type": "integer" },
+        "window_id": {
+          "description": "Window id from list_windows. Required with x/y or element_index; optional with element_token (the token carries it).",
+          "type": "integer"
+        },
+        "x": { "type": "number" },
+        "y": { "description": "Screenshot-pixel Y (see x).", "type": "number" }
+      },
+      "required": ["keys"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_value",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "element_token": {
+          "description": "Element handle `<snapshot_id>:<row>` from get_window_state: row `[11]` of snapshot s0000002a is \"s0000002a:11\".",
+          "pattern": "^s[0-9a-f]{8}:[0-9]+$",
+          "type": "string"
+        },
+        "pid": {
+          "description": "Target process ID. Optional with element_token (the token carries the pid).",
+          "type": "integer"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "ui_tree_revision": { "minimum": 0, "type": "integer" },
+        "value": { "type": "string" },
+        "window_id": { "description": "Omit when element_token is supplied (the token carries it).", "type": "integer" }
+      },
+      "required": ["value"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scroll",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "Number of scroll steps. Default: 3.",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "by": { "description": "Scroll granularity. Default: line.", "enum": ["line", "page"], "type": "string" },
+        "coordinate_frame": { "enum": ["window", "desktop"], "type": "string" },
+        "cursor_id": { "description": "Optional multi-cursor instance id. Default: 'default'.", "type": "string" },
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "direction": { "description": "Scroll direction.", "enum": ["up", "down", "left", "right"], "type": "string" },
+        "element_token": {
+          "description": "Element handle `<snapshot_id>:<row>` from get_window_state: row `[11]` of snapshot s0000002a is \"s0000002a:11\".",
+          "pattern": "^s[0-9a-f]{8}:[0-9]+$",
+          "type": "string"
+        },
+        "pid": {
+          "description": "Target process ID. Required unless scope is \"desktop\" or element_token is supplied (the token carries the pid).",
+          "type": "integer"
+        },
+        "scope": { "default": "window", "enum": ["window", "desktop"], "type": "string" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "target": {
+          "additionalProperties": true,
+          "properties": {
+            "display_id": { "type": "string" },
+            "kind": { "enum": ["window", "desktop"], "type": "string" },
+            "pid": { "minimum": 0, "type": "integer" },
+            "window_id": { "minimum": 0, "type": "integer" }
+          },
+          "required": ["kind"],
+          "type": "object"
+        },
+        "ui_tree_revision": { "minimum": 0, "type": "integer" },
+        "window_id": {
+          "description": "Window id from list_windows. Required with x/y; optional with element_token (the token carries it).",
+          "type": "integer"
+        },
+        "x": {
+          "description": "Window-local screenshot-pixel X of the scroll target. Pass with y and without element_token.",
+          "type": "number"
+        },
+        "y": {
+          "description": "Window-local screenshot-pixel Y of the scroll target. Pass with x and without element_token.",
+          "type": "number"
+        }
+      },
+      "required": ["direction"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_screen_size",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_desktop_state",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "max_image_dimension": { "minimum": 0, "type": "integer" },
+        "screenshot_out_file": { "description": "Write PNG here instead of base64.", "type": "string" },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "check_permissions",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "description": "Accepted and ignored: Linux has no permission prompts, so the call only reports state.",
+          "type": "boolean"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "zoom",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pid": {
+          "description": "Optional target pid. When omitted, the driver resolves the unique current snapshot for this session and window.",
+          "type": "integer"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "window_id": { "description": "Window id of the window captured by get_window_state.", "type": "integer" },
+        "x1": { "description": "Left edge of the region in window-local screenshot pixels.", "type": "number" },
+        "x2": { "description": "Right edge of the region in window-local screenshot pixels.", "type": "number" },
+        "y1": { "description": "Top edge of the region in window-local screenshot pixels.", "type": "number" },
+        "y2": { "description": "Bottom edge of the region in window-local screenshot pixels.", "type": "number" }
+      },
+      "required": ["window_id", "x1", "y1", "x2", "y2"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_browser_state",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "continuation": {
+          "description": "Opaque continuation minted by an earlier semantic_v2 response.",
+          "type": "string"
+        },
+        "include_screenshot": { "default": false, "type": "boolean" },
+        "include_snapshot": { "default": true, "type": "boolean" },
+        "max_image_dimension": { "minimum": 0, "type": "integer" },
+        "pid": { "description": "Native browser process id (bind mode).", "type": "integer" },
+        "query": {
+          "description": "Read-only semantic match over role, accessible name, and visible text.",
+          "type": "string"
+        },
+        "scope_ref": {
+          "description": "Current semantic/content ref whose subtree should be observed.",
+          "type": "string"
+        },
+        "screenshot_clip": {
+          "additionalProperties": false,
+          "properties": {
+            "height": { "description": "Height in CSS px, greater than 0.", "type": "number" },
+            "width": { "description": "Width in CSS px, greater than 0.", "type": "number" },
+            "x": { "description": "Left edge, CSS px from the viewport's left.", "minimum": 0, "type": "number" },
+            "y": { "description": "Top edge, CSS px from the viewport's top.", "minimum": 0, "type": "number" }
+          },
+          "required": ["x", "y", "width", "height"],
+          "type": "object"
+        },
+        "screenshot_format": {
+          "description": "Encoding of the requested screenshot: \"png\" (default) or \"jpeg\". Requires include_screenshot:true.",
+          "enum": ["png", "jpeg"],
+          "type": "string"
+        },
+        "screenshot_quality": {
+          "description": "JPEG quality, 1-95, with screenshot_format:\"jpeg\" only. Default 85.",
+          "maximum": 95,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "session": { "type": "string" },
+        "snapshot_format": {
+          "description": "Versioned snapshot contract. dom_refs_v1 remains the compatibility default.",
+          "enum": ["dom_refs_v1", "semantic_v2"],
+          "type": "string"
+        },
+        "tab_id": { "description": "Opaque tab id from get_browser_state (session-scoped).", "type": "string" },
+        "target_id": {
+          "description": "Opaque browser target id minted by get_browser_state (session-scoped; never a CDP id).",
+          "type": "string"
+        },
+        "window_id": { "description": "Native window id owned by pid (bind mode).", "type": "integer" }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "browser_prepare",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "allow_launch": {
+          "description": "Allow a separate driver-owned isolated Chromium process to be launched (default false).",
+          "type": "boolean"
+        },
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "pid": { "type": "integer" },
+        "profile": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "enum": ["isolated_new", "isolated_named"], "type": "string" },
+            "name": {
+              "description": "Required only for isolated_named; 1-64 path-safe ASCII characters.",
+              "type": "string"
+            }
+          },
+          "required": ["mode"],
+          "type": "object"
+        },
+        "session": { "type": "string" },
+        "strategy": {
+          "additionalProperties": false,
+          "properties": { "kind": { "enum": ["existing_profile"], "type": "string" } },
+          "required": ["kind"],
+          "type": "object"
+        },
+        "window_id": {
+          "description": "Exact native window approval anchor; required for strategy.kind=existing_profile.",
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "browser_navigate",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "session": { "type": "string" },
+        "tab_id": { "description": "Opaque tab id from get_browser_state (session-scoped).", "type": "string" },
+        "target_id": {
+          "description": "Opaque browser target id minted by get_browser_state (session-scoped; never a CDP id).",
+          "type": "string"
+        },
+        "url": { "description": "Destination URL (http:, https:, or about:).", "type": "string" }
+      },
+      "required": ["target_id", "tab_id", "url"],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "browser_click",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "input_route": { "enum": ["trusted", "dom_event"], "type": "string" },
+        "ref": { "type": "string" },
+        "session": { "type": "string" },
+        "tab_id": { "description": "Opaque tab id from get_browser_state (session-scoped).", "type": "string" },
+        "target_id": {
+          "description": "Opaque browser target id minted by get_browser_state (session-scoped; never a CDP id).",
+          "type": "string"
+        },
+        "x": { "description": "Viewport x (CSS px) — alternative to ref.", "type": "number" },
+        "y": { "description": "Viewport y (CSS px) — alternative to ref.", "type": "number" }
+      },
+      "required": ["target_id", "tab_id"],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "browser_type",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "description": "insert_text (default): bulk Input.insertText. keystrokes: per-character Input.dispatchKeyEvent.",
+          "enum": ["insert_text", "keystrokes"],
+          "type": "string"
+        },
+        "ref": { "type": "string" },
+        "replace": { "type": "boolean" },
+        "session": { "type": "string" },
+        "tab_id": { "description": "Opaque tab id from get_browser_state (session-scoped).", "type": "string" },
+        "target_id": {
+          "description": "Opaque browser target id minted by get_browser_state (session-scoped; never a CDP id).",
+          "type": "string"
+        },
+        "text": {
+          "description": "Text to type. End it with \\n to press Enter after the text on a single-line input.",
+          "type": "string"
+        }
+      },
+      "required": ["target_id", "tab_id", "ref", "text"],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "browser_select",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "label": { "description": "Exact visible label of the option to select.", "type": "string" },
+        "ref": { "type": "string" },
+        "session": { "type": "string" },
+        "tab_id": { "description": "Opaque tab id from get_browser_state (session-scoped).", "type": "string" },
+        "target_id": {
+          "description": "Opaque browser target id minted by get_browser_state (session-scoped; never a CDP id).",
+          "type": "string"
+        },
+        "value": { "description": "Exact value attribute of the option to select.", "type": "string" }
+      },
+      "required": ["target_id", "tab_id", "ref"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "browser_dialog",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "inspect returns the current dialog and its dialog_id; accept or dismiss resolves that exact dialog.",
+          "enum": ["inspect", "accept", "dismiss"],
+          "type": "string"
+        },
+        "delivery_mode": {
+          "default": "background",
+          "description": "Requested foreground posture for accept/dismiss. Linux Chromium requires foreground; inspect is read-only.",
+          "enum": ["background", "foreground"],
+          "type": "string"
+        },
+        "dialog_id": {
+          "description": "Opaque current dialog generation returned by action=inspect.",
+          "type": "string"
+        },
+        "prompt_text": {
+          "description": "Sensitive response text, valid only when accepting a prompt dialog.",
+          "type": "string"
+        },
+        "session": { "type": "string" },
+        "tab_id": { "description": "Opaque tab id from get_browser_state (session-scoped).", "type": "string" },
+        "target_id": {
+          "description": "Opaque browser target id minted by get_browser_state (session-scoped; never a CDP id).",
+          "type": "string"
+        }
+      },
+      "required": ["target_id", "tab_id", "action"],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "browser_pointer",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "Pointer gesture. scroll needs delta_x or delta_y; drag needs destination_ref or to_x/to_y.",
+          "enum": ["hover", "right_click", "double_click", "scroll", "drag"],
+          "type": "string"
+        },
+        "delivery_mode": { "default": "background", "enum": ["background", "foreground"], "type": "string" },
+        "delta_x": { "description": "Horizontal scroll delta in CSS pixels.", "type": "number" },
+        "delta_y": { "description": "Vertical scroll delta in CSS pixels.", "type": "number" },
+        "destination_ref": { "description": "Drag destination page ref in the exact same frame.", "type": "string" },
+        "input_route": {
+          "default": "trusted",
+          "description": "trusted sends CDP Input events; dom_event synthesizes DOM events in the page and requires ref.",
+          "enum": ["trusted", "dom_event"],
+          "type": "string"
+        },
+        "ref": { "description": "Origin page ref. Alternative to x/y.", "type": "string" },
+        "session": { "type": "string" },
+        "tab_id": { "description": "Opaque tab id minted by get_browser_state.", "type": "string" },
+        "target_id": { "description": "Opaque target id minted by get_browser_state.", "type": "string" },
+        "to_x": { "description": "Drag destination viewport x in CSS pixels.", "type": "number" },
+        "to_y": { "description": "Drag destination viewport y in CSS pixels.", "type": "number" },
+        "x": { "description": "Origin viewport x in CSS pixels.", "type": "number" },
+        "y": { "description": "Origin viewport y in CSS pixels.", "type": "number" }
+      },
+      "required": ["target_id", "tab_id", "session", "action"],
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "get_guide",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "topic": {
+          "description": "One of: overview, drag, browser, permissions, batching, menus. Omit to list the topics.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_steps",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "app": { "description": "Default app (name or bundle id) for steps that name no window.", "type": "string" },
+        "delay_ms": {
+          "description": "Pause between steps in milliseconds (not after the last). Default 0.",
+          "maximum": 2000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "delivery_mode": {
+          "description": "Default delivery_mode for steps whose tool takes one and that set none.",
+          "enum": ["background", "foreground"],
+          "type": "string"
+        },
+        "foreground_fallback": { "type": "boolean" },
+        "observe": { "type": "object" },
+        "pid": {
+          "description": "Default pid for steps that name no window (a step's own pid/window_id/app/window wins).",
+          "type": "integer"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "args": { "type": "object" },
+              "expect": { "items": { "type": "object" }, "maxItems": 4, "type": "array" },
+              "timeout_ms": {
+                "description": "How long a named target may take to appear. Default 3000.",
+                "maximum": 10000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "tool": {
+                "description": "Action tool to run.",
+                "enum": [
+                  "click",
+                  "double_click",
+                  "right_click",
+                  "set_value",
+                  "type_text",
+                  "press_key",
+                  "hotkey",
+                  "scroll",
+                  "drag",
+                  "move_cursor"
+                ],
+                "type": "string"
+              },
+              "wait_for": { "type": "object" }
+            },
+            "type": "object"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "window": { "description": "Default window title substring for steps that name no window.", "type": "string" },
+        "window_id": {
+          "description": "Default window_id for steps that name no window, with `pid`.",
+          "type": "integer"
+        }
+      },
+      "required": ["steps"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_script",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "max_calls": {
+          "description": "Most driver calls the script may make. Default 100.",
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "script": {
+          "description": "JavaScript: the body of an async function. `return` the result.",
+          "maxLength": 65536,
+          "minLength": 1,
+          "type": "string"
+        },
+        "session": {
+          "description": "For multi-call work, prefer a short public session label and repeat it on every call that accepts it.",
+          "type": "string"
+        },
+        "timeout_ms": {
+          "description": "Wall-time limit. Default 30000.",
+          "maximum": 120000,
+          "minimum": 100,
+          "type": "integer"
+        }
+      },
+      "required": ["script"],
+      "additionalProperties": false
+    }
+  }
+]

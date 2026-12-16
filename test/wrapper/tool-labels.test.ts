@@ -18,10 +18,12 @@ describe('what a step is doing, in a few words', () => {
 
   it('names MCP tools by their server, and the wrapper’s own by what they do', () => {
     expect(toolLabel('mcp__notion__search', { query: 'x' }, ja)).toBe('notion の search');
-    expect(toolLabel('mcp__jarvis__agent_desktop_launch', { app: 'Safari' }, ja)).toBe('Safari を開く');
+    expect(toolLabel('mcp__jarvis__mac_launch_app', { name: 'Safari' }, ja)).toBe('Safari を開く');
     expect(toolLabel('mcp__jarvis__open_url', { url: 'https://example.com/a' }, ja)).toBe('example.com を開く');
-    expect(toolLabel('mcp__jarvis__agent_browser_open', { url: 'https://example.com' }, ja)).toBe('example.com を開く');
-    expect(toolLabel('mcp__jarvis__agent_desktop_act', {}, ja)).toBe('Mac を操作');
+    expect(toolLabel('mcp__jarvis__mac_browser_navigate', { url: 'https://example.com' }, ja)).toBe(
+      'example.com を開く',
+    );
+    expect(toolLabel('mcp__jarvis__mac_click', {}, ja)).toBe('Mac を操作');
     expect(toolLabel('Unknown', null, ja)).toBe('Unknown');
   });
 
@@ -29,7 +31,7 @@ describe('what a step is doing, in a few words', () => {
     expect(toolLabel('WebSearch', { query: 'tokyo weather' }, en)).toBe('Search "tokyo weather"');
     expect(toolLabel('Read', { file_path: '/Users/me/Jarvis/README.md' }, en)).toBe('Read README.md');
     expect(toolLabel('mcp__notion__search', {}, en)).toBe('search of notion');
-    expect(toolLabel('mcp__jarvis__agent_desktop_launch', {}, en)).toBe('Open an app');
+    expect(toolLabel('mcp__jarvis__mac_launch_app', {}, en)).toBe('Open an app');
     expect(toolLabel('mcp__jarvis__microphone_mute', {}, ja)).toBe('マイクをミュートする');
     expect(toolLabel('TodoWrite', {}, en)).toBe('Sort out what to do');
   });
@@ -43,7 +45,7 @@ describe('what a step is doing, in a few words', () => {
   it('leaves the tools that draw on the panel out of the steps', () => {
     expect(drawsOnPanel('mcp__jarvis__frame_add')).toBe(true);
     expect(drawsOnPanel('mcp__jarvis__conversation_react')).toBe(true);
-    expect(drawsOnPanel('mcp__jarvis__agent_browser_open')).toBe(false);
+    expect(drawsOnPanel('mcp__jarvis__mac_browser_navigate')).toBe(false);
     expect(drawsOnPanel('frame_add')).toBe(false);
   });
 });

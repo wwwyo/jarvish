@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,6 +7,7 @@ import type { Language } from '../../src/language.ts';
 import type { Always } from '../../wrapper/always.ts';
 import { type AppOptions, createApp } from '../../wrapper/app.ts';
 import { AssistantNames } from '../../wrapper/assistant.ts';
+import type { Driver, DriverAnswer, DriverTool } from '../../wrapper/control/cua.ts';
 import type { ControlSetup } from '../../wrapper/control/tools.ts';
 import { Conversations } from '../../wrapper/conversations.ts';
 import type { DictationCheck } from '../../wrapper/dictation-check.ts';
@@ -27,6 +28,50 @@ import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
 import { wordsFor } from '../../wrapper/words/index.ts';
 import { Works } from '../../wrapper/work.ts';
+
+export const CUA_TOOLS: DriverTool[] = JSON.parse(
+  readFileSync(join(import.meta.dirname, 'control', 'cua-tools.json'), 'utf8'),
+) as DriverTool[];
+
+export interface FakeDriver extends Driver {
+  calls: { name: string; args: Record<string, unknown> }[];
+}
+
+export function fakeDriver(
+  options: {
+    accessibility?: boolean;
+    broken?: string;
+    answer?: (name: string, args: Record<string, unknown>) => DriverAnswer;
+  } = {},
+): FakeDriver {
+  const calls: FakeDriver['calls'] = [];
+  return {
+    calls,
+    tools: async () => (options.broken ? { ok: false, message: options.broken } : { ok: true, tools: CUA_TOOLS }),
+    call: async (name, args) => {
+      calls.push({ name, args });
+      if (options.broken) return { ok: false, message: options.broken };
+      if (name === 'check_permissions') {
+        const accessibility = options.accessibility ?? true;
+        return {
+          ok: true,
+          content: [{ type: 'text', text: `accessibility: ${accessibility}` }],
+          structured: { accessibility, screen_recording: true },
+          isError: false,
+        };
+      }
+      return (
+        options.answer?.(name, args) ?? {
+          ok: true,
+          content: [{ type: 'text', text: `${name} done` }],
+          structured: null,
+          isError: false,
+        }
+      );
+    },
+    close: async () => {},
+  };
+}
 
 export const PORT = 8790;
 export const HOST = `127.0.0.1:${PORT}`;

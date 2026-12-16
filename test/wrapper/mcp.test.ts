@@ -11,7 +11,7 @@ import { MAX_WORDS } from '../../wrapper/vocabulary.ts';
 const DESCRIPTION_MAX = 100;
 const ARGUMENT_MAX = 60;
 
-import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, eventsOf, fakeDriver, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
 
 let current: Setup | null = null;
 afterEach(async () => {
@@ -113,10 +113,10 @@ describe('the jarvis MCP server', () => {
   it('keeps every tool and argument description to a phrase: how to use them is in the skills', async () => {
     const { client } = await started({
       control: {
-        desktop: async () => ({ ok: true, data: {} }),
-        browser: async () => ({ ok: true, data: null }),
+        driver: fakeDriver(),
         openUrl: async () => ({ ok: true, data: null }),
-        installedApps: async () => ({ ok: true, data: [] }),
+        quitApp: async () => ({ ok: true, data: null }),
+        ownPids: [],
         policy: {
           look: 'allow',
           open: 'allow',
@@ -138,7 +138,7 @@ describe('the jarvis MCP server', () => {
       schedules: true,
     });
     const { tools } = await client.listTools();
-    expect(tools.some((tool) => tool.name === 'agent_desktop_act')).toBe(true);
+    expect(tools.some((tool) => tool.name === 'mac_run_steps')).toBe(true);
     expect(tools.some((tool) => tool.name === 'work_start')).toBe(true);
     expect(tools.some((tool) => tool.name === 'debug_restart')).toBe(true);
     for (const tool of tools) {
@@ -842,10 +842,10 @@ describe('the jarvis MCP server', () => {
   it("keeps the pointed components out when the user's settings stop reading frames", async () => {
     const { s, harness, context, client } = await started({
       control: {
-        desktop: async () => ({ ok: true, data: {} }),
-        browser: async () => ({ ok: true, data: null }),
+        driver: fakeDriver(),
         openUrl: async () => ({ ok: true, data: null }),
-        installedApps: async () => ({ ok: true, data: [] }),
+        quitApp: async () => ({ ok: true, data: null }),
+        ownPids: [],
         policy: {
           look: 'allow',
           open: 'allow',
@@ -1158,16 +1158,13 @@ describe('the jarvis MCP server', () => {
   it("asks on the conversation's card before operating the Mac, and acts once the owner allows", async () => {
     const harness = new FakeHarness();
     harness.onSend = () => {};
-    const desktop: string[][] = [];
+    const driver = fakeDriver();
     current = setup(harness, {
       control: {
-        desktop: async (args) => {
-          desktop.push(args);
-          return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
-        },
-        browser: async () => ({ ok: true, data: null }),
+        driver,
         openUrl: async () => ({ ok: true, data: null }),
-        installedApps: async () => ({ ok: true, data: [] }),
+        quitApp: async () => ({ ok: true, data: null }),
+        ownPids: [],
         policy: {
           look: 'allow',
           open: 'allow',
@@ -1191,16 +1188,22 @@ describe('the jarvis MCP server', () => {
     const client = await connect(s, context.mcp.token);
     const names = (await client.listTools()).tools.map((tool) => tool.name);
     expect(names).toEqual(
-      expect.arrayContaining(['open_url', 'agent_desktop_launch', 'agent_desktop_window', 'agent_browser_call_tool']),
+      expect.arrayContaining([
+        'open_url',
+        'mac_launch_app',
+        'mac_set_window_frame',
+        'mac_browser_click',
+        'mac_app_quit',
+      ]),
     );
 
     const call = client.callTool({
-      name: 'agent_desktop_act',
-      arguments: { action: 'click', ref: '@abc:e1', what: '保存ボタンを押す' },
+      name: 'mac_click',
+      arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: '保存ボタンを押す' },
     });
     const action = await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
     expect(action.type === 'action' && action.question).toContain('保存ボタンを押す');
-    expect(desktop.some((args) => args[0] === 'click')).toBe(false);
+    expect(driver.calls.some((call) => call.name === 'click')).toBe(false);
     const stored = s.store.events('c1', 0).find((event) => event.type === 'action');
     if (stored?.type !== 'action') throw new Error('no action');
     await s.app.request(`/conversations/c1/answers/${stored.actionId}`, {
@@ -1209,22 +1212,22 @@ describe('the jarvis MCP server', () => {
       body: JSON.stringify({ choice: 'allow' }),
     });
     expect((await call).isError).toBeFalsy();
-    expect(desktop).toContainEqual(['click', '@abc:e1']);
+    expect(driver.calls).toContainEqual({
+      name: 'click',
+      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'jarvis' },
+    });
   });
 
   it('keeps its card open through talk, and acts only once the owner allows it', async () => {
     const harness = new FakeHarness();
     harness.onSend = () => {};
-    const desktop: string[][] = [];
+    const driver = fakeDriver();
     current = setup(harness, {
       control: {
-        desktop: async (args) => {
-          desktop.push(args);
-          return { ok: true, data: args[0] === 'permissions' ? { accessibility: { state: 'granted' } } : {} };
-        },
-        browser: async () => ({ ok: true, data: null }),
+        driver,
         openUrl: async () => ({ ok: true, data: null }),
-        installedApps: async () => ({ ok: true, data: [] }),
+        quitApp: async () => ({ ok: true, data: null }),
+        ownPids: [],
         policy: {
           look: 'allow',
           open: 'allow',
@@ -1250,18 +1253,21 @@ describe('the jarvis MCP server', () => {
     const client = await connect(s, context.mcp.token);
 
     const call = client.callTool({
-      name: 'agent_desktop_act',
-      arguments: { action: 'click', ref: '@abc:e1', what: '保存ボタンを押す' },
+      name: 'mac_click',
+      arguments: { pid: 501, window_id: 7, element_token: 's0000002a:3', what: '保存ボタンを押す' },
     });
     await waitFor(() => eventsOf(s.store, 'c1').find((event) => event.type === 'action'));
     const res = await send('それより今何時？', 'k2');
     expect(await res.json()).toMatchObject({ added: true });
     expect(harness.added).toEqual(['それより今何時？']);
     expect(eventsOf(s.store, 'c1').some((event) => event.type === 'action-closed')).toBe(false);
-    expect(desktop.some((args) => args[0] === 'click')).toBe(false);
+    expect(driver.calls.some((call) => call.name === 'click')).toBe(false);
     expect(await (await send('許可', 'k3')).json()).toMatchObject({ choice: 'allow' });
     expect((await call).isError).toBeFalsy();
-    expect(desktop).toContainEqual(['click', '@abc:e1']);
+    expect(driver.calls).toContainEqual({
+      name: 'click',
+      args: { pid: 501, window_id: 7, element_token: 's0000002a:3', session: 'jarvis' },
+    });
     expect(harness.sent).toEqual(['hi']);
   });
 

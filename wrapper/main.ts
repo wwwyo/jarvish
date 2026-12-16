@@ -1,22 +1,23 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { serve } from '@hono/node-server';
 
 import { commandModelKey } from '../src/command-model.ts';
+import { APP_ID } from '../src/desktop.ts';
 import { Always } from './always.ts';
 import { createApp } from './app.ts';
 import { AssistantNames } from './assistant.ts';
 import { BUILD } from './build.ts';
+import { BUNDLED } from './bundled.ts';
 import { ClaudeCodeHarness, skillsFolder } from './claude-code/harness.ts';
 import { ClaudeSignIn } from './claude-code/sign-in.ts';
 import { claudeModelLabel, ensureClientToken, ensureDir, readConfig } from './config.ts';
-import { installedApps } from './control/apps.ts';
-import { browserProgram, type Cli, desktopProgram, programCli, resetStateDir } from './control/cli.ts';
-import { macOpen } from './control/open.ts';
+import { CuaDriver, cuaEnv, cuaProgram } from './control/cua.ts';
+import { macOpen, macQuit } from './control/open.ts';
 import { readPolicy } from './control/policy.ts';
-import type { ControlSetup } from './control/tools.ts';
+import { type ControlSetup, grantedOf } from './control/tools.ts';
 import { Conversations } from './conversations.ts';
 import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import { finishExtensionForm } from './extensions.ts';
@@ -230,41 +231,16 @@ const restartWatch = new RestartWatch({
   words: () => conversations.words(),
 });
 restartWatch.start();
-const controlDir = join(config.dataDir, 'control');
-const browserCommand = browserProgram();
-const browserEnv = { AGENT_BROWSER_SOCKET_DIR: join(controlDir, 'browser'), AGENT_BROWSER_NO_VERSION_CHECK: '1' };
-const browserFlags = ['--session', 'jarvis', '--json', '--auto-connect', '--pin-tab', '--idle-timeout', '10m'];
-let closing = false;
-const browserSteps = new Set<Promise<unknown>>();
-const stopBrowserSteps = new AbortController();
-const browserCli = programCli(browserCommand, browserEnv, { flags: browserFlags, signal: stopBrowserSteps.signal });
-const browser: Cli = (args) => {
-  if (closing) return Promise.resolve({ ok: false, code: 'CLOSING', message: 'Jarvis is stopping.' });
-  const step = browserCli(args);
-  browserSteps.add(step);
-  void step.finally(() => browserSteps.delete(step));
-  return step;
-};
+rmSync(join(config.dataDir, 'control'), { recursive: true, force: true });
+const driver = new CuaDriver(cuaProgram(), cuaEnv(join(config.dataDir, 'cua-driver'), APP_ID));
 const control: ControlSetup = {
-  desktop: programCli(desktopProgram(), { AGENT_DESKTOP_HOME: join(controlDir, 'desktop') }, { timeoutMs: 30_000 }),
-  browser,
+  driver,
   openUrl: macOpen,
-  installedApps,
+  quitApp: macQuit,
+  ownPids: appPids(),
   policy,
 };
-const browserNow = programCli(browserCommand, browserEnv, { flags: browserFlags, timeoutMs: 5_000 });
-// oxlint-disable-next-line jarvish/no-comments
-/**
- * Jarvis's tab in the owner's Chrome is closed, never the owner's Chrome. Only when a browser session is there:
- * asking with none would start one and attach to the owner's Chrome.
- */
-const letGoOfBrowser = async () => {
-  const sockets = browserEnv.AGENT_BROWSER_SOCKET_DIR;
-  if (!existsSync(sockets) || readdirSync(sockets).length === 0) return;
-  await browserNow(['tab', 'close']);
-};
-await letGoOfBrowser();
-resetStateDir(controlDir);
+let closing = false;
 
 const app = createApp({
   conversations,
@@ -311,12 +287,14 @@ const app = createApp({
     plugins,
     mac: {
       accessibility: async () => {
-        const checked = await control.desktop(['permissions']);
-        if (!checked.ok) return 'unknown';
-        const entry = (checked.data as Record<string, { state?: unknown }> | null)?.accessibility;
-        return entry?.state === 'granted' ? 'granted' : entry?.state ? 'missing' : 'unknown';
+        const checked = await driver.call('check_permissions', { prompt: false });
+        const granted = checked.ok && !checked.isError ? grantedOf(checked.structured, 'accessibility') : null;
+        return granted === null ? 'unknown' : granted ? 'granted' : 'missing';
       },
-      guide: async () => (await control.desktop(['permissions', '--guide'])).ok,
+      guide: async () => {
+        const checked = await driver.call('check_permissions', { prompt: true });
+        return checked.ok && !checked.isError;
+      },
       folders: process.platform === 'darwin' ? () => askFolders(homedir()) : undefined,
     },
   },
@@ -340,17 +318,19 @@ async function shutdown(): Promise<void> {
   schedules.stop();
   dreamer.stop();
   server.close();
-  await Promise.race([Promise.allSettled(browserSteps), new Promise((done) => setTimeout(done, 5_000))]);
-  stopBrowserSteps.abort();
-  await Promise.allSettled(browserSteps);
-  await letGoOfBrowser();
+  await Promise.race([driver.close(), new Promise((done) => setTimeout(done, 5_000))]);
   signIn?.close();
   oauth.close();
   await works.close();
   await conversations.close();
-  resetStateDir(controlDir);
   store.close();
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+function appPids(): number[] {
+  const given = Number(process.env.JARVIS_APP_PID);
+  if (Number.isSafeInteger(given) && given > 0) return [given];
+  return BUNDLED ? [process.ppid] : [];
+}
