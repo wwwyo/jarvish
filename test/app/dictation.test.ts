@@ -91,6 +91,11 @@ describe('the words heard so far in the notch', () => {
     expect(heardShown('明日の予定', { kind: 'secure', app: 'Safari' }, true)).toBeNull();
   });
 
+  it('hides them until the app says where a turn begun with the key goes', () => {
+    expect(heardShown('明日の予定', 'unsettled', true)).toBeNull();
+    expect(heardShown('明日の予定', 'unsettled', false)).toBe('明日の予定');
+  });
+
   it('shows nothing for no words', () => {
     expect(heardShown('', null, true)).toBeNull();
   });
@@ -176,7 +181,7 @@ describe('the dictation key over a turn', () => {
     expect(key.heading()).toBeNull();
     key.pressed(held);
     key.started(1_000);
-    expect(key.heading()).toBeNull();
+    expect(key.heading()).toBe('unsettled');
     await held;
     expect(key.heading()).toBe(slack);
     key.released(1_500);

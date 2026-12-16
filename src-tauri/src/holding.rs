@@ -49,9 +49,23 @@ pub(crate) fn allowed(keys: &[u16]) -> bool {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Pressed(u16);
 
+/// What the tap saw: one modifier key's change (its key code and the flags after it), or a gap in which changes may
+/// have gone by unseen (macOS stopped the tap, or Accessibility was taken away). After a gap every key counts as let
+/// go: a key kept down by mistake would type everything said into the app in front until it was pressed again, while
+/// one let go by mistake only needs pressing again.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Seen {
+    Change(u16, u64),
+    Gap,
+}
+
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 impl Pressed {
-    pub(crate) fn changed(self, code: u16, flags: u64) -> Self {
+    pub(crate) fn after(self, seen: Seen) -> Self {
+        let Seen::Change(code, flags) = seen else {
+            return Self::default();
+        };
         match slot(code) {
             Some(at) if flags & MODIFIERS[at].1 != 0 => Self(self.0 | 1 << at),
             Some(at) => Self(self.0 & !(1 << at)),
@@ -125,7 +139,8 @@ pub(crate) fn look(app: &tauri::AppHandle) {
 
 /// Follows the keyboard's modifier changes on a thread of its own, through an event tap that takes only
 /// `flagsChanged` and passes each on as it came. The tap needs Accessibility, which dictation needs anyway; until it
-/// is granted, it is tried again every few seconds.
+/// is granted, it is tried again every few seconds. Once a second the thread also checks that the tap still runs (it
+/// stops when Accessibility is taken away), and counts a stopped tap as a gap.
 #[cfg(target_os = "macos")]
 pub(crate) fn listen() {
     use std::cell::OnceCell;
@@ -133,13 +148,16 @@ pub(crate) fn listen() {
     use std::ptr::NonNull;
     use std::sync::atomic::Ordering;
 
-    use objc2_core_foundation::{CFMachPort, CFRetained, CFRunLoop, kCFRunLoopCommonModes};
+    use objc2_core_foundation::{
+        CFMachPort, CFRetained, CFRunLoop, kCFRunLoopCommonModes, kCFRunLoopDefaultMode,
+    };
     use objc2_core_graphics::{
         CGEvent, CGEventField, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement,
         CGEventTapProxy, CGEventType,
     };
 
     const RETRY: std::time::Duration = std::time::Duration::from_secs(3);
+    const CHECK: std::time::Duration = std::time::Duration::from_secs(1);
 
     thread_local! {
         static TAP: OnceCell<CFRetained<CFMachPort>> = const { OnceCell::new() };
@@ -153,19 +171,24 @@ pub(crate) fn listen() {
     ) -> *mut CGEvent {
         if kind == CGEventType::TapDisabledByTimeout || kind == CGEventType::TapDisabledByUserInput
         {
+            saw(Seen::Gap);
             TAP.with(|tap| {
                 if let Some(tap) = tap.get() {
                     CGEvent::tap_enable(tap, true);
                 }
             });
         } else if kind == CGEventType::FlagsChanged {
-            let seen = unsafe { event.as_ref() };
-            let code = CGEvent::integer_value_field(Some(seen), CGEventField::KeyboardEventKeycode);
-            let flags = CGEvent::flags(Some(seen)).0;
-            let now = Pressed(PRESSED.load(Ordering::Relaxed)).changed(code as u16, flags);
-            PRESSED.store(now.0, Ordering::Relaxed);
+            let event = unsafe { event.as_ref() };
+            let code =
+                CGEvent::integer_value_field(Some(event), CGEventField::KeyboardEventKeycode);
+            saw(Seen::Change(code as u16, CGEvent::flags(Some(event)).0));
         }
         event.as_ptr()
+    }
+
+    fn saw(seen: Seen) {
+        let now = Pressed(PRESSED.load(Ordering::Relaxed)).after(seen);
+        PRESSED.store(now.0, Ordering::Relaxed);
     }
 
     std::thread::spawn(|| {
@@ -194,9 +217,19 @@ pub(crate) fn listen() {
         };
         run_loop.add_source(Some(&source), unsafe { kCFRunLoopCommonModes });
         TAP.with(|kept| {
-            let _ = kept.set(tap);
+            let _ = kept.set(tap.clone());
         });
-        CFRunLoop::run();
+        loop {
+            let _ = CFRunLoop::run_in_mode(
+                unsafe { kCFRunLoopDefaultMode },
+                CHECK.as_secs_f64(),
+                false,
+            );
+            if !CGEvent::tap_is_enabled(&tap) {
+                saw(Seen::Gap);
+                CGEvent::tap_enable(&tap, true);
+            }
+        }
     });
 }
 
@@ -205,7 +238,7 @@ pub(crate) fn listen() {}
 
 #[cfg(test)]
 mod tests {
-    use super::{Holding, Pressed, allowed};
+    use super::{Holding, Pressed, Seen, allowed};
 
     #[test]
     fn tells_only_when_the_key_goes_down_or_up() {
@@ -233,26 +266,34 @@ mod tests {
 
     #[test]
     fn the_key_is_held_only_while_every_part_is_down() {
-        let control = Pressed::default().changed(59, CONTROL | 0x01);
-        let both = control.changed(58, CONTROL | 0x01 | OPTION | 0x20);
+        let control = Pressed::default().after(Seen::Change(59, CONTROL | 0x01));
+        let both = control.after(Seen::Change(58, CONTROL | 0x01 | OPTION | 0x20));
         assert!(both.holds(&[59, 58]));
         assert!(!control.holds(&[59, 58]));
-        assert!(!both.changed(59, OPTION | 0x20).holds(&[59, 58]));
+        assert!(!both.after(Seen::Change(59, OPTION | 0x20)).holds(&[59, 58]));
         assert!(!both.holds(&[]));
     }
 
     #[test]
     fn a_right_side_modifier_is_told_apart_from_the_left_one() {
-        let right = Pressed::default().changed(54, COMMAND | 0x10);
+        let right = Pressed::default().after(Seen::Change(54, COMMAND | 0x10));
         assert!(right.holds(&[54]));
         assert!(!right.holds(&[55]));
-        let left = Pressed::default().changed(55, COMMAND | 0x08);
+        let left = Pressed::default().after(Seen::Change(55, COMMAND | 0x08));
         assert!(!left.holds(&[54]));
-        assert!(Pressed::default().changed(61, OPTION | 0x40).holds(&[61]));
-        assert!(!Pressed::default().changed(61, OPTION | 0x20).holds(&[61]));
         assert!(
             Pressed::default()
-                .changed(62, CONTROL | 0x2000)
+                .after(Seen::Change(61, OPTION | 0x40))
+                .holds(&[61])
+        );
+        assert!(
+            !Pressed::default()
+                .after(Seen::Change(61, OPTION | 0x20))
+                .holds(&[61])
+        );
+        assert!(
+            Pressed::default()
+                .after(Seen::Change(62, CONTROL | 0x2000))
                 .holds(&[62])
         );
     }
@@ -260,21 +301,35 @@ mod tests {
     #[test]
     fn letting_go_of_one_side_keeps_the_other_held() {
         let both = Pressed::default()
-            .changed(55, COMMAND | 0x08)
-            .changed(54, COMMAND | 0x08 | 0x10);
-        let right = both.changed(55, COMMAND | 0x10);
+            .after(Seen::Change(55, COMMAND | 0x08))
+            .after(Seen::Change(54, COMMAND | 0x08 | 0x10));
+        let right = both.after(Seen::Change(55, COMMAND | 0x10));
         assert!(right.holds(&[54]));
         assert!(!right.holds(&[55]));
-        assert!(!right.changed(54, 0).holds(&[54]));
+        assert!(!right.after(Seen::Change(54, 0)).holds(&[54]));
     }
 
     #[test]
     fn only_a_modifier_change_moves_the_held_keys() {
-        let fn_down = Pressed::default().changed(63, FN);
+        let fn_down = Pressed::default().after(Seen::Change(63, FN));
         assert!(fn_down.holds(&[63]));
-        assert!(!fn_down.changed(63, 0).holds(&[63]));
-        assert_eq!(Pressed::default().changed(126, FN), Pressed::default());
-        let right = Pressed::default().changed(54, COMMAND | 0x10);
-        assert_eq!(right.changed(0, 0), right);
+        assert!(!fn_down.after(Seen::Change(63, 0)).holds(&[63]));
+        assert_eq!(
+            Pressed::default().after(Seen::Change(126, FN)),
+            Pressed::default()
+        );
+        let right = Pressed::default().after(Seen::Change(54, COMMAND | 0x10));
+        assert_eq!(right.after(Seen::Change(0, 0)), right);
+    }
+
+    #[test]
+    fn a_gap_in_what_the_tap_saw_lets_every_key_go() {
+        let held = Pressed::default()
+            .after(Seen::Change(54, COMMAND | 0x10))
+            .after(Seen::Change(58, OPTION | 0x20));
+        assert!(held.holds(&[54]));
+        assert_eq!(held.after(Seen::Gap), Pressed::default());
+        assert!(!held.after(Seen::Gap).holds(&[54]));
+        assert!(!held.after(Seen::Gap).holds(&[58]));
     }
 }

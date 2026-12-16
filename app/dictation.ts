@@ -29,8 +29,11 @@ export function turnGoes(held: Destination | null, on: boolean): HeardGoes {
   return held.kind === 'field' ? 'field' : 'nowhere';
 }
 
-export function heardShown(text: string, heading: Destination | null, on: boolean): string | null {
-  return turnGoes(heading, on) === 'jarvis' && text !== '' ? text : null;
+export type Heading = Destination | 'unsettled' | null;
+
+export function heardShown(text: string, heading: Heading, on: boolean): string | null {
+  if (text === '' || (on && heading === 'unsettled')) return null;
+  return turnGoes(heading === 'unsettled' ? null : heading, on) === 'jarvis' ? text : null;
 }
 
 export class DictationKey {
@@ -66,9 +69,9 @@ export class DictationKey {
     this.#turn = this.#held ?? this.#turn ?? recent;
   }
 
-  heading(): Destination | null {
+  heading(): Heading {
     const into = this.#turn ?? this.#held;
-    return into ? (this.#settled.get(into) ?? null) : null;
+    return into ? (this.#settled.get(into) ?? 'unsettled') : null;
   }
 
   ended(): Promise<Destination> | null {
