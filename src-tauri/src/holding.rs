@@ -8,16 +8,69 @@ use tauri::WebviewWindow;
 
 use crate::PANEL;
 
+/// How a modifier's state is read: the bit of `CGEventSourceFlagsState` that tells its side apart (IOLLEvent.h's
+/// `NX_DEVICE*KEYMASK`), or for Fn its own flag. `CGEventSourceKeyState` never reports the right-side modifiers as
+/// held, so no modifier is read by its key code.
+#[derive(Clone, Copy)]
+struct Modifier {
+    code: u16,
+    flag: u64,
+}
+
 /// The macOS key codes of the modifiers a dictation key may hold: Option, Command, Control and Shift on either side,
 /// and Fn. Any other key would go on typing into the app in front while held.
-const MODIFIERS: &[u16] = &[61, 58, 54, 55, 62, 59, 60, 56, 63];
+const MODIFIERS: &[Modifier] = &[
+    Modifier {
+        code: 61,
+        flag: 0x40,
+    },
+    Modifier {
+        code: 58,
+        flag: 0x20,
+    },
+    Modifier {
+        code: 54,
+        flag: 0x10,
+    },
+    Modifier {
+        code: 55,
+        flag: 0x08,
+    },
+    Modifier {
+        code: 62,
+        flag: 0x2000,
+    },
+    Modifier {
+        code: 59,
+        flag: 0x01,
+    },
+    Modifier {
+        code: 60,
+        flag: 0x04,
+    },
+    Modifier {
+        code: 56,
+        flag: 0x02,
+    },
+    Modifier {
+        code: 63,
+        flag: 0x80_0000,
+    },
+];
 const MAX_KEYS: usize = 3;
+
+fn modifier(code: u16) -> Option<Modifier> {
+    MODIFIERS
+        .iter()
+        .copied()
+        .find(|modifier| modifier.code == code)
+}
 
 static KEYS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
 
 pub(crate) fn allowed(keys: &[u16]) -> bool {
     (1..=MAX_KEYS).contains(&keys.len())
-        && keys.iter().all(|key| MODIFIERS.contains(key))
+        && keys.iter().all(|&key| modifier(key).is_some())
         && keys
             .iter()
             .enumerate()
@@ -25,8 +78,11 @@ pub(crate) fn allowed(keys: &[u16]) -> bool {
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) fn all_held(keys: &[u16], held: impl Fn(u16) -> bool) -> bool {
-    !keys.is_empty() && keys.iter().all(|&key| held(key))
+pub(crate) fn all_held(keys: &[u16], flags: u64) -> bool {
+    !keys.is_empty()
+        && keys
+            .iter()
+            .all(|&key| modifier(key).is_some_and(|modifier| flags & modifier.flag != 0))
 }
 
 #[tauri::command]
@@ -76,9 +132,8 @@ pub(crate) fn look(app: &tauri::AppHandle) {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clone();
-    let held = all_held(&keys, |key| {
-        CGEventSource::key_state(CGEventSourceStateID::CombinedSessionState, key)
-    });
+    let flags = CGEventSource::flags_state(CGEventSourceStateID::CombinedSessionState);
+    let held = all_held(&keys, flags.0);
     if let Some(now) = SEEN.with_borrow_mut(|seen| seen.step(held)) {
         let _ = app.emit_to(PANEL, DICTATION_HELD, now);
     }
@@ -107,10 +162,23 @@ mod tests {
         assert!(!allowed(&[49]));
     }
 
+    const COMMAND: u64 = 0x10_0000;
+    const OPTION: u64 = 0x08_0000;
+
     #[test]
     fn the_key_is_held_only_while_every_part_is_down() {
-        assert!(all_held(&[59, 58], |key| key == 59 || key == 58));
-        assert!(!all_held(&[59, 58], |key| key == 59));
-        assert!(!all_held(&[], |_| true));
+        assert!(all_held(&[59, 58], 0x01 | 0x20));
+        assert!(!all_held(&[59, 58], 0x01));
+        assert!(!all_held(&[], u64::MAX));
+    }
+
+    #[test]
+    fn a_right_side_modifier_is_told_apart_from_the_left_one() {
+        assert!(all_held(&[54], COMMAND | 0x10));
+        assert!(!all_held(&[54], COMMAND | 0x08));
+        assert!(all_held(&[61], OPTION | 0x40));
+        assert!(!all_held(&[61], OPTION | 0x20));
+        assert!(all_held(&[62], 0x2000));
+        assert!(all_held(&[63], 0x80_0000));
     }
 }
