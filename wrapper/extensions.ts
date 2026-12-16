@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { HEADER_NAME, onlyPlaceholders, PLACEHOLDER } from '../src/header-value.ts';
 import { ALLOW, type FormValues, permissionOptions } from './answers.ts';
+import { ROLES } from './control/control.ts';
 import type { ActionField, ActionRequest } from './events.ts';
 import { type AfterForm, STANDING } from './forms.ts';
 import { type LegacyHeaderSecrets, legacyHeaderSecrets } from './legacy-header-secrets.ts';
@@ -62,7 +63,7 @@ export interface ExtensionsStore {
   removeSecret(name: string): boolean;
 }
 
-export const RESERVED_SERVER = 'jarvis';
+export const RESERVED_SERVERS: readonly string[] = ROLES;
 export const MAX_SERVERS = 30;
 export const MAX_PLUGINS = 30;
 export const MAX_SKILLS = 100;
@@ -162,7 +163,7 @@ export function checkMcpServer(input: unknown, w: Words): McpServerEntry | strin
   const parsed = serverInput.safeParse(input);
   if (!parsed.success) return say.badServer;
   const entry = parsed.data;
-  if (entry.name === RESERVED_SERVER) return say.reserved(RESERVED_SERVER);
+  if (RESERVED_SERVERS.includes(entry.name)) return say.reserved(entry.name);
   if (entry.type === 'stdio') {
     if (!entry.command) return say.stdioCommand;
     if (entry.url || entry.headers) return say.stdioNoUrl;

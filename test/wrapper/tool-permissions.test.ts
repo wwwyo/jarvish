@@ -4,13 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  elicitationContent,
-  elicitationSteps,
-  formFields,
-  MAX_FIELDS,
-  SEND,
-} from '../../wrapper/claude-code/elicitation.ts';
+import { elicitationContent, elicitationSteps, formFields, MAX_FIELDS, SEND } from '../../wrapper/elicitation.ts';
 import type { Extensions, McpServerEntry } from '../../wrapper/extensions.ts';
 import { pluginServerEntry, ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en, ja } from '../../wrapper/words/index.ts';

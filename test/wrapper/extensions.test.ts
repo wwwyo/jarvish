@@ -2,8 +2,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Conversations } from '../../wrapper/conversations.ts';
@@ -16,11 +14,12 @@ import {
   syncSkills,
 } from '../../wrapper/extensions.ts';
 import { type FinishForm, STANDING, STANDING_FORMS } from '../../wrapper/forms.ts';
-import { fillPlaceholders } from '../../wrapper/pi/added.ts';
+import { fillPlaceholders } from '../../wrapper/mcp-client.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
 import { en } from '../../wrapper/words/index.ts';
 import {
   clientHeaders,
+  connectRoles,
   eventsOf,
   FakeHarness,
   fakeLegacyHeaderSecrets,
@@ -51,16 +50,7 @@ async function started(options: Parameters<typeof setup>[1] = {}) {
   const context = harness.contexts[0];
   if (!context) throw new Error('no harness session');
   const s = current;
-  const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
-    requestInit: { headers: { authorization: `Bearer ${context.mcp.token}` } },
-    fetch: async (input, init) => {
-      const request = new Request(input, init);
-      request.headers.set('host', HOST);
-      return await s.app.fetch(request);
-    },
-  });
-  const client = new Client({ name: 'test', version: '0' });
-  await client.connect(transport);
+  const client = await connectRoles(s.app, context.mcp.token);
   return { s, client };
 }
 
@@ -448,16 +438,16 @@ describe('what the owner adds to Jarvis', () => {
     expect(s.store.extensions().mcpServers[0]?.allowed).toBeUndefined();
   });
 
-  it('refuses a key written as it is, the wrapper’s own name, and a server missing its parts', () => {
+  it('refuses a key written as it is, the names of Jarvis’s own servers, and a server missing its parts', () => {
     expect(
       checkMcpServer(
         { name: 'x', type: 'http', url: 'https://x.dev/mcp', headers: { Authorization: 'Bearer abc' } },
         en,
       ),
     ).toMatch(/Keep it in a secret/);
-    expect(checkMcpServer({ name: 'jarvis', type: 'http', url: 'https://x.dev/mcp' }, en)).toMatch(
-      /Jarvis's own server/,
-    );
+    for (const name of ['mac', 'memory']) {
+      expect(checkMcpServer({ name, type: 'http', url: 'https://x.dev/mcp' }, en)).toMatch(/Jarvis's own servers/);
+    }
     expect(checkMcpServer({ name: 'x', type: 'stdio' }, en)).toMatch(/command/);
     expect(checkMcpServer({ name: 'x', type: 'http' }, en)).toMatch(/url/);
     expect(checkMcpServer({ name: 'x', type: 'http', url: 'file:///etc/passwd' }, en)).toMatch(/http/);

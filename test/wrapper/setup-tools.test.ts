@@ -1,5 +1,3 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Effort } from '../../src/effort.ts';
@@ -7,7 +5,7 @@ import type { LiveEvent } from '../../wrapper/events.ts';
 import { Keychain } from '../../wrapper/keychain.ts';
 import { API_KEY_FIELD } from '../../wrapper/setup-tools.ts';
 import { Setup as OwnerSetup } from '../../wrapper/setup.ts';
-import { clientHeaders, eventsOf, FakeHarness, HOST, type Setup, setup, waitFor } from './helpers.ts';
+import { clientHeaders, connectRoles, eventsOf, FakeHarness, type Setup, setup, waitFor } from './helpers.ts';
 
 const FAKE_KEY = ['sk', 'ant', 'test', 'y'.repeat(40)].join('-');
 
@@ -58,16 +56,7 @@ async function started(harnessName = 'claude-code', efforts?: readonly Effort[],
   const context = harness.contexts[0];
   if (!context) throw new Error('no harness session');
   const s = current;
-  const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}/mcp`), {
-    requestInit: { headers: { authorization: `Bearer ${context.mcp.token}` } },
-    fetch: async (input, init) => {
-      const request = new Request(input, init);
-      request.headers.set('host', HOST);
-      return await s.app.fetch(request);
-    },
-  });
-  const client = new Client({ name: 'test', version: '0' });
-  await client.connect(transport);
+  const client = await connectRoles(s.app, context.mcp.token);
   if (!owner) throw new Error('no setup');
   return { s, client, owner: owner as OwnerSetup, security };
 }

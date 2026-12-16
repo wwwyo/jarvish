@@ -5,7 +5,7 @@ description: How to add, change or remove what the user keeps in Jarvis (MCP ser
 
 # What the user keeps in Jarvis
 
-The user's MCP servers are the ones in Jarvis (`extensions_list`, or the settings window with `settings_open`), not Claude Code's `/mcp` or claude.ai's connectors. Change them only when the user asks. A change works from the next message: Jarvis restarts and the conversation carries on.
+The user's MCP servers are the ones in Jarvis (`extensions_list`, or the settings window with `settings_open`), not Claude Code's `/mcp`. Their tools are named `<server>__<tool>` among Jarvis's own; claude.ai's connectors show up as `mcp__claude_ai_<name>__<tool>` when Jarvis runs on the user's Claude subscription. Change them only when the user asks. A change works from the next message: Jarvis restarts and the conversation carries on.
 
 ## MCP servers
 

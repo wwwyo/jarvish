@@ -97,7 +97,7 @@ describe('who may call', () => {
 
   it('refuses the MCP server without a session token', async () => {
     current = setup(new FakeHarness());
-    const mcp = await current.app.request('/mcp', { method: 'POST', headers: { host: HOST }, body: '{}' });
+    const mcp = await current.app.request('/mcp/mac', { method: 'POST', headers: { host: HOST }, body: '{}' });
     expect(mcp.status).toBe(401);
   });
 });
@@ -731,7 +731,7 @@ describe('short words heard by the voice', () => {
 });
 
 describe('every route needs the client token', () => {
-  const open = new Set(['/health', '/mcp', OTEL_RELAY_PATH]);
+  const open = new Set(['/health', OTEL_RELAY_PATH]);
 
   it('refuses each route that is not open to all without the token', async () => {
     current = setup(new FakeHarness());

@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { BASE_INSTRUCTIONS } from '../../wrapper/instructions.ts';
-import { serverInstructions } from '../../wrapper/server-instructions.ts';
+import { roleInstructions } from '../../wrapper/server-instructions.ts';
+
+const all = (memory = false) =>
+  (['conversation', 'screen', 'mac', 'memory', 'settings'] as const)
+    .map((role) => roleInstructions(role, { control: true, memory }))
+    .join('\n');
 
 describe('the built-in instructions', () => {
   it('keep replies plain text the length of a conversation, which SOUL.md cannot change', () => {
@@ -47,38 +52,36 @@ describe('the built-in instructions', () => {
     expect(soul).not.toContain('Offer to do it');
   });
 
-  it('say once, here, that the card asks: the jarvis server does not repeat it', () => {
-    const text = serverInstructions(true);
+  it("say once, here, that the card asks: Jarvis's servers do not repeat it", () => {
+    const text = all();
     expect(text).not.toContain('again in your text');
     expect(text).not.toContain('Steps on the Mac');
   });
 
   it('keep each space to one subject without the skill being read', () => {
-    expect(serverInstructions()).toContain('One space holds one subject');
+    expect(all()).toContain('One space holds one subject');
   });
 
   it('leave a step the screen shows without words, unless it fails', () => {
-    const text = serverInstructions();
+    const text = all();
     expect(text).toContain('A step whose result shows on screen');
     expect(text).toContain('Say something only when it fails');
   });
 
   it('name the memory and its rules only when the memory is there', () => {
-    expect(serverInstructions(true)).not.toContain('memory_search');
-    const text = serverInstructions(true, undefined, true);
-    expect(text).toContain("the user's long-term memory");
+    expect(all()).not.toContain('memory_search');
+    const text = all(true);
+    expect(text).toContain("The user's long-term memory");
     expect(text).toContain('jarvis-memory');
     expect(text).toContain('memory_search');
   });
 
   it('read the raw log before asking what words that point back mean', () => {
-    expect(serverInstructions(false, undefined, true)).toContain(
-      'read the end of the raw log (memory_read with a negative offset',
-    );
+    expect(all(true)).toContain('read the end of the raw log (memory_read with a negative offset');
   });
 
   it('tell the conversation it runs no commands and hands none on', () => {
-    const text = serverInstructions(true);
+    const text = all();
     expect(text).toContain('You run no commands.');
     expect(text).not.toContain('sandbox');
     expect(text).not.toContain('work_start');
