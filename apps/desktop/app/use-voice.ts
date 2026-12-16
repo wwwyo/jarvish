@@ -23,7 +23,7 @@ import {
 import { MuteAfterReply } from './mute-after.ts';
 import { HEARD_HOLD_MS, REACTED_HOLD_MS, retryDelay } from './notch.ts';
 import { store, stored } from './storage.ts';
-import { Talk } from './voice-talk.ts';
+import { type HeardTiming, Talk } from './voice-talk.ts';
 import { readHeard } from './voice-words.ts';
 import { downloaded, prepareVoice, startVoice, VOICE_CHANGED, type VoiceLink } from './voice.ts';
 import { wrapperFetch } from './wrapper-link.ts';
@@ -368,7 +368,9 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
             } else if (heard.type === 'backchannel' || heard.type === 'missed') heardAll();
             if (heard.type === 'turn') {
               const turn = ++turns.current;
-              const closed = stoppedAt.current === null ? undefined : performance.now() - stoppedAt.current;
+              const turnAt = performance.now();
+              const timing: HeardTiming = { waited: heard.waited, transcribed: heard.transcribed };
+              if (stoppedAt.current !== null) timing.closed = turnAt - stoppedAt.current;
               stoppedAt.current = null;
               const held = key.current?.ended() ?? null;
               const looking = talk.current?.took() ?? null;
@@ -376,9 +378,14 @@ export function useVoice(inputs: VoiceInputs): Voice & VoiceControls {
               void typeHeard(heard.text, held)
                 .catch(() => true)
                 .then(async (typed) => {
-                  if (typed || (await line.current?.command(heard.text))) return ownerDone();
+                  if (typed) return ownerDone();
+                  const ran = await line.current?.command(heard.text);
+                  if (ran) {
+                    void latest.current.client?.timing({ command: true, ...timing, ...ran }).catch(() => undefined);
+                    return ownerDone();
+                  }
                   return talk.current?.heard(heard.text, {
-                    closedMs: closed,
+                    timing: { ...timing, checked: performance.now() - turnAt },
                     complete: heard.complete,
                     looking,
                     pointing,

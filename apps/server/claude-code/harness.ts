@@ -375,6 +375,7 @@ class ClaudeCodeSession implements HarnessSession {
     const inbox = new Inbox();
     const env = {
       ...claudeEnv(fromEnvironment, connectors),
+      ...STARTUP_TIMING,
       ...(this.#context.measuring?.() ? tracingEnv(this.#context.conversationId, this.#context.mcp) : {}),
     };
     const readableNow = this.#readableNow();
@@ -803,14 +804,10 @@ class ClaudeCodeSession implements HarnessSession {
         }
         return {};
       }),
-      ...(this.#context.measuring?.()
-        ? {
-            Stop: hook(async (input) => {
-              if (input.hook_event_name === 'Stop') this.#turn?.clock?.effort(input.effort);
-              return {};
-            }),
-          }
-        : {}),
+      Stop: hook(async (input) => {
+        if (input.hook_event_name === 'Stop') this.#turn?.clock?.effort(input.effort);
+        return {};
+      }),
     };
   }
 
@@ -841,6 +838,7 @@ class ClaudeCodeSession implements HarnessSession {
     this.#toolPhase('start', toolName, input.tool_input);
     if (!isMcpTool(toolName)) return {};
     const verdict = await this.#control(toolName, input.tool_input);
+    if (!input.agent_id) this.#turn?.clock?.decided(input.tool_use_id);
     return verdict.allowed ? allowNow("Meow's control allowed this call.") : deny(verdict.reason);
   }
 
@@ -1149,6 +1147,8 @@ function forTelemetry(key: string): boolean {
   return key.startsWith('OTEL_');
 }
 
+const STARTUP_TIMING = { CLAUDE_CODE_EMIT_STARTUP_TIMING: '1' };
+
 export function tracingEnv(
   conversationId: string,
   mcp: { url: string; token: string },
@@ -1157,7 +1157,7 @@ export function tracingEnv(
   const own = env.OTEL_RESOURCE_ATTRIBUTES?.trim();
   const conversation = `meow.conversation.id=${encodeURIComponent(conversationId)}`;
   return {
-    CLAUDE_CODE_EMIT_STARTUP_TIMING: '1',
+    ...STARTUP_TIMING,
     CLAUDE_CODE_ENABLE_TELEMETRY: '1',
     CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: '1',
     OTEL_TRACES_EXPORTER: 'otlp',

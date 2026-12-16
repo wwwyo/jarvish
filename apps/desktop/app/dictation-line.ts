@@ -8,6 +8,12 @@ export interface LineParts {
   pressKey(pid: number, key: SendKey): Promise<boolean>;
   check(said: string): Promise<CommandRun | null>;
   open(commandId: string): Promise<boolean>;
+  now?(): number;
+}
+
+export interface CommandRan {
+  checked: number;
+  ran: number;
 }
 
 export class DictationLine {
@@ -27,12 +33,15 @@ export class DictationLine {
     });
   }
 
-  async command(said: string): Promise<boolean> {
+  async command(said: string): Promise<CommandRan | null> {
+    const now = () => this.#parts.now?.() ?? performance.now();
+    const asked = now();
     const run = await this.#parts.check(said).catch(() => null);
-    if (run === null) return false;
+    if (run === null) return null;
+    const checked = now();
     const ran = await this.#step(run).catch(() => false);
     if (!ran) console.error(`[meow] voice command ${run.id} (${run.kind}) did not run`);
-    return ran;
+    return ran ? { checked: checked - asked, ran: now() - checked } : null;
   }
 
   #step(run: CommandRun): Promise<boolean> {

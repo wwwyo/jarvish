@@ -307,13 +307,27 @@ describe('answering sooner', () => {
 
   it('times a voice turn from its closing to its first words, once', async () => {
     const { talk, timings, event, clock } = talking();
-    await talk.heard('こんにちは', { closedMs: 700, complete: true });
+    await talk.heard('こんにちは', {
+      timing: { closed: 700, waited: 600, transcribed: 90, checked: 30 },
+      complete: true,
+    });
     clock.now += 1_000;
     event({ type: 'text-delta', turnId: 't1', text: 'こんにちは。' });
     clock.now += 10;
     event({ type: 'text-delta', turnId: 't1', text: '元気です。' });
     event({ type: 'turn-end', turnId: 't1', reason: 'completed' });
-    expect(timings).toEqual([{ turnId: 't1', closed: 700, complete: true, sent: 50, firstWords: 1_050 }]);
+    expect(timings).toEqual([
+      {
+        turnId: 't1',
+        closed: 700,
+        waited: 600,
+        transcribed: 90,
+        checked: 30,
+        complete: true,
+        sent: 50,
+        firstWords: 1_050,
+      },
+    ]);
   });
 
   it('times a voice turn that never wrote as far as it went', async () => {

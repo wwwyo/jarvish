@@ -10,7 +10,9 @@ const mail: FieldDestination = { kind: 'field', app: 'Mail', pid: 43, terminal: 
 
 function fakeLine(run: CommandRun | null = null, works = true) {
   const steps: string[] = [];
+  let clock = 0;
   const parts: LineParts = {
+    now: () => clock,
     type: async (pid, text) => {
       steps.push(`type ${pid} ${text}`);
       return works;
@@ -21,10 +23,12 @@ function fakeLine(run: CommandRun | null = null, works = true) {
     },
     check: async (said) => {
       steps.push(`check ${said}`);
+      clock += 300;
       return run;
     },
     open: async (id) => {
       steps.push(`open ${id}`);
+      clock += 40;
       return works;
     },
   };
@@ -46,25 +50,25 @@ describe('a voice command said to Meow', () => {
   it('presses the send key in the app last dictated into', async () => {
     const { line, steps } = fakeLine({ id: 'send', kind: 'send', key: 'command-return' });
     await line.dictate('明日行きます', slack);
-    expect(await line.command('送信')).toBe(true);
+    expect(await line.command('送信')).not.toBeNull();
     expect(steps).toEqual(['type 41 明日行きます', 'check 送信', 'press 41 command-return']);
   });
 
   it('types a snippet as written into the app last dictated into', async () => {
     const { line, steps } = fakeLine({ id: 'c-thanks', kind: 'snippet', text: '  よろしく  お願いします。' });
     await line.dictate('明日行きます', mail);
-    expect(await line.command('締め')).toBe(true);
+    expect(await line.command('締め')).not.toBeNull();
     expect(steps.at(-1)).toBe('type 43   よろしく  お願いします。');
   });
 
   it('opens a page or an app by the command’s id alone, dictated or not', async () => {
     const { line, steps } = fakeLine({ id: 'c-calendar', kind: 'url' });
-    expect(await line.command('カレンダー')).toBe(true);
+    expect(await line.command('カレンダー')).toEqual({ checked: 300, ran: 40 });
     expect(steps).toEqual(['check カレンダー', 'open c-calendar']);
   });
 
   it('leaves the turn to Meow when it asks for no command, or the check fails', async () => {
-    expect(await fakeLine(null).line.command('明日の予定は')).toBe(false);
+    expect(await fakeLine(null).line.command('明日の予定は')).toBeNull();
     const failing = new DictationLine({
       type: async () => true,
       pressKey: async () => true,
@@ -73,17 +77,17 @@ describe('a voice command said to Meow', () => {
         throw new Error('offline');
       },
     });
-    expect(await failing.command('送信')).toBe(false);
+    expect(await failing.command('送信')).toBeNull();
   });
 
   it('leaves the turn to Meow when nothing was dictated yet, or the app is no longer in front', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fresh = fakeLine({ id: 'send', kind: 'send', key: 'return' });
-    expect(await fresh.line.command('送信')).toBe(false);
+    expect(await fresh.line.command('送信')).toBeNull();
     expect(fresh.steps).toEqual(['check 送信']);
     const moved = fakeLine({ id: 'send', kind: 'send', key: 'return' }, false);
     await moved.line.dictate('明日行きます', slack);
-    expect(await moved.line.command('送信')).toBe(false);
+    expect(await moved.line.command('送信')).toBeNull();
     expect(errors.mock.calls.map((call) => call.join(' '))).toEqual([
       '[meow] voice command send (send) did not run',
       '[meow] voice command send (send) did not run',

@@ -12,11 +12,15 @@ export interface TurnMarks {
   received: number;
   queued: number;
   cold: boolean;
+  spoken: boolean;
+  voice?: TurnTiming;
+  logged?: boolean;
   handed?: number;
   session?: string;
   firstStep?: number;
   firstWords?: number;
   harness?: HarnessTiming;
+  end?: string;
 }
 
 export interface HarnessTiming {
@@ -30,29 +34,76 @@ export interface HarnessTiming {
   cache?: { read: number; written: number; fresh: number };
   model?: string;
   effort?: string;
+  firstCall?: FirstCall;
 }
 
-export const panelTimingBody = z
+export interface FirstCall {
+  name: string;
+  start: number;
+  decided?: number;
+  done?: number;
+}
+
+const ms = z.number().min(0).max(600_000);
+
+const turnTimingBody = z
   .object({
     turnId: z.string().min(1).max(100),
-    closed: z.number().min(0).max(600_000).optional(),
-    sent: z.number().min(0).max(600_000).optional(),
-    firstWords: z.number().min(0).max(600_000).optional(),
+    closed: ms.optional(),
+    waited: ms.optional(),
+    transcribed: ms.optional(),
+    checked: ms.optional(),
+    sent: ms.optional(),
+    firstWords: ms.optional(),
     complete: z.boolean().optional(),
   })
   .strict();
+export type TurnTiming = z.infer<typeof turnTimingBody>;
+
+const commandTimingBody = z
+  .object({
+    command: z.literal(true),
+    closed: ms.optional(),
+    waited: ms.optional(),
+    transcribed: ms.optional(),
+    checked: ms,
+    ran: ms,
+  })
+  .strict();
+export type CommandTiming = z.infer<typeof commandTimingBody>;
+
+export const panelTimingBody = z.union([turnTimingBody, commandTimingBody]);
 export type PanelTiming = z.infer<typeof panelTimingBody>;
+
+export const LATENCY_LINE = '[meow] latency';
+
+export const TURN_SEGMENTS = [
+  'endOfTurn',
+  'transcribe',
+  'check',
+  'reach',
+  'queue',
+  'handOver',
+  'prepare',
+  'firstToken',
+  'writeCall',
+  'control',
+  'run',
+] as const;
+export const COMMAND_SEGMENTS = ['endOfTurn', 'transcribe', 'check', 'run'] as const;
 
 export interface TurnTimingsOptions {
   traces: Traces | null;
   harness?: string;
   now?: () => number;
+  log?: (line: string) => void;
 }
 
 export class TurnTimings {
   readonly #traces: Traces | null;
   readonly #harness: string | undefined;
   readonly #now: () => number;
+  readonly #log: (line: string) => void;
   readonly #turns = new Map<string, TurnMarks>();
   readonly #ended = new Map<string, TurnMarks>();
 
@@ -60,6 +111,7 @@ export class TurnTimings {
     this.#traces = options.traces;
     this.#harness = options.harness;
     this.#now = options.now ?? (() => performance.timeOrigin + performance.now());
+    this.#log = options.log ?? ((line) => console.log(line));
   }
 
   now(): number {
@@ -70,9 +122,8 @@ export class TurnTimings {
     return this.#traces !== null;
   }
 
-  start(turnId: string, conversationId: string, received: number, cold: boolean): void {
-    if (!this.on) return;
-    this.#turns.set(turnId, { conversationId, received, queued: this.#now() - received, cold });
+  start(turnId: string, conversationId: string, received: number, cold: boolean, spoken = false): void {
+    this.#turns.set(turnId, { conversationId, received, queued: this.#now() - received, cold, spoken });
     trim(this.#turns, MAX_TURNS);
   }
 
@@ -100,19 +151,101 @@ export class TurnTimings {
 
   end(turnId: string, reason: string): void {
     const marks = this.#turns.get(turnId);
-    if (!marks || !this.#traces) return;
+    if (!marks) return;
     this.#turns.delete(turnId);
+    marks.end = reason;
     this.#ended.set(turnId, marks);
     trim(this.#ended, MAX_ENDED);
-    void this.#traces.send(turnSpans(turnId, marks, reason, this.#now(), this.#harness));
+    if (!marks.spoken || marks.voice) this.#line(turnId, marks);
+    if (this.#traces) void this.#traces.send(turnSpans(turnId, marks, reason, this.#now(), this.#harness));
   }
 
   panel(timing: PanelTiming): void {
-    if (!this.#traces) return;
-    const marks = this.#turns.get(timing.turnId) ?? this.#ended.get(timing.turnId);
+    if ('command' in timing) {
+      this.#log(
+        `${LATENCY_LINE} ${JSON.stringify({ kind: 'command', at: this.#at(), ms: commandLatency(timing), waited: timing.waited })}`,
+      );
+      return;
+    }
+    const ended = this.#ended.get(timing.turnId);
+    const marks = this.#turns.get(timing.turnId) ?? ended;
     if (!marks) return;
-    void this.#traces.send(voiceSpans(timing, marks.received));
+    marks.voice = timing;
+    if (ended) this.#line(timing.turnId, ended);
+    if (this.#traces) void this.#traces.send(voiceSpans(timing, marks.received));
   }
+
+  #line(turnId: string, marks: TurnMarks): void {
+    if (marks.logged) return;
+    marks.logged = true;
+    const inside = marks.harness ?? {};
+    const line = {
+      kind: 'turn',
+      at: this.#at(),
+      turn: turnId,
+      end: marks.end,
+      spoken: marks.spoken,
+      cold: marks.cold,
+      ms: turnLatency(marks),
+      waited: marks.voice?.waited,
+      tool: inside.firstCall?.name,
+      stepsBefore: inside.stepsBefore,
+      requests: inside.requests,
+      model: inside.model,
+      effort: inside.effort,
+    };
+    this.#log(`${LATENCY_LINE} ${JSON.stringify(line)}`);
+  }
+
+  #at(): string {
+    return new Date(this.#now()).toISOString();
+  }
+}
+
+type Segments<Names extends readonly string[]> = Partial<Record<Names[number], number>>;
+
+function gap(from: number | undefined, to: number | undefined): number | undefined {
+  return from === undefined || to === undefined ? undefined : to - from;
+}
+
+function rounded<Names extends readonly string[]>(segments: Segments<Names>): Segments<Names> {
+  const kept: Segments<Names> = {};
+  for (const [name, value] of Object.entries(segments) as [Names[number], number | undefined][]) {
+    if (value !== undefined) kept[name] = Math.round(value);
+  }
+  return kept;
+}
+
+function heardSegments(timing: { closed?: number; transcribed?: number }): {
+  endOfTurn?: number;
+  transcribe?: number;
+} {
+  return {
+    endOfTurn: timing.transcribed === undefined ? timing.closed : gap(timing.transcribed, timing.closed),
+    transcribe: timing.transcribed,
+  };
+}
+
+export function turnLatency(marks: TurnMarks): Segments<typeof TURN_SEGMENTS> {
+  const voice: Partial<TurnTiming> = marks.voice ?? {};
+  const inside = marks.harness ?? {};
+  const call = inside.firstCall;
+  return rounded<typeof TURN_SEGMENTS>({
+    ...heardSegments(voice),
+    check: voice.checked,
+    reach: gap(marks.handed, voice.sent),
+    queue: marks.queued,
+    handOver: gap(marks.queued, marks.handed),
+    prepare: inside.request,
+    firstToken: gap(inside.request ?? 0, inside.firstToken),
+    writeCall: gap(inside.firstToken, call?.start),
+    control: gap(call?.start, call?.decided),
+    run: gap(call?.decided, call?.done),
+  });
+}
+
+export function commandLatency(timing: CommandTiming): Segments<typeof COMMAND_SEGMENTS> {
+  return rounded<typeof COMMAND_SEGMENTS>({ ...heardSegments(timing), check: timing.checked, run: timing.ran });
 }
 
 function trim(map: Map<string, TurnMarks>, max: number): void {
@@ -173,7 +306,7 @@ export function turnSpans(turnId: string, marks: TurnMarks, reason: string, now:
   return spans;
 }
 
-export function voiceSpans(timing: PanelTiming, received: number): Span[] {
+export function voiceSpans(timing: TurnTiming, received: number): Span[] {
   const traceId = traceIdOf(timing.turnId);
   const closed = received - (timing.sent ?? 0);
   const lastSound = closed - (timing.closed ?? 0);

@@ -204,6 +204,7 @@ export class Conversations {
         if (live.turnId) await this.#stop(conversationId, live);
         const begun = await this.#begin(conversationId, live, text, received, undefined, looking, images, from.prompt, {
           snapshot: from.snapshot ?? null,
+          spoken: from.voice === true,
         });
         taken = begun.handed;
         return { turnId: begun.turnId, seq: begun.seq };
@@ -250,7 +251,7 @@ export class Conversations {
     looking: Looking = LOOKING_AT_NOTHING,
     images: readonly SentImage[] = [],
     prompt: string = text,
-    { snapshot }: { snapshot: Snapshot | null } = { snapshot: null },
+    { snapshot, spoken = false }: { snapshot: Snapshot | null; spoken?: boolean } = { snapshot: null },
   ): Promise<{ turnId: string; seq: number; handed: boolean }> {
     let live = from;
     if (live.clearAfter !== null || live.clearOwed) {
@@ -269,7 +270,7 @@ export class Conversations {
       ...thumbs(images),
       ...source,
     });
-    this.#timings.start(turnId, conversationId, received, live.session.running === false);
+    this.#timings.start(turnId, conversationId, received, live.session.running === false, spoken);
     try {
       const sent = source
         ? { text, told: () => undefined }
