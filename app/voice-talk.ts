@@ -1,7 +1,13 @@
 import { type Looking, LOOKING_AT_NOTHING, type Pointing } from '../src/edge-card.ts';
 import type { PanelTiming } from '../wrapper/timings.ts';
-import { isLive } from './space-window.ts';
 import type { SendResult, StoredEvent } from './wrapper.ts';
+
+const CLOCK_SLACK_MS = 2_000;
+
+export function isLive(event: Pick<StoredEvent, 'at'>, openedAt: number): boolean {
+  const at = event.at ? Date.parse(event.at) : Number.NaN;
+  return Number.isFinite(at) && at >= openedAt - CLOCK_SLACK_MS;
+}
 
 export interface TalkParts {
   send(text: string, looking: Looking): Promise<SendResult>;
@@ -46,7 +52,7 @@ export function joined(before: string, after: string): string {
 
 const WARM_EVERY_MS = 5_000;
 
-const NOT_POINTING: Pointing = { pointed: null, pointer: null };
+const NOT_POINTING: Pointing = { pointer: null };
 
 interface Clock {
   at: number;

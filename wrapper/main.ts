@@ -23,6 +23,7 @@ import { Conversations } from './conversations.ts';
 import { debugReadable, DebugSettings, ownCheckout, RestartWatch } from './debug.ts';
 import { finishExtensionForm } from './extensions.ts';
 import { Fields } from './field.ts';
+import { Frames } from './frames.ts';
 import type { Harness } from './harness.ts';
 import { Inbox } from './inbox.ts';
 import { BASE_INSTRUCTIONS } from './instructions.ts';
@@ -43,7 +44,6 @@ import { moveKeptHeaders, secretsKeychain } from './secrets.ts';
 import { finishApiKey } from './setup-tools.ts';
 import { askFolders, Setup } from './setup.ts';
 import { placeShippedSkills } from './shipped-skills.ts';
-import { Spaces } from './spaces.ts';
 import { Store } from './store.ts';
 import { traceConfig, Traces } from './telemetry.ts';
 import { pluginServerEntry, ToolPermissions } from './tool-permissions.ts';
@@ -202,11 +202,8 @@ const inbox = new Inbox({ store, changed: () => conversations.broadcastAll({ typ
 const traceTo = traceConfig(process.env, BUILD ?? undefined);
 const traces = traceTo ? new Traces(traceTo) : null;
 if (traces) console.error(`[jarvis] sending each turn's trace to ${traces.origin}`);
-const spaces = new Spaces(store, (change) => conversations.broadcastAll({ type: 'space-changed', ...change }));
 const conversations = new Conversations({
-  readsFrames: policy.panel !== 'deny',
   store,
-  spaces,
   harness,
   mcpUrl: `${base}/mcp`,
   actionTimeoutMs: config.actionTimeoutMs,
@@ -256,7 +253,7 @@ let closing = false;
 
 const app = createApp({
   conversations,
-  spaces,
+  frames: new Frames(store),
   works,
   inbox,
   traces,

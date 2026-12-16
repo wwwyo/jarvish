@@ -7,9 +7,6 @@ import type { FieldAnswer } from '../src/field.ts';
 import type { SentImage } from '../src/images.ts';
 import type { InboxItem } from '../src/inbox.ts';
 import type { PermissionMode } from '../src/permission-mode.ts';
-import type { PointedPart } from '../src/pointed.ts';
-import type { FrameBox } from '../src/ui/frame.ts';
-import type { Mark } from '../src/ui/mark.ts';
 import type { AlwaysItem } from '../wrapper/always.ts';
 import type { DebugWork } from '../wrapper/debug-works.ts';
 import type {
@@ -61,10 +58,6 @@ export function openLink(url: string): Promise<void> {
   return invoke('open_link', { url });
 }
 
-export function openSpace(space: string, title: string | null = null, width: number | null = null): Promise<void> {
-  return invoke('open_space', { space, title, width });
-}
-
 export function fitBeside(width: number, height: number): Promise<void> {
   return invoke('fit_beside', { width, height });
 }
@@ -73,26 +66,14 @@ export function openContext(title: string): Promise<void> {
   return invoke('open_context', { title });
 }
 
-export function closeSpace(space: string): Promise<void> {
-  return invoke('space_close', { space });
-}
-
-export function spaceOpen(space: string): Promise<boolean> {
-  return invoke<boolean>('space_open', { space });
-}
-
 export function looking(): Promise<Looking> {
-  return invoke<Omit<Looking, 'pointed' | 'pointer'>>('looking')
-    .then((now) => ({ ...now, pointed: null, pointer: null }))
+  return invoke<Omit<Looking, 'pointer'>>('looking')
+    .then((now) => ({ ...now, pointer: null }))
     .catch(() => LOOKING_AT_NOTHING);
 }
 
 export function pointing(): Promise<Pointing> {
-  return invoke<Pointing>('pointed').catch(() => ({ pointed: null, pointer: null }));
-}
-
-export function answerPoint(ask: number, answer: { frame: string; parts: PointedPart[] } | null): Promise<void> {
-  return invoke('point_answer', { ask, answer });
+  return invoke<Pointing>('pointed').catch(() => ({ pointer: null }));
 }
 
 export function showCard(card: EdgeCard | null): Promise<void> {
@@ -630,14 +611,6 @@ export class SignInClient {
 const ANSWER_TIMEOUT_MS = 10_000;
 const CHECK_TIMEOUT_MS = 10_000;
 
-function framePath(space: string, frameId: string): string {
-  return `spaces/${encodeURIComponent(space)}/frames/${encodeURIComponent(frameId)}`;
-}
-
-function markPath(space: string, markId: string): string {
-  return `spaces/${encodeURIComponent(space)}/marks/${encodeURIComponent(markId)}`;
-}
-
 export class WrapperClient {
   readonly #connection: Connection;
   readonly #conversation: string;
@@ -657,9 +630,7 @@ export class WrapperClient {
       text,
       key,
       voice,
-      looking: looking?.space,
       card: looking?.card,
-      pointed: looking?.pointed,
       pointer: looking?.pointer,
       ...(images && images.length > 0
         ? { images: images.map(({ type, data, thumb }) => ({ type, data, thumb })) }
@@ -722,87 +693,24 @@ export class WrapperClient {
     return response.status === 204;
   }
 
-  async answerFrameCall(callId: string, answer: { result: unknown } | { error: string }): Promise<boolean> {
-    const response = await this.#postAt(this.#root(`frame-calls/${encodeURIComponent(callId)}`), answer, [404]);
-    return response.status === 204;
+  async frame(frameId: string): Promise<{ title: string; html: string } | null> {
+    const response = await wrapperFetch(this.#url(`frames/${encodeURIComponent(frameId)}`), {
+      headers: this.#headers(),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`frame: HTTP ${response.status}`);
+    return (await response.json()) as { title: string; html: string };
   }
 
-  async frameFetch(space: string, frameId: string, request: FrameFetchRequest): Promise<FrameFetched | null> {
-    const at = `${framePath(space, frameId)}/fetch?c=${encodeURIComponent(this.#conversation)}`;
-    const response = await this.#postAt(this.#root(at), request, [404]);
+  async frameFetch(frameId: string, request: FrameFetchRequest): Promise<FrameFetched | null> {
+    const response = await this.#post(`frames/${encodeURIComponent(frameId)}/fetch`, request, [404]);
     return response.status === 404 ? null : ((await response.json()) as FrameFetched);
-  }
-
-  async frameChanges(space: string, frameId: string, changes: unknown[]): Promise<void> {
-    await this.#postAt(this.#root(`${framePath(space, frameId)}/changes`), { changes }, [404]);
-  }
-
-  async frameErrors(space: string, frameId: string, errors: string[]): Promise<void> {
-    await this.#postAt(this.#root(`${framePath(space, frameId)}/errors`), { errors }, [404]);
   }
 
   async context(): Promise<ContextDetail | null> {
     const response = await wrapperFetch(this.#url('context'), { headers: this.#headers() });
     if (!response.ok) throw new Error(`context: HTTP ${response.status}`);
     return ((await response.json()) as { detail: ContextDetail | null }).detail;
-  }
-
-  async spaces(): Promise<unknown> {
-    const response = await wrapperFetch(this.#root('spaces'), { headers: this.#headers() });
-    if (!response.ok) throw new Error(`spaces: HTTP ${response.status}`);
-    return await response.json();
-  }
-
-  async space(space: string): Promise<unknown> {
-    const response = await wrapperFetch(this.#root(`spaces/${encodeURIComponent(space)}`), {
-      headers: this.#headers(),
-    });
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`space: HTTP ${response.status}`);
-    return await response.json();
-  }
-
-  async deleteSpace(space: string): Promise<boolean> {
-    const response = await wrapperFetch(this.#root(`spaces/${encodeURIComponent(space)}`), {
-      method: 'DELETE',
-      headers: this.#headers(),
-    });
-    if (!response.ok && response.status !== 404) throw new Error(`delete space: HTTP ${response.status}`);
-    return response.status === 204;
-  }
-
-  async placeFrame(space: string, frameId: string, box: FrameBox): Promise<void> {
-    const response = await wrapperFetch(this.#root(framePath(space, frameId)), {
-      method: 'PATCH',
-      headers: { ...this.#headers(), 'content-type': 'application/json' },
-      body: JSON.stringify(box),
-    });
-    if (!response.ok && response.status !== 404) throw new Error(`place frame: HTTP ${response.status}`);
-  }
-
-  async removeFrame(space: string, frameId: string): Promise<void> {
-    const response = await wrapperFetch(this.#root(framePath(space, frameId)), {
-      method: 'DELETE',
-      headers: this.#headers(),
-    });
-    if (!response.ok && response.status !== 404) throw new Error(`remove frame: HTTP ${response.status}`);
-  }
-
-  async keepMark(space: string, { id, ...body }: Mark): Promise<void> {
-    const response = await wrapperFetch(this.#root(markPath(space, id)), {
-      method: 'PUT',
-      headers: { ...this.#headers(), 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (response.status >= 500) throw new Error(`keep mark: HTTP ${response.status}`);
-  }
-
-  async removeMark(space: string, markId: string): Promise<void> {
-    const response = await wrapperFetch(this.#root(markPath(space, markId)), {
-      method: 'DELETE',
-      headers: this.#headers(),
-    });
-    if (response.status >= 500) throw new Error(`remove mark: HTTP ${response.status}`);
   }
 
   async pastActions(): Promise<PastAction[]> {

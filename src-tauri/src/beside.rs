@@ -12,10 +12,10 @@ use tauri::{
 
 use crate::line_log::LineLog;
 use crate::one_window::{Opened, open_once};
-use crate::{PANEL, bring_forward, data_dir, space_name};
+use crate::{PANEL, bring_forward, data_dir};
 
+pub(crate) use crate::shared::CONTEXT;
 use crate::shared::CONTEXT_WIDTH;
-pub(crate) use crate::shared::{CONTEXT, SPACE_WIDTH};
 
 const CONTEXT_PAGE: &str = "context.html";
 const FIRST_HEIGHT: f64 = 240.0;
@@ -92,7 +92,7 @@ pub(crate) fn make(
         .min_inner_size(BESIDE_MIN.0, BESIDE_MIN.1)
         .visible(false)
         .transparent(true)
-        .theme(Some(theme(label)))
+        .theme(Some(tauri::Theme::Dark))
         .effects(WindowEffectsConfig {
             effects: vec![Effect::LiquidGlassRegular, Effect::HudWindow],
             state: Some(EffectState::Active),
@@ -147,7 +147,7 @@ pub(crate) async fn open_context(app: AppHandle, title: String) -> Result<(), St
 
 #[tauri::command]
 pub(crate) fn fit_beside(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
-    if window.label() != CONTEXT && space_name(window.label()).is_none() {
+    if window.label() != CONTEXT {
         return Err("only a window beside the panel is fitted".into());
     }
     if since_asked(window.label()).is_some_and(|since| since < LOGGED) {
@@ -200,7 +200,7 @@ fn taken(app: &AppHandle, label: &str, scale: f64, origin: (f64, f64)) -> Vec<Re
     app.webview_windows()
         .into_iter()
         .filter(|(other, _)| other != label)
-        .filter(|(other, _)| other == CONTEXT || space_name(other).is_some())
+        .filter(|(other, _)| other == CONTEXT)
         .filter(|(_, other)| other.is_visible().unwrap_or(false))
         .filter_map(|(_, other)| {
             let at = other.outer_position().ok()?;
@@ -213,14 +213,6 @@ fn taken(app: &AppHandle, label: &str, scale: f64, origin: (f64, f64)) -> Vec<Re
             })
         })
         .collect()
-}
-
-fn theme(label: &str) -> tauri::Theme {
-    if space_name(label).is_some() {
-        tauri::Theme::Light
-    } else {
-        tauri::Theme::Dark
-    }
 }
 
 pub(crate) fn sized(area: (f64, f64), width: f64, height: f64) -> (f64, f64) {
@@ -276,7 +268,7 @@ pub(crate) fn beside(area: (f64, f64), taken: &[Rect], (width, height): (f64, f6
 
 #[cfg(test)]
 mod tests {
-    use super::{BESIDE_MIN, CONTEXT, GAP, NOTCH_ROOM, Rect, STEP, beside, sized, theme};
+    use super::{BESIDE_MIN, GAP, NOTCH_ROOM, Rect, STEP, beside, sized};
 
     const AREA: (f64, f64) = (1512.0, 944.0);
 
@@ -339,11 +331,5 @@ mod tests {
                 (GAP + STEP).min(AREA.1 - size.1 - GAP)
             )
         );
-    }
-
-    #[test]
-    fn draws_spaces_light_and_the_context_dark() {
-        assert_eq!(theme("space-tokyo-weather"), tauri::Theme::Light);
-        assert_eq!(theme(CONTEXT), tauri::Theme::Dark);
     }
 }

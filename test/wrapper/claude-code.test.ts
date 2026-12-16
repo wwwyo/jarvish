@@ -1246,7 +1246,7 @@ describe('what the panel shows', () => {
         { id: 'skills', name: 'Skills', tokens: 0, kind: 'used', color: 'x' },
       ],
       mcpTools: [
-        { name: 'frame_change', serverName: 'jarvis', tokens: 800 },
+        { name: 'conversation_react', serverName: 'jarvis', tokens: 800 },
         { name: 'frame_add', serverName: 'jarvis', tokens: 1_200 },
         { name: 'later', serverName: 'other', tokens: 500, isLoaded: false },
       ],
@@ -1255,7 +1255,7 @@ describe('what the panel shows', () => {
         totalSkills: 1,
         includedSkills: 1,
         tokens: 90,
-        skillFrontmatter: [{ name: 'ui-sdk', source: 'project', tokens: 90 }],
+        skillFrontmatter: [{ name: 'jarvis-screen', source: 'project', tokens: 90 }],
       },
       agents: [],
     };
@@ -1274,7 +1274,7 @@ describe('what the panel shows', () => {
         items: [
           { group: 'mcp', name: 'jarvis', tokens: 2_000 },
           { group: 'memory', name: 'MEMORY.md', tokens: 400 },
-          { group: 'skill', name: 'ui-sdk', tokens: 90 },
+          { group: 'skill', name: 'jarvis-screen', tokens: 90 },
         ],
       },
     });

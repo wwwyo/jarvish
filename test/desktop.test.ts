@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import capabilities from '../src-tauri/capabilities/default.json' with { type: 'json' };
 import tauri from '../src-tauri/tauri.conf.json' with { type: 'json' };
 import { EVAL_FILES, WINDOWS } from '../src/desktop.ts';
-import { SPACE_NAME } from '../src/ui/space-name.ts';
 import { EvalFolder, newId } from '../wrapper/transcription-eval.ts';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -22,17 +21,9 @@ function filesIn(dir: string): string[] {
 describe('what the app and its native side share', () => {
   it('names the windows tauri.conf.json makes and the capability covers', () => {
     const made = tauri.app.windows.map((window) => window.label);
-    expect(made).toEqual(expect.arrayContaining([WINDOWS.panel, WINDOWS.actions, WINDOWS.settings, WINDOWS.spaces]));
+    expect(made).toEqual(expect.arrayContaining([WINDOWS.panel, WINDOWS.actions, WINDOWS.settings]));
     expect(capabilities.windows).toEqual(
-      expect.arrayContaining([
-        WINDOWS.panel,
-        WINDOWS.actions,
-        WINDOWS.settings,
-        WINDOWS.context,
-        WINDOWS.eval,
-        WINDOWS.spaces,
-        `${WINDOWS.spacePrefix}*`,
-      ]),
+      expect.arrayContaining([WINDOWS.panel, WINDOWS.actions, WINDOWS.settings, WINDOWS.context, WINDOWS.eval]),
     );
   });
 
@@ -49,11 +40,6 @@ describe('what the app and its native side share', () => {
     );
     expect(called.size).toBeGreaterThan(0);
     expect([...called].filter((name) => name && !registered.has(name))).toEqual([]);
-  });
-
-  it('takes space names up to the length the native side takes', () => {
-    expect(SPACE_NAME.test('a'.repeat(WINDOWS.spaceNameMax))).toBe(true);
-    expect(SPACE_NAME.test('a'.repeat(WINDOWS.spaceNameMax + 1))).toBe(false);
   });
 
   it("reads the transcription test's files as the native side writes them", () => {

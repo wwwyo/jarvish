@@ -18,6 +18,7 @@ import { Conversations } from '../../wrapper/conversations.ts';
 import type { JarvisEvent } from '../../wrapper/events.ts';
 import { Fields } from '../../wrapper/field.ts';
 import type { FinishForm } from '../../wrapper/forms.ts';
+import { Frames } from '../../wrapper/frames.ts';
 import type { Harness, HarnessContext, HarnessSession } from '../../wrapper/harness.ts';
 import { Inbox } from '../../wrapper/inbox.ts';
 import type { AnswerReader } from '../../wrapper/jev.ts';
@@ -28,7 +29,6 @@ import type { MemorySetup } from '../../wrapper/memory/routes.ts';
 import type { OwnerServers } from '../../wrapper/owner-servers.ts';
 import { SecretsKeychain } from '../../wrapper/secrets.ts';
 import type { SetupRouteOptions } from '../../wrapper/setup.ts';
-import { Spaces } from '../../wrapper/spaces.ts';
 import { Store } from '../../wrapper/store.ts';
 import { Traces } from '../../wrapper/telemetry.ts';
 import { ToolPermissions } from '../../wrapper/tool-permissions.ts';
@@ -132,7 +132,7 @@ export class FakeHarness implements Harness {
 export interface Setup {
   app: ReturnType<typeof createApp>;
   conversations: Conversations;
-  spaces: Spaces;
+  frames: Frames;
   fields: Fields;
   store: Store;
   dir: string;
@@ -180,10 +180,9 @@ export function setup(
   const inbox = options.inbox
     ? new Inbox({ store, changed: () => conversations.broadcastAll({ type: 'inbox' }) })
     : null;
-  const spaces = new Spaces(store, (change) => conversations.broadcastAll({ type: 'space-changed', ...change }));
+  const frames = new Frames(store);
   const conversations: Conversations = new Conversations({
     store,
-    spaces,
     harness,
     mcpUrl: `http://${HOST}/mcp`,
     actionTimeoutMs: options.actionTimeoutMs ?? 5_000,
@@ -192,7 +191,6 @@ export function setup(
     traces: options.traces,
     finishForm: options.finishForm,
     ...(inbox ? { inbox } : {}),
-    readsFrames: options.control?.policy.panel !== 'deny',
   });
   const always = options.always?.(dir, store);
   const fields = new Fields(conversations);
@@ -209,7 +207,7 @@ export function setup(
   const app = createApp({
     passes: jarvisControl,
     conversations,
-    spaces,
+    frames,
     fields,
     ...(options.checkCommand ? { checkCommand: options.checkCommand } : {}),
     ...(options.openCommand ? { openCommand: options.openCommand } : {}),
@@ -238,7 +236,7 @@ export function setup(
   return {
     app,
     conversations,
-    spaces,
+    frames,
     fields,
     store,
     dir,

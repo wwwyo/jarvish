@@ -33,23 +33,9 @@ const MIGRATIONS: readonly string[] = [
    UPDATE settings SET value = replace(value, '"kind":"variables"', '"kind":"secrets"') WHERE key = 'standing-forms';`,
 ];
 
-export interface SpaceRow {
-  name: string;
-  updatedAt: string;
-}
-
 export interface FrameRow {
   id: string;
-  space: string;
   data: string;
-  updatedAt: string;
-}
-
-export interface MarkRow {
-  id: string;
-  space: string;
-  data: string;
-  unread: boolean;
 }
 
 export interface ConversationRow {
@@ -126,24 +112,12 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
         data TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS spaces (
-        name TEXT PRIMARY KEY,
-        updated_at TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS frames (
+      CREATE TABLE IF NOT EXISTS reply_frames (
         id TEXT PRIMARY KEY,
-        space TEXT NOT NULL,
+        conversation_id TEXT NOT NULL,
         data TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        created_at TEXT NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS frames_by_space ON frames (space);
-      CREATE TABLE IF NOT EXISTS marks (
-        id TEXT PRIMARY KEY,
-        space TEXT NOT NULL,
-        data TEXT NOT NULL,
-        unread INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS marks_by_space ON marks (space);
       CREATE TABLE IF NOT EXISTS inbox (
         id TEXT PRIMARY KEY,
         data TEXT NOT NULL,
@@ -320,86 +294,22 @@ export class Store implements VocabularyStore, ExtensionsStore, LanguageStore {
       .run(id, JSON.stringify(messages), new Date().toISOString());
   }
 
-  spaceRows(): SpaceRow[] {
-    return this.#db
-      .prepare('SELECT name, updated_at AS updatedAt FROM spaces ORDER BY updated_at DESC, rowid DESC')
-      .all() as unknown as SpaceRow[];
-  }
-
-  keepSpace(name: string, updatedAt: string): void {
-    this.#db
-      .prepare(
-        'INSERT INTO spaces (name, updated_at) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET updated_at = excluded.updated_at',
-      )
-      .run(name, updatedAt);
-  }
-
-  removeSpace(name: string): boolean {
-    this.#db.prepare('DELETE FROM frames WHERE space = ?').run(name);
-    this.#db.prepare('DELETE FROM marks WHERE space = ?').run(name);
-    return this.#db.prepare('DELETE FROM spaces WHERE name = ?').run(name).changes > 0;
-  }
-
-  frameRows(space: string): FrameRow[] {
-    return this.#db
-      .prepare('SELECT id, space, data, updated_at AS updatedAt FROM frames WHERE space = ? ORDER BY rowid')
-      .all(space) as unknown as FrameRow[];
-  }
-
-  frameRow(id: string): FrameRow | null {
+  frameRow(conversationId: string, id: string): FrameRow | null {
     return (
-      (this.#db.prepare('SELECT id, space, data, updated_at AS updatedAt FROM frames WHERE id = ?').get(id) as
-        FrameRow | undefined) ?? null
+      (this.#db
+        .prepare('SELECT id, data FROM reply_frames WHERE id = ? AND conversation_id = ?')
+        .get(id, conversationId) as FrameRow | undefined) ?? null
     );
   }
 
-  keepFrame(id: string, space: string, data: unknown, updatedAt: string): void {
+  keepFrame(conversationId: string, id: string, data: unknown): void {
     this.#db
-      .prepare(
-        'INSERT INTO frames (id, space, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
-      )
-      .run(id, space, JSON.stringify(data), updatedAt);
+      .prepare('INSERT INTO reply_frames (id, conversation_id, data, created_at) VALUES (?, ?, ?, ?)')
+      .run(id, conversationId, JSON.stringify(data), new Date().toISOString());
   }
 
-  removeFrame(id: string): boolean {
-    return this.#db.prepare('DELETE FROM frames WHERE id = ?').run(id).changes > 0;
-  }
-
-  markRows(space: string): MarkRow[] {
-    const rows = this.#db
-      .prepare('SELECT id, space, data, unread FROM marks WHERE space = ? ORDER BY rowid')
-      .all(space) as { id: string; space: string; data: string; unread: number }[];
-    return rows.map((row) => ({ ...row, unread: row.unread === 1 }));
-  }
-
-  markRow(id: string): MarkRow | null {
-    const row = this.#db.prepare('SELECT id, space, data, unread FROM marks WHERE id = ?').get(id) as
-      { id: string; space: string; data: string; unread: number } | undefined;
-    return row ? { ...row, unread: row.unread === 1 } : null;
-  }
-
-  keepMark(id: string, space: string, data: unknown): void {
-    this.#db
-      .prepare(
-        'INSERT INTO marks (id, space, data, unread) VALUES (?, ?, ?, 1) ON CONFLICT(id) DO UPDATE SET data = excluded.data, unread = 1',
-      )
-      .run(id, space, JSON.stringify(data));
-  }
-
-  removeMark(id: string): boolean {
-    return this.#db.prepare('DELETE FROM marks WHERE id = ?').run(id).changes > 0;
-  }
-
-  unreadMarkCount(space: string): number {
-    const row = this.#db.prepare('SELECT COUNT(*) AS count FROM marks WHERE space = ? AND unread = 1').get(space) as {
-      count: number;
-    };
-    return row.count;
-  }
-
-  readMarks(space: string, ids: readonly string[]): void {
-    const read = this.#db.prepare('UPDATE marks SET unread = 0 WHERE space = ? AND id = ?');
-    for (const id of ids) read.run(space, id);
+  forgetFrames(conversationId: string): void {
+    this.#db.prepare('DELETE FROM reply_frames WHERE conversation_id = ?').run(conversationId);
   }
 
   openInboxItems(): unknown[] {

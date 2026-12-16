@@ -16,7 +16,7 @@ Point at a page in another app and say "what is this?". Jarvis reads the window 
 ## Features
 
 - **Hands free 🎙️**: the panel at the camera notch always listens.
-- **Answers you can press 💬**: Jarvis draws frames with choice buttons, lists and diagrams, one window per subject. A press is your reply.
+- **Answers you can press 💬**: Jarvis draws frames with choice buttons, lists and diagrams under its reply. A press is your reply.
 - **Asks before it acts 🙋**: when a step needs your yes, a card shows at the right edge, and you answer by click or by voice.
 - **Works your Mac 🖥️**: it opens apps and pages, arranges windows and operates apps and web pages, each step under an allow, ask or deny policy.
 - **Remembers you 🧠**: what you say goes to a memory of Markdown files in Git, and Jarvis recalls it in later conversations.

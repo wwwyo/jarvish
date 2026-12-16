@@ -5,10 +5,10 @@ use tauri::{Manager, WebviewWindow};
 
 use crate::PANEL;
 use crate::beside::Rect;
-use crate::notch::{self, Frame, Side};
+use crate::notch::{self, Frame};
+pub(crate) use crate::shared::ACTIONS;
 #[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 use crate::shared::EDGE_NEAR;
-pub(crate) use crate::shared::{ACTIONS, SPACES};
 
 const EDGE_MIN: (f64, f64) = (12.0, 24.0);
 const EDGE_MAX: (f64, f64) = (840.0, 720.0);
@@ -33,32 +33,20 @@ fn through(label: &str, point: (f64, f64)) -> bool {
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) fn touches(side: Side, (x, y): (f64, f64), screen: Frame) -> bool {
+pub(crate) fn touches((x, y): (f64, f64), screen: Frame) -> bool {
     let middle = screen.y + screen.height / 2.0;
-    if (y - middle).abs() > screen.height * BAND {
-        return false;
-    }
-    let (left, right) = (screen.x, screen.x + screen.width);
-    match side {
-        Side::LeftMiddle => x >= left && x <= left + REACH,
-        Side::RightMiddle => x <= right && x >= right - REACH,
-    }
+    let right = screen.x + screen.width;
+    (y - middle).abs() <= screen.height * BAND && x <= right && x >= right - REACH
 }
 
 #[cfg(target_os = "macos")]
 const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(40);
 
 #[cfg(target_os = "macos")]
-static NEAR: [std::sync::atomic::AtomicBool; 2] = [
-    std::sync::atomic::AtomicBool::new(false),
-    std::sync::atomic::AtomicBool::new(false),
-];
+static NEAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
-static THROUGH: [std::sync::atomic::AtomicBool; 2] = [
-    std::sync::atomic::AtomicBool::new(false),
-    std::sync::atomic::AtomicBool::new(false),
-];
+static THROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
 pub(crate) fn watch_edges(app: tauri::AppHandle) {
@@ -100,40 +88,35 @@ fn look(app: &tauri::AppHandle) {
         return;
     };
     let point = NSEvent::mouseLocation();
-    for (index, (label, side)) in [(SPACES, Side::LeftMiddle), (ACTIONS, Side::RightMiddle)]
-        .into_iter()
-        .enumerate()
-    {
-        let Some(window) = app.get_webview_window(label) else {
-            continue;
-        };
-        let Ok(pointer) = window.ns_window() else {
-            continue;
-        };
-        // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
-        let ns_window: &NSWindow = unsafe { &*pointer.cast() };
-        let frame = ns_window.frame();
-        let inside = ns_window.isVisible()
-            && point.x >= frame.origin.x
-            && point.x <= frame.origin.x + frame.size.width
-            && point.y >= frame.origin.y
-            && point.y <= frame.origin.y + frame.size.height;
-        let screen = notch::chosen_display()
-            .or_else(|| ns_window.screen().map(|screen| notch::frame_of(&screen)));
-        let near = inside || screen.is_some_and(|screen| touches(side, (point.x, point.y), screen));
-        if NEAR[index].swap(near, Ordering::Relaxed) != near {
-            let _ = app.emit_to(label, EDGE_NEAR, near);
-        }
-        let pass = inside && {
-            let local = ns_window.convertPointFromScreen(point);
-            let height = ns_window
-                .contentView()
-                .map_or(frame.size.height, |view| view.frame().size.height);
-            through(label, (local.x, height - local.y)) && another_app_below(ns_window, point, mtm)
-        };
-        if THROUGH[index].swap(pass, Ordering::Relaxed) != pass {
-            ns_window.setIgnoresMouseEvents(pass);
-        }
+    let Some(window) = app.get_webview_window(ACTIONS) else {
+        return;
+    };
+    let Ok(pointer) = window.ns_window() else {
+        return;
+    };
+    // SAFETY: Tauri's window on macOS is an NSWindow, alive as long as `window` is.
+    let ns_window: &NSWindow = unsafe { &*pointer.cast() };
+    let frame = ns_window.frame();
+    let inside = ns_window.isVisible()
+        && point.x >= frame.origin.x
+        && point.x <= frame.origin.x + frame.size.width
+        && point.y >= frame.origin.y
+        && point.y <= frame.origin.y + frame.size.height;
+    let screen = notch::chosen_display()
+        .or_else(|| ns_window.screen().map(|screen| notch::frame_of(&screen)));
+    let near = inside || screen.is_some_and(|screen| touches((point.x, point.y), screen));
+    if NEAR.swap(near, Ordering::Relaxed) != near {
+        let _ = app.emit_to(ACTIONS, EDGE_NEAR, near);
+    }
+    let pass = inside && {
+        let local = ns_window.convertPointFromScreen(point);
+        let height = ns_window
+            .contentView()
+            .map_or(frame.size.height, |view| view.frame().size.height);
+        through(ACTIONS, (local.x, height - local.y)) && another_app_below(ns_window, point, mtm)
+    };
+    if THROUGH.swap(pass, Ordering::Relaxed) != pass {
+        ns_window.setIgnoresMouseEvents(pass);
     }
 }
 
@@ -156,12 +139,11 @@ fn another_app_below(
             .is_none()
 }
 
-fn side_of(window: &WebviewWindow) -> Result<Side, String> {
-    match window.label() {
-        SPACES => Ok(Side::LeftMiddle),
-        ACTIONS => Ok(Side::RightMiddle),
-        _ => Err("only the spaces and the actions sit at the edge".into()),
+fn at_edge(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() != ACTIONS {
+        return Err("only the actions sit at the edge".into());
     }
+    Ok(())
 }
 
 fn fitted((width, height): (f64, f64), (width_room, height_room): (f64, f64)) -> (f64, f64) {
@@ -182,14 +164,14 @@ pub(crate) fn place_edge(
     height: f64,
     drawn: Vec<Rect>,
 ) -> Result<(), String> {
-    let side = side_of(&window)?;
+    at_edge(&window)?;
     if let Ok(mut kept) = DRAWN.lock() {
         kept.insert(window.label().to_string(), drawn);
     }
     let panel = window.app_handle().get_webview_window(PANEL);
     let fit =
         |width_room: f64, height_room: f64| fitted((width, height), (width_room, height_room));
-    if notch::pin(&window, panel.as_ref(), fit, 0.0, side) {
+    if notch::pin(&window, panel.as_ref(), fit, 0.0) {
         return Ok(());
     }
     let size = fitted((width, height), EDGE_MAX);
@@ -204,20 +186,20 @@ pub(crate) fn place_edge(
 
 #[tauri::command]
 pub(crate) fn hide_edge(window: WebviewWindow) -> Result<(), String> {
-    side_of(&window)?;
+    at_edge(&window)?;
     window.hide().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub(crate) fn focus_edge(window: WebviewWindow) -> Result<(), String> {
-    side_of(&window)?;
+    at_edge(&window)?;
     notch::note_front();
     window.set_focus().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub(crate) fn release_edge(window: WebviewWindow) -> Result<(), String> {
-    side_of(&window)?;
+    at_edge(&window)?;
     notch::give_back();
     Ok(())
 }
@@ -226,7 +208,7 @@ pub(crate) fn release_edge(window: WebviewWindow) -> Result<(), String> {
 mod tests {
     use super::{EDGE_MAX, EDGE_MIN, fitted, passes_through, touches};
     use crate::beside::Rect;
-    use crate::notch::{Frame, Side};
+    use crate::notch::Frame;
 
     const SCREEN: Frame = Frame {
         x: 100.0,
@@ -236,15 +218,13 @@ mod tests {
     };
 
     #[test]
-    fn is_touched_only_at_its_own_edge_around_the_middle() {
-        assert!(touches(Side::LeftMiddle, (100.0, 400.0), SCREEN));
-        assert!(touches(Side::LeftMiddle, (101.5, 210.0), SCREEN));
-        assert!(!touches(Side::LeftMiddle, (103.0, 400.0), SCREEN));
-        assert!(!touches(Side::LeftMiddle, (100.0, 150.0), SCREEN));
-        assert!(!touches(Side::LeftMiddle, (1099.0, 400.0), SCREEN));
-        assert!(touches(Side::RightMiddle, (1099.0, 400.0), SCREEN));
-        assert!(!touches(Side::RightMiddle, (1099.0, 700.0), SCREEN));
-        assert!(!touches(Side::RightMiddle, (100.0, 400.0), SCREEN));
+    fn is_touched_only_at_the_right_edge_around_the_middle() {
+        assert!(touches((1099.0, 400.0), SCREEN));
+        assert!(touches((1098.5, 210.0), SCREEN));
+        assert!(!touches((1097.0, 400.0), SCREEN));
+        assert!(!touches((1099.0, 150.0), SCREEN));
+        assert!(!touches((1099.0, 700.0), SCREEN));
+        assert!(!touches((100.0, 400.0), SCREEN));
     }
 
     #[test]

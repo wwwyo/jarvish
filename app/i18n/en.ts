@@ -1,7 +1,6 @@
 import type { HeldKey } from '../../src/dictation-key.ts';
 import type { Effort } from '../../src/effort.ts';
 import type { WorkKind, WorkState } from '../../src/work.ts';
-import type { CanvasTool } from '../canvas.ts';
 import type { FactKind, MemoryRefused } from '../wrapper.ts';
 
 const HELD_KEY_NAMES: Record<HeldKey, string> = {
@@ -18,7 +17,6 @@ const HELD_KEY_NAMES: Record<HeldKey, string> = {
 
 export const en = {
   panelTitle: 'Jarvis',
-  spaceTitle: 'Jarvis: frames',
   settingsTitle: 'Jarvis settings',
 
   exchangeLabel: 'Latest exchange',
@@ -28,6 +26,7 @@ export const en = {
   sendAgain: 'Send again',
   copy: 'Copy',
   copied: 'Copied',
+  frameStart: (title: string) => `Show ${title}`,
   typeLabel: 'Type or paste for Jarvis',
   attachedLabel: 'Images to send',
   removeImage: 'Remove image',
@@ -103,10 +102,6 @@ export const en = {
   contextGroup: (group: 'mcp' | 'memory' | 'skill' | 'agent') =>
     ({ mcp: 'MCP', memory: 'Memory', skill: 'Skill', agent: 'Agent' })[group],
 
-  spacesLabel: 'Spaces',
-  spacesSearch: 'Search',
-  spacesDelete: 'Delete',
-
   actionsLabel: 'Inbox',
   actionsPin: 'Keep open',
   actionsAsking: 'Asking you',
@@ -138,21 +133,6 @@ export const en = {
   noticePermission: 'The Mac needs your permission',
   noticeDismiss: 'Dismiss',
   openInBrowser: 'Open in browser',
-
-  canvasTools: 'Tools',
-  canvasTool: (tool: CanvasTool) =>
-    ({
-      operate: 'Operate',
-      selection: 'Select',
-      hand: 'Pan',
-      pen: 'Pen',
-      rect: 'Rectangle',
-      ellipse: 'Ellipse',
-      diamond: 'Diamond',
-      arrow: 'Arrow',
-      text: 'Text',
-    })[tool],
-  spaceEmpty: 'What Jarvis shows comes here.',
 
   settingsSections: 'Settings sections',
   settingsConnecting: 'Connecting to Jarvis…',

@@ -257,74 +257,6 @@ html[data-window="panel"] :focus-visible {
 .said-failed {
   opacity: 0.6;
 }
-
-.space {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  box-sizing: border-box;
-}
-
-.space-canvas {
-  position: relative;
-  flex: 1;
-  overflow: hidden;
-}
-
-.space-canvas-frames {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-}
-
-.space-canvas-frame {
-  position: absolute;
-  outline: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--background);
-}
-
-.space-canvas-draw {
-  position: absolute;
-  inset: 0;
-}
-
-.space-canvas--operate .space-canvas-draw,
-.space-canvas--operate .space-canvas-draw * {
-  pointer-events: none !important;
-}
-
-.space-canvas .excalidraw {
-  background: transparent;
-}
-
-.space-canvas .excalidraw .layer-ui__wrapper {
-  display: none;
-}
-
-.space-canvas-tools {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  z-index: 5;
-  transform: translateX(-50%);
-}
-
-html[data-window="space"] .space {
-  padding-top: 36px;
-}
-
-.space-drag {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 10;
-  height: 36px;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
 .window-wait {
   padding: 36px 18px 18px;
 }
@@ -488,12 +420,6 @@ button.context {
   color: inherit;
   cursor: pointer;
 }
-
-.space-empty {
-  margin: auto;
-  opacity: 0.6;
-}
-
 .context {
   display: inline-flex;
   align-items: center;
@@ -546,13 +472,40 @@ button.context {
 }
 
 .frame {
-  margin: 0;
+  margin: 8px 0;
 }
 
 .frame iframe {
   display: block;
   width: 100%;
   border: 0;
+  border-radius: 10px;
+  background: var(--white);
+}
+
+.frame-waiting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--white) 16%, transparent);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.frame-waiting span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame-waiting:is(:hover, [data-hover]) {
+  background: color-mix(in srgb, var(--white) 8%, transparent);
 }
 
 .action,
@@ -1319,31 +1272,6 @@ button.context {
   background: var(--black);
   white-space: normal;
 }
-
-.reply-spaces {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.reply-space {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--white) 10%, transparent);
-  color: var(--gray-965);
-  font-size: 12px;
-}
-
-.reply-space:is(:hover, [data-hover]) {
-  background: color-mix(in srgb, var(--white) 16%, transparent);
-}
-
 .reply-dismiss {
   position: absolute;
   top: -9px;
@@ -2226,16 +2154,12 @@ button.context {
   }
 }
 
-html[data-window="spaces"],
-html[data-window="spaces"] body,
 html[data-window="actions"],
 html[data-window="actions"] body {
   overflow: hidden;
   background: transparent;
 }
 
-html[data-window="spaces"] :focus,
-html[data-window="spaces"] :focus-visible,
 html[data-window="actions"] :focus,
 html[data-window="actions"] :focus-visible {
   outline: none;
@@ -2492,144 +2416,6 @@ html[data-window="actions"] .edge-dot {
 .edge svg {
   flex: none;
 }
-
-.spaces-card {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 14px 10px 14px 2px;
-  animation: card-in 280ms var(--ease-out) both;
-}
-
-.edge[data-closing] .spaces-card {
-  animation: card-out 160ms var(--ease-in-out) both;
-}
-
-.spaces-search {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 19px;
-  background: color-mix(in srgb, var(--white) 8%, transparent);
-  color: color-mix(in srgb, var(--white) 55%, transparent);
-}
-
-.spaces-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: var(--white);
-  font: inherit;
-  font-size: 15px;
-}
-
-.spaces-search input::placeholder {
-  color: color-mix(in srgb, var(--white) 40%, transparent);
-}
-
-.spaces-rows {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  margin: 6px 0 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-  scrollbar-width: none;
-}
-
-.spaces-row {
-  display: flex;
-  align-items: center;
-  border-radius: 10px;
-}
-
-.spaces-row:is(:hover, [data-hover]),
-.spaces-row:has(.spaces-pick:focus-visible) {
-  background: color-mix(in srgb, var(--white) 8%, transparent);
-}
-
-.spaces-row:has(.spaces-pick:focus-visible) {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--white) 50%, transparent);
-}
-
-.spaces-pick {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  height: 40px;
-  padding: 0 0 0 10px;
-  border: 0;
-  background: none;
-  color: var(--white);
-  font: inherit;
-  font-size: 15px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.spaces-icon {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--white) 12%, transparent);
-}
-
-.spaces-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.spaces-open {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--white);
-}
-
-.spaces-delete {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  margin-right: 4px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: color-mix(in srgb, var(--white) 70%, transparent);
-  opacity: 0;
-  cursor: pointer;
-}
-
-.spaces-row:is(:hover, [data-hover]) .spaces-delete,
-.spaces-row:has(.spaces-pick:focus-visible) .spaces-delete,
-.spaces-delete:focus-visible {
-  opacity: 1;
-}
-
-.spaces-delete:is(:hover, [data-hover]) {
-  background: color-mix(in srgb, var(--white) 12%, transparent);
-}
-
 .action-fields {
   display: flex;
   flex-direction: column;
@@ -4168,7 +3954,7 @@ html[data-window="settings"] .choice > :is([data-slot="radio"], [data-slot="chec
   background: var(--ui-popup, var(--ui-background));
 }
 
-html:is([data-window="settings"], [data-window="space"], [data-window="context"], [data-window="eval"]) {
+html:is([data-window="settings"], [data-window="context"], [data-window="eval"]) {
   --settings-text: var(--gray-929);
   --settings-quiet: color-mix(in srgb, var(--gray-929) 62%, transparent);
   --settings-fill: color-mix(in srgb, var(--white) 6%, transparent);
@@ -4198,7 +3984,7 @@ html:is([data-window="settings"], [data-window="space"], [data-window="context"]
   color: var(--settings-text);
 }
 
-html:is([data-window="settings"], [data-window="space"], [data-window="context"], [data-window="eval"]) body {
+html:is([data-window="settings"], [data-window="context"], [data-window="eval"]) body {
   margin: 0;
   overflow: hidden;
   background: linear-gradient(
@@ -4209,37 +3995,16 @@ html:is([data-window="settings"], [data-window="space"], [data-window="context"]
   );
 }
 
-html:is([data-window="space"], [data-window="context"]) body {
+html[data-window="context"] body {
   overflow-y: auto;
   min-height: 100vh;
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  html:is([data-window="settings"], [data-window="space"], [data-window="context"], [data-window="eval"]) body {
+  html:is([data-window="settings"], [data-window="context"], [data-window="eval"]) body {
     background: var(--gray-102);
   }
 }
-
-html[data-window="space"] {
-  --settings-text: var(--gray-118);
-  --settings-quiet: color-mix(in srgb, var(--gray-118) 55%, transparent);
-  --settings-fill: color-mix(in srgb, var(--black) 4%, transparent);
-  --settings-fill-strong: color-mix(in srgb, var(--black) 8%, transparent);
-  --settings-hairline: color-mix(in srgb, var(--black) 10%, transparent);
-  --accent: var(--gray-118);
-  --accent-ink: var(--white);
-  --ui-input: color-mix(in srgb, var(--black) 14%, transparent);
-  --ui-primary-foreground: var(--white);
-  --ui-ring-border: color-mix(in srgb, var(--black) 32%, transparent);
-  --ui-popup: var(--white);
-  color-scheme: light;
-  color: var(--settings-text);
-}
-
-html[data-window="space"] body {
-  background: var(--white);
-}
-
 html[data-window="settings"] .settings {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -4350,7 +4115,7 @@ html:is([data-window="settings"], [data-window="eval"]) [data-slot="button"]:not
   --row-quiet: var(--setup-quiet);
 }
 
-html:is([data-window="settings"], [data-window="space"], [data-window="context"], [data-window="eval"]) {
+html:is([data-window="settings"], [data-window="context"], [data-window="eval"]) {
   --row-fill: var(--settings-fill);
   --row-hover: color-mix(in srgb, var(--white) 10%, transparent);
   --row-line: var(--settings-hairline);

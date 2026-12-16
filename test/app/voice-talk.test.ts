@@ -3,14 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { joined, Talk } from '../../app/voice-talk.ts';
 import type { SendResult, StoredEvent } from '../../app/wrapper.ts';
 import type { EdgeCard, Looking, ScreenPoint } from '../../src/edge-card.ts';
-import type { Pointed } from '../../src/pointed.ts';
 
 function talking(answers: (SendResult | Error)[] = []) {
   const sent: string[] = [];
   const looked: Looking[] = [];
   const unsent: string[] = [];
-  const sight: Looking = { space: null, card: null, pointed: null, pointer: null };
-  const pointer: { at: Pointed | null; screen: ScreenPoint | null } = { at: null, screen: null };
+  const sight: Looking = { card: null, pointer: null };
+  const pointer: { screen: ScreenPoint | null } = { screen: null };
   const done = { aborts: 0 };
   const reactions: string[] = [];
   const timings: unknown[] = [];
@@ -21,7 +20,7 @@ function talking(answers: (SendResult | Error)[] = []) {
     now: () => clock.now,
     listening: () => voice.listening,
     look: async () => ({ ...sight }),
-    point: async () => ({ pointed: pointer.at, pointer: pointer.screen }),
+    point: async () => ({ pointer: pointer.screen }),
     send: async (text, looking) => {
       sent.push(text);
       looked.push(looking);
@@ -325,46 +324,46 @@ describe('answering sooner', () => {
   });
 });
 
-describe('the space and the card the owner looks at', () => {
+describe('the card the owner looks at', () => {
   const card: EdgeCard = { kind: 'inbox', id: 'i-0000000a' };
+  const other: EdgeCard = { kind: 'inbox', id: 'i-0000000b' };
+  const third: EdgeCard = { kind: 'inbox', id: 'i-0000000c' };
 
   it('goes with the words as it was when the owner began to talk, and stays with words joined to them', async () => {
     const { talk, sent, looked, sight, event, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
     ]);
-    sight.space = 'weather';
     sight.card = card;
     talk.talking();
-    sight.space = 'budget';
-    sight.card = null;
+    sight.card = other;
     talk.talking();
     await talk.heard('今日の予定は', { complete: false, looking: talk.took() });
     event({ type: 'turn-start', turnId: 't1', text: '今日の予定は' });
     clock.now += 1_500;
     talk.talking();
-    sight.space = null;
+    sight.card = null;
     clock.now += 1_000;
     await talk.heard('何がある？', { looking: talk.took() });
     expect(sent).toEqual(['今日の予定は', '今日の予定は何がある？']);
     expect(looked).toEqual([
-      { space: 'weather', card, pointed: null, pointer: null },
-      { space: 'weather', card, pointed: null, pointer: null },
+      { card, pointer: null },
+      { card, pointer: null },
     ]);
   });
 
-  it('keeps each talk to the space at its own start, even while the one before is still being typed elsewhere', async () => {
+  it('keeps each talk to the card at its own start, even while the one before is still being typed elsewhere', async () => {
     const { talk, looked, sight } = talking();
-    sight.space = 'weather';
+    sight.card = card;
     talk.talking();
     const first = talk.took();
-    sight.space = 'budget';
+    sight.card = other;
     talk.talking();
     talk.settled();
-    sight.space = 'todo';
+    sight.card = third;
     await talk.heard('これを消して', { looking: talk.took() });
-    expect(await first).toEqual({ space: 'weather', card: null, pointed: null, pointer: null });
-    expect(looked).toEqual([{ space: 'budget', card: null, pointed: null, pointer: null }]);
+    expect(await first).toEqual({ card, pointer: null });
+    expect(looked).toEqual([{ card: other, pointer: null }]);
   });
 
   it('looks again once a talk came to nothing, and when the words come with no start of talk seen', async () => {
@@ -372,57 +371,51 @@ describe('the space and the card the owner looks at', () => {
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
     ]);
-    sight.space = 'weather';
+    sight.card = card;
     talk.talking();
     talk.took();
-    sight.space = 'budget';
+    sight.card = other;
     talk.talking();
-    sight.space = 'todo';
-    sight.card = card;
+    sight.card = third;
     await talk.heard('これを消して', { looking: talk.took() });
     await talk.heard('ありがとう');
     expect(looked).toEqual([
-      { space: 'budget', card: null, pointed: null, pointer: null },
-      { space: 'todo', card, pointed: null, pointer: null },
+      { card: other, pointer: null },
+      { card: third, pointer: null },
     ]);
   });
 
-  it('takes what the pointer was on when the user stopped speaking, also for words joined to the ones before', async () => {
-    const { talk, looked, sight, pointer, event, clock } = talking([
+  it('takes where the pointer was when the user stopped speaking, also for words joined to the ones before', async () => {
+    const { talk, looked, pointer, event, clock } = talking([
       { turnId: 't1', seq: 1 },
       { turnId: 't2', seq: 3 },
       { turnId: 't3', seq: 5 },
     ]);
-    const save: Pointed = {
-      space: 'budget',
-      frame: 'f-0000000a',
-      parts: [{ ref: 'c1', component: 'button', text: 'Save' }],
-    };
-    sight.space = 'weather';
-    pointer.at = save;
+    const save = { x: 640, y: 310 };
+    pointer.screen = save;
     talk.talking();
-    pointer.at = null;
+    pointer.screen = null;
     talk.stopped();
-    pointer.at = save;
+    pointer.screen = save;
     await talk.heard('これを', { complete: false, looking: talk.took(), pointing: talk.pointingAtStop() });
     event({ type: 'turn-start', turnId: 't1', text: 'これを' });
     clock.now += 1_500;
     talk.talking();
     talk.stopped();
-    pointer.at = null;
+    pointer.screen = null;
     await talk.heard('大きく', { looking: talk.took(), pointing: talk.pointingAtStop() });
     event({ type: 'turn-start', turnId: 't2', text: 'これを大きく' });
     clock.now += 60_000;
-    pointer.at = save;
+    pointer.screen = save;
     talk.talking();
     talk.stopped();
     talk.talking();
-    pointer.at = null;
+    pointer.screen = null;
     await talk.heard('次', { looking: talk.took(), pointing: talk.pointingAtStop() });
     expect(looked).toEqual([
-      { space: 'weather', card: null, pointed: null, pointer: null },
-      { space: 'weather', card: null, pointed: save, pointer: null },
-      { space: 'weather', card: null, pointed: null, pointer: null },
+      { card: null, pointer: null },
+      { card: null, pointer: save },
+      { card: null, pointer: null },
     ]);
   });
 

@@ -12,7 +12,8 @@ function setup(options: { answer?: string | Promise<string>; response?: () => Re
   const asked: ActionRequest[] = [];
   const sent: { url: string; init: RequestInit }[] = [];
   const frameFetch = new FrameFetch({
-    frame: (frameId) => (frameId === 'cf' ? { title: 'Cloudflare', hosts: ['api.cloudflare.com'] } : null),
+    frame: (_conversationId, frameId) =>
+      frameId === 'cf' ? { title: 'Cloudflare', hosts: ['api.cloudflare.com'] } : null,
     action: async (_, request) => {
       asked.push(request);
       return options.answer ?? ALLOW;
@@ -219,7 +220,7 @@ describe('fetch from a frame', () => {
     const started = (answer: string) => {
       const asked: ActionRequest[] = [];
       const frameFetch = new FrameFetch({
-        frame: (frameId) => {
+        frame: (_conversationId, frameId) => {
           const title = titles[frameId];
           return title === undefined ? null : { title, hosts: ['api.cloudflare.com'] };
         },

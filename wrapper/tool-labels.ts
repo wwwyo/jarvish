@@ -1,12 +1,7 @@
 import { connectorName, MAC_MCP, roleTool } from './control/control.ts';
 import type { Words } from './words/index.ts';
 
-const DRAWS = new Set([
-  'mcp__screen__frame_add',
-  'mcp__screen__frame_change',
-  'mcp__screen__frame_remove',
-  'mcp__conversation__conversation_react',
-]);
+const DRAWS = new Set(['mcp__screen__frame_add', 'mcp__conversation__conversation_react']);
 
 export function drawsOnPanel(name: string): boolean {
   return DRAWS.has(name);
@@ -75,7 +70,6 @@ function macLabel(tool: string, raw: (key: string) => string, w: Words): string 
 function jarvisLabel(tool: string, raw: (key: string) => string, w: Words): string {
   const l = w.label;
   if (tool.startsWith('frame_')) return l.frame;
-  if (tool === 'space_list' || tool === 'space_read') return l.spaces;
   if (tool.startsWith('vocabulary_')) return l.vocabulary;
   if (tool === 'settings_open') return l.settings;
   if (tool === 'conversation_clear') return l.clear;

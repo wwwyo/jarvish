@@ -424,24 +424,12 @@ fn display_for(
         .or_else(|| window.screen())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Side {
-    LeftMiddle,
-    RightMiddle,
-}
-
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) fn pinned_at(
-    room: Frame,
-    (width, height): (f64, f64),
-    margin: f64,
-    side: Side,
-) -> (f64, f64) {
-    let y = room.y + ((room.height - height) / 2.0).max(0.0).round();
-    match side {
-        Side::LeftMiddle => (room.x + margin, y),
-        Side::RightMiddle => (room.x + (room.width - width - margin).max(0.0), y),
-    }
+pub(crate) fn pinned_at(room: Frame, (width, height): (f64, f64), margin: f64) -> (f64, f64) {
+    (
+        room.x + (room.width - width - margin).max(0.0),
+        room.y + ((room.height - height) / 2.0).max(0.0).round(),
+    )
 }
 
 #[cfg(target_os = "macos")]
@@ -450,7 +438,6 @@ pub(crate) fn pin(
     panel: Option<&WebviewWindow>,
     size: impl FnOnce(f64, f64) -> (f64, f64),
     margin: f64,
-    side: Side,
 ) -> bool {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSWindow;
@@ -480,7 +467,7 @@ pub(crate) fn pin(
         height: visible.size.height,
     };
     let (width, height) = size(room.width - 2.0 * margin, room.height - 2.0 * margin);
-    let (x, y) = pinned_at(room, (width, height), margin, side);
+    let (x, y) = pinned_at(room, (width, height), margin);
     let content = NSRect::new(NSPoint::new(x, y), NSSize::new(width, height));
     ns_window.setFrame_display(ns_window.frameRectForContentRect(content), true);
     show_quietly(window)
@@ -492,7 +479,6 @@ pub(crate) fn pin(
     _panel: Option<&WebviewWindow>,
     _size: impl FnOnce(f64, f64) -> (f64, f64),
     _margin: f64,
-    _side: Side,
 ) -> bool {
     false
 }
@@ -517,8 +503,8 @@ mod tests {
     };
 
     #[test]
-    fn pins_the_spaces_flush_at_the_left_middle_and_the_actions_at_the_right_middle() {
-        use super::{Side, pinned_at};
+    fn pins_the_actions_flush_at_the_right_middle() {
+        use super::pinned_at;
 
         let room = Frame {
             x: 100.0,
@@ -526,22 +512,9 @@ mod tests {
             width: 1000.0,
             height: 800.0,
         };
-        assert_eq!(
-            pinned_at(room, (300.0, 200.0), 0.0, Side::RightMiddle),
-            (800.0, 300.0)
-        );
-        assert_eq!(
-            pinned_at(room, (1200.0, 900.0), 0.0, Side::RightMiddle),
-            (100.0, 0.0)
-        );
-        assert_eq!(
-            pinned_at(room, (16.0, 101.0), 0.0, Side::LeftMiddle),
-            (100.0, 350.0)
-        );
-        assert_eq!(
-            pinned_at(room, (280.0, 900.0), 0.0, Side::LeftMiddle),
-            (100.0, 0.0)
-        );
+        assert_eq!(pinned_at(room, (300.0, 200.0), 0.0), (800.0, 300.0));
+        assert_eq!(pinned_at(room, (1200.0, 900.0), 0.0), (100.0, 0.0));
+        assert_eq!(pinned_at(room, (16.0, 101.0), 0.0), (1084.0, 350.0));
     }
 
     #[test]

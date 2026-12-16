@@ -29,7 +29,7 @@ export type FrameFetched =
   | { ok: false; message: string };
 
 export interface FrameFetchDeps {
-  frame(frameId: string): { title: string; hosts: readonly string[] } | null;
+  frame(conversationId: string, frameId: string): { title: string; hosts: readonly string[] } | null;
   reads?: FrameReads;
   action(conversationId: string, request: ActionRequest): Promise<string | null>;
   readSecret(name: string): Promise<string | null>;
@@ -62,7 +62,7 @@ export class FrameFetch {
   }
 
   async fetch(conversationId: string, frameId: string, request: FrameFetchRequest): Promise<FrameFetched | null> {
-    const frame = this.#deps.frame(frameId);
+    const frame = this.#deps.frame(conversationId, frameId);
     if (frame === null) return null;
     let url: URL;
     try {

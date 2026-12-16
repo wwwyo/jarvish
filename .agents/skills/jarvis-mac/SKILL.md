@@ -42,4 +42,4 @@ They work in the user's own running Chrome, where they are already signed in, th
 
 ## A web app for the user
 
-Build it with UI SDK components (read the ui-sdk skill first): each part has a role and a name, so Jarvis reads and operates it with the browser_ tools like any page.
+Give each part a role and a name (real buttons, labels, `aria-label`), so Jarvis reads and operates it with the browser_ tools like any page.
